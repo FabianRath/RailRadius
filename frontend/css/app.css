@@ -41,7 +41,6 @@ body {
 
 .board-main {
     display: grid;
-    grid-template-columns: 1fr auto;
     min-height: 0;
     position: relative;
 }
@@ -51,7 +50,13 @@ body {
     min-width: 0;
 }
 
+/* Lies over the map instead of beside it, so opening or closing it never moves the map (#116) */
 .journey {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 8;
     width: var(--journey-width);
     background: var(--board-2);
     border-left: 4px double var(--text);
@@ -764,6 +769,14 @@ input[type="number"]::-webkit-inner-spin-button {
     background-color: var(--board-3);
 }
 
+/* The open journey panel covers the map's right edge: its buttons and attribution move to the panel's left.
+   Below 768px the panel is a bottom sheet and they stay put. */
+@media (width >= 768px) {
+    .board-main:has(.journey:not([hidden])) :is(.maplibregl-ctrl-top-right, .maplibregl-ctrl-bottom-right) {
+        right: var(--journey-width);
+    }
+}
+
 /* MapLibre draws these icons as dark SVG backgrounds */
 .maplibregl-ctrl-icon {
     filter: invert(1) brightness(0.9);
@@ -1469,20 +1482,13 @@ input[type="number"]::-webkit-inner-spin-button {
 
 /* The journey column becomes a bottom sheet over the full-size map */
 @media (width < 768px) {
-    .board-main {
-        grid-template-columns: 1fr;
-    }
-
     .journey {
-        position: absolute;
+        top: auto;
         left: 0;
-        right: 0;
-        bottom: 0;
         width: auto;
         max-height: 60%;
         border-left: 0;
         border-top: 3px solid var(--accent);
-        z-index: 8;
     }
 
     .map-notices {

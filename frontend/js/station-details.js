@@ -1,7 +1,7 @@
 // The selected station's journey, in its own column beside the map so it never covers the route drawn on it (F22).
 import { countryBadgeHtml, escapeHtml, fmtChanges, fmtGtfsClock } from './util.js';
 import { icon } from './icons.js';
-import { clearJourney, hasCoordinates, MAX_TRANSFER_LEVEL, resizeMap, showJourney } from './map.js';
+import { clearJourney, hasCoordinates, MAX_TRANSFER_LEVEL, showJourney } from './map.js';
 import { journeyRoute } from './journey.js';
 import { getStation } from './reachability.js';
 
@@ -23,7 +23,6 @@ export function showStationDetails(station) {
     panel.hidden = false;
     closeButton.focus();
     showJourney(journeyRoute(station, stopCoordinates));
-    resizeMap();
 }
 
 /** Every stop on the way is a reachable station itself, so its coordinates come from the results. */
@@ -37,7 +36,6 @@ export function closeStationDetails() {
     if (panel.hidden) return;
     panel.hidden = true;
     clearJourney();
-    resizeMap();
 }
 
 function stationDetailsHtml(station) {
