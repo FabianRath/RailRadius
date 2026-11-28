@@ -19,6 +19,7 @@ turkey;1403;checked
 # The Norwegian feed's Nordmaling (Sweden) is at the right place, merged into the Swedish feed's station; its own
 # trains have times that imply ~3000 km/h to the next stop (speed). Nothing to fix in the position
 norway;NSR:StopPlace:60968;checked
-# Trenitalia's Casalnuovo (new), between Napoli Afragola and Traccia, lies in the sea west of Capri; it is the
-# Casalnuovo di Napoli of EAV's feed, whose name and position it takes (the owner's call)
-italy;IT::StopPlace:railTRENITALIA:830009043;merge;italy-eav:6066
+# Trenitalia's Casalnuovo (new), between Napoli Afragola and Traccia, lies in the sea west of Capri. Its place is
+# OSM's "Casalnuovo (RFI)" on the line south of Napoli Afragola; EAV's Casalnuovo, 1.7 km east on the narrow-gauge
+# Napoli–Baiano line, is another station
+italy;IT::StopPlace:railTRENITALIA:830009043;move;40.9121504;14.328072
