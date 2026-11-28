@@ -91,11 +91,6 @@ export function initMap(containerId, railTiles) {
     }));
 }
 
-/** Call after the space around the map changed: its own ResizeObserver catches up only a frame later. */
-export function resizeMap() {
-    map.resize();
-}
-
 export function hasCoordinates(lat, lon) {
     return lat != null && lon != null;
 }
