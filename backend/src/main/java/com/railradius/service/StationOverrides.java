@@ -14,10 +14,12 @@ import java.util.Optional;
 final class StationOverrides {
 
     private static final String OVERRIDES_RESOURCE = "/station-overrides.txt";
-    private static final int HIDE_FIELDS = 3;
+    // hide and checked
+    private static final int ACTION_ONLY_FIELDS = 3;
     private static final int MOVE_FIELDS = 5;
 
-    enum Action { MOVE, HIDE }
+    /** CHECKED changes nothing: a person checked the stop and found it right, so the sanity rules leave it alone. */
+    enum Action { MOVE, HIDE, CHECKED }
 
     /** lat and lon are set for {@link Action#MOVE} only. */
     record Override(String source, String rawStopId, Action action, double lat, double lon) {}
@@ -45,15 +47,18 @@ final class StationOverrides {
         return source + ":" + rawStopId;
     }
 
-    // Format: source;raw stop ID;move;lat;lon or source;raw stop ID;hide
+    // Format: source;raw stop ID;move;lat;lon or source;raw stop ID;hide or source;raw stop ID;checked
     private static Override parse(String line) {
         String[] fields = line.split(";");
-        if (fields.length < HIDE_FIELDS) throw new IllegalStateException("Invalid station override: " + line);
+        if (fields.length < ACTION_ONLY_FIELDS) throw new IllegalStateException("Invalid station override: " + line);
         String source = fields[0].strip();
         String rawStopId = fields[1].strip();
         String action = fields[2].strip();
-        if (action.equals("hide") && fields.length == HIDE_FIELDS) {
+        if (action.equals("hide") && fields.length == ACTION_ONLY_FIELDS) {
             return new Override(source, rawStopId, Action.HIDE, Double.NaN, Double.NaN);
+        }
+        if (action.equals("checked") && fields.length == ACTION_ONLY_FIELDS) {
+            return new Override(source, rawStopId, Action.CHECKED, Double.NaN, Double.NaN);
         }
         if (action.equals("move") && fields.length == MOVE_FIELDS) {
             return new Override(source, rawStopId, Action.MOVE,

@@ -4,7 +4,16 @@
 # Format: source;raw stop_id as in stops.txt;action[;lat;lon]
 #   move: puts the stop at lat;lon. A platform with this stop as its parent station moves with it.
 #   hide: drops the stop and its platforms; their trips run straight from the stop before to the stop after.
+#   checked: changes nothing; the stop was checked and is right, so StationSanity no longer flags it.
 # Each line says why, with where the right position comes from.
 
 # 1° south of the real Passau Hbf (germany:de:09262:156); found in the #112 routing sweep
 belgien;nmbssncb:s-passauhbf;move;48.573632;13.450776
+
+# Right where they are: Tabriz and Tehran in Iran, served by the Turkish feed's international trains, outside the
+# covered countries (country), and Tehran's coordinates swapped happen to lie in Russia (range)
+turkey;1402;checked
+turkey;1403;checked
+# The Norwegian feed's Nordmaling (Sweden) is at the right place, merged into the Swedish feed's station; its own
+# trains have times that imply ~3000 km/h to the next stop (speed). Nothing to fix in the position
+norway;NSR:StopPlace:60968;checked
