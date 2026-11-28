@@ -1,0 +1,64 @@
+package com.railradius.service;
+
+import com.railradius.dto.AppliedStationOverride;
+import com.railradius.dto.RemovedStation;
+import com.railradius.model.Connection;
+import com.railradius.model.Station;
+import lombok.extern.slf4j.Slf4j;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * One feed as {@link GtfsFeedLoader} parsed it from its zip without touching the network: what it adds, in the order
+ * a feed always added it. Feeds are parsed in parallel and applied one by one in file-name order (#137), so the
+ * network gets the same calls in the same order as when each feed was read straight into it.
+ *
+ * @param stations     the feed's stations by canonical ID; one enters the network once a trip uses it
+ * @param removed      the stations only dropped trips served, in the order they were found; reported unless a kept
+ *                     trip's station has the same ID by the time this feed is applied
+ */
+@Slf4j
+record ParsedFeed(List<AppliedStationOverride> appliedOverrides, Optional<FeedTimespan> timespan,
+                  Map<String, ServiceDays> services, Map<String, Station> stations, List<Trip> trips,
+                  List<RemovedStation> removed, Map<String, Set<String>> translatedNames) {
+
+    /** A kept trip with its stop sequence and the connections between its stops. */
+    record Trip(String tripId, List<String> stopIds, TripInfo info, String serviceId, List<Connection> connections) {}
+
+    /** A feed that adds nothing but the station overrides it applied before it was found to be unusable. */
+    static ParsedFeed unusable(List<AppliedStationOverride> appliedOverrides) {
+        return new ParsedFeed(appliedOverrides, Optional.empty(), Map.of(), Map.of(), List.of(), List.of(), Map.of());
+    }
+
+    /** Adds the feed to the network; returns the number of connections added. */
+    int applyTo(RailNetwork network) {
+        appliedOverrides.forEach(network::addAppliedOverride);
+        timespan.ifPresent(network::addFeedTimespan);
+        network.addServices(services);
+        int connectionsAdded = 0;
+        for (Trip trip : trips) {
+            trip.stopIds().forEach(id -> network.addStationIfAbsent(stations.get(id)));
+            network.addTrip(trip.tripId(), trip.stopIds(), trip.info(), trip.serviceId());
+            trip.connections().forEach(network::addConnection);
+            connectionsAdded += trip.connections().size();
+        }
+        addRemovedStations(network);
+        translatedNames.forEach((id, names) -> {
+            if (network.getStation(id) != null) network.addTranslatedNames(id, names);
+        });
+        return connectionsAdded;
+    }
+
+    private void addRemovedStations(RailNetwork network) {
+        Set<String> reported = new HashSet<>();
+        for (RemovedStation station : removed) {
+            if (network.getStation(station.getStopId()) != null || !reported.add(station.getStopId())) continue;
+            network.addRemovedStation(station);
+        }
+        if (!reported.isEmpty()) log.info("  Not rail: {} stops served only by dropped trips", reported.size());
+    }
+}

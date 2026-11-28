@@ -19,6 +19,10 @@ spring:
     # Tomcat requests and Spring's task executor (used for SSE streams) run on virtual threads
     virtual:
       enabled: true
+  task:
+    execution:
+      # Spring's task executor is made even though the GTFS parse threads are an executor bean of their own
+      mode: force
   web:
     resources:
       # The UI is served at http://localhost:8080/ straight from the repo's frontend/ folder (relative to backend/,
@@ -51,6 +55,9 @@ railradius:
     store-file: data/gtfs-store.bin
     # stop_times.txt is handed to the graph in batches of this many trips, so big feeds don't hold all of it in memory
     trip-batch-size: 100000
+    # How many zips a load parses at once; they are added to the graph one by one in file-name order, so the result
+    # is the same for any count. Each parsing feed holds its tables, so more threads raise the peak heap
+    parse-threads: 4
 
   browser-data:
     # Where the gzipped timetable for browsers (#9) is written after each load; only the newest file is kept
