@@ -1,0 +1,40 @@
+package com.railradius.service;
+
+import com.railradius.dto.RemovedStation;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Path;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+
+class NotRailTripsTest {
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void busAgencyPublishedAsRailIsDroppedAndItsOwnStopReportedAsRemoved() throws IOException {
+        RailNetwork network = GtfsTestFixtures.network(tempDir, "germany");
+
+        assertThat(network.getStation("germany:GB")).isNull();
+        assertThat(network.getNeighbors("germany:GK")).doesNotContain("germany:GB");
+        assertThat(network.removedStations())
+                .extracting(RemovedStation::getStopId, RemovedStation::getRule, RemovedStation::getGroup)
+                .containsExactly(tuple("germany:GB", "germany;agency;Germany Bus", "Bus lines published as rail"));
+    }
+
+    @Test
+    void tripCallingAtACoachStopIsDroppedButItsStationKeepsItsTrains() throws IOException {
+        RailNetwork network = GtfsTestFixtures.network(tempDir, "france");
+
+        assertThat(network.getStation("france:StopArea:OCE87146100")).isNotNull();
+        assertThat(network.getStation("france:StopArea:OCE87146999")).isNull();
+        assertThat(network.getNeighbors("france:StopArea:OCE87146100"))
+                .doesNotContain("france:StopArea:OCE87146999");
+        assertThat(network.removedStations()).extracting(RemovedStation::getStopId, RemovedStation::getName)
+                .containsExactly(tuple("france:StopArea:OCE87146999", "Coach Village"));
+    }
+}

@@ -1,6 +1,7 @@
 package com.railradius.service;
 
 import com.railradius.dto.AppliedStationOverride;
+import com.railradius.dto.RemovedStation;
 import com.railradius.model.Connection;
 import com.railradius.model.Station;
 import com.railradius.service.RailTripReader.RailRoute;
@@ -25,7 +26,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import java.util.zip.ZipFile;
 
@@ -59,6 +62,7 @@ public class GtfsFeedLoader {
 
     private final TrainCategories trainCategories = new TrainCategories();
     private final StationOverrides overrides = new StationOverrides();
+    private final NotRailRules notRailRules = new NotRailRules();
 
     private record GtfsStop(String stopId, String name, double lat, double lon, String parentStation) {}
 
@@ -68,11 +72,14 @@ public class GtfsFeedLoader {
      * The per-feed lookup tables that stop_times rows are resolved against. Routes and trips are rail only.
      * Stations are keyed by canonical ID and only enter the network once a rail trip uses them.
      * Services are those of the rail trips that the calendar knows, by raw ID.
+     * notRailTrips are the trips of routes a {@link NotRailRules} agency rule drops, by raw ID; notRailStops collects
+     * the raw stops of every dropped trip with its rule, to report those no kept trip serves.
      */
     private record FeedTables(String source, Map<String, RailRoute> routes, Map<String, RailTrip> trips,
                               Map<String, String> rawToCanonicalService,
                               Map<String, String> rawToCanonicalStop, Map<String, Station> stations,
-                              Set<String> hiddenRawStops) {}
+                              Set<String> hiddenRawStops, Map<String, NotRailRules.Rule> notRailTrips,
+                              Map<String, NotRailRules.Rule> notRailStops) {}
 
     /** False if the directory is missing or has no zip, as in a fresh checkout. */
     boolean hasFeeds(String directory) {
@@ -128,7 +135,9 @@ public class GtfsFeedLoader {
             Map<String, GtfsStop> stops = loadStops(zipFile);
             Map<String, RailTrip> trips =
                     RailTripReader.loadRailTrips(zipFile, routes, trainCategories.columnOf(source).orElse(null));
-            log.info("  Loaded {} rail routes, {} stops, {} rail trips", routes.size(), stops.size(), trips.size());
+            Map<String, NotRailRules.Rule> notRailTrips = dropAgencyTrips(trips, routes, source);
+            log.info("  Loaded {} rail routes, {} stops, {} rail trips ({} dropped as not rail)", routes.size(),
+                    stops.size(), trips.size(), notRailTrips.size());
             if (stops.isEmpty()) {
                 log.error("  No stops loaded! Check stops.txt format");
                 return 0;
@@ -151,13 +160,47 @@ public class GtfsFeedLoader {
             RareTrainFilter.dropRareTrains(zipFile, trips, services, rawToCanonical);
             Map<String, String> rawToCanonicalService = addServices(services, trips, source, network);
             FeedTables tables = new FeedTables(source, routes, trips, rawToCanonicalService, rawToCanonical,
-                    stations, hiddenRawStops);
+                    stations, hiddenRawStops, notRailTrips, new ConcurrentHashMap<>());
             int connectionsAdded = loadStopTimes(zipFile, tables, network);
+            addRemovedStations(tables, network);
             translatedNames.forEach((id, names) -> {
                 if (network.getStation(id) != null) network.addTranslatedNames(id, names);
             });
             return connectionsAdded;
         }
+    }
+
+    /** Takes the trips of agencies that {@code not-rail.txt} names out of trips and returns them with their rule. */
+    private Map<String, NotRailRules.Rule> dropAgencyTrips(Map<String, RailTrip> trips, Map<String, RailRoute> routes,
+                                                           String source) {
+        Map<String, NotRailRules.Rule> dropped = new HashMap<>();
+        trips.entrySet().removeIf(entry -> {
+            String operator = routes.get(entry.getValue().routeId()).operator();
+            Optional<NotRailRules.Rule> rule = operator == null ? Optional.empty()
+                    : notRailRules.ofAgency(source, operator);
+            rule.ifPresent(r -> dropped.put(entry.getKey(), r));
+            return rule.isPresent();
+        });
+        return dropped;
+    }
+
+    /** Reports each stop that only dropped trips served: it never entered the network. */
+    private static void addRemovedStations(FeedTables tables, RailNetwork network) {
+        Set<String> reported = new HashSet<>();
+        tables.notRailStops().forEach((rawStopId, rule) -> {
+            String canonical = tables.rawToCanonicalStop().get(rawStopId);
+            if (canonical == null || network.getStation(canonical) != null || !reported.add(canonical)) return;
+            Station station = tables.stations().get(canonical);
+            network.addRemovedStation(RemovedStation.builder()
+                    .stopId(canonical)
+                    .name(station.getName())
+                    .latitude(station.getLatitude())
+                    .longitude(station.getLongitude())
+                    .rule(rule.text())
+                    .group(rule.group())
+                    .build());
+        });
+        if (!reported.isEmpty()) log.info("  Not rail: {} stops served only by dropped trips", reported.size());
     }
 
     /**
@@ -382,6 +425,11 @@ public class GtfsFeedLoader {
                 String tripId = field(row, tripCol);
                 String stopId = field(row, stopCol);
                 if (tripId == null || stopId == null) continue;
+                NotRailRules.Rule notRail = tables.notRailTrips().get(tripId);
+                if (notRail != null) {
+                    tables.notRailStops().putIfAbsent(stopId, notRail);
+                    continue;
+                }
                 if (!tables.trips().containsKey(tripId)) {
                     nonRailRowsSkipped++;
                     continue;
@@ -411,6 +459,11 @@ public class GtfsFeedLoader {
             List<GtfsStopTime> stopTimes = tripEntry.getValue();
             // A hidden stop is left out, so the trip runs straight from the stop before to the stop after
             stopTimes.removeIf(st -> tables.hiddenRawStops().contains(st.stopId()));
+            Optional<NotRailRules.Rule> coach = coachRule(stopTimes, tables.source());
+            if (coach.isPresent()) {
+                stopTimes.forEach(st -> tables.notRailStops().putIfAbsent(st.stopId(), coach.get()));
+                continue;
+            }
             if (stopTimes.size() < 2) continue;
             stopTimes.sort(Comparator.comparingInt(GtfsStopTime::sequence));
             String rawTripId = tripEntry.getKey();
@@ -455,6 +508,13 @@ public class GtfsFeedLoader {
                     edgesAdded, skippedNoMapping, skippedSelfLoop);
         }
         return edgesAdded;
+    }
+
+    /** The rule of the first coach stop the trip calls at: then it is a coach, not a train. */
+    private Optional<NotRailRules.Rule> coachRule(List<GtfsStopTime> stopTimes, String source) {
+        if (!notRailRules.hasStopRules(source)) return Optional.empty();
+        return stopTimes.stream().map(st -> notRailRules.ofStop(source, st.stopId())).flatMap(Optional::stream)
+                .findFirst();
     }
 
     private static String canonicaliseStopId(String rawId, String source) {

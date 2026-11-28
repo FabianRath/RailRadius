@@ -104,6 +104,7 @@ public class StationSanity {
                 .overrides(network.appliedOverrides())
                 .unusedOverrides(network.unusedOverrides())
                 .flagged(flagged)
+                .removed(network.removedStations())
                 .build();
         logSummary(checked);
         report = checked;
@@ -115,7 +116,7 @@ public class StationSanity {
         StationSanityReport current = report;
         if (current == null) {
             current = load().orElseGet(() -> StationSanityReport.builder()
-                    .overrides(List.of()).unusedOverrides(List.of()).flagged(List.of()).build());
+                    .overrides(List.of()).unusedOverrides(List.of()).flagged(List.of()).removed(List.of()).build());
             report = current;
         }
         return current;

@@ -20,4 +20,6 @@ public class StationSanityReport {
     /** Lines of {@code station-overrides.txt} that matched no stop, as source:raw stop ID. */
     private List<String> unusedOverrides;
     private List<FlaggedStation> flagged;
+    /** Stops left out because only trips that {@code not-rail.txt} drops served them (#129). */
+    private List<RemovedStation> removed;
 }
