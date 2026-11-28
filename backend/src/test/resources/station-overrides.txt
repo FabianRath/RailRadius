@@ -2,6 +2,8 @@
 # fixes are for feeds the tests don't have. The stops are in gtfs-mini's sigma feed (see its README).
 # SG2 lies 1° south of where it is, next to tau's Sigma Border Hbf; its platform SG2P moves with it
 sigma;SG2;move;55.0000;45.5000
+# A heading groups the lines under it up to the next one; SG2 above stands under none
+## Dropped stops
 sigma;SG4;hide
 # No such stop: reported as unused
 sigma;SG99;hide

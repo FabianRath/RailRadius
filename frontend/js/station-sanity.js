@@ -1,8 +1,11 @@
 // Stations tab of the admin panel: what the last load from the zips fixed through station-overrides.txt and which
 // stops the rules flagged as likely wrong (#115). A flagged stop is fixed by a line in that file and a reload.
-// Clicking a flagged stop closes the panel and shows where it lies on the map.
+// Clicking a flagged stop closes the panel and shows where it lies on the map. The file's ## headings fold their
+// lines into one row each (#129), closed until clicked.
 import { fetchStationSanity } from './api.js';
+import { icon } from './icons.js';
 import { showPlace } from './map.js';
+import { folderSummary, groupOverrides } from './station-sanity-rules.js';
 import { escapeHtml } from './util.js';
 
 const COORDINATE_DIGITS = 5;
@@ -18,9 +21,16 @@ const overrideRows = document.getElementById('sanityOverrideRows');
 const flagRows = document.getElementById('sanityFlagRows');
 
 let flagged = [];
+let folderNames = [];
+// By name, so a refresh keeps the folders that were open
+const openFolders = new Set();
 
 export function initStationSanity() {
     refreshButton.addEventListener('click', refreshStationSanity);
+    overrideRows.addEventListener('click', event => {
+        const toggle = event.target.closest('[data-folder]');
+        if (toggle) toggleFolder(toggle);
+    });
     flagRows.addEventListener('click', event => {
         const button = event.target.closest('[data-flag]');
         if (button) showFlag(flagged[Number(button.dataset.flag)]);
@@ -36,7 +46,10 @@ export async function refreshStationSanity() {
 }
 
 function render(report) {
-    overrideRows.innerHTML = report.overrides.map(overrideRowHtml).join('');
+    const { loose, folders } = groupOverrides(report.overrides);
+    folderNames = folders.map(folder => folder.name);
+    overrideRows.innerHTML = loose.map(override => overrideRowHtml(override, null)).join('')
+        + folders.map(folderHtml).join('');
     flagged = report.flagged;
     flagRows.innerHTML = flagged.map(flagRowHtml).join('');
     showSummary(overview(report), report.unusedOverrides.length > 0);
@@ -50,10 +63,32 @@ function overview(report) {
         + `${report.flagged.length} stop(s) flagged.${unused}`;
 }
 
-function overrideRowHtml(override) {
+function folderHtml(folder, index) {
+    const open = openFolders.has(folder.name);
+    return `<tr class="sanity-folder"><td colspan="5">`
+        + `<button type="button" class="sanity-folder-toggle" data-folder="${index}" aria-expanded="${open}">`
+        + `${icon('chevron-right')}<span>${escapeHtml(folder.name)}</span>`
+        + `<span class="feed-muted">${escapeHtml(folderSummary(folder))}</span></button></td></tr>`
+        + folder.overrides.map(override => overrideRowHtml(override, index, !open)).join('');
+}
+
+function toggleFolder(toggle) {
+    const open = toggle.getAttribute('aria-expanded') !== 'true';
+    const name = folderNames[Number(toggle.dataset.folder)];
+    if (open) {
+        openFolders.add(name);
+    } else {
+        openFolders.delete(name);
+    }
+    toggle.setAttribute('aria-expanded', String(open));
+    for (const row of overrideRows.querySelectorAll(`[data-in-folder="${toggle.dataset.folder}"]`)) row.hidden = !open;
+}
+
+function overrideRowHtml(override, folderIndex, hidden) {
     const now = override.action === 'move' ? position(override.latitude, override.longitude)
         : `<span class="feed-muted">${escapeHtml(OVERRIDE_RESULTS[override.action](override))}</span>`;
-    return `<tr><td>${escapeHtml(override.stopId)}</td><td>${escapeHtml(override.name ?? '')}</td>`
+    const inFolder = folderIndex == null ? '' : ` data-in-folder="${folderIndex}"${hidden ? ' hidden' : ''}`;
+    return `<tr${inFolder}><td>${escapeHtml(override.stopId)}</td><td>${escapeHtml(override.name ?? '')}</td>`
         + `<td>${escapeHtml(override.action)}</td>`
         + `<td>${position(override.feedLatitude, override.feedLongitude)}</td><td>${now}</td></tr>`;
 }

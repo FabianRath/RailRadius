@@ -1220,6 +1220,38 @@ input[type="number"]::-webkit-inner-spin-button {
     cursor: pointer;
 }
 
+/* A ## heading of station-overrides.txt in the Stations tab: opens and closes the rows under it (#129) */
+.sanity-folder td {
+    background: var(--board-3);
+}
+
+.sanity-folder-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    font-weight: 600;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.sanity-folder-toggle .feed-muted {
+    font-weight: normal;
+}
+
+.sanity-folder-toggle .icon {
+    transition: transform 0.15s;
+}
+
+.sanity-folder-toggle[aria-expanded="true"] .icon {
+    transform: rotate(90deg);
+}
+
 /* Headers, states, hosts and download messages wrap, so the table fits the panel without scrolling sideways */
 .feed-table td:not(.feed-wrap) {
     white-space: nowrap;

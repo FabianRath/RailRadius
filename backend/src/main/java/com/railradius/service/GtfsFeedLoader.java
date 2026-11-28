@@ -256,6 +256,7 @@ public class GtfsFeedLoader {
                 .latitude(moved ? override.lat() : null)
                 .longitude(moved ? override.lon() : null)
                 .mergedInto(override.mergeInto())
+                .group(override.group())
                 .build();
     }
 

@@ -53,18 +53,19 @@ final class TrackTestNetworks {
 
     /** Nodes as {lat, lon}, then rail pieces as pairs of node indices. */
     static TrackNetwork network(double[][] vertices, int... edgeEnds) {
-        return network(vertices, edgeEnds, new int[0]);
+        return network(vertices, new int[][] {edgeEnds});
     }
 
-    /** Nodes as {lat, lon}, then the rail and the light rail pieces, each as pairs of node indices. */
-    static TrackNetwork network(double[][] vertices, int[] railEdgeEnds, int[] lightRailEdgeEnds) {
+    /** Nodes as {lat, lon}, then the pieces of each kind in TrackNetwork.Kind's order, each as pairs of node indices. */
+    static TrackNetwork network(double[][] vertices, int[]... edgeEndsByKind) {
         int[] latE7 = new int[vertices.length];
         int[] lonE7 = new int[vertices.length];
         for (int v = 0; v < vertices.length; v++) {
             latE7[v] = (int) Math.round(vertices[v][0] * TrackNetwork.E7);
             lonE7[v] = (int) Math.round(vertices[v][1] * TrackNetwork.E7);
         }
-        return TrackNetwork.of(latE7, lonE7, edges(railEdgeEnds), edges(lightRailEdgeEnds));
+        return TrackNetwork.of(latE7, lonE7,
+                Arrays.stream(edgeEndsByKind).map(TrackTestNetworks::edges).toArray(long[][]::new));
     }
 
     private static long[] edges(int[] edgeEnds) {
