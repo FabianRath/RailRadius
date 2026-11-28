@@ -1,10 +1,12 @@
 # Fixes for stops whose feed data is clearly wrong (StationOverrides, #115). The load applies them to the raw stops,
 # before any merging; StationSanity flags the stops that still look wrong, in the log and the admin panel.
 # Takes effect at the next load from the zips (admin panel: Reload GTFS), not on a start from the binary cache.
-# Format: source;raw stop_id as in stops.txt;action[;lat;lon]
+# Format: source;raw stop_id as in stops.txt;action[;lat;lon or ;canonical stop ID]
 #   move: puts the stop at lat;lon. A platform with this stop as its parent station moves with it.
 #   hide: drops the stop and its platforms; their trips run straight from the stop before to the stop after.
 #   checked: changes nothing; the stop was checked and is right, so StationSanity no longer flags it.
+#   merge;<canonical stop ID>: folds the stop into that station, which keeps its name and position (and stays the
+#     station whatever the merge rules decide); the stop's own name becomes a search name of it.
 # Each line says why, with where the right position comes from.
 
 # 1° south of the real Passau Hbf (germany:de:09262:156); found in the #112 routing sweep
@@ -17,3 +19,6 @@ turkey;1403;checked
 # The Norwegian feed's Nordmaling (Sweden) is at the right place, merged into the Swedish feed's station; its own
 # trains have times that imply ~3000 km/h to the next stop (speed). Nothing to fix in the position
 norway;NSR:StopPlace:60968;checked
+# Trenitalia's Casalnuovo (new), between Napoli Afragola and Traccia, lies in the sea west of Capri; it is the
+# Casalnuovo di Napoli of EAV's feed, whose name and position it takes (the owner's call)
+italy;IT::StopPlace:railTRENITALIA:830009043;merge;italy-eav:6066

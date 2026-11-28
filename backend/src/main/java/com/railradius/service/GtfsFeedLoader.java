@@ -221,7 +221,8 @@ public class GtfsFeedLoader {
 
     /**
      * Applies {@code station-overrides.txt} to the feed's raw stops, before any merging: moves stops and drops hidden
-     * ones, with the platforms whose parent station they are; checked ones stay as they are, only recorded. Returns
+     * ones, with the platforms whose parent station they are; checked and merged ones stay as they are here, only
+     * recorded (the station merge folds the merged ones into their station, {@link StationDeduplicator}). Returns
      * the raw IDs of the dropped stops.
      */
     private Set<String> applyOverrides(Map<String, GtfsStop> stops, String source, RailNetwork network) {
@@ -254,6 +255,7 @@ public class GtfsFeedLoader {
                 .feedLongitude(stop.lon())
                 .latitude(moved ? override.lat() : null)
                 .longitude(moved ? override.lon() : null)
+                .mergedInto(override.mergeInto())
                 .build();
     }
 

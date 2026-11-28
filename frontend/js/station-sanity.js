@@ -6,6 +6,11 @@ import { showPlace } from './map.js';
 import { escapeHtml } from './util.js';
 
 const COORDINATE_DIGITS = 5;
+const OVERRIDE_RESULTS = {
+    hide: () => 'hidden',
+    checked: () => 'checked, left as it is',
+    merge: override => `merged into ${override.mergedInto}`,
+};
 
 const refreshButton = document.getElementById('sanityRefresh');
 const summary = document.getElementById('sanitySummary');
@@ -47,7 +52,7 @@ function overview(report) {
 
 function overrideRowHtml(override) {
     const now = override.action === 'move' ? position(override.latitude, override.longitude)
-        : `<span class="feed-muted">${override.action === 'hide' ? 'hidden' : 'checked, left as it is'}</span>`;
+        : `<span class="feed-muted">${escapeHtml(OVERRIDE_RESULTS[override.action](override))}</span>`;
     return `<tr><td>${escapeHtml(override.stopId)}</td><td>${escapeHtml(override.name ?? '')}</td>`
         + `<td>${escapeHtml(override.action)}</td>`
         + `<td>${position(override.feedLatitude, override.feedLongitude)}</td><td>${now}</td></tr>`;

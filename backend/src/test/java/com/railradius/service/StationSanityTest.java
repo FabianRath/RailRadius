@@ -29,7 +29,18 @@ class StationSanityTest {
         assertThat(border.getFirst().getLatitude()).isCloseTo(55.0, within(0.001));
         String borderId = border.getFirst().getId();
         assertThat(network.getNeighbors("sigma:SG1")).contains(borderId);
-        assertThat(network.getNeighbors(borderId)).contains("sigma:SG3", "tau:TU2");
+        assertThat(network.getNeighbors(borderId)).contains("sigma:SG3", "sigma:SG6");
+    }
+
+    @Test
+    void mergeLineFoldsAStopIntoTheNamedStationWhichKeepsItsNameAndPosition() throws IOException {
+        RailNetwork network = GtfsTestFixtures.network(tempDir, "sigma", "tau");
+
+        assertThat(network.getStation("tau:TU2")).isNull();
+        Station far = network.getStation("sigma:SG6");
+        assertThat(far.getName()).isEqualTo("Sigma Far");
+        assertThat(far.getLatitude()).isEqualTo(55.0);
+        assertThat(network.getStopsOnTrip("tau:TT1")).endsWith("sigma:SG6");
     }
 
     @Test

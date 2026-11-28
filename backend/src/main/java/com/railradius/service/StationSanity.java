@@ -35,7 +35,8 @@ import java.util.stream.Collectors;
  *   <li>{@code country}: the stop lies more than 5 km outside every covered country, far out at sea or far off.
  *       Closer is left alone: the simplified coastlines put some coastal stations in the sea.</li>
  * </ul>
- * Stops a person checked and found right ({@code checked} in {@code station-overrides.txt}) are not flagged.
+ * Stops a person checked and found right, or merged into another station ({@code checked}, {@code merge} in
+ * {@code station-overrides.txt}), are not flagged.
  * The report of the last load from the zips is kept in a file next to the binary cache, so a start from the cache
  * still shows it in the admin panel.
  */
@@ -76,7 +77,7 @@ public class StationSanity {
     /** Flags the network's stops, logs and stores the report with the overrides the loader applied. */
     void check(RailNetwork network) {
         Set<String> checkedIds = network.appliedOverrides().stream()
-                .filter(applied -> applied.getAction().equals("checked"))
+                .filter(applied -> applied.getAction().equals("checked") || applied.getAction().equals("merge"))
                 .map(AppliedStationOverride::getStopId)
                 .collect(Collectors.toSet());
         List<FlaggedStation> flagged = new ArrayList<>(speedFlags(network));

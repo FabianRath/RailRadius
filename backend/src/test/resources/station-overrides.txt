@@ -7,3 +7,5 @@ sigma;SG4;hide
 sigma;SG99;hide
 # SG8 is checked: right where it is, so the range rule leaves it alone (SG7 stays flagged)
 sigma;SG8;checked
+# TU2 is merged into SG6, though they are far apart with different names; SG6 keeps its name and position
+tau;TU2;merge;sigma:SG6
