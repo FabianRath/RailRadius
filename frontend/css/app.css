@@ -202,7 +202,8 @@ body {
     flex: none;
 }
 
-.board-changes {
+.board-changes,
+.board-maxtime {
     align-items: center;
 }
 
@@ -247,7 +248,7 @@ body {
 
 #maxJourneyTime {
     width: 2.4em;
-    text-align: right;
+    text-align: center;
 }
 
 .board-unit {
