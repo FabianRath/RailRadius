@@ -20,6 +20,9 @@ import java.util.Optional;
 public class CountryLocator {
 
     private static final String BORDERS_RESOURCE = "borders/europe.geojson";
+    // Points tried on the circle around a position in isNearCountry: 22.5° apart
+    private static final int NEAR_CIRCLE_POINTS = 16;
+    private static final double METERS_PER_DEGREE_LATITUDE = 111_320;
 
     private final List<CountryPolygon> polygons;
 
@@ -39,6 +42,23 @@ public class CountryLocator {
     /** The ISO code of the country the point lies in; empty at sea or outside the covered countries. */
     Optional<String> countryAt(double lat, double lon) {
         return polygons.stream().filter(polygon -> polygon.contains(lat, lon)).map(CountryPolygon::iso).findFirst();
+    }
+
+    /**
+     * Whether the position lies in a covered country or within about radiusMeters of one: tried at the position and
+     * at points on the circle around it, so a country narrower than the gap between two such points can be missed.
+     */
+    boolean isNearCountry(double lat, double lon, double radiusMeters) {
+        if (countryAt(lat, lon).isPresent()) return true;
+        double latRadiusDeg = radiusMeters / METERS_PER_DEGREE_LATITUDE;
+        double lonRadiusDeg = latRadiusDeg / Math.cos(Math.toRadians(lat));
+        for (int i = 0; i < NEAR_CIRCLE_POINTS; i++) {
+            double angle = 2 * Math.PI * i / NEAR_CIRCLE_POINTS;
+            if (countryAt(lat + latRadiusDeg * Math.sin(angle), lon + lonRadiusDeg * Math.cos(angle)).isPresent()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static List<CountryPolygon> parse(JsonNode featureCollection) {

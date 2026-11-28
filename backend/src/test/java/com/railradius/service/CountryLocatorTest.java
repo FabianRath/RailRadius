@@ -29,6 +29,14 @@ class CountryLocatorTest {
     }
 
     @Test
+    void aCoastalStationIsNearACountryButTheOpenSeaIsNot() {
+        // Split station, which the simplified coast puts just into the sea
+        assertThat(countryLocator.countryAt(43.50468, 16.44273)).isEmpty();
+        assertThat(countryLocator.isNearCountry(43.50468, 16.44273, 5000)).isTrue();
+        assertThat(countryLocator.isNearCountry(55.0, 3.0, 5000)).isFalse();
+    }
+
+    @Test
     void theSeaIsInNoCountry() {
         assertThat(countryLocator.countryAt(55.0, 3.0)).isEmpty();
     }
