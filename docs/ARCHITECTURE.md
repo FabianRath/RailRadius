@@ -256,7 +256,7 @@ A feed that adds no connections at all (e.g. unreadable headers) is logged as a 
 **Station sanity** (`StationSanity`, #115) runs once all feeds are loaded, before the merge, so each stop is reported as its feed has it. Its rules only flag; a flagged stop is fixed by a line in `station-overrides.txt` and a reload from the zips (the file is not read on a start from the binary cache).
 - `speed`: an edge whose trains' median run time implies more than 400 km/h (`MAX_SPEED_KMH`) between stops at least 20 km apart (`MIN_SPEED_CHECK_DISTANCE_METERS`) is too fast. It is blamed on the end with the larger share of too-fast edges, then the larger number of them, both ends on a tie; a stop blamed on more than half its edges is flagged. A stop 1° off makes all its edges fast, its neighbours only the one to it.
 - `range`: coordinates out of range, or outside every covered country but inside one with lat and lon swapped.
-- `country`: outside every covered country (`CountryLocator`): at sea or far off.
+- `country`: more than 5 km outside every covered country (`COUNTRY_TOLERANCE_METERS`, `CountryLocator.isNearCountry`): far out at sea or far off. Closer stops are left alone, as the simplified 1:10m coast puts true coastal stations into the sea (Split).
 
 The INFO summary counts the overrides per action and the flags per rule; DEBUG lists each flag. The report goes to `<store-file without .bin>-sanity.json` (`data/gtfs-store-sanity.json`), so the admin panel shows it after a start from the cache too.
 
