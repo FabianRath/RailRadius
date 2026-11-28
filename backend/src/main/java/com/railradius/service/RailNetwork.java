@@ -1,6 +1,7 @@
 package com.railradius.service;
 
 import com.railradius.dto.AppliedStationOverride;
+import com.railradius.dto.RemovedStation;
 import com.railradius.model.Connection;
 import com.railradius.model.Station;
 import lombok.extern.slf4j.Slf4j;
@@ -50,6 +51,7 @@ final class RailNetwork {
     // What station-overrides.txt changed, and its lines that matched no stop; for the station sanity report
     private final List<AppliedStationOverride> appliedOverrides = new CopyOnWriteArrayList<>();
     private volatile List<String> unusedOverrides = List.of();
+    private final List<RemovedStation> removedStations = new CopyOnWriteArrayList<>();
     // alias stop ID -> the station it was merged into, straight to the end of its chain
     private final Map<String, String> mergedInto = new ConcurrentHashMap<>();
 
@@ -151,6 +153,14 @@ final class RailNetwork {
 
     List<String> unusedOverrides() {
         return unusedOverrides;
+    }
+
+    void addRemovedStation(RemovedStation removed) {
+        removedStations.add(removed);
+    }
+
+    List<RemovedStation> removedStations() {
+        return List.copyOf(removedStations);
     }
 
     /** The ID of the station a stop was merged into; the stop's own ID if it was not merged. */

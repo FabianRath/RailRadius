@@ -37,8 +37,15 @@ const LAND_FILL_LAYERS = ['landcover_ice_shelf', 'landcover_glacier'];
 const OSM_RAIL_LAYERS = ['railway', 'railway_minor', 'railway_transit'];
 // Our own rail-only tiles (#93), drawn in place of the OpenFreeMap layers, which start only at z8
 const RAIL_TILES_LAYER = 'rail-tiles';
+// Light rail, tram, subway and lines under construction (#129): trains run on some of it, so journeys may follow it,
+// but most of it carries trams and metros we have no trains for. Thin, dashed and faint, under the rail
+const RAIL_TILES_MINOR_LAYER = 'rail-tiles-minor';
+const RAIL_TILES_MINOR_RANK = 'minor';
+const RAIL_TILES_MINOR_WIDTH_PX = ['interpolate', ['exponential', 1.4], ['zoom'], 8, 0.5, 12, 1, 16, 2];
+const RAIL_TILES_MINOR_DASH = [3, 2];
+const RAIL_TILES_MINOR_OPACITY = 0.5;
 const RAIL_TILES_SOURCE_LAYER = 'rail';
-const RAIL_LAYERS = [...OSM_RAIL_LAYERS, RAIL_TILES_LAYER];
+const RAIL_LAYERS = [...OSM_RAIL_LAYERS, RAIL_TILES_MINOR_LAYER, RAIL_TILES_LAYER];
 // Line width by zoom and rank (main, branch, other running track)
 const RAIL_TILES_WIDTH_PX = ['interpolate', ['exponential', 1.4], ['zoom'],
     4, ['match', ['get', 'rank'], 'main', 0.7, 0.4],
@@ -102,15 +109,20 @@ function withoutClutter(style) {
     return { ...style, layers: style.layers.filter(layer => !CLUTTER_LAYERS.test(layer.id)) };
 }
 
-/** Under the base style's labels, as solid lines: the tiles join OSM's short ways per tile. */
+/** Under the base style's labels, rail as solid lines: the tiles join OSM's short ways per tile. */
 function addRailTiles(tileJson) {
     for (const id of OSM_RAIL_LAYERS) {
         if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none');
     }
     map.addSource(RAIL_TILES_LAYER, railTileSource(tileJson, location.origin));
     const firstLabel = map.getStyle().layers.find(layer => layer.type === 'symbol');
+    const isMinor = ['==', ['get', 'rank'], RAIL_TILES_MINOR_RANK];
+    map.addLayer({ id: RAIL_TILES_MINOR_LAYER, type: 'line', source: RAIL_TILES_LAYER,
+        'source-layer': RAIL_TILES_SOURCE_LAYER, filter: isMinor,
+        paint: { 'line-width': RAIL_TILES_MINOR_WIDTH_PX, 'line-dasharray': RAIL_TILES_MINOR_DASH,
+            'line-opacity': RAIL_TILES_MINOR_OPACITY } }, firstLabel?.id);
     map.addLayer({ id: RAIL_TILES_LAYER, type: 'line', source: RAIL_TILES_LAYER,
-        'source-layer': RAIL_TILES_SOURCE_LAYER,
+        'source-layer': RAIL_TILES_SOURCE_LAYER, filter: ['!', isMinor],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-width': RAIL_TILES_WIDTH_PX } }, firstLabel?.id);
 }

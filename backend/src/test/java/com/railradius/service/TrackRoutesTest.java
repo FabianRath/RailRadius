@@ -21,6 +21,8 @@ class TrackRoutesTest {
 
     // A straight line along this latitude, its nodes 0.02° (1.5 km) apart, so a station snaps to its own node only
     private static final double LINE_LAT = 48.0;
+    // North of the line between A and C, so the rail through it is 2.6 times the straight way
+    private static final double NORTH_LAT = 48.08, NORTH_LON = 16.05;
 
     @TempDir
     Path tempDir;
@@ -120,12 +122,37 @@ class TrackRoutesTest {
     }
 
     @Test
+    void aTramTrainTakesTheTramTrackWhereTheRailIsAFarDetour() {
+        TrackNetwork network = TrackTestNetworks.network(new double[][] {
+                {A_LAT, A_LON}, {TrackTestNetworks.FAR_LAT, TrackTestNetworks.FAR_LON}, {C_LAT, C_LON}},
+                new int[] {0, 1, 1, 2}, new int[0], new int[0], new int[] {0, 2});
+
+        assertThat(positions(network, TrackRoutes.route(network, A_LAT, A_LON, C_LAT, C_LON)))
+                .containsExactly(at(A_LAT, A_LON), at(C_LAT, C_LON));
+    }
+
+    @Test
+    void aTrainTakesALightRailChordThatHalvesItsWayButKeepsToTheRailBesideATramChord() {
+        // The rail through the north is 19 km, the chord 7.4 km: light rail costs 14.8 km, tram 29.6 km
+        double[][] vertices = {{A_LAT, A_LON}, {NORTH_LAT, NORTH_LON}, {C_LAT, C_LON}};
+        int[] rail = {0, 1, 1, 2};
+        int[] chord = {0, 2};
+        TrackNetwork lightRail = TrackTestNetworks.network(vertices, rail, chord);
+        TrackNetwork tram = TrackTestNetworks.network(vertices, rail, new int[0], new int[0], chord);
+
+        assertThat(positions(lightRail, TrackRoutes.route(lightRail, A_LAT, A_LON, C_LAT, C_LON)))
+                .containsExactly(at(A_LAT, A_LON), at(C_LAT, C_LON));
+        assertThat(positions(tram, TrackRoutes.route(tram, A_LAT, A_LON, C_LAT, C_LON)))
+                .containsExactly(at(A_LAT, A_LON), at(NORTH_LAT, NORTH_LON), at(C_LAT, C_LON));
+    }
+
+    @Test
     void whereRailTurnsIntoLightRailIsAJunction() {
         TrackNetwork line = TrackTestNetworks.network(new double[][] {
                 {LINE_LAT, 16.00}, {LINE_LAT, 16.02}, {LINE_LAT, 16.04}}, new int[] {0, 1}, new int[] {1, 2});
 
         assertThat(line.junctionCount()).isEqualTo(3);
-        assertThat(IntStream.range(0, line.chainCount()).filter(line::isLightRail).count()).isEqualTo(1);
+        assertThat(IntStream.range(0, line.chainCount()).filter(c -> line.kind(c) == TrackNetwork.Kind.LIGHT_RAIL).count()).isEqualTo(1);
     }
 
     @Test
@@ -135,7 +162,7 @@ class TrackRoutesTest {
 
         TrackNetwork read = TrackNetwork.read(file);
 
-        assertThat(IntStream.range(0, read.chainCount()).filter(read::isLightRail).count()).isEqualTo(1);
+        assertThat(IntStream.range(0, read.chainCount()).filter(c -> read.kind(c) == TrackNetwork.Kind.LIGHT_RAIL).count()).isEqualTo(1);
         assertThat(positions(read, TrackRoutes.route(read, A_LAT, A_LON, C_LAT, C_LON)))
                 .containsExactly(at(A_LAT, A_LON), at(M_LAT, M_LON), at(C_LAT, C_LON));
     }

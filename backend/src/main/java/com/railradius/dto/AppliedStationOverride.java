@@ -25,4 +25,6 @@ public class AppliedStationOverride {
     private Double longitude;
     /** The canonical ID of the station it was merged into; null but for "merge". */
     private String mergedInto;
+    /** The {@code ## } heading the line stands under, which the admin panel folds its lines into; null for none. */
+    private String group;
 }

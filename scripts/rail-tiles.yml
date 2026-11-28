@@ -22,14 +22,14 @@ layers:
         tolerance: 0.5
         buffer: 4
     features:
-      # Main lines carry the overview of a whole country
+      # Main lines carry the overview of a whole country; narrow gauge ones too (Rhaetian, FEVE, Circumvesuviana: #129)
       - source: osm
         geometry: line
         min_size: 0
         min_zoom: 3
         include_when:
           __all__:
-            - railway: rail
+            - railway: [rail, narrow_gauge]
             - usage: main
         exclude_when:
           service: __any__
@@ -42,7 +42,7 @@ layers:
         min_zoom: 6
         include_when:
           __all__:
-            - railway: rail
+            - railway: [rail, narrow_gauge]
             - usage: branch
         exclude_when:
           service: __any__
@@ -62,3 +62,32 @@ layers:
         attributes:
           - key: rank
             value: other
+      # Track that trains of our feeds also run on, which the track network routes them on at a higher cost (#114,
+      # #129): S-Bahn lines tagged light rail, street track of tram-trains, suburban lines tagged subway, main and
+      # branch lines under construction while trains still run. Also every tram and metro we have no trains for,
+      # so js/map.js draws it fainter than rail
+      - source: osm
+        geometry: line
+        min_size: 0
+        min_zoom: 8
+        include_when:
+          railway: [light_rail, tram, subway]
+        exclude_when:
+          service: __any__
+        attributes:
+          - key: rank
+            value: minor
+      - source: osm
+        geometry: line
+        min_size: 0
+        min_zoom: 8
+        include_when:
+          __all__:
+            - railway: construction
+            - construction: [rail, narrow_gauge]
+            - usage: [main, branch]
+        exclude_when:
+          service: __any__
+        attributes:
+          - key: rank
+            value: minor

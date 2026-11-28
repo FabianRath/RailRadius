@@ -8,18 +8,44 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 /** Reads the hand-maintained {@code .txt} config files on the classpath, and the bench station list. */
 public final class ResourceLines {
 
+    private static final String HEADING_PREFIX = "## ";
+
+    /** A line with the heading above it; heading is null for a line above the first heading. */
+    public record HeadedLine(String heading, String line) {}
+
     private ResourceLines() {}
+
+    /** Like {@link #read(String)}, each line with the last {@code ## } heading above it. */
+    public static List<HeadedLine> readUnderHeadings(String resource) {
+        List<HeadedLine> lines = new ArrayList<>();
+        String heading = null;
+        for (String line : readRaw(resource)) {
+            if (line.startsWith(HEADING_PREFIX)) {
+                heading = line.substring(HEADING_PREFIX.length()).strip();
+            } else if (!isBlankOrComment(line)) {
+                lines.add(new HeadedLine(heading, line));
+            }
+        }
+        return lines;
+    }
 
     /** The resource's lines without blank lines and # comments. */
     public static List<String> read(String resource) {
+        return readRaw(resource).stream().filter(line -> !isBlankOrComment(line)).toList();
+    }
+
+    /** The resource's lines, stripped. */
+    private static List<String> readRaw(String resource) {
         try (InputStream in = ResourceLines.class.getResourceAsStream(resource)) {
             if (in == null) throw new IllegalStateException("Missing classpath resource " + resource);
-            return withoutComments(new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8)));
+            return new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8)).lines()
+                    .map(String::strip).toList();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -37,7 +63,11 @@ public final class ResourceLines {
     private static List<String> withoutComments(BufferedReader reader) {
         return reader.lines()
                 .map(String::strip)
-                .filter(line -> !line.isEmpty() && !line.startsWith("#"))
+                .filter(line -> !isBlankOrComment(line))
                 .toList();
+    }
+
+    private static boolean isBlankOrComment(String line) {
+        return line.isEmpty() || line.startsWith("#");
     }
 }

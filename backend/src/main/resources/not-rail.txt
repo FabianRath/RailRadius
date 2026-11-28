@@ -1,0 +1,22 @@
+# Trips that feeds publish as rail but that are buses or coaches (NotRailRules, #129). The load drops them; a stop
+# only they served is no station, and the admin panel lists it as removed, folded under the heading of its rule.
+# Takes effect at the next load from the zips (admin panel: Reload GTFS), not on a start from the binary cache.
+# Format: source;agency;agency_name as in agency.txt (every trip of the agency's routes)
+#     or: source;stop-prefix;raw stop_id prefix (every trip that calls at a stop whose ID starts with it)
+# Each heading says how the trips were found to be buses.
+
+## Bus lines that DELFI publishes as rail
+# These bus companies (Middle and Lower Franconia, Rhein-Neckar, Regensburg) publish each of their bus lines a second
+# time with route_type 100 (railway), under the same line number; their stops lie far from any track (the #129 gap
+# survey: 409 of Germany's 505 stations without track, 4 left after these rules)
+germany;agency;Weissenburg
+germany;agency;Ansbach Bd 6_1
+germany;agency;Ansbach Bd 6_2
+germany;agency;Rhön-Grabfeld
+germany;agency;Busverkehr-Rhein-Neckar
+germany;agency;Regionalbuslinien
+
+## TER coaches that SNCF files under its train routes
+# SNCF's coach stops are StopPoints "OCECar TER-<UIC>" (train ones "OCETrain TER-"); 3,806 trips of rail routes
+# call only at coach stops, none mixes the two
+france;stop-prefix;StopPoint:OCECar TER-

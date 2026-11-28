@@ -11,9 +11,10 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.LongStream;
-import java.util.stream.Stream;
 
 /**
  * Builds the {@link TrackNetwork} file from OSM extracts (#110), run by scripts/rail-tracks.sh. Two passes over each
@@ -24,14 +25,21 @@ import java.util.stream.Stream;
 public final class TrackNetworkExtract {
 
     private static final String RAILWAY = "railway";
-    // What the rail tiles draw (scripts/rail-tiles.yml), and also service track (sidings, yards, crossovers), which the
-    // tiles leave out: it links a station's platforms to the line, so a train can be followed into the station
+    // Rail with its service track (sidings, yards, crossovers), which the rail tiles leave out: it links a station's
+    // platforms to the line, so a train can be followed into the station
     private static final Set<String> RUNNING_TRACK = Set.of("rail", "narrow_gauge");
-    // OSM tags many S-Bahn lines so (#114), but also Stadtbahn and light metro lines our timetable lacks, and no tag
-    // tells them apart: the network keeps them, marked, and routing prefers the rail (TrackRoutes). Only their running
-    // track: a light rail siding or crossover can join a main line to a branch beside it (Hamburg-Eidelstedt: 181 m
-    // to the AKN), and a short piece costs little more however light rail is weighted
-    private static final String LIGHT_RAIL = "light_rail";
+    // The other kinds of track (TrackNetwork.Kind) only as running track: a light rail siding or crossover can join a
+    // main line to a branch beside it (Hamburg-Eidelstedt: 181 m to the AKN), and a short piece costs little more
+    // however its kind is weighted
+    private static final Map<String, TrackNetwork.Kind> RUNNING_ONLY = Map.of(
+            "light_rail", TrackNetwork.Kind.LIGHT_RAIL,
+            "tram", TrackNetwork.Kind.TRAM,
+            "subway", TrackNetwork.Kind.SUBWAY);
+    // A main or branch line under construction, as the rail tiles draw it (#129); not a new tram or metro line
+    private static final String CONSTRUCTION = "construction";
+    private static final Set<String> CONSTRUCTION_OF = Set.of("rail", "narrow_gauge");
+    private static final Set<String> CONSTRUCTION_USAGE = Set.of("main", "branch");
+    private static final String USAGE = "usage";
     private static final String SERVICE = "service";
 
     private TrackNetworkExtract() {
@@ -52,16 +60,13 @@ public final class TrackNetworkExtract {
     }
 
     static TrackNetwork extract(List<Path> extracts) throws IOException {
-        List<long[]> railWays = new ArrayList<>();
-        List<long[]> lightRailWays = new ArrayList<>();
+        TrackNetwork.Kind[] kinds = TrackNetwork.Kind.values();
+        List<List<long[]>> waysByKind = Arrays.stream(kinds).<List<long[]>>map(kind -> new ArrayList<>()).toList();
         for (Path extract : extracts) {
-            OsmPbfReader.readWays(extract, RAILWAY, (nodeIds, tags) -> {
-                String railway = tags.get(RAILWAY);
-                if (RUNNING_TRACK.contains(railway)) railWays.add(nodeIds);
-                if (LIGHT_RAIL.equals(railway) && !tags.containsKey(SERVICE)) lightRailWays.add(nodeIds);
-            });
+            OsmPbfReader.readWays(extract, RAILWAY, (nodeIds, tags) ->
+                    kindOf(tags).ifPresent(kind -> waysByKind.get(kind.ordinal()).add(nodeIds)));
         }
-        long[] nodeIds = Stream.concat(railWays.stream(), lightRailWays.stream()).flatMapToLong(Arrays::stream)
+        long[] nodeIds = waysByKind.stream().flatMap(List::stream).flatMapToLong(Arrays::stream)
                 .sorted().distinct().toArray();
         int[] latE7 = new int[nodeIds.length];
         int[] lonE7 = new int[nodeIds.length];
@@ -85,14 +90,31 @@ public final class TrackNetworkExtract {
                 lonE7[vertexOf[node]] = lonE7[node];
             }
         }
-        long[] railEdges = edges(railWays, nodeIds, vertexOf).toArray();
-        // A piece that is both stays rail
-        long[] lightRailEdges = edges(lightRailWays, nodeIds, vertexOf)
-                .filter(edge -> Arrays.binarySearch(railEdges, edge) < 0).toArray();
-        log.info("{} rail and {} light rail ways, {} nodes, {} not in the extracts", railWays.size(),
-                lightRailWays.size(), nodeIds.length, nodeIds.length - vertexCount);
-        return TrackNetwork.of(Arrays.copyOf(latE7, vertexCount), Arrays.copyOf(lonE7, vertexCount), railEdges,
-                lightRailEdges);
+        // A piece of two kinds is of the cheaper one
+        long[][] edgesByKind = new long[kinds.length][];
+        long[] cheaperEdges = new long[0];
+        for (int k = 0; k < kinds.length; k++) {
+            long[] cheaper = cheaperEdges;
+            edgesByKind[k] = edges(waysByKind.get(k), nodeIds, vertexOf)
+                    .filter(edge -> Arrays.binarySearch(cheaper, edge) < 0).toArray();
+            cheaperEdges = LongStream.concat(Arrays.stream(cheaper), Arrays.stream(edgesByKind[k])).sorted().toArray();
+        }
+        log.info("Ways by kind {}, {} nodes, {} not in the extracts",
+                Arrays.stream(kinds).map(kind -> kind + " " + waysByKind.get(kind.ordinal()).size()).toList(),
+                nodeIds.length, nodeIds.length - vertexCount);
+        return TrackNetwork.of(Arrays.copyOf(latE7, vertexCount), Arrays.copyOf(lonE7, vertexCount), edgesByKind);
+    }
+
+    private static Optional<TrackNetwork.Kind> kindOf(Map<String, String> tags) {
+        String railway = tags.get(RAILWAY);
+        if (RUNNING_TRACK.contains(railway)) return Optional.of(TrackNetwork.Kind.RAIL);
+        if (tags.containsKey(SERVICE)) return Optional.empty();
+        if (CONSTRUCTION.equals(railway)) {
+            boolean line = CONSTRUCTION_OF.contains(tags.getOrDefault(CONSTRUCTION, ""))
+                    && CONSTRUCTION_USAGE.contains(tags.getOrDefault(USAGE, ""));
+            return line ? Optional.of(TrackNetwork.Kind.CONSTRUCTION) : Optional.empty();
+        }
+        return Optional.ofNullable(RUNNING_ONLY.get(railway));
     }
 
     /** The ways' track pieces, each once and in ascending order. */

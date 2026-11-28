@@ -15,13 +15,13 @@ import java.util.stream.IntStream;
  * ends), its edges the chains of track between two junctions, each with the nodes it passes as its geometry. Points
  * are all those nodes, junctions first (point j is junction j), then each chain's inner points in order. A chain's
  * positions run from 0 (its first junction) over its inner points to its last junction. A grid over all points finds
- * the track near a station. A chain is rail or light rail all along (#114): where the kind changes, the node is a
- * junction. Written by {@link TrackNetworkExtract} as a {@link BinaryBlocks} file, read by {@link TrackLines}. Only
- * the junctions and chains are searched and held as a graph: a tenth of the nodes in Europe.
+ * the track near a station. A chain is of one {@link Kind} all along (#114, #129): where the kind changes, the node
+ * is a junction. Written by {@link TrackNetworkExtract} as a {@link BinaryBlocks} file, read by {@link TrackLines}.
+ * Only the junctions and chains are searched and held as a graph: a tenth of the nodes in Europe.
  */
 final class TrackNetwork {
 
-    static final int FORMAT_VERSION = 3;
+    static final int FORMAT_VERSION = 4;
     static final double E7 = 1e7;
 
     private static final double CELL_DEG = 0.01;
@@ -31,6 +31,28 @@ final class TrackNetwork {
     private static final int CELL_COLUMNS = (int) Math.ceil(360 / CELL_DEG) + 1;
     private static final int CELL_COLUMN_OFFSET = (int) Math.ceil(180 / CELL_DEG);
 
+    /**
+     * What a chain is, cheapest first, with how much more riding it costs than rail ({@link TrackRoutes}). OSM tags
+     * many S-Bahn lines light rail (#114), but also Stadtbahn lines that run beside a main line and cut its corners
+     * (Budapest - Gödöllő, Köln - Bonn) by up to 15 %: twice the cost keeps trains on the main line there, while an
+     * S-Bahn whose own track is all light rail still finds it before the main line's detour. Construction is a main
+     * or branch line being rebuilt or electrified while trains run (#129), but also a new line no train runs on yet:
+     * at twice the cost a new line pulls trains off the old one only where it saves more than half the way. Tram-trains
+     * run on street tram track in town, and some suburban lines on track OSM tags subway (#129): four times the cost
+     * leaves the city's trams and metros to trains that have no other track.
+     */
+    enum Kind {
+        RAIL(1), LIGHT_RAIL(2), CONSTRUCTION(2), TRAM(4), SUBWAY(4);
+
+        private static final Kind[] ALL = values();
+
+        final double costFactor;
+
+        Kind(double costFactor) {
+            this.costFactor = costFactor;
+        }
+    }
+
     private final int[] latE7;
     private final int[] lonE7;
     private final int[] chainFrom;
@@ -38,9 +60,8 @@ final class TrackNetwork {
     // Chain c's inner points are chainPointStart[c] .. chainPointStart[c + 1]); chainPointStart[0] is the junction count
     private final int[] chainPointStart;
     private final double[] chainMeters;
-    // The light rail chains in ascending order, and per chain whether it is one
-    private final int[] lightRailChains;
-    private final boolean[] lightRail;
+    // Per chain the ordinal of its Kind
+    private final byte[] chainKind;
     // Junction j's chains are junctionChains[junctionChainStart[j] .. junctionChainStart[j + 1]), loops left out
     private final int[] junctionChainStart;
     private final int[] junctionChains;
@@ -50,15 +71,13 @@ final class TrackNetwork {
     private final int[] cellPoints;
 
     private TrackNetwork(int[] latE7, int[] lonE7, int[] chainFrom, int[] chainTo, int[] chainPointStart,
-                         int[] lightRailChains) {
+                         byte[] chainKind) {
         this.latE7 = latE7;
         this.lonE7 = lonE7;
         this.chainFrom = chainFrom;
         this.chainTo = chainTo;
         this.chainPointStart = chainPointStart;
-        this.lightRailChains = lightRailChains;
-        lightRail = new boolean[chainFrom.length];
-        for (int c : lightRailChains) lightRail[c] = true;
+        this.chainKind = chainKind;
         chainMeters = new double[chainFrom.length];
         for (int c = 0; c < chainFrom.length; c++) {
             for (int pos = 1; pos <= lastPosition(c); pos++) {
@@ -99,26 +118,27 @@ final class TrackNetwork {
         cellStart = Arrays.copyOf(starts, cells + 1);
     }
 
-    private record Chain(int from, int to, int[] innerNodes, boolean lightRail) {
+    private record Chain(int from, int to, int[] innerNodes, byte kind) {
     }
 
-    /** Each node's neighbours: node n's are neighbours[start[n] .. start[n + 1]), over light rail where marked. */
-    private record Neighbours(int[] start, int[] neighbours, boolean[] lightRail) {
+    /** Each node's neighbours: node n's are neighbours[start[n] .. start[n + 1]), over track of the slot's kind. */
+    private record Neighbours(int[] start, int[] neighbours, byte[] kind) {
     }
 
     /**
      * The graph of the nodes' positions and the track pieces between them, each one (a << 32 | b) with a < b: the
-     * rail pieces, then the light rail ones. Nodes with other than two neighbours become junctions, so do nodes
-     * between a rail and a light rail piece, and one node of each ring of track without any.
+     * pieces of each {@link Kind} in its order, a piece in one kind only. Nodes with other than two neighbours become
+     * junctions, so do nodes between pieces of two kinds, and one node of each ring of track without any.
      */
-    static TrackNetwork of(int[] nodeLatE7, int[] nodeLonE7, long[] railEdges, long[] lightRailEdges) {
+    static TrackNetwork of(int[] nodeLatE7, int[] nodeLonE7, long[]... edgesByKind) {
+        if (edgesByKind.length > Kind.ALL.length) throw new IllegalArgumentException("More edge kinds than kinds");
         int nodeCount = nodeLatE7.length;
-        Neighbours graph = neighbours(nodeCount, railEdges, lightRailEdges);
+        Neighbours graph = neighbours(nodeCount, edgesByKind);
         int[] neighbourStart = graph.start;
         boolean[] junction = new boolean[nodeCount];
         for (int n = 0; n < nodeCount; n++) {
             int first = neighbourStart[n];
-            junction[n] = neighbourStart[n + 1] - first != 2 || graph.lightRail[first] != graph.lightRail[first + 1];
+            junction[n] = neighbourStart[n + 1] - first != 2 || graph.kind[first] != graph.kind[first + 1];
         }
         boolean[] walked = new boolean[nodeCount];
         List<Chain> chains = new ArrayList<>();
@@ -144,9 +164,9 @@ final class TrackNetwork {
         return fromChains(nodeLatE7, nodeLonE7, junction, chains);
     }
 
-    private static Neighbours neighbours(int nodeCount, long[] railEdges, long[] lightRailEdges) {
+    private static Neighbours neighbours(int nodeCount, long[][] edgesByKind) {
         int[] start = new int[nodeCount + 1];
-        for (long[] edges : List.of(railEdges, lightRailEdges)) {
+        for (long[] edges : edgesByKind) {
             for (long edge : edges) {
                 start[(int) (edge >>> Integer.SIZE) + 1]++;
                 start[(int) edge + 1]++;
@@ -155,17 +175,17 @@ final class TrackNetwork {
         for (int n = 0; n < nodeCount; n++) start[n + 1] += start[n];
         int[] filled = Arrays.copyOf(start, nodeCount);
         int[] neighbours = new int[start[nodeCount]];
-        boolean[] lightRail = new boolean[neighbours.length];
-        for (long[] edges : List.of(railEdges, lightRailEdges)) {
-            for (long edge : edges) {
+        byte[] kind = new byte[neighbours.length];
+        for (byte k = 0; k < edgesByKind.length; k++) {
+            for (long edge : edgesByKind[k]) {
                 int a = (int) (edge >>> Integer.SIZE), b = (int) edge;
-                lightRail[filled[a]] = edges == lightRailEdges;
+                kind[filled[a]] = k;
                 neighbours[filled[a]++] = b;
-                lightRail[filled[b]] = edges == lightRailEdges;
+                kind[filled[b]] = k;
                 neighbours[filled[b]++] = a;
             }
         }
-        return new Neighbours(start, neighbours, lightRail);
+        return new Neighbours(start, neighbours, kind);
     }
 
     /** The chain from the junction over its neighbour in slot firstSlot up to the next junction. */
@@ -179,7 +199,7 @@ final class TrackNetwork {
             previous = node;
             node = next;
         }
-        return new Chain(start, node, inner.build().toArray(), graph.lightRail[firstSlot]);
+        return new Chain(start, node, inner.build().toArray(), graph.kind[firstSlot]);
     }
 
     /** Numbers the junctions first, in node order, then each chain's inner nodes. */
@@ -192,7 +212,7 @@ final class TrackNetwork {
         int[] chainFrom = new int[chains.size()];
         int[] chainTo = new int[chains.size()];
         int[] chainPointStart = new int[chains.size() + 1];
-        IntStream.Builder lightRailChains = IntStream.builder();
+        byte[] chainKind = new byte[chains.size()];
         chainPointStart[0] = points;
         for (int c = 0; c < chains.size(); c++) {
             Chain chain = chains.get(c);
@@ -200,7 +220,7 @@ final class TrackNetwork {
             chainTo[c] = pointOf[chain.to];
             for (int n : chain.innerNodes) pointOf[n] = points++;
             chainPointStart[c + 1] = points;
-            if (chain.lightRail) lightRailChains.add(c);
+            chainKind[c] = chain.kind;
         }
         int[] latE7 = new int[points];
         int[] lonE7 = new int[points];
@@ -208,13 +228,13 @@ final class TrackNetwork {
             latE7[pointOf[n]] = nodeLatE7[n];
             lonE7[pointOf[n]] = nodeLonE7[n];
         }
-        return new TrackNetwork(latE7, lonE7, chainFrom, chainTo, chainPointStart, lightRailChains.build().toArray());
+        return new TrackNetwork(latE7, lonE7, chainFrom, chainTo, chainPointStart, chainKind);
     }
 
     static TrackNetwork read(Path file) throws IOException {
         try (BinaryBlocks.Reader reader = new BinaryBlocks.Reader(file, FORMAT_VERSION)) {
             TrackNetwork network = new TrackNetwork(reader.ints(), reader.ints(), reader.ints(), reader.ints(),
-                    reader.ints(), reader.ints());
+                    reader.ints(), reader.bytes());
             reader.checkAllRead();
             return network;
         }
@@ -228,7 +248,7 @@ final class TrackNetwork {
             writer.ints(chainFrom);
             writer.ints(chainTo);
             writer.ints(chainPointStart);
-            writer.ints(lightRailChains);
+            writer.bytes(chainKind);
         }
     }
 
@@ -299,8 +319,8 @@ final class TrackNetwork {
         return chainMeters[chain];
     }
 
-    boolean isLightRail(int chain) {
-        return lightRail[chain];
+    Kind kind(int chain) {
+        return Kind.ALL[chainKind[chain]];
     }
 
     /** The chains that lead from the junction to another one. */

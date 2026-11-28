@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.dto.AppliedStationOverride;
 import com.railradius.dto.FlaggedStation;
 import com.railradius.dto.StationSanityReport;
 import com.railradius.model.Station;
@@ -11,6 +12,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 
 class StationSanityTest {
@@ -64,6 +66,16 @@ class StationSanityTest {
         assertThat(network.getStation("sigma:SG4")).isNull();
         assertThat(network.getStopsOnTrip("sigma:SGT2")).containsExactly("sigma:SG1", "sigma:SG3");
         assertThat(network.getNeighbors("sigma:SG1")).contains("sigma:SG3");
+    }
+
+    @Test
+    void appliedOverrideCarriesTheHeadingItStandsUnder() throws IOException {
+        RailNetwork network = GtfsTestFixtures.network(tempDir, "sigma");
+
+        assertThat(network.appliedOverrides())
+                .filteredOn(applied -> List.of("sigma:SG2", "sigma:SG4").contains(applied.getStopId()))
+                .extracting(AppliedStationOverride::getStopId, AppliedStationOverride::getGroup)
+                .containsExactlyInAnyOrder(tuple("sigma:SG2", null), tuple("sigma:SG4", "Dropped stops"));
     }
 
     @Test
