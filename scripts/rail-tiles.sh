@@ -35,7 +35,8 @@ parts=()
 for extract in $EXTRACTS; do
   name=$(basename "$extract")
   fetch "https://download.geofabrik.de/$extract-latest.osm.pbf" "$WORK/$name.osm.pbf"
-  part="$WORK/tiles-$name"
+  # On OUT's drive, not the work dir's, so swapping it in is a rename rather than a copy of every tile
+  part="$OUT-$name.part"
   # No --force, so Planetiler's own check stops the run when the disk is too small
   rm -rf "$part"
   # Planetiler takes the output as a URI, and would read a drive letter as its scheme
