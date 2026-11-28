@@ -135,7 +135,8 @@ final class GtfsTestFixtures {
                                                String... feedFolders) throws IOException {
         Path gtfsDir = zipFeeds(tempDir, feedFolders);
         GtfsDataService service = new GtfsDataService(graph, feedLoader(tripBatchSize), stationSanity(tempDir), deduplicator(),
-                binaryCacheStore(tempDir), reachabilityCache, loadProgress, browserDataStore(tempDir, graph));
+                binaryCacheStore(tempDir), reachabilityCache, loadProgress, browserDataStore(tempDir, graph),
+                NO_TRACK_LINES);
         ReflectionTestUtils.setField(service, "gtfsDirectory", gtfsDir.toString());
         return service;
     }

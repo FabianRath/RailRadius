@@ -15,6 +15,7 @@ import static com.railradius.service.TrackTestNetworks.C_LON;
 import static com.railradius.service.TrackTestNetworks.M_LAT;
 import static com.railradius.service.TrackTestNetworks.M_LON;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
 class TrackLinesTest {
 
@@ -35,6 +36,14 @@ class TrackLinesTest {
         assertThat(track.get(0))
                 .isDeepEqualTo(new float[][] {point(A_LON, A_LAT), point(M_LON, M_LAT), point(C_LON, C_LAT)});
         assertThat(track.get(1)).as("no track near X").isNull();
+    }
+
+    @Test
+    void coverageIsTheShareOfLocatedStationsNearTheTracks() {
+        TrackLines lines = new TrackLines(TrackTestNetworks.bend(), 10);
+
+        assertThat(lines.coverage(STATIONS.values())).as("A and C of A, C, X; N has no coordinates")
+                .isCloseTo(2.0 / 3, within(1e-9));
     }
 
     @Test

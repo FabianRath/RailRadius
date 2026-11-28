@@ -27,6 +27,7 @@ public class GtfsDataService {
     private final ReachabilityCache reachabilityCache;
     private final GtfsLoadProgress loadProgress;
     private final BrowserDataStore browserDataStore;
+    private final TrackLines trackLines;
 
     @Value("${railradius.gtfs.directory:./gtfs}")
     private String gtfsDirectory;
@@ -113,10 +114,11 @@ public class GtfsDataService {
 
     /**
      * Makes the data the served graph, drops the stored results, which were searched on the one from before, and
-     * starts building its browser data.
+     * starts building its browser data. Warns if the track network doesn't fit the stations.
      */
     private void serve(BinaryCacheStore.BinaryCacheData data) {
         graph.serve(data);
+        trackLines.checkCoverage(data.stations());
         reachabilityCache.clear();
         browserDataStore.buildServed();
     }
