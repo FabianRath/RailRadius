@@ -29,6 +29,18 @@ final class TrackTestNetworks {
         return network(new double[][] {{A_LAT, A_LON}, {FAR_LAT, FAR_LON}, {C_LAT, C_LON}}, 0, 1, 1, 2);
     }
 
+    /** A - M - C as rail, and a light rail line straight from A to C */
+    static TrackNetwork bendWithLightRailChord() {
+        return network(new double[][] {{A_LAT, A_LON}, {M_LAT, M_LON}, {C_LAT, C_LON}}, new int[] {0, 1, 1, 2},
+                new int[] {0, 2});
+    }
+
+    /** A - FAR - C as rail, and a light rail line straight from A to C */
+    static TrackNetwork farDetourWithLightRailChord() {
+        return network(new double[][] {{A_LAT, A_LON}, {FAR_LAT, FAR_LON}, {C_LAT, C_LON}}, new int[] {0, 1, 1, 2},
+                new int[] {0, 2});
+    }
+
     /** The route's points as "lat,lon", since the network numbers its points by itself (junctions first). */
     static List<String> positions(TrackNetwork network, Optional<int[]> route) {
         return route.map(points -> Arrays.stream(points).mapToObj(p -> at(network.lat(p), network.lon(p))).toList())
@@ -39,18 +51,27 @@ final class TrackTestNetworks {
         return lat + "," + lon;
     }
 
-    /** Nodes as {lat, lon}, then track pieces as pairs of node indices. */
+    /** Nodes as {lat, lon}, then rail pieces as pairs of node indices. */
     static TrackNetwork network(double[][] vertices, int... edgeEnds) {
+        return network(vertices, edgeEnds, new int[0]);
+    }
+
+    /** Nodes as {lat, lon}, then the rail and the light rail pieces, each as pairs of node indices. */
+    static TrackNetwork network(double[][] vertices, int[] railEdgeEnds, int[] lightRailEdgeEnds) {
         int[] latE7 = new int[vertices.length];
         int[] lonE7 = new int[vertices.length];
         for (int v = 0; v < vertices.length; v++) {
             latE7[v] = (int) Math.round(vertices[v][0] * TrackNetwork.E7);
             lonE7[v] = (int) Math.round(vertices[v][1] * TrackNetwork.E7);
         }
+        return TrackNetwork.of(latE7, lonE7, edges(railEdgeEnds), edges(lightRailEdgeEnds));
+    }
+
+    private static long[] edges(int[] edgeEnds) {
         long[] edges = new long[edgeEnds.length / 2];
         for (int e = 0; e < edges.length; e++) {
             edges[e] = (long) edgeEnds[2 * e] << Integer.SIZE | edgeEnds[2 * e + 1];
         }
-        return TrackNetwork.of(latE7, lonE7, edges);
+        return edges;
     }
 }

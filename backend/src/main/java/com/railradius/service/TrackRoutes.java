@@ -15,7 +15,8 @@ import java.util.stream.IntStream;
  * near one station to the track near the other, searched with A* over the junctions (#112). A station reaches the
  * junctions at both ends of each chain near it; two stations on one chain also have the way along it. A path far
  * longer than the straight line is taken for no match, since a train between two consecutive stops runs near the
- * straight line, and the bound keeps a search that finds no track from walking the whole network.
+ * straight line, and the bound keeps a search that finds no track from walking the whole network. Light rail costs
+ * more than rail (#114), so a main line train keeps to its rail where a light rail line runs beside it.
  */
 final class TrackRoutes {
 
@@ -23,6 +24,10 @@ final class TrackRoutes {
     // Reaching the track from the station costs more than riding along it, so the nearest track wins over a
     // shorter ride from a track farther away (a parallel line next to the station)
     private static final double SNAP_COST_FACTOR = 3;
+    // OSM tags S-Bahn lines light rail, but also Stadtbahn lines that run beside a main line and cut its corners
+    // (Budapest - Gödöllő, Köln - Bonn) by up to 15 %. Twice the cost keeps trains on the main line there, while an
+    // S-Bahn whose own track is all light rail still finds it before the main line's detour
+    private static final double LIGHT_RAIL_COST_FACTOR = 2;
     private static final double MAX_DETOUR_FACTOR = 3;
     private static final double MAX_DETOUR_EXTRA_METERS = 10_000;
     private static final int NO_CHAIN = -1;
@@ -97,7 +102,7 @@ final class TrackRoutes {
             }
             network.forEachChain(entry.junction, chain -> {
                 int next = network.otherEnd(chain, entry.junction);
-                double cost = entry.costMeters + network.chainMeters(chain);
+                double cost = entry.costMeters + costFactor(network, chain) * network.chainMeters(chain);
                 if (cost > maxCostMeters || cost >= costs.getOrDefault(next, Double.POSITIVE_INFINITY)) return;
                 costs.put(next, cost);
                 boolean forward = network.chainFrom(chain) == entry.junction;
@@ -171,14 +176,19 @@ final class TrackRoutes {
         return best;
     }
 
-    /** How far along the chain each of its positions lies. */
+    /** What riding along the chain costs up to each of its positions. */
     private static double[] offsetsMeters(TrackNetwork network, int chain) {
+        double factor = costFactor(network, chain);
         double[] offsets = new double[network.lastPosition(chain) + 1];
         for (int position = 1; position < offsets.length; position++) {
-            offsets[position] = offsets[position - 1]
-                    + network.distanceMeters(network.pointAt(chain, position - 1), network.pointAt(chain, position));
+            offsets[position] = offsets[position - 1] + factor
+                    * network.distanceMeters(network.pointAt(chain, position - 1), network.pointAt(chain, position));
         }
         return offsets;
+    }
+
+    private static double costFactor(TrackNetwork network, int chain) {
+        return network.isLightRail(chain) ? LIGHT_RAIL_COST_FACTOR : 1;
     }
 
     /** Never more than the rest of the way: every target point lies within the snap radius of the station. */

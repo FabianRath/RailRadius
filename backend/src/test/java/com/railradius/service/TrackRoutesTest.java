@@ -5,6 +5,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.stream.IntStream;
 
 import static com.railradius.service.TrackTestNetworks.A_LAT;
 import static com.railradius.service.TrackTestNetworks.A_LON;
@@ -101,6 +102,42 @@ class TrackRoutesTest {
                 .containsExactly(at(48.00, 16.04), at(48.00, 16.00), at(48.03, 16.00));
         assertThat(positions(ring, TrackRoutes.route(ring, 48.00, 16.04, 48.06, 16.04)))
                 .containsExactly(at(48.00, 16.04), at(48.06, 16.04));
+    }
+
+    @Test
+    void aTrainStaysOnItsRailLineThoughALightRailLineBesideItIsShorter() {
+        // The bend is 10 km, the light rail chord 7.4 km
+        TrackNetwork network = TrackTestNetworks.bendWithLightRailChord();
+        assertThat(positions(network, TrackRoutes.route(network, A_LAT, A_LON, C_LAT, C_LON)))
+                .containsExactly(at(A_LAT, A_LON), at(M_LAT, M_LON), at(C_LAT, C_LON));
+    }
+
+    @Test
+    void aTrainTakesTheLightRailLineWhereTheRailIsAFarDetour() {
+        TrackNetwork network = TrackTestNetworks.farDetourWithLightRailChord();
+        assertThat(positions(network, TrackRoutes.route(network, A_LAT, A_LON, C_LAT, C_LON)))
+                .containsExactly(at(A_LAT, A_LON), at(C_LAT, C_LON));
+    }
+
+    @Test
+    void whereRailTurnsIntoLightRailIsAJunction() {
+        TrackNetwork line = TrackTestNetworks.network(new double[][] {
+                {LINE_LAT, 16.00}, {LINE_LAT, 16.02}, {LINE_LAT, 16.04}}, new int[] {0, 1}, new int[] {1, 2});
+
+        assertThat(line.junctionCount()).isEqualTo(3);
+        assertThat(IntStream.range(0, line.chainCount()).filter(line::isLightRail).count()).isEqualTo(1);
+    }
+
+    @Test
+    void aWrittenNetworkKeepsItsLightRail() throws IOException {
+        Path file = tempDir.resolve("tracks.bin");
+        TrackTestNetworks.bendWithLightRailChord().write(file, new byte[BinaryBlocks.HASH_BYTES]);
+
+        TrackNetwork read = TrackNetwork.read(file);
+
+        assertThat(IntStream.range(0, read.chainCount()).filter(read::isLightRail).count()).isEqualTo(1);
+        assertThat(positions(read, TrackRoutes.route(read, A_LAT, A_LON, C_LAT, C_LON)))
+                .containsExactly(at(A_LAT, A_LON), at(M_LAT, M_LON), at(C_LAT, C_LON));
     }
 
     @Test

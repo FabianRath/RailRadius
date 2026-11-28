@@ -312,6 +312,20 @@ Routing sweep on full data, 1 change, 60 random reachable stations from each of 
 - **Misses:** track the network leaves out (Berlin's north–south S-Bahn tunnel, Copenhagen's S-tog, Hamburg's City-S-Bahn: likely `railway=light_rail` in OSM; tram-trains in Ansbach, Weißenburg, Chambéry), ferries (Villa S. Giovanni → Messina), and one stop with wrong coordinates: the `belgien` feed's `PASSAU HBF` lies 1° south of Passau (47.57 instead of 48.57), so its pairs find no track.
 - **Server budget:** the deploy's `-Xmx1280m` keeps about 1,125 MB beside the network, above the `-Xmx1g` row of [Server size](#server-size-s25-2026-10-13), where every search finished (one full GC). The burst test was not run again with the network loaded.
 
+**Light rail (#114, 2026-11-28).** OSM tags many S-Bahn lines `railway=light_rail` (Berlin's north–south tunnel, Hamburg's City-S-Bahn, Copenhagen's S-tog), and the Europe extract has 23,304 such ways (193,569 nodes, 1.7 % of the rail's). No tag tells S-Bahn from Stadtbahn and light metro: `usage=main`/`branch` is on Porto's metro and Frankfurt's U-Bahn too, `railway:traffic_mode` is on 10 % of the ways, and being joined to the rail network holds for the Köln and Düsseldorf Stadtbahnen and the Budapest HÉV as well as the S-Bahns. Sweep: 1 change, 60 journeys from each of the ten starts above plus Berlin Hbf, København H and Hamburg Hbf, the same seeded sample for every network (6,546 unique stop pairs), full data, against the junction graph as the baseline:
+
+| Network | Pairs matched | Mainline lines off their route |
+|---|---|---|
+| Rail only (baseline) | 6,472 (98.9 %) | – |
+| All light rail as rail | 6,521 (99.6 %) | Budapest-Keleti → Hatvan IC on the Gödöllő HÉV (7.1 km off), Nightjet into Köln on the Rhine-bank Stadtbahn (6.7 km), Berlin → Warnemünde RE on the Hermsdorf S-Bahn (6.7 km), København → Hamburg ECE on the Køge Bugt line (2.7 km) |
+| Light rail at 2× cost, with sidings | 6,521 | Hamburg → Neumünster and Linköping via the AKN (20 km off), over a 181 m light rail link at Eidelstedt; the same at 3× and 5× |
+| **Light rail running track at 2× cost** (built) | **6,521 (99.6 %)** | none over 100 m |
+
+- **Gained:** 49 pairs, all S-Bahn and S-tog legs (Hamburg S1/S3, Berlin S1/S25 through the north–south tunnel, København A/B/C/E); none lost. Five matched lines got shorter as they now follow their own track (Berlin S42 Südkreuz → Schönhauser Allee 6.0 → 2.3 km, S9 5.9 → 2.5 km, Hamburg S1 Altona → Rübenkamp 4.2 → 0.7 km, the Karlsruhe S32 tram-train); no other line moved.
+- **Cost:** 17,353 light rail running track ways; 11,547,248 points (+1.4 %), 980,530 junctions, 1,206,460 chains; **106.9 MB** (+1.3 MB); 13.3 min to build; read at start in 1.0 s. Heap not measured again: by the #112 breakdown about +4 MB (points, grid, the per-chain flag). Journeys avg 20 ms, p95 43, max 151, as before.
+- **Dev area:** 99,746 rail and 822 light rail ways, 870,271 points, 65,984 junctions, 81,672 chains, 7.9 MB, 32 s.
+- **Still missing:** tram-trains on street track (`railway=tram`: Baden-Baden → Karlsruhe Rheinhafen S7), the ferry and the stop with wrong coordinates above.
+
 ## Rail tiles (#93, 2026-11-27)
 The rail-only basemap tiles of the dev area (Austria, Hungary, Slovakia), built by `scripts/rail-tiles.sh` on the dev machine:
 - **Tiles** (`data/rail-tiles/`): 4,157 tiles z4–z12, 172 of them merged from two countries; **0.73 MB** of tile bytes (5.2 MB on an NTFS disk, as each small file takes a cluster), **0.61 MB** gzipped as one archive. z4–z7: 23 tiles, 34 KB.
