@@ -54,3 +54,6 @@ MANUAL_TEST.md
 # llm-council skill output
 council-report-*.html
 council-transcript-*.md
+
+# Local tiles of the redesign prototype (prototype/redesign branch), never served by main
+/frontend/prototype-tiles/
