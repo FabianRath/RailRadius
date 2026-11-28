@@ -1,0 +1,137 @@
+package com.railradius.service;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.LongStream;
+
+import static com.railradius.service.OsmPbfTestFiles.DATA_BLOB;
+import static com.railradius.service.OsmPbfTestFiles.HEADER_BLOB;
+import static com.railradius.service.OsmPbfTestFiles.block;
+import static com.railradius.service.OsmPbfTestFiles.concat;
+import static com.railradius.service.OsmPbfTestFiles.dense;
+import static com.railradius.service.OsmPbfTestFiles.rawBlob;
+import static com.railradius.service.OsmPbfTestFiles.way;
+import static com.railradius.service.OsmPbfTestFiles.zlibBlob;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class OsmPbfReaderTest {
+
+    // Many more blocks than are inflated at once, every seventh one large, so the blocks inflate out of file order
+    private static final int BLOCK_COUNT = 300;
+    private static final int LARGE_BLOCK_EVERY = 7, LARGE_BLOCK_NODES = 20_000, SMALL_BLOCK_NODES = 30;
+    // Every fifth block has no railway in its string table, every eleventh is stored raw
+    private static final int NO_RAILWAY_EVERY = 5, RAW_BLOCK_EVERY = 11;
+    private static final long IDS_PER_BLOCK = 100_000;
+    private static final List<String> STRINGS = List.of("", "railway", "rail", "highway", "primary");
+    private static final List<String> STRINGS_WITHOUT_RAILWAY = List.of("", "highway", "primary");
+    private static final int RAILWAY = 1, RAIL = 2, HIGHWAY = 3, PRIMARY = 4;
+    private static final byte[] ZLIB_HEADER = {0x78, (byte) 0x9c};
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void nodesArriveInFileOrderAcrossManyBlocks() throws IOException {
+        List<Node> nodes = new ArrayList<>();
+
+        OsmPbfReader.readNodes(manyBlocks(), (id, lat, lon) -> nodes.add(new Node(id, lat, lon)));
+
+        List<Node> expected = new ArrayList<>();
+        for (int b = 0; b < BLOCK_COUNT; b++) {
+            for (long id : nodeIds(b)) expected.add(new Node(id, latE7(id), lonE7(id)));
+        }
+        assertThat(nodes).containsExactlyElementsOf(expected);
+    }
+
+    @Test
+    void waysWithTheKeyArriveInFileOrderAcrossManyBlocks() throws IOException {
+        List<Way> ways = new ArrayList<>();
+
+        OsmPbfReader.readWays(manyBlocks(), "railway",
+                (nodeIds, tags) -> ways.add(new Way(Arrays.stream(nodeIds).boxed().toList(), tags)));
+
+        List<Way> expected = new ArrayList<>();
+        for (int b = 0; b < BLOCK_COUNT; b++) {
+            if (b % NO_RAILWAY_EVERY == 0) continue;
+            long[] ids = nodeIds(b);
+            expected.add(new Way(List.of(ids[0], ids[1], ids[2]), Map.of("railway", "rail")));
+            expected.add(new Way(List.of(ids[2], ids[0]), Map.of("railway", "rail", "highway", "primary")));
+        }
+        assertThat(ways).containsExactlyElementsOf(expected);
+    }
+
+    @Test
+    void aBlockThatIsNoZlibDataFailsTheRead() throws IOException {
+        byte[] broken = blockBlob(LARGE_BLOCK_EVERY);
+        int zlibStart = zlibHeaderAt(broken);
+        broken[zlibStart] = 0;
+        broken[zlibStart + 1] = 0;
+        Path file = OsmPbfTestFiles.write(tempDir.resolve("broken.osm.pbf"), zlibBlob(HEADER_BLOB, new byte[0]),
+                blockBlob(1), broken, blockBlob(2));
+
+        assertThatThrownBy(() -> OsmPbfReader.readNodes(file, (id, lat, lon) -> { }))
+                .isInstanceOf(IOException.class);
+    }
+
+    /**
+     * A header, then {@link #BLOCK_COUNT} data blocks. Block b holds dense nodes b * 100000 onward, a railway over its
+     * first three nodes, a road, and a road that is also a railway; a block without railway in its strings holds
+     * two roads instead.
+     */
+    private Path manyBlocks() throws IOException {
+        byte[][] blobs = new byte[BLOCK_COUNT + 1][];
+        blobs[0] = zlibBlob(HEADER_BLOB, new byte[0]);
+        for (int b = 0; b < BLOCK_COUNT; b++) blobs[b + 1] = blockBlob(b);
+        return OsmPbfTestFiles.write(tempDir.resolve("many.osm.pbf"), blobs);
+    }
+
+    private static byte[] blockBlob(int b) {
+        long[] ids = nodeIds(b);
+        byte[] nodes = dense(ids, LongStream.of(ids).map(id -> latE7(id)).toArray(),
+                LongStream.of(ids).map(id -> lonE7(id)).toArray());
+        byte[] data;
+        if (b % NO_RAILWAY_EVERY == 0) {
+            data = block(STRINGS_WITHOUT_RAILWAY, nodes, concat(way(1, 1, 2, ids[0], ids[1]), way(2, 1, 2, ids[1])));
+        } else {
+            byte[] ways = concat(way(1, RAILWAY, RAIL, ids[0], ids[1], ids[2]), way(2, HIGHWAY, PRIMARY, ids[1]),
+                    way(3, new int[] {RAILWAY, HIGHWAY}, new int[] {RAIL, PRIMARY}, ids[2], ids[0]));
+            data = block(STRINGS, nodes, ways);
+        }
+        return b % RAW_BLOCK_EVERY == 0 ? rawBlob(DATA_BLOB, data) : zlibBlob(DATA_BLOB, data);
+    }
+
+    /** Where the zlib stream starts: its header at the default compression level. */
+    private static int zlibHeaderAt(byte[] blob) {
+        for (int i = 0; i + 1 < blob.length; i++) {
+            if (blob[i] == ZLIB_HEADER[0] && blob[i + 1] == ZLIB_HEADER[1]) return i;
+        }
+        throw new IllegalStateException("No zlib header");
+    }
+
+    private static long[] nodeIds(int b) {
+        int count = b % LARGE_BLOCK_EVERY == 0 ? LARGE_BLOCK_NODES : SMALL_BLOCK_NODES;
+        return LongStream.range(0, count).map(i -> b * IDS_PER_BLOCK + i).toArray();
+    }
+
+    private static int latE7(long id) {
+        return (int) (470_000_000 + id % 10_000_000);
+    }
+
+    private static int lonE7(long id) {
+        return (int) (160_000_000 - id % 30_000_000);
+    }
+
+    private record Node(long id, int latE7, int lonE7) {
+    }
+
+    private record Way(List<Long> nodeIds, Map<String, String> tags) {
+    }
+}
