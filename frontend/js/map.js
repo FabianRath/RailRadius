@@ -12,6 +12,8 @@ const FIT_PADDING_PX = 50;
 const FIT_MAX_ZOOM = 12;
 const RAILWAY_MIN_ZOOM = 8;
 const POPUP_MAX_WIDTH = '360px';
+// Close enough to see the streets and tracks around a place shown from the admin panel
+const PLACE_ZOOM = 13;
 const JOURNEY_LINE_WIDTH_PX = 5;
 const JOURNEY_CASING_WIDTH_PX = 9;
 const JOURNEY_UNMATCHED_WIDTH_PX = 3;
@@ -63,6 +65,7 @@ let map;
 let reachableFeatures = [];
 let reachableRenderPending = false;
 let startMarker = null;
+let placePopup = null;
 
 /** Adds a button under the zoom buttons, styled like them. */
 export function addMapButton(button) {
@@ -346,6 +349,17 @@ export function fitToPoints(points) {
 /** Moves straight to the bounds ([[west, south], [east, north]]), without the fly animation. */
 export function jumpToBounds(bounds) {
     map.fitBounds(bounds, { padding: FIT_PADDING_PX, maxZoom: FIT_MAX_ZOOM, animate: false });
+}
+
+/** Flies to the position and shows html in a popup there, in place of the last one shown this way. */
+export function showPlace(lat, lon, html) {
+    placePopup?.remove();
+    map.flyTo({ center: [lon, lat], zoom: PLACE_ZOOM });
+    placePopup = new Popup({ maxWidth: POPUP_MAX_WIDTH, className: 'station-popup' })
+        .setLngLat([lon, lat])
+        .setHTML(html)
+        .addTo(map);
+    snapToWholePixels(placePopup.getElement());
 }
 
 /** Shows a popup with buildHtml(featureProperties) when a point of the layer is clicked. */
