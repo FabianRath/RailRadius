@@ -11,9 +11,9 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.stream.LongStream;
+import java.util.stream.Stream;
 
 /**
  * Builds the {@link TrackNetwork} file from OSM extracts (#110), run by scripts/rail-tracks.sh. Two passes over each
@@ -27,6 +27,12 @@ public final class TrackNetworkExtract {
     // What the rail tiles draw (scripts/rail-tiles.yml), and also service track (sidings, yards, crossovers), which the
     // tiles leave out: it links a station's platforms to the line, so a train can be followed into the station
     private static final Set<String> RUNNING_TRACK = Set.of("rail", "narrow_gauge");
+    // OSM tags many S-Bahn lines so (#114), but also Stadtbahn and light metro lines our timetable lacks, and no tag
+    // tells them apart: the network keeps them, marked, and routing prefers the rail (TrackRoutes). Only their running
+    // track: a light rail siding or crossover can join a main line to a branch beside it (Hamburg-Eidelstedt: 181 m
+    // to the AKN), and a short piece costs little more however light rail is weighted
+    private static final String LIGHT_RAIL = "light_rail";
+    private static final String SERVICE = "service";
 
     private TrackNetworkExtract() {
     }
@@ -46,13 +52,17 @@ public final class TrackNetworkExtract {
     }
 
     static TrackNetwork extract(List<Path> extracts) throws IOException {
-        List<long[]> ways = new ArrayList<>();
+        List<long[]> railWays = new ArrayList<>();
+        List<long[]> lightRailWays = new ArrayList<>();
         for (Path extract : extracts) {
             OsmPbfReader.readWays(extract, RAILWAY, (nodeIds, tags) -> {
-                if (isRunningTrack(tags)) ways.add(nodeIds);
+                String railway = tags.get(RAILWAY);
+                if (RUNNING_TRACK.contains(railway)) railWays.add(nodeIds);
+                if (LIGHT_RAIL.equals(railway) && !tags.containsKey(SERVICE)) lightRailWays.add(nodeIds);
             });
         }
-        long[] nodeIds = ways.stream().flatMapToLong(Arrays::stream).sorted().distinct().toArray();
+        long[] nodeIds = Stream.concat(railWays.stream(), lightRailWays.stream()).flatMapToLong(Arrays::stream)
+                .sorted().distinct().toArray();
         int[] latE7 = new int[nodeIds.length];
         int[] lonE7 = new int[nodeIds.length];
         boolean[] found = new boolean[nodeIds.length];
@@ -75,14 +85,19 @@ public final class TrackNetworkExtract {
                 lonE7[vertexOf[node]] = lonE7[node];
             }
         }
-        long[] edges = ways.stream().flatMapToLong(way -> edges(way, nodeIds, vertexOf)).sorted().distinct().toArray();
-        log.info("{} running track ways, {} nodes, {} not in the extracts", ways.size(), nodeIds.length,
-                nodeIds.length - vertexCount);
-        return TrackNetwork.of(Arrays.copyOf(latE7, vertexCount), Arrays.copyOf(lonE7, vertexCount), edges);
+        long[] railEdges = edges(railWays, nodeIds, vertexOf).toArray();
+        // A piece that is both stays rail
+        long[] lightRailEdges = edges(lightRailWays, nodeIds, vertexOf)
+                .filter(edge -> Arrays.binarySearch(railEdges, edge) < 0).toArray();
+        log.info("{} rail and {} light rail ways, {} nodes, {} not in the extracts", railWays.size(),
+                lightRailWays.size(), nodeIds.length, nodeIds.length - vertexCount);
+        return TrackNetwork.of(Arrays.copyOf(latE7, vertexCount), Arrays.copyOf(lonE7, vertexCount), railEdges,
+                lightRailEdges);
     }
 
-    private static boolean isRunningTrack(Map<String, String> tags) {
-        return RUNNING_TRACK.contains(tags.get(RAILWAY));
+    /** The ways' track pieces, each once and in ascending order. */
+    private static LongStream edges(List<long[]> ways, long[] nodeIds, int[] vertexOf) {
+        return ways.stream().flatMapToLong(way -> edges(way, nodeIds, vertexOf)).sorted().distinct();
     }
 
     /** The way's track pieces as (a << 32 | b) with a < b, so the same piece from two extracts is one edge. */

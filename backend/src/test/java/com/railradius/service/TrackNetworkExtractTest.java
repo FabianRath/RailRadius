@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.IntStream;
 import java.util.zip.Deflater;
 
 import static com.railradius.service.TrackTestNetworks.at;
@@ -20,8 +21,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TrackNetworkExtractTest {
 
     // String table of the test block; index 0 is empty by the format's convention
-    private static final List<String> STRINGS = List.of("", "railway", "rail", "highway", "primary", "abandoned");
+    private static final List<String> STRINGS = List.of("", "railway", "rail", "highway", "primary", "abandoned",
+            "light_rail", "service", "siding");
     private static final int RAILWAY = 1, RAIL = 2, HIGHWAY = 3, PRIMARY = 4, ABANDONED = 5;
+    private static final int LIGHT_RAIL = 6, SERVICE = 7, SIDING = 8;
     private static final long MISSING_NODE = 99;
 
     @TempDir
@@ -31,33 +34,48 @@ class TrackNetworkExtractTest {
     void onlyTheRunningTrackBecomesTheNetwork() throws IOException {
         TrackNetwork network = TrackNetworkExtract.extract(List.of(extract("a.osm.pbf")));
 
-        assertThat(network.pointCount()).as("nodes 1, 2 and 3 of the rail way").isEqualTo(3);
-        assertThat(network.chainCount()).isEqualTo(1);
+        assertThat(network.pointCount())
+                .as("nodes 1, 2 and 3 of the rail way, 6 of the light rail way, not 7 of its siding").isEqualTo(4);
+        assertThat(network.chainCount()).as("the rail way, and the light rail way from its end").isEqualTo(2);
+        assertThat(IntStream.range(0, network.chainCount()).filter(network::isLightRail).count()).isEqualTo(1);
         assertThat(positions(network, TrackRoutes.route(network, 48.0, 16.0, 48.0, 16.1)))
                 .containsExactly(at(48.0, 16.0), at(48.03, 16.05), at(48.0, 16.1));
+    }
+
+    @Test
+    void lightRailCarriesTheRouteOnFromTheRail() throws IOException {
+        TrackNetwork network = TrackNetworkExtract.extract(List.of(extract("a.osm.pbf")));
+
+        assertThat(positions(network, TrackRoutes.route(network, 48.0, 16.0, 48.0, 16.2)))
+                .containsExactly(at(48.0, 16.0), at(48.03, 16.05), at(48.0, 16.1), at(48.0, 16.2));
     }
 
     @Test
     void trackInTwoExtractsIsOneTrack() throws IOException {
         TrackNetwork network = TrackNetworkExtract.extract(List.of(extract("a.osm.pbf"), extract("b.osm.pbf")));
 
-        assertThat(network.pointCount()).isEqualTo(3);
-        assertThat(network.chainCount()).isEqualTo(1);
+        assertThat(network.pointCount()).isEqualTo(4);
+        assertThat(network.chainCount()).isEqualTo(2);
     }
 
     /**
      * An OSM header block, then one data block: nodes 1-3 on a rail way that bends, nodes 4 and 5 on a road and an
-     * abandoned railway, and a rail way to a node the extract lacks.
+     * abandoned railway, node 6 on a light rail way on from node 3, node 7 on a light rail siding from node 6, and a
+     * rail way to a node the extract lacks.
      */
     private Path extract(String name) throws IOException {
-        byte[] nodes = message(2, dense(new long[] {1, 2, 3, 4, 5},
-                new long[] {480_000_000, 480_300_000, 480_000_000, 481_000_000, 482_000_000},
-                new long[] {160_000_000, 160_500_000, 161_000_000, 160_000_000, 160_000_000}));
+        byte[] nodes = message(2, dense(new long[] {1, 2, 3, 4, 5, 6, 7},
+                new long[] {480_000_000, 480_300_000, 480_000_000, 481_000_000, 482_000_000, 480_000_000,
+                    480_000_000},
+                new long[] {160_000_000, 160_500_000, 161_000_000, 160_000_000, 160_000_000, 162_000_000,
+                    163_000_000}));
         byte[] ways = concat(
                 message(3, way(10, RAILWAY, RAIL, 1, 2, 3)),
                 message(3, way(11, HIGHWAY, PRIMARY, 3, 4)),
                 message(3, way(12, RAILWAY, ABANDONED, 4, 5)),
-                message(3, way(13, RAILWAY, RAIL, 3, MISSING_NODE)));
+                message(3, way(13, RAILWAY, RAIL, 3, MISSING_NODE)),
+                message(3, way(14, RAILWAY, LIGHT_RAIL, 3, 6)),
+                message(3, way(15, new int[] {RAILWAY, SERVICE}, new int[] {LIGHT_RAIL, SIDING}, 6, 7)));
         byte[] strings = concat(STRINGS.stream().map(s -> bytesField(1, s.getBytes(StandardCharsets.UTF_8)))
                 .toArray(byte[][]::new));
         byte[] block = concat(message(1, strings), message(2, nodes), message(2, ways));
@@ -75,8 +93,16 @@ class TrackNetworkExtractTest {
     }
 
     private static byte[] way(long id, int key, int value, long... refs) {
-        return concat(varintField(1, id), bytesField(2, varint(key)), bytesField(3, varint(value)),
+        return way(id, new int[] {key}, new int[] {value}, refs);
+    }
+
+    private static byte[] way(long id, int[] keys, int[] values, long... refs) {
+        return concat(varintField(1, id), bytesField(2, packed(keys)), bytesField(3, packed(values)),
                 bytesField(8, deltas(refs)));
+    }
+
+    private static byte[] packed(int[] values) {
+        return concat(Arrays.stream(values).mapToObj(v -> varint(v)).toArray(byte[][]::new));
     }
 
     private static void writeBlob(ByteArrayOutputStream file, String type, byte[] data) throws IOException {
