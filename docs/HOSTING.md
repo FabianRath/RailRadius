@@ -9,6 +9,7 @@ How much server RailRadius needs, measured on the full data. Re-measure when the
 - Rollback: the git tag `pre-compact` with its JSON cache `data/gtfs-cache.json` (the legacy engine, `-Xmx9g`).
 - The server needs the jar, `frontend/` and `data/gtfs-store.bin`. No zips, so a small disk is enough. Build the browser engine before copying `frontend/` (`mvn -f backend/pom.xml test`, then `mvn -f browser-engine/pom.xml clean verify`), so `frontend/engine/` is there; without it every search runs on the server (#12).
 - Rail tiles (#98): the server also needs the folder `data/rail-tiles/` (without it the map keeps OpenFreeMap's rail, z8+ only). Build it by hand on the dev machine before a deploy, about every three months (OSM rail changes slowly), with `RAIL_TILES_WORK=E:/TMP/osm-rail scripts/rail-tiles.sh europe`, and upload it with the deploy like `gtfs-store.bin`. Keep the extract in the work dir for the next build. Disk: see [Rail tiles](#rail-tiles-93-2026-11-27).
+- Track network (#112): the server also needs `data/rail-tracks.bin` (106 MB; without it journeys are drawn as straight lines between the stops). Build it from the same extract right after the rail tiles, so the lines sit on the drawn track: `RAIL_TILES_WORK=E:/TMP/osm-rail scripts/rail-tracks.sh europe` (13 min, `-Xmx12g`). It replaces the dev area's file in `backend/data/`, so build the dev one again afterwards (`scripts/rail-tracks.sh`, 37 s) if you keep developing on dev data. Upload it with the deploy like `gtfs-store.bin`; the app reads it at start (~1 s), and logs an error and draws straight lines if its format is older than the jar's. See [Track network](#track-network-110-2026-11-28).
 - Set `RAILRADIUS_ADMIN_TOKEN` to a long random value (e.g. 32+ random bytes in hex): the feed alerts (F29) are turned on and paused in the admin panel, which needs it. It also exempts its holder from the search rate limit and opens the whole admin API (reload, cache delete, feed download) to them, so keep it secret. Unset, `/api/admin/**` answers 403. The proxy keeps the admin API off the internet anyway: see [Admin surface](#admin-surface-s35).
 - Feed alert mail (F29): set `SPRING_MAIL_HOST`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` and `RAILRADIUS_ALERTS_TO` (for Gmail: `smtp.gmail.com` and an app password), then open the admin panel → Alerts, send a test email and turn alerts on. They stay off until then, so a server that isn't live yet sends nothing. On/off and the pauses are kept in `data/feed-alerts.json`, so `data/` must be writable. The alerts read how long each feed runs from `gtfs-store.bin`, not from zips; a store written before format version 2 is not read at all, so build it again from the zips before deploying this version.
 - The search rate limit (F26) is per client IP. Behind a reverse proxy (nginx, Caddy, Cloudflare) set `RAILRADIUS_FORWARD_HEADERS_STRATEGY=native`, or every visitor shares the proxy's budget. Without one, leave it unset: clients could otherwise fake their IP with `X-Forwarded-For`.
@@ -285,10 +286,31 @@ The timetable browsers search on (`BrowserDataFile`), built from the served grap
 
 ## Track network (#110, 2026-11-28)
 The graph journeys are routed on, of the dev area (Austria, Hungary, Slovakia), built by `scripts/rail-tracks.sh` from the extracts in `data/osm-rail/`:
-- **Network** (`data/rail-tracks.bin`): 99,746 running track ways, 861,721 vertices, 877,420 edges; **17 MB** on disk and about the same on the heap (five int arrays of vertex or edge length, plus the grid). Read at start in 71 ms.
+- **Network** (`data/rail-tracks.bin`): 99,746 running track ways, 861,721 nodes; as the node graph (format 1) 877,420 edges, **17 MB** on disk and about the same on the heap. Read at start in 71 ms. As the junction graph (#112, format 2): 65,939 junctions, 81,638 chains, **7.6 MB** on disk.
 - **Build time:** 32 s (each extract read twice: ways, then nodes; the inflating dominates), plus packaging the backend.
-- **Routing** (dev data, Wien Hbf and Budapest-Keleti with 1 change, 300 journeys to random reachable stations, nothing cached): 98.0 % of 3,421 stop pairs matched; every miss had a stop outside the three extracts (Břeclav, Tarvisio, Freilassing …). 15 ms per journey on average, 101 ms the slowest. Detours up to 4× the straight line are real (Semmering, Wien Meidling → Westbahnhof); Salzburg → Kufstein (2.9×) is wrong only on dev data, since the real route crosses Germany, which the dev extracts lack.
-- **Europe (not built yet):** the Europe extract is 25× the three dev extracts, so expect a network of a few hundred MB on the heap; it may need edges between junctions only (with the nodes between as their geometry) before it fits the server.
+- **Routing** (dev data, node graph, Wien Hbf and Budapest-Keleti with 1 change, 300 journeys to random reachable stations, nothing cached): 98.0 % of 3,421 stop pairs matched; every miss had a stop outside the three extracts (Břeclav, Tarvisio, Freilassing …). 15 ms per journey on average, 101 ms the slowest. Detours up to 4× the straight line are real (Semmering, Wien Meidling → Westbahnhof); Salzburg → Kufstein (2.9×) is wrong only on dev data, since the real route crosses Germany, which the dev extracts lack.
+
+**Europe (#112, 2026-11-28).** Built with `RAIL_TILES_WORK=E:/TMP/osm-rail scripts/rail-tracks.sh europe` from the Geofabrik Europe extract of #98 (35.6 GB), `-Xmx12g` (the node-graph build peaked at 1.2 GB of heap in its GC log; the junction-graph build was not logged). Full data served with `-Xmx3g`, compact object headers; idle live heap after two `GC.run`s with and without the network on a fresh app.
+
+| | Node graph (format 1) | Junction graph (format 2) |
+|---|---|---|
+| Size | 1,295,171 ways, 11,386,194 nodes, 11,611,265 edges | the same nodes as points; 977,656 junctions (8.6 %), 1,202,727 chains |
+| File | 230 MB | **106 MB** |
+| Build time | 13.6 min | **13.3 min** |
+| Read at start | 0.8 s | 1.0 s (chain lengths and the grid computed at read) |
+| Heap | +264 MB (585 vs 321 MB) | **+155 MB** (486 vs 331 MB): points 91 MB, grid 47 MB, chains and junctions ~25 MB |
+
+Routing sweep on full data, 1 change, 60 random reachable stations from each of Wien Hbf, Budapest-Keleti, Salzburg Hbf, Paris Gare de Lyon, Madrid-Chamartín, München Hbf, Stockholm C, Milano Centrale, Warszawa Centralna and Amsterdam Centraal (each run its own random sample), fresh app, nothing cached, `/journey` time at the client:
+
+| | Node graph | Junction graph |
+|---|---|---|
+| Stop pairs matched | 98.6 % of 8,953 | **99.4 %** of 9,343 |
+| Per journey | avg 23 ms, p50 16, p95 56, max 716 | avg **20 ms**, p50 17, p95 44, max 258 |
+
+- **Salzburg → Kufstein** now runs through Germany (Rosenheim): 1.70× the straight line, its southernmost point Kufstein itself.
+- **Largest detours** are short hops in cities, up to 4× over 1–3 km (Praha hl.n. → Bubny or Holešovice, Milano Centrale → Porta Garibaldi, Torino Porta Susa → Porta Nuova, Frankfurt Hbf → Südbahnhof), where the track leaves the station the other way.
+- **Misses:** track the network leaves out (Berlin's north–south S-Bahn tunnel, Copenhagen's S-tog, Hamburg's City-S-Bahn: likely `railway=light_rail` in OSM; tram-trains in Ansbach, Weißenburg, Chambéry), ferries (Villa S. Giovanni → Messina), and one stop with wrong coordinates: the `belgien` feed's `PASSAU HBF` lies 1° south of Passau (47.57 instead of 48.57), so its pairs find no track.
+- **Server budget:** the deploy's `-Xmx1280m` keeps about 1,125 MB beside the network, above the `-Xmx1g` row of [Server size](#server-size-s25-2026-10-13), where every search finished (one full GC). The burst test was not run again with the network loaded.
 
 ## Rail tiles (#93, 2026-11-27)
 The rail-only basemap tiles of the dev area (Austria, Hungary, Slovakia), built by `scripts/rail-tiles.sh` on the dev machine:

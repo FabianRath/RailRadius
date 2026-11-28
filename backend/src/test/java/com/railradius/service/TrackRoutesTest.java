@@ -5,30 +5,37 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
 
 import static com.railradius.service.TrackTestNetworks.A_LAT;
 import static com.railradius.service.TrackTestNetworks.A_LON;
 import static com.railradius.service.TrackTestNetworks.C_LAT;
 import static com.railradius.service.TrackTestNetworks.C_LON;
+import static com.railradius.service.TrackTestNetworks.M_LAT;
+import static com.railradius.service.TrackTestNetworks.M_LON;
+import static com.railradius.service.TrackTestNetworks.at;
+import static com.railradius.service.TrackTestNetworks.positions;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class TrackRoutesTest {
+
+    // A straight line along this latitude, its nodes 0.02° (1.5 km) apart, so a station snaps to its own node only
+    private static final double LINE_LAT = 48.0;
 
     @TempDir
     Path tempDir;
 
     @Test
     void theRouteFollowsTheTrackAroundTheBend() {
-        assertThat(TrackRoutes.route(TrackTestNetworks.bend(), A_LAT, A_LON, C_LAT, C_LON))
-                .hasValue(new int[] {0, 1, 2});
+        TrackNetwork bend = TrackTestNetworks.bend();
+        assertThat(positions(bend, TrackRoutes.route(bend, A_LAT, A_LON, C_LAT, C_LON)))
+                .containsExactly(at(A_LAT, A_LON), at(M_LAT, M_LON), at(C_LAT, C_LON));
     }
 
     @Test
     void theRouteRunsInBothDirections() {
-        assertThat(TrackRoutes.route(TrackTestNetworks.bend(), C_LAT, C_LON, A_LAT, A_LON))
-                .hasValue(new int[] {2, 1, 0});
+        TrackNetwork bend = TrackTestNetworks.bend();
+        assertThat(positions(bend, TrackRoutes.route(bend, C_LAT, C_LON, A_LAT, A_LON)))
+                .containsExactly(at(C_LAT, C_LON), at(M_LAT, M_LON), at(A_LAT, A_LON));
     }
 
     @Test
@@ -54,26 +61,59 @@ class TrackRoutesTest {
         TrackNetwork network = TrackTestNetworks.network(new double[][] {
                 {A_LAT, A_LON}, {A_LAT - 0.01, A_LON + 0.05}, {C_LAT, C_LON}, {A_LAT + 0.0027, A_LON}},
                 0, 1, 1, 2, 3, 2);
-        assertThat(TrackRoutes.route(network, A_LAT, A_LON, C_LAT, C_LON)).hasValue(new int[] {0, 1, 2});
+        assertThat(positions(network, TrackRoutes.route(network, A_LAT, A_LON, C_LAT, C_LON)))
+                .containsExactly(at(A_LAT, A_LON), at(A_LAT - 0.01, A_LON + 0.05), at(C_LAT, C_LON));
     }
 
     @Test
-    void aWrittenNetworkReadsBackWithItsVerticesAndEdges() throws IOException {
+    void stationsBetweenTheSameTwoJunctionsAreJoinedAlongTheTrackBetweenThem() {
+        TrackNetwork line = TrackTestNetworks.network(new double[][] {
+                {LINE_LAT, 16.00}, {LINE_LAT, 16.02}, {LINE_LAT, 16.04}, {LINE_LAT, 16.06}, {LINE_LAT, 16.08}},
+                0, 1, 1, 2, 2, 3, 3, 4);
+
+        assertThat(line.junctionCount()).as("only the two ends").isEqualTo(2);
+        assertThat(positions(line, TrackRoutes.route(line, LINE_LAT, 16.06, LINE_LAT, 16.02)))
+                .containsExactly(at(LINE_LAT, 16.06), at(LINE_LAT, 16.04), at(LINE_LAT, 16.02));
+    }
+
+    @Test
+    void aStationBetweenJunctionsReachesTheTrackBeyondThem() {
+        // A line through the junction at 16.04, where a branch leaves north
+        double branchLat = LINE_LAT + 0.02;
+        TrackNetwork network = TrackTestNetworks.network(new double[][] {
+                {LINE_LAT, 16.00}, {LINE_LAT, 16.02}, {LINE_LAT, 16.04}, {LINE_LAT, 16.06}, {branchLat, 16.04}},
+                0, 1, 1, 2, 2, 3, 2, 4);
+
+        assertThat(positions(network, TrackRoutes.route(network, LINE_LAT, 16.02, branchLat, 16.04)))
+                .containsExactly(at(LINE_LAT, 16.02), at(LINE_LAT, 16.04), at(branchLat, 16.04));
+        assertThat(positions(network, TrackRoutes.route(network, branchLat, 16.04, LINE_LAT, 16.02)))
+                .containsExactly(at(branchLat, 16.04), at(LINE_LAT, 16.04), at(LINE_LAT, 16.02));
+    }
+
+    @Test
+    void aRingOfTrackWithoutJunctionsIsRoutedTheShorterWayRound() {
+        // Corners 0 (where the ring gets its junction), 1, 2 far north, 3: from 1 to 3 the way round over 0 is shorter
+        TrackNetwork ring = TrackTestNetworks.network(new double[][] {
+                {48.00, 16.00}, {48.00, 16.04}, {48.06, 16.04}, {48.03, 16.00}}, 0, 1, 1, 2, 2, 3, 0, 3);
+
+        assertThat(ring.chainCount()).isEqualTo(1);
+        assertThat(positions(ring, TrackRoutes.route(ring, 48.00, 16.04, 48.03, 16.00)))
+                .containsExactly(at(48.00, 16.04), at(48.00, 16.00), at(48.03, 16.00));
+        assertThat(positions(ring, TrackRoutes.route(ring, 48.00, 16.04, 48.06, 16.04)))
+                .containsExactly(at(48.00, 16.04), at(48.06, 16.04));
+    }
+
+    @Test
+    void aWrittenNetworkReadsBackWithItsPointsAndChains() throws IOException {
         Path file = tempDir.resolve("tracks.bin");
         TrackTestNetworks.bend().write(file, new byte[BinaryBlocks.HASH_BYTES]);
 
         TrackNetwork read = TrackNetwork.read(file);
 
-        assertThat(read.vertexCount()).isEqualTo(3);
-        assertThat(read.edgeCount()).isEqualTo(2);
-        assertThat(read.lat(1)).isEqualTo(TrackTestNetworks.M_LAT);
-        assertThat(neighbours(read, 1)).containsExactlyInAnyOrder(0, 2);
-        assertThat(TrackRoutes.route(read, A_LAT, A_LON, C_LAT, C_LON)).hasValue(new int[] {0, 1, 2});
-    }
-
-    private static List<Integer> neighbours(TrackNetwork network, int vertex) {
-        List<Integer> neighbours = new ArrayList<>();
-        network.forEachNeighbour(vertex, neighbours::add);
-        return neighbours;
+        assertThat(read.pointCount()).isEqualTo(3);
+        assertThat(read.junctionCount()).as("A and C").isEqualTo(2);
+        assertThat(read.chainCount()).isEqualTo(1);
+        assertThat(positions(read, TrackRoutes.route(read, A_LAT, A_LON, C_LAT, C_LON)))
+                .containsExactly(at(A_LAT, A_LON), at(M_LAT, M_LON), at(C_LAT, C_LON));
     }
 }

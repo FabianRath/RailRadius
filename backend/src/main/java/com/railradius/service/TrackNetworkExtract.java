@@ -40,8 +40,9 @@ public final class TrackNetworkExtract {
         long startMs = System.currentTimeMillis();
         TrackNetwork network = extract(extracts);
         network.write(Path.of(args[0]), hash(extracts));
-        log.info("Track network: {} vertices, {} edges from {} extracts in {} s", network.vertexCount(),
-                network.edgeCount(), extracts.size(), (System.currentTimeMillis() - startMs) / 1000);
+        log.info("Track network: {} points, {} junctions, {} chains from {} extracts in {} s", network.pointCount(),
+                network.junctionCount(), network.chainCount(), extracts.size(),
+                (System.currentTimeMillis() - startMs) / 1000);
     }
 
     static TrackNetwork extract(List<Path> extracts) throws IOException {
