@@ -68,10 +68,8 @@ export function hideAdminPanel() {
     dialog.close();
 }
 
-// The tables need more room, so the panel widens while a tab other than Tools is open
 function showTab(name) {
     selectTab(tabs, views, name);
-    dialog.classList.toggle('admin-panel-wide', name !== 'tools');
     if (name === 'feeds') refreshFeeds();
     if (name === 'alerts') refreshFeedAlerts();
     if (name === 'stations') refreshStationSanity();
