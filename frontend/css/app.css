@@ -1067,8 +1067,6 @@ input[type="number"]::-webkit-inner-spin-button {
 /* ── Admin panel ── */
 .admin-panel {
     margin: auto;
-    width: min(560px, calc(100vw - 32px));
-    max-height: calc(100vh - 32px);
     font-size: 14px;
     font-variant-numeric: tabular-nums;
 }
@@ -1125,8 +1123,9 @@ input[type="number"]::-webkit-inner-spin-button {
     cursor: wait;
 }
 
-/* The Feeds tab fills the window; the panel is a column whose last item, the table, takes the rest and scrolls */
-.admin-panel-wide[open] {
+/* The panel fills the window on every tab; it is a column whose last item, the tab's view, takes the rest.
+   The tables scroll on their own, the Tools view scrolls as a whole. */
+.admin-panel[open] {
     display: flex;
     flex-direction: column;
     width: min(1400px, calc(100vw - 32px));
@@ -1134,11 +1133,15 @@ input[type="number"]::-webkit-inner-spin-button {
     overflow: hidden;
 }
 
-.admin-panel-wide .admin-view:not([hidden]) {
+.admin-panel .admin-view:not([hidden]) {
     display: flex;
     flex-direction: column;
     flex: 1;
     min-height: 0;
+}
+
+.admin-view[data-view="tools"] {
+    overflow-y: auto;
 }
 
 .dialog-tabs {
