@@ -16,13 +16,17 @@ final class StationOverrides {
     private static final String OVERRIDES_RESOURCE = "/station-overrides.txt";
     // hide and checked
     private static final int ACTION_ONLY_FIELDS = 3;
+    private static final int MERGE_FIELDS = 4;
     private static final int MOVE_FIELDS = 5;
 
-    /** CHECKED changes nothing: a person checked the stop and found it right, so the sanity rules leave it alone. */
-    enum Action { MOVE, HIDE, CHECKED }
+    /**
+     * CHECKED changes nothing: a person checked the stop and found it right, so the sanity rules leave it alone.
+     * MERGE folds the stop into another station, which keeps its name and position.
+     */
+    enum Action { MOVE, HIDE, CHECKED, MERGE }
 
-    /** lat and lon are set for {@link Action#MOVE} only. */
-    record Override(String source, String rawStopId, Action action, double lat, double lon) {}
+    /** lat and lon are set for {@link Action#MOVE} only, mergeInto (a canonical stop ID) for {@link Action#MERGE}. */
+    record Override(String source, String rawStopId, Action action, double lat, double lon, String mergeInto) {}
 
     private final Map<String, Override> bySourceAndStop = new HashMap<>();
 
@@ -47,7 +51,7 @@ final class StationOverrides {
         return source + ":" + rawStopId;
     }
 
-    // Format: source;raw stop ID;move;lat;lon or source;raw stop ID;hide or source;raw stop ID;checked
+    // Format: source;raw stop ID; then move;lat;lon or hide or checked or merge;canonical stop ID
     private static Override parse(String line) {
         String[] fields = line.split(";");
         if (fields.length < ACTION_ONLY_FIELDS) throw new IllegalStateException("Invalid station override: " + line);
@@ -55,14 +59,17 @@ final class StationOverrides {
         String rawStopId = fields[1].strip();
         String action = fields[2].strip();
         if (action.equals("hide") && fields.length == ACTION_ONLY_FIELDS) {
-            return new Override(source, rawStopId, Action.HIDE, Double.NaN, Double.NaN);
+            return new Override(source, rawStopId, Action.HIDE, Double.NaN, Double.NaN, null);
         }
         if (action.equals("checked") && fields.length == ACTION_ONLY_FIELDS) {
-            return new Override(source, rawStopId, Action.CHECKED, Double.NaN, Double.NaN);
+            return new Override(source, rawStopId, Action.CHECKED, Double.NaN, Double.NaN, null);
+        }
+        if (action.equals("merge") && fields.length == MERGE_FIELDS) {
+            return new Override(source, rawStopId, Action.MERGE, Double.NaN, Double.NaN, fields[3].strip());
         }
         if (action.equals("move") && fields.length == MOVE_FIELDS) {
             return new Override(source, rawStopId, Action.MOVE,
-                    Double.parseDouble(fields[3].strip()), Double.parseDouble(fields[4].strip()));
+                    Double.parseDouble(fields[3].strip()), Double.parseDouble(fields[4].strip()), null);
         }
         throw new IllegalStateException("Invalid station override: " + line);
     }

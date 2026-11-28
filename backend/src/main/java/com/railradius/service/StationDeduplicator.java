@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.dto.AppliedStationOverride;
 import com.railradius.model.Station;
 import com.railradius.util.Coordinates;
 import com.railradius.util.StopIds;
@@ -28,7 +29,8 @@ import java.util.stream.Collectors;
  *       and 3 first, as it compares neighbouring stations;</li>
  *   <li>a feed's stops abroad folded into the local feed's station ({@link ForeignStopSnapper}).</li>
  * </ol>
- * In rules 1 to 4 the better connected station survives; in rule 5 the local one.
+ * In rules 1 to 4 the better connected station survives; in rule 5 the local one. Last, the {@code merge} lines of
+ * {@code station-overrides.txt} fold a stop into the station they name, which survives whatever the rules decided.
  */
 @Component
 @Slf4j
@@ -67,8 +69,26 @@ public class StationDeduplicator {
         mergeSharedTrains(network, candidates, aliasToCanonical);
         int snapped = ForeignStopSnapper.snap(network.stations(), nameMatcher, aliasToCanonical);
         log.info("  Foreign stops merged into the local station: {}", snapped);
+        mergeByOverride(network, aliasToCanonical);
         if (!aliasToCanonical.isEmpty()) network.mergeStations(aliasToCanonical);
         log.info("  Deduplication complete: {} total stations merged", aliasToCanonical.size());
+    }
+
+    /**
+     * Folds each stop that {@code station-overrides.txt} merges into the station it names. That station stays
+     * canonical: a rule that merged it into another station, perhaps the stop itself, is undone.
+     */
+    private static void mergeByOverride(RailNetwork network, Map<String, String> aliasToCanonical) {
+        for (AppliedStationOverride merge : network.appliedOverrides()) {
+            if (!"merge".equals(merge.getAction())) continue;
+            if (network.getStation(merge.getStopId()) == null || network.getStation(merge.getMergedInto()) == null) {
+                log.warn("  Station override merge {} -> {}: no such station, skipped", merge.getStopId(),
+                        merge.getMergedInto());
+                continue;
+            }
+            aliasToCanonical.remove(merge.getMergedInto());
+            aliasToCanonical.put(merge.getStopId(), merge.getMergedInto());
+        }
     }
 
     /** Merged stations keep the canonical station's country, so this runs once before any merge. */
