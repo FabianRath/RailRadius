@@ -29,6 +29,13 @@ class CountryLocatorTest {
     }
 
     @Test
+    void turkeyIsCoveredOnBothSidesOfTheBosporus() {
+        // Edirne station, the Bulgarian feed's last stop in Turkey, and Ankara
+        assertThat(countryLocator.countryAt(41.655, 26.581)).contains("TR");
+        assertThat(countryLocator.countryAt(39.9364, 32.8436)).contains("TR");
+    }
+
+    @Test
     void aCoastalStationIsNearACountryButTheOpenSeaIsNot() {
         // Split station, which the simplified coast puts just into the sea
         assertThat(countryLocator.countryAt(43.50468, 16.44273)).isEmpty();
