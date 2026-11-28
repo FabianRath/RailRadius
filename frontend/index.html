@@ -301,6 +301,8 @@
                     data-tab="tools">Tools</button>
                 <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-tab="feeds">Feeds</button>
                 <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-tab="alerts">Alerts</button>
+                <button type="button" class="dialog-tab" role="tab" aria-selected="false"
+                    data-tab="stations">Stations</button>
             </div>
             <section class="admin-view" data-view="tools" role="tabpanel">
                 <div class="admin-group">
@@ -369,6 +371,30 @@
                             </tr>
                         </thead>
                         <tbody id="alertRows"></tbody>
+                    </table>
+                </div>
+            </section>
+            <section class="admin-view" data-view="stations" role="tabpanel" hidden>
+                <div class="admin-buttons">
+                    <button type="button" class="admin-btn" id="sanityRefresh">Refresh</button>
+                </div>
+                <div class="feed-summary" id="sanitySummary"></div>
+                <div class="board-label">Fixed by station-overrides.txt</div>
+                <div class="feed-table-wrap">
+                    <table class="feed-table">
+                        <thead>
+                            <tr><th>Stop</th><th>Name</th><th>Action</th><th>Feed position</th><th>Now at</th></tr>
+                        </thead>
+                        <tbody id="sanityOverrideRows"></tbody>
+                    </table>
+                </div>
+                <div class="board-label">Flagged, still as the feed has them</div>
+                <div class="feed-table-wrap">
+                    <table class="feed-table">
+                        <thead>
+                            <tr><th>Rule</th><th>Stop</th><th>Name</th><th>Position</th><th>Evidence</th></tr>
+                        </thead>
+                        <tbody id="sanityFlagRows"></tbody>
                     </table>
                 </div>
             </section>

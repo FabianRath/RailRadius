@@ -1,0 +1,26 @@
+package com.railradius.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+/** A line of {@code station-overrides.txt} that the last load applied to a stop; part of {@link StationSanityReport}. */
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class AppliedStationOverride {
+
+    /** The canonical ID of the stop, as it was before any station merge. */
+    private String stopId;
+    private String name;
+    /** "move" or "hide". */
+    private String action;
+    /** The feed's position. */
+    private double feedLatitude;
+    private double feedLongitude;
+    /** The position it was moved to; null for "hide". */
+    private Double latitude;
+    private Double longitude;
+}

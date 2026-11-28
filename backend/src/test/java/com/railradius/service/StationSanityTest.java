@@ -1,0 +1,78 @@
+package com.railradius.service;
+
+import com.railradius.dto.FlaggedStation;
+import com.railradius.dto.StationSanityReport;
+import com.railradius.model.Station;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
+
+class StationSanityTest {
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void movedStopMergesWithTheSameStationOfAnotherFeed() throws IOException {
+        RailNetwork network = GtfsTestFixtures.network(tempDir, "sigma", "tau");
+
+        List<Station> border = network.stations().stream()
+                .filter(station -> station.getId().equals("sigma:SG2") || station.getId().equals("tau:TU1"))
+                .toList();
+        assertThat(border).hasSize(1);
+        assertThat(border.getFirst().getLatitude()).isCloseTo(55.0, within(0.001));
+        String borderId = border.getFirst().getId();
+        assertThat(network.getNeighbors("sigma:SG1")).contains(borderId);
+        assertThat(network.getNeighbors(borderId)).contains("sigma:SG3", "tau:TU2");
+    }
+
+    @Test
+    void hiddenStopIsDroppedAndItsTripsRunStraightThrough() throws IOException {
+        RailNetwork network = GtfsTestFixtures.network(tempDir, "sigma");
+
+        assertThat(network.getStation("sigma:SG4")).isNull();
+        assertThat(network.getStopsOnTrip("sigma:SGT2")).containsExactly("sigma:SG1", "sigma:SG3");
+        assertThat(network.getNeighbors("sigma:SG1")).contains("sigma:SG3");
+    }
+
+    @Test
+    void speedRuleFlagsTheWrongStopButNotItsNeighboursAndLeavesItAsItIs() throws IOException {
+        RailNetwork network = GtfsTestFixtures.network(tempDir, "sigma");
+
+        assertThat(flagged("speed")).extracting(FlaggedStation::getStopId).containsExactly("sigma:SG5");
+        assertThat(network.getStation("sigma:SG5").getLatitude()).isEqualTo(53.0);
+    }
+
+    @Test
+    void rangeRuleFlagsCoordinatesThatLieInACountryOnlyWhenSwapped() throws IOException {
+        GtfsTestFixtures.network(tempDir, "sigma");
+
+        assertThat(flagged("range")).extracting(FlaggedStation::getStopId)
+                .containsExactly("sigma:SG7", "sigma:SG8");
+        assertThat(flagged("country")).extracting(FlaggedStation::getStopId).contains("sigma:SG1");
+    }
+
+    @Test
+    void reportListsTheAppliedAndUnusedOverridesAndSurvivesARestart() throws IOException {
+        GtfsTestFixtures.network(tempDir, "sigma");
+
+        StationSanityReport report = GtfsTestFixtures.stationSanity(tempDir).report();
+        assertThat(report.getLoadedAt()).isNotNull();
+        assertThat(report.getOverrides()).extracting(o -> o.getStopId() + " " + o.getAction())
+                .containsExactlyInAnyOrder("sigma:SG2 move", "sigma:SG4 hide");
+        assertThat(report.getUnusedOverrides()).containsExactly("sigma:SG99");
+    }
+
+    /** The flags of the report that the last check in tempDir stored, read back as after a restart. */
+    private List<FlaggedStation> flagged(String rule) throws IOException {
+        return GtfsTestFixtures.stationSanity(tempDir).report().getFlagged().stream()
+                .filter(flag -> flag.getRule().equals(rule))
+                .toList();
+    }
+}

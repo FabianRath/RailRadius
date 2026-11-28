@@ -1,0 +1,7 @@
+# The tests' station overrides (#115): on the test classpath this file comes first and replaces the app's, whose
+# fixes are for feeds the tests don't have. The stops are in gtfs-mini's sigma feed (see its README).
+# SG2 lies 1° south of where it is, next to tau's Sigma Border Hbf; its platform SG2P moves with it
+sigma;SG2;move;55.0000;45.5000
+sigma;SG4;hide
+# No such stop: reported as unused
+sigma;SG99;hide

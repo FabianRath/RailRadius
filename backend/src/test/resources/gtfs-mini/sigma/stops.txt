@@ -1,0 +1,10 @@
+stop_id,stop_name,stop_lat,stop_lon,parent_station
+SG1,Sigma West,55.0000,45.0000,
+SG2,Sigma Border,54.0000,45.5000,
+SG2P,Sigma Border Platform 1,54.0000,45.5000,SG2
+SG3,Sigma East,55.0000,46.0000,
+SG4,Sigma Ghost,55.2000,45.5000,
+SG5,Sigma Typo,53.0000,46.0000,
+SG6,Sigma Far,55.0000,46.5000,
+SG7,Sigma Swapped,30.5000,50.5000,
+SG8,Sigma Swapped Too,30.6000,50.5000,
