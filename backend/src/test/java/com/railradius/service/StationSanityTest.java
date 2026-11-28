@@ -44,6 +44,20 @@ class StationSanityTest {
     }
 
     @Test
+    void flagNamesTheStationItsStopWasMergedIntoNextToTheFeedsOwnStop() throws IOException {
+        RailNetwork network = GtfsTestFixtures.network(tempDir, "sigma", "tau");
+
+        String borderId = network.getStation("sigma:SG2") != null ? "sigma:SG2" : "tau:TU1";
+        String aliasId = borderId.equals("sigma:SG2") ? "tau:TU1" : "sigma:SG2";
+        FlaggedStation alias = flagged("country").stream()
+                .filter(flag -> flag.getStopId().equals(aliasId))
+                .findFirst().orElseThrow();
+        assertThat(alias.getStationId()).isEqualTo(borderId);
+        assertThat(alias.getStationName()).isEqualTo(network.getStation(borderId).getName());
+        assertThat(flagged("speed").getFirst().getStationId()).isEqualTo("sigma:SG5");
+    }
+
+    @Test
     void hiddenStopIsDroppedAndItsTripsRunStraightThrough() throws IOException {
         RailNetwork network = GtfsTestFixtures.network(tempDir, "sigma");
 

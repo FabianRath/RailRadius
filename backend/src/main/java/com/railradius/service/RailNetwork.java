@@ -50,6 +50,8 @@ final class RailNetwork {
     // What station-overrides.txt changed, and its lines that matched no stop; for the station sanity report
     private final List<AppliedStationOverride> appliedOverrides = new CopyOnWriteArrayList<>();
     private volatile List<String> unusedOverrides = List.of();
+    // alias stop ID -> the station it was merged into, straight to the end of its chain
+    private final Map<String, String> mergedInto = new ConcurrentHashMap<>();
 
     Station getStation(String stopId) {
         return stations.get(stopId);
@@ -151,6 +153,11 @@ final class RailNetwork {
         return unusedOverrides;
     }
 
+    /** The ID of the station a stop was merged into; the stop's own ID if it was not merged. */
+    String stationOf(String stopId) {
+        return mergedInto.getOrDefault(stopId, stopId);
+    }
+
     void addFeedTimespan(FeedTimespan timespan) {
         feedTimespans.put(timespan.source(), timespan);
     }
@@ -190,6 +197,8 @@ final class RailNetwork {
      */
     void mergeStations(Map<String, String> aliasToCanonicalOrAlias) {
         Map<String, String> aliasToCanonical = resolveChains(aliasToCanonicalOrAlias);
+        mergedInto.replaceAll((alias, canonical) -> aliasToCanonical.getOrDefault(canonical, canonical));
+        mergedInto.putAll(aliasToCanonical);
         int merged = 0;
         for (Map.Entry<String, String> mapping : aliasToCanonical.entrySet()) {
             if (++merged % MERGE_PROGRESS_LOG_INTERVAL == 0) {

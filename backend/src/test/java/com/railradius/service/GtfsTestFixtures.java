@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.dto.FlaggedStation;
 import com.railradius.model.JourneyPath;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -80,8 +81,10 @@ final class GtfsTestFixtures {
         RailNetwork network = new RailNetwork();
         feedLoader(tripBatchSize).loadDirectory(zipFeeds(tempDir, feedFolders).toString(), network,
                 new GtfsLoadProgress());
-        stationSanity(tempDir).check(network);
+        StationSanity stationSanity = stationSanity(tempDir);
+        List<FlaggedStation> flagged = stationSanity.flag(network);
         deduplicator().deduplicate(network);
+        stationSanity.publish(network, flagged);
         return network;
     }
 
