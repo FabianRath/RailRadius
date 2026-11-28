@@ -136,8 +136,8 @@ public class GtfsFeedLoader {
             Map<String, RailTrip> trips =
                     RailTripReader.loadRailTrips(zipFile, routes, trainCategories.columnOf(source).orElse(null));
             Map<String, NotRailRules.Rule> notRailTrips = dropAgencyTrips(trips, routes, source);
-            log.info("  Loaded {} rail routes, {} stops, {} rail trips ({} dropped as not rail)", routes.size(),
-                    stops.size(), trips.size(), notRailTrips.size());
+            log.info("  Loaded {} rail routes, {} stops, {} rail trips ({} of not-rail agencies dropped)",
+                    routes.size(), stops.size(), trips.size(), notRailTrips.size());
             if (stops.isEmpty()) {
                 log.error("  No stops loaded! Check stops.txt format");
                 return 0;
