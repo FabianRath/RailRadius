@@ -30,7 +30,7 @@ let renderRemoved;
 export function initStationSanity() {
     refreshButton.addEventListener('click', refreshStationSanity);
     renderOverrides = foldedTable(overrideRows, OVERRIDE_COLUMNS, overrideRowHtml, override => override.action);
-    renderRemoved = foldedTable(removedRows, REMOVED_COLUMNS, removedRowHtml, removed => removed.rule);
+    renderRemoved = foldedTable(removedRows, REMOVED_COLUMNS, removedRowHtml, ruleValue);
     flagRows.addEventListener('click', event => {
         const button = event.target.closest('[data-flag]');
         if (button) showFlag(flagged[Number(button.dataset.flag)]);
@@ -89,7 +89,7 @@ function foldedTable(tbody, columns, rowHtml, keyOf) {
         tbody.innerHTML = loose.map(item => `<tr>${rowHtml(item)}</tr>`).join('')
             + folders.map((folder, index) => {
                 const open = openFolders.has(folder.name);
-                return `<tr class="sanity-folder"><td colspan="${columns}">`
+                return `<tr class="sanity-folder"><td class="feed-wrap" colspan="${columns}">`
                     + `<button type="button" class="sanity-folder-toggle" data-folder="${index}"`
                     + ` aria-expanded="${open}">${icon('chevron-right')}<span>${escapeHtml(folder.name)}</span>`
                     + `<span class="feed-muted">${escapeHtml(folderSummary(folder, keyOf))}</span></button></td></tr>`
@@ -105,6 +105,11 @@ function overrideRowHtml(override) {
     return `<td>${escapeHtml(override.stopId)}</td><td>${escapeHtml(override.name ?? '')}</td>`
         + `<td>${escapeHtml(override.action)}</td>`
         + `<td>${position(override.feedLatitude, override.feedLongitude)}</td><td>${now}</td>`;
+}
+
+// "germany;agency;Weissenburg" -> "Weissenburg": the agency or stop prefix, as the folder sums its stops up
+function ruleValue(removed) {
+    return removed.rule.split(';').slice(2).join(';');
 }
 
 function removedRowHtml(removed) {
