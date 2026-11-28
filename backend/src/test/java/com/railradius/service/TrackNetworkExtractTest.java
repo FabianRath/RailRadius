@@ -13,6 +13,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.zip.Deflater;
 
+import static com.railradius.service.TrackTestNetworks.at;
+import static com.railradius.service.TrackTestNetworks.positions;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class TrackNetworkExtractTest {
@@ -29,19 +31,18 @@ class TrackNetworkExtractTest {
     void onlyTheRunningTrackBecomesTheNetwork() throws IOException {
         TrackNetwork network = TrackNetworkExtract.extract(List.of(extract("a.osm.pbf")));
 
-        assertThat(network.vertexCount()).as("nodes 1, 2 and 3 of the rail way").isEqualTo(3);
-        assertThat(network.edgeCount()).isEqualTo(2);
-        assertThat(network.lat(1)).isEqualTo(48.03);
-        assertThat(network.lon(1)).isEqualTo(16.05);
-        assertThat(TrackRoutes.route(network, 48.0, 16.0, 48.0, 16.1)).hasValue(new int[] {0, 1, 2});
+        assertThat(network.pointCount()).as("nodes 1, 2 and 3 of the rail way").isEqualTo(3);
+        assertThat(network.chainCount()).isEqualTo(1);
+        assertThat(positions(network, TrackRoutes.route(network, 48.0, 16.0, 48.0, 16.1)))
+                .containsExactly(at(48.0, 16.0), at(48.03, 16.05), at(48.0, 16.1));
     }
 
     @Test
     void trackInTwoExtractsIsOneTrack() throws IOException {
         TrackNetwork network = TrackNetworkExtract.extract(List.of(extract("a.osm.pbf"), extract("b.osm.pbf")));
 
-        assertThat(network.vertexCount()).isEqualTo(3);
-        assertThat(network.edgeCount()).isEqualTo(2);
+        assertThat(network.pointCount()).isEqualTo(3);
+        assertThat(network.chainCount()).isEqualTo(1);
     }
 
     /**

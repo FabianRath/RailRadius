@@ -94,14 +94,14 @@ public class TrackLines {
 
     /** From the station along the track to the other station, simplified. */
     private Optional<float[][]> route(StopPair pair) {
-        return TrackRoutes.route(network, pair.fromLat, pair.fromLon, pair.toLat, pair.toLon).map(vertices -> {
-            double[] lons = new double[vertices.length + 2];
-            double[] lats = new double[vertices.length + 2];
+        return TrackRoutes.route(network, pair.fromLat, pair.fromLon, pair.toLat, pair.toLon).map(trackPoints -> {
+            double[] lons = new double[trackPoints.length + 2];
+            double[] lats = new double[trackPoints.length + 2];
             lons[0] = pair.fromLon;
             lats[0] = pair.fromLat;
-            for (int i = 0; i < vertices.length; i++) {
-                lons[i + 1] = network.lon(vertices[i]);
-                lats[i + 1] = network.lat(vertices[i]);
+            for (int i = 0; i < trackPoints.length; i++) {
+                lons[i + 1] = network.lon(trackPoints[i]);
+                lats[i + 1] = network.lat(trackPoints[i]);
             }
             lons[lons.length - 1] = pair.toLon;
             lats[lats.length - 1] = pair.toLat;
@@ -159,8 +159,8 @@ public class TrackLines {
         try {
             long startMs = System.currentTimeMillis();
             TrackNetwork network = TrackNetwork.read(file);
-            log.info("Track network: {} vertices, {} edges in {} ms", network.vertexCount(), network.edgeCount(),
-                    System.currentTimeMillis() - startMs);
+            log.info("Track network: {} points, {} junctions, {} chains in {} ms", network.pointCount(),
+                    network.junctionCount(), network.chainCount(), System.currentTimeMillis() - startMs);
             return network;
         } catch (IOException | RuntimeException e) {
             log.error("Could not read the track network {}: journeys are drawn as straight lines", file, e);

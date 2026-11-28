@@ -4,17 +4,23 @@ import com.railradius.util.Coordinates;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.function.IntConsumer;
+import java.util.stream.IntStream;
 
 /**
- * The OSM running track as a graph (#110): each vertex an OSM node's position, each edge the piece of track between
- * two nodes that follow each other on a way, in both directions. A grid over the vertices finds the track near a
- * station. Written by {@link TrackNetworkExtract} as a {@link BinaryBlocks} file, read by {@link TrackLines}.
+ * The OSM running track as a graph (#110, #112): its vertices are the junctions (OSM nodes where the track splits or
+ * ends), its edges the chains of track between two junctions, each with the nodes it passes as its geometry. Points
+ * are all those nodes, junctions first (point j is junction j), then each chain's inner points in order. A chain's
+ * positions run from 0 (its first junction) over its inner points to its last junction. A grid over all points finds
+ * the track near a station. Written by {@link TrackNetworkExtract} as a {@link BinaryBlocks} file, read by
+ * {@link TrackLines}. Only the junctions and chains are searched and held as a graph: a tenth of the nodes in Europe.
  */
 final class TrackNetwork {
 
-    static final int FORMAT_VERSION = 1;
+    static final int FORMAT_VERSION = 2;
     static final double E7 = 1e7;
 
     private static final double CELL_DEG = 0.01;
@@ -26,23 +32,49 @@ final class TrackNetwork {
 
     private final int[] latE7;
     private final int[] lonE7;
-    // Vertex v's edges are edgeTargets[edgeStart[v] .. edgeStart[v + 1])
-    private final int[] edgeStart;
-    private final int[] edgeTargets;
-    // Grid: the vertices of cell cellKeys[i] are cellVertices[cellStart[i] .. cellStart[i + 1])
+    private final int[] chainFrom;
+    private final int[] chainTo;
+    // Chain c's inner points are chainPointStart[c] .. chainPointStart[c + 1]); chainPointStart[0] is the junction count
+    private final int[] chainPointStart;
+    private final double[] chainMeters;
+    // Junction j's chains are junctionChains[junctionChainStart[j] .. junctionChainStart[j + 1]), loops left out
+    private final int[] junctionChainStart;
+    private final int[] junctionChains;
+    // Grid: the points of cell cellKeys[i] are cellPoints[cellStart[i] .. cellStart[i + 1])
     private final int[] cellKeys;
     private final int[] cellStart;
-    private final int[] cellVertices;
+    private final int[] cellPoints;
 
-    private TrackNetwork(int[] latE7, int[] lonE7, int[] edgeStart, int[] edgeTargets) {
+    private TrackNetwork(int[] latE7, int[] lonE7, int[] chainFrom, int[] chainTo, int[] chainPointStart) {
         this.latE7 = latE7;
         this.lonE7 = lonE7;
-        this.edgeStart = edgeStart;
-        this.edgeTargets = edgeTargets;
+        this.chainFrom = chainFrom;
+        this.chainTo = chainTo;
+        this.chainPointStart = chainPointStart;
+        chainMeters = new double[chainFrom.length];
+        for (int c = 0; c < chainFrom.length; c++) {
+            for (int pos = 1; pos <= lastPosition(c); pos++) {
+                chainMeters[c] += distanceMeters(pointAt(c, pos - 1), pointAt(c, pos));
+            }
+        }
+        junctionChainStart = new int[junctionCount() + 1];
+        for (int c = 0; c < chainFrom.length; c++) {
+            if (chainFrom[c] == chainTo[c]) continue;
+            junctionChainStart[chainFrom[c] + 1]++;
+            junctionChainStart[chainTo[c] + 1]++;
+        }
+        for (int j = 0; j < junctionCount(); j++) junctionChainStart[j + 1] += junctionChainStart[j];
+        junctionChains = new int[junctionChainStart[junctionCount()]];
+        int[] filled = Arrays.copyOf(junctionChainStart, junctionCount());
+        for (int c = 0; c < chainFrom.length; c++) {
+            if (chainFrom[c] == chainTo[c]) continue;
+            junctionChains[filled[chainFrom[c]]++] = c;
+            junctionChains[filled[chainTo[c]]++] = c;
+        }
         long[] keyed = new long[latE7.length];
-        for (int v = 0; v < keyed.length; v++) keyed[v] = (long) cellKey(lat(v), lon(v)) << Integer.SIZE | v;
+        for (int p = 0; p < keyed.length; p++) keyed[p] = (long) cellKey(lat(p), lon(p)) << Integer.SIZE | p;
         Arrays.sort(keyed);
-        cellVertices = new int[keyed.length];
+        cellPoints = new int[keyed.length];
         int[] keys = new int[keyed.length];
         int[] starts = new int[keyed.length + 1];
         int cells = 0;
@@ -52,35 +84,106 @@ final class TrackNetwork {
                 keys[cells] = key;
                 starts[cells++] = i;
             }
-            cellVertices[i] = (int) keyed[i];
+            cellPoints[i] = (int) keyed[i];
         }
         starts[cells] = keyed.length;
         cellKeys = Arrays.copyOf(keys, cells);
         cellStart = Arrays.copyOf(starts, cells + 1);
     }
 
-    /** The graph of the vertices' positions and the edges, each one (a << 32 | b) for a track piece between a and b. */
-    static TrackNetwork of(int[] latE7, int[] lonE7, long[] edges) {
-        int[] degree = new int[latE7.length];
+    private record Chain(int from, int to, int[] innerNodes) {
+    }
+
+    /**
+     * The graph of the nodes' positions and the track pieces between them, each one (a << 32 | b) with a < b. Nodes
+     * with other than two neighbours become junctions, and one node of each ring of track without any.
+     */
+    static TrackNetwork of(int[] nodeLatE7, int[] nodeLonE7, long[] edges) {
+        int nodeCount = nodeLatE7.length;
+        int[] neighbourStart = new int[nodeCount + 1];
         for (long edge : edges) {
-            degree[(int) (edge >>> Integer.SIZE)]++;
-            degree[(int) edge]++;
+            neighbourStart[(int) (edge >>> Integer.SIZE) + 1]++;
+            neighbourStart[(int) edge + 1]++;
         }
-        int[] edgeStart = new int[latE7.length + 1];
-        for (int v = 0; v < latE7.length; v++) edgeStart[v + 1] = edgeStart[v] + degree[v];
-        int[] filled = Arrays.copyOf(edgeStart, latE7.length);
-        int[] targets = new int[edgeStart[latE7.length]];
+        for (int n = 0; n < nodeCount; n++) neighbourStart[n + 1] += neighbourStart[n];
+        int[] filled = Arrays.copyOf(neighbourStart, nodeCount);
+        int[] neighbours = new int[neighbourStart[nodeCount]];
         for (long edge : edges) {
             int a = (int) (edge >>> Integer.SIZE), b = (int) edge;
-            targets[filled[a]++] = b;
-            targets[filled[b]++] = a;
+            neighbours[filled[a]++] = b;
+            neighbours[filled[b]++] = a;
         }
-        return new TrackNetwork(latE7, lonE7, edgeStart, targets);
+        boolean[] junction = new boolean[nodeCount];
+        for (int n = 0; n < nodeCount; n++) junction[n] = neighbourStart[n + 1] - neighbourStart[n] != 2;
+        boolean[] walked = new boolean[nodeCount];
+        List<Chain> chains = new ArrayList<>();
+        for (int start = 0; start < nodeCount; start++) {
+            if (!junction[start]) continue;
+            for (int i = neighbourStart[start]; i < neighbourStart[start + 1]; i++) {
+                Chain chain = walk(start, neighbours[i], neighbourStart, neighbours, junction);
+                // A chain is walked from both its ends: keep it from the first
+                boolean seen = chain.innerNodes.length == 0 ? start > chain.to : walked[chain.innerNodes[0]];
+                if (seen) continue;
+                for (int n : chain.innerNodes) walked[n] = true;
+                chains.add(chain);
+            }
+        }
+        // A ring of track has no junction, so no walk above reached it: one of its nodes becomes its junction
+        for (int n = 0; n < nodeCount; n++) {
+            if (walked[n] || junction[n]) continue;
+            junction[n] = true;
+            Chain ring = walk(n, neighbours[neighbourStart[n]], neighbourStart, neighbours, junction);
+            for (int inner : ring.innerNodes) walked[inner] = true;
+            chains.add(ring);
+        }
+        return fromChains(nodeLatE7, nodeLonE7, junction, chains);
+    }
+
+    /** The chain from the junction over its neighbour firstNode up to the next junction. */
+    private static Chain walk(int start, int firstNode, int[] neighbourStart, int[] neighbours, boolean[] junction) {
+        IntStream.Builder inner = IntStream.builder();
+        int previous = start, node = firstNode;
+        while (!junction[node]) {
+            inner.add(node);
+            int next = neighbours[neighbourStart[node]];
+            if (next == previous) next = neighbours[neighbourStart[node] + 1];
+            previous = node;
+            node = next;
+        }
+        return new Chain(start, node, inner.build().toArray());
+    }
+
+    /** Numbers the junctions first, in node order, then each chain's inner nodes. */
+    private static TrackNetwork fromChains(int[] nodeLatE7, int[] nodeLonE7, boolean[] junction, List<Chain> chains) {
+        int[] pointOf = new int[junction.length];
+        int points = 0;
+        for (int n = 0; n < junction.length; n++) {
+            if (junction[n]) pointOf[n] = points++;
+        }
+        int[] chainFrom = new int[chains.size()];
+        int[] chainTo = new int[chains.size()];
+        int[] chainPointStart = new int[chains.size() + 1];
+        chainPointStart[0] = points;
+        for (int c = 0; c < chains.size(); c++) {
+            Chain chain = chains.get(c);
+            chainFrom[c] = pointOf[chain.from];
+            chainTo[c] = pointOf[chain.to];
+            for (int n : chain.innerNodes) pointOf[n] = points++;
+            chainPointStart[c + 1] = points;
+        }
+        int[] latE7 = new int[points];
+        int[] lonE7 = new int[points];
+        for (int n = 0; n < junction.length; n++) {
+            latE7[pointOf[n]] = nodeLatE7[n];
+            lonE7[pointOf[n]] = nodeLonE7[n];
+        }
+        return new TrackNetwork(latE7, lonE7, chainFrom, chainTo, chainPointStart);
     }
 
     static TrackNetwork read(Path file) throws IOException {
         try (BinaryBlocks.Reader reader = new BinaryBlocks.Reader(file, FORMAT_VERSION)) {
-            TrackNetwork network = new TrackNetwork(reader.ints(), reader.ints(), reader.ints(), reader.ints());
+            TrackNetwork network = new TrackNetwork(reader.ints(), reader.ints(), reader.ints(), reader.ints(),
+                    reader.ints());
             reader.checkAllRead();
             return network;
         }
@@ -91,37 +194,92 @@ final class TrackNetwork {
         try (BinaryBlocks.Writer writer = new BinaryBlocks.Writer(file, FORMAT_VERSION, hash)) {
             writer.ints(latE7);
             writer.ints(lonE7);
-            writer.ints(edgeStart);
-            writer.ints(edgeTargets);
+            writer.ints(chainFrom);
+            writer.ints(chainTo);
+            writer.ints(chainPointStart);
         }
     }
 
-    int vertexCount() {
+    int pointCount() {
         return latE7.length;
     }
 
-    int edgeCount() {
-        return edgeTargets.length / 2;
+    int junctionCount() {
+        return chainPointStart[0];
     }
 
-    double lat(int vertex) {
-        return latE7[vertex] / E7;
+    int chainCount() {
+        return chainFrom.length;
     }
 
-    double lon(int vertex) {
-        return lonE7[vertex] / E7;
+    double lat(int point) {
+        return latE7[point] / E7;
     }
 
-    void forEachNeighbour(int vertex, IntConsumer action) {
-        for (int e = edgeStart[vertex]; e < edgeStart[vertex + 1]; e++) action.accept(edgeTargets[e]);
+    double lon(int point) {
+        return lonE7[point] / E7;
+    }
+
+    boolean isJunction(int point) {
+        return point < junctionCount();
+    }
+
+    /** The chain an inner point lies on: the last one whose inner points start at or before it. */
+    int chainOf(int innerPoint) {
+        int low = 0, high = chainCount() - 1;
+        while (low < high) {
+            int middle = (low + high + 1) >>> 1;
+            if (chainPointStart[middle] <= innerPoint) {
+                low = middle;
+            } else {
+                high = middle - 1;
+            }
+        }
+        return low;
+    }
+
+    /** An inner point's position on its chain. */
+    int positionOf(int innerPoint) {
+        return innerPoint - chainPointStart[chainOf(innerPoint)] + 1;
+    }
+
+    /** The position of the chain's last junction. */
+    int lastPosition(int chain) {
+        return chainPointStart[chain + 1] - chainPointStart[chain] + 1;
+    }
+
+    int pointAt(int chain, int position) {
+        if (position == 0) return chainFrom[chain];
+        if (position == lastPosition(chain)) return chainTo[chain];
+        return chainPointStart[chain] + position - 1;
+    }
+
+    int chainFrom(int chain) {
+        return chainFrom[chain];
+    }
+
+    /** The junction at the chain's other end. */
+    int otherEnd(int chain, int junction) {
+        return chainFrom[chain] == junction ? chainTo[chain] : chainFrom[chain];
+    }
+
+    double chainMeters(int chain) {
+        return chainMeters[chain];
+    }
+
+    /** The chains that lead from the junction to another one. */
+    void forEachChain(int junction, IntConsumer action) {
+        for (int i = junctionChainStart[junction]; i < junctionChainStart[junction + 1]; i++) {
+            action.accept(junctionChains[i]);
+        }
     }
 
     double distanceMeters(int a, int b) {
         return Coordinates.distanceMeters(lat(a), lon(a), lat(b), lon(b));
     }
 
-    /** Every vertex within radiusMeters of the point. */
-    void forEachVertexNear(double lat, double lon, double radiusMeters, IntConsumer action) {
+    /** Every point within radiusMeters of the position. */
+    void forEachPointNear(double lat, double lon, double radiusMeters, IntConsumer action) {
         double latRadiusDeg = radiusMeters / METERS_PER_DEGREE;
         double lonRadiusDeg = latRadiusDeg / Math.max(Math.cos(Math.toRadians(lat)), CELL_DEG);
         int firstRow = cellRow(lat - latRadiusDeg), lastRow = cellRow(lat + latRadiusDeg);
@@ -131,8 +289,8 @@ final class TrackNetwork {
                 int cell = Arrays.binarySearch(cellKeys, row * CELL_COLUMNS + column);
                 if (cell < 0) continue;
                 for (int i = cellStart[cell]; i < cellStart[cell + 1]; i++) {
-                    int v = cellVertices[i];
-                    if (Coordinates.distanceMeters(lat, lon, lat(v), lon(v)) <= radiusMeters) action.accept(v);
+                    int p = cellPoints[i];
+                    if (Coordinates.distanceMeters(lat, lon, lat(p), lon(p)) <= radiusMeters) action.accept(p);
                 }
             }
         }

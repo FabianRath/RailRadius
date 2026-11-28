@@ -1,5 +1,9 @@
 package com.railradius.service;
 
+import java.util.Arrays;
+import java.util.List;
+import java.util.Optional;
+
 /**
  * Small track networks for the track line tests (#110), east of Vienna. Stations A and C are 7.4 km apart on a
  * west-east line; the track between them bends north through M.
@@ -25,7 +29,17 @@ final class TrackTestNetworks {
         return network(new double[][] {{A_LAT, A_LON}, {FAR_LAT, FAR_LON}, {C_LAT, C_LON}}, 0, 1, 1, 2);
     }
 
-    /** Vertices as {lat, lon}, then edges as pairs of vertex indices. */
+    /** The route's points as "lat,lon", since the network numbers its points by itself (junctions first). */
+    static List<String> positions(TrackNetwork network, Optional<int[]> route) {
+        return route.map(points -> Arrays.stream(points).mapToObj(p -> at(network.lat(p), network.lon(p))).toList())
+                .orElse(List.of());
+    }
+
+    static String at(double lat, double lon) {
+        return lat + "," + lon;
+    }
+
+    /** Nodes as {lat, lon}, then track pieces as pairs of node indices. */
     static TrackNetwork network(double[][] vertices, int... edgeEnds) {
         int[] latE7 = new int[vertices.length];
         int[] lonE7 = new int[vertices.length];
