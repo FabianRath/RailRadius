@@ -4,21 +4,28 @@ import java.io.BufferedInputStream;
 import java.io.DataInputStream;
 import java.io.EOFException;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ForkJoinPool;
 import java.util.function.Consumer;
 import java.util.zip.DataFormatException;
 import java.util.zip.Inflater;
 
 /**
- * Reads the ways and nodes of an OpenStreetMap .osm.pbf file for the track network (#110): the file's blocks one by
- * one, raw or zlib-compressed. Nodes only in the dense form, which is all Geofabrik's extracts hold.
+ * Reads the ways and nodes of an OpenStreetMap .osm.pbf file for the track network (#110): the file's blocks, raw or
+ * zlib-compressed, inflated on several threads and visited in file order (#143). Nodes only in the dense form, which
+ * is all Geofabrik's extracts hold.
  */
 final class OsmPbfReader {
 
@@ -44,6 +51,10 @@ final class OsmPbfReader {
     private static final int WAY_KEYS = 2, WAY_VALUES = 3, WAY_REFS = 8;
     private static final int DEFAULT_GRANULARITY_NANODEG = 100;
     private static final int NANODEG_PER_E7 = 100;
+    // Inflating dominates the read (#135). A few blocks per pool thread, so one slow block doesn't leave the others
+    // idle, and few in all, so the heap stays flat however large the file: Geofabrik's blocks inflate to about 1 MB,
+    // and the format caps one at 32 MiB
+    private static final int BLOCKS_IN_FLIGHT = 4 * Math.max(1, ForkJoinPool.getCommonPoolParallelism());
 
     private OsmPbfReader() {
     }
@@ -129,32 +140,65 @@ final class OsmPbfReader {
         return Arrays.copyOf(values, count);
     }
 
+    /**
+     * Reads the blobs in order on this thread and inflates and parses them on the common pool, at most
+     * {@link #BLOCKS_IN_FLIGHT} at once; the action sees each block on this thread, in file order.
+     */
     private static void eachBlock(Path file, Consumer<Block> action) throws IOException {
+        Deque<CompletableFuture<Block>> inFlight = new ArrayDeque<>();
         try (DataInputStream in = new DataInputStream(new BufferedInputStream(Files.newInputStream(file)))) {
-            while (true) {
-                int headerLength;
-                try {
-                    headerLength = in.readInt();
-                } catch (EOFException end) {
-                    return;
-                }
-                ProtobufCursor header = new ProtobufCursor(in.readNBytes(headerLength));
-                String type = "";
-                int dataSize = 0;
-                while (header.next()) {
-                    switch (header.field()) {
-                        case HEADER_TYPE -> type = new String(header.bytes(), StandardCharsets.UTF_8);
-                        case HEADER_DATA_SIZE -> dataSize = (int) header.varint();
-                        default -> header.skip();
-                    }
-                }
-                byte[] blob = in.readNBytes(dataSize);
-                if (DATA_BLOCK.equals(type)) action.accept(Block.parse(blobData(blob)));
+            for (byte[] blob = nextDataBlob(in); blob != null; blob = nextDataBlob(in)) {
+                if (inFlight.size() == BLOCKS_IN_FLIGHT) action.accept(join(inFlight.removeFirst()));
+                byte[] data = blob;
+                inFlight.addLast(CompletableFuture.supplyAsync(() -> Block.parse(blobData(data))));
             }
+        }
+        while (!inFlight.isEmpty()) action.accept(join(inFlight.removeFirst()));
+    }
+
+    private static Block join(CompletableFuture<Block> block) throws IOException {
+        try {
+            return block.join();
+        } catch (CompletionException e) {
+            if (e.getCause() instanceof UncheckedIOException io) throw io.getCause();
+            throw e;
         }
     }
 
-    private static byte[] blobData(byte[] blob) throws IOException {
+    /** The next data block's blob, skipping the header and other blob types; null at the end of the file. */
+    private static byte[] nextDataBlob(DataInputStream in) throws IOException {
+        while (true) {
+            int headerLength;
+            try {
+                headerLength = in.readInt();
+            } catch (EOFException end) {
+                return null;
+            }
+            ProtobufCursor header = new ProtobufCursor(in.readNBytes(headerLength));
+            String type = "";
+            int dataSize = 0;
+            while (header.next()) {
+                switch (header.field()) {
+                    case HEADER_TYPE -> type = new String(header.bytes(), StandardCharsets.UTF_8);
+                    case HEADER_DATA_SIZE -> dataSize = (int) header.varint();
+                    default -> header.skip();
+                }
+            }
+            byte[] blob = in.readNBytes(dataSize);
+            if (DATA_BLOCK.equals(type)) return blob;
+        }
+    }
+
+    /** Throws unchecked, so it can run as a pool task; {@link #join} turns it back into the IOException. */
+    private static byte[] blobData(byte[] blob) {
+        try {
+            return inflate(blob);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static byte[] inflate(byte[] blob) throws IOException {
         ProtobufCursor cursor = new ProtobufCursor(blob);
         int rawSize = 0;
         byte[] zlib = null;

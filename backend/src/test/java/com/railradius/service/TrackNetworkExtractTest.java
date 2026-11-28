@@ -3,17 +3,18 @@ package com.railradius.service;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import java.io.ByteArrayOutputStream;
-import java.io.DataOutputStream;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.List;
 import java.util.stream.IntStream;
-import java.util.zip.Deflater;
 
+import static com.railradius.service.OsmPbfTestFiles.DATA_BLOB;
+import static com.railradius.service.OsmPbfTestFiles.HEADER_BLOB;
+import static com.railradius.service.OsmPbfTestFiles.block;
+import static com.railradius.service.OsmPbfTestFiles.concat;
+import static com.railradius.service.OsmPbfTestFiles.dense;
+import static com.railradius.service.OsmPbfTestFiles.way;
+import static com.railradius.service.OsmPbfTestFiles.zlibBlob;
 import static com.railradius.service.TrackTestNetworks.at;
 import static com.railradius.service.TrackTestNetworks.positions;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -77,23 +78,19 @@ class TrackNetworkExtractTest {
      * rail way to a node the extract lacks.
      */
     private Path extract(String name) throws IOException {
-        return write(name, mainBlock());
-    }
-
-    private byte[] mainBlock() {
-        byte[] nodes = message(2, dense(new long[] {1, 2, 3, 4, 5, 6, 7},
+        byte[] nodes = dense(new long[] {1, 2, 3, 4, 5, 6, 7},
                 new long[] {480_000_000, 480_300_000, 480_000_000, 481_000_000, 482_000_000, 480_000_000,
                     480_000_000},
                 new long[] {160_000_000, 160_500_000, 161_000_000, 160_000_000, 160_000_000, 162_000_000,
-                    163_000_000}));
+                    163_000_000});
         byte[] ways = concat(
-                message(3, way(10, RAILWAY, RAIL, 1, 2, 3)),
-                message(3, way(11, HIGHWAY, PRIMARY, 3, 4)),
-                message(3, way(12, RAILWAY, ABANDONED, 4, 5)),
-                message(3, way(13, RAILWAY, RAIL, 3, MISSING_NODE)),
-                message(3, way(14, RAILWAY, LIGHT_RAIL, 3, 6)),
-                message(3, way(15, new int[] {RAILWAY, SERVICE}, new int[] {LIGHT_RAIL, SIDING}, 6, 7)));
-        return block(nodes, ways);
+                way(10, RAILWAY, RAIL, 1, 2, 3),
+                way(11, HIGHWAY, PRIMARY, 3, 4),
+                way(12, RAILWAY, ABANDONED, 4, 5),
+                way(13, RAILWAY, RAIL, 3, MISSING_NODE),
+                way(14, RAILWAY, LIGHT_RAIL, 3, 6),
+                way(15, new int[] {RAILWAY, SERVICE}, new int[] {LIGHT_RAIL, SIDING}, 6, 7));
+        return write(name, nodes, ways);
     }
 
     /**
@@ -101,105 +98,22 @@ class TrackNetworkExtractTest {
      * construction 3-4, a construction 4-5 without usage; north of them a tram siding over nodes 6-7.
      */
     private Path otherKindsExtract() throws IOException {
-        byte[] nodes = message(2, dense(new long[] {1, 2, 3, 4, 5, 6, 7},
+        byte[] nodes = dense(new long[] {1, 2, 3, 4, 5, 6, 7},
                 new long[] {480_000_000, 480_000_000, 480_000_000, 480_000_000, 480_000_000, 481_000_000,
                     481_000_000},
                 new long[] {160_000_000, 161_000_000, 162_000_000, 163_000_000, 164_000_000, 160_000_000,
-                    161_000_000}));
+                    161_000_000});
         byte[] ways = concat(
-                message(3, way(10, RAILWAY, TRAM, 1, 2)),
-                message(3, way(11, RAILWAY, SUBWAY, 2, 3)),
-                message(3, way(12, new int[] {RAILWAY, CONSTRUCTION, USAGE}, new int[] {CONSTRUCTION, RAIL, MAIN},
-                        3, 4)),
-                message(3, way(13, new int[] {RAILWAY, CONSTRUCTION}, new int[] {CONSTRUCTION, RAIL}, 4, 5)),
-                message(3, way(14, new int[] {RAILWAY, SERVICE}, new int[] {TRAM, SIDING}, 6, 7)));
-        return write("other.osm.pbf", block(nodes, ways));
+                way(10, RAILWAY, TRAM, 1, 2),
+                way(11, RAILWAY, SUBWAY, 2, 3),
+                way(12, new int[] {RAILWAY, CONSTRUCTION, USAGE}, new int[] {CONSTRUCTION, RAIL, MAIN}, 3, 4),
+                way(13, new int[] {RAILWAY, CONSTRUCTION}, new int[] {CONSTRUCTION, RAIL}, 4, 5),
+                way(14, new int[] {RAILWAY, SERVICE}, new int[] {TRAM, SIDING}, 6, 7));
+        return write("other.osm.pbf", nodes, ways);
     }
 
-    private static byte[] block(byte[] nodes, byte[] ways) {
-        byte[] strings = concat(STRINGS.stream().map(s -> bytesField(1, s.getBytes(StandardCharsets.UTF_8)))
-                .toArray(byte[][]::new));
-        return concat(message(1, strings), message(2, nodes), message(2, ways));
-    }
-
-    private Path write(String name, byte[] block) throws IOException {
-        ByteArrayOutputStream file = new ByteArrayOutputStream();
-        writeBlob(file, "OSMHeader", new byte[0]);
-        writeBlob(file, "OSMData", block);
-        Path path = tempDir.resolve(name);
-        Files.write(path, file.toByteArray());
-        return path;
-    }
-
-    private static byte[] dense(long[] ids, long[] latsE7, long[] lonsE7) {
-        return concat(bytesField(1, deltas(ids)), bytesField(8, deltas(latsE7)), bytesField(9, deltas(lonsE7)));
-    }
-
-    private static byte[] way(long id, int key, int value, long... refs) {
-        return way(id, new int[] {key}, new int[] {value}, refs);
-    }
-
-    private static byte[] way(long id, int[] keys, int[] values, long... refs) {
-        return concat(varintField(1, id), bytesField(2, packed(keys)), bytesField(3, packed(values)),
-                bytesField(8, deltas(refs)));
-    }
-
-    private static byte[] packed(int[] values) {
-        return concat(Arrays.stream(values).mapToObj(v -> varint(v)).toArray(byte[][]::new));
-    }
-
-    private static void writeBlob(ByteArrayOutputStream file, String type, byte[] data) throws IOException {
-        Deflater deflater = new Deflater();
-        deflater.setInput(data);
-        deflater.finish();
-        byte[] zlib = new byte[data.length + 64];
-        int zlibLength = deflater.deflate(zlib);
-        deflater.end();
-        byte[] blob = concat(varintField(2, data.length), bytesField(3, Arrays.copyOf(zlib, zlibLength)));
-        byte[] header = concat(bytesField(1, type.getBytes(StandardCharsets.UTF_8)), varintField(3, blob.length));
-        DataOutputStream out = new DataOutputStream(file);
-        out.writeInt(header.length);
-        out.write(header);
-        out.write(blob);
-    }
-
-    /** A packed list of signed, delta-coded values. */
-    private static byte[] deltas(long[] values) {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        long previous = 0;
-        for (long value : values) {
-            long delta = value - previous;
-            out.writeBytes(varint((delta << 1) ^ (delta >> 63)));
-            previous = value;
-        }
-        return out.toByteArray();
-    }
-
-    private static byte[] message(int field, byte[] content) {
-        return bytesField(field, content);
-    }
-
-    private static byte[] bytesField(int field, byte[] content) {
-        return concat(varint((long) field << 3 | 2), varint(content.length), content);
-    }
-
-    private static byte[] varintField(int field, long value) {
-        return concat(varint((long) field << 3), varint(value));
-    }
-
-    private static byte[] varint(long value) {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        while ((value & ~0x7fL) != 0) {
-            out.write((int) (value & 0x7f) | 0x80);
-            value >>>= 7;
-        }
-        out.write((int) value);
-        return out.toByteArray();
-    }
-
-    private static byte[] concat(byte[]... parts) {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        for (byte[] part : parts) out.writeBytes(part);
-        return out.toByteArray();
+    private Path write(String name, byte[] nodes, byte[] ways) throws IOException {
+        return OsmPbfTestFiles.write(tempDir.resolve(name), zlibBlob(HEADER_BLOB, new byte[0]),
+                zlibBlob(DATA_BLOB, block(STRINGS, nodes, ways)));
     }
 }
