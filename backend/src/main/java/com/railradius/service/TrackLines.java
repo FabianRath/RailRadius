@@ -15,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Deque;
 import java.util.List;
 import java.util.Optional;
@@ -33,6 +34,9 @@ public class TrackLines {
     private static final double SIMPLIFY_TOLERANCE_DEG = 0.00005;
     // 5 decimals, about 1 m
     private static final double COORDINATE_SCALE = 1e5;
+    // Most stations of a matching network lie on its track; far fewer means it was built for another area
+    private static final double MIN_STATION_COVERAGE = 0.5;
+    private static final double PERCENT = 100;
 
     // Null without a track network file
     private final TrackNetwork network;
@@ -47,6 +51,38 @@ public class TrackLines {
     TrackLines(TrackNetwork network, int cacheSize) {
         this.network = network;
         this.lines = Caffeine.newBuilder().maximumSize(cacheSize).build();
+    }
+
+    /**
+     * Logs which share of the stations has track in snapping reach, with a WARN when it is under half: the network
+     * was then built for another area than the served feeds (the dev area on full data), and most journeys are
+     * drawn as straight lines.
+     */
+    public void checkCoverage(Collection<Station> stations) {
+        if (network == null) return;
+        double coverage = coverage(stations);
+        if (coverage < MIN_STATION_COVERAGE) {
+            log.warn("Track network reaches only {} of the stations: built for another area than the feeds? "
+                    + "Most journeys are drawn as straight lines; rebuild it with scripts/rail-tracks.sh",
+                    String.format("%.0f %%", coverage * PERCENT));
+        } else {
+            log.info("Track network reaches {} of the stations", String.format("%.0f %%", coverage * PERCENT));
+        }
+    }
+
+    /** The share of the stations with coordinates that have a track point within snapping reach; 1 for none. */
+    double coverage(Collection<Station> stations) {
+        int located = 0;
+        int reached = 0;
+        for (Station station : stations) {
+            if (station.getLatitude() == null || station.getLongitude() == null) continue;
+            located++;
+            boolean[] near = {false};
+            network.forEachPointNear(station.getLatitude(), station.getLongitude(), TrackRoutes.SNAP_RADIUS_METERS,
+                    point -> near[0] = true);
+            if (near[0]) reached++;
+        }
+        return located == 0 ? 1 : (double) reached / located;
     }
 
     private record StopPair(double fromLat, double fromLon, double toLat, double toLon) {
