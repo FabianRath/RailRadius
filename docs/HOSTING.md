@@ -175,7 +175,7 @@ Full data: 49 feeds, 34,081 stations, cache 649 MB. Windows 10 dev machine, 12 c
 |---|---|
 | Startup from cache | 48 s (re-measured 2026-10-09: reading the cache ~25 s, search timetables 21 s). Live heap after a full GC: **2.85 GB** |
 | Raw result cache | ~25 MB per 5-transfer result, at most 30 entries (`raw-max-entries`), so ≤ ~0.75 GB |
-| Full parse of all zips (only on the dev machine) | 6¼ min, peak working set 4.5 GB, at most 3.6 GB live after a GC |
+| Full parse of all zips (only on the dev machine) | 6¼ min (8.4 min on 2026-11-28's zips; 4.9 min since #137, see below), peak working set 4.5 GB, at most 3.6 GB live after a GC |
 | 15 hubs × 5 transfers, 3 at a time, `-Xmx12g` | OK, 106 s |
 | same, `-Xmx6g` | OK, 57 s, but 16 full GCs: at the limit |
 | same, `-Xmx5g` | OutOfMemoryError |
@@ -195,6 +195,20 @@ Full data, `-Xmx9g`, G1, warmer on, gate at 2 permits and 6 queued. 5 clients at
 | Closed client | Its stream stopped 1 s after the client left; nothing stored |
 | Live heap after the run (`bench.sh memory`) | 3,243 MB, with 22 stored results in the raw cache |
 | Peak working set | 9.5 GB: G1 grows the heap towards `-Xmx` |
+
+## Parallel GTFS parse (#137, 2026-11-28)
+
+Full data (49 zips), `-Xmx8g`, compact object headers, port 8081, no other big process, working set sampled every 2 s. The loader parses `railradius.gtfs.parse-threads` zips at once and applies them in file-name order. The store from both runs, built the same day, is byte-identical (`cmp`), and so it is on the dev feeds.
+
+| | Sequential (`main` at 70b33dc) | 4 parse threads |
+|---|---|---|
+| Parsing the feeds | 406 s | 196 s |
+| `gtfs_great-britain.zip` / `gtfs_germany.zip` | 149 s / 95 s | 186 s / 125 s (in parallel, slower each) |
+| Merge, timetable store, writing the store | 98.5 s | 97 s |
+| Whole load, start to store written | **504 s (8.4 min)** | **293 s (4.9 min)** |
+| Peak working set | 4.2 GB | 4.8 GB (end of parsing) |
+
+The parse is bounded by `gtfs_great-britain.zip`, so more threads gain little: with 4, the three next biggest feeds and all small ones finish while it runs. Each parsing feed holds its raw tables, so more threads raise the peak; 8 GB heap (`perf-check`'s `PARSE_HEAP`) leaves room.
 
 ## Server size (S25, 2026-10-13)
 Full data (fresh-parse store), compact object headers, port 8081, set up like the server: `gtfs.directory` an empty folder (no zips), admin token unset, warmer on unless noted. Each line a fresh app. "Burst" = 8 large 5-transfer streams at once (Stockholm, Bruxelles-Midi, København, Roma, München, Basel, Wien, Paris), then "load" = S15's 5 clients × 6 searches over the 20 full starts, 4 and 5 transfers alternating. Full GCs exclude the ones `bench.sh memory` forces.

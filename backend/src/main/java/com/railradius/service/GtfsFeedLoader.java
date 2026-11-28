@@ -11,11 +11,13 @@ import com.railradius.util.FeedFiles;
 import com.railradius.util.GtfsTime;
 import com.railradius.util.StopIds;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -28,7 +30,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 import java.util.regex.Pattern;
 import java.util.zip.ZipFile;
 
@@ -60,6 +65,8 @@ public class GtfsFeedLoader {
     @Value("${railradius.gtfs.trip-batch-size:100000}")
     private int tripBatchSize;
 
+    private final Executor feedParser;
+
     private final TrainCategories trainCategories = new TrainCategories();
     private final StationOverrides overrides = new StationOverrides();
     private final NotRailRules notRailRules = new NotRailRules();
@@ -80,6 +87,10 @@ public class GtfsFeedLoader {
                               Map<String, String> rawToCanonicalStop, Map<String, Station> stations,
                               Set<String> hiddenRawStops, Map<String, NotRailRules.Rule> notRailTrips,
                               Map<String, NotRailRules.Rule> notRailStops) {}
+
+    GtfsFeedLoader(@Qualifier("gtfsParseExecutor") Executor feedParser) {
+        this.feedParser = feedParser;
+    }
 
     /** False if the directory is missing or has no zip, as in a fresh checkout. */
     boolean hasFeeds(String directory) {
@@ -108,28 +119,59 @@ public class GtfsFeedLoader {
         }
         progress.feedsFound(zipFiles);
 
+        List<CompletableFuture<ParsedFeed>> parsed = parseAll(zipFiles);
+        // In file-name order, as each feed was once read straight into the network: same calls, same result (#137)
         for (int i = 0; i < zipFiles.length; i++) {
             File zipFile = zipFiles[i];
-            String source = FeedFiles.source(zipFile.getName());
-            log.info("--------------------------------------------------------------------------------------");
-            log.info("[{}/{}] Loading: {} (source={})", i + 1, zipFiles.length, zipFile.getName(), source);
             progress.feedStarted(zipFile);
             try {
-                if (loadFeed(zipFile, source, network) == 0) {
+                if (parsed.get(i).join().applyTo(network) == 0) {
                     log.warn("{} added no rail connections to the graph; see the messages above",
                             zipFile.getName());
                 }
             } catch (Exception e) {
-                log.error("Failed to load {}", zipFile.getName(), e);
+                log.error("Failed to load {}", zipFile.getName(), parseFailure(e));
             }
+            parsed.set(i, null);
             progress.feedFinished(zipFile);
         }
         reportUnusedOverrides(network, Arrays.stream(zipFiles).map(f -> FeedFiles.source(f.getName())).toList());
         return Arrays.stream(zipFiles).map(File::toPath).toList();
     }
 
-    /** Returns the number of connections added. */
-    private int loadFeed(File file, String source, RailNetwork network) throws IOException {
+    /** Starts parsing every zip on the parse threads; the futures are in the order of the zips. */
+    private List<CompletableFuture<ParsedFeed>> parseAll(File[] zipFiles) {
+        List<CompletableFuture<ParsedFeed>> parsed = new ArrayList<>();
+        for (int i = 0; i < zipFiles.length; i++) {
+            File zipFile = zipFiles[i];
+            String counter = (i + 1) + "/" + zipFiles.length;
+            parsed.add(CompletableFuture.supplyAsync(() -> parseFeed(zipFile, counter), feedParser));
+        }
+        return parsed;
+    }
+
+    /** What made a feed fail; an error such as running out of memory fails the whole load, as it always did. */
+    private static Exception parseFailure(Exception e) {
+        if (!(e instanceof CompletionException) || e.getCause() == null) return e;
+        if (e.getCause() instanceof Error error) throw error;
+        return (Exception) e.getCause();
+    }
+
+    /** Reads the feed from its zip without touching the network; counter is "i/n" for the log. */
+    private ParsedFeed parseFeed(File zipFile, String counter) {
+        String source = FeedFiles.source(zipFile.getName());
+        log.info("[{}] Loading: {} (source={})", counter, zipFile.getName(), source);
+        long startMs = System.currentTimeMillis();
+        try {
+            ParsedFeed feed = readFeed(zipFile, source);
+            log.info("[{}] Parsed {} in {} ms", counter, zipFile.getName(), System.currentTimeMillis() - startMs);
+            return feed;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private ParsedFeed readFeed(File file, String source) throws IOException {
         try (ZipFile zipFile = new ZipFile(file)) {
             Map<String, RailRoute> routes = RailTripReader.loadRailRoutes(zipFile, source, trainCategories);
             Map<String, GtfsStop> stops = loadStops(zipFile);
@@ -140,33 +182,32 @@ public class GtfsFeedLoader {
                     routes.size(), stops.size(), trips.size(), notRailTrips.size());
             if (stops.isEmpty()) {
                 log.error("  No stops loaded! Check stops.txt format");
-                return 0;
+                return ParsedFeed.unusable(List.of());
             }
 
-            Set<String> hiddenRawStops = applyOverrides(stops, source, network);
+            List<AppliedStationOverride> appliedOverrides = new ArrayList<>();
+            Set<String> hiddenRawStops = applyOverrides(stops, source, appliedOverrides);
             Map<String, Station> stations = new HashMap<>();
             Map<String, String> rawToCanonical = buildStations(stops, source, stations);
             log.info("  Stop ID mapping: {} raw IDs -> {} canonical IDs",
                     rawToCanonical.size(), rawToCanonical.values().stream().distinct().count());
             if (rawToCanonical.isEmpty()) {
                 log.error("  No stop ID mappings created! Cannot build graph");
-                return 0;
+                return ParsedFeed.unusable(appliedOverrides);
             }
             Map<String, Set<String>> translatedNames =
                     translatedNames(StopNameTranslations.load(zipFile), stops, rawToCanonical, stations);
             Map<String, ServiceDays> services = ServiceCalendarReader.load(zipFile);
             // Before the rare trains are dropped: the update center reads the whole calendar too
-            FeedTimespan.read(zipFile, source, services).ifPresent(network::addFeedTimespan);
+            Optional<FeedTimespan> timespan = FeedTimespan.read(zipFile, source, services);
             RareTrainFilter.dropRareTrains(zipFile, trips, services, rawToCanonical);
-            Map<String, String> rawToCanonicalService = addServices(services, trips, source, network);
+            Map<String, ServiceDays> canonicalServices = new HashMap<>();
+            Map<String, String> rawToCanonicalService = canonicalServices(services, trips, source, canonicalServices);
             FeedTables tables = new FeedTables(source, routes, trips, rawToCanonicalService, rawToCanonical,
                     stations, hiddenRawStops, notRailTrips, new ConcurrentHashMap<>());
-            int connectionsAdded = loadStopTimes(zipFile, tables, network);
-            addRemovedStations(tables, network);
-            translatedNames.forEach((id, names) -> {
-                if (network.getStation(id) != null) network.addTranslatedNames(id, names);
-            });
-            return connectionsAdded;
+            List<ParsedFeed.Trip> parsedTrips = loadStopTimes(zipFile, tables);
+            return new ParsedFeed(appliedOverrides, timespan, canonicalServices, stations, parsedTrips,
+                    removedStations(tables), translatedNames);
         }
     }
 
@@ -184,14 +225,17 @@ public class GtfsFeedLoader {
         return dropped;
     }
 
-    /** Reports each stop that only dropped trips served: it never entered the network. */
-    private static void addRemovedStations(FeedTables tables, RailNetwork network) {
-        Set<String> reported = new HashSet<>();
+    /**
+     * The stations of the stops that dropped trips served, in the order they were found: those that no kept trip
+     * serves never enter the network, and are reported as removed ({@link ParsedFeed#applyTo}).
+     */
+    private static List<RemovedStation> removedStations(FeedTables tables) {
+        List<RemovedStation> removed = new ArrayList<>();
         tables.notRailStops().forEach((rawStopId, rule) -> {
             String canonical = tables.rawToCanonicalStop().get(rawStopId);
-            if (canonical == null || network.getStation(canonical) != null || !reported.add(canonical)) return;
+            if (canonical == null) return;
             Station station = tables.stations().get(canonical);
-            network.addRemovedStation(RemovedStation.builder()
+            removed.add(RemovedStation.builder()
                     .stopId(canonical)
                     .name(station.getName())
                     .latitude(station.getLatitude())
@@ -200,17 +244,17 @@ public class GtfsFeedLoader {
                     .group(rule.group())
                     .build());
         });
-        if (!reported.isEmpty()) log.info("  Not rail: {} stops served only by dropped trips", reported.size());
+        return removed;
     }
 
     /**
-     * Adds the services of the rail trips to the network under canonical IDs and returns raw ID -> canonical ID.
-     * A trip whose service is not in the calendar runs every day.
+     * Puts the services of the rail trips into canonicalServices under canonical IDs and returns raw ID -> canonical
+     * ID. A trip whose service is not in the calendar runs every day.
      */
-    private static Map<String, String> addServices(Map<String, ServiceDays> services, Map<String, RailTrip> trips,
-                                                   String source, RailNetwork network) {
+    private static Map<String, String> canonicalServices(Map<String, ServiceDays> services,
+                                                         Map<String, RailTrip> trips, String source,
+                                                         Map<String, ServiceDays> canonicalServices) {
         Map<String, String> rawToCanonical = new HashMap<>();
-        Map<String, ServiceDays> canonicalServices = new HashMap<>();
         long tripsWithoutService = 0;
         for (RailTrip trip : trips.values()) {
             ServiceDays days = trip.serviceId() != null ? services.get(trip.serviceId()) : null;
@@ -221,7 +265,6 @@ public class GtfsFeedLoader {
             String canonical = rawToCanonical.computeIfAbsent(trip.serviceId(), id -> StopIds.of(source, id));
             canonicalServices.put(canonical, days);
         }
-        network.addServices(canonicalServices);
         if (tripsWithoutService > 0) {
             log.warn("  {} of {} rail trips have no service in calendar.txt/calendar_dates.txt; they run every day",
                     tripsWithoutService, trips.size());
@@ -266,9 +309,10 @@ public class GtfsFeedLoader {
      * Applies {@code station-overrides.txt} to the feed's raw stops, before any merging: moves stops and drops hidden
      * ones, with the platforms whose parent station they are; checked and merged ones stay as they are here, only
      * recorded (the station merge folds the merged ones into their station, {@link StationDeduplicator}). Returns
-     * the raw IDs of the dropped stops.
+     * the raw IDs of the dropped stops and adds what it did to applied.
      */
-    private Set<String> applyOverrides(Map<String, GtfsStop> stops, String source, RailNetwork network) {
+    private Set<String> applyOverrides(Map<String, GtfsStop> stops, String source,
+                                       List<AppliedStationOverride> applied) {
         Set<String> hidden = new HashSet<>();
         for (GtfsStop stop : List.copyOf(stops.values())) {
             overrides.of(source, stop.stopId()).ifPresent(override -> {
@@ -278,7 +322,7 @@ public class GtfsFeedLoader {
                     stops.put(stop.stopId(), new GtfsStop(stop.stopId(), stop.name(), override.lat(), override.lon(),
                             stop.parentStation()));
                 }
-                network.addAppliedOverride(applied(stop, source, override));
+                applied.add(applied(stop, source, override));
             });
         }
         for (GtfsStop stop : stops.values()) {
@@ -405,14 +449,15 @@ public class GtfsFeedLoader {
         return rawToRepresentative;
     }
 
-    /** Returns the number of connections added. */
-    private int loadStopTimes(ZipFile zipFile, FeedTables tables, RailNetwork network) throws IOException {
+    /** The kept trips, in the order they were read. */
+    private List<ParsedFeed.Trip> loadStopTimes(ZipFile zipFile, FeedTables tables) throws IOException {
         if (GtfsCsvReader.findEntry(zipFile, "stop_times.txt").isEmpty()) {
             log.warn("  No stop_times.txt found");
-            return 0;
+            return List.of();
         }
+        List<ParsedFeed.Trip> parsedTrips = new ArrayList<>();
         TripRowBatcher<GtfsStopTime> batcher =
-                new TripRowBatcher<>(tripBatchSize, stopTimesByTrip -> addTrips(stopTimesByTrip, tables, network));
+                new TripRowBatcher<>(tripBatchSize, stopTimesByTrip -> addTrips(stopTimesByTrip, tables, parsedTrips));
         int railRowsRead = 0;
         int nonRailRowsSkipped = 0;
         try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "stop_times.txt")) {
@@ -447,11 +492,12 @@ public class GtfsFeedLoader {
         }
         int edgesAdded = batcher.finish();
         log.info("  Trips: {}, edges: {}", batcher.tripCount(), edgesAdded);
-        return edgesAdded;
+        return parsedTrips;
     }
 
-    /** Adds each buffered trip's stop sequence and edges to the network. Returns the number of edges added. */
-    private int addTrips(Map<String, List<GtfsStopTime>> stopTimesByTrip, FeedTables tables, RailNetwork network) {
+    /** Adds each buffered trip with its stop sequence and edges to parsedTrips. Returns the number of edges added. */
+    private int addTrips(Map<String, List<GtfsStopTime>> stopTimesByTrip, FeedTables tables,
+                         List<ParsedFeed.Trip> parsedTrips) {
         int edgesAdded = 0;
         int skippedNoMapping = 0;
         int skippedSelfLoop = 0;
@@ -476,9 +522,7 @@ public class GtfsFeedLoader {
                 if (canonical != null) stopSequence.add(canonical);
             }
             if (stopSequence.size() < 2) continue;
-            stopSequence.forEach(id -> network.addStationIfAbsent(tables.stations().get(id)));
-            network.addTrip(tripId, stopSequence, trip.info(), tables.rawToCanonicalService().get(trip.serviceId()));
-
+            List<Connection> connections = new ArrayList<>();
             for (int i = 0; i < stopTimes.size() - 1; i++) {
                 GtfsStopTime from = stopTimes.get(i);
                 GtfsStopTime to = stopTimes.get(i + 1);
@@ -492,7 +536,7 @@ public class GtfsFeedLoader {
                     skippedSelfLoop++;
                     continue;
                 }
-                network.addConnection(Connection.builder()
+                connections.add(Connection.builder()
                         .tripId(tripId)
                         .routeName(tables.routes().get(trip.routeId()).name())
                         .fromStopId(fromCanonical)
@@ -502,6 +546,8 @@ public class GtfsFeedLoader {
                         .build());
                 edgesAdded++;
             }
+            parsedTrips.add(new ParsedFeed.Trip(tripId, stopSequence, trip.info(),
+                    tables.rawToCanonicalService().get(trip.serviceId()), connections));
         }
         if (skippedNoMapping > 0 || skippedSelfLoop > 0) {
             log.warn("  Batch: {} edges added, {} skipped (no mapping), {} skipped (self-loop)",

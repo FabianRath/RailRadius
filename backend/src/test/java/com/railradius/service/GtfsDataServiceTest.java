@@ -12,6 +12,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
@@ -22,6 +24,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class GtfsDataServiceTest {
 
     private static final long LATCH_TIMEOUT_SECONDS = 5;
+    // Every gtfs-mini feed with a zip of its own (alpha-fast-train is a variant of alpha)
+    private static final String[] ALL_MINI_FEEDS = {"alpha", "beta", "delta", "epsilon", "eta", "france", "gamma",
+        "germany", "iota", "kappa", "lambda", "netherlands", "omega", "poland", "sigma", "switzerland", "tau", "theta",
+        "zeta"};
 
     @TempDir
     static Path tempDir;
@@ -110,6 +116,20 @@ class GtfsDataServiceTest {
         assertThat(graph.getStation("alpha:A1")).isNotNull();
         service.loadFromFiles();
         assertThat(service.getLoadStatus().getPhase()).as("a reload after it").isEqualTo("DONE");
+    }
+
+    // #137: feeds are parsed side by side but added in file-name order, so the store is the same as one feed at a time
+    @Test
+    void aLoadParsingSeveralFeedsAtOnceWritesTheSameStoreAsOneParsingThemInTurn(@TempDir Path dir) throws Exception {
+        GtfsTestFixtures.dataService(dir, new TransitGraph(), Runnable::run, ALL_MINI_FEEDS).loadFromFiles();
+        Path inTurn = Files.copy(dir.resolve("gtfs-store.bin"), dir.resolve("in-turn.bin"));
+
+        // One thread per feed, so they finish in any order; no folders: the same zips as above are loaded
+        try (ExecutorService eachFeedAtOnce = Executors.newFixedThreadPool(ALL_MINI_FEEDS.length)) {
+            GtfsTestFixtures.dataService(dir, new TransitGraph(), eachFeedAtOnce).loadFromFiles();
+        }
+
+        assertThat(dir.resolve("gtfs-store.bin")).hasSameBinaryContentAs(inTurn);
     }
 
     @Test
