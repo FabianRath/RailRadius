@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.dto.AppliedStationOverride;
 import com.railradius.dto.FlaggedStation;
 import com.railradius.dto.StationSanityReport;
 import com.railradius.model.Connection;
@@ -21,6 +22,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Finds stops whose feed data is clearly wrong (#115), once all feeds are loaded and before the stations are merged.
@@ -32,6 +35,7 @@ import java.util.Optional;
  *   <li>{@code country}: the stop lies more than 5 km outside every covered country, far out at sea or far off.
  *       Closer is left alone: the simplified coastlines put some coastal stations in the sea.</li>
  * </ul>
+ * Stops a person checked and found right ({@code checked} in {@code station-overrides.txt}) are not flagged.
  * The report of the last load from the zips is kept in a file next to the binary cache, so a start from the cache
  * still shows it in the admin panel.
  */
@@ -71,8 +75,13 @@ public class StationSanity {
 
     /** Flags the network's stops, logs and stores the report with the overrides the loader applied. */
     void check(RailNetwork network) {
+        Set<String> checkedIds = network.appliedOverrides().stream()
+                .filter(applied -> applied.getAction().equals("checked"))
+                .map(AppliedStationOverride::getStopId)
+                .collect(Collectors.toSet());
         List<FlaggedStation> flagged = new ArrayList<>(speedFlags(network));
         flagged.addAll(positionFlags(network));
+        flagged.removeIf(flag -> checkedIds.contains(flag.getStopId()));
         flagged.sort(Comparator.comparing(FlaggedStation::getRule).thenComparing(FlaggedStation::getStopId));
         StationSanityReport checked = StationSanityReport.builder()
                 .loadedAt(Instant.now().toString())

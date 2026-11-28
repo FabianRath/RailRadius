@@ -46,8 +46,8 @@ function overview(report) {
 }
 
 function overrideRowHtml(override) {
-    const now = override.action === 'hide' ? '<span class="feed-muted">hidden</span>'
-        : position(override.latitude, override.longitude);
+    const now = override.action === 'move' ? position(override.latitude, override.longitude)
+        : `<span class="feed-muted">${override.action === 'hide' ? 'hidden' : 'checked, left as it is'}</span>`;
     return `<tr><td>${escapeHtml(override.stopId)}</td><td>${escapeHtml(override.name ?? '')}</td>`
         + `<td>${escapeHtml(override.action)}</td>`
         + `<td>${position(override.feedLatitude, override.feedLongitude)}</td><td>${now}</td></tr>`;

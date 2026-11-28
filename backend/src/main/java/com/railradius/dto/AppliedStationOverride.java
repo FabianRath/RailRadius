@@ -15,7 +15,7 @@ public class AppliedStationOverride {
     /** The canonical ID of the stop, as it was before any station merge. */
     private String stopId;
     private String name;
-    /** "move" or "hide". */
+    /** "move", "hide" or "checked". */
     private String action;
     /** The feed's position. */
     private double feedLatitude;

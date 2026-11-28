@@ -53,8 +53,8 @@ class StationSanityTest {
     void rangeRuleFlagsCoordinatesThatLieInACountryOnlyWhenSwapped() throws IOException {
         GtfsTestFixtures.network(tempDir, "sigma");
 
-        assertThat(flagged("range")).extracting(FlaggedStation::getStopId)
-                .containsExactly("sigma:SG7", "sigma:SG8");
+        assertThat(flagged("range")).as("SG8 is checked").extracting(FlaggedStation::getStopId)
+                .containsExactly("sigma:SG7");
         assertThat(flagged("country")).extracting(FlaggedStation::getStopId).contains("sigma:SG1");
     }
 
@@ -65,7 +65,7 @@ class StationSanityTest {
         StationSanityReport report = GtfsTestFixtures.stationSanity(tempDir).report();
         assertThat(report.getLoadedAt()).isNotNull();
         assertThat(report.getOverrides()).extracting(o -> o.getStopId() + " " + o.getAction())
-                .containsExactlyInAnyOrder("sigma:SG2 move", "sigma:SG4 hide");
+                .containsExactlyInAnyOrder("sigma:SG2 move", "sigma:SG4 hide", "sigma:SG8 checked");
         assertThat(report.getUnusedOverrides()).containsExactly("sigma:SG99");
     }
 
