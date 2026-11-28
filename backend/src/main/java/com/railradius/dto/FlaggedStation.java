@@ -12,7 +12,7 @@ import lombok.NoArgsConstructor;
 @Builder
 public class FlaggedStation {
 
-    /** The canonical ID of the stop, as it was before any station merge. */
+    /** The canonical ID and name of the stop as its feed has it, before any station merge. */
     private String stopId;
     private String name;
     private double latitude;
@@ -21,4 +21,7 @@ public class FlaggedStation {
     private String rule;
     /** What the rule saw, e.g. the implied speed and the neighbouring stop. */
     private String evidence;
+    /** The served station the stop is part of after the station merge, its name as shown everywhere else. */
+    private String stationId;
+    private String stationName;
 }

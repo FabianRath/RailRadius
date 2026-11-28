@@ -62,8 +62,15 @@ function flagRowHtml(flag, index) {
     return `<tr><td>${escapeHtml(flag.rule)}</td>`
         + `<td><button type="button" class="sanity-place" data-flag="${index}" title="Show on the map">`
         + `${escapeHtml(flag.stopId)}</button></td>`
-        + `<td>${escapeHtml(flag.name ?? '')}</td><td>${position(flag.latitude, flag.longitude)}</td>`
+        + `<td>${escapeHtml(flag.name ?? '')}${stationNote(flag)}</td>`
+        + `<td>${position(flag.latitude, flag.longitude)}</td>`
         + `<td class="feed-wrap">${escapeHtml(flag.evidence)}</td></tr>`;
+}
+
+// The served station's name and ID when the stop was merged into another one, as search and the map show it
+function stationNote(flag) {
+    if (!flag.stationId || flag.stationId === flag.stopId) return '';
+    return `<div class="feed-muted">in ${escapeHtml(flag.stationName ?? '')} (${escapeHtml(flag.stationId)})</div>`;
 }
 
 function showFlag(flag) {
@@ -72,6 +79,9 @@ function showFlag(flag) {
         `<div class="popup-station">${escapeHtml(flag.name ?? flag.stopId)}</div>`
         + `<div class="popup-meta popup-mono">${escapeHtml(flag.stopId)}<br>`
         + `${position(flag.latitude, flag.longitude)}</div>`
+        + (flag.stationId && flag.stationId !== flag.stopId
+            ? `<div class="popup-meta">Shown as ${escapeHtml(flag.stationName ?? '')} `
+                + `<span class="popup-mono">${escapeHtml(flag.stationId)}</span></div>` : '')
         + `<div class="popup-meta">${escapeHtml(flag.rule)}: ${escapeHtml(flag.evidence)}</div>`);
 }
 

@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.dto.FlaggedStation;
 import com.railradius.dto.GtfsLoadStatus;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -96,8 +97,9 @@ public class GtfsDataService {
         long durationMs = System.currentTimeMillis() - startMs;
         loadProgress.enter(GtfsLoadProgress.Phase.MERGING);
         // Before the merge, so each flagged stop is reported as its feed has it
-        stationSanity.check(network);
+        List<FlaggedStation> flagged = stationSanity.flag(network);
         deduplicator.deduplicate(network);
+        stationSanity.publish(network, flagged);
 
         long connected = network.connectedStationCount();
         log.info("=== Loading complete in {}ms ===", durationMs);

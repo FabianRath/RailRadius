@@ -26,7 +26,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Finds stops whose feed data is clearly wrong (#115), once all feeds are loaded and before the stations are merged.
+ * Finds stops whose feed data is clearly wrong (#115), once all feeds are loaded and before the stations are merged;
+ * the report names the station each flagged stop was merged into as well.
  * The rules only flag stops; they never change data, as no rule knows the right position. A flagged stop is fixed by
  * a line in {@code station-overrides.txt} ({@link StationOverrides}), which the loader has already applied. Rules:
  * <ul>
@@ -74,8 +75,8 @@ public class StationSanity {
     /** Edge between two stops, with the median scheduled run time of the trains on it. */
     private record Edge(Station from, Station to, double distanceMeters, double speedKmh) {}
 
-    /** Flags the network's stops, logs and stores the report with the overrides the loader applied. */
-    void check(RailNetwork network) {
+    /** Flags the network's stops, as their feeds have them: call before the station merge. */
+    List<FlaggedStation> flag(RailNetwork network) {
         Set<String> checkedIds = network.appliedOverrides().stream()
                 .filter(applied -> applied.getAction().equals("checked") || applied.getAction().equals("merge"))
                 .map(AppliedStationOverride::getStopId)
@@ -84,6 +85,20 @@ public class StationSanity {
         flagged.addAll(positionFlags(network));
         flagged.removeIf(flag -> checkedIds.contains(flag.getStopId()));
         flagged.sort(Comparator.comparing(FlaggedStation::getRule).thenComparing(FlaggedStation::getStopId));
+        return flagged;
+    }
+
+    /**
+     * Adds to each flag the station its stop ended up in, logs and stores the report with the overrides the loader
+     * applied: call after the station merge, with the flags {@link #flag} gave before it.
+     */
+    void publish(RailNetwork network, List<FlaggedStation> flagged) {
+        for (FlaggedStation flag : flagged) {
+            Station station = network.getStation(network.stationOf(flag.getStopId()));
+            if (station == null) continue;
+            flag.setStationId(station.getId());
+            flag.setStationName(station.getName());
+        }
         StationSanityReport checked = StationSanityReport.builder()
                 .loadedAt(Instant.now().toString())
                 .overrides(network.appliedOverrides())
