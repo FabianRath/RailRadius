@@ -1,0 +1,3 @@
+stop_id,stop_name,stop_lat,stop_lon,parent_station
+TU1,Sigma Border Hbf,55.0004,45.5000,
+TU2,Tau North,55.3000,45.5000,

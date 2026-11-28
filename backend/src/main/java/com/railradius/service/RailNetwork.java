@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.dto.AppliedStationOverride;
 import com.railradius.model.Connection;
 import com.railradius.model.Station;
 import lombok.extern.slf4j.Slf4j;
@@ -14,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * The merged rail network of all feeds while they are loaded from the zips: stations, edges, every trip's stops and
@@ -45,6 +47,9 @@ final class RailNetwork {
     private final Map<String, ServiceDays> tripServiceDays = new ConcurrentHashMap<>();
     // stop ID -> IDs of the trips that serve it
     private final Map<String, Set<String>> stopTrips = new ConcurrentHashMap<>();
+    // What station-overrides.txt changed, and its lines that matched no stop; for the station sanity report
+    private final List<AppliedStationOverride> appliedOverrides = new CopyOnWriteArrayList<>();
+    private volatile List<String> unusedOverrides = List.of();
 
     Station getStation(String stopId) {
         return stations.get(stopId);
@@ -128,6 +133,22 @@ final class RailNetwork {
                 .toList();
         return new BinaryCacheStore.BinaryCacheData(List.copyOf(stations.values()),
                 Collections.unmodifiableMap(translatedNames), storeTripInfos, feeds, store);
+    }
+
+    void addAppliedOverride(AppliedStationOverride applied) {
+        appliedOverrides.add(applied);
+    }
+
+    List<AppliedStationOverride> appliedOverrides() {
+        return List.copyOf(appliedOverrides);
+    }
+
+    void setUnusedOverrides(List<String> unused) {
+        unusedOverrides = List.copyOf(unused);
+    }
+
+    List<String> unusedOverrides() {
+        return unusedOverrides;
     }
 
     void addFeedTimespan(FeedTimespan timespan) {

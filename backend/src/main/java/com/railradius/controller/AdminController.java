@@ -8,11 +8,13 @@ import com.railradius.dto.FeedDownloadResult;
 import com.railradius.dto.FeedStatus;
 import com.railradius.dto.FeedStorage;
 import com.railradius.dto.GtfsLoadStatus;
+import com.railradius.dto.StationSanityReport;
 import com.railradius.model.Station;
 import com.railradius.service.FeedAlerts;
 import com.railradius.service.FeedUpdateCenter;
 import com.railradius.service.GtfsDataService;
 import com.railradius.service.ReachabilityService;
+import com.railradius.service.StationSanity;
 import com.railradius.service.TransitGraph;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -50,6 +52,7 @@ public class AdminController {
     private final FeedUpdateCenter feedUpdateCenter;
     private final FeedAlerts feedAlerts;
     private final AdminSessions adminSessions;
+    private final StationSanity stationSanity;
 
     /**
      * Starts an admin session and sets its id as the admin cookie, so this browser's searches skip the rate limit: its
@@ -124,6 +127,12 @@ public class AdminController {
     @GetMapping("/gtfs-stats")
     public ResponseEntity<Map<String, Object>> getGtfsStats() {
         return ResponseEntity.ok(gtfsDataService.getCacheStats());
+    }
+
+    /** What the last load from the zips fixed and flagged among the stops (#115). */
+    @GetMapping("/station-sanity")
+    public StationSanityReport getStationSanity() {
+        return stationSanity.report();
     }
 
     /** Progress of the running (or last) GTFS load, polled by the admin panel during a reload. */

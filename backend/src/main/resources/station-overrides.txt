@@ -1,0 +1,10 @@
+# Fixes for stops whose feed data is clearly wrong (StationOverrides, #115). The load applies them to the raw stops,
+# before any merging; StationSanity flags the stops that still look wrong, in the log and the admin panel.
+# Takes effect at the next load from the zips (admin panel: Reload GTFS), not on a start from the binary cache.
+# Format: source;raw stop_id as in stops.txt;action[;lat;lon]
+#   move: puts the stop at lat;lon. A platform with this stop as its parent station moves with it.
+#   hide: drops the stop and its platforms; their trips run straight from the stop before to the stop after.
+# Each line says why, with where the right position comes from.
+
+# 1° south of the real Passau Hbf (germany:de:09262:156); found in the #112 routing sweep
+belgien;nmbssncb:s-passauhbf;move;48.573632;13.450776

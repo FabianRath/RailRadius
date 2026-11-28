@@ -80,6 +80,7 @@ final class GtfsTestFixtures {
         RailNetwork network = new RailNetwork();
         feedLoader(tripBatchSize).loadDirectory(zipFeeds(tempDir, feedFolders).toString(), network,
                 new GtfsLoadProgress());
+        stationSanity(tempDir).check(network);
         deduplicator().deduplicate(network);
         return network;
     }
@@ -133,7 +134,7 @@ final class GtfsTestFixtures {
                                                int tripBatchSize, GtfsLoadProgress loadProgress,
                                                String... feedFolders) throws IOException {
         Path gtfsDir = zipFeeds(tempDir, feedFolders);
-        GtfsDataService service = new GtfsDataService(graph, feedLoader(tripBatchSize), deduplicator(),
+        GtfsDataService service = new GtfsDataService(graph, feedLoader(tripBatchSize), stationSanity(tempDir), deduplicator(),
                 binaryCacheStore(tempDir), reachabilityCache, loadProgress, browserDataStore(tempDir, graph));
         ReflectionTestUtils.setField(service, "gtfsDirectory", gtfsDir.toString());
         return service;
@@ -176,7 +177,16 @@ final class GtfsTestFixtures {
     }
 
     private static StationDeduplicator deduplicator() throws IOException {
-        return new StationDeduplicator(new CountryLocator(Files.newInputStream(resource(BORDERS_FILE))));
+        return new StationDeduplicator(countryLocator());
+    }
+
+    /** The station sanity check that a {@link #dataService} or {@link #network} in tempDir reports to. */
+    static StationSanity stationSanity(Path tempDir) throws IOException {
+        return new StationSanity(countryLocator(), binaryCacheStore(tempDir).path());
+    }
+
+    private static CountryLocator countryLocator() throws IOException {
+        return new CountryLocator(Files.newInputStream(resource(BORDERS_FILE)));
     }
 
     /** The binary cache store that a {@link #dataService} in tempDir writes to. */

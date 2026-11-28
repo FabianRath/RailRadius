@@ -144,6 +144,10 @@ export function deleteGtfsCache() {
     return adminJson('/api/admin/gtfs-cache', 'DELETE');
 }
 
+export function fetchStationSanity() {
+    return adminJson('/api/admin/station-sanity');
+}
+
 export function fetchFeeds() {
     return adminJson('/api/admin/feeds');
 }

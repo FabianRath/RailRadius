@@ -1,12 +1,13 @@
 // Admin panel: buttons for the /api/admin endpoints, only reachable after the dev login. Each action shows the raw
-// JSON response, so it replaces the matching `scripts/api.sh` command. The Feeds and Alerts tabs are their own
-// views (feeds.js, feed-alerts.js).
+// JSON response, so it replaces the matching `scripts/api.sh` command. The Feeds, Alerts and Stations tabs are
+// their own views (feeds.js, feed-alerts.js, station-sanity.js).
 import {
     clearDebugTrigger, deleteGtfsCache, fetchCacheStats, fetchGtfsLoadStatus, fetchGtfsStats, reloadGtfs,
     setDebugTrigger,
 } from './api.js';
 import { initFeeds, refreshFeedStorage, refreshFeeds } from './feeds.js';
 import { initFeedAlerts, refreshFeedAlerts } from './feed-alerts.js';
+import { initStationSanity, refreshStationSanity } from './station-sanity.js';
 import { closeOnBackdropClick, fmtSeconds, selectTab } from './util.js';
 
 const JSON_INDENT = 2;
@@ -55,6 +56,7 @@ export function initAdminPanel() {
     tabs.forEach(tab => tab.addEventListener('click', () => showTab(tab.dataset.tab)));
     initFeeds();
     initFeedAlerts();
+    initStationSanity();
 }
 
 export function showAdminEntry() {
@@ -66,12 +68,13 @@ export function hideAdminPanel() {
     dialog.close();
 }
 
-// The feed tables need more room, so the panel widens while the Feeds or Alerts tab is open
+// The tables need more room, so the panel widens while a tab other than Tools is open
 function showTab(name) {
     selectTab(tabs, views, name);
     dialog.classList.toggle('admin-panel-wide', name !== 'tools');
     if (name === 'feeds') refreshFeeds();
     if (name === 'alerts') refreshFeedAlerts();
+    if (name === 'stations') refreshStationSanity();
 }
 
 // The dialog's padding also targets the dialog itself, so the click position decides

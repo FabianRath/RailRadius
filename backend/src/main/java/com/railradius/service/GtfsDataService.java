@@ -21,6 +21,7 @@ public class GtfsDataService {
 
     private final TransitGraph graph;
     private final GtfsFeedLoader feedLoader;
+    private final StationSanity stationSanity;
     private final StationDeduplicator deduplicator;
     private final BinaryCacheStore binaryCacheStore;
     private final ReachabilityCache reachabilityCache;
@@ -93,6 +94,8 @@ public class GtfsDataService {
         List<Path> zips = feedLoader.loadDirectory(gtfsDirectory, network, loadProgress);
         long durationMs = System.currentTimeMillis() - startMs;
         loadProgress.enter(GtfsLoadProgress.Phase.MERGING);
+        // Before the merge, so each flagged stop is reported as its feed has it
+        stationSanity.check(network);
         deduplicator.deduplicate(network);
 
         long connected = network.connectedStationCount();

@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.dto.AppliedStationOverride;
 import com.railradius.model.Connection;
 import com.railradius.model.Station;
 import com.railradius.service.RailTripReader.RailRoute;
@@ -22,6 +23,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -56,6 +58,7 @@ public class GtfsFeedLoader {
     private int tripBatchSize;
 
     private final TrainCategories trainCategories = new TrainCategories();
+    private final StationOverrides overrides = new StationOverrides();
 
     private record GtfsStop(String stopId, String name, double lat, double lon, String parentStation) {}
 
@@ -68,7 +71,8 @@ public class GtfsFeedLoader {
      */
     private record FeedTables(String source, Map<String, RailRoute> routes, Map<String, RailTrip> trips,
                               Map<String, String> rawToCanonicalService,
-                              Map<String, String> rawToCanonicalStop, Map<String, Station> stations) {}
+                              Map<String, String> rawToCanonicalStop, Map<String, Station> stations,
+                              Set<String> hiddenRawStops) {}
 
     /** False if the directory is missing or has no zip, as in a fresh checkout. */
     boolean hasFeeds(String directory) {
@@ -113,6 +117,7 @@ public class GtfsFeedLoader {
             }
             progress.feedFinished(zipFile);
         }
+        reportUnusedOverrides(network, Arrays.stream(zipFiles).map(f -> FeedFiles.source(f.getName())).toList());
         return Arrays.stream(zipFiles).map(File::toPath).toList();
     }
 
@@ -129,6 +134,7 @@ public class GtfsFeedLoader {
                 return 0;
             }
 
+            Set<String> hiddenRawStops = applyOverrides(stops, source, network);
             Map<String, Station> stations = new HashMap<>();
             Map<String, String> rawToCanonical = buildStations(stops, source, stations);
             log.info("  Stop ID mapping: {} raw IDs -> {} canonical IDs",
@@ -145,7 +151,7 @@ public class GtfsFeedLoader {
             RareTrainFilter.dropRareTrains(zipFile, trips, services, rawToCanonical);
             Map<String, String> rawToCanonicalService = addServices(services, trips, source, network);
             FeedTables tables = new FeedTables(source, routes, trips, rawToCanonicalService, rawToCanonical,
-                    stations);
+                    stations, hiddenRawStops);
             int connectionsAdded = loadStopTimes(zipFile, tables, network);
             translatedNames.forEach((id, names) -> {
                 if (network.getStation(id) != null) network.addTranslatedNames(id, names);
@@ -211,6 +217,60 @@ public class GtfsFeedLoader {
             }
         }
         return stops;
+    }
+
+    /**
+     * Applies {@code station-overrides.txt} to the feed's raw stops, before any merging: moves stops and drops hidden
+     * ones, with the platforms whose parent station they are. Returns the raw IDs of the dropped stops.
+     */
+    private Set<String> applyOverrides(Map<String, GtfsStop> stops, String source, RailNetwork network) {
+        Set<String> hidden = new HashSet<>();
+        for (GtfsStop stop : List.copyOf(stops.values())) {
+            overrides.of(source, stop.stopId()).ifPresent(override -> {
+                if (override.action() == StationOverrides.Action.HIDE) {
+                    hidden.add(stop.stopId());
+                } else {
+                    stops.put(stop.stopId(), new GtfsStop(stop.stopId(), stop.name(), override.lat(), override.lon(),
+                            stop.parentStation()));
+                }
+                network.addAppliedOverride(applied(stop, source, override));
+            });
+        }
+        for (GtfsStop stop : stops.values()) {
+            if (stop.parentStation() != null && hidden.contains(stop.parentStation())) hidden.add(stop.stopId());
+        }
+        stops.keySet().removeAll(hidden);
+        return hidden;
+    }
+
+    private static AppliedStationOverride applied(GtfsStop stop, String source, StationOverrides.Override override) {
+        boolean moved = override.action() == StationOverrides.Action.MOVE;
+        return AppliedStationOverride.builder()
+                .stopId(canonicaliseStopId(stop.stopId(), source))
+                .name(stop.name())
+                .action(override.action().name().toLowerCase(Locale.ROOT))
+                .feedLatitude(stop.lat())
+                .feedLongitude(stop.lon())
+                .latitude(moved ? override.lat() : null)
+                .longitude(moved ? override.lon() : null)
+                .build();
+    }
+
+    /**
+     * A line for a loaded feed that matched no stop is stale (the feed renamed the stop) or mistyped: the stop it
+     * fixes is wrong again. Lines for feeds not loaded, as in the dev data, are not reported.
+     */
+    private void reportUnusedOverrides(RailNetwork network, List<String> loadedSources) {
+        Set<String> appliedIds = new HashSet<>();
+        network.appliedOverrides().forEach(applied -> appliedIds.add(applied.getStopId()));
+        List<String> unused = overrides.all().stream()
+                .filter(override -> loadedSources.contains(override.source()))
+                .filter(override -> !appliedIds.contains(canonicaliseStopId(override.rawStopId(), override.source())))
+                .map(override -> override.source() + ":" + override.rawStopId())
+                .sorted()
+                .toList();
+        unused.forEach(id -> log.warn("Station override for {} matched no stop", id));
+        network.setUnusedOverrides(unused);
     }
 
     /**
@@ -345,6 +405,8 @@ public class GtfsFeedLoader {
         int skippedSelfLoop = 0;
         for (Map.Entry<String, List<GtfsStopTime>> tripEntry : stopTimesByTrip.entrySet()) {
             List<GtfsStopTime> stopTimes = tripEntry.getValue();
+            // A hidden stop is left out, so the trip runs straight from the stop before to the stop after
+            stopTimes.removeIf(st -> tables.hiddenRawStops().contains(st.stopId()));
             if (stopTimes.size() < 2) continue;
             stopTimes.sort(Comparator.comparingInt(GtfsStopTime::sequence));
             String rawTripId = tripEntry.getKey();

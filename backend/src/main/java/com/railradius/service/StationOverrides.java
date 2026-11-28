@@ -1,0 +1,64 @@
+package com.railradius.service;
+
+import com.railradius.util.ResourceLines;
+
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * Hand-curated fixes for stops whose feed data is clearly wrong, from {@code station-overrides.txt} (#115): the only
+ * place a wrong stop is corrected. Keyed by source and the raw stop ID of stops.txt.
+ */
+final class StationOverrides {
+
+    private static final String OVERRIDES_RESOURCE = "/station-overrides.txt";
+    private static final int HIDE_FIELDS = 3;
+    private static final int MOVE_FIELDS = 5;
+
+    enum Action { MOVE, HIDE }
+
+    /** lat and lon are set for {@link Action#MOVE} only. */
+    record Override(String source, String rawStopId, Action action, double lat, double lon) {}
+
+    private final Map<String, Override> bySourceAndStop = new HashMap<>();
+
+    StationOverrides() {
+        for (String line : ResourceLines.read(OVERRIDES_RESOURCE)) {
+            Override override = parse(line);
+            if (bySourceAndStop.put(key(override.source(), override.rawStopId()), override) != null) {
+                throw new IllegalStateException("Station override listed twice: " + line);
+            }
+        }
+    }
+
+    Collection<Override> all() {
+        return bySourceAndStop.values();
+    }
+
+    Optional<Override> of(String source, String rawStopId) {
+        return Optional.ofNullable(bySourceAndStop.get(key(source, rawStopId)));
+    }
+
+    private static String key(String source, String rawStopId) {
+        return source + ":" + rawStopId;
+    }
+
+    // Format: source;raw stop ID;move;lat;lon or source;raw stop ID;hide
+    private static Override parse(String line) {
+        String[] fields = line.split(";");
+        if (fields.length < HIDE_FIELDS) throw new IllegalStateException("Invalid station override: " + line);
+        String source = fields[0].strip();
+        String rawStopId = fields[1].strip();
+        String action = fields[2].strip();
+        if (action.equals("hide") && fields.length == HIDE_FIELDS) {
+            return new Override(source, rawStopId, Action.HIDE, Double.NaN, Double.NaN);
+        }
+        if (action.equals("move") && fields.length == MOVE_FIELDS) {
+            return new Override(source, rawStopId, Action.MOVE,
+                    Double.parseDouble(fields[3].strip()), Double.parseDouble(fields[4].strip()));
+        }
+        throw new IllegalStateException("Invalid station override: " + line);
+    }
+}
