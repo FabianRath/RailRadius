@@ -1,6 +1,8 @@
 // Stations tab of the admin panel: what the last load from the zips fixed through station-overrides.txt and which
 // stops the rules flagged as likely wrong (#115). A flagged stop is fixed by a line in that file and a reload.
+// Clicking a flagged stop closes the panel and shows where it lies on the map.
 import { fetchStationSanity } from './api.js';
+import { showPlace } from './map.js';
 import { escapeHtml } from './util.js';
 
 const COORDINATE_DIGITS = 5;
@@ -10,8 +12,14 @@ const summary = document.getElementById('sanitySummary');
 const overrideRows = document.getElementById('sanityOverrideRows');
 const flagRows = document.getElementById('sanityFlagRows');
 
+let flagged = [];
+
 export function initStationSanity() {
     refreshButton.addEventListener('click', refreshStationSanity);
+    flagRows.addEventListener('click', event => {
+        const button = event.target.closest('[data-flag]');
+        if (button) showFlag(flagged[Number(button.dataset.flag)]);
+    });
 }
 
 export async function refreshStationSanity() {
@@ -24,7 +32,8 @@ export async function refreshStationSanity() {
 
 function render(report) {
     overrideRows.innerHTML = report.overrides.map(overrideRowHtml).join('');
-    flagRows.innerHTML = report.flagged.map(flagRowHtml).join('');
+    flagged = report.flagged;
+    flagRows.innerHTML = flagged.map(flagRowHtml).join('');
     showSummary(overview(report), report.unusedOverrides.length > 0);
 }
 
@@ -44,10 +53,21 @@ function overrideRowHtml(override) {
         + `<td>${position(override.feedLatitude, override.feedLongitude)}</td><td>${now}</td></tr>`;
 }
 
-function flagRowHtml(flag) {
-    return `<tr><td>${escapeHtml(flag.rule)}</td><td>${escapeHtml(flag.stopId)}</td>`
+function flagRowHtml(flag, index) {
+    return `<tr><td>${escapeHtml(flag.rule)}</td>`
+        + `<td><button type="button" class="sanity-place" data-flag="${index}" title="Show on the map">`
+        + `${escapeHtml(flag.stopId)}</button></td>`
         + `<td>${escapeHtml(flag.name ?? '')}</td><td>${position(flag.latitude, flag.longitude)}</td>`
         + `<td class="feed-wrap">${escapeHtml(flag.evidence)}</td></tr>`;
+}
+
+function showFlag(flag) {
+    flagRows.closest('dialog').close();
+    showPlace(flag.latitude, flag.longitude,
+        `<div class="popup-station">${escapeHtml(flag.name ?? flag.stopId)}</div>`
+        + `<div class="popup-meta popup-mono">${escapeHtml(flag.stopId)}<br>`
+        + `${position(flag.latitude, flag.longitude)}</div>`
+        + `<div class="popup-meta">${escapeHtml(flag.rule)}: ${escapeHtml(flag.evidence)}</div>`);
 }
 
 function position(lat, lon) {
