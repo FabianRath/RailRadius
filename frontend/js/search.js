@@ -22,6 +22,11 @@ export function initSearch(onSelect) {
         clearTimeout(debounceTimer);
         debounceTimer = setTimeout(() => runSearch(searchInput.value), SEARCH_DEBOUNCE_MS);
     });
+    // Selected on focus, so typing replaces the chosen station; the mouseup of the focusing click would clear it again
+    searchInput.addEventListener('focus', () => {
+        searchInput.select();
+        searchInput.addEventListener('mouseup', e => e.preventDefault(), { once: true });
+    });
     stationResults.addEventListener('click', e => {
         const item = e.target.closest('.station-item');
         if (!item) return;
