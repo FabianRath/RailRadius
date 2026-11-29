@@ -70,8 +70,7 @@ export default {
     'journey.changeAt': 'Change at {station}',
     'journey.trainNumber': 'Train {number}',
     'journey.noCommonDay': 'No single day on which all these trains run',
-    'journey.noCommonDayAt': 'No day on which all these trains run: {train} from {station} runs on none of the days'
-        + ' of the trains before it (the days of each train are listed below)',
+    'journey.noCommonDayListed': 'No day on which all these trains run: the days of each train are listed below',
     'journey.roundTrip': 'Contains a round trip: passes {station} twice',
     'journey.departsDaily': 'Departs daily',
     'journey.departsOn': 'Departs {days}',

@@ -93,11 +93,12 @@ function runningDaysHtml(station, arrivalDayOffset) {
     return text ? noteHtml('calendar', escapeHtml(text)) : '';
 }
 
-/** Names the train after which no common day is left; a journey without legs has only its path. */
+/**
+ * Points to each train's days, where the train after which no common day is left is marked; a journey without legs
+ * has only its path.
+ */
 function noCommonDayText(legs) {
-    const breaking = legs?.find(leg => leg.breaksCommonDay);
-    if (!breaking) return t('journey.noCommonDay');
-    return t('journey.noCommonDayAt', { train: trainTitle(breaking), station: breaking.fromStation });
+    return legs?.some(leg => leg.runningDays) ? t('journey.noCommonDayListed') : t('journey.noCommonDay');
 }
 
 /**

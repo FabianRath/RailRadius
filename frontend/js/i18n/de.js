@@ -70,8 +70,7 @@ export default {
     'journey.changeAt': 'Umstieg in {station}',
     'journey.trainNumber': 'Zug {number}',
     'journey.noCommonDay': 'Es gibt keinen Tag, an dem alle diese Züge fahren',
-    'journey.noCommonDayAt': 'Kein Tag, an dem alle diese Züge fahren: {train} ab {station} fährt an keinem der Tage'
-        + ' der Züge davor (die Fahrtage jedes Zugs stehen unten)',
+    'journey.noCommonDayListed': 'Kein Tag, an dem alle diese Züge fahren: die Fahrtage jedes Zugs stehen unten',
     'journey.roundTrip': 'Enthält eine Schleife: führt zweimal durch {station}',
     'journey.departsDaily': 'Abfahrt täglich',
     'journey.departsOn': 'Abfahrt {days}',
