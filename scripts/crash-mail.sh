@@ -80,6 +80,13 @@ if (( now - last < throttle )); then
   exit 0
 fi
 
+# Visitor IPs (failed admin logins log them) must not leave the server in a mail (privacy notice, #4). IPv6 only as
+# a compressed (::) or full 8-group address, so times like 12:34:56 stay.
+redact_ips() {
+  sed -E -e 's/[0-9A-Fa-f:]*::[0-9A-Fa-f:.]*|([0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}/[IP removed]/g' \
+    -e 's/\b([0-9]{1,3}\.){3}[0-9]{1,3}\b/[IP removed]/g'
+}
+
 config=$(mktemp)
 mail=$(mktemp)
 trap 'rm -f "$config" "$mail"' EXIT
@@ -112,7 +119,7 @@ chmod 600 "$config"
   echo
   echo "Last 50 log lines:"
   echo
-  "$journalctl" -u "$unit" -n 50 --no-pager 2>&1
+  "$journalctl" -u "$unit" -n 50 --no-pager 2>&1 | redact_ips
 } > "$mail"
 
 if "$msmtp" -C "$config" -t < "$mail"; then
