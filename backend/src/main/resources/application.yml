@@ -5,12 +5,12 @@ server:
   # without a proxy that overwrites X-Forwarded-For: clients could then pick any IP
   forward-headers-strategy: ${RAILRADIUS_FORWARD_HEADERS_STRATEGY:none}
   # The browser engine's search.wasm (#12) goes out gzipped: 0.30 instead of 0.86 MB; the browser data file is gzipped
-  # already. The rail tiles (#93) are written uncompressed and shrink to about a third, and JSON such as the station
-  # labels (#108) to about a quarter (dev data: 72 instead of 277 KB). The SSE stream (text/event-stream) stays
-  # uncompressed, so each round reaches the browser at once
+  # already, and so are the rail tiles (#173), sent as stored. JSON such as the station labels (#108) shrinks to about a
+  # quarter (dev data: 72 instead of 277 KB). The SSE stream (text/event-stream) stays uncompressed, so each round
+  # reaches the browser at once
   compression:
     enabled: true
-    mime-types: application/wasm,application/vnd.mapbox-vector-tile,application/json
+    mime-types: application/wasm,application/json
 
 spring:
   application:
@@ -64,9 +64,9 @@ railradius:
     directory: data/browser-data
 
   rail-tiles:
-    # The rail-only basemap tiles that scripts/rail-tiles.sh builds (#93), served at /tiles/rail/. Without them the
-    # map keeps OpenFreeMap's rail layers, which start at z8
-    directory: data/rail-tiles
+    # The rail-only basemap tiles that scripts/rail-tiles.sh builds (#93), one PMTiles file (#173), served at
+    # /tiles/rail/. Without it the map keeps OpenFreeMap's rail layers, which start at z8
+    file: data/rail-tiles.pmtiles
 
   tracks:
     # The track network that scripts/rail-tracks.sh builds (#110), read at start. Journeys' TRAIN legs follow its
