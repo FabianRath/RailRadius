@@ -468,6 +468,27 @@ class GtfsDataServiceTest {
     }
 
     @Test
+    void aNonLatinStopShowsItsEnglishNameAndKeepsItsOwnAsATranslation(@TempDir Path dir) throws Exception {
+        TransitGraph omega = GtfsTestFixtures.load(dir, "omega");
+
+        assertThat(omega.getStation("omega:O4").getName()).isEqualTo("Skopje");
+        assertThat(omega.getTranslatedNames("omega:O4")).containsExactly("Скопје");
+    }
+
+    @Test
+    void aNonLatinStopWithoutAnEnglishNameKeepsItsOwn(@TempDir Path dir) throws Exception {
+        TransitGraph omega = GtfsTestFixtures.load(dir, "omega");
+
+        assertThat(omega.getStation("omega:O5").getName()).isEqualTo("北京南");
+        assertThat(omega.getTranslatedNames("omega:O5")).containsExactly("Beijingnan");
+    }
+
+    @Test
+    void aLatinStopKeepsItsNameDespiteAnEnglishTranslation(@TempDir Path dir) throws Exception {
+        assertThat(GtfsTestFixtures.load(dir, "omega").getStation("omega:O1").getName()).isEqualTo("Köln Hbf");
+    }
+
+    @Test
     void parsedTripsShareTheStationsIdStrings() {
         for (String tripId : network.tripIds()) {
             for (String stopId : network.getStopsOnTrip(tripId)) {
