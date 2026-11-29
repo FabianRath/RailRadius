@@ -109,7 +109,9 @@ class BinaryCacheStoreTest {
         // As after rolling back the store without its build info
         try (RandomAccessFile file = new RandomAccessFile(binaryFile().toFile(), "rw")) {
             file.seek(HASH_OFFSET);
-            file.write(~file.read());
+            int hashByte = file.read();
+            file.seek(HASH_OFFSET);
+            file.write(~hashByte);
         }
 
         BuildInfo info = BuildInfo.read(BuildInfo.fileOf(binaryFile())).orElseThrow();
