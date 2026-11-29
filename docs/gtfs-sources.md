@@ -87,6 +87,8 @@ Not needed: Liechtenstein and Monaco (served by ÖBB / SNCF, so covered by the A
 
 ## Survey: rail feeds not loaded yet (2026-10-05)
 
+Superseded for the gaps below and extended to the whole world by [`gtfs-sources-world.md`](gtfs-sources-world.md) (2026-11-29, #202).
+
 Found by scanning every European static feed in the Transitous catalogue, the Mobility Database catalogue and Transitland Atlas (~2,200 feeds) for routes the loader keeps as rail (route type 2, 100–106, 109). Each feed below was reachable, is a zip with rail routes and runs on 2026-10-05, unless noted; it is named by its publisher or host, not by URL. "MDB mirror" means the Mobility Database's own copy. It also works where the original needs a login (Spanish NAP), and can serve as a fallback for any feed it lists.
 
 **Countries we don't have**
