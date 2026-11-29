@@ -1,0 +1,30 @@
+# Site block of the public server (docs/HOSTING.md → Admin surface, Launch checklist). scripts/provision.sh installs it
+# as /etc/caddy/Caddyfile with railradius.example.org replaced by the real domain.
+railradius.example.org {
+	# The app sets the other security headers itself (B47), but not HSTS: it doesn't know it is behind TLS
+	header Strict-Transport-Security "max-age=31536000"
+
+	# The admin API and the actuator stay off the internet; the path matcher works on the normalized path
+	@admin {
+		path /api/admin /api/admin/* /actuator /actuator/*
+		not path /actuator/health
+	}
+	respond @admin 404
+	# Tomcat strips ;path parameters, so /api;x/admin/... would reach /api/admin/...
+	@pathParams path_regexp ;
+	respond @pathParams 400
+
+	reverse_proxy 127.0.0.1:8080
+
+	# While the app restarts, pages get the standalone maintenance page (#3); /api/* keeps the bare 502 (F28)
+	handle_errors 502 {
+		@page not path /api/*
+		handle @page {
+			root * /opt/railradius/frontend
+			rewrite * /maintenance.html
+			file_server {
+				status 503
+			}
+		}
+	}
+}

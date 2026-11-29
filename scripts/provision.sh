@@ -1,0 +1,135 @@
+#!/bin/sh
+# Sets up the public server from the launch checklist (#157, docs/HOSTING.md): packages (JDK 25, Caddy, msmtp, ufw),
+# the railradius system user and /opt/railradius, the env file template, the systemd unit and crash mail, journald
+# retention, SSH by key only, the firewall and the Caddy site. Safe to run again: it rewrites only what differs from
+# the files in deploy/, restarts only what it changed, and never touches /etc/railradius.env once it exists.
+#
+# Runs on the server only (Ubuntu 26.04, decisions.md), as root from a checkout or a copy of the repo:
+#   sudo scripts/provision.sh railradius.example.org
+# POSIX sh for the server; it is not meant to run in Git Bash on Windows (scripts/test/provision-test.sh checks it
+# there with stand-ins).
+#
+# SSH lockout guard: password login is turned off only if the user who ran sudo has a key in authorized_keys, and
+# the SSH rule is in the firewall before it is enabled. Keep the current session open and log in from a second one.
+#
+# PROVISION_ROOT prefixes every system path, for scripts/test/provision-test.sh.
+set -eu
+
+root=${PROVISION_ROOT:-}
+repo=$(cd "$(dirname "$0")/.." && pwd)
+deploy=$repo/deploy
+app=/opt/railradius
+caddy_keyring=/usr/share/keyrings/caddy-stable-archive-keyring.gpg
+caddy_list=/etc/apt/sources.list.d/caddy-stable.list
+connlimit_mark="# railradius: connection cap per IP"
+# The value is a guess (HOSTING.md): it must leave room for many users behind one NAT
+connlimit_rule="-A ufw-before-input -p tcp --syn --dport 443 -m connlimit --connlimit-above 100 --connlimit-mask 32 -j REJECT --reject-with tcp-reset"
+
+say() { echo "provision: $*"; }
+die() { echo "provision: $*" >&2; exit 1; }
+
+# put <source> <target> <mode>: installs the file as root:root when its content differs; true if it did
+put() {
+    if [ -f "$root$2" ] && cmp -s "$1" "$root$2"; then
+        return 1
+    fi
+    mkdir -p "$(dirname "$root$2")"
+    install -m "$3" "$1" "$root$2"
+    chown root:root "$root$2"
+    say "wrote $2"
+}
+
+domain=${1:-}
+case "$domain" in
+    "" | *[!A-Za-z0-9.-]* | [.-]* | *[.-]) die "usage: sudo $0 <domain>, e.g. railradius.example.org" ;;
+esac
+[ "$(id -u)" = 0 ] || die "run as root (sudo)"
+# shellcheck disable=SC1091
+. "$root/etc/os-release"
+[ "${ID:-}" = ubuntu ] || say "WARNING: written for Ubuntu 26.04, this is ${PRETTY_NAME:-unknown}"
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# Packages. Caddy from its own repository: the maintenance page needs 2.8 or later (decisions.md).
+if [ ! -f "$root$caddy_keyring" ]; then
+    curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor -o "$root$caddy_keyring"
+    say "added Caddy's signing key"
+fi
+curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt > "$work/caddy.list"
+put "$work/caddy.list" "$caddy_list" 644 && apt-get update -q
+apt-get install -y -q openjdk-25-jre-headless caddy msmtp ufw
+
+# User and files. data/ must be writable for the app (feed-alerts.json).
+if ! id railradius > /dev/null 2>&1; then
+    useradd --system --home-dir "$app" --no-create-home --shell /usr/sbin/nologin railradius
+    say "added user railradius"
+fi
+mkdir -p "$root$app/frontend" "$root$app/data"
+chown railradius:railradius "$root$app" "$root$app/frontend" "$root$app/data"
+put "$repo/scripts/crash-mail.sh" "$app/crash-mail.sh" 755 || true
+
+# Env file: the template once, never overwritten, so secrets filled in by hand stay
+if [ ! -f "$root/etc/railradius.env" ]; then
+    put "$deploy/railradius.env.example" /etc/railradius.env 600
+fi
+chown root:root "$root/etc/railradius.env"
+chmod 600 "$root/etc/railradius.env"
+grep -q '^SERVER_ADDRESS=127.0.0.1$' "$root/etc/railradius.env" \
+    || say "WARNING: /etc/railradius.env lacks SERVER_ADDRESS=127.0.0.1; the forwarded-header trust depends on it"
+
+# Service. Started only once the jar is uploaded; restarted when its unit changed.
+unit_changed=false
+put "$deploy/railradius.service" /etc/systemd/system/railradius.service 644 && unit_changed=true
+systemctl daemon-reload
+systemctl enable railradius
+if [ -f "$root$app/railradius.jar" ]; then
+    if $unit_changed; then systemctl restart railradius; else systemctl start railradius; fi
+fi
+
+if put "$deploy/journald.conf" /etc/systemd/journald.conf.d/railradius.conf 644; then
+    systemctl restart systemd-journald
+fi
+
+# SSH by key only, if the user who ran sudo can log in by key
+sshd_dropin=/etc/ssh/sshd_config.d/10-railradius.conf
+home=$(getent passwd "${SUDO_USER:-root}" | cut -d: -f6)
+if [ "${SUDO_USER:-root}" = root ] || [ ! -s "$root$home/.ssh/authorized_keys" ]; then
+    say "WARNING: SSH left as it is: run this with sudo as a user who logs in by key (~/.ssh/authorized_keys)"
+elif put "$deploy/sshd.conf" "$sshd_dropin" 644; then
+    if sshd -t; then
+        # Ubuntu starts sshd per connection (ssh.socket), so new logins read the drop-in anyway
+        systemctl try-reload-or-restart ssh
+    else
+        rm -f "$root$sshd_dropin"
+        die "sshd -t refused the new settings; removed $sshd_dropin, SSH is unchanged"
+    fi
+fi
+
+# Firewall: only SSH, 80 and 443 (HTTP/3 too); 8080 stays closed. The SSH rule goes in before ufw is enabled.
+ufw default deny incoming
+ufw default allow outgoing
+ufw limit 22/tcp
+ufw allow 80/tcp
+ufw allow 443/tcp
+ufw allow 443/udp
+before_rules=$root/etc/ufw/before.rules
+if ! grep -qF "$connlimit_mark" "$before_rules"; then
+    awk -v mark="$connlimit_mark" -v rule="$connlimit_rule" \
+        '!done && /^COMMIT$/ { print mark; print rule; done = 1 } { print }' "$before_rules" > "$work/before.rules"
+    put "$work/before.rules" /etc/ufw/before.rules 640
+fi
+ufw --force enable
+ufw reload
+
+# Caddy site
+sed "s/railradius\.example\.org/$domain/" "$deploy/Caddyfile" > "$work/Caddyfile"
+caddy validate --config "$work/Caddyfile" --adapter caddyfile > /dev/null
+if put "$work/Caddyfile" /etc/caddy/Caddyfile 644; then
+    systemctl reload caddy
+fi
+
+say "done. Next (docs/HOSTING.md → Launch checklist):"
+grep -q CHANGE_ME "$root/etc/railradius.env" && say "  fill in every CHANGE_ME in /etc/railradius.env"
+[ -f "$root$app/railradius.jar" ] || say "  upload jar, frontend/ and data/, then: sudo systemctl start railradius"
+say "  from the dev machine: RAILRADIUS_URL=https://$domain scripts/probe.sh --public"
