@@ -48,4 +48,26 @@ run 1000600 signal
 run 1001900 exit-code
 [[ $(mails) == 2 ]] || fail "no mail after the throttle window"
 
+grep -q 'snooze 18:00' "$dir"/mail.* || fail "mail does not say how to snooze"
+
+# Snooze: no mail until the given time, even past the throttle window; mail again after it or after unsnooze
+snooze() {
+  CRASH_MAIL_STATE_DIR="$dir/state" CRASH_MAIL_NOW="$1" scripts/crash-mail.sh "${@:2}"
+}
+snooze 1001900 snooze @1030000 > /dev/null
+[[ $(snooze 1001900 status) == "Snoozed until"* ]] || fail "status does not show the snooze"
+run 1010000 signal
+[[ $(mails) == 2 ]] || fail "mailed while snoozed"
+run 1030100 signal
+[[ $(mails) == 3 ]] || fail "no mail after the snooze ended"
+snooze 1030100 snooze @1100000 > /dev/null
+snooze 1030100 unsnooze > /dev/null
+run 1040000 signal
+[[ $(mails) == 4 ]] || fail "still snoozed after unsnooze"
+! snooze 1030100 snooze "not a time" 2> /dev/null || fail "accepted a bad time"
+# A bare time already past today means tomorrow
+now=$(date +%s)
+until=$(snooze "$now" snooze "$(date -d '-1 hour' +%H:%M)" > /dev/null; cat "$dir/state/snooze-until")
+(( until > now && until - now <= 86400 )) || fail "past time of day not moved to tomorrow"
+
 echo "crash-mail: all checks passed"

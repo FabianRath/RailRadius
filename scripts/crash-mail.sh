@@ -17,10 +17,47 @@ msmtp=${CRASH_MAIL_MSMTP:-msmtp}
 journalctl=${CRASH_MAIL_JOURNALCTL:-journalctl}
 now=${CRASH_MAIL_NOW:-$(date +%s)}
 
+log() { echo "crash-mail: $*" >&2; }
+when() { date -d "@$1" '+%Y-%m-%d %H:%M %Z' 2>/dev/null || echo "@$1"; }
+snooze_file="$state_dir/snooze-until"
+
+# Snooze, run by hand: no crash mail until a time, e.g. while the server is down and can't be fixed yet.
+#   crash-mail.sh snooze 18:00 | "tomorrow 08:00" | "+6 hours"   (anything `date -d` reads; a bare time already past
+#                                                                 today means tomorrow)
+#   crash-mail.sh unsnooze
+#   crash-mail.sh status
+case "${1:-}" in
+  snooze)
+    [[ -n "${2:-}" ]] || { echo "Usage: $0 snooze <time>, e.g. 18:00, \"tomorrow 08:00\", \"+6 hours\"" >&2; exit 2; }
+    until=$(date -d "$2" +%s 2>/dev/null) || { echo "Not a time: $2" >&2; exit 2; }
+    if (( until <= now )) && [[ "$2" =~ ^[0-9]{1,2}(:[0-9]{2})?$ ]]; then until=$(( until + 86400 )); fi
+    (( until > now )) || { echo "$2 is in the past" >&2; exit 2; }
+    mkdir -p "$state_dir"
+    echo "$until" > "$snooze_file"
+    echo "Crash mail snoozed until $(when "$until")"
+    exit 0 ;;
+  unsnooze)
+    rm -f "$snooze_file"
+    echo "Crash mail on again"
+    exit 0 ;;
+  status)
+    until=$(cat "$snooze_file" 2>/dev/null || echo 0)
+    if (( until > now )); then echo "Snoozed until $(when "$until")"; else echo "On (not snoozed)"; fi
+    last=$(cat "$state_dir/last-mail" 2>/dev/null || echo 0)
+    (( last > 0 )) && echo "Last mail: $(when "$last")"
+    exit 0 ;;
+  "") ;;
+  *) echo "Usage: $0 [snooze <time> | unsnooze | status]" >&2; exit 2 ;;
+esac
+
 result=${SERVICE_RESULT:-unknown}
 [[ "$result" == success ]] && exit 0
 
-log() { echo "crash-mail: $*" >&2; }
+until=$(cat "$snooze_file" 2>/dev/null || echo 0)
+if (( now < until )); then
+  log "$unit stopped ($result); crash mail snoozed until $(when "$until"), no mail"
+  exit 0
+fi
 
 # The env file is systemd's format, not shell: read the keys one by one instead of sourcing it
 setting() { sed -n "s/^[[:space:]]*$1=//p" "$env_file" 2>/dev/null | tail -n 1 | sed 's/^"\(.*\)"$/\1/'; }
@@ -70,6 +107,8 @@ chmod 600 "$config"
   echo "Result: $result, exit code: ${EXIT_CODE:-?}, status: ${EXIT_STATUS:-?}."
   echo "systemd starts it again (Restart=always) unless it hit StartLimitBurst; check: systemctl status $unit"
   echo "No further mail for $(( throttle / 60 )) min, even if it keeps failing."
+  echo "Can't fix it soon? Snooze these mails: sudo $(realpath "$0" 2>/dev/null || echo "$0") snooze 18:00"
+  echo "(or \"tomorrow 08:00\", \"+6 hours\"; unsnooze / status likewise)"
   echo
   echo "Last 50 log lines:"
   echo
