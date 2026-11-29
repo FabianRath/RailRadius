@@ -38,7 +38,7 @@ In order, before the site goes public, on the chosen server (Ubuntu 26.04, [Size
   sudo scripts/provision.sh <domain>
   ```
   Keep that session open and check a second login works before closing it. The script can be run again any time (after a change to `deploy/`, or to check a server): it rewrites only the files that differ, restarts only what it changed, and leaves a filled-in `/etc/railradius.env` alone. Checked locally with stand-ins by `scripts/test/provision-test.sh`; *verify* on the server: a second run prints no `wrote` line. What it does:
-  - Packages: `openjdk-25-jre-headless`, `msmtp`, `ufw`, and `caddy` from Caddy's own apt repository (Ubuntu's is older than the 2.8 the maintenance page needs).
+  - Packages: `openjdk-25-jre-headless`, `msmtp`, `ufw`, `nano` (the minimal image has none, and the next step uses it), and `caddy` from Caddy's own apt repository (Ubuntu's is older than the 2.8 the maintenance page needs).
     Installed without questions; msmtp's AppArmor profile stays off, since it can refuse the crash mail's `msmtp -C` on a temporary config file.
   - User `railradius`, and `/opt/railradius/` with `frontend/` and `data/` owned by it; `data/` must be writable (`feed-alerts.json`, see [Plan](#plan)).
   - `/etc/railradius.env` from [`deploy/railradius.env.example`](../deploy/railradius.env.example), once, `root:root` mode `600` (systemd reads it as root before switching user). Warns if `SERVER_ADDRESS=127.0.0.1` is missing.
