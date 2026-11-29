@@ -164,12 +164,16 @@
         <!-- Hidden until theme.js moves it into the map's controls -->
         <button type="button" id="themeToggle" hidden></button>
 
-        <!-- Hidden until language.js moves it into the map's controls; the select covers the icon, so a click opens
-             the browser's own list of the languages -->
-        <label class="language-pick" id="languagePicker" hidden>
-            <span data-icon="languages"></span>
-            <select id="languageSelect" aria-label="Language" data-i18n-aria-label="language.pick"></select>
-        </label>
+        <!-- Hidden until language.js moves it into the map's controls and lists the languages in the menu -->
+        <div class="language-pick" id="languagePicker" hidden>
+            <button type="button" id="languageToggle" aria-expanded="false" aria-controls="languageMenu"
+                    aria-label="Language" title="Language" data-i18n-aria-label="language.pick"
+                    data-i18n-title="language.pick"><span data-icon="languages"></span></button>
+            <div class="language-menu" id="languageMenu" hidden>
+                <div class="board-label" data-i18n="language.pick">Language</div>
+                <div class="language-options" id="languageOptions"></div>
+            </div>
+        </div>
 
         <dialog class="about-panel" id="aboutPanel" aria-labelledby="aboutTitle">
             <div class="about-header">
