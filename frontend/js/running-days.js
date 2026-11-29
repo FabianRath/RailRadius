@@ -43,11 +43,6 @@ export function showsTrainDays(station) {
     return station.hasCommonDay === false || station.runningDays?.weekdays.length === 0;
 }
 
-/** "Next day" or "2 days later": what the "+1" beside a time means. */
-export function laterDayText(dayOffset) {
-    return t('journey.laterDay', { count: dayOffset });
-}
-
 function weekdayPattern(weekdays) {
     const parts = [];
     let start = 0;

@@ -1,13 +1,13 @@
 // The selected station's journey, in its own column beside the map so it never covers the route drawn on it (F22).
 import {
-    countryBadgeHtml, escapeHtml, fmtChanges, fmtClock, fmtGtfsClock, fmtMins, gtfsMinutes, MINUTES_PER_DAY
+    countryBadgeHtml, escapeHtml, fmtChanges, fmtGtfsClock, fmtMins
 } from './util.js';
 import { icon } from './icons.js';
 import { clearJourney, hasCoordinates, MAX_TRANSFER_LEVEL, showJourney } from './map.js';
 import { journeyRoute } from './journey.js';
 import { getStation } from './reachability.js';
 import {
-    laterDayText, runningDaysText, showsTrainDays, trainDaysText
+    runningDaysText, showsTrainDays, trainDaysText
 } from './running-days.js';
 import { t } from './i18n.js';
 
@@ -51,11 +51,10 @@ function stationDetailsHtml(station) {
         + journeyHtml(station);
 }
 
-/** The header's times are clock times without "+1": the duration beside them tells a journey over night or days. */
 function summaryHtml(station) {
     const trainLegs = (station.legs ?? []).filter(leg => leg.type === 'TRAIN');
     const times = trainLegs.length
-        ? `${clockText(trainLegs[0].departureTime)} – ${clockText(trainLegs.at(-1).arrivalTime)}` : '';
+        ? `${fmtGtfsClock(trainLegs[0].departureTime)} – ${fmtGtfsClock(trainLegs.at(-1).arrivalTime)}` : '';
     const meta = [times, durationText(station.totalDurationMinutes), changesText(station.transfers)]
         .filter(Boolean).join(' · ');
     return '<div class="journey-summary">'
@@ -72,10 +71,6 @@ function changesText(transfers) {
 
 function durationText(minutes) {
     return minutes == null ? '' : fmtMins(minutes);
-}
-
-function clockText(gtfsTime) {
-    return fmtClock(gtfsMinutes(gtfsTime));
 }
 
 /**
@@ -171,13 +166,8 @@ function changeHtml(stationName, duration) {
     return `<div class="journey-change">${escapeHtml(text)}</div>`;
 }
 
-/** fmtGtfsClock appends the day offset as " +N"; the board shows it smaller beside the clock, named in its title. */
 function timeHtml(gtfsTime) {
-    const [clock, dayOffsetText] = fmtGtfsClock(gtfsTime).split(' ');
-    const dayOffset = Math.floor(gtfsMinutes(gtfsTime) / MINUTES_PER_DAY);
-    const title = escapeHtml(laterDayText(dayOffset));
-    return `<span class="journey-time">${clock}</span>`
-        + (dayOffsetText ? `<small class="journey-day" title="${title}">${dayOffsetText}</small>` : '');
+    return `<span class="journey-time">${fmtGtfsClock(gtfsTime)}</span>`;
 }
 
 /**

@@ -11,26 +11,13 @@ export function fmtSeconds(seconds) {
     return seconds < 60 ? t('duration.seconds', { seconds }) : fmtMins(Math.round(seconds / 60));
 }
 
-export const MINUTES_PER_DAY = 24 * 60;
-
-/** GTFS HH:MM:SS (hours may exceed 23) as minutes since the service day's midnight. */
-export function gtfsMinutes(gtfsTime) {
-    const [hours, minutes] = gtfsTime.split(':').map(Number);
-    return hours * 60 + minutes;
-}
-
-/** GTFS HH:MM:SS (hours may exceed 23) as HH:MM, with "+1" for a time on the next day. */
+/**
+ * GTFS HH:MM:SS (hours may exceed 23) as the clock's HH:MM, whatever the day: the panel shows no "+1", the duration
+ * tells a journey over night or days (#186).
+ */
 export function fmtGtfsClock(gtfsTime) {
-    const minutes = gtfsMinutes(gtfsTime);
-    const days = Math.floor(minutes / MINUTES_PER_DAY);
-    return days > 0 ? `${fmtClock(minutes)} +${days}` : fmtClock(minutes);
-}
-
-/** Minutes since a day's midnight (may exceed a day) as the clock's HH:MM, whatever the day. */
-export function fmtClock(dayMinutes) {
-    const minuteOfDay = dayMinutes % MINUTES_PER_DAY;
-    const hours = String(Math.floor(minuteOfDay / 60)).padStart(2, '0');
-    return `${hours}:${String(minuteOfDay % 60).padStart(2, '0')}`;
+    const [hours, minutes] = gtfsTime.split(':').map(Number);
+    return `${String(hours % 24).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
 }
 
 const BYTES_PER_MB = 1024 * 1024;

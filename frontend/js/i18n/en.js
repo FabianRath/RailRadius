@@ -79,7 +79,6 @@ export default {
     'journey.onlyDates': 'Only {dates}',
     'journey.moreDays': { one: 'and {count} more day', other: 'and {count} more days' },
     'journey.breaksCommonDay': 'no day in common with the trains before',
-    'journey.laterDay': { one: 'Next day', other: '{count} days later' },
 
     'changes': { one: '{count} change', other: '{count} changes' },
     'duration.hoursMinutes': '{hours}h {minutes}m',

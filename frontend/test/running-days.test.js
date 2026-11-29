@@ -1,7 +1,7 @@
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    laterDayText, runningDaysText, showsTrainDays, trainDaysText
+    runningDaysText, showsTrainDays, trainDaysText
 } from '../js/running-days.js';
 import { FALLBACK_LANGUAGE, setLanguage } from '../js/i18n.js';
 
@@ -58,9 +58,4 @@ test('only an irregular journey or one without a common day lists the days of ea
     assert.equal(showsTrainDays({ hasCommonDay: true, runningDays: null }), false);
     assert.equal(showsTrainDays({ hasCommonDay: true, runningDays: days([], 3) }), true);
     assert.equal(showsTrainDays({ hasCommonDay: false, runningDays: null }), true);
-});
-
-test('the day offset of a time is said in words', () => {
-    assert.equal(laterDayText(1), 'Next day');
-    assert.equal(laterDayText(2), '2 days later');
 });
