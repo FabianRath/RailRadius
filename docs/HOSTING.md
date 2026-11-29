@@ -130,6 +130,41 @@ In order, before the site goes public. Paths are examples (`/opt/railradius`, De
 **Each update of the store or jar**
 - [ ] Keep the previous ones for rollback: upload as `*.new`, then `mv data/gtfs-store.bin data/gtfs-store.bin.prev`, `mv railradius.jar railradius.jar.prev` and move the new files in place, then `sudo systemctl restart railradius`. Roll back by moving the `.prev` files back and restarting. Roll back jar and store together: a jar does not read a store of another format version.
 
+## Fixing it from the phone
+
+Everything here works over plain SSH, so a phone SSH app is enough (Termius, Blink Shell on iOS, JuiceSSH on Android). Give the phone its own key, made in the app, and add its public key to `~/.ssh/authorized_keys` on the server: losing the phone then means removing that one line. Mobile data reconnects a lot, and `ufw limit` refuses an IP after 6 SSH connections in 30 s, so wait half a minute if a login is refused.
+
+In this order:
+
+1. Stop the crash mails while you look (they start again on their own):
+   ```
+   sudo /opt/railradius/crash-mail.sh snooze "+6 hours"
+   ```
+2. What state is it in, and why did it stop:
+   ```
+   systemctl status railradius
+   journalctl -u railradius -n 100 --no-pager
+   ```
+3. Start it again:
+   ```
+   sudo systemctl restart railradius
+   ```
+4. After 5 crashes in 10 min systemd stops restarting it (`status` says `start-limit-hit`). Clear that and start it:
+   ```
+   sudo systemctl reset-failed railradius && sudo systemctl start railradius
+   ```
+5. It broke after an update: roll back jar and store together, then restart:
+   ```
+   cd /opt/railradius && sudo mv railradius.jar.prev railradius.jar && sudo mv data/gtfs-store.bin.prev data/gtfs-store.bin && sudo systemctl restart railradius
+   ```
+6. Check it serves again (200 once the data is loaded, ~3 s after the start):
+   ```
+   curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/api/health
+   ```
+7. Mails back on early once it is fixed: `sudo /opt/railradius/crash-mail.sh unsnooze`
+
+Rebuilding the store or the jar needs the dev machine; from the phone only roll back or restart. The admin panel works through a port forward in the app (local 8080 to `localhost:8080`, then `http://localhost:8080/` in the phone's browser), but phones tend to drop the tunnel when you switch apps, and the panel is not laid out for a phone screen.
+
 ## Size
 
 - **4 vCores and 8 GB RAM, run with `-Xmx1280m -XX:+UseCompactObjectHeaders`** and the default gate (2 searches at once, 6 queued). The process peaks at ~1.5 GB working set, so 8 GB leaves room for the OS and for raising heap or permits later. Measured in S25 below.
