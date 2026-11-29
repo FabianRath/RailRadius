@@ -37,7 +37,7 @@ In order, before the site goes public, on the chosen server (Ubuntu 26.04, [Size
   ```
   sudo scripts/provision.sh <domain>
   ```
-  Keep that session open and check a second login works before closing it. The script can be run again any time (after a change to `deploy/`, or to check a server): it rewrites only the files that differ, restarts only what it changed, and leaves a filled-in `/etc/railradius.env` alone. Checked locally with stand-ins by `scripts/test/provision-test.sh`; *verify* on the server: a second run prints no `wrote` line. What it does:
+  Keep that session open and check a second login works before closing it. The script can be run again any time (after a change to `deploy/`, or to check a server): it rewrites only the files that differ, restarts only what it changed, and leaves a filled-in `/etc/railradius.env` alone. Checked locally with stand-ins by `scripts/test/provision-test.sh`, and on the server (2026-11-29): a run with nothing changed in `deploy/` or `scripts/` prints no `wrote` line. What it does:
   - Packages: `openjdk-25-jre-headless`, `msmtp`, `ufw`, `nano` (the minimal image has none, and the next step uses it), and `caddy` from Caddy's own apt repository (Ubuntu's is older than the 2.8 the maintenance page needs).
     Installed without questions; msmtp's AppArmor profile stays off, since it can refuse the crash mail's `msmtp -C` on a temporary config file.
   - User `railradius`, and `/opt/railradius/` owned by root with `frontend/` and `data/` owned by `railradius`; `data/` must be writable (`feed-alerts.json`, see [Plan](#plan)). The folder itself stays root's, as systemd runs `crash-mail.sh` from it as root.
