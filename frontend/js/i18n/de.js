@@ -3,7 +3,7 @@ export default {
     'language.name': 'Deutsch',
     'language.pick': 'Sprache',
 
-    'board.tagline': 'Wohin kommst du mit dem Zug?',
+    'board.tagline': 'Wie weit kommst du?',
     'board.from': 'Von',
     'board.searchPlaceholder': 'Bahnhof suchen',
     'board.changes': 'Umstiege',
@@ -11,7 +11,7 @@ export default {
     'board.fewerChanges': 'Weniger Umstiege',
     'board.moreChanges': 'Mehr Umstiege',
     'board.maxJourney': 'Max. Reisezeit',
-    'board.anyTime': 'offen',
+    'board.anyTime': 'egal',
     'board.noTimeLimit': 'Leer lassen für keine Zeitgrenze',
     'board.hoursUnit': 'h',
     'board.waitAtChanges': 'Umstiegszeit',
