@@ -32,30 +32,44 @@ fetch() {
 
 mkdir -p "$WORK"
 fetch "https://github.com/onthegomap/planetiler/releases/download/v$PLANETILER_VERSION/planetiler.jar" "$JAR"
+# The dev area's parts are kept in $PARTS/<name>/ (on OUT's drive, so the merge reads them without a copy) with a key
+# of every input Planetiler's output depends on in $PARTS/<name>.key: a rerun reuses each part whose key still matches
+# and only merges (#138). The key is written after Planetiler finished, so a part left half-written by an interrupted
+# run is never reused. Europe's single part is moved into place instead, as copying its 88k files would cost more
+# than rebuilding it.
+PARTS=$OUT-parts
+keep=$(( $(wc -w <<< "$EXTRACTS") > 1 ))
 parts=()
 for extract in $EXTRACTS; do
   name=$(basename "$extract")
   fetch "https://download.geofabrik.de/$extract-latest.osm.pbf" "$WORK/$name.osm.pbf"
   scripts/rail-extract.sh "$WORK/$name.osm.pbf"
-  # On OUT's drive, not the work dir's, so swapping it in is a rename rather than a copy of every tile
-  part="$OUT-$name.part"
-  # No --force, so Planetiler's own check stops the run when the disk is too small
-  rm -rf "$part"
+  part="$PARTS/$name"
   # Planetiler takes the output as a URI, and would read a drive letter as its scheme
   uri="$part"
   [[ "$part" == ?:* ]] && uri="file:///$part"
-  java -Xmx$HEAP -jar "$JAR" generate-custom --schema=scripts/rail-tiles.yml \
-    --osm_path="$WORK/$name.rail.osm.pbf" --output="$uri?format=files" --tile_compression=none --tmpdir="$WORK/tmp" \
-    --storage=mmap
+  args=(generate-custom --schema=scripts/rail-tiles.yml --osm_path="$WORK/$name.rail.osm.pbf"
+    --output="$uri?format=files" --tile_compression=none --tmpdir="$WORK/tmp" --storage=mmap)
+  key="planetiler $PLANETILER_VERSION ${args[*]}
+$(sha256sum "$WORK/$name.rail.osm.pbf" scripts/rail-tiles.yml | cut -d' ' -f1)"
   parts+=("$part")
+  if (( keep )) && [[ -d "$part" && "$(cat "$part.key" 2>/dev/null)" == "$key" ]]; then
+    echo "Reusing $part: its inputs are unchanged"
+    continue
+  fi
+  rm -rf "$part.key" "$part"
+  mkdir -p "$PARTS"
+  # No --force, so Planetiler's own check stops the run when the disk is too small
+  java -Xmx$HEAP -jar "$JAR" "${args[@]}"
+  if (( keep )); then echo "$key" > "$part.key"; fi
 done
 # Built next to the served folder and swapped in at the end, so the backend never serves half a tileset
 rm -rf "$OUT.new"
 if (( ${#parts[@]} == 1 )); then
   mv "${parts[0]}" "$OUT.new"
+  rmdir "$PARTS" 2>/dev/null || true
 else
   node scripts/rail-tiles-merge.mjs "$OUT.new" "${parts[@]}"
-  rm -rf "${parts[@]}"
 fi
 rm -rf "$OUT" "$WORK/tmp"
 mv "$OUT.new" "$OUT"
