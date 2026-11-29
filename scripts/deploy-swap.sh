@@ -8,7 +8,7 @@
 #
 # It runs as root on files the admin user uploaded, so it takes no paths: only the names below, each listed in
 # SHA256SUMS. It copies them without following links into its own root-only folder first and checks them there, and
-# moves them into place with mv -T, so a link planted in incoming/ or in the app's folder (owned by the app's user)
+# moves them into place with mv -T, so a link planted in incoming/ or in data/ or frontend/ (the app's user's)
 # cannot make root read or write another file.
 #
 # DEPLOY_ROOT prefixes every path, and DEPLOY_HEALTH_URL / DEPLOY_HEALTH_TIMEOUT / DEPLOY_POLL_SECONDS can be set, for

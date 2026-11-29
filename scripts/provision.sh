@@ -67,18 +67,21 @@ echo "msmtp msmtp/apparmor boolean false" | debconf-set-selections
 # nano: the launch checklist edits /etc/railradius.env with it, and the minimal image has no editor of that kind
 DEBIAN_FRONTEND=noninteractive apt-get install -y -q openjdk-25-jre-headless caddy msmtp ufw nano
 
-# User and files. data/ must be writable for the app (feed-alerts.json).
+# User and files. data/ must be writable for the app (feed-alerts.json). The folder itself stays root's: systemd runs
+# crash-mail.sh from it as root, and whoever owns a folder can replace the files in it.
 if ! id railradius > /dev/null 2>&1; then
     useradd --system --home-dir "$app" --no-create-home --shell /usr/sbin/nologin railradius
     say "added user railradius"
 fi
 mkdir -p "$root$app/frontend" "$root$app/data"
-chown railradius:railradius "$root$app" "$root$app/frontend" "$root$app/data"
+chown root:root "$root$app"
+chmod 755 "$root$app"
+chown railradius:railradius "$root$app/frontend" "$root$app/data"
 put "$repo/scripts/crash-mail.sh" "$app/crash-mail.sh" 755 || true
 
-# Deploys from the dev machine (#182, scripts/deploy.sh): the swap script and its state outside the app's folder, which
-# the app's user owns; uploads land in incoming/, the admin user's. That user may run the swap script, and only it, as
-# root without a password.
+# Deploys from the dev machine (#182, scripts/deploy.sh): the swap script and its state outside the app's folder, whose
+# data/ and frontend/ the app's user owns; uploads land in incoming/, the admin user's. That user may run the swap
+# script, and only it, as root without a password.
 put "$repo/scripts/deploy-swap.sh" "$deploy_swap" 755 || true
 mkdir -p "$root$deploy_state"
 chown root:root "$root$deploy_state"
