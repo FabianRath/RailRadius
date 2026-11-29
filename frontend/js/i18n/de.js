@@ -3,7 +3,7 @@ export default {
     'language.name': 'Deutsch',
     'language.pick': 'Sprache',
 
-    'board.tagline': 'Wie weit kommst du?',
+    'board.tagline': 'Wohin bringt dich ein Zug?',
     'board.from': 'Von',
     'board.searchPlaceholder': 'Bahnhof suchen',
     'board.changes': 'Umstiege',
