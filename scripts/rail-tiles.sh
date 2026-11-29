@@ -4,7 +4,8 @@
 # backend/data/osm-rail/, gitignored; RAIL_TILES_WORK moves it to a disk with room for Europe, e.g. E:/TMP/osm-rail: on
 # Windows with its drive letter, as Java reads /f/TMP as C:\f\TMP).
 # Planetiler reads one OSM file per run: the dev area is one run per country, joined by rail-tiles-merge.mjs; europe
-# is one run on the Europe extract. Needs Java 21+ and Node.
+# is one run on the Europe extract. Each run reads the extract's rail-only copy (#141, scripts/rail-extract.sh), which
+# gives the same tiles as the full one in a fraction of the time. Needs Java 21+, Node and osmium-tool.
 # Usage: scripts/rail-tiles.sh [europe]
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -14,7 +15,7 @@ OUT=backend/data/rail-tiles
 JAR="$WORK/planetiler-$PLANETILER_VERSION.jar"
 if [[ "${1:-}" == europe ]]; then
   EXTRACTS="europe"
-  # Europe's nodes don't fit in 16 GB of RAM: the node map goes to the tmpdir, memory-mapped
+  # Europe's rail-only extract peaked at 3.2 GB of heap; the node map (~1 GB) goes to the tmpdir, memory-mapped
   HEAP=6g
 else
   EXTRACTS="europe/austria europe/hungary europe/slovakia"
@@ -35,6 +36,7 @@ parts=()
 for extract in $EXTRACTS; do
   name=$(basename "$extract")
   fetch "https://download.geofabrik.de/$extract-latest.osm.pbf" "$WORK/$name.osm.pbf"
+  scripts/rail-extract.sh "$WORK/$name.osm.pbf"
   # On OUT's drive, not the work dir's, so swapping it in is a rename rather than a copy of every tile
   part="$OUT-$name.part"
   # No --force, so Planetiler's own check stops the run when the disk is too small
@@ -42,8 +44,9 @@ for extract in $EXTRACTS; do
   # Planetiler takes the output as a URI, and would read a drive letter as its scheme
   uri="$part"
   [[ "$part" == ?:* ]] && uri="file:///$part"
-  java -Xmx$HEAP -jar "$JAR" generate-custom --schema=scripts/rail-tiles.yml --osm_path="$WORK/$name.osm.pbf" \
-    --output="$uri?format=files" --tile_compression=none --tmpdir="$WORK/tmp" --storage=mmap
+  java -Xmx$HEAP -jar "$JAR" generate-custom --schema=scripts/rail-tiles.yml \
+    --osm_path="$WORK/$name.rail.osm.pbf" --output="$uri?format=files" --tile_compression=none --tmpdir="$WORK/tmp" \
+    --storage=mmap
   parts+=("$part")
 done
 # Built next to the served folder and swapped in at the end, so the backend never serves half a tileset

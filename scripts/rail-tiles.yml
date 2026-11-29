@@ -1,6 +1,7 @@
 # Planetiler custom-map schema for the rail-only basemap tiles (#93), built by scripts/rail-tiles.sh: OpenFreeMap's
 # tiles carry rail only from z8, these show running track at every zoom. One run per OSM extract; the script passes
-# the extract as --osm_path.
+# its rail-only extract as --osm_path (#141): only ways with a railway tag and their nodes, written by
+# scripts/rail-extract.sh. A rule on any other key, or on nodes or relations, must widen that filter first.
 schema_name: RailRadius rail
 schema_description: OSM running track only, generalised by importance
 # MapLibre overzooms z12 for closer views. Main lines start at z3: the first view of all of Europe can fit just
