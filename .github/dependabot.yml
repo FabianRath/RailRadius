@@ -1,0 +1,11 @@
+# Only the workflows' actions: Maven version updates stay off on purpose (decisions.md, 2026-11-24 and 2026-11-29)
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      github-actions:
+        patterns:
+          - "*"

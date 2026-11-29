@@ -35,11 +35,10 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
-      # The runner's own Maven, as in dependency-submission.yml: mvnw is not executable in git
       - name: Backend tests
-        run: mvn -B -q -f backend/pom.xml test
+        run: backend/mvnw -B -q -f backend/pom.xml test
       # Needs the backend's classes and the check files its tests leave in backend/target
       - name: Browser engine check
-        run: mvn -B -q -f browser-engine/pom.xml verify
+        run: backend/mvnw -B -q -f browser-engine/pom.xml verify
       - name: Frontend tests
         run: node --test "frontend/test/*.test.js"
