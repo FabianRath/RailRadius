@@ -122,7 +122,7 @@ class TimetableStoreTest {
 
         ServiceDays days = store.rideDays(store.firstEvent(trip), alight);
 
-        assertThat(JourneyRunningDays.describe(days)).get().extracting(RunningDays::getWeekdays)
+        assertThat(JourneyRunningDays.describe(days, 0)).get().extracting(RunningDays::getWeekdays)
                 .isEqualTo(List.of(1, 2, 3, 4, 5, 6, 7));
     }
 

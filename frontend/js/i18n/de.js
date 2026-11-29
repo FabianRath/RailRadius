@@ -70,13 +70,15 @@ export default {
     'journey.changeAt': 'Umstieg in {station}',
     'journey.trainNumber': 'Zug {number}',
     'journey.noCommonDay': 'Es gibt keinen Tag, an dem alle diese Züge fahren',
+    'journey.noCommonDayListed': 'Kein Tag, an dem alle diese Züge fahren: die Fahrtage jedes Zugs stehen unten',
     'journey.roundTrip': 'Enthält eine Schleife: führt zweimal durch {station}',
-    'journey.runsDaily': 'Fährt täglich',
-    'journey.runsOn': 'Fährt {days}',
-    'journey.irregular': {
-        one: 'Unregelmäßig: {count} Tag im Fahrplan',
-        other: 'Unregelmäßig: {count} Tage im Fahrplan'
-    },
+    'journey.departsDaily': 'Abfahrt täglich',
+    'journey.departsOn': 'Abfahrt {days}',
+    'journey.departsOnDates': 'Abfahrt nur {dates}',
+    'journey.daily': 'Täglich',
+    'journey.onlyDates': 'Nur {dates}',
+    'journey.moreDays': { one: 'und {count} weiterer Tag', other: 'und {count} weitere Tage' },
+    'journey.breaksCommonDay': 'kein gemeinsamer Tag mit den Zügen davor',
 
     'changes': { one: '{count} Umstieg', other: '{count} Umstiege' },
     'duration.hoursMinutes': '{hours} h {minutes} min',

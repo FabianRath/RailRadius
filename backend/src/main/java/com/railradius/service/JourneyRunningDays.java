@@ -1,6 +1,7 @@
 package com.railradius.service;
 
 import com.railradius.dto.RunningDays;
+import com.railradius.util.GtfsTime;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -18,6 +19,8 @@ final class JourneyRunningDays {
 
     // Below this, a weekday pattern would read as regular service
     private static final int MIN_PATTERN_DAYS = 4;
+    // The next days it runs, listed by date; a longer list would no longer be read
+    private static final int MAX_LISTED_DATES = 5;
 
     /**
      * The days, counted from the first train's service day, on which every ride so far runs; dayShift is how many
@@ -27,6 +30,13 @@ final class JourneyRunningDays {
 
         static final SoFar START = new SoFar(ServiceDays.EVERY_DAY, 0, 0);
     }
+
+    /**
+     * The days of one ride, from today on: those of its trip and its twins. departureDayOffset is how many days after
+     * its service day it leaves (GTFS hours past 23); breaksCommonDay is true for the ride that runs on none of the
+     * days on which all rides before it run, so the journey has no common day from it on.
+     */
+    record RideDays(ServiceDays days, int departureDayOffset, boolean breaksCommonDay) {}
 
     private JourneyRunningDays() {
     }
@@ -45,13 +55,24 @@ final class JourneyRunningDays {
         return new SoFar(before.days().intersect(days, dayShift), dayShift, store.arrivalSeconds(alightEvent));
     }
 
+    /** The days of the ride that turned before into after, both {@link #withRide} results. */
+    static RideDays rideDays(SoFar before, SoFar after, TimetableStore store, int boardEvent, int alightEvent,
+                             TransitGraph graph) {
+        int departureDayOffset = Math.floorDiv(store.departureSeconds(boardEvent), GtfsTime.SECONDS_PER_DAY);
+        boolean breaksCommonDay = !before.days().isEmpty() && after.days().isEmpty();
+        return new RideDays(graph.upcomingDays(store.rideDays(boardEvent, alightEvent)), departureDayOffset,
+                breaksCommonDay);
+    }
+
     /**
-     * The weekdays it runs on, such as Mon–Fri, and how many days. A weekday counts if the journey runs on at least
-     * half of its dates between the first and last day, so holidays don't break the pattern; with too few days for a
-     * pattern there are no weekdays, which the page words as irregular. Empty without calendar data or days.
+     * The weekdays it runs on, such as Mon–Fri, how many days, the next few dates and the last one. Each day counts
+     * dayOffset days later: the day it departs on, when that is after the service day. A weekday counts if it runs on
+     * at least half of its dates between the first and last day, so holidays don't break the pattern; with too few
+     * days for a pattern there are no weekdays, which the page words as irregular. Empty without calendar data or days.
      */
-    static Optional<RunningDays> describe(ServiceDays days) {
-        List<LocalDate> dates = days.epochDays().mapToObj(LocalDate::ofEpochDay).toList();
+    static Optional<RunningDays> describe(ServiceDays days, int dayOffset) {
+        List<LocalDate> dates = days.epochDays().mapToObj(day -> LocalDate.ofEpochDay((long) day + dayOffset))
+                .toList();
         if (dates.isEmpty()) return Optional.empty();
         List<Integer> weekdays = new ArrayList<>();
         if (dates.size() >= MIN_PATTERN_DAYS) {
@@ -64,6 +85,8 @@ final class JourneyRunningDays {
                 if (runs > 0 && 2 * runs >= occurrences) weekdays.add(weekday.getValue());
             }
         }
-        return Optional.of(RunningDays.builder().weekdays(weekdays).dayCount(dates.size()).build());
+        List<String> nextDates = dates.stream().limit(MAX_LISTED_DATES).map(LocalDate::toString).toList();
+        return Optional.of(RunningDays.builder().weekdays(weekdays).dayCount(dates.size()).dates(nextDates)
+                .lastDate(dates.getLast().toString()).build());
     }
 }

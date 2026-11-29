@@ -1,30 +1,61 @@
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runningDaysText } from '../js/running-days.js';
+import {
+    runningDaysText, showsTrainDays, trainDaysText
+} from '../js/running-days.js';
 import { FALLBACK_LANGUAGE, setLanguage } from '../js/i18n.js';
 
 afterEach(() => setLanguage(FALLBACK_LANGUAGE));
 
+const NEXT_DATES = ['2026-12-04', '2026-12-11'];
+
+function days(weekdays, dayCount, dates = NEXT_DATES, lastDate = '2027-03-14') {
+    return { weekdays, dayCount, dates, lastDate };
+}
+
 test('three or more consecutive weekdays become a range', () => {
-    assert.equal(runningDaysText({ weekdays: [1, 2, 3, 4, 5], dayCount: 20 }), 'Runs Mon–Fri');
+    assert.equal(runningDaysText(days([1, 2, 3, 4, 5], 20)), 'Departs Mon–Fri');
 });
 
 test('shorter runs of weekdays are listed', () => {
-    assert.equal(runningDaysText({ weekdays: [6, 7], dayCount: 8 }), 'Runs Sat, Sun');
-    assert.equal(runningDaysText({ weekdays: [1, 2, 3, 5], dayCount: 16 }), 'Runs Mon–Wed, Fri');
+    assert.equal(runningDaysText(days([6, 7], 8)), 'Departs Sat, Sun');
+    assert.equal(runningDaysText(days([1, 2, 3, 5], 16)), 'Departs Mon–Wed, Fri');
 });
 
 test('every weekday is daily', () => {
-    assert.equal(runningDaysText({ weekdays: [1, 2, 3, 4, 5, 6, 7], dayCount: 27 }), 'Runs daily');
+    assert.equal(runningDaysText(days([1, 2, 3, 4, 5, 6, 7], 27)), 'Departs daily');
 });
 
-test('no weekday pattern counts the days', () => {
-    assert.equal(runningDaysText({ weekdays: [], dayCount: 1 }), 'Irregular: 1 day in the timetable');
-    assert.equal(runningDaysText({ weekdays: [], dayCount: 4 }), 'Irregular: 4 days in the timetable');
+test('no weekday pattern lists the next dates', () => {
+    assert.equal(runningDaysText(days([], 2)), 'Departs only Fri, Dec 4 · Fri, Dec 11');
+});
+
+test('dates beyond the listed ones are counted', () => {
+    assert.equal(runningDaysText(days([], 3)), 'Departs only Fri, Dec 4 · Fri, Dec 11 and 1 more day');
+    assert.equal(runningDaysText(days([], 9)), 'Departs only Fri, Dec 4 · Fri, Dec 11 and 7 more days');
 });
 
 test('the days are named in the interface language', () => {
     setLanguage('de');
-    assert.equal(runningDaysText({ weekdays: [1, 2, 3, 4, 5], dayCount: 20 }), 'Fährt Mo–Fr');
-    assert.equal(runningDaysText({ weekdays: [], dayCount: 2 }), 'Unregelmäßig: 2 Tage im Fahrplan');
+    assert.equal(runningDaysText(days([1, 2, 3, 4, 5], 20)), 'Abfahrt Mo–Fr');
+    assert.equal(runningDaysText(days([], 4)), 'Abfahrt nur Fr., 4. Dez. · Fr., 11. Dez. und 2 weitere Tage');
+});
+
+test('a train with a weekday pattern shows its first and last day', () => {
+    assert.equal(trainDaysText(days([6, 7], 30)), 'Sat, Sun · Dec 4 – Mar 14');
+    assert.equal(trainDaysText(days([1, 2, 3, 4, 5, 6, 7], 30)), 'Daily · Dec 4 – Mar 14');
+    setLanguage('de');
+    assert.equal(trainDaysText(days([1, 4, 5], 6, NEXT_DATES, '2026-12-11')),
+        'Mo, Do, Fr · 4. Dez. – 11. Dez.');
+});
+
+test('a train listed by its dates needs no range', () => {
+    assert.equal(trainDaysText(days([], 3)), 'Only Fri, Dec 4 · Fri, Dec 11 and 1 more day');
+});
+
+test('only an irregular journey or one without a common day lists the days of each train', () => {
+    assert.equal(showsTrainDays({ hasCommonDay: true, runningDays: days([1, 2, 3, 4, 5], 20) }), false);
+    assert.equal(showsTrainDays({ hasCommonDay: true, runningDays: null }), false);
+    assert.equal(showsTrainDays({ hasCommonDay: true, runningDays: days([], 3) }), true);
+    assert.equal(showsTrainDays({ hasCommonDay: false, runningDays: null }), true);
 });

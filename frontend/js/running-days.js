@@ -1,18 +1,46 @@
-// The journey's running days as the connection panel says them, in the interface's language.
-import { t, weekdayName } from './i18n.js';
+// The days a journey or one of its trains leaves on, as the connection panel says them, in the interface's language.
+import { dateName, dayMonthName, t, weekdayName } from './i18n.js';
 
 const WEEK_DAYS = 7;
 // Below this, consecutive days are listed rather than written as a range
 const MIN_RANGE_LENGTH = 3;
 
 /**
- * "Runs Mon–Fri", "Runs Sat, Sun", "Runs daily", or "Irregular: 2 days in the timetable" without a weekday
- * pattern. runningDays is the journey's { weekdays (ISO, 1 = Monday, ascending), dayCount }.
+ * "Departs Mon–Fri", "Departs Sat, Sun", "Departs daily", or without a weekday pattern its next dates, "Departs only
+ * Fri, Dec 4 · Fri, Dec 11 and 3 more days". runningDays is the server's { weekdays (ISO, 1 = Monday, ascending),
+ * dayCount, dates (the next few, ISO), lastDate }.
  */
-export function runningDaysText({ weekdays, dayCount }) {
-    if (weekdays.length === 0) return t('journey.irregular', { count: dayCount });
-    if (weekdays.length === WEEK_DAYS) return t('journey.runsDaily');
-    return t('journey.runsOn', { days: weekdayPattern(weekdays) });
+export function runningDaysText({ weekdays, dayCount, dates }) {
+    if (weekdays.length === 0) return datesText('journey.departsOnDates', dates, dayCount);
+    if (weekdays.length === WEEK_DAYS) return t('journey.departsDaily');
+    return t('journey.departsOn', { days: weekdayPattern(weekdays) });
+}
+
+/**
+ * A train's days under it, without "Departs" so the line fits beside its calendar icon, with its first and last day
+ * after a weekday pattern: "Sat, Sun · Dec 13 – Mar 14", "Daily · Nov 29 – Dec 12", or "Only Fri, Dec 4 · Fri,
+ * Dec 11". The pattern alone hides that trains of a journey run in different periods, such as before and after a
+ * timetable change.
+ */
+export function trainDaysText({ weekdays, dayCount, dates, lastDate }) {
+    if (weekdays.length === 0) return datesText('journey.onlyDates', dates, dayCount);
+    const days = weekdays.length === WEEK_DAYS ? t('journey.daily') : weekdayPattern(weekdays);
+    return `${days} · ${dayMonthName(dates[0])} – ${dayMonthName(lastDate)}`;
+}
+
+/** The dates in the message of key, and how many more days there are. */
+function datesText(key, dates, dayCount) {
+    const listed = t(key, { dates: dates.map(dateName).join(' · ') });
+    const more = dayCount - dates.length;
+    return more > 0 ? `${listed} ${t('journey.moreDays', { count: more })}` : listed;
+}
+
+/**
+ * Whether the panel lists each train's days: only when the journey's own line leaves the traveller looking them up,
+ * because it runs on no weekday pattern or on no common day. A regular journey stays one line.
+ */
+export function showsTrainDays(station) {
+    return station.hasCommonDay === false || station.runningDays?.weekdays.length === 0;
 }
 
 function weekdayPattern(weekdays) {

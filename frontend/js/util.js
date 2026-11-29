@@ -11,12 +11,13 @@ export function fmtSeconds(seconds) {
     return seconds < 60 ? t('duration.seconds', { seconds }) : fmtMins(Math.round(seconds / 60));
 }
 
-/** GTFS HH:MM:SS (hours may exceed 23) as HH:MM, with "+1" for a time on the next day. */
+/**
+ * GTFS HH:MM:SS (hours may exceed 23) as the clock's HH:MM, whatever the day: the panel shows no "+1", the duration
+ * tells a journey over night or days (#186).
+ */
 export function fmtGtfsClock(gtfsTime) {
     const [hours, minutes] = gtfsTime.split(':').map(Number);
-    const days = Math.floor(hours / 24);
-    const clock = `${String(hours % 24).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
-    return days > 0 ? `${clock} +${days}` : clock;
+    return `${String(hours % 24).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
 }
 
 const BYTES_PER_MB = 1024 * 1024;

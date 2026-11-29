@@ -1,10 +1,14 @@
 // The selected station's journey, in its own column beside the map so it never covers the route drawn on it (F22).
-import { countryBadgeHtml, escapeHtml, fmtChanges, fmtGtfsClock, fmtMins } from './util.js';
+import {
+    countryBadgeHtml, escapeHtml, fmtChanges, fmtGtfsClock, fmtMins
+} from './util.js';
 import { icon } from './icons.js';
 import { clearJourney, hasCoordinates, MAX_TRANSFER_LEVEL, showJourney } from './map.js';
 import { journeyRoute } from './journey.js';
 import { getStation } from './reachability.js';
-import { runningDaysText } from './running-days.js';
+import {
+    runningDaysText, showsTrainDays, trainDaysText
+} from './running-days.js';
 import { t } from './i18n.js';
 
 const panel = document.getElementById('stationDetails');
@@ -75,10 +79,18 @@ function durationText(minutes) {
  */
 function runningDaysHtml(station) {
     if (station.hasCommonDay === false) {
-        return noteHtml('triangle-alert', escapeHtml(t('journey.noCommonDay')));
+        return noteHtml('triangle-alert', escapeHtml(noCommonDayText(station.legs)));
     }
     if (!station.runningDays) return '';
     return noteHtml('calendar', escapeHtml(runningDaysText(station.runningDays)));
+}
+
+/**
+ * Points to each train's days, where the train after which no common day is left is marked; a journey without legs
+ * has only its path.
+ */
+function noCommonDayText(legs) {
+    return legs?.some(leg => leg.runningDays) ? t('journey.noCommonDayListed') : t('journey.noCommonDay');
 }
 
 /**
@@ -95,7 +107,7 @@ function noteHtml(iconName, textHtml) {
 }
 
 function journeyHtml(station) {
-    if (station.legs?.length) return tableHtml(legsHtml(station.legs));
+    if (station.legs?.length) return tableHtml(legsHtml(station.legs, showsTrainDays(station)));
     if (station.path?.length > 1) return tableHtml(pathHtml(station));
     return '';
 }
@@ -106,27 +118,38 @@ function tableHtml(rowsHtml) {
         + rowsHtml;
 }
 
-function legsHtml(legs) {
+function legsHtml(legs, withTrainDays) {
     let trainIndex = 0;
     return legs.map(leg => {
-        if (leg.type === 'TRAIN') return trainLegHtml(leg, trainIndex++);
+        if (leg.type === 'TRAIN') return trainLegHtml(leg, trainIndex++, withTrainDays);
         if (leg.type === 'TRANSFER') return changeHtml(leg.fromStation, durationText(leg.durationMinutes));
         return '';
     }).join('');
 }
 
 /** Train number, times and direction, so the train can be found on the operator's site. */
-function trainLegHtml(leg, trainIndex) {
+function trainLegHtml(leg, trainIndex, withTrainDays) {
     const sub = [leg.headsign && t('journey.towards', { headsign: leg.headsign }), leg.operator].filter(Boolean).join(' · ');
     // Same index journeyRoute gives the train's line, so the badge matches its colour on the map
     const level = Math.min(trainIndex, MAX_TRANSFER_LEVEL);
     // The badge gets its own line under the station: beside it, a long train name squeezed the station name (#197)
     const from = `<span class="journey-from">${escapeHtml(leg.fromStation)}</span>${countryBadgeHtml(leg.fromCountry)}`
         + `<div class="journey-badge-line"><span class="train-badge level-${level}">${escapeHtml(trainTitle(leg))}</span></div>`
-        + (sub ? `<div class="journey-sub">${escapeHtml(sub)}</div>` : '');
+        + (sub ? `<div class="journey-sub">${escapeHtml(sub)}</div>` : '')
+        + (withTrainDays ? trainDaysHtml(leg) : '');
     const duration = `<span class="journey-duration">${escapeHtml(durationText(leg.durationMinutes))}</span>`;
     return rowHtml(timeHtml(leg.departureTime), from, '')
         + rowHtml(timeHtml(leg.arrivalTime), arrivalHtml(leg.toStation), duration);
+}
+
+/** When this train leaves, and whether it is the one that shares no day with the trains before it. */
+function trainDaysHtml(leg) {
+    if (!leg.runningDays) return '';
+    const breaks = leg.breaksCommonDay === true;
+    const text = [trainDaysText(leg.runningDays), breaks && t('journey.breaksCommonDay')]
+        .filter(Boolean).join(' · ');
+    return `<div class="journey-train-days${breaks ? ' is-breaking' : ''}">`
+        + `${icon(breaks ? 'triangle-alert' : 'calendar')}<span>${escapeHtml(text)}</span></div>`;
 }
 
 function rowHtml(timeCellHtml, stationHtml, sideHtml) {
@@ -143,11 +166,8 @@ function changeHtml(stationName, duration) {
     return `<div class="journey-change">${escapeHtml(text)}</div>`;
 }
 
-/** fmtGtfsClock appends the day offset as " +N"; the board shows it smaller beside the clock. */
 function timeHtml(gtfsTime) {
-    const [clock, dayOffset] = fmtGtfsClock(gtfsTime).split(' ');
-    return `<span class="journey-time">${clock}</span>`
-        + (dayOffset ? `<small class="journey-day">${dayOffset}</small>` : '');
+    return `<span class="journey-time">${fmtGtfsClock(gtfsTime)}</span>`;
 }
 
 /**

@@ -22,7 +22,10 @@ class JourneyRunningDaysTest {
         ServiceDays weekdays = days(LocalDate.of(2026, 1, 5), LocalDate.of(2026, 1, 30), date ->
                 date.getDayOfWeek().getValue() <= 5 && !date.equals(LocalDate.of(2026, 1, 6)));
 
-        assertThat(JourneyRunningDays.describe(weekdays)).hasValue(new RunningDays(List.of(1, 2, 3, 4, 5), 19));
+        RunningDays described = JourneyRunningDays.describe(weekdays, 0).orElseThrow();
+
+        assertThat(described.getWeekdays()).isEqualTo(List.of(1, 2, 3, 4, 5));
+        assertThat(described.getDayCount()).isEqualTo(19);
     }
 
     @Test
@@ -30,14 +33,20 @@ class JourneyRunningDaysTest {
         ServiceDays weekend = days(LocalDate.of(2026, 1, 10), LocalDate.of(2026, 1, 25), date ->
                 date.getDayOfWeek().getValue() >= 6);
 
-        assertThat(JourneyRunningDays.describe(weekend)).hasValue(new RunningDays(List.of(6, 7), 6));
+        RunningDays described = JourneyRunningDays.describe(weekend, 0).orElseThrow();
+
+        assertThat(described.getWeekdays()).isEqualTo(List.of(6, 7));
+        assertThat(described.getDayCount()).isEqualTo(6);
     }
 
     @Test
     void dailyTrainsRunOnEveryWeekday() {
         ServiceDays daily = days(LocalDate.of(2026, 1, 5), LocalDate.of(2026, 1, 31), date -> true);
 
-        assertThat(JourneyRunningDays.describe(daily)).hasValue(new RunningDays(List.of(1, 2, 3, 4, 5, 6, 7), 27));
+        RunningDays described = JourneyRunningDays.describe(daily, 0).orElseThrow();
+
+        assertThat(described.getWeekdays()).isEqualTo(List.of(1, 2, 3, 4, 5, 6, 7));
+        assertThat(described.getDayCount()).isEqualTo(27);
     }
 
     @Test
@@ -45,7 +54,8 @@ class JourneyRunningDaysTest {
         ServiceDays twoDays = days(LocalDate.of(2026, 1, 6), LocalDate.of(2026, 1, 9),
                 date -> date.getDayOfMonth() % 3 == 0);
 
-        assertThat(JourneyRunningDays.describe(twoDays)).hasValue(new RunningDays(List.of(), 2));
+        assertThat(JourneyRunningDays.describe(twoDays, 0)).hasValue(new RunningDays(List.of(), 2,
+                List.of("2026-01-06", "2026-01-09"), "2026-01-09"));
     }
 
     @Test
@@ -54,20 +64,48 @@ class JourneyRunningDaysTest {
         ServiceDays scattered = days(LocalDate.of(2026, 1, 5), LocalDate.of(2026, 1, 29),
                 date -> date.getDayOfMonth() % 8 == 5);
 
-        assertThat(JourneyRunningDays.describe(scattered)).hasValue(new RunningDays(List.of(), 4));
+        RunningDays described = JourneyRunningDays.describe(scattered, 0).orElseThrow();
+
+        assertThat(described.getWeekdays()).isEqualTo(List.of());
+        assertThat(described.getDayCount()).isEqualTo(4);
     }
 
     @Test
     void aSingleDayHasNoWeekdayPattern() {
         ServiceDays oneDay = days(LocalDate.of(2025, 12, 12), LocalDate.of(2025, 12, 12), date -> true);
 
-        assertThat(JourneyRunningDays.describe(oneDay)).hasValue(new RunningDays(List.of(), 1));
+        assertThat(JourneyRunningDays.describe(oneDay, 0))
+                .hasValue(new RunningDays(List.of(), 1, List.of("2025-12-12"), "2025-12-12"));
+    }
+
+    @Test
+    void theNextFiveDatesAreListedWithTheDayCountAndTheLastDay() {
+        ServiceDays daily = days(LocalDate.of(2026, 1, 5), LocalDate.of(2026, 1, 31), date -> true);
+
+        RunningDays described = JourneyRunningDays.describe(daily, 0).orElseThrow();
+
+        assertThat(described.getDates())
+                .containsExactly("2026-01-05", "2026-01-06", "2026-01-07", "2026-01-08", "2026-01-09");
+        assertThat(described.getDayCount()).isEqualTo(27);
+        assertThat(described.getLastDate()).isEqualTo("2026-01-31");
+    }
+
+    // A train of the Friday service that leaves at 24:30 leaves on Saturday
+    @Test
+    void aDayOffsetCountsTheDaysOnWhichItLeaves() {
+        ServiceDays fridays = days(LocalDate.of(2026, 1, 2), LocalDate.of(2026, 1, 30),
+                date -> date.getDayOfWeek().getValue() == 5);
+
+        RunningDays saturdays = JourneyRunningDays.describe(fridays, 1).orElseThrow();
+
+        assertThat(saturdays.getWeekdays()).containsExactly(6);
+        assertThat(saturdays.getDates().getFirst()).isEqualTo("2026-01-03");
     }
 
     @Test
     void noCalendarDataOrNoDaysGiveNoDescription() {
-        assertThat(JourneyRunningDays.describe(ServiceDays.EVERY_DAY)).isEmpty();
-        assertThat(JourneyRunningDays.describe(ServiceDays.of(new BitSet(), 0))).isEmpty();
+        assertThat(JourneyRunningDays.describe(ServiceDays.EVERY_DAY, 0)).isEmpty();
+        assertThat(JourneyRunningDays.describe(ServiceDays.of(new BitSet(), 0), 0)).isEmpty();
     }
 
     // A ride to the second visit of a station: the ridden trip's first visit there arrives at another time, so it is

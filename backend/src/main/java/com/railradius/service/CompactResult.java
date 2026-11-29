@@ -23,17 +23,18 @@ final class CompactResult {
     /** A path's transfers and duration, which is all the stream sends of it. */
     record PathSummary(int transfers, int durationMinutes) {}
 
-    /** A path's stations and connections, and the exact days on which the whole journey runs. */
-    record Journey(JourneyPath path, ServiceDays runningDays) {}
+    /** A path's stations and connections, the exact days on which the whole journey runs, and each ride's days. */
+    record Journey(JourneyPath path, ServiceDays runningDays, List<JourneyRunningDays.RideDays> rideDays) {}
 
     /** A ride as positions in the store: its trip and the events it is boarded and left at. */
     record Ride(int trip, int boardEvent, int alightEvent) {}
 
     /**
-     * A path's rides in order and the exact days on which the whole journey runs: a journey without trip IDs, which
-     * a browser's store lacks (#10), and what a browser sends to have the server build the journey (#11).
+     * A path's rides in order, the exact days on which the whole journey runs, and each ride's days: a journey
+     * without trip IDs, which a browser's store lacks (#10), and what a browser sends to have the server build the
+     * journey (#11).
      */
-    record RideList(List<Ride> rides, ServiceDays runningDays) {}
+    record RideList(List<Ride> rides, ServiceDays runningDays, List<JourneyRunningDays.RideDays> rideDays) {}
 
     /** The columns of {@link LabelArena} that journeys need, as arrays of exact size. */
     record Labels(int[] trip, int[] previous, int[] durationMinutes, short[] boardIdx, short[] alightIdx,
@@ -174,13 +175,17 @@ final class CompactResult {
         return journey(store, startId, rideList(last), start ? 0 : labels.durationMinutes()[last]);
     }
 
-    /** The rides with the exact days on which all of them run; graph only tells which days are past. */
+    /** The rides with the exact days on which all of them run and their own; graph only tells which days are past. */
     static RideList rideList(TimetableStore store, List<Ride> rides, TransitGraph graph) {
         JourneyRunningDays.SoFar days = JourneyRunningDays.SoFar.START;
+        List<JourneyRunningDays.RideDays> rideDays = new ArrayList<>();
         for (Ride ride : rides) {
-            days = JourneyRunningDays.withRide(days, store, ride.boardEvent(), ride.alightEvent(), graph);
+            JourneyRunningDays.SoFar after =
+                    JourneyRunningDays.withRide(days, store, ride.boardEvent(), ride.alightEvent(), graph);
+            rideDays.add(JourneyRunningDays.rideDays(days, after, store, ride.boardEvent(), ride.alightEvent(), graph));
+            days = after;
         }
-        return new RideList(rides, days.days());
+        return new RideList(rides, days.days(), rideDays);
     }
 
     /** The journey of the rides from startId, which the first ride boards at; one transfer between two rides. */
@@ -197,7 +202,7 @@ final class CompactResult {
                 .transfers(Math.max(0, rideList.rides().size() - 1))
                 .totalDurationMinutes(durationMinutes)
                 .build();
-        return new Journey(path, rideList.runningDays());
+        return new Journey(path, rideList.runningDays(), rideList.rideDays());
     }
 
     /** The stations the rides pass from startId on, each stop once: the journey's path. */
