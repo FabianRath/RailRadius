@@ -73,12 +73,15 @@ In order, before the site goes public. Paths are examples (`/opt/railradius`, De
   RAILRADIUS_ALERTS_TO=...
   ```
   `native` is right only because Caddy is in front and replaces any `X-Forwarded-For` the client sends (it trusts incoming forwarded headers only from its `trusted_proxies`, none by default). Tomcat trusts the header only from loopback and private addresses, so Caddy must reach the app on `127.0.0.1`. The frontend path is needed because its default (`../frontend/`) is relative to `backend/` in the repo.
+- [ ] Crash mail (#159): `sudo apt-get install -y msmtp` and copy `scripts/crash-mail.sh` to `/opt/railradius/crash-mail.sh` (`root:root`, mode `755`). The unit below runs it as root after every stop; after an unclean one it mails `RAILRADIUS_ALERTS_TO` the reason and the last 50 journal lines, with the `SPRING_MAIL_*` login from `/etc/railradius.env` (optional `SPRING_MAIL_PORT`, default 587). At most one mail per 30 min (stamp in `/var/lib/railradius-crash-mail/`). Snooze while it is down and cannot be fixed yet: `sudo /opt/railradius/crash-mail.sh snooze 18:00` (or `"tomorrow 08:00"`, `"+6 hours"`; a time already past today means tomorrow), `... unsnooze`, `... status`; the mail says so too. Local check of the script with stand-ins: `scripts/test/crash-mail-test.sh`.
 - [ ] systemd unit `/etc/systemd/system/railradius.service`, then `sudo systemctl daemon-reload && sudo systemctl enable --now railradius`:
   ```
   [Unit]
   Description=RailRadius
   After=network-online.target
   Wants=network-online.target
+  StartLimitIntervalSec=10min
+  StartLimitBurst=5
 
   [Service]
   User=railradius
@@ -87,11 +90,15 @@ In order, before the site goes public. Paths are examples (`/opt/railradius`, De
   ExecStart=/usr/bin/java -Xmx1280m -XX:+UseCompactObjectHeaders -XX:+ExitOnOutOfMemoryError -jar /opt/railradius/railradius.jar
   Restart=always
   RestartSec=5
+  # The JVM exits with 143 on SIGTERM; without this a plain `systemctl stop` would count as a failure and mail
+  SuccessExitStatus=143
+  ExecStopPost=+/opt/railradius/crash-mail.sh
 
   [Install]
   WantedBy=multi-user.target
   ```
-  `-XX:+ExitOnOutOfMemoryError`: at `-Xmx1280m` and 2 permits no search ran out of memory (S25), so an OutOfMemoryError means something unexpected; the JVM exits and systemd starts it again (~3 s from the store) instead of running on in an unknown state. Running streams are lost then. Logs: `journalctl -u railradius`.
+  `-XX:+ExitOnOutOfMemoryError`: at `-Xmx1280m` and 2 permits no search ran out of memory (S25), so an OutOfMemoryError means something unexpected; the JVM exits and systemd starts it again (~3 s from the store) instead of running on in an unknown state. Running streams are lost then. Logs: `journalctl -u railradius`. After 5 starts within 10 min systemd stops restarting it (`systemctl reset-failed railradius`, then start it again).
+- [ ] **Not yet tested on a server (#159):** check the crash mail once the server is up. `sudo systemctl kill -s KILL railradius` → one mail with `signal` and the log tail; a second kill within 30 min → no mail (`journalctl -u railradius | grep crash-mail` says it was throttled); `sudo systemctl restart railradius` → no mail; `snooze "+10 min"` then a kill → no mail, `unsnooze` then a kill after 30 min → mail. Also confirm that systemd sets `SERVICE_RESULT` in `ExecStopPost` (systemd ≥ 232) and that msmtp accepts the Gmail app password. Then close #159.
 
 **Proxy (Caddy)**
 - [ ] The site block from [Admin surface](#admin-surface-s35), with HSTS added inside it: `header Strict-Transport-Security "max-age=31536000"`. The app sets the other security headers itself (B47) but not HSTS, since it doesn't know it is behind TLS. Caddy gets the certificate and redirects HTTP to HTTPS on its own. Add `includeSubDomains` only if every subdomain of the domain serves HTTPS.
@@ -122,6 +129,41 @@ In order, before the site goes public. Paths are examples (`/opt/railradius`, De
 
 **Each update of the store or jar**
 - [ ] Keep the previous ones for rollback: upload as `*.new`, then `mv data/gtfs-store.bin data/gtfs-store.bin.prev`, `mv railradius.jar railradius.jar.prev` and move the new files in place, then `sudo systemctl restart railradius`. Roll back by moving the `.prev` files back and restarting. Roll back jar and store together: a jar does not read a store of another format version.
+
+## Fixing it from the phone
+
+Everything here works over plain SSH, so a phone SSH app is enough (Termius, Blink Shell on iOS, JuiceSSH on Android). Give the phone its own key, made in the app, and add its public key to `~/.ssh/authorized_keys` on the server: losing the phone then means removing that one line. Mobile data reconnects a lot, and `ufw limit` refuses an IP after 6 SSH connections in 30 s, so wait half a minute if a login is refused.
+
+In this order:
+
+1. Stop the crash mails while you look (they start again on their own):
+   ```
+   sudo /opt/railradius/crash-mail.sh snooze "+6 hours"
+   ```
+2. What state is it in, and why did it stop:
+   ```
+   systemctl status railradius
+   journalctl -u railradius -n 100 --no-pager
+   ```
+3. Start it again:
+   ```
+   sudo systemctl restart railradius
+   ```
+4. After 5 crashes in 10 min systemd stops restarting it (`status` says `start-limit-hit`). Clear that and start it:
+   ```
+   sudo systemctl reset-failed railradius && sudo systemctl start railradius
+   ```
+5. It broke after an update: roll back jar and store together, then restart:
+   ```
+   cd /opt/railradius && sudo mv railradius.jar.prev railradius.jar && sudo mv data/gtfs-store.bin.prev data/gtfs-store.bin && sudo systemctl restart railradius
+   ```
+6. Check it serves again (200 once the data is loaded, ~3 s after the start):
+   ```
+   curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/api/health
+   ```
+7. Mails back on early once it is fixed: `sudo /opt/railradius/crash-mail.sh unsnooze`
+
+Rebuilding the store or the jar needs the dev machine; from the phone only roll back or restart. The admin panel works through a port forward in the app (local 8080 to `localhost:8080`, then `http://localhost:8080/` in the phone's browser), but phones tend to drop the tunnel when you switch apps, and the panel is not laid out for a phone screen.
 
 ## Size
 
