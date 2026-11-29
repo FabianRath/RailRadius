@@ -1,8 +1,9 @@
 #!/bin/sh
 # Sets up the public server from the launch checklist (#157, docs/HOSTING.md): packages (JDK 25, Caddy, msmtp, ufw),
-# the railradius system user and /opt/railradius, the env file template, the systemd unit and crash mail, journald
-# retention, SSH by key only, the firewall and the Caddy site. Safe to run again: it rewrites only what differs from
-# the files in deploy/, restarts only what it changed, and never touches /etc/railradius.env once it exists.
+# the railradius system user and /opt/railradius, the env file template, the systemd unit and crash mail, the deploy
+# swap script and its sudo rule, journald retention, SSH by key only, the firewall and the Caddy site. Safe to run
+# again: it rewrites only what differs from the files in deploy/, restarts only what it changed, and never touches
+# /etc/railradius.env once it exists.
 #
 # Runs on the server only (Ubuntu 26.04, decisions.md), as root from a checkout or a copy of the repo:
 #   sudo scripts/provision.sh railradius.example.org
@@ -21,6 +22,8 @@ deploy=$repo/deploy
 app=/opt/railradius
 caddy_keyring=/usr/share/keyrings/caddy-stable-archive-keyring.gpg
 caddy_list=/etc/apt/sources.list.d/caddy-stable.list
+deploy_swap=/usr/local/sbin/railradius-deploy-swap
+deploy_state=/var/lib/railradius-deploy
 connlimit_mark="# railradius: connection cap per IP"
 # The value is a guess (HOSTING.md): it must leave room for many users behind one NAT
 connlimit_rule="-A ufw-before-input -p tcp --syn --dport 443 -m connlimit --connlimit-above 100 --connlimit-mask 32 -j REJECT --reject-with tcp-reset"
@@ -72,6 +75,24 @@ fi
 mkdir -p "$root$app/frontend" "$root$app/data"
 chown railradius:railradius "$root$app" "$root$app/frontend" "$root$app/data"
 put "$repo/scripts/crash-mail.sh" "$app/crash-mail.sh" 755 || true
+
+# Deploys from the dev machine (#182, scripts/deploy.sh): the swap script and its state outside the app's folder, which
+# the app's user owns; uploads land in incoming/, the admin user's. That user may run the swap script, and only it, as
+# root without a password.
+put "$repo/scripts/deploy-swap.sh" "$deploy_swap" 755 || true
+mkdir -p "$root$deploy_state"
+chown root:root "$root$deploy_state"
+chmod 755 "$root$deploy_state"
+if [ "${SUDO_USER:-root}" = root ]; then
+    say "WARNING: no deploy access set up: run this with sudo as the admin user"
+else
+    mkdir -p "$root$deploy_state/incoming"
+    chown "$SUDO_USER:$SUDO_USER" "$root$deploy_state/incoming"
+    chmod 700 "$root$deploy_state/incoming"
+    echo "$SUDO_USER ALL=(root) NOPASSWD: $deploy_swap \"\", $deploy_swap rollback" > "$work/sudoers"
+    visudo -cqf "$work/sudoers" || die "visudo refused the deploy rule; nothing written"
+    put "$work/sudoers" /etc/sudoers.d/railradius-deploy 440 || true
+fi
 
 # Env file: the template once, never overwritten, so secrets filled in by hand stay
 if [ ! -f "$root/etc/railradius.env" ]; then

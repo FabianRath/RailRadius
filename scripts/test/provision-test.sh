@@ -29,6 +29,7 @@ stub gpg 'cat > /dev/null; mkdir -p "$(dirname "$3")"; echo key > "$3"'
 stub useradd "touch '$dir/user'"
 stub id "[[ \$1 == -u ]] && echo 0 || [[ -f '$dir/user' ]]"
 stub getent 'echo "$2:x:1000:1000::/home/$2:/bin/bash"'
+stub visudo '[[ -z "${VISUDO_FAIL:-}" ]]'
 
 run() {
   : > "$calls"
@@ -65,6 +66,13 @@ called "systemctl restart systemd-journald" || fail "journald not restarted"
 [[ $(grep -n 'ufw limit 22/tcp' "$calls" | cut -d: -f1) -lt $(grep -n 'ufw --force enable' "$calls" | cut -d: -f1) ]] \
   || fail "firewall enabled before the SSH rule"
 grep -q 'fill in every CHANGE_ME' <<< "$out" || fail "no reminder to fill in the env file"
+# Deploy access (#182): the swap script outside the app's folder, incoming/ for the admin, sudo for exactly it
+same scripts/deploy-swap.sh /usr/local/sbin/railradius-deploy-swap
+swap=/usr/local/sbin/railradius-deploy-swap
+[[ $(cat "$root/etc/sudoers.d/railradius-deploy") == "admin ALL=(root) NOPASSWD: $swap \"\", $swap rollback" ]] \
+  || fail "sudo rule is not exactly the swap script"
+called "chown admin:admin $root/var/lib/railradius-deploy/incoming" || fail "incoming not the admin's"
+called "chown root:root $root/var/lib/railradius-deploy" || fail "deploy state not root's"
 
 out=$(run)
 ! grep -q 'wrote' <<< "$out" || fail "second run wrote files: $(grep wrote <<< "$out")"
@@ -97,6 +105,13 @@ grep -q 'SSH left as it is' <<< "$(SUDO_USER=root run)" || fail "no warning when
 echo 'ssh-ed25519 AAAA admin@laptop' > "$root/home/admin/.ssh/authorized_keys"
 ! SSHD_FAIL=1 run > /dev/null 2>&1 || fail "went on after sshd -t refused"
 [[ ! -f "$root/etc/ssh/sshd_config.d/10-railradius.conf" ]] || fail "refused sshd settings left in place"
+
+# Deploy access guard: a refused sudo rule is never written, and run as root nobody gets one
+rm "$root/etc/sudoers.d/railradius-deploy"
+! VISUDO_FAIL=1 run > /dev/null 2>&1 || fail "went on after visudo refused the deploy rule"
+[[ ! -f "$root/etc/sudoers.d/railradius-deploy" ]] || fail "refused sudo rule written"
+grep -q 'no deploy access' <<< "$(SUDO_USER=root run)" || fail "no warning about deploy access when run as root"
+[[ ! -f "$root/etc/sudoers.d/railradius-deploy" ]] || fail "sudo rule written for root"
 
 for bad in "" "rr.example.net; rm -rf /" "-x" ".rr.example.net"; do
   ! run "$bad" > /dev/null 2>&1 || fail "accepted the domain '$bad'"
