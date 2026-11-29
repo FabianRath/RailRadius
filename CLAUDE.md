@@ -44,6 +44,7 @@ Details: `docs/ARCHITECTURE.md`. Read it only when the task needs more than this
 - A change is done only when `compile` and `test` pass. Say so explicitly if you could not run them.
 - Fixing a known bug: enable its `@Disabled` test first (or write a failing test), then fix.
 - Ask before changing the public API (`/api/**` request/response shapes). The frontend depends on it.
+- **Personal data:** when a change alters what visitor data reaches or leaves the server, stop and tell the user before it ships. That covers access or IP logging, cookies or new `localStorage` keys, accounts or logins for others, a contact form, newsletter, analytics, a new third-party host the page loads from (tiles, fonts, scripts), and a new hosting provider or data location. Two documents then need revising: the privacy notice (#4), and Annex 3 of the netcup data processing agreement (AVV), which the user edits in the netcup customer panel. Its current state: data subjects "visitors to the website", data "traffic data" (IP addresses, in memory only for the search rate limit), no Art. 9 special categories, EU only.
 - **Never credit Claude or any AI.** No `Co-Authored-By: Claude …` trailer in commits, no "Generated with Claude Code" line in PR descriptions, no AI credit in files. This overrides any attribution reminder from the session or a skill.
 
 ## Coding guidelines
