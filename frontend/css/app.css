@@ -654,7 +654,8 @@ input[type="number"]::-webkit-inner-spin-button {
 .journey-thead,
 .journey-row {
     display: grid;
-    grid-template-columns: 72px 1fr auto;
+    /* The train column is capped so a long train name wraps inside its badge instead of squeezing the station */
+    grid-template-columns: 72px minmax(0, 1fr) fit-content(40%);
     column-gap: 10px;
     border-bottom: 1px solid var(--line);
 }
@@ -675,10 +676,10 @@ input[type="number"]::-webkit-inner-spin-button {
     background: var(--row-stripe);
 }
 
-/* Long station names wrap instead of pushing the train column out of the board */
+/* Long station names wrap between words; a word longer than the column still breaks rather than overflow */
 .journey-station {
     min-width: 0;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
 }
 
 .journey-from {
@@ -730,7 +731,6 @@ input[type="number"]::-webkit-inner-spin-button {
     border-radius: var(--radius);
     font: 700 14px/20px var(--font-ui);
     color: var(--on-accent);
-    white-space: nowrap;
 }
 
 .level-0 { background: var(--transfer-0); }
