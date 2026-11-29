@@ -188,7 +188,9 @@ public class GtfsFeedLoader {
             List<AppliedStationOverride> appliedOverrides = new ArrayList<>();
             Set<String> hiddenRawStops = applyOverrides(stops, source, appliedOverrides);
             Map<String, Station> stations = new HashMap<>();
-            Map<String, String> rawToCanonical = buildStations(stops, source, stations);
+            StationNameCasing casing =
+                    StationNameCasing.of(zipFile, stops.values().stream().map(GtfsStop::name).toList());
+            Map<String, String> rawToCanonical = buildStations(stops, source, casing, stations);
             log.info("  Stop ID mapping: {} raw IDs -> {} canonical IDs",
                     rawToCanonical.size(), rawToCanonical.values().stream().distinct().count());
             if (rawToCanonical.isEmpty()) {
@@ -368,7 +370,7 @@ public class GtfsFeedLoader {
      * Merges same-name stops close to each other, puts one station per merged group into {@code stations}
      * and returns raw stop ID -> canonical stop ID. Stops without coordinates are skipped.
      */
-    private Map<String, String> buildStations(Map<String, GtfsStop> stops, String source,
+    private Map<String, String> buildStations(Map<String, GtfsStop> stops, String source, StationNameCasing casing,
                                               Map<String, Station> stations) {
         Map<String, GtfsStop> validStops = new LinkedHashMap<>();
         for (GtfsStop stop : stops.values()) {
@@ -384,7 +386,7 @@ public class GtfsFeedLoader {
             String canonical = canonicaliseStopId(representativeId, source);
             Station station = stations.computeIfAbsent(canonical, id -> Station.builder()
                     .id(id)
-                    .name(representative.name() != null ? representative.name() : id)
+                    .name(representative.name() != null ? casing.apply(representative.name()) : id)
                     .latitude(representative.lat())
                     .longitude(representative.lon())
                     .parentStation(representative.parentStation() != null
