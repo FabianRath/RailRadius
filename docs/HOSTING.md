@@ -281,22 +281,34 @@ Search time (`bench.sh times full`, two runs each, ms):
 | 5 | 1,355, 1,420 | 1,581, 1,348 | 2,276, 2,158 | 2,242, 2,237 |
 
 ## Raising the transfer count in the browser (#187, 2026-11-29)
-The browser engine keeps its last search open up to 5 transfers and runs its remaining rounds while the worker waits, so a search that differs only in its transfer count goes on from where the last one stopped. `scripts/bench.sh browser dev` on the dev data's browser file (5 starts, wait 0–180 min, Node 24, dev machine), against the engine of `main` built in a worktree, two runs each; p50 / p95 in ms:
+The browser engine keeps its last search open up to 5 transfers and runs its remaining rounds while the worker waits, so a search that differs only in its transfer count goes on from where the last one stopped. `scripts/bench.sh browser` on the full data's browser file (`gtfs-store.bin`, data version `4317713fbe7ae0ec`, 34,747 stations; wait 0–180 min, Node 24, dev machine), against the engine of `main` before #194 built in a worktree, two runs each; p50 / p95 in ms.
 
-| Transfers | Fresh, `main` | Fresh, resumable | Raised from one fewer |
+The 20 `full` starts:
+
+| Transfers | Fresh, before | Fresh, resumable | Raised from one fewer |
 |---|---|---|---|
-| 0 | 6 / 89 | 3 / 81 | 2 / 7 |
-| 1 | 26 / 124 | 21–23 / 122–126 | 21–27 / 78–82 |
+| 0 | 9 / 56 | 6 / 51–52 | 6 / 33 |
+| 1 | 98 / 363–376 | 94–96 / 353–357 | 83–87 / 313–316 |
+| 2 | 456–458 / 1,309–1,330 | 467–489 / 1,327–1,341 | 357–408 / 1,050–1,068 |
+| 3 | 1,402–1,413 / 3,188–3,197 | 1,441–1,520 / 3,168–3,256 | 1,084–1,114 / 1,930–1,943 |
+| 4 | 3,343–3,409 / 5,602–5,677 | 3,449–3,495 / 5,735–5,817 | 2,094–2,155 / 2,831–2,849 |
+| 5 | 5,603–5,680 / 8,161–8,315 | 5,767–5,857 / 8,350–8,614 | 2,207–2,237 / 2,932–2,972 |
+
+The 5 `dev` starts (Austria, Hungary, Slovakia), same file:
+
+| Transfers | Fresh, before | Fresh, resumable | Raised from one fewer |
+|---|---|---|---|
+| 0 | 6 / 89 | 3 / 81–84 | 2 / 7 |
+| 1 | 26 / 124–125 | 21–23 / 122–126 | 21–27 / 78–82 |
 | 2 | 235–240 / 705–727 | 231–242 / 742–775 | 209–215 / 519–534 |
 | 3 | 849–895 / 2,202–2,270 | 857–879 / 2,197–2,240 | 704–707 / 1,558–1,596 |
 | 4 | 2,277–2,319 / 4,457–4,619 | 2,232–2,318 / 4,388–4,499 | 1,483–1,513 / 2,380–2,435 |
 | 5 | 4,350–4,531 / 6,530–6,708 | 4,226–4,320 / 6,419–6,597 | 2,166–2,191 / 2,391–2,431 |
 
-- **Cost per search: none measurable.** Fresh searches are within the runs' spread of `main`. A search now records its last round's rides too (each round but the 5th), but a 5-transfer search always did, so nothing grows beyond what one of those reaches.
-- **Gain:** raising by one runs one round instead of all: −51 % at 5, −35 % at 4, −20 % at 3, −10 % at 2. After the worker's idle rounds have finished, a raise is cut from the finished result and answers at once.
-- **Memory:** live heap after a GC in Node, after three searches with 1 transfer: 186 MB on `main`, 187 MB resumable; after their idle rounds to 5: 379 MB, the same as `main` after a 5-transfer search. The worker now always holds the scratch of a 5-transfer search (pooled anyway once one ran) plus its result; the peak is unchanged.
-- **Idle work:** after a 1-transfer search the idle rounds to 5 took 3.5–6.7 s of the worker's thread on the dev data. A request in the meantime waits for at most the round that is running.
-- Not measured on full data yet; scale with the server's S33 p50s (round 5 alone ~535 of 1,457 ms).
+- **Cost per search: ~3 %** on the `full` starts (p50 +2–8 % at 3, +3–4 % at 4 and 5), none measurable on the `dev` starts. A search now records its last round's rides too (each round but the 5th), but a 5-transfer search always did, so nothing grows beyond what one of those reaches.
+- **Gain** (`full` starts, p50): raising by one runs one round instead of all: −60 % at 5, −37 % at 4, −22 % at 3, −16 % at 2. After the worker's idle rounds have finished, a raise is cut from the finished result and answers at once.
+- **Memory** (`dev` starts): live heap after a GC in Node, after three searches with 1 transfer: 186 MB before, 187 MB resumable; after their idle rounds to 5: 379 MB, the same as before after a 5-transfer search. The worker now always holds the scratch of a 5-transfer search (pooled anyway once one ran) plus its result; the peak is unchanged.
+- **Idle work** (`dev` starts): after a 1-transfer search the idle rounds to 5 took 3.5–6.7 s of the worker's thread. A request in the meantime waits for at most the round that is running.
 
 ## Browser data file (#9, 2026-11-24)
 The timetable browsers search on (`BrowserDataFile`), built from the served graph after each load and served gzipped (level 9, JDK). Dev machine, full data unless noted. Variants measured once with a throwaway program; Brotli with Node's zlib (window 24).
