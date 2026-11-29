@@ -3,7 +3,6 @@ import { addMapButton, applyThemeColors } from './map.js';
 import { icon } from './icons.js';
 
 const STORAGE_KEY = 'railradius.theme';
-const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
 
 function readStoredTheme() {
     try {
@@ -27,7 +26,7 @@ function currentTheme() {
 
 /** Before the map is created, so it starts in the right colours. */
 export function applyInitialTheme() {
-    document.documentElement.dataset.theme = resolveTheme(readStoredTheme(), systemDark.matches);
+    document.documentElement.dataset.theme = resolveTheme(readStoredTheme());
 }
 
 function setTheme(theme, button) {
@@ -49,5 +48,4 @@ export function initThemeToggle() {
         storeTheme(theme);
         setTheme(theme, button);
     });
-    systemDark.addEventListener('change', event => setTheme(resolveTheme(readStoredTheme(), event.matches), button));
 }
