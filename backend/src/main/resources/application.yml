@@ -11,6 +11,10 @@ server:
   compression:
     enabled: true
     mime-types: application/wasm,application/json
+  tomcat:
+    # Tomcat's default of 10 Accept-Language entries gave every request from a browser set to more languages a 500, as
+    # Spring reads the locale on each one (#179). The app ignores the locale; a cap stays against huge headers
+    max-locale-count: 100
 
 spring:
   application:
