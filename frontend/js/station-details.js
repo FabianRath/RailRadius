@@ -1,13 +1,13 @@
 // The selected station's journey, in its own column beside the map so it never covers the route drawn on it (F22).
 import {
-    countryBadgeHtml, escapeHtml, fmtChanges, fmtGtfsClock, fmtMins, gtfsMinutes, MINUTES_PER_DAY
+    countryBadgeHtml, escapeHtml, fmtChanges, fmtClock, fmtGtfsClock, fmtMins, gtfsMinutes, MINUTES_PER_DAY
 } from './util.js';
 import { icon } from './icons.js';
 import { clearJourney, hasCoordinates, MAX_TRANSFER_LEVEL, showJourney } from './map.js';
 import { journeyRoute } from './journey.js';
 import { getStation } from './reachability.js';
 import {
-    arrivalDayText, journeyTimes, laterDayText, runningDaysText, showsTrainDays, trainDaysText
+    laterDayText, runningDaysText, showsTrainDays, trainDaysText
 } from './running-days.js';
 import { t } from './i18n.js';
 
@@ -45,23 +45,18 @@ export function closeStationDetails() {
 }
 
 function stationDetailsHtml(station) {
-    const times = headerTimes(station);
-    return summaryHtml(station, times)
-        + runningDaysHtml(station, times?.arrivalDayOffset ?? 0)
+    return summaryHtml(station)
+        + runningDaysHtml(station)
         + roundTripHtml(station)
         + journeyHtml(station);
 }
 
-/** Null for a journey without trains or duration. */
-function headerTimes(station) {
-    const firstTrain = station.legs?.find(leg => leg.type === 'TRAIN');
-    if (!firstTrain || station.totalDurationMinutes == null) return null;
-    return journeyTimes(firstTrain.departureTime, station.totalDurationMinutes);
-}
-
-function summaryHtml(station, times) {
-    const timesText = times ? `${times.departure} – ${times.arrival}` : '';
-    const meta = [timesText, durationText(station.totalDurationMinutes), changesText(station.transfers)]
+/** The header's times are clock times without "+1": the duration beside them tells a journey over night or days. */
+function summaryHtml(station) {
+    const trainLegs = (station.legs ?? []).filter(leg => leg.type === 'TRAIN');
+    const times = trainLegs.length
+        ? `${clockText(trainLegs[0].departureTime)} – ${clockText(trainLegs.at(-1).arrivalTime)}` : '';
+    const meta = [times, durationText(station.totalDurationMinutes), changesText(station.transfers)]
         .filter(Boolean).join(' · ');
     return '<div class="journey-summary">'
         + `<div class="journey-dest">${escapeHtml(station.stopName)}${countryBadgeHtml(station.country)}</div>`
@@ -79,18 +74,20 @@ function durationText(minutes) {
     return minutes == null ? '' : fmtMins(minutes);
 }
 
+function clockText(gtfsTime) {
+    return fmtClock(gtfsMinutes(gtfsTime));
+}
+
 /**
  * The search compares the trains' days by weekday and 6-week period only, so a journey can pass whose trains never all
- * run on one date (B33). The days are those it leaves on, so a journey arriving on a later day says so (#186).
+ * run on one date (B33).
  */
-function runningDaysHtml(station, arrivalDayOffset) {
-    const arrival = arrivalDayText(arrivalDayOffset);
+function runningDaysHtml(station) {
     if (station.hasCommonDay === false) {
-        return noteHtml('triangle-alert', escapeHtml(noCommonDayText(station.legs)))
-            + (arrival ? noteHtml('calendar', escapeHtml(arrival)) : '');
+        return noteHtml('triangle-alert', escapeHtml(noCommonDayText(station.legs)));
     }
-    const text = [station.runningDays && runningDaysText(station.runningDays), arrival].filter(Boolean).join(' · ');
-    return text ? noteHtml('calendar', escapeHtml(text)) : '';
+    if (!station.runningDays) return '';
+    return noteHtml('calendar', escapeHtml(runningDaysText(station.runningDays)));
 }
 
 /**

@@ -1,7 +1,7 @@
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    arrivalDayText, journeyTimes, laterDayText, runningDaysText, showsTrainDays, trainDaysText
+    laterDayText, runningDaysText, showsTrainDays, trainDaysText
 } from '../js/running-days.js';
 import { FALLBACK_LANGUAGE, setLanguage } from '../js/i18n.js';
 
@@ -60,19 +60,7 @@ test('only an irregular journey or one without a common day lists the days of ea
     assert.equal(showsTrainDays({ hasCommonDay: false, runningDays: null }), true);
 });
 
-test('a journey crossing midnight at a change still arrives the next day', () => {
-    // Leaves 21:13, 11 h 53 min: the last train's own times may show no "+1"
-    assert.deepEqual(journeyTimes('21:13:00', 713), { departure: '21:13', arrival: '09:06', arrivalDayOffset: 1 });
-});
-
-test('a first train leaving after its service day counts from the day it leaves', () => {
-    assert.deepEqual(journeyTimes('24:30:00', 60), { departure: '00:30', arrival: '01:30', arrivalDayOffset: 0 });
-});
-
-test('a later arrival day is said in words', () => {
-    assert.equal(arrivalDayText(0), '');
-    assert.equal(arrivalDayText(1), 'Arrives the next day');
-    assert.equal(arrivalDayText(2), 'Arrives 2 days later');
+test('the day offset of a time is said in words', () => {
     assert.equal(laterDayText(1), 'Next day');
     assert.equal(laterDayText(2), '2 days later');
 });

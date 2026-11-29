@@ -79,7 +79,6 @@ export default {
     'journey.onlyDates': 'Nur {dates}',
     'journey.moreDays': { one: 'und {count} weiterer Tag', other: 'und {count} weitere Tage' },
     'journey.breaksCommonDay': 'kein gemeinsamer Tag mit den Zügen davor',
-    'journey.arrivesLater': { one: 'Ankunft am nächsten Tag', other: 'Ankunft {count} Tage später' },
     'journey.laterDay': { one: 'Nächster Tag', other: '{count} Tage später' },
 
     'changes': { one: '{count} Umstieg', other: '{count} Umstiege' },

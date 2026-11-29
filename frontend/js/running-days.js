@@ -1,6 +1,5 @@
 // The days a journey or one of its trains leaves on, as the connection panel says them, in the interface's language.
 import { dateName, dayMonthName, t, weekdayName } from './i18n.js';
-import { fmtClock, gtfsMinutes, MINUTES_PER_DAY } from './util.js';
 
 const WEEK_DAYS = 7;
 // Below this, consecutive days are listed rather than written as a range
@@ -42,26 +41,6 @@ function datesText(key, dates, dayCount) {
  */
 export function showsTrainDays(station) {
     return station.hasCommonDay === false || station.runningDays?.weekdays.length === 0;
-}
-
-/** "Arrives the next day" or "Arrives 2 days later" for a journey that ends dayOffset days after it leaves. */
-export function arrivalDayText(dayOffset) {
-    return dayOffset > 0 ? t('journey.arrivesLater', { count: dayOffset }) : '';
-}
-
-/**
- * The journey's departure and arrival clock times as its header shows them, and how many days after the first train
- * leaves it arrives, which the panel says in words rather than as "+1". Each train's times count from its own service
- * day, so the last train's arrival alone misses a day crossed at a change.
- */
-export function journeyTimes(departureTime, durationMinutes) {
-    const departureMinutes = gtfsMinutes(departureTime) % MINUTES_PER_DAY;
-    const arrivalMinutes = departureMinutes + durationMinutes;
-    return {
-        departure: fmtClock(departureMinutes),
-        arrival: fmtClock(arrivalMinutes),
-        arrivalDayOffset: Math.floor(arrivalMinutes / MINUTES_PER_DAY)
-    };
 }
 
 /** "Next day" or "2 days later": what the "+1" beside a time means. */
