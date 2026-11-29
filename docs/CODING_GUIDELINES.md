@@ -59,7 +59,7 @@ Binding for every change. Existing code does not always follow them yet. New and
 - Need new data? Extend `gtfs-mini` and document it in its README. Don't create a parallel fixture.
 
 ## 8. Frontend (`frontend/`)
-- Vanilla, no build step. `index.html` holds markup only, `css/tokens.css` the design tokens and fonts, `css/app.css` all other styles, `js/` one ES module per concern (`api`, `map`, `search`, `query`, `query-form`, `reachability`, `browser-engine`, `engine-worker`, `engine-rules`, `map-labels`, `rail-tiles`, `station-details`, `journey`, `debug`, `dev-auth`, `admin-panel`, `feeds`, `feed-alerts`, `station-sanity`, `station-sanity-rules`, `about`, `theme`, `theme-rules`, `country-bounds`, `deep-link`, `intro-hint`, `server-status`, `icons`, `util`, `config`; `main.js` wires them up). New logic goes into the module it belongs to, or a new one.
+- Vanilla, no build step. `index.html` holds markup only, `css/tokens.css` the design tokens and fonts, `css/app.css` all other styles, `js/` one ES module per concern (`api`, `map`, `search`, `query`, `query-form`, `reachability`, `browser-engine`, `engine-worker`, `engine-rules`, `map-labels`, `rail-tiles`, `station-details`, `journey`, `debug`, `dev-auth`, `admin-panel`, `feeds`, `feed-alerts`, `station-sanity`, `station-sanity-rules`, `about`, `theme`, `theme-rules`, `i18n`, `language`, `running-days`, `country-bounds`, `deep-link`, `intro-hint`, `server-status`, `icons`, `util`, `config`; `main.js` wires them up). New logic goes into the module it belongs to, or a new one.
 - Icons: no emojis. Use `icon(name)` from `js/icons.js` (in markup: `<span data-icon="name"></span>`). A missing icon is copied from Lucide into that file.
 - Only `js/map.js` talks to MapLibre. Other modules call its functions and never touch the map object.
 - Use `const` by default, `let` only when reassigned, never `var`. Use `async`/`await` with `fetch`. Declare functions with `function name() {}`.
@@ -68,6 +68,7 @@ Binding for every change. Existing code does not always follow them yet. New and
   `` grep -rnE "(^|[:(, '\"\`])#[0-9a-fA-F]{3,8}\b|(rgba?|hsla?)\(\s*[0-9.]" frontend/css frontend/js --include=*.css --include=*.js | grep -v "css/tokens.css" ``
 - The page only works over HTTP (ES modules): open it via the backend at `http://localhost:8080/`, not as a file.
 - Escape GTFS/user text before inserting it via `innerHTML`, or use `textContent`.
+- User-facing text goes through `t(key)` from `js/i18n.js` (in markup: `data-i18n="key"`, `data-i18n-<attribute>="key"`), with the key in every catalogue of `js/i18n/`: English is the source, the others translate it. Admin panel and debug UI stay English.
 - Rules go into DOM-free modules (no `document`, `window`, `location` at module level or in the tested functions), so `node --test` can import them; a module touching the DOM is only the adapter that reads and writes the page. Tests sit in `frontend/test/<module>.test.js`.
 
 ## 9. Bugs and GitHub Issues

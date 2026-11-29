@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.dto.SearchError;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -24,10 +25,16 @@ public class SearchRefusal extends ResponseStatusException {
     }
 
     private final Reason refusalReason;
+    private final Long waitSeconds;
 
-    private SearchRefusal(Reason refusalReason, String message) {
+    private SearchRefusal(Reason refusalReason, String message, Long waitSeconds) {
         super(refusalReason.status, message);
         this.refusalReason = refusalReason;
+        this.waitSeconds = waitSeconds;
+    }
+
+    private SearchRefusal(Reason refusalReason, String message) {
+        this(refusalReason, message, null);
     }
 
     /** A request outside the API's bounds; the message says which. */
@@ -38,7 +45,7 @@ public class SearchRefusal extends ResponseStatusException {
     /** The client's search budget is too low for the search. */
     static SearchRefusal tooManySearches(long waitSeconds) {
         return new SearchRefusal(Reason.TOO_MANY_SEARCHES,
-                "Too many searches, please try again in " + waitSeconds + " s");
+                "Too many searches, please try again in " + waitSeconds + " s", waitSeconds);
     }
 
     /** Every permit is taken and the queue is full. */
@@ -54,5 +61,10 @@ public class SearchRefusal extends ResponseStatusException {
 
     public Reason refusalReason() {
         return refusalReason;
+    }
+
+    /** The error event the search stream ends with. */
+    public SearchError toSearchError() {
+        return SearchError.builder().reason(refusalReason.name()).message(getReason()).waitSeconds(waitSeconds).build();
     }
 }

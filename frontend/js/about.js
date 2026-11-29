@@ -3,8 +3,7 @@
 import { fetchCoverage } from './api.js';
 import { addMapButton } from './map.js';
 import { closeOnBackdropClick, selectTab } from './util.js';
-
-const COUNTRY_NAMES = new Intl.DisplayNames(['en'], { type: 'region' });
+import { getLanguage, regionName, t } from './i18n.js';
 
 const dialog = document.getElementById('aboutPanel');
 const countryList = document.getElementById('aboutCountries');
@@ -29,20 +28,11 @@ export function initAbout() {
 async function loadCountries() {
     try {
         const { countries } = await fetchCoverage();
-        countryList.replaceChildren(...countries.map(countryName).sort().map(listItem));
+        countryList.replaceChildren(...countries.map(regionName).sort((a, b) => a.localeCompare(b, getLanguage())).map(listItem));
         countriesLoaded = true;
     } catch (e) {
         console.error('Coverage request failed:', e);
-        countryList.replaceChildren(listItem('Country list unavailable'));
-    }
-}
-
-// Codes the browser doesn't know (made-up or non-ISO ones) are shown as they are
-function countryName(code) {
-    try {
-        return COUNTRY_NAMES.of(code) ?? code;
-    } catch {
-        return code;
+        countryList.replaceChildren(listItem(t('about.countriesUnavailable')));
     }
 }
 

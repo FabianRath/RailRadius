@@ -1,11 +1,14 @@
+import { t } from './i18n.js';
+
 export function fmtMins(mins) {
-    const h = Math.floor(mins / 60), m = mins % 60;
-    return h > 0 ? (m > 0 ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
+    const hours = Math.floor(mins / 60), minutes = mins % 60;
+    if (hours === 0) return t('duration.minutes', { minutes });
+    return minutes > 0 ? t('duration.hoursMinutes', { hours, minutes }) : t('duration.hours', { hours });
 }
 
 /** Seconds below a minute, otherwise rounded to fmtMins. */
 export function fmtSeconds(seconds) {
-    return seconds < 60 ? `${seconds}s` : fmtMins(Math.round(seconds / 60));
+    return seconds < 60 ? t('duration.seconds', { seconds }) : fmtMins(Math.round(seconds / 60));
 }
 
 /** GTFS HH:MM:SS (hours may exceed 23) as HH:MM, with "+1" for a time on the next day. */
@@ -19,11 +22,11 @@ export function fmtGtfsClock(gtfsTime) {
 const BYTES_PER_MB = 1024 * 1024;
 const MB_PER_GB = 1024;
 
-/** File sizes as "12.3 MB", or "1.23 GB" from a GB on. */
 export function fmtChanges(count) {
-    return count === 1 ? '1 change' : `${count} changes`;
+    return t('changes', { count });
 }
 
+/** File sizes as "12.3 MB", or "1.23 GB" from a GB on. */
 export function fmtBytes(bytes) {
     const mb = bytes / BYTES_PER_MB;
     return mb < MB_PER_GB ? `${mb.toFixed(1)} MB` : `${(mb / MB_PER_GB).toFixed(2)} GB`;

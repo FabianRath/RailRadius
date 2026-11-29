@@ -17,12 +17,15 @@ import { initIntroHint } from './intro-hint.js';
 import { fetchCoverage, fetchRailTiles, fetchStation } from './api.js';
 import { boundsOfCountries } from './country-bounds.js';
 import { readDeepLink } from './deep-link.js';
+import { applyInitialLanguage, initLanguagePicker } from './language.js';
+import { t } from './i18n.js';
 
 // Pre-filled for new visitors: small enough that its 1-transfer map isn't cluttered
 const EXAMPLE_STATION_NAME = 'Krems Bahnhof';
 
 let selectedStation = null;
 
+applyInitialLanguage();
 isUpdatingTimetables();
 
 renderStaticIcons();
@@ -40,6 +43,7 @@ onBrowserStationLabels(setStationLabels);
 startBrowserEngine();
 initAbout();
 initThemeToggle();
+initLanguagePicker();
 initStationDetails();
 onPointClick(LAYERS.reachable, async ({ stopId }) => {
     try {
@@ -47,7 +51,7 @@ onPointClick(LAYERS.reachable, async ({ stopId }) => {
     } catch (error) {
         console.error('Journey request failed:', error);
         if (await isUpdatingTimetables()) return;
-        showStatus('error', 'Could not load the journey to this station');
+        showStatus('error', t('status.journeyFailed'));
     }
 });
 onEmptyMapClick(closeStationDetails);
@@ -81,7 +85,7 @@ async function fillFormFromLink({ stationId, query }) {
         station = await fetchStation(stationId);
     } catch (error) {
         console.error('Linked station lookup failed:', error);
-        if (!await isUpdatingTimetables()) showStatus('error', 'Station from the link not found');
+        if (!await isUpdatingTimetables()) showStatus('error', t('status.linkedStationMissing'));
         return null;
     }
     applyQuery(query);

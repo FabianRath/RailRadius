@@ -1,40 +1,40 @@
 # today 2026-01-01
 ## eta:H1 maxTransfers 0
 eta:H1	0	0	eta:H1		every day	-
-eta:H2	0	120	eta:H1 eta:H2	eta:HT1 eta:H1 28800 eta:H2 36000	20458-20484	Runs daily
-eta:H3	0	110	eta:H1 eta:H3	eta:HT4 eta:H1 30600 eta:H3 37200	20463-20464,20470-20471,20477-20478,20483-20484	Runs Sat, Sun
-eta:H5	0	60	eta:H1 eta:H5	eta:HT6 eta:H1 43200 eta:H5 46800	20458-20461,20465-20468	Runs Mon–Thu
-eta:H7	0	30	eta:H1 eta:H7	eta:HT12 eta:H1 25200 eta:H7 27000	20458-20484	Runs daily
+eta:H2	0	120	eta:H1 eta:H2	eta:HT1 eta:H1 28800 eta:H2 36000	20458-20484	weekdays 1,2,3,4,5,6,7 of 27 days
+eta:H3	0	110	eta:H1 eta:H3	eta:HT4 eta:H1 30600 eta:H3 37200	20463-20464,20470-20471,20477-20478,20483-20484	weekdays 6,7 of 8 days
+eta:H5	0	60	eta:H1 eta:H5	eta:HT6 eta:H1 43200 eta:H5 46800	20458-20461,20465-20468	weekdays 1,2,3,4 of 8 days
+eta:H7	0	30	eta:H1 eta:H7	eta:HT12 eta:H1 25200 eta:H7 27000	20458-20484	weekdays 1,2,3,4,5,6,7 of 27 days
 ## eta:H1 maxTransfers 1
 eta:H1	0	0	eta:H1		every day	-
-eta:H2	0	120	eta:H1 eta:H2	eta:HT1 eta:H1 28800 eta:H2 36000	20458-20484	Runs daily
-eta:H3	0	110	eta:H1 eta:H3	eta:HT4 eta:H1 30600 eta:H3 37200	20463-20464,20470-20471,20477-20478,20483-20484	Runs Sat, Sun
-eta:H5	0	60	eta:H1 eta:H5	eta:HT6 eta:H1 43200 eta:H5 46800	20458-20461,20465-20468	Runs Mon–Thu
-eta:H7	0	30	eta:H1 eta:H7	eta:HT12 eta:H1 25200 eta:H7 27000	20458-20484	Runs daily
+eta:H2	0	120	eta:H1 eta:H2	eta:HT1 eta:H1 28800 eta:H2 36000	20458-20484	weekdays 1,2,3,4,5,6,7 of 27 days
+eta:H3	0	110	eta:H1 eta:H3	eta:HT4 eta:H1 30600 eta:H3 37200	20463-20464,20470-20471,20477-20478,20483-20484	weekdays 6,7 of 8 days
+eta:H5	0	60	eta:H1 eta:H5	eta:HT6 eta:H1 43200 eta:H5 46800	20458-20461,20465-20468	weekdays 1,2,3,4 of 8 days
+eta:H7	0	30	eta:H1 eta:H7	eta:HT12 eta:H1 25200 eta:H7 27000	20458-20484	weekdays 1,2,3,4,5,6,7 of 27 days
 ## eta:H1 maxTransfers 2
 eta:H1	0	0	eta:H1		every day	-
-eta:H2	0	120	eta:H1 eta:H2	eta:HT1 eta:H1 28800 eta:H2 36000	20458-20484	Runs daily
-eta:H3	0	110	eta:H1 eta:H3	eta:HT4 eta:H1 30600 eta:H3 37200	20463-20464,20470-20471,20477-20478,20483-20484	Runs Sat, Sun
-eta:H5	0	60	eta:H1 eta:H5	eta:HT6 eta:H1 43200 eta:H5 46800	20458-20461,20465-20468	Runs Mon–Thu
-eta:H7	0	30	eta:H1 eta:H7	eta:HT12 eta:H1 25200 eta:H7 27000	20458-20484	Runs daily
+eta:H2	0	120	eta:H1 eta:H2	eta:HT1 eta:H1 28800 eta:H2 36000	20458-20484	weekdays 1,2,3,4,5,6,7 of 27 days
+eta:H3	0	110	eta:H1 eta:H3	eta:HT4 eta:H1 30600 eta:H3 37200	20463-20464,20470-20471,20477-20478,20483-20484	weekdays 6,7 of 8 days
+eta:H5	0	60	eta:H1 eta:H5	eta:HT6 eta:H1 43200 eta:H5 46800	20458-20461,20465-20468	weekdays 1,2,3,4 of 8 days
+eta:H7	0	30	eta:H1 eta:H7	eta:HT12 eta:H1 25200 eta:H7 27000	20458-20484	weekdays 1,2,3,4,5,6,7 of 27 days
 ## eta:H1 maxTransfers 3
 eta:H1	0	0	eta:H1		every day	-
-eta:H2	0	120	eta:H1 eta:H2	eta:HT1 eta:H1 28800 eta:H2 36000	20458-20484	Runs daily
-eta:H3	0	110	eta:H1 eta:H3	eta:HT4 eta:H1 30600 eta:H3 37200	20463-20464,20470-20471,20477-20478,20483-20484	Runs Sat, Sun
-eta:H5	0	60	eta:H1 eta:H5	eta:HT6 eta:H1 43200 eta:H5 46800	20458-20461,20465-20468	Runs Mon–Thu
-eta:H7	0	30	eta:H1 eta:H7	eta:HT12 eta:H1 25200 eta:H7 27000	20458-20484	Runs daily
+eta:H2	0	120	eta:H1 eta:H2	eta:HT1 eta:H1 28800 eta:H2 36000	20458-20484	weekdays 1,2,3,4,5,6,7 of 27 days
+eta:H3	0	110	eta:H1 eta:H3	eta:HT4 eta:H1 30600 eta:H3 37200	20463-20464,20470-20471,20477-20478,20483-20484	weekdays 6,7 of 8 days
+eta:H5	0	60	eta:H1 eta:H5	eta:HT6 eta:H1 43200 eta:H5 46800	20458-20461,20465-20468	weekdays 1,2,3,4 of 8 days
+eta:H7	0	30	eta:H1 eta:H7	eta:HT12 eta:H1 25200 eta:H7 27000	20458-20484	weekdays 1,2,3,4,5,6,7 of 27 days
 ## eta:H1 maxTransfers 4
 eta:H1	0	0	eta:H1		every day	-
-eta:H2	0	120	eta:H1 eta:H2	eta:HT1 eta:H1 28800 eta:H2 36000	20458-20484	Runs daily
-eta:H3	0	110	eta:H1 eta:H3	eta:HT4 eta:H1 30600 eta:H3 37200	20463-20464,20470-20471,20477-20478,20483-20484	Runs Sat, Sun
-eta:H5	0	60	eta:H1 eta:H5	eta:HT6 eta:H1 43200 eta:H5 46800	20458-20461,20465-20468	Runs Mon–Thu
-eta:H7	0	30	eta:H1 eta:H7	eta:HT12 eta:H1 25200 eta:H7 27000	20458-20484	Runs daily
+eta:H2	0	120	eta:H1 eta:H2	eta:HT1 eta:H1 28800 eta:H2 36000	20458-20484	weekdays 1,2,3,4,5,6,7 of 27 days
+eta:H3	0	110	eta:H1 eta:H3	eta:HT4 eta:H1 30600 eta:H3 37200	20463-20464,20470-20471,20477-20478,20483-20484	weekdays 6,7 of 8 days
+eta:H5	0	60	eta:H1 eta:H5	eta:HT6 eta:H1 43200 eta:H5 46800	20458-20461,20465-20468	weekdays 1,2,3,4 of 8 days
+eta:H7	0	30	eta:H1 eta:H7	eta:HT12 eta:H1 25200 eta:H7 27000	20458-20484	weekdays 1,2,3,4,5,6,7 of 27 days
 ## eta:H1 maxTransfers 5
 eta:H1	0	0	eta:H1		every day	-
-eta:H2	0	120	eta:H1 eta:H2	eta:HT1 eta:H1 28800 eta:H2 36000	20458-20484	Runs daily
-eta:H3	0	110	eta:H1 eta:H3	eta:HT4 eta:H1 30600 eta:H3 37200	20463-20464,20470-20471,20477-20478,20483-20484	Runs Sat, Sun
-eta:H5	0	60	eta:H1 eta:H5	eta:HT6 eta:H1 43200 eta:H5 46800	20458-20461,20465-20468	Runs Mon–Thu
-eta:H7	0	30	eta:H1 eta:H7	eta:HT12 eta:H1 25200 eta:H7 27000	20458-20484	Runs daily
+eta:H2	0	120	eta:H1 eta:H2	eta:HT1 eta:H1 28800 eta:H2 36000	20458-20484	weekdays 1,2,3,4,5,6,7 of 27 days
+eta:H3	0	110	eta:H1 eta:H3	eta:HT4 eta:H1 30600 eta:H3 37200	20463-20464,20470-20471,20477-20478,20483-20484	weekdays 6,7 of 8 days
+eta:H5	0	60	eta:H1 eta:H5	eta:HT6 eta:H1 43200 eta:H5 46800	20458-20461,20465-20468	weekdays 1,2,3,4 of 8 days
+eta:H7	0	30	eta:H1 eta:H7	eta:HT12 eta:H1 25200 eta:H7 27000	20458-20484	weekdays 1,2,3,4,5,6,7 of 27 days
 ## eta:H2 maxTransfers 0
 eta:H2	0	0	eta:H2		every day	-
 ## eta:H2 maxTransfers 1

@@ -1,23 +1,23 @@
 package com.railradius.service;
 
+import com.railradius.dto.RunningDays;
+
 import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.time.format.TextStyle;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.stream.LongStream;
 
 /**
- * The days on which a whole journey runs, and their weekday summary for the popup. The search compares days by
- * weekday and period only (B33), so the exact dates are computed here, and only for the journeys it chooses from.
+ * The days on which a whole journey runs, and their weekday summary for the connection panel. The search compares
+ * days by weekday and period only (B33), so the exact dates are computed here, and only for the journeys it chooses
+ * from.
  */
 final class JourneyRunningDays {
 
     // Below this, a weekday pattern would read as regular service
     private static final int MIN_PATTERN_DAYS = 4;
-    private static final int MIN_RANGE_LENGTH = 3;
 
     /**
      * The days, counted from the first train's service day, on which every ride so far runs; dayShift is how many
@@ -46,14 +46,14 @@ final class JourneyRunningDays {
     }
 
     /**
-     * For example "Runs Mon–Fri", "Runs daily" or "Irregular: 2 days in the timetable". A weekday counts if the
-     * journey runs on at least half of its dates between the first and last day, so holidays don't break the pattern.
-     * Empty without calendar data or days.
+     * The weekdays it runs on, such as Mon–Fri, and how many days. A weekday counts if the journey runs on at least
+     * half of its dates between the first and last day, so holidays don't break the pattern; with too few days for a
+     * pattern there are no weekdays, which the page words as irregular. Empty without calendar data or days.
      */
-    static Optional<String> describe(ServiceDays days) {
+    static Optional<RunningDays> describe(ServiceDays days) {
         List<LocalDate> dates = days.epochDays().mapToObj(LocalDate::ofEpochDay).toList();
         if (dates.isEmpty()) return Optional.empty();
-        List<DayOfWeek> weekdays = new ArrayList<>();
+        List<Integer> weekdays = new ArrayList<>();
         if (dates.size() >= MIN_PATTERN_DAYS) {
             for (DayOfWeek weekday : DayOfWeek.values()) {
                 long runs = dates.stream().filter(date -> date.getDayOfWeek() == weekday).count();
@@ -61,37 +61,9 @@ final class JourneyRunningDays {
                 long occurrences = LongStream.rangeClosed(dates.getFirst().toEpochDay(), dates.getLast().toEpochDay())
                         .mapToObj(LocalDate::ofEpochDay)
                         .filter(date -> date.getDayOfWeek() == weekday).count();
-                if (runs > 0 && 2 * runs >= occurrences) weekdays.add(weekday);
+                if (runs > 0 && 2 * runs >= occurrences) weekdays.add(weekday.getValue());
             }
         }
-        if (weekdays.isEmpty()) {
-            String dayCount = dates.size() + (dates.size() == 1 ? " day" : " days");
-            return Optional.of("Irregular: " + dayCount + " in the timetable");
-        }
-        return Optional.of("Runs " + weekdayPattern(weekdays));
-    }
-
-    /** "daily", "Mon–Fri", "Sat, Sun": runs of three or more consecutive weekdays become a range. */
-    private static String weekdayPattern(List<DayOfWeek> weekdays) {
-        if (weekdays.size() == DayOfWeek.values().length) return "daily";
-        List<String> parts = new ArrayList<>();
-        int start = 0;
-        while (start < weekdays.size()) {
-            int end = start;
-            while (end + 1 < weekdays.size() && weekdays.get(end + 1).getValue() == weekdays.get(end).getValue() + 1) {
-                end++;
-            }
-            if (end - start + 1 >= MIN_RANGE_LENGTH) {
-                parts.add(shortName(weekdays.get(start)) + "–" + shortName(weekdays.get(end)));
-            } else {
-                weekdays.subList(start, end + 1).forEach(weekday -> parts.add(shortName(weekday)));
-            }
-            start = end + 1;
-        }
-        return String.join(", ", parts);
-    }
-
-    private static String shortName(DayOfWeek weekday) {
-        return weekday.getDisplayName(TextStyle.SHORT, Locale.ENGLISH);
+        return Optional.of(RunningDays.builder().weekdays(weekdays).dayCount(dates.size()).build());
     }
 }

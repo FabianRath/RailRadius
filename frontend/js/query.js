@@ -1,4 +1,5 @@
 import { fmtMins } from './util.js';
+import { t } from './i18n.js';
 
 // The longest wait at a change the backend allows (SearchOptions.MAX_TRANSFER_WAIT_MINUTES)
 const MAX_WAIT_MINUTES = 360;
@@ -79,8 +80,8 @@ export function waitRangeIsValid(query) {
 /** The wait range the search will use, in short. */
 export function waitHint(query) {
     // Off still has the backend's ceiling (B41)
-    if (!query.waitLimited) return `max ${fmtMins(MAX_WAIT_MINUTES)}`;
-    return `${query.minWaitMinutes}–${query.maxWaitMinutes} min`;
+    if (!query.waitLimited) return t('options.waitMax', { duration: fmtMins(MAX_WAIT_MINUTES) });
+    return t('options.waitRange', { min: query.minWaitMinutes, max: query.maxWaitMinutes });
 }
 
 /** The search options from the start station; with the wait limit off, the whole range the backend allows. */

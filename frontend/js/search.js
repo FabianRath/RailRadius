@@ -2,6 +2,7 @@ import { searchStations } from './api.js';
 import { countryBadgeHtml, escapeHtml } from './util.js';
 import { icon } from './icons.js';
 import { isUpdatingTimetables } from './server-status.js';
+import { t } from './i18n.js';
 
 const SEARCH_DEBOUNCE_MS = 300;
 const MIN_QUERY_LENGTH = 2;
@@ -80,7 +81,7 @@ async function runSearch(query) {
             return;
         }
         stationResults.innerHTML = stations.length === 0
-            ? '<div class="no-results">No stations found</div>'
+            ? `<div class="no-results">${escapeHtml(t('search.noResults'))}</div>`
             : `<div class="station-list">${stations.map(stationItemHtml).join('')}</div>`;
     } catch (error) {
         console.error('Search error:', error);
@@ -88,12 +89,12 @@ async function runSearch(query) {
             stationResults.innerHTML = '';
             return;
         }
-        stationResults.innerHTML = `<div class="no-results">${icon('triangle-alert')} Backend connection failed</div>`;
+        stationResults.innerHTML = `<div class="no-results">${icon('triangle-alert')} ${escapeHtml(t('search.failed'))}</div>`;
     }
 }
 
 function stationItemHtml(station) {
-    const detail = `${station.connections} connection${station.connections !== 1 ? 's' : ''}`;
+    const detail = t('search.connections', { count: station.connections });
     return `<div class="station-item" data-id="${escapeHtml(station.id)}" data-name="${escapeHtml(station.name)}">`
         + `<div class="station-name">${escapeHtml(station.name)}${countryBadgeHtml(station.country)}</div>`
         + `<div class="station-id">${escapeHtml(detail)}</div>`

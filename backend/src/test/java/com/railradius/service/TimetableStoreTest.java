@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.dto.RunningDays;
 import com.railradius.model.Connection;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -121,7 +122,8 @@ class TimetableStoreTest {
 
         ServiceDays days = store.rideDays(store.firstEvent(trip), alight);
 
-        assertThat(JourneyRunningDays.describe(days)).hasValue("Runs daily");
+        assertThat(JourneyRunningDays.describe(days)).get().extracting(RunningDays::getWeekdays)
+                .isEqualTo(List.of(1, 2, 3, 4, 5, 6, 7));
     }
 
     private static void addTrip(RailNetwork network, String tripId, String serviceId, int laterSeconds) {

@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.dto.RunningDays;
 import com.railradius.model.Connection;
 import org.junit.jupiter.api.Test;
 
@@ -21,22 +22,22 @@ class JourneyRunningDaysTest {
         ServiceDays weekdays = days(LocalDate.of(2026, 1, 5), LocalDate.of(2026, 1, 30), date ->
                 date.getDayOfWeek().getValue() <= 5 && !date.equals(LocalDate.of(2026, 1, 6)));
 
-        assertThat(JourneyRunningDays.describe(weekdays)).hasValue("Runs Mon–Fri");
+        assertThat(JourneyRunningDays.describe(weekdays)).hasValue(new RunningDays(List.of(1, 2, 3, 4, 5), 19));
     }
 
     @Test
-    void twoConsecutiveWeekdaysAreNotARange() {
+    void weekendTrainsRunOnSaturdayAndSunday() {
         ServiceDays weekend = days(LocalDate.of(2026, 1, 10), LocalDate.of(2026, 1, 25), date ->
                 date.getDayOfWeek().getValue() >= 6);
 
-        assertThat(JourneyRunningDays.describe(weekend)).hasValue("Runs Sat, Sun");
+        assertThat(JourneyRunningDays.describe(weekend)).hasValue(new RunningDays(List.of(6, 7), 6));
     }
 
     @Test
-    void everyWeekdayReadsDaily() {
+    void dailyTrainsRunOnEveryWeekday() {
         ServiceDays daily = days(LocalDate.of(2026, 1, 5), LocalDate.of(2026, 1, 31), date -> true);
 
-        assertThat(JourneyRunningDays.describe(daily)).hasValue("Runs daily");
+        assertThat(JourneyRunningDays.describe(daily)).hasValue(new RunningDays(List.of(1, 2, 3, 4, 5, 6, 7), 27));
     }
 
     @Test
@@ -44,7 +45,7 @@ class JourneyRunningDaysTest {
         ServiceDays twoDays = days(LocalDate.of(2026, 1, 6), LocalDate.of(2026, 1, 9),
                 date -> date.getDayOfMonth() % 3 == 0);
 
-        assertThat(JourneyRunningDays.describe(twoDays)).hasValue("Irregular: 2 days in the timetable");
+        assertThat(JourneyRunningDays.describe(twoDays)).hasValue(new RunningDays(List.of(), 2));
     }
 
     @Test
@@ -53,14 +54,14 @@ class JourneyRunningDaysTest {
         ServiceDays scattered = days(LocalDate.of(2026, 1, 5), LocalDate.of(2026, 1, 29),
                 date -> date.getDayOfMonth() % 8 == 5);
 
-        assertThat(JourneyRunningDays.describe(scattered)).hasValue("Irregular: 4 days in the timetable");
+        assertThat(JourneyRunningDays.describe(scattered)).hasValue(new RunningDays(List.of(), 4));
     }
 
     @Test
-    void aSingleDayIsSingular() {
+    void aSingleDayHasNoWeekdayPattern() {
         ServiceDays oneDay = days(LocalDate.of(2025, 12, 12), LocalDate.of(2025, 12, 12), date -> true);
 
-        assertThat(JourneyRunningDays.describe(oneDay)).hasValue("Irregular: 1 day in the timetable");
+        assertThat(JourneyRunningDays.describe(oneDay)).hasValue(new RunningDays(List.of(), 1));
     }
 
     @Test

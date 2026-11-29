@@ -1,6 +1,7 @@
 import { otherTheme, resolveTheme } from './theme-rules.js';
 import { addMapButton, applyThemeColors } from './map.js';
 import { icon } from './icons.js';
+import { t } from './i18n.js';
 
 const STORAGE_KEY = 'railradius.theme';
 
@@ -33,7 +34,7 @@ function setTheme(theme, button) {
     document.documentElement.dataset.theme = theme;
     // The button offers the other theme
     button.innerHTML = icon(theme === 'dark' ? 'sun' : 'moon');
-    button.setAttribute('aria-label', theme === 'dark' ? 'Switch to light map' : 'Switch to dark map');
+    button.setAttribute('aria-label', t(theme === 'dark' ? 'theme.toLight' : 'theme.toDark'));
     applyThemeColors();
 }
 

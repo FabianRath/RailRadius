@@ -3,6 +3,8 @@ package com.railradius.service;
 import com.railradius.dto.JourneyLeg;
 import com.railradius.dto.ReachableStation;
 import com.railradius.dto.ReachableStationSummary;
+import com.railradius.dto.RunningDays;
+import com.railradius.dto.SearchError;
 import com.railradius.service.SearchRequestValidator.SearchRequest;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -29,6 +31,9 @@ class ReachabilityServiceTest {
     // What SearchRateLimiter charges for the biggest search: 5 transfers at the 360-min max wait
     private static final int BIG_SEARCH_COST = 87;
     private static final int SERVICE_UNAVAILABLE = 503;
+    private static final int FRIDAY = 5;
+    private static final List<Integer> MONDAY_TO_FRIDAY = List.of(1, 2, 3, 4, FRIDAY);
+    private static final List<Integer> EVERY_WEEKDAY = List.of(1, 2, 3, 4, FRIDAY, 6, 7);
 
     @TempDir
     static Path tempDir;
@@ -259,11 +264,11 @@ class ReachabilityServiceTest {
     void journeyShowsTheDaysOnWhichAllItsTrainsRun(@TempDir Path dir) throws Exception {
         Search search = query(GtfsTestFixtures.load(dir, "zeta"), "zeta:Z1", 1, 0, 180);
 
-        assertThat(find(search, "zeta:Z4")).get().extracting(ReachableStation::getRunningDays)
-                .isEqualTo("Runs Mon–Fri");
+        assertThat(find(search, "zeta:Z4")).get().extracting(ReachabilityServiceTest::weekdaysOf)
+                .isEqualTo(MONDAY_TO_FRIDAY);
         // Counted from the Friday train; the Saturday one after midnight is a day later
-        assertThat(find(search, "zeta:Z5")).get().extracting(ReachableStation::getRunningDays)
-                .isEqualTo("Runs Fri");
+        assertThat(find(search, "zeta:Z5")).get().extracting(ReachabilityServiceTest::weekdaysOf)
+                .isEqualTo(List.of(FRIDAY));
     }
 
     // The search keeps one of the twin trips ZT10/ZT11; the journey runs on the days of both
@@ -272,7 +277,7 @@ class ReachabilityServiceTest {
         ReachableStation twin = find(query(GtfsTestFixtures.load(dir, "zeta"), "zeta:Z1", 0, 0, 180), "zeta:Z9")
                 .orElseThrow();
 
-        assertThat(twin.getRunningDays()).isEqualTo("Runs daily");
+        assertThat(weekdaysOf(twin)).isEqualTo(EVERY_WEEKDAY);
     }
 
     // B33: HT13 is loaded with the regular HT12, but leaves H7 at a time that runs on 2 days only
@@ -291,7 +296,7 @@ class ReachabilityServiceTest {
         Search search = query(graph, "zeta:Z1", 1, 0, 180);
 
         assertThat(find(search, "zeta:Z9")).get().extracting(ReachableStation::getRunningDays)
-                .isEqualTo("Irregular: 2 days in the timetable");
+                .isEqualTo(new RunningDays(List.of(), 2));
         // ZT1 → ZT3 runs on weekdays only, and none is left
         assertThat(find(search, "zeta:Z4")).isEmpty();
     }
@@ -312,7 +317,7 @@ class ReachabilityServiceTest {
 
         assertThat(end.getLegs()).extracting(JourneyLeg::getTrainNumber).containsExactly("469");
         assertThat(end.getTotalDurationMinutes()).isEqualTo(120);
-        assertThat(end.getRunningDays()).isEqualTo("Runs daily");
+        assertThat(weekdaysOf(end)).isEqualTo(EVERY_WEEKDAY);
     }
 
     // HT4 runs on 8 days like HT2, but is 70 min faster than the regular HT3
@@ -332,7 +337,7 @@ class ReachabilityServiceTest {
                 .orElseThrow();
 
         assertThat(hub.getTotalDurationMinutes()).isEqualTo(60);
-        assertThat(hub.getRunningDays()).isEqualTo("Runs Mon–Fri");
+        assertThat(weekdaysOf(hub)).isEqualTo(MONDAY_TO_FRIDAY);
     }
 
     // B33: weekend ZT7 and daily ZT8 share a day, ZT8 and weekday ZT9 too, but all three share none. The faster
@@ -344,7 +349,7 @@ class ReachabilityServiceTest {
 
         assertThat(end.getLegs().getFirst().getDepartureTime()).isEqualTo("08:00:00");
         assertThat(end.getTotalDurationMinutes()).isEqualTo(190); // ZT1 08:00, ZT8 09:50, ZT9 10:40 → 11:10
-        assertThat(end.getRunningDays()).isEqualTo("Runs Mon–Fri");
+        assertThat(weekdaysOf(end)).isEqualTo(MONDAY_TO_FRIDAY);
     }
 
     @Test
@@ -521,7 +526,8 @@ class ReachabilityServiceTest {
         RecordingEmitter emitter = new RecordingEmitter();
         service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A2", 0), emitter);
 
-        assertThat(emitter.texts).anyMatch(text -> text.contains("event:error") && text.contains("try again in"));
+        assertThat(emitter.searchError()).extracting(SearchError::getReason).isEqualTo("TOO_MANY_SEARCHES");
+        assertThat(emitter.searchError().getWaitSeconds()).isPositive();
         assertThat(emitter.completed).isTrue();
         assertThat(emitter.error).isNull();
         assertThat(cache.contains(new SearchOptions("alpha:A2", 0, 0, 180))).isFalse();
@@ -584,7 +590,8 @@ class ReachabilityServiceTest {
 
         service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), emitter);
 
-        assertThat(emitter.texts).anyMatch(text -> text.contains("event:error") && text.contains("took too long"));
+        assertThat(emitter.searchError()).extracting(SearchError::getReason, SearchError::getWaitSeconds)
+                .containsExactly("TOO_SLOW", null);
         assertThat(emitter.completed).isTrue();
         assertThat(emitter.error).isNull();
         assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180))).isFalse();
@@ -627,6 +634,10 @@ class ReachabilityServiceTest {
         assertThat(service.journey(VISITOR, request, "alpha:A1")).isEmpty();
     }
 
+    private static List<Integer> weekdaysOf(ReachableStation station) {
+        return station.getRunningDays().getWeekdays();
+    }
+
     /** Captures every sent SSE event and how the stream ended instead of writing them to a response. */
     private static class RecordingEmitter extends SseEmitter {
         final List<Object> payloads = new ArrayList<>();
@@ -661,6 +672,12 @@ class ReachabilityServiceTest {
 
         List<String> streamedStopIds() {
             return streamedStations().stream().map(ReachableStationSummary::getStopId).toList();
+        }
+
+        SearchError searchError() {
+            return payloads.stream()
+                    .filter(SearchError.class::isInstance).map(SearchError.class::cast)
+                    .findFirst().orElseThrow();
         }
 
         Map<?, ?> done() {

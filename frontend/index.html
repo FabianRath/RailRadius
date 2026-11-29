@@ -14,13 +14,14 @@
         <header class="board-bar">
             <div class="board-brand">
                 <h1 class="board-wordmark">Rail<span>radius</span></h1>
-                <div class="board-tagline">Where can a train take you?</div>
+                <div class="board-tagline" data-i18n="board.tagline">Where can a train take you?</div>
             </div>
 
             <div class="board-field board-from">
-                <label class="board-label" for="searchInput">From</label>
+                <label class="board-label" for="searchInput" data-i18n="board.from">From</label>
                 <div class="board-from-row">
                     <input type="text" id="searchInput" class="board-value" placeholder="Search a station"
+                           data-i18n-placeholder="board.searchPlaceholder"
                            autocomplete="off" maxlength="100">
                     <small id="searchCountry" class="board-country"></small>
                 </div>
@@ -28,55 +29,59 @@
             </div>
 
             <div class="board-field board-changes">
-                <span class="board-label" id="transferLabel">Changes</span>
-                <div class="stepper" title="0 = direct trains only">
-                    <button type="button" class="stepper-btn" id="transferMinus" aria-label="Fewer changes">−</button>
+                <span class="board-label" id="transferLabel" data-i18n="board.changes">Changes</span>
+                <div class="stepper" title="0 = direct trains only" data-i18n-title="board.directOnly">
+                    <button type="button" class="stepper-btn" id="transferMinus" aria-label="Fewer changes"
+                            data-i18n-aria-label="board.fewerChanges">−</button>
                     <input type="number" id="transferInput" class="stepper-value" step="1"
                            aria-labelledby="transferLabel" aria-describedby="transferHint">
-                    <button type="button" class="stepper-btn" id="transferPlus" aria-label="More changes">+</button>
+                    <button type="button" class="stepper-btn" id="transferPlus" aria-label="More changes"
+                            data-i18n-aria-label="board.moreChanges">+</button>
                 </div>
-                <span id="transferHint" hidden>0 = direct trains only</span>
+                <span id="transferHint" data-i18n="board.directOnly" hidden>0 = direct trains only</span>
             </div>
 
             <div class="board-field board-maxtime">
-                <label class="board-label" for="maxJourneyTime">Max journey</label>
+                <label class="board-label" for="maxJourneyTime" data-i18n="board.maxJourney">Max journey</label>
                 <div class="board-maxtime-row">
                     <input type="number" id="maxJourneyTime" class="board-value" placeholder="any"
-                           step="0.5" title="Leave empty for no time limit">
-                    <span class="board-unit">h</span>
+                           step="0.5" title="Leave empty for no time limit" data-i18n-placeholder="board.anyTime"
+                           data-i18n-title="board.noTimeLimit">
+                    <span class="board-unit" data-i18n="board.hoursUnit">h</span>
                 </div>
             </div>
 
             <div class="board-field board-options">
                 <button type="button" class="board-options-toggle" id="optionsToggle"
                         aria-expanded="false" aria-controls="optionsPanel">
-                    <span class="board-label">Wait at changes</span>
+                    <span class="board-label" data-i18n="board.waitAtChanges">Wait at changes</span>
                     <span class="board-value"><span id="transferTimeToggleHint"></span>
                         <span class="board-caret">▾</span></span>
                 </button>
                 <div id="optionsPanel" class="options-panel" hidden>
                     <div class="panel-row">
-                        <span class="panel-title">Limit wait at changes</span>
+                        <span class="panel-title" data-i18n="options.limitWait">Limit wait at changes</span>
                         <button type="button" class="toggle is-on" id="transferTimeToggle"
-                                role="switch" aria-checked="true" aria-label="Limit transfer wait time"></button>
+                                role="switch" aria-checked="true" aria-label="Limit transfer wait time"
+                                data-i18n-aria-label="options.limitWaitSwitch"></button>
                     </div>
                     <div class="panel-range" id="transferTimeInputWrap">
                         <label class="panel-range-field">
-                            <span class="board-label">Min</span>
+                            <span class="board-label" data-i18n="options.min">Min</span>
                             <input type="number" id="minTransferTime" class="panel-input" step="1">
                         </label>
                         <span class="panel-muted">–</span>
                         <label class="panel-range-field">
-                            <span class="board-label">Max</span>
+                            <span class="board-label" data-i18n="options.max">Max</span>
                             <input type="number" id="maxTransferTime" class="panel-input" step="1">
                         </label>
-                        <span class="panel-muted">min</span>
+                        <span class="panel-muted" data-i18n="options.minutesUnit">min</span>
                     </div>
-                    <p class="panel-error" id="transferTimeError" role="alert" hidden>Min wait must not be above max wait</p>
+                    <p class="panel-error" id="transferTimeError" role="alert" data-i18n="options.waitRangeError" hidden>Min wait must not be above max wait</p>
                     <hr class="panel-rule">
                     <label class="panel-check">
                         <input type="checkbox" id="showMergedZones">
-                        <span>Show reach as areas</span>
+                        <span data-i18n="options.areas">Show reach as areas</span>
                     </label>
                 </div>
             </div>
@@ -84,14 +89,14 @@
             <div class="board-count" id="resultsSection">
                 <div class="board-count-row">
                     <b id="reachableCount" class="board-digits">—</b>
-                    <span class="board-count-unit">stations</span>
+                    <span class="board-count-unit" data-i18n="board.stations">stations</span>
                 </div>
                 <span class="board-label" id="maxTransfersUsed"></span>
             </div>
 
             <button class="board-go" id="calculateBtn" disabled>
-                <span class="btn-label">Go</span>
-                <span class="btn-busy"><span class="spinner spinner-small"></span>Stop</span>
+                <span class="btn-label" data-i18n="board.go">Go</span>
+                <span class="btn-busy"><span class="spinner spinner-small"></span><span data-i18n="board.stop">Stop</span></span>
             </button>
         </header>
 
@@ -101,10 +106,11 @@
 
                 <div class="map-notices">
                     <div class="notice intro-hint" id="introHint" hidden>
-                        <p>Pick a station and a number of transfers: the map shows every station you can reach by train.</p>
-                        <button type="button" class="board-close" id="introHintClose" aria-label="Dismiss hint">×</button>
+                        <p data-i18n="intro.hint">Pick a station and a number of transfers: the map shows every station you can reach by train.</p>
+                        <button type="button" class="board-close" id="introHintClose" aria-label="Dismiss hint"
+                                data-i18n-aria-label="intro.dismiss">×</button>
                     </div>
-                    <div class="notice" id="updatingNotice" role="status" hidden>
+                    <div class="notice" id="updatingNotice" role="status" data-i18n="notice.updating" hidden>
                         Updating timetables. Search works again in a moment.
                     </div>
                     <div class="notice" id="statusMessage" role="status" hidden></div>
@@ -112,8 +118,8 @@
 
                 <div id="loadingOverlay">
                     <div class="loading-pulse"></div>
-                    <div class="loading-text">Calculating…</div>
-                    <div class="loading-count" id="loadingCount">0 stations found</div>
+                    <div class="loading-text" data-i18n="loading.calculating">Calculating…</div>
+                    <div class="loading-count" id="loadingCount"></div>
                     <div class="spinner"></div>
                 </div>
 
@@ -139,10 +145,12 @@
                 </div>
             </div>
 
-            <section class="journey" id="stationDetails" aria-label="Connection details" hidden>
+            <section class="journey" id="stationDetails" aria-label="Connection details"
+                 data-i18n-aria-label="journey.panel" hidden>
                 <div class="journey-head">
-                    <div class="journey-eyebrow">Connection</div>
-                    <button type="button" class="board-close" id="stationDetailsClose" aria-label="Close connection details">×</button>
+                    <div class="journey-eyebrow" data-i18n="journey.eyebrow">Connection</div>
+                    <button type="button" class="board-close" id="stationDetailsClose" aria-label="Close connection details"
+                        data-i18n-aria-label="journey.close">×</button>
                 </div>
                 <div id="stationDetailsBody"></div>
             </section>
@@ -150,137 +158,153 @@
 
         <!-- Hidden until about.js moves it into the map's controls, so it doesn't flash while the map loads -->
         <button type="button" class="about-open" id="aboutOpen" aria-label="About the data"
+                data-i18n-aria-label="about.open"
                 aria-haspopup="dialog" hidden><span data-icon="info"></span></button>
 
         <!-- Hidden until theme.js moves it into the map's controls -->
         <button type="button" id="themeToggle" hidden></button>
 
+        <!-- Hidden until language.js moves it into the map's controls and lists the languages in the menu -->
+        <div class="language-pick" id="languagePicker" hidden>
+            <button type="button" id="languageToggle" aria-expanded="false" aria-controls="languageMenu"
+                    aria-label="Language" title="Language" data-i18n-aria-label="language.pick"
+                    data-i18n-title="language.pick"><span data-icon="languages"></span></button>
+            <div class="language-menu" id="languageMenu" hidden>
+                <div class="board-label" data-i18n="language.pick">Language</div>
+                <div class="language-options" id="languageOptions"></div>
+            </div>
+        </div>
+
         <dialog class="about-panel" id="aboutPanel" aria-labelledby="aboutTitle">
             <div class="about-header">
-                <h2 class="about-title" id="aboutTitle">About the data</h2>
-                <button type="button" class="board-close" id="aboutClose" aria-label="Close">×</button>
+                <h2 class="about-title" id="aboutTitle" data-i18n="about.title">About the data</h2>
+                <button type="button" class="board-close" id="aboutClose" aria-label="Close" data-i18n-aria-label="about.close">×</button>
             </div>
             <div class="dialog-tabs" role="tablist">
                 <button type="button" class="dialog-tab is-active" role="tab" aria-selected="true"
-                        data-tab="about">About</button>
-                <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-tab="sources">Sources</button>
+                        data-tab="about" data-i18n="about.tabAbout">About</button>
+                <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-tab="sources"
+                        data-i18n="about.tabSources">Sources</button>
             </div>
             <section data-view="about" role="tabpanel">
-                <p class="about-text">
+                <p class="about-text" data-i18n="about.coverage">
                     RailRadius only shows rail connections in the countries listed below, built from the operators' public
                     GTFS timetables. Trains outside these countries, or missing from the data, are not shown.
                 </p>
-                <p class="about-text">
+                <p class="about-text" data-i18n="about.disclaimer">
                     Timetables change and the data can be incomplete or out of date, so I can't guarantee that a
                     displayed connection exists or runs as shown. Please check with the rail operator before you travel.
                 </p>
-                <div class="board-label">Covered countries</div>
+                <div class="board-label" data-i18n="about.countries">Covered countries</div>
                 <ul class="about-countries" id="aboutCountries"></ul>
-                <p class="about-text about-legal"><a href="legal.html">Legal notice and privacy policy</a></p>
+                <p class="about-text about-legal"><a href="legal.html" data-i18n-href="about.legalPage"
+                        data-i18n="about.legal">Legal notice and privacy policy</a></p>
             </section>
             <section data-view="sources" role="tabpanel" hidden>
-                <p class="about-text">
+                <p class="about-text" data-i18n="sources.intro">
                     Timetables by the publishers below. RailRadius keeps only their rail services, merges stations shared
                     by several timetables and changes nothing else. Map data © OpenStreetMap contributors, map tiles by
                     OpenFreeMap.
                 </p>
+                <!-- Attribution wording a publisher prescribes ("Contains data originally published by", "Powered by") stays
+                     as written -->
                 <ul class="about-sources">
-                    <li><b>Austria</b> <a href="https://data.oebb.at/" target="_blank" rel="noopener">ÖBB-Personenverkehr</a> ·
+                    <li><b data-region="AT">Austria</b> <a href="https://data.oebb.at/" target="_blank" rel="noopener">ÖBB-Personenverkehr</a> ·
                         <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></li>
-                    <li><b>Belgium</b> Contains data originally published by
+                    <li><b data-region="BE">Belgium</b> Contains data originally published by
                         <a href="https://data.belgianmobility.io/" target="_blank" rel="noopener">NMBS-SNCB</a>, modified by RailRadius ·
                         <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></li>
-                    <li><b>Bulgaria</b> <a href="https://www.bdz.bg/" target="_blank" rel="noopener">BDŽ</a>,
-                        compiled by <a href="https://jbb.ghsq.de/gtfs/" target="_blank" rel="noopener">Jonah Brüchert</a></li>
-                    <li><b>Croatia</b> <a href="https://data.gov.hr/ckan/dataset/vozni-red-h-putni-kog-prijevoza-u-gtfs-obliku" target="_blank" rel="noopener">HŽ Putnički prijevoz</a> ·
+                    <li><b data-region="BG">Bulgaria</b> <a href="https://www.bdz.bg/" target="_blank" rel="noopener">BDŽ</a>,
+                        <span data-i18n="sources.compiledBy">compiled by</span> <a href="https://jbb.ghsq.de/gtfs/" target="_blank" rel="noopener">Jonah Brüchert</a></li>
+                    <li><b data-region="HR">Croatia</b> <a href="https://data.gov.hr/ckan/dataset/vozni-red-h-putni-kog-prijevoza-u-gtfs-obliku" target="_blank" rel="noopener">HŽ Putnički prijevoz</a> ·
                         <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0</a></li>
-                    <li><b>Czechia</b> <a href="https://www.spravazeleznic.cz/" target="_blank" rel="noopener">Správa železnic</a>,
-                        converted by <a href="https://obehy.cz/" target="_blank" rel="noopener">the Oběhy project</a> ·
+                    <li><b data-region="CZ">Czechia</b> <a href="https://www.spravazeleznic.cz/" target="_blank" rel="noopener">Správa železnic</a>,
+                        <span data-i18n="sources.convertedBy">converted by</span> <a href="https://obehy.cz/" target="_blank" rel="noopener">Oběhy</a> ·
                         <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0</a></li>
-                    <li><b>Denmark</b> <a href="https://www.rejseplanen.dk/" target="_blank" rel="noopener">Rejseplanen</a> ·
+                    <li><b data-region="DK">Denmark</b> <a href="https://www.rejseplanen.dk/" target="_blank" rel="noopener">Rejseplanen</a> ·
                         <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></li>
-                    <li><b>Estonia</b> <a href="https://agri.ee/" target="_blank" rel="noopener">Regionaal- ja Põllumajandusministeerium</a> ·
+                    <li><b data-region="EE">Estonia</b> <a href="https://agri.ee/" target="_blank" rel="noopener">Regionaal- ja Põllumajandusministeerium</a> ·
                         <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0</a></li>
-                    <li><b>Finland</b> <a href="https://www.digitraffic.fi/rautatieliikenne/" target="_blank" rel="noopener">Fintraffic / digitraffic.fi</a> ·
+                    <li><b data-region="FI">Finland</b> <a href="https://www.digitraffic.fi/rautatieliikenne/" target="_blank" rel="noopener">Fintraffic / digitraffic.fi</a> ·
                         <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></li>
-                    <li><b>France</b> <a href="https://www.sncf.com/" target="_blank" rel="noopener">SNCF Voyageurs</a> ·
+                    <li><b data-region="FR">France</b> <a href="https://www.sncf.com/" target="_blank" rel="noopener">SNCF Voyageurs</a> ·
                         <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a></li>
-                    <li><b>Germany</b> <a href="https://www.delfi.de/" target="_blank" rel="noopener">DELFI e.V.</a> ·
+                    <li><b data-region="DE">Germany</b> <a href="https://www.delfi.de/" target="_blank" rel="noopener">DELFI e.V.</a> ·
                         <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></li>
-                    <li><b>Great Britain</b> Powered by
+                    <li><b data-i18n="country.greatBritain">Great Britain</b> Powered by
                         <a href="https://www.nationalrail.co.uk/" target="_blank" rel="noopener">National Rail Enquiries</a>,
-                        compiled by <a href="https://aubin.app/" target="_blank" rel="noopener">Aubin</a></li>
-                    <li><b>Greece</b> <a href="https://www.hellenictrain.gr/" target="_blank" rel="noopener">Hellenic Train</a>,
-                        compiled by <a href="https://jbb.ghsq.de/gtfs/" target="_blank" rel="noopener">Jonah Brüchert</a></li>
-                    <li><b>Hungary</b> <a href="https://www.mavcsoport.hu/gtfs-igenybejelento" target="_blank" rel="noopener">MÁV</a></li>
-                    <li><b>Ireland</b> <a href="https://www.nationaltransport.ie/" target="_blank" rel="noopener">National Transport Authority</a> ·
+                        <span data-i18n="sources.compiledBy">compiled by</span> <a href="https://aubin.app/" target="_blank" rel="noopener">Aubin</a></li>
+                    <li><b data-region="GR">Greece</b> <a href="https://www.hellenictrain.gr/" target="_blank" rel="noopener">Hellenic Train</a>,
+                        <span data-i18n="sources.compiledBy">compiled by</span> <a href="https://jbb.ghsq.de/gtfs/" target="_blank" rel="noopener">Jonah Brüchert</a></li>
+                    <li><b data-region="HU">Hungary</b> <a href="https://www.mavcsoport.hu/gtfs-igenybejelento" target="_blank" rel="noopener">MÁV</a></li>
+                    <li><b data-region="IE">Ireland</b> <a href="https://www.nationaltransport.ie/" target="_blank" rel="noopener">National Transport Authority</a> ·
                         <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></li>
-                    <li><b>Italy</b> <a href="https://www.trenitalia.com/" target="_blank" rel="noopener">Trenitalia</a>,
-                        converted by <a href="https://github.com/deryclem/trenitalia-gtfs" target="_blank" rel="noopener">Clément Desouche</a> ·
+                    <li><b data-region="IT">Italy</b> <a href="https://www.trenitalia.com/" target="_blank" rel="noopener">Trenitalia</a>,
+                        <span data-i18n="sources.convertedBy">converted by</span> <a href="https://github.com/deryclem/trenitalia-gtfs" target="_blank" rel="noopener">Clément Desouche</a> ·
                         <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></li>
-                    <li><b>Italy</b> <a href="https://www.italotreno.com/" target="_blank" rel="noopener">Italo</a>,
-                        converted by <a href="https://github.com/deryclem/italo-gtfs" target="_blank" rel="noopener">Clément Desouche</a> ·
+                    <li><b data-region="IT">Italy</b> <a href="https://www.italotreno.com/" target="_blank" rel="noopener">Italo</a>,
+                        <span data-i18n="sources.convertedBy">converted by</span> <a href="https://github.com/deryclem/italo-gtfs" target="_blank" rel="noopener">Clément Desouche</a> ·
                         <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></li>
-                    <li><b>Italy</b> <a href="https://www.dati.lombardia.it/d/3z4k-mxz9" target="_blank" rel="noopener">Trenord, Regione Lombardia</a> ·
+                    <li><b data-region="IT">Italy</b> <a href="https://www.dati.lombardia.it/d/3z4k-mxz9" target="_blank" rel="noopener">Trenord, Regione Lombardia</a> ·
                         <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></li>
-                    <li><b>Italy</b> <a href="https://www.eavsrl.it/open-data/" target="_blank" rel="noopener">EAV</a> ·
+                    <li><b data-region="IT">Italy</b> <a href="https://www.eavsrl.it/open-data/" target="_blank" rel="noopener">EAV</a> ·
                         <a href="https://www.dati.gov.it/iodl/2.0/" target="_blank" rel="noopener">IODL 2.0</a></li>
-                    <li><b>Italy</b> <a href="https://cotralspa.it/open-data/" target="_blank" rel="noopener">Cotral</a></li>
-                    <li><b>Kosovo</b> <a href="https://www.trainkos.com/" target="_blank" rel="noopener">Trainkos</a>,
-                        compiled by <a href="https://github.com/hoermalmeister/gtfs-rehost" target="_blank" rel="noopener">Petr Novák</a></li>
-                    <li><b>Latvia</b> <a href="https://vivi.lv/" target="_blank" rel="noopener">Vivi</a> ·
+                    <li><b data-region="IT">Italy</b> <a href="https://cotralspa.it/open-data/" target="_blank" rel="noopener">Cotral</a></li>
+                    <li><b data-region="XK">Kosovo</b> <a href="https://www.trainkos.com/" target="_blank" rel="noopener">Trainkos</a>,
+                        <span data-i18n="sources.compiledBy">compiled by</span> <a href="https://github.com/hoermalmeister/gtfs-rehost" target="_blank" rel="noopener">Petr Novák</a></li>
+                    <li><b data-region="LV">Latvia</b> <a href="https://vivi.lv/" target="_blank" rel="noopener">Vivi</a> ·
                         <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0</a></li>
-                    <li><b>Lithuania</b> <a href="https://ltglink.lt/" target="_blank" rel="noopener">LTG Link</a>,
-                        published by <a href="https://www.visimarsrutai.lt/gtfs/" target="_blank" rel="noopener">LTSA</a> ·
+                    <li><b data-region="LT">Lithuania</b> <a href="https://ltglink.lt/" target="_blank" rel="noopener">LTG Link</a>,
+                        <span data-i18n="sources.publishedBy">published by</span> <a href="https://www.visimarsrutai.lt/gtfs/" target="_blank" rel="noopener">LTSA</a> ·
                         <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></li>
-                    <li><b>Luxembourg</b> <a href="https://www.cfl.lu/" target="_blank" rel="noopener">CFL</a> ·
+                    <li><b data-region="LU">Luxembourg</b> <a href="https://www.cfl.lu/" target="_blank" rel="noopener">CFL</a> ·
                         <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></li>
-                    <li><b>Moldova</b> <a href="http://www.cfm.md/" target="_blank" rel="noopener">CFM</a>,
-                        compiled by <a href="https://github.com/hoermalmeister/gtfs-rehost" target="_blank" rel="noopener">Petr Novák</a></li>
-                    <li><b>Montenegro</b> <a href="https://zpcg.me/" target="_blank" rel="noopener">ŽPCG</a>,
-                        compiled by <a href="https://jbb.ghsq.de/gtfs/" target="_blank" rel="noopener">Jonah Brüchert</a> ·
+                    <li><b data-region="MD">Moldova</b> <a href="http://www.cfm.md/" target="_blank" rel="noopener">CFM</a>,
+                        <span data-i18n="sources.compiledBy">compiled by</span> <a href="https://github.com/hoermalmeister/gtfs-rehost" target="_blank" rel="noopener">Petr Novák</a></li>
+                    <li><b data-region="ME">Montenegro</b> <a href="https://zpcg.me/" target="_blank" rel="noopener">ŽPCG</a>,
+                        <span data-i18n="sources.compiledBy">compiled by</span> <a href="https://jbb.ghsq.de/gtfs/" target="_blank" rel="noopener">Jonah Brüchert</a> ·
                         <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a></li>
-                    <li><b>Netherlands</b> <a href="https://gtfs.ovapi.nl/" target="_blank" rel="noopener">OVapi</a> ·
+                    <li><b data-region="NL">Netherlands</b> <a href="https://gtfs.ovapi.nl/" target="_blank" rel="noopener">OVapi</a> ·
                         <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0</a></li>
-                    <li><b>North Macedonia</b> <a href="https://mzt.mk/" target="_blank" rel="noopener">MŽT</a>,
-                        compiled by <a href="https://github.com/deryclem/gtfs-north-macedonia" target="_blank" rel="noopener">Clément Desouche</a> ·
+                    <li><b data-region="MK">North Macedonia</b> <a href="https://mzt.mk/" target="_blank" rel="noopener">MŽT</a>,
+                        <span data-i18n="sources.compiledBy">compiled by</span> <a href="https://github.com/deryclem/gtfs-north-macedonia" target="_blank" rel="noopener">Clément Desouche</a> ·
                         <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0</a></li>
-                    <li><b>Northern Ireland</b> <a href="https://www.translink.co.uk/" target="_blank" rel="noopener">Translink</a>,
-                        compiled by <a href="https://gtfs.pro/" target="_blank" rel="noopener">GTFS.pro</a></li>
-                    <li><b>Norway</b> <a href="https://developer.entur.org/" target="_blank" rel="noopener">Entur</a> ·
+                    <li><b data-i18n="country.northernIreland">Northern Ireland</b> <a href="https://www.translink.co.uk/" target="_blank" rel="noopener">Translink</a>,
+                        <span data-i18n="sources.compiledBy">compiled by</span> <a href="https://gtfs.pro/" target="_blank" rel="noopener">GTFS.pro</a></li>
+                    <li><b data-region="NO">Norway</b> <a href="https://developer.entur.org/" target="_blank" rel="noopener">Entur</a> ·
                         <a href="https://data.norge.no/nlod/en/2.0" target="_blank" rel="noopener">NLOD 2.0</a></li>
-                    <li><b>Poland</b> <a href="https://mkuran.pl/gtfs/" target="_blank" rel="noopener">Mikołaj Kuranowski</a> ·
+                    <li><b data-region="PL">Poland</b> <a href="https://mkuran.pl/gtfs/" target="_blank" rel="noopener">Mikołaj Kuranowski</a> ·
                         <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></li>
-                    <li><b>Portugal</b> <a href="https://nap-portugal.imt-ip.pt/nap/multimodalsupplydetail/176" target="_blank" rel="noopener">CP</a></li>
-                    <li><b>Portugal</b> <a href="https://nap-portugal.imt-ip.pt/nap/multimodalsupplydetail/185" target="_blank" rel="noopener">Fertagus</a> ·
+                    <li><b data-region="PT">Portugal</b> <a href="https://nap-portugal.imt-ip.pt/nap/multimodalsupplydetail/176" target="_blank" rel="noopener">CP</a></li>
+                    <li><b data-region="PT">Portugal</b> <a href="https://nap-portugal.imt-ip.pt/nap/multimodalsupplydetail/185" target="_blank" rel="noopener">Fertagus</a> ·
                         <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></li>
-                    <li><b>Romania</b> <a href="https://data.gov.ro/" target="_blank" rel="noopener">data.gov.ro</a>,
-                        compiled by <a href="https://gitlab.spline.de/spline/transitous/gov-ro-gtfs" target="_blank" rel="noopener">Jonah Brüchert</a> ·
+                    <li><b data-region="RO">Romania</b> <a href="https://data.gov.ro/" target="_blank" rel="noopener">data.gov.ro</a>,
+                        <span data-i18n="sources.compiledBy">compiled by</span> <a href="https://gitlab.spline.de/spline/transitous/gov-ro-gtfs" target="_blank" rel="noopener">Jonah Brüchert</a> ·
                         <a href="https://data.gov.ro/base/images/logoinst/OGL-ROU-1.0.pdf" target="_blank" rel="noopener">OGL-ROU 1.0</a></li>
-                    <li><b>Serbia</b> <a href="https://srbijavoz.rs/" target="_blank" rel="noopener">Srbijavoz</a>,
-                        compiled by <a href="https://jbb.ghsq.de/gtfs/" target="_blank" rel="noopener">Jonah Brüchert</a></li>
-                    <li><b>Slovakia</b> <a href="https://data.europa.eu/data/datasets/https-data-gov-sk-set-ebeeedf1-aca2-451a-bdc0-35d536714888" target="_blank" rel="noopener">ŽSR</a>,
-                        compiled by <a href="https://itransys.eu/" target="_blank" rel="noopener">iTranSys</a></li>
-                    <li><b>Slovenia</b> <a href="https://www.slo-zeleznice.si/" target="_blank" rel="noopener">SŽ</a>,
-                        compiled by <a href="https://jbb.ghsq.de/gtfs/" target="_blank" rel="noopener">Jonah Brüchert</a> ·
+                    <li><b data-region="RS">Serbia</b> <a href="https://srbijavoz.rs/" target="_blank" rel="noopener">Srbijavoz</a>,
+                        <span data-i18n="sources.compiledBy">compiled by</span> <a href="https://jbb.ghsq.de/gtfs/" target="_blank" rel="noopener">Jonah Brüchert</a></li>
+                    <li><b data-region="SK">Slovakia</b> <a href="https://data.europa.eu/data/datasets/https-data-gov-sk-set-ebeeedf1-aca2-451a-bdc0-35d536714888" target="_blank" rel="noopener">ŽSR</a>,
+                        <span data-i18n="sources.compiledBy">compiled by</span> <a href="https://itransys.eu/" target="_blank" rel="noopener">iTranSys</a></li>
+                    <li><b data-region="SI">Slovenia</b> <a href="https://www.slo-zeleznice.si/" target="_blank" rel="noopener">SŽ</a>,
+                        <span data-i18n="sources.compiledBy">compiled by</span> <a href="https://jbb.ghsq.de/gtfs/" target="_blank" rel="noopener">Jonah Brüchert</a> ·
                         <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a></li>
-                    <li><b>Spain</b> <a href="https://data.renfe.com/" target="_blank" rel="noopener">Renfe</a> ·
+                    <li><b data-region="ES">Spain</b> <a href="https://data.renfe.com/" target="_blank" rel="noopener">Renfe</a> ·
                         <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></li>
-                    <li><b>Spain</b> <a href="https://www.euskotren.eus/" target="_blank" rel="noopener">Euskotren</a> ·
+                    <li><b data-region="ES">Spain</b> <a href="https://www.euskotren.eus/" target="_blank" rel="noopener">Euskotren</a> ·
                         <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></li>
-                    <li><b>Spain</b> <a href="https://www.fgc.cat/" target="_blank" rel="noopener">FGC</a> ·
+                    <li><b data-region="ES">Spain</b> <a href="https://www.fgc.cat/" target="_blank" rel="noopener">FGC</a> ·
                         <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></li>
-                    <li><b>Spain</b> <a href="https://www.ouigo.com/es/" target="_blank" rel="noopener">OUIGO España</a>, Powered by
+                    <li><b data-region="ES">Spain</b> <a href="https://www.ouigo.com/es/" target="_blank" rel="noopener">OUIGO España</a>, Powered by
                         <a href="https://www.transportes.gob.es/" target="_blank" rel="noopener">MITRAMS</a> ·
-                        <a href="https://nap.transportes.gob.es/licencia-datos" target="_blank" rel="noopener">NAP licence</a></li>
-                    <li><b>Sweden</b> <a href="https://www.samtrafiken.se/" target="_blank" rel="noopener">Samtrafiken i Sverige</a> ·
+                        <a href="https://nap.transportes.gob.es/licencia-datos" target="_blank" rel="noopener" data-i18n="sources.napLicence">NAP licence</a></li>
+                    <li><b data-region="SE">Sweden</b> <a href="https://www.samtrafiken.se/" target="_blank" rel="noopener">Samtrafiken i Sverige</a> ·
                         <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0</a></li>
-                    <li><b>Switzerland</b> <a href="https://opentransportdata.swiss/" target="_blank" rel="noopener">opentransportdata.swiss</a> ·
-                        <a href="https://opentransportdata.swiss/en/terms-of-use/" target="_blank" rel="noopener">terms of use</a></li>
-                    <li><b>Turkey</b> <a href="https://www.tcdd.gov.tr/" target="_blank" rel="noopener">TCDD</a>,
-                        converted by <a href="https://github.com/yasinkaraaslan/tcdd-gtfs" target="_blank" rel="noopener">Yasin Karaaslan</a></li>
-                    <li><b>Ukraine</b> <a href="https://www.uz.gov.ua/" target="_blank" rel="noopener">Ukrzaliznytsia</a>,
-                        compiled by <a href="https://jbb.ghsq.de/gtfs/" target="_blank" rel="noopener">Jonah Brüchert</a></li>
+                    <li><b data-region="CH">Switzerland</b> <a href="https://opentransportdata.swiss/" target="_blank" rel="noopener">opentransportdata.swiss</a> ·
+                        <a href="https://opentransportdata.swiss/en/terms-of-use/" target="_blank" rel="noopener" data-i18n="sources.termsOfUse">terms of use</a></li>
+                    <li><b data-region="TR">Turkey</b> <a href="https://www.tcdd.gov.tr/" target="_blank" rel="noopener">TCDD</a>,
+                        <span data-i18n="sources.convertedBy">converted by</span> <a href="https://github.com/yasinkaraaslan/tcdd-gtfs" target="_blank" rel="noopener">Yasin Karaaslan</a></li>
+                    <li><b data-region="UA">Ukraine</b> <a href="https://www.uz.gov.ua/" target="_blank" rel="noopener">Ukrzaliznytsia</a>,
+                        <span data-i18n="sources.compiledBy">compiled by</span> <a href="https://jbb.ghsq.de/gtfs/" target="_blank" rel="noopener">Jonah Brüchert</a></li>
                     <li><b>Eurostar</b> <a href="https://www.eurostar.com/" target="_blank" rel="noopener">Eurostar</a> ·
                         <a href="https://www.etalab.gouv.fr/licence-ouverte-open-licence/" target="_blank" rel="noopener">Etalab 2.0</a></li>
                     <li><b>European Sleeper</b> <a href="https://www.europeansleeper.eu/" target="_blank" rel="noopener">European Sleeper</a> ·

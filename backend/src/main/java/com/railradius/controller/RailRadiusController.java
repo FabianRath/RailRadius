@@ -93,7 +93,8 @@ public class RailRadiusController {
      *   "stations" — JSON array of ReachableStationSummary objects (batch); the journey comes from
      *                /reachability/journey when a station is clicked
      *   "done"     — {"total": N, "calculationTimeMs": M}
-     *   "error"    — error message string, also when the client is over its search budget (SearchRateLimiter)
+     *   "error"    — SearchError: {"reason": "TOO_MANY_SEARCHES", "message": "…", "waitSeconds": 12}, reason a
+     *                SearchRefusal.Reason or FAILED, waitSeconds only when over the search budget (SearchRateLimiter)
      *
      * Example:
      *   GET /api/reachability/stream?stationId=de:8011160&maxTransfers=2&minTransferMinutes=5&maxTransferMinutes=180
