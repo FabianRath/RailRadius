@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Checks scripts/provision.sh (#157) in a fake root with stand-ins for apt, systemd, ufw, sshd, caddy and the user
+# tools: a first run writes every file and restarts what it changed, a second run changes and restarts nothing, the
+# env file is never overwritten, SSH stays as it is without a key or when sshd -t refuses, a bad domain is refused.
+# Not covered: the real packages, services and firewall; that is the run on a fresh server (docs/HOSTING.md).
+# Usage: scripts/test/provision-test.sh
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+root=$dir/root
+bin=$dir/bin
+calls=$dir/calls
+mkdir -p "$root/etc/ufw" "$root/home/admin/.ssh" "$bin"
+echo 'ID=ubuntu' > "$root/etc/os-release"
+printf '*filter\n:ufw-before-input - [0:0]\n-A ufw-before-input -i lo -j ACCEPT\nCOMMIT\n' > "$root/etc/ufw/before.rules"
+echo 'ssh-ed25519 AAAA admin@laptop' > "$root/home/admin/.ssh/authorized_keys"
+
+stub() { printf '#!/usr/bin/env bash\necho "%s $*" >> "%s"\n%s\n' "$1" "$calls" "${2:-}" > "$bin/$1"; chmod +x "$bin/$1"; }
+stub apt-get
+stub chown
+stub systemctl
+stub ufw
+stub caddy
+stub sshd '[[ -z "${SSHD_FAIL:-}" ]]'
+stub curl 'echo "deb [signed-by=/usr/share/keyrings/caddy-stable-archive-keyring.gpg] https://example/caddy any main"'
+stub gpg 'cat > /dev/null; mkdir -p "$(dirname "$3")"; echo key > "$3"'
+stub useradd "touch '$dir/user'"
+stub id "[[ \$1 == -u ]] && echo 0 || [[ -f '$dir/user' ]]"
+stub getent 'echo "$2:x:1000:1000::/home/$2:/bin/bash"'
+
+run() {
+  : > "$calls"
+  (( $# )) || set -- rr.example.net
+  PATH="$bin:$PATH" PROVISION_ROOT=$root SUDO_USER=${SUDO_USER:-admin} scripts/provision.sh "$@"
+}
+fail() { echo "FAIL: $1" >&2; exit 1; }
+called() { grep -qx -- "$1" "$calls"; }
+same() { cmp -s "$1" "$root$2" || fail "$2 is not $1"; }
+
+out=$(run)
+same deploy/railradius.service /etc/systemd/system/railradius.service
+same deploy/railradius.env.example /etc/railradius.env
+same deploy/journald.conf /etc/systemd/journald.conf.d/railradius.conf
+same deploy/sshd.conf /etc/ssh/sshd_config.d/10-railradius.conf
+same scripts/crash-mail.sh /opt/railradius/crash-mail.sh
+grep -q '^rr\.example\.net {$' "$root/etc/caddy/Caddyfile" || fail "domain not in the Caddyfile"
+! grep -q example.org "$root/etc/caddy/Caddyfile" || fail "placeholder domain left in the Caddyfile"
+[[ -d "$root/opt/railradius/data" ]] || fail "no data directory"
+[[ $(grep -c 'connlimit-above' "$root/etc/ufw/before.rules") == 1 ]] || fail "connection cap not added once"
+[[ $(tail -n 1 "$root/etc/ufw/before.rules") == COMMIT ]] || fail "connection cap not before COMMIT"
+called "useradd --system --home-dir /opt/railradius --no-create-home --shell /usr/sbin/nologin railradius" \
+  || fail "no system user"
+called "apt-get update -q" || fail "no apt update after adding Caddy's repository"
+called "systemctl enable railradius" || fail "unit not enabled"
+! grep -q 'systemctl \(start\|restart\) railradius' "$calls" || fail "started without a jar"
+called "systemctl reload caddy" || fail "Caddy not reloaded"
+called "systemctl try-reload-or-restart ssh" || fail "sshd not reloaded"
+called "systemctl restart systemd-journald" || fail "journald not restarted"
+# The SSH rule must be in before the firewall is enabled
+[[ $(grep -n 'ufw limit 22/tcp' "$calls" | cut -d: -f1) -lt $(grep -n 'ufw --force enable' "$calls" | cut -d: -f1) ]] \
+  || fail "firewall enabled before the SSH rule"
+grep -q 'fill in every CHANGE_ME' <<< "$out" || fail "no reminder to fill in the env file"
+
+out=$(run)
+! grep -q 'wrote' <<< "$out" || fail "second run wrote files: $(grep wrote <<< "$out")"
+for c in useradd "apt-get update" "reload caddy" "restart systemd-journald" "try-reload-or-restart ssh"; do
+  ! grep -q "$c" "$calls" || fail "second run ran $c"
+done
+[[ $(grep -c 'connlimit-above' "$root/etc/ufw/before.rules") == 1 ]] || fail "connection cap added twice"
+
+# Filled-in env file is kept; with a jar the service is started, and restarted only when its unit changed
+sed -i 's/CHANGE_ME/secret/' "$root/etc/railradius.env"
+touch "$root/opt/railradius/railradius.jar"
+out=$(run)
+grep -q '^RAILRADIUS_ADMIN_TOKEN=secret$' "$root/etc/railradius.env" || fail "env file overwritten"
+! grep -q CHANGE_ME <<< "$out" || fail "reminder despite a filled-in env file"
+called "systemctl start railradius" || fail "not started with a jar"
+echo '# old' > "$root/etc/systemd/system/railradius.service"
+run > /dev/null
+called "systemctl restart railradius" || fail "not restarted after the unit changed"
+
+sed -i '/^SERVER_ADDRESS/d' "$root/etc/railradius.env"
+grep -q 'lacks SERVER_ADDRESS' <<< "$(run)" || fail "no warning without SERVER_ADDRESS"
+
+# SSH guard: no key or refused settings leave SSH as it is
+rm "$root/etc/ssh/sshd_config.d/10-railradius.conf"
+rm "$root/home/admin/.ssh/authorized_keys"
+grep -q 'SSH left as it is' <<< "$(run)" || fail "no warning without a key"
+[[ ! -f "$root/etc/ssh/sshd_config.d/10-railradius.conf" ]] || fail "password login off without a key"
+grep -q 'SSH left as it is' <<< "$(SUDO_USER=root run)" || fail "no warning when run as root"
+echo 'ssh-ed25519 AAAA admin@laptop' > "$root/home/admin/.ssh/authorized_keys"
+! SSHD_FAIL=1 run > /dev/null 2>&1 || fail "went on after sshd -t refused"
+[[ ! -f "$root/etc/ssh/sshd_config.d/10-railradius.conf" ]] || fail "refused sshd settings left in place"
+
+for bad in "" "rr.example.net; rm -rf /" "-x" ".rr.example.net"; do
+  ! run "$bad" > /dev/null 2>&1 || fail "accepted the domain '$bad'"
+done
+
+echo "provision: all checks passed"
