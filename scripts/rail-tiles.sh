@@ -85,4 +85,5 @@ cat > "$OUT.new/build.json" <<EOF
 EOF
 rm -rf "$OUT" "$WORK/tmp"
 mv "$OUT.new" "$OUT"
-echo "Rail tiles in $OUT: $(find "$OUT" -name '*.pbf' | wc -l) tiles, $(du -sh "$OUT" | cut -f1)"
+# No size (du): on Windows the first stat of each freshly written file waits, ~5 min over Europe's 88k tiles (#166)
+echo "Rail tiles in $OUT: $(find "$OUT" -name '*.pbf' | wc -l) tiles"
