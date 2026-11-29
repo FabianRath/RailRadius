@@ -43,7 +43,7 @@ Admin panel through the tunnel: `ssh -L 8080:localhost:8080 user@server`, then o
 
 ## Launch checklist (S38)
 
-In order, before the site goes public. Paths are examples (`/opt/railradius`, Debian/Ubuntu with systemd and ufw). Items marked *verify* are not tested on a real server yet.
+In order, before the site goes public. For the chosen server, Ubuntu 26.04 with systemd and ufw ([Size](#size)); `/opt/railradius` is an example path. Items marked *verify* are not tested on a real server yet.
 
 **SSH and firewall**
 - [ ] SSH by key only. Log in with a key as a non-root user with sudo, then set in `/etc/ssh/sshd_config`: `PasswordAuthentication no`, `KbdInteractiveAuthentication no`, `PermitRootLogin no`. Check with `sudo sshd -t`, `sudo systemctl reload ssh`, and open a second session before closing the first.
@@ -174,7 +174,7 @@ Rebuilding the store or the jar needs the dev machine; from the phone only roll 
 - RAM: 4 GB would fit too. Below `-Xmx1g` it gets tight: `-Xmx768m` still answers everything but with constant full GCs, and at `-Xmx640m` searches fail with the `error` event.
 - CPU: a 5-transfer search is partly parallel. Capped at 4 processors its p50 is ~2.0 s (12: ~1.5 s, 2: ~3.0 s) on the dev machine. Shared vCores are slower than its cores, so judge S24's targets on the server.
 - More permits don't help: 4 permits need ~1.5 GB heap and a burst of 8 large searches finished no sooner.
-- Candidate (2026-10-13): netcup VPS Lite 2 G12.5s (4 vCores, 8 GB, 160 GB SSD, €9.50/month incl. VAT, 3-month term). Budget option: VPS Lite 1 G12.5s (2 vCores, 4 GB, 80 GB, €5.86/month, 6-month term), with ~1.5× slower searches. Before S25 the candidate was VPS Lite 3 (8 vCores, 16 GB, €16.66/month) for the legacy engine's `-Xmx9g`.
+- **Chosen (2026-11-29): netcup VPS Lite 2 G12.5s with Ubuntu 26.04 LTS** (4 vCores, 8 GB, 160 GB SSD; €9.50/month incl. VAT, 3-month term, price as of 2026-10-13). Reasons in `docs/decisions.md`. Budget option: VPS Lite 1 G12.5s (2 vCores, 4 GB, 80 GB, €5.86/month, 6-month term), with ~1.5× slower searches. Before S25 the candidate was VPS Lite 3 (8 vCores, 16 GB, €16.66/month) for the legacy engine's `-Xmx9g`.
 
 ## Benchmark commands
 
