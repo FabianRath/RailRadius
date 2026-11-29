@@ -21,16 +21,16 @@ export function gtfsMinutes(gtfsTime) {
 
 /** GTFS HH:MM:SS (hours may exceed 23) as HH:MM, with "+1" for a time on the next day. */
 export function fmtGtfsClock(gtfsTime) {
-    return fmtDayMinutes(gtfsMinutes(gtfsTime));
+    const minutes = gtfsMinutes(gtfsTime);
+    const days = Math.floor(minutes / MINUTES_PER_DAY);
+    return days > 0 ? `${fmtClock(minutes)} +${days}` : fmtClock(minutes);
 }
 
-/** Minutes since a day's midnight (may exceed a day) as HH:MM, with "+1" for a time on the next day. */
-export function fmtDayMinutes(dayMinutes) {
-    const days = Math.floor(dayMinutes / MINUTES_PER_DAY);
+/** Minutes since a day's midnight (may exceed a day) as the clock's HH:MM, whatever the day. */
+export function fmtClock(dayMinutes) {
     const minuteOfDay = dayMinutes % MINUTES_PER_DAY;
     const hours = String(Math.floor(minuteOfDay / 60)).padStart(2, '0');
-    const clock = `${hours}:${String(minuteOfDay % 60).padStart(2, '0')}`;
-    return days > 0 ? `${clock} +${days}` : clock;
+    return `${hours}:${String(minuteOfDay % 60).padStart(2, '0')}`;
 }
 
 const BYTES_PER_MB = 1024 * 1024;

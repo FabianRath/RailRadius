@@ -84,11 +84,18 @@ function durationText(minutes) {
 function runningDaysHtml(station, arrivalDayOffset) {
     const arrival = arrivalDayText(arrivalDayOffset);
     if (station.hasCommonDay === false) {
-        return noteHtml('triangle-alert', escapeHtml(t('journey.noCommonDay')))
+        return noteHtml('triangle-alert', escapeHtml(noCommonDayText(station.legs)))
             + (arrival ? noteHtml('calendar', escapeHtml(arrival)) : '');
     }
     const text = [station.runningDays && runningDaysText(station.runningDays), arrival].filter(Boolean).join(' · ');
     return text ? noteHtml('calendar', escapeHtml(text)) : '';
+}
+
+/** Names the train after which no common day is left; a journey without legs has only its path. */
+function noCommonDayText(legs) {
+    const breaking = legs?.find(leg => leg.breaksCommonDay);
+    if (!breaking) return t('journey.noCommonDay');
+    return t('journey.noCommonDayAt', { train: trainTitle(breaking), station: breaking.fromStation });
 }
 
 /**

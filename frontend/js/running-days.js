@@ -1,6 +1,6 @@
 // The days a journey or one of its trains leaves on, as the connection panel says them, in the interface's language.
 import { dateName, t, weekdayName } from './i18n.js';
-import { fmtDayMinutes, gtfsMinutes, MINUTES_PER_DAY } from './util.js';
+import { fmtClock, gtfsMinutes, MINUTES_PER_DAY } from './util.js';
 
 const WEEK_DAYS = 7;
 // Below this, consecutive days are listed rather than written as a range
@@ -35,16 +35,16 @@ export function arrivalDayText(dayOffset) {
 }
 
 /**
- * The journey's departure and arrival as its header shows them, counted from the day the first train leaves, and how
- * many days later it arrives. Each train's times count from its own service day, so the last train's arrival alone
- * misses a day crossed at a change.
+ * The journey's departure and arrival clock times as its header shows them, and how many days after the first train
+ * leaves it arrives, which the panel says in words rather than as "+1". Each train's times count from its own service
+ * day, so the last train's arrival alone misses a day crossed at a change.
  */
 export function journeyTimes(departureTime, durationMinutes) {
     const departureMinutes = gtfsMinutes(departureTime) % MINUTES_PER_DAY;
     const arrivalMinutes = departureMinutes + durationMinutes;
     return {
-        departure: fmtDayMinutes(departureMinutes),
-        arrival: fmtDayMinutes(arrivalMinutes),
+        departure: fmtClock(departureMinutes),
+        arrival: fmtClock(arrivalMinutes),
         arrivalDayOffset: Math.floor(arrivalMinutes / MINUTES_PER_DAY)
     };
 }

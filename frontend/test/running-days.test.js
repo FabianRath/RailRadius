@@ -50,8 +50,7 @@ test('only an irregular journey or one without a common day lists the days of ea
 
 test('a journey crossing midnight at a change still arrives the next day', () => {
     // Leaves 21:13, 11 h 53 min: the last train's own times may show no "+1"
-    assert.deepEqual(journeyTimes('21:13:00', 713),
-        { departure: '21:13', arrival: '09:06 +1', arrivalDayOffset: 1 });
+    assert.deepEqual(journeyTimes('21:13:00', 713), { departure: '21:13', arrival: '09:06', arrivalDayOffset: 1 });
 });
 
 test('a first train leaving after its service day counts from the day it leaves', () => {
