@@ -131,7 +131,7 @@ Rebuilding the store or the jar needs the dev machine; from the phone only roll 
 
 `scripts/bench.sh` (run from the repo root, in Git Bash on Windows; `scripts/bench.sh help` lists its commands) measures a running backend: `memory`, `times <set>`, `alloc`, `held`, `entry`. The sets are in `docs/bench-stations.txt`: `dev` (5 starts), `full` (20), and `mini` (3 starts of the offline mini profile, a smoke test only).
 
-`scripts/bench.sh browser <set> <file> <today>` times the browser engine instead (#33): Node loads the compiled engine from `frontend/engine/` the way the browser engine check does, loads the browser data file for that today, and searches from each start of the set at transfers 0–5 (wait 0–180 min, no journey limit, one thread, as in a browser's worker). It prints one line per search, `start transfers stations searchMs` (`searchMs` as in `times`), then p50 and p95 per transfer count. For the share of a part of the search, such as the fallback scans, use a CPU profile (`node --cpu-prof`), not a timer in the engine (#81). It needs no running app, only:
+`scripts/bench.sh browser <set> <file> <today>` times the browser engine instead (#33): Node loads the compiled engine from `frontend/engine/` the way the browser engine check does, loads the browser data file for that today, and searches from each start of the set at transfers 0–5 (wait 0–180 min, no journey limit, one thread, as in a browser's worker). Each count's searches run twice (#187): fresh, each after a search from another start, so it runs from round 0 (the set needs at least two starts), and raised, each after the same start's search with one transfer fewer, so it goes on from there. It prints one line per search, `kind start transfers stations searchMs` (`kind` `fresh` or `raised`, `searchMs` as in `times`), then p50 and p95 per transfer count of the fresh searches, then of the raised ones (`perf-check` reads the fresh ones). For the share of a part of the search, such as the fallback scans, use a CPU profile (`node --cpu-prof`), not a timer in the engine (#81). It needs no running app, only:
 - the engine: `mvn -q -f backend/pom.xml test` then `mvn -q -f browser-engine/pom.xml verify` (writes `frontend/engine/`);
 - Node 22 or later (Wasm GC) on the PATH;
 - a browser data file, gzipped or not: the one the app wrote after its last load, `backend/data/browser-data/browser-data-<version>.bin.gz` (dev and full data; `browser-data-mini/` for the mini profile). Use the `today` that `/api/browser-data` answered for it (`scripts/api.sh` or the browser), since it decides which days are past.
@@ -279,6 +279,24 @@ Search time (`bench.sh times full`, two runs each, ms):
 | 3 | 374, 392 | 449, 397 | 801, 810 | 894, 823 |
 | 4 | 914, 876 | 963, 904 | 1,451, 1,380 | 1,529, 1,362 |
 | 5 | 1,355, 1,420 | 1,581, 1,348 | 2,276, 2,158 | 2,242, 2,237 |
+
+## Raising the transfer count in the browser (#187, 2026-11-29)
+The browser engine keeps its last search open up to 5 transfers and runs its remaining rounds while the worker waits, so a search that differs only in its transfer count goes on from where the last one stopped. `scripts/bench.sh browser dev` on the dev data's browser file (5 starts, wait 0–180 min, Node 24, dev machine), against the engine of `main` built in a worktree, two runs each; p50 / p95 in ms:
+
+| Transfers | Fresh, `main` | Fresh, resumable | Raised from one fewer |
+|---|---|---|---|
+| 0 | 6 / 89 | 3 / 81 | 2 / 7 |
+| 1 | 26 / 124 | 21–23 / 122–126 | 21–27 / 78–82 |
+| 2 | 235–240 / 705–727 | 231–242 / 742–775 | 209–215 / 519–534 |
+| 3 | 849–895 / 2,202–2,270 | 857–879 / 2,197–2,240 | 704–707 / 1,558–1,596 |
+| 4 | 2,277–2,319 / 4,457–4,619 | 2,232–2,318 / 4,388–4,499 | 1,483–1,513 / 2,380–2,435 |
+| 5 | 4,350–4,531 / 6,530–6,708 | 4,226–4,320 / 6,419–6,597 | 2,166–2,191 / 2,391–2,431 |
+
+- **Cost per search: none measurable.** Fresh searches are within the runs' spread of `main`. A search now records its last round's rides too (each round but the 5th), but a 5-transfer search always did, so nothing grows beyond what one of those reaches.
+- **Gain:** raising by one runs one round instead of all: −51 % at 5, −35 % at 4, −20 % at 3, −10 % at 2. After the worker's idle rounds have finished, a raise is cut from the finished result and answers at once.
+- **Memory:** live heap after a GC in Node, after three searches with 1 transfer: 186 MB on `main`, 187 MB resumable; after their idle rounds to 5: 379 MB, the same as `main` after a 5-transfer search. The worker now always holds the scratch of a 5-transfer search (pooled anyway once one ran) plus its result; the peak is unchanged.
+- **Idle work:** after a 1-transfer search the idle rounds to 5 took 3.5–6.7 s of the worker's thread on the dev data. A request in the meantime waits for at most the round that is running.
+- Not measured on full data yet; scale with the server's S33 p50s (round 5 alone ~535 of 1,457 ms).
 
 ## Browser data file (#9, 2026-11-24)
 The timetable browsers search on (`BrowserDataFile`), built from the served graph after each load and served gzipped (level 9, JDK). Dev machine, full data unless noted. Variants measured once with a throwaway program; Brotli with Node's zlib (window 24).

@@ -66,6 +66,20 @@ final class RoundRides {
         return size == 0 ? 0 : recordEnd[size - 1];
     }
 
+    /** Marks the label each ride boarded from, with the rides before it, for the arena's next trim. */
+    void keepBoardedFrom(LabelArena labels) {
+        for (int ride = 0; ride < size; ride++) {
+            if (previous[ride] != LabelArena.NONE) labels.keepWithEarlierRides(previous[ride]);
+        }
+    }
+
+    /** After that trim: the labels boarded from by their new indexes. */
+    void remapBoardedFrom(LabelArena labels) {
+        for (int ride = 0; ride < size; ride++) {
+            if (previous[ride] != LabelArena.NONE) previous[ride] = labels.trimmedIndex(previous[ride]);
+        }
+    }
+
     long sizeBytes() {
         return (long) boardEvent.length * (3 * Integer.BYTES + Character.BYTES + Long.BYTES);
     }

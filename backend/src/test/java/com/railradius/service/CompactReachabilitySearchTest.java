@@ -19,6 +19,7 @@ class CompactReachabilitySearchTest {
     private static final String START_ID = "alpha:A1";
     private static final int A_DAY_MINUTES = 24 * 60;
     private static final int LONGEST_MIN_WAIT_MINUTES = 1300;
+    private static final int RESUMED_MAX_TRANSFERS = 3;
 
     @Test
     void pathsHandedOutAfterEachRoundAddUpToTheResult(@TempDir Path tempDir) throws IOException {
@@ -43,6 +44,37 @@ class CompactReachabilitySearchTest {
         result.forEachStation(found::put);
         found.remove(START_ID);
         assertThat(handedOut).isEqualTo(found);
+    }
+
+    // #187: a round never changes the earlier ones, so a search that stops after a round and goes on later finds
+    // what a fresh search finds, at the stop and at the end
+    @Test
+    void searchGoingOnRoundByRoundFindsWhatFreshSearchesFind(@TempDir Path tempDir) throws IOException {
+        TransitGraph graph = GtfsTestFixtures.load(tempDir, "germany", "france", "switzerland", "netherlands",
+                "poland", "alpha", "beta");
+        CompactReachabilitySearch search = GtfsTestFixtures.search(graph);
+        for (String startId : graph.getAllStations().keySet()) {
+            for (int stopAfter = 0; stopAfter <= RESUMED_MAX_TRANSFERS; stopAfter++) {
+                CompactReachabilitySearch.RoundSearch running = search.start(startId, RESUMED_MAX_TRANSFERS, 0, 180,
+                        CompactReachabilitySearch.NO_DEADLINE, new SearchCounters());
+                for (int round = 0; round <= stopAfter; round++) running.nextRound(paths -> { });
+
+                assertThat(GtfsTestFixtures.journeys(running.result().withMaxTransfers(stopAfter)))
+                        .as("%s after round %d", startId, stopAfter)
+                        .isEqualTo(GtfsTestFixtures.journeys(freshResult(search, startId, stopAfter)));
+                while (running.nextRound(paths -> { })) {
+                    continue;
+                }
+                assertThat(GtfsTestFixtures.journeys(running.result()))
+                        .as("%s going on after round %d", startId, stopAfter)
+                        .isEqualTo(GtfsTestFixtures.journeys(freshResult(search, startId, RESUMED_MAX_TRANSFERS)));
+                running.close();
+            }
+        }
+    }
+
+    private static CompactResult freshResult(CompactReachabilitySearch search, String startId, int maxTransfers) {
+        return search.search(startId, maxTransfers, 0, 180, CompactReachabilitySearch.NO_DEADLINE, round -> { });
     }
 
     // V1 reaches D1 at 08:30, W1 leaves it at 08:00: under an hour earlier is no 23.5 h wait past midnight. The
