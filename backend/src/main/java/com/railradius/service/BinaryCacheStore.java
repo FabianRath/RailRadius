@@ -88,6 +88,7 @@ public class BinaryCacheStore {
             log.info("Binary cache read in {} ms ({} MB, built from the zips with {} {})",
                     System.currentTimeMillis() - startMs, Files.size(file) / BYTES_PER_MB, HASH_ALGORITHM,
                     HexFormat.of().formatHex(in.hash()));
+            BuildInfo.log(file, in.hash());
             return Optional.of(data);
         } catch (Exception e) {
             log.warn("Binary cache {} is not usable", file, e);
@@ -101,11 +102,13 @@ public class BinaryCacheStore {
         long startMs = System.currentTimeMillis();
         try {
             Files.createDirectories(file.getParent());
-            try (BinaryBlocks.Writer out = new BinaryBlocks.Writer(part, FORMAT_VERSION, hash(inputFiles))) {
+            byte[] hash = hash(inputFiles);
+            try (BinaryBlocks.Writer out = new BinaryBlocks.Writer(part, FORMAT_VERSION, hash)) {
                 write(data, out);
             }
             // A server never sees a half-written file
             Files.move(part, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            BuildInfo.write(file, hash, inputFiles);
             log.info("Binary cache saved to {} in {} ms ({} MB)", file, System.currentTimeMillis() - startMs,
                     Files.size(file) / BYTES_PER_MB);
         } catch (Exception e) {
@@ -116,6 +119,7 @@ public class BinaryCacheStore {
     void delete() {
         try {
             if (Files.deleteIfExists(file)) log.info("Binary cache deleted");
+            Files.deleteIfExists(BuildInfo.fileOf(file));
         } catch (IOException e) {
             log.error("Failed to delete the binary cache {}", file, e);
         }

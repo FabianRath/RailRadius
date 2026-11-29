@@ -40,6 +40,8 @@ fetch "https://github.com/onthegomap/planetiler/releases/download/v$PLANETILER_V
 PARTS=$OUT-parts
 keep=$(( $(wc -w <<< "$EXTRACTS") > 1 ))
 parts=()
+keys=""
+inputs="\"planetiler-$PLANETILER_VERSION.jar\", \"rail-tiles.yml\""
 for extract in $EXTRACTS; do
   name=$(basename "$extract")
   fetch "https://download.geofabrik.de/$extract-latest.osm.pbf" "$WORK/$name.osm.pbf"
@@ -53,6 +55,8 @@ for extract in $EXTRACTS; do
   key="planetiler $PLANETILER_VERSION ${args[*]}
 $(sha256sum "$WORK/$name.rail.osm.pbf" scripts/rail-tiles.yml | cut -d' ' -f1)"
   parts+=("$part")
+  keys+="$key"$'\n'
+  inputs+=", \"$name.rail.osm.pbf\""
   if (( keep )) && [[ -d "$part" && "$(cat "$part.key" 2>/dev/null)" == "$key" ]]; then
     echo "Reusing $part: its inputs are unchanged"
     continue
@@ -71,6 +75,14 @@ if (( ${#parts[@]} == 1 )); then
 else
   node scripts/rail-tiles-merge.mjs "$OUT.new" "${parts[@]}"
 fi
+# Inside the folder, so it moves with the tiles it describes (#156); the hash is of every run's key
+cat > "$OUT.new/build.json" <<EOF
+{
+  "builtAt" : "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+  "sourceHash" : "$(printf '%s' "$keys" | sha256sum | cut -d' ' -f1)",
+  "inputs" : [ $inputs ]
+}
+EOF
 rm -rf "$OUT" "$WORK/tmp"
 mv "$OUT.new" "$OUT"
 echo "Rail tiles in $OUT: $(find "$OUT" -name '*.pbf' | wc -l) tiles, $(du -sh "$OUT" | cut -f1)"

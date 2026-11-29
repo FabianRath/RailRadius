@@ -10,16 +10,21 @@ import java.io.RandomAccessFile;
 import java.nio.channels.FileChannel;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.assertj.core.api.Assertions.within;
 
 class BinaryCacheStoreTest {
 
     // Little-endian, after the magic
     private static final int FORMAT_VERSION_OFFSET = 4;
+    // After the magic and the format version
+    private static final int HASH_OFFSET = 8;
     // zeta's services run from 2026-01-05 to 2026-03-29
     private static final LocalDate ZETA_FIRST_DAY = LocalDate.of(2026, 1, 5);
     private static final LocalDate ZETA_LAST_DAY = LocalDate.of(2026, 3, 29);
@@ -87,9 +92,40 @@ class BinaryCacheStoreTest {
         assertThat(store().load()).isEmpty();
     }
 
+    @Test
+    void savingTheStoreRecordsWhenAndFromWhichZipsItWasBuilt() throws IOException {
+        GtfsTestFixtures.load(tempDir, "alpha", "beta");
+
+        BuildInfo info = BuildInfo.read(BuildInfo.fileOf(binaryFile())).orElseThrow();
+
+        assertThat(info.inputs()).containsExactly("gtfs_alpha.zip", "gtfs_beta.zip");
+        assertThat(info.builtAt()).isCloseTo(Instant.now(), within(1, ChronoUnit.MINUTES));
+        assertThat(info.isOf(headerHash())).isTrue();
+    }
+
+    @Test
+    void theBuildInfoOfAnotherBuildDoesNotMatchTheStore() throws IOException {
+        GtfsTestFixtures.load(tempDir, "alpha", "beta");
+        // As after rolling back the store without its build info
+        try (RandomAccessFile file = new RandomAccessFile(binaryFile().toFile(), "rw")) {
+            file.seek(HASH_OFFSET);
+            file.write(~file.read());
+        }
+
+        BuildInfo info = BuildInfo.read(BuildInfo.fileOf(binaryFile())).orElseThrow();
+
+        assertThat(info.isOf(headerHash())).isFalse();
+    }
+
     /** The binary cache that loading the feeds wrote. */
     private BinaryCacheStore store() {
         return GtfsTestFixtures.binaryCacheStore(tempDir);
+    }
+
+    private byte[] headerHash() throws IOException {
+        try (BinaryBlocks.Reader in = new BinaryBlocks.Reader(binaryFile(), BinaryCacheStore.FORMAT_VERSION)) {
+            return in.hash();
+        }
     }
 
     private Path binaryFile() {
