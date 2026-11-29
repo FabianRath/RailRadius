@@ -26,6 +26,8 @@ public class RailTileStore {
     private static final String TILE_TEMPLATE = TILE_PATH + "{z}/{x}/{y}.pbf";
     private static final String TILEJSON_VERSION = "3.0.0";
     private static final String METADATA_FILE = "metadata.json";
+    // Written by scripts/rail-tiles.sh into the folder, so it moves with the tiles
+    private static final String BUILD_INFO_FILE = "build.json";
 
     private final Path directory;
     private final ObjectMapper objectMapper;
@@ -34,6 +36,7 @@ public class RailTileStore {
                          ObjectMapper objectMapper) {
         this.directory = Path.of(directory);
         this.objectMapper = objectMapper;
+        if (isBuilt()) BuildInfo.log(this.directory, this.directory.resolve(BUILD_INFO_FILE));
     }
 
     /** Empty while no tiles are built, or their metadata is unreadable. */

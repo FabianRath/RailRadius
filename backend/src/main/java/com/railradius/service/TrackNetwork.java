@@ -236,6 +236,7 @@ final class TrackNetwork {
             TrackNetwork network = new TrackNetwork(reader.ints(), reader.ints(), reader.ints(), reader.ints(),
                     reader.ints(), reader.bytes());
             reader.checkAllRead();
+            BuildInfo.log(file, reader.hash());
             return network;
         }
     }

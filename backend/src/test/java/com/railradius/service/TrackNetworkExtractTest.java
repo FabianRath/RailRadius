@@ -72,6 +72,21 @@ class TrackNetworkExtractTest {
         assertThat(network.chainCount()).isEqualTo(2);
     }
 
+    @Test
+    void writingTheNetworkRecordsFromWhichExtractsItWasBuilt() throws IOException {
+        Path file = tempDir.resolve("rail-tracks.bin");
+
+        TrackNetworkExtract.main(new String[] {file.toString(), extract("a.osm.pbf").toString(),
+            extract("b.osm.pbf").toString()});
+
+        assertThat(TrackNetwork.read(file).chainCount()).isEqualTo(2);
+        BuildInfo info = BuildInfo.read(BuildInfo.fileOf(file)).orElseThrow();
+        assertThat(info.inputs()).containsExactly("a.osm.pbf", "b.osm.pbf");
+        try (BinaryBlocks.Reader in = new BinaryBlocks.Reader(file, TrackNetwork.FORMAT_VERSION)) {
+            assertThat(info.isOf(in.hash())).isTrue();
+        }
+    }
+
     /**
      * An OSM header block, then one data block: nodes 1-3 on a rail way that bends, nodes 4 and 5 on a road and an
      * abandoned railway, node 6 on a light rail way on from node 3, node 7 on a light rail siding from node 6, and a

@@ -27,8 +27,7 @@ for name in $NAMES; do
 done
 mvn -q -f backend/pom.xml package -DskipTests
 jar=$(ls backend/target/railradius-backend-*.jar)
-# Written next to the file and swapped in at the end, so a start never reads half a network
+# Writes the network next to the file and swaps it in, then its build info (#156)
 java -Xmx$HEAP -cp "$(native_path "$jar")" -Dloader.main=com.railradius.service.TrackNetworkExtract \
-  org.springframework.boot.loader.launch.PropertiesLauncher "$(native_path "$OUT.new")" "${extracts[@]}"
-mv "$OUT.new" "$OUT"
+  org.springframework.boot.loader.launch.PropertiesLauncher "$(native_path "$OUT")" "${extracts[@]}"
 echo "Track network in $OUT: $(du -sh "$OUT" | cut -f1)"

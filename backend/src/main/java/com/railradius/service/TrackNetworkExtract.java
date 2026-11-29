@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -41,6 +42,7 @@ public final class TrackNetworkExtract {
     private static final Set<String> CONSTRUCTION_USAGE = Set.of("main", "branch");
     private static final String USAGE = "usage";
     private static final String SERVICE = "service";
+    private static final String PART_SUFFIX = ".part";
 
     private TrackNetworkExtract() {
     }
@@ -53,7 +55,13 @@ public final class TrackNetworkExtract {
         List<Path> extracts = Arrays.stream(args, 1, args.length).map(Path::of).toList();
         long startMs = System.currentTimeMillis();
         TrackNetwork network = extract(extracts);
-        network.write(Path.of(args[0]), hash(extracts));
+        Path file = Path.of(args[0]);
+        Path part = file.resolveSibling(file.getFileName() + PART_SUFFIX);
+        byte[] hash = hash(extracts);
+        network.write(part, hash);
+        // A start never reads half a network
+        Files.move(part, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        BuildInfo.write(file, hash, extracts);
         log.info("Track network: {} points, {} junctions, {} chains from {} extracts in {} s", network.pointCount(),
                 network.junctionCount(), network.chainCount(), extracts.size(),
                 (System.currentTimeMillis() - startMs) / 1000);
