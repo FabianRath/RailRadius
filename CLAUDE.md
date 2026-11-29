@@ -31,6 +31,7 @@ Details: `docs/ARCHITECTURE.md`. Read it only when the task needs more than this
 - Frontend tests: `node --test "frontend/test/*.test.js"` (Node's built-in runner, no dependency; < 1 s)
 - Browser engine check (after the backend's `test`; TeaVM build plus Node): `mvn -q -f browser-engine/pom.xml verify`. Run it when the search, `BrowserDataFile` or `SearchSnapshot` changes.
 - "Unresolved compilation problem", `ClassFormatError` or a bean that fails to resolve while the source is fine: stale classes, because VS Code's Java compiler also writes into `backend/target/classes`. Run `mvn -q -f backend/pom.xml clean test` before debugging.
+- `target/` folders are build output (classes, reports, the jar): don't read or search them unless the task needs a file there, such as the packaged jar for a deploy or a surefire report of a failing test. Then name the file, don't list or grep the whole folder.
 - Run with small dev data: use the `/run-dev` skill (dev feeds if `backend/data/gtfs-dev/` has them, else the offline `mini` profile from `scripts/mini-data.sh`). Then use `scripts/api.sh health`, `scripts/api.sh search wien`, etc.
 - Full data (3 GB heap, ~3 s to start from the binary cache): only when explicitly asked. See ARCHITECTURE.md.
 
