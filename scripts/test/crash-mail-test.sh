@@ -18,7 +18,11 @@ cat > "$dir/msmtp" <<EOF
 #!/usr/bin/env bash
 cp "\$2" "$dir/config.\$\$"; cat > "$dir/mail.\$\$"
 EOF
-printf '#!/usr/bin/env bash\necho "journal line for $*"\n' > "$dir/journalctl"
+cat > "$dir/journalctl" <<'EOF'
+#!/usr/bin/env bash
+echo "journal line for $*"
+echo "Nov 29 12:34:56 Failed admin login from 203.0.113.7, 2001:db8::1, ::ffff:198.51.100.2, 2001:db8:0:0:0:0:0:5"
+EOF
 chmod +x "$dir/msmtp" "$dir/journalctl"
 
 run() {
@@ -38,6 +42,8 @@ mail=$(cat "$dir"/mail.*)
 grep -q '^To: owner@example.com' <<< "$mail" || fail "wrong recipient"
 grep -q '^Subject: .*stopped: signal (killed KILL)' <<< "$mail" || fail "no reason in subject"
 grep -q 'journal line for -u railradius -n 50 --no-pager' <<< "$mail" || fail "no log tail"
+grep -qx 'Nov 29 12:34:56 Failed admin login from \[IP removed\], \[IP removed\], \[IP removed\], \[IP removed\]' \
+  <<< "$mail" || fail "IPs not removed from the log tail, or the time removed with them"
 config=$(cat "$dir"/config.*)
 grep -qx 'password app pass word' <<< "$config" || fail "password not passed on"
 grep -qx 'tls_starttls on' <<< "$config" || fail "no STARTTLS on 587"
