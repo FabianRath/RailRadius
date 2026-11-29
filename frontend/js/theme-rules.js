@@ -1,9 +1,8 @@
 export const THEMES = ['light', 'dark'];
 
-/** The visitor's stored choice wins; without one (or with a stale value) the system setting decides. */
-export function resolveTheme(storedTheme, systemPrefersDark) {
-    if (THEMES.includes(storedTheme)) return storedTheme;
-    return systemPrefersDark ? 'dark' : 'light';
+/** The visitor's stored choice wins; without one (or with a stale value) the map starts light. */
+export function resolveTheme(storedTheme) {
+    return THEMES.includes(storedTheme) ? storedTheme : 'light';
 }
 
 export function otherTheme(theme) {
