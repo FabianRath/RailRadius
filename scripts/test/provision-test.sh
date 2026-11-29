@@ -49,6 +49,11 @@ same scripts/crash-mail.sh /opt/railradius/crash-mail.sh
 grep -q '^rr\.example\.net {$' "$root/etc/caddy/Caddyfile" || fail "domain not in the Caddyfile"
 ! grep -q example.org "$root/etc/caddy/Caddyfile" || fail "placeholder domain left in the Caddyfile"
 [[ -d "$root/opt/railradius/data" ]] || fail "no data directory"
+# The app's user owns only what the app writes or serves: root runs files from the app's folder (crash-mail.sh)
+called "chown root:root $root/opt/railradius" || fail "app folder not root's"
+called "chown railradius:railradius $root/opt/railradius/frontend $root/opt/railradius/data" \
+  || fail "frontend/ and data/ not the app user's"
+! grep -q "chown railradius:railradius $root/opt/railradius " "$calls" || fail "app folder given to the app's user"
 [[ $(grep -c 'connlimit-above' "$root/etc/ufw/before.rules") == 1 ]] || fail "connection cap not added once"
 [[ $(tail -n 1 "$root/etc/ufw/before.rules") == COMMIT ]] || fail "connection cap not before COMMIT"
 called "useradd --system --home-dir /opt/railradius --no-create-home --shell /usr/sbin/nologin railradius" \
