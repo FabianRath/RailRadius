@@ -16,6 +16,10 @@ const MIN_WAIT_MINUTES = 0;
 const MAX_WAIT_MINUTES = 180;
 // No limit (the largest int), and one that leaves out some paths
 const MAX_JOURNEY_MINUTES = [2147483647, 60];
+// A snapshot's searches from a start raise the transfer count one by one, so each goes on from the one before
+// (#187). After this count's, the engine runs the rest while idle, as the page lets it, and cuts the higher ones from
+// the finished search
+const IDLE_AFTER_TRANSFERS = 2;
 
 const [engineDir, checkDir] = process.argv.slice(2).map(dir => resolve(dir));
 const { load } = await import(pathToFileURL(join(engineDir, "wasm-gc-module-runtime.js")).href);
@@ -34,7 +38,7 @@ for (const combination of combinations) {
   // The snapshot pins today, which decides the running days
   engine.load(new Int8Array(readFileSync(join(checkDir, `${combination}.bin`))), want[0].slice(TODAY_PREFIX.length));
   const diff = snapshotDiff(want, false) ?? snapshotDiff(wantSameResult, true) ?? sections(want)
-      .flatMap(section => MAX_JOURNEY_MINUTES.map(limit => searchDiff(section, limit)))
+      .map(section => sectionDiff(section))
       .find(found => found);
   if (diff) {
     failures++;
@@ -72,6 +76,17 @@ function sections(lines) {
     }
   }
   return found;
+}
+
+/** How the engine's searches of a section differ from the server's, at each journey limit; undefined if they don't. */
+function sectionDiff(section) {
+  const diff = MAX_JOURNEY_MINUTES.map(limit => searchDiff(section, limit)).find(found => found);
+  if (section.maxTransfers === IDLE_AFTER_TRANSFERS) {
+    while (engine.continueSearch()) {
+      // Each call runs one round
+    }
+  }
+  return diff;
 }
 
 /** How the engine's search differs from the stations the server's stream shows; undefined if it doesn't. */

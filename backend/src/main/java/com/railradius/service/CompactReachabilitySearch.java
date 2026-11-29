@@ -71,6 +71,29 @@ public class CompactReachabilitySearch {
     CompactResult search(String startId, int maxTransfers, int minTransferMins, int maxTransferMins,
                          Duration deadline, Consumer<Map<String, CompactResult.PathSummary>> roundPaths,
                          SearchCounters counters) {
+        RoundSearch running = start(startId, maxTransfers, minTransferMins, maxTransferMins, deadline, counters);
+        try {
+            while (running.nextRound(roundPaths)) {
+                continue;
+            }
+            CompactResult result = running.result();
+            logStats(running.run, result);
+            running.close();
+            return result;
+        } catch (RuntimeException e) {
+            // A stopped search leaves its scratch fit for the next one. An Error such as OutOfMemoryError can strike
+            // while the arena grows its columns one by one, so that scratch is dropped (B38)
+            running.close();
+            throw e;
+        }
+    }
+
+    /**
+     * Starts a search that runs a round per {@link RoundSearch#nextRound}, so one with more transfers can go on from
+     * where one with fewer stopped (#187). It holds its scratch until it is closed.
+     */
+    RoundSearch start(String startId, int maxTransfers, int minTransferMins, int maxTransferMins, Duration deadline,
+                      SearchCounters counters) {
         if (maxTransfers > Byte.MAX_VALUE) throw new IllegalArgumentException("Too many transfers: " + maxTransfers);
         ServedGraph served = graph.served();
         TimetableStore store = served.store();
@@ -82,53 +105,93 @@ public class CompactReachabilitySearch {
                     new CompactTransferRound.Parameters(patternDays, minTransferMins * GtfsTime.SECONDS_PER_MINUTE,
                             maxTransferMins * GtfsTime.SECONDS_PER_MINUTE),
                     counters, System.nanoTime(), deadline.toNanos());
-            CompactResult result = search(run, roundPaths);
-            idleScratches.offer(scratch);
-            return result;
+            scratch.startSearch();
+            return new RoundSearch(run);
         } catch (RuntimeException e) {
-            // A stopped search leaves its scratch fit for the next one. An Error such as OutOfMemoryError can strike
-            // while the arena grows its columns one by one, so that scratch is dropped (B38)
             idleScratches.offer(scratch);
             throw e;
         }
     }
 
-    private CompactResult search(Run run, Consumer<Map<String, CompactResult.PathSummary>> roundPaths) {
-        long startNanos = run.startNanos();
+    /**
+     * A search going round by round, one per transfer count up to its maxTransfers. Rounds never change the paths of
+     * earlier ones, so its result after a round is exactly that of a search with that many transfers.
+     */
+    final class RoundSearch {
+
+        private final Run run;
+        private int finishedRounds;
+        private boolean closed;
+
+        private RoundSearch(Run run) {
+            this.run = run;
+        }
+
+        /**
+         * Runs the next round and hands roundPaths the path it added to each station it added one to; false if no
+         * round is left, because the search reached its maxTransfers or nothing boards from the last round.
+         *
+         * @throws SearchRefusal if the search runs past its deadline
+         */
+        boolean nextRound(Consumer<Map<String, CompactResult.PathSummary>> roundPaths) {
+            if (closed) throw new IllegalStateException("The search is closed");
+            if (!hasNextRound()) return false;
+            int transfers = finishedRounds;
+            long roundStartNanos = System.nanoTime();
+            long arrivalsBefore = run.counters().stopArrivals;
+            if (transfers == 0) {
+                rideFromStart(run);
+            } else {
+                checkDeadline(run, transfers);
+                transferRound(run, transfers);
+            }
+            finishRound(run, transfers, roundPaths);
+            logRound(transfers, run.counters().stopArrivals - arrivalsBefore, run, roundStartNanos);
+            finishedRounds++;
+            return true;
+        }
+
+        /** Rounds run so far: the next one is for this many transfers. */
+        int finishedRounds() {
+            return finishedRounds;
+        }
+
+        boolean hasNextRound() {
+            return finishedRounds == 0 || finishedRounds <= run.maxTransfers() && run.scratch().rides().size() > 0;
+        }
+
+        /** The paths of the rounds so far; once no round is left, those of every count up to its maxTransfers. */
+        CompactResult result() {
+            if (finishedRounds == 0) throw new IllegalStateException("No round ran");
+            SearchScratch scratch = run.scratch();
+            // The next round boards from the last one's rides
+            trimArena(scratch, scratch.rides()::keepBoardedFrom);
+            scratch.rides().remapBoardedFrom(scratch.labels());
+            int maxTransfers = hasNextRound() ? finishedRounds - 1 : run.maxTransfers();
+            return new CompactResult(run.served(), graph, run.startId(), scratch.labels().resultLabels(),
+                    scratch.chosen().byStation(run.store().stations().size()), maxTransfers);
+        }
+
+        /** Gives its scratch to the next search; no round runs after this. */
+        void close() {
+            if (closed) return;
+            closed = true;
+            idleScratches.offer(run.scratch());
+        }
+    }
+
+    private void logStats(Run run, CompactResult result) {
         SearchScratch scratch = run.scratch();
         SearchCounters counters = run.counters();
-        scratch.startSearch();
-        rideFromStart(run);
-        finishRound(run, 0, roundPaths);
-        logRound(0, counters.stopArrivals, run, startNanos);
-        for (int transfers = 1; transfers <= run.maxTransfers() && scratch.rides().size() > 0; transfers++) {
-            long roundStartNanos = System.nanoTime();
-            long arrivalsBefore = counters.stopArrivals;
-            checkDeadline(run, transfers);
-            transferRound(run, transfers);
-            finishRound(run, transfers, roundPaths);
-            logRound(transfers, counters.stopArrivals - arrivalsBefore, run, roundStartNanos);
-        }
-        CompactResult result = result(run);
-
         log.info("  Search stats (compact): {} stop arrivals on {} trips, {} stations; {} ms, of which choosing paths "
                         + "{} ms; {} departures scanned, {} boarded, {} fallbacks; scratch {} (labels {}), "
                         + "result {}",
                 counters.stopArrivals, scratch.progress().reachedTripCount(),
-                scratch.candidates().reachedCount() + 1, millisSince(startNanos),
+                scratch.candidates().reachedCount() + 1, millisSince(run.startNanos()),
                 TimeUnit.NANOSECONDS.toMillis(counters.pathsNanos), counters.departuresScanned, counters.boardings,
                 counters.fallbacks, String.format("%.1f MB", scratch.sizeBytes() / 1e6),
                 String.format("%.1f MB", scratch.labels().sizeBytes() / 1e6),
                 String.format("%.2f MB", result.sizeBytes() / 1e6));
-        return result;
-    }
-
-    /** The chosen paths with the rides before them, trimmed out of the arena. */
-    private CompactResult result(Run run) {
-        SearchScratch scratch = run.scratch();
-        trimArena(scratch, labels -> {});
-        return new CompactResult(run.served(), graph, run.startId(), scratch.labels().resultLabels(),
-                scratch.chosen().byStation(run.store().stations().size()), run.maxTransfers());
     }
 
     /**

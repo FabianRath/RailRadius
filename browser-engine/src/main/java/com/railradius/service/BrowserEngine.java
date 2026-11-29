@@ -10,10 +10,16 @@ import java.io.IOException;
 import java.io.StringWriter;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * The browser engine (#7): the server's search on the browser's timetable file ({@link BrowserDataFile}), exported to
  * JavaScript by TeaVM. One graph at a time, and the last search's result for its stations' rides.
+ * <p>
+ * Searches run up to the page's highest transfer count, round by round (#187): a search answers once it has the
+ * rounds asked for, and {@link #continueSearch} runs the others while the page waits. A search that differs only in
+ * its transfer count then goes on from there, or is cut from the finished result.
  */
 public final class BrowserEngine {
 
@@ -23,6 +29,11 @@ public final class BrowserEngine {
     private static CompactReachabilitySearch search;
     private static CompactResult lastResult;
     private static int lastMaxJourneyMins;
+    // The start and waits of the search the rounds belong to, at the transfer count it runs up to
+    private static SearchOptions searched;
+    // While it has rounds left; then its result in finished
+    private static CompactReachabilitySearch.RoundSearch running;
+    private static CompactResult finished;
 
     /** Takes the JSON array of the stations a round shows. */
     @JSFunctor
@@ -46,6 +57,9 @@ public final class BrowserEngine {
         graph = loaded;
         search = new CompactReachabilitySearch(loaded);
         lastResult = null;
+        searched = null;
+        running = null;
+        finished = null;
     }
 
     /**
@@ -62,13 +76,38 @@ public final class BrowserEngine {
         ShownStations shown = new ShownStations(startId, maxJourneyMins, LEG_BUILDER);
         ServedGraph served = graph.served();
         lastResult = null;
-        CompactResult result = search.search(options.startId(), options.maxTransfers(), options.minTransferMins(),
-                options.maxTransferMins(), CompactReachabilitySearch.NO_DEADLINE,
-                roundPaths -> send(onRound, shown.newInRound(served, roundPaths)), new SearchCounters());
+        if (searched == null || !searched.withMaxTransfers(maxTransfers).equals(options)) start(options);
+        CompactResult result = finished;
+        if (running != null) {
+            // The rounds that ran already show at once
+            if (running.finishedRounds() > 0) {
+                send(onRound, shown.newInResult(running.result().withMaxTransfers(maxTransfers)));
+            }
+            while (running.finishedRounds() <= maxTransfers
+                    && nextRound(roundPaths -> send(onRound, shown.newInRound(served, roundPaths)))) {
+                continue;
+            }
+            result = running.result();
+            if (!running.hasNextRound()) finish(result);
+        }
+        result = result.withMaxTransfers(maxTransfers);
         send(onRound, shown.newInResult(result));
         lastResult = result;
         lastMaxJourneyMins = maxJourneyMins;
         return shown.count();
+    }
+
+    /**
+     * Runs the next round of the last search, which no search shows: true while it has rounds left. The page calls
+     * it while it waits, so that raising the transfer count answers at once.
+     */
+    @JSExport
+    public static boolean continueSearch() {
+        if (running == null) return false;
+        nextRound(roundPaths -> { });
+        if (running.hasNextRound()) return true;
+        finish(running.result());
+        return false;
     }
 
     /** The rides of the path the last search showed for the station, as JSON, for its journey from the server. */
@@ -102,6 +141,33 @@ public final class BrowserEngine {
         new SearchSnapshot(graph, sameResult ? SearchSnapshot.RideFormat.STATIONS_AND_TIMES
                 : SearchSnapshot.RideFormat.STORE_POSITIONS).writeEveryStation(out);
         return out.toString();
+    }
+
+    private static void start(SearchOptions options) {
+        if (running != null) running.close();
+        finished = null;
+        searched = null;
+        running = search.start(options.startId(), SearchOptions.MAX_TRANSFERS, options.minTransferMins(),
+                options.maxTransferMins(), CompactReachabilitySearch.NO_DEADLINE, new SearchCounters());
+        searched = options.withMaxTransfers(SearchOptions.MAX_TRANSFERS);
+    }
+
+    // A round that fails leaves the search half done, so the next search starts afresh
+    private static boolean nextRound(Consumer<Map<String, CompactResult.PathSummary>> roundPaths) {
+        try {
+            return running.nextRound(roundPaths);
+        } catch (RuntimeException e) {
+            running.close();
+            running = null;
+            searched = null;
+            throw e;
+        }
+    }
+
+    private static void finish(CompactResult result) {
+        finished = result;
+        running.close();
+        running = null;
     }
 
     private static void requireGraph() {

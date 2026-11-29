@@ -1,7 +1,8 @@
 // The browser engine (#12) in a Web Worker, so a search never blocks the map. Each request is { id, type, ... };
 // it answers { id, type: 'stations' } per round of a search, then { id, type: 'done', result } or
-// { id, type: 'failed', message }. Without a built engine (frontend/engine/) the import fails and the page searches
-// on the server.
+// { id, type: 'failed', message }. Between requests it runs the last search's remaining rounds one at a time (#187),
+// so a request waits at most for one round and raising the transfer count answers at once. Without a built engine
+// (frontend/engine/) the import fails and the page searches on the server.
 import { load } from '../engine/wasm-gc-module-runtime.js';
 import { contentVersionOf } from './engine-rules.js';
 
@@ -12,14 +13,26 @@ let engine = null;
 let engineVersion = null;
 // The search whose result the engine holds, for its stations' rides
 let lastSearchKey = null;
+let idleRoundTimer = null;
 
 self.onmessage = async ({ data }) => {
+    clearTimeout(idleRoundTimer);
     try {
         postMessage({ id: data.id, type: 'done', result: await handle(data) });
     } catch (error) {
         postMessage({ id: data.id, type: 'failed', message: String(error) });
     }
+    idleRoundTimer = setTimeout(runIdleRound, 0);
 };
+
+// A failed round drops its search, so the next request searches afresh
+function runIdleRound() {
+    try {
+        if (engine?.continueSearch()) idleRoundTimer = setTimeout(runIdleRound, 0);
+    } catch (error) {
+        console.warn('The browser engine stopped searching ahead:', error);
+    }
+}
 
 async function handle(request) {
     switch (request.type) {
