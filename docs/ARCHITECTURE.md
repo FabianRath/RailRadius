@@ -27,7 +27,7 @@ Run from `backend/`; the cache paths are relative to the working directory. The 
 
 - **Full data:** `./mvnw package -DskipTests && java -Xmx3g -XX:+UseCompactObjectHeaders -jar target/railradius-backend-0.0.1-SNAPSHOT.jar`
   - The app starts from the binary cache `data/gtfs-store.bin` (159 MB, S20): ~3 s in all, ~0.15 s of it reading the file. Without it, `--railradius.gtfs.auto-load-from-files=true` parses the zips (minutes) and writes it; so does `reload-gtfs`.
-  - Server size, memory measurements and the launch checklist (proxy, systemd, firewall): `docs/HOSTING.md`. `scripts/provision.sh <domain>` sets up the server from it (#157), installing the files in `deploy/`.
+  - Server size, memory measurements and the launch checklist (proxy, systemd, firewall): `docs/HOSTING.md`. `scripts/provision.sh <domain>` sets up the server from it (#157), installing the files in `deploy/`; `scripts/deploy.sh jar|frontend|data|all` deploys to it in one command (#182).
 - **Dev data:** `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev -Dspring-boot.run.jvmArguments=-XX:+UseCompactObjectHeaders`
   - Austria + Hungary + Slovakia from `data/gtfs-dev/`, binary cache in `data/gtfs-dev-store.bin`.
 - **Offline data (#21):** `scripts/mini-data.sh` (from the repo root) zips 12 `gtfs-mini` test feeds into `data/gtfs-mini/`, then `./mvnw spring-boot:run -Dspring-boot.run.profiles=mini` runs on them (44 made-up stations, cache `data/gtfs-mini-store.bin`). For places without the dev feeds, such as a Claude Code cloud session, whose proxy blocks the feed hosts. The script leaves out `alpha-fast-train` (a second `alpha`), `kappa`/`lambda` (their countries exist only in the test borders) and `eta`/`zeta` (their trains run in early 2026 only), and uses the JDK's `jar`, since Git Bash has no `zip`.
@@ -53,7 +53,7 @@ Run from `backend/`; the cache paths are relative to the working directory. The 
 
 ```
 RailRadius/
-├── README.md, LICENSE (AGPL-3.0), SECURITY.md, CLAUDE.md, docs/ (ARCHITECTURE, CODING_GUIDELINES, decisions, HOSTING, gtfs-sources, bench-stations.txt, internals.html: diagrams of the search, the browser data and the store, open in a browser), scripts/ (api.sh, bench.sh with bench-browser.mjs and perf-check.sh, probe.sh, mini-data.sh, rail-tiles.sh with rail-tiles.yml, rail-extract.sh with its test in test/, rail-tracks.sh, crash-mail.sh and provision.sh with their tests in test/)
+├── README.md, LICENSE (AGPL-3.0), SECURITY.md, CLAUDE.md, docs/ (ARCHITECTURE, CODING_GUIDELINES, decisions, HOSTING, gtfs-sources, bench-stations.txt, internals.html: diagrams of the search, the browser data and the store, open in a browser), scripts/ (api.sh, bench.sh with bench-browser.mjs and perf-check.sh, probe.sh, mini-data.sh, rail-tiles.sh with rail-tiles.yml, rail-extract.sh with its test in test/, rail-tracks.sh, crash-mail.sh, provision.sh, deploy.sh and deploy-swap.sh with their tests in test/)
 ├── deploy/                           # what scripts/provision.sh installs on the server (#157): railradius.service, Caddyfile,
 │                                     #   railradius.env.example, journald.conf, sshd.conf (HOSTING.md)
 ├── frontend/index.html               # markup; served at / by Spring (static-locations: file:../frontend/). Layout: a
