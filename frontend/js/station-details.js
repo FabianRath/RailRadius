@@ -102,8 +102,7 @@ function journeyHtml(station) {
 
 function tableHtml(rowsHtml) {
     return `<div class="journey-thead"><span class="board-label">${escapeHtml(t('journey.time'))}</span>`
-        + `<span class="board-label">${escapeHtml(t('journey.station'))}</span>`
-        + `<span class="board-label journey-train">${escapeHtml(t('journey.train'))}</span></div>`
+        + `<span class="board-label">${escapeHtml(t('journey.station'))}</span></div>`
         + rowsHtml;
 }
 
@@ -119,19 +118,20 @@ function legsHtml(legs) {
 /** Train number, times and direction, so the train can be found on the operator's site. */
 function trainLegHtml(leg, trainIndex) {
     const sub = [leg.headsign && t('journey.towards', { headsign: leg.headsign }), leg.operator].filter(Boolean).join(' · ');
-    const from = `<span class="journey-from">${escapeHtml(leg.fromStation)}</span>${countryBadgeHtml(leg.fromCountry)}`
-        + (sub ? `<div class="journey-sub">${escapeHtml(sub)}</div>` : '');
     // Same index journeyRoute gives the train's line, so the badge matches its colour on the map
     const level = Math.min(trainIndex, MAX_TRANSFER_LEVEL);
-    const badge = `<span class="train-badge level-${level}">${escapeHtml(trainTitle(leg))}</span>`;
+    // The badge gets its own line under the station: beside it, a long train name squeezed the station name (#197)
+    const from = `<span class="journey-from">${escapeHtml(leg.fromStation)}</span>${countryBadgeHtml(leg.fromCountry)}`
+        + `<div class="journey-badge-line"><span class="train-badge level-${level}">${escapeHtml(trainTitle(leg))}</span></div>`
+        + (sub ? `<div class="journey-sub">${escapeHtml(sub)}</div>` : '');
     const duration = `<span class="journey-duration">${escapeHtml(durationText(leg.durationMinutes))}</span>`;
-    return rowHtml(timeHtml(leg.departureTime), from, badge)
+    return rowHtml(timeHtml(leg.departureTime), from, '')
         + rowHtml(timeHtml(leg.arrivalTime), arrivalHtml(leg.toStation), duration);
 }
 
-function rowHtml(timeCellHtml, stationHtml, trainHtml) {
+function rowHtml(timeCellHtml, stationHtml, sideHtml) {
     return `<div class="journey-row"><div>${timeCellHtml}</div><div class="journey-station">${stationHtml}</div>`
-        + `<div class="journey-train">${trainHtml}</div></div>`;
+        + `<div class="journey-side">${sideHtml}</div></div>`;
 }
 
 function arrivalHtml(stationName) {

@@ -654,8 +654,7 @@ input[type="number"]::-webkit-inner-spin-button {
 .journey-thead,
 .journey-row {
     display: grid;
-    /* The train column is capped so a long train name wraps inside its badge instead of squeezing the station */
-    grid-template-columns: 72px minmax(0, 1fr) fit-content(40%);
+    grid-template-columns: 72px minmax(0, 1fr) auto;
     column-gap: 10px;
     border-bottom: 1px solid var(--line);
 }
@@ -695,8 +694,12 @@ input[type="number"]::-webkit-inner-spin-button {
     color: var(--muted);
 }
 
-.journey-train {
+.journey-side {
     text-align: right;
+}
+
+.journey-badge-line {
+    margin: 2px 0;
 }
 
 .journey-duration {
