@@ -68,6 +68,12 @@ export function weekdayName(isoDay) {
     return new Intl.DateTimeFormat(language, { weekday: 'short', timeZone: 'UTC' }).format(date);
 }
 
+/** A date's short name with its weekday, e.g. "Fri, Dec 4" for "2026-12-04". */
+export function dateName(isoDate) {
+    return new Intl.DateTimeFormat(language, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+        .format(new Date(`${isoDate}T00:00:00Z`));
+}
+
 function pluralForm(forms, count) {
     return forms[pluralRules.select(count ?? 0)] ?? forms.other;
 }

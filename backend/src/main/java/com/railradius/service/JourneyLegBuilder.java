@@ -3,6 +3,7 @@ package com.railradius.service;
 import com.railradius.dto.JourneyLeg;
 import com.railradius.dto.ReachableStation;
 import com.railradius.dto.ReachableStationSummary;
+import com.railradius.dto.RunningDays;
 import com.railradius.model.Connection;
 import com.railradius.model.JourneyPath;
 import com.railradius.model.Station;
@@ -40,6 +41,9 @@ public class JourneyLegBuilder {
         if (station == null) return Optional.empty();
         JourneyPath path = journey.path();
         ServiceDays runningDays = journey.runningDays();
+        List<JourneyRunningDays.RideDays> rideDays = journey.rideDays();
+        // The journey runs on the days its first train leaves on
+        int dayOffset = rideDays.isEmpty() ? 0 : rideDays.getFirst().departureDayOffset();
         return Optional.of(ReachableStation.builder()
                 .stopId(stopId)
                 .stopName(station.getName())
@@ -51,8 +55,8 @@ public class JourneyLegBuilder {
                 .totalDurationMinutes(path.getTotalDurationMinutes())
                 .path(path.getStationIds())
                 .pathNames(path.getStationIds().stream().map(id -> stationName(graph, id)).toList())
-                .legs(buildLegs(graph, path.getConnections()))
-                .runningDays(JourneyRunningDays.describe(runningDays).orElse(null))
+                .legs(buildLegs(graph, path.getConnections(), rideDays))
+                .runningDays(JourneyRunningDays.describe(runningDays, dayOffset).orElse(null))
                 .hasCommonDay(!runningDays.isEmpty())
                 .roundTripStation(roundTripStation(path.getStationIds()).map(id -> stationName(graph, id)).orElse(null))
                 .build());
@@ -77,10 +81,13 @@ public class JourneyLegBuilder {
 
     /**
      * One TRAIN leg per ride and a TRANSFER leg between rides. Consecutive connections are one ride if they
-     * share the trip, or the route name with no gap (the same train split across trip_id variants).
+     * share the trip, or the route name with no gap (the same train split across trip_id variants). rideDays has one
+     * entry per ride of the journey, in order.
      */
-    private static List<JourneyLeg> buildLegs(ServedGraph graph, List<Connection> connections) {
+    private static List<JourneyLeg> buildLegs(ServedGraph graph, List<Connection> connections,
+                                              List<JourneyRunningDays.RideDays> rideDays) {
         List<JourneyLeg> legs = new ArrayList<>();
+        int[] rideOf = rideIndexes(connections);
         int rideStart = 0;
         while (rideStart < connections.size()) {
             int rideEnd = rideStart + 1;
@@ -88,7 +95,10 @@ public class JourneyLegBuilder {
                 rideEnd++;
             }
             Connection last = connections.get(rideEnd - 1);
-            legs.add(trainLeg(graph, connections.get(rideStart), last));
+            legs.add(trainLeg(graph, connections.get(rideStart), last)
+                    .runningDays(legDays(rideDays.get(rideOf[rideStart])))
+                    .breaksCommonDay(breaksCommonDay(rideDays, rideOf[rideStart], rideOf[rideEnd - 1]))
+                    .build());
 
             if (rideEnd < connections.size()) {
                 int transferMinutes = Math.max(0, GtfsTime.diffMinutes(
@@ -113,7 +123,27 @@ public class JourneyLegBuilder {
         return legs;
     }
 
-    private static JourneyLeg trainLeg(ServedGraph graph, Connection first, Connection last) {
+    /** Per connection the index of its ride: a ride is one trip from boarding to alighting. */
+    private static int[] rideIndexes(List<Connection> connections) {
+        int[] rideOf = new int[connections.size()];
+        for (int i = 1; i < connections.size(); i++) {
+            boolean sameTrip = connections.get(i).getStoreTrip() == connections.get(i - 1).getStoreTrip();
+            rideOf[i] = sameTrip ? rideOf[i - 1] : rideOf[i - 1] + 1;
+        }
+        return rideOf;
+    }
+
+    /** A leg joining several rides of one train runs on the first ride's days. */
+    private static RunningDays legDays(JourneyRunningDays.RideDays ride) {
+        return JourneyRunningDays.describe(ride.days(), ride.departureDayOffset()).orElse(null);
+    }
+
+    private static boolean breaksCommonDay(List<JourneyRunningDays.RideDays> rideDays, int firstRide, int lastRide) {
+        return rideDays.subList(firstRide, lastRide + 1).stream()
+                .anyMatch(JourneyRunningDays.RideDays::breaksCommonDay);
+    }
+
+    private static JourneyLeg.JourneyLegBuilder trainLeg(ServedGraph graph, Connection first, Connection last) {
         int rideMinutes = GtfsTime.diffMinutes(first.getDepartureTimeSeconds(), last.getArrivalTimeSeconds());
         Optional<TripInfo> tripInfo = graph.tripInfo(first.getStoreTrip());
         return JourneyLeg.builder()
@@ -131,8 +161,7 @@ public class JourneyLegBuilder {
                 .departureTime(first.getDepartureTime())
                 .arrivalTime(last.getArrivalTime())
                 .duration(GtfsTime.formatDuration(rideMinutes))
-                .durationMinutes(rideMinutes)
-                .build();
+                .durationMinutes(rideMinutes);
     }
 
     private static boolean isSameRide(Connection prev, Connection next) {

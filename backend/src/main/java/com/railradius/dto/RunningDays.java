@@ -17,4 +17,6 @@ public class RunningDays {
     private List<Integer> weekdays;
     // How many days of the timetable it runs on
     private int dayCount;
+    // The next days it runs from today on, as ISO dates (2026-12-04), ascending; at most a few of dayCount
+    private List<String> dates;
 }

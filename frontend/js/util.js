@@ -11,11 +11,25 @@ export function fmtSeconds(seconds) {
     return seconds < 60 ? t('duration.seconds', { seconds }) : fmtMins(Math.round(seconds / 60));
 }
 
+export const MINUTES_PER_DAY = 24 * 60;
+
+/** GTFS HH:MM:SS (hours may exceed 23) as minutes since the service day's midnight. */
+export function gtfsMinutes(gtfsTime) {
+    const [hours, minutes] = gtfsTime.split(':').map(Number);
+    return hours * 60 + minutes;
+}
+
 /** GTFS HH:MM:SS (hours may exceed 23) as HH:MM, with "+1" for a time on the next day. */
 export function fmtGtfsClock(gtfsTime) {
-    const [hours, minutes] = gtfsTime.split(':').map(Number);
-    const days = Math.floor(hours / 24);
-    const clock = `${String(hours % 24).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+    return fmtDayMinutes(gtfsMinutes(gtfsTime));
+}
+
+/** Minutes since a day's midnight (may exceed a day) as HH:MM, with "+1" for a time on the next day. */
+export function fmtDayMinutes(dayMinutes) {
+    const days = Math.floor(dayMinutes / MINUTES_PER_DAY);
+    const minuteOfDay = dayMinutes % MINUTES_PER_DAY;
+    const hours = String(Math.floor(minuteOfDay / 60)).padStart(2, '0');
+    const clock = `${hours}:${String(minuteOfDay % 60).padStart(2, '0')}`;
     return days > 0 ? `${clock} +${days}` : clock;
 }
 

@@ -251,6 +251,18 @@ class ReachabilityServiceTest {
         assertThat(holiday.getRunningDays()).isNull();
     }
 
+    // #186: ZT6 is the train that shares no day with ZT1, and each train says when it runs
+    @Test
+    void journeyWithoutACommonDayShowsEachTrainsDaysAndTheOneThatBreaksThem(@TempDir Path dir) throws Exception {
+        ReachableStation holiday = find(query(GtfsTestFixtures.load(dir, "zeta"), "zeta:Z1", 2, 0, 180), "zeta:Z6")
+                .orElseThrow();
+        List<JourneyLeg> trains = holiday.getLegs().stream().filter(leg -> leg.getRunningDays() != null).toList();
+
+        assertThat(trains).extracting(JourneyLeg::getBreaksCommonDay).containsExactly(false, true);
+        assertThat(trains.getFirst().getRunningDays().getWeekdays()).isEqualTo(MONDAY_TO_FRIDAY);
+        assertThat(trains.getLast().getRunningDays().getDayCount()).isEqualTo(8);
+    }
+
     // B25: Friday-only ZT4 arrives 23:30, Saturday-only ZT5 leaves 00:30, so they connect across midnight
     @Test
     void transferPastMidnightBoardsATrainRunningTheNextDay(@TempDir Path dir) throws Exception {
@@ -269,6 +281,17 @@ class ReachabilityServiceTest {
         // Counted from the Friday train; the Saturday one after midnight is a day later
         assertThat(find(search, "zeta:Z5")).get().extracting(ReachabilityServiceTest::weekdaysOf)
                 .isEqualTo(List.of(FRIDAY));
+    }
+
+    // #186: each train runs on its own day, so the Saturday train after midnight says Saturday
+    @Test
+    void eachTrainOfAJourneyShowsTheDaysItRuns(@TempDir Path dir) throws Exception {
+        ReachableStation night = find(query(GtfsTestFixtures.load(dir, "zeta"), "zeta:Z1", 1, 0, 180), "zeta:Z5")
+                .orElseThrow();
+
+        assertThat(night.getLegs()).filteredOn(leg -> leg.getRunningDays() != null)
+                .extracting(leg -> leg.getRunningDays().getWeekdays(), JourneyLeg::getBreaksCommonDay)
+                .containsExactly(tuple(List.of(FRIDAY), false), tuple(List.of(6), false));
     }
 
     // The search keeps one of the twin trips ZT10/ZT11; the journey runs on the days of both
@@ -296,7 +319,7 @@ class ReachabilityServiceTest {
         Search search = query(graph, "zeta:Z1", 1, 0, 180);
 
         assertThat(find(search, "zeta:Z9")).get().extracting(ReachableStation::getRunningDays)
-                .isEqualTo(new RunningDays(List.of(), 2));
+                .isEqualTo(new RunningDays(List.of(), 2, List.of("2026-03-28", "2026-03-29")));
         // ZT1 → ZT3 runs on weekdays only, and none is left
         assertThat(find(search, "zeta:Z4")).isEmpty();
     }

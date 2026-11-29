@@ -29,6 +29,10 @@ public class JourneyLeg {
     private String arrivalTime;
     private String duration;
     private Integer durationMinutes;
+    // TRAIN legs: the days this train leaves on, from today on (#186); null without calendar data
+    private RunningDays runningDays;
+    // TRAIN legs: true for the train that runs on none of the days on which all trains before it run
+    private Boolean breaksCommonDay;
     // TRAIN legs, when the server has a track network (#110): per pair of consecutive stops its line along the
     // tracks as [lon, lat] points, null for a pair the tracks don't join. Null without a network
     private List<float[][]> track;

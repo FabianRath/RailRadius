@@ -1,18 +1,57 @@
-// The journey's running days as the connection panel says them, in the interface's language.
-import { t, weekdayName } from './i18n.js';
+// The days a journey or one of its trains leaves on, as the connection panel says them, in the interface's language.
+import { dateName, t, weekdayName } from './i18n.js';
+import { fmtDayMinutes, gtfsMinutes, MINUTES_PER_DAY } from './util.js';
 
 const WEEK_DAYS = 7;
 // Below this, consecutive days are listed rather than written as a range
 const MIN_RANGE_LENGTH = 3;
 
 /**
- * "Runs Mon–Fri", "Runs Sat, Sun", "Runs daily", or "Irregular: 2 days in the timetable" without a weekday
- * pattern. runningDays is the journey's { weekdays (ISO, 1 = Monday, ascending), dayCount }.
+ * "Departs Mon–Fri", "Departs Sat, Sun", "Departs daily", or without a weekday pattern its next dates, "Departs only
+ * Fri, Dec 4 · Fri, Dec 11 and 3 more days". runningDays is the server's { weekdays (ISO, 1 = Monday, ascending),
+ * dayCount, dates (the next few, ISO) }.
  */
-export function runningDaysText({ weekdays, dayCount }) {
-    if (weekdays.length === 0) return t('journey.irregular', { count: dayCount });
-    if (weekdays.length === WEEK_DAYS) return t('journey.runsDaily');
-    return t('journey.runsOn', { days: weekdayPattern(weekdays) });
+export function runningDaysText({ weekdays, dayCount, dates }) {
+    if (weekdays.length === 0) {
+        const listed = t('journey.departsOnDates', { dates: dates.map(dateName).join(' · ') });
+        const more = dayCount - dates.length;
+        return more > 0 ? `${listed} ${t('journey.moreDays', { count: more })}` : listed;
+    }
+    if (weekdays.length === WEEK_DAYS) return t('journey.departsDaily');
+    return t('journey.departsOn', { days: weekdayPattern(weekdays) });
+}
+
+/**
+ * Whether the panel lists each train's days: only when the journey's own line leaves the traveller looking them up,
+ * because it runs on no weekday pattern or on no common day. A regular journey stays one line.
+ */
+export function showsTrainDays(station) {
+    return station.hasCommonDay === false || station.runningDays?.weekdays.length === 0;
+}
+
+/** "Arrives the next day" or "Arrives 2 days later" for a journey that ends dayOffset days after it leaves. */
+export function arrivalDayText(dayOffset) {
+    return dayOffset > 0 ? t('journey.arrivesLater', { count: dayOffset }) : '';
+}
+
+/**
+ * The journey's departure and arrival as its header shows them, counted from the day the first train leaves, and how
+ * many days later it arrives. Each train's times count from its own service day, so the last train's arrival alone
+ * misses a day crossed at a change.
+ */
+export function journeyTimes(departureTime, durationMinutes) {
+    const departureMinutes = gtfsMinutes(departureTime) % MINUTES_PER_DAY;
+    const arrivalMinutes = departureMinutes + durationMinutes;
+    return {
+        departure: fmtDayMinutes(departureMinutes),
+        arrival: fmtDayMinutes(arrivalMinutes),
+        arrivalDayOffset: Math.floor(arrivalMinutes / MINUTES_PER_DAY)
+    };
+}
+
+/** "Next day" or "2 days later": what the "+1" beside a time means. */
+export function laterDayText(dayOffset) {
+    return t('journey.laterDay', { count: dayOffset });
 }
 
 function weekdayPattern(weekdays) {

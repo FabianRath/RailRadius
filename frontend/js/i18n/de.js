@@ -71,12 +71,13 @@ export default {
     'journey.trainNumber': 'Zug {number}',
     'journey.noCommonDay': 'Es gibt keinen Tag, an dem alle diese Züge fahren',
     'journey.roundTrip': 'Enthält eine Schleife: führt zweimal durch {station}',
-    'journey.runsDaily': 'Fährt täglich',
-    'journey.runsOn': 'Fährt {days}',
-    'journey.irregular': {
-        one: 'Unregelmäßig: {count} Tag im Fahrplan',
-        other: 'Unregelmäßig: {count} Tage im Fahrplan'
-    },
+    'journey.departsDaily': 'Abfahrt täglich',
+    'journey.departsOn': 'Abfahrt {days}',
+    'journey.departsOnDates': 'Abfahrt nur {dates}',
+    'journey.moreDays': { one: 'und {count} weiterer Tag', other: 'und {count} weitere Tage' },
+    'journey.breaksCommonDay': 'Fährt an keinem der Tage der Züge davor',
+    'journey.arrivesLater': { one: 'Ankunft am nächsten Tag', other: 'Ankunft {count} Tage später' },
+    'journey.laterDay': { one: 'Nächster Tag', other: '{count} Tage später' },
 
     'changes': { one: '{count} Umstieg', other: '{count} Umstiege' },
     'duration.hoursMinutes': '{hours} h {minutes} min',

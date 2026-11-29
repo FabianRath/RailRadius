@@ -690,6 +690,23 @@ input[type="number"]::-webkit-inner-spin-button {
     color: var(--muted);
 }
 
+.journey-train-days {
+    display: flex;
+    gap: 6px;
+    align-items: baseline;
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.journey-train-days .icon {
+    flex: none;
+    align-self: center;
+}
+
+.journey-train-days.is-breaking {
+    color: var(--danger);
+}
+
 .journey-to {
     color: var(--muted);
 }

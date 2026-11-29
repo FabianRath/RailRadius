@@ -154,10 +154,10 @@ final class SearchSnapshot {
         return stationsAndTimes.toString();
     }
 
-    /** The day ranges and their label. */
+    /** The day ranges and their label, counted from the first train's service day as the search counts them. */
     private static String days(ServiceDays days) {
         return dayRanges(days) + FIELD_SEPARATOR
-                + JourneyRunningDays.describe(days).map(SearchSnapshot::label).orElse(NO_LABEL);
+                + JourneyRunningDays.describe(days, 0).map(SearchSnapshot::label).orElse(NO_LABEL);
     }
 
     /** What the page words the days from, such as "weekdays 1,2,3,4,5 of 20 days", or "weekdays none of 2 days". */
