@@ -58,7 +58,10 @@ if [ ! -f "$root$caddy_keyring" ]; then
 fi
 curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt > "$work/caddy.list"
 put "$work/caddy.list" "$caddy_list" 644 && apt-get update -q
-apt-get install -y -q openjdk-25-jre-headless caddy msmtp ufw
+# No questions, so the script runs unattended. msmtp's AppArmor profile can refuse the crash mail's msmtp -C on its
+# temporary config file, so that profile stays off.
+echo "msmtp msmtp/apparmor boolean false" | debconf-set-selections
+DEBIAN_FRONTEND=noninteractive apt-get install -y -q openjdk-25-jre-headless caddy msmtp ufw
 
 # User and files. data/ must be writable for the app (feed-alerts.json).
 if ! id railradius > /dev/null 2>&1; then

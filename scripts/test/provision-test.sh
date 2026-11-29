@@ -17,7 +17,8 @@ printf '*filter\n:ufw-before-input - [0:0]\n-A ufw-before-input -i lo -j ACCEPT\
 echo 'ssh-ed25519 AAAA admin@laptop' > "$root/home/admin/.ssh/authorized_keys"
 
 stub() { printf '#!/usr/bin/env bash\necho "%s $*" >> "%s"\n%s\n' "$1" "$calls" "${2:-}" > "$bin/$1"; chmod +x "$bin/$1"; }
-stub apt-get
+stub apt-get 'echo "apt-get frontend=${DEBIAN_FRONTEND:-}" >> "'"$calls"'"'
+stub debconf-set-selections 'echo "debconf $(cat)" >> "'"$calls"'"'
 stub chown
 stub systemctl
 stub ufw
@@ -52,6 +53,8 @@ grep -q '^rr\.example\.net {$' "$root/etc/caddy/Caddyfile" || fail "domain not i
 called "useradd --system --home-dir /opt/railradius --no-create-home --shell /usr/sbin/nologin railradius" \
   || fail "no system user"
 called "apt-get update -q" || fail "no apt update after adding Caddy's repository"
+called "debconf msmtp msmtp/apparmor boolean false" || fail "msmtp's AppArmor question not answered"
+called "apt-get frontend=noninteractive" || fail "apt-get install may ask questions"
 called "systemctl enable railradius" || fail "unit not enabled"
 ! grep -q 'systemctl \(start\|restart\) railradius' "$calls" || fail "started without a jar"
 called "systemctl reload caddy" || fail "Caddy not reloaded"
