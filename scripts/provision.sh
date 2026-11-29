@@ -61,7 +61,8 @@ put "$work/caddy.list" "$caddy_list" 644 && apt-get update -q
 # No questions, so the script runs unattended. msmtp's AppArmor profile can refuse the crash mail's msmtp -C on its
 # temporary config file, so that profile stays off.
 echo "msmtp msmtp/apparmor boolean false" | debconf-set-selections
-DEBIAN_FRONTEND=noninteractive apt-get install -y -q openjdk-25-jre-headless caddy msmtp ufw
+# nano: the launch checklist edits /etc/railradius.env with it, and the minimal image has no editor of that kind
+DEBIAN_FRONTEND=noninteractive apt-get install -y -q openjdk-25-jre-headless caddy msmtp ufw nano
 
 # User and files. data/ must be writable for the app (feed-alerts.json).
 if ! id railradius > /dev/null 2>&1; then
@@ -133,6 +134,6 @@ if put "$work/Caddyfile" /etc/caddy/Caddyfile 644; then
 fi
 
 say "done. Next (docs/HOSTING.md → Launch checklist):"
-grep -q CHANGE_ME "$root/etc/railradius.env" && say "  fill in every CHANGE_ME in /etc/railradius.env"
+grep -q =CHANGE_ME "$root/etc/railradius.env" && say "  fill in every CHANGE_ME in /etc/railradius.env"
 [ -f "$root$app/railradius.jar" ] || say "  upload jar, frontend/ and data/, then: sudo systemctl start railradius"
 say "  from the dev machine: RAILRADIUS_URL=https://$domain scripts/probe.sh --public"

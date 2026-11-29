@@ -55,6 +55,7 @@ called "useradd --system --home-dir /opt/railradius --no-create-home --shell /us
 called "apt-get update -q" || fail "no apt update after adding Caddy's repository"
 called "debconf msmtp msmtp/apparmor boolean false" || fail "msmtp's AppArmor question not answered"
 called "apt-get frontend=noninteractive" || fail "apt-get install may ask questions"
+grep -q "apt-get install .* nano$" "$calls" || fail "nano not installed"
 called "systemctl enable railradius" || fail "unit not enabled"
 ! grep -q 'systemctl \(start\|restart\) railradius' "$calls" || fail "started without a jar"
 called "systemctl reload caddy" || fail "Caddy not reloaded"
@@ -73,7 +74,8 @@ done
 [[ $(grep -c 'connlimit-above' "$root/etc/ufw/before.rules") == 1 ]] || fail "connection cap added twice"
 
 # Filled-in env file is kept; with a jar the service is started, and restarted only when its unit changed
-sed -i 's/CHANGE_ME/secret/' "$root/etc/railradius.env"
+sed -i 's/=CHANGE_ME/=secret/' "$root/etc/railradius.env"
+grep -q '^#.*CHANGE_ME' "$root/etc/railradius.env" || fail "template comment no longer names CHANGE_ME"
 touch "$root/opt/railradius/railradius.jar"
 out=$(run)
 grep -q '^RAILRADIUS_ADMIN_TOKEN=secret$' "$root/etc/railradius.env" || fail "env file overwritten"
