@@ -42,14 +42,15 @@ test('the days are named in the interface language', () => {
 });
 
 test('a train with a weekday pattern shows its first and last day', () => {
-    assert.equal(trainDaysText(days([6, 7], 30)), 'Departs Sat, Sun · Dec 4 – Mar 14');
+    assert.equal(trainDaysText(days([6, 7], 30)), 'Sat, Sun · Dec 4 – Mar 14');
+    assert.equal(trainDaysText(days([1, 2, 3, 4, 5, 6, 7], 30)), 'Daily · Dec 4 – Mar 14');
     setLanguage('de');
     assert.equal(trainDaysText(days([1, 4, 5], 6, NEXT_DATES, '2026-12-11')),
-        'Abfahrt Mo, Do, Fr · 4. Dez. – 11. Dez.');
+        'Mo, Do, Fr · 4. Dez. – 11. Dez.');
 });
 
 test('a train listed by its dates needs no range', () => {
-    assert.equal(trainDaysText(days([], 2)), 'Departs only Fri, Dec 4 · Fri, Dec 11');
+    assert.equal(trainDaysText(days([], 3)), 'Only Fri, Dec 4 · Fri, Dec 11 and 1 more day');
 });
 
 test('only an irregular journey or one without a common day lists the days of each train', () => {

@@ -12,23 +12,28 @@ const MIN_RANGE_LENGTH = 3;
  * dayCount, dates (the next few, ISO), lastDate }.
  */
 export function runningDaysText({ weekdays, dayCount, dates }) {
-    if (weekdays.length === 0) {
-        const listed = t('journey.departsOnDates', { dates: dates.map(dateName).join(' · ') });
-        const more = dayCount - dates.length;
-        return more > 0 ? `${listed} ${t('journey.moreDays', { count: more })}` : listed;
-    }
+    if (weekdays.length === 0) return datesText('journey.departsOnDates', dates, dayCount);
     if (weekdays.length === WEEK_DAYS) return t('journey.departsDaily');
     return t('journey.departsOn', { days: weekdayPattern(weekdays) });
 }
 
 /**
- * A train's days, with its first and last day after a weekday pattern: "Departs Sat, Sun · Dec 13 – Mar 14". The
- * pattern alone hides that trains of a journey run in different periods, such as before and after a timetable change.
+ * A train's days under it, without "Departs" so the line fits beside its calendar icon, with its first and last day
+ * after a weekday pattern: "Sat, Sun · Dec 13 – Mar 14", "Daily · Nov 29 – Dec 12", or "Only Fri, Dec 4 · Fri,
+ * Dec 11". The pattern alone hides that trains of a journey run in different periods, such as before and after a
+ * timetable change.
  */
-export function trainDaysText(runningDays) {
-    const text = runningDaysText(runningDays);
-    if (runningDays.weekdays.length === 0) return text;
-    return `${text} · ${dayMonthName(runningDays.dates[0])} – ${dayMonthName(runningDays.lastDate)}`;
+export function trainDaysText({ weekdays, dayCount, dates, lastDate }) {
+    if (weekdays.length === 0) return datesText('journey.onlyDates', dates, dayCount);
+    const days = weekdays.length === WEEK_DAYS ? t('journey.daily') : weekdayPattern(weekdays);
+    return `${days} · ${dayMonthName(dates[0])} – ${dayMonthName(lastDate)}`;
+}
+
+/** The dates in the message of key, and how many more days there are. */
+function datesText(key, dates, dayCount) {
+    const listed = t(key, { dates: dates.map(dateName).join(' · ') });
+    const more = dayCount - dates.length;
+    return more > 0 ? `${listed} ${t('journey.moreDays', { count: more })}` : listed;
 }
 
 /**

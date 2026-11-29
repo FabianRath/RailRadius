@@ -76,6 +76,8 @@ export default {
     'journey.departsDaily': 'Abfahrt täglich',
     'journey.departsOn': 'Abfahrt {days}',
     'journey.departsOnDates': 'Abfahrt nur {dates}',
+    'journey.daily': 'Täglich',
+    'journey.onlyDates': 'Nur {dates}',
     'journey.moreDays': { one: 'und {count} weiterer Tag', other: 'und {count} weitere Tage' },
     'journey.breaksCommonDay': 'kein gemeinsamer Tag mit den Zügen davor',
     'journey.arrivesLater': { one: 'Ankunft am nächsten Tag', other: 'Ankunft {count} Tage später' },
