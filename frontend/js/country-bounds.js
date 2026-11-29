@@ -1,4 +1,4 @@
-// Approximate bounding boxes of the countries the backend can report (the ISO codes in borders/europe.geojson),
+// Approximate bounding boxes of the countries the backend can report (the ISO codes in borders/countries.geojson),
 // so the first view can fit the covered countries. Mainland extent only: remote islands without rail
 // (Svalbard, Canaries, Azores, Crete, Bornholm, Shetland) would only zoom the map out.
 
