@@ -25,7 +25,6 @@
       "Bash(unzip -l *)"
     ],
     "deny": [
-      "Read(**/target/**)",
       "Bash(git push --force*)"
     ]
   },
