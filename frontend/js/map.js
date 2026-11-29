@@ -63,6 +63,7 @@ const STATION_LABEL_TIERS = [
     { minImportance: 4, minZoom: 8, sizePx: 11 },
     { minImportance: 0, minZoom: 10, sizePx: 11 }
 ];
+const STATION_LABEL_LAYERS = STATION_LABEL_TIERS.map((tier, index) => stationLabelLayerId(index));
 const STATION_LABEL_FONT = ['Noto Sans Regular'];
 const STATION_LABEL_OFFSET_EM = 0.6;
 const STATION_LABEL_HALO_PX = 1.4;
@@ -222,10 +223,16 @@ function applyDataColors() {
     setPaint(['journey-lines', 'journey-unmatched'], 'line-color', colorByLevel);
     setPaint([LAYERS.reachable], 'circle-color', colorByLevel);
     setPaint([LAYERS.reachable], 'circle-stroke-color', stroke);
+    setPaint(STATION_LABEL_LAYERS, 'text-color', cssVar('--map-label'));
+    setPaint(STATION_LABEL_LAYERS, 'text-halo-color', cssVar('--map-label-halo'));
     for (let level = 0; level <= MAX_TRANSFER_LEVEL; level++) {
         setPaint([areaLayerId(level)], 'heatmap-color',
             ['step', ['heatmap-density'], 'transparent', AREA_DENSITY_THRESHOLD, cssVar(`--transfer-${level}`)]);
     }
+}
+
+function stationLabelLayerId(index) {
+    return `station-labels-${index}`;
 }
 
 /** Each tier's names from its zoom on; a tier holds only the stations no tier above it named. */
@@ -235,16 +242,13 @@ function addStationLabelTier(index) {
     const importance = ['get', 'importance'];
     const filter = ['all', ['>=', importance, minImportance]];
     if (upper) filter.push(['<', importance, upper.minImportance]);
-    map.addLayer({ id: `station-labels-${index}`, type: 'symbol', source: 'station-labels', minzoom: minZoom, filter,
+    map.addLayer({ id: stationLabelLayerId(index), type: 'symbol', source: 'station-labels', minzoom: minZoom, filter,
         layout: {
             'text-field': ['get', 'name'], 'text-font': STATION_LABEL_FONT, 'text-size': sizePx,
             'text-anchor': 'left', 'text-offset': [STATION_LABEL_OFFSET_EM, 0],
             'symbol-sort-key': ['-', importance]
         },
-        paint: {
-            'text-color': cssVar('--map-label'),
-            'text-halo-color': cssVar('--map-label-halo'), 'text-halo-width': STATION_LABEL_HALO_PX
-        } });
+        paint: { 'text-halo-width': STATION_LABEL_HALO_PX } });
 }
 
 /** Names the stations ({ name, latitude, longitude, importance }) on the map. */
