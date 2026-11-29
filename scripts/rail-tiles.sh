@@ -1,24 +1,26 @@
 #!/usr/bin/env bash
-# Builds the rail-only basemap tiles (#93, #98) into backend/data/rail-tiles/, which the backend serves at /tiles/rail/.
-# Downloads the Geofabrik extracts and the pinned Planetiler jar into the work dir when missing (default
+# Builds the rail-only basemap tiles (#93, #98) into backend/data/rail-tiles.pmtiles (#173), which the backend serves at
+# /tiles/rail/. Downloads the Geofabrik extracts and the pinned Planetiler jar into the work dir when missing (default
 # backend/data/osm-rail/, gitignored; RAIL_TILES_WORK moves it to a disk with room for Europe, e.g. E:/TMP/osm-rail: on
 # Windows with its drive letter, as Java reads /f/TMP as C:\f\TMP).
-# Planetiler reads one OSM file per run: the dev area is one run per country, joined by rail-tiles-merge.mjs; europe
-# is one run on the Europe extract. Each run reads the extract's rail-only copy (#141, scripts/rail-extract.sh), which
-# gives the same tiles as the full one in a fraction of the time. Needs Java 21+, Node and osmium-tool.
+# Planetiler reads each extract's rail-only copy (#141, scripts/rail-extract.sh), which gives the same tiles as the
+# full one in a fraction of the time. It takes one OSM file per run, so the dev area's three rail-only copies are
+# first merged into one with osmium; europe is the one Europe extract. Needs Java 21+ and osmium-tool.
 # Usage: scripts/rail-tiles.sh [europe]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PLANETILER_VERSION=0.10.2
 WORK=${RAIL_TILES_WORK:-backend/data/osm-rail}
-OUT=backend/data/rail-tiles
+OUT=backend/data/rail-tiles.pmtiles
 JAR="$WORK/planetiler-$PLANETILER_VERSION.jar"
 if [[ "${1:-}" == europe ]]; then
   EXTRACTS="europe"
+  INPUT="$WORK/europe.rail.osm.pbf"
   # Europe's rail-only extract peaked at 3.2 GB of heap; the node map (~1 GB) goes to the tmpdir, memory-mapped
   HEAP=6g
 else
   EXTRACTS="europe/austria europe/hungary europe/slovakia"
+  INPUT="$WORK/dev.rail.osm.pbf"
   HEAP=2g
 fi
 
@@ -32,58 +34,51 @@ fetch() {
 
 mkdir -p "$WORK"
 fetch "https://github.com/onthegomap/planetiler/releases/download/v$PLANETILER_VERSION/planetiler.jar" "$JAR"
-# The dev area's parts are kept in $PARTS/<name>/ (on OUT's drive, so the merge reads them without a copy) with a key
-# of every input Planetiler's output depends on in $PARTS/<name>.key: a rerun reuses each part whose key still matches
-# and only merges (#138). The key is written after Planetiler finished, so a part left half-written by an interrupted
-# run is never reused. Europe's single part is moved into place instead, as copying its 88k files would cost more
-# than rebuilding it.
-PARTS=$OUT-parts
-keep=$(( $(wc -w <<< "$EXTRACTS") > 1 ))
-parts=()
-keys=""
-inputs="\"planetiler-$PLANETILER_VERSION.jar\", \"rail-tiles.yml\""
+rails=()
 for extract in $EXTRACTS; do
   name=$(basename "$extract")
   fetch "https://download.geofabrik.de/$extract-latest.osm.pbf" "$WORK/$name.osm.pbf"
   scripts/rail-extract.sh "$WORK/$name.osm.pbf"
-  part="$PARTS/$name"
-  # Planetiler takes the output as a URI, and would read a drive letter as its scheme
-  uri="$part"
-  [[ "$part" == ?:* ]] && uri="file:///$part"
-  args=(generate-custom --schema=scripts/rail-tiles.yml --osm_path="$WORK/$name.rail.osm.pbf"
-    --output="$uri?format=files" --tile_compression=none --tmpdir="$WORK/tmp" --storage=mmap)
-  key="planetiler $PLANETILER_VERSION ${args[*]}
-$(sha256sum "$WORK/$name.rail.osm.pbf" scripts/rail-tiles.yml | cut -d' ' -f1)"
-  parts+=("$part")
-  keys+="$key"$'\n'
-  inputs+=", \"$name.rail.osm.pbf\""
-  if (( keep )) && [[ -d "$part" && "$(cat "$part.key" 2>/dev/null)" == "$key" ]]; then
-    echo "Reusing $part: its inputs are unchanged"
-    continue
-  fi
-  rm -rf "$part.key" "$part"
-  mkdir -p "$PARTS"
-  # No --force, so Planetiler's own check stops the run when the disk is too small
-  java -Xmx$HEAP -jar "$JAR" "${args[@]}"
-  if (( keep )); then echo "$key" > "$part.key"; fi
+  rails+=("$WORK/$name.rail.osm.pbf")
 done
-# Built next to the served folder and swapped in at the end, so the backend never serves half a tileset
-rm -rf "$OUT.new"
-if (( ${#parts[@]} == 1 )); then
-  mv "${parts[0]}" "$OUT.new"
-  rmdir "$PARTS" 2>/dev/null || true
-else
-  node scripts/rail-tiles-merge.mjs "$OUT.new" "${parts[@]}"
+# The tiles' bounds: the union of the extracts' header boxes. osmium merge writes no box, and Planetiler would then
+# take the whole world, so MapLibre would ask for tiles far outside the data
+bounds=$(for rail in "${rails[@]}"; do osmium fileinfo -g header.boxes "$rail"; done | tr -d '()\r' | awk -F, '
+  NR == 1 || $1 < w { w = $1 } NR == 1 || $2 < s { s = $2 } NR == 1 || $3 > e { e = $3 } NR == 1 || $4 > n { n = $4 }
+  END { print w "," s "," e "," n }')
+if (( ${#rails[@]} > 1 )); then
+  newer=0
+  for rail in "${rails[@]}"; do [[ "$rail" -nt "$INPUT" ]] && newer=1; done
+  if [[ ! -f "$INPUT" ]] || (( newer )); then
+    echo "Writing $INPUT"
+    osmium merge "${rails[@]}" --overwrite --output-format=pbf --output="$INPUT.part" --no-progress
+    mv "$INPUT.part" "$INPUT"
+  fi
 fi
-# Inside the folder, so it moves with the tiles it describes (#156); the hash is of every run's key
-cat > "$OUT.new/build.json" <<EOF
+
+# Built next to the served file and moved over it at the end, so the backend never serves half a tileset. Planetiler
+# takes the output as a URI, and would read a drive letter as its scheme; the format is named as .part is no extension
+# it knows
+uri="$OUT.part"
+[[ "$uri" == ?:* ]] && uri="file:///$uri"
+rm -f "$OUT.part"
+# No --force, so Planetiler's own check stops the run when the disk is too small. The tiles are stored gzipped, as
+# the backend sends them (Content-Encoding: gzip)
+args=(generate-custom --schema=scripts/rail-tiles.yml --osm_path="$INPUT" --bounds="$bounds"
+  --output="$uri?format=pmtiles" --tile_compression=gzip --tmpdir="$WORK/tmp" --storage=mmap)
+java -Xmx$HEAP -jar "$JAR" "${args[@]}"
+rm -rf "$WORK/tmp"
+key="planetiler $PLANETILER_VERSION ${args[*]}
+$(sha256sum "${rails[@]}" scripts/rail-tiles.yml | cut -d' ' -f1)"
+inputs="\"planetiler-$PLANETILER_VERSION.jar\", \"rail-tiles.yml\""
+for rail in "${rails[@]}"; do inputs+=", \"$(basename "$rail")\""; done
+mv "$OUT.part" "$OUT"
+# After the move, so build info never describes a file that is not in place (#156)
+cat > "$OUT.build.json" <<EOF
 {
   "builtAt" : "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-  "sourceHash" : "$(printf '%s' "$keys" | sha256sum | cut -d' ' -f1)",
+  "sourceHash" : "$(printf '%s' "$key" | sha256sum | cut -d' ' -f1)",
   "inputs" : [ $inputs ]
 }
 EOF
-rm -rf "$OUT" "$WORK/tmp"
-mv "$OUT.new" "$OUT"
-# No size (du): on Windows the first stat of each freshly written file waits, ~5 min over Europe's 88k tiles (#166)
-echo "Rail tiles in $OUT: $(find "$OUT" -name '*.pbf' | wc -l) tiles"
+echo "Rail tiles in $OUT: $(du -h "$OUT" | cut -f1)"
