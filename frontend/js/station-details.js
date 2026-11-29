@@ -1,9 +1,11 @@
 // The selected station's journey, in its own column beside the map so it never covers the route drawn on it (F22).
-import { countryBadgeHtml, escapeHtml, fmtChanges, fmtGtfsClock } from './util.js';
+import { countryBadgeHtml, escapeHtml, fmtChanges, fmtGtfsClock, fmtMins } from './util.js';
 import { icon } from './icons.js';
 import { clearJourney, hasCoordinates, MAX_TRANSFER_LEVEL, showJourney } from './map.js';
 import { journeyRoute } from './journey.js';
 import { getStation } from './reachability.js';
+import { runningDaysText } from './running-days.js';
+import { t } from './i18n.js';
 
 const panel = document.getElementById('stationDetails');
 const body = document.getElementById('stationDetailsBody');
@@ -49,7 +51,8 @@ function summaryHtml(station) {
     const trainLegs = (station.legs ?? []).filter(leg => leg.type === 'TRAIN');
     const times = trainLegs.length
         ? `${fmtGtfsClock(trainLegs[0].departureTime)} – ${fmtGtfsClock(trainLegs.at(-1).arrivalTime)}` : '';
-    const meta = [times, station.totalDuration, changesText(station.transfers)].filter(Boolean).join(' · ');
+    const meta = [times, durationText(station.totalDurationMinutes), changesText(station.transfers)]
+        .filter(Boolean).join(' · ');
     return '<div class="journey-summary">'
         + `<div class="journey-dest">${escapeHtml(station.stopName)}${countryBadgeHtml(station.country)}</div>`
         + (meta ? `<div class="journey-meta">${escapeHtml(meta)}</div>` : '')
@@ -58,8 +61,12 @@ function summaryHtml(station) {
 
 function changesText(transfers) {
     if (transfers == null) return '';
-    if (transfers === 0) return 'direct';
+    if (transfers === 0) return t('journey.direct');
     return fmtChanges(transfers);
+}
+
+function durationText(minutes) {
+    return minutes == null ? '' : fmtMins(minutes);
 }
 
 /**
@@ -68,10 +75,10 @@ function changesText(transfers) {
  */
 function runningDaysHtml(station) {
     if (station.hasCommonDay === false) {
-        return noteHtml('triangle-alert', 'No single day on which all these trains run');
+        return noteHtml('triangle-alert', escapeHtml(t('journey.noCommonDay')));
     }
     if (!station.runningDays) return '';
-    return noteHtml('calendar', escapeHtml(station.runningDays));
+    return noteHtml('calendar', escapeHtml(runningDaysText(station.runningDays)));
 }
 
 /**
@@ -80,8 +87,7 @@ function runningDaysHtml(station) {
  */
 function roundTripHtml(station) {
     if (!station.roundTripStation) return '';
-    return noteHtml('triangle-alert',
-        `Contains a round trip: passes ${escapeHtml(station.roundTripStation)} twice`);
+    return noteHtml('triangle-alert', escapeHtml(t('journey.roundTrip', { station: station.roundTripStation })));
 }
 
 function noteHtml(iconName, textHtml) {
@@ -95,8 +101,9 @@ function journeyHtml(station) {
 }
 
 function tableHtml(rowsHtml) {
-    return '<div class="journey-thead"><span class="board-label">Time</span><span class="board-label">Station</span>'
-        + '<span class="board-label journey-train">Train</span></div>'
+    return `<div class="journey-thead"><span class="board-label">${escapeHtml(t('journey.time'))}</span>`
+        + `<span class="board-label">${escapeHtml(t('journey.station'))}</span>`
+        + `<span class="board-label journey-train">${escapeHtml(t('journey.train'))}</span></div>`
         + rowsHtml;
 }
 
@@ -104,20 +111,20 @@ function legsHtml(legs) {
     let trainIndex = 0;
     return legs.map(leg => {
         if (leg.type === 'TRAIN') return trainLegHtml(leg, trainIndex++);
-        if (leg.type === 'TRANSFER') return changeHtml(leg.fromStation, leg.duration);
+        if (leg.type === 'TRANSFER') return changeHtml(leg.fromStation, durationText(leg.durationMinutes));
         return '';
     }).join('');
 }
 
 /** Train number, times and direction, so the train can be found on the operator's site. */
 function trainLegHtml(leg, trainIndex) {
-    const sub = [leg.headsign && `towards ${leg.headsign}`, leg.operator].filter(Boolean).join(' · ');
+    const sub = [leg.headsign && t('journey.towards', { headsign: leg.headsign }), leg.operator].filter(Boolean).join(' · ');
     const from = `<span class="journey-from">${escapeHtml(leg.fromStation)}</span>${countryBadgeHtml(leg.fromCountry)}`
         + (sub ? `<div class="journey-sub">${escapeHtml(sub)}</div>` : '');
     // Same index journeyRoute gives the train's line, so the badge matches its colour on the map
     const level = Math.min(trainIndex, MAX_TRANSFER_LEVEL);
     const badge = `<span class="train-badge level-${level}">${escapeHtml(trainTitle(leg))}</span>`;
-    const duration = `<span class="journey-duration">${escapeHtml(leg.duration)}</span>`;
+    const duration = `<span class="journey-duration">${escapeHtml(durationText(leg.durationMinutes))}</span>`;
     return rowHtml(timeHtml(leg.departureTime), from, badge)
         + rowHtml(timeHtml(leg.arrivalTime), arrivalHtml(leg.toStation), duration);
 }
@@ -132,7 +139,7 @@ function arrivalHtml(stationName) {
 }
 
 function changeHtml(stationName, duration) {
-    const text = [`Change at ${stationName}`, duration].filter(Boolean).join(' · ');
+    const text = [t('journey.changeAt', { station: stationName }), duration].filter(Boolean).join(' · ');
     return `<div class="journey-change">${escapeHtml(text)}</div>`;
 }
 
@@ -151,11 +158,11 @@ function timeHtml(gtfsTime) {
 function trainTitle(leg) {
     const name = leg.trainName;
     const number = leg.trainNumber;
-    if (!number) return name || 'Train';
+    if (!number) return name || t('journey.train');
     const numeric = /^\d+$/.test(number);
     if (name?.split(/\s+/).includes(number)) return name;
     if (numeric && name && /^\p{L}+$/u.test(name)) return `${name} ${number}`;
-    return numeric ? `Train ${number}` : number;
+    return numeric ? t('journey.trainNumber', { number }) : number;
 }
 
 /** Fallback when the backend sent no legs: only the station sequence is known. */

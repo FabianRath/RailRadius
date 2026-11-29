@@ -2,6 +2,7 @@ package com.railradius.service;
 
 import com.railradius.dto.ReachableStation;
 import com.railradius.dto.ReachableStationSummary;
+import com.railradius.dto.SearchError;
 import com.railradius.service.SearchRequestValidator.SearchRequest;
 import com.railradius.service.SearchRequestValidator.ValidSearch;
 import lombok.extern.slf4j.Slf4j;
@@ -29,6 +30,8 @@ public class ReachabilityService {
     private static final String OUT_OF_MEMORY_MESSAGE = "The server is too busy for this search, please try again later";
     // An unexpected exception's text is internal detail, so the client gets this instead (B43)
     private static final String INTERNAL_ERROR_MESSAGE = "Something went wrong on the server, please try again later";
+    // The error event's reason for a failure that is no refusal
+    private static final String FAILED_REASON = "FAILED";
 
     private final ReachabilityCache cache;
     private final SearchAdmission admission;
@@ -80,7 +83,7 @@ public class ReachabilityService {
      * at once. Runs on a worker thread; the HTTP
      * response stays open until it completes. A search that waits for a {@link SearchGate} permit sends SSE comments
      * meanwhile, and the search stops when a send fails because the client is gone, which frees its permit. A refused
-     * search ({@link SearchRefusal}) gets an error event with the refusal's message instead.
+     * search ({@link SearchRefusal}) gets an error event with the refusal's reason instead.
      */
     public void calculateReachabilityStreaming(SearchAdmission.Client client, SearchRequest request,
                                                SseEmitter emitter) {
@@ -104,29 +107,33 @@ public class ReachabilityService {
             log.info("Stream stopped after {} ms: {}", System.currentTimeMillis() - startMs, e.getMessage());
             emitter.complete();
         } catch (SearchRefusal e) {
-            sendError(emitter, e.getReason());
+            sendError(emitter, e.toSearchError());
         } catch (Exception e) {
             log.error("Search from {} x{} failed", request.startId(), request.maxTransfers(), e);
-            sendError(emitter, INTERNAL_ERROR_MESSAGE);
+            sendError(emitter, searchError(FAILED_REASON, INTERNAL_ERROR_MESSAGE));
         } catch (OutOfMemoryError e) {
             // The failed search's memory is garbage once it has unwound, and its permit is free, so the app goes on;
             // without this the client would wait for an event forever (B38)
             log.error("Search from {} x{} ran out of memory", request.startId(), request.maxTransfers(),
                     e);
-            sendError(emitter, OUT_OF_MEMORY_MESSAGE);
+            sendError(emitter, searchError(SearchRefusal.Reason.BUSY.name(), OUT_OF_MEMORY_MESSAGE));
         }
     }
 
     // Ends the stream normally: the error event is the client's answer and the caller has logged what it needs.
     // completeWithError would hand the exception to Spring after the response is committed, which logs it as a
     // server error (B39)
-    private static void sendError(SseEmitter emitter, String message) {
+    private static void sendError(SseEmitter emitter, SearchError error) {
         try {
-            emitter.send(SseEmitter.event().name("error").data(message));
+            emitter.send(SseEmitter.event().name("error").data(error));
         } catch (Exception sendError) {
             log.debug("Could not send the error event, the client is gone", sendError);
         }
         emitter.complete();
+    }
+
+    private static SearchError searchError(String reason, String message) {
+        return SearchError.builder().reason(reason).message(message).build();
     }
 
     public Map<String, Object> getCacheStats() {

@@ -6,6 +6,7 @@ import { clearStatus, fmtChanges, showStatus } from './util.js';
 import { isUpdatingTimetables } from './server-status.js';
 import { dismissIntroHint } from './intro-hint.js';
 import { writeDeepLink } from './deep-link.js';
+import { CATALOGUES, fmtNumber, t } from './i18n.js';
 import {
     fetchBrowserJourney, isBrowserDataCached, searchInBrowser, startBrowserEngine, waitForBrowserEngine
 } from './browser-engine.js';
@@ -99,7 +100,7 @@ export function calculate(station, fromLink = false) {
     clearReachableStations();
     setStartStation(station);
     shownStart = station;
-    maxTransfersUsed.textContent = `max ${fmtChanges(query.maxTransfers)}`;
+    maxTransfersUsed.textContent = t('board.maxChanges', { changes: fmtChanges(query.maxTransfers) });
 
     const cached = localResultsCache.get(key);
     if (cached) {
@@ -154,24 +155,32 @@ function streamResults(params, key) {
         startBrowserEngine();
     });
 
-    // Fires for the backend's own 'error' event (message in e.data) and for a lost connection (no data)
+    // Fires for the backend's own 'error' event (its reason in e.data) and for a lost connection (no data)
     stream.addEventListener('error', async e => {
-        console.error('SSE error:', e);
+        console.error('SSE error:', e, e.data);
         endSearch();
-        reachableCount.textContent = results.size > 0 ? results.size.toLocaleString() : '—';
+        reachableCount.textContent = results.size > 0 ? fmtNumber(results.size) : '—';
         if (await isUpdatingTimetables()) return;
-        showStatus('error', e.data ? `Search failed: ${e.data}` : 'Search failed: backend not reachable');
+        showStatus('error', e.data
+            ? t('status.searchFailed', { reason: refusalText(JSON.parse(e.data)) })
+            : t('status.backendUnreachable'));
     });
+}
+
+/** The error event's reason in the interface language; one this page doesn't know yet in the server's words. */
+function refusalText({ reason, message, waitSeconds }) {
+    const key = `refusal.${reason}`;
+    return Object.hasOwn(CATALOGUES.en, key) ? t(key, { waitSeconds }) : message;
 }
 
 function addRoundStations(stations) {
     addResults(stations);
-    loadingCount.textContent = `${results.size.toLocaleString()} stations found`;
+    loadingCount.textContent = t('loading.found', { count: results.size });
 }
 
 function finishSearch(key, info, inBrowser) {
     endSearch();
-    reachableCount.textContent = info.total.toLocaleString();
+    reachableCount.textContent = fmtNumber(info.total);
     const all = [...results.values()];
     localResultsCache.set(key, { stations: all, inBrowser });
     // Fit once at the end, so the view doesn't jump with every round of the search
@@ -183,7 +192,7 @@ function finishSearch(key, info, inBrowser) {
 function addResults(stations) {
     stations.forEach(s => results.set(s.stopId, s));
     addReachableStations(stations);
-    reachableCount.textContent = results.size.toLocaleString();
+    reachableCount.textContent = fmtNumber(results.size);
 }
 
 function fitToResults(stations) {
@@ -203,8 +212,8 @@ function endSearch() {
 function cancelQuery() {
     endSearch();
     const found = results.size;
-    reachableCount.textContent = found > 0 ? found.toLocaleString() : '—';
-    showStatus('info', found > 0 ? `Cancelled — showing ${found.toLocaleString()} partial results` : 'Cancelled');
+    reachableCount.textContent = found > 0 ? fmtNumber(found) : '—';
+    showStatus('info', found > 0 ? t('status.cancelledPartial', { count: found }) : t('status.cancelled'));
 }
 
 function setLoadingState(active) {
@@ -217,10 +226,10 @@ function setLoadingState(active) {
 
 function startElapsedTimer() {
     const startMs = Date.now();
-    loadingCount.textContent = '0 s';
+    loadingCount.textContent = t('loading.elapsed', { seconds: 0 });
     elapsedTimer = setInterval(() => {
         if (results.size > 0) return;
         const elapsedSeconds = Math.floor((Date.now() - startMs) / 1000);
-        loadingCount.textContent = `${elapsedSeconds} s`;
+        loadingCount.textContent = t('loading.elapsed', { seconds: elapsedSeconds });
     }, ELAPSED_TICK_MS);
 }

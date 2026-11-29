@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.dto.RunningDays;
 import com.railradius.model.Connection;
 import com.railradius.model.JourneyPath;
 import com.railradius.util.ResourceLines;
@@ -155,7 +156,17 @@ final class SearchSnapshot {
 
     /** The day ranges and their label. */
     private static String days(ServiceDays days) {
-        return dayRanges(days) + FIELD_SEPARATOR + JourneyRunningDays.describe(days).orElse(NO_LABEL);
+        return dayRanges(days) + FIELD_SEPARATOR
+                + JourneyRunningDays.describe(days).map(SearchSnapshot::label).orElse(NO_LABEL);
+    }
+
+    /** What the page words the days from, such as "weekdays 1,2,3,4,5 of 20 days", or "weekdays none of 2 days". */
+    private static String label(RunningDays runningDays) {
+        // No setEmptyValue: the browser engine's StringJoiner has none
+        StringJoiner weekdays = new StringJoiner(",");
+        runningDays.getWeekdays().forEach(weekday -> weekdays.add(String.valueOf(weekday)));
+        String pattern = runningDays.getWeekdays().isEmpty() ? NO_DAYS : weekdays.toString();
+        return "weekdays " + pattern + " of " + runningDays.getDayCount() + " days";
     }
 
     /** Each ride as trip, board stop and departure, alight stop and arrival: consecutive connections on one trip. */

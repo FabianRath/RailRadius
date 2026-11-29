@@ -1,7 +1,8 @@
 import { Map, Marker, Popup, LngLatBounds, NavigationControl }
     from '../vendor/maplibre-gl/maplibre-gl.mjs';
 import { MAP_STYLE_URL, MAP_CENTER, MAP_ZOOM } from './config.js';
-import { cssVar } from './util.js';
+import { cssVar, escapeHtml } from './util.js';
+import { t } from './i18n.js';
 import { withLatinLabels } from './map-labels.js';
 import { railTileSource } from './rail-tiles.js';
 
@@ -89,7 +90,11 @@ export function initMap(containerId, railTiles) {
     map = new Map({
         container: containerId, center: MAP_CENTER, zoom: MAP_ZOOM,
         // The legal page must be one click from every view, and the attribution is always shown
-        attributionControl: { compact: false, customAttribution: '<a href="legal.html">Legal notice & privacy</a>' },
+        attributionControl: {
+            compact: false,
+            customAttribution: `<a href="${escapeHtml(t('about.legalPage'))}">${escapeHtml(t('map.legal'))}</a>`
+        },
+        locale: { 'NavigationControl.ZoomIn': t('map.zoomIn'), 'NavigationControl.ZoomOut': t('map.zoomOut') },
     });
     // Rewritten before the first render, which already fetches the fonts its labels need
     map.setStyle(MAP_STYLE_URL, { transformStyle: (previous, next) => withoutClutter(withLatinLabels(next)) });

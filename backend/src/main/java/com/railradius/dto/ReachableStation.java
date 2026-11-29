@@ -23,8 +23,8 @@ public class ReachableStation {
     private List<String> path;
     private List<String> pathNames;
     private List<JourneyLeg> legs;
-    // When every train of the journey runs, e.g. "Runs Mon–Fri" or "Irregular: 2 days in the timetable"; null without calendar data
-    private String runningDays;
+    // When every train of the journey runs; null without calendar data or without a common day
+    private RunningDays runningDays;
     // False if the trains share no date: the search compares days by weekday and 6-week period only (B33)
     private Boolean hasCommonDay;
     // Name of a station the journey passes twice, or null: a round trip that bridges a wait longer than the limit (F24)
