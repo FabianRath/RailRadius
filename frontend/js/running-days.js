@@ -1,5 +1,5 @@
 // The days a journey or one of its trains leaves on, as the connection panel says them, in the interface's language.
-import { dateName, t, weekdayName } from './i18n.js';
+import { dateName, dayMonthName, t, weekdayName } from './i18n.js';
 import { fmtClock, gtfsMinutes, MINUTES_PER_DAY } from './util.js';
 
 const WEEK_DAYS = 7;
@@ -9,7 +9,7 @@ const MIN_RANGE_LENGTH = 3;
 /**
  * "Departs Mon–Fri", "Departs Sat, Sun", "Departs daily", or without a weekday pattern its next dates, "Departs only
  * Fri, Dec 4 · Fri, Dec 11 and 3 more days". runningDays is the server's { weekdays (ISO, 1 = Monday, ascending),
- * dayCount, dates (the next few, ISO) }.
+ * dayCount, dates (the next few, ISO), lastDate }.
  */
 export function runningDaysText({ weekdays, dayCount, dates }) {
     if (weekdays.length === 0) {
@@ -19,6 +19,16 @@ export function runningDaysText({ weekdays, dayCount, dates }) {
     }
     if (weekdays.length === WEEK_DAYS) return t('journey.departsDaily');
     return t('journey.departsOn', { days: weekdayPattern(weekdays) });
+}
+
+/**
+ * A train's days, with its first and last day after a weekday pattern: "Departs Sat, Sun · Dec 13 – Mar 14". The
+ * pattern alone hides that trains of a journey run in different periods, such as before and after a timetable change.
+ */
+export function trainDaysText(runningDays) {
+    const text = runningDaysText(runningDays);
+    if (runningDays.weekdays.length === 0) return text;
+    return `${text} · ${dayMonthName(runningDays.dates[0])} – ${dayMonthName(runningDays.lastDate)}`;
 }
 
 /**

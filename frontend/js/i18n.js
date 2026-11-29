@@ -74,6 +74,12 @@ export function dateName(isoDate) {
         .format(new Date(`${isoDate}T00:00:00Z`));
 }
 
+/** A date's day and month, e.g. "Dec 4" for "2026-12-04". */
+export function dayMonthName(isoDate) {
+    return new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short', timeZone: 'UTC' })
+        .format(new Date(`${isoDate}T00:00:00Z`));
+}
+
 function pluralForm(forms, count) {
     return forms[pluralRules.select(count ?? 0)] ?? forms.other;
 }

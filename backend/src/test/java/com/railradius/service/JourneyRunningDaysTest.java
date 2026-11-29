@@ -55,7 +55,7 @@ class JourneyRunningDaysTest {
                 date -> date.getDayOfMonth() % 3 == 0);
 
         assertThat(JourneyRunningDays.describe(twoDays, 0)).hasValue(new RunningDays(List.of(), 2,
-                List.of("2026-01-06", "2026-01-09")));
+                List.of("2026-01-06", "2026-01-09"), "2026-01-09"));
     }
 
     @Test
@@ -75,11 +75,11 @@ class JourneyRunningDaysTest {
         ServiceDays oneDay = days(LocalDate.of(2025, 12, 12), LocalDate.of(2025, 12, 12), date -> true);
 
         assertThat(JourneyRunningDays.describe(oneDay, 0))
-                .hasValue(new RunningDays(List.of(), 1, List.of("2025-12-12")));
+                .hasValue(new RunningDays(List.of(), 1, List.of("2025-12-12"), "2025-12-12"));
     }
 
     @Test
-    void onlyTheNextFiveDatesAreListedButAllAreCounted() {
+    void theNextFiveDatesAreListedWithTheDayCountAndTheLastDay() {
         ServiceDays daily = days(LocalDate.of(2026, 1, 5), LocalDate.of(2026, 1, 31), date -> true);
 
         RunningDays described = JourneyRunningDays.describe(daily, 0).orElseThrow();
@@ -87,6 +87,7 @@ class JourneyRunningDaysTest {
         assertThat(described.getDates())
                 .containsExactly("2026-01-05", "2026-01-06", "2026-01-07", "2026-01-08", "2026-01-09");
         assertThat(described.getDayCount()).isEqualTo(27);
+        assertThat(described.getLastDate()).isEqualTo("2026-01-31");
     }
 
     // A train of the Friday service that leaves at 24:30 leaves on Saturday

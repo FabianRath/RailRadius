@@ -6,7 +6,9 @@ import { icon } from './icons.js';
 import { clearJourney, hasCoordinates, MAX_TRANSFER_LEVEL, showJourney } from './map.js';
 import { journeyRoute } from './journey.js';
 import { getStation } from './reachability.js';
-import { arrivalDayText, journeyTimes, laterDayText, runningDaysText, showsTrainDays } from './running-days.js';
+import {
+    arrivalDayText, journeyTimes, laterDayText, runningDaysText, showsTrainDays, trainDaysText
+} from './running-days.js';
 import { t } from './i18n.js';
 
 const panel = document.getElementById('stationDetails');
@@ -151,7 +153,7 @@ function trainLegHtml(leg, trainIndex, withTrainDays) {
 function trainDaysHtml(leg) {
     if (!leg.runningDays) return '';
     const breaks = leg.breaksCommonDay === true;
-    const text = [runningDaysText(leg.runningDays), breaks && t('journey.breaksCommonDay')]
+    const text = [trainDaysText(leg.runningDays), breaks && t('journey.breaksCommonDay')]
         .filter(Boolean).join(' · ');
     return `<div class="journey-train-days${breaks ? ' is-breaking' : ''}">`
         + `${icon(breaks ? 'triangle-alert' : 'calendar')}<span>${escapeHtml(text)}</span></div>`;

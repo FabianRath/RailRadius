@@ -65,10 +65,10 @@ final class JourneyRunningDays {
     }
 
     /**
-     * The weekdays it runs on, such as Mon–Fri, how many days, and the next few dates. Each day counts dayOffset days
-     * later: the day it departs on, when that is after the service day. A weekday counts if it runs on at least half
-     * of its dates between the first and last day, so holidays don't break the pattern; with too few days for a
-     * pattern there are no weekdays, which the page words as irregular. Empty without calendar data or days.
+     * The weekdays it runs on, such as Mon–Fri, how many days, the next few dates and the last one. Each day counts
+     * dayOffset days later: the day it departs on, when that is after the service day. A weekday counts if it runs on
+     * at least half of its dates between the first and last day, so holidays don't break the pattern; with too few
+     * days for a pattern there are no weekdays, which the page words as irregular. Empty without calendar data or days.
      */
     static Optional<RunningDays> describe(ServiceDays days, int dayOffset) {
         List<LocalDate> dates = days.epochDays().mapToObj(day -> LocalDate.ofEpochDay((long) day + dayOffset))
@@ -86,6 +86,7 @@ final class JourneyRunningDays {
             }
         }
         List<String> nextDates = dates.stream().limit(MAX_LISTED_DATES).map(LocalDate::toString).toList();
-        return Optional.of(RunningDays.builder().weekdays(weekdays).dayCount(dates.size()).dates(nextDates).build());
+        return Optional.of(RunningDays.builder().weekdays(weekdays).dayCount(dates.size()).dates(nextDates)
+                .lastDate(dates.getLast().toString()).build());
     }
 }

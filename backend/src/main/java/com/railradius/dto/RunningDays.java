@@ -19,4 +19,6 @@ public class RunningDays {
     private int dayCount;
     // The next days it runs from today on, as ISO dates (2026-12-04), ascending; at most a few of dayCount
     private List<String> dates;
+    // The last day it runs, as an ISO date, so a train's dates can be shown as a range (#186)
+    private String lastDate;
 }

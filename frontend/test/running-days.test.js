@@ -1,7 +1,7 @@
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    arrivalDayText, journeyTimes, laterDayText, runningDaysText, showsTrainDays
+    arrivalDayText, journeyTimes, laterDayText, runningDaysText, showsTrainDays, trainDaysText
 } from '../js/running-days.js';
 import { FALLBACK_LANGUAGE, setLanguage } from '../js/i18n.js';
 
@@ -9,8 +9,8 @@ afterEach(() => setLanguage(FALLBACK_LANGUAGE));
 
 const NEXT_DATES = ['2026-12-04', '2026-12-11'];
 
-function days(weekdays, dayCount, dates = NEXT_DATES) {
-    return { weekdays, dayCount, dates };
+function days(weekdays, dayCount, dates = NEXT_DATES, lastDate = '2027-03-14') {
+    return { weekdays, dayCount, dates, lastDate };
 }
 
 test('three or more consecutive weekdays become a range', () => {
@@ -39,6 +39,17 @@ test('the days are named in the interface language', () => {
     setLanguage('de');
     assert.equal(runningDaysText(days([1, 2, 3, 4, 5], 20)), 'Abfahrt Mo–Fr');
     assert.equal(runningDaysText(days([], 4)), 'Abfahrt nur Fr., 4. Dez. · Fr., 11. Dez. und 2 weitere Tage');
+});
+
+test('a train with a weekday pattern shows its first and last day', () => {
+    assert.equal(trainDaysText(days([6, 7], 30)), 'Departs Sat, Sun · Dec 4 – Mar 14');
+    setLanguage('de');
+    assert.equal(trainDaysText(days([1, 4, 5], 6, NEXT_DATES, '2026-12-11')),
+        'Abfahrt Mo, Do, Fr · 4. Dez. – 11. Dez.');
+});
+
+test('a train listed by its dates needs no range', () => {
+    assert.equal(trainDaysText(days([], 2)), 'Departs only Fri, Dec 4 · Fri, Dec 11');
 });
 
 test('only an irregular journey or one without a common day lists the days of each train', () => {

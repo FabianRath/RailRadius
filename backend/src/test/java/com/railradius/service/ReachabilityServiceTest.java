@@ -319,7 +319,7 @@ class ReachabilityServiceTest {
         Search search = query(graph, "zeta:Z1", 1, 0, 180);
 
         assertThat(find(search, "zeta:Z9")).get().extracting(ReachableStation::getRunningDays)
-                .isEqualTo(new RunningDays(List.of(), 2, List.of("2026-03-28", "2026-03-29")));
+                .isEqualTo(new RunningDays(List.of(), 2, List.of("2026-03-28", "2026-03-29"), "2026-03-29"));
         // ZT1 → ZT3 runs on weekdays only, and none is left
         assertThat(find(search, "zeta:Z4")).isEmpty();
     }
