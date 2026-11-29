@@ -88,7 +88,8 @@ export function initMap(containerId, railTiles) {
     // The licences require the credit; spelled out, its own (i) toggle can't be mistaken for the about button
     map = new Map({
         container: containerId, center: MAP_CENTER, zoom: MAP_ZOOM,
-        attributionControl: { compact: false },
+        // The legal page must be one click from every view, and the attribution is always shown
+        attributionControl: { compact: false, customAttribution: '<a href="legal.html">Legal notice & privacy</a>' },
     });
     // Rewritten before the first render, which already fetches the fonts its labels need
     map.setStyle(MAP_STYLE_URL, { transformStyle: (previous, next) => withoutClutter(withLatinLabels(next)) });

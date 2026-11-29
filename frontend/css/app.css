@@ -1407,6 +1407,53 @@ input[type="number"]::-webkit-inner-spin-button {
     color: var(--accent);
 }
 
+.about-legal {
+    margin: 16px 0 0;
+}
+
+.about-legal a {
+    color: var(--accent);
+}
+
+/* ── Legal notice and privacy page (legal.html): a plain scrolling text page ── */
+body.legal-page {
+    height: auto;
+    overflow: auto;
+}
+
+.legal {
+    max-width: 680px;
+    margin: 0 auto;
+    padding: 32px 16px 64px;
+    line-height: 1.6;
+}
+
+.legal section {
+    margin-top: 32px;
+}
+
+.legal-title {
+    font-size: 28px;
+}
+
+.legal-lead {
+    margin-bottom: 16px;
+    color: var(--muted);
+}
+
+.legal h2 {
+    margin: 24px 0 8px;
+    font-size: 17px;
+}
+
+.legal p {
+    margin-bottom: 12px;
+}
+
+.legal a {
+    color: var(--accent);
+}
+
 /* ── Narrower screens: each block also applies to all widths below it ── */
 @media (width < 1280px) {
     .board-tagline {
