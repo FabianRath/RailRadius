@@ -12,14 +12,14 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Which country a coordinate lies in. Borders come from Natural Earth's 1:10m admin-0 countries, cut to Europe
- * ({@code borders/europe.geojson}, see docs/decisions.md): a GeoJSON FeatureCollection of MultiPolygons with an
+ * Which country a coordinate lies in. Borders come from Natural Earth's 1:10m admin-0 countries, of Europe and of
+ * the countries with feeds beyond it ({@code borders/countries.geojson}, see docs/decisions.md): a GeoJSON FeatureCollection of MultiPolygons with an
  * {@code iso} property (ISO 3166-1 alpha-2).
  */
 @Component
 public class CountryLocator {
 
-    private static final String BORDERS_RESOURCE = "borders/europe.geojson";
+    private static final String BORDERS_RESOURCE = "borders/countries.geojson";
     // Points tried on the circle around a position in isNearCountry: 22.5° apart
     private static final int NEAR_CIRCLE_POINTS = 16;
     private static final double METERS_PER_DEGREE_LATITUDE = 111_320;

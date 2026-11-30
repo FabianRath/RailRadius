@@ -3,3 +3,5 @@ stops,stop_name,en,Cologne Main Station,O1,,
 stops,stop_name,en,Lodz Factory Station,,,Łódź Fabryczna
 stops,stop_name,de,Köln Hbf,O1,,
 stops,stop_desc,en,Riverside Halt,O2,,
+stops,stop_name,en,Skopje,O4,,
+stops,stop_name,zh-Latn-pinyin,Beijingnan,O5,,

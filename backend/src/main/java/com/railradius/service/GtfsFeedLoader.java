@@ -190,7 +190,8 @@ public class GtfsFeedLoader {
             Map<String, Station> stations = new HashMap<>();
             StationNameCasing casing =
                     StationNameCasing.of(zipFile, stops.values().stream().map(GtfsStop::name).toList());
-            Map<String, String> rawToCanonical = buildStations(stops, source, casing, stations);
+            StopNameTranslations translations = StopNameTranslations.load(zipFile);
+            Map<String, String> rawToCanonical = buildStations(stops, source, casing, translations, stations);
             log.info("  Stop ID mapping: {} raw IDs -> {} canonical IDs",
                     rawToCanonical.size(), rawToCanonical.values().stream().distinct().count());
             if (rawToCanonical.isEmpty()) {
@@ -198,7 +199,7 @@ public class GtfsFeedLoader {
                 return ParsedFeed.unusable(appliedOverrides);
             }
             Map<String, Set<String>> translatedNames =
-                    translatedNames(StopNameTranslations.load(zipFile), stops, rawToCanonical, stations);
+                    translatedNames(translations, stops, rawToCanonical, stations);
             Map<String, ServiceDays> services = ServiceCalendarReader.load(zipFile);
             // Before the rare trains are dropped: the update center reads the whole calendar too
             Optional<FeedTimespan> timespan = FeedTimespan.read(zipFile, source, services);
@@ -274,14 +275,19 @@ public class GtfsFeedLoader {
         return rawToCanonical;
     }
 
-    /** canonical stop ID -> the translated names of its stops that differ from the station's name. */
+    /**
+     * canonical stop ID -> the translated names of its stops that differ from the station's name, with a stop's own
+     * name where the station shows its English one instead.
+     */
     private static Map<String, Set<String>> translatedNames(StopNameTranslations translations,
                                                             Map<String, GtfsStop> stops,
                                                             Map<String, String> rawToCanonical,
                                                             Map<String, Station> stations) {
         Map<String, Set<String>> translatedNames = new HashMap<>();
         rawToCanonical.forEach((rawId, canonical) -> {
-            Set<String> names = translations.of(rawId, stops.get(rawId).name());
+            String stopName = stops.get(rawId).name();
+            Set<String> names = translations.of(rawId, stopName);
+            if (stopName != null && !stopName.equals(translations.displayName(rawId, stopName))) names.add(stopName);
             names.remove(stations.get(canonical).getName());
             if (!names.isEmpty()) translatedNames.computeIfAbsent(canonical, k -> new HashSet<>()).addAll(names);
         });
@@ -371,7 +377,7 @@ public class GtfsFeedLoader {
      * and returns raw stop ID -> canonical stop ID. Stops without coordinates are skipped.
      */
     private Map<String, String> buildStations(Map<String, GtfsStop> stops, String source, StationNameCasing casing,
-                                              Map<String, Station> stations) {
+                                              StopNameTranslations translations, Map<String, Station> stations) {
         Map<String, GtfsStop> validStops = new LinkedHashMap<>();
         for (GtfsStop stop : stops.values()) {
             if (stop.lat() == 0.0 && stop.lon() == 0.0) continue;
@@ -386,7 +392,9 @@ public class GtfsFeedLoader {
             String canonical = canonicaliseStopId(representativeId, source);
             Station station = stations.computeIfAbsent(canonical, id -> Station.builder()
                     .id(id)
-                    .name(representative.name() != null ? casing.apply(representative.name()) : id)
+                    .name(representative.name() != null
+                            ? casing.apply(translations.displayName(representative.stopId(), representative.name()))
+                            : id)
                     .latitude(representative.lat())
                     .longitude(representative.lon())
                     .parentStation(representative.parentStation() != null

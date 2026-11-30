@@ -4,7 +4,9 @@
 # same work dir (RAIL_TILES_WORK), so the lines follow the tracks the rail tiles draw; like it, their rail-only copies
 # (#142, scripts/rail-extract.sh). Needs Java 25, Maven and osmium-tool.
 # A running backend reads the file at its next start.
-# Usage: scripts/rail-tracks.sh [europe]
+# world: Europe and the regions beyond it that have feeds (#202), cut from the planet's rail-only copy that
+# scripts/rail-tiles.sh world writes; not the whole planet, whose network would take ~3x Europe's heap on the server.
+# Usage: scripts/rail-tracks.sh [europe|world]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 WORK=${RAIL_TILES_WORK:-backend/data/osm-rail}
@@ -12,18 +14,39 @@ OUT=backend/data/rail-tracks.bin
 if [[ "${1:-}" == europe ]]; then
   NAMES="europe"
   HEAP=12g
+elif [[ "${1:-}" == world ]]; then
+  NAMES="europe china"
+  HEAP=12g
 else
   NAMES="austria hungary slovakia"
   HEAP=3g
 fi
 native_path() { cygpath -m "$1" 2> /dev/null || echo "$1"; }
+# A region's rail-only copy cut from the planet's by its box (west,south,east,north), unless it is newer already
+cut_from_planet() {
+  local planet="$WORK/planet.rail.osm.pbf" out="$WORK/$1.rail.osm.pbf"
+  [[ -f "$planet" ]] || { echo "Missing $planet: run scripts/rail-tiles.sh world first" >&2; exit 1; }
+  [[ -f "$out" && ! "$planet" -nt "$out" ]] && return
+  echo "Writing $out"
+  osmium extract --bbox "$2" "$planet" --overwrite --output-format=pbf --output="$out.part" --no-progress
+  mv "$out.part" "$out"
+}
+if [[ "${1:-}" == world ]]; then
+  # China with Hong Kong, Macau and the Laos line to Vientiane, as far as the China feed goes
+  cut_from_planet china 73,17.5,135,54
+fi
 
 extracts=()
 for name in $NAMES; do
   extract="$WORK/$name.osm.pbf"
-  [[ -f "$extract" ]] || { echo "Missing $extract: run scripts/rail-tiles.sh ${1:-} first" >&2; exit 1; }
-  scripts/rail-extract.sh "$extract"
-  extracts+=("$(native_path "$WORK/$name.rail.osm.pbf")")
+  rail="$WORK/$name.rail.osm.pbf"
+  if [[ -f "$extract" ]]; then
+    scripts/rail-extract.sh "$extract"
+  elif [[ ! -f "$rail" ]]; then
+    echo "Missing $extract: run scripts/rail-tiles.sh ${1:-} first" >&2
+    exit 1
+  fi
+  extracts+=("$(native_path "$rail")")
 done
 mvn -q -f backend/pom.xml package -DskipTests
 jar=$(ls backend/target/railradius-backend-*.jar)

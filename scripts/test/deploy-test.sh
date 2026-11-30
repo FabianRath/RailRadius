@@ -70,6 +70,8 @@ expected="$expected rail-tracks.bin rail-tracks.bin.build.json "
 [[ $(uploaded) == "$expected" ]] || fail "data deploy uploaded: $(uploaded)"
 sums_match
 ! grep -q mvn "$calls" || fail "a data deploy built code"
+data_set planet.rail.osm.pbf europe.rail.osm.pbf
+run data > /dev/null || fail "refused the world's rail tiles"
 
 data_set austria.rail.osm.pbf europe.rail.osm.pbf
 ! run data > /dev/null 2>&1 || fail "deployed rail tiles of the dev area"

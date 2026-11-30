@@ -1,8 +1,8 @@
-// Approximate bounding boxes of the countries the backend can report (the ISO codes in borders/europe.geojson),
+// Approximate bounding boxes of the countries the backend can report (the ISO codes in borders/countries.geojson),
 // so the first view can fit the covered countries. Mainland extent only: remote islands without rail
 // (Svalbard, Canaries, Azores, Crete, Bornholm, Shetland) would only zoom the map out.
 
-/** ISO 3166-1 alpha-2 → [west, south, east, north] in degrees. */
+/** ISO 3166-1 alpha-2 → [west, south, east, north] in degrees: the European countries. */
 const COUNTRY_BOUNDS = {
     AD: [1.4, 42.4, 1.8, 42.7],
     AL: [19.3, 39.6, 21.1, 42.7],
@@ -58,12 +58,26 @@ const COUNTRY_BOUNDS = {
     XK: [20.0, 41.8, 21.8, 43.3],
 };
 
-/** The union of the known countries' boxes as [[west, south], [east, north]]; null if no code is known. */
+// Covered countries outside Europe count for the first view only when no European one is covered: most visitors
+// look for trains in Europe, and a box from Lisbon to Shanghai would show it small (#202)
+const BEYOND_EUROPE_BOUNDS = {
+    CN: [73.5, 18.1, 134.8, 53.6],
+};
+
+/**
+ * The union of the known countries' boxes as [[west, south], [east, north]], of the European ones if any is
+ * known; null if no code is known.
+ */
 export function boundsOfCountries(codes) {
-    const boxes = codes.filter(code => Object.hasOwn(COUNTRY_BOUNDS, code)).map(code => COUNTRY_BOUNDS[code]);
+    const european = boxesOf(codes, COUNTRY_BOUNDS);
+    const boxes = european.length > 0 ? european : boxesOf(codes, BEYOND_EUROPE_BOUNDS);
     if (boxes.length === 0) return null;
     return [
         [Math.min(...boxes.map(b => b[0])), Math.min(...boxes.map(b => b[1]))],
         [Math.max(...boxes.map(b => b[2])), Math.max(...boxes.map(b => b[3]))],
     ];
+}
+
+function boxesOf(codes, bounds) {
+    return codes.filter(code => Object.hasOwn(bounds, code)).map(code => bounds[code]);
 }

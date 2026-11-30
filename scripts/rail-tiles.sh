@@ -5,8 +5,9 @@
 # Windows with its drive letter, as Java reads /f/TMP as C:\f\TMP).
 # Planetiler reads each extract's rail-only copy (#141, scripts/rail-extract.sh), which gives the same tiles as the
 # full one in a fraction of the time. It takes one OSM file per run, so the dev area's three rail-only copies are
-# first merged into one with osmium; europe is the one Europe extract. Needs Java 21+ and osmium-tool.
-# Usage: scripts/rail-tiles.sh [europe]
+# first merged into one with osmium; europe is the one Europe extract, world the planet (#104, #202). Needs Java 21+
+# and osmium-tool.
+# Usage: scripts/rail-tiles.sh [europe|world]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PLANETILER_VERSION=0.10.2
@@ -18,6 +19,11 @@ if [[ "${1:-}" == europe ]]; then
   INPUT="$WORK/europe.rail.osm.pbf"
   # Europe's rail-only extract peaked at 3.2 GB of heap; the node map (~1 GB) goes to the tmpdir, memory-mapped
   HEAP=6g
+elif [[ "${1:-}" == world ]]; then
+  EXTRACTS="planet"
+  INPUT="$WORK/planet.rail.osm.pbf"
+  # About three times Europe's rail (#104)
+  HEAP=10g
 else
   EXTRACTS="europe/austria europe/hungary europe/slovakia"
   INPUT="$WORK/dev.rail.osm.pbf"
@@ -37,15 +43,20 @@ fetch "https://github.com/onthegomap/planetiler/releases/download/v$PLANETILER_V
 rails=()
 for extract in $EXTRACTS; do
   name=$(basename "$extract")
-  fetch "https://download.geofabrik.de/$extract-latest.osm.pbf" "$WORK/$name.osm.pbf"
+  if [[ "$extract" == planet ]]; then
+    fetch "https://planet.openstreetmap.org/pbf/planet-latest.osm.pbf" "$WORK/planet.osm.pbf"
+  else
+    fetch "https://download.geofabrik.de/$extract-latest.osm.pbf" "$WORK/$name.osm.pbf"
+  fi
   scripts/rail-extract.sh "$WORK/$name.osm.pbf"
   rails+=("$WORK/$name.rail.osm.pbf")
 done
 # The tiles' bounds: the union of the extracts' header boxes. osmium merge writes no box, and Planetiler would then
-# take the whole world, so MapLibre would ask for tiles far outside the data
+# take the whole world, so MapLibre would ask for tiles far outside the data. Cut to Web Mercator's latitudes: the
+# planet's box reaches ±90°, which MapLibre can't project, and it then draws no basemap at all (#104)
 bounds=$(for rail in "${rails[@]}"; do osmium fileinfo -g header.boxes "$rail"; done | tr -d '()\r' | awk -F, '
   NR == 1 || $1 < w { w = $1 } NR == 1 || $2 < s { s = $2 } NR == 1 || $3 > e { e = $3 } NR == 1 || $4 > n { n = $4 }
-  END { print w "," s "," e "," n }')
+  END { m = 85.0511; print w "," (s < -m ? -m : s) "," e "," (n > m ? m : n) }')
 if (( ${#rails[@]} > 1 )); then
   newer=0
   for rail in "${rails[@]}"; do [[ "$rail" -nt "$INPUT" ]] && newer=1; done

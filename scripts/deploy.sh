@@ -37,16 +37,16 @@ out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 
 # Rail tiles and the track network share their file names with the dev area's; their build info tells them apart
-europe_only() {
+not_dev_area() {
     local info=$data/$1.build.json
     [[ -f "$info" ]] || die "$data/$1 has no build info, so it can't be told from the dev area's; build it again"
-    grep -q '"europe' "$info" \
-        || die "$data/$1 is built for the dev area, not Europe: RAIL_TILES_WORK=... scripts/${2}.sh europe"
+    grep -qE '"(europe|planet)' "$info" \
+        || die "$data/$1 is built for the dev area, not the world: RAIL_TILES_WORK=... scripts/${2}.sh world"
 }
 
 if $with_data; then
-    europe_only rail-tiles.pmtiles rail-tiles
-    europe_only rail-tracks.bin rail-tracks
+    not_dev_area rail-tiles.pmtiles rail-tiles
+    not_dev_area rail-tracks.bin rail-tracks
     for name in $data_files; do
         [[ -f "$data/$name" ]] || die "$data/$name is missing"
         cp "$data/$name" "$out/"

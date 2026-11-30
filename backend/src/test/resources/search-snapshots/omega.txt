@@ -64,3 +64,39 @@ omega:O3	0	0	omega:O3		every day	-
 ## omega:O3 maxTransfers 5
 omega:O1	0	60	omega:O3 omega:O1	omega:OT2 omega:O3 36000 omega:O1 39600	every day	-
 omega:O3	0	0	omega:O3		every day	-
+## omega:O4 maxTransfers 0
+omega:O4	0	0	omega:O4		every day	-
+omega:O5	0	30	omega:O4 omega:O5	omega:OT3 omega:O4 43200 omega:O5 45000	every day	-
+## omega:O4 maxTransfers 1
+omega:O4	0	0	omega:O4		every day	-
+omega:O5	0	30	omega:O4 omega:O5	omega:OT3 omega:O4 43200 omega:O5 45000	every day	-
+## omega:O4 maxTransfers 2
+omega:O4	0	0	omega:O4		every day	-
+omega:O5	0	30	omega:O4 omega:O5	omega:OT3 omega:O4 43200 omega:O5 45000	every day	-
+## omega:O4 maxTransfers 3
+omega:O4	0	0	omega:O4		every day	-
+omega:O5	0	30	omega:O4 omega:O5	omega:OT3 omega:O4 43200 omega:O5 45000	every day	-
+## omega:O4 maxTransfers 4
+omega:O4	0	0	omega:O4		every day	-
+omega:O5	0	30	omega:O4 omega:O5	omega:OT3 omega:O4 43200 omega:O5 45000	every day	-
+## omega:O4 maxTransfers 5
+omega:O4	0	0	omega:O4		every day	-
+omega:O5	0	30	omega:O4 omega:O5	omega:OT3 omega:O4 43200 omega:O5 45000	every day	-
+## omega:O5 maxTransfers 0
+omega:O4	0	30	omega:O5 omega:O4	omega:OT4 omega:O5 46800 omega:O4 48600	every day	-
+omega:O5	0	0	omega:O5		every day	-
+## omega:O5 maxTransfers 1
+omega:O4	0	30	omega:O5 omega:O4	omega:OT4 omega:O5 46800 omega:O4 48600	every day	-
+omega:O5	0	0	omega:O5		every day	-
+## omega:O5 maxTransfers 2
+omega:O4	0	30	omega:O5 omega:O4	omega:OT4 omega:O5 46800 omega:O4 48600	every day	-
+omega:O5	0	0	omega:O5		every day	-
+## omega:O5 maxTransfers 3
+omega:O4	0	30	omega:O5 omega:O4	omega:OT4 omega:O5 46800 omega:O4 48600	every day	-
+omega:O5	0	0	omega:O5		every day	-
+## omega:O5 maxTransfers 4
+omega:O4	0	30	omega:O5 omega:O4	omega:OT4 omega:O5 46800 omega:O4 48600	every day	-
+omega:O5	0	0	omega:O5		every day	-
+## omega:O5 maxTransfers 5
+omega:O4	0	30	omega:O5 omega:O4	omega:OT4 omega:O5 46800 omega:O4 48600	every day	-
+omega:O5	0	0	omega:O5		every day	-
