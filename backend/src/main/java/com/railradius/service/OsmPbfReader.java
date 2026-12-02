@@ -18,14 +18,15 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ForkJoinPool;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.zip.DataFormatException;
 import java.util.zip.Inflater;
 
 /**
- * Reads the ways and nodes of an OpenStreetMap .osm.pbf file for the track network (#110): the file's blocks, raw or
- * zlib-compressed, inflated on several threads and visited in file order (#143). Nodes only in the dense form, which
- * is all Geofabrik's extracts hold.
+ * Reads the ways and nodes of an OpenStreetMap .osm.pbf file for the track network (#110) and the station names
+ * (#205): the file's blocks, raw or zlib-compressed, inflated on several threads and visited in file order (#143).
+ * Nodes only in the dense form, which is all Geofabrik's extracts and osmium's output hold.
  */
 final class OsmPbfReader {
 
@@ -39,6 +40,11 @@ final class OsmPbfReader {
         void node(long id, int latE7, int lonE7);
     }
 
+    /** Sees a node that has tags, with its ID, its position in 1e-7 degrees and all its tags. */
+    interface TaggedNodeVisitor {
+        void node(long id, int latE7, int lonE7, Map<String, String> tags);
+    }
+
     private static final String DATA_BLOCK = "OSMData";
     // Header and block fields of the OSM PBF format (fileformat.proto, osmformat.proto)
     private static final int HEADER_TYPE = 1, HEADER_DATA_SIZE = 3;
@@ -47,7 +53,7 @@ final class OsmPbfReader {
     private static final int BLOCK_LAT_OFFSET = 19, BLOCK_LON_OFFSET = 20;
     private static final int STRING = 1;
     private static final int GROUP_DENSE = 2, GROUP_WAY = 3;
-    private static final int DENSE_ID = 1, DENSE_LAT = 8, DENSE_LON = 9;
+    private static final int DENSE_ID = 1, DENSE_LAT = 8, DENSE_LON = 9, DENSE_KEYS_VALS = 10;
     private static final int WAY_KEYS = 2, WAY_VALUES = 3, WAY_REFS = 8;
     private static final int DEFAULT_GRANULARITY_NANODEG = 100;
     private static final int NANODEG_PER_E7 = 100;
@@ -77,11 +83,19 @@ final class OsmPbfReader {
     }
 
     static void readNodes(Path file, NodeVisitor visitor) throws IOException {
+        eachDenseGroup(file, (block, dense) -> denseNodes(block, dense, visitor));
+    }
+
+    static void readTaggedNodes(Path file, TaggedNodeVisitor visitor) throws IOException {
+        eachDenseGroup(file, (block, dense) -> taggedDenseNodes(block, dense, visitor));
+    }
+
+    private static void eachDenseGroup(Path file, BiConsumer<Block, ProtobufCursor> action) throws IOException {
         eachBlock(file, block -> {
             for (ProtobufCursor group : block.groups()) {
                 while (group.next()) {
                     if (group.field() == GROUP_DENSE) {
-                        denseNodes(block, group.message(), visitor);
+                        action.accept(block, group.message());
                     } else {
                         group.skip();
                     }
@@ -123,6 +137,34 @@ final class OsmPbfReader {
             lat += lats.signedVarint();
             lon += lons.signedVarint();
             visitor.node(id, block.e7(lat, block.latOffsetNanodeg), block.e7(lon, block.lonOffsetNanodeg));
+        }
+    }
+
+    /** Dense nodes' tags are one list of string indices for all nodes: each node's keys and values, then a 0. */
+    private static void taggedDenseNodes(Block block, ProtobufCursor dense, TaggedNodeVisitor visitor) {
+        ProtobufCursor ids = null, lats = null, lons = null, keysVals = null;
+        while (dense.next()) {
+            switch (dense.field()) {
+                case DENSE_ID -> ids = dense.message();
+                case DENSE_LAT -> lats = dense.message();
+                case DENSE_LON -> lons = dense.message();
+                case DENSE_KEYS_VALS -> keysVals = dense.message();
+                default -> dense.skip();
+            }
+        }
+        if (ids == null || lats == null || lons == null || keysVals == null) return;
+        long id = 0, lat = 0, lon = 0;
+        while (ids.hasMore()) {
+            id += ids.signedVarint();
+            lat += lats.signedVarint();
+            lon += lons.signedVarint();
+            Map<String, String> tags = new HashMap<>();
+            for (long key = keysVals.varint(); key != 0; key = keysVals.varint()) {
+                tags.put(block.string(key), block.string(keysVals.varint()));
+            }
+            if (!tags.isEmpty()) {
+                visitor.node(id, block.e7(lat, block.latOffsetNanodeg), block.e7(lon, block.lonOffsetNanodeg), tags);
+            }
         }
     }
 

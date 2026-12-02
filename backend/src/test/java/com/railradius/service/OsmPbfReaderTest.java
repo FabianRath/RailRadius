@@ -69,6 +69,22 @@ class OsmPbfReaderTest {
     }
 
     @Test
+    void taggedNodesArriveWithTheirTagsAndUntaggedOnesAreSkipped() throws IOException {
+        List<String> strings = List.of("", "railway", "station", "name", "Teststadt", "place", "town");
+        byte[] nodes = dense(new long[] {7, 8, 9}, new long[] {477_000_000, 478_000_000, 479_000_000},
+                new long[] {167_000_000, 168_000_000, 169_000_000}, new int[] {1, 2, 3, 4, 0, 0, 5, 6, 3, 4, 0});
+        Path file = OsmPbfTestFiles.write(tempDir.resolve("tagged.osm.pbf"), zlibBlob(HEADER_BLOB, new byte[0]),
+                zlibBlob(DATA_BLOB, block(strings, nodes)));
+        List<TaggedNode> tagged = new ArrayList<>();
+
+        OsmPbfReader.readTaggedNodes(file, (id, lat, lon, tags) -> tagged.add(new TaggedNode(id, lat, lon, tags)));
+
+        assertThat(tagged).containsExactly(
+                new TaggedNode(7, 477_000_000, 167_000_000, Map.of("railway", "station", "name", "Teststadt")),
+                new TaggedNode(9, 479_000_000, 169_000_000, Map.of("place", "town", "name", "Teststadt")));
+    }
+
+    @Test
     void aBlockThatIsNoZlibDataFailsTheRead() throws IOException {
         byte[] broken = blockBlob(LARGE_BLOCK_EVERY);
         int zlibStart = zlibHeaderAt(broken);
@@ -130,6 +146,9 @@ class OsmPbfReaderTest {
     }
 
     private record Node(long id, int latE7, int lonE7) {
+    }
+
+    private record TaggedNode(long id, int latE7, int lonE7, Map<String, String> tags) {
     }
 
     private record Way(List<Long> nodeIds, Map<String, String> tags) {

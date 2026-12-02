@@ -44,6 +44,15 @@ final class OsmPbfTestFiles {
                 bytesField(9, deltas(lonsE7))));
     }
 
+    /**
+     * Dense nodes with tags: keysVals holds each node's key and value indices into the block's string table, then a 0,
+     * as the format does.
+     */
+    static byte[] dense(long[] ids, long[] latsE7, long[] lonsE7, int[] keysVals) {
+        return bytesField(2, concat(bytesField(1, deltas(ids)), bytesField(8, deltas(latsE7)),
+                bytesField(9, deltas(lonsE7)), bytesField(10, packed(keysVals))));
+    }
+
     /** A way, one group entry; keys and values are indices into the block's string table. */
     static byte[] way(long id, int key, int value, long... refs) {
         return way(id, new int[] {key}, new int[] {value}, refs);
