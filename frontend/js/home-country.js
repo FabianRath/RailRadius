@@ -73,8 +73,10 @@ const COUNTRY_BY_TIME_ZONE = {
     'Europe/Zurich': 'CH',
 };
 
-// Mid-sized places, so the 1-transfer map isn't cluttered (decisions.md, F27). Names as the feeds spell them;
-// apart from Krems Bahnhof they are search text, matched by the country's best-connected station containing them.
+// Mid-sized places, so the 1-transfer map isn't cluttered (decisions.md, F27). Apart from Krems Bahnhof they are
+// search text, matched by the country's best-connected station found for it, so each must be specific enough that
+// stations of other countries don't fill the search's results ("Bar" does) and in a script the search knows the
+// station by (Macedonian names only by their English translation).
 const EXAMPLE_STATION_NAMES = {
     AT: 'Krems Bahnhof',
     BA: 'Mostar',
@@ -99,8 +101,8 @@ const EXAMPLE_STATION_NAMES = {
     LU: 'Ettelbruck',
     LV: 'Jelgava',
     MD: 'Ungheni',
-    ME: 'Bar',
-    MK: 'Велес',
+    ME: 'Podgorica',
+    MK: 'Veles',
     NL: 'Zwolle',
     NO: 'Hamar',
     PL: 'Toruń',
@@ -110,6 +112,9 @@ const EXAMPLE_STATION_NAMES = {
     SE: 'Uppsala',
     SI: 'Maribor',
     SK: 'Žilina',
+    TR: 'Eskişehir',
+    UA: 'Lviv',
+    XK: 'Prishtinë',
 };
 
 const DEFAULT_EXAMPLE_COUNTRY = 'AT';
