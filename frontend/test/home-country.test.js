@@ -28,7 +28,7 @@ test('an uncovered or unknown home country is dropped', () => {
 });
 
 test('the example station is the home country one', () => {
-    assert.deepEqual(exampleStation('CZ'), { name: 'Olomouc', country: 'CZ' });
+    assert.equal(exampleStation('CZ').country, 'CZ');
 });
 
 test('a home country without an example gets the default one', () => {
@@ -50,9 +50,9 @@ test('without an exact name the example is the first result in its country', () 
         { name: 'Olomouc hlavní nádraží', country: 'CZ' },
         { name: 'Olomouc-Nové Sady', country: 'CZ' },
     ];
-    assert.equal(pickExampleStation(results, exampleStation('CZ')), results[1]);
+    assert.equal(pickExampleStation(results, { name: 'Olomouc', country: 'CZ' }), results[1]);
 });
 
 test('no result in the example country picks nothing', () => {
-    assert.equal(pickExampleStation([{ name: 'Olomouc', country: 'SK' }], exampleStation('CZ')), null);
+    assert.equal(pickExampleStation([{ name: 'Olomouc', country: 'SK' }], { name: 'Olomouc', country: 'CZ' }), null);
 });

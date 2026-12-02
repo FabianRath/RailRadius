@@ -73,31 +73,31 @@ const COUNTRY_BY_TIME_ZONE = {
     'Europe/Zurich': 'CH',
 };
 
-// Mid-sized places, so the 1-transfer map isn't cluttered (decisions.md, F27). Apart from Krems Bahnhof they are
-// search text, matched by the country's best-connected station found for it, so each must be specific enough that
-// stations of other countries don't fill the search's results ("Bar" does) and in a script the search knows the
-// station by (Macedonian names only by their English translation).
+// Places whose 1-transfer search reaches about 500 stations on the full data (or the most a small network gives), so
+// the first map isn't cluttered (decisions.md, F27); none for Bosnia, whose feed has expired. Apart from Krems
+// Bahnhof they are search text, matched by the country's best-connected station found for it, so each must be
+// specific enough that stations of other countries don't fill the search's results ("Bar" does) and in a script the
+// search knows the station by (Macedonian names only by their English translation).
 const EXAMPLE_STATION_NAMES = {
     AT: 'Krems Bahnhof',
-    BA: 'Mostar',
-    BE: 'Namur',
+    BE: 'Hasselt',
     BG: 'Пловдив',
-    CH: 'Thun',
+    CH: 'Delémont',
     CN: '苏州',
-    CZ: 'Olomouc',
-    DE: 'Bamberg',
-    DK: 'Odense',
-    EE: 'Tartu',
+    CZ: 'Český Krumlov',
+    DE: 'Cuxhaven',
+    DK: 'Esbjerg',
+    EE: 'Tallinn',
     ES: 'Valladolid',
     FI: 'Tampere',
-    FR: 'Dijon',
-    GB: 'York',
+    FR: 'Brive',
+    GB: 'Aberystwyth',
     GR: 'Λάρισα',
     HR: 'Karlovac',
-    HU: 'Győr',
+    HU: 'Szombathely',
     IE: 'Athlone',
-    IT: 'Trento',
-    LT: 'Kaunas',
+    IT: 'Sulmona',
+    LT: 'Šiauliai',
     LU: 'Ettelbruck',
     LV: 'Jelgava',
     MD: 'Ungheni',
@@ -105,15 +105,15 @@ const EXAMPLE_STATION_NAMES = {
     MK: 'Veles',
     NL: 'Zwolle',
     NO: 'Hamar',
-    PL: 'Toruń',
+    PL: 'Hajnówka',
     PT: 'Coimbra',
-    RO: 'Brașov',
+    RO: 'Constanța',
     RS: 'Нови Сад',
     SE: 'Uppsala',
     SI: 'Maribor',
-    SK: 'Žilina',
+    SK: 'Zvolen',
     TR: 'Eskişehir',
-    UA: 'Lviv',
+    UA: 'Ковель',
     XK: 'Prishtinë',
 };
 
