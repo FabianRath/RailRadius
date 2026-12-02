@@ -346,6 +346,22 @@ Full data with and without `gtfs_china.zip` (3,250 stops, 11,569 trains), the sa
 - The world tiles build in 1.7 min from the planet's rail-only copy (579 MB, 20 min with osmium from the 96 GB planet), Planetiler's heap peaking at 5.8 GB of the script's 10 GB. #104's 3 h 18 min were from the full planet.
 - The tiles' bounds are cut to Web Mercator's ±85.0511°: with the planet's ±90° from its header, MapLibre drew no basemap at all.
 
+## Station name sources (#205, 2026-12-02)
+
+`scripts/station-names.sh` (dev machine, osmium-tool 1.19.1, Europe's `europe.osm.pbf` of 2026-11-27 in `RAIL_TILES_WORK=E:/TMP/osm-rail`):
+
+| Step | Dev area | Europe |
+|---|--:|--:|
+| Names copy (`<name>.names.osm.pbf`, one osmium pass when the rail-only copy is up to date) | not timed apart (the whole run with packaging the backend: 15 s) | 2.5 min, 28 MB |
+| Reading it (`StationNameSources`) | < 1 s | 1 s: 1,407 cities, 17,468 towns, 365,195 villages, 58,035 stations |
+| Wikipedia titles, empty cache | 2 s (476 items) | 115 s (17,363 items, 9 queries) |
+| Wikipedia titles, cache up to date | 0 s | 0 s |
+
+- Titles found: Europe en 16,084, de 14,937 of 17,363 items; `wikipedia-titles.json` 3.1 MB.
+- With the extract new and the cache from the last build, a rebuild takes the osmium pass plus the items new since then, so about 3 min for Europe. When both copies of an extract are due, `rail-extract.sh` reads the extract once for both.
+- Before, with `wbgetentities` (50 items per request, 4 at once): 33 min for Europe, almost all of it waiting out 132 HTTP 429 answers with a `Retry-After` of about a minute. The prototype's Overpass queries took about 40 min for the places alone.
+- Not measured: the planet. Its names copy needs a pass over the 96 GB planet (its rail-only copy took 20 min).
+
 ## Track network (#110, 2026-11-28)
 The graph journeys are routed on, of the dev area (Austria, Hungary, Slovakia), built by `scripts/rail-tracks.sh` from the extracts in `data/osm-rail/`:
 - **Network** (`data/rail-tracks.bin`): 99,746 running track ways, 861,721 nodes; as the node graph (format 1) 877,420 edges, **17 MB** on disk and about the same on the heap. Read at start in 71 ms. As the junction graph (#112, format 2): 65,939 junctions, 81,638 chains, **7.6 MB** on disk.
