@@ -3,6 +3,7 @@ import { countryBadgeHtml, escapeHtml } from './util.js';
 import { icon } from './icons.js';
 import { isUpdatingTimetables } from './server-status.js';
 import { t } from './i18n.js';
+import { pickExampleStation } from './home-country.js';
 
 const SEARCH_DEBOUNCE_MS = 300;
 const MIN_QUERY_LENGTH = 2;
@@ -46,10 +47,10 @@ export function initSearch(onSelect) {
     });
 }
 
-/** Selects the station with exactly this name as an example, unless the user has started typing meanwhile. */
-export async function prefillStation(name, onSelect) {
+/** Selects the example's station (`exampleStation`), unless the user has started typing meanwhile. */
+export async function prefillStation(example, onSelect) {
     try {
-        const station = (await searchStations(name)).find(s => s.name === name);
+        const station = pickExampleStation(await searchStations(example.name), example);
         if (!station || searchInput.value) return;
         setStation(station, onSelect);
     } catch (error) {

@@ -19,9 +19,7 @@ import { boundsOfCountries } from './country-bounds.js';
 import { readDeepLink } from './deep-link.js';
 import { applyInitialLanguage, initLanguagePicker } from './language.js';
 import { t } from './i18n.js';
-
-// Pre-filled for new visitors: small enough that its 1-transfer map isn't cluttered
-const EXAMPLE_STATION_NAME = 'Krems Bahnhof';
+import { coveredHomeCountry, exampleStation, guessHomeCountry } from './home-country.js';
 
 let selectedStation = null;
 
@@ -30,12 +28,14 @@ isUpdatingTimetables();
 
 renderStaticIcons();
 // Requested alongside the map load; until it answers, the map shows the default view
-const coverageBounds = fetchCoverage()
-    .then(({ countries }) => boundsOfCountries(countries))
+const coveredCountries = fetchCoverage()
+    .then(({ countries }) => countries)
     .catch(error => {
         console.error('Coverage request failed:', error);
-        return null;
+        return [];
     });
+const homeCountry = coveredCountries.then(countries => coveredHomeCountry(countries,
+    guessHomeCountry(Intl.DateTimeFormat().resolvedOptions().timeZone, navigator.languages)));
 applyInitialTheme();
 await initMap('map', fetchRailTiles());
 // After the map, so the first view keeps the bandwidth; most visitors pick a station after the engine is ready
@@ -68,13 +68,14 @@ initReachability(() => selectedStation);
 
 const deepLink = readDeepLink();
 const linkedStation = deepLink ? fillFormFromLink(deepLink) : Promise.resolve(null);
-linkedStation.then(station => {
-    if (!station) prefillStation(EXAMPLE_STATION_NAME, selectStation);
+Promise.all([linkedStation, homeCountry]).then(([station, home]) => {
+    if (!station) prefillStation(exampleStation(home), selectStation);
 });
 // The form may be invalid (B52), so the link's search may not run
 const searchedFromLink = linkedStation.then(station => station != null && calculate(station, true));
 // A linked search fits the view to its results, so a late coverage reply must not jump away from them
-Promise.all([coverageBounds, searchedFromLink]).then(([bounds, searched]) => {
+Promise.all([coveredCountries, homeCountry, searchedFromLink]).then(([countries, home, searched]) => {
+    const bounds = boundsOfCountries(home ? [home] : countries);
     if (bounds && !searched) jumpToBounds(bounds);
 });
 
