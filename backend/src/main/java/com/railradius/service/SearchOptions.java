@@ -31,6 +31,11 @@ public record SearchOptions(String startId, int maxTransfers, int minTransferMin
                 maxTransferMins != null ? maxTransferMins : DEFAULT_MAX_TRANSFER_MINUTES);
     }
 
+    /** True if both waits at changes are the defaults {@link #of} fills in. */
+    boolean hasDefaultWaits() {
+        return minTransferMins == DEFAULT_MIN_TRANSFER_MINUTES && maxTransferMins == DEFAULT_MAX_TRANSFER_MINUTES;
+    }
+
     SearchOptions withMaxTransfers(int transfers) {
         return new SearchOptions(startId, transfers, minTransferMins, maxTransferMins);
     }

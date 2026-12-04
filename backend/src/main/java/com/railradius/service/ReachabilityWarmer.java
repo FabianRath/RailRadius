@@ -1,42 +1,75 @@
 package com.railradius.service;
 
-import lombok.RequiredArgsConstructor;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.railradius.util.ClientKeys;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.util.List;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Precomputes the configured maximum transfer count after a query. The cache answers every lower count from it,
  * so moving the transfer slider up is instant. Warming only uses a free search permit and never queues, so it never
  * delays a visitor's search.
+ * Warm searches are free, so they are kept rare (GHSA-q6rp-7p59-mv6h): one at a time, so a permit stays free for
+ * visitors; at most one per client key ({@link ClientKeys#rateLimitKey}) per interval, so a client can't set off a
+ * free 5-change search with every 1-token one; and only at the default wait at changes, so the starts are the only
+ * keys to vary.
  * A separate bean so that {@code @Async} goes through Spring's proxy and runs off the caller's thread.
  */
 @Component
 @Slf4j
-@RequiredArgsConstructor
 public class ReachabilityWarmer {
 
     private final ReachabilityCache cache;
     private final SearchAdmission admission;
+    // Client keys that set off a warm search within the interval; the value is unused
+    private final Cache<String, Boolean> recentClients;
+    private final AtomicReference<SearchOptions> warming = new AtomicReference<>();
 
     @Value("${railradius.cache.predictive-max-transfers:5}")
     private int predictiveMaxTransfers;
 
-    private final Set<SearchOptions> warmingInProgress = ConcurrentHashMap.newKeySet();
+    public ReachabilityWarmer(ReachabilityCache cache, SearchAdmission admission,
+                              @Value("${railradius.cache.predictive-client-interval-seconds:300}")
+                              long clientIntervalSeconds) {
+        this.cache = cache;
+        this.admission = admission;
+        this.recentClients = Caffeine.newBuilder()
+                .expireAfterWrite(Duration.ofSeconds(clientIntervalSeconds))
+                .build();
+    }
 
     @Async
-    public void warmHigherTransferCounts(SearchOptions queried) {
+    public void warmHigherTransferCounts(SearchAdmission.Client client, SearchOptions queried) {
         SearchOptions key = queried.withMaxTransfers(predictiveMaxTransfers);
-        if (queried.maxTransfers() >= predictiveMaxTransfers || cache.contains(key)) return;
-        if (!warmingInProgress.add(key)) {
-            log.debug("  Predictive cache: {} x{} already warming", key.startId(), key.maxTransfers());
+        if (queried.maxTransfers() >= predictiveMaxTransfers || !queried.hasDefaultWaits() || cache.contains(key)) {
             return;
         }
+        if (!warming.compareAndSet(null, key)) {
+            log.debug("  Predictive cache: {} x{} skipped, another warm search runs",
+                    key.startId(), key.maxTransfers());
+            return;
+        }
+        try {
+            if (recentClients.asMap().putIfAbsent(ClientKeys.rateLimitKey(client.ip()), Boolean.TRUE) != null) {
+                log.debug("  Predictive cache: {} x{} skipped, its client warmed recently",
+                        key.startId(), key.maxTransfers());
+                return;
+            }
+            warm(key);
+        } finally {
+            warming.set(null);
+        }
+    }
+
+    private void warm(SearchOptions key) {
         try {
             long startMs = System.currentTimeMillis();
             if (!admission.warmIfIdle(key)) {
@@ -48,12 +81,10 @@ public class ReachabilityWarmer {
                     key.startId(), key.maxTransfers(), System.currentTimeMillis() - startMs);
         } catch (Exception e) {
             log.warn("  Predictive cache warming failed for {} x{}", key.startId(), key.maxTransfers(), e);
-        } finally {
-            warmingInProgress.remove(key);
         }
     }
 
     public List<String> getWarmingInProgress() {
-        return warmingInProgress.stream().map(SearchOptions::label).toList();
+        return Optional.ofNullable(warming.get()).map(SearchOptions::label).stream().toList();
     }
 }
