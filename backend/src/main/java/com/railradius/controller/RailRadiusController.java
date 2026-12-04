@@ -5,16 +5,14 @@ import com.railradius.dto.BrowserDataInfo;
 import com.railradius.dto.Coverage;
 import com.railradius.dto.ReachableStation;
 import com.railradius.dto.RideListJourneyRequest;
-import com.railradius.dto.StationLabel;
 import com.railradius.model.Station;
 import com.railradius.service.BrowserDataManifest;
-import com.railradius.service.CoverageService;
 import com.railradius.service.ReachabilityService;
 import com.railradius.service.RideListJourneys;
 import com.railradius.service.SearchAdmission;
 import com.railradius.service.SearchCounts;
 import com.railradius.service.SearchRequestValidator.SearchRequest;
-import com.railradius.service.StationLabels;
+import com.railradius.service.ServedSummaries;
 import com.railradius.service.StationSearchIndex;
 import com.railradius.service.TransitGraph;
 import jakarta.servlet.http.HttpServletRequest;
@@ -32,6 +30,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -54,11 +53,13 @@ public class RailRadiusController {
     // A version's file never changes, so browsers may keep it as long as caches allow
     private static final Duration BROWSER_DATA_MAX_AGE = Duration.ofDays(365);
     private static final String GZIP = "gzip";
+    // The gzipped bytes are another representation than the plain ones, so they need an ETag of their own
+    private static final String GZIP_ETAG_SUFFIX = "-gz";
 
     private final ReachabilityService reachabilityService;
     private final TransitGraph transitGraph;
     private final StationSearchIndex stationSearchIndex;
-    private final CoverageService coverageService;
+    private final ServedSummaries servedSummaries;
     private final AsyncTaskExecutor taskExecutor;
     private final AdminAccess adminAccess;
     private final BrowserDataManifest browserDataManifest;
@@ -68,7 +69,7 @@ public class RailRadiusController {
 
     // With @EnableScheduling the task scheduler is an AsyncTaskExecutor too; SSE streams use the task executor
     public RailRadiusController(ReachabilityService reachabilityService, TransitGraph transitGraph,
-                               StationSearchIndex stationSearchIndex, CoverageService coverageService,
+                               StationSearchIndex stationSearchIndex, ServedSummaries servedSummaries,
                                @Qualifier("applicationTaskExecutor") AsyncTaskExecutor taskExecutor,
                                AdminAccess adminAccess, SearchAdmission admission,
                                BrowserDataManifest browserDataManifest, RideListJourneys rideListJourneys,
@@ -76,7 +77,7 @@ public class RailRadiusController {
         this.reachabilityService = reachabilityService;
         this.transitGraph = transitGraph;
         this.stationSearchIndex = stationSearchIndex;
-        this.coverageService = coverageService;
+        this.servedSummaries = servedSummaries;
         this.taskExecutor = taskExecutor;
         this.adminAccess = adminAccess;
         this.browserDataManifest = browserDataManifest;
@@ -192,18 +193,32 @@ public class RailRadiusController {
     
     @GetMapping("/stats")
     public ResponseEntity<Map<String, Object>> getStats() {
-        return ResponseEntity.ok(transitGraph.getStats());
+        return ResponseEntity.ok(servedSummaries.stats());
     }
     
-    /** The stations the map names, for browsers whose engine doesn't run or failed (#108). */
+    /**
+     * The stations the map names, for browsers whose engine doesn't run or failed (#108). Several MB of JSON on the
+     * full data, so it goes out as built once for the served graph, gzipped where the client takes it, and a browser
+     * that has it already gets a 304 for its ETag.
+     */
     @GetMapping("/station-labels")
-    public List<StationLabel> stationLabels() {
-        return StationLabels.of(transitGraph);
+    public ResponseEntity<byte[]> stationLabels(
+            @RequestHeader(value = HttpHeaders.ACCEPT_ENCODING, defaultValue = "") String acceptEncoding) {
+        ServedSummaries.JsonFile labels = servedSummaries.stationLabels();
+        ResponseEntity.BodyBuilder response = ResponseEntity.ok()
+                .cacheControl(CacheControl.noCache())
+                .varyBy(HttpHeaders.ACCEPT_ENCODING)
+                .contentType(MediaType.APPLICATION_JSON);
+        if (!acceptEncoding.contains(GZIP)) return response.eTag(labels.version()).body(labels.json());
+        // Tomcat's compression leaves an answer alone that has a Content-Encoding already
+        return response.eTag(labels.version() + GZIP_ETAG_SUFFIX)
+                .header(HttpHeaders.CONTENT_ENCODING, GZIP)
+                .body(labels.gzipped());
     }
 
     @GetMapping("/coverage")
     public Coverage coverage() {
-        return coverageService.coverage();
+        return servedSummaries.coverage();
     }
 
     /**

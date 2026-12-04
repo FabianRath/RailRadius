@@ -1,0 +1,80 @@
+package com.railradius.service;
+
+import com.railradius.dto.Coverage;
+import com.railradius.util.BestGzipOutputStream;
+import com.railradius.util.ContentVersion;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
+import java.util.Map;
+
+/**
+ * The public answers that go over every station: built once per served graph, as they change only with it, and not
+ * on each request, which anyone could repeat without limit (GHSA-5j94-x6fm-55g4).
+ */
+@Service
+@RequiredArgsConstructor
+public class ServedSummaries {
+
+    private final TransitGraph transitGraph;
+    private final CoverageService coverageService;
+    private final JsonMapper jsonMapper;
+    private volatile Summaries summaries;
+
+    /**
+     * A JSON answer ready to send, also gzipped, named by its content's version.
+     *
+     * @param version {@link ContentVersion} of the JSON, the same for the same data, so it serves as the ETag
+     */
+    public record JsonFile(byte[] json, byte[] gzipped, String version) {}
+
+    // The graph they were built for, which a reload replaces as a whole
+    private record Summaries(ServedGraph graph, Map<String, Object> stats, Coverage coverage,
+                             JsonFile stationLabels) {}
+
+    public Map<String, Object> stats() {
+        return current().stats();
+    }
+
+    public Coverage coverage() {
+        return current().coverage();
+    }
+
+    /** {@link StationLabels} of every station, several MB of JSON on the full data. */
+    public JsonFile stationLabels() {
+        return current().stationLabels();
+    }
+
+    private Summaries current() {
+        Summaries known = summaries;
+        if (known != null && known.graph() == transitGraph.served()) return known;
+        return build();
+    }
+
+    // One at a time, so a burst of requests after a reload builds them once, not once per request
+    private synchronized Summaries build() {
+        ServedGraph graph = transitGraph.served();
+        Summaries known = summaries;
+        if (known != null && known.graph() == graph) return known;
+        // Built from the graph served now; should a reload replace it meanwhile, the next request builds again
+        Summaries built = new Summaries(graph, transitGraph.getStats(), coverageService.coverage(),
+                jsonFile(jsonMapper.writeValueAsBytes(StationLabels.of(transitGraph))));
+        summaries = built;
+        return built;
+    }
+
+    private static JsonFile jsonFile(byte[] json) {
+        ByteArrayOutputStream gzipped = new ByteArrayOutputStream(json.length);
+        try (OutputStream out = new BestGzipOutputStream(gzipped)) {
+            out.write(json);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Gzip in memory failed", e);
+        }
+        return new JsonFile(json, gzipped.toByteArray(), ContentVersion.of(json));
+    }
+}
