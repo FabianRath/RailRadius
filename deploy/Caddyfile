@@ -14,6 +14,12 @@ railradius.example.org {
 	@pathParams path_regexp ;
 	respond @pathParams 400
 
+	# The largest body any endpoint takes is a ride list of under 1 KB; an unbounded one could run the app's heap out.
+	# The app caps bodies at 16 KB itself too (RequestBodyLimitFilter)
+	request_body {
+		max_size 64KB
+	}
+
 	reverse_proxy 127.0.0.1:8080
 
 	# While the app restarts, pages get the standalone maintenance page (#3); /api/* keeps the bare 502 (F28)

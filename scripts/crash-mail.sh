@@ -112,7 +112,7 @@ chmod 600 "$config"
   echo
   echo "The $unit service stopped uncleanly on $(hostname) at $(date -d "@$now" '+%Y-%m-%d %H:%M:%S %Z' 2>/dev/null || date)."
   echo "Result: $result, exit code: ${EXIT_CODE:-?}, status: ${EXIT_STATUS:-?}."
-  echo "systemd starts it again (Restart=always) unless it hit StartLimitBurst; check: systemctl status $unit"
+  echo "systemd starts it again (Restart=always), waiting longer after each crash, up to 2 min; check: systemctl status $unit"
   echo "No further mail for $(( throttle / 60 )) min, even if it keeps failing."
   echo "Can't fix it soon? Snooze these mails: sudo $(realpath "$0" 2>/dev/null || echo "$0") snooze 18:00"
   echo "(or \"tomorrow 08:00\", \"+6 hours\"; unsnooze / status likewise)"

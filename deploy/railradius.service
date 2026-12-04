@@ -2,8 +2,9 @@
 Description=RailRadius
 After=network-online.target
 Wants=network-online.target
-StartLimitIntervalSec=10min
-StartLimitBurst=5
+# Never give up restarting: with a start limit, anyone who could crash the app a few times would leave it stopped.
+# Repeated crashes back off instead (RestartSteps), from RestartSec up to RestartMaxDelaySec
+StartLimitIntervalSec=0
 
 [Service]
 User=railradius
@@ -12,6 +13,8 @@ EnvironmentFile=/etc/railradius.env
 ExecStart=/usr/bin/java -Xmx1280m -XX:+UseCompactObjectHeaders -XX:+ExitOnOutOfMemoryError -jar /opt/railradius/railradius.jar
 Restart=always
 RestartSec=5
+RestartSteps=6
+RestartMaxDelaySec=2min
 # The JVM exits with 143 on SIGTERM; without this a plain `systemctl stop` would count as a failure and mail
 SuccessExitStatus=143
 ExecStopPost=+/opt/railradius/crash-mail.sh
