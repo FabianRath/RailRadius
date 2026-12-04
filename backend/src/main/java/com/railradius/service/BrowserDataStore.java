@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.util.BestGzipOutputStream;
 import com.railradius.util.ContentVersion;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -16,8 +17,6 @@ import java.nio.file.StandardCopyOption;
 import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.util.Optional;
-import java.util.zip.Deflater;
-import java.util.zip.GZIPOutputStream;
 
 /**
  * The gzipped {@link BrowserDataFile} of the served graph (#9), built after each serve off the caller's thread. Its
@@ -128,15 +127,6 @@ public class BrowserDataStore {
             }
         } catch (IOException e) {
             log.warn("Could not delete old browser data in {}", directory, e);
-        }
-    }
-
-    // The file is built once per load and fetched by every browser, so the slowest, smallest level pays off
-    private static final class BestGzipOutputStream extends GZIPOutputStream {
-
-        BestGzipOutputStream(OutputStream out) throws IOException {
-            super(out);
-            def.setLevel(Deflater.BEST_COMPRESSION);
         }
     }
 }
