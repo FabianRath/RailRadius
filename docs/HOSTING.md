@@ -53,7 +53,7 @@ In order, before the site goes public, on the chosen server (Ubuntu 26.04, [Size
 
 **App: how the unit and crash mail behave**
 - Crash mail (#159): the unit runs `crash-mail.sh` as root after every stop; after an unclean one it mails `RAILRADIUS_ALERTS_TO` the reason and the last 50 journal lines (IP addresses replaced by `[IP removed]`, since failed admin logins log them: privacy notice, #4), with the `SPRING_MAIL_*` login from `/etc/railradius.env` (optional `SPRING_MAIL_PORT`, default 587). At most one mail per 30 min (stamp in `/var/lib/railradius-crash-mail/`). Snooze while it is down and cannot be fixed yet: `sudo /opt/railradius/crash-mail.sh snooze 18:00` (or `"tomorrow 08:00"`, `"+6 hours"`; a time already past today means tomorrow), `... unsnooze`, `... status`; the mail says so too. Local check of the script with stand-ins: `scripts/test/crash-mail-test.sh`.
-- `-XX:+ExitOnOutOfMemoryError`: at `-Xmx1280m` and 2 permits no search ran out of memory (S25), so an OutOfMemoryError means something unexpected; the JVM exits and systemd starts it again (~3 s from the store) instead of running on in an unknown state. Running streams are lost then. Logs: `journalctl -u railradius`. After 5 starts within 10 min systemd stops restarting it (`systemctl reset-failed railradius`, then start it again).
+- `-XX:+ExitOnOutOfMemoryError`: at `-Xmx1280m` and 2 permits no search ran out of memory (S25), so an OutOfMemoryError means something unexpected; the JVM exits and systemd starts it again (~3 s from the store) instead of running on in an unknown state. Running streams are lost then. Logs: `journalctl -u railradius`. systemd never gives up restarting it (`StartLimitIntervalSec=0`); after repeated crashes it waits longer each time, from 5 s up to 2 min (`RestartSteps`, `RestartMaxDelaySec`).
 - [ ] **Not yet tested on a server (#159):** check the crash mail once the server is up. `sudo systemctl kill -s KILL railradius` → one mail with `signal` and the log tail; a second kill within 30 min → no mail (`journalctl -u railradius | grep crash-mail` says it was throttled); `sudo systemctl restart railradius` → no mail; `snooze "+10 min"` then a kill → no mail, `unsnooze` then a kill after 30 min → mail. Also confirm that systemd sets `SERVICE_RESULT` in `ExecStopPost` (systemd ≥ 232) and that msmtp accepts the Gmail app password. Then close #159.
 
 **Proxy (Caddy)**
@@ -104,10 +104,7 @@ In this order:
    ```
    sudo systemctl restart railradius
    ```
-4. After 5 crashes in 10 min systemd stops restarting it (`status` says `start-limit-hit`). Clear that and start it:
-   ```
-   sudo systemctl reset-failed railradius && sudo systemctl start railradius
-   ```
+4. It keeps crashing: systemd keeps restarting it, waiting up to 2 min between tries. Read why in the log, and snooze the crash mail meanwhile (above). A unit installed before 2026-12-04 still stops after 5 crashes in 10 min (`status` says `start-limit-hit`): `sudo systemctl reset-failed railradius && sudo systemctl start railradius`, then rerun `provision.sh`.
 5. It broke after an update: roll back jar and store together, then restart:
    ```
    cd /opt/railradius && sudo mv railradius.jar.prev railradius.jar && sudo mv data/gtfs-store.bin.prev data/gtfs-store.bin && sudo systemctl restart railradius
