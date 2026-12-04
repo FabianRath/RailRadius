@@ -68,7 +68,8 @@ echo "msmtp msmtp/apparmor boolean false" | debconf-set-selections
 DEBIAN_FRONTEND=noninteractive apt-get install -y -q openjdk-25-jre-headless caddy msmtp ufw nano
 
 # User and files. data/ must be writable for the app (feed-alerts.json). The folder itself stays root's: systemd runs
-# crash-mail.sh from it as root, and whoever owns a folder can replace the files in it.
+# crash-mail.sh from it as root, and whoever owns a folder can replace the files in it. frontend/ is root's too: the app
+# only reads it, and code run as its user must not be able to plant scripts every visitor runs (GHSA-x7ww-3jj4-m2gh).
 if ! id railradius > /dev/null 2>&1; then
     useradd --system --home-dir "$app" --no-create-home --shell /usr/sbin/nologin railradius
     say "added user railradius"
@@ -76,11 +77,17 @@ fi
 mkdir -p "$root$app/frontend" "$root$app/data"
 chown root:root "$root$app"
 chmod 755 "$root$app"
-chown railradius:railradius "$root$app/frontend" "$root$app/data"
+chown railradius:railradius "$root$app/data"
+# A frontend/ from before was the app's user's, who may have planted links in it: -h changes them, never their targets
+for served in "$root$app/frontend" "$root$app/frontend.prev"; do
+    [ -e "$served" ] || continue
+    chown -hR root:root "$served"
+    chmod -R u=rwX,go=rX "$served"
+done
 put "$repo/scripts/crash-mail.sh" "$app/crash-mail.sh" 755 || true
 
 # Deploys from the dev machine (#182, scripts/deploy.sh): the swap script and its state outside the app's folder, whose
-# data/ and frontend/ the app's user owns; uploads land in incoming/, the admin user's. That user may run the swap
+# data/ the app's user owns; uploads land in incoming/, the admin user's. That user may run the swap
 # script, and only it, as root without a password.
 put "$repo/scripts/deploy-swap.sh" "$deploy_swap" 755 || true
 mkdir -p "$root$deploy_state"
@@ -153,8 +160,9 @@ ufw reload
 # Caddy site
 sed "s/railradius\.example\.org/$domain/" "$deploy/Caddyfile" > "$work/Caddyfile"
 caddy validate --config "$work/Caddyfile" --adapter caddyfile > /dev/null
+# A restart, not a reload: the Caddyfile turns the admin API off, which caddy reload needs
 if put "$work/Caddyfile" /etc/caddy/Caddyfile 644; then
-    systemctl reload caddy
+    systemctl restart caddy
 fi
 
 say "done. Next (docs/HOSTING.md → Launch checklist):"

@@ -8,7 +8,7 @@
 #
 # It runs as root on files the admin user uploaded, so it takes no paths: only the names below, each listed in
 # SHA256SUMS. It copies them without following links into its own root-only folder first and checks them there, and
-# moves them into place with mv -T, so a link planted in incoming/ or in data/ or frontend/ (the app's user's)
+# moves them into place with mv -T, so a link planted in incoming/ or in data/ (the app's user's)
 # cannot make root read or write another file.
 #
 # DEPLOY_ROOT prefixes every path, and DEPLOY_HEALTH_URL / DEPLOY_HEALTH_TIMEOUT / DEPLOY_POLL_SECONDS can be set, for
@@ -106,7 +106,8 @@ install_one() {
     if [[ "$name" == frontend.tar ]]; then
         mkdir "$new"
         tar -xf "$stage/$name" -C "$new" --no-same-owner --no-same-permissions
-        chown -R railradius:railradius "$new"
+        # root's, not the app's user's: the app only reads it (GHSA-x7ww-3jj4-m2gh)
+        chown -R root:root "$new"
         chmod -R u=rwX,go=rX "$new"
     elif [[ "$name" == railradius.jar ]]; then
         install -m 644 -o root -g root "$stage/$name" "$new"

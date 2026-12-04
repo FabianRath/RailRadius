@@ -49,11 +49,17 @@ same scripts/crash-mail.sh /opt/railradius/crash-mail.sh
 grep -q '^rr\.example\.net {$' "$root/etc/caddy/Caddyfile" || fail "domain not in the Caddyfile"
 ! grep -q example.org "$root/etc/caddy/Caddyfile" || fail "placeholder domain left in the Caddyfile"
 [[ -d "$root/opt/railradius/data" ]] || fail "no data directory"
-# The app's user owns only what the app writes or serves: root runs files from the app's folder (crash-mail.sh)
+# The app's user owns only what the app writes: root runs files from the app's folder (crash-mail.sh), and visitors
+# run the frontend's scripts (GHSA-x7ww-3jj4-m2gh)
 called "chown root:root $root/opt/railradius" || fail "app folder not root's"
-called "chown railradius:railradius $root/opt/railradius/frontend $root/opt/railradius/data" \
-  || fail "frontend/ and data/ not the app user's"
-! grep -q "chown railradius:railradius $root/opt/railradius " "$calls" || fail "app folder given to the app's user"
+called "chown railradius:railradius $root/opt/railradius/data" || fail "data/ not the app user's"
+called "chown -hR root:root $root/opt/railradius/frontend" || fail "frontend/ not root's"
+! grep -qE "chown railradius:railradius .*/(frontend|railradius)( |$)" "$calls" \
+  || fail "frontend/ or the app folder given to the app's user"
+grep -q '^ProtectSystem=strict$' "$root/etc/systemd/system/railradius.service" || fail "unit not sandboxed"
+grep -q '^ReadWritePaths=/opt/railradius/data$' "$root/etc/systemd/system/railradius.service" \
+  || fail "sandbox does not leave data/ writable"
+grep -qE '^\s*admin off$' "$root/etc/caddy/Caddyfile" || fail "Caddy's admin API not turned off"
 [[ $(grep -c 'connlimit-above' "$root/etc/ufw/before.rules") == 1 ]] || fail "connection cap not added once"
 [[ $(tail -n 1 "$root/etc/ufw/before.rules") == COMMIT ]] || fail "connection cap not before COMMIT"
 called "useradd --system --home-dir /opt/railradius --no-create-home --shell /usr/sbin/nologin railradius" \
@@ -64,7 +70,8 @@ called "apt-get frontend=noninteractive" || fail "apt-get install may ask questi
 grep -q "apt-get install .* nano$" "$calls" || fail "nano not installed"
 called "systemctl enable railradius" || fail "unit not enabled"
 ! grep -q 'systemctl \(start\|restart\) railradius' "$calls" || fail "started without a jar"
-called "systemctl reload caddy" || fail "Caddy not reloaded"
+called "systemctl restart caddy" || fail "Caddy not restarted"
+! called "systemctl reload caddy" || fail "Caddy reloaded: that needs the admin API"
 called "systemctl try-reload-or-restart ssh" || fail "sshd not reloaded"
 called "systemctl restart systemd-journald" || fail "journald not restarted"
 # The SSH rule must be in before the firewall is enabled
@@ -81,10 +88,15 @@ called "chown root:root $root/var/lib/railradius-deploy" || fail "deploy state n
 
 out=$(run)
 ! grep -q 'wrote' <<< "$out" || fail "second run wrote files: $(grep wrote <<< "$out")"
-for c in useradd "apt-get update" "reload caddy" "restart systemd-journald" "try-reload-or-restart ssh"; do
+for c in useradd "apt-get update" "restart caddy" "restart systemd-journald" "try-reload-or-restart ssh"; do
   ! grep -q "$c" "$calls" || fail "second run ran $c"
 done
 [[ $(grep -c 'connlimit-above' "$root/etc/ufw/before.rules") == 1 ]] || fail "connection cap added twice"
+
+# A .prev frontend from a deploy before GHSA-x7ww-3jj4-m2gh, the app user's, becomes root's too
+mkdir -p "$root/opt/railradius/frontend.prev"
+run > /dev/null
+called "chown -hR root:root $root/opt/railradius/frontend.prev" || fail "older frontend.prev not made root's"
 
 # Filled-in env file is kept; with a jar the service is started, and restarted only when its unit changed
 sed -i 's/=CHANGE_ME/=secret/' "$root/etc/railradius.env"
