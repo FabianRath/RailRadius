@@ -6,21 +6,24 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.nio.file.Path;
 
+import static com.railradius.service.GtfsTestFixtures.VISITOR;
+import static com.railradius.service.GtfsTestFixtures.WARM_CLIENT_INTERVAL_SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class ReachabilityWarmerTest {
+
+    private static final SearchAdmission.Client OTHER_VISITOR = new SearchAdmission.Client("198.51.100.7", false);
 
     @Test
     void warmingCachesEachHigherTransferCountUpToTheConfiguredMaximum(@TempDir Path dir) throws Exception {
         TransitGraph graph = GtfsTestFixtures.load(dir, "alpha", "beta");
         ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(graph);
         SearchAdmission admission = GtfsTestFixtures.admission(graph, cache);
-        ReachabilityWarmer warmer = new ReachabilityWarmer(cache, admission);
-        ReflectionTestUtils.setField(warmer, "predictiveMaxTransfers", 2);
+        ReachabilityWarmer warmer = warmer(cache, admission, 2);
         SearchOptions queried = new SearchOptions("alpha:A1", 0, 0, 180);
-        admission.admit(GtfsTestFixtures.VISITOR, queried, SearchAdmission.SearchListener.NONE);
+        admission.admit(VISITOR, queried, SearchAdmission.SearchListener.NONE);
 
-        warmer.warmHigherTransferCounts(queried);
+        warmer.warmHigherTransferCounts(VISITOR, queried);
 
         assertThat(cache.contains(queried.withMaxTransfers(1))).isTrue();
         assertThat(cache.contains(queried.withMaxTransfers(2))).isTrue();
@@ -33,29 +36,69 @@ class ReachabilityWarmerTest {
         TransitGraph graph = GtfsTestFixtures.load(dir, "alpha", "beta");
         ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(graph);
         SearchAdmission admission = GtfsTestFixtures.admission(graph, cache);
-        ReachabilityWarmer warmer = new ReachabilityWarmer(cache, admission);
-        ReflectionTestUtils.setField(warmer, "predictiveMaxTransfers", 3);
+        ReachabilityWarmer warmer = warmer(cache, admission, 3);
 
-        warmer.warmHigherTransferCounts(new SearchOptions("alpha:A1", 0, 0, 180));
+        warmer.warmHigherTransferCounts(VISITOR, new SearchOptions("alpha:A1", 0, 0, 180));
 
         assertThat(cache.getStats()).containsEntry("rawPathCacheEntries", 1L);
         assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180))).isTrue();
     }
 
-    // B8
+    // GHSA-q6rp-7p59-mv6h: any other wait would give a client a fresh warm key per request
     @Test
-    void warmingKeepsTheQueriedMinimumTransferTime(@TempDir Path dir) throws Exception {
+    void warmingSkipsASearchWithAnotherWaitAtChanges(@TempDir Path dir) throws Exception {
         TransitGraph graph = GtfsTestFixtures.load(dir, "alpha", "beta");
         ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(graph);
         SearchAdmission admission = GtfsTestFixtures.admission(graph, cache);
-        ReachabilityWarmer warmer = new ReachabilityWarmer(cache, admission);
-        ReflectionTestUtils.setField(warmer, "predictiveMaxTransfers", 1);
+        ReachabilityWarmer warmer = warmer(cache, admission, 1);
         SearchOptions queried = new SearchOptions("alpha:A1", 0, 5, 180);
-        admission.admit(GtfsTestFixtures.VISITOR, queried, SearchAdmission.SearchListener.NONE);
 
-        warmer.warmHigherTransferCounts(queried);
+        warmer.warmHigherTransferCounts(VISITOR, queried);
 
-        assertThat(cache.contains(queried.withMaxTransfers(1))).isTrue();
+        assertThat(cache.contains(queried.withMaxTransfers(1))).isFalse();
+    }
+
+    // GHSA-q6rp-7p59-mv6h
+    @Test
+    void aClientSetsOffOneWarmSearchPerInterval(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.load(dir, "alpha", "beta");
+        ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(graph);
+        SearchAdmission admission = GtfsTestFixtures.admission(graph, cache);
+        ReachabilityWarmer warmer = warmer(cache, admission, 1);
+
+        warmer.warmHigherTransferCounts(VISITOR, new SearchOptions("alpha:A1", 0, 0, 180));
+        warmer.warmHigherTransferCounts(VISITOR, new SearchOptions("alpha:A4", 0, 0, 180));
+        warmer.warmHigherTransferCounts(OTHER_VISITOR, new SearchOptions("beta:B1", 0, 0, 180));
+
+        assertThat(cache.contains(new SearchOptions("alpha:A1", 1, 0, 180))).isTrue();
+        assertThat(cache.contains(new SearchOptions("alpha:A4", 1, 0, 180))).isFalse();
+        assertThat(cache.contains(new SearchOptions("beta:B1", 1, 0, 180))).isTrue();
+    }
+
+    // GHSA-q6rp-7p59-mv6h: a second warm search would take the permit kept for visitors
+    @Test
+    void onlyOneWarmSearchRunsAtATime(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.load(dir, "alpha", "beta");
+        SearchOptions second = new SearchOptions("beta:B1", 0, 0, 180);
+        ReachabilityWarmer[] warmerWhileStoring = new ReachabilityWarmer[1];
+        // Sets off a second warm search, from another client, while the first stores its result
+        ReachabilityCache cache = new ReachabilityCache(graph, GtfsTestFixtures.RAW_CACHE_MAX_ENTRIES) {
+            @Override
+            void put(SearchOptions key, CompactResult result) {
+                super.put(key, result);
+                if (key.startId().equals("alpha:A1")) {
+                    warmerWhileStoring[0].warmHigherTransferCounts(OTHER_VISITOR, second);
+                }
+            }
+        };
+        SearchAdmission admission = GtfsTestFixtures.admission(graph, cache);
+        warmerWhileStoring[0] = warmer(cache, admission, 1);
+
+        warmerWhileStoring[0].warmHigherTransferCounts(VISITOR, new SearchOptions("alpha:A1", 0, 0, 180));
+
+        assertThat(cache.contains(new SearchOptions("alpha:A1", 1, 0, 180))).isTrue();
+        assertThat(cache.contains(second.withMaxTransfers(1))).isFalse();
+        assertThat(warmerWhileStoring[0].getWarmingInProgress()).isEmpty();
     }
 
     @Test
@@ -64,15 +107,20 @@ class ReachabilityWarmerTest {
         TransitGraph graph = GtfsTestFixtures.load(dir, "alpha", "beta");
         ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(graph);
         SearchAdmission admission = GtfsTestFixtures.admission(graph, cache, gate);
-        ReachabilityWarmer warmer = new ReachabilityWarmer(cache, admission);
-        ReflectionTestUtils.setField(warmer, "predictiveMaxTransfers", 1);
+        ReachabilityWarmer warmer = warmer(cache, admission, 1);
         SearchOptions queried = new SearchOptions("alpha:A1", 0, 0, 180);
 
         try (HeldPermit ignored = new HeldPermit(gate)) {
-            warmer.warmHigherTransferCounts(queried);
+            warmer.warmHigherTransferCounts(VISITOR, queried);
         }
 
         assertThat(cache.contains(queried.withMaxTransfers(1))).isFalse();
         assertThat(warmer.getWarmingInProgress()).isEmpty();
+    }
+
+    private static ReachabilityWarmer warmer(ReachabilityCache cache, SearchAdmission admission, int maxTransfers) {
+        ReachabilityWarmer warmer = new ReachabilityWarmer(cache, admission, WARM_CLIENT_INTERVAL_SECONDS);
+        ReflectionTestUtils.setField(warmer, "predictiveMaxTransfers", maxTransfers);
+        return warmer;
     }
 }

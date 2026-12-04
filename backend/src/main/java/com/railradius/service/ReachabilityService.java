@@ -101,7 +101,7 @@ public class ReachabilityService {
             emitter.complete();
 
             if (predictiveEnabled) {
-                warmer.warmHigherTransferCounts(search.options());
+                warmer.warmHigherTransferCounts(client, search.options());
             }
         } catch (CancellationException e) {
             log.info("Stream stopped after {} ms: {}", System.currentTimeMillis() - startMs, e.getMessage());
