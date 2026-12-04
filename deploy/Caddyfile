@@ -1,5 +1,12 @@
 # Site block of the public server (docs/HOSTING.md → Admin surface, Launch checklist). scripts/provision.sh installs it
 # as /etc/caddy/Caddyfile with railradius.example.org replaced by the real domain.
+
+# No admin API: on 127.0.0.1:2019 any local process, the app's user too, could load a new config without a password
+# (GHSA-x7ww-3jj4-m2gh). So `systemctl reload caddy` fails; a changed config needs `systemctl restart caddy`.
+{
+	admin off
+}
+
 railradius.example.org {
 	# The app sets the other security headers itself (B47), but not HSTS: it doesn't know it is behind TLS
 	header Strict-Transport-Security "max-age=31536000"

@@ -62,6 +62,8 @@ out=$(run)
 [[ -f "$app/data/gtfs-store.bin.build.json" ]] || fail "build info not installed"
 [[ $(cat "$app/frontend/index.html") == 'new page' && -f "$app/frontend/js/main.js" ]] || fail "frontend not unpacked"
 [[ $(cat "$app/frontend.prev/index.html") == 'old page' ]] || fail "old frontend not kept as .prev"
+# Served, not written by the app: root's (GHSA-x7ww-3jj4-m2gh)
+called "chown -R root:root $root/var/lib/railradius-deploy/stage/frontend.tar.new" || fail "frontend not root's"
 [[ -z "$(ls -A "$incoming")" ]] || fail "incoming not emptied"
 [[ ! -e "$root/var/lib/railradius-deploy/stage" ]] || fail "stage left behind"
 called "systemctl restart railradius" || fail "service not restarted"

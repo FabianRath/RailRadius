@@ -19,5 +19,20 @@ RestartMaxDelaySec=2min
 SuccessExitStatus=143
 ExecStopPost=+/opt/railradius/crash-mail.sh
 
+# Sandbox (GHSA-x7ww-3jj4-m2gh): code run as railradius through a bug sees the system read-only and no home folders,
+# and may write only data/. Not MemoryDenyWriteExecute: the JIT writes code. The + above runs crash-mail.sh outside it.
+# Check with: systemd-analyze security railradius
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/railradius/data
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
 [Install]
 WantedBy=multi-user.target
