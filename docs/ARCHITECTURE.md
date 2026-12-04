@@ -233,6 +233,7 @@ Package `com.railradius.<sub>` lives in `backend/src/main/java/com/railradius/<s
 | `WebConfig` | config | Registers `AdminAccessInterceptor` on `/api/admin/**` (same path matching as the controllers) |
 | `GtfsParseConfig` | config | The `gtfsParseExecutor` bean: `railradius.gtfs.parse-threads` (4) threads that parse the zips of a load. As it is an executor bean, `spring.task.execution.mode: force` keeps Spring's own `applicationTaskExecutor` (SSE streams, search rounds) |
 | `SecurityHeadersFilter` | config | Servlet filter that sets `Content-Security-Policy` (`/js/engine-worker.js` gets one whose `script-src` adds `'unsafe-eval' 'wasm-unsafe-eval'`, since a worker takes its own script's CSP and TeaVM's runtime builds its glue with `new Function`; the page's never allows eval), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer` on every response (static files and API). The CSP allows only the own origin plus `https://tiles.openfreemap.org` (`connect-src`, `img-src`), `data:`/`blob:` images, no framing (`frame-ancestors 'none'`); see `decisions.md`. HSTS is set by the TLS proxy (`docs/HOSTING.md`, launch checklist) |
+| `RequestBodyLimitFilter` | config | Servlet filter that caps request bodies at 16 KB (`MAX_BODY_BYTES`), as neither Tomcat nor Spring limits a JSON body and Jackson reads all of it into memory. A declared `Content-Length` over the cap gets 413 before any handler runs; a body without one (chunked) is wrapped so reading past the cap throws an `IOException`, which the JSON binding answers with 400. The proxy caps bodies at 64 KB as well (`deploy/Caddyfile`) |
 | `Station` | model | id, name, latitude, longitude, parentStation, country (ISO code from the coordinates, null if outside every border) |
 | `Connection` | model | One leg of one trip: tripId, routeName, from/to, dep/arr times as **int seconds since midnight** (string getters for display); `storeTrip`, the trip's index in the `TimetableStore`, only on a search result's connections |
 | `JourneyPath` | model | One found path: stationIds, connections, transfers, totalDurationMinutes. A `CompactResult` builds one when a journey is asked for |
@@ -353,7 +354,7 @@ What the search must keep, so a rewrite gives the same result as `SearchSnapshot
 
 ## REST API
 
-Every response, API and static files, carries the security headers of `SecurityHeadersFilter`.
+Every response, API and static files, carries the security headers of `SecurityHeadersFilter`. Request bodies over 16 KB are refused (`RequestBodyLimitFilter`).
 
 **Public (`/api`)**, same-origin only (no CORS headers; the backend serves the frontend):
 | Method | Path | Notes |

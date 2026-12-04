@@ -3,7 +3,8 @@
 # answer. Run it against the full data before launch, after each deploy and after security changes. Run from anywhere.
 # Usage: scripts/probe.sh            the app itself (RAILRADIUS_URL, default http://localhost:8080)
 #        scripts/probe.sh --public   the public host behind the proxy, e.g. RAILRADIUS_URL=https://<host>
-# Prints PASS/FAIL per check and exits 1 if any failed. It sends no admin token and only GETs, so it changes nothing.
+# Prints PASS/FAIL per check and exits 1 if any failed. It sends no admin token and only GETs, plus one POST whose body
+# is refused for its size before anything reads it, so it changes nothing.
 # Admin paths: the app answers 403 (no token configured), 401 (wrong or missing token) or 404/400 (a path no handler
 # matches), and 429 once the failed-login throttle (B46) blocks the client: every admin call without a valid token
 # counts, so with a token configured a direct run blocks admin logins from this IP for 15 min (through the SSH tunnel
@@ -84,6 +85,10 @@ check 400 "/api/reachability/stream?$s&maxTransfers=2147483648"
 check 400 "/api/reachability/stream?maxTransfers=1"
 check 400 "/api/reachability/journey?$s&maxTransfers=6&targetId=nope"
 check 400 "/api/reachability/journey?$s&maxTransfers=1&maxTransferMinutes=361&targetId=nope"
+
+# Request bodies: the proxy refuses over 64 KB, the app over 16 KB, both with 413 before reading the body
+check 413 /api/reachability/ride-journey -X POST -H "Content-Type: application/json" --data-binary @- \
+  < <(printf "%100000s" "")
 
 # Admin surface (S35, B46) and actuator (S30), as an attacker without the token sees them
 for path in /api/admin/debug/status /api/admin/stats /api//admin/debug/status //api/admin/debug/status \
