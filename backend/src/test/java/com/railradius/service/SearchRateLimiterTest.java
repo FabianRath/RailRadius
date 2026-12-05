@@ -68,6 +68,35 @@ class SearchRateLimiterTest {
                 .doesNotThrowAnyException();
     }
 
+    // GHSA-m28v-3g6m-6r3p: the /64s of one /48 together get 4 clients' budgets, not 65,536
+    @Test
+    void ipv6Slash64sOfOneSlash48ShareTheNetworksBudget() {
+        SearchRateLimiter limiter = new SearchRateLimiter(BIG_COST, 1, nowNanos::get);
+        for (int subnet = 1; subnet <= 4; subnet++) {
+            limiter.charge("2001:db8:1:" + subnet + "::1", options(5, MAX_WAIT_MINUTES));
+        }
+
+        assertThatThrownBy(() -> limiter.charge("2001:db8:1:5::1", options(5, MAX_WAIT_MINUTES)))
+                .isInstanceOf(SearchRefusal.class);
+        assertThatCode(() -> limiter.charge("2001:db8:2:5::1", options(5, MAX_WAIT_MINUTES)))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void aChargeTheNetworkCanNotCoverTakesNothingFromTheClient() {
+        SearchRateLimiter limiter = new SearchRateLimiter(BIG_COST, 1, nowNanos::get);
+        for (int subnet = 1; subnet <= 4; subnet++) {
+            limiter.charge("2001:db8:1:" + subnet + "::1", options(5, MAX_WAIT_MINUTES));
+        }
+        assertThatThrownBy(() -> limiter.charge("2001:db8:1:5::1", options(5, MAX_WAIT_MINUTES)))
+                .isInstanceOf(SearchRefusal.class);
+        // Refilled enough for the network, not for a client that had paid before
+        nowNanos.addAndGet(BIG_COST / 4 * NANOS_PER_SECOND + NANOS_PER_SECOND);
+
+        assertThatCode(() -> limiter.charge("2001:db8:1:5::1", options(5, MAX_WAIT_MINUTES)))
+                .doesNotThrowAnyException();
+    }
+
     @Test
     void longerMaxWaitsAtChangesCostMore() {
         SearchRateLimiter limiter = new SearchRateLimiter(BIG_COST, 1, nowNanos::get);

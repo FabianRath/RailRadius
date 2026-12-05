@@ -43,6 +43,20 @@ class ClientKeysTest {
     }
 
     @Test
+    void ipv6AddressesNetworkIsItsSlash48InOneSpelling() {
+        assertThat(ClientKeys.networkKey("2001:db8:1:2::5")).contains("2001:db8:1::/48");
+        assertThat(ClientKeys.networkKey("[2001:0DB8:0001:ffff::1%eth0]")).contains("2001:db8:1::/48");
+    }
+
+    @Test
+    void ipv4AndUnparsableAddressesHaveNoNetwork() {
+        assertThat(ClientKeys.networkKey("192.0.2.1")).isEmpty();
+        assertThat(ClientKeys.networkKey("::ffff:192.0.2.1")).isEmpty();
+        assertThat(ClientKeys.networkKey("2001:db8::1::2")).isEmpty();
+        assertThat(ClientKeys.networkKey(null)).isEmpty();
+    }
+
+    @Test
     void unparsableAddressIsItsOwnKey() {
         assertThat(ClientKeys.rateLimitKey("")).isEmpty();
         assertThat(ClientKeys.rateLimitKey("not-an-ip")).isEqualTo("not-an-ip");

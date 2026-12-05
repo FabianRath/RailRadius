@@ -14,6 +14,7 @@ calls=$dir/calls
 mkdir -p "$root/etc/ufw" "$root/home/admin/.ssh" "$bin"
 echo 'ID=ubuntu' > "$root/etc/os-release"
 printf '*filter\n:ufw-before-input - [0:0]\n-A ufw-before-input -i lo -j ACCEPT\nCOMMIT\n' > "$root/etc/ufw/before.rules"
+printf '*filter\n:ufw6-before-input - [0:0]\n-A ufw6-before-input -i lo -j ACCEPT\nCOMMIT\n' > "$root/etc/ufw/before6.rules"
 echo 'ssh-ed25519 AAAA admin@laptop' > "$root/home/admin/.ssh/authorized_keys"
 
 stub() { printf '#!/usr/bin/env bash\necho "%s $*" >> "%s"\n%s\n' "$1" "$calls" "${2:-}" > "$bin/$1"; chmod +x "$bin/$1"; }
@@ -65,6 +66,8 @@ grep -q '^ReadWritePaths=/opt/railradius/data$' "$root/etc/systemd/system/railra
 grep -qE '^\s*admin off$' "$root/etc/caddy/Caddyfile" || fail "Caddy's admin API not turned off"
 [[ $(grep -c 'connlimit-above' "$root/etc/ufw/before.rules") == 1 ]] || fail "connection cap not added once"
 [[ $(tail -n 1 "$root/etc/ufw/before.rules") == COMMIT ]] || fail "connection cap not before COMMIT"
+grep -q -- '-A ufw6-before-input .*--connlimit-mask 64 ' "$root/etc/ufw/before6.rules" || fail "no IPv6 connection cap"
+[[ $(tail -n 1 "$root/etc/ufw/before6.rules") == COMMIT ]] || fail "IPv6 connection cap not before COMMIT"
 called "useradd --system --home-dir /opt/railradius --no-create-home --shell /usr/sbin/nologin railradius" \
   || fail "no system user"
 called "apt-get update -q" || fail "no apt update after adding Caddy's repository"
@@ -95,6 +98,7 @@ for c in useradd "apt-get update" "restart caddy" "restart systemd-journald" "tr
   ! grep -q "$c" "$calls" || fail "second run ran $c"
 done
 [[ $(grep -c 'connlimit-above' "$root/etc/ufw/before.rules") == 1 ]] || fail "connection cap added twice"
+[[ $(grep -c 'connlimit-above' "$root/etc/ufw/before6.rules") == 1 ]] || fail "IPv6 connection cap added twice"
 
 # A .prev frontend from a deploy before GHSA-x7ww-3jj4-m2gh, the app user's, becomes root's too
 mkdir -p "$root/opt/railradius/frontend.prev"

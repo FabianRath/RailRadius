@@ -9,12 +9,15 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.util.Optional;
 import java.util.function.LongSupplier;
 
 /**
  * A search budget per client ({@link ClientKeys#rateLimitKey}, so IPv6 per /64) that refills over time (token
- * bucket). A search costs more the more transfers and the longer a max wait at changes it has, since that is what
- * makes it slow; a request answered without searching (a stored result, a ride list's journey) costs 1.
+ * bucket), and for IPv6 a larger one per /48 ({@link ClientKeys#networkKey}) that all its /64s share, so rotating
+ * through a /48 doesn't give 65,536 budgets (GHSA-m28v-3g6m-6r3p). A charge takes from both or neither. A search
+ * costs more the more transfers and the longer a max wait at changes it has, since that is what makes it slow; a
+ * request answered without searching (a stored result, a ride list's journey, a browser search's report) costs 1.
  */
 @Component
 @Slf4j
@@ -32,6 +35,11 @@ public class SearchRateLimiter {
     // Answers without a search, a stored result sent again or a journey built and routed along the tracks, take little
     // work each but not none: free, a client could ask for them as fast as it likes (GHSA-2h6g-c256-qxxw)
     private static final int LOOKUP_COST = 1;
+    // A /48's budget and refill are this many clients': one subscriber's /48 can't rotate to fresh budgets, yet a few
+    // visitors of a carrier whose devices share a /48 don't crowd each other out
+    private static final int NETWORK_BUDGET_FACTOR = 4;
+    // Clients rotating addresses add a bucket per key; dropping one only gives its key a full budget, as rotating would
+    private static final long MAX_BUCKETS = 100_000;
 
     private final int capacity;
     private final double refillPerSecond;
@@ -57,6 +65,7 @@ public class SearchRateLimiter {
         long refillSeconds = (long) Math.ceil(capacity / refillPerSecond);
         this.buckets = Caffeine.newBuilder()
                 .expireAfterAccess(Duration.ofSeconds(refillSeconds))
+                .maximumSize(MAX_BUCKETS)
                 .ticker(nanoTime::getAsLong)
                 .build();
     }
@@ -80,12 +89,19 @@ public class SearchRateLimiter {
         take(clientIp, LOOKUP_COST);
     }
 
-    private void take(String clientIp, int cost) {
-        long waitSeconds = buckets.get(ClientKeys.rateLimitKey(clientIp), clientKey -> new Bucket()).take(cost);
+    // One lock for all buckets, so a client's and its network's budget are checked and taken together
+    private synchronized void take(String clientIp, int cost) {
+        Bucket client = buckets.get(ClientKeys.rateLimitKey(clientIp), clientKey -> new Bucket(1));
+        Optional<Bucket> network = ClientKeys.networkKey(clientIp)
+                .map(networkKey -> buckets.get(networkKey, key -> new Bucket(NETWORK_BUDGET_FACTOR)));
+        long waitSeconds = Math.max(client.secondsUntil(cost),
+                network.map(bucket -> bucket.secondsUntil(cost)).orElse(0L));
         if (waitSeconds > 0) {
             log.info("Request turned away by the rate limit, {} s until it fits", waitSeconds);
             throw SearchRefusal.tooManySearches(waitSeconds);
         }
+        client.deduct(cost);
+        network.ifPresent(bucket -> bucket.deduct(cost));
     }
 
     private static int costOf(int maxTransfers, int maxTransferMinutes) {
@@ -95,21 +111,31 @@ public class SearchRateLimiter {
         return Math.max(1, (int) Math.round(tableCost * waitFactor));
     }
 
+    /** A budget of {@code clients} times a client's, refilled as fast; guarded by the limiter's lock. */
     private final class Bucket {
 
-        private double tokens = capacity;
+        private final double bucketCapacity;
+        private final double bucketRefillPerSecond;
+        private double tokens;
         private long updatedNanos = nanoTime.getAsLong();
 
-        /** Takes the cost and returns 0, or returns the seconds until the budget covers it. */
-        synchronized long take(int cost) {
+        Bucket(int clients) {
+            bucketCapacity = (double) capacity * clients;
+            bucketRefillPerSecond = refillPerSecond * clients;
+            tokens = bucketCapacity;
+        }
+
+        /** Refills, then returns 0 if the budget covers the cost, else the seconds until it does. */
+        long secondsUntil(int cost) {
             long nowNanos = nanoTime.getAsLong();
-            tokens = Math.min(capacity, tokens + (nowNanos - updatedNanos) / NANOS_PER_SECOND * refillPerSecond);
+            tokens = Math.min(bucketCapacity,
+                    tokens + (nowNanos - updatedNanos) / NANOS_PER_SECOND * bucketRefillPerSecond);
             updatedNanos = nowNanos;
-            if (tokens >= cost) {
-                tokens -= cost;
-                return 0;
-            }
-            return (long) Math.ceil((cost - tokens) / refillPerSecond);
+            return tokens >= cost ? 0 : (long) Math.ceil((cost - tokens) / bucketRefillPerSecond);
+        }
+
+        void deduct(int cost) {
+            tokens -= cost;
         }
     }
 }
