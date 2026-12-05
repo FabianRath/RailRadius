@@ -18,6 +18,9 @@ class SecurityHeadersFilterTest {
             assertThat(response.getHeader("X-Frame-Options")).isEqualTo("DENY");
             assertThat(response.getHeader("Referrer-Policy")).isEqualTo("no-referrer");
             assertThat(response.getHeader("Content-Security-Policy")).isNotBlank();
+            assertThat(response.getHeader("Cross-Origin-Resource-Policy")).isEqualTo("same-origin");
+            assertThat(response.getHeader("Cross-Origin-Opener-Policy")).isEqualTo("same-origin");
+            assertThat(response.getHeader("Permissions-Policy")).contains("camera=()", "geolocation=()");
         }
     }
 

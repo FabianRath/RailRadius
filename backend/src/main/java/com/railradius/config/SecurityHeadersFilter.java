@@ -28,6 +28,11 @@ public class SecurityHeadersFilter extends OncePerRequestFilter {
     private static final String FRAME_OPTIONS = "DENY";
     // Same-origin calls need no referrer, and OpenFreeMap needs none, so no page URL leaves the site
     private static final String REFERRER_POLICY = "no-referrer";
+    // No other site may load our files or keep a handle on our window (GHSA-3vrx-845j-5xjp); the page needs neither
+    private static final String SAME_ORIGIN = "same-origin";
+    // The page uses no device feature, so none may be asked for, also not by a script that got in somehow
+    private static final String PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), "
+            + "bluetooth=(), serial=(), hid=(), midi=(), display-capture=(), interest-cohort=()";
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -37,6 +42,9 @@ public class SecurityHeadersFilter extends OncePerRequestFilter {
         response.setHeader("X-Content-Type-Options", NOSNIFF);
         response.setHeader("X-Frame-Options", FRAME_OPTIONS);
         response.setHeader("Referrer-Policy", REFERRER_POLICY);
+        response.setHeader("Cross-Origin-Resource-Policy", SAME_ORIGIN);
+        response.setHeader("Cross-Origin-Opener-Policy", SAME_ORIGIN);
+        response.setHeader("Permissions-Policy", PERMISSIONS_POLICY);
         chain.doFilter(request, response);
     }
 
