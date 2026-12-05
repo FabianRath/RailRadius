@@ -82,7 +82,8 @@ public class ReachabilityService {
      * each round's stations when the round ends, on another thread while the next round runs; a stored result is sent
      * at once. Runs on a worker thread; the HTTP
      * response stays open until it completes. A search that waits for a {@link SearchGate} permit sends SSE comments
-     * meanwhile, and the search stops when a send fails because the client is gone, which frees its permit. A refused
+     * meanwhile. The search never waits for a send, so a client that stops reading can't hold its permit; once a send
+     * has failed because the client is gone, it stops at the next round, which frees its permit. A refused
      * search ({@link SearchRefusal}) gets an error event with the refusal's reason instead.
      */
     public void calculateReachabilityStreaming(SearchAdmission.Client client, SearchRequest request,
@@ -154,7 +155,7 @@ public class ReachabilityService {
         private final SseEmitter emitter;
         private final long startMs;
         private long firstSentMs = -1;
-        // The round being built and sent on roundSender, so the search goes on meanwhile (#84)
+        // The rounds being built and sent on roundSender, one after the other, so the search goes on meanwhile (#84)
         private CompletableFuture<Void> sending = CompletableFuture.completedFuture(null);
 
         StreamedStations(ValidSearch search, SseEmitter emitter, long startMs) {
@@ -169,7 +170,8 @@ public class ReachabilityService {
             send(SseEmitter.event().comment("queued"));
         }
 
-        // A round still being sent when the search fails is let finish first, so the error event comes last
+        // Rounds still being sent when the search ends are let finish first, with its permit already free, so an error
+        // event comes last
         CompactResult search(SearchAdmission.Client client) {
             try {
                 return admission.admit(client, options, this);
@@ -182,9 +184,11 @@ public class ReachabilityService {
         public void roundPaths(Map<String, CompactResult.PathSummary> paths) {
             // No result yet to name the graph: a station missing from the one served now is sent with the result
             ServedGraph served = graph.served();
-            // One round at a time keeps the rounds in order, and a gone client stops the search a round later
-            awaitSending();
-            sending = CompletableFuture.runAsync(() -> sendBatches(shown.newInRound(served, paths)), roundSender);
+            // A gone client stops the search once a send has failed. A send still running is not waited for: a client
+            // that stops reading would hold the permit until its socket write times out (GHSA-9rg5-w5wc-3q94). The
+            // rounds queue behind it in order
+            if (sending.isCompletedExceptionally()) awaitSending();
+            sending = sending.thenRunAsync(() -> sendBatches(shown.newInRound(served, paths)), roundSender);
         }
 
         /**
@@ -210,7 +214,7 @@ public class ReachabilityService {
             }
         }
 
-        // Throws what failed the last round's send, as if the search thread had sent it
+        // Waits for the rounds' sends and throws what failed one of them, as if the search thread had sent it
         private void awaitSending() {
             try {
                 sending.join();

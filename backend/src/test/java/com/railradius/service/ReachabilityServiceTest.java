@@ -19,6 +19,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 
 import static com.railradius.service.GtfsTestFixtures.VISITOR;
@@ -34,6 +37,7 @@ class ReachabilityServiceTest {
     private static final int FRIDAY = 5;
     private static final List<Integer> MONDAY_TO_FRIDAY = List.of(1, 2, 3, 4, FRIDAY);
     private static final List<Integer> EVERY_WEEKDAY = List.of(1, 2, 3, 4, FRIDAY, 6, 7);
+    private static final long POLL_MS = 10;
 
     @TempDir
     static Path tempDir;
@@ -475,7 +479,7 @@ class ReachabilityServiceTest {
     @Test
     void streamStopsSearchingWhenTheClientIsGone() {
         ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(gtfs);
-        ReachabilityService service = GtfsTestFixtures.reachabilityService(gtfs, cache);
+        ReachabilityService service = serviceSendingOnTheSearchThread(cache, GtfsTestFixtures.gate(1, 0));
         GoneClientEmitter emitter = new GoneClientEmitter();
 
         service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), emitter);
@@ -510,7 +514,7 @@ class ReachabilityServiceTest {
     void streamThatTimedOutStopsSearchingAndFreesItsPermit() {
         SearchGate gate = GtfsTestFixtures.gate(1, 0);
         ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(gtfs);
-        ReachabilityService service = serviceWithGate(cache, gate, CompactReachabilitySearch.NO_DEADLINE);
+        ReachabilityService service = serviceSendingOnTheSearchThread(cache, gate);
         // Spring's timeout marks the emitter complete just like this, so every later send fails
         SseEmitter emitter = new SseEmitter();
         emitter.complete();
@@ -519,6 +523,31 @@ class ReachabilityServiceTest {
 
         assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180))).isFalse();
         assertThat(gate.runIfFree(() -> true)).isPresent();
+    }
+
+    @Test
+    void clientThatStopsReadingDoesNotKeepTheSearchFromFinishingAndFreeingItsPermit() throws Exception {
+        SearchGate gate = GtfsTestFixtures.gate(1, 0);
+        ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(gtfs);
+        ReachabilityService service = serviceWithGate(cache, gate, CompactReachabilitySearch.NO_DEADLINE);
+        StalledClientEmitter emitter = new StalledClientEmitter();
+
+        Thread stream = Thread.ofVirtual().start(
+                () -> service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), emitter));
+        try {
+            assertThat(emitter.firstSendWaits.await(HeldPermit.TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+            // While the first round's send still waits (GHSA-9rg5-w5wc-3q94)
+            assertThat(eventually(() -> cache.contains(new SearchOptions("alpha:A1", 3, 0, 180)))).isTrue();
+            assertThat(eventually(() -> gate.runIfFree(() -> true).isPresent())).isTrue();
+        } finally {
+            emitter.reading.countDown();
+        }
+        assertThat(stream.join(HeldPermit.TIMEOUT)).isTrue();
+        RecordingEmitter repeat = new RecordingEmitter();
+        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), repeat);
+        assertThat(emitter.streamedStations()).extracting(ReachableStationSummary::getTransfers).isSorted();
+        assertThat(emitter.streamedStopIds()).containsExactlyInAnyOrderElementsOf(repeat.streamedStopIds());
+        assertThat(emitter.done().get("total")).isEqualTo(emitter.streamedStopIds().size());
     }
 
     @Test
@@ -744,6 +773,34 @@ class ReachabilityServiceTest {
         }
     }
 
+    /** A client that stops reading: each send waits, as a write to its full socket would, until it reads again. */
+    private static class StalledClientEmitter extends RecordingEmitter {
+        final CountDownLatch firstSendWaits = new CountDownLatch(1);
+        final CountDownLatch reading = new CountDownLatch(1);
+
+        @Override
+        public void send(SseEventBuilder event) {
+            firstSendWaits.countDown();
+            try {
+                reading.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(e);
+            }
+            super.send(event);
+        }
+    }
+
+    // What another thread does shows up a little later: polls until the condition holds or the timeout is over
+    private static boolean eventually(BooleanSupplier condition) throws InterruptedException {
+        long endNanos = System.nanoTime() + HeldPermit.TIMEOUT.toNanos();
+        while (!condition.getAsBoolean()) {
+            if (System.nanoTime() > endNanos) return false;
+            Thread.sleep(POLL_MS);
+        }
+        return true;
+    }
+
     private static SearchRequest streamRequest(String start, int maxTransfers) {
         return request(start, maxTransfers, 0, 180, null);
     }
@@ -762,6 +819,13 @@ class ReachabilityServiceTest {
     private static ReachabilityService serviceWithGate(ReachabilityCache cache, SearchGate gate, Duration deadline) {
         return GtfsTestFixtures.reachabilityService(gtfs, cache, GtfsTestFixtures.admission(gtfs, cache, gate,
                 GtfsTestFixtures.unlimitedRateLimiter(), deadline));
+    }
+
+    // The search never waits for a send, so a failed one stops it only once the failure is known. Sent on the search
+    // thread, it is known by the next round; in the app a fixture search's rounds would outrun the send
+    private static ReachabilityService serviceSendingOnTheSearchThread(ReachabilityCache cache, SearchGate gate) {
+        return GtfsTestFixtures.reachabilityService(gtfs, cache, GtfsTestFixtures.admission(gtfs, cache, gate,
+                GtfsTestFixtures.unlimitedRateLimiter(), CompactReachabilitySearch.NO_DEADLINE), Runnable::run);
     }
 
     private static ReachabilityService service(TransitGraph graph) {
