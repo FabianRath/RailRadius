@@ -50,7 +50,7 @@ final class GtfsTestFixtures {
     // Tests that are not about the rate limit search as this client, with a budget no test can use up
     static final SearchAdmission.Client VISITOR = new SearchAdmission.Client("192.0.2.1", false);
     // The app's default: a client sets off at most one warm search in this many seconds
-    static final long WARM_CLIENT_INTERVAL_SECONDS = 300;
+    static final long WARM_CLIENT_INTERVAL_SECONDS = 200;
     // Journeys with legs as they are: no track network (#110)
     static final TrackLines NO_TRACK_LINES = new TrackLines((TrackNetwork) null, 1);
     private static final int UNLIMITED_SEARCH_BUDGET = 1_000_000;
