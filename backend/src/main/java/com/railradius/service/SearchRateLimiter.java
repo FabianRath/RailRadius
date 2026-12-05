@@ -2,6 +2,7 @@ package com.railradius.service;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.Scheduler;
 import com.railradius.util.ClientKeys;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -61,12 +62,15 @@ public class SearchRateLimiter {
         this.capacity = capacity;
         this.refillPerSecond = refillPerSecond;
         this.nanoTime = nanoTime;
-        // A bucket idle this long is full again, so dropping it changes nothing
+        // A bucket idle this long is full again, so dropping it changes nothing. Its key is the client's IP address,
+        // which the privacy policy promises is gone then: the scheduler drops it on time, where Caffeine alone would
+        // wait for the next request to clean up
         long refillSeconds = (long) Math.ceil(capacity / refillPerSecond);
         this.buckets = Caffeine.newBuilder()
                 .expireAfterAccess(Duration.ofSeconds(refillSeconds))
                 .maximumSize(MAX_BUCKETS)
                 .ticker(nanoTime::getAsLong)
+                .scheduler(Scheduler.systemScheduler())
                 .build();
     }
 

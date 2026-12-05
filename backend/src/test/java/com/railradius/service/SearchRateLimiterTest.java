@@ -1,9 +1,12 @@
 package com.railradius.service;
 
+import com.github.benmanes.caffeine.cache.Cache;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.concurrent.atomic.AtomicLong;
 
+import static com.railradius.service.Eventually.eventually;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -109,6 +112,17 @@ class SearchRateLimiterTest {
                 .hasMessageContaining("try again in 87 s");
     }
 
+    // The privacy policy promises an IP address is gone at the latest 200 s, the refill time, after the last search
+    @Test
+    void anIdleClientsBucketIsDroppedOnTimeWithoutAnotherRequest() throws InterruptedException {
+        // Refilled in 2 s, so the bucket expires 2 s after its last use
+        SearchRateLimiter limiter = new SearchRateLimiter(BIG_COST, BIG_COST / 2.0, System::nanoTime);
+        limiter.chargeLookup(IP);
+        assertThat(bucketCount(limiter)).isEqualTo(1);
+
+        assertThat(eventually(() -> bucketCount(limiter) == 0)).isTrue();
+    }
+
     @Test
     void budgetBelowTheBiggestSearchIsRejected() {
         assertThatThrownBy(() -> new SearchRateLimiter(BIG_COST - 1, 1, nowNanos::get))
@@ -118,5 +132,10 @@ class SearchRateLimiterTest {
 
     private static SearchOptions options(int maxTransfers, int maxTransferMinutes) {
         return new SearchOptions("alpha:A1", maxTransfers, 0, maxTransferMinutes);
+    }
+
+    // The buckets in memory, expired ones not yet removed included
+    private static long bucketCount(SearchRateLimiter limiter) {
+        return ((Cache<?, ?>) ReflectionTestUtils.getField(limiter, "buckets")).estimatedSize();
     }
 }

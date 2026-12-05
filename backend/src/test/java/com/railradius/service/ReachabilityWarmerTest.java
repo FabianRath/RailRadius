@@ -1,11 +1,13 @@
 package com.railradius.service;
 
+import com.github.benmanes.caffeine.cache.Cache;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.nio.file.Path;
 
+import static com.railradius.service.Eventually.eventually;
 import static com.railradius.service.GtfsTestFixtures.VISITOR;
 import static com.railradius.service.GtfsTestFixtures.WARM_CLIENT_INTERVAL_SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -87,6 +89,21 @@ class ReachabilityWarmerTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    // ... and gone by then even if no other warm search comes to clean up
+    @Test
+    void aClientKeyIsDroppedOnTimeWithoutAnotherWarmSearch(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.load(dir, "alpha", "beta");
+        ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(graph);
+        SearchAdmission admission = GtfsTestFixtures.admission(graph, cache);
+        long clientIntervalSeconds = 2;
+        ReachabilityWarmer warmer = warmer(cache, admission, 1, clientIntervalSeconds);
+
+        warmer.warmHigherTransferCounts(VISITOR, new SearchOptions("alpha:A1", 0, 0, 180));
+        assertThat(cache.contains(new SearchOptions("alpha:A1", 1, 0, 180))).as("warmed").isTrue();
+
+        assertThat(eventually(() -> recentClientCount(warmer) == 0)).isTrue();
+    }
+
     // GHSA-q6rp-7p59-mv6h: a second warm search would take the permit kept for visitors
     @Test
     void onlyOneWarmSearchRunsAtATime(@TempDir Path dir) throws Exception {
@@ -131,8 +148,18 @@ class ReachabilityWarmerTest {
     }
 
     private static ReachabilityWarmer warmer(ReachabilityCache cache, SearchAdmission admission, int maxTransfers) {
-        ReachabilityWarmer warmer = new ReachabilityWarmer(cache, admission, WARM_CLIENT_INTERVAL_SECONDS);
+        return warmer(cache, admission, maxTransfers, WARM_CLIENT_INTERVAL_SECONDS);
+    }
+
+    private static ReachabilityWarmer warmer(ReachabilityCache cache, SearchAdmission admission, int maxTransfers,
+                                             long clientIntervalSeconds) {
+        ReachabilityWarmer warmer = new ReachabilityWarmer(cache, admission, clientIntervalSeconds);
         ReflectionTestUtils.setField(warmer, "predictiveMaxTransfers", maxTransfers);
         return warmer;
+    }
+
+    // The client keys in memory, expired ones not yet removed included
+    private static long recentClientCount(ReachabilityWarmer warmer) {
+        return ((Cache<?, ?>) ReflectionTestUtils.getField(warmer, "recentClients")).estimatedSize();
     }
 }
