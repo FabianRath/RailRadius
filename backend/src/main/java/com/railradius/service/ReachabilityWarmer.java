@@ -27,6 +27,10 @@ import java.util.concurrent.atomic.AtomicReference;
 @Slf4j
 public class ReachabilityWarmer {
 
+    // The privacy policy (legal.html → Search limit) promises an IP address is gone at the latest this long after its
+    // last search, and a client key holds the address (IPv6: its /64)
+    private static final long MAX_CLIENT_INTERVAL_SECONDS = 200;
+
     private final ReachabilityCache cache;
     private final SearchAdmission admission;
     // Client keys that set off a warm search within the interval; the value is unused
@@ -37,8 +41,13 @@ public class ReachabilityWarmer {
     private int predictiveMaxTransfers;
 
     public ReachabilityWarmer(ReachabilityCache cache, SearchAdmission admission,
-                              @Value("${railradius.cache.predictive-client-interval-seconds:300}")
+                              @Value("${railradius.cache.predictive-client-interval-seconds:200}")
                               long clientIntervalSeconds) {
+        if (clientIntervalSeconds > MAX_CLIENT_INTERVAL_SECONDS) {
+            throw new IllegalArgumentException("cache.predictive-client-interval-seconds " + clientIntervalSeconds
+                    + " is above " + MAX_CLIENT_INTERVAL_SECONDS
+                    + ", the longest the privacy policy keeps an IP address");
+        }
         this.cache = cache;
         this.admission = admission;
         this.recentClients = Caffeine.newBuilder()

@@ -111,8 +111,9 @@ railradius:
     predictive-max-transfers: 5
     # Seconds a client (IPv4 address or IPv6 /64) waits before its searches set off another warm search: warm searches
     # are free, so this keeps a client from getting a 5-change search for every 1-token one. Only one warms at a time,
-    # and only searches at the default wait at changes (0-180 min) are warmed
-    predictive-client-interval-seconds: 300
+    # and only searches at the default wait at changes (0-180 min) are warmed. At most 200: the warmer keeps the client's
+    # IP address this long, and the privacy policy promises it is gone at the latest 200 s after the last search
+    predictive-client-interval-seconds: 200
     # Raw search results kept for cache hits (also for lower transfer counts); Caffeine evicts rarely used ones first.
     # One full-data result maps every reachable station to its paths, so keep this small
     raw-max-entries: 30

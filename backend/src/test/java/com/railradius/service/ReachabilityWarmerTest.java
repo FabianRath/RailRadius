@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import static com.railradius.service.GtfsTestFixtures.VISITOR;
 import static com.railradius.service.GtfsTestFixtures.WARM_CLIENT_INTERVAL_SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ReachabilityWarmerTest {
 
@@ -73,6 +74,17 @@ class ReachabilityWarmerTest {
         assertThat(cache.contains(new SearchOptions("alpha:A1", 1, 0, 180))).isTrue();
         assertThat(cache.contains(new SearchOptions("alpha:A4", 1, 0, 180))).isFalse();
         assertThat(cache.contains(new SearchOptions("beta:B1", 1, 0, 180))).isTrue();
+    }
+
+    // The privacy policy (legal.html → Search limit) promises an IP address is gone 200 s after its last search
+    @Test
+    void aClientKeyIsKeptNoLongerThanThePrivacyPolicyAllows(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.load(dir, "alpha", "beta");
+        ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(graph);
+        SearchAdmission admission = GtfsTestFixtures.admission(graph, cache);
+
+        assertThatThrownBy(() -> new ReachabilityWarmer(cache, admission, 201))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     // GHSA-q6rp-7p59-mv6h: a second warm search would take the permit kept for visitors
