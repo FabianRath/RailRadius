@@ -14,7 +14,7 @@ import java.util.function.LongSupplier;
 /**
  * A search budget per client ({@link ClientKeys#rateLimitKey}, so IPv6 per /64) that refills over time (token
  * bucket). A search costs more the more transfers and the longer a max wait at changes it has, since that is what
- * makes it slow; one served from the result cache is free (see {@link SearchAdmission}).
+ * makes it slow; a request answered without searching (a stored result, a ride list's journey) costs 1.
  */
 @Component
 @Slf4j
@@ -29,8 +29,9 @@ public class SearchRateLimiter {
     private static final int WAIT_COST_OFFSET_MINUTES = 360;
     private static final int TABLE_WAIT_MINUTES = 180;
     private static final double NANOS_PER_SECOND = 1e9;
-    // A journey from a ride list reads only the few trips it rides
-    private static final int RIDE_LIST_JOURNEY_COST = 1;
+    // Answers without a search, a stored result sent again or a journey built and routed along the tracks, take little
+    // work each but not none: free, a client could ask for them as fast as it likes (GHSA-2h6g-c256-qxxw)
+    private static final int LOOKUP_COST = 1;
 
     private final int capacity;
     private final double refillPerSecond;
@@ -70,13 +71,13 @@ public class SearchRateLimiter {
     }
 
     /**
-     * Takes the cost of building a journey from a browser's ride list ({@link RideListJourneys}) from the client's
-     * budget, so forged lists can't make the server do much work.
+     * Takes the cost of an answer without a search, a stored result ({@link SearchAdmission}) or a journey from a
+     * browser's ride list ({@link RideListJourneys}), from the client's budget.
      *
      * @throws SearchRefusal if the budget is too low; nothing is taken then
      */
-    public void chargeRideListJourney(String clientIp) {
-        take(clientIp, RIDE_LIST_JOURNEY_COST);
+    public void chargeLookup(String clientIp) {
+        take(clientIp, LOOKUP_COST);
     }
 
     private void take(String clientIp, int cost) {

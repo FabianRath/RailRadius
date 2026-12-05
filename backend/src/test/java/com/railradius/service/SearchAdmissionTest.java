@@ -38,16 +38,19 @@ class SearchAdmissionTest {
         gtfs = GtfsTestFixtures.load(tempDir, "alpha", "beta");
     }
 
+    // GHSA-2h6g-c256-qxxw: sent again or turned into journeys, a stored result costs a token each time
     @Test
-    void aStoredResultCostsNoBudget() {
+    void aStoredResultCostsOneToken() {
         ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(gtfs);
-        SearchAdmission admission = admissionWithBudgetForOneBigSearch(cache);
+        SearchAdmission admission = admissionWithBudget(cache, BIG_SEARCH_COST + 1);
         admission.admit(VISITOR, BIG_SEARCH, SearchAdmission.SearchListener.NONE);
 
-        assertThatCode(() -> {
-            admission.admit(VISITOR, BIG_SEARCH, SearchAdmission.SearchListener.NONE);
-            admission.admit(VISITOR, BIG_SEARCH.withMaxTransfers(1), SearchAdmission.SearchListener.NONE);
-        }).doesNotThrowAnyException();
+        assertThatCode(() -> admission.admit(VISITOR, BIG_SEARCH, SearchAdmission.SearchListener.NONE))
+                .doesNotThrowAnyException();
+        assertThatThrownBy(() -> admission.admit(VISITOR, BIG_SEARCH.withMaxTransfers(1),
+                SearchAdmission.SearchListener.NONE))
+                .isInstanceOfSatisfying(SearchRefusal.class, refusal -> assertThat(refusal.refusalReason())
+                        .isEqualTo(SearchRefusal.Reason.TOO_MANY_SEARCHES));
     }
 
     // #16: the charge follows the lookup that serves the result, so a result that is gone is searched and charged.
@@ -206,8 +209,13 @@ class SearchAdmissionTest {
 
     // A clock that stands still, so the budget never refills during the test
     private static SearchAdmission admissionWithBudgetForOneBigSearch(ReachabilityCache cache) {
+        return admissionWithBudget(cache, BIG_SEARCH_COST);
+    }
+
+    // The clock stands still, so the budget never refills
+    private static SearchAdmission admissionWithBudget(ReachabilityCache cache, int tokens) {
         return GtfsTestFixtures.admission(gtfs, cache, GtfsTestFixtures.gate(2, 6),
-                new SearchRateLimiter(BIG_SEARCH_COST, 1, () -> 0L), CompactReachabilitySearch.NO_DEADLINE);
+                new SearchRateLimiter(tokens, 1, () -> 0L), CompactReachabilitySearch.NO_DEADLINE);
     }
 
     private static SearchAdmission admissionWithGate(int permits, int maxQueued, Duration deadline) {
