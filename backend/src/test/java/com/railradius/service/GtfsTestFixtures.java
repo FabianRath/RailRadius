@@ -247,7 +247,7 @@ final class GtfsTestFixtures {
                                                    SearchAdmission admission) {
         return new ReachabilityService(cache, admission, new ReachabilityWarmer(cache, admission, WARM_CLIENT_INTERVAL_SECONDS),
                 new JourneyLegBuilder(), NO_TRACK_LINES, new SearchRequestValidator(graph), graph,
-                new SearchCounts(graph),
+                new SearchCounts(graph, unlimitedRateLimiter()),
                 Thread::startVirtualThread);
     }
 

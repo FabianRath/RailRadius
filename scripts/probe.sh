@@ -104,6 +104,8 @@ check 404 /backend_test.html
 # DNS rebinding through the SSH tunnel (GHSA-rfx9-3m5v-q8pp): the app answers no foreign Host. The proxy serves only
 # its own domain, so this is checked against the app itself
 if ! $PUBLIC; then check 421 /api/health -H "Host: attacker.example"; fi
+# Another site's page can't make its visitors' browsers use the API (GHSA-3vrx-845j-5xjp)
+check 403 /api/health -H "Sec-Fetch-Site: cross-site"
 # Rail tiles (#93): only integer tile coordinates, never a file next to or above the tile folders
 check "400|404" /tiles/rail/../../application.yml
 check 400 /tiles/rail/a/b/c.pbf
@@ -112,7 +114,8 @@ check "400|404" "/tiles/rail/4/%2e%2e/metadata.json.pbf"
 # Security headers (B47); HSTS comes from the proxy only (S38)
 for path in / /api/health; do
   headers "$path" "Content-Security-Policy: default-src 'self'" "X-Content-Type-Options: nosniff" \
-    "X-Frame-Options: DENY" "Referrer-Policy: no-referrer"
+    "X-Frame-Options: DENY" "Referrer-Policy: no-referrer" "Cross-Origin-Resource-Policy: same-origin" \
+    "Cross-Origin-Opener-Policy: same-origin" "Permissions-Policy: camera=()"
 done
 if $PUBLIC; then headers / "Strict-Transport-Security: max-age="; fi
 

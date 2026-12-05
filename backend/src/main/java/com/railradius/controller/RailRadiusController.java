@@ -152,8 +152,8 @@ public class RailRadiusController {
 
     /** Counts a search a browser ran on its own copy of the data (#12), next to the server's streams. */
     @PostMapping("/browser-searches")
-    public ResponseEntity<Void> browserSearch() {
-        searchCounts.countBrowserSearch();
+    public ResponseEntity<Void> browserSearch(HttpServletRequest httpRequest) {
+        searchCounts.countBrowserSearch(client(httpRequest));
         return ResponseEntity.noContent().build();
     }
 
