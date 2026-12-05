@@ -45,7 +45,7 @@ public class RideListJourneys {
         SearchOptions options = SearchOptions.of(startId, rides.size() - 1, request.getMinTransferMinutes(),
                 request.getMaxTransferMinutes());
         int durationMinutes = durationMinutes(store, rides, options);
-        if (!client.admin()) rateLimiter.chargeRideListJourney(client.ip());
+        if (!client.admin()) rateLimiter.chargeLookup(client.ip());
 
         CompactResult.RideList rideList = CompactResult.rideList(store, rides, graph);
         String targetId = store.stations().id(store.station(rides.getLast().alightEvent()));
