@@ -1,18 +1,22 @@
 package com.railradius.util;
 
-import java.net.Inet4Address;
+import java.net.Inet6Address;
 import java.net.InetAddress;
+import java.util.Optional;
 
 /**
  * The key per-client limits count under. One IPv6 subscriber gets a whole /64 and can rotate through it freely, so an
- * IPv6 client is keyed by its /64 prefix; an IPv4 client by its full address.
+ * IPv6 client is keyed by its /64 prefix; an IPv4 client by its full address. Many subscribers get a whole /48, 65,536
+ * /64s, so an IPv6 client also has a network key, its /48 (GHSA-m28v-3g6m-6r3p).
  */
 public final class ClientKeys {
 
     private static final char ZONE_SEPARATOR = '%';
-    // The first 64 of an IPv6 address's 128 bits, as four 16-bit groups
-    private static final int PREFIX_GROUPS = 4;
-    private static final String PREFIX_SUFFIX = "::/64";
+    // The first 64 or 48 of an IPv6 address's 128 bits, as 16-bit groups
+    private static final int CLIENT_PREFIX_GROUPS = 4;
+    private static final String CLIENT_PREFIX_SUFFIX = "::/64";
+    private static final int NETWORK_PREFIX_GROUPS = 3;
+    private static final String NETWORK_PREFIX_SUFFIX = "::/48";
 
     private ClientKeys() {}
 
@@ -22,15 +26,30 @@ public final class ClientKeys {
      * unchanged. Parses literals only and never does a DNS lookup.
      */
     public static String rateLimitKey(String remoteAddr) {
-        if (remoteAddr == null || remoteAddr.indexOf(':') < 0) return remoteAddr;
-        InetAddress address;
+        Optional<InetAddress> address = parsed(remoteAddr);
+        if (address.isEmpty()) return remoteAddr;
+        if (!(address.get() instanceof Inet6Address)) return address.get().getHostAddress();
+        return prefix(address.get().getAddress(), CLIENT_PREFIX_GROUPS, CLIENT_PREFIX_SUFFIX);
+    }
+
+    /**
+     * The key of the network a remote address is in: an IPv6 address's /48 prefix in one canonical spelling (e.g.
+     * {@code 2001:db8:1::/48}), nothing for IPv4 (one address is one client there) or an unparsable address.
+     */
+    public static Optional<String> networkKey(String remoteAddr) {
+        return parsed(remoteAddr)
+                .filter(Inet6Address.class::isInstance)
+                .map(address -> prefix(address.getAddress(), NETWORK_PREFIX_GROUPS, NETWORK_PREFIX_SUFFIX));
+    }
+
+    // An IPv4-mapped IPv6 literal parses as the IPv4 address
+    private static Optional<InetAddress> parsed(String remoteAddr) {
+        if (remoteAddr == null || remoteAddr.indexOf(':') < 0) return Optional.empty();
         try {
-            address = InetAddress.ofLiteral(withoutBracketsAndZone(remoteAddr));
+            return Optional.of(InetAddress.ofLiteral(withoutBracketsAndZone(remoteAddr)));
         } catch (IllegalArgumentException notALiteral) {
-            return remoteAddr;
+            return Optional.empty();
         }
-        if (address instanceof Inet4Address) return address.getHostAddress();
-        return prefix64(address.getAddress());
     }
 
     private static String withoutBracketsAndZone(String address) {
@@ -41,13 +60,13 @@ public final class ClientKeys {
         return zoneIdx < 0 ? unbracketed : unbracketed.substring(0, zoneIdx);
     }
 
-    private static String prefix64(byte[] ipv6Bytes) {
+    private static String prefix(byte[] ipv6Bytes, int groups, String suffix) {
         StringBuilder key = new StringBuilder();
-        for (int group = 0; group < PREFIX_GROUPS; group++) {
+        for (int group = 0; group < groups; group++) {
             if (group > 0) key.append(':');
             int value = ((ipv6Bytes[2 * group] & 0xff) << 8) | (ipv6Bytes[2 * group + 1] & 0xff);
             key.append(Integer.toHexString(value));
         }
-        return key.append(PREFIX_SUFFIX).toString();
+        return key.append(suffix).toString();
     }
 }

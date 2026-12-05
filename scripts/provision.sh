@@ -25,8 +25,10 @@ caddy_list=/etc/apt/sources.list.d/caddy-stable.list
 deploy_swap=/usr/local/sbin/railradius-deploy-swap
 deploy_state=/var/lib/railradius-deploy
 connlimit_mark="# railradius: connection cap per IP"
-# The value is a guess (HOSTING.md): it must leave room for many users behind one NAT
+# The value is a guess (HOSTING.md): it must leave room for many users behind one NAT. Per IPv4 address and per IPv6
+# /64, the prefix one subscriber gets (GHSA-m28v-3g6m-6r3p)
 connlimit_rule="-A ufw-before-input -p tcp --syn --dport 443 -m connlimit --connlimit-above 100 --connlimit-mask 32 -j REJECT --reject-with tcp-reset"
+connlimit6_rule="-A ufw6-before-input -p tcp --syn --dport 443 -m connlimit --connlimit-above 100 --connlimit-mask 64 -j REJECT --reject-with tcp-reset"
 
 say() { echo "provision: $*"; }
 die() { echo "provision: $*" >&2; exit 1; }
@@ -149,12 +151,16 @@ ufw limit 22/tcp
 ufw allow 80/tcp
 ufw allow 443/tcp
 ufw allow 443/udp
-before_rules=$root/etc/ufw/before.rules
-if ! grep -qF "$connlimit_mark" "$before_rules"; then
-    awk -v mark="$connlimit_mark" -v rule="$connlimit_rule" \
-        '!done && /^COMMIT$/ { print mark; print rule; done = 1 } { print }' "$before_rules" > "$work/before.rules"
-    put "$work/before.rules" /etc/ufw/before.rules 640
-fi
+# <rules file under /etc/ufw> <rule>: the connection cap, once, before the file's first COMMIT
+add_connlimit() {
+    if ! grep -qF "$connlimit_mark" "$root/etc/ufw/$1"; then
+        awk -v mark="$connlimit_mark" -v rule="$2" \
+            '!done && /^COMMIT$/ { print mark; print rule; done = 1 } { print }' "$root/etc/ufw/$1" > "$work/$1"
+        put "$work/$1" "/etc/ufw/$1" 640
+    fi
+}
+add_connlimit before.rules "$connlimit_rule"
+add_connlimit before6.rules "$connlimit6_rule"
 ufw --force enable
 ufw reload
 
