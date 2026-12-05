@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Admits searches (GLOSSARY.md → Admission): a search is charged to its client unless its result is stored, joins an
+ * Admits searches (GLOSSARY.md → Admission): a search is charged to its client (a stored result costs 1), joins an
  * equal search running now ({@link InFlightSearches}), else waits for a {@link SearchGate} permit and runs within the
  * deadline, and its result is stored. It ends in a result or a {@link SearchRefusal}. It owns every limit a search
  * waits or runs under, so the longest a client can wait for a result follows from them ({@link #longestWait}).
@@ -67,8 +67,8 @@ public class SearchAdmission {
     }
 
     /**
-     * The search's result: the stored one, else that of the equal search running now, else searched and stored. All
-     * but a stored result is charged first, joining included: a joiner searches itself if the search it waits for
+     * The search's result: the stored one, else that of the equal search running now, else searched and stored. A
+     * stored result costs 1 (GHSA-2h6g-c256-qxxw); all else is charged as a search first, joining included: a joiner searches itself if the search it waits for
      * stops because its client left, and a free wait would let a client that starts a search and leaves hand out
      * searches nobody paid for (S37). The charge follows the lookup that serves the result, so a result evicted
      * meanwhile is never searched for free (#16).
@@ -77,7 +77,10 @@ public class SearchAdmission {
      */
     public CompactResult admit(Client client, SearchOptions options, SearchListener listener) {
         Optional<CompactResult> stored = cache.get(options);
-        if (stored.isPresent()) return stored.get();
+        if (stored.isPresent()) {
+            if (!client.admin()) rateLimiter.chargeLookup(client.ip());
+            return stored.get();
+        }
         if (!client.admin()) rateLimiter.charge(client.ip(), options);
         return inFlight.joinOrRun(options, () -> gate.run(() -> storedOrSearched(options, listener), listener::queued),
                 listener::queued);
