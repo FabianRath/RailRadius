@@ -136,8 +136,8 @@ railradius:
       # full data in units of about 100 ms of the engine before S18: 1, 1, 5, 17, 40, 65 for 0..5 transfers at a 180-min
       # max wait at changes, scaled by (max wait + 360) / 540, so 2/3 at 0 min and 4/3 at 360 (1, 1, 7, 23, 53, 87).
       # Must be at least the biggest search's cost (87). A stored result is free, so is an
-      # admin (token header or the cookie set at dev login). Over budget: "try again in N s" (SSE error event, 429
-      # otherwise)
+      # admin (token header or the cookie set at dev login), only from a loopback address (the SSH tunnel). Over
+      # budget: "try again in N s" (SSE error event, 429 otherwise)
       capacity: 200
       refill-per-second: 1
 
@@ -146,6 +146,11 @@ railradius:
     # without RAILRADIUS_ADMIN_TOKEN never exposes it. The live server sets it (feed alerts are managed in the admin
     # panel, docs/HOSTING.md). Use a long random value, e.g. 32+ random bytes in hex
     token: ${RAILRADIUS_ADMIN_TOKEN:}
+
+  # Host names the app answers besides localhost, 127.0.0.1 and [::1], comma-separated; any other Host gets 421, against
+  # DNS rebinding through the admin's SSH tunnel (HostCheckFilter). The live server sets its domain
+  # (RAILRADIUS_ALLOWED_HOSTS, written into the unit by scripts/provision.sh)
+  allowed-hosts: ${RAILRADIUS_ALLOWED_HOSTS:}
 
 management:
   endpoints:

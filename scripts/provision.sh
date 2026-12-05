@@ -115,7 +115,8 @@ grep -q '^SERVER_ADDRESS=127.0.0.1$' "$root/etc/railradius.env" \
 
 # Service. Started only once the jar is uploaded; restarted when its unit changed.
 unit_changed=false
-put "$deploy/railradius.service" /etc/systemd/system/railradius.service 644 && unit_changed=true
+sed "s/railradius\.example\.org/$domain/" "$deploy/railradius.service" > "$work/railradius.service"
+put "$work/railradius.service" /etc/systemd/system/railradius.service 644 && unit_changed=true
 systemctl daemon-reload
 systemctl enable railradius
 if [ -f "$root$app/railradius.jar" ]; then

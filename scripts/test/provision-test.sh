@@ -41,7 +41,10 @@ called() { grep -qx -- "$1" "$calls"; }
 same() { cmp -s "$1" "$root$2" || fail "$2 is not $1"; }
 
 out=$(run)
-same deploy/railradius.service /etc/systemd/system/railradius.service
+sed 's/railradius\.example\.org/rr.example.net/' deploy/railradius.service > "$dir/unit"
+same "$dir/unit" /etc/systemd/system/railradius.service
+grep -q '^Environment=RAILRADIUS_ALLOWED_HOSTS=rr\.example\.net$' "$root/etc/systemd/system/railradius.service" \
+  || fail "domain not in the unit"
 same deploy/railradius.env.example /etc/railradius.env
 same deploy/journald.conf /etc/systemd/journald.conf.d/railradius.conf
 same deploy/sshd.conf /etc/ssh/sshd_config.d/10-railradius.conf

@@ -11,14 +11,35 @@ class AdminAccessTest {
 
     private static final String GUESSER_IP = "203.0.113.7";
     private static final String OTHER_IP = "198.51.100.9";
+    // Searches exempt only through the SSH tunnel
+    private static final String TUNNEL_IP = "127.0.0.1";
 
     private final AdminSessions sessions = new AdminSessions();
     private final AdminAccess access = new AdminAccess("secret", sessions, new AdminLoginThrottle());
 
     @Test
-    void tokenInTheHeaderOrALiveSessionInTheCookieExemptsASearch() {
-        assertThat(access.exemptsSearch(requestWithToken("secret", GUESSER_IP))).isTrue();
+    void tokenInTheHeaderOrALiveSessionInTheCookieExemptsASearchThroughTheTunnel() {
+        assertThat(access.exemptsSearch(requestWithToken("secret", TUNNEL_IP))).isTrue();
+        assertThat(access.exemptsSearch(requestWithToken("secret", "0:0:0:0:0:0:0:1"))).isTrue();
         assertThat(access.exemptsSearch(requestWithCookie(liveSessionId()))).isTrue();
+    }
+
+    // GHSA-qqhq-h84w-vh5w: the search endpoints are public, so a leaked token must not work from the internet
+    @Test
+    void neitherTokenNorSessionExemptsASearchFromAPublicAddress() {
+        MockHttpServletRequest withSession = requestWithCookie(liveSessionId());
+        withSession.setRemoteAddr(GUESSER_IP);
+
+        assertThat(access.exemptsSearch(requestWithToken("secret", GUESSER_IP))).isFalse();
+        assertThat(access.exemptsSearch(requestWithToken("secret", "2001:db8:1:2::1"))).isFalse();
+        assertThat(access.exemptsSearch(withSession)).isFalse();
+    }
+
+    @Test
+    void wrongTokenOnASearchFromAPublicAddressIsNoFailedLogin() {
+        for (int i = 0; i < 6; i++) access.exemptsSearch(requestWithToken("guess" + i, GUESSER_IP));
+
+        assertThat(access.checkAdminCall(requestWithToken("secret", GUESSER_IP))).isEqualTo(AdminCall.ALLOWED);
     }
 
     @Test
@@ -93,30 +114,30 @@ class AdminAccessTest {
 
     @Test
     void wrongTokenOnASearchCountsTowardsTheThrottle() {
-        for (int i = 0; i < 5; i++) access.exemptsSearch(requestWithToken("guess" + i, GUESSER_IP));
+        for (int i = 0; i < 5; i++) access.exemptsSearch(requestWithToken("guess" + i, TUNNEL_IP));
 
-        assertThat(access.checkAdminCall(requestWithToken("secret", GUESSER_IP))).isEqualTo(AdminCall.THROTTLED);
+        assertThat(access.checkAdminCall(requestWithToken("secret", TUNNEL_IP))).isEqualTo(AdminCall.THROTTLED);
     }
 
     @Test
     void missingTokenOnASearchDoesNotCount() {
-        for (int i = 0; i < 6; i++) access.exemptsSearch(requestFrom(GUESSER_IP));
+        for (int i = 0; i < 6; i++) access.exemptsSearch(requestFrom(TUNNEL_IP));
 
-        assertThat(access.checkAdminCall(requestWithToken("secret", GUESSER_IP))).isEqualTo(AdminCall.ALLOWED);
+        assertThat(access.checkAdminCall(requestWithToken("secret", TUNNEL_IP))).isEqualTo(AdminCall.ALLOWED);
     }
 
     @Test
     void throttledClientsTokenNoLongerExemptsItsSearches() {
-        for (int i = 0; i < 5; i++) access.checkAdminCall(requestWithToken("guess" + i, GUESSER_IP));
+        for (int i = 0; i < 5; i++) access.checkAdminCall(requestWithToken("guess" + i, TUNNEL_IP));
 
-        assertThat(access.exemptsSearch(requestWithToken("secret", GUESSER_IP))).isFalse();
+        assertThat(access.exemptsSearch(requestWithToken("secret", TUNNEL_IP))).isFalse();
     }
 
     @Test
     void liveSessionStillExemptsASearchFromAThrottledClient() {
-        for (int i = 0; i < 5; i++) access.checkAdminCall(requestWithToken("guess" + i, GUESSER_IP));
+        for (int i = 0; i < 5; i++) access.checkAdminCall(requestWithToken("guess" + i, TUNNEL_IP));
         MockHttpServletRequest request = requestWithCookie(liveSessionId());
-        request.setRemoteAddr(GUESSER_IP);
+        request.setRemoteAddr(TUNNEL_IP);
 
         assertThat(access.exemptsSearch(request)).isTrue();
     }
