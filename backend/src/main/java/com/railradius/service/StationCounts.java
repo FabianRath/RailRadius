@@ -4,8 +4,8 @@ import java.util.Arrays;
 
 /**
  * Per station what the station search ranks by and {@code /stats} counts: how many stations its trips run to without
- * a stop between, and how many trips stop there. Counted over every trip the feeds hold, past ones included, so a store
- * without past days ({@link PastDays}) keeps the counts of the store it was cut from.
+ * a stop between, and how many trips stop there. Counted over the store's trips, so in a store without past days
+ * ({@link PastDays}) only over the trips that still run (#211).
  */
 record StationCounts(int[] nextStationCount, int[] stoppingTripCount) {
 

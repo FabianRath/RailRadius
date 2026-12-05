@@ -89,19 +89,29 @@ class PastDaysTest {
         assertThat(result.paths("eta:H7")).containsExactly(new CompactResult.PathSummary(0, 30));
     }
 
-    // All of zeta's days are past on 1 April: every trip goes, but the counts for search ranking and /stats stay
+    // All of zeta's days are past on 1 April: every trip goes, and with them every count (#211)
     @Test
-    void stationCountsAreTakenBeforeThePastDaysAreDropped() throws IOException {
-        TransitGraph everyDay = GtfsTestFixtures.load(tempDir.resolve("every-day"), "zeta");
-
-        TransitGraph allPast = GtfsTestFixtures.load(tempDir.resolve("all-past"), LocalDate.of(2026, 4, 1), "zeta");
+    void stationsOfAFeedWithOnlyPastDaysCountNoTrip() throws IOException {
+        TransitGraph allPast = GtfsTestFixtures.load(tempDir, LocalDate.of(2026, 4, 1), "zeta");
 
         assertThat(allPast.timetableStore().tripCount()).isZero();
-        assertThat(allPast.getStats()).isEqualTo(everyDay.getStats());
-        for (String stopId : everyDay.getAllStations().keySet()) {
-            assertThat(allPast.stoppingTripCount(stopId)).as(stopId).isEqualTo(everyDay.stoppingTripCount(stopId));
-            assertThat(allPast.nextStationCount(stopId)).as(stopId).isEqualTo(everyDay.nextStationCount(stopId));
+        for (String stopId : allPast.getAllStations().keySet()) {
+            assertThat(allPast.stoppingTripCount(stopId)).as(stopId).isZero();
+            assertThat(allPast.nextStationCount(stopId)).as(stopId).isZero();
         }
+    }
+
+    // Saturday 28 March: the weekday trains have run their last, so ZT9 no longer leaves Z7, while ZT8 still reaches it
+    @Test
+    void stationCountsLeaveOutTheTripsWithOnlyPastDays() throws IOException {
+        TransitGraph everyDay = GtfsTestFixtures.load(tempDir.resolve("every-day"), "zeta");
+
+        TransitGraph lastWeekend = GtfsTestFixtures.load(tempDir.resolve("last-weekend"), LocalDate.of(2026, 3, 28),
+                "zeta");
+
+        assertThat(everyDay.nextStationCount("zeta:Z7")).isEqualTo(1);
+        assertThat(lastWeekend.nextStationCount("zeta:Z7")).isZero();
+        assertThat(lastWeekend.stoppingTripCount("zeta:Z7")).isEqualTo(everyDay.stoppingTripCount("zeta:Z7") - 1);
     }
 
     private static String sameResult(TransitGraph graph) throws IOException {

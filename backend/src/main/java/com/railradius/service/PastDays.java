@@ -9,8 +9,9 @@ import java.util.List;
  * first train's from today on (B31), and today only moves forward. Day patterns lose their past days and merge where
  * they become equal; trips left with no day go, with their events and departures, keeping their order. What was
  * worked out from every day stays as it was: the regular departures ({@link RareTrainFilter#runsOftenEnough} counts
- * past days, so a train must not turn rare by the pruning) and the {@link StationCounts}. The trains the load dropped
- * as rare were dropped before, counting past days too.
+ * past days, so a train must not turn rare by the pruning). The trains the load dropped as rare were dropped before,
+ * counting past days too. The {@link StationCounts} are counted again over the kept trips, so a station whose trains
+ * have all run counts none (#211).
  */
 final class PastDays {
 
@@ -74,7 +75,7 @@ final class PastDays {
         TimetableStoreBuilder.Parts kept = TimetableStoreBuilder.withDerivedDepartures(parts.stations(),
                 tripFirstEvent, evStation, evDepSec, evArrSec, upcoming.build(), tripDayPattern, parts.routeNames(),
                 tripRouteName, PackedStrings.of(tripIds));
-        return TimetableStore.of(kept, keptRegularDepartures(store, newEvent, eventCount), store.stationCounts());
+        return TimetableStore.of(kept, keptRegularDepartures(store, newEvent, eventCount));
     }
 
     private static int[] keptEvents(int[] values, int[] newEvent, int eventCount) {
