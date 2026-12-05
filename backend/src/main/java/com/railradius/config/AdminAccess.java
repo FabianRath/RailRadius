@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 
@@ -51,9 +52,12 @@ public class AdminAccess {
 
     /**
      * True for the token in the header or a live admin session in the cookie, which is how the browser's
-     * EventSource, unable to send headers, proves the admin.
+     * EventSource, unable to send headers, proves the admin. Only from a loopback address, that is through the SSH
+     * tunnel: the search endpoints are public, and a leaked token must not give anyone on the internet unlimited
+     * searches (GHSA-qqhq-h84w-vh5w). Behind the proxy the remote address is the visitor's, never loopback.
      */
     public boolean exemptsSearch(HttpServletRequest request) {
+        if (!isLoopback(request.getRemoteAddr())) return false;
         return sessions.isLive(request) || headerProvesAdmin(request);
     }
 
@@ -66,6 +70,15 @@ public class AdminAccess {
         if (matches(given)) return true;
         loginThrottle.recordFailure(clientIp);
         return false;
+    }
+
+    private static boolean isLoopback(String remoteAddr) {
+        if (remoteAddr == null) return false;
+        try {
+            return InetAddress.ofLiteral(remoteAddr).isLoopbackAddress();
+        } catch (IllegalArgumentException notALiteral) {
+            return false;
+        }
     }
 
     private boolean isConfigured() {

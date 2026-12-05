@@ -101,6 +101,9 @@ check "$WRONG_TOKEN" /api/admin/debug/status -H "X-Admin-Token: probe-wrong-toke
 check 404 /actuator/env
 check 404 /actuator/heapdump
 check 404 /backend_test.html
+# DNS rebinding through the SSH tunnel (GHSA-rfx9-3m5v-q8pp): the app answers no foreign Host. The proxy serves only
+# its own domain, so this is checked against the app itself
+if ! $PUBLIC; then check 421 /api/health -H "Host: attacker.example"; fi
 # Rail tiles (#93): only integer tile coordinates, never a file next to or above the tile folders
 check "400|404" /tiles/rail/../../application.yml
 check 400 /tiles/rail/a/b/c.pbf
