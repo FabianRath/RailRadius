@@ -21,9 +21,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 
+import static com.railradius.service.Eventually.eventually;
 import static com.railradius.service.GtfsTestFixtures.VISITOR;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -37,7 +37,6 @@ class ReachabilityServiceTest {
     private static final int FRIDAY = 5;
     private static final List<Integer> MONDAY_TO_FRIDAY = List.of(1, 2, 3, 4, FRIDAY);
     private static final List<Integer> EVERY_WEEKDAY = List.of(1, 2, 3, 4, FRIDAY, 6, 7);
-    private static final long POLL_MS = 10;
 
     @TempDir
     static Path tempDir;
@@ -789,16 +788,6 @@ class ReachabilityServiceTest {
             }
             super.send(event);
         }
-    }
-
-    // What another thread does shows up a little later: polls until the condition holds or the timeout is over
-    private static boolean eventually(BooleanSupplier condition) throws InterruptedException {
-        long endNanos = System.nanoTime() + HeldPermit.TIMEOUT.toNanos();
-        while (!condition.getAsBoolean()) {
-            if (System.nanoTime() > endNanos) return false;
-            Thread.sleep(POLL_MS);
-        }
-        return true;
     }
 
     private static SearchRequest streamRequest(String start, int maxTransfers) {

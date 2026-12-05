@@ -2,6 +2,7 @@ package com.railradius.service;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.Scheduler;
 import com.railradius.util.ClientKeys;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -50,8 +51,10 @@ public class ReachabilityWarmer {
         }
         this.cache = cache;
         this.admission = admission;
+        // The scheduler drops a key on time, where Caffeine alone would wait for the next warm search to clean up
         this.recentClients = Caffeine.newBuilder()
                 .expireAfterWrite(Duration.ofSeconds(clientIntervalSeconds))
+                .scheduler(Scheduler.systemScheduler())
                 .build();
     }
 
