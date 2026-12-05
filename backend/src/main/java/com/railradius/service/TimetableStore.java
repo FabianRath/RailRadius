@@ -98,19 +98,10 @@ final class TimetableStore {
         return new TimetableStore(parts, eventTrips(parts.tripFirstEvent()), regularDeparture);
     }
 
-    /** A store of the parts with the regular departures and station counts of the store they were cut from. */
-    static TimetableStore of(TimetableStoreBuilder.Parts parts, long[] regularDeparture, StationCounts counts) {
-        return new TimetableStore(parts, eventTrips(parts.tripFirstEvent()), regularDeparture, counts);
-    }
-
     /** What the store was built of, as its parts. */
     TimetableStoreBuilder.Parts parts() {
         return new TimetableStoreBuilder.Parts(stations, tripFirstEvent, evStation, evDepSec, evArrSec, dayPatterns,
                 tripDayPattern, routeNames, tripRouteName, tripIds, depStart, depSec, depEvent);
-    }
-
-    StationCounts stationCounts() {
-        return new StationCounts(nextStationCount, stoppingTripCount);
     }
 
     /** Reads what {@link #writeTo} wrote. Only evTrip is derived again, which is quick. */

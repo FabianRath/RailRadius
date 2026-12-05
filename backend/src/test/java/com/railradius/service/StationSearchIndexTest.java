@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -126,6 +127,17 @@ class StationSearchIndexTest {
         StationSearchIndex omegaIndex = new StationSearchIndex(GtfsTestFixtures.load(dir, "omega"));
 
         assertThat(omegaIndex.search("hbf koeln", 10)).isEmpty();
+    }
+
+    // From Saturday 28 March no train leaves Zeta Junction: ZT9 runs on weekdays up to 27 March (#211)
+    @Test
+    void stationWhoseDeparturesAreAllPastIsNotFound(@TempDir Path dir) throws Exception {
+        StationSearchIndex everyDay = new StationSearchIndex(GtfsTestFixtures.load(dir.resolve("every-day"), "zeta"));
+        StationSearchIndex lastWeekend = new StationSearchIndex(
+                GtfsTestFixtures.load(dir.resolve("last-weekend"), LocalDate.of(2026, 3, 28), "zeta"));
+
+        assertThat(ids(everyDay.search("junction", 10))).containsExactly("zeta:Z7");
+        assertThat(lastWeekend.search("junction", 10)).isEmpty();
     }
 
     private static List<String> ids(List<Station> stations) {
