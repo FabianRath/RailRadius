@@ -1,12 +1,12 @@
-# Runs every test on each pull request into main or perf and on each push to them, so a change is checked before it
+# Runs every test on each pull request into main, dev or perf and on each push to them, so a change is checked before it
 # lands. perf collects optimisations until the owner checks them on full data (decisions.md, 2026-11-25).
 name: Tests
 
 on:
   pull_request:
-    branches: [main, perf]
+    branches: [main, dev, perf]
   push:
-    branches: [main, perf]
+    branches: [main, dev, perf]
   workflow_dispatch:
 
 permissions:
