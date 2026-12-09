@@ -12,13 +12,13 @@ The download URL of every feed with a direct download is in `backend/config/gtfs
 
 ## Per country
 
-Feeds in backticks are in `gtfs-feeds.txt`. Rail routes, dates and operators were checked on 2026-10-05 (see "Survey" below), the sources again on 2026-10-06. Status `–`: no direct download, so the feed isn't loaded.
+Feeds in backticks are in `gtfs-feeds.txt`. Rail routes, dates and operators were checked on 2026-10-05 (see "Survey" below), the sources again on 2026-10-06. Status `–`: not loaded (no direct download, or waiting for a decision). Missing countries and the rehost licences were checked again on 2026-12-09.
 
 | Status | Country | Feed or source | Licence | Notes |
 |---|---|---|---|---|
 | L | Austria | `austria` | CC BY 4.0 | ÖBB's own feed (ÖBB, Montafonerbahn, CAT). The file name carries the timetable year, so the URL changes every December. Private railways (WESTbahn, GKB, Stern & Hafferl, Salzburger Lokalbahn, Zillertalbahn, NÖVOG) are only in the Verkehrsverbünde feeds at https://data.mobilitaetsverbuende.at/de/data-sets, which need a free login. |
 | L | Belgium | `belgien` | CC BY 4.0 | NMBS-SNCB via the Belgian Mobility Open Data Portal (https://data.belgianmobility.io, anonymous tier: 100 requests/day, 10/minute). Terms (https://data.belgianmobility.io/en/terms.html, effective 2026-01-01): CC BY 4.0 with each operator as licensor; credit "Source: NMBS-SNCB – Open Data – <date of dataset update>", or for modified data "Contains data originally published by NMBS-SNCB, modified by <user>". Replaced SNCB's HAFAS download (2026-11-24), whose licence banned redistributing the raw data. Saved as `gtfs_belgien.zip`. Fallbacks: iRail and a second mirror (same data, from the old source). |
-| – | Bosnia and Herzegovina | | **unclear** | ŽFBiH and ŽRS (Republika Srpska), volunteer rehost by Petr Novák. Dropped on 2026-11-25 (#6): it ended on 2025-12-13 and was never updated (still the same file on 2026-10-06), and it had no licence. No other source found (Transitous, Mobility Database, Transitland, transitpdf searched). Delete `gtfs_bosnia.zip` from the GTFS directory, or the loader keeps loading it. |
+| – | Bosnia and Herzegovina | | CC BY-NC-SA 4.0 ³ | ŽFBiH and ŽRS (Republika Srpska), volunteer rehost by Petr Novák. Dropped on 2026-11-25 (#6): it ended on 2025-12-13 and had no licence then. Since 2026-11-20 the rehost is current again (updated 2026-12-09, runs until 2027-03-21, 46 routes) and states a non-commercial licence; Transitous loads it. Not in `gtfs-feeds.txt` until the licence is accepted (³). No other source found (Transitous, Mobility Database, Transitland, transitpdf searched). The expired `gtfs_bosnia.zip` was still in the dev GTFS directory and among the inputs of the 2026-11-29 store: delete it, or the loader keeps loading it. |
 | L | Bulgaria | `bulgaria` | **unclear** (fallback: CC BY 4.0) | BDŽ (jbb also has the CFR and TCDD trains into Bulgaria). The fallback has BDŽ alone, 30 days ahead, and is a third of jbb's size, so the size check only accepts it when no zip is there. |
 | L | China | `china` | CC BY 4.0 (station positions from OSM: ODbL) | China Railway, all national trains, compiled by Jeremy Gao (wensimehrp/chinese-railway-gtfs, GitHub release, updated daily). The first feed outside Europe (#202). Names are Chinese with English and pinyin in `translations.txt`; stations show the English one, which is pinyin written together ("Beijingnan", "Wanxiang" for Vientiane, "Hkwestkowloon"); 61 stops have none and keep their Chinese name. Reaches Hong Kong West Kowloon (outside Natural Earth's coastline, so no country) and Laos (Boten–Vientiane). |
 | L | Croatia | `croatia` | CC0 ² | HŽPP's own download. HŽPP's older download link and the transitpdf copy stop at 2025-12-14. The promet-info.hr national feed needs a fee. |
@@ -37,11 +37,11 @@ Feeds in backticks are in `gtfs-feeds.txt`. Rail routes, dates and operators wer
 | L | Italy | `italy-eav` | IODL 2.0 | EAV (Circumvesuviana, Cumana, Circumflegrea around Naples; also has buses, which the rail filter drops). Licence: Italian Open Data Licence 2.0 (attribution), stated on https://www.eavsrl.it/open-data/. Its "Napoli P. Garibaldi" is a separate station from Napoli Centrale. |
 | L | Italy | `italy-italo` | CC BY 4.0 | Italo high-speed (also has ItaloBus routes, which the rail filter drops). Saved as `gtfs_italy-italo.zip`. |
 | L | Italy | `italy-trenord` | CC BY 4.0 | Trenord (Lombardy, incl. Malpensa Express and the lines to Chiasso and Tirano), official (Regione Lombardia). Saved as `gtfs_italy-trenord.zip`. |
-| L | Kosovo | `kosovo` | **unclear** | Trainkos, volunteer rehost. |
+| L | Kosovo | `kosovo` | CC BY-NC-SA 4.0 ³ | Trainkos, volunteer rehost by Petr Novák. |
 | L | Latvia | `latvia` | CC0 | Vivi. Its server answers HTTP 403 to Java's default User-Agent, so `gtfs-feeds.txt` sends its own. |
 | L | Lithuania | `lithuania` | CC BY 4.0 | LTG Link rail, from the national feed of LTSA (Lithuanian Transport Safety Administration, https://www.visimarsrutai.lt/gtfs/; dataset on data.gov.lt). 72 MB, mostly buses, which the rail filter drops; 73 rail routes on 2026-10-25. Replaced jbb's LTG Link feed, a scrape of ÖBB's journey planner with no licence (#6). The public-transport.earth feed for Lithuania has bus, ferry and trolleybus only. |
 | L | Luxembourg | `luxembourg` | CC BY 4.0 | CFL. |
-| L | Moldova | `moldova` | **unclear** | CFM, volunteer rehost. |
+| L | Moldova | `moldova` | CC BY-NC-SA 4.0 ³ | CFM, volunteer rehost by Petr Novák. Includes Chișinău–Iași/București/Kyiv. |
 | L | Montenegro | `montenegro` | ODbL | ŽPCG. |
 | L | Netherlands | `netherlands` | CC0 | NS, Arriva, Keolis and others (OVapi). |
 | L | North Macedonia | `northmacedonia` | CC0 | MŽT, community feed from the public timetable (github.com/deryclem/gtfs-north-macedonia; fallback: the Mobility Database mirror). Stop names in Cyrillic, Latin ones in `translations.txt`. The previous volunteer rehost deleted its feed on 2026-11-20. |
@@ -63,9 +63,12 @@ Feeds in backticks are in `gtfs-feeds.txt`. Rail routes, dates and operators wer
 | L | Switzerland | `switzerland` | opentransportdata.swiss terms | opentransportdata.swiss, all operators. |
 | L | Turkey | `turkey` | MIT ¹ | TCDD. |
 | L | Ukraine | `ukraine` | **unclear** | Ukrzaliznytsia. |
-| No GTFS found | Albania, Belarus | | | Transitous has only city buses for Albania. |
+| – | Georgia | | **unclear** | Georgian Railway's official feed (georailway.com, updated 2026-12-07, ~0.9 MB), which Transitous uses since 2026-10-22; jbb has an older copy. Includes the Baku–Tbilisi and Yerevan–Tbilisi trains. No through passenger train to Turkey, so it would be an island linked only to Armenia and Azerbaijan. |
+| – | Armenia | | ODbL (Transitous) | South Caucasus Railway (jbb, updated 2026-12-09). Reaches the rest of the network only through Georgia. |
+| – | Azerbaijan | | | No feed of its own. Only the Baku–Tbilisi train, inside Georgia's feed. Timetables are only on ADY's ticket site. |
+| No GTFS found | Albania, Belarus, Russia, Kazakhstan | | | Albania has no passenger trains at all: Durrës–Tirana–airport is being rebuilt, service planned for 2027. Belarus publishes its timetable only on its website and Yandex. Russia: only Moscow buses/trams and an expired St Petersburg metro feed. Transitous has no file for Belarus or Kazakhstan. |
 
-Not needed: Liechtenstein and Monaco (served by ÖBB / SNCF, so covered by the Austria and France feeds, unchecked); Andorra, San Marino, Malta, Iceland, Cyprus and Vatican City have no regular passenger rail.
+Not needed: Liechtenstein and Monaco, covered by neighbours' feeds (checked 2026-12-09: Schaan-Vaduz is in the Swiss feed, Monaco-Monte-Carlo in SNCF's); Andorra, San Marino, Malta, Iceland, Cyprus and Vatican City have no regular passenger rail.
 
 **Cross-border operators** (not in any national feed; the source name is the operator)
 
@@ -84,7 +87,8 @@ Not needed: Liechtenstein and Monaco (served by ÖBB / SNCF, so covered by the A
   - Spain (OUIGO): Spanish NAP licence (LDA). Commercial use is allowed, but it requires the credit "Powered by MITRAMS" with a link, and shares raw data alike. OUIGO's own licence is unknown.
   - Turkey: the generator is MIT, but the timetable is taken from TCDD's website, and TCDD has published no licence for it.
 - ² Only from Transitous; no licence page found at the publisher.
-- **unclear**: no licence found anywhere. These are the volunteer rehosts (Bosnia, now dropped; Kosovo, Moldova), the jbb feeds that Transitous lists without a licence (Bulgaria, Greece, Ukraine), Serbia's GitLab feed, Cotral, Slovakia (data.slovensko.sk only renders in a browser; an older Mobility Database entry said CC0) and Northern Ireland's zip on disk (a busmaps.com derivative whose licence page is gone; its replacement in `gtfs-feeds.txt` is CC BY 4.0).
+- ³ CC BY-NC-SA 4.0, stated in each feed's `LICENSE.txt` at Petr Novák's gtfs-rehost (checked 2026-12-09): sharing and adapting with credit and a link to the licence, adapted versions under the same licence, **non-commercial use only**. The licence covers the feed as compiled; the timetables come from the operators' public timetables. Kosovo and Moldova are loaded under it; whether RailRadius counts as non-commercial is the owner's decision, and the same decision settles Bosnia.
+- **unclear**: no licence found anywhere. These are the jbb feeds that Transitous lists without a licence (Bulgaria, Greece, Ukraine), Serbia's GitLab feed, Cotral, Slovakia (data.slovensko.sk only renders in a browser; an older Mobility Database entry said CC0) and Northern Ireland's zip on disk (a busmaps.com derivative whose licence page is gone; its replacement in `gtfs-feeds.txt` is CC BY 4.0).
 
 ## Survey: rail feeds not loaded yet (2026-10-05)
 
