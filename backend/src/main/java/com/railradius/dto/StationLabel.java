@@ -14,6 +14,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @Builder
 public class StationLabel {
+    private String id;
     private String name;
     private double latitude;
     private double longitude;

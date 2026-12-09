@@ -36,18 +36,6 @@ final class StationNameMatcher {
     private static final String BAHNHOF = "bahnhof";
     // Danish and German spellings without ø/ä/ö/ü ("Koebenhavn")
     private static final Map<String, String> VOWEL_DIGRAPHS = Map.of("oe", "o", "ae", "a", "ue", "u");
-    // Bulgarian streamlined system, plus the letters of other Cyrillic alphabets. й and ё are already и and е,
-    // because folding strips their marks.
-    private static final Map<Character, String> CYRILLIC = Map.ofEntries(
-            Map.entry('а', "a"), Map.entry('б', "b"), Map.entry('в', "v"), Map.entry('г', "g"), Map.entry('д', "d"),
-            Map.entry('е', "e"), Map.entry('ж', "zh"), Map.entry('з', "z"), Map.entry('и', "i"), Map.entry('к', "k"),
-            Map.entry('л', "l"), Map.entry('м', "m"), Map.entry('н', "n"), Map.entry('о', "o"), Map.entry('п', "p"),
-            Map.entry('р', "r"), Map.entry('с', "s"), Map.entry('т', "t"), Map.entry('у', "u"), Map.entry('ф', "f"),
-            Map.entry('х', "h"), Map.entry('ц', "ts"), Map.entry('ч', "ch"), Map.entry('ш', "sh"),
-            Map.entry('щ', "sht"), Map.entry('ъ', "a"), Map.entry('ь', "y"), Map.entry('ю', "yu"),
-            Map.entry('я', "ya"), Map.entry('ы', "y"), Map.entry('э', "e"), Map.entry('є', "ye"), Map.entry('і', "i"),
-            Map.entry('ђ', "dj"), Map.entry('ј', "j"), Map.entry('љ', "lj"), Map.entry('њ', "nj"),
-            Map.entry('ћ', "c"), Map.entry('џ', "dz"));
     // Shorter words must match exactly: "Bari" and "Bra" are different places
     private static final int MIN_LENGTH_FOR_ONE_EDIT = 5;
     private static final int MIN_LENGTH_FOR_TWO_EDITS = 8;
@@ -102,7 +90,7 @@ final class StationNameMatcher {
     }
 
     private static Set<String> words(String foldedName) {
-        String name = CENTRALE_ABBREVIATION.matcher(transliterate(foldedName)).replaceAll("centrale");
+        String name = CENTRALE_ABBREVIATION.matcher(Romanization.romanizeFolded(foldedName)).replaceAll("centrale");
         return Arrays.stream(WORD_SEPARATORS.split(name))
                 .map(StationNameMatcher::normalizeWord)
                 .filter(word -> !word.isEmpty() && !GENERIC_WORDS.contains(word))
@@ -118,14 +106,6 @@ final class StationNameMatcher {
             normalized = normalized.replace(digraph.getKey(), digraph.getValue());
         }
         return normalized;
-    }
-
-    private static String transliterate(String text) {
-        StringBuilder latin = new StringBuilder(text.length());
-        for (char c : text.toCharArray()) {
-            latin.append(CYRILLIC.getOrDefault(c, String.valueOf(c)));
-        }
-        return latin.toString();
     }
 
     // Several words of one name can match the same word of the other, so count from both sides

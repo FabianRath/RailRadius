@@ -78,7 +78,15 @@ export async function fetchRailTiles() {
     }
 }
 
-/** The stations the map names ({ name, latitude, longitude, importance }), for a browser without the engine (#108). */
+/** Station ID → its name in the language, for the stations whose name differs there (#205). */
+export function fetchStationNames(language) {
+    return requestJson(`/api/station-names?${new URLSearchParams({ lang: language })}`);
+}
+
+/**
+ * The stations the map names ({ id, name, latitude, longitude, importance }), for a browser without the engine
+ * (#108).
+ */
 export function fetchStationLabels() {
     return requestJson('/api/station-labels');
 }

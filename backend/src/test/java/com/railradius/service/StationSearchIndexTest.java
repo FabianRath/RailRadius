@@ -108,6 +108,15 @@ class StationSearchIndexTest {
         assertThat(ids(omegaIndex.search("北京", 10))).containsExactly("omega:O5");
     }
 
+    // #205
+    @Test
+    void searchFindsAStationWithoutLatinLettersByTheRomanizedNameThePageShows(@TempDir Path dir) throws Exception {
+        StationSearchIndex omegaIndex = new StationSearchIndex(GtfsTestFixtures.load(dir, "omega"));
+
+        assertThat(ids(omegaIndex.search("beograd", 10))).containsExactly("omega:O6");
+        assertThat(ids(omegaIndex.search("Београд", 10))).containsExactly("omega:O6");
+    }
+
     // #78
     @Test
     void searchFindsAMergedStationByTheNameOfItsAlias(@TempDir Path dir) throws Exception {

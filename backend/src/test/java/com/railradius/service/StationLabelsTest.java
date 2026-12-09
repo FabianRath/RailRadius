@@ -12,14 +12,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 class StationLabelsTest {
 
     @Test
-    void everyStationIsLabelledWithItsNameCoordinatesAndEdgeCount(@TempDir Path dir) throws Exception {
+    void everyStationIsLabelledWithItsIdNameCoordinatesAndEdgeCount(@TempDir Path dir) throws Exception {
         TransitGraph graph = GtfsTestFixtures.load(dir, "alpha", "beta");
 
         List<StationLabel> labels = StationLabels.of(graph);
 
         assertThat(labels).hasSize(graph.getAllStations().size());
         graph.getAllStations().values().forEach(station -> assertThat(labels).contains(new StationLabel(
-                station.getName(), station.getLatitude(), station.getLongitude(),
+                station.getId(), station.getName(), station.getLatitude(), station.getLongitude(),
                 graph.nextStationCount(station.getId()))));
         assertThat(labels).anyMatch(label -> label.getImportance() > 0);
     }

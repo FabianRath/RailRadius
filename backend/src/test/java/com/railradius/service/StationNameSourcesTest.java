@@ -7,6 +7,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +30,8 @@ class StationNameSourcesTest {
     private static final int CITY = 7, TOWN = 8, VILLAGE = 9, HAMLET = 10, STATION = 11, HALT = 12;
     private static final int MILANO = 13, MAILAND = 14, Q490 = 15, MONZA = 16, Q42 = 17, LECCO = 18;
     private static final int CENTRALE = 19, OSPITALETTO = 20, NOT_AN_ID = 21, CASCINA = 22, PLATFORM = 23;
+
+    private static final List<String> LANGUAGES = List.of("de", "en");
 
     @TempDir
     Path tempDir;
@@ -78,6 +81,59 @@ class StationNameSourcesTest {
 
         assertThat(StationNameSources.titledWikidataIds(nodes)).containsExactly("Q42", "Q490");
         assertThat(StationNameSources.titledWikidataIds(nodes.subList(3, 5))).isEmpty();
+    }
+
+    @Test
+    void theDataHoldsTheTitlesThatDifferAndOsmConfirmsAndTheLatinNamesOfNonLatinStations() {
+        WikipediaTitles titles = new WikipediaTitles();
+        LocalDate today = LocalDate.of(2026, 12, 9);
+        titles.put("Q490", today, LANGUAGES, Map.of("de", "Mailand", "en", "Milan"));
+        titles.put("Q3936", today, LANGUAGES, Map.of("de", "Neuenburg NE", "en", "Neuchâtel"));
+        // Linked to its neighbour's item, whose title OSM does not know for this place
+        titles.put("Q502", today, LANGUAGES, Map.of("de", "Oberstetten"));
+        titles.put("Q42", today, LANGUAGES, Map.of("de", "Monza", "en", "Monza"));
+        // Part of the bilingual name, and the name told apart from others: neither is another name
+        titles.put("Q660", today, LANGUAGES, Map.of("de", "Bleiburg"));
+        titles.put("Q661", today, LANGUAGES, Map.of("de", "Feldkirchen in Kärnten"));
+        List<NamedNode> nodes = List.of(
+                node(Kind.CITY, "Milano", Map.of("de", "Mailand", "en", "Milan", "la", "Mediolanum"), "Q490"),
+                node(Kind.TOWN, "Neuchâtel", Map.of("de", "Neuenburg"), "Q3936"),
+                node(Kind.TOWN, "Niederstetten", Map.of(), "Q502"),
+                node(Kind.TOWN, "Monza", Map.of(), "Q42"),
+                node(Kind.TOWN, "Bleiburg/Pliberk", Map.of("de", "Bleiburg"), "Q660"),
+                node(Kind.TOWN, "Feldkirchen", Map.of("de", "Feldkirchen in Kärnten"), "Q661"),
+                node(Kind.VILLAGE, "Lecco", Map.of("de", "Leck"), "Q490"),
+                node(Kind.STATION, "北京南", Map.of("en", "Beijing South", "de", "北京南站"), null),
+                // Romanized instead, by its country's system
+                node(Kind.STATION, "София", Map.of("en", "Sofia"), null),
+                node(Kind.STATION, "Milano Centrale", Map.of("en", "Milan Central"), null));
+
+        StationNameData data = StationNameSources.data(nodes, titles, LANGUAGES);
+
+        assertThat(data.languages()).isEqualTo(LANGUAGES);
+        assertThat(data.places()).extracting(StationNameData.Place::name, StationNameData.Place::city,
+                StationNameData.Place::names).containsExactly(
+                tuple("Milano", true, Map.of("de", "Mailand", "en", "Milan")),
+                tuple("Neuchâtel", false, Map.of("de", "Neuenburg")));
+        assertThat(data.stations()).extracting(StationNameData.OsmStation::names)
+                .containsExactly(Map.of("en", "Beijing South"));
+        assertThat(data.places().getFirst().latitude()).isEqualTo(45.0);
+    }
+
+    @Test
+    void theDataFileIsReadBackAsWritten() throws IOException {
+        StationNameData data = new StationNameData(LANGUAGES,
+                List.of(new StationNameData.Place("Wien", 48.2, 16.37, true, Map.of("en", "Vienna"))),
+                List.of(new StationNameData.OsmStation(42.7, 23.3, Map.of("en", "Sofia"))));
+        Path file = tempDir.resolve("station-names.json");
+
+        data.write(file);
+
+        assertThat(StationNameData.read(file)).isEqualTo(data);
+    }
+
+    private static NamedNode node(Kind kind, String name, Map<String, String> names, String wikidataId) {
+        return new NamedNode(kind, 450_000_000, 90_000_000, name, names, Optional.ofNullable(wikidataId));
     }
 
     /** One block of dense nodes with these IDs, node n at 45.0000000 + n·1e-7°, keysVals as the format holds them. */

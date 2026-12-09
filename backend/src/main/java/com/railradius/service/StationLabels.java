@@ -14,8 +14,8 @@ public final class StationLabels {
     public static List<StationLabel> of(TransitGraph graph) {
         return graph.getAllStations().values().stream()
                 .filter(station -> station.getLatitude() != null && station.getLongitude() != null)
-                .map(station -> new StationLabel(station.getName(), station.getLatitude(), station.getLongitude(),
-                        graph.nextStationCount(station.getId())))
+                .map(station -> new StationLabel(station.getId(), station.getName(), station.getLatitude(),
+                        station.getLongitude(), graph.nextStationCount(station.getId())))
                 .toList();
     }
 }

@@ -4,7 +4,8 @@
 # for /api/health and rolls back by itself if it does not come up.
 #   scripts/deploy.sh jar        the backend, built with its tests
 #   scripts/deploy.sh frontend   frontend/ as tracked in git, plus the browser engine built into frontend/engine/
-#   scripts/deploy.sh data       backend/data/: gtfs-store.bin, rail-tracks.bin, rail-tiles.pmtiles and build info
+#   scripts/deploy.sh data       backend/data/: gtfs-store.bin, rail-tracks.bin, rail-tiles.pmtiles,
+#                                station-names.json and build info
 #   scripts/deploy.sh all        all three; several can be named, e.g. jar frontend
 # Code (jar, frontend) is deployed only from a clean checkout of origin/main, the released state: run it from a
 # detached worktree of origin/main (docs/HOSTING.md, Releasing). Data comes from backend/data/ and has no such check.
@@ -18,7 +19,7 @@ host=${RAILRADIUS_DEPLOY_HOST:-railradius}
 incoming=/var/lib/railradius-deploy/incoming
 swap=/usr/local/sbin/railradius-deploy-swap
 data=backend/data
-data_files="gtfs-store.bin rail-tracks.bin rail-tiles.pmtiles"
+data_files="gtfs-store.bin rail-tracks.bin rail-tiles.pmtiles station-names.json"
 
 say() { echo "deploy: $*"; }
 die() { echo "deploy: $*" >&2; exit 1; }
@@ -48,7 +49,7 @@ fi
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 
-# Rail tiles and the track network share their file names with the dev area's; their build info tells them apart
+# Rail tiles, track network and station names share their file names with the dev area's; build info tells them apart
 not_dev_area() {
     local info=$data/$1.build.json
     [[ -f "$info" ]] || die "$data/$1 has no build info, so it can't be told from the dev area's; build it again"
@@ -59,6 +60,7 @@ not_dev_area() {
 if $with_data; then
     not_dev_area rail-tiles.pmtiles rail-tiles
     not_dev_area rail-tracks.bin rail-tracks
+    not_dev_area station-names.json station-names
     for name in $data_files; do
         [[ -f "$data/$name" ]] || die "$data/$name is missing"
         cp "$data/$name" "$out/"

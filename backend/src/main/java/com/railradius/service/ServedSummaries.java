@@ -11,6 +11,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
+import java.util.HashMap;
 import java.util.Map;
 
 /**
@@ -21,9 +22,13 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class ServedSummaries {
 
+    // No language of the name data, so names are only romanized
+    private static final String ROMANIZED_ONLY = "";
+
     private final TransitGraph transitGraph;
     private final CoverageService coverageService;
     private final JsonMapper jsonMapper;
+    private final StationNameLocalizer stationNameLocalizer;
     private volatile Summaries summaries;
 
     /**
@@ -34,8 +39,9 @@ public class ServedSummaries {
     public record JsonFile(byte[] json, byte[] gzipped, String version) {}
 
     // The graph they were built for, which a reload replaces as a whole
+    // stationNames by language of the name data, romanizedNames for any other language
     private record Summaries(ServedGraph graph, Map<String, Object> stats, Coverage coverage,
-                             JsonFile stationLabels) {}
+                             JsonFile stationLabels, Map<String, JsonFile> stationNames, JsonFile romanizedNames) {}
 
     public Map<String, Object> stats() {
         return current().stats();
@@ -50,6 +56,15 @@ public class ServedSummaries {
         return current().stationLabels();
     }
 
+    /**
+     * Station ID → its name in the language, for each station whose name differs there (#205); for a language the
+     * name data lacks, the names romanized only.
+     */
+    public JsonFile stationNames(String language) {
+        Summaries known = current();
+        return known.stationNames().getOrDefault(language, known.romanizedNames());
+    }
+
     private Summaries current() {
         Summaries known = summaries;
         if (known != null && known.graph() == transitGraph.served()) return known;
@@ -62,10 +77,19 @@ public class ServedSummaries {
         Summaries known = summaries;
         if (known != null && known.graph() == graph) return known;
         // Built from the graph served now; should a reload replace it meanwhile, the next request builds again
+        Map<String, JsonFile> stationNames = new HashMap<>();
+        for (String language : stationNameLocalizer.languages()) {
+            stationNames.put(language, stationNamesFile(graph, language));
+        }
         Summaries built = new Summaries(graph, transitGraph.getStats(), coverageService.coverage(),
-                jsonFile(jsonMapper.writeValueAsBytes(StationLabels.of(transitGraph))));
+                jsonFile(jsonMapper.writeValueAsBytes(StationLabels.of(transitGraph))), Map.copyOf(stationNames),
+                stationNamesFile(graph, ROMANIZED_ONLY));
         summaries = built;
         return built;
+    }
+
+    private JsonFile stationNamesFile(ServedGraph graph, String language) {
+        return jsonFile(jsonMapper.writeValueAsBytes(stationNameLocalizer.names(graph.stations().values(), language)));
     }
 
     private static JsonFile jsonFile(byte[] json) {

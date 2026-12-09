@@ -17,7 +17,7 @@ final class BrowserJson {
     // A bit more than a station summary's length (about 200), so the builder rarely grows
     private static final int SUMMARY_CHARS = 240;
     private static final int RIDE_CHARS = 60;
-    private static final int LABEL_CHARS = 80;
+    private static final int LABEL_CHARS = 100;
 
     private BrowserJson() {
     }
@@ -54,7 +54,8 @@ final class BrowserJson {
         StringBuilder json = new StringBuilder(labels.size() * LABEL_CHARS).append('[');
         for (StationLabel label : labels) {
             if (json.length() > 1) json.append(',');
-            text(json.append("{\"name\":"), label.getName());
+            text(json.append("{\"id\":"), label.getId());
+            text(json.append(",\"name\":"), label.getName());
             json.append(",\"latitude\":").append(label.getLatitude())
                     .append(",\"longitude\":").append(label.getLongitude())
                     .append(",\"importance\":").append(label.getImportance()).append('}');

@@ -5,15 +5,18 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Gathers what station names in other languages are made from (#205), run by scripts/station-names.sh: the places
@@ -44,19 +47,26 @@ public final class StationNameSources {
     private static final String NAME = "name", NAME_PREFIX = "name:", WIKIDATA = "wikidata", RAILWAY = "railway",
             PLACE = "place";
     private static final Pattern WIKIDATA_ID = Pattern.compile("Q[1-9][0-9]*");
+    // A bracket, a comma part or a canton code at the end of a title, which tell places of one name apart
+    private static final Pattern TITLE_SUFFIX = Pattern.compile(" \\([^)]*\\)$|, .*$| [A-Z]{2}$");
+    private static final double DEGREES_E7 = 1e7;
 
     private StationNameSources() {
     }
 
-    /** Arguments: the Wikipedia title cache, the languages comma-separated, then one or more names copies. */
+    /**
+     * Arguments: the Wikipedia title cache, the station name data to write, the languages comma-separated, then one
+     * or more names copies.
+     */
     public static void main(String[] args) throws IOException, InterruptedException {
-        if (args.length < 3) {
-            throw new IllegalArgumentException(
-                    "Usage: StationNameSources <titles.json> <language,...> <extract.names.osm.pbf>...");
+        if (args.length < 4) {
+            throw new IllegalArgumentException("Usage: StationNameSources <titles.json> <station-names.json> "
+                    + "<language,...> <extract.names.osm.pbf>...");
         }
         Path cacheFile = Path.of(args[0]);
-        List<String> languages = List.of(args[1].split(","));
-        List<Path> extracts = Arrays.stream(args, 2, args.length).map(Path::of).toList();
+        Path dataFile = Path.of(args[1]);
+        List<String> languages = List.of(args[2].split(","));
+        List<Path> extracts = Arrays.stream(args, 3, args.length).map(Path::of).toList();
         long startMs = System.currentTimeMillis();
         List<NamedNode> nodes = read(extracts);
         long readMs = System.currentTimeMillis() - startMs;
@@ -79,6 +89,83 @@ public final class StationNameSources {
         languages.forEach(language -> log.info("Wikipedia titles in {}: {} of {}", language,
                 wikidataIds.stream().filter(id -> titles.title(id, language).isPresent()).count(),
                 wikidataIds.size()));
+        StationNameData data = data(nodes, titles, languages);
+        data.write(dataFile);
+        BuildInfo.write(dataFile, StationNameData.contentHash(dataFile), extracts);
+        log.info("Station name data: {} places named otherwise, {} stations with a Latin name, in {}",
+                data.places().size(), data.stations().size(), dataFile);
+    }
+
+    /**
+     * The places whose Wikipedia title in a language differs from their name, and the stations whose name can't be
+     * romanized that OSM names in Latin letters.
+     */
+    static StationNameData data(List<NamedNode> nodes, WikipediaTitles titles, List<String> languages) {
+        List<StationNameData.Place> places = new ArrayList<>();
+        List<StationNameData.OsmStation> stations = new ArrayList<>();
+        for (NamedNode node : nodes) {
+            Map<String, String> names = node.kind() == Kind.STATION ? latinNames(node, languages)
+                    : titledNames(node, titles, languages);
+            if (names.isEmpty()) continue;
+            if (node.kind() == Kind.STATION) {
+                stations.add(new StationNameData.OsmStation(degrees(node.latE7()), degrees(node.lonE7()), names));
+            } else {
+                places.add(new StationNameData.Place(node.name(), degrees(node.latE7()), degrees(node.lonE7()),
+                        node.kind() == Kind.CITY, names));
+            }
+        }
+        return new StationNameData(languages, places, stations);
+    }
+
+    /**
+     * A station's name:&lt;language&gt; tags with a Latin letter, if its own name has none and is in a script that
+     * {@link Romanization} has no system for (Han).
+     */
+    private static Map<String, String> latinNames(NamedNode node, List<String> languages) {
+        if (Romanization.hasLatinLetter(Romanization.romanize(node.name(), null))) return Map.of();
+        Map<String, String> names = new HashMap<>();
+        for (String language : languages) {
+            String name = node.namesByLanguage().get(language);
+            if (name != null && Romanization.hasLatinLetter(name)) names.put(language, name);
+        }
+        return names;
+    }
+
+    /**
+     * A city's or town's Wikipedia titles that pass {@link #checkedTitle} and are another name, not a part of its
+     * name ("Bleiburg" of "Bleiburg/Pliberk") nor its name told apart from others ("Feldkirchen in Kärnten").
+     */
+    private static Map<String, String> titledNames(NamedNode node, WikipediaTitles titles, List<String> languages) {
+        if (!TITLED.contains(node.kind()) || node.wikidataId().isEmpty()) return Map.of();
+        Map<String, String> names = new HashMap<>();
+        for (String language : languages) {
+            titles.title(node.wikidataId().get(), language).flatMap(title -> checkedTitle(node, title))
+                    .filter(title -> !oneContainsTheOther(title, node.name()))
+                    .ifPresent(title -> names.put(language, title));
+        }
+        return names;
+    }
+
+    /**
+     * The title as one of the place's own OSM names, or with its suffix ("Neuchâtel (Stadt)", "Küssnacht SZ") cut
+     * off; empty if neither is. OSM confirms that its node and the Wikidata item are the same place (#205 found ~8
+     * per language linked to a neighbour, Niederstetten to Oberstetten); Wikipedia picks the name in use among the
+     * names OSM lists, which include historical ones.
+     */
+    static Optional<String> checkedTitle(NamedNode node, String title) {
+        Set<String> osmNames = new HashSet<>(node.namesByLanguage().values());
+        osmNames.add(node.name());
+        return Stream.of(title, TITLE_SUFFIX.matcher(title).replaceFirst("")).filter(osmNames::contains).findFirst();
+    }
+
+    // As whole words: "Milan" is another name than "Milano"
+    private static boolean oneContainsTheOther(String one, String other) {
+        return StationNameLocalizer.word(other).matcher(one).find()
+                || StationNameLocalizer.word(one).matcher(other).find();
+    }
+
+    private static double degrees(int e7) {
+        return e7 / DEGREES_E7;
     }
 
     /** The named places and stations of the extracts; a node in several (neighbouring countries' overlap) once. */

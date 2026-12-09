@@ -10,6 +10,7 @@ import {
     runningDaysText, showsTrainDays, trainDaysText
 } from './running-days.js';
 import { t } from './i18n.js';
+import { localStationName, stationName } from './station-names.js';
 
 const panel = document.getElementById('stationDetails');
 const body = document.getElementById('stationDetailsBody');
@@ -58,7 +59,9 @@ function summaryHtml(station) {
     const meta = [times, durationText(station.totalDurationMinutes), changesText(station.transfers)]
         .filter(Boolean).join(' · ');
     return '<div class="journey-summary">'
-        + `<div class="journey-dest">${escapeHtml(station.stopName)}${countryBadgeHtml(station.country)}</div>`
+        + `<div class="journey-dest">${escapeHtml(stationName(station.stopId, station.stopName))}`
+        + `${countryBadgeHtml(station.country)}</div>`
+        + localNameHtml(station.stopId, station.stopName)
         + (meta ? `<div class="journey-meta">${escapeHtml(meta)}</div>` : '')
         + '</div>';
 }
@@ -122,7 +125,9 @@ function legsHtml(legs, withTrainDays) {
     let trainIndex = 0;
     return legs.map(leg => {
         if (leg.type === 'TRAIN') return trainLegHtml(leg, trainIndex++, withTrainDays);
-        if (leg.type === 'TRANSFER') return changeHtml(leg.fromStation, durationText(leg.durationMinutes));
+        if (leg.type === 'TRANSFER') {
+            return changeHtml(stationName(leg.fromStopId, leg.fromStation), durationText(leg.durationMinutes));
+        }
         return '';
     }).join('');
 }
@@ -133,13 +138,15 @@ function trainLegHtml(leg, trainIndex, withTrainDays) {
     // Same index journeyRoute gives the train's line, so the badge matches its colour on the map
     const level = Math.min(trainIndex, MAX_TRANSFER_LEVEL);
     // The badge gets its own line under the station: beside it, a long train name squeezed the station name (#197)
-    const from = `<span class="journey-from">${escapeHtml(leg.fromStation)}</span>${countryBadgeHtml(leg.fromCountry)}`
+    const from = `<span class="journey-from">${escapeHtml(stationName(leg.fromStopId, leg.fromStation))}</span>`
+        + countryBadgeHtml(leg.fromCountry)
+        + localNameHtml(leg.fromStopId, leg.fromStation)
         + `<div class="journey-badge-line"><span class="train-badge level-${level}">${escapeHtml(trainTitle(leg))}</span></div>`
         + (sub ? `<div class="journey-sub">${escapeHtml(sub)}</div>` : '')
         + (withTrainDays ? trainDaysHtml(leg) : '');
     const duration = `<span class="journey-duration">${escapeHtml(durationText(leg.durationMinutes))}</span>`;
     return rowHtml(timeHtml(leg.departureTime), from, '')
-        + rowHtml(timeHtml(leg.arrivalTime), arrivalHtml(leg.toStation), duration);
+        + rowHtml(timeHtml(leg.arrivalTime), arrivalHtml(leg.toStopId, leg.toStation), duration);
 }
 
 /** When this train leaves, and whether it is the one that shares no day with the trains before it. */
@@ -157,12 +164,18 @@ function rowHtml(timeCellHtml, stationHtml, sideHtml) {
         + `<div class="journey-side">${sideHtml}</div></div>`;
 }
 
-function arrivalHtml(stationName) {
-    return `<span class="journey-to">→ ${escapeHtml(stationName)}</span>`;
+function arrivalHtml(stopId, name) {
+    return `<span class="journey-to">→ ${escapeHtml(stationName(stopId, name))}</span>${localNameHtml(stopId, name)}`;
 }
 
-function changeHtml(stationName, duration) {
-    const text = [t('journey.changeAt', { station: stationName }), duration].filter(Boolean).join(' · ');
+/** The station's own name under the one shown, when they differ (#205), so it can be matched with signs. */
+function localNameHtml(stopId, name) {
+    const local = localStationName(stopId, name);
+    return local === null ? '' : `<div class="journey-local-name">${escapeHtml(local)}</div>`;
+}
+
+function changeHtml(name, duration) {
+    const text = [t('journey.changeAt', { station: name }), duration].filter(Boolean).join(' · ');
     return `<div class="journey-change">${escapeHtml(text)}</div>`;
 }
 
@@ -187,9 +200,10 @@ function trainTitle(leg) {
 
 /** Fallback when the backend sent no legs: only the station sequence is known. */
 function pathHtml(station) {
-    const names = station.path.map((id, i) => station.pathNames?.[i] || id);
+    const ids = station.path;
+    const names = ids.map((id, i) => station.pathNames?.[i] || id);
     const noTime = '<span class="journey-time">—</span>';
-    return rowHtml(noTime, `<span class="journey-from">${escapeHtml(names[0])}</span>`, '')
-        + names.slice(1, -1).map(name => changeHtml(name)).join('')
-        + rowHtml(noTime, arrivalHtml(names.at(-1)), '');
+    return rowHtml(noTime, `<span class="journey-from">${escapeHtml(stationName(ids[0], names[0]))}</span>`, '')
+        + ids.slice(1, -1).map((id, i) => changeHtml(stationName(id, names[i + 1]))).join('')
+        + rowHtml(noTime, arrivalHtml(ids.at(-1), names.at(-1)), '');
 }

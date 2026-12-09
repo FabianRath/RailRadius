@@ -25,7 +25,7 @@ health_url=${DEPLOY_HEALTH_URL:-http://127.0.0.1:8080/api/health}
 # Starting from the store takes ~3 s, plus the JVM; a minute leaves room for a slow disk
 health_timeout=${DEPLOY_HEALTH_TIMEOUT:-60}
 poll_seconds=${DEPLOY_POLL_SECONDS:-2}
-data_files="gtfs-store.bin rail-tracks.bin rail-tiles.pmtiles"
+data_files="gtfs-store.bin rail-tracks.bin rail-tiles.pmtiles station-names.json"
 
 say() { echo "deploy: $*"; }
 die() { echo "deploy: $*" >&2; exit 1; }

@@ -169,10 +169,11 @@ public class StationDeduplicator {
 
     /** Pairs of stations of different feeds within the cross-border radius, each pair once. */
     private static List<StationPair> crossBorderCandidates(RailNetwork network) {
-        StationGrid grid = new StationGrid(network.stations(), CROSS_BORDER_CELL_SIZE_DEG);
+        PointGrid<Station> grid = new PointGrid<>(network.stations(), CROSS_BORDER_CELL_SIZE_DEG,
+                Station::getLatitude, Station::getLongitude);
         List<StationPair> pairs = new ArrayList<>();
         for (Station s1 : network.stations()) {
-            for (Station s2 : grid.near(s1)) {
+            for (Station s2 : grid.near(s1.getLatitude(), s1.getLongitude())) {
                 if (s1.getId().compareTo(s2.getId()) >= 0) continue;
                 if (StopIds.source(s1.getId()).equals(StopIds.source(s2.getId()))) continue;
                 if (areNear(s1, s2, CROSS_BORDER_RADIUS_DEG)) pairs.add(new StationPair(s1, s2));

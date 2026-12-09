@@ -38,10 +38,10 @@ class BrowserJsonTest {
     }
 
     @Test
-    void stationLabelsCarryNameCoordinatesAndImportance() {
-        StationLabel wien = new StationLabel("Wien \"Hbf\"", 48.185, 16.375, 42);
+    void stationLabelsCarryIdNameCoordinatesAndImportance() {
+        StationLabel wien = new StationLabel("at:1290401", "Wien \"Hbf\"", 48.185, 16.375, 42);
         assertThat(BrowserJson.stationLabels(List.of(wien)))
-                .isEqualTo("[{\"name\":\"Wien \\\"Hbf\\\"\",\"latitude\":48.185,\"longitude\":16.375,"
+                .isEqualTo("[{\"id\":\"at:1290401\",\"name\":\"Wien \\\"Hbf\\\"\",\"latitude\":48.185,\"longitude\":16.375,"
                         + "\"importance\":42}]");
         assertThat(BrowserJson.stationLabels(List.of())).isEqualTo("[]");
     }
