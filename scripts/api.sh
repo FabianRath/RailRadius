@@ -15,6 +15,7 @@ case "${1:-help}" in
   # reach <stationId> <maxTransfers> [minTransferMin] [maxTransferMin] -> prints the "done" event only
   reach)         admin -N "$BASE/api/reachability/stream?stationId=${2:?stationId}&maxTransfers=${3:?maxTransfers}&minTransferMinutes=${4:-0}&maxTransferMinutes=${5:-180}" | grep -A1 '^event:done' ;;
   cache-stats)   admin "$BASE/api/admin/cache-stats" ;;
+  usage)         admin "$BASE/api/admin/usage" ;;
   gtfs-stats)    admin "$BASE/api/admin/gtfs-stats" ;;
   # Feed update center: validity of every zip; downloads replace zips (old one kept in previous/), then reload-gtfs
   feeds)         admin "$BASE/api/admin/feeds" ;;

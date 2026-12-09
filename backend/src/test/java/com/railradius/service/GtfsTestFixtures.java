@@ -54,6 +54,8 @@ final class GtfsTestFixtures {
     // Journeys with legs as they are: no track network (#110)
     static final TrackLines NO_TRACK_LINES = new TrackLines((TrackNetwork) null, 1);
     private static final int UNLIMITED_SEARCH_BUDGET = 1_000_000;
+    // Tests never save the usage counts: only the app does, on a schedule and at shutdown
+    private static final String UNSAVED_USAGE_FILE = "never-saved-usage-counts.json";
     // Short, so tests that wait for a queued or joining search to check its client do not wait long
     private static final Duration WAIT_CHECK = Duration.ofMillis(50);
 
@@ -254,7 +256,7 @@ final class GtfsTestFixtures {
         return new ReachabilityService(cache, admission,
                 new ReachabilityWarmer(cache, admission, WARM_CLIENT_INTERVAL_SECONDS),
                 new JourneyLegBuilder(), NO_TRACK_LINES, new SearchRequestValidator(graph), graph,
-                new SearchCounts(graph, unlimitedRateLimiter()), roundSender);
+                new UsageCounts(graph, unlimitedRateLimiter(), UNSAVED_USAGE_FILE), roundSender);
     }
 
     /** A cache that serves only results searched on the graph's served graph now. */

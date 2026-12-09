@@ -131,6 +131,10 @@ export function fetchCacheStats() {
     return adminJson('/api/admin/cache-stats');
 }
 
+export function fetchUsage() {
+    return adminJson('/api/admin/usage');
+}
+
 /** Reparses every GTFS zip and rewrites the cache; the response only arrives when that is done (minutes). */
 export function reloadGtfs() {
     return adminJson('/api/admin/reload-gtfs', 'POST');
