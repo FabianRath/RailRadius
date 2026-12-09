@@ -104,6 +104,10 @@ class StationNameSourcesTest {
                 node(Kind.TOWN, "Feldkirchen", Map.of("de", "Feldkirchen in Kärnten"), "Q661"),
                 node(Kind.VILLAGE, "Lecco", Map.of("de", "Leck"), "Q490"),
                 node(Kind.STATION, "北京南", Map.of("en", "Beijing South", "de", "北京南站"), null),
+                // No Latin name in German: English for it; none in any language: pinyin for both
+                node(Kind.STATION, "富海", Map.of("en", "Fuhai"), null),
+                node(Kind.STATION, "东莞", Map.of("zh-Latn-pinyin", "Dōngguǎn", "zh_pinyin", "Dongguan"), null),
+                node(Kind.STATION, "某站", Map.of("ja", "某駅"), null),
                 // Romanized instead, by its country's system
                 node(Kind.STATION, "София", Map.of("en", "Sofia"), null),
                 node(Kind.STATION, "Milano Centrale", Map.of("en", "Milan Central"), null));
@@ -116,7 +120,8 @@ class StationNameSourcesTest {
                 tuple("Milano", true, Map.of("de", "Mailand", "en", "Milan")),
                 tuple("Neuchâtel", false, Map.of("de", "Neuenburg")));
         assertThat(data.stations()).extracting(StationNameData.OsmStation::names)
-                .containsExactly(Map.of("en", "Beijing South"));
+                .containsExactly(Map.of("de", "Beijing South", "en", "Beijing South"),
+                        Map.of("de", "Fuhai", "en", "Fuhai"), Map.of("de", "Dōngguǎn", "en", "Dōngguǎn"));
         assertThat(data.places().getFirst().latitude()).isEqualTo(45.0);
     }
 
