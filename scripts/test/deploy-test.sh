@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks scripts/deploy.sh (#182) in a copy of the repo's layout with stand-ins for mvn, ssh and scp: each kind uploads
 # the right files with a matching SHA256SUMS and then runs the swap script, rail tiles or a track network of the dev
-# area are refused, and a failed build uploads nothing. The server side is scripts/test/deploy-swap-test.sh.
+# area are refused, code is deployed only from a clean origin/main, and a failed build uploads nothing. The server side is scripts/test/deploy-swap-test.sh.
 # Usage: scripts/test/deploy-test.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -37,7 +37,7 @@ echo test > "$repo/frontend/test/a.test.js"
 echo stray > "$repo/frontend/untracked.txt"
 (cd "$repo" && git init -q && git config core.autocrlf false \
   && git add frontend/index.html frontend/js frontend/test scripts \
-  && git -c user.name=t -c user.email=t@t commit -qm init)
+  && git -c user.name=t -c user.email=t@t commit -qm init && git branch -qM main   && git init -q --bare "$dir/origin.git" && git remote add origin "$dir/origin.git" && git push -q origin main)
 
 run() {
   : > "$calls"; rm -f "$server"/*
@@ -80,6 +80,16 @@ data_set europe.rail.osm.pbf austria.rail.osm.pbf
 rm "$repo/backend/data/rail-tracks.bin.build.json"
 ! run data > /dev/null 2>&1 || fail "deployed a track network without build info"
 [[ -z "$(uploaded)" ]] && ! swapped || fail "a refused data set reached the server"
+
+(cd "$repo" && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m unreleased)
+! run jar > /dev/null 2>&1 || fail "deployed code that is not on origin/main"
+data_set europe.rail.osm.pbf europe.rail.osm.pbf
+run data > /dev/null || fail "refused data while the code is not on origin/main"
+(cd "$repo" && git reset -q --hard origin/main)
+echo changed >> "$repo/frontend/index.html"
+! run frontend > /dev/null 2>&1 || fail "deployed uncommitted code"
+(cd "$repo" && git checkout -q frontend/index.html)
+[[ -z "$(uploaded)" ]] || fail "refused code reached the server"
 
 ! MVN_FAIL=1 run jar > /dev/null 2>&1 || fail "went on after the build failed"
 [[ -z "$(uploaded)" ]] && ! swapped || fail "a failed build reached the server"

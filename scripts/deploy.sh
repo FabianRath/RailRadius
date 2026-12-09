@@ -6,6 +6,8 @@
 #   scripts/deploy.sh frontend   frontend/ as tracked in git, plus the browser engine built into frontend/engine/
 #   scripts/deploy.sh data       backend/data/: gtfs-store.bin, rail-tracks.bin, rail-tiles.pmtiles and build info
 #   scripts/deploy.sh all        all three; several can be named, e.g. jar frontend
+# Code (jar, frontend) is deployed only from a clean checkout of origin/main, the released state: run it from a
+# detached worktree of origin/main (docs/HOSTING.md, Releasing). Data comes from backend/data/ and has no such check.
 # Undo the last deploy: ssh <host> sudo railradius-deploy-swap rollback
 # RAILRADIUS_DEPLOY_HOST: the SSH host (default: railradius, an alias in ~/.ssh/config). The server needs the swap
 # script and its sudo rule from scripts/provision.sh.
@@ -32,6 +34,16 @@ for what in "$@"; do
         *) die "unknown: $what (jar, frontend, data or all)" ;;
     esac
 done
+
+code_clean() { [[ -z "$(git status --porcelain --untracked-files=no -- backend/src frontend browser-engine/src)" ]]; }
+
+released=
+if $jar || $frontend; then
+    git fetch -q origin main || die "could not fetch origin/main"
+    released=$(git rev-parse origin/main)
+    [[ $(git rev-parse HEAD) == "$released" ]]         || die "HEAD is not origin/main; deploy code only from main as released, from a worktree of origin/main"
+    code_clean || die "uncommitted changes in the code"
+fi
 
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
@@ -73,7 +85,7 @@ if $frontend; then
     tar -cf "$out/frontend.tar" -C frontend $files engine
 fi
 
-[[ -z "$(git status --porcelain -- backend/src frontend browser-engine/src)" ]] \
+[[ -z "$(git status --porcelain --untracked-files=no -- backend/src frontend browser-engine/src)" ]] \
     || say "WARNING: uncommitted changes in the code; deploying the working tree of $(git rev-parse --short HEAD)"
 (cd "$out" && files=(*) && sha256sum -- "${files[@]}" > SHA256SUMS)
 say "uploading to $host"
