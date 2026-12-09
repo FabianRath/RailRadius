@@ -2,8 +2,8 @@
 // JSON response, so it replaces the matching `scripts/api.sh` command. The Feeds, Alerts and Stations tabs are
 // their own views (feeds.js, feed-alerts.js, station-sanity.js).
 import {
-    clearDebugTrigger, deleteGtfsCache, fetchCacheStats, fetchGtfsLoadStatus, fetchGtfsStats, reloadGtfs,
-    setDebugTrigger,
+    clearDebugTrigger, deleteGtfsCache, fetchCacheStats, fetchGtfsLoadStatus, fetchGtfsStats, fetchUsage,
+    reloadGtfs, setDebugTrigger,
 } from './api.js';
 import { initFeeds, refreshFeedStorage, refreshFeeds } from './feeds.js';
 import { initFeedAlerts, refreshFeedAlerts } from './feed-alerts.js';
@@ -21,6 +21,7 @@ const PHASE_LABELS = {
 const ACTIONS = {
     gtfsStats: { run: fetchGtfsStats },
     cacheStats: { run: fetchCacheStats },
+    usage: { run: fetchUsage },
     debugOn: { run: setDebugTrigger },
     debugOff: { run: clearDebugTrigger },
     reloadGtfs: {

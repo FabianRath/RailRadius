@@ -40,7 +40,7 @@ public class ReachabilityService {
     private final TrackLines trackLines;
     private final SearchRequestValidator validator;
     private final TransitGraph graph;
-    private final SearchCounts searchCounts;
+    private final UsageCounts usageCounts;
     private final Executor roundSender;
 
     @Value("${railradius.cache.predictive-enabled:true}")
@@ -49,7 +49,7 @@ public class ReachabilityService {
     // With @EnableScheduling the task scheduler is an Executor too; rounds are sent on the task executor
     public ReachabilityService(ReachabilityCache cache, SearchAdmission admission, ReachabilityWarmer warmer,
                                JourneyLegBuilder legBuilder, TrackLines trackLines, SearchRequestValidator validator,
-                               TransitGraph graph, SearchCounts searchCounts,
+                               TransitGraph graph, UsageCounts usageCounts,
                                @Qualifier("applicationTaskExecutor") Executor roundSender) {
         this.cache = cache;
         this.admission = admission;
@@ -58,7 +58,7 @@ public class ReachabilityService {
         this.trackLines = trackLines;
         this.validator = validator;
         this.graph = graph;
-        this.searchCounts = searchCounts;
+        this.usageCounts = usageCounts;
         this.roundSender = roundSender;
     }
 
@@ -91,7 +91,7 @@ public class ReachabilityService {
         long startMs = System.currentTimeMillis();
         try {
             ValidSearch search = validator.validate(request);
-            searchCounts.countServerSearch();
+            usageCounts.countServerSearch();
             StreamedStations streamed = new StreamedStations(search, emitter, startMs);
             // A station is sent once, with its first path within the time limit. Rounds add paths by ascending
             // transfers, so that is the path its journey shows too (B4).
@@ -143,7 +143,6 @@ public class ReachabilityService {
         stats.put("warmingInProgress", warming);
         stats.put("warmingCount", warming.size());
         stats.putAll(cache.getStats());
-        stats.put("searchesPerDay", searchCounts.perDay());
         return stats;
     }
 

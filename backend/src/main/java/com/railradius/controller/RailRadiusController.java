@@ -10,11 +10,11 @@ import com.railradius.service.BrowserDataManifest;
 import com.railradius.service.ReachabilityService;
 import com.railradius.service.RideListJourneys;
 import com.railradius.service.SearchAdmission;
-import com.railradius.service.SearchCounts;
 import com.railradius.service.SearchRequestValidator.SearchRequest;
 import com.railradius.service.ServedSummaries;
 import com.railradius.service.StationSearchIndex;
 import com.railradius.service.TransitGraph;
+import com.railradius.service.UsageCounts;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -64,7 +64,7 @@ public class RailRadiusController {
     private final AdminAccess adminAccess;
     private final BrowserDataManifest browserDataManifest;
     private final RideListJourneys rideListJourneys;
-    private final SearchCounts searchCounts;
+    private final UsageCounts usageCounts;
     private final long streamTimeoutMs;
 
     // With @EnableScheduling the task scheduler is an AsyncTaskExecutor too; SSE streams use the task executor
@@ -73,7 +73,7 @@ public class RailRadiusController {
                                @Qualifier("applicationTaskExecutor") AsyncTaskExecutor taskExecutor,
                                AdminAccess adminAccess, SearchAdmission admission,
                                BrowserDataManifest browserDataManifest, RideListJourneys rideListJourneys,
-                               SearchCounts searchCounts) {
+                               UsageCounts usageCounts) {
         this.reachabilityService = reachabilityService;
         this.transitGraph = transitGraph;
         this.stationSearchIndex = stationSearchIndex;
@@ -82,7 +82,7 @@ public class RailRadiusController {
         this.adminAccess = adminAccess;
         this.browserDataManifest = browserDataManifest;
         this.rideListJourneys = rideListJourneys;
-        this.searchCounts = searchCounts;
+        this.usageCounts = usageCounts;
         this.streamTimeoutMs = (long) (admission.longestWait().toMillis() * STREAM_TIMEOUT_FACTOR);
     }
     
@@ -153,7 +153,7 @@ public class RailRadiusController {
     /** Counts a search a browser ran on its own copy of the data (#12), next to the server's streams. */
     @PostMapping("/browser-searches")
     public ResponseEntity<Void> browserSearch(HttpServletRequest httpRequest) {
-        searchCounts.countBrowserSearch(client(httpRequest));
+        usageCounts.countBrowserSearch(client(httpRequest));
         return ResponseEntity.noContent().build();
     }
 

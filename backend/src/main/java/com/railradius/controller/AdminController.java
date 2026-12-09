@@ -16,6 +16,7 @@ import com.railradius.service.GtfsDataService;
 import com.railradius.service.ReachabilityService;
 import com.railradius.service.StationSanity;
 import com.railradius.service.TransitGraph;
+import com.railradius.service.UsageCounts;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -53,6 +54,7 @@ public class AdminController {
     private final FeedAlerts feedAlerts;
     private final AdminSessions adminSessions;
     private final StationSanity stationSanity;
+    private final UsageCounts usageCounts;
 
     /**
      * Starts an admin session and sets its id as the admin cookie, so this browser's searches skip the rate limit: its
@@ -81,6 +83,16 @@ public class AdminController {
     @GetMapping("/cache-stats")
     public ResponseEntity<Map<String, Object>> getCacheStats() {
         return ResponseEntity.ok(reachabilityService.getCacheStats());
+    }
+
+    /**
+     * Page views and searches per day, oldest first.
+     *
+     *   curl http://localhost:8080/api/admin/usage
+     */
+    @GetMapping("/usage")
+    public List<UsageCounts.DayUsage> getUsage() {
+        return usageCounts.perDay();
     }
 
     /**
