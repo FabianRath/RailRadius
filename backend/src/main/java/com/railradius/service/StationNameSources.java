@@ -50,6 +50,9 @@ public final class StationNameSources {
     // A bracket, a comma part or a canton code at the end of a title, which tell places of one name apart
     private static final Pattern TITLE_SUFFIX = Pattern.compile(" \\([^)]*\\)$|, .*$| [A-Z]{2}$");
     private static final double DEGREES_E7 = 1e7;
+    // For a station OSM names in Latin letters but not in the language: English, then pinyin, as any Latin name reads
+    // better than Han on a German page (#205: 44 Chinese stations kept theirs)
+    private static final List<String> LATIN_NAME_FALLBACKS = List.of("en", "zh-Latn-pinyin", "zh_pinyin", "zh-Latn");
 
     private StationNameSources() {
     }
@@ -118,15 +121,19 @@ public final class StationNameSources {
     }
 
     /**
-     * A station's name:&lt;language&gt; tags with a Latin letter, if its own name has none and is in a script that
-     * {@link Romanization} has no system for (Han).
+     * Per language, the station's name:&lt;language&gt; tag with a Latin letter, else the first such of
+     * {@link #LATIN_NAME_FALLBACKS}, if its own name has none and is in a script that {@link Romanization} has no
+     * system for (Han).
      */
     private static Map<String, String> latinNames(NamedNode node, List<String> languages) {
         if (Romanization.hasLatinLetter(Romanization.romanize(node.name(), null))) return Map.of();
         Map<String, String> names = new HashMap<>();
         for (String language : languages) {
-            String name = node.namesByLanguage().get(language);
-            if (name != null && Romanization.hasLatinLetter(name)) names.put(language, name);
+            Stream.concat(Stream.of(language), LATIN_NAME_FALLBACKS.stream())
+                    .map(node.namesByLanguage()::get)
+                    .filter(name -> name != null && Romanization.hasLatinLetter(name))
+                    .findFirst()
+                    .ifPresent(name -> names.put(language, name));
         }
         return names;
     }
