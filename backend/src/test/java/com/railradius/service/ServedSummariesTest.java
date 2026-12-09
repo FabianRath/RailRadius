@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.zip.GZIPInputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -55,7 +56,25 @@ class ServedSummariesTest {
     }
 
     private static ServedSummaries summaries(TransitGraph graph) {
-        return new ServedSummaries(graph, new CoverageService(graph), JSON);
+        return summaries(graph, StationNameData.EMPTY);
+    }
+
+    private static ServedSummaries summaries(TransitGraph graph, StationNameData nameData) {
+        return new ServedSummaries(graph, new CoverageService(graph), JSON, new StationNameLocalizer(nameData));
+    }
+
+    @Test
+    void stationNamesAreServedPerLanguageOfTheNameDataAndRomanizedForAnyOther(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.load(dir, "omega");
+        ServedSummaries summaries = summaries(graph, new StationNameData(List.of("de", "en"),
+                List.of(new StationNameData.Place("Köln", 60.0, 40.0, true, Map.of("en", "Cologne"))), List.of()));
+
+        assertThat(JSON.readValue(summaries.stationNames("en").json(), Map.class))
+                .isEqualTo(Map.of("omega:O1", "Cologne Hbf", "omega:O6", "Beograd tsentar"));
+        assertThat(JSON.readValue(summaries.stationNames("de").json(), Map.class))
+                .isEqualTo(Map.of("omega:O6", "Beograd tsentar"));
+        assertThat(summaries.stationNames("fr")).isSameAs(summaries.stationNames("unknown"));
+        assertThat(summaries.stationNames("en")).isSameAs(summaries.stationNames("en"));
     }
 
     private static List<StationLabel> parse(byte[] json) {

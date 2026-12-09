@@ -204,16 +204,31 @@ public class RailRadiusController {
     @GetMapping("/station-labels")
     public ResponseEntity<byte[]> stationLabels(
             @RequestHeader(value = HttpHeaders.ACCEPT_ENCODING, defaultValue = "") String acceptEncoding) {
-        ServedSummaries.JsonFile labels = servedSummaries.stationLabels();
+        return jsonFileResponse(servedSummaries.stationLabels(), acceptEncoding);
+    }
+
+    /**
+     * Station ID → its name in the interface language {@code lang}, for each station whose name differs there
+     * (#205): city names translated, names without Latin letters romanized. Built once per served graph and sent like
+     * the station labels.
+     */
+    @GetMapping("/station-names")
+    public ResponseEntity<byte[]> stationNames(@RequestParam(defaultValue = "") String lang,
+            @RequestHeader(value = HttpHeaders.ACCEPT_ENCODING, defaultValue = "") String acceptEncoding) {
+        return jsonFileResponse(servedSummaries.stationNames(lang), acceptEncoding);
+    }
+
+    /** No-cache with its version as the ETag, so a browser that has it gets a 304; gzipped where the client takes it. */
+    private static ResponseEntity<byte[]> jsonFileResponse(ServedSummaries.JsonFile file, String acceptEncoding) {
         ResponseEntity.BodyBuilder response = ResponseEntity.ok()
                 .cacheControl(CacheControl.noCache())
                 .varyBy(HttpHeaders.ACCEPT_ENCODING)
                 .contentType(MediaType.APPLICATION_JSON);
-        if (!acceptEncoding.contains(GZIP)) return response.eTag(labels.version()).body(labels.json());
+        if (!acceptEncoding.contains(GZIP)) return response.eTag(file.version()).body(file.json());
         // Tomcat's compression leaves an answer alone that has a Content-Encoding already
-        return response.eTag(labels.version() + GZIP_ETAG_SUFFIX)
+        return response.eTag(file.version() + GZIP_ETAG_SUFFIX)
                 .header(HttpHeaders.CONTENT_ENCODING, GZIP)
-                .body(labels.gzipped());
+                .body(file.gzipped());
     }
 
     @GetMapping("/coverage")

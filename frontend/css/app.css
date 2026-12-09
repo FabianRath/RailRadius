@@ -635,6 +635,13 @@ input[type="number"]::-webkit-inner-spin-button {
     color: var(--muted);
 }
 
+/* The station's own name under the translated or romanized one (#205); one rule to hide it if it clutters */
+.journey-local-name {
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--muted);
+}
+
 .journey-note {
     display: flex;
     gap: 8px;

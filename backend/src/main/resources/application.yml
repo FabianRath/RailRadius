@@ -79,6 +79,11 @@ railradius:
     # Stop pairs whose line along the tracks is kept, so a journey clicked again isn't routed again
     cache-size: 20000
 
+  station-names:
+    # What station names in the interface languages are made from, built by scripts/station-names.sh (#205), read at
+    # start. Without it /api/station-names only romanizes names without Latin letters
+    file: data/station-names.json
+
   feeds:
     # Update center: a feed whose last service day, or the last day of one of its main rail operators, is at most
     # this many days away counts as expiring

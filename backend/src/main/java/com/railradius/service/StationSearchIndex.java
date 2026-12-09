@@ -67,9 +67,13 @@ public class StationSearchIndex {
         return new Index(ranked, names, positionsByGram);
     }
 
-    /** The variants of the station's name and of its translated names, without repeats. */
+    /**
+     * The variants of the station's name, of its romanization (#205: the name the page shows for one without Latin
+     * letters) and of its translated names, without repeats.
+     */
     private static String joinedVariants(Station station, Map<String, Set<String>> translatedNames) {
         Set<String> variants = new LinkedHashSet<>(NAME_VARIANTS.variants(station.getName()));
+        variants.addAll(NAME_VARIANTS.variants(Romanization.romanize(station.getName(), station.getCountry())));
         for (String translatedName : translatedNames.getOrDefault(station.getId(), Set.of())) {
             variants.addAll(NAME_VARIANTS.variants(translatedName));
         }

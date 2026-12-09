@@ -14,17 +14,22 @@ import { renderStaticIcons } from './icons.js';
 import { initAbout } from './about.js';
 import { applyInitialTheme, initThemeToggle } from './theme.js';
 import { initIntroHint } from './intro-hint.js';
-import { fetchCoverage, fetchRailTiles, fetchStation } from './api.js';
+import { fetchCoverage, fetchRailTiles, fetchStation, fetchStationNames } from './api.js';
 import { boundsOfCountries } from './country-bounds.js';
 import { readDeepLink } from './deep-link.js';
 import { applyInitialLanguage, initLanguagePicker } from './language.js';
-import { t } from './i18n.js';
+import { getLanguage, t } from './i18n.js';
+import { setStationNames, stationName } from './station-names.js';
 import { coveredHomeCountry, exampleStation, guessHomeCountry } from './home-country.js';
 
 let selectedStation = null;
 
 applyInitialLanguage();
 isUpdatingTimetables();
+// Small and needed for every name the page shows, so requested first; without it names stay as the feeds write them
+const stationNamesLoaded = fetchStationNames(getLanguage())
+    .then(setStationNames)
+    .catch(error => console.warn('Station names stay as the timetables write them:', error));
 
 renderStaticIcons();
 // Requested alongside the map load; until it answers, the map shows the default view
@@ -39,7 +44,10 @@ const homeCountry = coveredCountries.then(countries => coveredHomeCountry(countr
 applyInitialTheme();
 await initMap('map', fetchRailTiles());
 // After the map, so the first view keeps the bandwidth; most visitors pick a station after the engine is ready
-onBrowserStationLabels(setStationLabels);
+onBrowserStationLabels(async labels => {
+    await stationNamesLoaded;
+    setStationLabels(labels.map(label => ({ ...label, name: stationName(label.id, label.name) })));
+});
 startBrowserEngine();
 initAbout();
 initThemeToggle();

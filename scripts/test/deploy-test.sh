@@ -26,10 +26,13 @@ stub ssh
 # scp copies into the fake server's incoming/
 stub scp 'args=("$@"); n=${#args[@]}; cp "${args[@]:1:n-2}" "'"$server"'/"'
 
-data_set() { # data_set <tiles input> <tracks input>
-  for f in gtfs-store.bin rail-tracks.bin rail-tiles.pmtiles; do echo "$f" > "$repo/backend/data/$f"; done
+data_set() { # data_set <tiles input> <tracks input> [<station names input>]
+  for f in gtfs-store.bin rail-tracks.bin rail-tiles.pmtiles station-names.json; do
+    echo "$f" > "$repo/backend/data/$f"
+  done
   echo "{\"inputs\": [\"$1\"]}" > "$repo/backend/data/rail-tiles.pmtiles.build.json"
   echo "{\"inputs\": [\"$2\"]}" > "$repo/backend/data/rail-tracks.bin.build.json"
+  echo "{\"inputs\": [\"${3:-europe.names.osm.pbf}\"]}" > "$repo/backend/data/station-names.json.build.json"
 }
 echo page > "$repo/frontend/index.html"
 echo main > "$repo/frontend/js/main.js"
@@ -66,7 +69,7 @@ grep -q 'mvn -q -f browser-engine/pom.xml verify' "$calls" || fail "browser engi
 data_set europe.rail.osm.pbf europe.rail.osm.pbf
 run data > /dev/null
 expected="SHA256SUMS gtfs-store.bin rail-tiles.pmtiles rail-tiles.pmtiles.build.json"
-expected="$expected rail-tracks.bin rail-tracks.bin.build.json "
+expected="$expected rail-tracks.bin rail-tracks.bin.build.json station-names.json station-names.json.build.json "
 [[ $(uploaded) == "$expected" ]] || fail "data deploy uploaded: $(uploaded)"
 sums_match
 ! grep -q mvn "$calls" || fail "a data deploy built code"
@@ -77,6 +80,8 @@ data_set austria.rail.osm.pbf europe.rail.osm.pbf
 ! run data > /dev/null 2>&1 || fail "deployed rail tiles of the dev area"
 data_set europe.rail.osm.pbf austria.rail.osm.pbf
 ! run data > /dev/null 2>&1 || fail "deployed a track network of the dev area"
+data_set europe.rail.osm.pbf europe.rail.osm.pbf austria.names.osm.pbf
+! run data > /dev/null 2>&1 || fail "deployed station names of the dev area"
 rm "$repo/backend/data/rail-tracks.bin.build.json"
 ! run data > /dev/null 2>&1 || fail "deployed a track network without build info"
 [[ -z "$(uploaded)" ]] && ! swapped || fail "a refused data set reached the server"

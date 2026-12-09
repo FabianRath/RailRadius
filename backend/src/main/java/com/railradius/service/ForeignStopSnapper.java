@@ -37,7 +37,8 @@ final class ForeignStopSnapper {
     static int snap(Collection<Station> stations, StationNameMatcher nameMatcher,
                     Map<String, String> aliasToCanonical) {
         Map<String, String> homeBySource = HomeCountries.bySource(stations);
-        StationGrid grid = new StationGrid(stations, SNAP_CELL_SIZE_DEG);
+        PointGrid<Station> grid = new PointGrid<>(stations, SNAP_CELL_SIZE_DEG, Station::getLatitude,
+                Station::getLongitude);
         Map<String, Set<String>> mergedHomes = homesMergedInto(aliasToCanonical, homeBySource);
 
         int snapped = 0;
@@ -70,13 +71,13 @@ final class ForeignStopSnapper {
     }
 
     /** The nearest local station within the snap distance, else the nearest one of the same name farther away. */
-    private static Optional<Station> localStation(Station stop, String country, StationGrid grid,
+    private static Optional<Station> localStation(Station stop, String country, PointGrid<Station> grid,
                                                   Map<String, String> homeBySource,
                                                   Map<String, String> aliasToCanonical,
                                                   StationNameMatcher nameMatcher) {
         Function<Station, Double> distanceMeters = candidate -> Coordinates.distanceMeters(
                 stop.getLatitude(), stop.getLongitude(), candidate.getLatitude(), candidate.getLongitude());
-        List<Station> local = grid.near(stop).stream()
+        List<Station> local = grid.near(stop.getLatitude(), stop.getLongitude()).stream()
                 .filter(candidate -> country.equals(homeBySource.get(StopIds.source(candidate.getId()))))
                 .filter(candidate -> !aliasToCanonical.containsKey(candidate.getId()))
                 .filter(candidate -> distanceMeters.apply(candidate) <= MAX_SAME_NAME_SNAP_DISTANCE_METERS)

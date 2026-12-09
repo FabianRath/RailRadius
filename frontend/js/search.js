@@ -4,6 +4,7 @@ import { icon } from './icons.js';
 import { isUpdatingTimetables } from './server-status.js';
 import { t } from './i18n.js';
 import { pickExampleStation } from './home-country.js';
+import { stationName } from './station-names.js';
 
 const SEARCH_DEBOUNCE_MS = 300;
 const MIN_QUERY_LENGTH = 2;
@@ -60,9 +61,10 @@ export async function prefillStation(example, onSelect) {
 
 /** Shows the station in the search field and selects it, as if it had been picked from the results. */
 export function setStation(station, onSelect) {
-    searchInput.value = station.name;
+    const name = stationName(station.id, station.name);
+    searchInput.value = name;
     // The field fits 99 % of the names; the rest are cut off with an ellipsis
-    searchInput.title = station.name;
+    searchInput.title = name;
     searchCountry.textContent = station.country ?? '';
     onSelect(station);
 }
@@ -96,8 +98,9 @@ async function runSearch(query) {
 
 function stationItemHtml(station) {
     const detail = t('search.connections', { count: station.connections });
-    return `<div class="station-item" data-id="${escapeHtml(station.id)}" data-name="${escapeHtml(station.name)}">`
-        + `<div class="station-name">${escapeHtml(station.name)}${countryBadgeHtml(station.country)}</div>`
+    const name = stationName(station.id, station.name);
+    return `<div class="station-item" data-id="${escapeHtml(station.id)}" data-name="${escapeHtml(name)}">`
+        + `<div class="station-name">${escapeHtml(name)}${countryBadgeHtml(station.country)}</div>`
         + `<div class="station-id">${escapeHtml(detail)}</div>`
         + '</div>';
 }
