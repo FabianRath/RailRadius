@@ -25,6 +25,7 @@ It loads GTFS timetable feeds for ~25 European countries, keeps only **rail** ro
 
 Run from `backend/`; the cache paths are relative to the working directory. The commands below are for Git Bash; in PowerShell use `.\mvnw.cmd` instead of `./mvnw`.
 
+- **One click (Windows):** `start.bat` in the repo root runs the full data with `spring-boot:run` (`-Xmx3g`) and opens `http://localhost:8080/` once `/api/health` says `UP`; `start.bat dev` runs the dev data. If the server already answers, it only opens the page.
 - **Full data:** `./mvnw package -DskipTests && java -Xmx3g -XX:+UseCompactObjectHeaders -jar target/railradius-backend-0.0.1-SNAPSHOT.jar`
   - The app starts from the binary cache `data/gtfs-store.bin` (159 MB, S20): ~3 s in all, ~0.15 s of it reading the file. Without it, `--railradius.gtfs.auto-load-from-files=true` parses the zips (minutes) and writes it; so does `reload-gtfs`.
   - Server size, memory measurements and the launch checklist (proxy, systemd, firewall): `docs/HOSTING.md`. `scripts/provision.sh <domain>` sets up the server from it (#157), installing the files in `deploy/`; `scripts/deploy.sh jar|frontend|data|all` deploys to it in one command (#182).

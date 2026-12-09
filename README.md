@@ -28,6 +28,10 @@ You need **JDK 25**. Maven comes with the repo as a wrapper (`mvnw` / `mvnw.cmd`
 
 The timetable data is not in the repo (the zips are several GB). A fresh checkout starts empty and downloads the feeds itself.
 
+### One click on Windows
+
+Double-click `start.bat` in the repo root. It starts the server with the full dataset and opens <http://localhost:8080/> in your browser when it is ready. For the small dev dataset run `start.bat dev`. Close the window to stop the server.
+
 ### Small dev dataset (Austria, Hungary, Slovakia)
 
 From `backend/`:
