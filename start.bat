@@ -13,6 +13,9 @@ if not errorlevel 1 (
 
 set "PROFILE_ARG="
 if /i "%~1"=="dev" set "PROFILE_ARG=-Dspring-boot.run.profiles=dev"
+rem Same token as the dev profile, so Dev login works on the full data too. Safe locally: HostCheckFilter answers only
+rem requests addressed to localhost, so other devices cannot reach the admin API.
+if not defined RAILRADIUS_ADMIN_TOKEN set "RAILRADIUS_ADMIN_TOKEN=dev"
 
 rem Opens the page once the server answers, so this window can keep showing the server log.
 start "" /min powershell -NoProfile -WindowStyle Hidden -Command "for ($i = 0; $i -lt 200; $i++) { try { if ((Invoke-RestMethod -TimeoutSec 2 '%HEALTH%').status -eq 'UP') { Start-Process '%URL%'; break } } catch {}; Start-Sleep 3 }"

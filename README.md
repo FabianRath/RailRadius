@@ -30,7 +30,7 @@ The timetable data is not in the repo (the zips are several GB). A fresh checkou
 
 ### One click on Windows
 
-Double-click `start.bat` in the repo root. It starts the server with the full dataset and opens <http://localhost:8080/> in your browser when it is ready. For the small dev dataset run `start.bat dev`. Close the window to stop the server.
+Double-click `start.bat` in the repo root. It starts the server with the full dataset and opens <http://localhost:8080/> in your browser when it is ready. For the small dev dataset run `start.bat dev`. Either way the admin token for **Dev login** is `dev`, unless `RAILRADIUS_ADMIN_TOKEN` is set. Close the window to stop the server.
 
 ### Small dev dataset (Austria, Hungary, Slovakia)
 
