@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Checks scripts/deploy.sh (#182) in a copy of the repo's layout with stand-ins for mvn, ssh and scp: each kind uploads
 # the right files with a matching SHA256SUMS and then runs the swap script, rail tiles or a track network of the dev
-# area are refused, code is deployed only from a clean origin/main, and a failed build uploads nothing. The server side is scripts/test/deploy-swap-test.sh.
+# area are refused, code is deployed only from a clean origin/main, a failed build uploads nothing, and status tells
+# which data files differ from the server's without deploying. The server side is scripts/test/deploy-swap-test.sh.
 # Usage: scripts/test/deploy-test.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -11,7 +12,8 @@ repo=$dir/repo
 bin=$dir/bin
 calls=$dir/calls
 server=$dir/server
-mkdir -p "$repo/scripts" "$repo/backend/data" "$repo/frontend/js" "$repo/frontend/test" "$bin" "$server"
+served=$dir/served
+mkdir -p "$repo/scripts" "$repo/backend/data" "$repo/frontend/js" "$repo/frontend/test" "$bin" "$server" "$served"
 cp scripts/deploy.sh "$repo/scripts/"
 
 stub() {
@@ -22,7 +24,8 @@ stub() {
 stub mvn '[[ -z "${MVN_FAIL:-}" ]] || exit 1
 mkdir -p backend/target frontend/engine; echo jar > backend/target/railradius-backend-0.0.1-SNAPSHOT.jar
 echo wasm > frontend/engine/search.wasm'
-stub ssh
+# ssh runs the status script on the fake server's data folder in place of /opt/railradius/data
+stub ssh 'if [[ ${2:-} == "bash -s -- "* ]]; then set -- $2; shift 4; bash -s -- "'"$served"'" "$@"; fi'
 # scp copies into the fake server's incoming/
 stub scp 'args=("$@"); n=${#args[@]}; cp "${args[@]:1:n-2}" "'"$server"'/"'
 
@@ -100,5 +103,20 @@ echo changed >> "$repo/frontend/index.html"
 [[ -z "$(uploaded)" ]] && ! swapped || fail "a failed build reached the server"
 ! run nonsense > /dev/null 2>&1 || fail "accepted an unknown kind"
 ! run > /dev/null 2>&1 || fail "ran without saying what to deploy"
+
+data_set europe.rail.osm.pbf europe.rail.osm.pbf
+cp "$repo/backend/data/"* "$served/"
+rm "$served/station-names.json" "$served/station-names.json.build.json"
+data_set planet.rail.osm.pbf europe.rail.osm.pbf
+echo planet > "$repo/backend/data/rail-tiles.pmtiles"
+report=$(run status) || fail "status failed"
+grep -qx 'deploy: gtfs-store.bin: same' <<< "$report" || fail "status: store not the same: $report"
+grep -qx 'deploy: rail-tracks.bin: same' <<< "$report" || fail "status: tracks not the same: $report"
+grep -qx 'deploy: rail-tiles.pmtiles: DIFFERS' <<< "$report" || fail "status missed the tiles' build: $report"
+grep -qx '  inputs only here: planet.rail.osm.pbf' <<< "$report" || fail "status missed the tiles' input: $report"
+grep -qx '  inputs only on the server: europe.rail.osm.pbf' <<< "$report" || fail "status missed the server's input"
+grep -qx '  server: missing' <<< "$report" || fail "status missed station names missing on the server: $report"
+[[ -z "$(uploaded)" ]] && ! swapped || fail "status deployed something"
+! run status data > /dev/null 2>&1 || fail "status deployed data too"
 
 echo "deploy: all checks passed"

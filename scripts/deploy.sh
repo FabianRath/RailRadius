@@ -7,6 +7,8 @@
 #   scripts/deploy.sh data       backend/data/: gtfs-store.bin, rail-tracks.bin, rail-tiles.pmtiles,
 #                                station-names.json and build info
 #   scripts/deploy.sh all        all three; several can be named, e.g. jar frontend
+#   scripts/deploy.sh status     deploys nothing: compares each data file here with the server's (checksum, build
+#                                info), as the code's version says nothing about the data the server runs on
 # Code (jar, frontend) is deployed only from a clean checkout of origin/main, the released state: run it from a
 # detached worktree of origin/main (docs/HOSTING.md, Releasing). Data comes from backend/data/ and has no such check.
 # Undo the last deploy: ssh <host> sudo railradius-deploy-swap rollback
@@ -18,14 +20,59 @@ cd "$(dirname "$0")/.."
 host=${RAILRADIUS_DEPLOY_HOST:-railradius}
 incoming=/var/lib/railradius-deploy/incoming
 swap=/usr/local/sbin/railradius-deploy-swap
+served=/opt/railradius/data
 data=backend/data
 data_files="gtfs-store.bin rail-tracks.bin rail-tiles.pmtiles station-names.json"
 
 say() { echo "deploy: $*"; }
 die() { echo "deploy: $*" >&2; exit 1; }
 
+# Run here and on the server alike: "<file> <sha256 or missing> <build info on one line>", tab-separated, per file
+describe='cd "$1" && shift && for f; do
+    sum=missing; [[ -f $f ]] && sum=$(sha256sum < "$f" | cut -c1-64)
+    printf "%s\t%s\t%s\n" "$f" "$sum" "$(tr -d "\n" 2>/dev/null < "$f.build.json")"
+done'
+
+built_at() { sed -nE 's/.*"builtAt" *: *"([^"]*)".*/\1/p' <<< "$1"; }
+inputs() { sed -nE 's/.*"inputs" *: *\[([^]]*)\].*/\1/p' <<< "$1" | tr -d '" ' | tr ',' '\n' | sort; }
+version() { [[ $1 == missing ]] && echo missing || echo "${2:+built }${2:-no build info}, sha256 ${1:0:12}"; }
+inputs_only() {
+    local only
+    only=$(comm -23 <(inputs "$2") <(inputs "$3") | paste -sd' ')
+    [[ -z "$only" ]] || echo "  inputs only $1: $only"
+}
+
+data_status() {
+    local here there name sum info server_sum server_info
+    # shellcheck disable=SC2086
+    here=$(bash -c "$describe" _ "$data" $data_files)
+    # One connection, as the firewall limits how many it takes in a row; one string, which Git Bash leaves alone where
+    # it would turn a lone /opt/... argument into a Windows path
+    # shellcheck disable=SC2086
+    there=$(ssh "$host" "bash -s -- $served $data_files" <<< "$describe") || die "could not read the data on $host"
+    while IFS=$'\t' read -r name sum info; do
+        IFS=$'\t' read -r _ server_sum server_info < <(grep -F "$name"$'\t' <<< "$there")
+        if [[ $sum == "$server_sum" && $sum != missing ]]; then
+            say "$name: same"
+            continue
+        fi
+        say "$name: DIFFERS"
+        echo "  here:   $(version "$sum" "$(built_at "$info")")"
+        echo "  server: $(version "$server_sum" "$(built_at "$server_info")")"
+        [[ -n "$info" && -n "$server_info" ]] || continue
+        inputs_only here "$info" "$server_info"
+        inputs_only "on the server" "$server_info" "$info"
+    done <<< "$here"
+}
+
+if [[ "${1:-}" == status ]]; then
+    (( $# == 1 )) || die "status takes nothing else"
+    data_status
+    exit
+fi
+
 jar=false frontend=false with_data=false
-(( $# )) || die "usage: $0 jar|frontend|data|all ..."
+(( $# )) || die "usage: $0 jar|frontend|data|all ... or $0 status"
 for what in "$@"; do
     case "$what" in
         jar) jar=true ;;
