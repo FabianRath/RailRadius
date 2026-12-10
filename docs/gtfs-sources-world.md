@@ -1,6 +1,6 @@
 # GTFS sources outside the current set: worldwide survey (2026-11-29)
 
-Companion to `docs/gtfs-sources.md`. Feeds are named by publisher or host, never by download URL.
+Companion to `docs/gtfs-sources.md`; sources in other formats (APIs, timetable pages, PDFs) are in [`timetable-sources-world.md`](timetable-sources-world.md). Feeds are named by publisher or host, never by download URL.
 
 **Method.** Candidates came from three catalogues, read on 2026-11-29: the Transitous feed catalogue (168 region files, 2,980 static sources), the Mobility Database (MDB) CSV export (4,723 GTFS entries) and Transitland Atlas (4,027 GTFS feeds). Every candidate outside the European survey of 2026-10-05 (plus Russia, Turkey and the Caucasus) was probed, as were all European sources added to Transitous since 2026-10-05 and every MDB European entry newer than the highest MDB id Transitous used then: **5,729 distinct URLs**. Each zip was read by HTTP range requests (central directory, `routes.txt`, `agency.txt`, then `feed_info.txt`/`calendar.txt`/`calendar_dates.txt` for the last service date). Servers without range support were downloaded in full only up to 80 MB. MDB entries were read from MDB's own mirror. No zip was kept on disk.
 
