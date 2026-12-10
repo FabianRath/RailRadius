@@ -1,7 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-    <!-- Colours of --accent and --on-accent in css/tokens.css; a favicon can't read CSS variables -->
-    <rect width="32" height="32" rx="7" fill="#a8321f"/>
-    <circle cx="16" cy="16" r="12" fill="none" stroke="#f3eee2" stroke-width="2.2" opacity="0.55"/>
-    <circle cx="16" cy="16" r="7.5" fill="none" stroke="#f3eee2" stroke-width="2.2"/>
-    <circle cx="16" cy="16" r="3.2" fill="#f3eee2"/>
+    <!-- Colours of --board, --line, --text and --accent in css/tokens.css; a favicon can't read CSS variables -->
+    <rect width="32" height="32" rx="7" fill="#f3eee2"/>
+    <rect x="0.75" y="0.75" width="30.5" height="30.5" rx="6.25" fill="none" stroke="#cdbfa5" stroke-width="1.5"/>
+    <circle cx="16" cy="16" r="11" fill="none" stroke="#221d17" stroke-width="2" opacity="0.45"/>
+    <circle cx="16" cy="16" r="6.8" fill="none" stroke="#221d17" stroke-width="2.2"/>
+    <circle cx="16" cy="16" r="3" fill="#a8321f"/>
 </svg>
