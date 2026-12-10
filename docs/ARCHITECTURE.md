@@ -67,7 +67,7 @@ RailRadius/
 ├── frontend/legal.html               # legal notice (Impressum) and privacy policy, no script (#4); linked from the map's
 │                                     #   attribution (`customAttribution` in map.js) and the About tab
 ├── frontend/legal-de.html            # the same in German (#185); the app links the page of its language (`about.legalPage`)
-├── frontend/favicon.svg, favicon.ico # site icon (accent colour of tokens.css); the .ico for browsers without SVG icons
+├── frontend/favicon.svg, favicon.ico # site icon (paper, ink and accent of tokens.css); the .ico for browsers without SVG icons
 ├── frontend/robots.txt, sitemap.xml  # crawlers may index the pages (listed for railradius.de) but not /api/
 ├── frontend/css/tokens.css           # design tokens of the "Atlas" look (paper and ink colours incl. map palette,
 │                                     #   and its night edition under `:root[data-theme="dark"]`,
