@@ -5,6 +5,7 @@ import { cssVar, escapeHtml } from './util.js';
 import { t } from './i18n.js';
 import { withLatinLabels } from './map-labels.js';
 import { railTileSource } from './rail-tiles.js';
+import { stationName } from './station-names.js';
 
 export const MAX_TRANSFER_LEVEL = 5;
 export const LAYERS = { reachable: 'reachable-stations', debug: 'debug-stations' };
@@ -360,7 +361,7 @@ export function addReachableStations(stations) {
     for (const s of stations) {
         if (!hasCoordinates(s.latitude, s.longitude)) continue;
         const level = Math.min(s.transfers, MAX_TRANSFER_LEVEL);
-        reachableFeatures.push(pointFeature(s.longitude, s.latitude, { stopId: s.stopId, name: s.stopName, level }));
+        reachableFeatures.push(pointFeature(s.longitude, s.latitude, { stopId: s.stopId, name: stationName(s.stopId, s.stopName), level }));
     }
     scheduleReachableRender();
 }
