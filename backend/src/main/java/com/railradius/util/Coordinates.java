@@ -2,7 +2,7 @@ package com.railradius.util;
 
 public final class Coordinates {
 
-    private static final double METERS_PER_DEGREE_LATITUDE = 111_320;
+    public static final double METERS_PER_DEGREE_LATITUDE = 111_320;
 
     private Coordinates() {}
 

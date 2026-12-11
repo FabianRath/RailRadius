@@ -53,8 +53,6 @@ public class StationSanity {
     private static final double SECONDS_PER_HOUR = 3600;
     private static final double MAX_LATITUDE_DEG = 90;
     private static final double MAX_LONGITUDE_DEG = 180;
-    // Natural Earth's 1:10m coast puts true coastal stations up to ~1 km into the sea (Split)
-    private static final double COUNTRY_TOLERANCE_METERS = 5000;
     private static final String STORE_SUFFIX = ".bin";
     private static final String REPORT_SUFFIX = "-sanity.json";
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -188,7 +186,7 @@ public class StationSanity {
             double lon = station.getLongitude();
             if (Math.abs(lat) > MAX_LATITUDE_DEG || Math.abs(lon) > MAX_LONGITUDE_DEG) {
                 flagged.add(flag(station, "range", "coordinates out of range"));
-            } else if (!countryLocator.isNearCountry(lat, lon, COUNTRY_TOLERANCE_METERS)) {
+            } else if (countryLocator.countryAt(lat, lon).isEmpty()) {
                 Optional<String> swapped = Math.abs(lon) <= MAX_LATITUDE_DEG
                         ? countryLocator.countryAt(lon, lat) : Optional.empty();
                 flagged.add(swapped

@@ -36,11 +36,24 @@ class CountryLocatorTest {
     }
 
     @Test
-    void aCoastalStationIsNearACountryButTheOpenSeaIsNot() {
+    void aCoastalStationJustOffTheSimplifiedCoastTakesThatCountry() {
         // Split station, which the simplified coast puts just into the sea
-        assertThat(countryLocator.countryAt(43.50468, 16.44273)).isEmpty();
-        assertThat(countryLocator.isNearCountry(43.50468, 16.44273, 5000)).isTrue();
-        assertThat(countryLocator.isNearCountry(55.0, 3.0, 5000)).isFalse();
+        assertThat(countryLocator.countryAt(43.50468, 16.44273)).contains("HR");
+    }
+
+    // #264: Hong Kong West Kowloon, on reclaimed land
+    @Test
+    void aStationOnReclaimedLandTakesTheNearestCountryWithinReach() {
+        assertThat(countryLocator.countryContaining(22.303681, 114.164927)).isEmpty();
+        assertThat(countryLocator.countryAt(22.303681, 114.164927)).contains("HK");
+    }
+
+    // #264: Zhuhai station lies 8 m off Macau's outline and 283 m off China's
+    @Test
+    void aPreferredCountryWithinReachWinsOverANearerOne() {
+        assertThat(countryLocator.countryAt(22.218096, 113.543941)).contains("MO");
+        assertThat(countryLocator.countryAt(22.218096, 113.543941, "CN")).contains("CN");
+        assertThat(countryLocator.countryAt(55.0, 3.0, "NL")).isEmpty();
     }
 
     // #257: the borders hold every country with a station, so the test feed's too
