@@ -29,7 +29,12 @@ zips=0
 for folder in "$@"; do
   for zip in "$folder"/gtfs_*.zip; do
     [[ -f "$zip" ]] || continue
-    unzip -p "$zip" stops.txt >> "$STOPS"
+    # At the top level or in one top-level folder (the ÖBB zip has one), as GtfsCsvReader.findEntry looks
+    entry=stops.txt
+    # No grep -q or -m: an early exit would end unzip with SIGPIPE, which pipefail counts as a failure
+    unzip -Z1 "$zip" | grep -x stops.txt > /dev/null \
+      || entry=$(unzip -Z1 "$zip" | grep -E '^[^/]+/stops\.txt$' | sed -n 1p)
+    unzip -p "$zip" "$entry" >> "$STOPS"
     # A file without a last line break would glue its last row to the next feed's header
     echo >> "$STOPS"
     zips=$((zips + 1))
