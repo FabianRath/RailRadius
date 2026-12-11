@@ -94,13 +94,14 @@
                 </div>
             </div>
 
-            <div class="board-count" id="resultsSection">
-                <div class="board-count-row">
+            <button type="button" class="board-count" id="resultsSection" aria-controls="stationDetails" disabled>
+                <span class="board-count-row">
                     <b id="reachableCount" class="board-digits">—</b>
                     <span class="board-count-unit" data-i18n="board.stations">stations</span>
-                </div>
+                    <span class="board-count-icon" data-icon="list"></span>
+                </span>
                 <span class="board-label" id="maxTransfersUsed"></span>
-            </div>
+            </button>
 
             <button class="board-go" id="calculateBtn" disabled>
                 <span class="btn-label btn-go" data-i18n="board.go">Go</span>
@@ -160,9 +161,33 @@
             <section class="journey" id="stationDetails" aria-label="Connection details"
                  data-i18n-aria-label="journey.panel" hidden>
                 <div class="journey-head">
-                    <div class="journey-eyebrow" data-i18n="journey.eyebrow">Connection</div>
+                    <button type="button" class="journey-back" id="stationDetailsBack" aria-label="Back to the list of stations"
+                            data-i18n-aria-label="journey.backLabel" hidden>
+                        <span data-icon="arrow-left"></span><span data-i18n="journey.back">List</span>
+                    </button>
+                    <div class="journey-eyebrow" id="stationDetailsEyebrow" data-i18n="journey.eyebrow">Connection</div>
                     <button type="button" class="board-close" id="stationDetailsClose" aria-label="Close connection details"
                         data-i18n-aria-label="journey.close">×</button>
+                </div>
+                <div class="result-list" id="resultList" hidden>
+                    <div class="result-list-controls">
+                        <label class="result-filter">
+                            <span data-icon="search"></span>
+                            <input type="text" id="resultFilter" autocomplete="off" spellcheck="false"
+                                   placeholder="Station or country" data-i18n-placeholder="resultList.filter"
+                                   aria-label="Filter by station or country" data-i18n-aria-label="resultList.filterLabel">
+                        </label>
+                        <div class="result-sort" role="group" aria-labelledby="resultSortLabel">
+                            <span class="board-label" id="resultSortLabel" data-i18n="resultList.sortBy">Sort by</span>
+                            <button type="button" class="result-sort-btn" data-sort="time" aria-pressed="true"
+                                    data-i18n="resultList.sortTime">Journey time</button>
+                            <button type="button" class="result-sort-btn" data-sort="changes" aria-pressed="false"
+                                    data-i18n="resultList.sortChanges">Changes</button>
+                        </div>
+                        <div class="result-list-count board-label" id="resultListCount" aria-live="polite"></div>
+                    </div>
+                    <div id="resultListRows"></div>
+                    <button type="button" class="result-more" id="resultListMore" hidden></button>
                 </div>
                 <div id="stationDetailsBody"></div>
             </section>

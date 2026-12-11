@@ -63,9 +63,26 @@ export default {
         + ' oder einer kürzeren Wartezeit',
     'refusal.FAILED': 'auf dem Server ist etwas schiefgegangen, bitte versuche es später noch einmal',
 
+    'resultList.open': {
+        one: 'Den {count} erreichten Bahnhof als Liste zeigen',
+        other: 'Die {count} erreichten Bahnhöfe als Liste zeigen'
+    },
+    'resultList.close': 'Liste schließen',
+    'resultList.title': 'Erreichte Bahnhöfe',
+    'resultList.filter': 'Bahnhof oder Land',
+    'resultList.filterLabel': 'Nach Bahnhof oder Land filtern',
+    'resultList.sortBy': 'Sortieren nach',
+    'resultList.sortTime': 'Reisezeit',
+    'resultList.sortChanges': 'Umstiege',
+    'resultList.matching': '{count} von {total} Bahnhöfen',
+    'resultList.noMatch': 'Kein erreichter Bahnhof passt.',
+    'resultList.showMore': '{count} weitere zeigen',
+
     'journey.panel': 'Verbindungsdetails',
     'journey.eyebrow': 'Verbindung',
     'journey.close': 'Verbindungsdetails schließen',
+    'journey.back': 'Liste',
+    'journey.backLabel': 'Zurück zur Liste der Bahnhöfe',
     'journey.time': 'Zeit',
     'journey.station': 'Bahnhof',
     'journey.train': 'Zug',

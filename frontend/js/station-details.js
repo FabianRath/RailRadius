@@ -1,9 +1,13 @@
 // The selected station's journey, in its own column beside the map so it never covers the route drawn on it (F22).
+// The column also holds the list of reached stations (#252, result-list.js); a station picked there, or on the map
+// while the list is open, shows a back button that returns to the list as it was left.
 import {
-    countryBadgeHtml, escapeHtml, fmtChanges, fmtGtfsClock, fmtMins
+    changesText, countryBadgeHtml, escapeHtml, fmtGtfsClock, fmtMins
 } from './util.js';
 import { icon } from './icons.js';
-import { clearJourney, hasCoordinates, MAX_TRANSFER_LEVEL, showJourney } from './map.js';
+import {
+    clearJourney, fitToPoints, hasCoordinates, markStation, MAX_TRANSFER_LEVEL, showJourney
+} from './map.js';
 import { journeyRoute } from './journey.js';
 import { getStation } from './reachability.js';
 import {
@@ -14,24 +18,64 @@ import { localStationName, stationName } from './station-names.js';
 import { dismissClickHint } from './click-hint.js';
 
 const panel = document.getElementById('stationDetails');
+const eyebrow = document.getElementById('stationDetailsEyebrow');
 const body = document.getElementById('stationDetailsBody');
+const list = document.getElementById('resultList');
+const backButton = document.getElementById('stationDetailsBack');
 const closeButton = document.getElementById('stationDetailsClose');
+// Where the list was scrolled to: a hidden element forgets it
+let listScrollTop = 0;
+let shownStopId = null;
 
 export function initStationDetails() {
+    backButton.addEventListener('click', showStationList);
     closeButton.addEventListener('click', closeStationDetails);
     document.addEventListener('keydown', e => {
         if (e.key === 'Escape') closeStationDetails();
     });
 }
 
-/** Lists the journey in the journey column and draws it on the map, hiding all stations not on it. */
-export function showStationDetails(station) {
+/**
+ * Lists the journey in the journey column and draws it on the map, hiding all stations not on it. With fitMap the
+ * map moves to the journey, beside the column.
+ */
+export function showStationDetails(station, fitMap = false) {
+    const fromList = isListShown() || !backButton.hidden;
+    if (isListShown()) listScrollTop = list.scrollTop;
+    showView(t('journey.eyebrow'), t('journey.panel'), t('journey.close'), false);
+    backButton.hidden = !fromList;
     body.innerHTML = stationDetailsHtml(station);
     body.scrollTop = 0;
-    panel.hidden = false;
     closeButton.focus();
     dismissClickHint();
-    showJourney(journeyRoute(station, stopCoordinates));
+    shownStopId = station.stopId;
+    const route = journeyRoute(station, stopCoordinates);
+    showJourney(route);
+    markStation(station.stopId);
+    if (fitMap) fitToPoints(journeyPoints(station, route), panelCover());
+}
+
+/** Shows the list of reached stations in the column, scrolled to where it was left, without a journey on the map. */
+export function showStationList() {
+    showView(t('resultList.title'), t('resultList.title'), t('resultList.close'), true);
+    backButton.hidden = true;
+    list.scrollTop = listScrollTop;
+    clearJourney();
+    const shownRow = shownStopId && list.querySelector(`[data-id="${CSS.escape(shownStopId)}"]`);
+    (shownRow || closeButton).focus({ preventScroll: true });
+}
+
+function isListShown() {
+    return !panel.hidden && !list.hidden;
+}
+
+function showView(eyebrowText, label, closeLabel, listView) {
+    eyebrow.textContent = eyebrowText;
+    panel.setAttribute('aria-label', label);
+    closeButton.setAttribute('aria-label', closeLabel);
+    list.hidden = !listView;
+    body.hidden = listView;
+    panel.hidden = false;
 }
 
 /** Every stop on the way is a reachable station itself, so its coordinates come from the results. */
@@ -41,9 +85,26 @@ function stopCoordinates(stopId) {
         ? [station.longitude, station.latitude] : null;
 }
 
+/** The journey's lines, or the station alone when none could be drawn. */
+function journeyPoints(station, route) {
+    const points = route.lines.flatMap(line => line.coordinates);
+    if (points.length > 0) return points;
+    const own = stopCoordinates(station.stopId);
+    return own ? [own] : [];
+}
+
+/** How far the column covers the map: its right edge beside the map, its bottom as a bottom sheet on phones. */
+function panelCover() {
+    const panelRect = panel.getBoundingClientRect();
+    const mapRect = panel.parentElement.getBoundingClientRect();
+    return panelRect.top > mapRect.top ? { bottom: panelRect.height } : { right: panelRect.width };
+}
+
 export function closeStationDetails() {
     if (panel.hidden) return;
     panel.hidden = true;
+    backButton.hidden = true;
+    shownStopId = null;
     clearJourney();
 }
 
@@ -66,12 +127,6 @@ function summaryHtml(station) {
         + localNameHtml(station.stopId, station.stopName)
         + (meta ? `<div class="journey-meta">${escapeHtml(meta)}</div>` : '')
         + '</div>';
-}
-
-function changesText(transfers) {
-    if (transfers == null) return '';
-    if (transfers === 0) return t('journey.direct');
-    return fmtChanges(transfers);
 }
 
 function durationText(minutes) {

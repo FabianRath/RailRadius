@@ -2,6 +2,7 @@ import { isUpdatingTimetables } from './server-status.js';
 import { initMap, jumpToBounds, LAYERS, onEmptyMapClick, onPointClick, setAreasVisible,
     setStationLabels } from './map.js';
 import { closeStationDetails, initStationDetails, showStationDetails } from './station-details.js';
+import { initResultList, refreshResultList } from './result-list.js';
 import { initSearch, prefillStation, setStation } from './search.js';
 import { applyQuery, initQueryForm, showQueryForm } from './query-form.js';
 import { calculate, getJourney, initReachability } from './reachability.js';
@@ -55,16 +56,20 @@ initThemeToggle();
 initLanguagePicker();
 initStationDetails();
 initClickHint();
-onPointClick(LAYERS.reachable, async ({ stopId }) => {
+onPointClick(LAYERS.reachable, ({ stopId }) => openStation(stopId));
+onEmptyMapClick(closeStationDetails);
+// Picked from the list, the station may be anywhere: the map moves to its journey
+initResultList(stopId => openStation(stopId, true));
+
+async function openStation(stopId, fitMap = false) {
     try {
-        showStationDetails(await getJourney(stopId));
+        showStationDetails(await getJourney(stopId), fitMap);
     } catch (error) {
         console.error('Journey request failed:', error);
         if (await isUpdatingTimetables()) return;
         showStatus('error', t('status.journeyFailed'));
     }
-});
-onEmptyMapClick(closeStationDetails);
+}
 
 function selectStation(station) {
     selectedStation = station;
@@ -74,7 +79,7 @@ function selectStation(station) {
 initIntroHint();
 initSearch(selectStation);
 initQueryForm(setAreasVisible);
-initReachability(() => selectedStation);
+initReachability(() => selectedStation, refreshResultList);
 
 const deepLink = readDeepLink();
 const linkedStation = deepLink ? fillFormFromLink(deepLink) : Promise.resolve(null);

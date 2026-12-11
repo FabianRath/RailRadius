@@ -1,0 +1,71 @@
+import { afterEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { listedStations, SORT_ORDERS } from '../js/result-list-rules.js';
+import { FALLBACK_LANGUAGE, setLanguage } from '../js/i18n.js';
+import { setStationNames } from '../js/station-names.js';
+
+afterEach(() => {
+    setLanguage(FALLBACK_LANGUAGE);
+    setStationNames({});
+});
+
+function station(stopId, stopName, country, transfers, totalDurationMinutes) {
+    return { stopId, stopName, country, transfers, totalDurationMinutes };
+}
+
+const KREMS = station('at:1', 'Krems an der Donau', 'AT', 1, 70);
+const MEIDLING = station('at:2', 'Wien Meidling', 'AT', 0, 40);
+const GYOR = station('hu:1', 'Győr', 'HU', 2, 70);
+const BRATISLAVA = station('sk:1', 'Bratislava hl.st.', 'SK', 1, 90);
+const STATIONS = [KREMS, MEIDLING, GYOR, BRATISLAVA];
+
+function ids(stations) {
+    return stations.map(s => s.stopId);
+}
+
+test('by journey time the fastest come first, an equal time going to the one with fewer changes', () => {
+    assert.deepEqual(ids(listedStations(STATIONS, SORT_ORDERS.time, '')), ['at:2', 'at:1', 'hu:1', 'sk:1']);
+});
+
+test('by changes the direct ones come first, an equal count going to the faster one', () => {
+    assert.deepEqual(ids(listedStations(STATIONS, SORT_ORDERS.changes, '')), ['at:2', 'at:1', 'sk:1', 'hu:1']);
+});
+
+test('stations equal in time and changes are listed by name, and one without a time comes last', () => {
+    const untimed = station('at:3', 'Amstetten', 'AT', 0, null);
+    const twin = station('at:4', 'Baden', 'AT', 1, 70);
+
+    assert.deepEqual(ids(listedStations([untimed, KREMS, twin], SORT_ORDERS.time, '')), ['at:4', 'at:1', 'at:3']);
+});
+
+test('sorting leaves the given list as it was', () => {
+    const given = [...STATIONS];
+
+    listedStations(given, SORT_ORDERS.changes, '');
+
+    assert.deepEqual(given, STATIONS);
+});
+
+test('the filter matches part of a name, ignoring case and accents', () => {
+    assert.deepEqual(ids(listedStations(STATIONS, SORT_ORDERS.time, 'gyo')), ['hu:1']);
+    assert.deepEqual(ids(listedStations(STATIONS, SORT_ORDERS.time, '  MEID ')), ['at:2']);
+});
+
+test('the filter matches the name in the interface language and the station\'s own name', () => {
+    setStationNames({ 'at:2': 'Vienna Meidling' });
+
+    assert.deepEqual(ids(listedStations(STATIONS, SORT_ORDERS.time, 'vienna')), ['at:2']);
+    assert.deepEqual(ids(listedStations(STATIONS, SORT_ORDERS.time, 'wien')), ['at:2']);
+});
+
+test('the filter matches a whole country code and the country\'s name in the interface language', () => {
+    assert.deepEqual(ids(listedStations(STATIONS, SORT_ORDERS.time, 'sk')), ['sk:1']);
+    assert.deepEqual(ids(listedStations(STATIONS, SORT_ORDERS.time, 'hungar')), ['hu:1']);
+
+    setLanguage('de');
+    assert.deepEqual(ids(listedStations(STATIONS, SORT_ORDERS.time, 'osterreich')), ['at:2', 'at:1']);
+});
+
+test('a filter of only spaces keeps every station', () => {
+    assert.equal(listedStations(STATIONS, SORT_ORDERS.time, '   ').length, STATIONS.length);
+});

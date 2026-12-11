@@ -27,6 +27,13 @@ export function fmtChanges(count) {
     return t('changes', { count });
 }
 
+/** "direct" for a journey without changes, else the count of changes; nothing when it is unknown. */
+export function changesText(transfers) {
+    if (transfers == null) return '';
+    if (transfers === 0) return t('journey.direct');
+    return fmtChanges(transfers);
+}
+
 /** File sizes as "12.3 MB", or "1.23 GB" from a GB on. */
 export function fmtBytes(bytes) {
     const mb = bytes / BYTES_PER_MB;
