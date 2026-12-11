@@ -83,7 +83,7 @@ class TimetableStoreTest {
         RailNetwork network = new RailNetwork();
         addTrip(network, "x:T1", null, 0);
         addTrip(network, "x:T2", null, HOUR_SECONDS);
-        network.addTrip("x:T3", List.of("x:A", "x:C"), NO_INFO, null);
+        network.addTrip("x:T3", List.of("x:A", "x:C"), NO_INFO, null, DataQuality.EXACT);
         network.addConnection(connection("x:T3", "x:A", "x:C", 100, 400));
 
         TimetableStore store = TimetableStore.build(network);
@@ -95,7 +95,7 @@ class TimetableStoreTest {
     void eachStationCountsTheTripsThatStopThereOnceEvenIfTheyStopTwice() {
         RailNetwork network = new RailNetwork();
         addTrip(network, "x:T1", null, 0);
-        network.addTrip("x:T2", List.of("x:A", "x:B", "x:A"), NO_INFO, null);
+        network.addTrip("x:T2", List.of("x:A", "x:B", "x:A"), NO_INFO, null, DataQuality.EXACT);
         network.addConnection(connection("x:T2", "x:A", "x:B", 1000, 1100));
         network.addConnection(connection("x:T2", "x:B", "x:A", 1200, 1300));
 
@@ -155,7 +155,7 @@ class TimetableStoreTest {
     }
 
     private static void addTrip(RailNetwork network, String tripId, String serviceId, int laterSeconds) {
-        network.addTrip(tripId, List.of("x:A", "x:B", "x:C"), NO_INFO, serviceId);
+        network.addTrip(tripId, List.of("x:A", "x:B", "x:C"), NO_INFO, serviceId, DataQuality.EXACT);
         network.addConnection(connection(tripId, "x:A", "x:B", 100 + laterSeconds, 200 + laterSeconds));
         network.addConnection(connection(tripId, "x:B", "x:C", 300 + laterSeconds, 400 + laterSeconds));
     }

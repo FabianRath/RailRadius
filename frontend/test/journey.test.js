@@ -13,7 +13,7 @@ test('without a track a train is one solid line through its stops', () => {
     const route = journeyRoute({ path: ['A', 'B', 'C'], legs: [train('A', 'C')] }, coordinatesOf);
 
     assert.deepEqual(route.lines, [{ coordinates: [[16.0, 48.0], [16.1, 48.0], [16.2, 48.0]], level: 0,
-        unmatched: false }]);
+        unmatched: false, estimated: false }]);
 });
 
 test('stop pairs along the tracks join into one line', () => {
@@ -21,7 +21,7 @@ test('stop pairs along the tracks join into one line', () => {
     const route = journeyRoute({ path: ['A', 'B', 'C'], legs: [train('A', 'C', track)] }, coordinatesOf);
 
     assert.deepEqual(route.lines, [{ coordinates: [[16.0, 48.0], [16.05, 48.1], [16.1, 48.0], [16.15, 48.1],
-        [16.2, 48.0]], level: 0, unmatched: false }]);
+        [16.2, 48.0]], level: 0, unmatched: false, estimated: false }]);
 });
 
 test('a stop pair off the tracks is a straight line of its own, marked unmatched', () => {
@@ -36,6 +36,15 @@ test('each train gets the level of its index, and a stop without coordinates dra
     const legs = [train('A', 'B', [null]), { type: 'TRANSFER', fromStopId: 'B', toStopId: 'B' }, train('B', 'X', [null])];
     const route = journeyRoute({ path: ['A', 'B', 'X'], legs }, coordinatesOf);
 
-    assert.deepEqual(route.lines, [{ coordinates: [[16.0, 48.0], [16.1, 48.0]], level: 0, unmatched: true }]);
+    assert.deepEqual(route.lines, [{ coordinates: [[16.0, 48.0], [16.1, 48.0]], level: 0, unmatched: true,
+        estimated: false }]);
     assert.deepEqual(route.stopIds, ['A', 'B', 'X']);
+});
+
+test('a train with estimated days has its lines marked estimated', () => {
+    const track = [[[16.0, 48.0], [16.05, 48.1], [16.1, 48.0]], null];
+    const legs = [{ ...train('A', 'C', track), daysEstimated: true }];
+    const route = journeyRoute({ path: ['A', 'B', 'C'], legs }, coordinatesOf);
+
+    assert.deepEqual(route.lines.map(line => line.estimated), [true, true]);
 });

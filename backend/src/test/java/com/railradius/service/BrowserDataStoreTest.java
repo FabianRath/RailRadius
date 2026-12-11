@@ -38,7 +38,7 @@ class BrowserDataStoreTest {
             stations += read(region).stations().size();
         }
         assertThat(stations).isEqualTo(graph.served().store().stations().size());
-        assertThat(published.getLast().bounds()).containsExactly(-74.755, 40.2178, -73.9935, 40.7506);
+        assertThat(published.getLast().bounds()).containsExactly(-75.182, 39.9566, -73.9935, 40.7506);
     }
 
     @Test

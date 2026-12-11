@@ -104,13 +104,13 @@ class RideListJourneysTest {
                 new JourneyLegBuilder().toReachableStation(onServer, "testamerica:AM3", 0).orElseThrow());
     }
 
-    // America has 2 trips: trip 2 of its file would be a European trip of the server's store
+    // America has 3 trips: trip 3 of its file would be a European trip of the server's store
     @Test
     void aTripPastTheVersionsRegionIsRejected() throws IOException {
         Fixture fixture = fixture("alpha", "beta", "testamerica");
         BrowserDataStore.Published america = fixture.browserData().current().getLast();
         RideListJourneyRequest request = new RideListJourneyRequest(america.version(), MIN_WAIT_MINUTES,
-                MAX_WAIT_MINUTES, List.of(new RidePosition(2, 0, 1)));
+                MAX_WAIT_MINUTES, List.of(new RidePosition(3, 0, 1)));
 
         assertThatThrownBy(() -> fixture.journeys().journey(VISITOR, request))
                 .isInstanceOf(SearchRefusal.class).hasMessageContaining("trip does not exist");

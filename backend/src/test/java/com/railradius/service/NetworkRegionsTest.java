@@ -43,8 +43,8 @@ class NetworkRegionsTest {
         addStation(network, "x:A", "KA");
         addStation(network, "x:B", "KA");
         addStation(network, "x:C", "LA");
-        network.addTrip("x:T1", List.of("x:A", "x:B"), NO_INFO, null);
-        network.addTrip("x:T2", List.of("x:B", "x:C"), NO_INFO, null);
+        network.addTrip("x:T1", List.of("x:A", "x:B"), NO_INFO, null, DataQuality.EXACT);
+        network.addTrip("x:T2", List.of("x:B", "x:C"), NO_INFO, null, DataQuality.EXACT);
 
         new NetworkRegions(REGIONS).assign(network);
 
@@ -57,7 +57,7 @@ class NetworkRegionsTest {
         addStation(network, "x:D", "LA");
         addStation(network, "x:E", null);
         addStation(network, "x:F", "ZZ");
-        network.addTrip("x:T3", List.of("x:D", "x:E"), NO_INFO, null);
+        network.addTrip("x:T3", List.of("x:D", "x:E"), NO_INFO, null, DataQuality.EXACT);
 
         new NetworkRegions(REGIONS).assign(network);
 

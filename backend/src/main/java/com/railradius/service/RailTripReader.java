@@ -26,12 +26,15 @@ final class RailTripReader {
     private static final Pattern LEADING_ZEROS = Pattern.compile("^0+(?=\\d+$)");
 
     private static final Pattern DIGITS = Pattern.compile("\\d+");
+    // trips.txt column a converter writes where only some of a feed's trips are estimated (#259); GTFS readers
+    // ignore unknown columns, so the zip stays valid GTFS
+    private static final String QUALITY_COLUMN = "railradius_quality";
 
     /** {@code category} is set only where {@link TrainCategories} prefixes the route's bare train numbers. */
     record RailRoute(String name, String operator, String category) {}
 
     /** {@code serviceId} is the raw ID from trips.txt, null if missing. */
-    record RailTrip(String routeId, String serviceId, TripInfo info) {}
+    record RailTrip(String routeId, String serviceId, TripInfo info, DataQuality quality) {}
 
     private RailTripReader() {}
 
@@ -88,10 +91,11 @@ final class RailTripReader {
 
     /**
      * trip ID -> trip, for trips on the given rail routes only. {@code categoryColumn} is the trips.txt column with
-     * the train category, null if the feed has none.
+     * the train category, null if the feed has none. A trip's quality is its {@link #QUALITY_COLUMN}, else
+     * feedQuality.
      */
     static Map<String, RailTrip> loadRailTrips(ZipFile zipFile, Map<String, RailRoute> railRoutes,
-                                               String categoryColumn) throws IOException {
+                                               String categoryColumn, DataQuality feedQuality) throws IOException {
         Map<String, RailTrip> trips = new HashMap<>();
         try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "trips.txt")) {
             int routeCol = csv.column("route_id");
@@ -100,6 +104,7 @@ final class RailTripReader {
             int shortNameCol = csv.column("trip_short_name");
             int headsignCol = csv.column("trip_headsign");
             int categoryCol = categoryColumn != null ? csv.column(categoryColumn) : -1;
+            int qualityCol = csv.column(QUALITY_COLUMN);
             for (String[] row = csv.next(); row != null; row = csv.next()) {
                 String tripId = field(row, tripCol);
                 String routeId = field(row, routeCol);
@@ -107,7 +112,9 @@ final class RailTripReader {
                 if (tripId == null || route == null) continue;
                 String trainNumber = trainNumber(field(row, shortNameCol), field(row, categoryCol), route.category());
                 TripInfo info = new TripInfo(trainNumber, field(row, headsignCol), route.operator());
-                trips.put(tripId, new RailTrip(routeId, field(row, serviceCol), info));
+                String quality = field(row, qualityCol);
+                trips.put(tripId, new RailTrip(routeId, field(row, serviceCol), info,
+                        quality == null ? feedQuality : DataQuality.parse(quality)));
             }
         }
         return trips;

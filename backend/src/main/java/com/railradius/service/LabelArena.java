@@ -94,6 +94,22 @@ final class LabelArena {
         return count;
     }
 
+    /**
+     * Whether the label's ride or one before it is on a trip whose days are estimated ({@link DataQuality}, #259).
+     * Worked out from the rides when asked, so a label needs no column for it.
+     */
+    boolean ridesEstimatedTrip(int label, TimetableStore store) {
+        return ridesEstimatedTrip(label, trip, previous, store);
+    }
+
+    /** {@link #ridesEstimatedTrip(int, TimetableStore)} on a label's trip and previous columns, also a result's. */
+    static boolean ridesEstimatedTrip(int label, int[] trip, int[] previous, TimetableStore store) {
+        for (int ride = label; ride != NONE; ride = previous[ride]) {
+            if (store.isEstimated(trip[ride])) return true;
+        }
+        return false;
+    }
+
     long weekPeriodDays(int label) {
         return weekPeriodDays[label];
     }

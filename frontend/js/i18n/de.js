@@ -99,6 +99,12 @@ export default {
     'journey.daily': 'Täglich',
     'journey.onlyDates': 'Nur {dates}',
     'journey.moreDays': { one: 'und {count} weiterer Tag', other: 'und {count} weitere Tage' },
+    'journey.usuallyDeparts': 'Abfahrt meist {days} (keine Daten veröffentlicht)',
+    'journey.usually': 'Meist {days} (keine Daten veröffentlicht)',
+    'journey.dailyInSentence': 'täglich',
+    'journey.estimated': 'geschätzt',
+    'journey.estimatedOnly': 'Nur mit geschätzten Fahrplänen erreichbar',
+    'journey.estimatedTitle': 'Die Verkehrstage dieses Zuges stammen aus einem Fahrplan ohne Daten und sind geschätzt',
     'journey.breaksCommonDay': 'kein gemeinsamer Tag mit den Zügen davor',
 
     'changes': { one: '{count} Umstieg', other: '{count} Umstiege' },

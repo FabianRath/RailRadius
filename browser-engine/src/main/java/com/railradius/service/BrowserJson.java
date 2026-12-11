@@ -34,7 +34,10 @@ final class BrowserJson {
                     .append(",\"longitude\":").append(station.getLongitude())
                     .append(",\"transfers\":").append(station.getTransfers());
             text(json.append(",\"totalDuration\":"), station.getTotalDuration());
-            json.append(",\"totalDurationMinutes\":").append(station.getTotalDurationMinutes()).append('}');
+            json.append(",\"totalDurationMinutes\":").append(station.getTotalDurationMinutes());
+            // Left out unless true, as the server's stream does
+            if (Boolean.TRUE.equals(station.getEstimatedOnly())) json.append(",\"estimatedOnly\":true");
+            json.append('}');
         }
         return json.append(']').toString();
     }

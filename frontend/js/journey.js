@@ -4,7 +4,8 @@
  *
  * A leg with a track (#110) follows it: the stop pairs the tracks join as one line along them, each pair they don't
  * as a straight line marked unmatched, so the map can draw it apart. A leg without one (the server has no track
- * network) is one straight line through every stop it calls at, as before.
+ * network) is one straight line through every stop it calls at, as before. A train whose days are estimated (#259)
+ * has its lines marked estimated.
  */
 export function journeyRoute(station, coordinatesOf) {
     const path = station.path;
@@ -16,13 +17,14 @@ export function journeyRoute(station, coordinatesOf) {
         const toIndex = path.indexOf(leg.toStopId, fromIndex + 1);
         searchFrom = toIndex;
         const stops = path.slice(fromIndex, toIndex + 1).map(coordinatesOf);
-        return leg.track ? trackLines(stops, leg.track, level) : [stopLine(stops, level)];
+        const estimated = leg.daysEstimated === true;
+        return leg.track ? trackLines(stops, leg.track, level, estimated) : [stopLine(stops, level, estimated)];
     });
     return { stopIds: path, lines: lines.filter(line => line.coordinates.length > 1) };
 }
 
 /** Consecutive pairs of one kind become one line, so a train's line along the tracks has no joints. */
-function trackLines(stops, track, level) {
+function trackLines(stops, track, level, estimated) {
     const lines = [];
     track.forEach((pairLine, i) => {
         const unmatched = !pairLine;
@@ -31,12 +33,12 @@ function trackLines(stops, track, level) {
         if (current && current.unmatched === unmatched) {
             current.coordinates.push(...coordinates.slice(1));
         } else {
-            lines.push({ coordinates: [...coordinates], level, unmatched });
+            lines.push({ coordinates: [...coordinates], level, unmatched, estimated });
         }
     });
     return lines;
 }
 
-function stopLine(stops, level) {
-    return { coordinates: stops.filter(Boolean), level, unmatched: false };
+function stopLine(stops, level, estimated) {
+    return { coordinates: stops.filter(Boolean), level, unmatched: false, estimated };
 }

@@ -1,3 +1,4 @@
-route_id,service_id,trip_id,trip_short_name,trip_headsign
-NE,DAILY,AT1,101,Trenton
-NE,DAILY,AT2,102,New York
+route_id,service_id,trip_id,trip_short_name,trip_headsign,railradius_quality
+NE,DAILY,AT1,101,Trenton,
+NE,DAILY,AT2,102,New York,
+NE,DAILY,AT3,103,Philadelphia,CONVERTED

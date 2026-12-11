@@ -38,6 +38,11 @@ const TOUCH_HIT_RADIUS_PX = 16;
 // Invisible circles over the dots that clicks and hovers are tested against: wider than the dots on touch screens
 const REACHABLE_HIT_LAYER = 'reachable-stations-hit';
 const AREA_DOT_STROKE_WIDTH_PX = 0.5;
+// A station reached only through estimated days (#259) is a ring in its level's colour around the land's colour, wide
+// enough to read as one; a train with estimated days is a dashed line
+const ESTIMATED_RING_SCALE = 2.5;
+const JOURNEY_ESTIMATED_DASH = [1.5, 1];
+const IS_ESTIMATED_ONLY = ['==', ['get', 'estimatedOnly'], true];
 // Roads, buildings, towns and water names compete with the coloured dots; land, water, borders, country names and
 // cities stay for orientation
 const CLUTTER_LAYERS = new RegExp('^(road|highway|aeroway|building|railway_.*dashline|water_name|landuse_residential'
@@ -206,9 +211,14 @@ function addDataLayers() {
     map.addLayer({ id: 'journey-casing', type: 'line', source: 'journey', filter: onTrack,
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: { 'line-width': JOURNEY_CASING_WIDTH_PX } });
-    map.addLayer({ id: 'journey-lines', type: 'line', source: 'journey', filter: onTrack,
+    map.addLayer({ id: 'journey-lines', type: 'line', source: 'journey',
+        filter: ['all', onTrack, ['!', ['get', 'estimated']]],
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: { 'line-width': JOURNEY_LINE_WIDTH_PX } });
+    map.addLayer({ id: 'journey-estimated', type: 'line', source: 'journey',
+        filter: ['all', onTrack, ['get', 'estimated']],
+        layout: { 'line-join': 'round' },
+        paint: { 'line-width': JOURNEY_LINE_WIDTH_PX, 'line-dasharray': JOURNEY_ESTIMATED_DASH } });
     map.addLayer({ id: 'journey-unmatched', type: 'line', source: 'journey', filter: ['get', 'unmatched'],
         layout: { 'line-join': 'round' },
         paint: { 'line-width': JOURNEY_UNMATCHED_WIDTH_PX, 'line-dasharray': JOURNEY_UNMATCHED_DASH } });
@@ -223,7 +233,7 @@ function addDataLayers() {
         layout: { 'circle-sort-key': ['-', MAX_TRANSFER_LEVEL, ['get', 'level']] },
         paint: {
             'circle-radius': dotRadiusExpression(1),
-            'circle-stroke-width': DOT_STROKE_WIDTH_PX
+            'circle-stroke-width': dotStrokeWidthExpression(DOT_STROKE_WIDTH_PX)
         } });
     map.addLayer({ id: REACHABLE_HIT_LAYER, type: 'circle', source: 'reachable',
         paint: {
@@ -286,9 +296,10 @@ function applyDataColors() {
     const colorByLevel = colorByLevelExpression();
     const stroke = cssVar('--marker-stroke');
     setPaint(['journey-casing'], 'line-color', stroke);
-    setPaint(['journey-lines', 'journey-unmatched'], 'line-color', colorByLevel);
-    setPaint([LAYERS.reachable], 'circle-color', colorByLevel);
-    setPaint([LAYERS.reachable], 'circle-stroke-color', stroke);
+    setPaint(['journey-lines', 'journey-estimated', 'journey-unmatched'], 'line-color', colorByLevel);
+    setPaint([LAYERS.reachable], 'circle-color',
+        ['case', IS_ESTIMATED_ONLY, cssVar('--map-land'), colorByLevel]);
+    setPaint([LAYERS.reachable], 'circle-stroke-color', ['case', IS_ESTIMATED_ONLY, colorByLevel, stroke]);
     setPaint(STATION_LABEL_LAYERS, 'text-color', cssVar('--map-label'));
     setPaint(STATION_LABEL_LAYERS, 'text-halo-color', cssVar('--map-label-halo'));
     for (let level = 0; level <= MAX_TRANSFER_LEVEL; level++) {
@@ -351,7 +362,11 @@ export function setAreasVisible(visible) {
     }
     map.setPaintProperty(LAYERS.reachable, 'circle-radius', dotRadiusExpression(visible ? AREA_DOT_SCALE : 1));
     map.setPaintProperty(LAYERS.reachable, 'circle-stroke-width',
-        visible ? AREA_DOT_STROKE_WIDTH_PX : DOT_STROKE_WIDTH_PX);
+        dotStrokeWidthExpression(visible ? AREA_DOT_STROKE_WIDTH_PX : DOT_STROKE_WIDTH_PX));
+}
+
+function dotStrokeWidthExpression(widthPx) {
+    return ['case', IS_ESTIMATED_ONLY, widthPx * ESTIMATED_RING_SCALE, widthPx];
 }
 
 function pointFeature(lon, lat, properties) {
@@ -363,7 +378,9 @@ export function addReachableStations(stations) {
     for (const s of stations) {
         if (!hasCoordinates(s.latitude, s.longitude)) continue;
         const level = Math.min(s.transfers, MAX_TRANSFER_LEVEL);
-        reachableFeatures.push(pointFeature(s.longitude, s.latitude, { stopId: s.stopId, name: stationName(s.stopId, s.stopName), level }));
+        const estimatedOnly = s.estimatedOnly === true;
+        reachableFeatures.push(pointFeature(s.longitude, s.latitude,
+            { stopId: s.stopId, name: stationName(s.stopId, s.stopName), level, estimatedOnly }));
     }
     scheduleReachableRender();
 }
@@ -400,13 +417,14 @@ function scheduleReachableRender() {
 }
 
 /**
- * Draws the lines ([lon, lat] coordinates, a level for the colour, unmatched for a stop pair off the tracks) and hides
+ * Draws the lines ([lon, lat] coordinates, a level for the colour, unmatched for a stop pair off the tracks, estimated
+ * for a train whose days are estimated) and hides
  * every station not in stopIds.
  */
 export function showJourney({ stopIds, lines }) {
     const features = lines.map(line => ({ type: 'Feature',
         geometry: { type: 'LineString', coordinates: line.coordinates },
-        properties: { level: line.level, unmatched: line.unmatched } }));
+        properties: { level: line.level, unmatched: line.unmatched, estimated: line.estimated } }));
     map.getSource('journey').setData({ type: 'FeatureCollection', features });
     setReachableFilter(['in', ['get', 'stopId'], ['literal', stopIds]]);
 }

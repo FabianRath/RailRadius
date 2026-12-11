@@ -114,7 +114,7 @@ class CompactReachabilitySearchTest {
                 CompactReachabilitySearch.NO_DEADLINE, rounds::add);
 
         assertThat(rounds).noneMatch(round -> round.containsKey("omega:O1"));
-        assertThat(result.paths("omega:O1")).containsExactly(new CompactResult.PathSummary(0, 0));
+        assertThat(result.paths("omega:O1")).containsExactly(new CompactResult.PathSummary(0, 0, false));
         assertThat(result.journey("omega:O1", 0).path().getConnections()).isEmpty();
     }
 }

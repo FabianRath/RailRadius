@@ -153,7 +153,7 @@ class BrowserDataFileTest {
         int everyDay = dayPatterns.intern(ServiceDays.EVERY_DAY);
         TimetableStoreBuilder.Parts parts = TimetableStoreBuilder.withoutTripNames(StationTable.of(ids),
                 new int[] {0, 2}, new int[] {0, 1}, new int[] {3600, TimetableStore.NO_LEG},
-                new int[] {TimetableStore.NO_LEG, 4200}, dayPatterns.build(), new int[] {everyDay});
+                new int[] {TimetableStore.NO_LEG, 4200}, dayPatterns.build(), new int[] {everyDay}, new byte[1]);
         assertThat(TimetableStore.of(parts).isRegularDeparture(0)).isTrue();
         TimetableStore noneRegular = TimetableStore.of(parts, new long[1]);
         ServedGraph served = new ServedGraph(Map.of("x:A", Station.builder().id("x:A").build(),
@@ -175,7 +175,7 @@ class BrowserDataFileTest {
                 new int[] {0, 3, 6, 8}, new int[] {0, 1, 2, 0, 1, 2, 0, 1},
                 new int[] {86_000, 89_990, noLeg, 89_600, 93_590, noLeg, noLeg, noLeg},
                 new int[] {noLeg, 90_000, 100_000, noLeg, 93_600, 103_600, noLeg, noLeg},
-                dayPatterns.build(), new int[] {everyDay, everyDay, everyDay});
+                dayPatterns.build(), new int[] {everyDay, everyDay, everyDay}, new byte[3]);
         TimetableStore store = TimetableStore.of(parts);
         ServedGraph served = new ServedGraph(Map.of("x:A", Station.builder().id("x:A").build(),
                 "x:B", Station.builder().id("x:B").build(), "x:C", Station.builder().id("x:C").build()), Map.of(),

@@ -108,26 +108,32 @@ beta:B2	0	0	beta:B2		every day	-
 testamerica:AM1	0	0	testamerica:AM1		every day	-
 testamerica:AM2	0	20	testamerica:AM1 testamerica:AM2	testamerica:AT1 testamerica:AM1 50400 testamerica:AM2 51600	every day	-
 testamerica:AM3	0	60	testamerica:AM1 testamerica:AM2 testamerica:AM3	testamerica:AT1 testamerica:AM1 50400 testamerica:AM3 54000	every day	-
+testamerica:AM4	0	150	testamerica:AM1 testamerica:AM3 testamerica:AM4	testamerica:AT3 testamerica:AM1 46800 testamerica:AM4 55800	every day	-	estimated
 ## testamerica:AM1 maxTransfers 1
 testamerica:AM1	0	0	testamerica:AM1		every day	-
 testamerica:AM2	0	20	testamerica:AM1 testamerica:AM2	testamerica:AT1 testamerica:AM1 50400 testamerica:AM2 51600	every day	-
 testamerica:AM3	0	60	testamerica:AM1 testamerica:AM2 testamerica:AM3	testamerica:AT1 testamerica:AM1 50400 testamerica:AM3 54000	every day	-
+testamerica:AM4	0	150	testamerica:AM1 testamerica:AM3 testamerica:AM4	testamerica:AT3 testamerica:AM1 46800 testamerica:AM4 55800	every day	-	estimated
 ## testamerica:AM1 maxTransfers 2
 testamerica:AM1	0	0	testamerica:AM1		every day	-
 testamerica:AM2	0	20	testamerica:AM1 testamerica:AM2	testamerica:AT1 testamerica:AM1 50400 testamerica:AM2 51600	every day	-
 testamerica:AM3	0	60	testamerica:AM1 testamerica:AM2 testamerica:AM3	testamerica:AT1 testamerica:AM1 50400 testamerica:AM3 54000	every day	-
+testamerica:AM4	0	150	testamerica:AM1 testamerica:AM3 testamerica:AM4	testamerica:AT3 testamerica:AM1 46800 testamerica:AM4 55800	every day	-	estimated
 ## testamerica:AM1 maxTransfers 3
 testamerica:AM1	0	0	testamerica:AM1		every day	-
 testamerica:AM2	0	20	testamerica:AM1 testamerica:AM2	testamerica:AT1 testamerica:AM1 50400 testamerica:AM2 51600	every day	-
 testamerica:AM3	0	60	testamerica:AM1 testamerica:AM2 testamerica:AM3	testamerica:AT1 testamerica:AM1 50400 testamerica:AM3 54000	every day	-
+testamerica:AM4	0	150	testamerica:AM1 testamerica:AM3 testamerica:AM4	testamerica:AT3 testamerica:AM1 46800 testamerica:AM4 55800	every day	-	estimated
 ## testamerica:AM1 maxTransfers 4
 testamerica:AM1	0	0	testamerica:AM1		every day	-
 testamerica:AM2	0	20	testamerica:AM1 testamerica:AM2	testamerica:AT1 testamerica:AM1 50400 testamerica:AM2 51600	every day	-
 testamerica:AM3	0	60	testamerica:AM1 testamerica:AM2 testamerica:AM3	testamerica:AT1 testamerica:AM1 50400 testamerica:AM3 54000	every day	-
+testamerica:AM4	0	150	testamerica:AM1 testamerica:AM3 testamerica:AM4	testamerica:AT3 testamerica:AM1 46800 testamerica:AM4 55800	every day	-	estimated
 ## testamerica:AM1 maxTransfers 5
 testamerica:AM1	0	0	testamerica:AM1		every day	-
 testamerica:AM2	0	20	testamerica:AM1 testamerica:AM2	testamerica:AT1 testamerica:AM1 50400 testamerica:AM2 51600	every day	-
 testamerica:AM3	0	60	testamerica:AM1 testamerica:AM2 testamerica:AM3	testamerica:AT1 testamerica:AM1 50400 testamerica:AM3 54000	every day	-
+testamerica:AM4	0	150	testamerica:AM1 testamerica:AM3 testamerica:AM4	testamerica:AT3 testamerica:AM1 46800 testamerica:AM4 55800	every day	-	estimated
 ## testamerica:AM2 maxTransfers 0
 testamerica:AM1	0	20	testamerica:AM2 testamerica:AM1	testamerica:AT2 testamerica:AM2 60000 testamerica:AM1 61200	every day	-
 testamerica:AM2	0	0	testamerica:AM2		every day	-
@@ -156,23 +162,41 @@ testamerica:AM3	0	38	testamerica:AM2 testamerica:AM3	testamerica:AT1 testamerica
 testamerica:AM1	0	60	testamerica:AM3 testamerica:AM2 testamerica:AM1	testamerica:AT2 testamerica:AM3 57600 testamerica:AM1 61200	every day	-
 testamerica:AM2	0	38	testamerica:AM3 testamerica:AM2	testamerica:AT2 testamerica:AM3 57600 testamerica:AM2 59880	every day	-
 testamerica:AM3	0	0	testamerica:AM3		every day	-
+testamerica:AM4	0	60	testamerica:AM3 testamerica:AM4	testamerica:AT3 testamerica:AM3 52200 testamerica:AM4 55800	every day	-	estimated
 ## testamerica:AM3 maxTransfers 1
 testamerica:AM1	0	60	testamerica:AM3 testamerica:AM2 testamerica:AM1	testamerica:AT2 testamerica:AM3 57600 testamerica:AM1 61200	every day	-
 testamerica:AM2	0	38	testamerica:AM3 testamerica:AM2	testamerica:AT2 testamerica:AM3 57600 testamerica:AM2 59880	every day	-
 testamerica:AM3	0	0	testamerica:AM3		every day	-
+testamerica:AM4	0	60	testamerica:AM3 testamerica:AM4	testamerica:AT3 testamerica:AM3 52200 testamerica:AM4 55800	every day	-	estimated
 ## testamerica:AM3 maxTransfers 2
 testamerica:AM1	0	60	testamerica:AM3 testamerica:AM2 testamerica:AM1	testamerica:AT2 testamerica:AM3 57600 testamerica:AM1 61200	every day	-
 testamerica:AM2	0	38	testamerica:AM3 testamerica:AM2	testamerica:AT2 testamerica:AM3 57600 testamerica:AM2 59880	every day	-
 testamerica:AM3	0	0	testamerica:AM3		every day	-
+testamerica:AM4	0	60	testamerica:AM3 testamerica:AM4	testamerica:AT3 testamerica:AM3 52200 testamerica:AM4 55800	every day	-	estimated
 ## testamerica:AM3 maxTransfers 3
 testamerica:AM1	0	60	testamerica:AM3 testamerica:AM2 testamerica:AM1	testamerica:AT2 testamerica:AM3 57600 testamerica:AM1 61200	every day	-
 testamerica:AM2	0	38	testamerica:AM3 testamerica:AM2	testamerica:AT2 testamerica:AM3 57600 testamerica:AM2 59880	every day	-
 testamerica:AM3	0	0	testamerica:AM3		every day	-
+testamerica:AM4	0	60	testamerica:AM3 testamerica:AM4	testamerica:AT3 testamerica:AM3 52200 testamerica:AM4 55800	every day	-	estimated
 ## testamerica:AM3 maxTransfers 4
 testamerica:AM1	0	60	testamerica:AM3 testamerica:AM2 testamerica:AM1	testamerica:AT2 testamerica:AM3 57600 testamerica:AM1 61200	every day	-
 testamerica:AM2	0	38	testamerica:AM3 testamerica:AM2	testamerica:AT2 testamerica:AM3 57600 testamerica:AM2 59880	every day	-
 testamerica:AM3	0	0	testamerica:AM3		every day	-
+testamerica:AM4	0	60	testamerica:AM3 testamerica:AM4	testamerica:AT3 testamerica:AM3 52200 testamerica:AM4 55800	every day	-	estimated
 ## testamerica:AM3 maxTransfers 5
 testamerica:AM1	0	60	testamerica:AM3 testamerica:AM2 testamerica:AM1	testamerica:AT2 testamerica:AM3 57600 testamerica:AM1 61200	every day	-
 testamerica:AM2	0	38	testamerica:AM3 testamerica:AM2	testamerica:AT2 testamerica:AM3 57600 testamerica:AM2 59880	every day	-
 testamerica:AM3	0	0	testamerica:AM3		every day	-
+testamerica:AM4	0	60	testamerica:AM3 testamerica:AM4	testamerica:AT3 testamerica:AM3 52200 testamerica:AM4 55800	every day	-	estimated
+## testamerica:AM4 maxTransfers 0
+testamerica:AM4	0	0	testamerica:AM4		every day	-
+## testamerica:AM4 maxTransfers 1
+testamerica:AM4	0	0	testamerica:AM4		every day	-
+## testamerica:AM4 maxTransfers 2
+testamerica:AM4	0	0	testamerica:AM4		every day	-
+## testamerica:AM4 maxTransfers 3
+testamerica:AM4	0	0	testamerica:AM4		every day	-
+## testamerica:AM4 maxTransfers 4
+testamerica:AM4	0	0	testamerica:AM4		every day	-
+## testamerica:AM4 maxTransfers 5
+testamerica:AM4	0	0	testamerica:AM4		every day	-

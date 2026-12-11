@@ -74,6 +74,7 @@ public class GtfsFeedLoader {
     private final TrainCategories trainCategories = new TrainCategories();
     private final StationOverrides overrides = new StationOverrides();
     private final NotRailRules notRailRules = new NotRailRules();
+    private final FeedQualities feedQualities = new FeedQualities();
 
     /** timeZone is the stop's {@code stop_timezone}, null if it has none. */
     private record GtfsStop(String stopId, String name, double lat, double lon, String parentStation,
@@ -184,8 +185,8 @@ public class GtfsFeedLoader {
             Map<String, RailRoute> routes = RailTripReader.loadRailRoutes(zipFile, source, trainCategories);
             FeedClock clock = FeedClock.read(zipFile, (int) LocalDate.now(FeedClock.REFERENCE_ZONE).toEpochDay());
             Map<String, GtfsStop> stops = loadStops(zipFile);
-            Map<String, RailTrip> trips =
-                    RailTripReader.loadRailTrips(zipFile, routes, trainCategories.columnOf(source).orElse(null));
+            Map<String, RailTrip> trips = RailTripReader.loadRailTrips(zipFile, routes,
+                    trainCategories.columnOf(source).orElse(null), feedQualities.of(source));
             Map<String, NotRailRules.Rule> notRailTrips = dropAgencyTrips(trips, routes, source);
             log.info("  Loaded {} rail routes, {} stops, {} rail trips ({} of not-rail agencies dropped)",
                     routes.size(), stops.size(), trips.size(), notRailTrips.size());
@@ -572,7 +573,8 @@ public class GtfsFeedLoader {
                 edgesAdded++;
             }
             addOnReferenceClock(new ParsedFeed.Trip(tripId, stopSequence, trip.info(),
-                    tables.rawToCanonicalService().get(trip.serviceId()), connections), tables, parsedTrips);
+                    tables.rawToCanonicalService().get(trip.serviceId()), trip.quality(), connections), tables,
+                    parsedTrips);
         }
         if (skippedNoMapping > 0 || skippedSelfLoop > 0) {
             log.warn("  Batch: {} edges added, {} skipped (no mapping), {} skipped (self-loop)",
@@ -599,7 +601,7 @@ public class GtfsFeedLoader {
             }
             String tripId = parts.size() == 1 ? trip.tripId() : trip.tripId() + PART_SEPARATOR + part.shiftSeconds();
             parsedTrips.add(new ParsedFeed.Trip(tripId, trip.stopIds(), trip.info(),
-                    partServiceId(trip.serviceId(), days, part, tables.services()),
+                    partServiceId(trip.serviceId(), days, part, tables.services()), trip.quality(),
                     shifted(trip.connections(), tripId, part.shiftSeconds())));
         }
     }

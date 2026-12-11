@@ -78,6 +78,7 @@ public class JourneyLegBuilder {
                 .transfers(path.transfers())
                 .totalDuration(GtfsTime.formatDuration(path.durationMinutes()))
                 .totalDurationMinutes(path.durationMinutes())
+                .estimatedOnly(path.estimated() ? Boolean.TRUE : null)
                 .build());
     }
 
@@ -103,6 +104,7 @@ public class JourneyLegBuilder {
             legs.add(trainLeg(graph, first, last, serviceEpochDay(days))
                     .runningDays(JourneyRunningDays.describe(days, departureDayOffset(graph, first, days)).orElse(null))
                     .breaksCommonDay(breaksCommonDay(rideDays, rideOf[rideStart], rideOf[rideEnd - 1]))
+                    .daysEstimated(daysEstimated(graph, connections.subList(rideStart, rideEnd)))
                     .build());
 
             if (rideEnd < connections.size()) {
@@ -165,6 +167,13 @@ public class JourneyLegBuilder {
     private static boolean breaksCommonDay(List<JourneyRunningDays.RideDays> rideDays, int firstRide, int lastRide) {
         return rideDays.subList(firstRide, lastRide + 1).stream()
                 .anyMatch(JourneyRunningDays.RideDays::breaksCommonDay);
+    }
+
+    /** True if a train of the leg has estimated days ({@link DataQuality}, #259); null, left out, if none has. */
+    private static Boolean daysEstimated(ServedGraph graph, List<Connection> legConnections) {
+        boolean estimated = legConnections.stream()
+                .anyMatch(connection -> graph.store().isEstimated(connection.getStoreTrip()));
+        return estimated ? Boolean.TRUE : null;
     }
 
     private static JourneyLeg.JourneyLegBuilder trainLeg(ServedGraph graph, Connection first, Connection last,

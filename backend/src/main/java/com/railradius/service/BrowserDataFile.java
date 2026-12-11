@@ -20,7 +20,8 @@ import java.util.Objects;
  * ({@link PackedStrings}, a missing name or country as ""); latitudes and longitudes as float bits (NaN if missing);
  * the distinct stop sequences, as each one's stop count and their stations, and each trip's sequence (#48: many
  * trips stop at the same stations, so each sequence is stored once); the trips' times ({@link BrowserTripTimes});
- * the day patterns; each trip's day pattern; the regular departures ({@link TimetableStore#regularDepartureWords}).
+ * the day patterns; each trip's day pattern; each trip's {@link DataQuality#bits} (#259); the regular departures
+ * ({@link TimetableStore#regularDepartureWords}).
  * <p>
  * The regular departures are shipped, not derived again, because they count days the file may leave out (#47): the
  * server works them out from every day of the feeds. They are almost all ones, so they gzip to very little.
@@ -33,7 +34,7 @@ import java.util.Objects;
 final class BrowserDataFile {
 
     /** Bump on every change of the layout: a browser with another version searches on the server. */
-    static final int FORMAT_VERSION = 5;
+    static final int FORMAT_VERSION = 6;
 
     private static final String ODBL_URL = "https://opendatacommons.org/licenses/odbl/1-0/";
     // The file has no other input to hash: its own content hash is its version (BrowserDataStore)
@@ -58,6 +59,7 @@ final class BrowserDataFile {
             writeSequences(store, region, out);
             BrowserTripTimes.write(store, region.firstTrip(), region.endTrip(), out);
             writeDayPatterns(store, region, out);
+            out.bytes(tripQualities(store, region));
             out.longs(regularDepartureWords(store, region));
         }
     }
@@ -81,11 +83,13 @@ final class BrowserDataFile {
         BrowserTripTimes.Times times = BrowserTripTimes.read(in, tripFirstEvent);
         DayPatterns dayPatterns = DayPatterns.readFrom(in);
         int[] tripDayPattern = in.ints();
+        byte[] tripQuality = in.bytes();
         long[] regularDeparture = in.longs();
         in.checkAllRead();
         StationTable stationTable = StationTable.of(stations.stream().map(Station::getId).toList());
         TimetableStore store = TimetableStore.of(TimetableStoreBuilder.withoutTripNames(stationTable,
-                tripFirstEvent, evStation, times.evDepSec(), times.evArrSec(), dayPatterns, tripDayPattern), regularDeparture);
+                tripFirstEvent, evStation, times.evDepSec(), times.evArrSec(), dayPatterns, tripDayPattern,
+                tripQuality), regularDeparture);
         return new BrowserData(stations, store, notice);
     }
 
@@ -156,6 +160,14 @@ final class BrowserDataFile {
         }
         patterns.build().writeTo(out);
         out.ints(tripPatterns);
+    }
+
+    private static byte[] tripQualities(TimetableStore store, StoreRegion region) {
+        byte[] qualities = new byte[region.tripCount()];
+        for (int trip = 0; trip < qualities.length; trip++) {
+            qualities[trip] = store.quality(region.firstTrip() + trip).bits();
+        }
+        return qualities;
     }
 
     /** The region's events' bits of {@link TimetableStore#regularDepartureWords}, its first event in bit 0. */
