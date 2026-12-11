@@ -63,9 +63,26 @@ export default {
     'refusal.TOO_SLOW': 'this search took too long and was stopped, please try fewer changes or a shorter wait',
     'refusal.FAILED': 'something went wrong on the server, please try again later',
 
+    'resultList.open': {
+        one: 'Show the {count} reached station as a list',
+        other: 'Show the {count} reached stations as a list'
+    },
+    'resultList.close': 'Close the list',
+    'resultList.title': 'Reached stations',
+    'resultList.filter': 'Station or country',
+    'resultList.filterLabel': 'Filter by station or country',
+    'resultList.sortBy': 'Sort by',
+    'resultList.sortTime': 'Journey time',
+    'resultList.sortChanges': 'Changes',
+    'resultList.matching': '{count} of {total} stations',
+    'resultList.noMatch': 'No reached station matches.',
+    'resultList.showMore': 'Show {count} more',
+
     'journey.panel': 'Connection details',
     'journey.eyebrow': 'Connection',
     'journey.close': 'Close connection details',
+    'journey.back': 'List',
+    'journey.backLabel': 'Back to the list of stations',
     'journey.time': 'Time',
     'journey.station': 'Station',
     'journey.train': 'Train',

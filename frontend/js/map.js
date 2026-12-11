@@ -84,6 +84,7 @@ let reachableRenderPending = false;
 let startMarker = null;
 let placePopup = null;
 let hoveredStopId = null;
+let markedStopId = null;
 let hoverLabel = null;
 
 /** Adds a button under the zoom buttons, styled like them. */
@@ -238,9 +239,10 @@ function isTouchScreen() {
     return matchMedia('(pointer: coarse)').matches;
 }
 
-/** The dot's radius by level, larger while the mouse is over it. */
+/** The dot's radius by level, larger while the mouse is over it or its station is marked. */
 function dotRadiusExpression(scale) {
-    const hoverScale = ['case', ['boolean', ['feature-state', 'hover'], false], HOVER_DOT_SCALE, 1];
+    const hoverScale = ['case', ['any', ['boolean', ['feature-state', 'hover'], false],
+        ['boolean', ['feature-state', 'marked'], false]], HOVER_DOT_SCALE, 1];
     return ['*', hoverScale, radiusByLevelExpression(scale)];
 }
 
@@ -412,6 +414,14 @@ export function showJourney({ stopIds, lines }) {
 export function clearJourney() {
     map.getSource('journey').setData(EMPTY_COLLECTION);
     setReachableFilter(null);
+    markStation(null);
+}
+
+/** Enlarges the station's dot like a hovered one, so the journey's destination stands out; null ends it. */
+export function markStation(stopId) {
+    if (markedStopId !== null) map.setFeatureState({ source: 'reachable', id: markedStopId }, { marked: false });
+    markedStopId = stopId;
+    if (stopId !== null) map.setFeatureState({ source: 'reachable', id: stopId }, { marked: true });
 }
 
 /** The hit circles of hidden stations go too, so they can't be clicked or hovered. */
@@ -426,11 +436,15 @@ export function setDebugStations(stations) {
     map.getSource('debug').setData({ type: 'FeatureCollection', features });
 }
 
-/** Points are [lon, lat] pairs. */
-export function fitToPoints(points) {
+/** Points are [lon, lat] pairs; cover ({ right } or { bottom }, in px) is the part of the map a panel lies over. */
+export function fitToPoints(points, cover = {}) {
     if (points.length === 0) return;
     const bounds = points.reduce((b, p) => b.extend(p), new LngLatBounds(points[0], points[0]));
-    map.fitBounds(bounds, { padding: FIT_PADDING_PX, maxZoom: FIT_MAX_ZOOM });
+    const padding = {
+        top: FIT_PADDING_PX, left: FIT_PADDING_PX,
+        right: FIT_PADDING_PX + (cover.right ?? 0), bottom: FIT_PADDING_PX + (cover.bottom ?? 0)
+    };
+    map.fitBounds(bounds, { padding, maxZoom: FIT_MAX_ZOOM });
 }
 
 /** Moves straight to the bounds ([[west, south], [east, north]]), without the fly animation. */

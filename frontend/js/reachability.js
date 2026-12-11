@@ -34,9 +34,15 @@ let activeSearch = null;
 // Until the first round's stations arrive, the overlay shows elapsed time
 let elapsedTimer = null;
 const ELAPSED_TICK_MS = 1000;
+let onResultsChange = () => {};
 
-/** getSelectedStation returns a station search result (id, latitude, longitude, …) or null. */
-export function initReachability(getSelectedStation) {
+/**
+ * getSelectedStation returns a station search result (id, latitude, longitude, …) or null; resultsChanged receives
+ * the shown query's stations by stop id each time they change, also while its search still runs. It is the live map:
+ * read it, don't keep a copy of it per call, as a search with full data streams tens of thousands of stations.
+ */
+export function initReachability(getSelectedStation, resultsChanged) {
+    onResultsChange = resultsChanged;
     calculateBtn.addEventListener('click', () => {
         if (activeSearch) {
             cancelQuery();
@@ -97,8 +103,7 @@ export function calculate(station, fromLink = false) {
     shownParams = params;
     shownInBrowser = false;
     journeys = new Map();
-    results.clear();
-    clearReachableStations();
+    clearResults();
     setStartStation(station);
     shownStart = station;
     maxTransfersUsed.textContent = t('board.maxChanges', { changes: fmtChanges(query.maxTransfers) });
@@ -139,8 +144,7 @@ async function runSearch(params, key, fromLink) {
     } catch (error) {
         if (search.cancelled) return;
         console.warn('Browser search failed, searching on the server:', error);
-        results.clear();
-        clearReachableStations();
+        clearResults();
         streamResults(params, key);
     }
 }
@@ -195,6 +199,13 @@ function addResults(stations) {
     stations.forEach(s => results.set(s.stopId, s));
     addReachableStations(stations);
     reachableCount.textContent = fmtNumber(results.size);
+    onResultsChange(results);
+}
+
+function clearResults() {
+    results.clear();
+    clearReachableStations();
+    onResultsChange(results);
 }
 
 function fitToResults(stations) {
