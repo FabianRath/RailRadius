@@ -1,6 +1,7 @@
 package com.railradius.service;
 
 import com.railradius.dto.BrowserDataInfo;
+import com.railradius.dto.BrowserDataRegion;
 import com.railradius.util.ContentVersion;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -10,12 +11,13 @@ import org.springframework.stereotype.Service;
 
 import java.io.IOException;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 /**
- * What a browser needs to search exactly as the server does (#12): the served graph's data file, the version of the
- * engine the page loads, and the server's today, which decides the days already past. A browser that holds anything
- * else would find other stations, so it searches on the server.
+ * What a browser needs to search exactly as the server does (#12): the served graph's data file of each region (#258),
+ * the version of the engine the page loads, and the server's today, which decides the days already past. A browser
+ * that holds anything else would find other stations, so it searches on the server.
  */
 @Service
 @Slf4j
@@ -26,6 +28,8 @@ public class BrowserDataManifest {
     public static final String DATA_SUFFIX = ".bin";
     // Relative to the frontend's static location, where browser-engine/ builds it
     private static final String ENGINE_PATH = "engine/search.wasm";
+    // The region the top-level fields describe, as before regions had their own files
+    private static final String DEFAULT_REGION = "europe";
 
     private final BrowserDataStore dataStore;
     private final TransitGraph graph;
@@ -44,19 +48,28 @@ public class BrowserDataManifest {
         this.engine = resourceLoader.getResource(staticLocation + ENGINE_PATH);
     }
 
-    /** Empty while the data file is built, or if the engine is not built: browsers then search on the server. */
+    /** Empty while the data files are built, or if the engine is not built: browsers then search on the server. */
     public Optional<BrowserDataInfo> current() {
-        Optional<BrowserDataStore.Published> data = dataStore.current();
+        List<BrowserDataStore.Published> data = dataStore.current();
         Optional<String> engineVersion = engineVersion();
         if (data.isEmpty() || engineVersion.isEmpty()) return Optional.empty();
-        BrowserDataStore.Published published = data.get();
-        return Optional.of(new BrowserDataInfo(published.version(), DATA_PATH + published.version() + DATA_SUFFIX,
-                published.sizeBytes(), engineVersion.get(), LocalDate.ofEpochDay(graph.todayEpochDay()).toString()));
+        BrowserDataStore.Published main = data.stream().filter(published -> published.region().equals(DEFAULT_REGION))
+                .findFirst().orElse(data.getFirst());
+        List<BrowserDataRegion> regions = data.stream()
+                .map(published -> new BrowserDataRegion(published.region(), published.version(), path(published),
+                        published.sizeBytes(), published.bounds()))
+                .toList();
+        return Optional.of(new BrowserDataInfo(main.version(), path(main), main.sizeBytes(), engineVersion.get(),
+                LocalDate.ofEpochDay(graph.todayEpochDay()).toString(), regions));
     }
 
-    /** The file of that version, if it is the current one. */
+    /** The file of that version, if it is a current one. */
     public Optional<BrowserDataStore.Published> file(String version) {
-        return dataStore.current().filter(published -> published.version().equals(version));
+        return dataStore.current().stream().filter(published -> published.version().equals(version)).findFirst();
+    }
+
+    private static String path(BrowserDataStore.Published published) {
+        return DATA_PATH + published.version() + DATA_SUFFIX;
     }
 
     private Optional<String> engineVersion() {

@@ -117,21 +117,22 @@ export function calculate(station, fromLink = false) {
     }
     setLoadingState(true);
     reachableCount.textContent = '…';
-    runSearch(params, key, fromLink);
+    runSearch(station, params, key, fromLink);
     return true;
 }
 
 /**
- * Searches in the browser if its engine is ready or soon will be (waitForBrowserEngine), else on the server; a
- * browser search that fails is searched again on the server from scratch.
+ * Searches in the browser if its engine holds the station's region or soon will (waitForBrowserEngine), else on the
+ * server, which meanwhile loads that region in the background (#258); a browser search that fails is searched again
+ * on the server from scratch.
  */
-async function runSearch(params, key, fromLink) {
+async function runSearch(station, params, key, fromLink) {
     const search = { cancelled: false, cancel() { this.cancelled = true; } };
     activeSearch = search;
-    const inBrowser = (!fromLink || await isBrowserDataCached()) && await waitForBrowserEngine();
+    const inBrowser = (!fromLink || await isBrowserDataCached(station)) && await waitForBrowserEngine(station);
     if (search.cancelled) return;
     if (!inBrowser) {
-        streamResults(params, key);
+        streamResults(station, params, key);
         return;
     }
     try {
@@ -145,11 +146,11 @@ async function runSearch(params, key, fromLink) {
         if (search.cancelled) return;
         console.warn('Browser search failed, searching on the server:', error);
         clearResults();
-        streamResults(params, key);
+        streamResults(station, params, key);
     }
 }
 
-function streamResults(params, key) {
+function streamResults(station, params, key) {
     const stream = openReachabilityStream(params);
     activeSearch = { cancel: () => stream.close() };
 
@@ -157,7 +158,7 @@ function streamResults(params, key) {
 
     stream.addEventListener('done', e => {
         finishSearch(key, JSON.parse(e.data), false);
-        startBrowserEngine();
+        startBrowserEngine(station);
     });
 
     // Fires for the backend's own 'error' event (its reason in e.data) and for a lost connection (no data)

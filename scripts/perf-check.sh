@@ -2,7 +2,7 @@
 # perf-check <dev|full|mini> [set] [perf-ref]`, whose functions it uses. Run from the repo root.
 # 1. Records main's results where perf last took them in (the merge base) in same-result mode over the set's starts.
 # 2. Builds and measures each first-parent commit of perf since then, and the commit before the first: server search
-#    times, idle heap, browser file size, browser engine times. Prints each one's change from the commit before.
+#    times, idle heap, Europe's browser file size, browser engine times. Prints each one's change from the commit before.
 # 3. Records perf's results the same way and compares them with step 1's.
 # Each commit is built in a worktree, parses the zips into its own store (a commit may change the store's format), then
 # is measured on a fresh start from that store, as a server starts. Everything goes to backend/data/perf-check/.
@@ -122,11 +122,17 @@ measure() {
   prepare "$1" "$2"
   log "measuring"
   start_app "$2" "$MEASURE_HEAP" "$2/browser-data"
-  until ls "$2"/browser-data/browser-data-*.bin.gz > /dev/null 2>&1; do sleep 1; done
+  # Answers once every region's file is built (#258); its top-level version is Europe's, also before regions
+  local version=""
+  until [ -n "$version" ]; do
+    kill -0 "$app" 2> /dev/null || die "the app stopped, see $2/app.log"
+    sleep 1
+    version=$(curl -s "$BASE/api/browser-data" | grep -o '"version":"[0-9a-f]*"' | head -n 1 | cut -d '"' -f 4)
+  done
   local heap_mb; heap_mb=$(live_heap_mb)
   search_times "$SET" > "$2/server-times.txt"
   stop_app
-  local file; file=$(ls "$2"/browser-data/browser-data-*.bin.gz)
+  local file; file=$(ls "$2"/browser-data/browser-data-*"$version".bin.gz)
   browser_times "$(native_path "$WORKTREE/frontend/engine")" "$(native_path "$file")" "$TODAY" "$SET" \
     > "$2/browser-times.txt"
   # Searches at 5 transfers, the ones S24's targets are about

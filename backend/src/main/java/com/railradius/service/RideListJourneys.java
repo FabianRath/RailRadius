@@ -12,8 +12,9 @@ import java.util.Optional;
 
 /**
  * Builds a station's journey from the rides a browser's search found (#11), without searching. The browser names its
- * rides as positions in the store of the browser data it searched on; they are checked to be a journey within the
- * wait at changes on the store the server serves now, and built like a stored result's ({@link CompactResult#journey}).
+ * rides as positions in the store of the region's browser data it searched on, which the data's version names (#258);
+ * they are moved by the region's ranges, checked to be a journey within the wait at changes on the store the server
+ * serves now, and built like a stored result's ({@link CompactResult#journey}).
  */
 @Component
 @RequiredArgsConstructor
@@ -37,10 +38,12 @@ public class RideListJourneys {
         if (positions == null || positions.isEmpty() || positions.size() > SearchOptions.MAX_TRANSFERS + 1) {
             throw SearchRefusal.invalid("A journey has 1 to " + (SearchOptions.MAX_TRANSFERS + 1) + " rides");
         }
-        ServedGraph served = browserDataStore.servedWithVersion(request.getVersion())
+        BrowserDataStore.ServedRegion servedRegion = browserDataStore.servedWithVersion(request.getVersion())
                 .orElseThrow(() -> SearchRefusal.invalid("The timetable has changed, please search again"));
+        ServedGraph served = servedRegion.served();
         TimetableStore store = served.store();
-        List<CompactResult.Ride> rides = positions.stream().map(position -> ride(store, position)).toList();
+        List<CompactResult.Ride> rides = positions.stream()
+                .map(position -> ride(store, servedRegion.region(), position)).toList();
         String startId = store.stations().id(store.station(rides.getFirst().boardEvent()));
         SearchOptions options = SearchOptions.of(startId, rides.size() - 1, request.getMinTransferMinutes(),
                 request.getMaxTransferMinutes());
@@ -54,12 +57,17 @@ public class RideListJourneys {
                 .map(station -> trackLines.addTo(station, served::station));
     }
 
-    /** The ride, if its trip runs from its board event to its later alight event. */
-    private static CompactResult.Ride ride(TimetableStore store, RidePosition position) {
-        int trip = position.getTrip();
-        if (trip < 0 || trip >= store.tripCount()) throw SearchRefusal.invalid("A ride's trip does not exist");
-        int boardEvent = position.getBoardEvent();
-        int alightEvent = position.getAlightEvent();
+    /**
+     * The ride at the region's position in the store, if its trip is the region's and runs from its board event to
+     * its later alight event.
+     */
+    private static CompactResult.Ride ride(TimetableStore store, StoreRegion region, RidePosition position) {
+        if (position.getTrip() < 0 || position.getTrip() >= region.tripCount()) {
+            throw SearchRefusal.invalid("A ride's trip does not exist");
+        }
+        int trip = region.firstTrip() + position.getTrip();
+        int boardEvent = region.firstEvent() + position.getBoardEvent();
+        int alightEvent = region.firstEvent() + position.getAlightEvent();
         if (boardEvent < store.firstEvent(trip) || alightEvent >= store.endEvent(trip)) {
             throw SearchRefusal.invalid("A ride's stops are not on its trip");
         }

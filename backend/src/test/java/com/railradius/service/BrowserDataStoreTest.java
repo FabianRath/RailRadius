@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.stream.Stream;
 import java.util.zip.GZIPInputStream;
@@ -19,21 +20,25 @@ class BrowserDataStoreTest {
     Path tempDir;
 
     @Test
-    void publishesTheGzippedFileOfTheServedGraphUnderItsVersion() throws IOException {
-        TransitGraph graph = GtfsTestFixtures.load(tempDir.resolve("load"), "alpha", "beta");
+    void publishesTheGzippedFileOfEachRegionUnderItsVersion() throws IOException {
+        TransitGraph graph = GtfsTestFixtures.loadWithWorldBorders(tempDir.resolve("load"), "alpha", "beta",
+                "testamerica");
         BrowserDataStore store = GtfsTestFixtures.browserDataStore(tempDir, graph);
 
         store.buildServed();
 
-        BrowserDataStore.Published published = store.current().orElseThrow();
-        assertThat(published.version()).matches("[0-9a-f]{16}");
-        assertThat(published.file().getFileName().toString()).contains(published.version());
-        assertThat(published.sizeBytes()).isEqualTo(Files.size(published.file()));
-        Path unzipped = tempDir.resolve("unzipped.bin");
-        try (InputStream in = new GZIPInputStream(Files.newInputStream(published.file()))) {
-            Files.copy(in, unzipped);
+        List<BrowserDataStore.Published> published = store.current();
+        assertThat(published).extracting(BrowserDataStore.Published::region)
+                .containsExactly("europe", "north-america");
+        int stations = 0;
+        for (BrowserDataStore.Published region : published) {
+            assertThat(region.version()).matches("[0-9a-f]{16}");
+            assertThat(region.file().getFileName().toString()).contains(region.version());
+            assertThat(region.sizeBytes()).isEqualTo(Files.size(region.file()));
+            stations += read(region).stations().size();
         }
-        assertThat(BrowserDataFile.read(unzipped).stations()).hasSize(graph.served().store().stations().size());
+        assertThat(stations).isEqualTo(graph.served().store().stations().size());
+        assertThat(published.getLast().bounds()).containsExactly(-74.755, 40.2178, -73.9935, 40.7506);
     }
 
     @Test
@@ -42,10 +47,10 @@ class BrowserDataStoreTest {
         BrowserDataStore store = GtfsTestFixtures.browserDataStore(tempDir, graph);
 
         store.buildServed();
-        String first = store.current().orElseThrow().version();
+        String first = store.current().getFirst().version();
         store.buildServed();
 
-        assertThat(store.current().orElseThrow().version()).isEqualTo(first);
+        assertThat(store.current().getFirst().version()).isEqualTo(first);
     }
 
     @Test
@@ -68,8 +73,20 @@ class BrowserDataStoreTest {
 
         store.buildServed();
 
-        BrowserDataStore.Published published = store.current().orElseThrow();
+        BrowserDataStore.Published published = store.current().getFirst();
+        assertThat(store.current()).hasSize(1);
         assertThat(filesIn(published.file().getParent())).containsExactly(published.file());
+    }
+
+    /** The published file, unzipped and read. */
+    static BrowserDataFile.BrowserData read(BrowserDataStore.Published published) throws IOException {
+        Path unzipped = Files.createTempFile(published.file().getParent(), "unzipped", ".bin");
+        try (InputStream in = new GZIPInputStream(Files.newInputStream(published.file()))) {
+            Files.copy(in, unzipped, StandardCopyOption.REPLACE_EXISTING);
+            return BrowserDataFile.read(unzipped);
+        } finally {
+            Files.delete(unzipped);
+        }
     }
 
     private static List<Path> filesIn(Path directory) throws IOException {

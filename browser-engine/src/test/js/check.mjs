@@ -1,7 +1,8 @@
 // The build check (#10): the browser engine must find exactly what the server finds. For every gtfs-mini feed
-// combination, the backend's BrowserDataFileTest leaves the browser file (<combination>.bin), the server's search
-// snapshot (<combination>.txt, strict: rides as store positions) and the same-result recording
-// (<combination>.same-result.txt, #32) in one directory. This searches each file in the compiled engine and compares
+// combination and each of its regions (#258), the backend's BrowserDataFileTest leaves the region's browser file
+// (<combination>.<region>.bin), the server's search snapshot from the region's stations (<combination>.<region>.txt,
+// strict: rides as store positions within the region) and its same-result snapshot
+// (<combination>.<region>.same-result.txt, #32) in one directory. This searches each file in the compiled engine and compares
 // line by line in both modes. Then it runs each snapshot's searches as the page does (search, rides, #12) and
 // checks they show what the server's stream shows: each station once, with its first path within the max journey time.
 // Usage: node check.mjs <engine dir> <check dir>

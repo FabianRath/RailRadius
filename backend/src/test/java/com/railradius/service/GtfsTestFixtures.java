@@ -81,6 +81,17 @@ final class GtfsTestFixtures {
         return graph;
     }
 
+    /**
+     * Like {@link #load(Path, String...)}, with the app's borders instead of the test ones, so the stations get real
+     * regions and the browser data one file per region (#258).
+     */
+    static TransitGraph loadWithWorldBorders(Path tempDir, String... feedFolders) throws IOException {
+        TransitGraph graph = TransitGraph.withToday(TODAY);
+        dataService(tempDir, graph, reachabilityCache(graph), feedLoader(TRIP_BATCH_SIZE), new GtfsLoadProgress(),
+                new CountryLocator(), feedFolders).loadFromFiles();
+        return graph;
+    }
+
     /** The feeds loaded and their stations merged, as a load of the app does before it builds the store. */
     static RailNetwork network(Path tempDir, String... feedFolders) throws IOException {
         return network(tempDir, TRIP_BATCH_SIZE, feedFolders);
@@ -173,10 +184,18 @@ final class GtfsTestFixtures {
     private static GtfsDataService dataService(Path tempDir, TransitGraph graph, ReachabilityCache reachabilityCache,
                                                GtfsFeedLoader feedLoader, GtfsLoadProgress loadProgress,
                                                String... feedFolders) throws IOException {
+        return dataService(tempDir, graph, reachabilityCache, feedLoader, loadProgress, countryLocator(), feedFolders);
+    }
+
+    private static GtfsDataService dataService(Path tempDir, TransitGraph graph, ReachabilityCache reachabilityCache,
+                                               GtfsFeedLoader feedLoader, GtfsLoadProgress loadProgress,
+                                               CountryLocator countryLocator, String... feedFolders)
+            throws IOException {
         Path gtfsDir = zipFeeds(tempDir, feedFolders);
-        GtfsDataService service = new GtfsDataService(graph, feedLoader, stationSanity(tempDir), deduplicator(),
-                new NetworkRegions(), binaryCacheStore(tempDir), reachabilityCache, loadProgress, browserDataStore(tempDir, graph),
-                NO_TRACK_LINES);
+        GtfsDataService service = new GtfsDataService(graph, feedLoader,
+                new StationSanity(countryLocator, binaryCacheStore(tempDir).path()),
+                new StationDeduplicator(countryLocator), new NetworkRegions(), binaryCacheStore(tempDir),
+                reachabilityCache, loadProgress, browserDataStore(tempDir, graph), NO_TRACK_LINES);
         ReflectionTestUtils.setField(service, "gtfsDirectory", gtfsDir.toString());
         return service;
     }
@@ -219,10 +238,6 @@ final class GtfsTestFixtures {
         GtfsFeedLoader feedLoader = new GtfsFeedLoader(feedParser);
         ReflectionTestUtils.setField(feedLoader, "tripBatchSize", tripBatchSize);
         return feedLoader;
-    }
-
-    private static StationDeduplicator deduplicator() throws IOException {
-        return new StationDeduplicator(countryLocator());
     }
 
     /** The station sanity check that a {@link #dataService} or {@link #network} in tempDir reports to. */

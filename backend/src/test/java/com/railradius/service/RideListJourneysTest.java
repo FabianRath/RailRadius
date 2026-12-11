@@ -29,7 +29,7 @@ class RideListJourneysTest {
     private record Fixture(TransitGraph graph, BrowserDataStore browserData, RideListJourneys journeys) {
 
         String version() {
-            return browserData.current().orElseThrow().version();
+            return browserData.current().getFirst().version();
         }
 
         CompactResult search(String startId, int maxTransfers) {
@@ -39,7 +39,7 @@ class RideListJourneysTest {
     }
 
     private Fixture fixture(SearchRateLimiter rateLimiter, String... feeds) throws IOException {
-        TransitGraph graph = GtfsTestFixtures.load(tempDir.resolve("load"), feeds);
+        TransitGraph graph = GtfsTestFixtures.loadWithWorldBorders(tempDir.resolve("load"), feeds);
         BrowserDataStore browserData = GtfsTestFixtures.browserDataStore(tempDir, graph);
         browserData.buildServed();
         return new Fixture(graph, browserData,
@@ -81,6 +81,39 @@ class RideListJourneysTest {
             }
             assertThat(checked).anyMatch(journey -> journey.endsWith(" 1"));
         }
+    }
+
+    // The America file's positions start at 0, after Europe's trips and events in the server's store (#258)
+    @Test
+    void ridesFromTheNorthAmericaFileGiveTheSameJourneyAsTheServersSearch() throws IOException {
+        Fixture fixture = fixture("alpha", "beta", "testamerica");
+        BrowserDataStore.Published america = fixture.browserData().current().getLast();
+        assertThat(america.region()).isEqualTo("north-america");
+        TransitGraph browser = TransitGraph.withToday(GtfsTestFixtures.TODAY);
+        browser.serve(BrowserDataStoreTest.read(america));
+        CompactResult inBrowser = GtfsTestFixtures.search(browser).search("testamerica:AM1", 1, MIN_WAIT_MINUTES,
+                MAX_WAIT_MINUTES, CompactReachabilitySearch.NO_DEADLINE, paths -> {});
+        List<CompactResult.Ride> rides = ridesTo(inBrowser, "testamerica:AM3", 0);
+        CompactResult onServer = fixture.search("testamerica:AM1", 1);
+        assertThat(ridesTo(onServer, "testamerica:AM3", 0).getFirst().trip()).isGreaterThan(rides.getFirst().trip());
+
+        ReachableStation journey = fixture.journeys().journey(VISITOR, request(america.version(), rides))
+                .orElseThrow();
+
+        assertThat(journey).isEqualTo(
+                new JourneyLegBuilder().toReachableStation(onServer, "testamerica:AM3", 0).orElseThrow());
+    }
+
+    // America has 2 trips: trip 2 of its file would be a European trip of the server's store
+    @Test
+    void aTripPastTheVersionsRegionIsRejected() throws IOException {
+        Fixture fixture = fixture("alpha", "beta", "testamerica");
+        BrowserDataStore.Published america = fixture.browserData().current().getLast();
+        RideListJourneyRequest request = new RideListJourneyRequest(america.version(), MIN_WAIT_MINUTES,
+                MAX_WAIT_MINUTES, List.of(new RidePosition(2, 0, 1)));
+
+        assertThatThrownBy(() -> fixture.journeys().journey(VISITOR, request))
+                .isInstanceOf(SearchRefusal.class).hasMessageContaining("trip does not exist");
     }
 
     @Test

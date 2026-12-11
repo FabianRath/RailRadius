@@ -66,7 +66,8 @@ case "${1:-help}" in
   # The search's time includes sending its stations; the cached replay is the output alone.
   times) search_times "${2:?set}" ;;
   # browser <set> <file> <today>: the same searches in the browser engine, in Node (frontend/engine, from the browser
-  # engine check's build), on a browser data file such as backend/data/browser-data/*.bin.gz; needs no running app
+  # engine check's build), on a region's browser data file in backend/data/browser-data/ (the version of Europe's
+  # is /api/browser-data's top-level one); needs no running app
   browser) browser_times frontend/engine "${3:?file}" "${4:?today yyyy-mm-dd}" "${2:?set}" ;;
   # alloc <stationId> <transfers>: bytes allocated by all threads during one search (JFR, settings=profile)
   alloc)
