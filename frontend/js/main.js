@@ -2,7 +2,7 @@ import { isUpdatingTimetables } from './server-status.js';
 import { initMap, jumpToBounds, LAYERS, onEmptyMapClick, onPointClick, setAreasVisible,
     setStationLabels } from './map.js';
 import { closeStationDetails, initStationDetails, showStationDetails } from './station-details.js';
-import { initResultList, refreshResultList } from './result-list.js';
+import { initResultList, refreshResultList, renderIfStale } from './result-list.js';
 import { initSearch, prefillStation, setStation } from './search.js';
 import { applyQuery, initQueryForm, showQueryForm } from './query-form.js';
 import { calculate, getJourney, initReachability } from './reachability.js';
@@ -54,7 +54,7 @@ startBrowserEngine();
 initAbout();
 initThemeToggle();
 initLanguagePicker();
-initStationDetails();
+initStationDetails(renderIfStale);
 initClickHint();
 onPointClick(LAYERS.reachable, ({ stopId }) => openStation(stopId));
 onEmptyMapClick(closeStationDetails);

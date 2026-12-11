@@ -1,7 +1,7 @@
 // The list of reached stations (#252) in the journey column, opened from the station count in the top bar. Sorting
 // and filtering are in result-list-rules.js; picking a station opens its connection as a click on its dot does.
 import { listedStations, SORT_ORDERS } from './result-list-rules.js';
-import { showStationList } from './station-details.js';
+import { isListShown, showStationList } from './station-details.js';
 import { changesText, countryBadgeHtml, escapeHtml, fmtMins } from './util.js';
 import { MAX_TRANSFER_LEVEL } from './map.js';
 import { t } from './i18n.js';
@@ -21,17 +21,17 @@ const countLine = document.getElementById('resultListCount');
 const rows = document.getElementById('resultListRows');
 const moreButton = document.getElementById('resultListMore');
 
-let stations = [];
+// The search's live results by stop id, owned by reachability
+let stations = new Map();
+// Results changed while the list was hidden: sorting tens of thousands of stations waits until it shows
+let stale = false;
 let sort = SORT_ORDERS.time;
 let shownRows = ROWS_PER_PAGE;
 let refreshTimer = null;
 
 /** pickStation(stopId) opens the station's connection. */
 export function initResultList(pickStation) {
-    countButton.addEventListener('click', () => {
-        render();
-        showStationList();
-    });
+    countButton.addEventListener('click', showStationList);
     let filterTimer;
     filterInput.addEventListener('input', () => {
         clearTimeout(filterTimer);
@@ -59,19 +59,28 @@ export function initResultList(pickStation) {
     });
 }
 
-/** Takes the shown query's stations; the count opens the list only when there are any. */
+/** Takes the shown query's stations by stop id; the count opens the list only when there are any. */
 export function refreshResultList(reached) {
     stations = reached;
-    countButton.disabled = reached.length === 0;
+    countButton.disabled = reached.size === 0;
     // The bar shows the count and the list icon; a screen reader hears what the button does
-    if (reached.length === 0) countButton.removeAttribute('aria-label');
-    else countButton.setAttribute('aria-label', t('resultList.open', { count: reached.length }));
-    if (reached.length === 0) shownRows = ROWS_PER_PAGE;
+    if (reached.size === 0) countButton.removeAttribute('aria-label');
+    else countButton.setAttribute('aria-label', t('resultList.open', { count: reached.size }));
+    if (reached.size === 0) shownRows = ROWS_PER_PAGE;
+    if (!isListShown()) {
+        stale = true;
+        return;
+    }
     if (refreshTimer) return;
     refreshTimer = setTimeout(() => {
         refreshTimer = null;
         render();
     }, REFRESH_DEBOUNCE_MS);
+}
+
+/** Brings the list up to date before it shows, if results changed while it was hidden. */
+export function renderIfStale() {
+    if (stale) render();
 }
 
 function renderFromTop() {
@@ -81,11 +90,12 @@ function renderFromTop() {
 }
 
 function render() {
-    const listed = listedStations(stations, sort, filterInput.value);
+    stale = false;
+    const listed = listedStations([...stations.values()], sort, filterInput.value);
     const filtered = filterInput.value.trim() !== '';
     countLine.textContent = filtered
-        ? t('resultList.matching', { count: listed.length, total: stations.length }) : '';
-    rows.innerHTML = listed.length === 0 && stations.length > 0
+        ? t('resultList.matching', { count: listed.length, total: stations.size }) : '';
+    rows.innerHTML = listed.length === 0 && stations.size > 0
         ? `<div class="no-results">${escapeHtml(t('resultList.noMatch'))}</div>`
         : listed.slice(0, shownRows).map(rowHtml).join('');
     const left = listed.length - shownRows;

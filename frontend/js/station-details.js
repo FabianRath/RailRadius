@@ -26,8 +26,11 @@ const closeButton = document.getElementById('stationDetailsClose');
 // Where the list was scrolled to: a hidden element forgets it
 let listScrollTop = 0;
 let shownStopId = null;
+let beforeListShown = () => {};
 
-export function initStationDetails() {
+/** beforeListShown runs each time the list is about to show, so it can catch up on what changed while hidden. */
+export function initStationDetails(onListShowing) {
+    beforeListShown = onListShowing;
     backButton.addEventListener('click', showStationList);
     closeButton.addEventListener('click', closeStationDetails);
     document.addEventListener('keydown', e => {
@@ -57,6 +60,7 @@ export function showStationDetails(station, fitMap = false) {
 
 /** Shows the list of reached stations in the column, scrolled to where it was left, without a journey on the map. */
 export function showStationList() {
+    beforeListShown();
     showView(t('resultList.title'), t('resultList.title'), t('resultList.close'), true);
     backButton.hidden = true;
     list.scrollTop = listScrollTop;
@@ -65,7 +69,7 @@ export function showStationList() {
     (shownRow || closeButton).focus({ preventScroll: true });
 }
 
-function isListShown() {
+export function isListShown() {
     return !panel.hidden && !list.hidden;
 }
 

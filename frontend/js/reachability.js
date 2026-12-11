@@ -38,7 +38,8 @@ let onResultsChange = () => {};
 
 /**
  * getSelectedStation returns a station search result (id, latitude, longitude, …) or null; resultsChanged receives
- * the shown query's stations each time they change, also while its search still runs.
+ * the shown query's stations by stop id each time they change, also while its search still runs. It is the live map:
+ * read it, don't keep a copy of it per call, as a search with full data streams tens of thousands of stations.
  */
 export function initReachability(getSelectedStation, resultsChanged) {
     onResultsChange = resultsChanged;
@@ -198,13 +199,13 @@ function addResults(stations) {
     stations.forEach(s => results.set(s.stopId, s));
     addReachableStations(stations);
     reachableCount.textContent = fmtNumber(results.size);
-    onResultsChange([...results.values()]);
+    onResultsChange(results);
 }
 
 function clearResults() {
     results.clear();
     clearReachableStations();
-    onResultsChange([]);
+    onResultsChange(results);
 }
 
 function fitToResults(stations) {
