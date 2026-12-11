@@ -1,9 +1,13 @@
-// The first-visit hint over the map: what the map shows. Once dismissed, it stays hidden in this browser.
+// The first-visit hint under the From field: what to fill in and what the map then shows. Once dismissed, it stays
+// hidden in this browser.
 const DISMISSED_KEY = 'railradius.introHintDismissed';
 
 export function initIntroHint() {
-    document.getElementById('introHint').hidden = wasDismissed();
+    const firstVisit = !wasDismissed();
+    document.getElementById('introHint').hidden = !firstVisit;
     document.getElementById('introHintClose').addEventListener('click', dismissIntroHint);
+    // Only with a mouse: on touch screens focusing would open the keyboard over the map
+    if (firstVisit && matchMedia('(pointer: fine)').matches) document.getElementById('searchInput').focus();
 }
 
 /** Closed by its button or by the first search: either way the user no longer needs it. */

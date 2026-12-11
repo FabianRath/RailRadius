@@ -150,10 +150,32 @@ body {
     caret-color: var(--accent);
 }
 
+/* The one field a visitor must fill in, so it is a box rather than a fill-in line like the others */
 .board-from-row {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 8px;
+    padding: 4px 10px;
+    background: var(--board-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+}
+
+.board-from-row:focus-within {
+    background: var(--board);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+}
+
+.board-from-icon {
+    flex: none;
+    display: flex;
+    color: var(--muted);
+    font-size: 18px;
+}
+
+.board-from-row:focus-within .board-from-icon {
+    color: var(--accent);
 }
 
 #searchInput {
@@ -162,8 +184,12 @@ body {
     text-overflow: ellipsis;
 }
 
+/* The box carries the focus ring */
+#searchInput:focus-visible {
+    outline: none;
+}
+
 /* Inputs read as fill-in lines on a printed form */
-#searchInput,
 #maxJourneyTime,
 .stepper-value {
     border-bottom: 1px dotted var(--muted);
@@ -428,9 +454,10 @@ body {
     font: italic 400 18px var(--font-ui);
 }
 
+/* Wide enough for both labels, so picking a station does not shift the bar */
 .board-go {
     flex: none;
-    min-width: 110px;
+    min-width: 140px;
     padding: 0 22px;
     border: 0;
     border-radius: 0;
@@ -444,9 +471,24 @@ body {
     filter: brightness(1.08);
 }
 
+/* Says what is missing instead of greying out a blank button */
 .board-go:disabled {
-    opacity: 0.4;
+    background: var(--board-2);
+    color: var(--muted);
+    box-shadow: inset 1px 0 0 var(--line);
+    font-size: 15px;
+    line-height: 1.2;
     cursor: not-allowed;
+}
+
+.board-go:disabled .btn-go,
+.board-go:not(:disabled) .btn-pick {
+    display: none;
+}
+
+.btn-pick {
+    display: block;
+    max-width: 8em;
 }
 
 .btn-busy {
@@ -479,14 +521,42 @@ body {
     border-top-color: var(--danger);
 }
 
+/* A callout hanging from the From field, its notch pointing at the box; below the station results (z-index 20) */
 .intro-hint {
+    position: absolute;
+    top: calc(100% + 14px);
+    left: 18px;
+    z-index: 15;
+    width: 340px;
     display: flex;
     align-items: flex-start;
     gap: 12px;
+    padding: 12px 12px 12px 16px;
+    background: var(--text);
+    color: var(--board);
+    font-size: 15px;
+    line-height: 1.4;
 }
 
-.intro-hint[hidden] {
-    display: none;
+.intro-hint::before {
+    content: '';
+    position: absolute;
+    bottom: 100%;
+    left: 22px;
+    border: 9px solid transparent;
+    border-bottom-color: var(--text);
+}
+
+.intro-hint .board-close {
+    border-color: currentColor;
+    color: inherit;
+    opacity: 0.7;
+}
+
+.intro-hint .board-close:hover {
+    border-color: currentColor;
+    color: inherit;
+    opacity: 1;
 }
 
 /* ── Search ── */
@@ -569,8 +639,7 @@ input[type="number"]::-webkit-inner-spin-button {
 }
 
 .status-warning,
-#updatingNotice,
-.intro-hint {
+#updatingNotice {
     border-left-color: var(--accent);
 }
 
@@ -1620,6 +1689,19 @@ body.legal-page {
         border-radius: 0;
     }
 
+    .btn-pick {
+        max-width: none;
+    }
+
+    /* The cells no longer anchor it, and over the map it would cover the zoom buttons: it joins the From cell */
+    .intro-hint {
+        position: relative;
+        top: auto;
+        left: auto;
+        width: auto;
+        margin-top: 10px;
+    }
+
     .board-field {
         position: static;
     }
@@ -1718,6 +1800,12 @@ body.legal-page {
 
     .board-go {
         height: 40px;
+    }
+
+    .intro-hint {
+        margin-top: 8px;
+        padding: 8px 8px 8px 12px;
+        font-size: 14px;
     }
 
     .stepper-btn,

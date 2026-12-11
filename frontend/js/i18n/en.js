@@ -18,6 +18,7 @@ export default {
     'board.waitAtChanges': 'Wait at changes',
     'board.stations': 'stations',
     'board.go': 'Go',
+    'board.pickStationFirst': 'Pick a station first',
     'board.stop': 'Stop',
     'board.maxChanges': 'max {changes}',
 
@@ -31,7 +32,7 @@ export default {
     'options.waitRange': '{min}–{max} min',
     'options.waitMax': 'max {duration}',
 
-    'intro.hint': 'Pick a station and a number of transfers: the map shows every station you can reach by train.',
+    'intro.hint': 'Pick a station and a number of changes: the map shows every station you can reach by train.',
     'intro.dismiss': 'Dismiss hint',
     'notice.updating': 'Updating timetables. Search works again in a moment.',
     'loading.calculating': 'Calculating…',

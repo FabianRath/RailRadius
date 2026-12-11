@@ -17,6 +17,7 @@ export default {
     'board.waitAtChanges': 'Umstiegszeit',
     'board.stations': 'Bahnhöfe',
     'board.go': 'Los',
+    'board.pickStationFirst': 'Erst einen Bahnhof wählen',
     'board.stop': 'Stopp',
     'board.maxChanges': 'max. {changes}',
 

@@ -66,6 +66,8 @@ export function setStation(station, onSelect) {
     // The field fits 99 % of the names; the rest are cut off with an ellipsis
     searchInput.title = name;
     searchCountry.textContent = station.country ?? '';
+    // A station filled in while the field has focus (the example, on a first visit) is replaced by typing too
+    if (document.activeElement === searchInput) searchInput.select();
     onSelect(station);
 }
 

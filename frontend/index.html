@@ -22,12 +22,18 @@
             <div class="board-field board-from">
                 <label class="board-label" for="searchInput" data-i18n="board.from">From</label>
                 <div class="board-from-row">
+                    <span class="board-from-icon" data-icon="search"></span>
                     <input type="text" id="searchInput" class="board-value" placeholder="Search a station"
                            data-i18n-placeholder="board.searchPlaceholder"
                            autocomplete="off" maxlength="100">
                     <small id="searchCountry" class="board-country"></small>
                 </div>
                 <div id="stationResults"></div>
+                <div class="intro-hint" id="introHint" hidden>
+                    <p data-i18n="intro.hint">Pick a station and a number of changes: the map shows every station you can reach by train.</p>
+                    <button type="button" class="board-close" id="introHintClose" aria-label="Dismiss hint"
+                            data-i18n-aria-label="intro.dismiss">×</button>
+                </div>
             </div>
 
             <div class="board-field board-changes">
@@ -97,7 +103,8 @@
             </div>
 
             <button class="board-go" id="calculateBtn" disabled>
-                <span class="btn-label" data-i18n="board.go">Go</span>
+                <span class="btn-label btn-go" data-i18n="board.go">Go</span>
+                <span class="btn-label btn-pick" data-i18n="board.pickStationFirst">Pick a station first</span>
                 <span class="btn-busy"><span class="spinner spinner-small"></span><span data-i18n="board.stop">Stop</span></span>
             </button>
         </header>
@@ -107,11 +114,6 @@
                 <div id="map"></div>
 
                 <div class="map-notices">
-                    <div class="notice intro-hint" id="introHint" hidden>
-                        <p data-i18n="intro.hint">Pick a station and a number of transfers: the map shows every station you can reach by train.</p>
-                        <button type="button" class="board-close" id="introHintClose" aria-label="Dismiss hint"
-                                data-i18n-aria-label="intro.dismiss">×</button>
-                    </div>
                     <div class="notice" id="updatingNotice" role="status" data-i18n="notice.updating" hidden>
                         Updating timetables. Search works again in a moment.
                     </div>
