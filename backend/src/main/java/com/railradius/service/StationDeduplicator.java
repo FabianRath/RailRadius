@@ -91,10 +91,21 @@ public class StationDeduplicator {
         }
     }
 
-    /** Merged stations keep the canonical station's country, so this runs once before any merge. */
+    /**
+     * Merged stations keep the canonical station's country, so this runs once before any merge. A station just off
+     * the simplified coast prefers its feed's home country, taken from the stations inside a polygon (#264).
+     */
     private void assignCountries(RailNetwork network) {
         for (Station station : network.stations()) {
-            station.setCountry(countryLocator.countryAt(station.getLatitude(), station.getLongitude()).orElse(null));
+            station.setCountry(countryLocator.countryContaining(station.getLatitude(), station.getLongitude())
+                    .orElse(null));
+        }
+        Map<String, String> homeBySource = HomeCountries.bySource(network.stations());
+        for (Station station : network.stations()) {
+            if (station.getCountry() != null) continue;
+            String home = homeBySource.get(StopIds.source(station.getId()));
+            station.setCountry(countryLocator.countryAt(station.getLatitude(), station.getLongitude(), home)
+                    .orElse(null));
         }
     }
 

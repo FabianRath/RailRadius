@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Writes the country borders CountryLocator reads, backend/src/main/resources/borders/countries.geojson (#257): every
-# Natural Earth 1:10m admin-0 country with a station of the given feeds or within 5 km of one, coordinates rounded to
-# 4 decimals. The whole world at 1:10m is too big for a resource. Run it after adding a feed outside the countries
-# the file has, on all the data the app loads, then reload the GTFS (the countries are set at a load from the zips).
-# Downloads Natural Earth's countries (pinned release, from its GitHub repository) into backend/data/borders/ when
-# missing. Needs unzip and Node.
+# Natural Earth 1:10m admin-0 country with a rail station of the given feeds or within 5 km of one (#263: a stop that
+# a rail trip calls at, or its parent station), coordinates rounded to 4 decimals. The whole world at 1:10m is too
+# big for a resource. Run it after adding a feed outside the countries the file has, on all the data the app loads,
+# then reload the GTFS (the countries are set at a load from the zips). Downloads Natural Earth's countries (pinned
+# release, from its GitHub repository) into backend/data/borders/ when missing. Needs unzip and Node.
 # Usage: scripts/borders.sh [feed folder...]   (default: every backend/data/gtfs* folder: full, dev and mini data)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -23,21 +23,15 @@ if [[ ! -f "$COUNTRIES" ]]; then
 fi
 
 if (( $# == 0 )); then set -- backend/data/gtfs*/; fi
-STOPS="$WORK/stops.txt"
-: > "$STOPS"
-zips=0
+zips=()
 for folder in "$@"; do
   for zip in "$folder"/gtfs_*.zip; do
-    [[ -f "$zip" ]] || continue
-    unzip -p "$zip" stops.txt >> "$STOPS"
-    # A file without a last line break would glue its last row to the next feed's header
-    echo >> "$STOPS"
-    zips=$((zips + 1))
+    [[ -f "$zip" ]] && zips+=("$zip")
   done
 done
-if (( zips == 0 )); then
+if (( ${#zips[@]} == 0 )); then
   echo "No gtfs_*.zip in $*" >&2
   exit 1
 fi
-echo "Stops of $zips feeds"
-node scripts/borders.mjs "$COUNTRIES" "$STOPS" "$OUT"
+echo "Rail stations of ${#zips[@]} feeds"
+node scripts/borders.mjs "$COUNTRIES" "$OUT" "${zips[@]}"
