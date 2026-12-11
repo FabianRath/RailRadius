@@ -6,6 +6,7 @@ import { clearStatus, fmtChanges, showStatus } from './util.js';
 import { isUpdatingTimetables } from './server-status.js';
 import { dismissIntroHint } from './intro-hint.js';
 import { writeDeepLink } from './deep-link.js';
+import { offerClickHint } from './click-hint.js';
 import { CATALOGUES, fmtNumber, t } from './i18n.js';
 import {
     fetchBrowserJourney, isBrowserDataCached, searchInBrowser, startBrowserEngine, waitForBrowserEngine
@@ -185,6 +186,7 @@ function finishSearch(key, info, inBrowser) {
     localResultsCache.set(key, { stations: all, inBrowser });
     // Fit once at the end, so the view doesn't jump with every round of the search
     fitToResults(all);
+    if (info.total > 0) offerClickHint();
     console.log('Search done:', info.total, 'stations in', `${info.calculationTimeMs}ms`,
         inBrowser ? '(in the browser)' : '(on the server)');
 }

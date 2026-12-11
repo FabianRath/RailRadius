@@ -648,6 +648,41 @@ input[type="number"]::-webkit-inner-spin-button {
     color: var(--danger);
 }
 
+.click-hint {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-left-color: var(--accent);
+}
+
+.click-hint[hidden] {
+    display: none;
+}
+
+.click-hint p {
+    margin: 0;
+}
+
+/* The wording for the pointer the visitor has: "Click" with a mouse, "Tap" on a touch screen */
+@media (pointer: coarse) {
+    .click-hint-mouse {
+        display: none;
+    }
+}
+
+@media not all and (pointer: coarse) {
+    .click-hint-touch {
+        display: none;
+    }
+}
+
+/* On phones the notices span the map; this one stays while the map is used, so it keeps clear of the map's buttons */
+@media (width < 768px) {
+    .click-hint {
+        margin-right: 40px;
+    }
+}
+
 /* ── Journey column ── */
 .journey-head {
     padding: 16px 18px 12px;
@@ -925,6 +960,17 @@ input[type="number"]::-webkit-inner-spin-button {
 
 .station-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip {
     border-left-color: var(--board-2);
+}
+
+/* A hovered station's name: a label, so the mouse passes through it to the dots */
+.station-hover {
+    pointer-events: none;
+}
+
+.station-popup.station-hover .maplibregl-popup-content {
+    padding: 4px 10px;
+    font-size: 13px;
+    font-weight: 600;
 }
 
 .popup-station {

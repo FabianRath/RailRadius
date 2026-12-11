@@ -29,6 +29,13 @@ const DOT_RADIUS_BY_LEVEL_PX = [6, 5, 4.5, 4, 3.5, 3];
 // With the areas shown, the dots shrink so the areas carry the map
 const AREA_DOT_SCALE = 0.5;
 const DOT_STROKE_WIDTH_PX = 1;
+// A hovered dot grows by this factor, and its station's name shows above it (#251)
+const HOVER_DOT_SCALE = 1.6;
+const HOVER_LABEL_OFFSET_PX = 12;
+// A tap is less precise than a mouse, so on touch screens a dot answers a tap this far from its centre (#251)
+const TOUCH_HIT_RADIUS_PX = 16;
+// Invisible circles over the dots that clicks and hovers are tested against: wider than the dots on touch screens
+const REACHABLE_HIT_LAYER = 'reachable-stations-hit';
 const AREA_DOT_STROKE_WIDTH_PX = 0.5;
 // Roads, buildings, towns and water names compete with the coloured dots; land, water, borders, country names and
 // cities stay for orientation
@@ -75,6 +82,8 @@ let reachableFeatures = [];
 let reachableRenderPending = false;
 let startMarker = null;
 let placePopup = null;
+let hoveredStopId = null;
+let hoverLabel = null;
 
 /** Adds a button under the zoom buttons, styled like them. */
 export function addMapButton(button) {
@@ -179,7 +188,8 @@ function radiusByLevelExpression(scale) {
 }
 
 function addDataLayers() {
-    map.addSource('reachable', { type: 'geojson', data: EMPTY_COLLECTION });
+    // Ids by stop id, so a hovered station's feature state survives the source's redraws
+    map.addSource('reachable', { type: 'geojson', data: EMPTY_COLLECTION, promoteId: 'stopId' });
     addAreaLayers();
 
 
@@ -210,10 +220,57 @@ function addDataLayers() {
         // Direct connections (level 0) are drawn on top
         layout: { 'circle-sort-key': ['-', MAX_TRANSFER_LEVEL, ['get', 'level']] },
         paint: {
-            'circle-radius': radiusByLevelExpression(1),
+            'circle-radius': dotRadiusExpression(1),
             'circle-stroke-width': DOT_STROKE_WIDTH_PX
         } });
+    map.addLayer({ id: REACHABLE_HIT_LAYER, type: 'circle', source: 'reachable',
+        paint: {
+            'circle-radius': isTouchScreen() ? TOUCH_HIT_RADIUS_PX : radiusByLevelExpression(1),
+            'circle-opacity': 0
+        } });
     applyDataColors();
+    // A tap opens the station at once, and the mouse events a tap fakes would leave its name standing
+    if (!isTouchScreen()) bindStationHover();
+}
+
+function isTouchScreen() {
+    return matchMedia('(pointer: coarse)').matches;
+}
+
+/** The dot's radius by level, larger while the mouse is over it. */
+function dotRadiusExpression(scale) {
+    const hoverScale = ['case', ['boolean', ['feature-state', 'hover'], false], HOVER_DOT_SCALE, 1];
+    return ['*', hoverScale, radiusByLevelExpression(scale)];
+}
+
+function bindStationHover() {
+    map.on('mousemove', REACHABLE_HIT_LAYER, e => setHoveredStation(nearestFeature(e)));
+    map.on('mouseleave', REACHABLE_HIT_LAYER, () => setHoveredStation(null));
+}
+
+/** Enlarges the feature's dot and names its station above it; null ends the hover. */
+function setHoveredStation(feature) {
+    const stopId = feature?.properties.stopId ?? null;
+    if (stopId === hoveredStopId) return;
+    if (hoveredStopId !== null) map.setFeatureState({ source: 'reachable', id: hoveredStopId }, { hover: false });
+    hoverLabel?.remove();
+    hoverLabel = null;
+    hoveredStopId = stopId;
+    if (stopId === null) return;
+    map.setFeatureState({ source: 'reachable', id: stopId }, { hover: true });
+    hoverLabel = new Popup({ closeButton: false, closeOnClick: false, offset: HOVER_LABEL_OFFSET_PX,
+        className: 'station-popup station-hover' })
+        .setLngLat(feature.geometry.coordinates)
+        .setText(feature.properties.name)
+        .addTo(map);
+    snapToWholePixels(hoverLabel.getElement());
+}
+
+/** Of the features under the mouse or finger, the one whose centre is closest to it. */
+function nearestFeature(e) {
+    const squaredDistance = feature => map.project(feature.geometry.coordinates).distSqr(e.point);
+    return e.features.reduce((nearest, feature) =>
+        squaredDistance(feature) < squaredDistance(nearest) ? feature : nearest);
 }
 
 /** Re-reads every map colour from the CSS variables; call after the theme changed. */
@@ -289,7 +346,7 @@ export function setAreasVisible(visible) {
     for (let level = 0; level <= MAX_TRANSFER_LEVEL; level++) {
         map.setLayoutProperty(areaLayerId(level), 'visibility', visible ? 'visible' : 'none');
     }
-    map.setPaintProperty(LAYERS.reachable, 'circle-radius', radiusByLevelExpression(visible ? AREA_DOT_SCALE : 1));
+    map.setPaintProperty(LAYERS.reachable, 'circle-radius', dotRadiusExpression(visible ? AREA_DOT_SCALE : 1));
     map.setPaintProperty(LAYERS.reachable, 'circle-stroke-width',
         visible ? AREA_DOT_STROKE_WIDTH_PX : DOT_STROKE_WIDTH_PX);
 }
@@ -303,7 +360,7 @@ export function addReachableStations(stations) {
     for (const s of stations) {
         if (!hasCoordinates(s.latitude, s.longitude)) continue;
         const level = Math.min(s.transfers, MAX_TRANSFER_LEVEL);
-        reachableFeatures.push(pointFeature(s.longitude, s.latitude, { stopId: s.stopId, level }));
+        reachableFeatures.push(pointFeature(s.longitude, s.latitude, { stopId: s.stopId, name: s.stopName, level }));
     }
     scheduleReachableRender();
 }
@@ -325,6 +382,7 @@ export function setStartStation(station) {
 
 export function clearReachableStations() {
     clearJourney();
+    setHoveredStation(null);
     reachableFeatures = [];
     scheduleReachableRender();
 }
@@ -347,12 +405,18 @@ export function showJourney({ stopIds, lines }) {
         geometry: { type: 'LineString', coordinates: line.coordinates },
         properties: { level: line.level, unmatched: line.unmatched } }));
     map.getSource('journey').setData({ type: 'FeatureCollection', features });
-    map.setFilter(LAYERS.reachable, ['in', ['get', 'stopId'], ['literal', stopIds]]);
+    setReachableFilter(['in', ['get', 'stopId'], ['literal', stopIds]]);
 }
 
 export function clearJourney() {
     map.getSource('journey').setData(EMPTY_COLLECTION);
-    map.setFilter(LAYERS.reachable, null);
+    setReachableFilter(null);
+}
+
+/** The hit circles of hidden stations go too, so they can't be clicked or hovered. */
+function setReachableFilter(filter) {
+    map.setFilter(LAYERS.reachable, filter);
+    map.setFilter(REACHABLE_HIT_LAYER, filter);
 }
 
 /** Each station needs lat, lon, color, radius; all its fields become feature properties for the popup. */
@@ -403,15 +467,16 @@ export function onPointClick(layerId, callback) {
 /** Calls callback when the map is clicked anywhere but on a point. */
 export function onEmptyMapClick(callback) {
     map.on('click', e => {
-        const hits = map.queryRenderedFeatures(e.point, { layers: [LAYERS.reachable, LAYERS.debug] });
+        const hits = map.queryRenderedFeatures(e.point, { layers: [REACHABLE_HIT_LAYER, LAYERS.debug] });
         if (hits.length === 0) callback();
     });
 }
 
 function bindClick(layerId, onClick) {
-    map.on('click', layerId, e => onClick(e.features[0]));
-    map.on('mouseenter', layerId, () => { map.getCanvas().style.cursor = 'pointer'; });
-    map.on('mouseleave', layerId, () => { map.getCanvas().style.cursor = ''; });
+    const hitLayerId = layerId === LAYERS.reachable ? REACHABLE_HIT_LAYER : layerId;
+    map.on('click', hitLayerId, e => onClick(nearestFeature(e)));
+    map.on('mouseenter', hitLayerId, () => { map.getCanvas().style.cursor = 'pointer'; });
+    map.on('mouseleave', hitLayerId, () => { map.getCanvas().style.cursor = ''; });
 }
 
 /**

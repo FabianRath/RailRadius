@@ -11,6 +11,7 @@ import {
 } from './running-days.js';
 import { t } from './i18n.js';
 import { localStationName, stationName } from './station-names.js';
+import { dismissClickHint } from './click-hint.js';
 
 const panel = document.getElementById('stationDetails');
 const body = document.getElementById('stationDetailsBody');
@@ -29,6 +30,7 @@ export function showStationDetails(station) {
     body.scrollTop = 0;
     panel.hidden = false;
     closeButton.focus();
+    dismissClickHint();
     showJourney(journeyRoute(station, stopCoordinates));
 }
 

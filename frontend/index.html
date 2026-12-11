@@ -118,6 +118,14 @@
                         Updating timetables. Search works again in a moment.
                     </div>
                     <div class="notice" id="statusMessage" role="status" hidden></div>
+                    <div class="notice click-hint" id="clickHint" role="status" hidden>
+                        <p>
+                            <span class="click-hint-mouse" data-i18n="clickHint.click">Click a station to see how to get there.</span>
+                            <span class="click-hint-touch" data-i18n="clickHint.tap">Tap a station to see how to get there.</span>
+                        </p>
+                        <button type="button" class="board-close" id="clickHintClose" aria-label="Dismiss hint"
+                                data-i18n-aria-label="clickHint.dismiss">×</button>
+                    </div>
                 </div>
 
                 <div id="loadingOverlay">

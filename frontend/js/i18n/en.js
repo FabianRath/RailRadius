@@ -34,6 +34,9 @@ export default {
 
     'intro.hint': 'Pick a station and a number of changes: the map shows every station you can reach by train.',
     'intro.dismiss': 'Dismiss hint',
+    'clickHint.click': 'Click a station to see how to get there.',
+    'clickHint.tap': 'Tap a station to see how to get there.',
+    'clickHint.dismiss': 'Dismiss hint',
     'notice.updating': 'Updating timetables. Search works again in a moment.',
     'loading.calculating': 'Calculating…',
     'loading.found': { one: '{count} station found', other: '{count} stations found' },
