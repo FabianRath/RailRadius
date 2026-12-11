@@ -119,6 +119,20 @@ class ReachabilityServiceTest {
                 .containsExactly("beta:B1", "beta:B1", "beta:B2");
     }
 
+    // #242: pi's times are on Brussels time, rho's on London time, an hour behind
+    @Test
+    void transferBetweenFeedsInDifferentTimeZonesWaitsByOneClock(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.load(dir, "pi", "rho");
+        ReachableStation cambridge = find(query(graph, "pi:PB", 1, 0, 180), "rho:RC").orElseThrow();
+
+        // PT1 arrives 08:00 Brussels time, 07:00 in London: RT1 (06:50) has left, RT2 (07:20) leaves 20 min later
+        assertThat(cambridge.getLegs())
+                .extracting(JourneyLeg::getDepartureTime, JourneyLeg::getArrivalTime, JourneyLeg::getDurationMinutes)
+                .containsExactly(tuple("06:00:00", "07:00:00", 120), tuple(null, null, 20),
+                        tuple("07:20:00", "08:00:00", 40));
+        assertThat(cambridge.getTotalDurationMinutes()).isEqualTo(180);
+    }
+
     @Test
     void stationAndLegsCarryTheCountries(@TempDir Path dir) throws Exception {
         // KT1 runs from K1 in KA to L1 in LA (K3 was snapped into it), then LT1 continues to L2
