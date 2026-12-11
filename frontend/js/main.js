@@ -14,6 +14,7 @@ import { renderStaticIcons } from './icons.js';
 import { initAbout } from './about.js';
 import { applyInitialTheme, initThemeToggle } from './theme.js';
 import { initIntroHint } from './intro-hint.js';
+import { initClickHint } from './click-hint.js';
 import { fetchCoverage, fetchRailTiles, fetchStation, fetchStationNames } from './api.js';
 import { boundsOfCountries } from './country-bounds.js';
 import { readDeepLink } from './deep-link.js';
@@ -53,6 +54,7 @@ initAbout();
 initThemeToggle();
 initLanguagePicker();
 initStationDetails();
+initClickHint();
 onPointClick(LAYERS.reachable, async ({ stopId }) => {
     try {
         showStationDetails(await getJourney(stopId));

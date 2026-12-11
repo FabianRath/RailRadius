@@ -17,6 +17,7 @@ export default {
     'board.waitAtChanges': 'Umstiegszeit',
     'board.stations': 'Bahnhöfe',
     'board.go': 'Los',
+    'board.pickStationFirst': 'Erst einen Bahnhof wählen',
     'board.stop': 'Stopp',
     'board.maxChanges': 'max. {changes}',
 
@@ -33,6 +34,9 @@ export default {
     'intro.hint': 'Wähle einen Bahnhof und eine Zahl an Umstiegen: Die Karte zeigt jeden Bahnhof, den du mit dem Zug'
         + ' erreichst.',
     'intro.dismiss': 'Hinweis schließen',
+    'clickHint.click': 'Klicke auf einen Bahnhof, um zu sehen, wie du hinkommst.',
+    'clickHint.tap': 'Tippe auf einen Bahnhof, um zu sehen, wie du hinkommst.',
+    'clickHint.dismiss': 'Hinweis schließen',
     'notice.updating': 'Die Fahrpläne werden aktualisiert. Die Suche geht gleich wieder.',
     'loading.calculating': 'Wird berechnet …',
     'loading.found': { one: '{count} Bahnhof gefunden', other: '{count} Bahnhöfe gefunden' },
