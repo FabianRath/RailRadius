@@ -75,7 +75,7 @@ Binding for every change. Existing code does not always follow them yet. New and
 The backlog is the repo's GitHub Issues (`gh issue list`, `gh issue view <n>`). There is no backlog file.
 - **Found a possible bug? Ask first.** Stop and describe it to the user: what you saw, where (`file:line`), how to reproduce it, and why you think it's a bug. Open an issue only after the user agrees, in the form and with the labels they confirm. Don't fix it on the side either.
 - **Security problems never go into a public issue.** Describe them to the user only; they decide whether to file a private advisory (`SECURITY.md`).
-- **Labels:** `bug`, `feature` (feature/UX), `structure` (structure/cleanup/refactor). Add `needs decision` when the user has to decide before work starts. Items that block the public launch go in the `Launch` milestone.
+- **Labels:** `bug`, `feature` (feature/UX), `structure` (structure/cleanup/refactor). Add `needs decision` when the user has to decide before work starts.
 - **Refer to items by issue number** (`#12`, "caused by #7"), never by position. Issues moved from the old `TODO.md` keep their old ID at the start of the title (`B54: …`); older commits and docs use those IDs (B, F, S plus a number).
 - **Finishing an item:** name the issue in the commit subject and close it from the body, e.g. subject `Fix BOM header parsing (#12)`, body line `Fixes #12`. GitHub closes it when the commit reaches the default branch, `dev`. Reference the issue in the related test's `@Disabled` reason too, if there is one.
 - Writing an issue: say what is wrong or wanted, where (`file:line`), how to reproduce, and what "done" means. Keep long research (tables, links) in the issue, not in the docs.

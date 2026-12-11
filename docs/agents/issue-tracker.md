@@ -4,7 +4,7 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 ## Repo rules (take precedence)
 
-`docs/CODING_GUIDELINES.md` §9 governs this tracker: ask the user before opening an issue for a newly found bug, never file security problems publicly, use the type labels `bug` / `feature` / `structure` (plus `needs decision`, `Launch` milestone), and close issues from commits (`Fixes #n`).
+`docs/CODING_GUIDELINES.md` §9 governs this tracker: ask the user before opening an issue for a newly found bug, never file security problems publicly, use the type labels `bug` / `feature` / `structure` (plus `needs decision`), and close issues from commits (`Fixes #n`).
 
 ## Conventions
 
