@@ -1,7 +1,6 @@
 package com.railradius.service;
 
 import com.railradius.dto.RunningDays;
-import com.railradius.util.GtfsTime;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -32,11 +31,11 @@ final class JourneyRunningDays {
     }
 
     /**
-     * The days of one ride, from today on: those of its trip and its twins. departureDayOffset is how many days after
-     * its service day it leaves (GTFS hours past 23); breaksCommonDay is true for the ride that runs on none of the
-     * days on which all rides before it run, so the journey has no common day from it on.
+     * The days of one ride, from today on: those of its trip and its twins, counted on its service day.
+     * breaksCommonDay is true for the ride that runs on none of the days on which all rides before it run, so the
+     * journey has no common day from it on.
      */
-    record RideDays(ServiceDays days, int departureDayOffset, boolean breaksCommonDay) {}
+    record RideDays(ServiceDays days, boolean breaksCommonDay) {}
 
     private JourneyRunningDays() {
     }
@@ -58,10 +57,8 @@ final class JourneyRunningDays {
     /** The days of the ride that turned before into after, both {@link #withRide} results. */
     static RideDays rideDays(SoFar before, SoFar after, TimetableStore store, int boardEvent, int alightEvent,
                              TransitGraph graph) {
-        int departureDayOffset = Math.floorDiv(store.departureSeconds(boardEvent), GtfsTime.SECONDS_PER_DAY);
         boolean breaksCommonDay = !before.days().isEmpty() && after.days().isEmpty();
-        return new RideDays(graph.upcomingDays(store.rideDays(boardEvent, alightEvent)), departureDayOffset,
-                breaksCommonDay);
+        return new RideDays(graph.upcomingDays(store.rideDays(boardEvent, alightEvent)), breaksCommonDay);
     }
 
     /**

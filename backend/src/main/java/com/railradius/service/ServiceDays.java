@@ -90,8 +90,9 @@ public record ServiceDays(int firstWord, long[] words) {
                 .map(j -> (firstWord + i) * DAYS_PER_WORD + j));
     }
 
-    private ServiceDays movedBack(int dayShift) {
-        if (dayShift == 0) return this;
+    /** Every day dayShift (0 to 63) days earlier; {@link #EVERY_DAY} stays as it is. */
+    ServiceDays movedBack(int dayShift) {
+        if (dayShift == 0 || this == EVERY_DAY) return this;
         // Moving back can reach into the word before the first one
         long[] result = new long[words.length + 1];
         for (int i = 0; i < result.length; i++) {

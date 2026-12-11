@@ -19,6 +19,8 @@ import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -49,6 +51,8 @@ public class GtfsFeedLoader {
     private static final int STOP_TIMES_PROGRESS_LOG_INTERVAL = 500_000;
     // ~150 m: same-name stops of one feed closer than this are one station
     private static final double SAME_NAME_STOP_RADIUS_DEG = 0.0015;
+    // Between a trip's or service's ID and the amount its part's times move by, when its days move by several (#242)
+    private static final String PART_SEPARATOR = "@";
 
     // Some feeds split one platform into separate arrival and departure stops
     private static final List<Pattern> ARRIVAL_DEPARTURE_PATTERNS = List.of(
@@ -71,7 +75,9 @@ public class GtfsFeedLoader {
     private final StationOverrides overrides = new StationOverrides();
     private final NotRailRules notRailRules = new NotRailRules();
 
-    private record GtfsStop(String stopId, String name, double lat, double lon, String parentStation) {}
+    /** timeZone is the stop's {@code stop_timezone}, null if it has none. */
+    private record GtfsStop(String stopId, String name, double lat, double lon, String parentStation,
+                            String timeZone) {}
 
     private record GtfsStopTime(String stopId, int sequence, int arrivalSeconds, int departureSeconds) {}
 
@@ -80,9 +86,11 @@ public class GtfsFeedLoader {
      * Stations are keyed by canonical ID and only enter the network once a rail trip uses them.
      * Services are those of the rail trips that the calendar knows, by raw ID.
      * notRailTrips are the trips of routes a {@link NotRailRules} agency rule drops, by raw ID; notRailStops collects
-     * the raw stops of every dropped trip with its rule, to report those no kept trip serves.
+     * the raw stops of every dropped trip with its rule, to report those no kept trip serves. services holds the days
+     * of every canonical service ID, to which a trip moved onto the reference clock adds its own (#242).
      */
-    private record FeedTables(String source, Map<String, RailRoute> routes, Map<String, RailTrip> trips,
+    private record FeedTables(String source, FeedClock clock, Map<String, RailRoute> routes,
+                              Map<String, RailTrip> trips, Map<String, ServiceDays> services,
                               Map<String, String> rawToCanonicalService,
                               Map<String, String> rawToCanonicalStop, Map<String, Station> stations,
                               Set<String> hiddenRawStops, Map<String, NotRailRules.Rule> notRailTrips,
@@ -174,6 +182,7 @@ public class GtfsFeedLoader {
     private ParsedFeed readFeed(File file, String source) throws IOException {
         try (ZipFile zipFile = new ZipFile(file)) {
             Map<String, RailRoute> routes = RailTripReader.loadRailRoutes(zipFile, source, trainCategories);
+            FeedClock clock = FeedClock.read(zipFile, (int) LocalDate.now(FeedClock.REFERENCE_ZONE).toEpochDay());
             Map<String, GtfsStop> stops = loadStops(zipFile);
             Map<String, RailTrip> trips =
                     RailTripReader.loadRailTrips(zipFile, routes, trainCategories.columnOf(source).orElse(null));
@@ -191,7 +200,7 @@ public class GtfsFeedLoader {
             StationNameCasing casing =
                     StationNameCasing.of(zipFile, stops.values().stream().map(GtfsStop::name).toList());
             StopNameTranslations translations = StopNameTranslations.load(zipFile);
-            Map<String, String> rawToCanonical = buildStations(stops, source, casing, translations, stations);
+            Map<String, String> rawToCanonical = buildStations(stops, source, clock, casing, translations, stations);
             log.info("  Stop ID mapping: {} raw IDs -> {} canonical IDs",
                     rawToCanonical.size(), rawToCanonical.values().stream().distinct().count());
             if (rawToCanonical.isEmpty()) {
@@ -206,8 +215,8 @@ public class GtfsFeedLoader {
             RareTrainFilter.dropRareTrains(zipFile, trips, services, rawToCanonical);
             Map<String, ServiceDays> canonicalServices = new HashMap<>();
             Map<String, String> rawToCanonicalService = canonicalServices(services, trips, source, canonicalServices);
-            FeedTables tables = new FeedTables(source, routes, trips, rawToCanonicalService, rawToCanonical,
-                    stations, hiddenRawStops, notRailTrips, new ConcurrentHashMap<>());
+            FeedTables tables = new FeedTables(source, clock, routes, trips, canonicalServices, rawToCanonicalService,
+                    rawToCanonical, stations, hiddenRawStops, notRailTrips, new ConcurrentHashMap<>());
             List<ParsedFeed.Trip> parsedTrips = loadStopTimes(zipFile, tables);
             return new ParsedFeed(appliedOverrides, timespan, canonicalServices, stations, parsedTrips,
                     removedStations(tables), translatedNames);
@@ -303,11 +312,12 @@ public class GtfsFeedLoader {
             int latCol = csv.column("stop_lat");
             int lonCol = csv.column("stop_lon");
             int parentCol = csv.column("parent_station");
+            int timeZoneCol = csv.column("stop_timezone");
             for (String[] row = csv.next(); row != null; row = csv.next()) {
                 String stopId = field(row, idCol);
                 if (stopId == null) continue;
-                stops.put(stopId, new GtfsStop(stopId, field(row, nameCol),
-                        doubleField(row, latCol), doubleField(row, lonCol), field(row, parentCol)));
+                stops.put(stopId, new GtfsStop(stopId, field(row, nameCol), doubleField(row, latCol),
+                        doubleField(row, lonCol), field(row, parentCol), field(row, timeZoneCol)));
             }
         }
         return stops;
@@ -328,7 +338,7 @@ public class GtfsFeedLoader {
                     hidden.add(stop.stopId());
                 } else if (override.action() == StationOverrides.Action.MOVE) {
                     stops.put(stop.stopId(), new GtfsStop(stop.stopId(), stop.name(), override.lat(), override.lon(),
-                            stop.parentStation()));
+                            stop.parentStation(), stop.timeZone()));
                 }
                 applied.add(applied(stop, source, override));
             });
@@ -374,10 +384,13 @@ public class GtfsFeedLoader {
 
     /**
      * Merges same-name stops close to each other, puts one station per merged group into {@code stations}
-     * and returns raw stop ID -> canonical stop ID. Stops without coordinates are skipped.
+     * and returns raw stop ID -> canonical stop ID. Stops without coordinates are skipped. A station's time zone is
+     * its stop's {@code stop_timezone}, else the feed's.
      */
-    private Map<String, String> buildStations(Map<String, GtfsStop> stops, String source, StationNameCasing casing,
-                                              StopNameTranslations translations, Map<String, Station> stations) {
+    private Map<String, String> buildStations(Map<String, GtfsStop> stops, String source, FeedClock clock,
+                                              StationNameCasing casing, StopNameTranslations translations,
+                                              Map<String, Station> stations) {
+        String feedZone = clock == FeedClock.REFERENCE ? null : clock.zone().getId();
         Map<String, GtfsStop> validStops = new LinkedHashMap<>();
         for (GtfsStop stop : stops.values()) {
             if (stop.lat() == 0.0 && stop.lon() == 0.0) continue;
@@ -399,6 +412,8 @@ public class GtfsFeedLoader {
                     .longitude(representative.lon())
                     .parentStation(representative.parentStation() != null
                             ? canonicaliseStopId(representative.parentStation(), source) : null)
+                    .timeZone(representative.timeZone() == null ? feedZone
+                            : FeedClock.zoneOf(representative.timeZone()).map(ZoneId::getId).orElse(feedZone))
                     .build());
             // The station's own ID, so the stops merged into it don't each hold a copy (S16)
             rawToCanonical.put(stop.stopId(), station.getId());
@@ -556,14 +571,58 @@ public class GtfsFeedLoader {
                         .build());
                 edgesAdded++;
             }
-            parsedTrips.add(new ParsedFeed.Trip(tripId, stopSequence, trip.info(),
-                    tables.rawToCanonicalService().get(trip.serviceId()), connections));
+            addOnReferenceClock(new ParsedFeed.Trip(tripId, stopSequence, trip.info(),
+                    tables.rawToCanonicalService().get(trip.serviceId()), connections), tables, parsedTrips);
         }
         if (skippedNoMapping > 0 || skippedSelfLoop > 0) {
             log.warn("  Batch: {} edges added, {} skipped (no mapping), {} skipped (self-loop)",
                     edgesAdded, skippedNoMapping, skippedSelfLoop);
         }
         return edgesAdded;
+    }
+
+    /**
+     * Adds the trip with its times moved onto the reference clock (#242): as it is, or once per part of its days that
+     * moves by another amount, each with a trip ID and a service ID of its own.
+     */
+    private static void addOnReferenceClock(ParsedFeed.Trip trip, FeedTables tables,
+                                            List<ParsedFeed.Trip> parsedTrips) {
+        ServiceDays days = trip.serviceId() != null ? tables.services().get(trip.serviceId()) : ServiceDays.EVERY_DAY;
+        List<FeedClock.Part> parts = tables.clock().parts(days);
+        int earliestSeconds = trip.connections().stream()
+                .mapToInt(c -> Math.min(c.getDepartureTimeSeconds(), c.getArrivalTimeSeconds())).min().orElse(0);
+        for (FeedClock.Part feedPart : parts) {
+            FeedClock.Part part = FeedClock.onReferenceClock(feedPart, earliestSeconds);
+            if (part.shiftSeconds() == 0 && part.days() == days) {
+                parsedTrips.add(trip);
+                continue;
+            }
+            String tripId = parts.size() == 1 ? trip.tripId() : trip.tripId() + PART_SEPARATOR + part.shiftSeconds();
+            parsedTrips.add(new ParsedFeed.Trip(tripId, trip.stopIds(), trip.info(),
+                    partServiceId(trip.serviceId(), days, part, tables.services()),
+                    shifted(trip.connections(), tripId, part.shiftSeconds())));
+        }
+    }
+
+    /** The service of a trip's part: the trip's own if the part runs on all its days, else one added for the part. */
+    private static String partServiceId(String serviceId, ServiceDays ownDays, FeedClock.Part part,
+                                        Map<String, ServiceDays> services) {
+        if (serviceId == null || part.days() == ownDays) return serviceId;
+        String partId = serviceId + PART_SEPARATOR + part.shiftSeconds();
+        services.putIfAbsent(partId, part.days());
+        return partId;
+    }
+
+    /** Copies of connections as trip tripId, with their times shiftSeconds later. */
+    private static List<Connection> shifted(List<Connection> connections, String tripId, int shiftSeconds) {
+        return connections.stream().map(c -> Connection.builder()
+                .tripId(tripId)
+                .routeName(c.getRouteName())
+                .fromStopId(c.getFromStopId())
+                .toStopId(c.getToStopId())
+                .departureTimeSeconds(c.getDepartureTimeSeconds() + shiftSeconds)
+                .arrivalTimeSeconds(c.getArrivalTimeSeconds() + shiftSeconds)
+                .build()).toList();
     }
 
     /** The rule of the first coach stop the trip calls at: then it is a coach, not a train. */

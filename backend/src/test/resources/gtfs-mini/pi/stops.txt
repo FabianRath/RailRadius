@@ -1,0 +1,3 @@
+stop_id,stop_name,stop_lat,stop_lon,parent_station,stop_timezone
+PB,Pi Brussels,50.8354,4.3365,,
+PL,St Pancras,51.5319,-0.1263,,Europe/London

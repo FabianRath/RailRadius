@@ -17,4 +17,6 @@ public class Station {
     private String parentStation;
     // ISO 3166-1 alpha-2 code from the coordinates; null at sea or outside the covered countries
     private String country;
+    // IANA zone its clocks show (stop_timezone, else the feed's agency_timezone); null: the reference zone (#242)
+    private String timeZone;
 }

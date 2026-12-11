@@ -3,13 +3,13 @@ package com.railradius.service;
 import com.railradius.dto.JourneyLeg;
 import com.railradius.dto.ReachableStation;
 import com.railradius.dto.ReachableStationSummary;
-import com.railradius.dto.RunningDays;
 import com.railradius.model.Connection;
 import com.railradius.model.JourneyPath;
 import com.railradius.model.Station;
 import com.railradius.util.GtfsTime;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -42,8 +42,10 @@ public class JourneyLegBuilder {
         JourneyPath path = journey.path();
         ServiceDays runningDays = journey.runningDays();
         List<JourneyRunningDays.RideDays> rideDays = journey.rideDays();
+        List<Connection> connections = path.getConnections();
         // The journey runs on the days its first train leaves on
-        int dayOffset = rideDays.isEmpty() ? 0 : rideDays.getFirst().departureDayOffset();
+        int dayOffset = connections.isEmpty() ? 0
+                : departureDayOffset(graph, connections.getFirst(), rideDays.getFirst().days());
         return Optional.of(ReachableStation.builder()
                 .stopId(stopId)
                 .stopName(station.getName())
@@ -55,7 +57,7 @@ public class JourneyLegBuilder {
                 .totalDurationMinutes(path.getTotalDurationMinutes())
                 .path(path.getStationIds())
                 .pathNames(path.getStationIds().stream().map(id -> stationName(graph, id)).toList())
-                .legs(buildLegs(graph, path.getConnections(), rideDays))
+                .legs(buildLegs(graph, connections, rideDays))
                 .runningDays(JourneyRunningDays.describe(runningDays, dayOffset).orElse(null))
                 .hasCommonDay(!runningDays.isEmpty())
                 .roundTripStation(roundTripStation(path.getStationIds()).map(id -> stationName(graph, id)).orElse(null))
@@ -95,8 +97,11 @@ public class JourneyLegBuilder {
                 rideEnd++;
             }
             Connection last = connections.get(rideEnd - 1);
-            legs.add(trainLeg(graph, connections.get(rideStart), last)
-                    .runningDays(legDays(rideDays.get(rideOf[rideStart])))
+            Connection first = connections.get(rideStart);
+            // A leg joining several rides of one train runs on the first ride's days
+            ServiceDays days = rideDays.get(rideOf[rideStart]).days();
+            legs.add(trainLeg(graph, first, last, serviceEpochDay(days))
+                    .runningDays(JourneyRunningDays.describe(days, departureDayOffset(graph, first, days)).orElse(null))
                     .breaksCommonDay(breaksCommonDay(rideDays, rideOf[rideStart], rideOf[rideEnd - 1]))
                     .build());
 
@@ -133,9 +138,28 @@ public class JourneyLegBuilder {
         return rideOf;
     }
 
-    /** A leg joining several rides of one train runs on the first ride's days. */
-    private static RunningDays legDays(JourneyRunningDays.RideDays ride) {
-        return JourneyRunningDays.describe(ride.days(), ride.departureDayOffset()).orElse(null);
+    /** The service day whose clocks set a ride's local times (#242): its first day from today on, else today. */
+    private static int serviceEpochDay(ServiceDays days) {
+        return days.epochDays().findFirst()
+                .orElse((int) LocalDate.now(FeedClock.REFERENCE_ZONE).toEpochDay());
+    }
+
+    /** How many days after its service day a ride leaves, by the clocks where it leaves. */
+    private static int departureDayOffset(ServedGraph graph, Connection first, ServiceDays days) {
+        int localSeconds = localSeconds(graph, first.getFromStopId(), first.getDepartureTimeSeconds(),
+                serviceEpochDay(days));
+        return Math.floorDiv(localSeconds, GtfsTime.SECONDS_PER_DAY);
+    }
+
+    /** A store time at a station as its clocks show it on that service day. */
+    private static int localSeconds(ServedGraph graph, String stopId, int referenceSeconds, int serviceEpochDay) {
+        Station s = graph.station(stopId);
+        return LocalTimes.localSeconds(s != null ? s.getTimeZone() : null, referenceSeconds, serviceEpochDay);
+    }
+
+    /** A local time as the API gives it: HH:MM:SS, past 24 h on a later day, a day later on an earlier one. */
+    private static String clockTime(int localSeconds) {
+        return GtfsTime.format(localSeconds < 0 ? localSeconds + GtfsTime.SECONDS_PER_DAY : localSeconds);
     }
 
     private static boolean breaksCommonDay(List<JourneyRunningDays.RideDays> rideDays, int firstRide, int lastRide) {
@@ -143,7 +167,8 @@ public class JourneyLegBuilder {
                 .anyMatch(JourneyRunningDays.RideDays::breaksCommonDay);
     }
 
-    private static JourneyLeg.JourneyLegBuilder trainLeg(ServedGraph graph, Connection first, Connection last) {
+    private static JourneyLeg.JourneyLegBuilder trainLeg(ServedGraph graph, Connection first, Connection last,
+                                                         int serviceEpochDay) {
         int rideMinutes = GtfsTime.diffMinutes(first.getDepartureTimeSeconds(), last.getArrivalTimeSeconds());
         Optional<TripInfo> tripInfo = graph.tripInfo(first.getStoreTrip());
         return JourneyLeg.builder()
@@ -158,8 +183,10 @@ public class JourneyLegBuilder {
                 .toStopId(last.getToStopId())
                 .fromCountry(stationCountry(graph, first.getFromStopId()))
                 .toCountry(stationCountry(graph, last.getToStopId()))
-                .departureTime(first.getDepartureTime())
-                .arrivalTime(last.getArrivalTime())
+                .departureTime(clockTime(localSeconds(graph, first.getFromStopId(),
+                        first.getDepartureTimeSeconds(), serviceEpochDay)))
+                .arrivalTime(clockTime(localSeconds(graph, last.getToStopId(),
+                        last.getArrivalTimeSeconds(), serviceEpochDay)))
                 .duration(GtfsTime.formatDuration(rideMinutes))
                 .durationMinutes(rideMinutes);
     }
