@@ -1,6 +1,7 @@
 package com.railradius.service;
 
 import com.railradius.model.Station;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -12,8 +13,12 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.offset;
@@ -25,6 +30,10 @@ class BrowserDataFileTest {
     // Relative to backend/, where Maven runs the tests; the browser engine's build check reads it (browser-engine/)
     private static final Path ENGINE_CHECK_DIR = Path.of("target/browser-engine-check");
     private static final String SAME_RESULT_SUFFIX = ".same-result.txt";
+    // A store-positions dump line: station, transfers, minutes, then the rides as "trip board alight | ..."
+    private static final String FIELD_SEPARATOR = "\t";
+    private static final String RIDE_SEPARATOR = " \\| ";
+    private static final int POSITIONS_FIELD = 3;
 
     @TempDir
     Path tempDir;
@@ -43,32 +52,79 @@ class BrowserDataFileTest {
         assertThat(searchView(read.store())).containsExactlyElementsOf(searchView(served.store()));
     }
 
+    // Files of an earlier format or combination would fail the engine's check
+    @BeforeAll
+    static void emptyTheEngineCheckDirectory() throws IOException {
+        if (!Files.isDirectory(ENGINE_CHECK_DIR)) return;
+        try (Stream<Path> files = Files.list(ENGINE_CHECK_DIR)) {
+            for (Path file : files.toList()) {
+                Files.delete(file);
+            }
+        }
+    }
+
     /**
-     * Strict: the same rides at the same store positions as the server. Same result: what the recording holds (#32).
-     * The file, the server's strict results and the same-result recording are also left in {@link #ENGINE_CHECK_DIR}:
-     * the browser engine's build check searches the same file in WebAssembly and must find the same (#10).
+     * Per region (#258), searches from each of the region's stations. Strict: the same rides at the same store
+     * positions as the server, counted within the region. Same result: what the server finds (#32). Each region's
+     * file, its strict results and its same-result results are also left in {@link #ENGINE_CHECK_DIR}: the browser
+     * engine's build check searches the same file in WebAssembly and must find the same (#10).
      */
     @ParameterizedTest
     @MethodSource("feedCombinations")
-    void searchingTheFileFindsWhatTheServerFinds(List<String> feeds) throws IOException {
-        TransitGraph server = GtfsTestFixtures.load(tempDir, feeds.toArray(String[]::new));
-        Path file = tempDir.resolve("browser-data.bin");
-        BrowserDataFile.write(server.served(), file);
-        TransitGraph browser = TransitGraph.withToday(GtfsTestFixtures.TODAY);
-        browser.serve(BrowserDataFile.read(file));
-
-        String serverDump = SearchSnapshotTest.dump(server, SearchSnapshot.RideFormat.STORE_POSITIONS);
-
-        assertThat(SearchSnapshotTest.dump(browser, SearchSnapshot.RideFormat.STORE_POSITIONS)).isEqualTo(serverDump);
-        Path sameResult = SearchSnapshotTest.recording(feeds, SearchSnapshot.RideFormat.STATIONS_AND_TIMES);
-        assertThat(SearchSnapshotTest.dump(browser, SearchSnapshot.RideFormat.STATIONS_AND_TIMES))
-                .isEqualTo(Files.readString(sameResult));
+    void searchingEachRegionsFileFindsWhatTheServerFinds(List<String> feeds) throws IOException {
+        TransitGraph server = GtfsTestFixtures.loadWithWorldBorders(tempDir, feeds.toArray(String[]::new));
         String combination = String.join("+", feeds);
-        Files.createDirectories(ENGINE_CHECK_DIR);
-        Files.copy(file, ENGINE_CHECK_DIR.resolve(combination + ".bin"), StandardCopyOption.REPLACE_EXISTING);
-        Files.writeString(ENGINE_CHECK_DIR.resolve(combination + ".txt"), serverDump);
-        Files.copy(sameResult, ENGINE_CHECK_DIR.resolve(combination + SAME_RESULT_SUFFIX),
-                StandardCopyOption.REPLACE_EXISTING);
+
+        for (StoreRegion region : StoreRegion.of(server.served())) {
+            Path file = tempDir.resolve(region.name() + ".bin");
+            write(server.served(), region, file);
+            TransitGraph browser = TransitGraph.withToday(GtfsTestFixtures.TODAY);
+            browser.serve(BrowserDataFile.read(file));
+            List<String> starts = startIds(server.served(), region);
+            String strict = inRegion(SearchSnapshotTest.dump(server, SearchSnapshot.RideFormat.STORE_POSITIONS, starts),
+                    region);
+            String sameResult = SearchSnapshotTest.dump(server, SearchSnapshot.RideFormat.STATIONS_AND_TIMES, starts);
+
+            assertThat(SearchSnapshotTest.dump(browser, SearchSnapshot.RideFormat.STORE_POSITIONS)).as(region.name())
+                    .isEqualTo(strict);
+            assertThat(SearchSnapshotTest.dump(browser, SearchSnapshot.RideFormat.STATIONS_AND_TIMES))
+                    .as(region.name()).isEqualTo(sameResult);
+            String name = combination + "." + region.name();
+            Files.createDirectories(ENGINE_CHECK_DIR);
+            Files.copy(file, ENGINE_CHECK_DIR.resolve(name + ".bin"), StandardCopyOption.REPLACE_EXISTING);
+            Files.writeString(ENGINE_CHECK_DIR.resolve(name + ".txt"), strict);
+            Files.writeString(ENGINE_CHECK_DIR.resolve(name + SAME_RESULT_SUFFIX), sameResult);
+        }
+    }
+
+    // The mini feeds have no calendar, so no days to list: the graph gets made-up ones. Nothing of "merged" is left
+    // in the store, as if a feed's stations and trips had all been merged into another feed's
+    @Test
+    void eachRegionsFileHoldsOnlyItsStationsAndFeeds() throws IOException {
+        ServedGraph loaded = GtfsTestFixtures.loadWithWorldBorders(tempDir, "alpha", "beta", "testamerica").served();
+        LocalDate day = LocalDate.of(2026, 1, 1);
+        ServedGraph served = new ServedGraph(loaded.stations(), loaded.translatedNames(), loaded.tripInfos(),
+                loaded.store(), List.of(feed("alpha", day, day), feed("beta", day, day), feed("merged", day, day),
+                feed("testamerica", day, day)), loaded.searchIndex());
+        List<StoreRegion> regions = StoreRegion.of(served);
+        assertThat(regions).extracting(StoreRegion::name).containsExactly("europe", "north-america");
+
+        for (StoreRegion region : regions) {
+            Path file = tempDir.resolve(region.name() + ".bin");
+            write(served, region, file);
+            BrowserDataFile.BrowserData read = BrowserDataFile.read(file);
+
+            assertThat(read.stations()).extracting(Station::getId)
+                    .containsExactlyInAnyOrderElementsOf(startIds(served, region));
+            assertThat(read.store().tripCount()).isEqualTo(region.tripCount());
+            assertThat(read.notice()).contains("region " + region.name());
+        }
+        assertThat(regions.getFirst().feeds(served, regions)).extracting(FeedTimespan::source)
+                .containsExactly("alpha", "beta", "merged");
+        assertThat(regions.getLast().feeds(served, regions)).extracting(FeedTimespan::source)
+                .containsExactly("merged", "testamerica");
+        assertThat(BrowserDataFile.read(tempDir.resolve("north-america.bin")).notice())
+                .contains("testamerica 2026-01-01").doesNotContain("alpha", "beta");
     }
 
     @Test
@@ -133,9 +189,9 @@ class BrowserDataFileTest {
         List<FeedTimespan> feeds = List.of(feed("alpha", LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 12)),
                 feed("beta", LocalDate.of(2026, 3, 1), LocalDate.of(2026, 6, 30)));
 
-        String notice = BrowserDataFile.notice(feeds);
+        String notice = BrowserDataFile.notice("europe", feeds);
 
-        assertThat(notice).contains("Open Database License", "alpha 2026-01-01 2026-12-12",
+        assertThat(notice).contains("region europe", "Open Database License", "alpha 2026-01-01 2026-12-12",
                 "beta 2026-03-01 2026-06-30");
     }
 
@@ -145,8 +201,43 @@ class BrowserDataFileTest {
 
     private BrowserDataFile.BrowserData writeAndRead(ServedGraph served) throws IOException {
         Path file = tempDir.resolve("browser-data.bin");
-        BrowserDataFile.write(served, file);
+        writeOnlyRegion(served, file);
         return BrowserDataFile.read(file);
+    }
+
+    /** Writes the region's file with the region's feeds, as the browser data store does. */
+    static void write(ServedGraph served, StoreRegion region, Path file) throws IOException {
+        BrowserDataFile.write(served, region, region.feeds(served, StoreRegion.of(served)), file);
+    }
+
+    /** Writes the file of the graph's only region. */
+    static void writeOnlyRegion(ServedGraph served, Path file) throws IOException {
+        List<StoreRegion> regions = StoreRegion.of(served);
+        assertThat(regions).hasSize(1);
+        write(served, regions.getFirst(), file);
+    }
+
+    /** The IDs of the region's stations, sorted. */
+    static List<String> startIds(ServedGraph served, StoreRegion region) {
+        return IntStream.range(region.firstStation(), region.endStation())
+                .mapToObj(station -> served.store().stations().id(station)).sorted().toList();
+    }
+
+    /** A dump of rides as store positions with each position counted within the region, as its file counts them. */
+    private static String inRegion(String dump, StoreRegion region) {
+        return dump.lines().map(line -> {
+            String[] fields = line.split(FIELD_SEPARATOR, -1);
+            if (line.startsWith("#") || fields[POSITIONS_FIELD].isEmpty()) return line;
+            fields[POSITIONS_FIELD] = Arrays.stream(fields[POSITIONS_FIELD].split(RIDE_SEPARATOR))
+                    .map(ride -> {
+                        String[] positions = ride.split(" ");
+                        return (Integer.parseInt(positions[0]) - region.firstTrip()) + " "
+                                + (Integer.parseInt(positions[1]) - region.firstEvent()) + " "
+                                + (Integer.parseInt(positions[2]) - region.firstEvent());
+                    })
+                    .collect(Collectors.joining(" | "));
+            return String.join(FIELD_SEPARATOR, fields);
+        }).collect(Collectors.joining("\n", "", "\n"));
     }
 
     /** One line per event, trip and station with every value the search reads from the store. */

@@ -47,14 +47,19 @@ class PastDaysTest {
             TransitGraph loaded = GtfsTestFixtures.load(dir, today, feedFolders);
             TransitGraph readBack = TransitGraph.withToday(today);
             readBack.serve(GtfsTestFixtures.binaryCacheStore(dir).load().orElseThrow());
-            Path browserFile = dir.resolve("browser-data.bin");
-            BrowserDataFile.write(loaded.served(), browserFile);
-            TransitGraph browser = TransitGraph.withToday(today);
-            browser.serve(BrowserDataFile.read(browserFile));
 
             assertThat(sameResult(loaded)).as("loaded on %s", today).isEqualTo(expected);
             assertThat(sameResult(readBack)).as("read back on %s", today).isEqualTo(expected);
-            assertThat(sameResult(browser)).as("browser file on %s", today).isEqualTo(expected);
+            for (StoreRegion region : StoreRegion.of(loaded.served())) {
+                Path browserFile = dir.resolve(region.name() + ".bin");
+                BrowserDataFileTest.write(loaded.served(), region, browserFile);
+                TransitGraph browser = TransitGraph.withToday(today);
+                browser.serve(BrowserDataFile.read(browserFile));
+
+                assertThat(sameResult(browser)).as("browser file of %s on %s", region.name(), today)
+                        .isEqualTo(SearchSnapshotTest.dump(withEveryDay, SearchSnapshot.RideFormat.STATIONS_AND_TIMES,
+                                BrowserDataFileTest.startIds(loaded.served(), region)));
+            }
         }
     }
 

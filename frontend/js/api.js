@@ -83,10 +83,7 @@ export function fetchStationNames(language) {
     return requestJson(`/api/station-names?${new URLSearchParams({ lang: language })}`);
 }
 
-/**
- * The stations the map names ({ id, name, latitude, longitude, importance }), for a browser without the engine
- * (#108).
- */
+/** The stations the map names ({ id, name, latitude, longitude, importance }), of every region (#108, #258). */
 export function fetchStationLabels() {
     return requestJson('/api/station-labels');
 }
@@ -96,7 +93,10 @@ export function fetchJourney(params) {
     return requestJson(`/api/reachability/journey?${new URLSearchParams(params)}`);
 }
 
-/** The server's browser data file: version, path and size; fails with HTTP 404 while it is built. */
+/**
+ * The server's browser data files: each region's version, path, size and bounds in regions (#258), Europe's also at
+ * the top level, the engine's version and the server's today; fails with HTTP 404 while they are built.
+ */
 export function fetchBrowserData() {
     return requestJson('/api/browser-data');
 }

@@ -1,77 +1,79 @@
-// Searching in the browser (#12): owns the engine's worker (js/engine-worker.js) and the data version it has loaded.
-// Every failure leaves the search to the server: the caller catches it and streams instead.
-import { countBrowserSearch, fetchBrowserData, fetchRideJourney, fetchStationLabels } from './api.js';
+// Searching in the browser (#12): owns the engine's worker (js/engine-worker.js) and the data version it has loaded,
+// of one region at a time (#258). Every failure leaves the search to the server: the caller catches it and streams
+// instead.
+import { countBrowserSearch, fetchBrowserData, fetchRideJourney } from './api.js';
 import {
     ENGINE_SEARCH_TIMEOUT_MS, engineWaitMs, matchesServer, mayRunEngine, maxJourneyMinutesOf, timeLimited
 } from './engine-rules.js';
-
-// The data version this browser last loaded, so its file is in the HTTP cache
-const LOADED_VERSION_KEY = 'railradius.browserDataVersion';
+import { regionsOf, regionToLoad, staleVersionKeys, versionKey } from './region-rules.js';
 
 let worker = null;
-// What the worker searches with ({ version, engineVersion, today }, named like /api/browser-data); null until it is
-// loaded, while a new one loads, and after a failure
+// What the worker searches with ({ region, version, engineVersion, today }, named like /api/browser-data, and
+// stationIds: the IDs of the region's stations); null until it is loaded, while a new one loads, and after a failure
 let loaded = null;
 let loading = null;
 let loadStartedMs = null;
+// The place ({ latitude, longitude }, a station or the first view's centre) whose region to load, and how often it
+// changed, so a load that ends after a newer place was asked for loads that one's region next
+let wantedPlace = null;
+let wantedCount = 0;
+let staleVersionsForgotten = false;
 // After an engine failure this visit searches on the server only
 let failed = false;
 let nextRequestId = 1;
-// Gets the stations the map names, once per loaded data file (#96), or from the server without an engine (#108)
-let onStationLabels = () => {};
-let labelsShown = false;
 // Requests sent to the worker and not answered yet: id -> { resolve, reject, onStations }
 const pending = new Map();
 
 /**
- * Starts loading the engine and the server's data in the background, if this browser may search on its own and
- * nothing is loaded or loading yet. Called once the map has loaded, so the first view keeps the bandwidth, and after
- * each search the server answered, which retries a load that failed (e.g. while the server built its file).
+ * Starts loading the engine and the data of the place's region ({ latitude, longitude }, a station or a view's
+ * centre; without one the last place asked for) in the background, if this browser may search on its own and that
+ * region isn't loaded or loading yet. Called once the first view or a linked station is known, so the first view
+ * keeps the bandwidth, and before and after each search, which loads the start's region and retries a load that
+ * failed (e.g. while the server built its files).
  */
-export function startBrowserEngine() {
-    if (!mayRunEngine(thisBrowser())) {
-        showServerStationLabels();
-        return;
+export function startBrowserEngine(place = null) {
+    forgetStaleVersions();
+    if (failed || !mayRunEngine(thisBrowser())) return;
+    if (place) {
+        if (place.id != null && loaded?.stationIds.has(place.id)) return;
+        wantedPlace = place;
+        wantedCount++;
     }
-    if (failed || loading || loaded) return;
+    if (loading) return;
+    const loadsCount = wantedCount;
     loadStartedMs = Date.now();
-    loading = loadData()
-        .catch(error => {
-            console.warn('The browser engine did not load, searching on the server:', error);
-            showServerStationLabels();
-        })
+    loading = loadData(wantedPlace)
+        .catch(error => console.warn('The browser engine did not load, searching on the server:', error))
         .finally(() => {
             loading = null;
+            if (wantedCount !== loadsCount) startBrowserEngine();
         });
 }
 
-/** Hands each loaded data file's station labels ({ name, latitude, longitude, importance }) to the callback. */
-export function onBrowserStationLabels(callback) {
-    onStationLabels = callback;
-}
-
 /**
- * Whether the next search can run in the browser: true once the engine is ready, waiting for a running load until
- * engineWaitMs says the server should answer instead (the load goes on for later searches).
+ * Whether a search from the station can run in the browser: true once the engine holds its region, waiting for a
+ * running load until engineWaitMs says the server should answer instead (the load goes on for later searches). A
+ * station of another region starts that region's load.
  */
-export async function waitForBrowserEngine() {
+export async function waitForBrowserEngine(station) {
+    startBrowserEngine(station);
     if (loading) {
         const waitMs = engineWaitMs(loadStartedMs, Date.now());
         await Promise.race([loading, new Promise(resolve => setTimeout(resolve, waitMs))]);
     }
-    return loaded !== null;
+    return holdsStation(station.id);
 }
 
 /**
- * Whether this browser loaded the server's current data file before, so it is in the HTTP cache (for a year) and
- * loading it needs no download. Fetch's only-if-cached can't tell: WebKit ignores it and downloads the file. If the
- * cache was cleared after all, the search still waits at most until engineWaitMs runs out.
+ * Whether this browser loaded the current data file of the station's region before, so it is in the HTTP cache (for
+ * a year) and loading it needs no download. Fetch's only-if-cached can't tell: WebKit ignores it and downloads the
+ * file. If the cache was cleared after all, the search still waits at most until engineWaitMs runs out.
  */
-export async function isBrowserDataCached() {
+export async function isBrowserDataCached(station) {
     if (failed || !mayRunEngine(thisBrowser())) return false;
     try {
-        const { version } = await fetchBrowserData();
-        return localStorage.getItem(LOADED_VERSION_KEY) === version;
+        const { region, version } = regionToLoad(await fetchBrowserData(), station);
+        return localStorage.getItem(versionKey(region)) === version;
     } catch {
         return false;
     }
@@ -79,10 +81,11 @@ export async function isBrowserDataCached() {
 
 /**
  * Searches in the browser and hands each round's new stations to onStations, like the server's stream. Fails if the
- * server's data, engine or today changed since the load (the new ones then load in the background) or the engine
- * fails.
+ * engine doesn't hold the start's region, if the server's data of that region, engine or today changed since the
+ * load (the new ones then load in the background) or the engine fails.
  */
 export async function searchInBrowser(params, onStations) {
+    if (!holdsStation(params.stationId)) throw new Error(`The browser engine holds no region of ${params.stationId}`);
     await checkMatchesServer();
     const startMs = Date.now();
     const { total } = await callEngine({ type: 'search', options: optionsOf(params) }, onStations,
@@ -93,8 +96,9 @@ export async function searchInBrowser(params, onStations) {
 
 /** A station's journey for a browser search: the engine's rides of its path, built into legs by the server. */
 export async function fetchBrowserJourney(params, stationId) {
-    const version = loaded?.version;
-    if (!version) throw new Error('The browser engine has no data loaded');
+    // Another region may have loaded since the search: its file has neither the start nor the rides
+    if (!holdsStation(params.stationId)) throw new Error(`The browser engine holds no region of ${params.stationId}`);
+    const { version } = loaded;
     // Searches again if another search ran since, so it gets the same limit
     const rides = await callEngine({ type: 'rides', options: optionsOf(params), stationId }, undefined,
         ENGINE_SEARCH_TIMEOUT_MS);
@@ -116,41 +120,71 @@ function thisBrowser() {
     };
 }
 
-async function loadData() {
+/** Loads the region of the place, unless the engine holds its current data already. */
+async function loadData(place) {
     const server = await fetchBrowserData();
+    const region = regionToLoad(server, place);
+    const wanted = serverRegion(server, region);
+    if (loaded?.region === region.region && matchesServer(loaded, wanted)) return;
     if (!worker) worker = startWorker();
-    const { engineVersion } = await callEngine({ type: 'load', path: server.path, today: server.today });
-    const candidate = { version: server.version, engineVersion, today: server.today };
-    if (!matchesServer(candidate, server)) {
+    // The worker holds one region: searches go to the server while it replaces the one it had
+    loaded = null;
+    const { engineVersion } = await callEngine({ type: 'load', path: region.path, today: server.today });
+    const candidate = { region: region.region, version: region.version, engineVersion, today: server.today };
+    if (!matchesServer(candidate, wanted)) {
         // The page holds another engine than the server names (a deploy since it loaded): a new worker fetches it
         stopWorker();
         throw new Error(`The browser engine ${engineVersion} is not the server's ${server.engineVersion}`);
     }
-    loaded = candidate;
-    rememberLoadedVersion(server.version);
-    console.log('Searches now run in the browser, data version', server.version);
-    onStationLabels(await callEngine({ type: 'stationLabels' }, undefined, ENGINE_SEARCH_TIMEOUT_MS));
-    labelsShown = true;
+    const labels = await callEngine({ type: 'stationLabels' }, undefined, ENGINE_SEARCH_TIMEOUT_MS);
+    loaded = { ...candidate, stationIds: new Set(labels.map(label => label.id)) };
+    rememberLoadedVersion(region.region, region.version);
+    console.log('Searches now run in the browser, region', region.region, 'data version', region.version);
 }
 
 async function checkMatchesServer() {
-    if (!loaded) throw new Error('The browser engine has no data loaded');
     const server = await fetchBrowserData();
-    if (matchesServer(loaded, server)) return;
+    const region = regionsOf(server).find(listed => listed.region === loaded.region);
+    if (region && matchesServer(loaded, serverRegion(server, region))) return;
     if (loaded.engineVersion !== server.engineVersion) stopWorker();
     loaded = null;
     startBrowserEngine();
-    throw new Error(`The server now searches with data ${server.version}, engine ${server.engineVersion}, `
-        + `today ${server.today}`);
+    throw new Error(`The server now searches with data ${region?.version} of ${region?.region}, `
+        + `engine ${server.engineVersion}, today ${server.today}`);
+}
+
+/** What the server searches a region with, named like the loaded data. */
+function serverRegion(server, region) {
+    return { version: region.version, engineVersion: server.engineVersion, today: server.today };
+}
+
+/** Whether the loaded region has the station: a start the engine doesn't have would find nothing. */
+function holdsStation(stationId) {
+    return loaded?.stationIds.has(stationId) ?? false;
 }
 
 // Storage can be blocked (private windows); the next link then simply searches on the server
-function rememberLoadedVersion(version) {
+function rememberLoadedVersion(region, version) {
     try {
-        localStorage.setItem(LOADED_VERSION_KEY, version);
+        localStorage.setItem(versionKey(region), version);
     } catch (error) {
         console.warn('Could not note the loaded data version:', error);
     }
+}
+
+/**
+ * Once per page: removes the stored data versions of regions the server no longer lists, and the one from before
+ * regions, whether or not this browser may run the engine. Not while the server builds its files (HTTP 404).
+ */
+function forgetStaleVersions() {
+    if (staleVersionsForgotten) return;
+    staleVersionsForgotten = true;
+    fetchBrowserData()
+        .then(server => {
+            staleVersionKeys(Object.keys(localStorage), regionsOf(server))
+                .forEach(key => localStorage.removeItem(key));
+        })
+        .catch(error => console.warn('Kept the stored data versions:', error));
 }
 
 function optionsOf(params) {
@@ -214,17 +248,6 @@ function giveUp(error) {
     failed = true;
     loaded = null;
     stopWorker();
-    showServerStationLabels();
-}
-
-/** The names the engine would give, from the server, when it doesn't run or failed before giving them (#108). */
-function showServerStationLabels() {
-    if (labelsShown) return;
-    labelsShown = true;
-    fetchStationLabels().then(onStationLabels).catch(error => {
-        labelsShown = false;
-        console.warn('The map shows no station names:', error);
-    });
 }
 
 function stopWorker() {

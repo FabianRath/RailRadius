@@ -1,7 +1,8 @@
 // The browser engine (#12) in a Web Worker, so a search never blocks the map. Each request is { id, type, ... };
 // it answers { id, type: 'stations' } per round of a search, then { id, type: 'done', result } or
 // { id, type: 'failed', message }. Between requests it runs the last search's remaining rounds one at a time (#187),
-// so a request waits at most for one round and raising the transfer count answers at once. Without a built engine
+// so a request waits at most for one round and raising the transfer count answers at once. It holds one region's
+// timetable at a time (#258): a load replaces the one before. Without a built engine
 // (frontend/engine/) the import fails and the page searches on the server.
 import { load } from '../engine/wasm-gc-module-runtime.js';
 import { contentVersionOf } from './engine-rules.js';

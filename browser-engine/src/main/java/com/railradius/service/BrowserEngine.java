@@ -15,7 +15,8 @@ import java.util.function.Consumer;
 
 /**
  * The browser engine (#7): the server's search on the browser's timetable file ({@link BrowserDataFile}), exported to
- * JavaScript by TeaVM. One graph at a time, and the last search's result for its stations' rides.
+ * JavaScript by TeaVM. One graph at a time, of one region (#258), and the last search's result for its stations'
+ * rides.
  * <p>
  * Searches run up to the page's highest transfer count, round by round (#187): a search answers once it has the
  * rounds asked for, and {@link #continueSearch} runs the others while the page waits. A search that differs only in
@@ -48,18 +49,24 @@ public final class BrowserEngine {
     public static void main(String[] args) {
     }
 
-    /** Loads an unzipped browser timetable file; today (yyyy-mm-dd) says which days are past. */
+    /**
+     * Loads an unzipped browser timetable file in place of the one loaded before, which it drops first, so two regions
+     * are never in memory at once; today (yyyy-mm-dd) says which days are past.
+     */
     @JSExport
     public static void load(Int8Array file, String today) throws IOException {
+        if (running != null) running.close();
+        graph = null;
+        search = null;
+        lastResult = null;
+        searched = null;
+        running = null;
+        finished = null;
         TransitGraph loaded = TransitGraph.withToday(LocalDate.parse(today));
         BinaryBlocks.Reader in = new BinaryBlocks.Reader(file.copyToJavaArray(), BrowserDataFile.FORMAT_VERSION);
         loaded.serve(BrowserDataFile.read(in));
         graph = loaded;
         search = new CompactReachabilitySearch(loaded);
-        lastResult = null;
-        searched = null;
-        running = null;
-        finished = null;
     }
 
     /**
@@ -120,9 +127,9 @@ public final class BrowserEngine {
     }
 
     /**
-     * The stations the map names (#96), as JSON: every station with coordinates, its importance how many stations its
-     * trips run to without a stop between. Fast trains skip stops, so a long-distance hub reaches many stations
-     * directly and a suburban stop two or three, however many trains stop there.
+     * The loaded region's stations with coordinates (#96), as JSON, its importance how many stations its trips run to
+     * without a stop between. The page takes their IDs to know which starts the region has (#258); the map's names
+     * come from the server's {@code /station-labels}, of every region.
      */
     @JSExport
     public static String stationLabels() {

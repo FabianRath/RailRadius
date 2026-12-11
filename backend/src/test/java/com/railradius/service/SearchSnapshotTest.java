@@ -37,6 +37,7 @@ class SearchSnapshotTest {
     static List<List<String>> feedCombinations() {
         return List.of(
                 List.of("alpha", "beta"),
+                List.of("alpha", "beta", "testamerica"),
                 List.of("alpha-fast-train", "beta"),
                 List.of("epsilon"),
                 List.of("eta"),
@@ -133,6 +134,14 @@ class SearchSnapshotTest {
     static String dump(TransitGraph graph, SearchSnapshot.RideFormat rideFormat) throws IOException {
         StringWriter out = new StringWriter();
         new SearchSnapshot(graph, rideFormat).writeEveryStation(out);
+        return out.toString();
+    }
+
+    /** The dump of the searches from these starts only. */
+    static String dump(TransitGraph graph, SearchSnapshot.RideFormat rideFormat, List<String> startIds)
+            throws IOException {
+        StringWriter out = new StringWriter();
+        new SearchSnapshot(graph, rideFormat).write(startIds, out);
         return out.toString();
     }
 
