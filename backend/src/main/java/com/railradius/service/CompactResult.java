@@ -18,10 +18,13 @@ import java.util.function.BiConsumer;
  */
 final class CompactResult {
 
-    private static final List<PathSummary> START_PATHS = List.of(new PathSummary(0, 0));
+    private static final List<PathSummary> START_PATHS = List.of(new PathSummary(0, 0, false));
 
-    /** A path's transfers and duration, which is all the stream sends of it. */
-    record PathSummary(int transfers, int durationMinutes) {}
+    /**
+     * A path's transfers and duration, and whether one of its trains has estimated days ({@link DataQuality}, #259):
+     * all the stream sends of it.
+     */
+    record PathSummary(int transfers, int durationMinutes, boolean estimated) {}
 
     /** A path's stations and connections, the exact days on which the whole journey runs, and each ride's days. */
     record Journey(JourneyPath path, ServiceDays runningDays, List<JourneyRunningDays.RideDays> rideDays) {}
@@ -130,7 +133,8 @@ final class CompactResult {
         for (int i = chosen.start()[station]; i < chosen.start()[station + 1]; i++) {
             int label = chosen.labels()[i];
             if (labels.transfers()[label] > maxTransfers) break;
-            paths.add(new PathSummary(labels.transfers()[label], labels.durationMinutes()[label]));
+            paths.add(new PathSummary(labels.transfers()[label], labels.durationMinutes()[label],
+                    LabelArena.ridesEstimatedTrip(label, labels.trip(), labels.previous(), store)));
         }
         return paths;
     }

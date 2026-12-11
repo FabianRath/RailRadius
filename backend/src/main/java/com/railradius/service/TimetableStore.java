@@ -36,6 +36,8 @@ final class TimetableStore {
     private final int[] evArrSec;
     private final DayPatterns dayPatterns;
     private final int[] tripDayPattern;
+    // Per trip its DataQuality bits
+    private final byte[] tripQuality;
     private final PackedStrings routeNames;
     private final int[] tripRouteName;
     private final PackedStrings tripIds;
@@ -62,6 +64,7 @@ final class TimetableStore {
         this.evArrSec = parts.evArrSec();
         this.dayPatterns = parts.dayPatterns();
         this.tripDayPattern = parts.tripDayPattern();
+        this.tripQuality = parts.tripQuality();
         this.routeNames = parts.routeNames();
         this.tripRouteName = parts.tripRouteName();
         this.tripIds = parts.tripIds();
@@ -101,14 +104,14 @@ final class TimetableStore {
     /** What the store was built of, as its parts. */
     TimetableStoreBuilder.Parts parts() {
         return new TimetableStoreBuilder.Parts(stations, tripFirstEvent, evStation, evDepSec, evArrSec, dayPatterns,
-                tripDayPattern, routeNames, tripRouteName, tripIds, depStart, depSec, depEvent);
+                tripDayPattern, tripQuality, routeNames, tripRouteName, tripIds, depStart, depSec, depEvent);
     }
 
     /** Reads what {@link #writeTo} wrote. Only evTrip is derived again, which is quick. */
     static TimetableStore readFrom(BinaryBlocks.Reader in) throws IOException {
         TimetableStoreBuilder.Parts parts = new TimetableStoreBuilder.Parts(StationTable.readFrom(in), in.ints(),
-                in.ints(), in.ints(), in.ints(), DayPatterns.readFrom(in), in.ints(), PackedStrings.readFrom(in),
-                in.ints(), PackedStrings.readFrom(in), in.ints(), in.ints(), in.ints());
+                in.ints(), in.ints(), in.ints(), DayPatterns.readFrom(in), in.ints(), in.bytes(),
+                PackedStrings.readFrom(in), in.ints(), PackedStrings.readFrom(in), in.ints(), in.ints(), in.ints());
         return new TimetableStore(parts, eventTrips(parts.tripFirstEvent()), in.longs(),
                 new StationCounts(in.ints(), in.ints()));
     }
@@ -125,6 +128,7 @@ final class TimetableStore {
         out.ints(evArrSec);
         dayPatterns.writeTo(out);
         out.ints(tripDayPattern);
+        out.bytes(tripQuality);
         routeNames.writeTo(out);
         out.ints(tripRouteName);
         tripIds.writeTo(out);
@@ -209,6 +213,15 @@ final class TimetableStore {
 
     int dayPattern(int trip) {
         return tripDayPattern[trip];
+    }
+
+    DataQuality quality(int trip) {
+        return DataQuality.ofBits(tripQuality[trip]);
+    }
+
+    /** Whether the trip's days are estimated rather than published per date ({@link DataQuality#isEstimated}). */
+    boolean isEstimated(int trip) {
+        return quality(trip).isEstimated();
     }
 
     /** The kept trip's ID ({@link MergedTrips}); the IDs of the trips merged into it are not kept. */
@@ -308,7 +321,8 @@ final class TimetableStore {
         long intArrays = (long) tripFirstEvent.length + evTrip.length + evStation.length + evDepSec.length
                 + evArrSec.length + tripDayPattern.length + tripRouteName.length + depStart.length + depSec.length + depEvent.length + nextStationCount.length
                 + stoppingTripCount.length;
-        return intArrays * Integer.BYTES + (long) regularDeparture.length * Long.BYTES + stations.sizeBytes()
+        return intArrays * Integer.BYTES + tripQuality.length + (long) regularDeparture.length * Long.BYTES
+                + stations.sizeBytes()
                 + dayPatterns.sizeBytes() + routeNames.sizeBytes() + tripIds.sizeBytes();
     }
 

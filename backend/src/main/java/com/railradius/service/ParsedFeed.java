@@ -27,7 +27,8 @@ record ParsedFeed(List<AppliedStationOverride> appliedOverrides, Optional<FeedTi
                   List<RemovedStation> removed, Map<String, Set<String>> translatedNames) {
 
     /** A kept trip with its stop sequence and the connections between its stops. */
-    record Trip(String tripId, List<String> stopIds, TripInfo info, String serviceId, List<Connection> connections) {}
+    record Trip(String tripId, List<String> stopIds, TripInfo info, String serviceId, DataQuality quality,
+                List<Connection> connections) {}
 
     /** A feed that adds nothing but the station overrides it applied before it was found to be unusable. */
     static ParsedFeed unusable(List<AppliedStationOverride> appliedOverrides) {
@@ -42,7 +43,7 @@ record ParsedFeed(List<AppliedStationOverride> appliedOverrides, Optional<FeedTi
         int connectionsAdded = 0;
         for (Trip trip : trips) {
             trip.stopIds().forEach(id -> network.addStationIfAbsent(stations.get(id)));
-            network.addTrip(trip.tripId(), trip.stopIds(), trip.info(), trip.serviceId());
+            network.addTrip(trip.tripId(), trip.stopIds(), trip.info(), trip.serviceId(), trip.quality());
             trip.connections().forEach(network::addConnection);
             connectionsAdded += trip.connections().size();
         }

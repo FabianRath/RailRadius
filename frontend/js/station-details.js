@@ -11,7 +11,7 @@ import {
 import { journeyRoute } from './journey.js';
 import { getStation } from './reachability.js';
 import {
-    runningDaysText, showsTrainDays, trainDaysText
+    hasEstimatedDays, runningDaysText, showsTrainDays, trainDaysText
 } from './running-days.js';
 import { t } from './i18n.js';
 import { localStationName, stationName } from './station-names.js';
@@ -115,6 +115,7 @@ export function closeStationDetails() {
 function stationDetailsHtml(station) {
     return summaryHtml(station)
         + runningDaysHtml(station)
+        + estimatedHtml(station)
         + roundTripHtml(station)
         + journeyHtml(station);
 }
@@ -146,7 +147,7 @@ function runningDaysHtml(station) {
         return noteHtml('triangle-alert', escapeHtml(noCommonDayText(station.legs)));
     }
     if (!station.runningDays) return '';
-    return noteHtml('calendar', escapeHtml(runningDaysText(station.runningDays)));
+    return noteHtml('calendar', escapeHtml(runningDaysText(station.runningDays, hasEstimatedDays(station))));
 }
 
 /**
@@ -155,6 +156,11 @@ function runningDaysHtml(station) {
  */
 function noCommonDayText(legs) {
     return legs?.some(leg => leg.runningDays) ? t('journey.noCommonDayListed') : t('journey.noCommonDay');
+}
+
+/** The map's hollow dot (#259), in words: the journey's days come from a timetable without dates. */
+function estimatedHtml(station) {
+    return hasEstimatedDays(station) ? noteHtml('triangle-alert', escapeHtml(t('journey.estimatedOnly'))) : '';
 }
 
 /**
@@ -202,7 +208,8 @@ function trainLegHtml(leg, trainIndex, withTrainDays) {
     const from = `<span class="journey-from">${escapeHtml(stationName(leg.fromStopId, leg.fromStation))}</span>`
         + countryBadgeHtml(leg.fromCountry)
         + localNameHtml(leg.fromStopId, leg.fromStation)
-        + `<div class="journey-badge-line"><span class="train-badge level-${level}">${escapeHtml(trainTitle(leg))}</span></div>`
+        + `<div class="journey-badge-line"><span class="train-badge level-${level}">${escapeHtml(trainTitle(leg))}</span>`
+        + `${estimatedBadgeHtml(leg)}</div>`
         + (sub ? `<div class="journey-sub">${escapeHtml(sub)}</div>` : '')
         + (withTrainDays ? trainDaysHtml(leg) : '');
     const duration = `<span class="journey-duration">${escapeHtml(durationText(leg.durationMinutes))}</span>`;
@@ -210,11 +217,18 @@ function trainLegHtml(leg, trainIndex, withTrainDays) {
         + rowHtml(timeHtml(leg.arrivalTime), arrivalHtml(leg.toStopId, leg.toStation), duration);
 }
 
+/** A train whose days are not published per date (#259), so the traveller checks them before going. */
+function estimatedBadgeHtml(leg) {
+    if (leg.daysEstimated !== true) return '';
+    return `<span class="estimated-badge" title="${escapeHtml(t('journey.estimatedTitle'))}">`
+        + `${escapeHtml(t('journey.estimated'))}</span>`;
+}
+
 /** When this train leaves, and whether it is the one that shares no day with the trains before it. */
 function trainDaysHtml(leg) {
     if (!leg.runningDays) return '';
     const breaks = leg.breaksCommonDay === true;
-    const text = [trainDaysText(leg.runningDays), breaks && t('journey.breaksCommonDay')]
+    const text = [trainDaysText(leg.runningDays, leg.daysEstimated === true), breaks && t('journey.breaksCommonDay')]
         .filter(Boolean).join(' · ');
     return `<div class="journey-train-days${breaks ? ' is-breaking' : ''}">`
         + `${icon(breaks ? 'triangle-alert' : 'calendar')}<span>${escapeHtml(text)}</span></div>`;

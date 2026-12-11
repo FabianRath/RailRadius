@@ -103,12 +103,20 @@ function render() {
     if (left > 0) moreButton.textContent = t('resultList.showMore', { count: Math.min(left, ROWS_PER_PAGE) });
 }
 
+/** The station's dot as on the map: a ring for a station reached only with estimated timetables (#259). */
+function dotHtml(station, level) {
+    if (station.estimatedOnly !== true) return `<span class="result-dot level-${level}"></span>`;
+    const label = escapeHtml(t('journey.estimatedOnly'));
+    return `<span class="result-dot level-${level} is-estimated" title="${label}" aria-label="${label}"`
+        + ' role="img"></span>';
+}
+
 function rowHtml(station) {
     const level = Math.min(station.transfers, MAX_TRANSFER_LEVEL);
     const local = localStationName(station.stopId, station.stopName);
     const duration = station.totalDurationMinutes == null ? '' : fmtMins(station.totalDurationMinutes);
     return `<button type="button" class="result-row" data-id="${escapeHtml(station.stopId)}">`
-        + `<span class="result-dot level-${level}"></span>`
+        + dotHtml(station, level)
         + '<span class="result-station">'
         + `<span class="result-name">${escapeHtml(stationName(station.stopId, station.stopName))}</span>`
         + countryBadgeHtml(station.country)

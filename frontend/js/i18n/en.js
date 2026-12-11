@@ -99,6 +99,12 @@ export default {
     'journey.daily': 'Daily',
     'journey.onlyDates': 'Only {dates}',
     'journey.moreDays': { one: 'and {count} more day', other: 'and {count} more days' },
+    'journey.usuallyDeparts': 'Usually departs {days} (no dates published)',
+    'journey.usually': 'Usually {days} (no dates published)',
+    'journey.dailyInSentence': 'daily',
+    'journey.estimated': 'estimated',
+    'journey.estimatedOnly': 'Reached only with estimated timetables',
+    'journey.estimatedTitle': 'This train\'s days come from a timetable without dates, so they are estimated',
     'journey.breaksCommonDay': 'no day in common with the trains before',
 
     'changes': { one: '{count} change', other: '{count} changes' },

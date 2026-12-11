@@ -1,5 +1,6 @@
 package com.railradius.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -22,4 +23,8 @@ public class ReachableStationSummary {
     private Integer transfers;
     private String totalDuration;
     private Integer totalDurationMinutes;
+    // True if the path shown has a train with estimated days (#259); left out otherwise, so Europe's stream stays as
+    // it was
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Boolean estimatedOnly;
 }

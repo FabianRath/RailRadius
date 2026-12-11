@@ -1,5 +1,6 @@
 package com.railradius.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -33,6 +34,9 @@ public class JourneyLeg {
     private RunningDays runningDays;
     // TRAIN legs: true for the train that runs on none of the days on which all trains before it run
     private Boolean breaksCommonDay;
+    // TRAIN legs: true if the train's days are estimated, not published per date (#259); left out otherwise
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Boolean daysEstimated;
     // TRAIN legs, when the server has a track network (#110): per pair of consecutive stops its line along the
     // tracks as [lon, lat] points, null for a pair the tracks don't join. Null without a network
     private List<float[][]> track;

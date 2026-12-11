@@ -128,7 +128,7 @@ class JourneyRunningDaysTest {
     /** A → B → C → B. */
     private static void addLoopTrip(RailNetwork network, String tripId, String serviceId) {
         List<String> stops = List.of("x:A", "x:B", "x:C", "x:B");
-        network.addTrip(tripId, stops, NO_INFO, serviceId);
+        network.addTrip(tripId, stops, NO_INFO, serviceId, DataQuality.EXACT);
         for (int leg = 0; leg < stops.size() - 1; leg++) {
             network.addConnection(connection(tripId, stops, leg));
         }

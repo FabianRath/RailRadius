@@ -1,0 +1,6 @@
+# Feeds whose days are not published per date (FeedQualities, #259): their trips are labelled, never hidden, and
+# journeys and the map say where days are estimated. A feed not listed is EXACT (a dated GTFS feed). A trip's own
+# railradius_quality column in trips.txt overrides its feed's line.
+# Takes effect at the next load from the zips (admin panel: Reload GTFS), not on a start from the binary cache.
+# Format: source;CONVERTED (converted from a timetable that is not GTFS, #245)
+#     or: source;MANUAL (entered by hand, #246)

@@ -26,7 +26,8 @@ import java.util.zip.GZIPOutputStream;
  * The search oracle (S12): every path the search returns as one line of text, sorted, so two runs, or two versions of
  * the search, can be compared with a plain diff. A line holds what the journey shows: the station, transfers,
  * duration, the path's stations, each ride's trip with departure and arrival seconds, and the exact running days
- * with their label. Running days depend on today (B31), so the dump pins it.
+ * with their label, and last {@code estimated} for a path with a train whose days are estimated (#259). Running days
+ * depend on today (B31), so the dump pins it.
  * <p>
  * The gtfs-mini dumps are checked by SearchSnapshotTest. For dev and full data, {@link #main} dumps the starts of one
  * set in {@code docs/bench-stations.txt} from a binary cache file. The browser engine has no trip IDs, so it writes
@@ -53,6 +54,7 @@ final class SearchSnapshot {
     private static final String EVERY_DAY = "every day";
     private static final String NO_DAYS = "none";
     private static final String NO_LABEL = "-";
+    private static final String ESTIMATED = "estimated";
     private static final String STRICT_MODE = "strict";
     private static final String SAME_RESULT_MODE = "same-result";
 
@@ -112,6 +114,12 @@ final class SearchSnapshot {
     }
 
     private String line(CompactResult result, String startId, String stationId, CompactResult.PathSummary summary) {
+        String line = pathFields(result, startId, stationId, summary);
+        return summary.estimated() ? line + FIELD_SEPARATOR + ESTIMATED : line;
+    }
+
+    private String pathFields(CompactResult result, String startId, String stationId,
+                              CompactResult.PathSummary summary) {
         if (rideFormat == RideFormat.STORE_POSITIONS) {
             CompactResult.RideList rideList = result.rideList(stationId, summary.transfers());
             return String.join(FIELD_SEPARATOR, stationId, String.valueOf(summary.transfers()),

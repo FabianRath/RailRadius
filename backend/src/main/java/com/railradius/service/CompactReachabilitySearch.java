@@ -328,7 +328,8 @@ public class CompactReachabilitySearch {
             int minutes = scratch.labels().durationMinutes(label);
             scratch.pathMinutes()[station] = minutes;
             scratch.chosen().add(station, label);
-            added.put(run.store().stations().id(station), new CompactResult.PathSummary(transfers, minutes));
+            added.put(run.store().stations().id(station), new CompactResult.PathSummary(transfers, minutes,
+                    scratch.labels().ridesEstimatedTrip(label, run.store())));
         }
         stations.clear();
         scratch.candidates().endRound();

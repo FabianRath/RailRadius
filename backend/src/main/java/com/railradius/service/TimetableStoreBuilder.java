@@ -14,10 +14,10 @@ final class TimetableStoreBuilder {
     private static final int SECONDS_SHIFT = Integer.SIZE;
     private static final long EVENT_MASK = 0xFFFF_FFFFL;
 
-    /** Everything a TimetableStore holds except what it derives itself. */
+    /** Everything a TimetableStore holds except what it derives itself; tripQuality as {@link DataQuality#bits}. */
     record Parts(StationTable stations, int[] tripFirstEvent, int[] evStation, int[] evDepSec, int[] evArrSec,
-                 DayPatterns dayPatterns, int[] tripDayPattern, PackedStrings routeNames, int[] tripRouteName,
-                 PackedStrings tripIds, int[] depStart, int[] depSec, int[] depEvent) {}
+                 DayPatterns dayPatterns, int[] tripDayPattern, byte[] tripQuality, PackedStrings routeNames,
+                 int[] tripRouteName, PackedStrings tripIds, int[] depStart, int[] depSec, int[] depEvent) {}
 
     private record Events(int[] tripFirstEvent, int[] station, int[] depSec, int[] arrSec) {}
 
@@ -31,13 +31,17 @@ final class TimetableStoreBuilder {
         Events events = events(trips);
         DayPatterns.Builder dayPatterns = new DayPatterns.Builder();
         int[] tripDayPattern = trips.stream().mapToInt(trip -> dayPatterns.intern(trip.days())).toArray();
+        byte[] tripQuality = new byte[trips.size()];
+        for (int trip = 0; trip < tripQuality.length; trip++) {
+            tripQuality[trip] = trips.get(trip).quality().bits();
+        }
         Map<String, Integer> routeNameIndexes = new HashMap<>();
         int[] tripRouteName = trips.stream().mapToInt(trip -> routeNameIndex(trip, routeNameIndexes)).toArray();
         PackedStrings tripIds = PackedStrings.of(trips.stream().map(MergedTrips.Trip::tripId).toList());
         Departures departures = departures(merged.stationIndexes().size(), events.station(), events.depSec());
         StationTable stations = StationTable.of(inIndexOrder(merged.stationIndexes()));
         return new Parts(stations, events.tripFirstEvent(), events.station(), events.depSec(), events.arrSec(),
-                dayPatterns.build(), tripDayPattern,
+                dayPatterns.build(), tripDayPattern, tripQuality,
                 PackedStrings.of(inIndexOrder(routeNameIndexes)), tripRouteName, tripIds, departures.start(),
                 departures.seconds(), departures.events());
     }
@@ -47,20 +51,22 @@ final class TimetableStoreBuilder {
      * the departures are derived from the events.
      */
     static Parts withoutTripNames(StationTable stations, int[] tripFirstEvent, int[] evStation, int[] evDepSec,
-                                  int[] evArrSec, DayPatterns dayPatterns, int[] tripDayPattern) {
+                                  int[] evArrSec, DayPatterns dayPatterns, int[] tripDayPattern,
+                                  byte[] tripQuality) {
         int[] tripRouteName = new int[tripDayPattern.length];
         Arrays.fill(tripRouteName, TimetableStore.NO_ROUTE_NAME);
         return withDerivedDepartures(stations, tripFirstEvent, evStation, evDepSec, evArrSec, dayPatterns,
-                tripDayPattern, PackedStrings.of(List.of()), tripRouteName, PackedStrings.of(List.of()));
+                tripDayPattern, tripQuality, PackedStrings.of(List.of()), tripRouteName, PackedStrings.of(List.of()));
     }
 
     /** The parts of these trips, with the departures derived from their events. */
     static Parts withDerivedDepartures(StationTable stations, int[] tripFirstEvent, int[] evStation, int[] evDepSec,
                                        int[] evArrSec, DayPatterns dayPatterns, int[] tripDayPattern,
-                                       PackedStrings routeNames, int[] tripRouteName, PackedStrings tripIds) {
+                                       byte[] tripQuality, PackedStrings routeNames, int[] tripRouteName,
+                                       PackedStrings tripIds) {
         Departures departures = departures(stations.size(), evStation, evDepSec);
         return new Parts(stations, tripFirstEvent, evStation, evDepSec, evArrSec, dayPatterns, tripDayPattern,
-                routeNames, tripRouteName, tripIds, departures.start(), departures.seconds(), departures.events());
+                tripQuality, routeNames, tripRouteName, tripIds, departures.start(), departures.seconds(), departures.events());
     }
 
     private static Events events(List<MergedTrips.Trip> trips) {

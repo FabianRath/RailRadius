@@ -893,6 +893,19 @@ input[type="number"]::-webkit-inner-spin-button {
     border-radius: 50%;
 }
 
+/* A ring like the map's dot of a station reached only with estimated timetables (#259) */
+.result-dot.is-estimated {
+    position: relative;
+}
+
+.result-dot.is-estimated::after {
+    content: '';
+    position: absolute;
+    inset: 2.5px;
+    border-radius: 50%;
+    background: var(--board);
+}
+
 .result-station {
     min-width: 0;
     overflow-wrap: break-word;
@@ -1073,6 +1086,17 @@ input[type="number"]::-webkit-inner-spin-button {
     border-radius: var(--radius);
     font: 700 14px/20px var(--font-ui);
     color: var(--on-accent);
+}
+
+/* Days not published per date (#259): an outline, so it reads as a caveat beside the train, not as a second train */
+.estimated-badge {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 0 6px;
+    border: 1px dashed var(--muted);
+    border-radius: var(--radius);
+    font: 600 12px/18px var(--font-ui);
+    color: var(--muted);
 }
 
 .level-0 { background: var(--transfer-0); }

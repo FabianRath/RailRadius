@@ -1,7 +1,7 @@
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    runningDaysText, showsTrainDays, trainDaysText
+    hasEstimatedDays, runningDaysText, showsTrainDays, trainDaysText
 } from '../js/running-days.js';
 import { FALLBACK_LANGUAGE, setLanguage } from '../js/i18n.js';
 
@@ -35,6 +35,21 @@ test('dates beyond the listed ones are counted', () => {
     assert.equal(runningDaysText(days([], 9)), 'Departs only Fri, Dec 4 · Fri, Dec 11 and 7 more days');
 });
 
+test('estimated days give the weekdays as usual, never dates', () => {
+    assert.equal(runningDaysText(days([1, 3, 5], 12), true), 'Usually departs Mon, Wed, Fri (no dates published)');
+    assert.equal(trainDaysText(days([1, 2, 3, 4, 5], 20), true), 'Usually Mon–Fri (no dates published)');
+    assert.equal(trainDaysText(days([1, 2, 3, 4, 5, 6, 7], 27), true), 'Usually daily (no dates published)');
+});
+
+test('estimated days without a weekday pattern still list the dates', () => {
+    assert.equal(runningDaysText(days([], 2), true), 'Departs only Fri, Dec 4 · Fri, Dec 11');
+});
+
+test('estimated days are worded in the interface language', () => {
+    setLanguage('de');
+    assert.equal(trainDaysText(days([1, 3, 5], 12), true), 'Meist Mo, Mi, Fr (keine Daten veröffentlicht)');
+});
+
 test('the days are named in the interface language', () => {
     setLanguage('de');
     assert.equal(runningDaysText(days([1, 2, 3, 4, 5], 20)), 'Abfahrt Mo–Fr');
@@ -58,4 +73,13 @@ test('only an irregular journey or one without a common day lists the days of ea
     assert.equal(showsTrainDays({ hasCommonDay: true, runningDays: null }), false);
     assert.equal(showsTrainDays({ hasCommonDay: true, runningDays: days([], 3) }), true);
     assert.equal(showsTrainDays({ hasCommonDay: false, runningDays: null }), true);
+});
+
+test('a journey with an estimated train lists each train\'s days', () => {
+    const station = { hasCommonDay: true, runningDays: days([1, 3, 5], 12),
+        legs: [{ type: 'TRAIN' }, { type: 'TRANSFER' }, { type: 'TRAIN', daysEstimated: true }] };
+
+    assert.equal(hasEstimatedDays(station), true);
+    assert.equal(showsTrainDays(station), true);
+    assert.equal(showsTrainDays({ ...station, legs: [{ type: 'TRAIN' }] }), false);
 });
