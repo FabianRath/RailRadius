@@ -12,7 +12,7 @@ railradius:
 
   # The feeds scripts/mini-data.sh zips; none of them can be downloaded
   feeds:
-    sources: alpha,beta,gamma,delta,epsilon,omega,iota,germany,netherlands,poland,france,switzerland
+    sources: alpha,beta,gamma,delta,epsilon,omega,iota,germany,netherlands,poland,france,switzerland,testamerica
     alerts:
       settings-file: data/feed-alerts-mini.json
 

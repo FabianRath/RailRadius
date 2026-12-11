@@ -1,0 +1,21 @@
+# Which region each country's stations count for (NetworkRegions, #257). A region is a set of networks no train
+# connects to another region's, which the browser loads as one file. A network takes the region of most of its
+# stations; a network without a station in a listed country goes to "other". Regions are found in the data at each
+# load from the zips: two regions whose trains connect become one network, logged at INFO, not split.
+# Format: a "## region" heading, then the ISO 3166-1 alpha-2 codes of its countries, separated by spaces.
+
+## europe
+AD AL AM AT AX AZ BA BE BG BY CH CY CZ DE DK EE ES FI FO FR GB GE GG GI GR HR HU IE IM IS IT JE LI LT LU LV MC MD
+ME MK MT NL NO PL PT RO RS RU SE SI SK SM TR UA VA XK
+
+## north-america
+CA MX US
+
+## east-asia
+CN HK KH KP KR LA MM MN MO MY SG TH TW VN
+
+## japan
+JP
+
+## oceania
+AU NZ

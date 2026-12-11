@@ -43,6 +43,14 @@ class CountryLocatorTest {
         assertThat(countryLocator.isNearCountry(55.0, 3.0, 5000)).isFalse();
     }
 
+    // #257: the borders hold every country with a station, so the test feed's too
+    @Test
+    void aPointInAmericaAndOneInEuropeLieInTheirCountries() {
+        // New York Penn Station and Vienna main station
+        assertThat(countryLocator.countryAt(40.7506, -73.9935)).contains("US");
+        assertThat(countryLocator.countryAt(48.1853, 16.3762)).contains("AT");
+    }
+
     @Test
     void theSeaIsInNoCountry() {
         assertThat(countryLocator.countryAt(55.0, 3.0)).isEmpty();

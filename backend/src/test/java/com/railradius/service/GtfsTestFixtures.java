@@ -88,13 +88,27 @@ final class GtfsTestFixtures {
 
     /** Like {@link #network(Path, String...)}, with stop_times handed over in batches of this many trips. */
     static RailNetwork network(Path tempDir, int tripBatchSize, String... feedFolders) throws IOException {
+        return network(tempDir, tripBatchSize, countryLocator(), feedFolders);
+    }
+
+    /**
+     * Like {@link #network(Path, String...)}, with the app's borders instead of the test ones, so each station lies
+     * in the real country of its coordinates and its network gets a real region (#257).
+     */
+    static RailNetwork networkWithWorldBorders(Path tempDir, String... feedFolders) throws IOException {
+        return network(tempDir, TRIP_BATCH_SIZE, new CountryLocator(), feedFolders);
+    }
+
+    private static RailNetwork network(Path tempDir, int tripBatchSize, CountryLocator countryLocator,
+                                       String... feedFolders) throws IOException {
         RailNetwork network = new RailNetwork();
         feedLoader(tripBatchSize).loadDirectory(zipFeeds(tempDir, feedFolders).toString(), network,
                 new GtfsLoadProgress());
-        StationSanity stationSanity = stationSanity(tempDir);
+        StationSanity stationSanity = new StationSanity(countryLocator, binaryCacheStore(tempDir).path());
         List<FlaggedStation> flagged = stationSanity.flag(network);
-        deduplicator().deduplicate(network);
+        new StationDeduplicator(countryLocator).deduplicate(network);
         stationSanity.publish(network, flagged);
+        new NetworkRegions().assign(network);
         return network;
     }
 
@@ -161,7 +175,7 @@ final class GtfsTestFixtures {
                                                String... feedFolders) throws IOException {
         Path gtfsDir = zipFeeds(tempDir, feedFolders);
         GtfsDataService service = new GtfsDataService(graph, feedLoader, stationSanity(tempDir), deduplicator(),
-                binaryCacheStore(tempDir), reachabilityCache, loadProgress, browserDataStore(tempDir, graph),
+                new NetworkRegions(), binaryCacheStore(tempDir), reachabilityCache, loadProgress, browserDataStore(tempDir, graph),
                 NO_TRACK_LINES);
         ReflectionTestUtils.setField(service, "gtfsDirectory", gtfsDir.toString());
         return service;

@@ -1,0 +1,4 @@
+stop_id,stop_name,stop_lat,stop_lon
+AM1,America New York,40.7506,-73.9935
+AM2,America Newark,40.7347,-74.1644
+AM3,America Trenton,40.2178,-74.7550
