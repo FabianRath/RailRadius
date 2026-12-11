@@ -1,5 +1,6 @@
 package com.railradius.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -19,4 +20,7 @@ public class Station {
     private String country;
     // IANA zone its clocks show (stop_timezone, else the feed's agency_timezone); null: the reference zone (#242)
     private String timeZone;
+    // The region of its network, from NetworkRegions; not in the API: the browser data says which region it serves
+    @JsonIgnore
+    private String region;
 }

@@ -7,10 +7,13 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntFunction;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -35,6 +38,31 @@ class TimetableStoreTest {
         assertThat(store.tripId(1)).isEqualTo("x:T3");
         assertThat(IntStream.range(0, store.stations().size()).mapToObj(store.stations()::id))
                 .containsExactly("x:A", "x:B", "x:C");
+    }
+
+    // #257: theta's trip IDs sort after testamerica's, but theta lies in Europe like alpha
+    @Test
+    void eachRegionsTripsEventsAndStationsAreContiguous(@TempDir Path dir) throws IOException {
+        RailNetwork network = GtfsTestFixtures.networkWithWorldBorders(dir, "alpha", "testamerica", "theta");
+        TimetableStore store = TimetableStore.build(network);
+        IntFunction<String> stationRegion = station -> network.getStation(store.stations().id(station)).getRegion();
+
+        assertThat(runs(IntStream.range(0, store.tripCount())
+                .mapToObj(trip -> stationRegion.apply(store.station(store.firstEvent(trip))))))
+                .containsExactly("europe", "north-america");
+        assertThat(runs(IntStream.range(0, store.eventCount()).mapToObj(event ->
+                stationRegion.apply(store.station(event))))).containsExactly("europe", "north-america");
+        assertThat(runs(IntStream.range(0, store.stations().size()).mapToObj(stationRegion)))
+                .containsExactly("europe", "north-america");
+    }
+
+    /** The values with each run of equal ones once: a value twice means its run was broken. */
+    private static List<String> runs(Stream<String> values) {
+        List<String> runs = new ArrayList<>();
+        values.forEach(value -> {
+            if (runs.isEmpty() || !runs.getLast().equals(value)) runs.add(value);
+        });
+        return runs;
     }
 
     @Test

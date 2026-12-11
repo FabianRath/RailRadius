@@ -12,9 +12,9 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Which country a coordinate lies in. Borders come from Natural Earth's 1:10m admin-0 countries, of Europe and of
- * the countries with feeds beyond it ({@code borders/countries.geojson}, see docs/decisions.md): a GeoJSON FeatureCollection of MultiPolygons with an
- * {@code iso} property (ISO 3166-1 alpha-2).
+ * Which country a coordinate lies in. Borders come from Natural Earth's 1:10m admin-0 countries, every one with a
+ * station or near one ({@code borders/countries.geojson}, written by {@code scripts/borders.sh}, #257): a GeoJSON
+ * FeatureCollection of MultiPolygons with an {@code iso} property (ISO 3166-1 alpha-2).
  */
 @Component
 public class CountryLocator {
@@ -24,7 +24,7 @@ public class CountryLocator {
     private static final int NEAR_CIRCLE_POINTS = 16;
     private static final double METERS_PER_DEGREE_LATITUDE = 111_320;
 
-    private final List<CountryPolygon> polygons;
+    private final List<Country> countries;
 
     public CountryLocator() {
         this(CountryLocator.class.getClassLoader().getResourceAsStream(BORDERS_RESOURCE));
@@ -33,7 +33,7 @@ public class CountryLocator {
     CountryLocator(InputStream geoJson) {
         if (geoJson == null) throw new IllegalStateException("Missing border file " + BORDERS_RESOURCE);
         try (geoJson) {
-            polygons = parse(new ObjectMapper().readTree(geoJson));
+            countries = parse(new ObjectMapper().readTree(geoJson));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -41,7 +41,13 @@ public class CountryLocator {
 
     /** The ISO code of the country the point lies in; empty at sea or outside the covered countries. */
     Optional<String> countryAt(double lat, double lon) {
-        return polygons.stream().filter(polygon -> polygon.contains(lat, lon)).map(CountryPolygon::iso).findFirst();
+        for (Country country : countries) {
+            if (!country.box().contains(lat, lon)) continue;
+            for (CountryPolygon polygon : country.polygons()) {
+                if (polygon.contains(lat, lon)) return Optional.of(country.iso());
+            }
+        }
+        return Optional.empty();
     }
 
     /**
@@ -61,17 +67,19 @@ public class CountryLocator {
         return false;
     }
 
-    private static List<CountryPolygon> parse(JsonNode featureCollection) {
-        List<CountryPolygon> result = new ArrayList<>();
+    private static List<Country> parse(JsonNode featureCollection) {
+        List<Country> result = new ArrayList<>();
         for (JsonNode feature : featureCollection.get("features")) {
-            String iso = feature.get("properties").get("iso").asString();
+            List<CountryPolygon> polygons = new ArrayList<>();
             for (JsonNode polygon : feature.get("geometry").get("coordinates")) {
                 List<double[][]> rings = new ArrayList<>();
                 for (JsonNode ring : polygon) {
                     rings.add(parseRing(ring));
                 }
-                result.add(CountryPolygon.of(iso, rings));
+                polygons.add(new CountryPolygon(rings, Box.of(rings.getFirst())));
             }
+            Box box = polygons.stream().map(CountryPolygon::box).reduce(Box::union).orElseThrow();
+            result.add(new Country(feature.get("properties").get("iso").asString(), List.copyOf(polygons), box));
         }
         return result;
     }
@@ -87,13 +95,18 @@ public class CountryLocator {
         return new double[][] {lons, lats};
     }
 
-    /** One polygon of a country: its outer ring and holes, with the outer ring's bounding box as a cheap pre-check. */
-    private record CountryPolygon(String iso, List<double[][]> rings,
-                                  double minLat, double maxLat, double minLon, double maxLon) {
+    /**
+     * A country's polygons with the box around all of them: with every country that has a station (#257), most
+     * lookups would otherwise check over a thousand polygon boxes.
+     */
+    private record Country(String iso, List<CountryPolygon> polygons, Box box) {}
 
-        static CountryPolygon of(String iso, List<double[][]> rings) {
-            double[] lons = rings.getFirst()[0];
-            double[] lats = rings.getFirst()[1];
+    private record Box(double minLat, double maxLat, double minLon, double maxLon) {
+
+        /** The box of a ring given as [lons, lats]. */
+        static Box of(double[][] ring) {
+            double[] lons = ring[0];
+            double[] lats = ring[1];
             double minLat = Double.MAX_VALUE;
             double maxLat = -Double.MAX_VALUE;
             double minLon = Double.MAX_VALUE;
@@ -104,12 +117,25 @@ public class CountryLocator {
                 minLon = Math.min(minLon, lons[i]);
                 maxLon = Math.max(maxLon, lons[i]);
             }
-            return new CountryPolygon(iso, rings, minLat, maxLat, minLon, maxLon);
+            return new Box(minLat, maxLat, minLon, maxLon);
         }
+
+        Box union(Box other) {
+            return new Box(Math.min(minLat, other.minLat), Math.max(maxLat, other.maxLat),
+                    Math.min(minLon, other.minLon), Math.max(maxLon, other.maxLon));
+        }
+
+        boolean contains(double lat, double lon) {
+            return lat >= minLat && lat <= maxLat && lon >= minLon && lon <= maxLon;
+        }
+    }
+
+    /** One polygon of a country: its outer ring and holes, with the outer ring's box as a cheap pre-check. */
+    private record CountryPolygon(List<double[][]> rings, Box box) {
 
         /** Even-odd ray casting over all rings, so a point in a hole counts as outside. */
         boolean contains(double lat, double lon) {
-            if (lat < minLat || lat > maxLat || lon < minLon || lon > maxLon) return false;
+            if (!box.contains(lat, lon)) return false;
             boolean inside = false;
             for (double[][] ring : rings) {
                 double[] lons = ring[0];

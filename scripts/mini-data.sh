@@ -5,7 +5,7 @@
 # Uses the JDK's jar tool, which also exists in Git Bash on Windows, where zip usually does not.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-FEEDS="alpha beta gamma delta epsilon omega iota germany netherlands poland france switzerland"
+FEEDS="alpha beta gamma delta epsilon omega iota germany netherlands poland france switzerland testamerica"
 OUT=backend/data/gtfs-mini
 mkdir -p "$OUT"
 for feed in $FEEDS; do

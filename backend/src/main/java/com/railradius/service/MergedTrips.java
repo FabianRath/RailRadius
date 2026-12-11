@@ -1,16 +1,19 @@
 package com.railradius.service;
 
 import com.railradius.model.Connection;
+import com.railradius.model.Station;
 
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * The network's trips as the search sees them, the input of {@link TimetableStore}. Trips are numbered in trip ID
- * order, stations in order of first appearance.
+ * The network's trips as the search sees them, the input of {@link TimetableStore}. Trips are numbered by the region of
+ * their stations ({@link NetworkRegions}), then in trip ID order; stations in order of first appearance. So each
+ * region's trips, events and stations are contiguous, as no trip crosses two regions (#257).
  * <p>
  * Trips with the same stations and times become one trip that runs on all their days. Feeds publish one train as
  * several trips that differ only in their days, and some trains are in two feeds; on the full data that was almost
@@ -59,7 +62,7 @@ record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int so
 
     static MergedTrips of(RailNetwork network) {
         Map<String, List<Connection>> connectionsByTrip = network.connectionsByTrip();
-        List<String> tripIds = network.tripIds().stream().sorted().toList();
+        List<String> tripIds = inRegionOrder(network);
         Map<String, Integer> stationIndexes = new HashMap<>();
         // Insertion order keeps the trips numbered in the order of their first trip ID
         Map<TripKey, Trip> tripsByTimes = new LinkedHashMap<>();
@@ -71,6 +74,19 @@ record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int so
             tripsByTimes.merge(TripKey.of(trip), trip, Trip::withMember);
         }
         return new MergedTrips(List.copyOf(tripsByTimes.values()), stationIndexes, tripIds.size());
+    }
+
+    /** By region, then trip ID; a network whose regions are not assigned yet counts as one region. */
+    private static List<String> inRegionOrder(RailNetwork network) {
+        Map<String, String> regionByTrip = new HashMap<>();
+        for (String tripId : network.tripIds()) {
+            List<String> stops = network.getStopsOnTrip(tripId);
+            Station first = stops.isEmpty() ? null : network.getStation(stops.getFirst());
+            regionByTrip.put(tripId, first == null || first.getRegion() == null ? "" : first.getRegion());
+        }
+        return network.tripIds().stream()
+                .sorted(Comparator.comparing((String tripId) -> regionByTrip.get(tripId)).thenComparing(tripId -> tripId))
+                .toList();
     }
 
     private static int[] indexesOf(List<String> stops, Map<String, Integer> stationIndexes) {

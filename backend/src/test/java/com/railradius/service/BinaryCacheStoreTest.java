@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.model.Station;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -69,6 +70,17 @@ class BinaryCacheStoreTest {
         // alpha has no calendar, so its trains run every day and never end
         assertThat(restored.feedTimespans()).extracting(FeedTimespan::source, FeedTimespan::validity)
                 .containsExactly(tuple("zeta", new FeedValidity(ZETA_FIRST_DAY, ZETA_LAST_DAY)));
+    }
+
+    @Test
+    void eachStationKeepsTheRegionOfItsNetwork() throws IOException {
+        RailNetwork network = GtfsTestFixtures.networkWithWorldBorders(tempDir, "alpha", "testamerica");
+        store().save(network.servedData(Math.toIntExact(GtfsTestFixtures.TODAY.toEpochDay())), List.of());
+
+        assertThat(store().load().orElseThrow().stations())
+                .filteredOn(station -> station.getId().equals("alpha:A1") || station.getId().equals("testamerica:AM1"))
+                .extracting(Station::getId, Station::getRegion)
+                .containsExactlyInAnyOrder(tuple("alpha:A1", "europe"), tuple("testamerica:AM1", "north-america"));
     }
 
     @Test

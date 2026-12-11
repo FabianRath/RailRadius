@@ -24,6 +24,7 @@ public class GtfsDataService {
     private final GtfsFeedLoader feedLoader;
     private final StationSanity stationSanity;
     private final StationDeduplicator deduplicator;
+    private final NetworkRegions networkRegions;
     private final BinaryCacheStore binaryCacheStore;
     private final ReachabilityCache reachabilityCache;
     private final GtfsLoadProgress loadProgress;
@@ -100,6 +101,7 @@ public class GtfsDataService {
         List<FlaggedStation> flagged = stationSanity.flag(network);
         deduplicator.deduplicate(network);
         stationSanity.publish(network, flagged);
+        networkRegions.assign(network);
 
         long connected = network.connectedStationCount();
         log.info("=== Loading complete in {}ms ===", durationMs);

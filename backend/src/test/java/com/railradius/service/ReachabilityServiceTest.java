@@ -35,6 +35,8 @@ class ReachabilityServiceTest {
     private static final int BIG_SEARCH_COST = 87;
     private static final int SERVICE_UNAVAILABLE = 503;
     private static final int FRIDAY = 5;
+    // More transfers than any fixture journey takes
+    private static final int MAX_TRANSFERS_ANYWHERE = 5;
     private static final List<Integer> MONDAY_TO_FRIDAY = List.of(1, 2, 3, 4, FRIDAY);
     private static final List<Integer> EVERY_WEEKDAY = List.of(1, 2, 3, 4, FRIDAY, 6, 7);
 
@@ -131,6 +133,24 @@ class ReachabilityServiceTest {
                 .containsExactly(tuple("06:00:00", "07:00:00", 120), tuple(null, null, 20),
                         tuple("07:20:00", "08:00:00", 40));
         assertThat(cambridge.getTotalDurationMinutes()).isEqualTo(180);
+    }
+
+    // #257: the test feed in America is a network of its own, far from Europe's
+    @Test
+    void searchesNeverCrossBetweenEuropeAndAmerica(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.load(dir, "alpha", "beta", "testamerica");
+
+        assertThat(reachedStations(graph, "testamerica:AM1")).isNotEmpty()
+                .allMatch(stopId -> stopId.startsWith("testamerica:"));
+        assertThat(reachedStations(graph, "alpha:A1")).isNotEmpty()
+                .noneMatch(stopId -> stopId.startsWith("testamerica:"));
+    }
+
+    private static List<String> reachedStations(TransitGraph graph, String start) {
+        List<String> reached = new ArrayList<>();
+        GtfsTestFixtures.search(graph).search(start, MAX_TRANSFERS_ANYWHERE, 0, 180,
+                CompactReachabilitySearch.NO_DEADLINE, paths -> {}).forEachStation((stopId, paths) -> reached.add(stopId));
+        return reached;
     }
 
     @Test
