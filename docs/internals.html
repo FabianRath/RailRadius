@@ -796,7 +796,7 @@ footer { margin-top: 56px; font-size: 13px; color: var(--muted); border-top: 1px
     ["up", "GET /engine/search.wasm", "The search compiled with TeaVM (Wasm GC). 0.86 MB, 0.30 MB gzipped."],
     ["up", "GET /api/browser-data/<version>.bin", "Immutable, cached for a year. The browser's fetch unzips it."],
     ["down", "timetable · 7.8 MB gzip", "Read into a TimetableStore inside a Web Worker. Departures are derived again."],
-    ["up", "POST /api/browser-searches", "After each finished browser search: 204, counts searches per day. No rate limit."],
+    ["up", "POST /api/browser-searches", "After each finished browser search, with its params: 204, counts searches per day and per start station (#268). Costs 1 token."],
     ["up", "POST /api/reachability/ride-journey", "On a station click: the rides as store positions (trip, board event, alight event)."],
     ["down", "ReachableStation · JSON", "Path, legs, running days. Built from the store without searching."],
     ["up", "GET /api/reachability/stream (SSE)", "Fallback only. Goes through admission, rate limit and gate."],
