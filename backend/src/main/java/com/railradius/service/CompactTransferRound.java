@@ -68,7 +68,8 @@ final class CompactTransferRound {
             return departures[boarding] >>> 1;
         }
 
-        private int extraDays(int boarding) {
+        /** How many days later than the arrival boarded from the departure leaves: 0, or 1 past midnight. */
+        int extraDays(int boarding) {
             return departures[boarding] & 1;
         }
 
@@ -111,33 +112,36 @@ final class CompactTransferRound {
     }
 
     /** One station's arrivals sorted by arrival time, with each one's grouped position, while the station chooses. */
-    private record StationArrivals(int[] positions, TransferWindowInts.Arrivals arrivals) {}
+    private record StationArrivals(int[] positions, int[] trips, TransferWindowInts.Arrivals arrivals) {}
 
     private final TimetableStore store;
     private final LabelArena labels;
     private final TripProgressFlat progress;
     private final RoundRides rides;
+    private final ProductiveLimits limits;
     // Per station index: the first position of its arrivals in grouped; one more entry for the end
     private final int[] stationStart;
-    private final int[] stationNext;
+    // Per chunk of rides and station: how many of its arrivals the station gets, then where they start
+    private int[][] chunkNext;
     private final IntList stations = new IntList();
     // The round's arrivals, each station's together, in the order they came
     private long[] grouped = new long[0];
     // A bit per record of the rides: whether its arrival is left out, being overtaken or at the start station
     private long[] dropped = new long[0];
 
-    CompactTransferRound(TimetableStore store, LabelArena labels, TripProgressFlat progress, RoundRides rides) {
+    CompactTransferRound(TimetableStore store, LabelArena labels, TripProgressFlat progress, RoundRides rides,
+                         ProductiveLimits limits) {
         this.store = store;
         this.labels = labels;
         this.progress = progress;
         this.rides = rides;
+        this.limits = limits;
         this.stationStart = new int[store.stations().size() + 1];
-        this.stationNext = new int[store.stations().size() + 1];
     }
 
     /** What each station boards from the arrivals of the rides, by ascending station index. */
-    List<StationBoardings> boardings(int startStation, Parameters parameters) {
-        groupByStation(startStation);
+    List<StationBoardings> boardings(int startStation, StoreNetworks.Network network, Parameters parameters) {
+        groupByStation(startStation, network);
         return Parallel.range(stations.size())
                 .mapToObj(i -> boardingsAt(stations.get(i), parameters))
                 .toList();
@@ -169,7 +173,8 @@ final class CompactTransferRound {
     }
 
     long sizeBytes() {
-        return (long) (stationStart.length + stationNext.length) * Integer.BYTES + (long) grouped.length * Long.BYTES
+        long chunkBytes = chunkNext == null ? 0 : (long) Parallel.CHUNKS * stationStart.length * Integer.BYTES;
+        return (long) stationStart.length * Integer.BYTES + chunkBytes + (long) grouped.length * Long.BYTES
                 + (long) dropped.length * Long.BYTES;
     }
 
@@ -193,7 +198,7 @@ final class CompactTransferRound {
      * Arrivals at the start station are left out: a round never offers them. Overtaking is checked before this round
      * lowers any best durations, so only same-round overtaking drops an arrival.
      */
-    private void groupByStation(int startStation) {
+    private void groupByStation(int startStation, StoreNetworks.Network network) {
         int words = (rides.recordCount() + Long.SIZE - 1) >>> WORD_SHIFT;
         if (dropped.length < words) {
             dropped = new long[words];
@@ -201,34 +206,68 @@ final class CompactTransferRound {
             Arrays.fill(dropped, 0, words, 0L);
         }
         Parallel.range(rides.size()).forEach(ride -> markDropped(ride, startStation));
-        Arrays.fill(stationStart, 0);
-        int kept = 0;
-        for (int ride = 0; ride < rides.size(); ride++) {
+        // A stable counting sort by station in chunks of rides: each chunk counts its arrivals per station, so it
+        // knows where in each station's run its own go. Only the start's network's stations get arrivals
+        int firstStation = network.firstStation();
+        int endStation = network.endStation();
+        int[][] chunkNext = chunkCounts();
+        Parallel.range(Parallel.CHUNKS).forEach(chunk -> countChunk(chunk, chunkNext[chunk], network));
+        Parallel.range(endStation - firstStation).forEach(i -> {
+            int station = firstStation + i;
+            int total = 0;
+            for (int[] next : chunkNext) {
+                int chunkCount = next[station];
+                next[station] = total;
+                total += chunkCount;
+            }
+            stationStart[station + 1] = total;
+        });
+        stationStart[firstStation] = 0;
+        for (int station = firstStation; station < endStation; station++) {
+            stationStart[station + 1] += stationStart[station];
+        }
+        int kept = stationStart[endStation];
+        if (grouped.length < kept) grouped = new long[kept];
+        Parallel.range(Parallel.CHUNKS).forEach(chunk -> groupChunk(chunk, chunkNext[chunk]));
+        stations.clear();
+        for (int station = firstStation; station < endStation; station++) {
+            if (stationStart[station + 1] > stationStart[station]) stations.add(station);
+        }
+    }
+
+    private int[][] chunkCounts() {
+        if (chunkNext == null) chunkNext = new int[Parallel.CHUNKS][stationStart.length - 1];
+        return chunkNext;
+    }
+
+    private int chunkStart(int chunk) {
+        return (int) ((long) rides.size() * chunk / Parallel.CHUNKS);
+    }
+
+    /** The chunk's kept arrivals per station of the network's range. */
+    private void countChunk(int chunk, int[] counts, StoreNetworks.Network network) {
+        Arrays.fill(counts, network.firstStation(), network.endStation(), 0);
+        for (int ride = chunkStart(chunk), last = chunkStart(chunk + 1); ride < last; ride++) {
             int end = rides.recordStart(ride + 1);
             for (int record = rides.recordStart(ride), event = rides.boardEvent(ride) + 1; record < end;
                  record++, event++) {
-                if (isDropped(record)) continue;
-                stationStart[store.station(event) + 1]++;
-                kept++;
+                if (!isDropped(record)) counts[store.station(event)]++;
             }
         }
-        Parallel.prefixSum(stationStart);
-        if (grouped.length < kept) grouped = new long[kept];
-        System.arraycopy(stationStart, 0, stationNext, 0, stationStart.length);
-        for (int ride = 0; ride < rides.size(); ride++) {
+    }
+
+    /** Puts the chunk's kept arrivals in their stations' runs; next holds where its own start in each run. */
+    private void groupChunk(int chunk, int[] next) {
+        for (int ride = chunkStart(chunk), last = chunkStart(chunk + 1); ride < last; ride++) {
             int boardEvent = rides.boardEvent(ride);
             int end = rides.recordStart(ride + 1);
             int minutes = 0;
             for (int record = rides.recordStart(ride), event = boardEvent + 1; record < end; record++, event++) {
                 minutes += store.rideLegMinutes(boardEvent, event - 1);
-                if (!isDropped(record)) {
-                    grouped[stationNext[store.station(event)]++] = arrival(ride, event - boardEvent, minutes);
-                }
+                if (isDropped(record)) continue;
+                int station = store.station(event);
+                grouped[stationStart[station] + next[station]++] = arrival(ride, event - boardEvent, minutes);
             }
-        }
-        stations.clear();
-        for (int station = 0; station + 1 < stationStart.length; station++) {
-            if (stationStart[station + 1] > stationStart[station]) stations.add(station);
         }
     }
 
@@ -242,7 +281,8 @@ final class CompactTransferRound {
         long bits = 0;
         for (int record = rides.recordStart(ride), event = boardEvent + 1; record < end; record++, event++) {
             minutes += store.rideLegMinutes(boardEvent, event - 1);
-            if (store.station(event) == startStation
+            int station = store.station(event);
+            if (station == startStation || minutes >= limits.feedLimit(station)
                     || progress.reachedFaster(progress.slot(trip, event), minutes, days)) {
                 bits |= 1L << record;
             }
@@ -270,13 +310,45 @@ final class CompactTransferRound {
         // Per sorted arrival: its index into the boardings' fromPositions, -1 while nothing boards from it
         int[] fromIndex = new int[count];
         Arrays.fill(fromIndex, -1);
+        // Only departures some arrival catches, the same day or after midnight: those sorted before the others
+        int[] arrivalSeconds = arrivals.arrivals().arrivalSeconds();
+        int firstArrival = arrivalSeconds[0];
+        int lastArrival = arrivalSeconds[count - 1];
+        int overnightFrom = firstArrival + parameters.minWaitSeconds() - GtfsTime.SECONDS_PER_DAY;
+        int overnightTo = lastArrival + overnightMaxWaitSeconds(parameters.maxWaitSeconds()) - GtfsTime.SECONDS_PER_DAY;
+        int sameDayFrom = firstArrival + parameters.minWaitSeconds();
+        int sameDayTo = lastArrival + parameters.maxWaitSeconds();
+        int shortestMinutes = Integer.MAX_VALUE;
+        long arrivalDays = 0;
+        for (int i = 0; i < count; i++) {
+            shortestMinutes = Math.min(shortestMinutes,
+                    (arrivalSeconds[i] - arrivals.arrivals().startSeconds()[i]) / GtfsTime.SECONDS_PER_MINUTE);
+            arrivalDays |= arrivals.arrivals().days()[i];
+        }
+        // The days any boarding here can ride on, the same day or after midnight
+        long catchableDays = arrivalDays | WeekPeriodDays.movedForward(arrivalDays, NEXT_DAY);
         int departuresEnd = store.departuresEnd(station);
-        for (int position = store.departuresStart(station); position < departuresEnd; position++) {
-            board(store.departureEventAt(position), store.departureSecondsAt(position), arrivals, sameDay, overnight,
+        int scanned = 0;
+        int position = store.firstDepartureAt(station, overnightFrom);
+        for (; position < departuresEnd; position++) {
+            int departureSeconds = store.departureSecondsAt(position);
+            if (departureSeconds > overnightTo) {
+                if (departureSeconds >= sameDayFrom) break;
+                position = Math.max(position, store.firstDepartureAt(station, sameDayFrom)) - 1;
+                overnightTo = Integer.MIN_VALUE;
+                continue;
+            }
+            scanned++;
+            board(position, departureSeconds, shortestMinutes, catchableDays, arrivals, sameDay, overnight,
                     parameters.patternDays(), fromIndex, boardings);
         }
+        for (; position < departuresEnd && store.departureSecondsAt(position) <= sameDayTo; position++) {
+            scanned++;
+            board(position, store.departureSecondsAt(position), shortestMinutes, catchableDays, arrivals, sameDay,
+                    overnight, parameters.patternDays(), fromIndex, boardings);
+        }
         boardings.trimToSize();
-        boardings.departureCount = departuresEnd - store.departuresStart(station);
+        boardings.departureCount = scanned;
         boardings.fallbacks = sameDay.fallbackCount() + overnight.fallbackCount();
         return boardings;
     }
@@ -293,73 +365,89 @@ final class CompactTransferRound {
         }
         Arrays.sort(days);
         int[] positions = new int[days.length];
+        int[] trips = new int[days.length];
         for (int i = 0; i < days.length; i++) {
             int position = (int) (days[i] & POSITION_MASK);
             int seconds = (int) (days[i] >>> SECONDS_SHIFT);
             long arrival = grouped[position];
             positions[i] = position;
+            trips[i] = tripOf(arrival);
             arrivals.arrivalSeconds()[i] = seconds;
             arrivals.startSeconds()[i] = seconds - durationMinutes(arrival) * GtfsTime.SECONDS_PER_MINUTE;
             days[i] = rides.days(rideOf(arrival));
         }
-        return new StationArrivals(positions, arrivals);
+        return new StationArrivals(positions, trips, arrivals);
     }
 
     /**
      * Boards the departure from the arrival that catches it with the shortest journey so far, then from slower ones
      * only for days of the departing trip that no faster one runs on (B33).
      */
-    private void board(int event, int departureSeconds, StationArrivals arrivals, TransferWindowInts sameDay,
-                       TransferWindowInts overnight, long[] patternDays, int[] fromIndex,
-                       StationBoardings boardings) {
-        if (!store.isRegularDeparture(event)) return;
+    private void board(int position, int departureSeconds, int shortestMinutes, long catchableDays,
+                       StationArrivals arrivals, TransferWindowInts sameDay, TransferWindowInts overnight,
+                       long[] patternDays, int[] fromIndex, StationBoardings boardings) {
+        int event = store.departureEventAt(position);
+        int legMinutes = store.boardLegMinutes(event);
+        if (legMinutes == TimetableStore.RIDE_ENDS) return;
+        int limit = limits.boardLimit(event);
+        // No arrival boards with fewer minutes than its journey took so far
+        if (limit <= shortestMinutes) return;
         int nextTrip = store.tripOf(event);
         long nextDays = patternDays[store.dayPattern(nextTrip)];
+        long catchable = nextDays & catchableDays;
+        if (catchable == 0) return;
+        // What earlier rounds left at the trip's next stop: riding only lowers it, so it holds while stations choose
+        int reachedMinutes = Integer.MAX_VALUE;
+        long reachedDays = 0;
+        if (progress.reached(nextTrip)) {
+            int slot = progress.slot(nextTrip, event + 1);
+            reachedMinutes = progress.durationAt(slot);
+            reachedDays = progress.reachedDaysAt(slot);
+        }
         long served = 0;
         while ((nextDays & ~served) != 0) {
+            int sameDayHead = sameDay.headFor(departureSeconds);
+            int overnightHead = overnight.headFor(departureSeconds);
+            if (sameDayHead < 0 && overnightHead < 0) return;
+            // The heads board with the fewest minutes any arrival can: if that can't ride on, nothing can
+            int fewestMinutes = Math.min(minutesOrMax(arrivals, sameDayHead, departureSeconds),
+                    minutesOrMax(arrivals, overnightHead, departureSeconds));
+            if (fewestMinutes >= limit
+                    || reachedMinutes <= fewestMinutes + legMinutes && (catchable & ~reachedDays) == 0) {
+                return;
+            }
             int sameDayFrom = sameDay.bestFor(departureSeconds, nextDays, served);
             int overnightFrom = overnight.bestFor(departureSeconds, nextDays, served);
-            int from = faster(departureSeconds, arrivals, sameDayFrom, overnightFrom);
-            if (from < 0) return;
-            int extraDays = from == sameDayFrom ? SAME_DAY : NEXT_DAY;
+            int sameDayMinutes = minutesOrMax(arrivals, sameDayFrom, departureSeconds);
+            int overnightMinutes = minutesOrMax(arrivals, overnightFrom, departureSeconds);
+            if (sameDayFrom < 0 && overnightFrom < 0) return;
+            // Overnight wins only when it is strictly shorter
+            boolean overnightWins = overnightMinutes < sameDayMinutes;
+            int from = overnightWins ? overnightFrom : sameDayFrom;
+            int extraDays = overnightWins ? NEXT_DAY : SAME_DAY;
+            int minutes = overnightWins ? overnightMinutes : sameDayMinutes;
             long rideDays = nextDays & WeekPeriodDays.movedForward(arrivals.arrivals().days()[from], extraDays);
             served |= rideDays;
-            int fromPosition = arrivals.positions()[from];
-            int minutes = boardingMinutes(arrivals, from, departureSeconds);
-            // Staying on this trip beats changing onto it from any arrival
-            if (tripOf(grouped[fromPosition]) != nextTrip && ridesOn(event, nextTrip, minutes, rideDays)) {
-                if (fromIndex[from] < 0) fromIndex[from] = boardings.addFrom(fromPosition);
+            // Later arrivals board with no fewer minutes
+            if (minutes >= limit) return;
+            // Staying on this trip beats changing onto it from any arrival. A ride that can't record the trip's next
+            // stop records nothing, so it is not boarded and its arrival needs no label; on the full data that drops
+            // most of a large search's boardings
+            boolean ridesOn = reachedMinutes > minutes + legMinutes || (rideDays & ~reachedDays) != 0;
+            if (arrivals.trips()[from] != nextTrip && ridesOn) {
+                if (fromIndex[from] < 0) fromIndex[from] = boardings.addFrom(arrivals.positions()[from]);
                 boardings.add(event, extraDays, fromIndex[from], minutes);
             }
         }
     }
 
-    /**
-     * Whether riding the boarding could record the trip's next stop: a ride that can't records nothing, so it is not
-     * boarded at all, and its arrival needs no label. A stop that earlier rides reached no slower on all the ride's
-     * days stays so for the rest of the round, since riding only lowers durations and adds days. On the full data,
-     * most of a large search's boardings are dropped this way.
-     */
-    private boolean ridesOn(int event, int trip, int boardMinutes, long rideDays) {
-        if (!store.hasLeg(event)) return false;
-        if (!progress.reached(trip)) return true;
-        return !progress.reachedNoSlower(progress.slot(trip, event + 1), boardMinutes + store.legMinutes(event),
-                rideDays);
+    /** {@link #boardingMinutes} of the arrival at this sorted position; {@link Integer#MAX_VALUE} for none (-1). */
+    private static int minutesOrMax(StationArrivals arrivals, int position, int departureSeconds) {
+        return position < 0 ? Integer.MAX_VALUE : boardingMinutes(arrivals, position, departureSeconds);
     }
 
-    /** The days a boarding rides on: those of its trip on which its arrival catches it. Needs its label. */
-    long boardDays(StationBoardings boardings, int boarding, int trip, long[] patternDays) {
-        return patternDays[store.dayPattern(trip)]
-                & WeekPeriodDays.movedForward(labels.weekPeriodDays(boardings.from[boarding]),
-                        boardings.extraDays(boarding));
-    }
 
-    /** Overnight wins only when it is strictly shorter. */
-    private int faster(int departureSeconds, StationArrivals arrivals, int sameDay, int overnight) {
-        if (sameDay < 0 || overnight < 0) return sameDay >= 0 ? sameDay : overnight;
-        return boardingMinutes(arrivals, overnight, departureSeconds)
-                < boardingMinutes(arrivals, sameDay, departureSeconds) ? overnight : sameDay;
-    }
+
 
     /** Journey time up to the departure, the wait included. The journey started whole minutes before the arrival. */
     private static int boardingMinutes(StationArrivals arrivals, int position, int departureSeconds) {

@@ -12,6 +12,10 @@ import java.util.stream.IntStream;
 final class Parallel {
 
     private static final VarHandle LONG_ELEMENT = MethodHandles.arrayElementVarHandle(long[].class);
+    private static final VarHandle INT_ELEMENT = MethodHandles.arrayElementVarHandle(int[].class);
+
+    /** How many parts work that must stay in order is cut into, so threads can do the parts at once. */
+    static final int CHUNKS = 32;
 
     private Parallel() {
     }
@@ -29,5 +33,15 @@ final class Parallel {
     /** words[index] |= bits, safe against other threads doing the same. */
     static void orInto(long[] words, int index, long bits) {
         LONG_ELEMENT.getAndBitwiseOr(words, index, bits);
+    }
+
+    /** values[index] = min(values[index], value), safe against other threads doing the same. */
+    static void minInto(int[] values, int index, int value) {
+        int current = (int) INT_ELEMENT.getVolatile(values, index);
+        while (value < current) {
+            int witness = (int) INT_ELEMENT.compareAndExchange(values, index, current, value);
+            if (witness == current) return;
+            current = witness;
+        }
     }
 }

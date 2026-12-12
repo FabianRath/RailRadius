@@ -55,6 +55,20 @@ final class TransferWindowInts {
      * between calls.
      */
     int bestFor(int departureSeconds, long nextTripDays, long served) {
+        if (headFor(departureSeconds) < 0) return -1;
+        int earliestArrival = departureSeconds - maxWaitSeconds - shiftSeconds;
+        long wanted = nextTripDays & ~served;
+        if ((movedDays(queue[head]) & wanted) != 0) return queue[head];
+        fallbackCount++;
+        if (dayQueues == null) dayQueues = new DayQueues(arrivals, extraDays);
+        return dayQueues.best(earliestArrival, nextArrival, wanted);
+    }
+
+    /**
+     * Position of the arrival in the wait range with the latest journey start, whatever its days; -1 if the range is
+     * empty. No arrival boards the departure with a shorter journey. Departure times must not decrease between calls.
+     */
+    int headFor(int departureSeconds) {
         int latestArrival = departureSeconds - minWaitSeconds - shiftSeconds;
         while (nextArrival < arrivalSeconds.length && arrivalSeconds[nextArrival] <= latestArrival) {
             while (tail > head && startSeconds[queue[tail - 1]] <= startSeconds[nextArrival]) tail--;
@@ -62,12 +76,7 @@ final class TransferWindowInts {
         }
         int earliestArrival = departureSeconds - maxWaitSeconds - shiftSeconds;
         while (tail > head && arrivalSeconds[queue[head]] < earliestArrival) head++;
-        if (tail == head) return -1;
-        long wanted = nextTripDays & ~served;
-        if ((movedDays(queue[head]) & wanted) != 0) return queue[head];
-        fallbackCount++;
-        if (dayQueues == null) dayQueues = new DayQueues(arrivals, extraDays);
-        return dayQueues.best(earliestArrival, nextArrival, wanted);
+        return tail == head ? -1 : queue[head];
     }
 
     int fallbackCount() {
