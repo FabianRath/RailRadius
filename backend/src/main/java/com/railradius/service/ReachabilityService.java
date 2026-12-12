@@ -91,7 +91,7 @@ public class ReachabilityService {
         long startMs = System.currentTimeMillis();
         try {
             ValidSearch search = validator.validate(request);
-            usageCounts.countServerSearch();
+            usageCounts.countServerSearch(search);
             StreamedStations streamed = new StreamedStations(search, emitter, startMs);
             // A station is sent once, with its first path within the time limit. Rounds add paths by ascending
             // transfers, so that is the path its journey shows too (B4).

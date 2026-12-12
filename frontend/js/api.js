@@ -110,9 +110,16 @@ export function fetchRideJourney(request) {
     });
 }
 
-/** Tells the server a search ran in the browser, so it can count them next to its own. */
-export async function countBrowserSearch() {
-    await request('/api/browser-searches', { method: 'POST' });
+/**
+ * Tells the server a search ran in the browser, with its request params, so it can count them and their start
+ * stations next to its own (#268).
+ */
+export async function countBrowserSearch(params) {
+    await request('/api/browser-searches', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(params)
+    });
 }
 
 export function fetchDebugStatus() {

@@ -90,7 +90,7 @@ export async function searchInBrowser(params, onStations) {
     const startMs = Date.now();
     const { total } = await callEngine({ type: 'search', options: optionsOf(params) }, onStations,
         ENGINE_SEARCH_TIMEOUT_MS);
-    countBrowserSearch().catch(error => console.warn('Could not count the browser search:', error));
+    countBrowserSearch(params).catch(error => console.warn('Could not count the browser search:', error));
     return { total, calculationTimeMs: Date.now() - startMs };
 }
 

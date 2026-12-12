@@ -56,6 +56,7 @@ final class GtfsTestFixtures {
     private static final int UNLIMITED_SEARCH_BUDGET = 1_000_000;
     // Tests never save the usage counts: only the app does, on a schedule and at shutdown
     private static final String UNSAVED_USAGE_FILE = "never-saved-usage-counts.json";
+    private static final String UNSAVED_START_FILE = "never-saved-start-counts.json";
     // Short, so tests that wait for a queued or joining search to check its client do not wait long
     private static final Duration WAIT_CHECK = Duration.ofMillis(50);
 
@@ -285,7 +286,13 @@ final class GtfsTestFixtures {
         return new ReachabilityService(cache, admission,
                 new ReachabilityWarmer(cache, admission, WARM_CLIENT_INTERVAL_SECONDS),
                 new JourneyLegBuilder(), NO_TRACK_LINES, new SearchRequestValidator(graph), graph,
-                new UsageCounts(graph, unlimitedRateLimiter(), UNSAVED_USAGE_FILE), roundSender);
+                usageCounts(graph, unlimitedRateLimiter(), UNSAVED_USAGE_FILE), roundSender);
+    }
+
+    /** Usage counts saved to usageFile when a test calls save, with start counts that are never saved. */
+    static UsageCounts usageCounts(TransitGraph graph, SearchRateLimiter rateLimiter, String usageFile) {
+        return new UsageCounts(graph, rateLimiter, new SearchRequestValidator(graph),
+                new StartCounts(graph, UNSAVED_START_FILE), usageFile);
     }
 
     /** A cache that serves only results searched on the graph's served graph now. */
