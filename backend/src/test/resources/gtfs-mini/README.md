@@ -36,6 +36,10 @@ Tiny feeds. `GtfsTestFixtures` zips each folder to `gtfs_<name>.zip`, where the 
   - GT3 line 85, type 102, "000009": GK 10:00 → GH 14:00 (→ "ECE 9")
   - GT4 RE7, DB Regio, type 106, "04711": GK 11:00 → GH 15:00 (no rule, → "4711")
   - GT5 line 823 of agency BX "Germany Bus", type 100: GK 16:00 → GB Germany Busplatz 16:30. The tests' `not-rail.txt` names the agency, so the trip is dropped and GB, which nothing else serves, is reported as removed (#129)
+- **testjapan** (loaded alone, by the not-rail test of #244): JC Japan C, JA Japan A, JM1 Japan Metro One, JM2 Japan Metro Two, JB Japan B, JD Japan D, JE Japan E. The tests' `not-rail.txt` has a `stop` rule for JM1 and JM2 and an `edge` rule for JE and JD, so trips are cut there
+  - JT1 through train of "Japan Private Rail", type 106: JC 08:00 → JA 08:10 → JM1 08:15 → JM2 08:20 → JB 08:25 → JD 08:35. Its parts JC → JA and JB → JD stay
+  - JT2 of "Japan City Metro", type 106: JA 09:00 → JM1 09:05 → JM2 09:10 → JB 09:15. No part has two stops, so it vanishes and leaves no JA → JB edge
+  - JT3 of "Japan City Metro", type 106: JB 10:00 → JD 10:05 → JE Japan E 10:10. An `edge` rule names JE and JD (written the other way round), so the trip keeps JB → JD and JE, which nothing else serves, is reported as removed
 - **zeta** (loaded alone, by the service day tests; with eta and theta the only feeds with `calendar.txt`/`calendar_dates.txt`, so every other feed's trips run every day): Z1 Zeta Start, Z2 Zeta Hub, Z3 Zeta Weekend, Z4 Zeta Weekday, Z5 Zeta Night, Z6 Zeta Holiday, Z7 Zeta Junction, Z8 Zeta End, Z9 Zeta Twin. No trip has a train number, so every service runs on at least 8 days to survive the rare-train filter (B32). Services 2026-01-05 – 2026-03-29: WD Mon–Fri minus 8 weekdays (removed in calendar_dates), WE Sat–Sun, FR Fridays, SA Saturdays, ALL every day, HOL only those 8 weekdays (calendar_dates only)
   - ZT1 WD: Z1 08:00 → Z2 09:00; ZT7 WE: Z1 08:30 → Z2 09:10 (the better arrival for every departure after it)
   - ZT2 WE: Z2 09:30 → Z3 10:00; ZT3 WD: Z2 09:30 → Z4 10:00 (only from ZT1); ZT6 HOL: Z2 09:40 → Z6 10:10 (shares no day with ZT1 or ZT7)

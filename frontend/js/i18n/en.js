@@ -136,6 +136,7 @@ export default {
         + ' shared by several timetables and changes nothing else. Map data © OpenStreetMap contributors, map tiles by'
         + ' OpenFreeMap.',
     'sources.compiledBy': 'compiled by',
+    'sources.andPrivateRailways': 'and private railways',
     'sources.convertedBy': 'converted by',
     'sources.publishedBy': 'published by',
     'sources.termsOfUse': 'terms of use',

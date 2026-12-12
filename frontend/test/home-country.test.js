@@ -11,7 +11,7 @@ test('the time zone wins over the language region', () => {
 });
 
 test('an unknown time zone falls back to the first language with a region', () => {
-    assert.equal(guessHomeCountry('Asia/Tokyo', ['de', 'fr-BE', 'en-GB']), 'BE');
+    assert.equal(guessHomeCountry('America/Sao_Paulo', ['de', 'fr-BE', 'en-GB']), 'BE');
 });
 
 test('neither a known time zone nor a language region gives no home country', () => {

@@ -1,0 +1,3 @@
+agency_id,agency_name,agency_url,agency_timezone
+PR,Japan Private Rail,https://rail.example,Asia/Tokyo
+CM,Japan City Metro,https://metro.example,Asia/Tokyo
