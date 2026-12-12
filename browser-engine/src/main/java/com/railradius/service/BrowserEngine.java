@@ -18,10 +18,9 @@ import java.util.function.Consumer;
  * JavaScript by TeaVM. One graph at a time, of one region (#258), and the last search's result for its stations'
  * rides.
  * <p>
- * A new search runs with the transfers asked for, so its limits leave out every ride only more transfers could use
- * ({@link ProductiveLimits}); then a search up to the page's highest transfer count starts, round by round (#187),
- * whose rounds {@link #continueSearch} runs while the page waits. A search that differs only in its transfer count
- * is cut from either result, or goes on with that search's rounds.
+ * Searches run up to the page's highest transfer count, round by round (#187): a search answers once it has the
+ * rounds asked for, and {@link #continueSearch} runs the others while the page waits. A search that differs only in
+ * its transfer count then goes on from there, or is cut from the finished result.
  */
 public final class BrowserEngine {
 
@@ -36,9 +35,6 @@ public final class BrowserEngine {
     // While it has rounds left; then its result in finished
     private static CompactReachabilitySearch.RoundSearch running;
     private static CompactResult finished;
-    // The last new search, with the transfers it was asked for
-    private static SearchOptions asked;
-    private static CompactResult askedResult;
 
     /** Takes the JSON array of the stations a round shows. */
     @JSFunctor
@@ -66,8 +62,6 @@ public final class BrowserEngine {
         searched = null;
         running = null;
         finished = null;
-        asked = null;
-        askedResult = null;
         TransitGraph loaded = TransitGraph.withToday(LocalDate.parse(today));
         BinaryBlocks.Reader in = new BinaryBlocks.Reader(file.copyToJavaArray(), BrowserDataFile.FORMAT_VERSION);
         loaded.serve(BrowserDataFile.read(in));
@@ -89,20 +83,19 @@ public final class BrowserEngine {
         ShownStations shown = new ShownStations(startId, maxJourneyMins, LEG_BUILDER);
         ServedGraph served = graph.served();
         lastResult = null;
-        boolean continues = searched != null && searched.withMaxTransfers(maxTransfers).equals(options);
-        // Rounds the search up to the highest count still has to run for this one
-        int roundsLeft = !continues ? Integer.MAX_VALUE
-                : running == null ? 0 : Math.max(0, maxTransfers + 1 - running.finishedRounds());
-        CompactResult result;
-        if (roundsLeft == 0) {
-            result = continued(maxTransfers, shown, served, onRound);
-        } else if (coveredByAsked(options)) {
-            result = askedResult;
-        } else if (roundsLeft == 1) {
-            // Its last round is cheaper than a new search; more of its rounds, without limits, may not be
-            result = continued(maxTransfers, shown, served, onRound);
-        } else {
-            result = searchAsAsked(options, shown, served, onRound);
+        if (searched == null || !searched.withMaxTransfers(maxTransfers).equals(options)) start(options);
+        CompactResult result = finished;
+        if (running != null) {
+            // The rounds that ran already show at once
+            if (running.finishedRounds() > 0) {
+                send(onRound, shown.newInResult(running.result().withMaxTransfers(maxTransfers)));
+            }
+            while (running.finishedRounds() <= maxTransfers
+                    && nextRound(roundPaths -> send(onRound, shown.newInRound(served, roundPaths)))) {
+                continue;
+            }
+            result = running.result();
+            if (!running.hasNextRound()) finish(result);
         }
         result = result.withMaxTransfers(maxTransfers);
         send(onRound, shown.newInResult(result));
@@ -155,63 +148,6 @@ public final class BrowserEngine {
         new SearchSnapshot(graph, sameResult ? SearchSnapshot.RideFormat.STATIONS_AND_TIMES
                 : SearchSnapshot.RideFormat.STORE_POSITIONS).writeEveryStation(out);
         return out.toString();
-    }
-
-    /** The search up to the highest transfer count, run on as far as this one needs. */
-    private static CompactResult continued(int maxTransfers, ShownStations shown, ServedGraph served,
-                                           RoundStations onRound) {
-        if (running == null) return finished;
-        // The rounds that ran already show at once
-        if (running.finishedRounds() > 0) {
-            send(onRound, shown.newInResult(running.result().withMaxTransfers(maxTransfers)));
-        }
-        while (running.finishedRounds() <= maxTransfers
-                && nextRound(roundPaths -> send(onRound, shown.newInRound(served, roundPaths)))) {
-            continue;
-        }
-        CompactResult result = running.result();
-        if (!running.hasNextRound()) finish(result);
-        return result;
-    }
-
-    private static boolean coveredByAsked(SearchOptions options) {
-        return asked != null && asked.withMaxTransfers(options.maxTransfers()).equals(options)
-                && options.maxTransfers() <= asked.maxTransfers();
-    }
-
-    /**
-     * A new search with only the transfers asked for; then the search up to the highest count starts for
-     * {@link #continueSearch}, on the same scratch, so the two never hold one each.
-     */
-    private static CompactResult searchAsAsked(SearchOptions options, ShownStations shown, ServedGraph served,
-                                               RoundStations onRound) {
-        if (running != null) running.close();
-        running = null;
-        finished = null;
-        searched = null;
-        asked = null;
-        askedResult = null;
-        CompactReachabilitySearch.RoundSearch exact = search.start(options.startId(), options.maxTransfers(),
-                options.minTransferMins(), options.maxTransferMins(), CompactReachabilitySearch.NO_DEADLINE,
-                new SearchCounters());
-        CompactResult result;
-        try {
-            while (exact.nextRound(roundPaths -> send(onRound, shown.newInRound(served, roundPaths)))) {
-                continue;
-            }
-            result = exact.result();
-        } finally {
-            exact.close();
-        }
-        asked = options;
-        askedResult = result;
-        if (options.maxTransfers() < SearchOptions.MAX_TRANSFERS) {
-            start(options);
-        } else {
-            searched = options;
-            finished = result;
-        }
-        return result;
     }
 
     private static void start(SearchOptions options) {

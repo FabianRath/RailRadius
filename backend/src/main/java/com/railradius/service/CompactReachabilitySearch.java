@@ -243,8 +243,10 @@ public class CompactReachabilitySearch {
     private void transferRound(Run run, int transfers) {
         SearchCounters counters = run.counters();
         CompactTransferRound round = run.scratch().transferRound();
+        // Limits count the rounds the most transfers allow, not this search's: a search with fewer finds exactly
+        // the first rounds of one with more, which the cache serves it from
         run.scratch().limits().compute(run.startIndex(), run.network(), run.scratch().candidates(),
-                run.maxTransfers() - transfers, run.scratch().rides().recordCount());
+                SearchOptions.MAX_TRANSFERS - transfers, run.scratch().rides().recordCount());
         List<CompactTransferRound.StationBoardings> stations = round.boardings(run.startIndex(), run.network(),
                 run.parameters());
         trimArena(run.scratch(), arena -> round.keepBoardedFrom(stations, arena));
