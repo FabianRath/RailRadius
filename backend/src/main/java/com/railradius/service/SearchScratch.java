@@ -10,22 +10,26 @@ import java.util.Arrays;
  */
 record SearchScratch(TimetableStore store, LabelArena labels, TripProgressFlat progress, RoundRides rides,
                      StationCandidatesFlat candidates, LabelDays days, CompactTransferRound transferRound,
-                     IntList roundStations, int[] pathMinutes, ChosenPaths chosen) {
+                     IntList roundStations, int[] pathMinutes, ChosenPaths chosen, ProductiveLimits limits,
+                     RoundRiding riding) {
 
     static SearchScratch of(TimetableStore store) {
         LabelArena labels = new LabelArena();
         TripProgressFlat progress = new TripProgressFlat(store);
         RoundRides rides = new RoundRides();
         int stationCount = store.stations().size();
+        ProductiveLimits limits = new ProductiveLimits(store);
         return new SearchScratch(store, labels, progress, rides, new StationCandidatesFlat(stationCount),
-                new LabelDays(labels), new CompactTransferRound(store, labels, progress, rides), new IntList(),
-                new int[stationCount], new ChosenPaths());
+                new LabelDays(labels), new CompactTransferRound(store, labels, progress, rides, limits),
+                new IntList(), new int[stationCount], new ChosenPaths(), limits,
+                new RoundRiding(store, progress, labels));
     }
 
     /** Bytes of the arrays, for the search's log. */
     long sizeBytes() {
         return labels.sizeBytes() + progress.sizeBytes() + rides.sizeBytes() + candidates.sizeBytes()
-                + transferRound.sizeBytes() + (long) pathMinutes.length * Integer.BYTES + chosen.sizeBytes();
+                + transferRound.sizeBytes() + (long) pathMinutes.length * Integer.BYTES + chosen.sizeBytes()
+                + limits.sizeBytes() + riding.sizeBytes();
     }
 
     void startSearch() {

@@ -296,6 +296,36 @@ Search time (`bench.sh times full`, two runs each, ms):
 | 4 | 914, 876 | 963, 904 | 1,451, 1,380 | 1,529, 1,362 |
 | 5 | 1,355, 1,420 | 1,581, 1,348 | 2,276, 2,158 | 2,242, 2,237 |
 
+## Productive limits and parallel riding (2026-12-12)
+Full data parsed fresh on 2026-12-12 (502,106 trips, 6.5 M stop events, 37,307 stations), today 2026-12-12, the 20 `full` starts of `bench-stations.txt`, wait 0–180 min, no journey limit. Server numbers are in-JVM searches (`CompactReachabilitySearch.search`, no stream, no deadline), best of 3 per start, `-Xmx6g`, compact object headers, dev machine (Ryzen 5 3600XT, 6 cores, 12 threads); fewer processors with `-XX:ActiveProcessorCount`, one thread with a common pool of parallelism 1. Base: `dev` at 25960e9. Sum and p50 / p95 over the 20 starts, ms:
+
+| Search | Base | New | Faster |
+|---|---|---|---|
+| 5 transfers, 12 threads | 20,558 (1,346 / 1,643) | 8,477 (539 / 709) | 2.4× |
+| 3 transfers, 12 threads | 6,794 (416 / 707) | 2,791 (159 / 298) | 2.4× |
+| 5 transfers, 4 processors (the server has 4 vCores) | 26,894 (1,694 / 2,174) | 12,120 (776 / 1,027) | 2.2× |
+| 5 transfers, 1 thread | 38,982 (2,528 / 3,126) | 19,713 (1,241 / 1,639) | 2.0× |
+
+The 3-transfer row and the browser table below were measured with limits counted from the search's own maximum. Since limits count from 5 transfers for every search (decisions.md), searches with fewer than 5 transfers prune less; they are not measured again yet. 5-transfer searches are unchanged.
+
+Browser engine in Node on Europe's browser file, p50 / p95 per transfer count, ms. "Page" is what the page does: a new search, then `continueSearch` until no round is left, as `engine-worker.js` does while it waits, then the count raised by one (`idle-bench`, a scratch script); `bench.sh browser` raises the count right after a search, before any round ran in between:
+
+| Transfers | Base new search | New new search | Base rounds while waiting | New rounds while waiting | Base raised at once | New raised at once |
+|---|---|---|---|---|---|---|
+| 1 | 66 / 432 | 67 / 311 | 5,458 / 8,161 | 2,373 / 3,785 | 61 / 266 | 65 / 286 |
+| 2 | 401 / 1,428 | 341 / 823 | 4,885 / 6,176 | 2,362 / 4,054 | 293 / 941 | 306 / 807 |
+| 3 | 1,185 / 2,897 | 685 / 1,568 | 3,374 / 4,209 | 2,364 / 3,670 | 885 / 1,737 | 697 / 1,666 |
+| 4 | 2,947 / 5,158 | 1,551 / 2,611 | 1,807 / 2,226 | 2,355 / 3,654 | 1,775 / 2,330 | 1,568 / 2,650 |
+| 5 | 5,033 / 6,952 | 2,487 / 3,768 | – | – | 1,925 / 2,308 | 2,519 / 3,868 |
+
+A count raised after the rounds while waiting answers in under 0.1 s, before and now. The "New" columns are of an engine that searched with the transfers asked for and then started the search up to 5 from round 0; the engine now searches up to 5 from the start again.
+
+Where the time went: on one thread, choosing the boardings (the transfer windows and their day queues) took ~60 % of a large search and riding ~10 %. Few rides lead to a candidate: from Wien Hbf at 5 transfers, without limits, 15,909 of the last round's 2.1 M rides offered one; with them, rounds 0–5 boarded 6,621 / 26,930 / 527,926 / 2,435,685 / 1,132,127 / 83,313 rides, of which 892 / 6,553 / 23,287 / 30,226 / 20,528 / 11,106 lay on some candidate's path. `ProductiveLimits` takes the last round from 2.1 M to ~80 k rides and halves the boardings of a large search; it cannot do much better, since in the earlier rounds most stations are still unreached: given each station's final first time as its threshold beforehand, the round before the last still kept 0.95 M of 1.13 M boardings with the station-level limits and 0.38 M with limits counting each arrival's wait window. The rest of the gain: riding, grouping and the trip slots in parallel (`RoundRiding`), a station scans only the departures its arrivals catch, the trip's next stop is read once per departure, day queues skip empty days, ride minutes and twin bits precomputed in the store, and twin-free rides skip the twin scan.
+
+Results (`SearchSnapshot` same result, the 20 starts at 0–5 transfers, limits counted from 5 transfers): 2,635,430 of 2,640,320 paths identical, none lost, 13 new (a station that gained a path with more transfers), 843 faster, 1,953 as fast on other trains or days, 2,094 slower, at most 30 min (median 11); 0–2 transfers are all identical (with limits counted from each search's own maximum: 2,631,743 identical, 17 new, 1,894 faster, 3,508 as fast, 3,175 slower, all of these on more days than before, median 9 min: see decisions.md). A 5-transfer result cut to fewer transfers equals a fresh search with them: 200 (start, transfers) pairs of 40 random starts, 0 differ (32 with limits counted from each search's maximum). The fastest candidate per station and round is never slower (1,049,100 compared, 29 faster, 13 new). gtfs-mini's strict snapshots stay byte-identical.
+
+Memory: the store +21 MB (135.7 → 157.0 MB: ride minutes per event, twin bits, the networks), its load from the cache file 0.96 → 1.13 s; a search's scratch after the 20 starts 212 → 262 MB (Stockholm's search stats line: the limits, 13 MB of board limits as chars, and `RoundRiding`'s rows, ~22 bytes per boarding); the browser file is unchanged.
+
 ## Raising the transfer count in the browser (#187, 2026-11-29)
 The browser engine keeps its last search open up to 5 transfers and runs its remaining rounds while the worker waits, so a search that differs only in its transfer count goes on from where the last one stopped. `scripts/bench.sh browser` on the full data's browser file (`gtfs-store.bin`, data version `4317713fbe7ae0ec`, 34,747 stations; wait 0–180 min, Node 24, dev machine), against the engine of `main` before #194 built in a worktree, two runs each; p50 / p95 in ms.
 

@@ -21,9 +21,10 @@ import java.util.function.Consumer;
  * order of ARCHITECTURE.md → Search semantics contract. Its result is a {@link CompactResult}: the labels of the
  * chosen paths, which every trim of the arena keeps, copied out at the end.
  * <p>
- * Stations choose what to board in parallel and the boarded trips are ridden afterwards in station order, so the
- * result is the same as on one thread. Choosing paths needs the exact days of candidates ({@link LabelDays}), worked
- * out in parallel too.
+ * Stations choose what to board in parallel, within limits that leave out boardings no candidate can come of
+ * ({@link ProductiveLimits}); the boarded trips are then ridden in parallel, each trip's rides in boarding order
+ * ({@link RoundRiding}), so the result is the same as on one thread. Choosing paths needs the exact days of
+ * candidates ({@link LabelDays}), worked out in parallel too.
  * <p>
  * A search that runs past its deadline stops (S33): a backstop for parameters the rate limit prices too low, since it
  * holds a {@link SearchGate} permit and its memory all the while. {@link SearchAdmission} sets the deadline.
@@ -44,9 +45,10 @@ public class CompactReachabilitySearch {
     }
 
     /** One running search: what it searches, its scratch, when it started and how long it may run. */
-    private record Run(ServedGraph served, SearchScratch scratch, String startId, int startIndex, int maxTransfers,
-                       long[] patternDays, CompactTransferRound.Parameters parameters, SearchCounters counters,
-                       long startNanos, long deadlineNanos) {
+    private record Run(ServedGraph served, SearchScratch scratch, String startId, int startIndex,
+                       StoreNetworks.Network network, int maxTransfers, long[] patternDays,
+                       CompactTransferRound.Parameters parameters, SearchCounters counters, long startNanos,
+                       long deadlineNanos) {
 
         TimetableStore store() {
             return served.store();
@@ -100,8 +102,10 @@ public class CompactReachabilitySearch {
         SearchScratch scratch = acquire(store);
         try {
             long[] patternDays = store.dayPatterns().weekPeriodMasks(graph.todayEpochDay());
-            Run run = new Run(served, scratch, startId, store.stations().indexOf(startId).orElse(LabelArena.NONE),
-                    maxTransfers, patternDays,
+            int startIndex = store.stations().indexOf(startId).orElse(LabelArena.NONE);
+            StoreNetworks.Network network = startIndex == LabelArena.NONE
+                    ? StoreNetworks.Network.EMPTY : store.networkOf(startIndex);
+            Run run = new Run(served, scratch, startId, startIndex, network, maxTransfers, patternDays,
                     new CompactTransferRound.Parameters(patternDays, minTransferMins * GtfsTime.SECONDS_PER_MINUTE,
                             maxTransferMins * GtfsTime.SECONDS_PER_MINUTE),
                     counters, System.nanoTime(), deadline.toNanos());
@@ -218,42 +222,54 @@ public class CompactReachabilitySearch {
     private void rideFromStart(Run run) {
         if (run.startIndex() == LabelArena.NONE) return;
         TimetableStore store = run.store();
+        RoundRiding riding = run.scratch().riding();
+        riding.clear();
         int departuresEnd = store.departuresEnd(run.startIndex());
         for (int position = store.departuresStart(run.startIndex()); position < departuresEnd; position++) {
             int event = store.departureEventAt(position);
-            int trip = store.tripOf(event);
-            long days = run.patternDays()[store.dayPattern(trip)];
-            if (days != 0) ride(run, trip, event - store.firstEvent(trip), 0, 0, LabelArena.NONE, days);
+            if (run.patternDays()[store.dayPattern(store.tripOf(event))] != 0) {
+                riding.add(event, 0, 0, LabelArena.NONE);
+            }
         }
+        rideAll(run, 0);
     }
 
     /**
-     * Boards each station's departures from the arrivals of the previous round's rides and rides them, in station
-     * order. Before riding, the arena drops every label that no arrival boarded from leads back to and no chosen path
-     * ends with: no later round reads them. Then the arrivals boarded from get labels.
+     * Boards each station's departures from the arrivals of the previous round's rides, within the round's limits,
+     * and rides them as if one after the other in station order. Before riding, the arena drops every label that no
+     * arrival boarded from leads back to and no chosen path ends with: no later round reads them. Then the arrivals
+     * boarded from get labels.
      */
     private void transferRound(Run run, int transfers) {
-        TimetableStore store = run.store();
         SearchCounters counters = run.counters();
         CompactTransferRound round = run.scratch().transferRound();
-        List<CompactTransferRound.StationBoardings> stations = round.boardings(run.startIndex(), run.parameters());
+        // Limits count the rounds the most transfers allow, not this search's: a search with fewer finds exactly
+        // the first rounds of one with more, which the cache serves it from
+        run.scratch().limits().compute(run.startIndex(), run.network(), run.scratch().candidates(),
+                SearchOptions.MAX_TRANSFERS - transfers, run.scratch().rides().recordCount());
+        List<CompactTransferRound.StationBoardings> stations = round.boardings(run.startIndex(), run.network(),
+                run.parameters());
         trimArena(run.scratch(), arena -> round.keepBoardedFrom(stations, arena));
         round.labelBoardedFrom(stations);
-        run.scratch().rides().clear();
         for (CompactTransferRound.StationBoardings station : stations) {
-            // Riding takes most of a round, so a round that runs far over stops here too
-            checkDeadline(run, transfers);
             counters.departuresScanned += station.departureCount;
             counters.boardings += station.count;
             counters.fallbacks += station.fallbacks;
-            for (int i = 0; i < station.count; i++) {
-                int event = station.departureEvent(i);
-                int trip = store.tripOf(event);
-                ride(run, trip, event - store.firstEvent(trip), transfers, station.boardMinutes[i], station.from[i],
-                        round.boardDays(station, i, trip, run.patternDays()));
-            }
-            station.release();
         }
+        run.scratch().riding().addAll(stations);
+        // Riding takes most of a round, so a round that runs far over stops here too
+        checkDeadline(run, transfers);
+        rideAll(run, transfers);
+    }
+
+    /** Rides the round's boardings; the next round boards from their rows. */
+    private void rideAll(Run run, int transfers) {
+        SearchScratch scratch = run.scratch();
+        scratch.rides().clear();
+        RoundRiding.Round round = new RoundRiding.Round(run.startIndex(), run.network(), transfers,
+                run.maxTransfers(), run.patternDays());
+        run.counters().stopArrivals += scratch.riding().rideAll(round, scratch.candidates(), scratch.roundStations(),
+                scratch.rides());
     }
 
     private void checkDeadline(Run run, int transfers) {
@@ -265,45 +281,6 @@ public class CompactReachabilitySearch {
                 parameters.maxWaitSeconds() / GtfsTime.SECONDS_PER_MINUTE, transfers,
                 TimeUnit.NANOSECONDS.toMillis(elapsedNanos), TimeUnit.NANOSECONDS.toMillis(run.deadlineNanos()));
         throw SearchRefusal.tooSlow();
-    }
-
-    /**
-     * Rides the trip from boardIdx on, recording each stop until an earlier ride was there no slower on all its days,
-     * or the trip leaves a stop at a time that runs on too few days ({@link TimetableStore#isRegularDeparture}). The
-     * duration adds each leg's run time and the dwell before it, both clamped at 0. Only the arrivals that become
-     * candidates get a label here; the next round works out the others from the ride.
-     */
-    private void ride(Run run, int trip, int boardIdx, int transfers, int boardDurationMinutes, int previous,
-                      long days) {
-        TimetableStore store = run.store();
-        SearchScratch scratch = run.scratch();
-        int firstEvent = store.firstEvent(trip);
-        int endEvent = store.endEvent(trip);
-        int boardEvent = firstEvent + boardIdx;
-        int slotBase = scratch.progress().reach(trip, firstEvent, endEvent);
-        int durationMinutes = boardDurationMinutes;
-        int event = boardEvent + 1;
-        for (; event < endEvent; event++) {
-            int legEvent = event - 1;
-            if (!store.hasLeg(legEvent) || !store.isRegularDeparture(legEvent)) break;
-            durationMinutes += store.rideLegMinutes(boardEvent, legEvent);
-            if (scratch.progress().reachedNoSlower(slotBase + event, durationMinutes, days)) break;
-            scratch.progress().record(slotBase + event, durationMinutes, days);
-            int station = store.station(event);
-            if (station == run.startIndex()) continue;
-
-            run.counters().stopArrivals++;
-            StationCandidatesFlat candidates = scratch.candidates();
-            if (candidates.enter(station, transfers)) scratch.roundStations().add(station);
-            if (!candidates.accepts(station, durationMinutes)) continue;
-            int label = scratch.labels().add(trip, boardIdx, event - firstEvent, durationMinutes, previous, days);
-            candidates.add(station, label, scratch.labels());
-        }
-        int recordedStops = event - boardEvent - 1;
-        // Nothing boards from the last round's arrivals
-        if (recordedStops > 0 && transfers < run.maxTransfers()) {
-            scratch.rides().add(boardEvent, previous, boardDurationMinutes, days, recordedStops);
-        }
     }
 
     /**
