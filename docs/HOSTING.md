@@ -302,23 +302,24 @@ Full data parsed fresh on 2026-12-12 (502,106 trips, 6.5 M stop events, 37,307 s
 | Search | Base | New | Faster |
 |---|---|---|---|
 | 5 transfers, 12 threads | 20,558 (1,346 / 1,643) | 8,477 (539 / 709) | 2.4× |
-| 3 transfers, 12 threads | 6,794 (416 / 707) | 2,791 (159 / 298) | 2.4× |
+| 4 transfers, 12 threads | 14,507 (975 / 1,308) | 8,033 (523 / 699) | 1.8× |
+| 3 transfers, 12 threads | 6,919 (424 / 730) | 4,899 (309 / 504) | 1.4× |
 | 5 transfers, 4 processors (the server has 4 vCores) | 26,894 (1,694 / 2,174) | 12,120 (776 / 1,027) | 2.2× |
 | 5 transfers, 1 thread | 38,982 (2,528 / 3,126) | 19,713 (1,241 / 1,639) | 2.0× |
 
-The 3-transfer row and the browser table below were measured with limits counted from the search's own maximum. Since limits count from 5 transfers for every search (decisions.md), searches with fewer than 5 transfers prune less; they are not measured again yet. 5-transfer searches are unchanged.
+The 3- and 4-transfer rows were measured again on 2026-12-13, on an otherwise idle machine, with limits counted from 5 transfers for every search (decisions.md): such searches prune less than with limits counted from their own maximum, which gave 3 transfers 2,791 ms (2.4×). A second run that day: 5 transfers base 21,251, new 8,470 (12 threads), new 13,934 on 4 processors; 3 transfers base 6,919, new 5,222. Run-to-run spread is about ±8 %.
 
 Browser engine in Node on Europe's browser file, p50 / p95 per transfer count, ms. "Page" is what the page does: a new search, then `continueSearch` until no round is left, as `engine-worker.js` does while it waits, then the count raised by one (`idle-bench`, a scratch script); `bench.sh browser` raises the count right after a search, before any round ran in between:
 
 | Transfers | Base new search | New new search | Base rounds while waiting | New rounds while waiting | Base raised at once | New raised at once |
 |---|---|---|---|---|---|---|
-| 1 | 66 / 432 | 67 / 311 | 5,458 / 8,161 | 2,373 / 3,785 | 61 / 266 | 65 / 286 |
-| 2 | 401 / 1,428 | 341 / 823 | 4,885 / 6,176 | 2,362 / 4,054 | 293 / 941 | 306 / 807 |
-| 3 | 1,185 / 2,897 | 685 / 1,568 | 3,374 / 4,209 | 2,364 / 3,670 | 885 / 1,737 | 697 / 1,666 |
-| 4 | 2,947 / 5,158 | 1,551 / 2,611 | 1,807 / 2,226 | 2,355 / 3,654 | 1,775 / 2,330 | 1,568 / 2,650 |
-| 5 | 5,033 / 6,952 | 2,487 / 3,768 | – | – | 1,925 / 2,308 | 2,519 / 3,868 |
+| 1 | 69 / 320 | 64 / 289 | 4,862 / 6,695 | 2,396 / 3,637 | 59 / 266 | 60 / 258 |
+| 2 | 398 / 1,227 | 384 / 1,235 | 4,602 / 5,878 | 2,099 / 2,894 | 290 / 939 | 279 / 971 |
+| 3 | 1,196 / 2,887 | 1,294 / 2,784 | 3,379 / 4,246 | 1,115 / 1,286 | 859 / 1,713 | 964 / 1,746 |
+| 4 | 3,031 / 5,125 | 2,296 / 3,650 | 1,824 / 2,252 | 236 / 305 | 1,733 / 2,286 | 978 / 1,129 |
+| 5 | 4,973 / 6,969 | 2,515 / 4,265 | – | – | 1,885 / 2,278 | 349 / 420 |
 
-A count raised after the rounds while waiting answers in under 0.1 s, before and now. The "New" columns are of an engine that searched with the transfers asked for and then started the search up to 5 from round 0; the engine now searches up to 5 from the start again.
+Measured 2026-12-13, both engines one after the other on an otherwise idle machine. A count raised after the rounds while waiting answers in under 0.1 s, before and now. With limits counted from 5 transfers, a new search with up to 3 transfers is no faster than before (p50 +8 %, p95 −4 %), but the rounds that follow while waiting take a third of the time, so the engine holds all 5 transfers sooner: the p50s of a new 3-transfer search and its rounds while waiting add up to 2.4 s instead of 4.6 s, of a 4-transfer one to 2.5 s instead of 4.9 s.
 
 Where the time went: on one thread, choosing the boardings (the transfer windows and their day queues) took ~60 % of a large search and riding ~10 %. Few rides lead to a candidate: from Wien Hbf at 5 transfers, without limits, 15,909 of the last round's 2.1 M rides offered one; with them, rounds 0–5 boarded 6,621 / 26,930 / 527,926 / 2,435,685 / 1,132,127 / 83,313 rides, of which 892 / 6,553 / 23,287 / 30,226 / 20,528 / 11,106 lay on some candidate's path. `ProductiveLimits` takes the last round from 2.1 M to ~80 k rides and halves the boardings of a large search; it cannot do much better, since in the earlier rounds most stations are still unreached: given each station's final first time as its threshold beforehand, the round before the last still kept 0.95 M of 1.13 M boardings with the station-level limits and 0.38 M with limits counting each arrival's wait window. The rest of the gain: riding, grouping and the trip slots in parallel (`RoundRiding`), a station scans only the departures its arrivals catch, the trip's next stop is read once per departure, day queues skip empty days, ride minutes and twin bits precomputed in the store, and twin-free rides skip the twin scan.
 
