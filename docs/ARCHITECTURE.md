@@ -108,7 +108,7 @@ RailRadius/
         ├── *.build.json     # next to gtfs-store.bin, rail-tracks.bin, rail-tiles.pmtiles and station-names.json: when and from which inputs each was built (BuildInfo, #156)
         ├── gtfs-store-sanity.json # the station sanity report of the last load from the zips (generated, #115)
         ├── browser-data/    # the gzipped timetable for browsers, newest version only (generated, #9)
-        ├── osm-rail/        # Geofabrik extracts and the planet (#104), their rail-only copies (China's cut from the planet's, #202) (*.rail.osm.pbf, #140; the dev area's merged into dev.rail.osm.pbf, #173), their names copies (*.names.osm.pbf, #205) and the pinned Planetiler jar for scripts/rail-tiles.sh (downloaded, #93)
+        ├── osm-rail/        # Geofabrik extracts and the planet (#104), their rail-only copies (China's and Japan's cut from the planet's, #202, #244) (*.rail.osm.pbf, #140; the dev area's merged into dev.rail.osm.pbf, #173), their names copies (*.names.osm.pbf, #205) and the pinned Planetiler jar for scripts/rail-tiles.sh (downloaded, #93)
         ├── rail-tiles.pmtiles # the rail-only basemap tiles, one PMTiles v3 file with gzipped tiles (built by scripts/rail-tiles.sh, #93, #173)
         ├── rail-tracks.bin  # the track network journeys are routed on (built by scripts/rail-tracks.sh, #110)
         ├── not-rail-stops/  # per country, the OSM routes, stations and tracks scripts/not-rail-stops/generate.mjs makes a feed's not-rail stop and edge rules from, and each feed's stop classes for review (#244)
