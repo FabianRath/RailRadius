@@ -55,6 +55,7 @@ Feeds in backticks are in `gtfs-feeds.txt`. Rail routes, dates and operators wer
 | L | Serbia | `serbia` | **unclear** | Srbijavoz. Fallback: the generator's own GitLab package (same file as jbb). |
 | L | Slovakia | `slovakia` | **unclear** | ZSSK, Leo Express, RegioJet. jbb's Slovak feed is an HTML page, not a feed. |
 | L | Slovenia | `slovenia` | CC BY-SA 4.0 | SŽ. The national access point needs a login. |
+| L | South Korea | `south-korea` | CC BY 4.0 | Korail (KTX, ITX, Saemaeul, Mugunghwa, Nuriro), compiled by Mikołaj Kuranowski (mkuran.pl), from Korail's timetables (#244). 5.5 MB, rail only, one year of service from each release. Names are Korean with English in `translations.txt`. Not in it: SRT (SR Corporation's high-speed trains from Suseo), AREX and the Seoul metropolitan lines Korail runs as metro. |
 | L | Spain | `spain` | CC BY 4.0 | Renfe high-speed, long and medium distance. |
 | L | Spain | `spain-cercanias` | CC BY 4.0 | Renfe Cercanías (commuter). Saved as `gtfs_spain-cercanias.zip`. The NAP download needs a login (HTTP 401). |
 | L | Spain | `spain-euskotren` | CC BY 4.0 | Euskotren (Basque Country). From the Mobility Database mirror, because the NAP original needs a login. |

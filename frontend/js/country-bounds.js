@@ -63,6 +63,7 @@ const COUNTRY_BOUNDS = {
 const BEYOND_EUROPE_BOUNDS = {
     CN: [73.5, 18.1, 134.8, 53.6],
     JP: [129.4, 31.0, 145.9, 45.6],
+    KR: [126.3, 34.6, 129.5, 37.9],
 };
 
 /**

@@ -15,7 +15,7 @@ if [[ "${1:-}" == europe ]]; then
   NAMES="europe"
   HEAP=12g
 elif [[ "${1:-}" == world ]]; then
-  NAMES="europe china"
+  NAMES="europe china japan"
   HEAP=12g
 else
   NAMES="austria hungary slovakia"
@@ -32,8 +32,10 @@ cut_from_planet() {
   mv "$out.part" "$out"
 }
 if [[ "${1:-}" == world ]]; then
-  # China with Hong Kong, Macau and the Laos line to Vientiane, as far as the China feed goes
+  # China with Hong Kong, Macau and the Laos line to Vientiane, as far as the China feed goes; Korea and Taiwan too
   cut_from_planet china 73,17.5,135,54
+  # Japan from Okinawa to Hokkaido; the overlap with China's box is merged, as nodes and edges are deduplicated
+  cut_from_planet japan 122.9,24,146,46
 fi
 
 extracts=()
