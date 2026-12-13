@@ -1,6 +1,8 @@
 package com.railradius.config;
 
 import com.railradius.service.SearchRateLimiter;
+import com.railradius.service.SearchRequestValidator;
+import com.railradius.service.StartCounts;
 import com.railradius.service.TransitGraph;
 import com.railradius.service.UsageCounts;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,7 +27,9 @@ class PageViewFilterTest {
 
     @BeforeEach
     void setUp() {
-        counts = new UsageCounts(new TransitGraph(), new SearchRateLimiter(BUDGET, 1),
+        TransitGraph graph = new TransitGraph();
+        counts = new UsageCounts(graph, new SearchRateLimiter(BUDGET, 1), new SearchRequestValidator(graph),
+                new StartCounts(graph, tempDir.resolve("start-counts.json").toString()),
                 tempDir.resolve("usage-counts.json").toString());
         filter = new PageViewFilter(counts);
     }

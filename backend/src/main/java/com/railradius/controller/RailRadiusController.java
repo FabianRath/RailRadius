@@ -2,6 +2,7 @@ package com.railradius.controller;
 
 import com.railradius.config.AdminAccess;
 import com.railradius.dto.BrowserDataInfo;
+import com.railradius.dto.BrowserSearchReport;
 import com.railradius.dto.Coverage;
 import com.railradius.dto.ReachableStation;
 import com.railradius.dto.RideListJourneyRequest;
@@ -150,10 +151,17 @@ public class RailRadiusController {
         return ResponseEntity.of(rideListJourneys.journey(client(httpRequest), request));
     }
 
-    /** Counts a search a browser ran on its own copy of the data (#12), next to the server's streams. */
+    /**
+     * Counts a search a browser ran on its own copy of the data (#12), next to the server's streams, with its start
+     * and settings (#268) if the body has them: the stream's parameters as JSON.
+     */
     @PostMapping("/browser-searches")
-    public ResponseEntity<Void> browserSearch(HttpServletRequest httpRequest) {
-        usageCounts.countBrowserSearch(client(httpRequest));
+    public ResponseEntity<Void> browserSearch(@RequestBody(required = false) BrowserSearchReport report,
+                                              HttpServletRequest httpRequest) {
+        SearchRequest request = report == null ? null : new SearchRequest(report.getStationId(),
+                report.getMaxTransfers(), report.getMinTransferMinutes(), report.getMaxTransferMinutes(),
+                report.getMaxJourneyHours());
+        usageCounts.countBrowserSearch(client(httpRequest), request);
         return ResponseEntity.noContent().build();
     }
 

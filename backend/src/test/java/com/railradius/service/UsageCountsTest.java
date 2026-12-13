@@ -28,11 +28,10 @@ class UsageCountsTest {
         counts.countPageView();
         counts.countPageView();
         counts.countPageView();
-        counts.countServerSearch();
-        counts.countBrowserSearch(VISITOR);
-        counts.countBrowserSearch(VISITOR);
+        counts.countBrowserSearch(VISITOR, null);
+        counts.countBrowserSearch(VISITOR, null);
 
-        assertThat(counts.perDay()).containsExactly(new UsageCounts.DayUsage("2026-11-24", 3, 1, 2));
+        assertThat(counts.perDay()).containsExactly(new UsageCounts.DayUsage("2026-11-24", 3, 0, 2));
     }
 
     @Test
@@ -44,9 +43,9 @@ class UsageCountsTest {
     @Test
     void aBrowserSearchReportOverTheBudgetIsRefusedAndNotCounted() {
         UsageCounts counts = countsWithBudget(SMALLEST_BUDGET);
-        for (int i = 0; i < SMALLEST_BUDGET; i++) counts.countBrowserSearch(VISITOR);
+        for (int i = 0; i < SMALLEST_BUDGET; i++) counts.countBrowserSearch(VISITOR, null);
 
-        assertThatThrownBy(() -> counts.countBrowserSearch(VISITOR)).isInstanceOf(SearchRefusal.class);
+        assertThatThrownBy(() -> counts.countBrowserSearch(VISITOR, null)).isInstanceOf(SearchRefusal.class);
         assertThat(counts.perDay()).containsExactly(new UsageCounts.DayUsage("2026-11-24", 0, 0,
                 SMALLEST_BUDGET));
     }
@@ -55,14 +54,14 @@ class UsageCountsTest {
     void countsSurviveARestartAndKeepCountingOnTop() {
         UsageCounts before = countsWithBudget(SMALLEST_BUDGET);
         before.countPageView();
-        before.countServerSearch();
+        before.countBrowserSearch(VISITOR, null);
         before.save();
 
         UsageCounts after = countsWithBudget(SMALLEST_BUDGET);
         after.load();
         after.countPageView();
 
-        assertThat(after.perDay()).containsExactly(new UsageCounts.DayUsage("2026-11-24", 2, 1, 0));
+        assertThat(after.perDay()).containsExactly(new UsageCounts.DayUsage("2026-11-24", 2, 0, 1));
     }
 
     @Test
@@ -80,7 +79,7 @@ class UsageCountsTest {
 
     // The clock stands still, so the budget never refills
     private UsageCounts countsWithBudget(int tokens) {
-        return new UsageCounts(TransitGraph.withToday(TODAY), new SearchRateLimiter(tokens, 1, () -> 0L),
+        return GtfsTestFixtures.usageCounts(TransitGraph.withToday(TODAY), new SearchRateLimiter(tokens, 1, () -> 0L),
                 usageFile().toString());
     }
 

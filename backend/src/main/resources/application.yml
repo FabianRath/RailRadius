@@ -114,6 +114,9 @@ railradius:
     # Page views and searches per day (UsageCounts), totals only. Kept across restarts in file, which is written
     # every save-interval and at shutdown: a crash loses at most that much
     file: data/usage-counts.json
+    # How often each start station was searched from, per settings (StartCounts, #268): totals without a date, kept
+    # and written like file
+    start-file: data/start-counts.json
     save-interval: PT5M
 
   cache:
