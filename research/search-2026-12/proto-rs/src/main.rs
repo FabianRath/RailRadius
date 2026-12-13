@@ -198,6 +198,8 @@ impl Arrs {
 
 pub struct Scratch {
     best: Vec<i32>,
+    best_mask: Vec<u64>,
+    narrow: bool,
     reached: Vec<u64>,
     touched: Vec<u32>,
     pub res: Vec<[i32; ROUNDS]>,
@@ -217,6 +219,8 @@ impl Scratch {
     pub fn new(d: &Data) -> Scratch {
         Scratch {
             best: vec![i32::MAX; d.dep.len()],
+            best_mask: vec![0; d.dep.len()],
+            narrow: std::env::var("PROTO_NARROW").is_ok(),
             reached: vec![0; d.dep.len()],
             touched: Vec::new(),
             res: vec![[i32::MAX; ROUNDS]; d.ns],
@@ -234,6 +238,7 @@ impl Scratch {
     fn reset(&mut self) {
         for &e in &self.touched {
             self.best[e as usize] = i32::MAX;
+            self.best_mask[e as usize] = 0;
             self.reached[e as usize] = 0;
         }
         self.touched.clear();
@@ -262,6 +267,14 @@ struct Masks {
 
 // Rides the trip of event e from there: journey seconds d0 at its departure, days mask in the trip's frame.
 fn ride(d: &Data, sc: &mut Scratch, m: &Masks, start: u32, e: usize, d0: i32, mask: u64, k: usize, tol: i32) {
+    let mut mask = mask;
+    // exact: on the days of a ride of this trip at least as fast here, that ride is ahead for the rest of the trip
+    if sc.narrow && d0 >= sc.best[e] {
+        mask &= !sc.best_mask[e];
+        if mask == 0 {
+            return;
+        }
+    }
     if d0 + tol >= sc.best[e] && mask & !sc.reached[e] == 0 {
         return;
     }
@@ -270,6 +283,7 @@ fn ride(d: &Data, sc: &mut Scratch, m: &Masks, start: u32, e: usize, d0: i32, ma
     }
     if d0 < sc.best[e] {
         sc.best[e] = d0;
+        sc.best_mask[e] = mask;
     }
     sc.reached[e] |= mask;
     sc.stats_rides += 1;
@@ -282,6 +296,12 @@ fn ride(d: &Data, sc: &mut Scratch, m: &Masks, start: u32, e: usize, d0: i32, ma
             break;
         }
         dur += clamp_diff(d.dep[j - 1], d.arr[j]);
+        if sc.narrow && dur >= sc.best[j] {
+            mask &= !sc.best_mask[j];
+            if mask == 0 {
+                break;
+            }
+        }
         if dur + tol >= sc.best[j] && mask & !sc.reached[j] == 0 {
             break;
         }
@@ -290,6 +310,7 @@ fn ride(d: &Data, sc: &mut Scratch, m: &Masks, start: u32, e: usize, d0: i32, ma
         }
         if dur < sc.best[j] {
             sc.best[j] = dur;
+            sc.best_mask[j] = mask;
         }
         sc.reached[j] |= mask;
         let st = d.ev_st[j];

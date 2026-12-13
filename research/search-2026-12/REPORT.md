@@ -54,11 +54,12 @@ Prototype variants, sum over the 20 bench starts (best of 3), the 200 random sta
 | Weekdays only (periods merged) | 13.5 s | 1.66× | 57.6 s | 0.14 / 0.43 %, 0.26 / 1.6 % | 2.5 %, 2.3 % |
 | Weekdays only, trips renumbered | 12.4 s | 1.81× | 53.3 s | as above | |
 | No days (a trip that runs at all runs daily) | 8.9 s | 2.5× | 42.0 s | 0.01 / 2.9 %, 0.04 / 6.5 % | 9 %, 8 % |
+| Days narrowed per stop (exact: drop the days on which a ride of the trip at least as fast got there) | 24.2 s (base that run: 23.3 s) | 0.96× | | identical | identical |
 | No times, no days (time-free) | 0.79 s | 28× | 5.7 s | 0.02 / 18 %, 0.02 / 26 % | 30 % |
 
 "Fewest transfers wrong": stations reached by both whose fewest transfers differ from the server's (the base's own error included).
 
-- Duration slack, layout and start-time sampling barely matter. **The day masks do**: two rides of one trip on different days can't prune each other, so every distinct day pattern multiplies the work. With 54 weeks of horizon, every timetable change (one is on 2026-12-13, inside this data), seasonal train and engineering-works variant splits the masks.
+- Duration slack, layout, start-time sampling and narrowing a ride's days barely matter (the server keeps the fastest ride's days per stop, `TripProgressFlat.fastestDays`, but only to stop rides; narrowing with them saves nothing). **The day masks do**: two rides of one trip on different days can't prune each other, so every distinct day pattern multiplies the work. With 54 weeks of horizon, every timetable change (one is on 2026-12-13, inside this data), seasonal train and engineering-works variant splits the masks.
 - A shorter horizon keeps every journey exact within it; what it loses is trains that only run later. The server checked the whole year since B31 (`decisions.md`, 2026-10). 12 weeks gives 1.4×, 6 weeks 1.9×. Whether a station only reachable by a train in March should show in December is the product question.
 **On the real engine.** The same change on the server's search (`WeekPeriodDays.PERIODS` 9 → n, nothing else; `dev` with #267, 12 threads, best of 3, the 20 bench starts, compared with the 9-period results):
 
@@ -103,6 +104,6 @@ From `docs/HOSTING.md` → "Japan, the first feed of world data phase 1": Europe
 
 From the repo root, with the store and oracles in `backend/data/radical/` (local, gitignored):
 - export: compile `harness/*.java` against the backend classes (`backend/data/perf5x/harness/cp.txt` is the classpath), then `FlatExport <store.bin> 2026-12-12 backend/data/radical/flat`
-- Rust: `cargo build --release` in `proto-rs/` (Rust 1.100, GNU host), then `proto <flat dir> <starts> <out|-> <reps> [maxT [fromH toH [minDayBits]]]`; switches as environment variables: `PROTO_PERIODS=n`, `PROTO_WEEKDAYS`, `PROTO_NODAYS`, `PROTO_TOL_MIN=n`, `PROTO_REORDER`, `PROTO_STATIC`
+- Rust: `cargo build --release` in `proto-rs/` (Rust 1.100, GNU host), then `proto <flat dir> <starts> <out|-> <reps> [maxT [fromH toH [minDayBits]]]`; switches as environment variables: `PROTO_PERIODS=n`, `PROTO_WEEKDAYS`, `PROTO_NODAYS`, `PROTO_TOL_MIN=n`, `PROTO_REORDER`, `PROTO_STATIC`, `PROTO_NARROW`
 - all variants: `variants.sh <out> <1|2|3>` from `backend/data/radical/`
 - WebAssembly: `cargo build --release --target wasm32-unknown-unknown` in `proto-rs-wasm/`, `mvn process-classes` in `proto-teavm/`, then `node bench-wasm.mjs <rust|teavm> <wasm> <flat dir> <starts> <reps>`
