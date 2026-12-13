@@ -62,6 +62,7 @@ const COUNTRY_BOUNDS = {
 // look for trains in Europe, and a box from Lisbon to Shanghai would show it small (#202)
 const BEYOND_EUROPE_BOUNDS = {
     CN: [73.5, 18.1, 134.8, 53.6],
+    JP: [129.4, 31.0, 145.9, 45.6],
 };
 
 /**

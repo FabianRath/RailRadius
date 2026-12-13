@@ -138,6 +138,7 @@ export default {
         + ' Bahnhöfe zusammen, die in mehreren Fahrplänen vorkommen, und ändert sonst nichts. Kartendaten ©'
         + ' OpenStreetMap-Mitwirkende, Kartenkacheln von OpenFreeMap.',
     'sources.compiledBy': 'zusammengestellt von',
+    'sources.andPrivateRailways': 'und Privatbahnen',
     'sources.convertedBy': 'konvertiert von',
     'sources.publishedBy': 'veröffentlicht von',
     'sources.termsOfUse': 'Nutzungsbedingungen',

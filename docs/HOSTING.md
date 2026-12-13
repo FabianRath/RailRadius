@@ -393,6 +393,26 @@ Full data with and without `gtfs_china.zip` (3,250 stops, 11,569 trains), the sa
 - The world tiles build in 1.7 min from the planet's rail-only copy (579 MB, 20 min with osmium from the 96 GB planet), Planetiler's heap peaking at 5.8 GB of the script's 10 GB. #104's 3 h 18 min were from the full planet.
 - The tiles' bounds are cut to Web Mercator's ±85.0511°: with the planet's ±90° from its header, MapLibre drew no basemap at all.
 
+## Japan, the first feed of world data phase 1 (#244, 2026-12-13)
+
+Full data (51 zips as downloaded by 2026-12-12) without and with `gtfs_japan.zip` (jbb all-Japan, 45 MB), each parsed fresh by the jar of PR #271 (`japan-jbb` at 51e641f), today 2026-12-13, compact object headers, warmer off, dev machine with nothing else running. Search times are the stream's `calculationTimeMs`, one search each, `-Xmx3g`.
+
+| | Without Japan | With Japan |
+|---|---|---|
+| Parse of all zips (`-Xmx8g`, 4 parse threads) | 300 s | 322 s (Japan's zip: 31 s on its thread) |
+| Trips / stop events / stations | 502,106 / 6.53 M / 37,307 | 608,932 (+21 %) / 8.06 M (+23 %) / 44,834 (+7,527) |
+| Store in memory (`Timetable store built` line) | 187.7 MB | 228.5 MB |
+| `gtfs-store.bin` | 101.2 MB | 137.9 MB |
+| Start from the store | 6.0 s | 6.0 s |
+| Live heap after a GC, idle / after two 5-transfer searches | 557 / 790 MB | 594 / 846 MB |
+| Browser files, gzipped | Europe 3.73 MB, east-asia 0.40 MB | the same, plus Japan 1.46 MB |
+| `/api/station-labels` (all regions) | – | 4.95 MB raw, 1.22 MB gzipped |
+
+- European searches don't change: each searches only its own network (`StoreNetworks`), so the 20 `full` starts at 3 and 5 transfers took the same time ±5 % with and without Japan.
+- Japan, 5 transfers, from Tokyo, Shinjuku, Shin-Osaka, Nagoya, Hakata, Kōchi and Sapporo: 7,126–7,175 stations each, 158–629 ms on the server (before #267's engine), and 1,501 ms p50 / 1,578 p95 in the browser engine in Node with #267 (Japan's browser file; 3 transfers 1,239 / 1,475 ms). Per station reached it costs about 3× a European search: dense commuter networks with many departures per station.
+- The server's heap with #267 merged (dev 47ed9de plus #271), `-Xmx1280m`, 2 searches at once, 6–7 pairs of large 5-transfer searches: no OutOfMemoryError and no failed search, with or without Japan, but the heap stays close to the limit. After young collections it sat at ~1.19 GB at p95 in both, and one world run needed 4 full GCs, with 985–1,118 MB live after them. Without #267 (S25) a full-data search held ~200 MB; #267 adds ~50 MB of scratch per permit and 21 MB of store.
+- So the server (4 vCores, 8 GB) still fits; the heap does not have the margin it had. Raising it to `-Xmx2g` costs nothing the VPS lacks (the process used ~1.5 GB working set at 1280m) and gives the other phase-1 feeds room. Not decided yet: the owner decides the server size.
+
 ## Station name sources (#205, 2026-12-02)
 
 `scripts/station-names.sh` (dev machine, osmium-tool 1.19.1, Europe's `europe.osm.pbf` of 2026-11-27 in `RAIL_TILES_WORK=E:/TMP/osm-rail`):

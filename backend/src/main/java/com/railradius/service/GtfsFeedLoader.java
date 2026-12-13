@@ -53,6 +53,8 @@ public class GtfsFeedLoader {
     private static final double SAME_NAME_STOP_RADIUS_DEG = 0.0015;
     // Between a trip's or service's ID and the amount its part's times move by, when its days move by several (#242)
     private static final String PART_SEPARATOR = "@";
+    // Between a trip's ID and the number of its part, when a not-rail stop cuts it (#244)
+    private static final String CUT_SEPARATOR = "~";
 
     // Some feeds split one platform into separate arrival and departure stops
     private static final List<Pattern> ARRIVAL_DEPARTURE_PATTERNS = List.of(
@@ -185,6 +187,7 @@ public class GtfsFeedLoader {
             Map<String, RailRoute> routes = RailTripReader.loadRailRoutes(zipFile, source, trainCategories);
             FeedClock clock = FeedClock.read(zipFile, (int) LocalDate.now(FeedClock.REFERENCE_ZONE).toEpochDay());
             Map<String, GtfsStop> stops = loadStops(zipFile);
+            warnOfUnknownCutStops(stops, source);
             Map<String, RailTrip> trips = RailTripReader.loadRailTrips(zipFile, routes,
                     trainCategories.columnOf(source).orElse(null), feedQualities.of(source));
             Map<String, NotRailRules.Rule> notRailTrips = dropAgencyTrips(trips, routes, source);
@@ -221,6 +224,15 @@ public class GtfsFeedLoader {
             List<ParsedFeed.Trip> parsedTrips = loadStopTimes(zipFile, tables);
             return new ParsedFeed(appliedOverrides, timespan, canonicalServices, stations, parsedTrips,
                     removedStations(tables), translatedNames);
+        }
+    }
+
+    /** A stop or edge rule naming a stop the feed lacks is stale: the feed renamed it, and its trips now run across. */
+    private void warnOfUnknownCutStops(Map<String, GtfsStop> stops, String source) {
+        List<String> unknown = notRailRules.namedStops(source).stream()
+                .filter(stopId -> !stops.containsKey(stopId)).sorted().toList();
+        if (!unknown.isEmpty()) {
+            log.warn("  {} stop(s) that not-rail rules name are not in the feed: {}", unknown.size(), unknown);
         }
     }
 
@@ -524,9 +536,7 @@ public class GtfsFeedLoader {
     /** Adds each buffered trip with its stop sequence and edges to parsedTrips. Returns the number of edges added. */
     private int addTrips(Map<String, List<GtfsStopTime>> stopTimesByTrip, FeedTables tables,
                          List<ParsedFeed.Trip> parsedTrips) {
-        int edgesAdded = 0;
-        int skippedNoMapping = 0;
-        int skippedSelfLoop = 0;
+        EdgeCounts counts = new EdgeCounts();
         for (Map.Entry<String, List<GtfsStopTime>> tripEntry : stopTimesByTrip.entrySet()) {
             List<GtfsStopTime> stopTimes = tripEntry.getValue();
             // A hidden stop is left out, so the trip runs straight from the stop before to the stop after
@@ -536,51 +546,96 @@ public class GtfsFeedLoader {
                 stopTimes.forEach(st -> tables.notRailStops().putIfAbsent(st.stopId(), coach.get()));
                 continue;
             }
-            if (stopTimes.size() < 2) continue;
             stopTimes.sort(Comparator.comparingInt(GtfsStopTime::sequence));
-            String rawTripId = tripEntry.getKey();
-            RailTrip trip = tables.trips().get(rawTripId);
-            String tripId = StopIds.of(tables.source(), rawTripId);
-
-            List<String> stopSequence = new ArrayList<>();
-            for (GtfsStopTime st : stopTimes) {
-                String canonical = tables.rawToCanonicalStop().get(st.stopId());
-                if (canonical != null) stopSequence.add(canonical);
+            List<List<GtfsStopTime>> parts = cutAtNotRailStops(stopTimes, tables);
+            String tripId = StopIds.of(tables.source(), tripEntry.getKey());
+            for (int i = 0; i < parts.size(); i++) {
+                String partId = parts.size() == 1 ? tripId : tripId + CUT_SEPARATOR + (i + 1);
+                addTrip(tables.trips().get(tripEntry.getKey()), partId, parts.get(i), tables, counts, parsedTrips);
             }
-            if (stopSequence.size() < 2) continue;
-            List<Connection> connections = new ArrayList<>();
-            for (int i = 0; i < stopTimes.size() - 1; i++) {
-                GtfsStopTime from = stopTimes.get(i);
-                GtfsStopTime to = stopTimes.get(i + 1);
-                String fromCanonical = tables.rawToCanonicalStop().get(from.stopId());
-                String toCanonical = tables.rawToCanonicalStop().get(to.stopId());
-                if (fromCanonical == null || toCanonical == null) {
-                    skippedNoMapping++;
-                    continue;
-                }
-                if (fromCanonical.equals(toCanonical)) {
-                    skippedSelfLoop++;
-                    continue;
-                }
-                connections.add(Connection.builder()
-                        .tripId(tripId)
-                        .routeName(tables.routes().get(trip.routeId()).name())
-                        .fromStopId(fromCanonical)
-                        .toStopId(toCanonical)
-                        .departureTimeSeconds(from.departureSeconds())
-                        .arrivalTimeSeconds(to.arrivalSeconds())
-                        .build());
-                edgesAdded++;
-            }
-            addOnReferenceClock(new ParsedFeed.Trip(tripId, stopSequence, trip.info(),
-                    tables.rawToCanonicalService().get(trip.serviceId()), trip.quality(), connections), tables,
-                    parsedTrips);
         }
-        if (skippedNoMapping > 0 || skippedSelfLoop > 0) {
+        if (counts.skippedNoMapping > 0 || counts.skippedSelfLoop > 0) {
             log.warn("  Batch: {} edges added, {} skipped (no mapping), {} skipped (self-loop)",
-                    edgesAdded, skippedNoMapping, skippedSelfLoop);
+                    counts.added, counts.skippedNoMapping, counts.skippedSelfLoop);
         }
-        return edgesAdded;
+        return counts.added;
+    }
+
+    /** Counts of one batch's edges, which {@link #addTrip} adds to. */
+    private static final class EdgeCounts {
+        private int added;
+        private int skippedNoMapping;
+        private int skippedSelfLoop;
+    }
+
+    /**
+     * The trip's parts between the stops and edges that {@link NotRailRules} stop and edge rules name (#244), each
+     * with at least two stops. The trip leaves no edge across such a stop or along such an edge, so its parts are
+     * separate trips.
+     */
+    private List<List<GtfsStopTime>> cutAtNotRailStops(List<GtfsStopTime> stopTimes, FeedTables tables) {
+        Map<String, NotRailRules.Rule> cutStops = notRailRules.cutStops(tables.source());
+        List<List<GtfsStopTime>> parts = new ArrayList<>();
+        List<GtfsStopTime> part = new ArrayList<>();
+        for (GtfsStopTime st : stopTimes) {
+            NotRailRules.Rule stopRule = cutStops.get(st.stopId());
+            if (stopRule != null) {
+                tables.notRailStops().putIfAbsent(st.stopId(), stopRule);
+                if (part.size() >= 2) parts.add(part);
+                part = new ArrayList<>();
+                continue;
+            }
+            Optional<NotRailRules.Rule> edgeRule = part.isEmpty() ? Optional.empty()
+                    : notRailRules.cutBetween(tables.source(), part.getLast().stopId(), st.stopId());
+            if (edgeRule.isPresent()) {
+                tables.notRailStops().putIfAbsent(part.getLast().stopId(), edgeRule.get());
+                tables.notRailStops().putIfAbsent(st.stopId(), edgeRule.get());
+                if (part.size() >= 2) parts.add(part);
+                part = new ArrayList<>();
+            }
+            part.add(st);
+        }
+        if (part.size() >= 2) parts.add(part);
+        return parts;
+    }
+
+    /** Adds one trip, or one part of a cut trip, with its stop sequence and edges to parsedTrips. */
+    private static void addTrip(RailTrip trip, String tripId, List<GtfsStopTime> stopTimes, FeedTables tables,
+                                EdgeCounts counts, List<ParsedFeed.Trip> parsedTrips) {
+        if (stopTimes.size() < 2) return;
+        List<String> stopSequence = new ArrayList<>();
+        for (GtfsStopTime st : stopTimes) {
+            String canonical = tables.rawToCanonicalStop().get(st.stopId());
+            if (canonical != null) stopSequence.add(canonical);
+        }
+        if (stopSequence.size() < 2) return;
+        List<Connection> connections = new ArrayList<>();
+        for (int i = 0; i < stopTimes.size() - 1; i++) {
+            GtfsStopTime from = stopTimes.get(i);
+            GtfsStopTime to = stopTimes.get(i + 1);
+            String fromCanonical = tables.rawToCanonicalStop().get(from.stopId());
+            String toCanonical = tables.rawToCanonicalStop().get(to.stopId());
+            if (fromCanonical == null || toCanonical == null) {
+                counts.skippedNoMapping++;
+                continue;
+            }
+            if (fromCanonical.equals(toCanonical)) {
+                counts.skippedSelfLoop++;
+                continue;
+            }
+            connections.add(Connection.builder()
+                    .tripId(tripId)
+                    .routeName(tables.routes().get(trip.routeId()).name())
+                    .fromStopId(fromCanonical)
+                    .toStopId(toCanonical)
+                    .departureTimeSeconds(from.departureSeconds())
+                    .arrivalTimeSeconds(to.arrivalSeconds())
+                    .build());
+            counts.added++;
+        }
+        addOnReferenceClock(new ParsedFeed.Trip(tripId, stopSequence, trip.info(),
+                tables.rawToCanonicalService().get(trip.serviceId()), trip.quality(), connections), tables,
+                parsedTrips);
     }
 
     /**
@@ -629,7 +684,7 @@ public class GtfsFeedLoader {
 
     /** The rule of the first coach stop the trip calls at: then it is a coach, not a train. */
     private Optional<NotRailRules.Rule> coachRule(List<GtfsStopTime> stopTimes, String source) {
-        if (!notRailRules.hasStopRules(source)) return Optional.empty();
+        if (!notRailRules.hasStopPrefixRules(source)) return Optional.empty();
         return stopTimes.stream().map(st -> notRailRules.ofStop(source, st.stopId())).flatMap(Optional::stream)
                 .findFirst();
     }
