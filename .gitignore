@@ -1,6 +1,5 @@
 # Large local data: GTFS zips, multi-GB caches (see docs/decisions.md)
 data/
-*-cache.json
 *.hprof
 dump.*
 
@@ -48,8 +47,8 @@ Thumbs.db
 # Playwright MCP screenshots and logs
 .playwright-mcp/
 
-# Personal manual test notes
-MANUAL_TEST.md
+# Personal notes: manual tests, old llm-council output
+/notes/
 
 # llm-council skill output
 council-report-*.html

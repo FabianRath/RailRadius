@@ -37,9 +37,9 @@ Details: `docs/ARCHITECTURE.md`. Read it only when the task needs more than this
 
 ## Hard rules
 - **`backend/data/` holds multi-GB caches and zips. Look, don't read.**
-  - OK (small, bounded output): `ls -la`, `du -sh`, `find -maxdepth`, `unzip -l <zip>` (list GTFS files), peeks capped by `head` (`unzip -p <zip> stops.txt | head -n 20`, `head -c 2000 gtfs-dev-cache.json`), `grep -m 5 …`, `wc -l`. Small text files (e.g. `gtfs/list.txt`) may be read normally.
-  - Never: the Read tool (denied in settings), `cat`, `grep`/`jq`/`unzip -p` without a cap, or anything whose output scales with file size. Cache JSON can be one huge line, so cap by bytes (`head -c`), not lines.
-  - The app reads only the binary `gtfs-store.bin` / `gtfs-dev-store.bin` (S21). The `*-cache.json` files are kept only for rolling back to the `pre-compact` tag.
+  - OK (small, bounded output): `ls -la`, `du -sh`, `find -maxdepth`, `unzip -l <zip>` (list GTFS files), peeks capped by `head` (`unzip -p <zip> stops.txt | head -n 20`, `head -c 2000 station-names.json`), `grep -m 5 …`, `wc -l`. Small text files (e.g. `gtfs/list.txt`) may be read normally.
+  - Never: the Read tool (denied in settings), `cat`, `grep`/`jq`/`unzip -p` without a cap, or anything whose output scales with file size. JSON there can be one huge line, so cap by bytes (`head -c`), not lines.
+  - The app reads only the binary `gtfs-store.bin` / `gtfs-dev-store.bin` (S21).
 - Never call `reload-gtfs` or the cache-delete endpoint against the full dataset unless asked.
 - A change is done only when `compile` and `test` pass. Say so explicitly if you could not run them.
 - Fixing a known bug: enable its `@Disabled` test first (or write a failing test), then fix.

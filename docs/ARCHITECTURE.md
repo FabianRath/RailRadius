@@ -38,8 +38,6 @@ Run from `backend/`; the cache paths are relative to the working directory. The 
 - **Claude Code cloud session (#21):** a Linux container with OpenJDK 21, so its environment's setup script installs JDK 25 and points `JAVA_HOME` at it. Its network allows `tiles.openfreemap.org` (map style, tiles, fonts), not the feed hosts. The `/run-dev` skill picks the `dev` profile when `data/gtfs-dev/` has zips, else `mini`.
 - **Fresh checkout:** `backend/data/` is not in git, so there are no zips, and neither is the list of download URLs, `backend/config/gtfs-feeds.txt` (see `feeds.registry-file`): copy it in from a machine that has it. Then start the app (it starts empty), open the admin panel → Feeds, click "Download outdated" (it includes the `MISSING` feeds), then Tools → reload. Or with `scripts/api.sh`: `feeds-download-outdated`, then `reload-gtfs`. Which feeds are expected comes from `feeds.sources` (dev: austria, hungary, slovakia; default: every feed in `gtfs-feeds.txt`). `hungary` downloads only with MÁV credentials in `feeds.auth.hungary` (see Configuration).
 
-- **Rollback:** the git tag `pre-compact` is the last version with the legacy engine and the JSON cache (`data/gtfs-cache.json`, `data/gtfs-dev-cache.json`, kept on disk for it). Its jar runs from those JSON files.
-
 - **Search oracle (S12):** `SearchSnapshot` dumps every path a search returns, one sorted line each: station, transfers, minutes, the path's stations, each ride, the exact running days as epoch-day ranges and their label. One section per start and transfer limit 0–5, with today pinned, because it decides the days (B31). Two runs must give the same bytes. Two modes (#32, `GLOSSARY.md`):
   - **strict** names each ride's train: `tripId from departureSeconds to arrivalSeconds` (`RideFormat.TRIP_IDS`), or store positions in the browser check. A change that only makes the search faster must pass it: it proves not even the train chosen changed.
   - **same result** names each ride only as `boardStation departureSeconds alightStation arrivalSeconds` (`RideFormat.STATIONS_AND_TIMES`, from the store, so the browser engine writes it too). A change that moves trips or events around in the data must pass it: of two trains with the same stops and times on a ride, either may be named, but any change of a station, time or running day shows.
@@ -115,8 +113,7 @@ RailRadius/
         ├── rail-tracks.bin  # the track network journeys are routed on (built by scripts/rail-tracks.sh, #110)
         ├── not-rail-stops/  # per country, the OSM routes, stations and tracks scripts/not-rail-stops/generate.mjs makes a feed's not-rail stop and edge rules from, and each feed's stop classes for review (#244)
         ├── station-names/   # wikipedia-titles.json, the Wikipedia titles of places by Wikidata ID, kept across builds (scripts/station-names.sh, #205)
-        ├── station-names.json # what station names in the interface languages are made from (built by scripts/station-names.sh, #205)
-        └── gtfs-cache.json  # the JSON cache of the pre-compact tag, kept only for a rollback
+        └── station-names.json # what station names in the interface languages are made from (built by scripts/station-names.sh, #205)
 ```
 
 ## Source files
