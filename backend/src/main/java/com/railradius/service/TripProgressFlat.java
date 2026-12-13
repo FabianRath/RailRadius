@@ -8,8 +8,8 @@ import java.util.Arrays;
  * from there, so a ride is cut off where it is no faster and all its days are already reached. On some of those days
  * the journey shown can then be a bit slower than the fastest possible.
  * <p>
- * Reused from search to search. A trip's stop events get slots
- * when the search first reaches it, marked by stamping the trip with the search's generation, so starting a search
+ * Reused from search to search. A trip's stop events get slots when the search first reaches it ({@link #claim},
+ * {@link #allocate}, {@link #place}), marked by stamping the trip with the search's generation, so starting a search
  * costs nothing. A large search reaches about half the store's events, so slots are only made for reached trips.
  */
 final class TripProgressFlat {
@@ -47,20 +47,33 @@ final class TripProgressFlat {
     }
 
     /**
-     * Gives the trip's events, firstEvent up to endEvent, unreached slots if this search has not reached the trip yet.
-     * Returns what to add to one of its events to get the event's slot.
+     * Marks the trip reached if this search has not reached it yet: true if it did, and its slots must be placed
+     * ({@link #place}) before they are read. Threads may claim different trips at once.
      */
-    int reach(int trip, int firstEvent, int endEvent) {
-        if (reached(trip)) return tripBase[trip];
+    boolean claim(int trip) {
+        if (reached(trip)) return false;
         tripGeneration[trip] = generation;
-        int end = usedSlots + endEvent - firstEvent;
-        if (end > durationMinutes.length) grow(end);
-        Arrays.fill(durationMinutes, usedSlots, end, PackedMinutes.UNREACHED);
-        Arrays.fill(fastestDays, usedSlots, end, 0L);
-        Arrays.fill(reachedDays, usedSlots, end, 0L);
-        tripBase[trip] = usedSlots - firstEvent;
-        usedSlots = end;
-        return tripBase[trip];
+        return true;
+    }
+
+    /** Makes room for this many more slots; returns the first of them, to {@link #place} claimed trips in. */
+    int allocate(int slots) {
+        int first = usedSlots;
+        usedSlots += slots;
+        if (usedSlots > durationMinutes.length) grow(usedSlots);
+        return first;
+    }
+
+    /**
+     * Gives a claimed trip's events, firstEvent up to endEvent, unreached slots from firstSlot on. Threads may place
+     * different trips at once.
+     */
+    void place(int trip, int firstSlot, int firstEvent, int endEvent) {
+        tripBase[trip] = firstSlot - firstEvent;
+        int endSlot = firstSlot + endEvent - firstEvent;
+        Arrays.fill(durationMinutes, firstSlot, endSlot, PackedMinutes.UNREACHED);
+        Arrays.fill(fastestDays, firstSlot, endSlot, 0L);
+        Arrays.fill(reachedDays, firstSlot, endSlot, 0L);
     }
 
     /** Whether this search reached the trip, so its events have slots. */
@@ -71,6 +84,16 @@ final class TripProgressFlat {
     /** The slot of an event of a trip this search reached. */
     int slot(int trip, int event) {
         return tripBase[trip] + event;
+    }
+
+    /** The shortest duration recorded in the slot; above every journey's minutes if none. */
+    int durationAt(int slot) {
+        return durationMinutes[slot];
+    }
+
+    /** The days of every ride recorded in the slot. */
+    long reachedDaysAt(int slot) {
+        return reachedDays[slot];
     }
 
     boolean reachedNoSlower(int slot, int rideMinutes, long rideDays) {

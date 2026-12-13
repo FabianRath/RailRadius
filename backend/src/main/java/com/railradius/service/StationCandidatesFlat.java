@@ -70,6 +70,14 @@ final class StationCandidatesFlat {
         return true;
     }
 
+    /**
+     * Before a round: a ride with this many minutes or more becomes no candidate of the station in it or any later
+     * round; {@link Integer#MAX_VALUE} if the station has none yet.
+     */
+    int fastestBefore(int station) {
+        return Math.min(fastestWithFewerMinutes[station], fastestMinutes[station]);
+    }
+
     /** Whether a ride this long becomes a candidate of the station. */
     boolean accepts(int station, int minutes) {
         return minutes < fastestWithFewerMinutes[station]

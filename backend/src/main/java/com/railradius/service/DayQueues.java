@@ -21,6 +21,8 @@ final class DayQueues {
     private final int[][] queues = new int[Long.SIZE][];
     private final int[] heads = new int[Long.SIZE];
     private final int[] tails = new int[Long.SIZE];
+    // A bit per day whose queue may hold an arrival
+    private long queued;
     private int nextArrival;
 
     DayQueues(TransferWindowInts.Arrivals arrivals, int extraDays) {
@@ -39,15 +41,17 @@ final class DayQueues {
         queueUpTo(earliestArrival, endArrival);
         int best = NONE;
         int bestStart = Integer.MIN_VALUE;
-        for (long rest = days; rest != 0; rest &= rest - 1) {
+        for (long rest = days & queued; rest != 0; rest &= rest - 1) {
             int day = Long.numberOfTrailingZeros(rest);
             int[] queue = queues[day];
-            if (queue == null) continue;
             int head = heads[day];
             int tail = tails[day];
             while (head < tail && arrivalSeconds[queue[head]] < earliestArrival) head++;
             heads[day] = head;
-            if (head == tail) continue;
+            if (head == tail) {
+                queued &= ~(1L << day);
+                continue;
+            }
             int position = queue[head];
             int start = startSeconds[position];
             if (start > bestStart || (start == bestStart && position < best)) {
@@ -91,5 +95,6 @@ final class DayQueues {
         }
         queue[tail++] = position;
         tails[day] = tail;
+        queued |= 1L << day;
     }
 }

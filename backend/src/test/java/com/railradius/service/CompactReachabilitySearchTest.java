@@ -73,6 +73,34 @@ class CompactReachabilitySearchTest {
         }
     }
 
+    // The cache serves fewer transfers from a search with more, so a round may not depend on how many follow it:
+    // the rounds of a search allowing the most transfers board exactly what a search stopping there boards
+    @Test
+    void roundsBoardTheSameWhateverTheMaxTransfers(@TempDir Path tempDir) throws IOException {
+        TransitGraph graph = GtfsTestFixtures.load(tempDir, "germany", "france", "switzerland", "netherlands",
+                "poland", "alpha", "beta");
+        CompactReachabilitySearch search = GtfsTestFixtures.search(graph);
+        for (String startId : graph.getAllStations().keySet()) {
+            for (int maxTransfers = 0; maxTransfers < SearchOptions.MAX_TRANSFERS; maxTransfers++) {
+                SearchCounters longest = new SearchCounters();
+                CompactReachabilitySearch.RoundSearch running = search.start(startId, SearchOptions.MAX_TRANSFERS,
+                        0, 180, CompactReachabilitySearch.NO_DEADLINE, longest);
+                for (int round = 0; round <= maxTransfers; round++) running.nextRound(paths -> { });
+                running.close();
+                SearchCounters fresh = new SearchCounters();
+                CompactReachabilitySearch.RoundSearch stopping = search.start(startId, maxTransfers, 0, 180,
+                        CompactReachabilitySearch.NO_DEADLINE, fresh);
+                while (stopping.nextRound(paths -> { })) {
+                    continue;
+                }
+                stopping.close();
+
+                assertThat(fresh.boardings).as("%s with %d transfers", startId, maxTransfers)
+                        .isEqualTo(longest.boardings);
+            }
+        }
+    }
+
     private static CompactResult freshResult(CompactReachabilitySearch search, String startId, int maxTransfers) {
         return search.search(startId, maxTransfers, 0, 180, CompactReachabilitySearch.NO_DEADLINE, round -> { });
     }
