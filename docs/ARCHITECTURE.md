@@ -56,6 +56,8 @@ Run from `backend/`; the cache paths are relative to the working directory. The 
 ```
 RailRadius/
 ├── README.md, LICENSE (AGPL-3.0), SECURITY.md, CLAUDE.md, docs/ (ARCHITECTURE, CODING_GUIDELINES, decisions, HOSTING, gtfs-sources, bench-stations.txt, internals.html: diagrams of the search, the browser data and the store, open in a browser), scripts/ (api.sh, bench.sh with bench-browser.mjs and perf-check.sh, probe.sh, mini-data.sh, borders.sh with borders.mjs, rail-tiles.sh with rail-tiles.yml, rail-extract.sh with its test in test/, rail-tracks.sh, station-names.sh, crash-mail.sh, provision.sh, deploy.sh and deploy-swap.sh with their tests in test/)
+├── research/                         # one-off experiments with their reports, not built or shipped: search-2026-12/
+│                                     #   (REPORT.md: language, day horizon and algorithm tests of the search)
 ├── deploy/                           # what scripts/provision.sh installs on the server (#157): railradius.service, Caddyfile,
 │                                     #   railradius.env.example, journald.conf, sshd.conf (HOSTING.md)
 ├── frontend/index.html               # markup; served at / by Spring (static-locations: file:../frontend/). Layout: a
