@@ -20,7 +20,10 @@ export default {
     'board.pickStationFirst': 'Erst einen Bahnhof wählen',
     'board.stop': 'Stopp',
     'board.maxChanges': 'max. {changes}',
-    'board.theoretical': 'Theoretisch',
+    'board.network': 'Netz',
+    'board.networkLive': 'Aktuell',
+    'board.networkTheoretical': 'Theoretisch',
+    'board.networkReach': 'Reichweite',
 
     'options.limitWait': 'Umstiegszeit begrenzen',
     'options.limitWaitSwitch': 'Wartezeit beim Umstieg begrenzen',
@@ -29,11 +32,17 @@ export default {
     'options.minutesUnit': 'min',
     'options.waitRangeError': 'Die kürzeste Wartezeit darf nicht über der längsten liegen',
     'options.areas': 'Reichweite als Flächen zeigen',
+    'options.live': 'Aktuell',
+    'options.liveHint': 'Aktuelle Fahrpläne: was du buchen kannst',
     'options.theoretical': 'Theoretisches Netz',
     'options.theoreticalHint': 'Mit abgelaufenen Fahrplänen: wohin das Netz im Prinzip reicht, nicht was du buchen'
         + ' kannst',
+    'options.network': 'Netzreichweite',
+    'options.networkHint': 'Alle Linien, ohne Zeiten: wo die Gleise verbunden sind, nicht ob ein Zug fährt',
     'options.waitRange': '{min}–{max} min',
     'options.waitMax': 'max. {duration}',
+    'options.waitUnused': 'Die Netzreichweite beachtet keine Umstiegszeiten',
+    'options.waitUnusedShort': 'entfällt',
 
     'intro.hint': 'Wähle einen Bahnhof und eine Zahl an Umstiegen: Die Karte zeigt jeden Bahnhof, den du mit dem Zug'
         + ' erreichst.',
@@ -106,6 +115,7 @@ export default {
     'journey.usuallyDeparts': 'Abfahrt meist {days} (keine Daten veröffentlicht)',
     'journey.usually': 'Meist {days} (keine Daten veröffentlicht)',
     'journey.dailyInSentence': 'täglich',
+    'journey.networkReach': 'Netzreichweite: zeigt, wo die Gleise verbunden sind, nicht ob ein Zug fährt',
     'journey.estimated': 'geschätzt',
     'journey.estimatedOnly': 'Nur mit geschätzten Fahrplänen erreichbar',
     'journey.estimatedTitle': 'Die Verkehrstage dieses Zuges stammen aus einem Fahrplan ohne Daten und sind geschätzt',

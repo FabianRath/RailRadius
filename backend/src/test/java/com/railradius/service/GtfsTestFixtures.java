@@ -315,7 +315,8 @@ final class GtfsTestFixtures {
 
     static SearchAdmission admission(TransitGraph graph, ReachabilityCache cache, SearchGate gate,
                                      SearchRateLimiter rateLimiter, Duration deadline) {
-        return new SearchAdmission(cache, search(graph), rateLimiter, gate, deadline, WAIT_CHECK);
+        return new SearchAdmission(cache, search(graph), new NetworkReachSearch(graph), rateLimiter, gate, deadline,
+                WAIT_CHECK);
     }
 
     static SearchGate gate(int permits, int maxQueued) {

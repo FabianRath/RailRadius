@@ -73,9 +73,10 @@ public final class BrowserEngine {
      * Searches as the server's stream does: after each round, onRound gets the stations it shows for the first time
      * ({@link ShownStations}), as the stream's summaries. Answers how many stations it showed in all. mode is
      * {@code live} or {@code theoretical} ({@link NetworkMode}), named as in the server's requests; the file's trips
-     * carry which they are.
+     * carry which they are. The network reach (#281) is searched on the server only.
      *
      * @throws SearchRefusal if the options are out of bounds
+     * @throws IllegalArgumentException for the network reach
      */
     @JSExport
     public static int search(String startId, int maxTransfers, int minTransferMins, int maxTransferMins,
@@ -83,7 +84,7 @@ public final class BrowserEngine {
         requireGraph();
         SearchOptions options = new SearchOptions(startId, maxTransfers, minTransferMins, maxTransferMins,
                 NetworkMode.parse(mode));
-        ShownStations shown = new ShownStations(startId, maxJourneyMins, LEG_BUILDER);
+        ShownStations shown = new ShownStations(startId, maxJourneyMins, LEG_BUILDER, options.mode());
         ServedGraph served = graph.served();
         lastResult = null;
         if (searched == null || !searched.withMaxTransfers(maxTransfers).equals(options)) start(options);

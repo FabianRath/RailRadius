@@ -1,0 +1,124 @@
+package com.railradius.service;
+
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * The lines of the network reach (#281): every distinct stop pattern of the store's trips, theoretical ones included.
+ * A pattern is a run of stops a trip rides without a missing leg, so a trip with a gap gives one per part, as the
+ * timed search can't ride across the gap either. Trips with the same stations in the same order share one pattern,
+ * whatever their route, times or days; an express and a stopping train of one route are two. Each pattern keeps the
+ * events of the first trip with it, which name its line in a journey.
+ * <p>
+ * A station's stops are positions {@code stopStart[station]} up to {@code stopStart[station + 1]} of
+ * {@code stopPattern}/{@code stopOffset}: the pattern and the stop's offset in it, by pattern, then offset.
+ */
+final class StopPatterns {
+
+    private final TimetableStore store;
+    private final int[] patternFirstEvent;
+    private final int[] patternLength;
+    private final int[] stopStart;
+    private final int[] stopPattern;
+    private final int[] stopOffset;
+
+    private StopPatterns(TimetableStore store, IntList firstEvents, IntList lengths) {
+        this.store = store;
+        this.patternFirstEvent = firstEvents.toArray();
+        this.patternLength = lengths.toArray();
+        int stationCount = store.stations().size();
+        stopStart = new int[stationCount + 1];
+        int stopCount = 0;
+        for (int pattern = 0; pattern < patternFirstEvent.length; pattern++) {
+            for (int offset = 0; offset < patternLength[pattern]; offset++) {
+                stopStart[station(pattern, offset) + 1]++;
+            }
+            stopCount += patternLength[pattern];
+        }
+        Arrays.parallelPrefix(stopStart, Integer::sum);
+        stopPattern = new int[stopCount];
+        stopOffset = new int[stopCount];
+        int[] next = Arrays.copyOf(stopStart, stationCount);
+        for (int pattern = 0; pattern < patternFirstEvent.length; pattern++) {
+            for (int offset = 0; offset < patternLength[pattern]; offset++) {
+                int position = next[station(pattern, offset)]++;
+                stopPattern[position] = pattern;
+                stopOffset[position] = offset;
+            }
+        }
+    }
+
+    /** The patterns of the store's trips, in trip order. */
+    static StopPatterns of(TimetableStore store) {
+        Map<IntArrayKey, Integer> seen = new HashMap<>();
+        IntList firstEvents = new IntList();
+        IntList lengths = new IntList();
+        for (int trip = 0; trip < store.tripCount(); trip++) {
+            int partStart = store.firstEvent(trip);
+            int end = store.endEvent(trip);
+            for (int event = partStart; event < end; event++) {
+                if (event + 1 < end && store.hasLeg(event)) continue;
+                int length = event + 1 - partStart;
+                if (length > 1 && seen.putIfAbsent(stations(store, partStart, length), lengths.size()) == null) {
+                    firstEvents.add(partStart);
+                    lengths.add(length);
+                }
+                partStart = event + 1;
+            }
+        }
+        return new StopPatterns(store, firstEvents, lengths);
+    }
+
+    TimetableStore store() {
+        return store;
+    }
+
+    int patternCount() {
+        return patternFirstEvent.length;
+    }
+
+    int length(int pattern) {
+        return patternLength[pattern];
+    }
+
+    /** The station of the pattern's stop at this offset. */
+    int station(int pattern, int offset) {
+        return store.station(patternFirstEvent[pattern] + offset);
+    }
+
+    /** The store event of the pattern's stop at this offset, on the first trip with the pattern. */
+    int event(int pattern, int offset) {
+        return patternFirstEvent[pattern] + offset;
+    }
+
+    /** First position of the station's stops. */
+    int stopsStart(int station) {
+        return stopStart[station];
+    }
+
+    /** One past the last position of the station's stops. */
+    int stopsEnd(int station) {
+        return stopStart[station + 1];
+    }
+
+    int patternAt(int position) {
+        return stopPattern[position];
+    }
+
+    int offsetAt(int position) {
+        return stopOffset[position];
+    }
+
+    long sizeBytes() {
+        return (long) (patternFirstEvent.length * 2 + stopStart.length + stopPattern.length * 2) * Integer.BYTES;
+    }
+
+    private static IntArrayKey stations(TimetableStore store, int firstEvent, int length) {
+        int[] stations = new int[length];
+        for (int offset = 0; offset < length; offset++) {
+            stations[offset] = store.station(firstEvent + offset);
+        }
+        return new IntArrayKey(stations);
+    }
+}

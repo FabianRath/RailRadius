@@ -87,6 +87,8 @@ class BrowserDataFileTest {
             Files.createDirectories(ENGINE_CHECK_DIR);
             Files.copy(file, ENGINE_CHECK_DIR.resolve(name + ".bin"), StandardCopyOption.REPLACE_EXISTING);
             for (NetworkMode mode : NetworkMode.values()) {
+                // The network reach is searched on the server only (#281)
+                if (!mode.hasTimes()) continue;
                 String modeName = mode == NetworkMode.LIVE ? name : name + THEORETICAL_INFIX;
                 checkAndLeaveForTheEngine(server, browser, region, mode, modeName);
             }

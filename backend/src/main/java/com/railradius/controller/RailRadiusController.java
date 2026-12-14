@@ -102,7 +102,8 @@ public class RailRadiusController {
      * Example:
      *   GET /api/reachability/stream?stationId=de:8011160&maxTransfers=2&minTransferMinutes=5&maxTransferMinutes=180
      *
-     * mode is live (the default) or theoretical, which also rides expired feeds' trips (#280).
+     * mode is live (the default), theoretical, which also rides expired feeds' trips (#280), or network, which
+     * ignores times and days and sends each station with its changes only (#281).
      */
     @GetMapping(value = "/reachability/stream", produces = "text/event-stream")
     public SseEmitter streamReachability(
@@ -128,8 +129,8 @@ public class RailRadiusController {
     }
 
     /**
-     * One reachable station with its journey (path, legs, running days), for the same parameters as the stream.
-     * 404 if targetId is not reachable within them, 429 if it would have to search and the client is over its budget.
+     * One reachable station with its journey (path, legs, running days), for the same parameters as the stream; in the
+     * network mode its lines and changes without times (#281). 404 if targetId is not reachable within them, 429 if it would have to search and the client is over its budget.
      */
     @GetMapping("/reachability/journey")
     public ResponseEntity<ReachableStation> journey(

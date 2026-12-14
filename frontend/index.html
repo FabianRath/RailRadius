@@ -59,6 +59,34 @@
                 </div>
             </div>
 
+            <div class="board-field board-network">
+                <button type="button" class="board-options-toggle" id="networkToggle"
+                        aria-expanded="false" aria-controls="networkPanel">
+                    <span class="board-label" id="networkLabel" data-i18n="board.network">Network</span>
+                    <span class="board-value"><span id="networkValue" data-i18n="board.networkLive">Live</span>
+                        <span class="board-caret">▾</span></span>
+                </button>
+                <div id="networkPanel" class="options-panel" hidden>
+                    <fieldset class="panel-modes" aria-labelledby="networkLabel">
+                        <label class="panel-check panel-mode">
+                            <input type="radio" name="networkMode" value="live" checked aria-describedby="liveHint">
+                            <span><span data-i18n="options.live">Live</span>
+                                <span class="panel-mode-hint" id="liveHint" data-i18n="options.liveHint">Current timetables: what you can book</span></span>
+                        </label>
+                        <label class="panel-check panel-mode">
+                            <input type="radio" name="networkMode" value="theoretical" aria-describedby="theoreticalHint">
+                            <span><span data-i18n="options.theoretical">Theoretical network</span>
+                                <span class="panel-mode-hint" id="theoreticalHint" data-i18n="options.theoreticalHint">Adds expired timetables: where the network reaches in principle, not what you can book</span></span>
+                        </label>
+                        <label class="panel-check panel-mode">
+                            <input type="radio" name="networkMode" value="network" aria-describedby="networkHint">
+                            <span><span data-i18n="options.network">Network reach</span>
+                                <span class="panel-mode-hint" id="networkHint" data-i18n="options.networkHint">Every line, without times: where the tracks connect, not whether a train runs</span></span>
+                        </label>
+                    </fieldset>
+                </div>
+            </div>
+
             <div class="board-field board-options">
                 <button type="button" class="board-options-toggle" id="optionsToggle"
                         aria-expanded="false" aria-controls="optionsPanel">
@@ -67,32 +95,28 @@
                         <span class="board-caret">▾</span></span>
                 </button>
                 <div id="optionsPanel" class="options-panel" hidden>
-                    <div class="panel-row">
-                        <span class="panel-title" data-i18n="options.limitWait">Limit wait at changes</span>
-                        <button type="button" class="toggle is-on" id="transferTimeToggle"
-                                role="switch" aria-checked="true" aria-label="Limit transfer wait time"
-                                data-i18n-aria-label="options.limitWaitSwitch"></button>
+                    <p class="panel-muted" id="waitUnused" data-i18n="options.waitUnused" hidden>Network reach ignores waits at changes</p>
+                    <div class="panel-wait" id="waitSettings">
+                        <div class="panel-row">
+                            <span class="panel-title" data-i18n="options.limitWait">Limit wait at changes</span>
+                            <button type="button" class="toggle is-on" id="transferTimeToggle"
+                                    role="switch" aria-checked="true" aria-label="Limit transfer wait time"
+                                    data-i18n-aria-label="options.limitWaitSwitch"></button>
+                        </div>
+                        <div class="panel-range" id="transferTimeInputWrap">
+                            <label class="panel-range-field">
+                                <span class="board-label" data-i18n="options.min">Min</span>
+                                <input type="number" id="minTransferTime" class="panel-input" step="1">
+                            </label>
+                            <span class="panel-muted">–</span>
+                            <label class="panel-range-field">
+                                <span class="board-label" data-i18n="options.max">Max</span>
+                                <input type="number" id="maxTransferTime" class="panel-input" step="1">
+                            </label>
+                            <span class="panel-muted" data-i18n="options.minutesUnit">min</span>
+                        </div>
+                        <p class="panel-error" id="transferTimeError" role="alert" data-i18n="options.waitRangeError" hidden>Min wait must not be above max wait</p>
                     </div>
-                    <div class="panel-range" id="transferTimeInputWrap">
-                        <label class="panel-range-field">
-                            <span class="board-label" data-i18n="options.min">Min</span>
-                            <input type="number" id="minTransferTime" class="panel-input" step="1">
-                        </label>
-                        <span class="panel-muted">–</span>
-                        <label class="panel-range-field">
-                            <span class="board-label" data-i18n="options.max">Max</span>
-                            <input type="number" id="maxTransferTime" class="panel-input" step="1">
-                        </label>
-                        <span class="panel-muted" data-i18n="options.minutesUnit">min</span>
-                    </div>
-                    <p class="panel-error" id="transferTimeError" role="alert" data-i18n="options.waitRangeError" hidden>Min wait must not be above max wait</p>
-                    <hr class="panel-rule">
-                    <div class="panel-row">
-                        <span class="panel-title" id="theoreticalLabel" data-i18n="options.theoretical">Theoretical network</span>
-                        <button type="button" class="toggle" id="theoreticalToggle" role="switch" aria-checked="false"
-                                aria-labelledby="theoreticalLabel" aria-describedby="theoreticalHint"></button>
-                    </div>
-                    <p class="panel-hint" id="theoreticalHint" data-i18n="options.theoreticalHint">Adds expired timetables: where the network reaches in principle, not what you can book</p>
                     <hr class="panel-rule">
                     <label class="panel-check">
                         <input type="checkbox" id="showMergedZones">
@@ -108,7 +132,6 @@
                     <span class="board-count-icon" data-icon="list"></span>
                 </span>
                 <span class="board-count-meta">
-                    <span class="board-chip" id="theoreticalChip" data-i18n="board.theoretical" hidden>Theoretical</span>
                     <span class="board-label" id="maxTransfersUsed"></span>
                 </span>
             </button>

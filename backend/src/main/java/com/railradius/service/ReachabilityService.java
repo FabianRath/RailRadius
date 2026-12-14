@@ -72,8 +72,10 @@ public class ReachabilityService {
         ValidSearch search = validator.validate(request);
         if (targetId.equals(search.options().startId())) return Optional.empty();
         CompactResult result = admission.admit(client, search.options(), SearchAdmission.SearchListener.NONE);
+        boolean timed = search.options().mode().hasTimes();
         return ShownStations.fewestTransfersWithin(result.paths(targetId), search.maxJourneyMinutes())
-                .flatMap(path -> legBuilder.toReachableStation(result, targetId, path.transfers()))
+                .flatMap(path -> timed ? legBuilder.toReachableStation(result, targetId, path.transfers())
+                        : legBuilder.toNetworkStation(result, targetId, path.transfers()))
                 .map(station -> trackLines.addTo(station, result.served()::station));
     }
 
@@ -159,7 +161,8 @@ public class ReachabilityService {
 
         StreamedStations(ValidSearch search, SseEmitter emitter, long startMs) {
             this.options = search.options();
-            this.shown = new ShownStations(search.options().startId(), search.maxJourneyMinutes(), legBuilder);
+            this.shown = new ShownStations(search.options().startId(), search.maxJourneyMinutes(), legBuilder,
+                    search.options().mode());
             this.emitter = emitter;
             this.startMs = startMs;
         }

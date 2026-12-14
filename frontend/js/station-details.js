@@ -9,7 +9,7 @@ import {
     clearJourney, fitToPoints, hasCoordinates, markStation, MAX_TRANSFER_LEVEL, showJourney
 } from './map.js';
 import { journeyRoute } from './journey.js';
-import { getStation } from './reachability.js';
+import { getStation, shownWithTimes } from './reachability.js';
 import {
     hasEstimatedDays, runningDaysText, showsTrainDays, trainDaysText
 } from './running-days.js';
@@ -114,6 +114,7 @@ export function closeStationDetails() {
 
 function stationDetailsHtml(station) {
     return summaryHtml(station)
+        + networkReachHtml()
         + runningDaysHtml(station)
         + estimatedHtml(station)
         + roundTripHtml(station)
@@ -122,7 +123,7 @@ function stationDetailsHtml(station) {
 
 function summaryHtml(station) {
     const trainLegs = (station.legs ?? []).filter(leg => leg.type === 'TRAIN');
-    const times = trainLegs.length
+    const times = trainLegs.length && trainLegs[0].departureTime
         ? `${fmtGtfsClock(trainLegs[0].departureTime)} – ${fmtGtfsClock(trainLegs.at(-1).arrivalTime)}` : '';
     const meta = [times, durationText(station.totalDurationMinutes), changesText(station.transfers)]
         .filter(Boolean).join(' · ');
@@ -136,6 +137,11 @@ function summaryHtml(station) {
 
 function durationText(minutes) {
     return minutes == null ? '' : fmtMins(minutes);
+}
+
+/** The network reach's journey has lines, not trains with times (#281): it shows where the tracks connect. */
+function networkReachHtml() {
+    return shownWithTimes() ? '' : noteHtml('info', escapeHtml(t('journey.networkReach')));
 }
 
 /**
@@ -183,7 +189,8 @@ function journeyHtml(station) {
 }
 
 function tableHtml(rowsHtml) {
-    return `<div class="journey-thead"><span class="board-label">${escapeHtml(t('journey.time'))}</span>`
+    const timeLabel = shownWithTimes() ? t('journey.time') : '';
+    return `<div class="journey-thead"><span class="board-label">${escapeHtml(timeLabel)}</span>`
         + `<span class="board-label">${escapeHtml(t('journey.station'))}</span></div>`
         + rowsHtml;
 }
@@ -254,7 +261,9 @@ function changeHtml(name, duration) {
     return `<div class="journey-change">${escapeHtml(text)}</div>`;
 }
 
+// The network reach's legs have no times (#281)
 function timeHtml(gtfsTime) {
+    if (gtfsTime == null) return '';
     return `<span class="journey-time">${fmtGtfsClock(gtfsTime)}</span>`;
 }
 

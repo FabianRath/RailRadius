@@ -101,6 +101,8 @@ class TheoreticalModeTest {
         assertThat(index.search("Mu Town", 10, NetworkMode.LIVE)).isEmpty();
         assertThat(index.search("Mu Town", 10, NetworkMode.THEORETICAL)).extracting(Station::getId)
                 .containsExactly("mu:M2");
+        assertThat(index.search("Mu Town", 10, NetworkMode.NETWORK)).extracting(Station::getId)
+                .containsExactly("mu:M2");
         assertThat(index.search("Border", 10, NetworkMode.THEORETICAL))
                 .isEqualTo(index.search("Border", 10, NetworkMode.LIVE));
     }

@@ -3,8 +3,9 @@ import { t } from './i18n.js';
 
 // The longest wait at a change the backend allows (SearchOptions.MAX_TRANSFER_WAIT_MINUTES)
 const MAX_WAIT_MINUTES = 360;
-// The request's mode for the theoretical network (#280); a request without one searches the live network
-export const THEORETICAL_MODE = 'theoretical';
+// The networks a search can show, named as the request's mode: live (a request without a mode searches it), the
+// theoretical network (#280), and the network reach without times (#281)
+export const MODES = { live: 'live', theoretical: 'theoretical', network: 'network' };
 
 /** Each number's bounds. The backend rejects values outside them (B41), so values are clamped to them. */
 export const QUERY_BOUNDS = {
@@ -22,7 +23,7 @@ const DEFAULT_QUERY = {
     waitLimited: true,
     minWaitMinutes: 5,
     maxWaitMinutes: 180,
-    theoretical: false
+    mode: MODES.live
 };
 
 // An empty field means no transfers and no min wait, but the usual max wait rather than its smallest (B57)
@@ -46,16 +47,16 @@ export function defaultQuery() {
 }
 
 /**
- * The query from the form's field texts (keyed like a query), its wait-limit switch and its theoretical-network
- * switch. Text that is no number gives the empty field's value; a number, also 0, is clamped to its bounds.
+ * The query from the form's field texts (keyed like a query), its wait-limit switch and its mode. Text that is no
+ * number gives the empty field's value; a number, also 0, is clamped to its bounds.
  */
-export function parseQuery(texts, waitLimited, theoretical) {
-    return { ...queryOf(texts, waitLimited, EMPTY_FIELD_QUERY), theoretical };
+export function parseQuery(texts, waitLimited, mode) {
+    return { ...queryOf(texts, waitLimited, EMPTY_FIELD_QUERY), mode };
 }
 
 /**
  * The query from untrusted request parameters (requestParamsOf's keys, a missing one null), as a link holds them.
- * Text that is no number keeps the default, a mode other than the theoretical one is the live network. A link holds
+ * Text that is no number keeps the default, an unknown mode is the live network. A link holds
  * no wait switch (B56): the whole wait range is what the limit switched off sends, so it turns the limit off, with the
  * waits back at their defaults for when it is turned on.
  */
@@ -67,7 +68,7 @@ export function parseLinkedQuery(texts) {
             minWaitMinutes: texts.minTransferMinutes,
             maxWaitMinutes: texts.maxTransferMinutes
         }, true, DEFAULT_QUERY),
-        theoretical: texts.mode === THEORETICAL_MODE
+        mode: Object.values(MODES).includes(texts.mode) ? texts.mode : MODES.live
     };
     const limitOff = query.minWaitMinutes === 0 && query.maxWaitMinutes === MAX_WAIT_MINUTES;
     if (!limitOff) return query;
@@ -79,9 +80,17 @@ export function parseLinkedQuery(texts) {
     };
 }
 
-/** Whether the backend accepts the query's waits: the min not above the max (B52). Off, the range is always valid. */
+/**
+ * Whether the backend accepts the query's waits: the min not above the max (B52). Off, or in the network reach, which
+ * sends none, the range is always valid.
+ */
 export function waitRangeIsValid(query) {
-    return !query.waitLimited || query.minWaitMinutes <= query.maxWaitMinutes;
+    return !query.waitLimited || !hasTimes(query) || query.minWaitMinutes <= query.maxWaitMinutes;
+}
+
+/** Whether the query's results have journey times: all but the network reach's (#281). */
+export function hasTimes(query) {
+    return query.mode !== MODES.network;
 }
 
 /** The wait range the search will use, in short. */
@@ -92,10 +101,12 @@ export function waitHint(query) {
 }
 
 /**
- * The search options from the start station; with the wait limit off, the whole range the backend allows, and the
- * mode ({@link requestModeOf}).
+ * The search options from the start station; with the wait limit off, the whole range the backend allows. The mode
+ * only for another network than the live one, so a live search sends what it always sent. The network reach ignores
+ * the waits, so it sends none: its searches from one station with equal changes are one on the server.
  */
 export function searchOptionsOf(stationId, query) {
+    if (!hasTimes(query)) return { stationId, maxTransfers: query.maxTransfers, mode: query.mode };
     const options = {
         stationId,
         maxTransfers: query.maxTransfers,
@@ -109,13 +120,16 @@ export function searchOptionsOf(stationId, query) {
 
 /** The mode a request names for the query; none for the live network, so a live request sends what it always sent. */
 export function requestModeOf(query) {
-    return query.theoretical ? THEORETICAL_MODE : undefined;
+    return query.mode === MODES.live ? undefined : query.mode;
 }
 
-/** What a search request sends: the search options, plus the journey-hours limit when there is one. */
+/**
+ * What a search request sends: the search options, plus the journey-hours limit when there is one and the results
+ * have times.
+ */
 export function requestParamsOf(stationId, query) {
     const params = searchOptionsOf(stationId, query);
-    if (query.maxJourneyHours != null) params.maxJourneyHours = query.maxJourneyHours;
+    if (query.maxJourneyHours != null && hasTimes(query)) params.maxJourneyHours = query.maxJourneyHours;
     return params;
 }
 
