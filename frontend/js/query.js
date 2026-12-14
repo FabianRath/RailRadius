@@ -113,8 +113,14 @@ export function searchOptionsOf(stationId, query) {
         minTransferMinutes: query.waitLimited ? query.minWaitMinutes : 0,
         maxTransferMinutes: query.waitLimited ? query.maxWaitMinutes : MAX_WAIT_MINUTES
     };
-    if (query.mode !== MODES.live) options.mode = query.mode;
+    const mode = requestModeOf(query);
+    if (mode) options.mode = mode;
     return options;
+}
+
+/** The mode a request names for the query; none for the live network, so a live request sends what it always sent. */
+export function requestModeOf(query) {
+    return query.mode === MODES.live ? undefined : query.mode;
 }
 
 /**

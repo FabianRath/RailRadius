@@ -49,12 +49,19 @@ export function fetchHealth() {
     return requestJson('/api/health');
 }
 
-export function fetchCoverage() {
-    return requestJson('/api/coverage');
+/** The countries the mode covers (#280); the live network's without one. */
+export function fetchCoverage(mode) {
+    return requestJson(`/api/coverage${modeParam('?', mode)}`);
 }
 
-export function searchStations(query) {
-    return requestJson(`/api/stations/search?q=${encodeURIComponent(query)}&limit=${SEARCH_LIMIT}`);
+/** Stations whose name contains the query and that the mode can start from (#280); the live network's without one. */
+export function searchStations(query, mode) {
+    const params = `q=${encodeURIComponent(query)}&limit=${SEARCH_LIMIT}${modeParam('&', mode)}`;
+    return requestJson(`/api/stations/search?${params}`);
+}
+
+function modeParam(separator, mode) {
+    return mode ? `${separator}mode=${encodeURIComponent(mode)}` : '';
 }
 
 /** One station by its canonical stop ID (id, name, latitude, longitude, country); fails with HTTP 404 if unknown. */

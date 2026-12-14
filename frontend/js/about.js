@@ -4,13 +4,16 @@ import { fetchCoverage } from './api.js';
 import { addMapButton } from './map.js';
 import { closeOnBackdropClick, selectTab } from './util.js';
 import { getLanguage, regionName, t } from './i18n.js';
+import { readQuery } from './query-form.js';
+import { requestModeOf } from './query.js';
 
 const dialog = document.getElementById('aboutPanel');
 const countryList = document.getElementById('aboutCountries');
 const tabs = dialog.querySelectorAll('[data-tab]');
 const views = dialog.querySelectorAll('[data-view]');
 
-let countriesLoaded = false;
+// The mode whose countries the list shows (#280): undefined for the live network, null before any are loaded
+let countriesMode = null;
 
 export function initAbout() {
     const openButton = document.getElementById('aboutOpen');
@@ -18,18 +21,19 @@ export function initAbout() {
     openButton.hidden = false;
     openButton.addEventListener('click', () => {
         dialog.showModal();
-        if (!countriesLoaded) loadCountries();
+        const mode = requestModeOf(readQuery());
+        if (mode !== countriesMode) loadCountries(mode);
     });
     document.getElementById('aboutClose').addEventListener('click', () => dialog.close());
     closeOnBackdropClick(dialog);
     tabs.forEach(tab => tab.addEventListener('click', () => selectTab(tabs, views, tab.dataset.tab)));
 }
 
-async function loadCountries() {
+async function loadCountries(mode) {
     try {
-        const { countries } = await fetchCoverage();
+        const { countries } = await fetchCoverage(mode);
         countryList.replaceChildren(...countries.map(regionName).sort((a, b) => a.localeCompare(b, getLanguage())).map(listItem));
-        countriesLoaded = true;
+        countriesMode = mode;
     } catch (e) {
         console.error('Coverage request failed:', e);
         countryList.replaceChildren(listItem(t('about.countriesUnavailable')));

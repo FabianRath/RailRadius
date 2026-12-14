@@ -5,6 +5,8 @@ import { isUpdatingTimetables } from './server-status.js';
 import { t } from './i18n.js';
 import { pickExampleStation } from './home-country.js';
 import { stationName } from './station-names.js';
+import { readQuery } from './query-form.js';
+import { requestModeOf } from './query.js';
 
 const SEARCH_DEBOUNCE_MS = 300;
 const MIN_QUERY_LENGTH = 2;
@@ -77,7 +79,7 @@ async function runSearch(query) {
         return;
     }
     try {
-        const stations = await searchStations(query);
+        const stations = await searchStations(query, requestModeOf(readQuery()));
         stationsById.clear();
         stations.forEach(s => stationsById.set(s.id, s));
         // During a reload the index is empty; the notice explains that better than "No stations found"

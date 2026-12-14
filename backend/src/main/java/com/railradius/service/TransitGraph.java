@@ -95,7 +95,8 @@ public class TransitGraph {
 
     public boolean isDataLoaded() {
         ServedGraph graph = served;
-        return !graph.stations().isEmpty() && nodeCount(graph.store()) > 0;
+        // Any trip, an expired feed's too: the theoretical mode searches those (#280)
+        return !graph.stations().isEmpty() && graph.store().tripCount() > 0;
     }
 
     public Map<String, Object> getStats() {

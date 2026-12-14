@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    defaultQuery, hasTimes, parseLinkedQuery, parseQuery, requestParamsOf, searchOptionsOf, waitHint,
-    waitRangeIsValid
+    defaultQuery, hasTimes, parseLinkedQuery, parseQuery, requestModeOf, requestParamsOf, searchOptionsOf, waitHint,
+    waitRangeIsValid, MODES
 } from '../js/query.js';
 
 const STATION = 'austria:1290401';
@@ -71,6 +71,12 @@ test('the network reach sends no waits and no journey hours, and any waits are v
     assert.equal(waitRangeIsValid(query), true);
     assert.equal(hasTimes(query), false);
     assert.equal(hasTimes(defaultQuery()), true);
+});
+
+test('the station search and coverage name the mode only for a network other than the live one (#280, #281)', () => {
+    assert.equal(requestModeOf(defaultQuery()), undefined);
+    assert.equal(requestModeOf(parseQuery(fields(), true, MODES.theoretical)), 'theoretical');
+    assert.equal(requestModeOf(parseQuery(fields(), true, MODES.network)), 'network');
 });
 
 test('the hint shows the range the search will use', () => {
