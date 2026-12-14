@@ -87,10 +87,11 @@ public class TransitGraph {
         return served.store().nextStationCount(stopId);
     }
 
-    /** How many trips stop at the station; 0 for an unknown one. */
-    public int stoppingTripCount(String stopId) {
+    /** How many trips the mode rides stop at the station; 0 for an unknown one. */
+    public int stoppingTripCount(String stopId, NetworkMode mode) {
         TimetableStore store = served.store();
-        return store.stations().indexOf(stopId).stream().map(store::stoppingTripCount).findFirst().orElse(0);
+        return store.stations().indexOf(stopId).stream()
+                .map(station -> store.stoppingTripCount(station, mode)).findFirst().orElse(0);
     }
 
     public boolean isDataLoaded() {

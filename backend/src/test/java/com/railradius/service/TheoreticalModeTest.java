@@ -85,11 +85,12 @@ class TheoreticalModeTest {
     }
 
     @Test
-    void anExpiredFeedsTripsDoNotCountForTheStationSearch() throws IOException {
+    void anExpiredFeedsTripsCountForAStationsConnectionsOnlyInTheModesThatRideThem() throws IOException {
         TransitGraph graph = GtfsTestFixtures.load(tempDir, "beta", "mu");
 
         assertThat(graph.nextStationCount("mu:M2")).isZero();
-        assertThat(graph.stoppingTripCount("mu:M3")).isZero();
+        assertThat(graph.stoppingTripCount("mu:M2", NetworkMode.LIVE)).isZero();
+        assertThat(graph.stoppingTripCount("mu:M2", NetworkMode.THEORETICAL)).isEqualTo(2);
         assertThat(graph.nextStationCount("beta:B1")).isEqualTo(1);
     }
 

@@ -101,7 +101,8 @@ class TimetableStoreTest {
 
         TimetableStore store = TimetableStore.build(network);
 
-        assertThat(IntStream.range(0, store.stations().size()).map(store::stoppingTripCount))
+        assertThat(IntStream.range(0, store.stations().size())
+                .map(station -> store.stoppingTripCount(station, NetworkMode.LIVE)))
                 .containsExactly(2, 2, 1);
     }
 
@@ -109,9 +110,9 @@ class TimetableStoreTest {
     void aStationCountsTheTripsOfEveryStopMergedIntoIt(@TempDir Path dir) throws IOException {
         TransitGraph graph = GtfsTestFixtures.load(dir, "alpha", "beta");
 
-        assertThat(graph.stoppingTripCount("beta:B1")).isEqualTo(5);
-        assertThat(graph.stoppingTripCount("alpha:A1")).isEqualTo(1);
-        assertThat(graph.stoppingTripCount("x:unknown")).isZero();
+        assertThat(graph.stoppingTripCount("beta:B1", NetworkMode.LIVE)).isEqualTo(5);
+        assertThat(graph.stoppingTripCount("alpha:A1", NetworkMode.LIVE)).isEqualTo(1);
+        assertThat(graph.stoppingTripCount("x:unknown", NetworkMode.LIVE)).isZero();
     }
 
     @Test

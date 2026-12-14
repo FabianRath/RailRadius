@@ -103,7 +103,7 @@ class PastDaysTest {
         TimetableStore store = allPast.timetableStore();
         assertThat(IntStream.range(0, store.tripCount())).allMatch(trip -> !store.ridesIn(NetworkMode.LIVE, trip));
         for (String stopId : allPast.getAllStations().keySet()) {
-            assertThat(allPast.stoppingTripCount(stopId)).as(stopId).isZero();
+            assertThat(allPast.stoppingTripCount(stopId, NetworkMode.LIVE)).as(stopId).isZero();
             assertThat(allPast.nextStationCount(stopId)).as(stopId).isZero();
         }
     }
@@ -118,7 +118,7 @@ class PastDaysTest {
 
         assertThat(everyDay.nextStationCount("zeta:Z7")).isEqualTo(1);
         assertThat(lastWeekend.nextStationCount("zeta:Z7")).isZero();
-        assertThat(lastWeekend.stoppingTripCount("zeta:Z7")).isEqualTo(everyDay.stoppingTripCount("zeta:Z7") - 1);
+        assertThat(lastWeekend.stoppingTripCount("zeta:Z7", NetworkMode.LIVE)).isEqualTo(everyDay.stoppingTripCount("zeta:Z7", NetworkMode.LIVE) - 1);
     }
 
     private static String sameResult(TransitGraph graph) throws IOException {

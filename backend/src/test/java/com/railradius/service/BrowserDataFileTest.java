@@ -271,7 +271,7 @@ class BrowserDataFileTest {
                 departures.add(store.departureSecondsAt(position) + "@" + store.departureEventAt(position));
             }
             lines.add("station " + station + " " + store.stations().id(station) + " next "
-                    + store.nextStationCount(station) + " trips " + store.stoppingTripCount(station)
+                    + store.nextStationCount(station) + " trips " + store.stoppingTripCount(station, NetworkMode.LIVE)
                     + " departures " + departures);
         }
         return lines;
