@@ -13,8 +13,12 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.Set;
+import java.util.function.ToIntFunction;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /**
  * Substring search over station names, their translations from the feeds and the variants of both
@@ -38,19 +42,24 @@ public class StationSearchIndex {
 
     /**
      * Searchable stations best connected first, their joined name variants at the same positions, and per trigram
-     * the ascending positions of the names that contain it. Ascending positions keep candidates in rank order.
+     * the ascending positions of the names that contain it. Ascending positions keep candidates in rank order. The
+     * first liveCount stations have a live train; after them come those only an expired feed's trains leave, which
+     * only the modes that ride those trains search (#280).
      */
-    record Index(List<Station> ranked, List<String> names, Map<String, int[]> positionsByGram) {
-        static final Index EMPTY = new Index(List.of(), List.of(), Map.of());
+    record Index(List<Station> ranked, List<String> names, Map<String, int[]> positionsByGram, int liveCount) {
+        static final Index EMPTY = new Index(List.of(), List.of(), Map.of(), 0);
     }
+
+    private record RankedStation(Station station, int nextStationCount) {}
 
     /** The index of these stations, by the variants of their names and translated names. */
     static Index build(Collection<Station> stations, Map<String, Set<String>> translatedNames, TimetableStore store) {
-        List<Station> ranked = stations.stream()
-                .filter(s -> s.getName() != null && store.nextStationCount(s.getId()) > 0)
-                .sorted(Comparator.comparingInt((Station s) -> store.nextStationCount(s.getId())).reversed()
-                        .thenComparing(Station::getId))
-                .toList();
+        Map<Boolean, List<Station>> byLive = stations.stream()
+                .filter(s -> s.getName() != null)
+                .collect(Collectors.partitioningBy(s -> store.nextStationCount(s.getId()) > 0));
+        List<Station> live = bestConnectedFirst(byLive.get(true), s -> store.nextStationCount(s.getId()));
+        List<Station> expiredOnly = bestConnectedFirst(byLive.get(false), s -> nextStationCountOfAnyTrip(store, s));
+        List<Station> ranked = Stream.concat(live.stream(), expiredOnly.stream()).toList();
         List<String> names = ranked.stream().map(station -> joinedVariants(station, translatedNames)).toList();
 
         Map<String, List<Integer>> positions = new HashMap<>();
@@ -63,8 +72,33 @@ public class StationSearchIndex {
         positions.forEach((gram, list) ->
                 positionsByGram.put(gram, list.stream().mapToInt(Integer::intValue).toArray()));
 
-        log.info("Station search index built: {} stations, {} trigrams", ranked.size(), positionsByGram.size());
-        return new Index(ranked, names, positionsByGram);
+        log.info("Station search index built: {} stations ({} only in the theoretical network), {} trigrams",
+                ranked.size(), expiredOnly.size(), positionsByGram.size());
+        return new Index(ranked, names, positionsByGram, live.size());
+    }
+
+    /** The stations with a next station, most next stations first. */
+    private static List<Station> bestConnectedFirst(List<Station> stations, ToIntFunction<Station> nextStationCount) {
+        return stations.stream()
+                .map(station -> new RankedStation(station, nextStationCount.applyAsInt(station)))
+                .filter(ranked -> ranked.nextStationCount() > 0)
+                .sorted(Comparator.comparingInt(RankedStation::nextStationCount).reversed()
+                        .thenComparing(ranked -> ranked.station().getId()))
+                .map(RankedStation::station)
+                .toList();
+    }
+
+    /**
+     * How many stations any train runs to from the station without a stop between, an expired feed's included; the
+     * store's own count is over live trains only ({@link StationCounts}).
+     */
+    private static int nextStationCountOfAnyTrip(TimetableStore store, Station station) {
+        OptionalInt index = store.stations().indexOf(station.getId());
+        if (index.isEmpty()) return 0;
+        return (int) IntStream.range(store.departuresStart(index.getAsInt()), store.departuresEnd(index.getAsInt()))
+                .map(position -> store.station(store.departureEventAt(position) + 1))
+                .distinct()
+                .count();
     }
 
     /**
@@ -81,10 +115,11 @@ public class StationSearchIndex {
     }
 
     /**
-     * Stations with a name variant that contains the query and that have outgoing edges, best connected first.
+     * Stations with a name variant that contains the query and a train the mode rides, best connected first: in the
+     * live mode only stations with a live train, in the others also those of expired feeds (#280).
      * @throws SearchRefusal if the limit is outside 1–{@value #MAX_LIMIT} or the query is too long (B44)
      */
-    public List<Station> search(String query, int limit) {
+    public List<Station> search(String query, int limit, NetworkMode mode) {
         if (limit < 1 || limit > MAX_LIMIT) {
             throw SearchRefusal.invalid("The limit must be between 1 and " + MAX_LIMIT);
         }
@@ -93,8 +128,9 @@ public class StationSearchIndex {
         }
         Index current = graph.served().searchIndex();
         String q = StationNameVariants.fold(query);
+        int searchable = mode == NetworkMode.LIVE ? current.liveCount() : current.ranked().size();
         return candidates(current, q)
-                .filter(position -> current.names().get(position).contains(q))
+                .filter(position -> position < searchable && current.names().get(position).contains(q))
                 .limit(limit)
                 .mapToObj(current.ranked()::get)
                 .toList();

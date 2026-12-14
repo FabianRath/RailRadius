@@ -2,6 +2,7 @@ package com.railradius.service;
 
 import com.railradius.dto.JourneyLeg;
 import com.railradius.dto.ReachableStation;
+import com.railradius.model.Station;
 import com.railradius.service.SearchRequestValidator.SearchRequest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -90,6 +91,31 @@ class TheoreticalModeTest {
         assertThat(graph.nextStationCount("mu:M2")).isZero();
         assertThat(graph.stoppingTripCount("mu:M3")).isZero();
         assertThat(graph.nextStationCount("beta:B1")).isEqualTo(1);
+    }
+
+    @Test
+    void anExpiredFeedsStationsAreFoundAsStartsOnlyInTheTheoreticalMode() throws IOException {
+        StationSearchIndex index = new StationSearchIndex(GtfsTestFixtures.load(tempDir, "beta", "mu"));
+
+        assertThat(index.search("Mu Town", 10, NetworkMode.LIVE)).isEmpty();
+        assertThat(index.search("Mu Town", 10, NetworkMode.THEORETICAL)).extracting(Station::getId)
+                .containsExactly("mu:M2");
+        assertThat(index.search("Border", 10, NetworkMode.THEORETICAL))
+                .isEqualTo(index.search("Border", 10, NetworkMode.LIVE));
+    }
+
+    // mu moved into the test borders' made-up country KA, as it lies in no country where it is
+    @Test
+    void dataWithOnlyExpiredFeedsIsLoadedAndCoversTheirCountryOnlyInTheTheoreticalMode() throws IOException {
+        TransitGraph graph = GtfsTestFixtures.loadEdited(tempDir, "mu", text -> text
+                .replace("47.5000,17.5000", "50.5000,30.2000")
+                .replace("47.4000,17.6000", "50.5000,30.4000")
+                .replace("47.3000,17.7000", "50.5000,30.6000"));
+        CoverageService coverage = new CoverageService(graph);
+
+        assertThat(graph.isDataLoaded()).isTrue();
+        assertThat(coverage.coverage(NetworkMode.LIVE).getCountries()).isEmpty();
+        assertThat(coverage.coverage(NetworkMode.THEORETICAL).getCountries()).containsExactly("KA");
     }
 
     // Mondays and Thursdays, but Christmas (a Thursday) off; and a Saturday train that ended 5 weeks before the feed

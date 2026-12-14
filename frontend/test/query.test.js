@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    defaultQuery, parseLinkedQuery, parseQuery, requestParamsOf, searchOptionsOf, waitHint, waitRangeIsValid
+    defaultQuery, parseLinkedQuery, parseQuery, requestModeOf, requestParamsOf, searchOptionsOf, waitHint,
+    waitRangeIsValid
 } from '../js/query.js';
 
 const STATION = 'austria:1290401';
@@ -61,6 +62,11 @@ test('request params add the journey-hours limit only when there is one', () => 
 test('only a search of the theoretical network names its mode (#280)', () => {
     assert.equal('mode' in searchOptionsOf(STATION, defaultQuery()), false);
     assert.equal(searchOptionsOf(STATION, parseQuery(fields(), true, true)).mode, 'theoretical');
+});
+
+test('the station search and coverage name the mode only for the theoretical network (#280)', () => {
+    assert.equal(requestModeOf(defaultQuery()), undefined);
+    assert.equal(requestModeOf(parseQuery(fields(), true, true)), 'theoretical');
 });
 
 test('the hint shows the range the search will use', () => {

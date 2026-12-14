@@ -8,6 +8,7 @@ import com.railradius.dto.ReachableStation;
 import com.railradius.dto.RideListJourneyRequest;
 import com.railradius.model.Station;
 import com.railradius.service.BrowserDataManifest;
+import com.railradius.service.NetworkMode;
 import com.railradius.service.ReachabilityService;
 import com.railradius.service.RideListJourneys;
 import com.railradius.service.SearchAdmission;
@@ -176,9 +177,10 @@ public class RailRadiusController {
     @GetMapping("/stations/search")
     public ResponseEntity<List<StationSearchResult>> searchStations(
             @RequestParam("q") String query,
-            @RequestParam(value = "limit", defaultValue = "50") int limit) {
+            @RequestParam(value = "limit", defaultValue = "50") int limit,
+            @RequestParam(value = "mode", required = false) String mode) {
         
-        List<Station> stations = stationSearchIndex.search(query, limit);
+        List<Station> stations = stationSearchIndex.search(query, limit, NetworkMode.parse(mode));
         
         List<StationSearchResult> results = stations.stream()
                 .map(station -> new StationSearchResult(
@@ -243,9 +245,10 @@ public class RailRadiusController {
                 .body(file.gzipped());
     }
 
+    /** The countries the mode covers; the live network when the request names no mode (#280). */
     @GetMapping("/coverage")
-    public Coverage coverage() {
-        return servedSummaries.coverage();
+    public Coverage coverage(@RequestParam(value = "mode", required = false) String mode) {
+        return servedSummaries.coverage(NetworkMode.parse(mode));
     }
 
     /**
