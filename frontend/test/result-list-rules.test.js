@@ -27,6 +27,11 @@ test('by journey time the fastest come first, an equal time going to the one wit
     assert.deepEqual(ids(listedStations(STATIONS, SORT_ORDERS.time, '')), ['at:2', 'at:1', 'hu:1', 'sk:1']);
 });
 
+test('stations of the network reach, without journey times, are listed by changes, then by name (#281)', () => {
+    const reach = [KREMS, MEIDLING, GYOR, BRATISLAVA].map(s => ({ ...s, totalDurationMinutes: undefined }));
+    assert.deepEqual(ids(listedStations(reach, SORT_ORDERS.changes, '')), ['at:2', 'sk:1', 'at:1', 'hu:1']);
+});
+
 test('by changes the direct ones come first, an equal count going to the faster one', () => {
     assert.deepEqual(ids(listedStations(STATIONS, SORT_ORDERS.changes, '')), ['at:2', 'at:1', 'sk:1', 'hu:1']);
 });

@@ -6,6 +6,7 @@ import { changesText, countryBadgeHtml, escapeHtml, fmtMins } from './util.js';
 import { MAX_TRANSFER_LEVEL } from './map.js';
 import { t } from './i18n.js';
 import { localStationName, stationName } from './station-names.js';
+import { shownWithTimes } from './reachability.js';
 
 // A search streams its stations in rounds; the list is redrawn at most this often meanwhile
 const REFRESH_DEBOUNCE_MS = 300;
@@ -16,7 +17,8 @@ const ROWS_PER_PAGE = 200;
 const countButton = document.getElementById('resultsSection');
 const list = document.getElementById('resultList');
 const filterInput = document.getElementById('resultFilter');
-const sortButtons = list.querySelectorAll('[data-sort]');
+const sortGroup = list.querySelector('.result-sort');
+const sortButtons = sortGroup.querySelectorAll('[data-sort]');
 const countLine = document.getElementById('resultListCount');
 const rows = document.getElementById('resultListRows');
 const moreButton = document.getElementById('resultListMore');
@@ -91,7 +93,10 @@ function renderFromTop() {
 
 function render() {
     stale = false;
-    const listed = listedStations([...stations.values()], sort, filterInput.value);
+    // The network reach has no journey times to sort by (#281)
+    const withTimes = shownWithTimes();
+    sortGroup.hidden = !withTimes;
+    const listed = listedStations([...stations.values()], withTimes ? sort : SORT_ORDERS.changes, filterInput.value);
     const filtered = filterInput.value.trim() !== '';
     countLine.textContent = filtered
         ? t('resultList.matching', { count: listed.length, total: stations.size }) : '';

@@ -32,7 +32,7 @@ class DataQualityTest {
         CompactResult result = searchFromNewYork();
 
         Map<String, Boolean> estimatedOnly = new ShownStations("testamerica:AM1", MAX_JOURNEY_MINUTES,
-                new JourneyLegBuilder()).newInResult(result).stream()
+                new JourneyLegBuilder(), NetworkMode.LIVE).newInResult(result).stream()
                 .collect(Collectors.toMap(ReachableStationSummary::getStopId,
                         station -> Boolean.TRUE.equals(station.getEstimatedOnly())));
 

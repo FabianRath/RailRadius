@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    defaultQuery, parseLinkedQuery, parseQuery, requestParamsOf, searchOptionsOf, waitHint, waitRangeIsValid
+    defaultQuery, hasTimes, parseLinkedQuery, parseQuery, requestParamsOf, searchOptionsOf, waitHint,
+    waitRangeIsValid
 } from '../js/query.js';
 
 const STATION = 'austria:1290401';
@@ -11,12 +12,12 @@ function fields(overrides = {}) {
 }
 
 test('the untouched form parses to the default query', () => {
-    assert.deepEqual(parseQuery(fields(), true, false), defaultQuery());
+    assert.deepEqual(parseQuery(fields(), true, 'live'), defaultQuery());
 });
 
 test('typed numbers are clamped to their bounds', () => {
     const query = parseQuery(fields({ maxTransfers: '9', maxJourneyHours: '0.1', minWaitMinutes: '-3',
-        maxWaitMinutes: '999' }), true, false);
+        maxWaitMinutes: '999' }), true, 'live');
     assert.equal(query.maxTransfers, 5);
     assert.equal(query.maxJourneyHours, 0.5);
     assert.equal(query.minWaitMinutes, 0);
@@ -25,26 +26,26 @@ test('typed numbers are clamped to their bounds', () => {
 
 test('empty fields mean no transfers, no journey limit, no min wait and the usual max wait', () => {
     const query = parseQuery({ maxTransfers: '', maxJourneyHours: '', minWaitMinutes: '', maxWaitMinutes: '' }, true,
-        false);
+        'live');
     assert.deepEqual(query, {
         maxTransfers: 0, maxJourneyHours: null, waitLimited: true, minWaitMinutes: 0, maxWaitMinutes: 180,
-        theoretical: false
+        mode: 'live'
     });
 });
 
 test('a typed 0 max wait is clamped to the smallest max, not read as empty (B57)', () => {
-    assert.equal(parseQuery(fields({ maxWaitMinutes: '0' }), true, false).maxWaitMinutes, 1);
+    assert.equal(parseQuery(fields({ maxWaitMinutes: '0' }), true, 'live').maxWaitMinutes, 1);
 });
 
 test('a min wait above the max is invalid only while the limit is on (B52)', () => {
     const texts = fields({ minWaitMinutes: '200', maxWaitMinutes: '100' });
-    assert.equal(waitRangeIsValid(parseQuery(texts, true, false)), false);
-    assert.equal(waitRangeIsValid(parseQuery(texts, false, false)), true);
+    assert.equal(waitRangeIsValid(parseQuery(texts, true, 'live')), false);
+    assert.equal(waitRangeIsValid(parseQuery(texts, false, 'live')), true);
     assert.equal(waitRangeIsValid(defaultQuery()), true);
 });
 
 test('the limit switched off searches the whole wait range but keeps the typed waits', () => {
-    const query = parseQuery(fields({ minWaitMinutes: '10', maxWaitMinutes: '60' }), false, false);
+    const query = parseQuery(fields({ minWaitMinutes: '10', maxWaitMinutes: '60' }), false, 'live');
     assert.equal(query.minWaitMinutes, 10);
     assert.deepEqual(searchOptionsOf(STATION, query),
         { stationId: STATION, maxTransfers: 1, minTransferMinutes: 0, maxTransferMinutes: 360 });
@@ -52,19 +53,28 @@ test('the limit switched off searches the whole wait range but keeps the typed w
 
 test('request params add the journey-hours limit only when there is one', () => {
     assert.equal('maxJourneyHours' in requestParamsOf(STATION, defaultQuery()), false);
-    const query = parseQuery(fields({ maxJourneyHours: '2.5' }), true, false);
+    const query = parseQuery(fields({ maxJourneyHours: '2.5' }), true, 'live');
     assert.deepEqual(requestParamsOf(STATION, query), {
         stationId: STATION, maxTransfers: 1, minTransferMinutes: 5, maxTransferMinutes: 180, maxJourneyHours: 2.5
     });
 });
 
-test('only a search of the theoretical network names its mode (#280)', () => {
+test('only a search of another network than the live one names its mode (#280)', () => {
     assert.equal('mode' in searchOptionsOf(STATION, defaultQuery()), false);
-    assert.equal(searchOptionsOf(STATION, parseQuery(fields(), true, true)).mode, 'theoretical');
+    assert.equal(searchOptionsOf(STATION, parseQuery(fields(), true, 'theoretical')).mode, 'theoretical');
+});
+
+test('the network reach sends no waits and no journey hours, and any waits are valid for it (#281)', () => {
+    const query = parseQuery(fields({ maxJourneyHours: '2.5', minWaitMinutes: '200', maxWaitMinutes: '100' }), true,
+        'network');
+    assert.deepEqual(requestParamsOf(STATION, query), { stationId: STATION, maxTransfers: 1, mode: 'network' });
+    assert.equal(waitRangeIsValid(query), true);
+    assert.equal(hasTimes(query), false);
+    assert.equal(hasTimes(defaultQuery()), true);
 });
 
 test('the hint shows the range the search will use', () => {
-    assert.equal(waitHint(parseQuery(fields({ maxWaitMinutes: '' }), true, false)), '5–180 min');
+    assert.equal(waitHint(parseQuery(fields({ maxWaitMinutes: '' }), true, 'live')), '5–180 min');
     assert.equal(waitHint({ ...defaultQuery(), waitLimited: false }), 'max 6h');
 });
 
@@ -84,9 +94,10 @@ test('a query survives the round trip through its request params', () => {
     const queries = [
         defaultQuery(),
         { ...defaultQuery(), waitLimited: false },
-        { ...defaultQuery(), theoretical: true },
+        { ...defaultQuery(), mode: 'theoretical' },
+        { ...defaultQuery(), mode: 'network' },
         { maxTransfers: 3, maxJourneyHours: 4.5, waitLimited: true, minWaitMinutes: 0, maxWaitMinutes: 90,
-            theoretical: false }
+            mode: 'live' }
     ];
     queries.forEach(query => {
         const texts = Object.fromEntries(Object.entries(requestParamsOf(STATION, query))

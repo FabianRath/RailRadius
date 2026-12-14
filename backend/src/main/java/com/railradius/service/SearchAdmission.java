@@ -42,24 +42,27 @@ public class SearchAdmission {
 
     private final ReachabilityCache cache;
     private final CompactReachabilitySearch engine;
+    private final NetworkReachSearch networkReach;
     private final SearchRateLimiter rateLimiter;
     private final SearchGate gate;
     private final InFlightSearches inFlight;
     private final Duration deadline;
 
     @Autowired
-    public SearchAdmission(ReachabilityCache cache, CompactReachabilitySearch engine, SearchRateLimiter rateLimiter,
+    public SearchAdmission(ReachabilityCache cache, CompactReachabilitySearch engine, NetworkReachSearch networkReach,
+                           SearchRateLimiter rateLimiter,
                            @Value("${railradius.search.gate.permits:2}") int permits,
                            @Value("${railradius.search.gate.max-queued:6}") int maxQueued,
                            @Value("${railradius.search.deadline-ms:30000}") long deadlineMs) {
-        this(cache, engine, rateLimiter, new SearchGate(permits, maxQueued, WAIT_CHECK), Duration.ofMillis(deadlineMs),
-                WAIT_CHECK);
+        this(cache, engine, networkReach, rateLimiter, new SearchGate(permits, maxQueued, WAIT_CHECK),
+                Duration.ofMillis(deadlineMs), WAIT_CHECK);
     }
 
-    SearchAdmission(ReachabilityCache cache, CompactReachabilitySearch engine, SearchRateLimiter rateLimiter,
-                    SearchGate gate, Duration deadline, Duration waitCheck) {
+    SearchAdmission(ReachabilityCache cache, CompactReachabilitySearch engine, NetworkReachSearch networkReach,
+                    SearchRateLimiter rateLimiter, SearchGate gate, Duration deadline, Duration waitCheck) {
         this.cache = cache;
         this.engine = engine;
+        this.networkReach = networkReach;
         this.rateLimiter = rateLimiter;
         this.gate = gate;
         this.inFlight = new InFlightSearches(waitCheck);
@@ -103,11 +106,19 @@ public class SearchAdmission {
     // Checked again with the permit: an equal search may have finished while this one waited
     private CompactResult storedOrSearched(SearchOptions options, SearchListener listener) {
         return cache.get(options).orElseGet(() -> {
-            log.info("  Search: {} x{}", options.startId(), options.maxTransfers());
-            CompactResult result = engine.search(options.startId(), options.maxTransfers(), options.minTransferMins(),
-                    options.maxTransferMins(), options.mode(), deadline, listener::roundPaths, new SearchCounters());
+            log.info("  Search: {} x{} {}", options.startId(), options.maxTransfers(), options.mode());
+            CompactResult result = search(options, listener);
             cache.put(options, result);
             return result;
         });
+    }
+
+    // The network reach ignores the waits, and runs far below the deadline (#281)
+    private CompactResult search(SearchOptions options, SearchListener listener) {
+        if (!options.mode().hasTimes()) {
+            return networkReach.search(options.startId(), options.maxTransfers(), listener::roundPaths);
+        }
+        return engine.search(options.startId(), options.maxTransfers(), options.minTransferMins(),
+                options.maxTransferMins(), options.mode(), deadline, listener::roundPaths, new SearchCounters());
     }
 }

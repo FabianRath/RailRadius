@@ -102,11 +102,25 @@ final class CompactResult {
     }
 
     /**
+     * The rides of the station's path with this many transfers, one of {@link #paths}, without their days: a network
+     * reach journey's lines (#281).
+     *
+     * @throws IllegalArgumentException if the station has no such path
+     */
+    List<Ride> rides(String stationId, int transfers) {
+        return rides(label(stationId, transfers));
+    }
+
+    /**
      * The paths with at most this many transfers. Rounds of the search never depend on later rounds, so that is
      * exactly the result of a search with that many.
      */
     CompactResult withMaxTransfers(int transfers) {
         return new CompactResult(served, graph, startId, labels, chosen, Math.min(transfers, maxTransfers));
+    }
+
+    String startId() {
+        return startId;
     }
 
     /** The graph the result was searched on. */
@@ -158,8 +172,13 @@ final class CompactResult {
         throw new IllegalArgumentException("No path with " + transfers + " transfers to " + stationId);
     }
 
-    /** The rides up to and including the one of label; none for {@link LabelArena#NONE}. */
+    /** The rides up to and including the one of label with their days; none for {@link LabelArena#NONE}. */
     private RideList rideList(int last) {
+        return rideList(store, rides(last), graph);
+    }
+
+    /** The rides up to and including the one of label; none for {@link LabelArena#NONE}. */
+    private List<Ride> rides(int last) {
         List<Integer> backwards = new ArrayList<>();
         for (int label = last; label != LabelArena.NONE; label = labels.previous()[label]) {
             backwards.add(label);
@@ -170,7 +189,7 @@ final class CompactResult {
             rides.add(new Ride(labels.trip()[label], firstEvent + labels.boardIdx()[label],
                     firstEvent + labels.alightIdx()[label]));
         }
-        return rideList(store, rides, graph);
+        return rides;
     }
 
     /** The journey ending with the ride of label, or the start's empty one for {@link LabelArena#NONE}. */

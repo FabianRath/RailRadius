@@ -11,19 +11,22 @@ import java.util.Set;
 
 /**
  * The stations a search shows as its rounds end: each once, with its first path within the max journey time, never
- * the start station. The server's stream and the browser engine (#12) both pick them here, so they show the same.
+ * the start station. The server's stream and the browser engine (#12) both pick them here, so they show the same. In
+ * the network reach (#281) a path has no minutes, so every one is within the max journey time and none is sent.
  */
 public final class ShownStations {
 
     private final String startId;
     private final int maxJourneyMins;
     private final JourneyLegBuilder legBuilder;
+    private final NetworkMode mode;
     private final Set<String> shown = new HashSet<>();
 
-    public ShownStations(String startId, int maxJourneyMins, JourneyLegBuilder legBuilder) {
+    public ShownStations(String startId, int maxJourneyMins, JourneyLegBuilder legBuilder, NetworkMode mode) {
         this.startId = startId;
         this.maxJourneyMins = maxJourneyMins;
         this.legBuilder = legBuilder;
+        this.mode = mode;
     }
 
     /** A round's stations not shown yet, described by the graph the search runs on. */
@@ -56,7 +59,7 @@ public final class ShownStations {
                           List<CompactResult.PathSummary> paths) {
         if (stopId.equals(startId) || shown.contains(stopId)) return;
         fewestTransfersWithin(paths, maxJourneyMins)
-                .flatMap(path -> legBuilder.toSummary(served, stopId, path))
+                .flatMap(path -> legBuilder.toSummary(served, stopId, path, mode))
                 .ifPresent(station -> {
                     stations.add(station);
                     shown.add(stopId);

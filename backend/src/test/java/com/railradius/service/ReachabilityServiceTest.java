@@ -876,7 +876,7 @@ class ReachabilityServiceTest {
         graph.serve(GtfsTestFixtures.network(dir.resolve("after"), "omega").servedData(graph.todayEpochDay()));
 
         CompactResult.PathSummary path = result.paths("alpha:A2").getFirst();
-        assertThat(new JourneyLegBuilder().toSummary(result.served(), "alpha:A2", path))
+        assertThat(new JourneyLegBuilder().toSummary(result.served(), "alpha:A2", path, NetworkMode.LIVE))
                 .map(ReachableStationSummary::getStopName).contains("Alpha North");
     }
 }

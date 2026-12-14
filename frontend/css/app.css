@@ -396,8 +396,26 @@ body {
     color: var(--muted);
 }
 
-.panel-hint {
-    margin: -8px 0 0;
+.panel-modes {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.panel-modes legend {
+    padding: 0;
+    margin-bottom: 4px;
+}
+
+/* The radio stays beside the mode's name, its hint below the name */
+.panel-mode {
+    align-items: flex-start;
+}
+
+.panel-mode-hint {
+    display: block;
     font-size: 13px;
     color: var(--muted);
 }
@@ -498,7 +516,8 @@ body {
     gap: 6px;
 }
 
-/* Results of the theoretical network (#280): dashed like an estimated leg, as colour means the transfers */
+/* Results of another network than the live one (#280, #281): dashed like an estimated leg, as colour means the
+   transfers */
 .board-chip {
     padding: 0 5px;
     border: 1px dashed var(--muted);

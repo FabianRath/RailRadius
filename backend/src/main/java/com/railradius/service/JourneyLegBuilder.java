@@ -64,18 +64,52 @@ public class JourneyLegBuilder {
                 .build());
     }
 
-    /** The station and the path's transfers and duration, without the journey; empty if the station is unknown. */
-    public Optional<ReachableStationSummary> toSummary(ServedGraph graph, String stopId,
-                                                       CompactResult.PathSummary path) {
+    /**
+     * The network reach journey to stopId (#281): its lines as TRAIN legs and the stations where it changes as TRANSFER
+     * legs, without times or days. Empty if the destination station is unknown.
+     */
+    public Optional<ReachableStation> toNetworkStation(CompactResult result, String stopId, int transfers) {
+        ServedGraph graph = result.served();
         Station station = graph.station(stopId);
         if (station == null) return Optional.empty();
-        return Optional.of(ReachableStationSummary.builder()
+        List<CompactResult.Ride> rides = result.rides(stopId, transfers);
+        List<String> path = CompactResult.stationIds(graph.store(), result.startId(), rides);
+        List<JourneyLeg> legs = new ArrayList<>();
+        for (CompactResult.Ride ride : rides) {
+            if (!legs.isEmpty()) legs.add(changeLeg(graph, stopId(graph, ride.boardEvent())).build());
+            legs.add(lineLeg(graph, ride.trip(), graph.store().routeName(ride.trip()).orElse(null),
+                    stopId(graph, ride.boardEvent()), stopId(graph, ride.alightEvent())).build());
+        }
+        return Optional.of(ReachableStation.builder()
                 .stopId(stopId)
                 .stopName(station.getName())
                 .country(station.getCountry())
                 .latitude(station.getLatitude())
                 .longitude(station.getLongitude())
-                .transfers(path.transfers())
+                .transfers(transfers)
+                .path(path)
+                .pathNames(path.stream().map(id -> stationName(graph, id)).toList())
+                .legs(legs)
+                .build());
+    }
+
+    /**
+     * The station and the path's transfers, and in a mode with times its duration, without the journey; empty if the
+     * station is unknown.
+     */
+    public Optional<ReachableStationSummary> toSummary(ServedGraph graph, String stopId,
+                                                       CompactResult.PathSummary path, NetworkMode mode) {
+        Station station = graph.station(stopId);
+        if (station == null) return Optional.empty();
+        ReachableStationSummary.ReachableStationSummaryBuilder summary = ReachableStationSummary.builder()
+                .stopId(stopId)
+                .stopName(station.getName())
+                .country(station.getCountry())
+                .latitude(station.getLatitude())
+                .longitude(station.getLongitude())
+                .transfers(path.transfers());
+        if (!mode.hasTimes()) return Optional.of(summary.build());
+        return Optional.of(summary
                 .totalDuration(GtfsTime.formatDuration(path.durationMinutes()))
                 .totalDurationMinutes(path.durationMinutes())
                 .estimatedOnly(path.estimated() ? Boolean.TRUE : null)
@@ -110,17 +144,7 @@ public class JourneyLegBuilder {
             if (rideEnd < connections.size()) {
                 int transferMinutes = Math.max(0, GtfsTime.diffMinutes(
                         last.getArrivalTimeSeconds(), connections.get(rideEnd).getDepartureTimeSeconds()));
-                String transferStopId = last.getToStopId();
-                String transferStation = stationName(graph, transferStopId);
-                String transferCountry = stationCountry(graph, transferStopId);
-                legs.add(JourneyLeg.builder()
-                        .type(LEG_TRANSFER)
-                        .fromStation(transferStation)
-                        .toStation(transferStation)
-                        .fromStopId(transferStopId)
-                        .toStopId(transferStopId)
-                        .fromCountry(transferCountry)
-                        .toCountry(transferCountry)
+                legs.add(changeLeg(graph, last.getToStopId())
                         .duration(GtfsTime.formatDuration(transferMinutes))
                         .durationMinutes(transferMinutes)
                         .build());
@@ -179,25 +203,49 @@ public class JourneyLegBuilder {
     private static JourneyLeg.JourneyLegBuilder trainLeg(ServedGraph graph, Connection first, Connection last,
                                                          int serviceEpochDay) {
         int rideMinutes = GtfsTime.diffMinutes(first.getDepartureTimeSeconds(), last.getArrivalTimeSeconds());
-        Optional<TripInfo> tripInfo = graph.tripInfo(first.getStoreTrip());
-        return JourneyLeg.builder()
-                .type(LEG_TRAIN)
-                .trainName(first.getRouteName())
-                .trainNumber(tripInfo.map(TripInfo::trainNumber).orElse(null))
-                .headsign(tripInfo.map(TripInfo::headsign).orElse(null))
-                .operator(tripInfo.map(TripInfo::operator).orElse(null))
-                .fromStation(stationName(graph, first.getFromStopId()))
-                .toStation(stationName(graph, last.getToStopId()))
-                .fromStopId(first.getFromStopId())
-                .toStopId(last.getToStopId())
-                .fromCountry(stationCountry(graph, first.getFromStopId()))
-                .toCountry(stationCountry(graph, last.getToStopId()))
+        return lineLeg(graph, first.getStoreTrip(), first.getRouteName(), first.getFromStopId(), last.getToStopId())
                 .departureTime(clockTime(localSeconds(graph, first.getFromStopId(),
                         first.getDepartureTimeSeconds(), serviceEpochDay)))
                 .arrivalTime(clockTime(localSeconds(graph, last.getToStopId(),
                         last.getArrivalTimeSeconds(), serviceEpochDay)))
                 .duration(GtfsTime.formatDuration(rideMinutes))
                 .durationMinutes(rideMinutes);
+    }
+
+    /** A TRAIN leg's line and stations: what a network reach leg shows, and a timed one adds its times to. */
+    private static JourneyLeg.JourneyLegBuilder lineLeg(ServedGraph graph, int storeTrip, String routeName,
+                                                        String fromStopId, String toStopId) {
+        Optional<TripInfo> tripInfo = graph.tripInfo(storeTrip);
+        return JourneyLeg.builder()
+                .type(LEG_TRAIN)
+                .trainName(routeName)
+                .trainNumber(tripInfo.map(TripInfo::trainNumber).orElse(null))
+                .headsign(tripInfo.map(TripInfo::headsign).orElse(null))
+                .operator(tripInfo.map(TripInfo::operator).orElse(null))
+                .fromStation(stationName(graph, fromStopId))
+                .toStation(stationName(graph, toStopId))
+                .fromStopId(fromStopId)
+                .toStopId(toStopId)
+                .fromCountry(stationCountry(graph, fromStopId))
+                .toCountry(stationCountry(graph, toStopId));
+    }
+
+    /** A TRANSFER leg at the station, without its wait. */
+    private static JourneyLeg.JourneyLegBuilder changeLeg(ServedGraph graph, String stopId) {
+        String name = stationName(graph, stopId);
+        String country = stationCountry(graph, stopId);
+        return JourneyLeg.builder()
+                .type(LEG_TRANSFER)
+                .fromStation(name)
+                .toStation(name)
+                .fromStopId(stopId)
+                .toStopId(stopId)
+                .fromCountry(country)
+                .toCountry(country);
+    }
+
+    private static String stopId(ServedGraph graph, int event) {
+        return graph.store().stations().id(graph.store().station(event));
     }
 
     private static boolean isSameRide(Connection prev, Connection next) {

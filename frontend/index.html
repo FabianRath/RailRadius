@@ -87,12 +87,24 @@
                     </div>
                     <p class="panel-error" id="transferTimeError" role="alert" data-i18n="options.waitRangeError" hidden>Min wait must not be above max wait</p>
                     <hr class="panel-rule">
-                    <div class="panel-row">
-                        <span class="panel-title" id="theoreticalLabel" data-i18n="options.theoretical">Theoretical network</span>
-                        <button type="button" class="toggle" id="theoreticalToggle" role="switch" aria-checked="false"
-                                aria-labelledby="theoreticalLabel" aria-describedby="theoreticalHint"></button>
-                    </div>
-                    <p class="panel-hint" id="theoreticalHint" data-i18n="options.theoreticalHint">Adds expired timetables: where the network reaches in principle, not what you can book</p>
+                    <fieldset class="panel-modes">
+                        <legend class="panel-title" data-i18n="options.mode">Network</legend>
+                        <label class="panel-check panel-mode">
+                            <input type="radio" name="networkMode" value="live" checked aria-describedby="liveHint">
+                            <span><span data-i18n="options.live">Live</span>
+                                <span class="panel-mode-hint" id="liveHint" data-i18n="options.liveHint">Current timetables: what you can book</span></span>
+                        </label>
+                        <label class="panel-check panel-mode">
+                            <input type="radio" name="networkMode" value="theoretical" aria-describedby="theoreticalHint">
+                            <span><span data-i18n="options.theoretical">Theoretical network</span>
+                                <span class="panel-mode-hint" id="theoreticalHint" data-i18n="options.theoreticalHint">Adds expired timetables: where the network reaches in principle, not what you can book</span></span>
+                        </label>
+                        <label class="panel-check panel-mode">
+                            <input type="radio" name="networkMode" value="network" aria-describedby="networkHint">
+                            <span><span data-i18n="options.network">Network reach</span>
+                                <span class="panel-mode-hint" id="networkHint" data-i18n="options.networkHint">Every line, without times: where the tracks connect, not whether a train runs</span></span>
+                        </label>
+                    </fieldset>
                     <hr class="panel-rule">
                     <label class="panel-check">
                         <input type="checkbox" id="showMergedZones">
@@ -109,6 +121,7 @@
                 </span>
                 <span class="board-count-meta">
                     <span class="board-chip" id="theoreticalChip" data-i18n="board.theoretical" hidden>Theoretical</span>
+                    <span class="board-chip" id="networkChip" data-i18n="board.network" hidden>Network reach</span>
                     <span class="board-label" id="maxTransfersUsed"></span>
                 </span>
             </button>

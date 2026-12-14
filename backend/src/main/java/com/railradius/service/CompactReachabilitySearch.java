@@ -94,10 +94,13 @@ public class CompactReachabilitySearch {
     /**
      * Starts a search that runs a round per {@link RoundSearch#nextRound}, so one with more transfers can go on from
      * where one with fewer stopped (#187). It holds its scratch until it is closed.
+     *
+     * @throws IllegalArgumentException for a mode without times: {@link NetworkReachSearch} searches that
      */
     RoundSearch start(String startId, int maxTransfers, int minTransferMins, int maxTransferMins, NetworkMode mode,
                       Duration deadline, SearchCounters counters) {
         if (maxTransfers > Byte.MAX_VALUE) throw new IllegalArgumentException("Too many transfers: " + maxTransfers);
+        if (!mode.hasTimes()) throw new IllegalArgumentException("No timed search in the mode " + mode);
         ServedGraph served = graph.served();
         TimetableStore store = served.store();
         SearchScratch scratch = acquire(store);

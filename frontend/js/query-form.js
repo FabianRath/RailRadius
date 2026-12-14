@@ -11,7 +11,7 @@ const transferTimeWrap = document.getElementById('transferTimeInputWrap');
 const minTransferTimeInput = document.getElementById('minTransferTime');
 const maxTransferTimeInput = document.getElementById('maxTransferTime');
 const transferTimeError = document.getElementById('transferTimeError');
-const theoreticalToggle = document.getElementById('theoreticalToggle');
+const modeInputs = document.querySelectorAll('input[name="networkMode"]');
 const areasToggle = document.getElementById('showMergedZones');
 const optionsCell = document.querySelector('.board-options');
 const optionsToggle = document.getElementById('optionsToggle');
@@ -27,7 +27,7 @@ const FIELDS = {
 
 let transferTimeLimitEnabled = defaultQuery().waitLimited;
 // Not restored on reload: the mode lives in the link only (#280)
-let theoretical = defaultQuery().theoretical;
+let mode = defaultQuery().mode;
 
 /** onAreasToggle(visible) runs now and whenever the "areas" option changes; the browser may restore it on reload. */
 export function initQueryForm(onAreasToggle) {
@@ -36,7 +36,8 @@ export function initQueryForm(onAreasToggle) {
     transferPlus.addEventListener('click', () => { transferInput.stepUp(); updateStepperButtons(); });
     transferInput.addEventListener('input', updateStepperButtons);
     transferTimeToggle.addEventListener('click', () => setTransferTimeLimitEnabled(!transferTimeLimitEnabled));
-    theoreticalToggle.addEventListener('click', () => setTheoretical(!theoretical));
+    modeInputs.forEach(input => input.addEventListener('change', () => setMode(input.value)));
+    setMode(mode);
     [minTransferTimeInput, maxTransferTimeInput].forEach(input => input.addEventListener('input', () => {
         updateTransferTimeHint();
         clearWaitRangeErrorIfValid();
@@ -55,7 +56,7 @@ export function showQueryForm() {
 /** The query the form holds; typed values are clamped to their bounds. */
 export function readQuery() {
     const texts = Object.fromEntries(Object.entries(FIELDS).map(([key, input]) => [key, input.value]));
-    return parseQuery(texts, transferTimeLimitEnabled, theoretical);
+    return parseQuery(texts, transferTimeLimitEnabled, mode);
 }
 
 /**
@@ -73,7 +74,7 @@ export function checkQuery() {
 export function applyQuery(query) {
     Object.entries(FIELDS).forEach(([key, input]) => { input.value = query[key] ?? ''; });
     setTransferTimeLimitEnabled(query.waitLimited);
-    setTheoretical(query.theoretical);
+    setMode(query.mode);
     updateStepperButtons();
 }
 
@@ -134,10 +135,11 @@ function setTransferTimeLimitEnabled(enabled) {
     clearWaitRangeErrorIfValid();
 }
 
-function setTheoretical(enabled) {
-    theoretical = enabled;
-    theoreticalToggle.classList.toggle('is-on', theoretical);
-    theoreticalToggle.setAttribute('aria-checked', String(theoretical));
+// Sets every radio, also at the start: the browser may restore another one on reload, which the mode doesn't follow
+function setMode(newMode) {
+    mode = newMode;
+    modeInputs.forEach(input => { input.checked = input.value === mode; });
+    clearWaitRangeErrorIfValid();
 }
 
 function updateTransferTimeHint() {

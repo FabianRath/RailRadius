@@ -1,7 +1,7 @@
 import { fetchJourney, openReachabilityStream } from './api.js';
 import { addReachableStations, clearReachableStations, fitToPoints, hasCoordinates, setStartStation } from './map.js';
 import { checkQuery, readQuery } from './query-form.js';
-import { requestParamsOf } from './query.js';
+import { hasTimes, MODES, requestParamsOf } from './query.js';
 import { clearStatus, fmtChanges, showStatus } from './util.js';
 import { isUpdatingTimetables } from './server-status.js';
 import { dismissIntroHint } from './intro-hint.js';
@@ -16,6 +16,7 @@ const calculateBtn = document.getElementById('calculateBtn');
 const reachableCount = document.getElementById('reachableCount');
 const maxTransfersUsed = document.getElementById('maxTransfersUsed');
 const theoreticalChip = document.getElementById('theoreticalChip');
+const networkChip = document.getElementById('networkChip');
 const loadingOverlay = document.getElementById('loadingOverlay');
 const loadingCount = document.getElementById('loadingCount');
 
@@ -29,6 +30,7 @@ const localResultsCache = new Map();
 let shownParams = null;
 let shownInBrowser = false;
 let shownStart = null;
+let shownQuery = null;
 let journeys = new Map();
 // The running search, in the browser or on the server: { cancel() }
 let activeSearch = null;
@@ -57,6 +59,11 @@ export function initReachability(getSelectedStation, resultsChanged) {
 export function getStation(stopId) {
     if (stopId === shownStart?.id) return shownStart;
     return results.get(stopId);
+}
+
+/** Whether the shown query's stations have journey times: all but the network reach's (#281). */
+export function shownWithTimes() {
+    return shownQuery === null || hasTimes(shownQuery);
 }
 
 /** The station with its journey (path, legs, running days), fetched on first use for the shown query. */
@@ -102,13 +109,15 @@ export function calculate(station, fromLink = false) {
     dismissIntroHint();
     writeDeepLink(station.id, query);
     shownParams = params;
+    shownQuery = query;
     shownInBrowser = false;
     journeys = new Map();
     clearResults();
     setStartStation(station);
     shownStart = station;
     maxTransfersUsed.textContent = t('board.maxChanges', { changes: fmtChanges(query.maxTransfers) });
-    theoreticalChip.hidden = !query.theoretical;
+    theoreticalChip.hidden = query.mode !== MODES.theoretical;
+    networkChip.hidden = query.mode !== MODES.network;
 
     const cached = localResultsCache.get(key);
     if (cached) {
@@ -119,19 +128,20 @@ export function calculate(station, fromLink = false) {
     }
     setLoadingState(true);
     reachableCount.textContent = '…';
-    runSearch(station, params, key, fromLink);
+    runSearch(station, params, key, fromLink, hasTimes(query));
     return true;
 }
 
 /**
  * Searches in the browser if its engine holds the station's region or soon will (waitForBrowserEngine), else on the
  * server, which meanwhile loads that region in the background (#258); a browser search that fails is searched again
- * on the server from scratch.
+ * on the server from scratch. The engine searches only with times: the network reach is always the server's (#281).
  */
-async function runSearch(station, params, key, fromLink) {
+async function runSearch(station, params, key, fromLink, withTimes) {
     const search = { cancelled: false, cancel() { this.cancelled = true; } };
     activeSearch = search;
-    const inBrowser = (!fromLink || await isBrowserDataCached(station)) && await waitForBrowserEngine(station);
+    const inBrowser = withTimes && (!fromLink || await isBrowserDataCached(station))
+        && await waitForBrowserEngine(station);
     if (search.cancelled) return;
     if (!inBrowser) {
         streamResults(station, params, key);
