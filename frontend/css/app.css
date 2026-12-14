@@ -283,7 +283,8 @@ body {
     margin-left: 4px;
 }
 
-.board-options {
+.board-options,
+.board-network {
     flex: none;
 }
 
@@ -440,11 +441,19 @@ body {
     cursor: pointer;
 }
 
+/* flex: none, so a long label beside it doesn't squeeze it */
 .panel-check input {
+    flex: none;
     accent-color: var(--accent);
     width: 16px;
     height: 16px;
     cursor: pointer;
+}
+
+/* The wait settings, which the network reach hides (#281): spaced like the panel's own rows */
+.panel-wait {
+    display: grid;
+    gap: 14px;
 }
 
 /* A button that opens the list of reached stations (#252), once a search has reached any */
@@ -514,18 +523,6 @@ body {
     display: flex;
     align-items: baseline;
     gap: 6px;
-}
-
-/* Results of another network than the live one (#280, #281): dashed like an estimated leg, as colour means the
-   transfers */
-.board-chip {
-    padding: 0 5px;
-    border: 1px dashed var(--muted);
-    border-radius: var(--radius);
-    font: 600 11px var(--font-ui);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--muted);
 }
 
 /* Wide enough for both labels, so picking a station does not shift the bar */
@@ -1966,21 +1963,22 @@ body.legal-page {
     }
 }
 
-/* The bar wraps into rows; the dropdown and options panel anchor to the bar so they span its width */
-@media (width < 1024px) {
+/* The bar wraps into rows, from 1280px down as the Network cell (#281) leaves the From cell too narrow in one row;
+   the dropdowns and panels anchor to the bar so they span its width */
+@media (width < 1280px) {
     .app {
         grid-template-rows: auto 1fr;
     }
 
     .board-bar {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        /* The count with its list icon is wider than a third of a phone-wide bar; the wordmark needs less */
+        grid-template-columns: repeat(4, 1fr);
+        /* The count with its list icon is wider than a quarter of the bar; the wordmark needs less */
         grid-template-areas:
-            "brand count count"
-            "from from from"
-            "changes maxtime options"
-            "go go go";
+            "brand count count count"
+            "from from from from"
+            "changes maxtime network options"
+            "go go go go";
         gap: 0;
     }
 
@@ -1990,6 +1988,7 @@ body.legal-page {
     .board-changes { grid-area: changes; }
     .board-maxtime { grid-area: maxtime; }
     .board-options { grid-area: options; }
+    .board-network { grid-area: network; }
     .board-go { grid-area: go; }
 
     .board-brand,
@@ -2037,7 +2036,8 @@ body.legal-page {
     }
 
     #stationResults,
-    #optionsPanel {
+    #optionsPanel,
+    #networkPanel {
         left: 0;
         right: 0;
         width: auto;
@@ -2059,6 +2059,7 @@ body.legal-page {
        keep their content width so the 1fr columns make room, and a narrower gap keeps it fitting at 360px */
     .board-changes,
     .board-maxtime,
+    .board-network,
     .board-options {
         min-width: auto;
     }
@@ -2074,6 +2075,17 @@ body.legal-page {
 
 /* The journey column becomes a bottom sheet over the full-size map */
 @media (width < 768px) {
+    /* Four cells don't fit a phone-wide row: the Network cell gets a row of its own */
+    .board-bar {
+        grid-template-columns: repeat(3, 1fr);
+        grid-template-areas:
+            "brand count count"
+            "from from from"
+            "changes maxtime options"
+            "network network network"
+            "go go go";
+    }
+
     .journey {
         top: auto;
         left: 0;

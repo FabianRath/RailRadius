@@ -1,7 +1,7 @@
 import { fetchJourney, openReachabilityStream } from './api.js';
 import { addReachableStations, clearReachableStations, fitToPoints, hasCoordinates, setStartStation } from './map.js';
 import { checkQuery, readQuery } from './query-form.js';
-import { hasTimes, MODES, requestParamsOf } from './query.js';
+import { hasTimes, requestParamsOf } from './query.js';
 import { clearStatus, fmtChanges, showStatus } from './util.js';
 import { isUpdatingTimetables } from './server-status.js';
 import { dismissIntroHint } from './intro-hint.js';
@@ -15,8 +15,6 @@ import {
 const calculateBtn = document.getElementById('calculateBtn');
 const reachableCount = document.getElementById('reachableCount');
 const maxTransfersUsed = document.getElementById('maxTransfersUsed');
-const theoreticalChip = document.getElementById('theoreticalChip');
-const networkChip = document.getElementById('networkChip');
 const loadingOverlay = document.getElementById('loadingOverlay');
 const loadingCount = document.getElementById('loadingCount');
 
@@ -116,8 +114,6 @@ export function calculate(station, fromLink = false) {
     setStartStation(station);
     shownStart = station;
     maxTransfersUsed.textContent = t('board.maxChanges', { changes: fmtChanges(query.maxTransfers) });
-    theoreticalChip.hidden = query.mode !== MODES.theoretical;
-    networkChip.hidden = query.mode !== MODES.network;
 
     const cached = localResultsCache.get(key);
     if (cached) {

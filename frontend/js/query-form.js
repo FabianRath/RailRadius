@@ -1,4 +1,5 @@
-import { defaultQuery, parseQuery, QUERY_BOUNDS, waitHint, waitRangeIsValid } from './query.js';
+import { defaultQuery, hasTimes, MODES, parseQuery, QUERY_BOUNDS, waitHint, waitRangeIsValid } from './query.js';
+import { t } from './i18n.js';
 
 const calculateBtn = document.getElementById('calculateBtn');
 const transferInput = document.getElementById('transferInput');
@@ -16,6 +17,19 @@ const areasToggle = document.getElementById('showMergedZones');
 const optionsCell = document.querySelector('.board-options');
 const optionsToggle = document.getElementById('optionsToggle');
 const optionsPanel = document.getElementById('optionsPanel');
+const waitSettings = document.getElementById('waitSettings');
+const waitUnused = document.getElementById('waitUnused');
+const networkCell = document.querySelector('.board-network');
+const networkToggle = document.getElementById('networkToggle');
+const networkPanel = document.getElementById('networkPanel');
+const networkValue = document.getElementById('networkValue');
+
+// Each mode's short name, as the Network cell shows it; its dropdown has the full names
+const MODE_NAME_KEYS = {
+    [MODES.live]: 'board.networkLive',
+    [MODES.theoretical]: 'board.networkTheoretical',
+    [MODES.network]: 'board.networkReach'
+};
 
 // Each query number's field
 const FIELDS = {
@@ -28,6 +42,8 @@ const FIELDS = {
 let transferTimeLimitEnabled = defaultQuery().waitLimited;
 // Not restored on reload: the mode lives in the link only (#280)
 let mode = defaultQuery().mode;
+// Set by initQueryForm: opens or closes the Wait cell's dropdown
+let setOptionsOpen;
 
 /** onAreasToggle(visible) runs now and whenever the "areas" option changes; the browser may restore it on reload. */
 export function initQueryForm(onAreasToggle) {
@@ -44,7 +60,8 @@ export function initQueryForm(onAreasToggle) {
     }));
     areasToggle.addEventListener('change', () => onAreasToggle(areasToggle.checked));
     onAreasToggle(areasToggle.checked);
-    initOptionsPanel();
+    setOptionsOpen = initDropdown(optionsCell, optionsToggle, optionsPanel);
+    initDropdown(networkCell, networkToggle, networkPanel);
     updateStepperButtons();
     updateTransferTimeHint();
 }
@@ -107,23 +124,24 @@ function clearWaitRangeErrorIfValid() {
     if (waitRangeIsValid(readQuery())) showWaitRangeError(false);
 }
 
-function initOptionsPanel() {
-    optionsToggle.addEventListener('click', () => setOptionsOpen(optionsPanel.hidden));
+/** A bar cell whose toggle opens its panel below; returns the function that opens or closes it. */
+function initDropdown(cell, toggle, panel) {
+    function setOpen(open) {
+        panel.hidden = !open;
+        toggle.setAttribute('aria-expanded', String(open));
+    }
+    toggle.addEventListener('click', () => setOpen(panel.hidden));
     // Listens on the cell, so stopPropagation keeps the document-level Escape from also closing the journey
-    optionsCell.addEventListener('keydown', e => {
-        if (e.key !== 'Escape' || optionsPanel.hidden) return;
+    cell.addEventListener('keydown', e => {
+        if (e.key !== 'Escape' || panel.hidden) return;
         e.stopPropagation();
-        setOptionsOpen(false);
-        optionsToggle.focus();
+        setOpen(false);
+        toggle.focus();
     });
     document.addEventListener('pointerdown', e => {
-        if (!optionsCell.contains(e.target)) setOptionsOpen(false);
+        if (!cell.contains(e.target)) setOpen(false);
     });
-}
-
-function setOptionsOpen(open) {
-    optionsPanel.hidden = !open;
-    optionsToggle.setAttribute('aria-expanded', String(open));
+    return setOpen;
 }
 
 function setTransferTimeLimitEnabled(enabled) {
@@ -139,10 +157,18 @@ function setTransferTimeLimitEnabled(enabled) {
 function setMode(newMode) {
     mode = newMode;
     modeInputs.forEach(input => { input.checked = input.value === mode; });
+    networkValue.textContent = t(MODE_NAME_KEYS[mode]);
+    const timed = hasTimes(readQuery());
+    waitSettings.hidden = !timed;
+    waitUnused.hidden = timed;
+    updateTransferTimeHint();
     clearWaitRangeErrorIfValid();
 }
 
+// The network reach ignores the waits (#281), so its cell says so instead of showing a range it doesn't use
 function updateTransferTimeHint() {
-    transferTimeHint.classList.toggle('is-off', !transferTimeLimitEnabled);
-    transferTimeHint.textContent = waitHint(readQuery());
+    const query = readQuery();
+    const timed = hasTimes(query);
+    transferTimeHint.classList.toggle('is-off', !timed || !transferTimeLimitEnabled);
+    transferTimeHint.textContent = timed ? waitHint(query) : t('options.waitUnusedShort');
 }
