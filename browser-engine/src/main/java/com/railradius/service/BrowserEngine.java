@@ -71,15 +71,18 @@ public final class BrowserEngine {
 
     /**
      * Searches as the server's stream does: after each round, onRound gets the stations it shows for the first time
-     * ({@link ShownStations}), as the stream's summaries. Answers how many stations it showed in all.
+     * ({@link ShownStations}), as the stream's summaries. Answers how many stations it showed in all. mode is
+     * {@code live} or {@code theoretical} ({@link NetworkMode}), named as in the server's requests; the file's trips
+     * carry which they are.
      *
      * @throws SearchRefusal if the options are out of bounds
      */
     @JSExport
     public static int search(String startId, int maxTransfers, int minTransferMins, int maxTransferMins,
-                             int maxJourneyMins, RoundStations onRound) {
+                             String mode, int maxJourneyMins, RoundStations onRound) {
         requireGraph();
-        SearchOptions options = new SearchOptions(startId, maxTransfers, minTransferMins, maxTransferMins);
+        SearchOptions options = new SearchOptions(startId, maxTransfers, minTransferMins, maxTransferMins,
+                NetworkMode.parse(mode));
         ShownStations shown = new ShownStations(startId, maxJourneyMins, LEG_BUILDER);
         ServedGraph served = graph.served();
         lastResult = null;
@@ -138,15 +141,15 @@ public final class BrowserEngine {
     }
 
     /**
-     * The search snapshot from every station, rides as store positions (strict) or as stations and times (same
-     * result): what the build check compares (#10, #32).
+     * The search snapshot from every station in the mode (live or theoretical), rides as store positions (strict) or
+     * as stations and times (same result): what the build check compares (#10, #32, #280).
      */
     @JSExport
-    public static String snapshot(boolean sameResult) throws IOException {
+    public static String snapshot(boolean sameResult, String mode) throws IOException {
         requireGraph();
         StringWriter out = new StringWriter();
         new SearchSnapshot(graph, sameResult ? SearchSnapshot.RideFormat.STATIONS_AND_TIMES
-                : SearchSnapshot.RideFormat.STORE_POSITIONS).writeEveryStation(out);
+                : SearchSnapshot.RideFormat.STORE_POSITIONS, NetworkMode.parse(mode)).writeEveryStation(out);
         return out.toString();
     }
 
@@ -155,7 +158,8 @@ public final class BrowserEngine {
         finished = null;
         searched = null;
         running = search.start(options.startId(), SearchOptions.MAX_TRANSFERS, options.minTransferMins(),
-                options.maxTransferMins(), CompactReachabilitySearch.NO_DEADLINE, new SearchCounters());
+                options.maxTransferMins(), options.mode(), CompactReachabilitySearch.NO_DEADLINE,
+                new SearchCounters());
         searched = options.withMaxTransfers(SearchOptions.MAX_TRANSFERS);
     }
 

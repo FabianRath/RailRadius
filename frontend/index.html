@@ -87,6 +87,13 @@
                     </div>
                     <p class="panel-error" id="transferTimeError" role="alert" data-i18n="options.waitRangeError" hidden>Min wait must not be above max wait</p>
                     <hr class="panel-rule">
+                    <div class="panel-row">
+                        <span class="panel-title" id="theoreticalLabel" data-i18n="options.theoretical">Theoretical network</span>
+                        <button type="button" class="toggle" id="theoreticalToggle" role="switch" aria-checked="false"
+                                aria-labelledby="theoreticalLabel" aria-describedby="theoreticalHint"></button>
+                    </div>
+                    <p class="panel-hint" id="theoreticalHint" data-i18n="options.theoreticalHint">Adds expired timetables: where the network reaches in principle, not what you can book</p>
+                    <hr class="panel-rule">
                     <label class="panel-check">
                         <input type="checkbox" id="showMergedZones">
                         <span data-i18n="options.areas">Show reach as areas</span>
@@ -100,7 +107,10 @@
                     <span class="board-count-unit" data-i18n="board.stations">stations</span>
                     <span class="board-count-icon" data-icon="list"></span>
                 </span>
-                <span class="board-label" id="maxTransfersUsed"></span>
+                <span class="board-count-meta">
+                    <span class="board-chip" id="theoreticalChip" data-i18n="board.theoretical" hidden>Theoretical</span>
+                    <span class="board-label" id="maxTransfersUsed"></span>
+                </span>
             </button>
 
             <button class="board-go" id="calculateBtn" disabled>

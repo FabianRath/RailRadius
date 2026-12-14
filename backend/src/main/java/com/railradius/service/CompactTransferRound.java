@@ -26,8 +26,8 @@ final class CompactTransferRound {
     // record >>> WORD_SHIFT is the record's word in dropped
     private static final int WORD_SHIFT = 6;
 
-    /** A search's trips' days by day pattern ({@link WeekPeriodDays}) and its wait window. */
-    record Parameters(long[] patternDays, int minWaitSeconds, int maxWaitSeconds) {}
+    /** The days a search boards its trips on and its wait window. */
+    record Parameters(TripDays tripDays, int minWaitSeconds, int maxWaitSeconds) {}
 
     /**
      * The longest wait past midnight a search allows: its max wait, at most the longest that
@@ -340,12 +340,12 @@ final class CompactTransferRound {
             }
             scanned++;
             board(position, departureSeconds, shortestMinutes, catchableDays, arrivals, sameDay, overnight,
-                    parameters.patternDays(), fromIndex, boardings);
+                    parameters.tripDays(), fromIndex, boardings);
         }
         for (; position < departuresEnd && store.departureSecondsAt(position) <= sameDayTo; position++) {
             scanned++;
             board(position, store.departureSecondsAt(position), shortestMinutes, catchableDays, arrivals, sameDay,
-                    overnight, parameters.patternDays(), fromIndex, boardings);
+                    overnight, parameters.tripDays(), fromIndex, boardings);
         }
         boardings.trimToSize();
         boardings.departureCount = scanned;
@@ -385,7 +385,7 @@ final class CompactTransferRound {
      */
     private void board(int position, int departureSeconds, int shortestMinutes, long catchableDays,
                        StationArrivals arrivals, TransferWindowInts sameDay, TransferWindowInts overnight,
-                       long[] patternDays, int[] fromIndex, StationBoardings boardings) {
+                       TripDays tripDays, int[] fromIndex, StationBoardings boardings) {
         int event = store.departureEventAt(position);
         int legMinutes = store.boardLegMinutes(event);
         if (legMinutes == TimetableStore.RIDE_ENDS) return;
@@ -393,7 +393,7 @@ final class CompactTransferRound {
         // No arrival boards with fewer minutes than its journey took so far
         if (limit <= shortestMinutes) return;
         int nextTrip = store.tripOf(event);
-        long nextDays = patternDays[store.dayPattern(nextTrip)];
+        long nextDays = tripDays.of(nextTrip);
         long catchable = nextDays & catchableDays;
         if (catchable == 0) return;
         // What earlier rounds left at the trip's next stop: riding only lowers it, so it holds while stations choose

@@ -165,7 +165,7 @@ final class BrowserDataFile {
     private static byte[] tripQualities(TimetableStore store, StoreRegion region) {
         byte[] qualities = new byte[region.tripCount()];
         for (int trip = 0; trip < qualities.length; trip++) {
-            qualities[trip] = store.quality(region.firstTrip() + trip).bits();
+            qualities[trip] = store.qualityBits(region.firstTrip() + trip);
         }
         return qualities;
     }

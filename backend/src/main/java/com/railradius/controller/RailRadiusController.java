@@ -8,6 +8,7 @@ import com.railradius.dto.ReachableStation;
 import com.railradius.dto.RideListJourneyRequest;
 import com.railradius.model.Station;
 import com.railradius.service.BrowserDataManifest;
+import com.railradius.service.NetworkMode;
 import com.railradius.service.ReachabilityService;
 import com.railradius.service.RideListJourneys;
 import com.railradius.service.SearchAdmission;
@@ -100,6 +101,8 @@ public class RailRadiusController {
      *
      * Example:
      *   GET /api/reachability/stream?stationId=de:8011160&maxTransfers=2&minTransferMinutes=5&maxTransferMinutes=180
+     *
+     * mode is live (the default) or theoretical, which also rides expired feeds' trips (#280).
      */
     @GetMapping(value = "/reachability/stream", produces = "text/event-stream")
     public SseEmitter streamReachability(
@@ -108,12 +111,13 @@ public class RailRadiusController {
             @RequestParam(value = "minTransferMinutes", required = false) Integer minTransferMinutes,
             @RequestParam(value = "maxTransferMinutes", required = false) Integer maxTransferMinutes,
             @RequestParam(value = "maxJourneyHours", required = false) Double maxJourneyHours,
+            @RequestParam(value = "mode", required = false) String mode,
             HttpServletRequest httpRequest) {
 
         SseEmitter emitter = new SseEmitter(streamTimeoutMs);
 
         SearchRequest req = new SearchRequest(stationId, maxTransfers, minTransferMinutes, maxTransferMinutes,
-                maxJourneyHours);
+                maxJourneyHours, mode);
         // Read here: the servlet request is recycled before the worker runs
         SearchAdmission.Client client = client(httpRequest);
 
@@ -134,10 +138,11 @@ public class RailRadiusController {
             @RequestParam(value = "minTransferMinutes", required = false) Integer minTransferMinutes,
             @RequestParam(value = "maxTransferMinutes", required = false) Integer maxTransferMinutes,
             @RequestParam(value = "maxJourneyHours", required = false) Double maxJourneyHours,
+            @RequestParam(value = "mode", required = false) String mode,
             @RequestParam("targetId")             String targetId,
             HttpServletRequest httpRequest) {
         SearchRequest req = new SearchRequest(stationId, maxTransfers, minTransferMinutes, maxTransferMinutes,
-                maxJourneyHours);
+                maxJourneyHours, mode);
         return ResponseEntity.of(reachabilityService.journey(client(httpRequest), req, targetId));
     }
 
@@ -160,7 +165,7 @@ public class RailRadiusController {
                                               HttpServletRequest httpRequest) {
         SearchRequest request = report == null ? null : new SearchRequest(report.getStationId(),
                 report.getMaxTransfers(), report.getMinTransferMinutes(), report.getMaxTransferMinutes(),
-                report.getMaxJourneyHours());
+                report.getMaxJourneyHours(), report.getMode());
         usageCounts.countBrowserSearch(client(httpRequest), request);
         return ResponseEntity.noContent().build();
     }
@@ -172,9 +177,10 @@ public class RailRadiusController {
     @GetMapping("/stations/search")
     public ResponseEntity<List<StationSearchResult>> searchStations(
             @RequestParam("q") String query,
-            @RequestParam(value = "limit", defaultValue = "50") int limit) {
-        
-        List<Station> stations = stationSearchIndex.search(query, limit);
+            @RequestParam(value = "limit", defaultValue = "50") int limit,
+            @RequestParam(value = "mode", required = false) String mode) {
+        NetworkMode networkMode = NetworkMode.parse(mode);
+        List<Station> stations = stationSearchIndex.search(query, limit, networkMode);
         
         List<StationSearchResult> results = stations.stream()
                 .map(station -> new StationSearchResult(
@@ -183,7 +189,7 @@ public class RailRadiusController {
                         station.getLatitude(),
                         station.getLongitude(),
                         station.getCountry(),
-                        transitGraph.stoppingTripCount(station.getId())
+                        transitGraph.stoppingTripCount(station.getId(), networkMode)
                 ))
                 .toList();
         
@@ -239,9 +245,10 @@ public class RailRadiusController {
                 .body(file.gzipped());
     }
 
+    /** The countries the mode covers; the live network when the request names no mode (#280). */
     @GetMapping("/coverage")
-    public Coverage coverage() {
-        return servedSummaries.coverage();
+    public Coverage coverage(@RequestParam(value = "mode", required = false) String mode) {
+        return servedSummaries.coverage(NetworkMode.parse(mode));
     }
 
     /**

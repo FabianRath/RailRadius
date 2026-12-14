@@ -3,6 +3,8 @@ import { t } from './i18n.js';
 
 // The longest wait at a change the backend allows (SearchOptions.MAX_TRANSFER_WAIT_MINUTES)
 const MAX_WAIT_MINUTES = 360;
+// The request's mode for the theoretical network (#280); a request without one searches the live network
+export const THEORETICAL_MODE = 'theoretical';
 
 /** Each number's bounds. The backend rejects values outside them (B41), so values are clamped to them. */
 export const QUERY_BOUNDS = {
@@ -19,7 +21,8 @@ const DEFAULT_QUERY = {
     maxJourneyHours: null,
     waitLimited: true,
     minWaitMinutes: 5,
-    maxWaitMinutes: 180
+    maxWaitMinutes: 180,
+    theoretical: false
 };
 
 // An empty field means no transfers and no min wait, but the usual max wait rather than its smallest (B57)
@@ -43,25 +46,29 @@ export function defaultQuery() {
 }
 
 /**
- * The query from the form's field texts (keyed like a query) and its wait-limit switch. Text that is no number
- * gives the empty field's value; a number, also 0, is clamped to its bounds.
+ * The query from the form's field texts (keyed like a query), its wait-limit switch and its theoretical-network
+ * switch. Text that is no number gives the empty field's value; a number, also 0, is clamped to its bounds.
  */
-export function parseQuery(texts, waitLimited) {
-    return queryOf(texts, waitLimited, EMPTY_FIELD_QUERY);
+export function parseQuery(texts, waitLimited, theoretical) {
+    return { ...queryOf(texts, waitLimited, EMPTY_FIELD_QUERY), theoretical };
 }
 
 /**
  * The query from untrusted request parameters (requestParamsOf's keys, a missing one null), as a link holds them.
- * Text that is no number keeps the default. A link holds no switch (B56): the whole wait range is what the limit
- * switched off sends, so it turns the limit off, with the waits back at their defaults for when it is turned on.
+ * Text that is no number keeps the default, a mode other than the theoretical one is the live network. A link holds
+ * no wait switch (B56): the whole wait range is what the limit switched off sends, so it turns the limit off, with the
+ * waits back at their defaults for when it is turned on.
  */
 export function parseLinkedQuery(texts) {
-    const query = queryOf({
-        maxTransfers: texts.maxTransfers,
-        maxJourneyHours: texts.maxJourneyHours,
-        minWaitMinutes: texts.minTransferMinutes,
-        maxWaitMinutes: texts.maxTransferMinutes
-    }, true, DEFAULT_QUERY);
+    const query = {
+        ...queryOf({
+            maxTransfers: texts.maxTransfers,
+            maxJourneyHours: texts.maxJourneyHours,
+            minWaitMinutes: texts.minTransferMinutes,
+            maxWaitMinutes: texts.maxTransferMinutes
+        }, true, DEFAULT_QUERY),
+        theoretical: texts.mode === THEORETICAL_MODE
+    };
     const limitOff = query.minWaitMinutes === 0 && query.maxWaitMinutes === MAX_WAIT_MINUTES;
     if (!limitOff) return query;
     return {
@@ -84,14 +91,25 @@ export function waitHint(query) {
     return t('options.waitRange', { min: query.minWaitMinutes, max: query.maxWaitMinutes });
 }
 
-/** The search options from the start station; with the wait limit off, the whole range the backend allows. */
+/**
+ * The search options from the start station; with the wait limit off, the whole range the backend allows, and the
+ * mode ({@link requestModeOf}).
+ */
 export function searchOptionsOf(stationId, query) {
-    return {
+    const options = {
         stationId,
         maxTransfers: query.maxTransfers,
         minTransferMinutes: query.waitLimited ? query.minWaitMinutes : 0,
         maxTransferMinutes: query.waitLimited ? query.maxWaitMinutes : MAX_WAIT_MINUTES
     };
+    const mode = requestModeOf(query);
+    if (mode) options.mode = mode;
+    return options;
+}
+
+/** The mode a request names for the query; none for the live network, so a live request sends what it always sent. */
+export function requestModeOf(query) {
+    return query.theoretical ? THEORETICAL_MODE : undefined;
 }
 
 /** What a search request sends: the search options, plus the journey-hours limit when there is one. */

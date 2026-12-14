@@ -17,14 +17,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The search oracle on gtfs-mini (S12): searches from every station of every feed combination the tests load must
  * match the committed recordings in search-snapshots/, in both modes: strict (rides by trip ID) and same result
- * (rides by stations and times, in same-result/; #32). The graph as loaded and the graph read back from the binary
- * store file are both held to them. After an intended change of the results, rewrite them with
+ * (rides by stations and times, in same-result/; #32). They search the live network; the theoretical one (#280) is
+ * recorded in theoretical/ for the combinations with an expired feed. The graph as loaded and the graph read back from
+ * the binary store file are both held to them. After an intended change of the results, rewrite them with
  * {@code -Dsnapshot.update=true}, explain every changed line, and commit them with the change.
  */
 class SearchSnapshotTest {
 
     private static final Path RECORDING_DIR = Path.of("src/test/resources/search-snapshots");
     private static final Path SAME_RESULT_DIR = RECORDING_DIR.resolve("same-result");
+    private static final Path THEORETICAL_DIR = RECORDING_DIR.resolve("theoretical");
     private static final boolean UPDATE_RECORDINGS = Boolean.getBoolean("snapshot.update");
     private static final List<SearchSnapshot.RideFormat> MODES =
             List.of(SearchSnapshot.RideFormat.TRIP_IDS, SearchSnapshot.RideFormat.STATIONS_AND_TIMES);
@@ -39,6 +41,7 @@ class SearchSnapshotTest {
                 List.of("alpha", "beta"),
                 List.of("alpha", "beta", "testamerica"),
                 List.of("alpha-fast-train", "beta"),
+                List.of("beta", "mu"),
                 List.of("epsilon"),
                 List.of("eta"),
                 List.of("france", "switzerland"),
@@ -80,6 +83,30 @@ class SearchSnapshotTest {
             assertThat(dump(readBack, mode).lines()).as(mode.name())
                     .containsExactlyElementsOf(Files.readAllLines(recording(feeds, mode)));
         }
+    }
+
+    /** The combinations with an expired feed (mu), whose theoretical searches differ from the live ones. */
+    static List<List<String>> theoreticalCombinations() {
+        return List.of(List.of("beta", "mu"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("theoreticalCombinations")
+    void theoreticalSearchesFromEveryStationMatchTheRecordings(List<String> feeds) throws IOException {
+        TransitGraph loaded = GtfsTestFixtures.load(tempDir, feeds.toArray(String[]::new));
+        String dump = dump(loaded, SearchSnapshot.RideFormat.TRIP_IDS, NetworkMode.THEORETICAL);
+        Path recording = THEORETICAL_DIR.resolve(String.join("+", feeds) + ".txt");
+        if (UPDATE_RECORDINGS) {
+            Files.createDirectories(THEORETICAL_DIR);
+            Files.writeString(recording, dump);
+        }
+        TransitGraph readBack = TransitGraph.withToday(GtfsTestFixtures.TODAY);
+        readBack.serve(GtfsTestFixtures.binaryCacheStore(tempDir).load().orElseThrow());
+
+        assertThat(dump.lines()).containsExactlyElementsOf(Files.readAllLines(recording));
+        assertThat(dump(readBack, SearchSnapshot.RideFormat.TRIP_IDS, NetworkMode.THEORETICAL).lines())
+                .as("read back").containsExactlyElementsOf(Files.readAllLines(recording));
+        assertThat(dump).isNotEqualTo(dump(loaded, SearchSnapshot.RideFormat.TRIP_IDS));
     }
 
     @Test
@@ -132,16 +159,21 @@ class SearchSnapshotTest {
     }
 
     static String dump(TransitGraph graph, SearchSnapshot.RideFormat rideFormat) throws IOException {
+        return dump(graph, rideFormat, NetworkMode.LIVE);
+    }
+
+    static String dump(TransitGraph graph, SearchSnapshot.RideFormat rideFormat, NetworkMode mode)
+            throws IOException {
         StringWriter out = new StringWriter();
-        new SearchSnapshot(graph, rideFormat).writeEveryStation(out);
+        new SearchSnapshot(graph, rideFormat, mode).writeEveryStation(out);
         return out.toString();
     }
 
-    /** The dump of the searches from these starts only. */
-    static String dump(TransitGraph graph, SearchSnapshot.RideFormat rideFormat, List<String> startIds)
-            throws IOException {
+    /** The dump of the searches in the mode from these starts only. */
+    static String dump(TransitGraph graph, SearchSnapshot.RideFormat rideFormat, NetworkMode mode,
+                       List<String> startIds) throws IOException {
         StringWriter out = new StringWriter();
-        new SearchSnapshot(graph, rideFormat).write(startIds, out);
+        new SearchSnapshot(graph, rideFormat, mode).write(startIds, out);
         return out.toString();
     }
 

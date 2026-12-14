@@ -31,7 +31,7 @@ public class RideListJourneys {
      * The journey of the rides, to the station the last one alights at. Checked before the client is charged.
      *
      * @throws SearchRefusal if the version is not the served data's, the rides are no journey within the wait at
-     *                       changes, or the client's budget is too low
+     *                       changes or ride a trip the mode doesn't (#280), or the client's budget is too low
      */
     public Optional<ReachableStation> journey(SearchAdmission.Client client, RideListJourneyRequest request) {
         List<RidePosition> positions = request.getRides();
@@ -46,7 +46,10 @@ public class RideListJourneys {
                 .map(position -> ride(store, servedRegion.region(), position)).toList();
         String startId = store.stations().id(store.station(rides.getFirst().boardEvent()));
         SearchOptions options = SearchOptions.of(startId, rides.size() - 1, request.getMinTransferMinutes(),
-                request.getMaxTransferMinutes());
+                request.getMaxTransferMinutes(), request.getMode());
+        if (rides.stream().anyMatch(ride -> !store.ridesIn(options.mode(), ride.trip()))) {
+            throw SearchRefusal.invalid("A ride's trip is only in the theoretical network");
+        }
         int durationMinutes = durationMinutes(store, rides, options);
         if (!client.admin()) rateLimiter.chargeLookup(client.ip());
 

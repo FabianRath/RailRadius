@@ -48,6 +48,8 @@ final class RailNetwork {
     private final Map<String, ServiceDays> tripServiceDays = new ConcurrentHashMap<>();
     // trip ID -> its data quality; only trips that are not EXACT, which are few
     private final Map<String, DataQuality> estimatedTripQualities = new ConcurrentHashMap<>();
+    // IDs of the trips only the theoretical mode rides: those of expired feeds (#280)
+    private final Set<String> theoreticalTrips = Collections.newSetFromMap(new ConcurrentHashMap<>());
     // stop ID -> IDs of the trips that serve it
     private final Map<String, Set<String>> stopTrips = new ConcurrentHashMap<>();
     // What station-overrides.txt changed, and its lines that matched no stop; for the station sanity report
@@ -88,6 +90,11 @@ final class RailNetwork {
 
     DataQuality getQuality(String tripId) {
         return estimatedTripQualities.getOrDefault(tripId, DataQuality.EXACT);
+    }
+
+    /** Whether only the theoretical mode rides the trip ({@link NetworkMode}). */
+    boolean isTheoretical(String tripId) {
+        return theoreticalTrips.contains(tripId);
     }
 
     Set<String> tripIds() {
@@ -200,6 +207,11 @@ final class RailNetwork {
         for (String stopId : stopIds) {
             stopTrips.computeIfAbsent(stopId, k -> new HashSet<>()).add(tripId);
         }
+    }
+
+    /** Marks an added trip as one only the theoretical mode rides. */
+    void markTheoretical(String tripId) {
+        theoreticalTrips.add(tripId);
     }
 
     void addConnection(Connection connection) {

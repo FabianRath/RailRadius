@@ -94,7 +94,7 @@ public class GtfsDataService {
         long startMs = System.currentTimeMillis();
         RailNetwork network = new RailNetwork();
         loadingNetwork = network;
-        List<Path> zips = feedLoader.loadDirectory(gtfsDirectory, network, loadProgress);
+        List<Path> zips = feedLoader.loadDirectory(gtfsDirectory, network, loadProgress, graph.todayEpochDay());
         long durationMs = System.currentTimeMillis() - startMs;
         loadProgress.enter(GtfsLoadProgress.Phase.MERGING);
         // Before the merge, so each flagged stop is reported as its feed has it

@@ -1,0 +1,55 @@
+# today 2026-01-01
+## beta:B1 maxTransfers 0
+beta:B1	0	0	beta:B1		every day	-
+mu:M1	0	40	beta:B1 mu:M1	beta:U1 beta:B1 33600 mu:M1 36000	every day	-
+## beta:B1 maxTransfers 1
+beta:B1	0	0	beta:B1		every day	-
+mu:M1	0	40	beta:B1 mu:M1	beta:U1 beta:B1 33600 mu:M1 36000	every day	-
+## beta:B1 maxTransfers 2
+beta:B1	0	0	beta:B1		every day	-
+mu:M1	0	40	beta:B1 mu:M1	beta:U1 beta:B1 33600 mu:M1 36000	every day	-
+## beta:B1 maxTransfers 3
+beta:B1	0	0	beta:B1		every day	-
+mu:M1	0	40	beta:B1 mu:M1	beta:U1 beta:B1 33600 mu:M1 36000	every day	-
+## beta:B1 maxTransfers 4
+beta:B1	0	0	beta:B1		every day	-
+mu:M1	0	40	beta:B1 mu:M1	beta:U1 beta:B1 33600 mu:M1 36000	every day	-
+## beta:B1 maxTransfers 5
+beta:B1	0	0	beta:B1		every day	-
+mu:M1	0	40	beta:B1 mu:M1	beta:U1 beta:B1 33600 mu:M1 36000	every day	-
+## mu:M1 maxTransfers 0
+mu:M1	0	0	mu:M1		every day	-
+## mu:M1 maxTransfers 1
+mu:M1	0	0	mu:M1		every day	-
+## mu:M1 maxTransfers 2
+mu:M1	0	0	mu:M1		every day	-
+## mu:M1 maxTransfers 3
+mu:M1	0	0	mu:M1		every day	-
+## mu:M1 maxTransfers 4
+mu:M1	0	0	mu:M1		every day	-
+## mu:M1 maxTransfers 5
+mu:M1	0	0	mu:M1		every day	-
+## mu:M2 maxTransfers 0
+mu:M2	0	0	mu:M2		every day	-
+## mu:M2 maxTransfers 1
+mu:M2	0	0	mu:M2		every day	-
+## mu:M2 maxTransfers 2
+mu:M2	0	0	mu:M2		every day	-
+## mu:M2 maxTransfers 3
+mu:M2	0	0	mu:M2		every day	-
+## mu:M2 maxTransfers 4
+mu:M2	0	0	mu:M2		every day	-
+## mu:M2 maxTransfers 5
+mu:M2	0	0	mu:M2		every day	-
+## mu:M3 maxTransfers 0
+mu:M3	0	0	mu:M3		every day	-
+## mu:M3 maxTransfers 1
+mu:M3	0	0	mu:M3		every day	-
+## mu:M3 maxTransfers 2
+mu:M3	0	0	mu:M3		every day	-
+## mu:M3 maxTransfers 3
+mu:M3	0	0	mu:M3		every day	-
+## mu:M3 maxTransfers 4
+mu:M3	0	0	mu:M3		every day	-
+## mu:M3 maxTransfers 5
+mu:M3	0	0	mu:M3		every day	-

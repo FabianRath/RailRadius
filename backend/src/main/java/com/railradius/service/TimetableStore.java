@@ -51,6 +51,8 @@ final class TimetableStore {
     private final int[] nextStationCount;
     // Derived: per station, how many trips stop there
     private final int[] stoppingTripCount;
+    // Derived: the same two counts over the theoretical trips only, which those leave out (#280)
+    private final StationCounts theoreticalCounts;
     // Derived: per event, the minutes of the leg leaving it, and of its dwell and that leg, as rides add them;
     // RIDE_ENDS where a ride may not leave the event
     private final char[] legMinutes;
@@ -84,6 +86,7 @@ final class TimetableStore {
         this.regularDeparture = regularDeparture;
         this.nextStationCount = counts.nextStationCount();
         this.stoppingTripCount = counts.stoppingTripCount();
+        this.theoreticalCounts = StationCounts.ofTheoretical(parts);
         this.legMinutes = new char[evStation.length];
         this.throughMinutes = new char[evStation.length];
         fillRideMinutes();
@@ -268,9 +271,22 @@ final class TimetableStore {
         return DataQuality.ofBits(tripQuality[trip]);
     }
 
-    /** Whether the trip's days are estimated rather than published per date ({@link DataQuality#isEstimated}). */
+    /** The trip's byte: its {@link DataQuality} tier and whether it is theoretical. */
+    byte qualityBits(int trip) {
+        return tripQuality[trip];
+    }
+
+    /** Whether a search in this mode rides the trip ({@link NetworkMode#rides}). */
+    boolean ridesIn(NetworkMode mode, int trip) {
+        return mode.rides(tripQuality[trip]);
+    }
+
+    /**
+     * Whether the trip's days are estimated rather than published per date: by its tier ({@link
+     * DataQuality#isEstimated}), or as a theoretical trip, whose rolling calendar's dates are made up (#280).
+     */
     boolean isEstimated(int trip) {
-        return quality(trip).isEstimated();
+        return quality(trip).isEstimated() || DataQuality.isTheoretical(tripQuality[trip]);
     }
 
     /** The kept trip's ID ({@link MergedTrips}); the IDs of the trips merged into it are not kept. */
@@ -310,9 +326,18 @@ final class TimetableStore {
         return stations.indexOf(stopId).stream().map(this::nextStationCount).findFirst().orElse(0);
     }
 
-    /** How many trips stop at the station, each once even if it stops there twice; 0 if none. */
-    int stoppingTripCount(int station) {
-        return stoppingTripCount[station];
+    /**
+     * How many trips the mode rides stop at the station, each once even if it stops there twice; 0 if none. The two
+     * counts add up, as no trip is both live and theoretical.
+     */
+    int stoppingTripCount(int station, NetworkMode mode) {
+        int live = stoppingTripCount[station];
+        return mode == NetworkMode.LIVE ? live : live + theoreticalCounts.stoppingTripCount()[station];
+    }
+
+    /** {@link #nextStationCount(int)} over the theoretical trips only (#280). */
+    int theoreticalNextStationCount(int station) {
+        return theoreticalCounts.nextStationCount()[station];
     }
 
     /** First position of the station's departures. */
@@ -389,7 +414,7 @@ final class TimetableStore {
     long sizeBytes() {
         long intArrays = (long) tripFirstEvent.length + evTrip.length + evStation.length + evDepSec.length
                 + evArrSec.length + tripDayPattern.length + tripRouteName.length + depStart.length + depSec.length + depEvent.length + nextStationCount.length
-                + stoppingTripCount.length + (legMinutes.length + throughMinutes.length) / 2
+                + stoppingTripCount.length + 2L * stations.size() + (legMinutes.length + throughMinutes.length) / 2
                 + hasTwin.length * 2L;
         return intArrays * Integer.BYTES + networks.sizeBytes() + tripQuality.length
                 + (long) regularDeparture.length * Long.BYTES

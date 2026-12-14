@@ -19,26 +19,28 @@ import java.util.Map;
  * several trips that differ only in their days, and some trains are in two feeds; on the full data that was almost
  * half of all trips, each searched separately. Under the whole-journey day check (B33) this is exact: a date has the
  * train if any of the trips runs then. The merged trip keeps the first trip's ID, so its connections, and that trip's
- * train number and operator, stand for the train. The other trips' IDs are dropped: nothing reads them.
+ * train number and operator, stand for the train. The other trips' IDs are dropped: nothing reads them. A theoretical
+ * trip (#280) is never merged with one of the live network, whose days the live mode must keep apart.
  */
 record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int sourceTripCount) {
 
     /**
      * One merged trip. tripId is the first in trip ID order of the trips it stands for.
      * legConnections[i] is leg i's connection, null where the trip has none. quality is the most exact of its trips'
-     * (#259): the same train in an estimated source and a dated feed is the dated one.
+     * (#259): the same train in an estimated source and a dated feed is the dated one. theoretical: only the
+     * theoretical mode rides it ({@link NetworkMode}).
      */
     record Trip(String tripId, List<String> stops, int[] stationIndexes, Connection[] legConnections,
-                ServiceDays days, DataQuality quality) {
+                ServiceDays days, DataQuality quality, boolean theoretical) {
 
         private Trip withMember(Trip same) {
             return new Trip(tripId, stops, stationIndexes, legConnections, days.union(same.days()),
-                    DataQuality.moreExact(quality, same.quality()));
+                    DataQuality.moreExact(quality, same.quality()), theoretical);
         }
     }
 
-    /** The stations and leg times of a trip, compared by content. */
-    private record TripKey(int[] stationIndexes, int[] legSeconds) {
+    /** The stations and leg times of a trip, and whether it is theoretical, compared by content. */
+    private record TripKey(int[] stationIndexes, int[] legSeconds, boolean theoretical) {
 
         static TripKey of(Trip trip) {
             Connection[] legs = trip.legConnections();
@@ -47,18 +49,19 @@ record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int so
                 legSeconds[2 * leg] = legs[leg] != null ? legs[leg].getDepartureTimeSeconds() : TimetableStore.NO_LEG;
                 legSeconds[2 * leg + 1] = legs[leg] != null ? legs[leg].getArrivalTimeSeconds() : TimetableStore.NO_LEG;
             }
-            return new TripKey(trip.stationIndexes(), legSeconds);
+            return new TripKey(trip.stationIndexes(), legSeconds, trip.theoretical());
         }
 
         @Override
         public boolean equals(Object other) {
             return other instanceof TripKey key && Arrays.equals(stationIndexes, key.stationIndexes)
-                    && Arrays.equals(legSeconds, key.legSeconds);
+                    && Arrays.equals(legSeconds, key.legSeconds) && theoretical == key.theoretical;
         }
 
         @Override
         public int hashCode() {
-            return 31 * Arrays.hashCode(stationIndexes) + Arrays.hashCode(legSeconds);
+            return 31 * (31 * Arrays.hashCode(stationIndexes) + Arrays.hashCode(legSeconds))
+                    + Boolean.hashCode(theoretical);
         }
     }
 
@@ -72,7 +75,7 @@ record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int so
             List<String> stops = network.getStopsOnTrip(tripId);
             Trip trip = new Trip(tripId, stops, indexesOf(stops, stationIndexes),
                     legConnections(stops, connectionsByTrip.getOrDefault(tripId, List.of())),
-                    network.getServiceDays(tripId), network.getQuality(tripId));
+                    network.getServiceDays(tripId), network.getQuality(tripId), network.isTheoretical(tripId));
             tripsByTimes.merge(TripKey.of(trip), trip, Trip::withMember);
         }
         return new MergedTrips(List.copyOf(tripsByTimes.values()), stationIndexes, tripIds.size());

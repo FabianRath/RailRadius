@@ -56,7 +56,7 @@ final class RoundRiding {
 
     /** What a round's rides need besides the boardings: all of it is read only while the trips are ridden. */
     record Round(int startStation, StoreNetworks.Network network, int transfers, int maxTransfers,
-                 long[] patternDays) {}
+                 TripDays tripDays) {}
 
     RoundRiding(TimetableStore store, TripProgressFlat progress, LabelArena labels) {
         this.store = store;
@@ -150,7 +150,7 @@ final class RoundRiding {
             // Nothing boards from the last round's arrivals
             if (recordedStops[boarding] > 0 && round.transfers() < round.maxTransfers()) {
                 rides.add(boardEvent(boarding), previous[boarding], boardMinutes[boarding],
-                        days(boarding, round.patternDays()), recordedStops[boarding]);
+                        days(boarding, round.tripDays()), recordedStops[boarding]);
             }
         }
         return stopArrivals;
@@ -196,7 +196,7 @@ final class RoundRiding {
         int trip = trips[boarding];
         int endEvent = store.endEvent(trip);
         int slotBase = progress.slot(trip, 0);
-        long days = days(boarding, round.patternDays());
+        long days = days(boarding, round.tripDays());
         int durationMinutes = boardMinutes[boarding];
         offerStart[boarding] = chunk.offerCount;
         int legMinutes = store.boardLegMinutes(boardAt);
@@ -230,7 +230,7 @@ final class RoundRiding {
         int trip = trips[boarding];
         int firstEvent = store.firstEvent(trip);
         int boardIdx = boardEvent(boarding) - firstEvent;
-        long days = days(boarding, round.patternDays());
+        long days = days(boarding, round.tripDays());
         for (int i = offerStart[boarding], end = offerStart[boarding] + offers; i < end; i++) {
             int event = (int) (chunkOffers[i] >>> EVENT_SHIFT);
             int minutes = (int) (chunkOffers[i] & MINUTES_MASK);
@@ -247,8 +247,8 @@ final class RoundRiding {
     }
 
     /** The days the boarding rides on: those of its trip on which its arrival boarded from catches it. */
-    private long days(int boarding, long[] patternDays) {
-        long tripDays = patternDays[store.dayPattern(trips[boarding])];
+    private long days(int boarding, TripDays boardedDays) {
+        long tripDays = boardedDays.of(trips[boarding]);
         int from = previous[boarding];
         return from == LabelArena.NONE ? tripDays
                 : tripDays & WeekPeriodDays.movedForward(labels.weekPeriodDays(from), departures[boarding] & 1);

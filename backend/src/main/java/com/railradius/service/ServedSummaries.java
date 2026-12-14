@@ -11,6 +11,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -40,15 +41,15 @@ public class ServedSummaries {
 
     // The graph they were built for, which a reload replaces as a whole
     // stationNames by language of the name data, romanizedNames for any other language
-    private record Summaries(ServedGraph graph, Map<String, Object> stats, Coverage coverage,
+    private record Summaries(ServedGraph graph, Map<String, Object> stats, Map<NetworkMode, Coverage> coverages,
                              JsonFile stationLabels, Map<String, JsonFile> stationNames, JsonFile romanizedNames) {}
 
     public Map<String, Object> stats() {
         return current().stats();
     }
 
-    public Coverage coverage() {
-        return current().coverage();
+    public Coverage coverage(NetworkMode mode) {
+        return current().coverages().get(mode);
     }
 
     /** {@link StationLabels} of every station, several MB of JSON on the full data. */
@@ -81,7 +82,11 @@ public class ServedSummaries {
         for (String language : stationNameLocalizer.languages()) {
             stationNames.put(language, stationNamesFile(graph, language));
         }
-        Summaries built = new Summaries(graph, transitGraph.getStats(), coverageService.coverage(),
+        Map<NetworkMode, Coverage> coverages = new EnumMap<>(NetworkMode.class);
+        for (NetworkMode mode : NetworkMode.values()) {
+            coverages.put(mode, coverageService.coverage(mode));
+        }
+        Summaries built = new Summaries(graph, transitGraph.getStats(), Map.copyOf(coverages),
                 jsonFile(jsonMapper.writeValueAsBytes(StationLabels.of(transitGraph))), Map.copyOf(stationNames),
                 stationNamesFile(graph, ROMANIZED_ONLY));
         summaries = built;

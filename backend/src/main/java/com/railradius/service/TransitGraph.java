@@ -87,15 +87,17 @@ public class TransitGraph {
         return served.store().nextStationCount(stopId);
     }
 
-    /** How many trips stop at the station; 0 for an unknown one. */
-    public int stoppingTripCount(String stopId) {
+    /** How many trips the mode rides stop at the station; 0 for an unknown one. */
+    public int stoppingTripCount(String stopId, NetworkMode mode) {
         TimetableStore store = served.store();
-        return store.stations().indexOf(stopId).stream().map(store::stoppingTripCount).findFirst().orElse(0);
+        return store.stations().indexOf(stopId).stream()
+                .map(station -> store.stoppingTripCount(station, mode)).findFirst().orElse(0);
     }
 
     public boolean isDataLoaded() {
         ServedGraph graph = served;
-        return !graph.stations().isEmpty() && nodeCount(graph.store()) > 0;
+        // Any trip, an expired feed's too: the theoretical mode searches those (#280)
+        return !graph.stations().isEmpty() && graph.store().tripCount() > 0;
     }
 
     public Map<String, Object> getStats() {

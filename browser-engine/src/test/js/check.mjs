@@ -2,15 +2,19 @@
 // combination and each of its regions (#258), the backend's BrowserDataFileTest leaves the region's browser file
 // (<combination>.<region>.bin), the server's search snapshot from the region's stations (<combination>.<region>.txt,
 // strict: rides as store positions within the region) and its same-result snapshot
-// (<combination>.<region>.same-result.txt, #32) in one directory. This searches each file in the compiled engine and compares
-// line by line in both modes. Then it runs each snapshot's searches as the page does (search, rides, #12) and
-// checks they show what the server's stream shows: each station once, with its first path within the max journey time.
+// (<combination>.<region>.same-result.txt, #32) in one directory, and both again for the theoretical network
+// (<combination>.<region>.theoretical.txt and .theoretical.same-result.txt, #280). This searches each file in the
+// compiled engine in each network mode and compares line by line in both snapshot modes. Then it runs each snapshot's
+// searches as the page does (search, rides, #12) and checks they show what the server's stream shows: each station
+// once, with its first path within the max journey time.
 // Usage: node check.mjs <engine dir> <check dir>
 import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const TODAY_PREFIX = "# today ";
+// The network modes as requests name them, and the infix of each one's files
+const NETWORK_MODES = [{ mode: "live", infix: "" }, { mode: "theoretical", infix: ".theoretical" }];
 const SECTION = /^## (\S+) maxTransfers (\d+)$/;
 // The snapshot's wait at changes
 const MIN_WAIT_MINUTES = 0;
@@ -34,27 +38,31 @@ if (combinations.length === 0) {
 }
 let failures = 0;
 for (const combination of combinations) {
-  const want = readFileSync(join(checkDir, `${combination}.txt`), "utf8").split("\n");
-  const wantSameResult = readFileSync(join(checkDir, `${combination}.same-result.txt`), "utf8").split("\n");
-  // The snapshot pins today, which decides the running days
-  engine.load(new Int8Array(readFileSync(join(checkDir, `${combination}.bin`))), want[0].slice(TODAY_PREFIX.length));
-  const diff = snapshotDiff(want, false) ?? snapshotDiff(wantSameResult, true) ?? sections(want)
-      .map(section => sectionDiff(section))
-      .find(found => found);
-  if (diff) {
-    failures++;
-    console.log(`DIFF ${combination}: ${diff}`);
-  } else {
-    console.log(`OK   ${combination}: ${want.length} lines`);
+  for (const { mode, infix } of NETWORK_MODES) {
+    const want = readFileSync(join(checkDir, `${combination}${infix}.txt`), "utf8").split("\n");
+    const wantSameResult = readFileSync(join(checkDir, `${combination}${infix}.same-result.txt`), "utf8")
+        .split("\n");
+    // The snapshot pins today, which decides the running days
+    engine.load(new Int8Array(readFileSync(join(checkDir, `${combination}.bin`))),
+        want[0].slice(TODAY_PREFIX.length));
+    const diff = snapshotDiff(want, false, mode) ?? snapshotDiff(wantSameResult, true, mode) ?? sections(want)
+        .map(section => sectionDiff(section, mode))
+        .find(found => found);
+    if (diff) {
+      failures++;
+      console.log(`DIFF ${combination} ${mode}: ${diff}`);
+    } else {
+      console.log(`OK   ${combination} ${mode}: ${want.length} lines`);
+    }
   }
 }
 console.log(failures === 0 ? "The browser engine finds what the server finds"
-    : `${failures} of ${combinations.length} combinations differ`);
+    : `${failures} of ${combinations.length * NETWORK_MODES.length} combinations and modes differ`);
 process.exit(failures === 0 ? 0 : 1);
 
 /** The first line where the engine's snapshot in a mode differs from the wanted one; undefined if none. */
-function snapshotDiff(want, sameResult) {
-  const got = engine.snapshot(sameResult).split("\n");
+function snapshotDiff(want, sameResult, networkMode) {
+  const got = engine.snapshot(sameResult, networkMode).split("\n");
   const firstDiff = want.findIndex((line, i) => line !== got[i]);
   if (firstDiff < 0 && got.length === want.length) return undefined;
   const at = firstDiff < 0 ? Math.min(want.length, got.length) : firstDiff;
@@ -80,8 +88,8 @@ function sections(lines) {
 }
 
 /** How the engine's searches of a section differ from the server's, at each journey limit; undefined if they don't. */
-function sectionDiff(section) {
-  const diff = MAX_JOURNEY_MINUTES.map(limit => searchDiff(section, limit)).find(found => found);
+function sectionDiff(section, networkMode) {
+  const diff = MAX_JOURNEY_MINUTES.map(limit => searchDiff(section, limit, networkMode)).find(found => found);
   if (section.maxTransfers === IDLE_AFTER_TRANSFERS) {
     while (engine.continueSearch()) {
       // Each call runs one round
@@ -91,10 +99,10 @@ function sectionDiff(section) {
 }
 
 /** How the engine's search differs from the stations the server's stream shows; undefined if it doesn't. */
-function searchDiff({ start, maxTransfers, paths }, maxJourneyMinutes) {
-  const name = `search from ${start} x${maxTransfers} within ${maxJourneyMinutes} min`;
+function searchDiff({ start, maxTransfers, paths }, maxJourneyMinutes, networkMode) {
+  const name = `${networkMode} search from ${start} x${maxTransfers} within ${maxJourneyMinutes} min`;
   const shown = [];
-  const total = engine.search(start, maxTransfers, MIN_WAIT_MINUTES, MAX_WAIT_MINUTES, maxJourneyMinutes,
+  const total = engine.search(start, maxTransfers, MIN_WAIT_MINUTES, MAX_WAIT_MINUTES, networkMode, maxJourneyMinutes,
       json => shown.push(...JSON.parse(json)));
   const want = new Map([...paths].filter(([station]) => station !== start)
       .map(([station, stationPaths]) => [station, stationPaths.find(path => path.minutes <= maxJourneyMinutes)])

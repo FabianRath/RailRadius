@@ -15,6 +15,7 @@ import {
 const calculateBtn = document.getElementById('calculateBtn');
 const reachableCount = document.getElementById('reachableCount');
 const maxTransfersUsed = document.getElementById('maxTransfersUsed');
+const theoreticalChip = document.getElementById('theoreticalChip');
 const loadingOverlay = document.getElementById('loadingOverlay');
 const loadingCount = document.getElementById('loadingCount');
 
@@ -107,6 +108,7 @@ export function calculate(station, fromLink = false) {
     setStartStation(station);
     shownStart = station;
     maxTransfersUsed.textContent = t('board.maxChanges', { changes: fmtChanges(query.maxTransfers) });
+    theoreticalChip.hidden = !query.theoretical;
 
     const cached = localResultsCache.get(key);
     if (cached) {

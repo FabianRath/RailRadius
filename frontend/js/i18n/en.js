@@ -21,6 +21,7 @@ export default {
     'board.pickStationFirst': 'Pick a station first',
     'board.stop': 'Stop',
     'board.maxChanges': 'max {changes}',
+    'board.theoretical': 'Theoretical',
 
     'options.limitWait': 'Limit wait at changes',
     'options.limitWaitSwitch': 'Limit transfer wait time',
@@ -29,6 +30,8 @@ export default {
     'options.minutesUnit': 'min',
     'options.waitRangeError': 'Min wait must not be above max wait',
     'options.areas': 'Show reach as areas',
+    'options.theoretical': 'Theoretical network',
+    'options.theoreticalHint': 'Adds expired timetables: where the network reaches in principle, not what you can book',
     'options.waitRange': '{min}–{max} min',
     'options.waitMax': 'max {duration}',
 
