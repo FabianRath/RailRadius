@@ -20,11 +20,13 @@ import java.util.Set;
  * @param stations     the feed's stations by canonical ID; one enters the network once a trip uses it
  * @param removed      the stations only dropped trips served, in the order they were found; reported unless a kept
  *                     trip's station has the same ID by the time this feed is applied
+ * @param theoretical  true for an expired feed on its rolling calendar: only the theoretical mode rides its trips
+ *                     (#280)
  */
 @Slf4j
 record ParsedFeed(List<AppliedStationOverride> appliedOverrides, Optional<FeedTimespan> timespan,
                   Map<String, ServiceDays> services, Map<String, Station> stations, List<Trip> trips,
-                  List<RemovedStation> removed, Map<String, Set<String>> translatedNames) {
+                  List<RemovedStation> removed, Map<String, Set<String>> translatedNames, boolean theoretical) {
 
     /** A kept trip with its stop sequence and the connections between its stops. */
     record Trip(String tripId, List<String> stopIds, TripInfo info, String serviceId, DataQuality quality,
@@ -32,7 +34,8 @@ record ParsedFeed(List<AppliedStationOverride> appliedOverrides, Optional<FeedTi
 
     /** A feed that adds nothing but the station overrides it applied before it was found to be unusable. */
     static ParsedFeed unusable(List<AppliedStationOverride> appliedOverrides) {
-        return new ParsedFeed(appliedOverrides, Optional.empty(), Map.of(), Map.of(), List.of(), List.of(), Map.of());
+        return new ParsedFeed(appliedOverrides, Optional.empty(), Map.of(), Map.of(), List.of(), List.of(), Map.of(),
+                false);
     }
 
     /** Adds the feed to the network; returns the number of connections added. */
@@ -44,6 +47,7 @@ record ParsedFeed(List<AppliedStationOverride> appliedOverrides, Optional<FeedTi
         for (Trip trip : trips) {
             trip.stopIds().forEach(id -> network.addStationIfAbsent(stations.get(id)));
             network.addTrip(trip.tripId(), trip.stopIds(), trip.info(), trip.serviceId(), trip.quality());
+            if (theoretical) network.markTheoretical(trip.tripId());
             trip.connections().forEach(network::addConnection);
             connectionsAdded += trip.connections().size();
         }

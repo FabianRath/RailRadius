@@ -113,8 +113,11 @@ public class GtfsFeedLoader {
         return zipFiles == null ? new File[0] : zipFiles;
     }
 
-    /** Returns the zips read, in the order they were read. */
-    List<Path> loadDirectory(String directory, RailNetwork network, GtfsLoadProgress progress) {
+    /**
+     * Returns the zips read, in the order they were read. todayEpochDay decides which feeds have expired and run on
+     * a rolling calendar ({@link RollingCalendar}).
+     */
+    List<Path> loadDirectory(String directory, RailNetwork network, GtfsLoadProgress progress, int todayEpochDay) {
         File dir = new File(directory);
         if (!dir.isDirectory()) {
             throw new IllegalStateException("GTFS directory not found: " + directory);
@@ -130,7 +133,7 @@ public class GtfsFeedLoader {
         }
         progress.feedsFound(zipFiles);
 
-        List<CompletableFuture<ParsedFeed>> parsed = parseAll(zipFiles);
+        List<CompletableFuture<ParsedFeed>> parsed = parseAll(zipFiles, todayEpochDay);
         // In file-name order, as each feed was once read straight into the network: same calls, same result (#137)
         for (int i = 0; i < zipFiles.length; i++) {
             File zipFile = zipFiles[i];
@@ -151,12 +154,12 @@ public class GtfsFeedLoader {
     }
 
     /** Starts parsing every zip on the parse threads; the futures are in the order of the zips. */
-    private List<CompletableFuture<ParsedFeed>> parseAll(File[] zipFiles) {
+    private List<CompletableFuture<ParsedFeed>> parseAll(File[] zipFiles, int todayEpochDay) {
         List<CompletableFuture<ParsedFeed>> parsed = new ArrayList<>();
         for (int i = 0; i < zipFiles.length; i++) {
             File zipFile = zipFiles[i];
             String counter = (i + 1) + "/" + zipFiles.length;
-            parsed.add(CompletableFuture.supplyAsync(() -> parseFeed(zipFile, counter), feedParser));
+            parsed.add(CompletableFuture.supplyAsync(() -> parseFeed(zipFile, counter, todayEpochDay), feedParser));
         }
         return parsed;
     }
@@ -169,12 +172,12 @@ public class GtfsFeedLoader {
     }
 
     /** Reads the feed from its zip without touching the network; counter is "i/n" for the log. */
-    private ParsedFeed parseFeed(File zipFile, String counter) {
+    private ParsedFeed parseFeed(File zipFile, String counter, int todayEpochDay) {
         String source = FeedFiles.source(zipFile.getName());
         log.info("[{}] Loading: {} (source={})", counter, zipFile.getName(), source);
         long startMs = System.currentTimeMillis();
         try {
-            ParsedFeed feed = readFeed(zipFile, source);
+            ParsedFeed feed = readFeed(zipFile, source, todayEpochDay);
             log.info("[{}] Parsed {} in {} ms", counter, zipFile.getName(), System.currentTimeMillis() - startMs);
             return feed;
         } catch (IOException e) {
@@ -182,7 +185,7 @@ public class GtfsFeedLoader {
         }
     }
 
-    private ParsedFeed readFeed(File file, String source) throws IOException {
+    private ParsedFeed readFeed(File file, String source, int todayEpochDay) throws IOException {
         try (ZipFile zipFile = new ZipFile(file)) {
             Map<String, RailRoute> routes = RailTripReader.loadRailRoutes(zipFile, source, trainCategories);
             FeedClock clock = FeedClock.read(zipFile, (int) LocalDate.now(FeedClock.REFERENCE_ZONE).toEpochDay());
@@ -213,18 +216,31 @@ public class GtfsFeedLoader {
             }
             Map<String, Set<String>> translatedNames =
                     translatedNames(translations, stops, rawToCanonical, stations);
-            Map<String, ServiceDays> services = ServiceCalendarReader.load(zipFile);
+            Map<String, ServiceDays> calendar = ServiceCalendarReader.load(zipFile);
             // Before the rare trains are dropped: the update center reads the whole calendar too
-            Optional<FeedTimespan> timespan = FeedTimespan.read(zipFile, source, services);
-            RareTrainFilter.dropRareTrains(zipFile, trips, services, rawToCanonical);
+            Optional<FeedTimespan> timespan = FeedTimespan.read(zipFile, source, calendar);
+            RareTrainFilter.dropRareTrains(zipFile, trips, calendar, rawToCanonical);
+            boolean expired = timespan.isPresent() && timespan.get().validity().lastDay().toEpochDay() < todayEpochDay;
+            Map<String, ServiceDays> services = expired ? rolling(calendar, timespan.get(), todayEpochDay) : calendar;
             Map<String, ServiceDays> canonicalServices = new HashMap<>();
             Map<String, String> rawToCanonicalService = canonicalServices(services, trips, source, canonicalServices);
             FeedTables tables = new FeedTables(source, clock, routes, trips, canonicalServices, rawToCanonicalService,
                     rawToCanonical, stations, hiddenRawStops, notRailTrips, new ConcurrentHashMap<>());
             List<ParsedFeed.Trip> parsedTrips = loadStopTimes(zipFile, tables);
             return new ParsedFeed(appliedOverrides, timespan, canonicalServices, stations, parsedTrips,
-                    removedStations(tables), translatedNames);
+                    removedStations(tables), translatedNames, expired);
         }
+    }
+
+    /**
+     * An expired feed's calendar as the theoretical mode rides it (#280). The zip in the GTFS directory is the
+     * newest download of its feed, so an expired one has no current download.
+     */
+    private static Map<String, ServiceDays> rolling(Map<String, ServiceDays> calendar, FeedTimespan timespan,
+                                                    int todayEpochDay) {
+        LocalDate lastDay = timespan.validity().lastDay();
+        log.info("  Expired on {}: its last 4 weeks repeat, in the theoretical mode only", lastDay);
+        return RollingCalendar.repeated(calendar, (int) lastDay.toEpochDay(), todayEpochDay);
     }
 
     /** A stop or edge rule naming a stop the feed lacks is stale: the feed renamed it, and its trips now run across. */

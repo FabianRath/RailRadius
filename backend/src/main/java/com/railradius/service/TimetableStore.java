@@ -268,9 +268,22 @@ final class TimetableStore {
         return DataQuality.ofBits(tripQuality[trip]);
     }
 
-    /** Whether the trip's days are estimated rather than published per date ({@link DataQuality#isEstimated}). */
+    /** The trip's byte: its {@link DataQuality} tier and whether it is theoretical. */
+    byte qualityBits(int trip) {
+        return tripQuality[trip];
+    }
+
+    /** Whether a search in this mode rides the trip ({@link NetworkMode#rides}). */
+    boolean ridesIn(NetworkMode mode, int trip) {
+        return mode.rides(tripQuality[trip]);
+    }
+
+    /**
+     * Whether the trip's days are estimated rather than published per date: by its tier ({@link
+     * DataQuality#isEstimated}), or as a theoretical trip, whose rolling calendar's dates are made up (#280).
+     */
     boolean isEstimated(int trip) {
-        return quality(trip).isEstimated();
+        return quality(trip).isEstimated() || DataQuality.isTheoretical(tripQuality[trip]);
     }
 
     /** The kept trip's ID ({@link MergedTrips}); the IDs of the trips merged into it are not kept. */

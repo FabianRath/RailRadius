@@ -6,9 +6,9 @@ import java.util.Locale;
  * How exactly a trip's days are known (#241, #259), most exact first. It labels a trip and never hides one: the search
  * rides every tier, and journeys and the map say where days are estimated.
  * <p>
- * A store keeps it as one byte per trip ({@link #bits}): bits 0–1 hold the tier. Bit 2 is kept free for the trips that
- * are only theoretical (#241: an expired source, or a hand-entered file past its review date), so that mode needs no
- * new file format.
+ * A store keeps it as one byte per trip ({@link #bits}): bits 0–1 hold the tier, bit 2 is set for a trip that only
+ * the theoretical mode rides (#241, #280: an expired feed on its rolling calendar), so that mode needs no new file
+ * format.
  */
 enum DataQuality {
     /** A dated GTFS feed: the days are the operator's. */
@@ -19,6 +19,7 @@ enum DataQuality {
     MANUAL;
 
     private static final int TIER_BITS = 0b11;
+    private static final int THEORETICAL_BIT = 0b100;
     private static final DataQuality[] TIERS = values();
 
     /** The tier of a store's byte. */
@@ -36,8 +37,14 @@ enum DataQuality {
         return a.ordinal() <= b.ordinal() ? a : b;
     }
 
-    byte bits() {
-        return (byte) ordinal();
+    /** A store's byte: the tier, with {@link #isTheoretical} set if theoretical. */
+    byte bits(boolean theoretical) {
+        return (byte) (theoretical ? ordinal() | THEORETICAL_BIT : ordinal());
+    }
+
+    /** Whether a store's byte marks a trip that only the theoretical mode rides ({@link NetworkMode}). */
+    static boolean isTheoretical(byte bits) {
+        return (bits & THEORETICAL_BIT) != 0;
     }
 
     /** Whether the days are estimated rather than published per date. */

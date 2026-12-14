@@ -7,6 +7,9 @@ import {
 } from './engine-rules.js';
 import { regionsOf, regionToLoad, staleVersionKeys, versionKey } from './region-rules.js';
 
+// The engine's name for the network a request without a mode searches (#280)
+const LIVE_MODE = 'live';
+
 let worker = null;
 // What the worker searches with ({ region, version, engineVersion, today }, named like /api/browser-data, and
 // stationIds: the IDs of the region's stations); null until it is loaded, while a new one loads, and after a failure
@@ -106,6 +109,7 @@ export async function fetchBrowserJourney(params, stationId) {
         version,
         minTransferMinutes: params.minTransferMinutes,
         maxTransferMinutes: params.maxTransferMinutes,
+        mode: params.mode,
         rides
     });
 }
@@ -193,6 +197,7 @@ function optionsOf(params) {
         maxTransfers: params.maxTransfers,
         minTransferMinutes: params.minTransferMinutes,
         maxTransferMinutes: params.maxTransferMinutes,
+        mode: params.mode ?? LIVE_MODE,
         maxJourneyMinutes: maxJourneyMinutesOf(params)
     };
 }

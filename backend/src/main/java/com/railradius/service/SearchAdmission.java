@@ -105,7 +105,7 @@ public class SearchAdmission {
         return cache.get(options).orElseGet(() -> {
             log.info("  Search: {} x{}", options.startId(), options.maxTransfers());
             CompactResult result = engine.search(options.startId(), options.maxTransfers(), options.minTransferMins(),
-                    options.maxTransferMins(), deadline, listener::roundPaths);
+                    options.maxTransferMins(), options.mode(), deadline, listener::roundPaths, new SearchCounters());
             cache.put(options, result);
             return result;
         });

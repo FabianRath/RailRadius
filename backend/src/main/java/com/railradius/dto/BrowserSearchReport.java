@@ -16,4 +16,6 @@ public class BrowserSearchReport {
     private Integer minTransferMinutes;
     private Integer maxTransferMinutes;
     private Double maxJourneyHours;
+    // live or theoretical (#280); null for live
+    private String mode;
 }

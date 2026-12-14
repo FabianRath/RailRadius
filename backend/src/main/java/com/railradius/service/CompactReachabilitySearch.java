@@ -46,7 +46,7 @@ public class CompactReachabilitySearch {
 
     /** One running search: what it searches, its scratch, when it started and how long it may run. */
     private record Run(ServedGraph served, SearchScratch scratch, String startId, int startIndex,
-                       StoreNetworks.Network network, int maxTransfers, long[] patternDays,
+                       StoreNetworks.Network network, int maxTransfers, TripDays tripDays,
                        CompactTransferRound.Parameters parameters, SearchCounters counters, long startNanos,
                        long deadlineNanos) {
 
@@ -59,21 +59,22 @@ public class CompactReachabilitySearch {
      * Per station: the fastest path for each transfer count that is faster than every path with fewer transfers,
      * ordered by ascending transfers. So the first path has the fewest transfers and the last one is the fastest.
      * The start station has an empty path. After each round, roundPaths gets the path that round added to each
-     * station it added one to (never the start station).
+     * station it added one to (never the start station). It rides the trips of {@link NetworkMode#LIVE}.
      *
      * @throws SearchRefusal if the search runs past its deadline; it returns nothing then
      */
     public CompactResult search(String startId, int maxTransfers, int minTransferMins, int maxTransferMins,
                                 Duration deadline, Consumer<Map<String, CompactResult.PathSummary>> roundPaths) {
-        return search(startId, maxTransfers, minTransferMins, maxTransferMins, deadline, roundPaths,
-                new SearchCounters());
+        return search(startId, maxTransfers, minTransferMins, maxTransferMins, NetworkMode.LIVE, deadline,
+                roundPaths, new SearchCounters());
     }
 
-    /** {@link #search}, adding what it did to counters: the browser benchmark reads them (#39). */
+    /** {@link #search} in the mode, adding what it did to counters: the browser benchmark reads them (#39). */
     CompactResult search(String startId, int maxTransfers, int minTransferMins, int maxTransferMins,
-                         Duration deadline, Consumer<Map<String, CompactResult.PathSummary>> roundPaths,
-                         SearchCounters counters) {
-        RoundSearch running = start(startId, maxTransfers, minTransferMins, maxTransferMins, deadline, counters);
+                         NetworkMode mode, Duration deadline,
+                         Consumer<Map<String, CompactResult.PathSummary>> roundPaths, SearchCounters counters) {
+        RoundSearch running = start(startId, maxTransfers, minTransferMins, maxTransferMins, mode, deadline,
+                counters);
         try {
             while (running.nextRound(roundPaths)) {
                 continue;
@@ -94,19 +95,19 @@ public class CompactReachabilitySearch {
      * Starts a search that runs a round per {@link RoundSearch#nextRound}, so one with more transfers can go on from
      * where one with fewer stopped (#187). It holds its scratch until it is closed.
      */
-    RoundSearch start(String startId, int maxTransfers, int minTransferMins, int maxTransferMins, Duration deadline,
-                      SearchCounters counters) {
+    RoundSearch start(String startId, int maxTransfers, int minTransferMins, int maxTransferMins, NetworkMode mode,
+                      Duration deadline, SearchCounters counters) {
         if (maxTransfers > Byte.MAX_VALUE) throw new IllegalArgumentException("Too many transfers: " + maxTransfers);
         ServedGraph served = graph.served();
         TimetableStore store = served.store();
         SearchScratch scratch = acquire(store);
         try {
-            long[] patternDays = store.dayPatterns().weekPeriodMasks(graph.todayEpochDay());
+            TripDays tripDays = new TripDays(store, store.dayPatterns().weekPeriodMasks(graph.todayEpochDay()), mode);
             int startIndex = store.stations().indexOf(startId).orElse(LabelArena.NONE);
             StoreNetworks.Network network = startIndex == LabelArena.NONE
                     ? StoreNetworks.Network.EMPTY : store.networkOf(startIndex);
-            Run run = new Run(served, scratch, startId, startIndex, network, maxTransfers, patternDays,
-                    new CompactTransferRound.Parameters(patternDays, minTransferMins * GtfsTime.SECONDS_PER_MINUTE,
+            Run run = new Run(served, scratch, startId, startIndex, network, maxTransfers, tripDays,
+                    new CompactTransferRound.Parameters(tripDays, minTransferMins * GtfsTime.SECONDS_PER_MINUTE,
                             maxTransferMins * GtfsTime.SECONDS_PER_MINUTE),
                     counters, System.nanoTime(), deadline.toNanos());
             scratch.startSearch();
@@ -227,7 +228,7 @@ public class CompactReachabilitySearch {
         int departuresEnd = store.departuresEnd(run.startIndex());
         for (int position = store.departuresStart(run.startIndex()); position < departuresEnd; position++) {
             int event = store.departureEventAt(position);
-            if (run.patternDays()[store.dayPattern(store.tripOf(event))] != 0) {
+            if (run.tripDays().of(store.tripOf(event)) != 0) {
                 riding.add(event, 0, 0, LabelArena.NONE);
             }
         }
@@ -267,7 +268,7 @@ public class CompactReachabilitySearch {
         SearchScratch scratch = run.scratch();
         scratch.rides().clear();
         RoundRiding.Round round = new RoundRiding.Round(run.startIndex(), run.network(), transfers,
-                run.maxTransfers(), run.patternDays());
+                run.maxTransfers(), run.tripDays());
         run.counters().stopArrivals += scratch.riding().rideAll(round, scratch.candidates(), scratch.roundStations(),
                 scratch.rides());
     }

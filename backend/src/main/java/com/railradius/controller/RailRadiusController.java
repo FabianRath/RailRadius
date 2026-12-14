@@ -100,6 +100,8 @@ public class RailRadiusController {
      *
      * Example:
      *   GET /api/reachability/stream?stationId=de:8011160&maxTransfers=2&minTransferMinutes=5&maxTransferMinutes=180
+     *
+     * mode is live (the default) or theoretical, which also rides expired feeds' trips (#280).
      */
     @GetMapping(value = "/reachability/stream", produces = "text/event-stream")
     public SseEmitter streamReachability(
@@ -108,12 +110,13 @@ public class RailRadiusController {
             @RequestParam(value = "minTransferMinutes", required = false) Integer minTransferMinutes,
             @RequestParam(value = "maxTransferMinutes", required = false) Integer maxTransferMinutes,
             @RequestParam(value = "maxJourneyHours", required = false) Double maxJourneyHours,
+            @RequestParam(value = "mode", required = false) String mode,
             HttpServletRequest httpRequest) {
 
         SseEmitter emitter = new SseEmitter(streamTimeoutMs);
 
         SearchRequest req = new SearchRequest(stationId, maxTransfers, minTransferMinutes, maxTransferMinutes,
-                maxJourneyHours);
+                maxJourneyHours, mode);
         // Read here: the servlet request is recycled before the worker runs
         SearchAdmission.Client client = client(httpRequest);
 
@@ -134,10 +137,11 @@ public class RailRadiusController {
             @RequestParam(value = "minTransferMinutes", required = false) Integer minTransferMinutes,
             @RequestParam(value = "maxTransferMinutes", required = false) Integer maxTransferMinutes,
             @RequestParam(value = "maxJourneyHours", required = false) Double maxJourneyHours,
+            @RequestParam(value = "mode", required = false) String mode,
             @RequestParam("targetId")             String targetId,
             HttpServletRequest httpRequest) {
         SearchRequest req = new SearchRequest(stationId, maxTransfers, minTransferMinutes, maxTransferMinutes,
-                maxJourneyHours);
+                maxJourneyHours, mode);
         return ResponseEntity.of(reachabilityService.journey(client(httpRequest), req, targetId));
     }
 
@@ -160,7 +164,7 @@ public class RailRadiusController {
                                               HttpServletRequest httpRequest) {
         SearchRequest request = report == null ? null : new SearchRequest(report.getStationId(),
                 report.getMaxTransfers(), report.getMinTransferMinutes(), report.getMaxTransferMinutes(),
-                report.getMaxJourneyHours());
+                report.getMaxJourneyHours(), report.getMode());
         usageCounts.countBrowserSearch(client(httpRequest), request);
         return ResponseEntity.noContent().build();
     }

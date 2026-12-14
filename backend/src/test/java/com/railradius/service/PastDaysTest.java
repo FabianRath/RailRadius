@@ -58,7 +58,7 @@ class PastDaysTest {
 
                 assertThat(sameResult(browser)).as("browser file of %s on %s", region.name(), today)
                         .isEqualTo(SearchSnapshotTest.dump(withEveryDay, SearchSnapshot.RideFormat.STATIONS_AND_TIMES,
-                                BrowserDataFileTest.startIds(loaded.served(), region)));
+                                NetworkMode.LIVE, BrowserDataFileTest.startIds(loaded.served(), region)));
             }
         }
     }
@@ -94,12 +94,14 @@ class PastDaysTest {
         assertThat(result.paths("eta:H7")).containsExactly(new CompactResult.PathSummary(0, 30, false));
     }
 
-    // All of zeta's days are past on 1 April: every trip goes, and with them every count (#211)
+    // All of zeta's days are past on 1 April: its trips stay only for the theoretical mode (#280), and count none
+    // (#211)
     @Test
     void stationsOfAFeedWithOnlyPastDaysCountNoTrip() throws IOException {
         TransitGraph allPast = GtfsTestFixtures.load(tempDir, LocalDate.of(2026, 4, 1), "zeta");
 
-        assertThat(allPast.timetableStore().tripCount()).isZero();
+        TimetableStore store = allPast.timetableStore();
+        assertThat(IntStream.range(0, store.tripCount())).allMatch(trip -> !store.ridesIn(NetworkMode.LIVE, trip));
         for (String stopId : allPast.getAllStations().keySet()) {
             assertThat(allPast.stoppingTripCount(stopId)).as(stopId).isZero();
             assertThat(allPast.nextStationCount(stopId)).as(stopId).isZero();

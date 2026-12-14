@@ -17,6 +17,8 @@ final class WeekPeriodDays {
     private static final int WEEKS_PER_PERIOD = 6;
     private static final int PERIODS = 9;
     private static final int DAYS_PER_PERIOD = DAYS_PER_WEEK * WEEKS_PER_PERIOD;
+    /** How many days from the Monday of today's week on the search tells apart: its look-ahead. */
+    static final int HORIZON_DAYS = PERIODS * DAYS_PER_PERIOD;
     // 1970-01-01, epoch day 0, was a Thursday
     private static final int EPOCH_WEEKDAY = 3;
     private static final int SUNDAY = 6;
@@ -31,7 +33,7 @@ final class WeekPeriodDays {
     static long of(ServiceDays days, int todayEpochDay) {
         if (days == ServiceDays.EVERY_DAY) return ALL;
         int periodsStart = todayEpochDay - weekday(todayEpochDay);
-        int horizonEnd = periodsStart + PERIODS * DAYS_PER_PERIOD;
+        int horizonEnd = periodsStart + HORIZON_DAYS;
         long mask = 0;
         for (int day : days.epochDays().filter(d -> d >= todayEpochDay && d < horizonEnd).toArray()) {
             int offset = day - periodsStart;

@@ -220,7 +220,7 @@ class ReachabilityServiceTest {
             assertThatThrownBy(() -> service.journey(VISITOR, request, "alpha:A2"))
                     .isInstanceOf(SearchRefusal.class);
         }
-        assertThat(cache.contains(new SearchOptions("alpha:NOPE", 1, 0, 180))).isFalse();
+        assertThat(cache.contains(new SearchOptions("alpha:NOPE", 1, 0, 180, NetworkMode.LIVE))).isFalse();
         RecordingEmitter fullBudget = new RecordingEmitter();
         service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 5), fullBudget);
         assertThat(fullBudget.done().get("total")).isEqualTo(fullBudget.streamedStopIds().size());
@@ -518,7 +518,7 @@ class ReachabilityServiceTest {
         service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), emitter);
 
         assertThat(emitter.sendAttempts).isEqualTo(1);
-        assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180))).isFalse();
+        assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180, NetworkMode.LIVE))).isFalse();
     }
 
     @Test
@@ -540,7 +540,7 @@ class ReachabilityServiceTest {
 
         assertThat(emitter.texts).noneMatch(text -> text.contains("event:error"));
         assertThat(emitter.completed).isTrue();
-        assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180))).isTrue();
+        assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180, NetworkMode.LIVE))).isTrue();
     }
 
     @Test
@@ -554,7 +554,7 @@ class ReachabilityServiceTest {
 
         service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), emitter);
 
-        assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180))).isFalse();
+        assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180, NetworkMode.LIVE))).isFalse();
         assertThat(gate.runIfFree(() -> true)).isPresent();
     }
 
@@ -570,7 +570,8 @@ class ReachabilityServiceTest {
         try {
             assertThat(emitter.firstSendWaits.await(HeldPermit.TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
             // While the first round's send still waits (GHSA-9rg5-w5wc-3q94)
-            assertThat(eventually(() -> cache.contains(new SearchOptions("alpha:A1", 3, 0, 180)))).isTrue();
+            assertThat(eventually(() -> cache.contains(new SearchOptions("alpha:A1", 3, 0, 180, NetworkMode.LIVE))))
+                    .isTrue();
             assertThat(eventually(() -> gate.runIfFree(() -> true).isPresent())).isTrue();
         } finally {
             emitter.reading.countDown();
@@ -615,7 +616,7 @@ class ReachabilityServiceTest {
         assertThat(emitter.searchError().getWaitSeconds()).isPositive();
         assertThat(emitter.completed).isTrue();
         assertThat(emitter.error).isNull();
-        assertThat(cache.contains(new SearchOptions("alpha:A2", 0, 0, 180))).isFalse();
+        assertThat(cache.contains(new SearchOptions("alpha:A2", 0, 0, 180, NetworkMode.LIVE))).isFalse();
     }
 
     @Test
@@ -679,7 +680,7 @@ class ReachabilityServiceTest {
                 .containsExactly("TOO_SLOW", null);
         assertThat(emitter.completed).isTrue();
         assertThat(emitter.error).isNull();
-        assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180))).isFalse();
+        assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180, NetworkMode.LIVE))).isFalse();
         assertThat(gate.runIfFree(() -> true)).isPresent();
     }
 
@@ -830,7 +831,7 @@ class ReachabilityServiceTest {
 
     private static SearchRequest request(String start, int maxTransfers, int minTransferMins,
                                                int maxTransferMins, Double maxJourneyHours) {
-        return new SearchRequest(start, maxTransfers, minTransferMins, maxTransferMins, maxJourneyHours);
+        return new SearchRequest(start, maxTransfers, minTransferMins, maxTransferMins, maxJourneyHours, null);
     }
 
     // A clock that stands still, so the budget never refills during the test

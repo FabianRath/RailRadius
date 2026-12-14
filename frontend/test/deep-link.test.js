@@ -19,6 +19,14 @@ test('the wait limit switched off is written as the whole wait range (B56)', () 
     assert.equal(formatLink(STATION, query), 'from=austria:1290401&transfers=1&minwait=0&maxwait=360');
 });
 
+test('a link names the theoretical network, and leaves the live one out (#280)', () => {
+    assert.equal(formatLink(STATION, { ...defaultQuery(), theoretical: true }),
+        'from=austria:1290401&transfers=1&mode=theoretical');
+    assert.equal(parseLink('?from=austria:1290401&mode=theoretical').query.theoretical, true);
+    assert.equal(parseLink('?from=austria:1290401&mode=live').query.theoretical, false);
+    assert.equal(parseLink('?from=austria:1290401&mode=other').query.theoretical, false);
+});
+
 test('a link without a start station is no search', () => {
     assert.equal(parseLink('?transfers=2'), null);
 });
@@ -41,7 +49,9 @@ test('a query survives the round trip through a link', () => {
     const queries = [
         defaultQuery(),
         { ...defaultQuery(), waitLimited: false },
-        { maxTransfers: 0, maxJourneyHours: 24, waitLimited: true, minWaitMinutes: 200, maxWaitMinutes: 100 }
+        { ...defaultQuery(), theoretical: true },
+        { maxTransfers: 0, maxJourneyHours: 24, waitLimited: true, minWaitMinutes: 200, maxWaitMinutes: 100,
+            theoretical: false }
     ];
     queries.forEach(query => {
         assert.deepEqual(parseLink(`?${formatLink(STATION, query)}`), { stationId: STATION, query });

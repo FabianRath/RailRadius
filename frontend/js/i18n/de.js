@@ -20,6 +20,7 @@ export default {
     'board.pickStationFirst': 'Erst einen Bahnhof wählen',
     'board.stop': 'Stopp',
     'board.maxChanges': 'max. {changes}',
+    'board.theoretical': 'Theoretisch',
 
     'options.limitWait': 'Umstiegszeit begrenzen',
     'options.limitWaitSwitch': 'Wartezeit beim Umstieg begrenzen',
@@ -28,6 +29,9 @@ export default {
     'options.minutesUnit': 'min',
     'options.waitRangeError': 'Die kürzeste Wartezeit darf nicht über der längsten liegen',
     'options.areas': 'Reichweite als Flächen zeigen',
+    'options.theoretical': 'Theoretisches Netz',
+    'options.theoreticalHint': 'Mit abgelaufenen Fahrplänen: wohin das Netz im Prinzip reicht, nicht was du buchen'
+        + ' kannst',
     'options.waitRange': '{min}–{max} min',
     'options.waitMax': 'max. {duration}',
 

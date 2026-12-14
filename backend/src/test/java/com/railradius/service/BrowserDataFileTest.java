@@ -30,6 +30,8 @@ class BrowserDataFileTest {
     // Relative to backend/, where Maven runs the tests; the browser engine's build check reads it (browser-engine/)
     private static final Path ENGINE_CHECK_DIR = Path.of("target/browser-engine-check");
     private static final String SAME_RESULT_SUFFIX = ".same-result.txt";
+    // The theoretical searches' files (#280) are named <combination>.<region>.theoretical...
+    private static final String THEORETICAL_INFIX = ".theoretical";
     // A store-positions dump line: station, transfers, minutes, then the rides as "trip board alight | ..."
     private static final String FIELD_SEPARATOR = "\t";
     private static final String RIDE_SEPARATOR = " \\| ";
@@ -64,10 +66,11 @@ class BrowserDataFileTest {
     }
 
     /**
-     * Per region (#258), searches from each of the region's stations. Strict: the same rides at the same store
-     * positions as the server, counted within the region. Same result: what the server finds (#32). Each region's
-     * file, its strict results and its same-result results are also left in {@link #ENGINE_CHECK_DIR}: the browser
-     * engine's build check searches the same file in WebAssembly and must find the same (#10).
+     * Per region (#258), searches from each of the region's stations, live and theoretical (#280). Strict: the same
+     * rides at the same store positions as the server, counted within the region. Same result: what the server finds
+     * (#32). Each region's file, and per mode its strict results and its same-result results, are also left in
+     * {@link #ENGINE_CHECK_DIR}: the browser engine's build check searches the same file in WebAssembly and must find
+     * the same (#10).
      */
     @ParameterizedTest
     @MethodSource("feedCombinations")
@@ -80,21 +83,30 @@ class BrowserDataFileTest {
             write(server.served(), region, file);
             TransitGraph browser = TransitGraph.withToday(GtfsTestFixtures.TODAY);
             browser.serve(BrowserDataFile.read(file));
-            List<String> starts = startIds(server.served(), region);
-            String strict = inRegion(SearchSnapshotTest.dump(server, SearchSnapshot.RideFormat.STORE_POSITIONS, starts),
-                    region);
-            String sameResult = SearchSnapshotTest.dump(server, SearchSnapshot.RideFormat.STATIONS_AND_TIMES, starts);
-
-            assertThat(SearchSnapshotTest.dump(browser, SearchSnapshot.RideFormat.STORE_POSITIONS)).as(region.name())
-                    .isEqualTo(strict);
-            assertThat(SearchSnapshotTest.dump(browser, SearchSnapshot.RideFormat.STATIONS_AND_TIMES))
-                    .as(region.name()).isEqualTo(sameResult);
             String name = combination + "." + region.name();
             Files.createDirectories(ENGINE_CHECK_DIR);
             Files.copy(file, ENGINE_CHECK_DIR.resolve(name + ".bin"), StandardCopyOption.REPLACE_EXISTING);
-            Files.writeString(ENGINE_CHECK_DIR.resolve(name + ".txt"), strict);
-            Files.writeString(ENGINE_CHECK_DIR.resolve(name + SAME_RESULT_SUFFIX), sameResult);
+            for (NetworkMode mode : NetworkMode.values()) {
+                String modeName = mode == NetworkMode.LIVE ? name : name + THEORETICAL_INFIX;
+                checkAndLeaveForTheEngine(server, browser, region, mode, modeName);
+            }
         }
+    }
+
+    private static void checkAndLeaveForTheEngine(TransitGraph server, TransitGraph browser, StoreRegion region,
+                                                  NetworkMode mode, String name) throws IOException {
+        List<String> starts = startIds(server.served(), region);
+        String strict = inRegion(SearchSnapshotTest.dump(server, SearchSnapshot.RideFormat.STORE_POSITIONS, mode,
+                starts), region);
+        String sameResult = SearchSnapshotTest.dump(server, SearchSnapshot.RideFormat.STATIONS_AND_TIMES, mode,
+                starts);
+
+        assertThat(SearchSnapshotTest.dump(browser, SearchSnapshot.RideFormat.STORE_POSITIONS, mode))
+                .as(name).isEqualTo(strict);
+        assertThat(SearchSnapshotTest.dump(browser, SearchSnapshot.RideFormat.STATIONS_AND_TIMES, mode))
+                .as(name).isEqualTo(sameResult);
+        Files.writeString(ENGINE_CHECK_DIR.resolve(name + ".txt"), strict);
+        Files.writeString(ENGINE_CHECK_DIR.resolve(name + SAME_RESULT_SUFFIX), sameResult);
     }
 
     // The mini feeds have no calendar, so no days to list: the graph gets made-up ones. Nothing of "merged" is left

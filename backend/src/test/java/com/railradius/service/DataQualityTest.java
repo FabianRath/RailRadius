@@ -75,10 +75,12 @@ class DataQualityTest {
     }
 
     @Test
-    void theTierFitsTheLowBitsAndLeavesTheThirdBitFree() {
+    void theTierFitsTheLowBitsAndTheThirdBitMarksATheoreticalTrip() {
         for (DataQuality quality : DataQuality.values()) {
-            assertThat(DataQuality.ofBits(quality.bits())).isEqualTo(quality);
-            assertThat(DataQuality.ofBits((byte) (quality.bits() | 0b100))).isEqualTo(quality);
+            assertThat(DataQuality.ofBits(quality.bits(false))).isEqualTo(quality);
+            assertThat(DataQuality.ofBits(quality.bits(true))).isEqualTo(quality);
+            assertThat(DataQuality.isTheoretical(quality.bits(false))).isFalse();
+            assertThat(DataQuality.isTheoretical(quality.bits(true))).isTrue();
         }
     }
 

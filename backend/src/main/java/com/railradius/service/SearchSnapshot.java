@@ -81,11 +81,14 @@ final class SearchSnapshot {
     private final TransitGraph graph;
     private final CompactReachabilitySearch search;
     private final RideFormat rideFormat;
+    private final NetworkMode mode;
 
-    SearchSnapshot(TransitGraph graph, RideFormat rideFormat) {
+    /** Searches in the mode (#280); the dump doesn't say which, its file name does. */
+    SearchSnapshot(TransitGraph graph, RideFormat rideFormat, NetworkMode mode) {
         this.graph = graph;
         this.search = new CompactReachabilitySearch(graph);
         this.rideFormat = rideFormat;
+        this.mode = mode;
     }
 
     /** Today first, then one section per start and transfer limit 0 to {@link #MAX_TRANSFERS}. */
@@ -96,7 +99,8 @@ final class SearchSnapshot {
                 out.write("## " + startId + " maxTransfers " + maxTransfers + "\n");
                 // No deadline: the oracle must answer every search, however slow the machine
                 CompactResult result = search.search(startId, maxTransfers, MIN_TRANSFER_MINUTES,
-                        MAX_TRANSFER_MINUTES, CompactReachabilitySearch.NO_DEADLINE, roundPaths -> {});
+                        MAX_TRANSFER_MINUTES, mode, CompactReachabilitySearch.NO_DEADLINE, roundPaths -> {},
+                        new SearchCounters());
                 Map<String, List<CompactResult.PathSummary>> pathsByStation = new TreeMap<>();
                 result.forEachStation(pathsByStation::put);
                 for (Map.Entry<String, List<CompactResult.PathSummary>> station : pathsByStation.entrySet()) {
@@ -248,7 +252,7 @@ final class SearchSnapshot {
         List<String> unknown = startIds.stream().filter(id -> graph.getStation(id) == null).toList();
         if (!unknown.isEmpty()) throw new IllegalArgumentException("Not in the cache file: " + unknown);
         try (Writer out = writer(Path.of(args[3]))) {
-            new SearchSnapshot(graph, rideFormat).write(startIds, out);
+            new SearchSnapshot(graph, rideFormat, NetworkMode.LIVE).write(startIds, out);
         }
         log.info("Wrote the snapshot of {} starts to {} in {} s", startIds.size(), args[3],
                 TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis() - startMs));
