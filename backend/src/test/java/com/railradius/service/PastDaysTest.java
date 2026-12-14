@@ -118,7 +118,8 @@ class PastDaysTest {
 
         assertThat(everyDay.nextStationCount("zeta:Z7")).isEqualTo(1);
         assertThat(lastWeekend.nextStationCount("zeta:Z7")).isZero();
-        assertThat(lastWeekend.stoppingTripCount("zeta:Z7", NetworkMode.LIVE)).isEqualTo(everyDay.stoppingTripCount("zeta:Z7", NetworkMode.LIVE) - 1);
+        assertThat(lastWeekend.stoppingTripCount("zeta:Z7", NetworkMode.LIVE))
+                .isEqualTo(everyDay.stoppingTripCount("zeta:Z7", NetworkMode.LIVE) - 1);
     }
 
     private static String sameResult(TransitGraph graph) throws IOException {
