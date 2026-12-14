@@ -13,7 +13,6 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
@@ -58,7 +57,8 @@ public class StationSearchIndex {
                 .filter(s -> s.getName() != null)
                 .collect(Collectors.partitioningBy(s -> store.nextStationCount(s.getId()) > 0));
         List<Station> live = bestConnectedFirst(byLive.get(true), s -> store.nextStationCount(s.getId()));
-        List<Station> expiredOnly = bestConnectedFirst(byLive.get(false), s -> nextStationCountOfAnyTrip(store, s));
+        List<Station> expiredOnly = bestConnectedFirst(byLive.get(false), s -> store.stations().indexOf(s.getId())
+                .stream().map(store::theoreticalNextStationCount).findFirst().orElse(0));
         List<Station> ranked = Stream.concat(live.stream(), expiredOnly.stream()).toList();
         List<String> names = ranked.stream().map(station -> joinedVariants(station, translatedNames)).toList();
 
@@ -88,18 +88,6 @@ public class StationSearchIndex {
                 .toList();
     }
 
-    /**
-     * How many stations any train runs to from the station without a stop between, an expired feed's included; the
-     * store's own count is over live trains only ({@link StationCounts}).
-     */
-    private static int nextStationCountOfAnyTrip(TimetableStore store, Station station) {
-        OptionalInt index = store.stations().indexOf(station.getId());
-        if (index.isEmpty()) return 0;
-        return (int) IntStream.range(store.departuresStart(index.getAsInt()), store.departuresEnd(index.getAsInt()))
-                .map(position -> store.station(store.departureEventAt(position) + 1))
-                .distinct()
-                .count();
-    }
 
     /**
      * The variants of the station's name, of its romanization (#205: the name the page shows for one without Latin

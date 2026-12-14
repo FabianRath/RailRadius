@@ -180,8 +180,8 @@ public class RailRadiusController {
             @RequestParam("q") String query,
             @RequestParam(value = "limit", defaultValue = "50") int limit,
             @RequestParam(value = "mode", required = false) String mode) {
-        
-        List<Station> stations = stationSearchIndex.search(query, limit, NetworkMode.parse(mode));
+        NetworkMode networkMode = NetworkMode.parse(mode);
+        List<Station> stations = stationSearchIndex.search(query, limit, networkMode);
         
         List<StationSearchResult> results = stations.stream()
                 .map(station -> new StationSearchResult(
@@ -190,7 +190,7 @@ public class RailRadiusController {
                         station.getLatitude(),
                         station.getLongitude(),
                         station.getCountry(),
-                        transitGraph.stoppingTripCount(station.getId())
+                        transitGraph.stoppingTripCount(station.getId(), networkMode)
                 ))
                 .toList();
         
