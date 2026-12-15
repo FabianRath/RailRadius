@@ -418,6 +418,8 @@ Malaysia (`gtfs_malaysia.zip`, KTMB, 46 kB) and Thailand (`gtfs_thailand.zip`, 4
 
 Amtrak (`gtfs_amtrak.zip`, 19 MB) and VIA Rail (`gtfs_via-rail.zip`, 1 MB) on top, parsed fresh on 2026-12-15: 56 zips in 326 s at `-Xmx8g`, 623,948 trips, 46,172 stations, store in memory 268.5 MB. The North America track box (`-131,24,-59,59.5`, the US network mostly freight) makes `rail-tracks.bin` 160 → 209 MB (MiB; 23.4 M points, 1.97 M junctions), not near Europe's size, so the whole box stays. Live heap after a full GC, idle after a few searches: 762 MB (594 MB on 2026-12-13 with Japan; the growth is the track network, the new feeds and dev's changes since), well under the server's `-Xmx2g`. Chicago Union Station, 3 transfers: 513 stations (31 in Canada) in 232 ms; Toronto: 528 in 77 ms.
 
+The 24 US and Canadian commuter feeds on top (#244), parsed fresh on 2026-12-15: 80 zips in 319 s at `-Xmx8g`, 634,341 trips (+10,393 in the store; their 72,000 trips include feeds with one trip per date, which fold into day patterns: UP Express publishes 28,502), 47,177 stations, store in memory 272.7 MB. Live heap after a full GC, idle after a few searches: 905 MB (762 MB before), under `-Xmx2g`. 3 transfers: New York Penn 1,098 stations in 487 ms, Chicago Union 1,181 in 52 ms, Toronto 1,136 in 12 ms.
+
 ## Station name sources (#205, 2026-12-02)
 
 `scripts/station-names.sh` (dev machine, osmium-tool 1.19.1, Europe's `europe.osm.pbf` of 2026-11-27 in `RAIL_TILES_WORK=E:/TMP/osm-rail`):
