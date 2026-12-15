@@ -36,6 +36,7 @@ Tiny feeds. `GtfsTestFixtures` zips each folder to `gtfs_<name>.zip`, where the 
   - GT3 line 85, type 102, "000009": GK 10:00 → GH 14:00 (→ "ECE 9")
   - GT4 RE7, DB Regio, type 106, "04711": GK 11:00 → GH 15:00 (no rule, → "4711")
   - GT5 line 823 of agency BX "Germany Bus", type 100: GK 16:00 → GB Germany Busplatz 16:30. The tests' `not-rail.txt` names the agency, so the trip is dropped and GB, which nothing else serves, is reported as removed (#129)
+  - GT6 line "SEV" of DB Regio, type 106, a replacement bus: GK 17:00 → GE Germany Ersatzhalt 17:20. The tests' `not-rail.txt` names the route, so the trip is dropped and GE is reported as removed (#244)
 - **testjapan** (loaded alone, by the not-rail test of #244): JC Japan C, JA Japan A, JM1 Japan Metro One, JM2 Japan Metro Two, JB Japan B, JD Japan D, JE Japan E. The tests' `not-rail.txt` has a `stop` rule for JM1 and JM2 and an `edge` rule for JE and JD, so trips are cut there
   - JT1 through train of "Japan Private Rail", type 106: JC 08:00 → JA 08:10 → JM1 08:15 → JM2 08:20 → JB 08:25 → JD 08:35. Its parts JC → JA and JB → JD stay
   - JT2 of "Japan City Metro", type 106: JA 09:00 → JM1 09:05 → JM2 09:10 → JB 09:15. No part has two stops, so it vanishes and leaves no JA → JB edge

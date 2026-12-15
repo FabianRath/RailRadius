@@ -23,7 +23,18 @@ class NotRailTripsTest {
         assertThat(network.getNeighbors("germany:GK")).doesNotContain("germany:GB");
         assertThat(network.removedStations())
                 .extracting(RemovedStation::getStopId, RemovedStation::getRule, RemovedStation::getGroup)
-                .containsExactly(tuple("germany:GB", "germany;agency;Germany Bus", "Bus lines published as rail"));
+                .contains(tuple("germany:GB", "germany;agency;Germany Bus", "Bus lines published as rail"));
+    }
+
+    @Test
+    void replacementBusRouteOfATrainAgencyIsDroppedByItsName() throws IOException {
+        RailNetwork network = GtfsTestFixtures.network(tempDir, "germany");
+
+        assertThat(network.getStation("germany:GE")).isNull();
+        assertThat(network.getNeighbors("germany:GK")).doesNotContain("germany:GE").contains("germany:GH");
+        assertThat(network.removedStations())
+                .extracting(RemovedStation::getStopId, RemovedStation::getRule, RemovedStation::getGroup)
+                .contains(tuple("germany:GE", "germany;route;SEV", "Replacement buses filed under a train type"));
     }
 
     @Test

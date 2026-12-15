@@ -8,3 +8,8 @@
 malaysia;ktmb;0;109
 # The Red Lines from Krung Thep Aphiwat (SRTET); the BTS skytrain (BTSC), filed the same way, stays out
 thailand;SRTET;0;109
+
+## Suburban railways filed as metros (400)
+# Metro Trains Melbourne: every line of Transport Victoria's metropolitan train feed, its replacement buses too
+# (not-rail.txt drops those)
+victoria-metro;;400;109

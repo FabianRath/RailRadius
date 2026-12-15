@@ -14,7 +14,8 @@ import java.util.regex.Pattern;
 
 /**
  * Trips that feeds publish as rail but that are buses, coaches or metros, from {@code not-rail.txt} (#129): the loader
- * drops them, and a stop only they served is no station. A rule names a whole agency, a raw stop ID prefix that
+ * drops them, and a stop only they served is no station. A rule names a whole agency, a route by its name (such as
+ * the replacement buses a feed files under its train type, #244), a raw stop ID prefix that
  * marks a coach stop (a trip that calls at one is a coach), or a raw stop ID that is no rail station though rail trips
  * call at it, such as a metro station that through trains run across: trips are cut there and keep their parts on
  * either side; or two raw stop IDs, joined by {@code |}, between which trips run on no railway, such as a metro hop
@@ -27,7 +28,7 @@ final class NotRailRules {
     private static final String EDGE_SEPARATOR = "|";
 
     enum Kind {
-        AGENCY("agency"), STOP_PREFIX("stop-prefix"), STOP("stop"), EDGE("edge");
+        AGENCY("agency"), ROUTE("route"), STOP_PREFIX("stop-prefix"), STOP("stop"), EDGE("edge");
 
         private final String keyword;
 
@@ -74,6 +75,11 @@ final class NotRailRules {
         return find(source, Kind.AGENCY, rule -> rule.value.equals(agencyName));
     }
 
+    /** The rule that makes every route of that name not rail: its short name, or its long name if it has none. */
+    Optional<Rule> ofRoute(String source, String routeName) {
+        return find(source, Kind.ROUTE, rule -> rule.value.equals(routeName));
+    }
+
     /** The rule that makes a trip calling at the raw stop not rail. */
     Optional<Rule> ofStop(String source, String rawStopId) {
         return find(source, Kind.STOP_PREFIX, rule -> rawStopId.startsWith(rule.value));
@@ -108,7 +114,8 @@ final class NotRailRules {
                 .findFirst();
     }
 
-    // Format: source;agency;agency_name, source;stop-prefix;raw stop ID prefix, source;stop;raw stop ID
+    // Format: source;agency;agency_name, source;route;route name, source;stop-prefix;raw stop ID prefix,
+    // source;stop;raw stop ID
     // or source;edge;raw stop ID|raw stop ID
     private static Rule parse(String line, String group) {
         String[] fields = line.split(";", RULE_FIELDS);

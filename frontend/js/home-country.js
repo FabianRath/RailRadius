@@ -31,6 +31,15 @@ const COUNTRY_BY_TIME_ZONE = {
     'Atlantic/Faroe': 'FO',
     'Atlantic/Madeira': 'PT',
     'Atlantic/Reykjavik': 'IS',
+    'Australia/Adelaide': 'AU',
+    'Australia/Brisbane': 'AU',
+    'Australia/Broken_Hill': 'AU',
+    'Australia/Darwin': 'AU',
+    'Australia/Hobart': 'AU',
+    'Australia/Lindeman': 'AU',
+    'Australia/Melbourne': 'AU',
+    'Australia/Perth': 'AU',
+    'Australia/Sydney': 'AU',
     'Europe/Amsterdam': 'NL',
     'Europe/Andorra': 'AD',
     'Europe/Athens': 'GR',
@@ -87,6 +96,7 @@ const COUNTRY_BY_TIME_ZONE = {
     'Europe/Zagreb': 'HR',
     'Europe/Zaporozhye': 'UA',
     'Europe/Zurich': 'CH',
+    'Pacific/Auckland': 'NZ',
 };
 
 // Places whose 1-transfer search reaches about 500 stations on the full data (or the most a small network gives), so
@@ -96,6 +106,7 @@ const COUNTRY_BY_TIME_ZONE = {
 // search knows the station by (Macedonian names only by their English translation).
 const EXAMPLE_STATION_NAMES = {
     AT: 'Krems Bahnhof',
+    AU: 'Albury',
     BE: 'Hasselt',
     BG: 'Пловдив',
     CA: 'Sudbury',
@@ -125,6 +136,7 @@ const EXAMPLE_STATION_NAMES = {
     MY: 'Taiping',
     NL: 'Zwolle',
     NO: 'Hamar',
+    NZ: 'Papakura',
     PL: 'Hajnówka',
     PT: 'Coimbra',
     RO: 'Constanța',
