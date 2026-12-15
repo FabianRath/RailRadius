@@ -51,7 +51,8 @@ final class EarlyEndingOperators {
 
     private static Map<String, OperatorTrips> readTripsByOperator(ZipFile zipFile, String source)
             throws IOException {
-        Map<String, RailRoute> routes = RailTripReader.loadRailRoutes(zipFile, source, new TrainCategories());
+        Map<String, RailRoute> routes = RailTripReader.loadRailRoutes(zipFile, source, new TrainCategories(),
+                new RouteTypes(), new TwoLanguageNames());
         Map<String, OperatorTrips> tripsByOperator = new HashMap<>();
         try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "trips.txt")) {
             int routeCol = csv.column("route_id");

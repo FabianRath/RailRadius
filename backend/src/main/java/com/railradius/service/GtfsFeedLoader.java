@@ -55,6 +55,10 @@ public class GtfsFeedLoader {
     private static final String PART_SEPARATOR = "@";
     // Between a trip's ID and the number of its part, when a not-rail stop cuts it (#244)
     private static final String CUT_SEPARATOR = "~";
+    // Between a headway trip's ID and the departure, in seconds, of one of its runs (#244)
+    private static final String HEADWAY_SEPARATOR = "~h";
+    // The hops into and out of one stop in the wrong place: more than this many impossible hops are placeholder times
+    private static final int MAX_TOO_FAST_HOPS = 2;
 
     // Some feeds split one platform into separate arrival and departure stops
     private static final List<Pattern> ARRIVAL_DEPARTURE_PATTERNS = List.of(
@@ -77,6 +81,9 @@ public class GtfsFeedLoader {
     private final StationOverrides overrides = new StationOverrides();
     private final NotRailRules notRailRules = new NotRailRules();
     private final FeedQualities feedQualities = new FeedQualities();
+    private final RouteTypes routeTypes = new RouteTypes();
+    private final TwoLanguageNames twoLanguageNames = new TwoLanguageNames();
+    private final PlaceholderTrips placeholderTrips = new PlaceholderTrips();
 
     /** timeZone is the stop's {@code stop_timezone}, null if it has none. */
     private record GtfsStop(String stopId, String name, double lat, double lon, String parentStation,
@@ -97,7 +104,7 @@ public class GtfsFeedLoader {
                               Map<String, String> rawToCanonicalService,
                               Map<String, String> rawToCanonicalStop, Map<String, Station> stations,
                               Set<String> hiddenRawStops, Map<String, NotRailRules.Rule> notRailTrips,
-                              Map<String, NotRailRules.Rule> notRailStops) {}
+                              Map<String, NotRailRules.Rule> notRailStops, TripFrequencies frequencies) {}
 
     GtfsFeedLoader(@Qualifier("gtfsParseExecutor") Executor feedParser) {
         this.feedParser = feedParser;
@@ -187,12 +194,16 @@ public class GtfsFeedLoader {
 
     private ParsedFeed readFeed(File file, String source, int todayEpochDay) throws IOException {
         try (ZipFile zipFile = new ZipFile(file)) {
-            Map<String, RailRoute> routes = RailTripReader.loadRailRoutes(zipFile, source, trainCategories);
+            Map<String, RailRoute> routes = RailTripReader.loadRailRoutes(zipFile, source, trainCategories,
+                    routeTypes, twoLanguageNames);
             FeedClock clock = FeedClock.read(zipFile, (int) LocalDate.now(FeedClock.REFERENCE_ZONE).toEpochDay());
             Map<String, GtfsStop> stops = loadStops(zipFile);
+            StopNameTranslations translations = StopNameTranslations.load(zipFile);
+            splitTwoLanguageNames(stops, source, translations);
             warnOfUnknownCutStops(stops, source);
             Map<String, RailTrip> trips = RailTripReader.loadRailTrips(zipFile, routes,
-                    trainCategories.columnOf(source).orElse(null), feedQualities.of(source));
+                    trainCategories.columnOf(source).orElse(null), feedQualities.of(source), source, twoLanguageNames);
+            dropPlaceholderTrips(trips, routes, source);
             Map<String, NotRailRules.Rule> notRailTrips = dropAgencyTrips(trips, routes, source);
             log.info("  Loaded {} rail routes, {} stops, {} rail trips ({} of not-rail agencies dropped)",
                     routes.size(), stops.size(), trips.size(), notRailTrips.size());
@@ -206,7 +217,6 @@ public class GtfsFeedLoader {
             Map<String, Station> stations = new HashMap<>();
             StationNameCasing casing =
                     StationNameCasing.of(zipFile, stops.values().stream().map(GtfsStop::name).toList());
-            StopNameTranslations translations = StopNameTranslations.load(zipFile);
             Map<String, String> rawToCanonical = buildStations(stops, source, clock, casing, translations, stations);
             log.info("  Stop ID mapping: {} raw IDs -> {} canonical IDs",
                     rawToCanonical.size(), rawToCanonical.values().stream().distinct().count());
@@ -225,7 +235,8 @@ public class GtfsFeedLoader {
             Map<String, ServiceDays> canonicalServices = new HashMap<>();
             Map<String, String> rawToCanonicalService = canonicalServices(services, trips, source, canonicalServices);
             FeedTables tables = new FeedTables(source, clock, routes, trips, canonicalServices, rawToCanonicalService,
-                    rawToCanonical, stations, hiddenRawStops, notRailTrips, new ConcurrentHashMap<>());
+                    rawToCanonical, stations, hiddenRawStops, notRailTrips, new ConcurrentHashMap<>(),
+                    TripFrequencies.load(zipFile, trips.keySet()));
             List<ParsedFeed.Trip> parsedTrips = loadStopTimes(zipFile, tables);
             return new ParsedFeed(appliedOverrides, timespan, canonicalServices, stations, parsedTrips,
                     removedStations(tables), translatedNames, expired);
@@ -241,6 +252,21 @@ public class GtfsFeedLoader {
         LocalDate lastDay = timespan.validity().lastDay();
         log.info("  Expired on {}: its last 4 weeks repeat, in the theoretical mode only", lastDay);
         return RollingCalendar.repeated(calendar, (int) lastDay.toEpochDay(), todayEpochDay);
+    }
+
+    /**
+     * Drops the trips {@code placeholder-trips.txt} names, by trip or by agency (#244); a trip the feed lacks is
+     * stale, a WARN.
+     */
+    private void dropPlaceholderTrips(Map<String, RailTrip> trips, Map<String, RailRoute> routes, String source) {
+        Set<String> namedTrips = placeholderTrips.tripsOf(source);
+        Set<String> agencies = placeholderTrips.agenciesOf(source);
+        if (namedTrips.isEmpty() && agencies.isEmpty()) return;
+        int before = trips.size();
+        List<String> unknown = namedTrips.stream().filter(tripId -> trips.remove(tripId) == null).sorted().toList();
+        trips.values().removeIf(trip -> agencies.contains(routes.get(trip.routeId()).agencyId()));
+        log.info("  Dropped {} trips with placeholder times (placeholder-trips.txt)", before - trips.size());
+        if (!unknown.isEmpty()) log.warn("  placeholder-trips.txt names trips the feed lacks: {}", unknown);
     }
 
     /** A stop or edge rule naming a stop the feed lacks is stale: the feed renamed it, and its trips now run across. */
@@ -331,6 +357,18 @@ public class GtfsFeedLoader {
         });
         log.info("  Translated names: {} stations", translatedNames.size());
         return translatedNames;
+    }
+
+    /** In a feed whose names hold two languages, each stop keeps its local name and gets the English one (#244). */
+    private void splitTwoLanguageNames(Map<String, GtfsStop> stops, String source,
+                                       StopNameTranslations translations) {
+        stops.replaceAll((stopId, stop) -> twoLanguageNames.stopName(source, stop.name())
+                .map(name -> {
+                    if (name.english() != null) translations.addEnglish(stopId, name.english());
+                    return new GtfsStop(stopId, name.local(), stop.lat(), stop.lon(), stop.parentStation(),
+                            stop.timeZone());
+                })
+                .orElse(stop));
     }
 
     private Map<String, GtfsStop> loadStops(ZipFile zipFile) throws IOException {
@@ -563,12 +601,33 @@ public class GtfsFeedLoader {
                 continue;
             }
             stopTimes.sort(Comparator.comparingInt(GtfsStopTime::sequence));
+            if (hasPlaceholderTimes(stopTimes, tables)) {
+                counts.droppedTooFast++;
+                log.debug("  Dropped trip {}: placeholder times, hops faster than any train", tripEntry.getKey());
+                continue;
+            }
             List<List<GtfsStopTime>> parts = cutAtNotRailStops(stopTimes, tables);
             String tripId = StopIds.of(tables.source(), tripEntry.getKey());
+            List<Integer> departures = tables.frequencies().departuresOf(tripEntry.getKey());
             for (int i = 0; i < parts.size(); i++) {
                 String partId = parts.size() == 1 ? tripId : tripId + CUT_SEPARATOR + (i + 1);
-                addTrip(tables.trips().get(tripEntry.getKey()), partId, parts.get(i), tables, counts, parsedTrips);
+                RailTrip trip = tables.trips().get(tripEntry.getKey());
+                if (departures.isEmpty()) {
+                    addTrip(trip, partId, parts.get(i), tables, counts, parsedTrips);
+                    continue;
+                }
+                // A trip run at headways (#244): once per departure, moved so that it leaves its first stop then
+                int firstDepartureSeconds = stopTimes.getFirst().departureSeconds();
+                for (int departureSeconds : departures) {
+                    addTrip(trip, partId + HEADWAY_SEPARATOR + departureSeconds,
+                            shifted(parts.get(i), departureSeconds - firstDepartureSeconds), tables, counts,
+                            parsedTrips);
+                }
             }
+        }
+        if (counts.droppedTooFast > 0) {
+            log.warn("  Batch: {} trips dropped for placeholder times (hops faster than any train)",
+                    counts.droppedTooFast);
         }
         if (counts.skippedNoMapping > 0 || counts.skippedSelfLoop > 0) {
             log.warn("  Batch: {} edges added, {} skipped (no mapping), {} skipped (self-loop)",
@@ -582,6 +641,28 @@ public class GtfsFeedLoader {
         private int added;
         private int skippedNoMapping;
         private int skippedSelfLoop;
+        private int droppedTooFast;
+    }
+
+    /**
+     * Whether the trip's times are placeholders (#244: Thailand's SRT expresses, one minute per stop over 600 km): more
+     * hops between stops far apart than {@link #MAX_TOO_FAST_HOPS} take a time no train is that fast in. One stop in
+     * the wrong place makes at most two such hops, and its trips stay for {@link StationSanity} to flag it.
+     */
+    private static boolean hasPlaceholderTimes(List<GtfsStopTime> stopTimes, FeedTables tables) {
+        int tooFastHops = 0;
+        for (int i = 1; i < stopTimes.size(); i++) {
+            Station from = tables.stations().get(tables.rawToCanonicalStop().get(stopTimes.get(i - 1).stopId()));
+            Station to = tables.stations().get(tables.rawToCanonicalStop().get(stopTimes.get(i).stopId()));
+            if (from == null || to == null) continue;
+            double distanceMeters = Coordinates.distanceMeters(from.getLatitude(), from.getLongitude(),
+                    to.getLatitude(), to.getLongitude());
+            int seconds = stopTimes.get(i).arrivalSeconds() - stopTimes.get(i - 1).departureSeconds();
+            if (StationSanity.fasterThanAnyTrain(distanceMeters, seconds) && ++tooFastHops > MAX_TOO_FAST_HOPS) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -613,6 +694,11 @@ public class GtfsFeedLoader {
         }
         if (part.size() >= 2) parts.add(part);
         return parts;
+    }
+
+    private static List<GtfsStopTime> shifted(List<GtfsStopTime> stopTimes, int shiftSeconds) {
+        return stopTimes.stream().map(st -> new GtfsStopTime(st.stopId(), st.sequence(),
+                st.arrivalSeconds() + shiftSeconds, st.departureSeconds() + shiftSeconds)).toList();
     }
 
     /** Adds one trip, or one part of a cut trip, with its stop sequence and edges to parsedTrips. */

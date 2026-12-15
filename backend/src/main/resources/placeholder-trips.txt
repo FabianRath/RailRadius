@@ -1,0 +1,10 @@
+# Trips with placeholder times that no rule finds (PlaceholderTrips, #244); the loader drops a trip with more than 2
+# hops faster than any train itself. A line names a trip by its raw trip_id (the same train can have a trip with real
+# times; a trip the feed no longer has is a WARN at the load), or every trip of an agency by its agency_id.
+# Takes effect at the next load from the zips (admin panel: Reload GTFS), not on a start from the binary cache.
+# Format: source;trip_id or source;agency;agency_id
+## Thailand
+# SRT's times in the national feed are made up: its expresses run at one minute per stop (Bangkok-Chiang Mai in 7 min),
+# its long-distance trains end at Nakhon Pathom, and its suburban trains run about twice as fast as SRT's timetables
+# (Thon Buri-Phrong Madua, 54 km in 27 min). The SRTET lines (Airport Rail Link, Red Lines) run at headways and stay
+thailand;agency;SRT

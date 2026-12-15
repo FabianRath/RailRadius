@@ -30,8 +30,11 @@ final class RailTripReader {
     // ignore unknown columns, so the zip stays valid GTFS
     private static final String QUALITY_COLUMN = "railradius_quality";
 
-    /** {@code category} is set only where {@link TrainCategories} prefixes the route's bare train numbers. */
-    record RailRoute(String name, String operator, String category) {}
+    /**
+     * {@code category} is set only where {@link TrainCategories} prefixes the route's bare train numbers;
+     * {@code agencyId} is null where routes.txt leaves it out.
+     */
+    record RailRoute(String name, String operator, String category, String agencyId) {}
 
     /** {@code serviceId} is the raw ID from trips.txt, null if missing. */
     record RailTrip(String routeId, String serviceId, TripInfo info, DataQuality quality) {}
@@ -39,8 +42,8 @@ final class RailTripReader {
     private RailTripReader() {}
 
     /** route ID -> route, for rail routes only. */
-    static Map<String, RailRoute> loadRailRoutes(ZipFile zipFile, String source, TrainCategories trainCategories)
-            throws IOException {
+    static Map<String, RailRoute> loadRailRoutes(ZipFile zipFile, String source, TrainCategories trainCategories,
+                                                 RouteTypes routeTypes, TwoLanguageNames names) throws IOException {
         Map<String, String> agencyNames = loadAgencyNames(zipFile);
         // agency_id may be left out when a feed has a single agency
         String singleAgencyName = agencyNames.size() == 1 ? agencyNames.values().iterator().next() : null;
@@ -56,7 +59,9 @@ final class RailTripReader {
             for (String[] row = csv.next(); row != null; row = csv.next()) {
                 totalRoutes++;
                 String routeType = field(row, typeCol);
-                Integer type = routeType != null ? GtfsCsvReader.parseInt(routeType) : null;
+                String agencyId = field(row, agencyCol);
+                Integer type = routeType != null
+                        ? routeTypes.of(source, agencyId, GtfsCsvReader.parseInt(routeType)) : null;
                 if (type != null) {
                     routeTypeCounts.merge(type, 1, Integer::sum);
                     if (!isRail(type)) continue;
@@ -65,11 +70,11 @@ final class RailTripReader {
                 if (id == null) continue;
                 String shortName = field(row, shortNameCol);
                 String name = shortName != null ? shortName : field(row, longNameCol);
-                String agencyId = field(row, agencyCol);
-                String operator = agencyId != null ? agencyNames.get(agencyId) : singleAgencyName;
+                String operator = names.english(source,
+                        agencyId != null ? agencyNames.get(agencyId) : singleAgencyName);
                 String category = type != null
                         ? trainCategories.of(source, operator, type, shortName).orElse(null) : null;
-                routes.put(id, new RailRoute(name != null ? name : "Unknown", operator, category));
+                routes.put(id, new RailRoute(name != null ? name : "Unknown", operator, category, agencyId));
             }
         }
         log.info("  Routes: {} total, {} rail routes selected", totalRoutes, routes.size());
@@ -95,7 +100,8 @@ final class RailTripReader {
      * feedQuality.
      */
     static Map<String, RailTrip> loadRailTrips(ZipFile zipFile, Map<String, RailRoute> railRoutes,
-                                               String categoryColumn, DataQuality feedQuality) throws IOException {
+                                               String categoryColumn, DataQuality feedQuality,
+                                               String source, TwoLanguageNames names) throws IOException {
         Map<String, RailTrip> trips = new HashMap<>();
         try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "trips.txt")) {
             int routeCol = csv.column("route_id");
@@ -111,7 +117,8 @@ final class RailTripReader {
                 RailRoute route = routeId != null ? railRoutes.get(routeId) : null;
                 if (tripId == null || route == null) continue;
                 String trainNumber = trainNumber(field(row, shortNameCol), field(row, categoryCol), route.category());
-                TripInfo info = new TripInfo(trainNumber, field(row, headsignCol), route.operator());
+                TripInfo info = new TripInfo(trainNumber, names.english(source, field(row, headsignCol)),
+                        route.operator());
                 String quality = field(row, qualityCol);
                 trips.put(tripId, new RailTrip(routeId, field(row, serviceCol), info,
                         quality == null ? feedQuality : DataQuality.parse(quality)));

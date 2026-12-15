@@ -1,0 +1,7 @@
+# Feeds whose names hold two languages in one field, "local;English" (TwoLanguageNames, #244): each stop keeps its
+# local name with the English one as its translation, operators and headsigns show the English one. The words after
+# the source are dropped where a stop name starts with one of them: in a feed of all modes, the operator or line.
+# Takes effect at the next load from the zips (admin panel: Reload GTFS), not on a start from the binary cache.
+# Format: source[;prefix...]
+# Thailand's national feed: the Red Lines' stops start with SRT, the Airport Rail Link's with ARL
+thailand;SRT;ARL

@@ -1,0 +1,4 @@
+# The tests' trips with placeholder times (#244): on the test classpath this file comes first and replaces the app's.
+# The trips are in gtfs-mini's testthai feed (see its README).
+testthai;TT5
+testthai;agency;XR

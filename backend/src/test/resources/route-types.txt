@@ -1,0 +1,3 @@
+# The tests' route type fixes (#244): on the test classpath this file comes first and replaces the app's. The
+# routes are in gtfs-mini's testthai feed (see its README).
+testthai;ET;0;109

@@ -161,9 +161,21 @@ public class StationSanity {
                 .toArray();
         int medianSeconds = durations[durations.length / 2];
         if (medianSeconds < 0) return Optional.empty();
-        double speedKmh = medianSeconds == 0 ? Double.POSITIVE_INFINITY
-                : distanceMeters / METERS_PER_KM / (medianSeconds / SECONDS_PER_HOUR);
+        double speedKmh = speedKmh(distanceMeters, medianSeconds);
         return speedKmh > MAX_SPEED_KMH ? Optional.of(new Edge(from, to, distanceMeters, speedKmh)) : Optional.empty();
+    }
+
+    /**
+     * Whether a train covering the distance in that time runs faster than any train, by the same limits as the
+     * {@code speed} rule; the loader drops a trip with such a hop (#244: placeholder times of one minute per stop).
+     */
+    static boolean fasterThanAnyTrain(double distanceMeters, int seconds) {
+        return distanceMeters >= MIN_SPEED_CHECK_DISTANCE_METERS && seconds >= 0
+                && speedKmh(distanceMeters, seconds) > MAX_SPEED_KMH;
+    }
+
+    private static double speedKmh(double distanceMeters, int seconds) {
+        return seconds == 0 ? Double.POSITIVE_INFINITY : distanceMeters / METERS_PER_KM / (seconds / SECONDS_PER_HOUR);
     }
 
     /**
