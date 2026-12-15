@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 /** The per-feed fixes the feeds outside Europe need (#244), on gtfs-mini's testthai feed. */
 class WorldFeedFixesTest {
@@ -30,11 +31,30 @@ class WorldFeedFixesTest {
 
         // Bangkok's 06:00 is the reference clock's 00:00 (#242), so the runs leave 0, 20, 40, 60 and 90 min after it
         assertThat(network.getConnections("testthai:TB", "testthai:TN"))
+                .filteredOn(connection -> connection.getTripId().startsWith("testthai:TT2"))
                 .extracting(connection -> connection.getDepartureTimeSeconds() / 60)
                 .containsExactlyInAnyOrder(0, 20, 40, 60, 90);
         assertThat(network.getConnections("testthai:TB", "testthai:TN"))
+                .filteredOn(connection -> connection.getTripId().startsWith("testthai:TT2"))
                 .allSatisfy(connection -> assertThat(connection.getArrivalTimeSeconds()
                         - connection.getDepartureTimeSeconds()).isEqualTo(30 * 60));
+    }
+
+    @Test
+    void untimedStopTakesATimeBetweenTheTimedStopsAroundItAndAnUntimedLastStopIsDropped() throws IOException {
+        RailNetwork network = GtfsTestFixtures.network(tempDir, "testthai");
+
+        // TT7 leaves Bangkok at 16:00 (600 min on the reference clock) and reaches Ayutthaya at 17:30; Rangsit, with
+        // blank times, lies 29 of the 70 km between them. Siam, untimed after the last timed stop, is left out
+        assertThat(network.getConnections("testthai:TB", "testthai:TN"))
+                .filteredOn(connection -> connection.getTripId().equals("testthai:TT7"))
+                .extracting(connection -> connection.getArrivalTimeSeconds() / 60)
+                .containsExactly(638);
+        assertThat(network.getConnections("testthai:TN", "testthai:TA"))
+                .extracting(connection -> connection.getDepartureTimeSeconds() / 60,
+                        connection -> connection.getArrivalTimeSeconds() / 60)
+                .containsExactly(tuple(638, 690));
+        assertThat(network.getStation("testthai:TS")).isNull();
     }
 
     @Test
