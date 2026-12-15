@@ -9,3 +9,5 @@ testjapan;stop;JM1
 testjapan;stop;JM2
 ## Metro hops between two rail stations
 testjapan;edge;JE|JD
+## Replacement buses filed under a train type
+germany;route;SEV

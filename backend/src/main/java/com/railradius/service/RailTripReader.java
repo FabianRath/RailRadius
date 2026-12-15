@@ -82,13 +82,20 @@ final class RailTripReader {
         return routes;
     }
 
-    /** Whether routes.txt has a route the loader keeps as rail, so a download can be checked without loading it. */
-    static boolean hasRailRoutes(ZipFile zipFile) throws IOException {
+    /**
+     * Whether routes.txt has a route the loader keeps as rail, with the types {@code route-types.txt} fixes, so a
+     * download can be checked without loading it.
+     */
+    static boolean hasRailRoutes(ZipFile zipFile, String source, RouteTypes routeTypes) throws IOException {
         try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "routes.txt")) {
+            int agencyCol = csv.column("agency_id");
             int typeCol = csv.column("route_type");
             for (String[] row = csv.next(); row != null; row = csv.next()) {
                 String routeType = field(row, typeCol);
-                if (routeType == null || isRail(GtfsCsvReader.parseInt(routeType))) return true;
+                if (routeType == null) return true;
+                if (isRail(routeTypes.of(source, field(row, agencyCol), GtfsCsvReader.parseInt(routeType)))) {
+                    return true;
+                }
             }
         }
         return false;

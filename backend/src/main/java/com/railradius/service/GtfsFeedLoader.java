@@ -95,7 +95,7 @@ public class GtfsFeedLoader {
      * The per-feed lookup tables that stop_times rows are resolved against. Routes and trips are rail only.
      * Stations are keyed by canonical ID and only enter the network once a rail trip uses them.
      * Services are those of the rail trips that the calendar knows, by raw ID.
-     * notRailTrips are the trips of routes a {@link NotRailRules} agency rule drops, by raw ID; notRailStops collects
+     * notRailTrips are the trips a {@link NotRailRules} agency or route rule drops, by raw ID; notRailStops collects
      * the raw stops of every dropped trip with its rule, to report those no kept trip serves. services holds the days
      * of every canonical service ID, to which a trip moved onto the reference clock adds its own (#242).
      */
@@ -204,8 +204,8 @@ public class GtfsFeedLoader {
             Map<String, RailTrip> trips = RailTripReader.loadRailTrips(zipFile, routes,
                     trainCategories.columnOf(source).orElse(null), feedQualities.of(source), source, twoLanguageNames);
             dropPlaceholderTrips(trips, routes, source);
-            Map<String, NotRailRules.Rule> notRailTrips = dropAgencyTrips(trips, routes, source);
-            log.info("  Loaded {} rail routes, {} stops, {} rail trips ({} of not-rail agencies dropped)",
+            Map<String, NotRailRules.Rule> notRailTrips = dropNotRailTrips(trips, routes, source);
+            log.info("  Loaded {} rail routes, {} stops, {} rail trips ({} of not-rail agencies and routes dropped)",
                     routes.size(), stops.size(), trips.size(), notRailTrips.size());
             if (stops.isEmpty()) {
                 log.error("  No stops loaded! Check stops.txt format");
@@ -278,14 +278,18 @@ public class GtfsFeedLoader {
         }
     }
 
-    /** Takes the trips of agencies that {@code not-rail.txt} names out of trips and returns them with their rule. */
-    private Map<String, NotRailRules.Rule> dropAgencyTrips(Map<String, RailTrip> trips, Map<String, RailRoute> routes,
-                                                           String source) {
+    /**
+     * Takes the trips of agencies and routes that {@code not-rail.txt} names out of trips and returns them with their
+     * rule.
+     */
+    private Map<String, NotRailRules.Rule> dropNotRailTrips(Map<String, RailTrip> trips, Map<String, RailRoute> routes,
+                                                            String source) {
         Map<String, NotRailRules.Rule> dropped = new HashMap<>();
         trips.entrySet().removeIf(entry -> {
-            String operator = routes.get(entry.getValue().routeId()).operator();
-            Optional<NotRailRules.Rule> rule = operator == null ? Optional.empty()
-                    : notRailRules.ofAgency(source, operator);
+            RailRoute route = routes.get(entry.getValue().routeId());
+            Optional<NotRailRules.Rule> rule = route.operator() == null ? Optional.empty()
+                    : notRailRules.ofAgency(source, route.operator());
+            if (rule.isEmpty()) rule = notRailRules.ofRoute(source, route.name());
             rule.ifPresent(r -> dropped.put(entry.getKey(), r));
             return rule.isPresent();
         });

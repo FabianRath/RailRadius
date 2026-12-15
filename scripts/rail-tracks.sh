@@ -15,7 +15,7 @@ if [[ "${1:-}" == europe ]]; then
   NAMES="europe"
   HEAP=12g
 elif [[ "${1:-}" == world ]]; then
-  NAMES="europe china japan southeast-asia north-america"
+  NAMES="europe china japan southeast-asia north-america oceania"
   HEAP=12g
 else
   NAMES="austria hungary slovakia"
@@ -40,6 +40,8 @@ if [[ "${1:-}" == world ]]; then
   cut_from_planet southeast-asia 97,1,106,21
   # The United States and Canada, from Prince Rupert and Churchill to Halifax and Miami
   cut_from_planet north-america -131,24,-59,59.5
+  # South-east Australia from Adelaide to Brisbane, and New Zealand's North Island lines
+  cut_from_planet oceania 136,-47.5,179,-24
 fi
 
 extracts=()

@@ -30,6 +30,8 @@ import java.util.Random;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 import java.util.zip.GZIPOutputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -252,6 +254,72 @@ class FeedUpdateCenterTest {
 
         assertThat(result.getOutcome()).isEqualTo(Outcome.REPLACED);
         assertThat(result.getAfter().getLastServiceDate()).isEqualTo(ZETA_LAST_DAY);
+    }
+
+    @Test
+    void bundleOfGtfsZipsIsUnpackedIntoItsRailPartsAndReplacesThePlainZip() throws IOException {
+        expectSources("zeta");
+        GtfsTestFixtures.zipFeed("zeta", gtfsDir.resolve("gtfs_zeta.zip"));
+        Path bundle = zipBundle(Map.of(
+                "1/google_transit.zip", zipZetaEndingIn2027(tempDir.resolve("rail.zip")),
+                "2/google_transit.zip", zipZeta(tempDir.resolve("metro.zip"),
+                        text -> text.replace("20260329", "20270329").replace("Zeta Regional,2", "Zeta Regional,400")),
+                "4/google_transit.zip", zipZeta(tempDir.resolve("bus.zip"),
+                        text -> text.replace("20260329", "20270329").replace("Zeta Regional,2", "Zeta Regional,3"))));
+        serve(HTTP_OK, Files.readAllBytes(bundle), false);
+
+        FeedDownloadResult result = center.download(feed(), DURING_ZETA);
+
+        assertThat(result.getOutcome()).isEqualTo(Outcome.REPLACED);
+        assertThat(result.getBefore().getLastServiceDate()).isEqualTo(ZETA_LAST_DAY);
+        assertThat(result.getAfter().getLastServiceDate()).isEqualTo(LATER_ZETA_LAST_DAY);
+        assertThat(gtfsDir.resolve("gtfs_zeta.1.zip")).exists();
+        assertThat(gtfsDir.resolve("gtfs_zeta.2.zip")).exists();
+        assertThat(gtfsDir.resolve("gtfs_zeta.4.zip")).doesNotExist();
+        assertThat(gtfsDir.resolve("gtfs_zeta.zip")).doesNotExist();
+        assertThat(gtfsDir.resolve(FeedDownloader.PREVIOUS_DIRECTORY).resolve("gtfs_zeta.zip")).exists();
+        assertThat(center.statuses(DURING_ZETA)).extracting(FeedStatus::getSource, FeedStatus::getState)
+                .containsExactlyInAnyOrder(tuple("zeta.1", State.OK), tuple("zeta.2", State.OK));
+        assertNoPartFileLeft();
+    }
+
+    @Test
+    void bundleWithAPartEndingBeforeItsCurrentZipIsRejectedAndThePartsKept() throws IOException {
+        Path currentPart = zipZetaEndingIn2027(gtfsDir.resolve("gtfs_zeta.1.zip"));
+        byte[] original = Files.readAllBytes(currentPart);
+        Path older = tempDir.resolve("older.zip");
+        GtfsTestFixtures.zipFeed("zeta", older);
+        serve(HTTP_OK, Files.readAllBytes(zipBundle(Map.of("1/google_transit.zip", older))), false);
+
+        FeedDownloadResult result = center.download(feed(), DURING_ZETA);
+
+        assertThat(result.getOutcome()).isEqualTo(Outcome.REJECTED);
+        assertThat(result.getMessage()).startsWith("Part zeta.1: ").contains("before the current");
+        assertThat(Files.readAllBytes(currentPart)).isEqualTo(original);
+        assertNoPartFileLeft();
+    }
+
+    @Test
+    void bundleWithoutRailPartsIsRejected() throws IOException {
+        Path bus = zipZeta(tempDir.resolve("bus.zip"), text -> text.replace("Zeta Regional,2", "Zeta Regional,3"));
+        serve(HTTP_OK, Files.readAllBytes(zipBundle(Map.of("4/google_transit.zip", bus))), false);
+
+        FeedDownloadResult result = center.download(feed(), DURING_ZETA);
+
+        assertThat(result.getOutcome()).isEqualTo(Outcome.REJECTED);
+        assertThat(result.getMessage()).isEqualTo("No part of the zip has rail routes");
+        assertNoPartFileLeft();
+    }
+
+    @Test
+    void partOfABundledFeedCountsForItsFeedAndTakesItsDownloadUrl() throws IOException {
+        expectSources("austria");
+        GtfsTestFixtures.zipFeed("zeta", gtfsDir.resolve("gtfs_austria.1.zip"));
+
+        assertThat(center.statuses(DURING_ZETA)).singleElement().satisfies(status -> {
+            assertThat(status.getSource()).isEqualTo("austria.1");
+            assertThat(status.getDownloadUrl()).isEqualTo("https://example.org/at.zip");
+        });
     }
 
     @Test
@@ -498,6 +566,19 @@ class FeedUpdateCenterTest {
                 out.write(content);
             }
         });
+    }
+
+    /** A zip of GTFS zips, as Transport Victoria publishes its feed: entry name -> zip. */
+    private Path zipBundle(Map<String, Path> parts) throws IOException {
+        Path bundle = Files.createTempFile(tempDir, "bundle", ".zip");
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(bundle))) {
+            for (Map.Entry<String, Path> part : parts.entrySet()) {
+                zip.putNextEntry(new ZipEntry(part.getKey()));
+                Files.copy(part.getValue(), zip);
+                zip.closeEntry();
+            }
+        }
+        return bundle;
     }
 
     private static byte[] gzipped(byte[] body) throws IOException {
