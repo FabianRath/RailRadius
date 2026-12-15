@@ -32,7 +32,7 @@ test('the example station is the home country one', () => {
 });
 
 test('a home country without an example gets the default one', () => {
-    assert.deepEqual(exampleStation('US'), { name: 'Krems Bahnhof', country: 'AT' });
+    assert.deepEqual(exampleStation('BR'), { name: 'Krems Bahnhof', country: 'AT' });
     assert.deepEqual(exampleStation(null), { name: 'Krems Bahnhof', country: 'AT' });
 });
 
