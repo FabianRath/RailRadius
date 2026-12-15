@@ -11,7 +11,7 @@ test('the time zone wins over the language region', () => {
 });
 
 test('an unknown time zone falls back to the first language with a region', () => {
-    assert.equal(guessHomeCountry('America/Sao_Paulo', ['de', 'fr-BE', 'en-GB']), 'BE');
+    assert.equal(guessHomeCountry('America/Lima', ['de', 'fr-BE', 'en-GB']), 'BE');
 });
 
 test('neither a known time zone nor a language region gives no home country', () => {
@@ -32,7 +32,7 @@ test('the example station is the home country one', () => {
 });
 
 test('a home country without an example gets the default one', () => {
-    assert.deepEqual(exampleStation('BR'), { name: 'Krems Bahnhof', country: 'AT' });
+    assert.deepEqual(exampleStation('PE'), { name: 'Krems Bahnhof', country: 'AT' });
     assert.deepEqual(exampleStation(null), { name: 'Krems Bahnhof', country: 'AT' });
 });
 

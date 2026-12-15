@@ -577,8 +577,8 @@ public class GtfsFeedLoader {
                 }
                 batcher.add(tripId, new GtfsStopTime(stopId,
                         intField(row, sequenceCol),
-                        GtfsTime.parseSeconds(field(row, arrivalCol)),
-                        GtfsTime.parseSeconds(field(row, departureCol))));
+                        timeOrNone(field(row, arrivalCol)),
+                        timeOrNone(field(row, departureCol))));
 
                 if (++railRowsRead % STOP_TIMES_PROGRESS_LOG_INTERVAL == 0) {
                     log.info("  ... {} rail stop_times read ({} non-rail skipped), {} trips buffered",
@@ -605,6 +605,7 @@ public class GtfsFeedLoader {
                 continue;
             }
             stopTimes.sort(Comparator.comparingInt(GtfsStopTime::sequence));
+            stopTimes = withUntimedStopsFilled(stopTimes, tables);
             if (hasPlaceholderTimes(stopTimes, tables)) {
                 counts.droppedTooFast++;
                 log.debug("  Dropped trip {}: placeholder times, hops faster than any train", tripEntry.getKey());
@@ -648,6 +649,36 @@ public class GtfsFeedLoader {
         private int droppedTooFast;
     }
 
+    private static int timeOrNone(String time) {
+        return time == null ? UntimedStops.NO_TIME : GtfsTime.parseSeconds(time);
+    }
+
+    /**
+     * The trip's stops with the times of its untimed ones filled in ({@link UntimedStops}), without the stops before
+     * its first or after its last timed one.
+     */
+    private static List<GtfsStopTime> withUntimedStopsFilled(List<GtfsStopTime> stopTimes, FeedTables tables) {
+        if (stopTimes.stream().noneMatch(st -> st.arrivalSeconds() == UntimedStops.NO_TIME
+                || st.departureSeconds() == UntimedStops.NO_TIME)) {
+            return stopTimes;
+        }
+        int[] arrivals = stopTimes.stream().mapToInt(GtfsStopTime::arrivalSeconds).toArray();
+        int[] departures = stopTimes.stream().mapToInt(GtfsStopTime::departureSeconds).toArray();
+        double[] gapMeters = new double[stopTimes.size()];
+        for (int i = 1; i < stopTimes.size(); i++) {
+            double meters = hopMeters(stopTimes, i, tables);
+            if (!Double.isNaN(meters)) gapMeters[i] = meters;
+        }
+        UntimedStops.fill(arrivals, departures, gapMeters);
+        List<GtfsStopTime> filled = new ArrayList<>();
+        for (int i = 0; i < stopTimes.size(); i++) {
+            if (arrivals[i] == UntimedStops.NO_TIME) continue;
+            GtfsStopTime st = stopTimes.get(i);
+            filled.add(new GtfsStopTime(st.stopId(), st.sequence(), arrivals[i], departures[i]));
+        }
+        return filled;
+    }
+
     /**
      * Whether the trip's times are placeholders (#244: Thailand's SRT expresses, one minute per stop over 600 km): more
      * hops between stops far apart than {@link #MAX_TOO_FAST_HOPS} take a time no train is that fast in. One stop in
@@ -656,17 +687,22 @@ public class GtfsFeedLoader {
     private static boolean hasPlaceholderTimes(List<GtfsStopTime> stopTimes, FeedTables tables) {
         int tooFastHops = 0;
         for (int i = 1; i < stopTimes.size(); i++) {
-            Station from = tables.stations().get(tables.rawToCanonicalStop().get(stopTimes.get(i - 1).stopId()));
-            Station to = tables.stations().get(tables.rawToCanonicalStop().get(stopTimes.get(i).stopId()));
-            if (from == null || to == null) continue;
-            double distanceMeters = Coordinates.distanceMeters(from.getLatitude(), from.getLongitude(),
-                    to.getLatitude(), to.getLongitude());
+            double distanceMeters = hopMeters(stopTimes, i, tables);
+            if (Double.isNaN(distanceMeters)) continue;
             int seconds = stopTimes.get(i).arrivalSeconds() - stopTimes.get(i - 1).departureSeconds();
             if (StationSanity.fasterThanAnyTrain(distanceMeters, seconds) && ++tooFastHops > MAX_TOO_FAST_HOPS) {
                 return true;
             }
         }
         return false;
+    }
+
+    /** Distance from the trip's stop before stop i to stop i, NaN if either is no station of the feed. */
+    private static double hopMeters(List<GtfsStopTime> stopTimes, int i, FeedTables tables) {
+        Station from = tables.stations().get(tables.rawToCanonicalStop().get(stopTimes.get(i - 1).stopId()));
+        Station to = tables.stations().get(tables.rawToCanonicalStop().get(stopTimes.get(i).stopId()));
+        if (from == null || to == null) return Double.NaN;
+        return Coordinates.distanceMeters(from.getLatitude(), from.getLongitude(), to.getLatitude(), to.getLongitude());
     }
 
     /**

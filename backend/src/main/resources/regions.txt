@@ -12,10 +12,19 @@ ME MK MT NL NO PL PT RO RS RU SE SI SK SM TR UA VA XK
 CA MX US
 
 ## east-asia
-CN HK KH KP KR LA MM MN MO MY SG TH TW VN
+CN HK ID KH KP KR LA MM MN MO MY SG TH TW VN
 
 ## japan
 JP
 
 ## oceania
 AU NZ
+
+## middle-east
+IL PS
+
+## africa
+MA
+
+## latin-america
+BR CR

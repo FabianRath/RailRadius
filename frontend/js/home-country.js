@@ -4,8 +4,10 @@
 
 /** IANA time zone → ISO 3166-1 alpha-2 code, for the zones of the countries in country-bounds.js. */
 const COUNTRY_BY_TIME_ZONE = {
+    'Africa/Casablanca': 'MA',
     'Africa/Ceuta': 'ES',
     'America/Chicago': 'US',
+    'America/Costa_Rica': 'CR',
     'America/Denver': 'US',
     'America/Detroit': 'US',
     'America/Edmonton': 'CA',
@@ -14,6 +16,7 @@ const COUNTRY_BY_TIME_ZONE = {
     'America/New_York': 'US',
     'America/Phoenix': 'US',
     'America/Regina': 'CA',
+    'America/Sao_Paulo': 'BR',
     'America/Toronto': 'CA',
     'America/Vancouver': 'CA',
     'America/Winnipeg': 'CA',
@@ -21,11 +24,15 @@ const COUNTRY_BY_TIME_ZONE = {
     'Asia/Bangkok': 'TH',
     'Asia/Chongqing': 'CN',
     'Asia/Harbin': 'CN',
+    'Asia/Jakarta': 'ID',
+    'Asia/Jerusalem': 'IL',
     'Asia/Kuala_Lumpur': 'MY',
     'Asia/Seoul': 'KR',
     'Asia/Shanghai': 'CN',
+    'Asia/Tbilisi': 'GE',
     'Asia/Tokyo': 'JP',
     'Asia/Urumqi': 'CN',
+    'Asia/Yerevan': 'AM',
     'Atlantic/Azores': 'PT',
     'Atlantic/Canary': 'ES',
     'Atlantic/Faroe': 'FO',
@@ -100,18 +107,22 @@ const COUNTRY_BY_TIME_ZONE = {
 };
 
 // Places whose 1-transfer search reaches about 500 stations on the full data (or the most a small network gives), so
-// the first map isn't cluttered (decisions.md, F27); none for Bosnia, whose feed has expired. Apart from Krems
-// Bahnhof they are search text, matched by the country's best-connected station found for it, so each must be
-// specific enough that stations of other countries don't fill the search's results ("Bar" does) and in a script the
-// search knows the station by (Macedonian names only by their English translation).
+// the first map isn't cluttered (decisions.md, F27). Apart from Krems Bahnhof they are search text, matched by the
+// country's best-connected station found for it, so each must be specific enough that stations of other countries
+// don't fill the search's results ("Bar" does) and in a script the search knows the station by (Macedonian names
+// only by their English translation).
 const EXAMPLE_STATION_NAMES = {
+    AM: 'Yerevan',
     AT: 'Krems Bahnhof',
     AU: 'Albury',
+    BA: 'Doboj',
     BE: 'Hasselt',
     BG: 'Пловдив',
+    BR: 'Brás',
     CA: 'Sudbury',
     CH: 'Delémont',
     CN: '苏州',
+    CR: 'Estación Atlántico',
     CZ: 'Český Krumlov',
     DE: 'Cuxhaven',
     DK: 'Esbjerg',
@@ -120,16 +131,20 @@ const EXAMPLE_STATION_NAMES = {
     FI: 'Tampere',
     FR: 'Brive',
     GB: 'Aberystwyth',
+    GE: 'Tbilisi Central Station',
     GR: 'Λάρισα',
     HR: 'Karlovac',
     HU: 'Szombathely',
+    ID: 'Manggarai',
     IE: 'Athlone',
+    IL: 'Tel Aviv Center',
     IT: 'Sulmona',
     JP: 'Kochi',
     KR: 'Andong',
     LT: 'Šiauliai',
     LU: 'Ettelbruck',
     LV: 'Jelgava',
+    MA: 'Casa Voyageurs',
     MD: 'Ungheni',
     ME: 'Podgorica',
     MK: 'Veles',

@@ -59,13 +59,21 @@ const COUNTRY_BOUNDS = {
 };
 
 // Covered countries outside Europe count for the first view only when no European one is covered: most visitors
-// look for trains in Europe, and a box from Lisbon to Shanghai would show it small (#202)
+// look for trains in Europe, and a box from Lisbon to Shanghai would show it small (#202). Georgia and Armenia too,
+// though their trains count for the europe region: no train links them to Europe's network
 const BEYOND_EUROPE_BOUNDS = {
+    AM: [43.4, 39.6, 45.6, 41.3],
     AU: [138.4, -38.5, 153.5, -26.1],
+    BR: [-47.0, -23.8, -46.2, -23.1],
     CA: [-130.4, 42.3, -63.2, 58.8],
     CN: [73.5, 18.1, 134.8, 53.6],
+    CR: [-84.3, 9.85, -83.9, 10.05],
+    GE: [41.5, 41.2, 45.2, 42.6],
+    ID: [106.0, -6.6, 107.2, -6.0],
+    IL: [34.5, 31.0, 35.3, 33.1],
     JP: [129.4, 31.0, 145.9, 45.6],
     KR: [126.3, 34.6, 129.5, 37.9],
+    MA: [-9.3, 31.5, -1.8, 35.8],
     MY: [100.2, 1.4, 103.9, 7.0],
     NZ: [174.5, -41.4, 175.8, -36.8],
     TH: [100.4, 13.6, 100.8, 14.1],

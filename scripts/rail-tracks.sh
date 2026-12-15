@@ -15,7 +15,7 @@ if [[ "${1:-}" == europe ]]; then
   NAMES="europe"
   HEAP=12g
 elif [[ "${1:-}" == world ]]; then
-  NAMES="europe china japan southeast-asia north-america oceania"
+  NAMES="europe china japan southeast-asia north-america oceania caucasus israel morocco costa-rica sao-paulo jakarta"
   HEAP=12g
 else
   NAMES="austria hungary slovakia"
@@ -42,6 +42,17 @@ if [[ "${1:-}" == world ]]; then
   cut_from_planet north-america -131,24,-59,59.5
   # South-east Australia from Adelaide to Brisbane, and New Zealand's North Island lines
   cut_from_planet oceania 136,-47.5,179,-24
+  # Georgia, Armenia and the line to Baku, east of the Europe extract
+  cut_from_planet caucasus 39.5,38.8,50.5,43.6
+  cut_from_planet israel 34.2,29.4,35.8,33.4
+  # Morocco from Tangier and Oujda to Marrakech
+  cut_from_planet morocco -9.9,30.2,-1.6,35.9
+  # The San José commuter lines
+  cut_from_planet costa-rica -84.5,9.7,-83.7,10.15
+  # São Paulo's CPTM lines
+  cut_from_planet sao-paulo -47.2,-24,-46.1,-23
+  # Jakarta's KRL Commuter Line to Bogor, Cikarang, Rangkasbitung and Merak
+  cut_from_planet jakarta 105.8,-6.95,107.3,-5.95
 fi
 
 extracts=()
