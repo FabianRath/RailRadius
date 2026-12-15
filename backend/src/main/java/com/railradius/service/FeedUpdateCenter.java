@@ -79,7 +79,7 @@ public class FeedUpdateCenter {
     List<FeedStatus> statuses(LocalDate today) {
         List<Path> zips = feedZips();
         Set<String> missing = new TreeSet<>(sources.isEmpty() ? registry.sources() : sources);
-        zips.forEach(zip -> missing.remove(FeedFiles.source(zip.getFileName().toString())));
+        zips.forEach(zip -> missing.remove(FeedFiles.feedOfZip(zip.getFileName().toString())));
         return Stream.concat(missing.stream().map(this::missingStatus), zips.stream().map(zip -> status(zip, today)))
                 .sorted(BY_STATE_AND_DAYS_LEFT)
                 .toList();
@@ -114,9 +114,9 @@ public class FeedUpdateCenter {
                 outdated.size());
     }
 
-    /** Empty if the source has no download URL. */
+    /** Empty if the source has no download URL. A part of a bundled feed downloads the whole feed. */
     public Optional<FeedDownloadResult> download(String source) {
-        return registry.of(source).map(feed -> download(feed, LocalDate.now()));
+        return registry.of(FeedFiles.feed(source)).map(feed -> download(feed, LocalDate.now()));
     }
 
     /** Downloads every missing, expired or expiring feed that has a download URL, one after the other. */
@@ -124,7 +124,9 @@ public class FeedUpdateCenter {
         LocalDate today = LocalDate.now();
         return statuses(today).stream()
                 .filter(status -> TO_DOWNLOAD.contains(status.getState()))
-                .flatMap(status -> registry.of(status.getSource()).stream())
+                .map(status -> FeedFiles.feed(status.getSource()))
+                .distinct()
+                .flatMap(source -> registry.of(source).stream())
                 .map(feed -> download(feed, today))
                 .toList();
     }
@@ -142,15 +144,14 @@ public class FeedUpdateCenter {
 
     private FeedDownloadResult downloadLocked(FeedSource feed, LocalDate today) {
         Path target = directory().resolve(FeedFiles.zipName(feed.source()));
-        FeedStatus before = Files.exists(target) ? status(target, today) : null;
+        FeedStatus before = mostUrgentStatus(feed.source(), today);
         try {
-            Optional<LocalDate> currentLastDay = Optional.ofNullable(before).map(FeedStatus::getLastServiceDate);
-            Replacement replacement = downloader.replace(feed, target, currentLastDay, today);
+            Replacement replacement = downloader.replace(feed, target, today);
             if (!replacement.replaced()) {
                 log.warn("Feed {} not replaced: {}", feed.source(), replacement.detail());
                 return result(feed, Outcome.REJECTED, replacement.detail(), before, null);
             }
-            FeedStatus after = status(target, today);
+            FeedStatus after = mostUrgentStatus(feed.source(), today);
             log.info("Feed {} replaced from {}; last service day {}", feed.source(), replacement.detail(),
                     after.getLastServiceDate());
             String message = "Downloaded from " + replacement.detail() + ". Reload GTFS to use it.";
@@ -162,6 +163,15 @@ public class FeedUpdateCenter {
             Thread.currentThread().interrupt();
             return result(feed, Outcome.REJECTED, "Download interrupted", before, null);
         }
+    }
+
+    /** The status of the feed's zip, or of the bundled feed's part in the worst state; null if it has none. */
+    private FeedStatus mostUrgentStatus(String feed, LocalDate today) {
+        return feedZips().stream()
+                .filter(zip -> FeedFiles.feedOfZip(zip.getFileName().toString()).equals(feed))
+                .map(zip -> status(zip, today))
+                .min(BY_STATE_AND_DAYS_LEFT)
+                .orElse(null);
     }
 
     private List<Path> feedZips() {
@@ -220,7 +230,8 @@ public class FeedUpdateCenter {
                 .source(source)
                 .fileName(fileName)
                 .earlyEndingOperators(List.of())
-                .downloadUrl(registry.of(source).map(feed -> feed.urls().getFirst().url()).orElse(null));
+                .downloadUrl(registry.of(FeedFiles.feed(source)).map(feed -> feed.urls().getFirst().url())
+                        .orElse(null));
     }
 
     /** A main operator that stops early makes the feed expiring, though its calendar runs on (B34). */

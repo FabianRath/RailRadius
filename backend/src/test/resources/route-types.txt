@@ -1,3 +1,5 @@
 # The tests' route type fixes (#244): on the test classpath this file comes first and replaces the app's. The
 # routes are in gtfs-mini's testthai feed (see its README).
 testthai;ET;0;109
+# Part 2 of the bundle FeedUpdateCenterTest serves files its trains as metros, like Transport Victoria's
+zeta.2;;400;109

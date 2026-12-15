@@ -10,6 +10,6 @@ malaysia;ktmb;0;109
 thailand;SRTET;0;109
 
 ## Suburban railways filed as metros (400)
-# Metro Trains Melbourne: every line of Transport Victoria's metropolitan train feed, its replacement buses too
+# Metro Trains Melbourne: every line of part 2 of Transport Victoria's feed (FeedBundle), its replacement buses too
 # (not-rail.txt drops those)
-victoria-metro;;400;109
+victoria.2;;400;109
