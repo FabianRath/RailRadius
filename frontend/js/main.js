@@ -1,6 +1,5 @@
 import { isUpdatingTimetables } from './server-status.js';
-import { initMap, jumpToBounds, LAYERS, onEmptyMapClick, onPointClick, setAreasVisible,
-    setStationLabels } from './map.js';
+import { initMap, jumpToBounds, LAYERS, onEmptyMapClick, onPointClick, setAreasVisible } from './map.js';
 import { closeStationDetails, initStationDetails, showStationDetails } from './station-details.js';
 import { initResultList, refreshResultList, renderIfStale } from './result-list.js';
 import { initSearch, prefillStation, setStation } from './search.js';
@@ -16,12 +15,13 @@ import { initAbout } from './about.js';
 import { applyInitialTheme, initThemeToggle } from './theme.js';
 import { initIntroHint } from './intro-hint.js';
 import { initClickHint } from './click-hint.js';
-import { fetchCoverage, fetchRailTiles, fetchStation, fetchStationLabels, fetchStationNames } from './api.js';
+import { fetchCoverage, fetchRailTiles, fetchStation, fetchStationNames } from './api.js';
 import { boundsOfCountries } from './country-bounds.js';
 import { readDeepLink } from './deep-link.js';
 import { applyInitialLanguage, initLanguagePicker } from './language.js';
 import { getLanguage, t } from './i18n.js';
-import { setStationNames, stationName } from './station-names.js';
+import { setStationNames } from './station-names.js';
+import { initStationLabels } from './station-labels.js';
 import { coveredHomeCountry, exampleStation, guessHomeCountry } from './home-country.js';
 import { centreOf } from './region-rules.js';
 
@@ -46,14 +46,8 @@ const homeCountry = coveredCountries.then(countries => coveredHomeCountry(countr
     guessHomeCountry(Intl.DateTimeFormat().resolvedOptions().timeZone, navigator.languages)));
 applyInitialTheme();
 await initMap('map', fetchRailTiles());
-// After the map, so the first view keeps the bandwidth. From the server for every region, as the browser engine holds
-// one region's stations only (#258)
-fetchStationLabels()
-    .then(async labels => {
-        await stationNamesLoaded;
-        setStationLabels(labels.map(label => ({ ...label, name: stationName(label.id, label.name) })));
-    })
-    .catch(error => console.warn('The map shows no station names:', error));
+// After the map, so the first view keeps the bandwidth
+initStationLabels(stationNamesLoaded);
 initAbout();
 initThemeToggle();
 initLanguagePicker();

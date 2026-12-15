@@ -162,7 +162,7 @@ For full data use the set `full`. The file holds one dataset only, so its set mu
 
 `scripts/bench.sh perf-check <dev|full|mini> [set] [perf-ref]` is the one command that clears the pinned "Full-data check of `perf`" list (#30). The set defaults to the data set's name, `perf-ref` to `origin/perf`; it compares with `origin/main`, so fetch both first. It needs the zips of the data set (`backend/data/gtfs/`, `gtfs-dev/` or `gtfs-mini/`), JDK 25 (from `$JAVA_HOME/bin`, else the PATH), Node 22+, Maven and a free port 8081, and nothing else running that searches (it does not touch `data/gtfs-store.bin` or a running app on 8080). It runs in three steps:
 1. **Main's results.** At the merge base of `origin/main` and `perf` (where `perf` branched off, or `main` as last merged into it), it records the set's starts in same-result mode (`SearchSnapshot`).
-2. **Each commit.** It walks the first-parent commits of `perf` since then in order (each merged pull request, each merge of `main`), plus the commit before the first. For each it builds the jar and the browser engine in a git worktree, parses the zips into that commit's own store (a commit may change the store's format, or what a load keeps), then starts it fresh from that store with `-Xmx3g`, warmer off, and measures: idle live heap after a GC (`memory`), the browser file's size, and p50 and p95 of the 5-transfer searches on the server (`times`) and in the browser engine in Node (`browser`), for the day the run started.
+2. **Each commit.** It walks the first-parent commits of `perf` since then in order (each merged pull request, each merge of `main`), plus the commit before the first. For each it builds the jar and the browser engine in a git worktree, parses the zips into that commit's own store (a commit may change the store's format, or what a load keeps), then starts it fresh from that store with `-Xmx3g`, warmer off, and measures: idle live heap after a GC (`memory`), Europe's browser file's size, each region's gzipped file size as `/api/browser-data` lists it (a commit from before regions has Europe's only), and p50 and p95 of the 5-transfer searches on the server (`times`) and in the browser engine in Node (`browser`), for the day the run started.
 3. **Perf's results.** It records the tip of `perf` the same way as step 1 and compares the two.
 
 Windows (Git Bash), full data (several hours: each commit parses all zips, ~6 min, then searches every start):
@@ -174,6 +174,7 @@ scripts/bench.sh perf-check full
 Output goes to `backend/data/perf-check/<data set>-<date>-<time>/`, one folder per commit (`build.log`, `app.log`, `server-times.txt`, `browser-times.txt`); the worktree stays in `backend/data/perf-check/worktree/` for the next run. At the end it prints, and keeps in `table.txt`:
 - one row per commit: `kind` is `before` (the commit the first change is measured against), `pr` (a merged pull request), `main` (a merge of `main`, not a change of `perf`'s own) or `commit`; then each metric with its change from the row above, in %. Lower is better for all of them.
 - `verdict`: `no 5 % gain` if no metric improved by 5 % or more, `costs > 2 %` if one got worse by more than 2 %, else `ok`. Hold each `pr` row against the target its line in the pinned issue names: a gain on another metric doesn't count, and a single run's times move by a few % on their own, so re-run a borderline change before reverting it.
+- a second table, also in `regions.txt` (the sizes in `region-sizes.tsv`): one row per commit, each region's gzipped file in KB with its change from the row above (`-` where the commit has no such region), and `grows > 2 %: <regions>` for each region whose file grew by more than `MAX_COST_PCT` and by at least `MIN_COST_BYTES` (1 kB: the smallest files are 7–10 kB, where a few stations more swing the size by several %), else `ok`.
 - the comparison (`same-result.txt`): `same result: … finds what … finds`, or `DIFFERENT RESULT` with the count of differing lines and the first 20 (all of them in `same-result-diff.txt`, `<` main, `>` perf). Both recordings stay as `main-same-result.txt.gz` and `perf-same-result.txt.gz`.
 
 Start it early in the day: stores parse with the day they are parsed on, so a run that passes midnight can compare different days (it warns at the end). `scripts/bench.sh perf-check mini` runs every step on the gtfs-mini feeds in a few minutes (`scripts/mini-data.sh` first), as a smoke test with meaningless numbers.
@@ -405,7 +406,7 @@ Full data (51 zips as downloaded by 2026-12-12) without and with `gtfs_japan.zip
 | Start from the store | 6.0 s | 6.0 s |
 | Live heap after a GC, idle / after two 5-transfer searches | 557 / 790 MB | 594 / 846 MB |
 | Browser files, gzipped | Europe 3.73 MB, east-asia 0.40 MB | the same, plus Japan 1.46 MB |
-| `/api/station-labels` (all regions) | – | 4.95 MB raw, 1.22 MB gzipped |
+| `/api/station-labels` (all regions) | – | 4.95 MB raw, 1.22 MB gzipped (per region since #244: below) |
 
 - European searches don't change: each searches only its own network (`StoreNetworks`), so the 20 `full` starts at 3 and 5 transfers took the same time ±5 % with and without Japan.
 - Japan, 5 transfers, from Tokyo, Shinjuku, Shin-Osaka, Nagoya, Hakata, Kōchi and Sapporo: 7,126–7,175 stations each, 158–629 ms on the server (before #267's engine), and 1,501 ms p50 / 1,578 p95 in the browser engine in Node with #267 (Japan's browser file; 3 transfers 1,239 / 1,475 ms). Per station reached it costs about 3× a European search: dense commuter networks with many departures per station.
@@ -423,6 +424,21 @@ The 24 US and Canadian commuter feeds on top (#244), parsed fresh on 2026-12-15:
 Australia and New Zealand on top (#244: Transport for NSW 303 MB, Transport Victoria's V/Line, metropolitan and interstate zips, Translink SEQ, Adelaide Metro, Auckland Transport, Metlink), parsed fresh on 2026-12-15: 88 zips in 525 s at `-Xmx8g` (Transport for NSW alone 26 s), 654,581 trips, 48,193 stations (1,016 in the new `oceania` region), store in memory 284.0 MB, `gtfs-store.bin` 153 MB, the oceania browser file 0.2 MB gzipped. The Oceania track box (`136,-47.5,179,-24`, Adelaide to Brisbane and New Zealand) makes `rail-tracks.bin` 209 → 213 MB (MiB). Live heap after a full GC, idle after a few searches: 746 MB (905 MB measured after the commuter feeds, in a server that had run more searches), under `-Xmx2g`. 3 transfers: Sydney Central 831 stations in 1,023 ms (the first search after the start), Melbourne Southern Cross 678 in 70 ms, Brisbane Roma Street 816 in 66 ms, Auckland Waitematā 47 in 11 ms.
 
 The tier 5 feeds on top (#244: Israel's national feed 140 MB, Georgia, Armenia, Bosnia, Morocco, Costa Rica, São Paulo's CPTM in SPTrans's feed, Jakarta's KRL), parsed fresh on 2026-12-15: 95 zips, started after 553 s at `-Xmx8g` (Israel alone 22 s), 660,776 trips, 48,704 stations (africa 73, latin-america 132, middle-east 70, all new regions), store in memory 287.0 MB, `gtfs-store.bin` 155 MB. Browser files, raw / gzipped: africa 19.8 KB / 7.1 KB, latin-america 55.6 KB / 10.2 KB, middle-east 23.4 KB / 7.7 KB, east-asia (with Indonesia) 1.33 MB / 0.46 MB, europe (with Bosnia and the Caucasus) 15.7 MB / 4.03 MB, the others unchanged. Six track boxes (Caucasus, Israel, Morocco, Costa Rica, São Paulo, Jakarta) make `rail-tracks.bin` 213 → 215 MB (MiB); the network reaches 100 % of the stations. Live heap after a full GC, idle after a few searches: 759 MB (746 MB before), under `-Xmx2g`. 3 transfers: Tbilisi 121 stations in 5 ms, Tel Aviv Center 69 in 44 ms, Casa Voyageurs 72 in 26 ms, Heredia 33 in 14 ms, Brás 97 in 187 ms (the first search there), Manggarai 93 in 61 ms, Doboj 59 in 4 ms.
+
+Station labels per region (#244), on that data (95 zips, 48,704 stations), measured from the store with `-Xmx3g -XX:+UseCompactObjectHeaders` and `curl -H 'Accept-Encoding: gzip'`. Before, the page always loaded `/api/station-labels`, all regions: 5.37 MB raw, 1.33 MB gzipped. Now it loads `/api/station-labels?region=` of each region its view shows:
+
+| Region | Labels | Raw | Gzipped | Its browser file, gzipped |
+|---|--:|--:|--:|--:|
+| europe | 34,218 | 3.90 MB | 964 kB | 4.03 MB |
+| japan | 7,531 | 752 kB | 150 kB | 1.46 MB |
+| east-asia | 3,764 | 367 kB | 78.6 kB | 0.46 MB |
+| north-america | 1,900 | 203 kB | 46.4 kB | 0.16 MB |
+| oceania | 1,016 | 124 kB | 25.2 kB | 0.19 MB |
+| latin-america | 132 | 14.6 kB | 3.5 kB | 10.2 kB |
+| middle-east | 70 | 7.2 kB | 1.8 kB | 7.7 kB |
+| africa | 73 | 7.2 kB | 1.7 kB | 7.1 kB |
+
+A visitor in Europe saves 0.37 MB, one in Oceania 1.31 MB, one in Israel 1.33 MB of 1.34. The all-regions answer stays for a page whose `/api/browser-data` fails.
 
 ## Station name sources (#205, 2026-12-02)
 

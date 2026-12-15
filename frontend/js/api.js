@@ -90,9 +90,12 @@ export function fetchStationNames(language) {
     return requestJson(`/api/station-names?${new URLSearchParams({ lang: language })}`);
 }
 
-/** The stations the map names ({ id, name, latitude, longitude, importance }), of every region (#108, #258). */
-export function fetchStationLabels() {
-    return requestJson('/api/station-labels');
+/**
+ * The stations the map names ({ id, name, latitude, longitude, importance }) of the region as /api/browser-data names
+ * it, of every region without one (#108, #258).
+ */
+export function fetchStationLabels(region = null) {
+    return requestJson(region ? `/api/station-labels?${new URLSearchParams({ region })}` : '/api/station-labels');
 }
 
 /** One reachable station with its journey; params are the stream's plus targetId. */

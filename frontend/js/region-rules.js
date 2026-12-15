@@ -1,6 +1,8 @@
 // Which region's timetable the browser engine loads (#258), without the page: /api/browser-data lists one file per
 // region with the bounds of its stations, and the page keeps one stored data version per region.
 
+// A region's longitudes as they lie on the world copies left of, on and right of the map's own
+const WORLD_COPIES_DEG = [-360, 0, 360];
 // Before regions, the one data version the browser had loaded; now the prefix of each region's key
 const VERSION_KEY_PREFIX = 'railradius.browserDataVersion';
 
@@ -55,6 +57,15 @@ export function regionToLoad(server, place) {
     const regions = regionsOf(server);
     return regionAt(regions, place?.latitude, place?.longitude)
         ?? regions.find(({ version }) => version === server.version) ?? regions[0];
+}
+
+/**
+ * The regions whose bounds overlap the view's ([[west, south], [east, north]]). The view's longitudes go past ±180
+ * where the map shows the world again beside itself.
+ */
+export function regionsInView(regions, [[west, south], [east, north]]) {
+    return regions.filter(({ bounds }) => bounds != null && bounds[1] <= north && south <= bounds[3]
+        && WORLD_COPIES_DEG.some(shift => bounds[0] + shift <= east && west <= bounds[2] + shift));
 }
 
 function area([west, south, east, north]) {

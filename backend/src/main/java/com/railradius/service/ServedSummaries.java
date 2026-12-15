@@ -1,6 +1,7 @@
 package com.railradius.service;
 
 import com.railradius.dto.Coverage;
+import com.railradius.dto.StationLabel;
 import com.railradius.util.BestGzipOutputStream;
 import com.railradius.util.ContentVersion;
 import lombok.RequiredArgsConstructor;
@@ -13,7 +14,10 @@ import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
  * The public answers that go over every station: built once per served graph, as they change only with it, and not
@@ -42,7 +46,8 @@ public class ServedSummaries {
     // The graph they were built for, which a reload replaces as a whole
     // stationNames by language of the name data, romanizedNames for any other language
     private record Summaries(ServedGraph graph, Map<String, Object> stats, Map<NetworkMode, Coverage> coverages,
-                             JsonFile stationLabels, Map<String, JsonFile> stationNames, JsonFile romanizedNames) {}
+                             JsonFile stationLabels, Map<String, JsonFile> regionLabels,
+                             Map<String, JsonFile> stationNames, JsonFile romanizedNames) {}
 
     public Map<String, Object> stats() {
         return current().stats();
@@ -55,6 +60,14 @@ public class ServedSummaries {
     /** {@link StationLabels} of every station, several MB of JSON on the full data. */
     public JsonFile stationLabels() {
         return current().stationLabels();
+    }
+
+    /**
+     * {@link StationLabels} of the stations of one region (#257), named as {@code /browser-data} lists them, so a page
+     * downloads only the names of the regions it shows; empty for a region without stations with coordinates.
+     */
+    public Optional<JsonFile> stationLabels(String region) {
+        return Optional.ofNullable(current().regionLabels().get(region));
     }
 
     /**
@@ -86,11 +99,19 @@ public class ServedSummaries {
         for (NetworkMode mode : NetworkMode.values()) {
             coverages.put(mode, coverageService.coverage(mode));
         }
+        List<StationLabel> labels = StationLabels.of(transitGraph);
         Summaries built = new Summaries(graph, transitGraph.getStats(), Map.copyOf(coverages),
-                jsonFile(jsonMapper.writeValueAsBytes(StationLabels.of(transitGraph))), Map.copyOf(stationNames),
+                jsonFile(jsonMapper.writeValueAsBytes(labels)), regionLabels(graph, labels), Map.copyOf(stationNames),
                 stationNamesFile(graph, ROMANIZED_ONLY));
         summaries = built;
         return built;
+    }
+
+    private Map<String, JsonFile> regionLabels(ServedGraph graph, List<StationLabel> labels) {
+        Map<String, List<StationLabel>> byRegion = labels.stream()
+                .collect(Collectors.groupingBy(label -> StoreRegion.regionOf(graph, label.getId())));
+        return byRegion.entrySet().stream().collect(Collectors.toUnmodifiableMap(Map.Entry::getKey,
+                entry -> jsonFile(jsonMapper.writeValueAsBytes(entry.getValue()))));
     }
 
     private JsonFile stationNamesFile(ServedGraph graph, String language) {

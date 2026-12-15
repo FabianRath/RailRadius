@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    centreOf, regionAt, regionsOf, regionToLoad, staleVersionKeys, versionKey
+    centreOf, regionAt, regionsInView, regionsOf, regionToLoad, staleVersionKeys, versionKey
 } from '../js/region-rules.js';
 
 const EUROPE = { region: 'europe', version: 'e1', path: '/api/browser-data/e1.bin', bounds: [-9.5, 36.0, 31.6, 71.2] };
@@ -61,4 +61,24 @@ test('a server from before regions has one region: its top-level file', () => {
     assert.deepEqual(regionsOf(server),
         [{ region: 'europe', version: 'v1', path: '/api/browser-data/v1.bin', sizeBytes: 10, bounds: null }]);
     assert.equal(regionToLoad(server, { latitude: 40.75, longitude: -73.99 }).version, 'v1');
+});
+
+test('a view shows the regions whose bounds it overlaps', () => {
+    const alps = [[5.0, 45.0], [12.0, 48.0]];
+
+    assert.deepEqual(regionsInView([EUROPE, AMERICA, SWITZERLAND], alps), [EUROPE, SWITZERLAND]);
+    assert.deepEqual(regionsInView([EUROPE, AMERICA], [[-80.0, 30.0], [-5.0, 50.0]]), [EUROPE, AMERICA]);
+    assert.deepEqual(regionsInView([EUROPE, AMERICA], [[-40.0, 30.0], [-20.0, 50.0]]), []);
+});
+
+test('a view past the antimeridian shows the regions on the world copy beside it', () => {
+    const NEW_ZEALAND = { region: 'oceania', version: 'o1', path: '/api/browser-data/o1.bin',
+        bounds: [166.0, -47.0, 179.0, -34.0] };
+
+    assert.deepEqual(regionsInView([NEW_ZEALAND, AMERICA], [[-200.0, -45.0], [-170.0, -30.0]]), [NEW_ZEALAND]);
+    assert.deepEqual(regionsInView([NEW_ZEALAND, AMERICA], [[230.0, 30.0], [250.0, 45.0]]), [AMERICA]);
+});
+
+test('a region without bounds is in no view', () => {
+    assert.deepEqual(regionsInView([{ ...EUROPE, bounds: null }], [[-180.0, -85.0], [180.0, 85.0]]), []);
 });
