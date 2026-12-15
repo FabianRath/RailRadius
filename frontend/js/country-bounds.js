@@ -61,11 +61,13 @@ const COUNTRY_BOUNDS = {
 // Covered countries outside Europe count for the first view only when no European one is covered: most visitors
 // look for trains in Europe, and a box from Lisbon to Shanghai would show it small (#202)
 const BEYOND_EUROPE_BOUNDS = {
+    CA: [-130.4, 42.3, -63.2, 58.8],
     CN: [73.5, 18.1, 134.8, 53.6],
     JP: [129.4, 31.0, 145.9, 45.6],
     KR: [126.3, 34.6, 129.5, 37.9],
     MY: [100.2, 1.4, 103.9, 7.0],
     TH: [100.4, 13.6, 100.8, 14.1],
+    US: [-123.2, 25.8, -69.9, 49.0],
 };
 
 /**

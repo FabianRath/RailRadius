@@ -5,9 +5,21 @@
 /** IANA time zone → ISO 3166-1 alpha-2 code, for the zones of the countries in country-bounds.js. */
 const COUNTRY_BY_TIME_ZONE = {
     'Africa/Ceuta': 'ES',
+    'America/Chicago': 'US',
+    'America/Denver': 'US',
+    'America/Detroit': 'US',
+    'America/Edmonton': 'CA',
+    'America/Halifax': 'CA',
+    'America/Los_Angeles': 'US',
+    'America/New_York': 'US',
+    'America/Phoenix': 'US',
+    'America/Regina': 'CA',
+    'America/Toronto': 'CA',
+    'America/Vancouver': 'CA',
+    'America/Winnipeg': 'CA',
     'Arctic/Longyearbyen': 'NO',
-    'Asia/Chongqing': 'CN',
     'Asia/Bangkok': 'TH',
+    'Asia/Chongqing': 'CN',
     'Asia/Harbin': 'CN',
     'Asia/Kuala_Lumpur': 'MY',
     'Asia/Seoul': 'KR',
@@ -86,6 +98,7 @@ const EXAMPLE_STATION_NAMES = {
     AT: 'Krems Bahnhof',
     BE: 'Hasselt',
     BG: 'Пловдив',
+    CA: 'Sudbury',
     CH: 'Delémont',
     CN: '苏州',
     CZ: 'Český Krumlov',
@@ -122,6 +135,7 @@ const EXAMPLE_STATION_NAMES = {
     TH: 'Rangsit',
     TR: 'Eskişehir',
     UA: 'Ковель',
+    US: 'Galesburg',
     XK: 'Prishtinë',
 };
 
