@@ -1,0 +1,5 @@
+agency_id,agency_name,agency_url,agency_timezone
+TR,รถไฟไทย;Thai Rail,https://rail.example,Asia/Bangkok
+ET,รถไฟฟ้า;Thai Electric Train,https://et.example,Asia/Bangkok
+SK,รถไฟฟ้าบีทีเอส;Thai Skytrain,https://sky.example,Asia/Bangkok
+XR,รถไฟร้าง;Thai Ghost Rail,https://ghost.example,Asia/Bangkok

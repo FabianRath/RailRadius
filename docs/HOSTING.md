@@ -414,6 +414,8 @@ Full data (51 zips as downloaded by 2026-12-12) without and with `gtfs_japan.zip
 
 South Korea (`gtfs_south-korea.zip`, Korail from mkuran, 5.5 MB) on top, parsed fresh on 2026-12-13: +2,023 trips and 267 stations, `gtfs-store.bin` 137.9 → 138.5 MB, the east-asia browser file 0.40 → 0.43 MB gzipped, the others unchanged; a 3-transfer search from Seoul reaches all 260 of its stations in 3 ms. Japan's track box (`scripts/rail-tracks.sh world`) makes `rail-tracks.bin` 154 → 159 MB (MiB, as above); the network reaches 99 % of the stations.
 
+Malaysia (`gtfs_malaysia.zip`, KTMB, 46 kB) and Thailand (`gtfs_thailand.zip`, 41 MB of all modes, of which only the Airport Rail Link and Red Lines load) on top, parsed fresh on 2026-12-15 by dev of that day (with #280–#283): 54 zips in 341 s at `-Xmx8g`, 622,337 trips, 45,277 stations, `gtfs-store.bin` 148.4 MB (the two feeds' share is small: 379 KTMB trips and the Thai headway runs; the rest of the growth since 2026-12-13 is dev's), the east-asia browser file 0.43 → 0.44 MB gzipped. From KL Sentral a 3-transfer search reaches all 154 KTMB stations in 23–32 ms. The Southeast Asia track box makes `rail-tracks.bin` 159 → 160 MB (MiB).
+
 ## Station name sources (#205, 2026-12-02)
 
 `scripts/station-names.sh` (dev machine, osmium-tool 1.19.1, Europe's `europe.osm.pbf` of 2026-11-27 in `RAIL_TILES_WORK=E:/TMP/osm-rail`):
