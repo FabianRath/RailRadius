@@ -212,14 +212,18 @@ public class RailRadiusController {
     }
     
     /**
-     * The stations the map names, for browsers whose engine doesn't run or failed (#108). Several MB of JSON on the
-     * full data, so it goes out as built once for the served graph, gzipped where the client takes it, and a browser
-     * that has it already gets a 304 for its ETag.
+     * The stations the map names (#108): of one region as {@code /browser-data} names it (#258), so the page loads
+     * only the regions it shows; of every region without one, several MB of JSON on the full data. Each goes out as
+     * built once for the served graph, gzipped where the client takes it, and a browser that has it already gets a
+     * 304 for its ETag; 404 for a region without stations.
      */
     @GetMapping("/station-labels")
-    public ResponseEntity<byte[]> stationLabels(
+    public ResponseEntity<byte[]> stationLabels(@RequestParam(value = "region", required = false) String region,
             @RequestHeader(value = HttpHeaders.ACCEPT_ENCODING, defaultValue = "") String acceptEncoding) {
-        return jsonFileResponse(servedSummaries.stationLabels(), acceptEncoding);
+        if (region == null) return jsonFileResponse(servedSummaries.stationLabels(), acceptEncoding);
+        return servedSummaries.stationLabels(region)
+                .map(labels -> jsonFileResponse(labels, acceptEncoding))
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     /**

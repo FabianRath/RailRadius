@@ -77,6 +77,7 @@ const STATION_LABEL_TIERS = [
     { minImportance: 4, minZoom: 8, sizePx: 11 },
     { minImportance: 0, minZoom: 10, sizePx: 11 }
 ];
+const STATION_LABEL_MIN_ZOOM = Math.min(...STATION_LABEL_TIERS.map(({ minZoom }) => minZoom));
 const STATION_LABEL_LAYERS = STATION_LABEL_TIERS.map((tier, index) => stationLabelLayerId(index));
 const STATION_LABEL_FONT = ['Noto Sans Regular'];
 const STATION_LABEL_OFFSET_EM = 0.6;
@@ -326,6 +327,18 @@ function addStationLabelTier(index) {
             'symbol-sort-key': ['-', importance]
         },
         paint: { 'text-halo-width': STATION_LABEL_HALO_PX } });
+}
+
+/**
+ * Calls back with the view's bounds ([[west, south], [east, north]]) now and after each move, as long as the view is
+ * zoomed in far enough to name stations.
+ */
+export function onStationLabelView(callback) {
+    function report() {
+        if (map.getZoom() >= STATION_LABEL_MIN_ZOOM) callback(map.getBounds().toArray());
+    }
+    map.on('moveend', report);
+    report();
 }
 
 /** Names the stations ({ name, latitude, longitude, importance }) on the map. */

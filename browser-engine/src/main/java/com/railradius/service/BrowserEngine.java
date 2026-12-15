@@ -133,7 +133,7 @@ public final class BrowserEngine {
     /**
      * The loaded region's stations with coordinates (#96), as JSON, its importance how many stations its trips run to
      * without a stop between. The page takes their IDs to know which starts the region has (#258); the map's names
-     * come from the server's {@code /station-labels}, of every region.
+     * come from the server's {@code /station-labels}, of each region the map shows.
      */
     @JSExport
     public static String stationLabels() {
