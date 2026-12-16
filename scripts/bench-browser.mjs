@@ -15,6 +15,9 @@ const MAX_TRANSFERS = 5;
 // The API's defaults for a request without a transfer window, as SearchSnapshot uses
 const MIN_WAIT_MINUTES = 0;
 const MAX_WAIT_MINUTES = 180;
+// The network a request without a mode searches, as js/browser-engine.js sends it (#280)
+const LIVE_MODE = "live";
+const SEARCH_ARGS_WITHOUT_MODE = 6;
 // No journey limit (the largest int)
 const NO_JOURNEY_LIMIT = 2147483647;
 const GZIP_MAGIC = [0x1f, 0x8b];
@@ -27,6 +30,8 @@ if (!engineDir || !file || !today || starts.length === 0) {
 }
 const { load } = await import(pathToFileURL(join(resolve(engineDir), "wasm-gc-module-runtime.js")).href);
 const engine = (await load(join(resolve(engineDir), "search.wasm"))).exports;
+// perf-check also measures commits from before the mode (#280), whose engine's search takes one argument fewer
+const MODE_ARGS = engine.search.length > SEARCH_ARGS_WITHOUT_MODE ? [LIVE_MODE] : [];
 
 const bytes = readFileSync(file);
 const gzipped = GZIP_MAGIC.every((byte, i) => bytes[i] === byte);
@@ -71,7 +76,8 @@ for (let transfers = 0; transfers <= MAX_TRANSFERS; transfers++) {
 function timedSearch(kind, start, transfers) {
   const startMs = performance.now();
   // The rounds' JSON is built as for the page, so its cost counts, as sending the stream does on the server
-  const stations = engine.search(start, transfers, MIN_WAIT_MINUTES, MAX_WAIT_MINUTES, NO_JOURNEY_LIMIT, () => {});
+  const stations = engine.search(start, transfers, MIN_WAIT_MINUTES, MAX_WAIT_MINUTES, ...MODE_ARGS, NO_JOURNEY_LIMIT,
+    () => {});
   const searchMs = Math.round(performance.now() - startMs);
   console.log(`${kind} ${start} ${transfers} ${stations} ${searchMs}`);
   return { stations, searchMs };
