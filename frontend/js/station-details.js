@@ -9,7 +9,7 @@ import {
     clearJourney, fitToPoints, hasCoordinates, markStation, MAX_TRANSFER_LEVEL, showJourney
 } from './map.js';
 import { journeyRoute } from './journey.js';
-import { getStation, shownWithTimes } from './reachability.js';
+import { getStation, shownHorizon, shownWithTimes } from './reachability.js';
 import {
     hasEstimatedDays, runningDaysText, showsTrainDays, trainDaysText
 } from './running-days.js';
@@ -145,15 +145,16 @@ function networkReachHtml() {
 }
 
 /**
- * The search compares the trains' exact days of the next 4 weeks (#274), so a journey whose trains never all run on
- * one date (B33) is not expected; if the shown days disagree with the search's anyway, the warning says so.
+ * Over the next 4 weeks the search compares the trains' exact days (#274); over the whole timetable it compares them by
+ * weekday and 6-week period only, so a journey can pass whose trains never all run on one date (B33).
  */
 function runningDaysHtml(station) {
     if (station.hasCommonDay === false) {
         return noteHtml('triangle-alert', escapeHtml(noCommonDayText(station.legs)));
     }
     if (!station.runningDays) return '';
-    return noteHtml('calendar', escapeHtml(runningDaysText(station.runningDays, hasEstimatedDays(station))));
+    const text = runningDaysText(station.runningDays, hasEstimatedDays(station), shownHorizon());
+    return noteHtml('calendar', escapeHtml(text));
 }
 
 /**

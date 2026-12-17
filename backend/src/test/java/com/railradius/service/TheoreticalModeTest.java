@@ -79,9 +79,11 @@ class TheoreticalModeTest {
                 .extracting(JourneyLeg::getDaysEstimated).containsExactly(null, true, true);
         assertThat(service.journey(VISITOR, request(null), "mu:M3")).isEmpty();
         assertThat(service.journey(VISITOR, request("live"), "mu:M3")).isEmpty();
-        assertThat(cache.contains(new SearchOptions(START_ID, MAX_TRANSFERS, 0, 180, NetworkMode.THEORETICAL)))
+        assertThat(cache.contains(new SearchOptions(START_ID, MAX_TRANSFERS, 0, 180, NetworkMode.THEORETICAL,
+                SearchHorizon.FOUR_WEEKS)))
                 .isTrue();
-        assertThat(cache.contains(new SearchOptions(START_ID, MAX_TRANSFERS, 0, 180, NetworkMode.LIVE))).isTrue();
+        assertThat(cache.contains(new SearchOptions(START_ID, MAX_TRANSFERS, 0, 180, NetworkMode.LIVE,
+                SearchHorizon.FOUR_WEEKS))).isTrue();
     }
 
     @Test
@@ -145,13 +147,13 @@ class TheoreticalModeTest {
 
     private static Map<String, List<CompactResult.PathSummary>> paths(TransitGraph graph, NetworkMode mode) {
         Map<String, List<CompactResult.PathSummary>> paths = new TreeMap<>();
-        GtfsTestFixtures.search(graph).search(START_ID, MAX_TRANSFERS, 0, 180, mode,
+        GtfsTestFixtures.search(graph).search(START_ID, MAX_TRANSFERS, 0, 180, mode, SearchHorizon.FOUR_WEEKS,
                 CompactReachabilitySearch.NO_DEADLINE, round -> { }, new SearchCounters()).forEachStation(paths::put);
         return paths;
     }
 
     private static SearchRequest request(String mode) {
-        return new SearchRequest(START_ID, MAX_TRANSFERS, 0, 180, null, mode);
+        return new SearchRequest(START_ID, MAX_TRANSFERS, 0, 180, null, mode, null);
     }
 
     private static ServiceDays days(LocalDate first, LocalDate last, Set<DayOfWeek> weekdays, LocalDate holiday) {

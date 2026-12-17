@@ -17,10 +17,10 @@ final class RollingCalendar {
     private static final int DAYS_PER_WEEK = 7;
     private static final int PATTERN_DAYS = 4 * DAYS_PER_WEEK;
     /**
-     * How long the rolled days last: a store is built once and served until the next load, so its days must reach
-     * the search's horizon ({@link HorizonDays}) from any later day, as a real feed's do.
+     * How long the rolled days last: the whole timetable's look-ahead ({@link SearchHorizon#WHOLE_TIMETABLE}), so a
+     * store, built once and served until the next load, also holds the 4 weeks ahead of any later day.
      */
-    static final int ROLLED_DAYS = 54 * DAYS_PER_WEEK;
+    static final int ROLLED_DAYS = WeekPeriodDays.HORIZON_DAYS;
 
     private RollingCalendar() {
     }

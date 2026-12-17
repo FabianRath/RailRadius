@@ -61,7 +61,9 @@ public class ReachabilityWarmer {
     @Async
     public void warmHigherTransferCounts(SearchAdmission.Client client, SearchOptions queried) {
         SearchOptions key = queried.withMaxTransfers(predictiveMaxTransfers);
-        if (queried.maxTransfers() >= predictiveMaxTransfers || !queried.hasDefaultWaits() || cache.contains(key)) {
+        // The whole timetable's searches are rare and slow, so only the default horizon is warmed (#274)
+        if (queried.maxTransfers() >= predictiveMaxTransfers || !queried.hasDefaultWaits()
+                || queried.horizon() != SearchHorizon.FOUR_WEEKS || cache.contains(key)) {
             return;
         }
         if (!warming.compareAndSet(null, key)) {

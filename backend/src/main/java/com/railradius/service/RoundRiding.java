@@ -251,7 +251,7 @@ final class RoundRiding {
         long tripDays = boardedDays.of(trips[boarding]);
         int from = previous[boarding];
         return from == LabelArena.NONE ? tripDays
-                : tripDays & HorizonDays.movedForward(labels.horizonDays(from), departures[boarding] & 1);
+                : tripDays & boardedDays.horizon().movedForward(labels.horizonDays(from), departures[boarding] & 1);
     }
 
     private static void addOffer(Chunk chunk, int event, int minutes) {

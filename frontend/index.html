@@ -116,6 +116,12 @@
                             <span class="panel-muted" data-i18n="options.minutesUnit">min</span>
                         </div>
                         <p class="panel-error" id="transferTimeError" role="alert" data-i18n="options.waitRangeError" hidden>Min wait must not be above max wait</p>
+                        <hr class="panel-rule">
+                        <label class="panel-check panel-mode">
+                            <input type="checkbox" id="wholeTimetable" aria-describedby="wholeTimetableHint">
+                            <span><span data-i18n="options.wholeTimetable">Search the whole timetable</span>
+                                <span class="panel-mode-hint" id="wholeTimetableHint" data-i18n="options.wholeTimetableHint">Also trains that only run later than the next 4 weeks. Slower</span></span>
+                        </label>
                     </div>
                     <hr class="panel-rule">
                     <label class="panel-check">

@@ -12,7 +12,7 @@ function fields(overrides = {}) {
 }
 
 test('the untouched form parses to the default query', () => {
-    assert.deepEqual(parseQuery(fields(), true, 'live'), defaultQuery());
+    assert.deepEqual(parseQuery(fields(), true, 'live', '4w'), defaultQuery());
 });
 
 test('typed numbers are clamped to their bounds', () => {
@@ -26,10 +26,10 @@ test('typed numbers are clamped to their bounds', () => {
 
 test('empty fields mean no transfers, no journey limit, no min wait and the usual max wait', () => {
     const query = parseQuery({ maxTransfers: '', maxJourneyHours: '', minWaitMinutes: '', maxWaitMinutes: '' }, true,
-        'live');
+        'live', '4w');
     assert.deepEqual(query, {
         maxTransfers: 0, maxJourneyHours: null, waitLimited: true, minWaitMinutes: 0, maxWaitMinutes: 180,
-        mode: 'live'
+        mode: 'live', horizon: '4w'
     });
 });
 
@@ -62,6 +62,12 @@ test('request params add the journey-hours limit only when there is one', () => 
 test('only a search of another network than the live one names its mode (#280)', () => {
     assert.equal('mode' in searchOptionsOf(STATION, defaultQuery()), false);
     assert.equal(searchOptionsOf(STATION, parseQuery(fields(), true, 'theoretical')).mode, 'theoretical');
+});
+
+test('only a search over the whole timetable names its horizon (#274)', () => {
+    assert.equal('horizon' in searchOptionsOf(STATION, defaultQuery()), false);
+    assert.equal(searchOptionsOf(STATION, parseQuery(fields(), true, 'live', 'all')).horizon, 'all');
+    assert.equal(searchOptionsOf(STATION, parseQuery(fields(), true, 'theoretical', 'all')).horizon, 'all');
 });
 
 test('the network reach sends no waits and no journey hours, and any waits are valid for it (#281)', () => {
@@ -102,8 +108,9 @@ test('a query survives the round trip through its request params', () => {
         { ...defaultQuery(), waitLimited: false },
         { ...defaultQuery(), mode: 'theoretical' },
         { ...defaultQuery(), mode: 'network' },
+        { ...defaultQuery(), horizon: 'all' },
         { maxTransfers: 3, maxJourneyHours: 4.5, waitLimited: true, minWaitMinutes: 0, maxWaitMinutes: 90,
-            mode: 'live' }
+            mode: 'live', horizon: '4w' }
     ];
     queries.forEach(query => {
         const texts = Object.fromEntries(Object.entries(requestParamsOf(STATION, query))

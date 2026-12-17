@@ -11,7 +11,7 @@ import java.util.stream.LongStream;
 
 /**
  * The days on which a whole journey runs, and their weekday summary for the connection panel. The search keeps a
- * journey's days as bits of its horizon ({@link HorizonDays}), not as dates, so the dates are computed here, with
+ * journey's days as bits of its horizon ({@link SearchHorizon}), not as dates, so the dates are computed here, with
  * twin trips' days added, and only for the journeys it chooses from.
  */
 final class JourneyRunningDays {
@@ -43,22 +43,23 @@ final class JourneyRunningDays {
     /**
      * The journey's days after one more ride, from boardEvent to alightEvent of a trip. A ride boarded at an earlier
      * clock time than the previous one arrived runs a day later: that is the search's overnight transfer. The ride's
-     * days are {@link TimetableStore#rideDays}: those of its trip and its twins.
+     * days are {@link TimetableStore#rideDays}: those of its trip and its twins, within the search's horizon.
      */
-    static SoFar withRide(SoFar before, TimetableStore store, int boardEvent, int alightEvent, TransitGraph graph) {
+    static SoFar withRide(SoFar before, TimetableStore store, int boardEvent, int alightEvent, TransitGraph graph,
+                          SearchHorizon horizon) {
         int dayShift = store.departureSeconds(boardEvent) < before.arrivalSeconds()
                 ? before.dayShift() + 1 : before.dayShift();
         ServiceDays rideDays = store.rideDays(boardEvent, alightEvent);
         // The first train's days from today on set the journey's dates (B31)
-        ServiceDays days = before == SoFar.START ? graph.upcomingDays(rideDays) : rideDays;
+        ServiceDays days = before == SoFar.START ? graph.upcomingDays(rideDays, horizon) : rideDays;
         return new SoFar(before.days().intersect(days, dayShift), dayShift, store.arrivalSeconds(alightEvent));
     }
 
     /** The days of the ride that turned before into after, both {@link #withRide} results. */
     static RideDays rideDays(SoFar before, SoFar after, TimetableStore store, int boardEvent, int alightEvent,
-                             TransitGraph graph) {
+                             TransitGraph graph, SearchHorizon horizon) {
         boolean breaksCommonDay = !before.days().isEmpty() && after.days().isEmpty();
-        return new RideDays(graph.upcomingDays(store.rideDays(boardEvent, alightEvent)), breaksCommonDay);
+        return new RideDays(graph.upcomingDays(store.rideDays(boardEvent, alightEvent), horizon), breaksCommonDay);
     }
 
     /**

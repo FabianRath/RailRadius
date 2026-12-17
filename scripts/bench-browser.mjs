@@ -3,7 +3,8 @@
 // 0 to 5 with the API's default wait at changes and no journey limit. A fresh search follows one from another start,
 // so it runs from round 0; a raised one follows the same start's search with one transfer fewer, so it goes on from
 // there and runs one round (#187). Prints one line per search, then p50 and p95 per transfer count of both. Node 22
-// or later (Wasm GC); no other dependency. Run it through `scripts/bench.sh browser`.
+// or later (Wasm GC); no other dependency. Run it through `scripts/bench.sh browser`. BENCH_HORIZON (4w or all, #274)
+// picks the horizon; without it the engine's default, 4 weeks.
 // Usage: node bench-browser.mjs <engine dir> <browser file, gzipped or not> <today yyyy-mm-dd> <start>...
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -18,6 +19,8 @@ const MAX_WAIT_MINUTES = 180;
 // The network a request without a mode searches, as js/browser-engine.js sends it (#280)
 const LIVE_MODE = "live";
 const SEARCH_ARGS_WITHOUT_MODE = 6;
+const SEARCH_ARGS_WITHOUT_HORIZON = 7;
+const HORIZON = process.env.BENCH_HORIZON ?? "4w";
 // No journey limit (the largest int)
 const NO_JOURNEY_LIMIT = 2147483647;
 const GZIP_MAGIC = [0x1f, 0x8b];
@@ -30,8 +33,14 @@ if (!engineDir || !file || !today || starts.length === 0) {
 }
 const { load } = await import(pathToFileURL(join(resolve(engineDir), "wasm-gc-module-runtime.js")).href);
 const engine = (await load(join(resolve(engineDir), "search.wasm"))).exports;
-// perf-check also measures commits from before the mode (#280), whose engine's search takes one argument fewer
-const MODE_ARGS = engine.search.length > SEARCH_ARGS_WITHOUT_MODE ? [LIVE_MODE] : [];
+// perf-check also measures commits from before the mode (#280) and the horizon (#274), whose engine's search takes
+// one or two arguments fewer
+const MODE_ARGS = engine.search.length > SEARCH_ARGS_WITHOUT_HORIZON ? [LIVE_MODE, HORIZON]
+    : engine.search.length > SEARCH_ARGS_WITHOUT_MODE ? [LIVE_MODE] : [];
+if (process.env.BENCH_HORIZON && MODE_ARGS.length < 2) {
+  console.error("This engine has no horizon: unset BENCH_HORIZON");
+  process.exit(1);
+}
 
 const bytes = readFileSync(file);
 const gzipped = GZIP_MAGIC.every((byte, i) => bytes[i] === byte);

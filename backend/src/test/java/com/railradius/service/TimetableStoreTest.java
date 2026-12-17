@@ -137,7 +137,7 @@ class TimetableStoreTest {
         assertThat(builder.intern(days(100))).isEqualTo(someDay);
         assertThat(never).isNotEqualTo(everyDay);
         assertThat(patterns.days(everyDay)).isSameAs(ServiceDays.EVERY_DAY);
-        assertThat(patterns.horizonMasks(100)).containsExactly(HorizonDays.ALL, 0L,
+        assertThat(patterns.horizonMasks(SearchHorizon.FOUR_WEEKS, 100)).containsExactly(HorizonDays.ALL, 0L,
                 HorizonDays.of(days(100), 100));
     }
 

@@ -16,7 +16,7 @@ import com.railradius.util.GtfsTime;
  */
 final class TransferWindowInts {
 
-    /** A station's arrivals sorted by arrival time: arrival seconds, journey start seconds and {@link HorizonDays}. */
+    /** A station's arrivals sorted by arrival time: arrival seconds, journey start seconds and day mask. */
     record Arrivals(int[] arrivalSeconds, int[] startSeconds, long[] days) {
 
         static Arrivals ofCapacity(int count) {
@@ -29,6 +29,7 @@ final class TransferWindowInts {
     private final int[] startSeconds;
     private final int[] queue;
     private final int extraDays;
+    private final SearchHorizon horizon;
     private final int shiftSeconds;
     private final int minWaitSeconds;
     private final int maxWaitSeconds;
@@ -38,12 +39,14 @@ final class TransferWindowInts {
     private int fallbackCount;
     private DayQueues dayQueues;
 
-    TransferWindowInts(Arrivals arrivals, int[] queue, int extraDays, int minWaitSeconds, int maxWaitSeconds) {
+    TransferWindowInts(Arrivals arrivals, int[] queue, int extraDays, SearchHorizon horizon, int minWaitSeconds,
+                       int maxWaitSeconds) {
         this.arrivals = arrivals;
         this.arrivalSeconds = arrivals.arrivalSeconds();
         this.startSeconds = arrivals.startSeconds();
         this.queue = queue;
         this.extraDays = extraDays;
+        this.horizon = horizon;
         this.shiftSeconds = -extraDays * GtfsTime.SECONDS_PER_DAY;
         this.minWaitSeconds = minWaitSeconds;
         this.maxWaitSeconds = maxWaitSeconds;
@@ -60,7 +63,7 @@ final class TransferWindowInts {
         long wanted = nextTripDays & ~served;
         if ((movedDays(queue[head]) & wanted) != 0) return queue[head];
         fallbackCount++;
-        if (dayQueues == null) dayQueues = new DayQueues(arrivals, extraDays);
+        if (dayQueues == null) dayQueues = new DayQueues(arrivals, extraDays, horizon);
         return dayQueues.best(earliestArrival, nextArrival, wanted);
     }
 
@@ -84,6 +87,6 @@ final class TransferWindowInts {
     }
 
     private long movedDays(int position) {
-        return HorizonDays.movedForward(arrivals.days()[position], extraDays);
+        return horizon.movedForward(arrivals.days()[position], extraDays);
     }
 }

@@ -59,22 +59,26 @@ public class CompactReachabilitySearch {
      * Per station: the fastest path for each transfer count that is faster than every path with fewer transfers,
      * ordered by ascending transfers. So the first path has the fewest transfers and the last one is the fastest.
      * The start station has an empty path. After each round, roundPaths gets the path that round added to each
-     * station it added one to (never the start station). It rides the trips of {@link NetworkMode#LIVE}.
+     * station it added one to (never the start station). It rides the trips of {@link NetworkMode#LIVE} over
+     * {@link SearchHorizon#FOUR_WEEKS}.
      *
      * @throws SearchRefusal if the search runs past its deadline; it returns nothing then
      */
     public CompactResult search(String startId, int maxTransfers, int minTransferMins, int maxTransferMins,
                                 Duration deadline, Consumer<Map<String, CompactResult.PathSummary>> roundPaths) {
-        return search(startId, maxTransfers, minTransferMins, maxTransferMins, NetworkMode.LIVE, deadline,
-                roundPaths, new SearchCounters());
+        return search(startId, maxTransfers, minTransferMins, maxTransferMins, NetworkMode.LIVE,
+                SearchHorizon.FOUR_WEEKS, deadline, roundPaths, new SearchCounters());
     }
 
-    /** {@link #search} in the mode, adding what it did to counters: the browser benchmark reads them (#39). */
+    /**
+     * {@link #search} in the mode and over the horizon, adding what it did to counters: the browser benchmark reads
+     * them (#39).
+     */
     CompactResult search(String startId, int maxTransfers, int minTransferMins, int maxTransferMins,
-                         NetworkMode mode, Duration deadline,
+                         NetworkMode mode, SearchHorizon horizon, Duration deadline,
                          Consumer<Map<String, CompactResult.PathSummary>> roundPaths, SearchCounters counters) {
-        RoundSearch running = start(startId, maxTransfers, minTransferMins, maxTransferMins, mode, deadline,
-                counters);
+        RoundSearch running = start(startId, maxTransfers, minTransferMins, maxTransferMins, mode, horizon,
+                deadline, counters);
         try {
             while (running.nextRound(roundPaths)) {
                 continue;
@@ -98,14 +102,15 @@ public class CompactReachabilitySearch {
      * @throws IllegalArgumentException for a mode without times: {@link NetworkReachSearch} searches that
      */
     RoundSearch start(String startId, int maxTransfers, int minTransferMins, int maxTransferMins, NetworkMode mode,
-                      Duration deadline, SearchCounters counters) {
+                      SearchHorizon horizon, Duration deadline, SearchCounters counters) {
         if (maxTransfers > Byte.MAX_VALUE) throw new IllegalArgumentException("Too many transfers: " + maxTransfers);
         if (!mode.hasTimes()) throw new IllegalArgumentException("No timed search in the mode " + mode);
         ServedGraph served = graph.served();
         TimetableStore store = served.store();
         SearchScratch scratch = acquire(store);
         try {
-            TripDays tripDays = new TripDays(store, store.dayPatterns().horizonMasks(graph.todayEpochDay()), mode);
+            TripDays tripDays = new TripDays(store,
+                    store.dayPatterns().horizonMasks(horizon, graph.todayEpochDay()), mode, horizon);
             int startIndex = store.stations().indexOf(startId).orElse(LabelArena.NONE);
             StoreNetworks.Network network = startIndex == LabelArena.NONE
                     ? StoreNetworks.Network.EMPTY : store.networkOf(startIndex);
@@ -176,8 +181,9 @@ public class CompactReachabilitySearch {
             trimArena(scratch, scratch.rides()::keepBoardedFrom);
             scratch.rides().remapBoardedFrom(scratch.labels());
             int maxTransfers = hasNextRound() ? finishedRounds - 1 : run.maxTransfers();
-            return new CompactResult(run.served(), graph, run.startId(), scratch.labels().resultLabels(),
-                    scratch.chosen().byStation(run.store().stations().size()), maxTransfers);
+            return new CompactResult(run.served(), graph, run.tripDays().horizon(), run.startId(),
+                    scratch.labels().resultLabels(), scratch.chosen().byStation(run.store().stations().size()),
+                    maxTransfers);
         }
 
         /** Gives its scratch to the next search; no round runs after this. */
@@ -296,7 +302,7 @@ public class CompactReachabilitySearch {
         SearchScratch scratch = run.scratch();
         IntList stations = scratch.roundStations();
         requestCandidateDays(scratch);
-        scratch.days().resolve(run.store(), graph);
+        scratch.days().resolve(run.store(), graph, run.tripDays().horizon());
         // Choosing only reads the round's candidates and earlier paths, so stations do it in parallel
         int[] newPaths = Parallel.range(stations.size())
                 .map(i -> newPath(run, stations.get(i)))

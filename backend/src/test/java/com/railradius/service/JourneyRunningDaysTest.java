@@ -120,7 +120,7 @@ class JourneyRunningDaysTest {
         TimetableStore store = TimetableStore.build(network);
 
         ServiceDays days = JourneyRunningDays.withRide(JourneyRunningDays.SoFar.START, store, store.firstEvent(0),
-                store.firstEvent(0) + 3, TransitGraph.withToday(DAY_ONE)).days();
+                store.firstEvent(0) + 3, TransitGraph.withToday(DAY_ONE), SearchHorizon.FOUR_WEEKS).days();
 
         assertThat(days.epochDays()).containsExactly((int) DAY_ONE.toEpochDay(), (int) DAY_ONE.toEpochDay() + 1);
     }

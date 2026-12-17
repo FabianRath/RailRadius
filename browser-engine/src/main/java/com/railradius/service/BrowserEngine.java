@@ -72,18 +72,19 @@ public final class BrowserEngine {
     /**
      * Searches as the server's stream does: after each round, onRound gets the stations it shows for the first time
      * ({@link ShownStations}), as the stream's summaries. Answers how many stations it showed in all. mode is
-     * {@code live} or {@code theoretical} ({@link NetworkMode}), named as in the server's requests; the file's trips
-     * carry which they are. The network reach (#281) is searched on the server only.
+     * {@code live} or {@code theoretical} ({@link NetworkMode}) and horizon {@code 4w} or {@code all}
+     * ({@link SearchHorizon}), named as in the server's requests; the file's trips carry which mode they are in, and
+     * their exact days serve either horizon. The network reach (#281) is searched on the server only.
      *
      * @throws SearchRefusal if the options are out of bounds
      * @throws IllegalArgumentException for the network reach
      */
     @JSExport
     public static int search(String startId, int maxTransfers, int minTransferMins, int maxTransferMins,
-                             String mode, int maxJourneyMins, RoundStations onRound) {
+                             String mode, String horizon, int maxJourneyMins, RoundStations onRound) {
         requireGraph();
         SearchOptions options = new SearchOptions(startId, maxTransfers, minTransferMins, maxTransferMins,
-                NetworkMode.parse(mode));
+                NetworkMode.parse(mode), SearchHorizon.parse(horizon));
         ShownStations shown = new ShownStations(startId, maxJourneyMins, LEG_BUILDER, options.mode());
         ServedGraph served = graph.served();
         lastResult = null;
@@ -142,15 +143,17 @@ public final class BrowserEngine {
     }
 
     /**
-     * The search snapshot from every station in the mode (live or theoretical), rides as store positions (strict) or
-     * as stations and times (same result): what the build check compares (#10, #32, #280).
+     * The search snapshot from every station in the mode (live or theoretical) over the horizon (4w or all), rides as
+     * store positions (strict) or as stations and times (same result): what the build check compares (#10, #32, #280,
+     * #274).
      */
     @JSExport
-    public static String snapshot(boolean sameResult, String mode) throws IOException {
+    public static String snapshot(boolean sameResult, String mode, String horizon) throws IOException {
         requireGraph();
         StringWriter out = new StringWriter();
         new SearchSnapshot(graph, sameResult ? SearchSnapshot.RideFormat.STATIONS_AND_TIMES
-                : SearchSnapshot.RideFormat.STORE_POSITIONS, NetworkMode.parse(mode)).writeEveryStation(out);
+                : SearchSnapshot.RideFormat.STORE_POSITIONS, NetworkMode.parse(mode), SearchHorizon.parse(horizon))
+                .writeEveryStation(out);
         return out.toString();
     }
 
@@ -159,7 +162,7 @@ public final class BrowserEngine {
         finished = null;
         searched = null;
         running = search.start(options.startId(), SearchOptions.MAX_TRANSFERS, options.minTransferMins(),
-                options.maxTransferMins(), options.mode(), CompactReachabilitySearch.NO_DEADLINE,
+                options.maxTransferMins(), options.mode(), options.horizon(), CompactReachabilitySearch.NO_DEADLINE,
                 new SearchCounters());
         searched = options.withMaxTransfers(SearchOptions.MAX_TRANSFERS);
     }

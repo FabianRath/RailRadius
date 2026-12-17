@@ -222,7 +222,8 @@ class ReachabilityServiceTest {
             assertThatThrownBy(() -> service.journey(VISITOR, request, "alpha:A2"))
                     .isInstanceOf(SearchRefusal.class);
         }
-        assertThat(cache.contains(new SearchOptions("alpha:NOPE", 1, 0, 180, NetworkMode.LIVE))).isFalse();
+        assertThat(cache.contains(new SearchOptions("alpha:NOPE", 1, 0, 180, NetworkMode.LIVE,
+                SearchHorizon.FOUR_WEEKS))).isFalse();
         RecordingEmitter fullBudget = new RecordingEmitter();
         service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 5), fullBudget);
         assertThat(fullBudget.done().get("total")).isEqualTo(fullBudget.streamedStopIds().size());
@@ -302,6 +303,18 @@ class ReachabilityServiceTest {
         assertThat(late.getDayCount()).isEqualTo(10);
         assertThat(late.getDates().getFirst()).isEqualTo("2026-02-02");
         assertThat(late.getLastDate()).isEqualTo("2026-02-11");
+    }
+
+    // #274: over the whole timetable ZT12 is boarded, and its days run to the end of its service
+    @Test
+    void wholeTimetableBoardsATrainThatStartsRunningAfterTheFourWeeks(@TempDir Path dir) throws Exception {
+        ReachabilityService service = service(GtfsTestFixtures.load(dir, "zeta"));
+        SearchRequest wholeTimetable = new SearchRequest("zeta:Z1", 0, 0, 180, null, null, "all");
+
+        RunningDays late = service.journey(VISITOR, wholeTimetable, "zeta:Z10").orElseThrow().getRunningDays();
+
+        assertThat(late.getDates().getFirst()).isEqualTo("2026-02-02");
+        assertThat(late.getLastDate()).isEqualTo("2026-03-29");
     }
 
     // B25: Friday-only ZT4 arrives 23:30, Saturday-only ZT5 leaves 00:30, so they connect across midnight
@@ -522,7 +535,8 @@ class ReachabilityServiceTest {
         service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), emitter);
 
         assertThat(emitter.sendAttempts).isEqualTo(1);
-        assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180, NetworkMode.LIVE))).isFalse();
+        assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180, NetworkMode.LIVE,
+                SearchHorizon.FOUR_WEEKS))).isFalse();
     }
 
     @Test
@@ -544,7 +558,8 @@ class ReachabilityServiceTest {
 
         assertThat(emitter.texts).noneMatch(text -> text.contains("event:error"));
         assertThat(emitter.completed).isTrue();
-        assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180, NetworkMode.LIVE))).isTrue();
+        assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180, NetworkMode.LIVE,
+                SearchHorizon.FOUR_WEEKS))).isTrue();
     }
 
     @Test
@@ -558,7 +573,8 @@ class ReachabilityServiceTest {
 
         service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), emitter);
 
-        assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180, NetworkMode.LIVE))).isFalse();
+        assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180, NetworkMode.LIVE,
+                SearchHorizon.FOUR_WEEKS))).isFalse();
         assertThat(gate.runIfFree(() -> true)).isPresent();
     }
 
@@ -574,7 +590,8 @@ class ReachabilityServiceTest {
         try {
             assertThat(emitter.firstSendWaits.await(HeldPermit.TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
             // While the first round's send still waits (GHSA-9rg5-w5wc-3q94)
-            assertThat(eventually(() -> cache.contains(new SearchOptions("alpha:A1", 3, 0, 180, NetworkMode.LIVE))))
+            assertThat(eventually(() -> cache.contains(new SearchOptions("alpha:A1", 3, 0, 180, NetworkMode.LIVE,
+                    SearchHorizon.FOUR_WEEKS))))
                     .isTrue();
             assertThat(eventually(() -> gate.runIfFree(() -> true).isPresent())).isTrue();
         } finally {
@@ -620,7 +637,8 @@ class ReachabilityServiceTest {
         assertThat(emitter.searchError().getWaitSeconds()).isPositive();
         assertThat(emitter.completed).isTrue();
         assertThat(emitter.error).isNull();
-        assertThat(cache.contains(new SearchOptions("alpha:A2", 0, 0, 180, NetworkMode.LIVE))).isFalse();
+        assertThat(cache.contains(new SearchOptions("alpha:A2", 0, 0, 180, NetworkMode.LIVE,
+                SearchHorizon.FOUR_WEEKS))).isFalse();
     }
 
     @Test
@@ -684,7 +702,8 @@ class ReachabilityServiceTest {
                 .containsExactly("TOO_SLOW", null);
         assertThat(emitter.completed).isTrue();
         assertThat(emitter.error).isNull();
-        assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180, NetworkMode.LIVE))).isFalse();
+        assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180, NetworkMode.LIVE,
+                SearchHorizon.FOUR_WEEKS))).isFalse();
         assertThat(gate.runIfFree(() -> true)).isPresent();
     }
 
@@ -835,7 +854,7 @@ class ReachabilityServiceTest {
 
     private static SearchRequest request(String start, int maxTransfers, int minTransferMins,
                                                int maxTransferMins, Double maxJourneyHours) {
-        return new SearchRequest(start, maxTransfers, minTransferMins, maxTransferMins, maxJourneyHours, null);
+        return new SearchRequest(start, maxTransfers, minTransferMins, maxTransferMins, maxJourneyHours, null, null);
     }
 
     // A clock that stands still, so the budget never refills during the test

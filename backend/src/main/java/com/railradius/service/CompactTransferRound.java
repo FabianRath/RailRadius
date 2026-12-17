@@ -303,9 +303,10 @@ final class CompactTransferRound {
         StationArrivals arrivals = sortedArrivals(stationStart[station], stationStart[station + 1]);
         int count = arrivals.positions().length;
         TransferWindowInts sameDay = new TransferWindowInts(arrivals.arrivals(), new int[count], SAME_DAY,
-                parameters.minWaitSeconds(), parameters.maxWaitSeconds());
+                parameters.tripDays().horizon(), parameters.minWaitSeconds(), parameters.maxWaitSeconds());
         TransferWindowInts overnight = new TransferWindowInts(arrivals.arrivals(), new int[count], NEXT_DAY,
-                parameters.minWaitSeconds(), overnightMaxWaitSeconds(parameters.maxWaitSeconds()));
+                parameters.tripDays().horizon(), parameters.minWaitSeconds(),
+                overnightMaxWaitSeconds(parameters.maxWaitSeconds()));
         StationBoardings boardings = new StationBoardings();
         // Per sorted arrival: its index into the boardings' fromPositions, -1 while nothing boards from it
         int[] fromIndex = new int[count];
@@ -326,7 +327,7 @@ final class CompactTransferRound {
             arrivalDays |= arrivals.arrivals().days()[i];
         }
         // The days any boarding here can ride on, the same day or after midnight
-        long catchableDays = arrivalDays | HorizonDays.movedForward(arrivalDays, NEXT_DAY);
+        long catchableDays = arrivalDays | parameters.tripDays().horizon().movedForward(arrivalDays, NEXT_DAY);
         int departuresEnd = store.departuresEnd(station);
         int scanned = 0;
         int position = store.firstDepartureAt(station, overnightFrom);
@@ -426,7 +427,7 @@ final class CompactTransferRound {
             int from = overnightWins ? overnightFrom : sameDayFrom;
             int extraDays = overnightWins ? NEXT_DAY : SAME_DAY;
             int minutes = overnightWins ? overnightMinutes : sameDayMinutes;
-            long rideDays = nextDays & HorizonDays.movedForward(arrivals.arrivals().days()[from], extraDays);
+            long rideDays = nextDays & tripDays.horizon().movedForward(arrivals.arrivals().days()[from], extraDays);
             served |= rideDays;
             // Later arrivals board with no fewer minutes
             if (minutes >= limit) return;

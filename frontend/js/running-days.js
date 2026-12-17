@@ -1,5 +1,6 @@
 // The days a journey or one of its trains leaves on, as the connection panel says them, in the interface's language.
 import { dateName, dayMonthName, t, weekdayName } from './i18n.js';
+import { HORIZONS } from './query.js';
 
 const WEEK_DAYS = 7;
 // Below this, consecutive days are listed rather than written as a range
@@ -10,14 +11,14 @@ const MIN_RANGE_LENGTH = 3;
  * "Departs only Fri, Dec 4 · Fri, Dec 11 and 3 more days · …". runningDays is the server's { weekdays (ISO,
  * 1 = Monday, ascending), dayCount, dates (the next few, ISO), lastDate }. estimated: a train of the journey has no
  * dates published (#259), so its dates would only be worked out from its weekdays: "Usually departs Mon, Wed, Fri (no
- * dates published)".
+ * dates published)". horizon is the search's (#274): over the next 4 weeks the days are only those, and it says so.
  */
-export function runningDaysText({ weekdays, dayCount, dates }, estimated = false) {
+export function runningDaysText({ weekdays, dayCount, dates }, estimated = false, horizon = HORIZONS.fourWeeks) {
     if (estimated && weekdays.length > 0) return t('journey.usuallyDeparts', { days: estimatedDays(weekdays) });
-    return `${datedDaysText(weekdays, dayCount, dates)} · ${t('journey.withinHorizon')}`;
+    const text = datedDaysText(weekdays, dayCount, dates);
+    return horizon === HORIZONS.fourWeeks ? `${text} · ${t('journey.withinHorizon')}` : text;
 }
 
-/** The search compares the days of the next 4 weeks only (#274), so the days it names are those. */
 function datedDaysText(weekdays, dayCount, dates) {
     if (weekdays.length === 0) return datesText('journey.departsOnDates', dates, dayCount);
     if (weekdays.length === WEEK_DAYS) return t('journey.departsDaily');

@@ -43,6 +43,8 @@ export default {
     'options.waitMax': 'max {duration}',
     'options.waitUnused': 'Network reach ignores waits at changes',
     'options.waitUnusedShort': 'not used',
+    'options.wholeTimetable': 'Search the whole timetable',
+    'options.wholeTimetableHint': 'Also trains that only run later than the next 4 weeks. Slower',
 
     'intro.hint': 'Pick a station and a number of changes: the map shows every station you can reach by train.',
     'intro.dismiss': 'Dismiss hint',

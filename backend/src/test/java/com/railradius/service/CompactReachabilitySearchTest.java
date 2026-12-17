@@ -56,7 +56,8 @@ class CompactReachabilitySearchTest {
         for (String startId : graph.getAllStations().keySet()) {
             for (int stopAfter = 0; stopAfter <= RESUMED_MAX_TRANSFERS; stopAfter++) {
                 CompactReachabilitySearch.RoundSearch running = search.start(startId, RESUMED_MAX_TRANSFERS, 0, 180,
-                        NetworkMode.LIVE, CompactReachabilitySearch.NO_DEADLINE, new SearchCounters());
+                        NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS, CompactReachabilitySearch.NO_DEADLINE,
+                                new SearchCounters());
                 for (int round = 0; round <= stopAfter; round++) running.nextRound(paths -> { });
 
                 assertThat(GtfsTestFixtures.journeys(running.result().withMaxTransfers(stopAfter)))
@@ -84,12 +85,13 @@ class CompactReachabilitySearchTest {
             for (int maxTransfers = 0; maxTransfers < SearchOptions.MAX_TRANSFERS; maxTransfers++) {
                 SearchCounters longest = new SearchCounters();
                 CompactReachabilitySearch.RoundSearch running = search.start(startId, SearchOptions.MAX_TRANSFERS,
-                        0, 180, NetworkMode.LIVE, CompactReachabilitySearch.NO_DEADLINE, longest);
+                        0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS, CompactReachabilitySearch.NO_DEADLINE,
+                                longest);
                 for (int round = 0; round <= maxTransfers; round++) running.nextRound(paths -> { });
                 running.close();
                 SearchCounters fresh = new SearchCounters();
                 CompactReachabilitySearch.RoundSearch stopping = search.start(startId, maxTransfers, 0, 180,
-                        NetworkMode.LIVE, CompactReachabilitySearch.NO_DEADLINE, fresh);
+                        NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS, CompactReachabilitySearch.NO_DEADLINE, fresh);
                 while (stopping.nextRound(paths -> { })) {
                     continue;
                 }

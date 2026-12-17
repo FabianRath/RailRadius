@@ -39,7 +39,10 @@ final class LabelArena {
         return size;
     }
 
-    /** previous is the label boarded from, {@link #NONE} for a first ride; days are its {@link HorizonDays}. */
+    /**
+     * previous is the label boarded from, {@link #NONE} for a first ride; days are its mask
+     * ({@link SearchHorizon#mask}).
+     */
     int add(int tripIndex, int board, int alight, int minutes, int previousLabel, long days) {
         int label = reserve(1);
         set(label, tripIndex, board, alight, minutes, previousLabel, days);

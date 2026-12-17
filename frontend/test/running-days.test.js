@@ -41,6 +41,10 @@ test('estimated days give the weekdays as usual, never dates', () => {
     assert.equal(trainDaysText(days([1, 2, 3, 4, 5, 6, 7], 27), true), 'Usually daily (no dates published)');
 });
 
+test('over the whole timetable the days need no horizon (#274)', () => {
+    assert.equal(runningDaysText(days([1, 2, 3, 4, 5], 200), false, 'all'), 'Departs Mon–Fri');
+});
+
 test('estimated days without a weekday pattern still list the dates', () => {
     assert.equal(runningDaysText(days([], 2), true), 'Departs only Fri, Dec 4 · Fri, Dec 11 · within the next 4 weeks');
 });

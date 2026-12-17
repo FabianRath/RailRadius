@@ -38,7 +38,8 @@ class RideListJourneysTest {
 
         CompactResult search(String startId, int maxTransfers, NetworkMode mode) {
             return GtfsTestFixtures.search(graph).search(startId, maxTransfers, MIN_WAIT_MINUTES, MAX_WAIT_MINUTES,
-                    mode, CompactReachabilitySearch.NO_DEADLINE, paths -> {}, new SearchCounters());
+                    mode, SearchHorizon.FOUR_WEEKS, CompactReachabilitySearch.NO_DEADLINE, paths -> {},
+                            new SearchCounters());
         }
     }
 
@@ -60,7 +61,7 @@ class RideListJourneysTest {
     }
 
     private static RideListJourneyRequest request(String version, String mode, List<CompactResult.Ride> rides) {
-        return new RideListJourneyRequest(version, MIN_WAIT_MINUTES, MAX_WAIT_MINUTES, mode, rides.stream()
+        return new RideListJourneyRequest(version, MIN_WAIT_MINUTES, MAX_WAIT_MINUTES, mode, null, rides.stream()
                 .map(ride -> new RidePosition(ride.trip(), ride.boardEvent(), ride.alightEvent())).toList());
     }
 
@@ -118,7 +119,7 @@ class RideListJourneysTest {
         Fixture fixture = fixture("alpha", "beta", "testamerica");
         BrowserDataStore.Published america = fixture.browserData().current().getLast();
         RideListJourneyRequest request = new RideListJourneyRequest(america.version(), MIN_WAIT_MINUTES,
-                MAX_WAIT_MINUTES, null, List.of(new RidePosition(3, 0, 1)));
+                MAX_WAIT_MINUTES, null, null, List.of(new RidePosition(3, 0, 1)));
 
         assertThatThrownBy(() -> fixture.journeys().journey(VISITOR, request))
                 .isInstanceOf(SearchRefusal.class).hasMessageContaining("trip does not exist");

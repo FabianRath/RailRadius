@@ -69,9 +69,8 @@ public class TransitGraph {
      * train's, so a train whose days are all past, such as one of an expired feed, is not ridden until its feed is
      * downloaded again; and the days shown are those the search compared.
      */
-    ServiceDays upcomingDays(ServiceDays days) {
-        int today = todayEpochDay();
-        return days.from(today).before(today + HorizonDays.HORIZON_DAYS);
+    ServiceDays upcomingDays(ServiceDays days, SearchHorizon horizon) {
+        return horizon.upcoming(days, todayEpochDay());
     }
 
     /** Today by the graph's clock, which says which days are past (B31). */

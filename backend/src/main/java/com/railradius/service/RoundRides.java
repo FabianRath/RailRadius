@@ -30,7 +30,7 @@ final class RoundRides {
         return size;
     }
 
-    /** previous is the label boarded from, {@link LabelArena#NONE} for a first ride; days are its HorizonDays. */
+    /** previous is the label boarded from, {@link LabelArena#NONE} for a first ride; days are its mask. */
     void add(int rideBoardEvent, int previousLabel, int rideBoardMinutes, long rideDays, int recordedStops) {
         if (size == boardEvent.length) grow();
         boardEvent[size] = rideBoardEvent;
