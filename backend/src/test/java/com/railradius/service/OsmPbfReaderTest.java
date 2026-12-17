@@ -17,6 +17,7 @@ import static com.railradius.service.OsmPbfTestFiles.block;
 import static com.railradius.service.OsmPbfTestFiles.concat;
 import static com.railradius.service.OsmPbfTestFiles.dense;
 import static com.railradius.service.OsmPbfTestFiles.rawBlob;
+import static com.railradius.service.OsmPbfTestFiles.relation;
 import static com.railradius.service.OsmPbfTestFiles.way;
 import static com.railradius.service.OsmPbfTestFiles.zlibBlob;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -56,14 +57,14 @@ class OsmPbfReaderTest {
         List<Way> ways = new ArrayList<>();
 
         OsmPbfReader.readWays(manyBlocks(), "railway",
-                (nodeIds, tags) -> ways.add(new Way(Arrays.stream(nodeIds).boxed().toList(), tags)));
+                (id, nodeIds, tags) -> ways.add(new Way(id, Arrays.stream(nodeIds).boxed().toList(), tags)));
 
         List<Way> expected = new ArrayList<>();
         for (int b = 0; b < BLOCK_COUNT; b++) {
             if (b % NO_RAILWAY_EVERY == 0) continue;
             long[] ids = nodeIds(b);
-            expected.add(new Way(List.of(ids[0], ids[1], ids[2]), Map.of("railway", "rail")));
-            expected.add(new Way(List.of(ids[2], ids[0]), Map.of("railway", "rail", "highway", "primary")));
+            expected.add(new Way(1, List.of(ids[0], ids[1], ids[2]), Map.of("railway", "rail")));
+            expected.add(new Way(3, List.of(ids[2], ids[0]), Map.of("railway", "rail", "highway", "primary")));
         }
         assertThat(ways).containsExactlyElementsOf(expected);
     }
@@ -82,6 +83,33 @@ class OsmPbfReaderTest {
         assertThat(tagged).containsExactly(
                 new TaggedNode(7, 477_000_000, 167_000_000, Map.of("railway", "station", "name", "Teststadt")),
                 new TaggedNode(9, 479_000_000, 169_000_000, Map.of("place", "town", "name", "Teststadt")));
+    }
+
+    @Test
+    void relationsWithTheTagArriveWithTheirMembersInOrder() throws IOException {
+        List<String> strings = List.of("", "route", "train", "bus", "name", "Testbahn", "stop", "type");
+        byte[] relations = concat(
+                relation(20, new int[] {1, 4}, new int[] {2, 5}, new int[] {6, 0, 0},
+                        new long[] {7, 10, 11}, new int[] {0, 1, 1}),
+                relation(21, new int[] {1}, new int[] {3}, new int[] {0}, new long[] {12}, new int[] {1}),
+                relation(22, new int[] {7}, new int[] {2}, new int[] {0}, new long[] {13}, new int[] {1}),
+                relation(23, new int[] {1}, new int[] {2}, new int[] {0}, new long[] {30}, new int[] {2}));
+        Path file = OsmPbfTestFiles.write(tempDir.resolve("relations.osm.pbf"), zlibBlob(HEADER_BLOB, new byte[0]),
+                zlibBlob(DATA_BLOB, block(strings, relations)));
+        List<List<OsmPbfReader.Member>> members = new ArrayList<>();
+        List<Map<String, String>> tags = new ArrayList<>();
+
+        OsmPbfReader.readRelations(file, "route", "train", (relationMembers, relationTags) -> {
+            members.add(relationMembers);
+            tags.add(relationTags);
+        });
+
+        assertThat(members).containsExactly(
+                List.of(new OsmPbfReader.Member(OsmPbfReader.MemberType.NODE, 7, "stop"),
+                        new OsmPbfReader.Member(OsmPbfReader.MemberType.WAY, 10, ""),
+                        new OsmPbfReader.Member(OsmPbfReader.MemberType.WAY, 11, "")),
+                List.of(new OsmPbfReader.Member(OsmPbfReader.MemberType.RELATION, 30, "")));
+        assertThat(tags).containsExactly(Map.of("route", "train", "name", "Testbahn"), Map.of("route", "train"));
     }
 
     @Test
@@ -151,6 +179,6 @@ class OsmPbfReaderTest {
     private record TaggedNode(long id, int latE7, int lonE7, Map<String, String> tags) {
     }
 
-    private record Way(List<Long> nodeIds, Map<String, String> tags) {
+    private record Way(long id, List<Long> nodeIds, Map<String, String> tags) {
     }
 }

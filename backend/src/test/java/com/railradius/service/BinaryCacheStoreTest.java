@@ -84,6 +84,14 @@ class BinaryCacheStoreTest {
     }
 
     @Test
+    void theStationsAloneAreReadLikeTheWholeStoreReadsThem() throws IOException {
+        GtfsTestFixtures.load(tempDir, "alpha", "beta");
+
+        assertThat(BinaryCacheStore.readStations(binaryFile()))
+                .isEqualTo(store().load().orElseThrow().stations());
+    }
+
+    @Test
     void aBinaryCacheOfAnotherFormatVersionIsNotRead() throws IOException {
         GtfsTestFixtures.load(tempDir, "alpha", "beta");
         try (RandomAccessFile file = new RandomAccessFile(binaryFile().toFile(), "rw")) {

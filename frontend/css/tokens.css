@@ -61,6 +61,7 @@
     --map-land: #f3eee2;
     --map-water: #c6d6da;
     --map-rail: #2a241d;
+    --map-untimed: #b07d12;
     --map-boundary: #c9b99c;
     --map-label: #5f5647;
     --map-label-halo: #f3eee2;
@@ -107,6 +108,7 @@
     --map-land: #1b1814;
     --map-water: #2b3a40;
     --map-rail: #d8cdb6;
+    --map-untimed: #e0b04a;
     --map-boundary: #4f4538;
     --map-label: #a59a86;
     --map-label-halo: #1b1814;
