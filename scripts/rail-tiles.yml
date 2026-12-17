@@ -3,7 +3,7 @@
 # its rail-only extract as --osm_path (#141): only ways with a railway tag and their nodes, written by
 # scripts/rail-extract.sh. A rule on any other key, or on nodes or relations, must widen that filter first.
 schema_name: RailRadius rail
-schema_description: OSM running track only, generalised by importance
+schema_description: OSM running track only, generalised by importance, and the train routes without timetable
 # MapLibre overzooms z12 for closer views. Main lines start at z3: the first view of all of Europe can fit just
 # below z4, and a source shows nothing below its minzoom
 args:
@@ -14,6 +14,9 @@ sources:
   osm:
     type: osm
     local_path: extract.osm.pbf
+  untimed:
+    type: geojson
+    local_path: untimed-lines.geojson
 layers:
   - id: rail
     # OSM splits a line into many short ways: join them per tile, or each piece below a pixel vanishes at low zoom
@@ -92,3 +95,18 @@ layers:
         attributes:
           - key: rank
             value: minor
+  # The rail lines without timetable (#247): the track of the OSM train routes that no served feed covers, which
+  # UntimedLinesExtract writes (scripts/rail-tiles.sh passes it as --untimed_path); js/map.js draws them dashed over
+  # the rail. From z3 like the main lines: a train route is a line with passenger trains, and in a country without a
+  # feed it is the whole network
+  - id: untimed
+    tile_post_process:
+      merge_line_strings:
+        min_length: 1
+        tolerance: 0.5
+        buffer: 4
+    features:
+      - source: untimed
+        geometry: line
+        min_size: 0
+        min_zoom: 3

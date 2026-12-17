@@ -13,8 +13,9 @@ import java.util.zip.Deflater;
 
 /**
  * Writes small .osm.pbf files for the tests, in the OSM PBF format (fileformat.proto, osmformat.proto): blobs of a
- * header and a raw or zlib-compressed data block, each block a string table and groups of dense nodes or ways.
- * Built in the tests instead of committed as binary fixtures, so what a file holds is readable next to its test.
+ * header and a raw or zlib-compressed data block, each block a string table and groups of dense nodes, ways or
+ * relations. Built in the tests instead of committed as binary fixtures, so what a file holds is readable next to its
+ * test.
  */
 final class OsmPbfTestFiles {
 
@@ -28,7 +29,7 @@ final class OsmPbfTestFiles {
         return path;
     }
 
-    /** A primitive block; strings[0] is empty by the format's convention, groups as {@link #dense}/{@link #way}. */
+    /** A primitive block; strings[0] is empty by the format's convention, groups as {@link #dense}/{@link #way}/{@link #relation}. */
     static byte[] block(List<String> strings, byte[]... groups) {
         byte[] table = concat(strings.stream().map(s -> bytesField(1, s.getBytes(StandardCharsets.UTF_8)))
                 .toArray(byte[][]::new));
@@ -61,6 +62,15 @@ final class OsmPbfTestFiles {
     static byte[] way(long id, int[] keys, int[] values, long... refs) {
         return bytesField(3, concat(varintField(1, id), bytesField(2, packed(keys)), bytesField(3, packed(values)),
                 bytesField(8, deltas(refs))));
+    }
+
+    /**
+     * A relation, one group entry; keys, values and roles are indices into the block's string table, member types 0
+     * for a node, 1 for a way and 2 for a relation.
+     */
+    static byte[] relation(long id, int[] keys, int[] values, int[] roles, long[] memberIds, int[] memberTypes) {
+        return bytesField(4, concat(varintField(1, id), bytesField(2, packed(keys)), bytesField(3, packed(values)),
+                bytesField(8, packed(roles)), bytesField(9, deltas(memberIds)), bytesField(10, packed(memberTypes))));
     }
 
     static byte[] zlibBlob(String type, byte[] data) {

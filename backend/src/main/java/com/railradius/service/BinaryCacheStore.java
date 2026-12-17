@@ -162,15 +162,27 @@ public class BinaryCacheStore {
         data.store().writeTo(out);
     }
 
+    /** Only the stations of a store file, for a build tool that needs no timetable (#247). */
+    static List<Station> readStations(Path file) throws IOException {
+        try (BinaryBlocks.Reader in = new BinaryBlocks.Reader(file, FORMAT_VERSION)) {
+            return readStations(in, readStrings(in));
+        }
+    }
+
     private static BinaryCacheData read(BinaryBlocks.Reader in) throws IOException {
+        String[] strings = readStrings(in);
+        return new BinaryCacheData(readStations(in, strings), readTranslatedNames(in, strings),
+                readTripInfos(in, strings), readFeeds(in, strings), TimetableStore.readFrom(in));
+    }
+
+    private static String[] readStrings(BinaryBlocks.Reader in) throws IOException {
         PackedStrings packed = PackedStrings.readFrom(in);
         // Decoded once, so equal strings share one instance, like the graph's station IDs (S16)
         String[] strings = new String[packed.size()];
         for (int i = 0; i < strings.length; i++) {
             strings[i] = packed.get(i);
         }
-        return new BinaryCacheData(readStations(in, strings), readTranslatedNames(in, strings),
-                readTripInfos(in, strings), readFeeds(in, strings), TimetableStore.readFrom(in));
+        return strings;
     }
 
     /** ID, name, parent station, country, time zone and region of each station. */

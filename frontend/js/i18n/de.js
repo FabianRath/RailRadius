@@ -146,6 +146,9 @@ export default {
         + ' der Reise beim Bahnbetreiber.',
     'about.countries': 'Abgedeckte Länder',
     'about.countriesUnavailable': 'Länderliste nicht verfügbar',
+    'about.mapKey': 'Kartenlegende',
+    'about.untimedLines': 'Bahnstrecke ohne Fahrplan: in OpenStreetMap eingetragen, aber von keinem der hier genutzten'
+        + ' Fahrpläne abgedeckt',
     'about.legal': 'Impressum und Datenschutzerklärung',
     'about.legalPage': 'legal-de.html',
     'sources.intro': 'Fahrpläne der unten genannten Herausgeber. RailRadius übernimmt davon nur den Bahnverkehr, führt'
