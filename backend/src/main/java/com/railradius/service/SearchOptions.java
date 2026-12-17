@@ -55,7 +55,7 @@ public record SearchOptions(String startId, int maxTransfers, int minTransferMin
     }
 
     String label() {
-        return startId + "-" + maxTransfers + "-" + minTransferMins + "-" + maxTransferMins + "-" + mode.paramValue() + "-"
-                + horizon.paramValue();
+        return startId + "-" + maxTransfers + "-" + minTransferMins + "-" + maxTransferMins + "-" + mode.paramValue()
+                + "-" + horizon.paramValue();
     }
 }

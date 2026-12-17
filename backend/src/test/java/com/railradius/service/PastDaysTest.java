@@ -58,8 +58,8 @@ class PastDaysTest {
 
                 assertThat(sameResult(browser)).as("browser file of %s on %s", region.name(), today)
                         .isEqualTo(SearchSnapshotTest.dump(withEveryDay, SearchSnapshot.RideFormat.STATIONS_AND_TIMES,
-                                NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS, BrowserDataFileTest.startIds(loaded.served(),
-                                        region)));
+                                NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS,
+                                BrowserDataFileTest.startIds(loaded.served(), region)));
             }
         }
     }
