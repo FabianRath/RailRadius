@@ -59,6 +59,12 @@ const RAIL_TILES_MINOR_WIDTH_PX = ['interpolate', ['exponential', 1.4], ['zoom']
 const RAIL_TILES_MINOR_DASH = [3, 2];
 const RAIL_TILES_MINOR_OPACITY = 0.5;
 const RAIL_TILES_SOURCE_LAYER = 'rail';
+// The track of OSM train routes that no timetable of ours covers (#247): over the rail, dashed in a colour of its own,
+// wide enough that the dashes hide the rail line under them
+const UNTIMED_LAYER = 'rail-tiles-untimed';
+const UNTIMED_SOURCE_LAYER = 'untimed';
+const UNTIMED_WIDTH_PX = ['interpolate', ['exponential', 1.4], ['zoom'], 4, 1.2, 8, 2.2, 12, 3.6, 16, 5];
+const UNTIMED_DASH = [2, 1.5];
 const RAIL_LAYERS = [...OSM_RAIL_LAYERS, RAIL_TILES_MINOR_LAYER, RAIL_TILES_LAYER];
 // Line width by zoom and rank (main, branch, other running track)
 const RAIL_TILES_WIDTH_PX = ['interpolate', ['exponential', 1.4], ['zoom'],
@@ -133,7 +139,10 @@ function withoutClutter(style) {
     return { ...style, layers: style.layers.filter(layer => !CLUTTER_LAYERS.test(layer.id)) };
 }
 
-/** Under the base style's labels, rail as solid lines: the tiles join OSM's short ways per tile. */
+/**
+ * Under the base style's labels, rail as solid lines, and over it the lines without timetable dashed: the tiles join
+ * OSM's short ways per tile.
+ */
 function addRailTiles(tileJson) {
     for (const id of OSM_RAIL_LAYERS) {
         if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none');
@@ -149,6 +158,8 @@ function addRailTiles(tileJson) {
         'source-layer': RAIL_TILES_SOURCE_LAYER, filter: ['!', isMinor],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-width': RAIL_TILES_WIDTH_PX } }, firstLabel?.id);
+    map.addLayer({ id: UNTIMED_LAYER, type: 'line', source: RAIL_TILES_LAYER, 'source-layer': UNTIMED_SOURCE_LAYER,
+        paint: { 'line-width': UNTIMED_WIDTH_PX, 'line-dasharray': UNTIMED_DASH } }, firstLabel?.id);
 }
 
 /** Recolours the base style down to land, water and rail, so the coloured dots carry the map. */
@@ -160,6 +171,7 @@ function applyBoardColors() {
     setPaint(['waterway'], 'line-color', water);
     setPaint(LAND_FILL_LAYERS, 'fill-color', land);
     setPaint(RAIL_LAYERS, 'line-color', cssVar('--map-rail'));
+    setPaint([UNTIMED_LAYER], 'line-color', cssVar('--map-untimed'));
     setPaint(BOUNDARY_LAYERS, 'line-color', cssVar('--map-boundary'));
     setPaint(LABEL_LAYERS, 'text-color', cssVar('--map-label'));
     setPaint(LABEL_LAYERS, 'text-halo-color', cssVar('--map-label-halo'));
@@ -339,6 +351,22 @@ export function onStationLabelView(callback) {
     }
     map.on('moveend', report);
     report();
+}
+
+/**
+ * Calls back with whether any line without timetable (#247) is drawn in the view: once the map has drawn it, and
+ * again whenever that changes after a move, zoom or tile load.
+ */
+export function onUntimedLinesShown(callback) {
+    let shown = null;
+    function report() {
+        const now = Boolean(map.getLayer(UNTIMED_LAYER))
+            && map.queryRenderedFeatures({ layers: [UNTIMED_LAYER] }).length > 0;
+        if (now === shown) return;
+        shown = now;
+        callback(now);
+    }
+    map.on('idle', report);
 }
 
 /** Names the stations ({ name, latitude, longitude, importance }) on the map. */

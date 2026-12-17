@@ -71,7 +71,7 @@ public final class TrackNetworkExtract {
         TrackNetwork.Kind[] kinds = TrackNetwork.Kind.values();
         List<List<long[]>> waysByKind = Arrays.stream(kinds).<List<long[]>>map(kind -> new ArrayList<>()).toList();
         for (Path extract : extracts) {
-            OsmPbfReader.readWays(extract, RAILWAY, (nodeIds, tags) ->
+            OsmPbfReader.readWays(extract, RAILWAY, (id, nodeIds, tags) ->
                     kindOf(tags).ifPresent(kind -> waysByKind.get(kind.ordinal()).add(nodeIds)));
         }
         long[] nodeIds = waysByKind.stream().flatMap(List::stream).flatMapToLong(Arrays::stream)
