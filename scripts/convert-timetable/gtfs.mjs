@@ -1,0 +1,185 @@
+// Builds the GTFS files of a converted timetable (#245) and zips them, so the backend's loader reads it like any feed.
+// Times: a timetable gives clock times without days, so a time earlier than the one before it is on the next day; a
+// station abroad whose times are in its own zone (station-matches.txt) is moved onto the feed's clock, as GTFS times
+// are all in the agency's zone. Days: a train without running days in the source runs every day. The calendar runs
+// from the day the source was compiled for the days the source counts as current (#241: a source without dates
+// repeats its weekday pattern over real dates); once that has passed the loader takes the feed as expired, and the
+// feed alert mail warns of it beforehand like of any feed's end. Every trip is marked CONVERTED (DataQuality, #259).
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { distanceMeters, normalizeName } from './stations.mjs';
+
+const SECONDS_PER_MINUTE = 60;
+const SECONDS_PER_DAY = 86_400;
+const MS_PER_DAY = 86_400_000;
+// GtfsTime's overnight rule: a time this much earlier than the one before is on the next day; less is an error
+const OVERNIGHT_MIN_SECONDS = 60 * SECONDS_PER_MINUTE;
+const EVERY_DAY = [true, true, true, true, true, true, true];
+const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+const GTFS_ROUTE_TYPE_RAIL = 2;
+// RailTripReader.QUALITY_COLUMN
+const QUALITY_COLUMN = 'railradius_quality';
+const QUALITY = 'CONVERTED';
+// A hop's straight line may exceed the timetable's distance by this much: a station's OSM point is not its km post
+const DISTANCE_SLACK_KM = 5;
+const METERS_PER_KM = 1000;
+
+/**
+ * The GTFS files of the timetable, by file name, each a list of rows with the header first, and the trains left out
+ * with why: { files, skipped: [{ number, reason }] }.
+ * source: { agency: { id, name, url, timezone, lang }, publisher: { name, url }, currentDays }
+ * timetable: { sourceDate: 'YYYY-MM-DD', trains: [{ number, days?: [7 booleans, Monday first],
+ *   stops: [{ name, km?, arrival: 'HH:MM', departure: 'HH:MM' }] }] }
+ * stations: station name -> { lat, lon, zone } (zone null: the agency's)
+ */
+export function buildFeed(source, timetable, stations) {
+  const stopIds = stopIdsOf(stations);
+  const feedOffset = offsetMinutes(source.agency.timezone, timetable.sourceDate);
+  const skipped = [];
+  const trips = [];
+  for (const train of timetable.trains) {
+    const times = tripTimes(train, stations, feedOffset, timetable.sourceDate);
+    if (times.error) skipped.push({ number: train.number, reason: times.error });
+    else trips.push({ train, times });
+  }
+  const services = new Map(trips.map(({ train }) => [serviceIdOf(train.days ?? EVERY_DAY), train.days ?? EVERY_DAY]));
+  const served = new Set(trips.flatMap(({ train }) => train.stops.map(stop => stop.name)));
+  const start = timetable.sourceDate;
+  const end = currentUntil(source, timetable);
+  const files = {
+    'agency.txt': [['agency_id', 'agency_name', 'agency_url', 'agency_timezone', 'agency_lang'],
+      [source.agency.id, source.agency.name, source.agency.url, source.agency.timezone, source.agency.lang]],
+    'feed_info.txt': [['feed_publisher_name', 'feed_publisher_url', 'feed_lang', 'feed_start_date', 'feed_end_date',
+      'feed_version'],
+    [source.publisher.name, source.publisher.url, source.agency.lang, gtfsDate(start), gtfsDate(end), start]],
+    'stops.txt': [['stop_id', 'stop_name', 'stop_lat', 'stop_lon', 'stop_timezone'],
+      ...[...stations].filter(([name]) => served.has(name)).map(([name, station]) => [stopIds.get(name), name, station.lat.toFixed(6),
+        station.lon.toFixed(6), station.zone ?? ''])],
+    'routes.txt': [['route_id', 'agency_id', 'route_short_name', 'route_long_name', 'route_type'],
+      ...trips.map(({ train }) => [train.number, source.agency.id, train.number,
+        `${train.stops[0].name} – ${train.stops.at(-1).name}`, String(GTFS_ROUTE_TYPE_RAIL)])],
+    'trips.txt': [['route_id', 'service_id', 'trip_id', 'trip_short_name', 'trip_headsign', QUALITY_COLUMN],
+      ...trips.map(({ train }) => [train.number, serviceIdOf(train.days ?? EVERY_DAY), train.number, train.number,
+        train.stops.at(-1).name, QUALITY])],
+    'stop_times.txt': [['trip_id', 'arrival_time', 'departure_time', 'stop_id', 'stop_sequence'],
+      ...trips.flatMap(({ train, times }) => train.stops.map((stop, i) => [train.number,
+        gtfsTime(times[i].arrival), gtfsTime(times[i].departure), stopIds.get(stop.name), String(i + 1)]))],
+    'calendar.txt': [['service_id', ...WEEKDAYS, 'start_date', 'end_date'],
+      ...[...services].map(([id, days]) => [id, ...days.map(runs => (runs ? '1' : '0')), gtfsDate(start),
+        gtfsDate(end)])],
+  };
+  return { files, skipped };
+}
+
+/** The last day the source counts as current: its calendar's end. */
+export function currentUntil(source, timetable) {
+  return addDays(timetable.sourceDate, source.currentDays);
+}
+
+/** Writes the files as a GTFS zip, through a .part file so a failed run never leaves half a zip. Needs the JDK's jar. */
+export function writeZip(files, zip) {
+  const dir = mkdtempSync(join(tmpdir(), 'convert-timetable-'));
+  try {
+    for (const [name, rows] of Object.entries(files)) {
+      writeFileSync(join(dir, name), rows.map(row => row.map(csvField).join(',')).join('\n') + '\n');
+    }
+    const jar = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin', 'jar') : 'jar';
+    rmSync(`${zip}.part`, { force: true });
+    execFileSync(jar, ['--create', '--no-manifest', '--file', `${zip}.part`, '-C', dir, '.']);
+    renameSync(`${zip}.part`, zip);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// Each station's stop ID: its name without tone marks, as a slug, stable while the source spells it the same
+function stopIdsOf(stations) {
+  const ids = new Map();
+  const names = new Map();
+  for (const name of stations.keys()) {
+    const id = normalizeName(name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    if (names.has(id)) throw new Error(`"${name}" and "${names.get(id)}" get the same stop ID ${id}`);
+    names.set(id, name);
+    ids.set(name, id);
+  }
+  return ids;
+}
+
+/**
+ * The hops whose stations lie farther apart than the timetable's distance between them, which only a station found
+ * in the wrong place causes, each once: ['A – B lie 80 km apart, the train runs 12 km'].
+ */
+export function distanceErrors(timetable, stations) {
+  const errors = new Set();
+  for (const train of timetable.trains) {
+    for (let i = 1; i < train.stops.length; i++) {
+      const [from, to] = [train.stops[i - 1], train.stops[i]];
+      if (from.km === undefined || to.km === undefined) continue;
+      const straightKm = distanceMeters(stations.get(from.name), stations.get(to.name)) / METERS_PER_KM;
+      if (straightKm > to.km - from.km + DISTANCE_SLACK_KM) {
+        errors.add(`${from.name} – ${to.name} lie ${Math.round(straightKm)} km apart, the train runs `
+          + `${to.km - from.km} km`);
+      }
+    }
+  }
+  return [...errors];
+}
+
+// Each stop's arrival and departure in seconds on the feed's clock from the trip's first day, or { error }
+function tripTimes(train, stations, feedOffset, date) {
+  const times = [];
+  let previous = 0;
+  const onClock = (clock, stop) => {
+    const zone = stations.get(stop.name).zone;
+    const shift = zone ? (feedOffset - offsetMinutes(zone, date)) * SECONDS_PER_MINUTE : 0;
+    let seconds = clockSeconds(clock) + shift;
+    while (seconds < previous - OVERNIGHT_MIN_SECONDS) seconds += SECONDS_PER_DAY;
+    if (seconds < previous) return null;
+    previous = seconds;
+    return seconds;
+  };
+  for (const stop of train.stops) {
+    const arrival = onClock(stop.arrival, stop);
+    const departure = arrival === null ? null : onClock(stop.departure, stop);
+    if (departure === null) return { error: `its times run backwards at ${stop.name}` };
+    times.push({ arrival, departure });
+  }
+  return times;
+}
+
+function clockSeconds(clock) {
+  const match = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(clock);
+  if (!match) throw new Error(`Not a time: ${clock}`);
+  return (Number(match[1]) * 60 + Number(match[2])) * SECONDS_PER_MINUTE + Number(match[3] ?? 0);
+}
+
+// The zone's offset from UTC in minutes on the date
+function offsetMinutes(zone, date) {
+  const name = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'longOffset' })
+    .formatToParts(new Date(`${date}T12:00:00Z`)).find(part => part.type === 'timeZoneName').value;
+  const match = /GMT([+-])(\d{2}):(\d{2})/.exec(name);
+  return match ? (match[1] === '-' ? -1 : 1) * (Number(match[2]) * 60 + Number(match[3])) : 0;
+}
+
+function serviceIdOf(days) {
+  return `days-${days.map(runs => (runs ? '1' : '0')).join('')}`;
+}
+
+function gtfsTime(seconds) {
+  const two = n => String(n).padStart(2, '0');
+  return `${two(Math.floor(seconds / 3600))}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`;
+}
+
+function addDays(date, days) {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * MS_PER_DAY).toISOString().slice(0, 10);
+}
+
+function gtfsDate(date) {
+  return date.replace(/-/g, '');
+}
+
+function csvField(value) {
+  return /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+}
