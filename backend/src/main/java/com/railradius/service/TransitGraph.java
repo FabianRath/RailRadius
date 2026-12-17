@@ -65,11 +65,13 @@ public class TransitGraph {
     }
 
     /**
-     * The days from today on (B31). A journey's dates start with its first train's, so a train whose days are all
-     * past, such as one of an expired feed, is not ridden until its feed is downloaded again.
+     * The days from today on (B31) within the search's horizon (#274). A journey's dates start with its first
+     * train's, so a train whose days are all past, such as one of an expired feed, is not ridden until its feed is
+     * downloaded again; and the days shown are those the search compared.
      */
     ServiceDays upcomingDays(ServiceDays days) {
-        return days.from(todayEpochDay());
+        int today = todayEpochDay();
+        return days.from(today).before(today + HorizonDays.HORIZON_DAYS);
     }
 
     /** Today by the graph's clock, which says which days are past (B31). */

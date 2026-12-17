@@ -145,8 +145,8 @@ function networkReachHtml() {
 }
 
 /**
- * The search compares the trains' days by weekday and 6-week period only, so a journey can pass whose trains never all
- * run on one date (B33).
+ * The search compares the trains' exact days of the next 4 weeks (#274), so a journey whose trains never all run on
+ * one date (B33) is not expected; if the shown days disagree with the search's anyway, the warning says so.
  */
 function runningDaysHtml(station) {
     if (station.hasCommonDay === false) {

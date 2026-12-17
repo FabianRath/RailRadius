@@ -326,7 +326,7 @@ final class CompactTransferRound {
             arrivalDays |= arrivals.arrivals().days()[i];
         }
         // The days any boarding here can ride on, the same day or after midnight
-        long catchableDays = arrivalDays | WeekPeriodDays.movedForward(arrivalDays, NEXT_DAY);
+        long catchableDays = arrivalDays | HorizonDays.movedForward(arrivalDays, NEXT_DAY);
         int departuresEnd = store.departuresEnd(station);
         int scanned = 0;
         int position = store.firstDepartureAt(station, overnightFrom);
@@ -426,7 +426,7 @@ final class CompactTransferRound {
             int from = overnightWins ? overnightFrom : sameDayFrom;
             int extraDays = overnightWins ? NEXT_DAY : SAME_DAY;
             int minutes = overnightWins ? overnightMinutes : sameDayMinutes;
-            long rideDays = nextDays & WeekPeriodDays.movedForward(arrivals.arrivals().days()[from], extraDays);
+            long rideDays = nextDays & HorizonDays.movedForward(arrivals.arrivals().days()[from], extraDays);
             served |= rideDays;
             // Later arrivals board with no fewer minutes
             if (minutes >= limit) return;

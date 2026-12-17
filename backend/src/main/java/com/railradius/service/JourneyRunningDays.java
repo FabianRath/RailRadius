@@ -10,9 +10,9 @@ import java.util.Optional;
 import java.util.stream.LongStream;
 
 /**
- * The days on which a whole journey runs, and their weekday summary for the connection panel. The search compares
- * days by weekday and period only (B33), so the exact dates are computed here, and only for the journeys it chooses
- * from.
+ * The days on which a whole journey runs, and their weekday summary for the connection panel. The search keeps a
+ * journey's days as bits of its horizon ({@link HorizonDays}), not as dates, so the dates are computed here, with
+ * twin trips' days added, and only for the journeys it chooses from.
  */
 final class JourneyRunningDays {
 

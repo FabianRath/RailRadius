@@ -138,8 +138,8 @@ class TheoreticalModeTest {
         assertThat(rolled).allMatch(day -> day.getDayOfWeek() == DayOfWeek.MONDAY
                 || day.getDayOfWeek() == DayOfWeek.THURSDAY);
         assertThat(rolled.getFirst()).isEqualTo(today);
-        assertThat(rolled.getLast()).isAfterOrEqualTo(today.plusDays(WeekPeriodDays.HORIZON_DAYS - 7));
-        assertThat(rolled).hasSize(2 * WeekPeriodDays.HORIZON_DAYS / 7);
+        assertThat(rolled.getLast()).isAfterOrEqualTo(today.plusDays(RollingCalendar.ROLLED_DAYS - 7));
+        assertThat(rolled).hasSize(2 * RollingCalendar.ROLLED_DAYS / 7);
         assertThat(rolling.get("SA").isEmpty()).isTrue();
     }
 

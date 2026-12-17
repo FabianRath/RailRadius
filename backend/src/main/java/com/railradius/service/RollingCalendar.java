@@ -5,17 +5,22 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * The calendar of an expired feed in the theoretical mode (#241, #280): each service runs, from today over the
- * search's look-ahead ({@link WeekPeriodDays#HORIZON_DAYS}), on every weekday it ran on at least once in the feed's
- * last 4 weeks. Once is enough, so a holiday in those weeks doesn't take its weekday away for a year; one-off trains
- * were dropped before as rare ({@link RareTrainFilter}). The days are real dates, so the per-ride day sets (B33), the
- * common-day check and the next dates (#186) work as for any feed; the dates are made up, the weekday pattern is not,
+ * The calendar of an expired feed in the theoretical mode (#241, #280): each service runs, from today for a year
+ * ({@link #ROLLED_DAYS}), on every weekday it ran on at least once in the feed's last 4 weeks. Once is enough, so a
+ * holiday in those weeks doesn't take its weekday away for a year; one-off trains were dropped before as rare
+ * ({@link RareTrainFilter}). The days are real dates, so the per-ride day sets (B33), the common-day check and the
+ * next dates (#186) work as for any feed; the dates are made up, the weekday pattern is not,
  * so the trips count as estimated ({@link TimetableStore#isEstimated}).
  */
 final class RollingCalendar {
 
     private static final int DAYS_PER_WEEK = 7;
     private static final int PATTERN_DAYS = 4 * DAYS_PER_WEEK;
+    /**
+     * How long the rolled days last: a store is built once and served until the next load, so its days must reach
+     * the search's horizon ({@link HorizonDays}) from any later day, as a real feed's do.
+     */
+    static final int ROLLED_DAYS = 54 * DAYS_PER_WEEK;
 
     private RollingCalendar() {
     }
@@ -31,8 +36,8 @@ final class RollingCalendar {
     private static ServiceDays repeated(ServiceDays days, int patternStart, int todayEpochDay) {
         BitSet weekdays = new BitSet(DAYS_PER_WEEK);
         days.from(patternStart).epochDays().forEach(day -> weekdays.set(Math.floorMod(day, DAYS_PER_WEEK)));
-        BitSet rolling = new BitSet(WeekPeriodDays.HORIZON_DAYS);
-        for (int offset = 0; offset < WeekPeriodDays.HORIZON_DAYS; offset++) {
+        BitSet rolling = new BitSet(ROLLED_DAYS);
+        for (int offset = 0; offset < ROLLED_DAYS; offset++) {
             if (weekdays.get(Math.floorMod(todayEpochDay + offset, DAYS_PER_WEEK))) rolling.set(offset);
         }
         return ServiceDays.of(rolling, todayEpochDay);

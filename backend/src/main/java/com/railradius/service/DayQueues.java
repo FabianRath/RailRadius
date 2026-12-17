@@ -66,7 +66,7 @@ final class DayQueues {
     private void queueUpTo(int earliestArrival, int endArrival) {
         while (nextArrival < endArrival && arrivalSeconds[nextArrival] < earliestArrival) nextArrival++;
         for (; nextArrival < endArrival; nextArrival++) {
-            long arrivalDays = WeekPeriodDays.movedForward(arrivals.days()[nextArrival], extraDays);
+            long arrivalDays = HorizonDays.movedForward(arrivals.days()[nextArrival], extraDays);
             for (long rest = arrivalDays; rest != 0; rest &= rest - 1) {
                 push(Long.numberOfTrailingZeros(rest), nextArrival);
             }

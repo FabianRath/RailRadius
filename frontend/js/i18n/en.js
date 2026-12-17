@@ -119,6 +119,7 @@ export default {
     'journey.estimatedOnly': 'Reached only with estimated timetables',
     'journey.estimatedTitle': 'This train\'s days come from a timetable without dates, so they are estimated',
     'journey.breaksCommonDay': 'no day in common with the trains before',
+    'journey.withinHorizon': 'within the next 4 weeks',
 
     'changes': { one: '{count} change', other: '{count} changes' },
     'duration.hoursMinutes': '{hours}h {minutes}m',

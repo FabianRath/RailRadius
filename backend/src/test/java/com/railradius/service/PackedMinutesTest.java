@@ -22,7 +22,7 @@ class PackedMinutesTest {
     @Test
     void anArenaLabelReturnsTheMinutesItWasGiven() {
         LabelArena labels = new LabelArena();
-        int label = labels.add(0, 0, 1, 40_000, LabelArena.NONE, WeekPeriodDays.ALL);
+        int label = labels.add(0, 0, 1, 40_000, LabelArena.NONE, HorizonDays.ALL);
 
         assertThat(labels.durationMinutes(label)).isEqualTo(40_000);
         assertThat(labels.resultLabels().durationMinutes()).containsExactly(40_000);

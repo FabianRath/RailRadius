@@ -6,13 +6,19 @@ const WEEK_DAYS = 7;
 const MIN_RANGE_LENGTH = 3;
 
 /**
- * "Departs Mon–Fri", "Departs Sat, Sun", "Departs daily", or without a weekday pattern its next dates, "Departs only
- * Fri, Dec 4 · Fri, Dec 11 and 3 more days". runningDays is the server's { weekdays (ISO, 1 = Monday, ascending),
- * dayCount, dates (the next few, ISO), lastDate }. estimated: a train of the journey has no dates published (#259),
- * so its dates would only be worked out from its weekdays: "Usually departs Mon, Wed, Fri (no dates published)".
+ * "Departs Mon–Fri · within the next 4 weeks", "Departs daily · …", or without a weekday pattern its next dates,
+ * "Departs only Fri, Dec 4 · Fri, Dec 11 and 3 more days · …". runningDays is the server's { weekdays (ISO,
+ * 1 = Monday, ascending), dayCount, dates (the next few, ISO), lastDate }. estimated: a train of the journey has no
+ * dates published (#259), so its dates would only be worked out from its weekdays: "Usually departs Mon, Wed, Fri (no
+ * dates published)".
  */
 export function runningDaysText({ weekdays, dayCount, dates }, estimated = false) {
     if (estimated && weekdays.length > 0) return t('journey.usuallyDeparts', { days: estimatedDays(weekdays) });
+    return `${datedDaysText(weekdays, dayCount, dates)} · ${t('journey.withinHorizon')}`;
+}
+
+/** The search compares the days of the next 4 weeks only (#274), so the days it names are those. */
+function datedDaysText(weekdays, dayCount, dates) {
     if (weekdays.length === 0) return datesText('journey.departsOnDates', dates, dayCount);
     if (weekdays.length === WEEK_DAYS) return t('journey.departsDaily');
     return t('journey.departsOn', { days: weekdayPattern(weekdays) });

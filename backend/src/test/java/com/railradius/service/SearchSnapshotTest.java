@@ -128,7 +128,7 @@ class SearchSnapshotTest {
     @CsvSource({
             "08:30:00, 08:31:00", // both trains reach the hub a minute later
             "Q2, Q5",             // another station
-            "20260329, 20260328"  // one running day less
+            "20260105, 20260106"  // one running day less
     })
     void sameResultCatchesAChangeInTimeStationOrRunningDays(String from, String to) throws IOException {
         TransitGraph original = GtfsTestFixtures.load(tempDir.resolve("original"), "theta");

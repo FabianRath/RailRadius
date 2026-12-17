@@ -105,7 +105,7 @@ public class CompactReachabilitySearch {
         TimetableStore store = served.store();
         SearchScratch scratch = acquire(store);
         try {
-            TripDays tripDays = new TripDays(store, store.dayPatterns().weekPeriodMasks(graph.todayEpochDay()), mode);
+            TripDays tripDays = new TripDays(store, store.dayPatterns().horizonMasks(graph.todayEpochDay()), mode);
             int startIndex = store.stations().indexOf(startId).orElse(LabelArena.NONE);
             StoreNetworks.Network network = startIndex == LabelArena.NONE
                     ? StoreNetworks.Network.EMPTY : store.networkOf(startIndex);

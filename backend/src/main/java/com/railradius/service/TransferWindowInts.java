@@ -16,7 +16,7 @@ import com.railradius.util.GtfsTime;
  */
 final class TransferWindowInts {
 
-    /** A station's arrivals sorted by arrival time: arrival seconds, journey start seconds and {@link WeekPeriodDays}. */
+    /** A station's arrivals sorted by arrival time: arrival seconds, journey start seconds and {@link HorizonDays}. */
     record Arrivals(int[] arrivalSeconds, int[] startSeconds, long[] days) {
 
         static Arrivals ofCapacity(int count) {
@@ -84,6 +84,6 @@ final class TransferWindowInts {
     }
 
     private long movedDays(int position) {
-        return WeekPeriodDays.movedForward(arrivals.days()[position], extraDays);
+        return HorizonDays.movedForward(arrivals.days()[position], extraDays);
     }
 }

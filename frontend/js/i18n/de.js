@@ -120,6 +120,7 @@ export default {
     'journey.estimatedOnly': 'Nur mit geschätzten Fahrplänen erreichbar',
     'journey.estimatedTitle': 'Die Verkehrstage dieses Zuges stammen aus einem Fahrplan ohne Daten und sind geschätzt',
     'journey.breaksCommonDay': 'kein gemeinsamer Tag mit den Zügen davor',
+    'journey.withinHorizon': 'in den nächsten 4 Wochen',
 
     'changes': { one: '{count} Umstieg', other: '{count} Umstiege' },
     'duration.hoursMinutes': '{hours} h {minutes} min',

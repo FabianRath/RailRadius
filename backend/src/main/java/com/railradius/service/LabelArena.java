@@ -24,7 +24,7 @@ final class LabelArena {
     private char[] durationMinutes = new char[INITIAL_CAPACITY];
     private short[] boardIdx = new short[INITIAL_CAPACITY];
     private short[] alightIdx = new short[INITIAL_CAPACITY];
-    private long[] weekPeriodDays = new long[INITIAL_CAPACITY];
+    private long[] horizonDays = new long[INITIAL_CAPACITY];
     private int[] daysMemo = new int[INITIAL_CAPACITY];
     private int size;
     // A trim's bitset of kept labels, and per word of it how many labels the words before keep
@@ -39,7 +39,7 @@ final class LabelArena {
         return size;
     }
 
-    /** previous is the label boarded from, {@link #NONE} for a first ride; days are its {@link WeekPeriodDays}. */
+    /** previous is the label boarded from, {@link #NONE} for a first ride; days are its {@link HorizonDays}. */
     int add(int tripIndex, int board, int alight, int minutes, int previousLabel, long days) {
         int label = reserve(1);
         set(label, tripIndex, board, alight, minutes, previousLabel, days);
@@ -61,7 +61,7 @@ final class LabelArena {
         durationMinutes[label] = PackedMinutes.of(minutes);
         boardIdx[label] = (short) board;
         alightIdx[label] = (short) alight;
-        weekPeriodDays[label] = days;
+        horizonDays[label] = days;
         daysMemo[label] = UNKNOWN_DAYS;
     }
 
@@ -110,8 +110,8 @@ final class LabelArena {
         return false;
     }
 
-    long weekPeriodDays(int label) {
-        return weekPeriodDays[label];
+    long horizonDays(int label) {
+        return horizonDays[label];
     }
 
     int daysMemo(int label) {
@@ -191,7 +191,7 @@ final class LabelArena {
         durationMinutes[to] = durationMinutes[label];
         boardIdx[to] = boardIdx[label];
         alightIdx[to] = alightIdx[label];
-        weekPeriodDays[to] = weekPeriodDays[label];
+        horizonDays[to] = horizonDays[label];
         daysMemo[to] = daysMemo[label];
     }
 
@@ -214,7 +214,7 @@ final class LabelArena {
         durationMinutes = Arrays.copyOf(durationMinutes, capacity);
         boardIdx = Arrays.copyOf(boardIdx, capacity);
         alightIdx = Arrays.copyOf(alightIdx, capacity);
-        weekPeriodDays = Arrays.copyOf(weekPeriodDays, capacity);
+        horizonDays = Arrays.copyOf(horizonDays, capacity);
         daysMemo = Arrays.copyOf(daysMemo, capacity);
     }
 }
