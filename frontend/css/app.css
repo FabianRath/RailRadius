@@ -65,6 +65,34 @@ body {
     flex-direction: column;
 }
 
+/* The key of the lines without timetable (#247), in the corner no control uses, while such a line is in view */
+.map-key {
+    position: absolute;
+    left: 16px;
+    bottom: 16px;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    background: var(--board-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    font-size: 13px;
+    color: var(--text);
+}
+
+.map-key[hidden] {
+    display: none;
+}
+
+/* Drawn as js/map.js draws the lines */
+.map-key-untimed {
+    flex: none;
+    width: 28px;
+    border-top: 3px dashed var(--map-untimed);
+}
+
 .map-notices {
     position: absolute;
     top: 16px;
@@ -1868,20 +1896,6 @@ input[type="number"]::-webkit-inner-spin-button {
     color: var(--text);
 }
 
-/* The map's lines without timetable (#247), drawn as js/map.js draws them */
-.map-key {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-top: 8px;
-}
-
-.map-key-untimed {
-    flex: none;
-    width: 28px;
-    border-top: 3px dashed var(--map-untimed);
-}
-
 .about-sources {
     list-style: none;
     font-size: 13px;
@@ -2114,6 +2128,12 @@ body.legal-page {
         right: 8px;
         top: 8px;
         max-width: none;
+    }
+
+    /* Above the attribution, which spans the narrow map's foot */
+    .map-key {
+        left: 8px;
+        bottom: 40px;
     }
 
     #loadingOverlay {

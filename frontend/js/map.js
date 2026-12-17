@@ -353,6 +353,22 @@ export function onStationLabelView(callback) {
     report();
 }
 
+/**
+ * Calls back with whether any line without timetable (#247) is drawn in the view: once the map has drawn it, and
+ * again whenever that changes after a move, zoom or tile load.
+ */
+export function onUntimedLinesShown(callback) {
+    let shown = null;
+    function report() {
+        const now = Boolean(map.getLayer(UNTIMED_LAYER))
+            && map.queryRenderedFeatures({ layers: [UNTIMED_LAYER] }).length > 0;
+        if (now === shown) return;
+        shown = now;
+        callback(now);
+    }
+    map.on('idle', report);
+}
+
 /** Names the stations ({ name, latitude, longitude, importance }) on the map. */
 export function setStationLabels(labels) {
     const features = labels.map(label => pointFeature(label.longitude, label.latitude,
