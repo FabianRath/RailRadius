@@ -21,6 +21,7 @@ import { applyInitialLanguage, initLanguagePicker } from './language.js';
 import { getLanguage, t } from './i18n.js';
 import { setStationNames } from './station-names.js';
 import { initStationLabels } from './station-labels.js';
+import { initMapKey } from './map-key.js';
 import { coveredHomeCountry, exampleStation, guessHomeCountry } from './home-country.js';
 import { centreOf } from './region-rules.js';
 
@@ -60,6 +61,7 @@ applyInitialTheme();
 await initMap('map', fetchRailTiles());
 // After the map, so the first view keeps the bandwidth
 initStationLabels(stationNamesLoaded);
+initMapKey();
 initAbout();
 initThemeToggle();
 initLanguagePicker();

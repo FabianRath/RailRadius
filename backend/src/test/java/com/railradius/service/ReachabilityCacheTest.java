@@ -90,6 +90,6 @@ class ReachabilityCacheTest {
     }
 
     private static SearchOptions key(int transfers) {
-        return new SearchOptions(START_ID, transfers, 0, 180, NetworkMode.LIVE);
+        return new SearchOptions(START_ID, transfers, 0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS);
     }
 }

@@ -33,6 +33,19 @@ test('a link to the network reach names its mode but no waits or journey hours, 
     assert.equal(parseLink('?from=austria:1290401&mode=network').query.mode, 'network');
 });
 
+test('a link names the whole timetable, and leaves the 4 weeks out (#274)', () => {
+    assert.equal(formatLink(STATION, { ...defaultQuery(), horizon: 'all' }),
+        'from=austria:1290401&transfers=1&horizon=all');
+    assert.equal(parseLink('?from=austria:1290401&horizon=all').query.horizon, 'all');
+    assert.equal(parseLink('?from=austria:1290401&horizon=4w').query.horizon, '4w');
+    assert.equal(parseLink('?from=austria:1290401&horizon=1y').query.horizon, '4w');
+});
+
+test('a link to the network reach leaves the horizon out, as it has no days (#274, #281)', () => {
+    assert.equal(formatLink(STATION, { ...defaultQuery(), mode: 'network', horizon: 'all' }),
+        'from=austria:1290401&transfers=1&mode=network');
+});
+
 test('a link without a start station is no search', () => {
     assert.equal(parseLink('?transfers=2'), null);
 });
@@ -57,8 +70,9 @@ test('a query survives the round trip through a link', () => {
         { ...defaultQuery(), waitLimited: false },
         { ...defaultQuery(), mode: 'theoretical' },
         { ...defaultQuery(), mode: 'network' },
+        { ...defaultQuery(), horizon: 'all' },
         { maxTransfers: 0, maxJourneyHours: 24, waitLimited: true, minWaitMinutes: 200, maxWaitMinutes: 100,
-            mode: 'live' }
+            mode: 'live', horizon: '4w' }
     ];
     queries.forEach(query => {
         assert.deepEqual(parseLink(`?${formatLink(STATION, query)}`), { stationId: STATION, query });

@@ -52,16 +52,19 @@ final class CompactResult {
     private final TimetableStore store;
     // Only for its clock: which days are past
     private final TransitGraph graph;
+    // The days a journey shows: those the search compared
+    private final SearchHorizon horizon;
     private final String startId;
     private final Labels labels;
     private final ChosenPaths.ByStation chosen;
     private final int maxTransfers;
 
-    CompactResult(ServedGraph served, TransitGraph graph, String startId, Labels labels,
+    CompactResult(ServedGraph served, TransitGraph graph, SearchHorizon horizon, String startId, Labels labels,
                   ChosenPaths.ByStation chosen, int maxTransfers) {
         this.served = served;
         this.store = served.store();
         this.graph = graph;
+        this.horizon = horizon;
         this.startId = startId;
         this.labels = labels;
         this.chosen = chosen;
@@ -116,7 +119,7 @@ final class CompactResult {
      * exactly the result of a search with that many.
      */
     CompactResult withMaxTransfers(int transfers) {
-        return new CompactResult(served, graph, startId, labels, chosen, Math.min(transfers, maxTransfers));
+        return new CompactResult(served, graph, horizon, startId, labels, chosen, Math.min(transfers, maxTransfers));
     }
 
     String startId() {
@@ -174,7 +177,7 @@ final class CompactResult {
 
     /** The rides up to and including the one of label with their days; none for {@link LabelArena#NONE}. */
     private RideList rideList(int last) {
-        return rideList(store, rides(last), graph);
+        return rideList(store, rides(last), graph, horizon);
     }
 
     /** The rides up to and including the one of label; none for {@link LabelArena#NONE}. */
@@ -198,14 +201,18 @@ final class CompactResult {
         return journey(store, startId, rideList(last), start ? 0 : labels.durationMinutes()[last]);
     }
 
-    /** The rides with the exact days on which all of them run and their own; graph only tells which days are past. */
-    static RideList rideList(TimetableStore store, List<Ride> rides, TransitGraph graph) {
+    /**
+     * The rides with the exact days within the horizon on which all of them run and their own; graph only tells which
+     * days are past.
+     */
+    static RideList rideList(TimetableStore store, List<Ride> rides, TransitGraph graph, SearchHorizon horizon) {
         JourneyRunningDays.SoFar days = JourneyRunningDays.SoFar.START;
         List<JourneyRunningDays.RideDays> rideDays = new ArrayList<>();
         for (Ride ride : rides) {
             JourneyRunningDays.SoFar after =
-                    JourneyRunningDays.withRide(days, store, ride.boardEvent(), ride.alightEvent(), graph);
-            rideDays.add(JourneyRunningDays.rideDays(days, after, store, ride.boardEvent(), ride.alightEvent(), graph));
+                    JourneyRunningDays.withRide(days, store, ride.boardEvent(), ride.alightEvent(), graph, horizon);
+            rideDays.add(JourneyRunningDays.rideDays(days, after, store, ride.boardEvent(), ride.alightEvent(), graph,
+                    horizon));
             days = after;
         }
         return new RideList(rides, days.days(), rideDays);

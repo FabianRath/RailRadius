@@ -1,0 +1,9 @@
+{"elements": [
+  {"type": "node", "id": 1, "lat": 21.0, "lon": 105.8, "tags": {"name": "Ga Alpha", "railway": "station"}},
+  {"type": "node", "id": 3, "lat": 21.2, "lon": 105.8,
+    "tags": {"name": "Alpha", "railway": "station", "station": "subway"}},
+  {"type": "node", "id": 4, "lat": 21.3, "lon": 105.9, "tags": {"name": "Beta", "railway": "halt"}},
+  {"type": "node", "id": 30, "lat": 21.8, "lon": 106.3, "tags": {"name": "凭祥", "railway": "station"}},
+  {"type": "way", "id": 2, "center": {"lat": 21.0005, "lon": 105.8005},
+    "tags": {"name": "Alpha", "railway": "station", "building": "train_station"}}
+]}

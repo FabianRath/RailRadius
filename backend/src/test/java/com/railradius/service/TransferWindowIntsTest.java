@@ -144,6 +144,7 @@ class TransferWindowIntsTest {
         System.arraycopy(arrivalSeconds, 0, arrivals.arrivalSeconds(), 0, count);
         System.arraycopy(startSeconds, 0, arrivals.startSeconds(), 0, count);
         System.arraycopy(days, 0, arrivals.days(), 0, count);
-        return new TransferWindowInts(arrivals, new int[count], SAME_DAY, 0, MAX_WAIT_SECONDS);
+        return new TransferWindowInts(arrivals, new int[count], SAME_DAY, SearchHorizon.FOUR_WEEKS, 0,
+                MAX_WAIT_SECONDS);
     }
 }

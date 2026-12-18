@@ -1,7 +1,7 @@
 import { fetchJourney, openReachabilityStream } from './api.js';
 import { addReachableStations, clearReachableStations, fitToPoints, hasCoordinates, setStartStation } from './map.js';
 import { checkQuery, readQuery } from './query-form.js';
-import { hasTimes, requestParamsOf } from './query.js';
+import { hasTimes, HORIZONS, requestParamsOf } from './query.js';
 import { clearStatus, fmtChanges, showStatus } from './util.js';
 import { isUpdatingTimetables } from './server-status.js';
 import { dismissIntroHint } from './intro-hint.js';
@@ -57,6 +57,11 @@ export function initReachability(getSelectedStation, resultsChanged) {
 export function getStation(stopId) {
     if (stopId === shownStart?.id) return shownStart;
     return results.get(stopId);
+}
+
+/** How far ahead the shown query's trains' days count (#274). */
+export function shownHorizon() {
+    return shownQuery?.horizon ?? HORIZONS.fourWeeks;
 }
 
 /** Whether the shown query's stations have journey times: all but the network reach's (#281). */

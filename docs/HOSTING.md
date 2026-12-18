@@ -102,6 +102,22 @@ One command on the dev machine, from the repo root: `scripts/deploy.sh jar`, `fr
 
 An urgent fix: branch from `main`, pull request into `main`, deploy as above, then merge `main` into `dev` (a pull request into `dev`).
 
+### Quarterly upstream dependency check
+
+Review these manually each quarter, before deciding whether to test an update. A newer release is not, by itself, evidence that the version in use is unsupported or end-of-life.
+
+Checked **2026-12-18**:
+
+| Project | Version in use | Latest available | Support / EOL |
+|---|---:|---:|---|
+| [Spring Boot](https://spring.io/projects/spring-boot#support) | 4.0.10 | 4.2.1; 4.0.11 is also available | Spring promises at least 12 months of support per minor version; use its supported-version list for current status, not the newest version number. |
+| [TeaVM](https://github.com/konsoletyper/teavm/releases) | 0.17.0 | 0.17.1 | No published support or EOL schedule found. |
+| [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js/releases) | 6.11.2 | 6.22.0 | No published support or EOL schedule found. |
+| [Planetiler](https://github.com/onthegomap/planetiler/releases) | 0.10.2 | 0.11.2 | No published support or EOL schedule found. |
+| [osmium-tool](https://github.com/osmcode/osmium-tool/releases) | 1.19.1 | 1.19.1 | No published support or EOL schedule found. |
+
+`dependabot.yml` schedules monthly version updates for GitHub Actions only; Maven updates remain intentionally off (`docs/decisions.md`). Dependabot vulnerability alerts are enabled for the repository, but automatic security update pull requests are disabled. Those security alerts are separate from this manual version-update policy and do not update the listed pins.
+
 ## Fixing it from the phone
 
 Everything here works over plain SSH, so a phone SSH app is enough (Termius, Blink Shell on iOS, JuiceSSH on Android). Give the phone its own key, made in the app, and add its public key to `~/.ssh/authorized_keys` on the server: losing the phone then means removing that one line. Mobile data reconnects a lot, and `ufw limit` refuses an IP after 6 SSH connections in 30 s, so wait half a minute if a login is refused.
@@ -144,7 +160,7 @@ Rebuilding the store or the jar needs the dev machine; from the phone only roll 
 
 ## Benchmark commands
 
-`scripts/bench.sh` (run from the repo root, in Git Bash on Windows; `scripts/bench.sh help` lists its commands) measures a running backend: `memory`, `times <set>`, `alloc`, `held`, `entry`. The sets are in `docs/bench-stations.txt`: `dev` (5 starts), `full` (20), and `mini` (3 starts of the offline mini profile, a smoke test only).
+`scripts/bench.sh` (run from the repo root, in Git Bash on Windows; `scripts/bench.sh help` lists its commands) measures a running backend: `memory`, `times <set>`, `alloc`, `held`, `entry`. The sets are in `docs/bench-stations.txt`: `dev` (5 starts), `full` (20), and `mini` (3 starts of the offline mini profile, a smoke test only). `BENCH_HORIZON=all` (#274) makes `times` and `browser` search over the whole timetable; without it they search the default 4 weeks.
 
 `scripts/bench.sh browser <set> <file> <today>` times the browser engine instead (#33): Node loads the compiled engine from `frontend/engine/` the way the browser engine check does, loads the browser data file for that today, and searches from each start of the set at transfers 0–5 (wait 0–180 min, no journey limit, one thread, as in a browser's worker). Each count's searches run twice (#187): fresh, each after a search from another start, so it runs from round 0 (the set needs at least two starts), and raised, each after the same start's search with one transfer fewer, so it goes on from there. It prints one line per search, `kind start transfers stations searchMs` (`kind` `fresh` or `raised`, `searchMs` as in `times`), then p50 and p95 per transfer count of the fresh searches, then of the raised ones (`perf-check` reads the fresh ones). For the share of a part of the search, such as the fallback scans, use a CPU profile (`node --cpu-prof`), not a timer in the engine (#81). It needs no running app, only:
 - the engine: `mvn -q -f backend/pom.xml test` then `mvn -q -f browser-engine/pom.xml verify` (writes `frontend/engine/`);
@@ -295,6 +311,27 @@ Search time (`bench.sh times full`, two runs each, ms):
 | 3 | 374, 392 | 449, 397 | 801, 810 | 894, 823 |
 | 4 | 914, 876 | 963, 904 | 1,451, 1,380 | 1,529, 1,362 |
 | 5 | 1,355, 1,420 | 1,581, 1,348 | 2,276, 2,158 | 2,242, 2,237 |
+
+## Search horizon: 4 weeks by default (#274, 2026-12-18)
+Full data store of 2026-12-15 (copied, not rebuilt), today 2026-12-18, the `full` starts of `bench-stations.txt` without `slovakia:5613850`, which the store no longer holds (19 starts), wait 0–180 min, no journey limit, dev machine (Ryzen 5 3600XT, 12 threads), one run each. Base: `dev` at ae45d2d (a year as weekday × 6-week period); `4w` and `all` the two horizons of #274 (`BENCH_HORIZON`). Server: `bench.sh times full` against `-Xmx3g`, warmer off, sum and p50 / p95 over the starts, ms:
+
+| Transfers | Base | 4w | all |
+|---|---|---|---|
+| 3 | 5,545 (265 / 808) | 4,545 (223 / 762), 1.22× | 5,680 (279 / 831) |
+| 4 | 7,536 (452 / 696) | 6,602 (412 / 657), 1.14× | 8,791 (484 / 1,448) |
+| 5 | 8,377 (493 / 755) | 7,364 (442 / 653), 1.14× | 8,465 (490 / 789) |
+
+Browser engine in Node (`bench.sh browser`, Europe's file, the same today), fresh searches p50 / p95, ms:
+
+| Transfers | Base | 4w | all |
+|---|---|---|---|
+| 1 | 65 / 507 | 45 / 358 | 70 / 531 |
+| 2 | 410 / 1,422 | 321 / 1,077 | 371 / 1,438 |
+| 3 | 1,799 / 3,041 | 1,178 / 2,660 | 1,488 / 2,964 |
+| 4 | 2,443 / 4,021 | 2,114 / 3,502 | 2,699 / 3,897 |
+| 5 | 2,825 / 4,226 | 2,453 / 3,637 | 2,691 / 4,133 |
+
+Stations reached at 5 transfers, summed over the starts: base and `all` 364,534 each, `4w` 361,076 (−0.95 %; none added). `all` searches as the base did (its gtfs-mini recordings equal the base's), so its numbers differ from the base's by run-to-run spread only (the 4-transfer p95 of 1,448 is one slow search).
 
 ## Productive limits and parallel riding (2026-12-12)
 Full data parsed fresh on 2026-12-12 (502,106 trips, 6.5 M stop events, 37,307 stations), today 2026-12-12, the 20 `full` starts of `bench-stations.txt`, wait 0–180 min, no journey limit. Server numbers are in-JVM searches (`CompactReachabilitySearch.search`, no stream, no deadline), best of 3 per start, `-Xmx6g`, compact object headers, dev machine (Ryzen 5 3600XT, 6 cores, 12 threads); fewer processors with `-XX:ActiveProcessorCount`, one thread with a common pool of parallelism 1. Base: `dev` at 25960e9. Sum and p50 / p95 over the 20 starts, ms:
@@ -518,6 +555,7 @@ The rail-only basemap tiles of the dev area (Austria, Hungary, Slovakia), built 
 - **Build time:** 72 s with the extracts on disk (three Planetiler runs of ~10–25 s each plus JVM starts, the merge a few seconds); downloading the extracts adds their transfer time.
 - **Reused parts (#138, 2026-11-29):** the dev build keeps each country's Planetiler output in `data/rail-tiles-parts/` with a key of its inputs, and a rerun with none of them changed skips Planetiler: **18 s** instead of 32 s (the clean build from the rail-only extracts, same day). Of the 18 s, the merge took 3.3 s and the size in the script's last line 13 s (#166, below); since #166 the rerun takes **8.7 s** (merge 4.0 s, swap 0.1 s); the checks (hashing 15 MB of rail-only extracts) take under a second. A schema edit rebuilds all three parts, a missing part or key (an interrupted run) only that one. The tiles are the same: `diff -r` over the 4,277 files finds no difference between a clean build, one that reused all three parts and one that rebuilt Hungary's (#151), nor after a schema edit and its revert. The parts take 5.9 MB more on disk (cluster size).
 - **Europe (#98, 2026-11-28):** built from the Geofabrik Europe extract (35.6 GB; 54 min to download at ~10 MB/s) with `RAIL_TILES_WORK=E:/TMP/osm-rail scripts/rail-tiles.sh europe`. **Tiles:** 87,920 z3–z12 (main lines from z3 since 2026-11-28; z3: 7 tiles, 25 KB), bounds -32.7,29.6 to 46.8,81.5; **14.9 MB** of tile bytes (107 MB on an NTFS disk), **12.4 MB** gzipped as one archive. z4–z7: 452 tiles, 0.70 MB. **Build time** from the full extract (since #141 the build reads the rail-only copy, see below): **85.0 min** with the extract on disk (2026-11-29): Planetiler 79.5 min (node pass 15.0 min, way pass 64.0 min, tiles under a minute; slowed by paging, as its 46 GB of memory-mapped node locations far exceed the 16 GB of RAM), the rest the size in the script's last line (#166, below). Before #145 Planetiler wrote into the work dir and the script then moved the 88k files from E: to C:, 9 min of the 77–82 min measured on 2026-11-28; since #145 it writes them next to `data/rail-tiles/` and that move is gone. The tiles did not change (#146): built from the same `europe.osm.pbf` of 2026-11-27 with the script before #145 (`bcb070a^1`, Planetiler 78.0 min) and after it, `diff -r` finds no difference over the 89,990 files. **Disk:** the extract plus Planetiler's temp files (46 GB node locations, ~5 GB multipolygon cache, 2 GB features), so about **90 GB** free in the work dir; Planetiler asked for 41 GB and refused to start with 35 GB free. The temp files are deleted after the build, the extract is kept.
+- **Lines without timetable (#247, 2026-12-17):** the rail-only copies now keep the train routes with their members: dev area 16.5 MB merged instead of 15.4 MB (Austria 8.7 instead of 8.1 MB). `UntimedLinesExtract` on the dev area against the dev store: 1,041 routes, 106 uncovered, 3,026 ways in a 1.2 MB GeoJSON, a few seconds plus the backend's packaging; the `untimed` layer adds at most 0.45 KB to a dev tile. Europe and the world are not measured yet.
 - **Rail-only extract (#140, #141, 2026-11-29):** `scripts/rail-tiles.sh` now runs Planetiler on each extract's rail-only copy, which `scripts/rail-extract.sh` writes with osmium-tool 1.19.1 (`tags-filter … w/railway`). Built from the full and from the rail-only extract (Europe: the same `europe.osm.pbf` of 2026-11-27 for both), the tile folders are identical (`diff -r` over every tile and `metadata.json`: dev 4,276 files, Europe 89,990). Planetiler's `metadata.json` keeps the bounds and the `osmosis_replication_*` fields, as osmium keeps the header; only its `generator` changes, which Planetiler does not copy.
 
   | | Dev area | Europe |

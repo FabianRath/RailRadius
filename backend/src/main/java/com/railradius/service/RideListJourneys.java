@@ -47,7 +47,7 @@ public class RideListJourneys {
                 .map(position -> ride(store, servedRegion.region(), position)).toList();
         String startId = store.stations().id(store.station(rides.getFirst().boardEvent()));
         SearchOptions options = SearchOptions.of(startId, rides.size() - 1, request.getMinTransferMinutes(),
-                request.getMaxTransferMinutes(), request.getMode());
+                request.getMaxTransferMinutes(), request.getMode(), request.getHorizon());
         if (!options.mode().hasTimes()) throw SearchRefusal.invalid("The network reach has no journeys by ride");
         if (rides.stream().anyMatch(ride -> !store.ridesIn(options.mode(), ride.trip()))) {
             throw SearchRefusal.invalid("A ride's trip is only in the theoretical network");
@@ -55,7 +55,7 @@ public class RideListJourneys {
         int durationMinutes = durationMinutes(store, rides, options);
         if (!client.admin()) rateLimiter.chargeLookup(client.ip());
 
-        CompactResult.RideList rideList = CompactResult.rideList(store, rides, graph);
+        CompactResult.RideList rideList = CompactResult.rideList(store, rides, graph, options.horizon());
         String targetId = store.stations().id(store.station(rides.getLast().alightEvent()));
         return legBuilder.toReachableStation(served, targetId,
                 CompactResult.journey(store, startId, rideList, durationMinutes))

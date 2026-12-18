@@ -6,6 +6,9 @@ const MAX_WAIT_MINUTES = 360;
 // The networks a search can show, named as the request's mode: live (a request without a mode searches it), the
 // theoretical network (#280), and the network reach without times (#281)
 export const MODES = { live: 'live', theoretical: 'theoretical', network: 'network' };
+// How far ahead the trains' days count, named as the request's horizon (#274): the next 4 weeks (a request without a
+// horizon searches them) or the whole timetable
+export const HORIZONS = { fourWeeks: '4w', wholeTimetable: 'all' };
 
 /** Each number's bounds. The backend rejects values outside them (B41), so values are clamped to them. */
 export const QUERY_BOUNDS = {
@@ -23,7 +26,8 @@ const DEFAULT_QUERY = {
     waitLimited: true,
     minWaitMinutes: 5,
     maxWaitMinutes: 180,
-    mode: MODES.live
+    mode: MODES.live,
+    horizon: HORIZONS.fourWeeks
 };
 
 // An empty field means no transfers and no min wait, but the usual max wait rather than its smallest (B57)
@@ -47,18 +51,18 @@ export function defaultQuery() {
 }
 
 /**
- * The query from the form's field texts (keyed like a query), its wait-limit switch and its mode. Text that is no
- * number gives the empty field's value; a number, also 0, is clamped to its bounds.
+ * The query from the form's field texts (keyed like a query), its wait-limit switch, its mode and its horizon. Text
+ * that is no number gives the empty field's value; a number, also 0, is clamped to its bounds.
  */
-export function parseQuery(texts, waitLimited, mode) {
-    return { ...queryOf(texts, waitLimited, EMPTY_FIELD_QUERY), mode };
+export function parseQuery(texts, waitLimited, mode, horizon) {
+    return { ...queryOf(texts, waitLimited, EMPTY_FIELD_QUERY), mode, horizon };
 }
 
 /**
  * The query from untrusted request parameters (requestParamsOf's keys, a missing one null), as a link holds them.
- * Text that is no number keeps the default, an unknown mode is the live network. A link holds
- * no wait switch (B56): the whole wait range is what the limit switched off sends, so it turns the limit off, with the
- * waits back at their defaults for when it is turned on.
+ * Text that is no number keeps the default, an unknown mode is the live network, an unknown horizon 4 weeks. A link
+ * holds no wait switch (B56): the whole wait range is what the limit switched off sends, so it turns the limit off,
+ * with the waits back at their defaults for when it is turned on.
  */
 export function parseLinkedQuery(texts) {
     const query = {
@@ -68,7 +72,8 @@ export function parseLinkedQuery(texts) {
             minWaitMinutes: texts.minTransferMinutes,
             maxWaitMinutes: texts.maxTransferMinutes
         }, true, DEFAULT_QUERY),
-        mode: Object.values(MODES).includes(texts.mode) ? texts.mode : MODES.live
+        mode: Object.values(MODES).includes(texts.mode) ? texts.mode : MODES.live,
+        horizon: Object.values(HORIZONS).includes(texts.horizon) ? texts.horizon : HORIZONS.fourWeeks
     };
     const limitOff = query.minWaitMinutes === 0 && query.maxWaitMinutes === MAX_WAIT_MINUTES;
     if (!limitOff) return query;
@@ -102,8 +107,9 @@ export function waitHint(query) {
 
 /**
  * The search options from the start station; with the wait limit off, the whole range the backend allows. The mode
- * only for another network than the live one, so a live search sends what it always sent. The network reach ignores
- * the waits, so it sends none: its searches from one station with equal changes are one on the server.
+ * only for another network than the live one and the horizon only for the whole timetable, so a default search sends
+ * what it always sent. The network reach ignores the waits and the days, so it sends neither: its searches from one
+ * station with equal changes are one on the server.
  */
 export function searchOptionsOf(stationId, query) {
     if (!hasTimes(query)) return { stationId, maxTransfers: query.maxTransfers, mode: query.mode };
@@ -115,6 +121,7 @@ export function searchOptionsOf(stationId, query) {
     };
     const mode = requestModeOf(query);
     if (mode) options.mode = mode;
+    if (query.horizon === HORIZONS.wholeTimetable) options.horizon = query.horizon;
     return options;
 }
 

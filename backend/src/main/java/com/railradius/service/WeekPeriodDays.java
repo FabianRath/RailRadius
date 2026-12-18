@@ -1,13 +1,13 @@
 package com.railradius.service;
 
 /**
- * The days a service runs as the search sees them: one bit per weekday of each 6-week period of the coming year, set
- * if the service runs on at least one such date from today on. Bit {@code period * 7 + weekday} (Monday = 0); periods
- * start at the Monday of today's week.
+ * The days a service runs as a search over the whole timetable sees them ({@link SearchHorizon#WHOLE_TIMETABLE},
+ * #274): one bit per weekday of each 6-week period of the coming year, set if the service runs on at least one such
+ * date from today on. Bit {@code period * 7 + weekday} (Monday = 0); periods start at the Monday of today's week.
  * <p>
- * The search checks that every train of a journey runs on a common day (B33). Exact dates made that check, and the
- * pruning that depends on it, too costly on the full data: tens of thousands of distinct day sets, so rides rarely
- * cover each other. Weekday × period still tells apart weekday from weekend trains and summer from winter
+ * The search checks that every train of a journey runs on a common day (B33). Exact dates over a year made that check,
+ * and the pruning that depends on it, too costly on the full data: tens of thousands of distinct day sets, so rides
+ * rarely cover each other. Weekday × period still tells apart weekday from weekend trains and summer from winter
  * timetables; it lets through trains that run in the same period on the same weekdays but in different weeks. The
  * days shown for a journey stay exact ({@link JourneyRunningDays}).
  */

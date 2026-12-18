@@ -63,7 +63,7 @@ class ProductiveLimitsTest {
         LabelArena labels = new LabelArena();
         int z2 = station(store, "zeta:Z2");
         candidates.enter(z2, 0);
-        candidates.add(z2, labels.add(0, 0, 1, Z2_FASTEST_MINUTES, LabelArena.NONE, WeekPeriodDays.ALL), labels);
+        candidates.add(z2, labels.add(0, 0, 1, Z2_FASTEST_MINUTES, LabelArena.NONE, HorizonDays.ALL), labels);
         return candidates;
     }
 

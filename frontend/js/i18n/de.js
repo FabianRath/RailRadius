@@ -43,6 +43,9 @@ export default {
     'options.waitMax': 'max. {duration}',
     'options.waitUnused': 'Die Netzreichweite beachtet keine Umstiegszeiten',
     'options.waitUnusedShort': 'entfällt',
+    'options.wholeTimetable': 'Ganzen Fahrplan durchsuchen',
+    'options.wholeTimetableHint': 'Auch Züge, die erst nach den nächsten 4 Wochen fahren. Langsamer',
+    'options.wholeTimetableUnused': 'Die Netzreichweite hat keine Zeiten, daher gilt der Fahrplanzeitraum hier nicht',
 
     'intro.hint': 'Wähle einen Bahnhof und eine Zahl an Umstiegen: Die Karte zeigt jeden Bahnhof, den du mit dem Zug'
         + ' erreichst.',
@@ -120,6 +123,7 @@ export default {
     'journey.estimatedOnly': 'Nur mit geschätzten Fahrplänen erreichbar',
     'journey.estimatedTitle': 'Die Verkehrstage dieses Zuges stammen aus einem Fahrplan ohne Daten und sind geschätzt',
     'journey.breaksCommonDay': 'kein gemeinsamer Tag mit den Zügen davor',
+    'journey.withinHorizon': 'in den nächsten 4 Wochen',
 
     'changes': { one: '{count} Umstieg', other: '{count} Umstiege' },
     'duration.hoursMinutes': '{hours} h {minutes} min',
@@ -146,11 +150,18 @@ export default {
         + ' der Reise beim Bahnbetreiber.',
     'about.countries': 'Abgedeckte Länder',
     'about.countriesUnavailable': 'Länderliste nicht verfügbar',
+    'mapKey.untimed': 'Bahnstrecke ohne Fahrplan',
+    'mapKey.untimedHint': 'In OpenStreetMap eingetragen, aber von keinem der hier genutzten Fahrpläne abgedeckt',
     'about.legal': 'Impressum und Datenschutzerklärung',
     'about.legalPage': 'legal-de.html',
     'sources.intro': 'Fahrpläne der unten genannten Herausgeber. RailRadius übernimmt davon nur den Bahnverkehr, führt'
-        + ' Bahnhöfe zusammen, die in mehreren Fahrplänen vorkommen, und ändert sonst nichts. Kartendaten ©'
-        + ' OpenStreetMap-Mitwirkende, Kartenkacheln von OpenFreeMap.',
+        + ' Bahnhöfe zusammen, die in mehreren Fahrplänen vorkommen, und ändert sonst nichts, außer wo markiert.'
+        + ' Kartendaten © OpenStreetMap-Mitwirkende, Kartenkacheln von OpenFreeMap.',
+    'sources.adapted': 'angepasst',
+    'sources.adaptedNote': 'RailRadius hat diesen Fahrplan selbst in GTFS umgewandelt: Bahnhofspositionen aus'
+        + ' OpenStreetMap, und jeder Zug fährt täglich, wenn der Betreiber nichts anderes sagt, daher sind seine'
+        + ' Verkehrstage geschätzt. Abgelaufene Fahrpläne, die nur das theoretische Netz nutzt, fahren an den'
+        + ' Wochentagen ihrer letzten Wochen.',
     'sources.compiledBy': 'zusammengestellt von',
     'sources.andPrivateRailways': 'und Privatbahnen',
     'sources.convertedBy': 'konvertiert von',

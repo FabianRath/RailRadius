@@ -16,9 +16,9 @@ public class SearchRequestValidator {
     private static final double MAX_JOURNEY_HOURS = 24;
     private static final int MINUTES_PER_HOUR = 60;
 
-    /** A request as the client sent it; a null wait, journey limit or mode means the client left it out. */
+    /** A request as the client sent it; a null wait, journey limit, mode or horizon means the client left it out. */
     public record SearchRequest(String startId, int maxTransfers, Integer minTransferMins, Integer maxTransferMins,
-                                Double maxJourneyHours, String mode) {}
+                                Double maxJourneyHours, String mode, String horizon) {}
 
     /** A request that passed the checks: what to search, and the longest journey to show. */
     public record ValidSearch(SearchOptions options, int maxJourneyMinutes) {}
@@ -30,7 +30,7 @@ public class SearchRequestValidator {
         String startId = request.startId();
         if (startId == null || graph.getStation(startId) == null) throw SearchRefusal.invalid("Unknown station");
         SearchOptions options = SearchOptions.of(startId, request.maxTransfers(), request.minTransferMins(),
-                request.maxTransferMins(), request.mode());
+                request.maxTransferMins(), request.mode(), request.horizon());
         return new ValidSearch(options, maxJourneyMinutes(request.maxJourneyHours()));
     }
 

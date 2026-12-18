@@ -1,5 +1,8 @@
-import { defaultQuery, hasTimes, MODES, parseQuery, QUERY_BOUNDS, waitHint, waitRangeIsValid } from './query.js';
+import {
+    defaultQuery, hasTimes, HORIZONS, MODES, parseQuery, QUERY_BOUNDS, waitHint, waitRangeIsValid
+} from './query.js';
 import { t } from './i18n.js';
+import { attachTooltip } from './tooltip.js';
 
 const calculateBtn = document.getElementById('calculateBtn');
 const transferInput = document.getElementById('transferInput');
@@ -13,6 +16,9 @@ const minTransferTimeInput = document.getElementById('minTransferTime');
 const maxTransferTimeInput = document.getElementById('maxTransferTime');
 const transferTimeError = document.getElementById('transferTimeError');
 const modeInputs = document.querySelectorAll('input[name="networkMode"]');
+const wholeTimetableInput = document.getElementById('wholeTimetable');
+const wholeTimetableLabel = document.getElementById('wholeTimetableLabel');
+const wholeTimetableUnused = document.getElementById('wholeTimetableUnused');
 const areasToggle = document.getElementById('showMergedZones');
 const optionsCell = document.querySelector('.board-options');
 const optionsToggle = document.getElementById('optionsToggle');
@@ -42,6 +48,8 @@ const FIELDS = {
 let transferTimeLimitEnabled = defaultQuery().waitLimited;
 // Not restored on reload: the mode lives in the link only (#280)
 let mode = defaultQuery().mode;
+// Like the mode, the horizon lives in the link only (#274)
+let horizon = defaultQuery().horizon;
 // Set by initQueryForm: opens or closes the Wait cell's dropdown
 let setOptionsOpen;
 
@@ -54,6 +62,11 @@ export function initQueryForm(onAreasToggle) {
     transferTimeToggle.addEventListener('click', () => setTransferTimeLimitEnabled(!transferTimeLimitEnabled));
     modeInputs.forEach(input => input.addEventListener('change', () => setMode(input.value)));
     setMode(mode);
+    wholeTimetableInput.addEventListener('change', () => setHorizon(wholeTimetableInput.checked
+        ? HORIZONS.wholeTimetable : HORIZONS.fourWeeks));
+    setHorizon(horizon);
+    attachTooltip(wholeTimetableLabel,
+        () => (wholeTimetableInput.disabled ? t('options.wholeTimetableUnused') : ''));
     [minTransferTimeInput, maxTransferTimeInput].forEach(input => input.addEventListener('input', () => {
         updateTransferTimeHint();
         clearWaitRangeErrorIfValid();
@@ -73,7 +86,7 @@ export function showQueryForm() {
 /** The query the form holds; typed values are clamped to their bounds. */
 export function readQuery() {
     const texts = Object.fromEntries(Object.entries(FIELDS).map(([key, input]) => [key, input.value]));
-    return parseQuery(texts, transferTimeLimitEnabled, mode);
+    return parseQuery(texts, transferTimeLimitEnabled, mode, horizon);
 }
 
 /**
@@ -92,6 +105,7 @@ export function applyQuery(query) {
     Object.entries(FIELDS).forEach(([key, input]) => { input.value = query[key] ?? ''; });
     setTransferTimeLimitEnabled(query.waitLimited);
     setMode(query.mode);
+    setHorizon(query.horizon);
     updateStepperButtons();
 }
 
@@ -161,8 +175,18 @@ function setMode(newMode) {
     const timed = hasTimes(readQuery());
     waitSettings.hidden = !timed;
     waitUnused.hidden = timed;
+    // The network reach has no days, so the horizon means nothing there; the switch keeps its state for the other
+    // modes, and says why it is off beside it as well as in its tooltip (#274)
+    wholeTimetableInput.disabled = !timed;
+    wholeTimetableUnused.hidden = timed;
     updateTransferTimeHint();
     clearWaitRangeErrorIfValid();
+}
+
+// Sets the switch also at the start: the browser may restore it on reload, which the horizon doesn't follow
+function setHorizon(newHorizon) {
+    horizon = newHorizon;
+    wholeTimetableInput.checked = horizon === HORIZONS.wholeTimetable;
 }
 
 // The network reach ignores the waits (#281), so its cell says so instead of showing a range it doesn't use

@@ -18,4 +18,6 @@ public class BrowserSearchReport {
     private Double maxJourneyHours;
     // live or theoretical (#280); null for live
     private String mode;
+    // 4w or all (#274); null for 4w
+    private String horizon;
 }

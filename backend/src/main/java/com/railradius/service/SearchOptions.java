@@ -3,13 +3,14 @@ package com.railradius.service;
 import java.util.Objects;
 
 /**
- * What a search is: where it starts, how many changes it may make, how long it may wait at each and which trips it
- * rides ({@link NetworkMode}). Options outside the API's bounds can't be built, so the result cache, the rate limit
- * and the warmer only ever see allowed values (B41, B42). Equal options are the same search: they share a stored
- * result and a running search, so the cache and the warmer key on the mode too (#280).
+ * What a search is: where it starts, how many changes it may make, how long it may wait at each, which trips it
+ * rides ({@link NetworkMode}) and how far ahead it looks ({@link SearchHorizon}). Options outside the API's bounds
+ * can't be built, so the result cache, the rate limit and the warmer only ever see allowed values (B41, B42). Equal
+ * options are the same search: they share a stored result and a running search, so the cache and the warmer key on
+ * the mode (#280) and the horizon (#274) too.
  */
 public record SearchOptions(String startId, int maxTransfers, int minTransferMins, int maxTransferMins,
-                            NetworkMode mode) {
+                            NetworkMode mode, SearchHorizon horizon) {
 
     public static final int MAX_TRANSFERS = 5;
     // The longest wait at a change: longer windows make a search many times slower than the rate limit charges for
@@ -20,6 +21,7 @@ public record SearchOptions(String startId, int maxTransfers, int minTransferMin
     /** @throws SearchRefusal if the changes or the waits are out of range */
     public SearchOptions {
         Objects.requireNonNull(mode, "mode");
+        Objects.requireNonNull(horizon, "horizon");
         if (maxTransfers < 0 || maxTransfers > MAX_TRANSFERS) {
             throw SearchRefusal.invalid("Changes must be between 0 and " + MAX_TRANSFERS);
         }
@@ -30,15 +32,17 @@ public record SearchOptions(String startId, int maxTransfers, int minTransferMin
     }
 
     /**
-     * Options with the default for each wait and the mode the request leaves out.
+     * Options with the default for each wait, the mode and the horizon the request leaves out.
      *
-     * @throws SearchRefusal if a value is out of range or the mode unknown ({@link NetworkMode#parse})
+     * @throws SearchRefusal if a value is out of range, or the mode ({@link NetworkMode#parse}) or the horizon
+     *                       ({@link SearchHorizon#parse}) unknown
      */
     public static SearchOptions of(String startId, int maxTransfers, Integer minTransferMins, Integer maxTransferMins,
-                                   String mode) {
+                                   String mode, String horizon) {
         return new SearchOptions(startId, maxTransfers,
                 minTransferMins != null ? minTransferMins : DEFAULT_MIN_TRANSFER_MINUTES,
-                maxTransferMins != null ? maxTransferMins : DEFAULT_MAX_TRANSFER_MINUTES, NetworkMode.parse(mode));
+                maxTransferMins != null ? maxTransferMins : DEFAULT_MAX_TRANSFER_MINUTES, NetworkMode.parse(mode),
+                SearchHorizon.parse(horizon));
     }
 
     /** True if both waits at changes are the defaults {@link #of} fills in. */
@@ -47,10 +51,11 @@ public record SearchOptions(String startId, int maxTransfers, int minTransferMin
     }
 
     SearchOptions withMaxTransfers(int transfers) {
-        return new SearchOptions(startId, transfers, minTransferMins, maxTransferMins, mode);
+        return new SearchOptions(startId, transfers, minTransferMins, maxTransferMins, mode, horizon);
     }
 
     String label() {
-        return startId + "-" + maxTransfers + "-" + minTransferMins + "-" + maxTransferMins + "-" + mode.paramValue();
+        return startId + "-" + maxTransfers + "-" + minTransferMins + "-" + maxTransferMins + "-" + mode.paramValue()
+                + "-" + horizon.paramValue();
     }
 }
