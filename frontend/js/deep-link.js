@@ -7,7 +7,8 @@ const OPTION_PARAMS = {
     maxJourneyHours: 'hours',
     minTransferMinutes: 'minwait',
     maxTransferMinutes: 'maxwait',
-    mode: 'mode'
+    mode: 'mode',
+    horizon: 'horizon'
 };
 
 /** The search in the page's URL as { stationId, query }, or null without a start station. */

@@ -43,6 +43,8 @@ export default {
     'options.waitMax': 'max {duration}',
     'options.waitUnused': 'Network reach ignores waits at changes',
     'options.waitUnusedShort': 'not used',
+    'options.wholeTimetable': 'Search the whole timetable',
+    'options.wholeTimetableHint': 'Also trains that only run later than the next 4 weeks. Slower',
 
     'intro.hint': 'Pick a station and a number of changes: the map shows every station you can reach by train.',
     'intro.dismiss': 'Dismiss hint',
@@ -119,6 +121,7 @@ export default {
     'journey.estimatedOnly': 'Reached only with estimated timetables',
     'journey.estimatedTitle': 'This train\'s days come from a timetable without dates, so they are estimated',
     'journey.breaksCommonDay': 'no day in common with the trains before',
+    'journey.withinHorizon': 'within the next 4 weeks',
 
     'changes': { one: '{count} change', other: '{count} changes' },
     'duration.hoursMinutes': '{hours}h {minutes}m',

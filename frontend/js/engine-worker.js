@@ -78,7 +78,7 @@ function rides({ options, stationId }) {
 function runSearch(options, onRound) {
     lastSearchKey = null;
     const total = engine.search(options.stationId, options.maxTransfers, options.minTransferMinutes,
-        options.maxTransferMinutes, options.mode, options.maxJourneyMinutes, onRound);
+        options.maxTransferMinutes, options.mode, options.horizon, options.maxJourneyMinutes, onRound);
     lastSearchKey = searchKey(options);
     return total;
 }

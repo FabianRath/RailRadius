@@ -43,6 +43,8 @@ export default {
     'options.waitMax': 'max. {duration}',
     'options.waitUnused': 'Die Netzreichweite beachtet keine Umstiegszeiten',
     'options.waitUnusedShort': 'entfällt',
+    'options.wholeTimetable': 'Ganzen Fahrplan durchsuchen',
+    'options.wholeTimetableHint': 'Auch Züge, die erst nach den nächsten 4 Wochen fahren. Langsamer',
 
     'intro.hint': 'Wähle einen Bahnhof und eine Zahl an Umstiegen: Die Karte zeigt jeden Bahnhof, den du mit dem Zug'
         + ' erreichst.',
@@ -120,6 +122,7 @@ export default {
     'journey.estimatedOnly': 'Nur mit geschätzten Fahrplänen erreichbar',
     'journey.estimatedTitle': 'Die Verkehrstage dieses Zuges stammen aus einem Fahrplan ohne Daten und sind geschätzt',
     'journey.breaksCommonDay': 'kein gemeinsamer Tag mit den Zügen davor',
+    'journey.withinHorizon': 'in den nächsten 4 Wochen',
 
     'changes': { one: '{count} Umstieg', other: '{count} Umstiege' },
     'duration.hoursMinutes': '{hours} h {minutes} min',

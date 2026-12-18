@@ -30,8 +30,14 @@ class BrowserDataFileTest {
     // Relative to backend/, where Maven runs the tests; the browser engine's build check reads it (browser-engine/)
     private static final Path ENGINE_CHECK_DIR = Path.of("target/browser-engine-check");
     private static final String SAME_RESULT_SUFFIX = ".same-result.txt";
-    // The theoretical searches' files (#280) are named <combination>.<region>.theoretical...
-    private static final String THEORETICAL_INFIX = ".theoretical";
+    // The searches the engine checks, each in a mode and over a horizon, and the infix of their files: the
+    // theoretical network's (#280) are named <combination>.<region>.theoretical..., the whole timetable's (#274) .all
+    private static final List<CheckedSearch> CHECKED_SEARCHES = List.of(
+            new CheckedSearch(NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS, ""),
+            new CheckedSearch(NetworkMode.THEORETICAL, SearchHorizon.FOUR_WEEKS, ".theoretical"),
+            new CheckedSearch(NetworkMode.LIVE, SearchHorizon.WHOLE_TIMETABLE, ".all"));
+
+    private record CheckedSearch(NetworkMode mode, SearchHorizon horizon, String infix) {}
     // A store-positions dump line: station, transfers, minutes, then the rides as "trip board alight | ..."
     private static final String FIELD_SEPARATOR = "\t";
     private static final String RIDE_SEPARATOR = " \\| ";
@@ -66,7 +72,8 @@ class BrowserDataFileTest {
     }
 
     /**
-     * Per region (#258), searches from each of the region's stations, live and theoretical (#280). Strict: the same
+     * Per region (#258), searches from each of the region's stations, live and theoretical (#280), and live over the
+     * whole timetable (#274; the network reach is searched on the server only, #281). Strict: the same
      * rides at the same store positions as the server, counted within the region. Same result: what the server finds
      * (#32). Each region's file, and per mode its strict results and its same-result results, are also left in
      * {@link #ENGINE_CHECK_DIR}: the browser engine's build check searches the same file in WebAssembly and must find
@@ -86,26 +93,25 @@ class BrowserDataFileTest {
             String name = combination + "." + region.name();
             Files.createDirectories(ENGINE_CHECK_DIR);
             Files.copy(file, ENGINE_CHECK_DIR.resolve(name + ".bin"), StandardCopyOption.REPLACE_EXISTING);
-            for (NetworkMode mode : NetworkMode.values()) {
-                // The network reach is searched on the server only (#281)
-                if (!mode.hasTimes()) continue;
-                String modeName = mode == NetworkMode.LIVE ? name : name + THEORETICAL_INFIX;
-                checkAndLeaveForTheEngine(server, browser, region, mode, modeName);
+            for (CheckedSearch checked : CHECKED_SEARCHES) {
+                checkAndLeaveForTheEngine(server, browser, region, checked, name + checked.infix());
             }
         }
     }
 
     private static void checkAndLeaveForTheEngine(TransitGraph server, TransitGraph browser, StoreRegion region,
-                                                  NetworkMode mode, String name) throws IOException {
+                                                  CheckedSearch checked, String name) throws IOException {
         List<String> starts = startIds(server.served(), region);
+        NetworkMode mode = checked.mode();
+        SearchHorizon horizon = checked.horizon();
         String strict = inRegion(SearchSnapshotTest.dump(server, SearchSnapshot.RideFormat.STORE_POSITIONS, mode,
-                starts), region);
+                horizon, starts), region);
         String sameResult = SearchSnapshotTest.dump(server, SearchSnapshot.RideFormat.STATIONS_AND_TIMES, mode,
-                starts);
+                horizon, starts);
 
-        assertThat(SearchSnapshotTest.dump(browser, SearchSnapshot.RideFormat.STORE_POSITIONS, mode))
+        assertThat(SearchSnapshotTest.dump(browser, SearchSnapshot.RideFormat.STORE_POSITIONS, mode, horizon))
                 .as(name).isEqualTo(strict);
-        assertThat(SearchSnapshotTest.dump(browser, SearchSnapshot.RideFormat.STATIONS_AND_TIMES, mode))
+        assertThat(SearchSnapshotTest.dump(browser, SearchSnapshot.RideFormat.STATIONS_AND_TIMES, mode, horizon))
                 .as(name).isEqualTo(sameResult);
         Files.writeString(ENGINE_CHECK_DIR.resolve(name + ".txt"), strict);
         Files.writeString(ENGINE_CHECK_DIR.resolve(name + SAME_RESULT_SUFFIX), sameResult);

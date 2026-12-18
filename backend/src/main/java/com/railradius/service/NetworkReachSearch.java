@@ -166,8 +166,9 @@ public class NetworkReachSearch {
             }
             CompactResult.Labels labels = new CompactResult.Labels(labelTrip.toArray(), labelPrevious.toArray(),
                     new int[count], boardIdx, alightIdx, transfers);
-            return new CompactResult(served, graph, startId, labels, chosen.byStation(store.stations().size()),
-                    maxTransfers);
+            // Its paths have no days, so the horizon changes nothing
+            return new CompactResult(served, graph, SearchHorizon.FOUR_WEEKS, startId, labels,
+                    chosen.byStation(store.stations().size()), maxTransfers);
         }
     }
 }

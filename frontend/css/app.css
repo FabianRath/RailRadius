@@ -478,8 +478,9 @@ body {
     cursor: pointer;
 }
 
-/* The wait settings, which the network reach hides (#281): spaced like the panel's own rows */
-.panel-wait {
+/* The settings the network reach hides, as it has no times (#281): the waits and the horizon (#274), spaced like the
+   panel's own rows */
+.panel-timed {
     display: grid;
     gap: 14px;
 }

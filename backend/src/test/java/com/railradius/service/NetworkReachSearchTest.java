@@ -128,8 +128,10 @@ class NetworkReachSearchTest {
         assertThat(service.journey(VISITOR, request("beta:B1", 2), "mu:M3")).isPresent();
         assertThat(service.journey(VISITOR, request("beta:B1", 1), "mu:M3")).isEmpty();
 
-        assertThat(cache.contains(new SearchOptions("beta:B1", 2, 0, 180, NetworkMode.NETWORK))).isTrue();
-        assertThat(cache.contains(new SearchOptions("beta:B1", 2, 0, 180, NetworkMode.LIVE))).isFalse();
+        assertThat(cache.contains(new SearchOptions("beta:B1", 2, 0, 180, NetworkMode.NETWORK,
+                SearchHorizon.FOUR_WEEKS))).isTrue();
+        assertThat(cache.contains(new SearchOptions("beta:B1", 2, 0, 180, NetworkMode.LIVE,
+                SearchHorizon.FOUR_WEEKS))).isFalse();
     }
 
     private static Map<String, Integer> transfers(TransitGraph graph, String startId, int maxTransfers) {
@@ -140,6 +142,6 @@ class NetworkReachSearchTest {
     }
 
     private static SearchRequest request(String startId, int maxTransfers) {
-        return new SearchRequest(startId, maxTransfers, null, null, null, NETWORK);
+        return new SearchRequest(startId, maxTransfers, null, null, null, NETWORK, null);
     }
 }

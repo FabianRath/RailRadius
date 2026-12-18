@@ -49,12 +49,12 @@ final class LabelDays {
         }
     }
 
-    /** Works out the days of every queued label. */
-    void resolve(TimetableStore store, TransitGraph graph) {
+    /** Works out the days of every queued label, within the search's horizon. */
+    void resolve(TimetableStore store, TransitGraph graph, SearchHorizon horizon) {
         for (IntList queued : queuedByTransfers) {
             JourneyRunningDays.SoFar[] soFar = new JourneyRunningDays.SoFar[queued.size()];
             Parallel.range(queued.size())
-                    .forEach(i -> soFar[i] = soFar(queued.get(i), store, graph));
+                    .forEach(i -> soFar[i] = soFar(queued.get(i), store, graph, horizon));
             for (int i = 0; i < soFar.length; i++) {
                 int daysIndex = interned.intern(soFar[i].days());
                 if (daysIndex > MAX_DAYS_INDEX) throw new IllegalStateException("Too many distinct journey days");
@@ -69,13 +69,14 @@ final class LabelDays {
         return interned.days(labels.daysMemo(label) >> DAY_SHIFT_BITS);
     }
 
-    private JourneyRunningDays.SoFar soFar(int label, TimetableStore store, TransitGraph graph) {
+    private JourneyRunningDays.SoFar soFar(int label, TimetableStore store, TransitGraph graph,
+                                           SearchHorizon horizon) {
         int previous = labels.previous(label);
         JourneyRunningDays.SoFar before = previous == LabelArena.NONE ? JourneyRunningDays.SoFar.START
                 : new JourneyRunningDays.SoFar(days(previous), labels.daysMemo(previous) & DAY_SHIFT_MASK,
                         store.arrivalSeconds(alightEvent(previous, store)));
         int boardEvent = store.firstEvent(labels.trip(label)) + labels.boardIdx(label);
-        return JourneyRunningDays.withRide(before, store, boardEvent, alightEvent(label, store), graph);
+        return JourneyRunningDays.withRide(before, store, boardEvent, alightEvent(label, store), graph, horizon);
     }
 
     private int alightEvent(int label, TimetableStore store) {

@@ -6,8 +6,8 @@ import java.util.stream.IntStream;
 
 /**
  * The days a GTFS service runs, as a bitset over epoch days: bit j of {@code words[i]} is epoch day
- * {@code (firstWord + i) * 64 + j}. The search compares days coarsely ({@link WeekPeriodDays}); these exact days are
- * for the days shown for a journey and for the rare-train rule.
+ * {@code (firstWord + i) * 64 + j}. The search sees only the days within its horizon ({@link HorizonDays}); these
+ * days are all the feed's, for the days shown for a journey and for the rare-train rule.
  */
 public record ServiceDays(int firstWord, long[] words) {
 
@@ -65,6 +65,17 @@ public record ServiceDays(int firstWord, long[] words) {
         long[] result = words.clone();
         Arrays.fill(result, 0, Math.min(firstKeptWord, result.length), 0L);
         if (firstKeptWord < result.length) result[firstKeptWord] &= -1L << Math.floorMod(epochDay, DAYS_PER_WORD);
+        return trimmed(firstWord, result);
+    }
+
+    /** The days before {@code epochDay}; {@link #EVERY_DAY} stays as it is. */
+    ServiceDays before(int epochDay) {
+        if (this == EVERY_DAY) return this;
+        int cutWord = Math.floorDiv(epochDay, DAYS_PER_WORD) - firstWord;
+        if (cutWord >= words.length) return this;
+        long[] result = words.clone();
+        Arrays.fill(result, Math.max(cutWord + 1, 0), result.length, 0L);
+        if (cutWord >= 0) result[cutWord] &= (1L << Math.floorMod(epochDay, DAYS_PER_WORD)) - 1;
         return trimmed(firstWord, result);
     }
 

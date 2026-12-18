@@ -103,7 +103,8 @@ public class RailRadiusController {
      *   GET /api/reachability/stream?stationId=de:8011160&maxTransfers=2&minTransferMinutes=5&maxTransferMinutes=180
      *
      * mode is live (the default), theoretical, which also rides expired feeds' trips (#280), or network, which
-     * ignores times and days and sends each station with its changes only (#281).
+     * ignores times and days and sends each station with its changes only (#281). horizon is how far ahead the
+     * trains' days count (#274): 4w (the default) the next 4 weeks, all the whole timetable.
      */
     @GetMapping(value = "/reachability/stream", produces = "text/event-stream")
     public SseEmitter streamReachability(
@@ -113,12 +114,13 @@ public class RailRadiusController {
             @RequestParam(value = "maxTransferMinutes", required = false) Integer maxTransferMinutes,
             @RequestParam(value = "maxJourneyHours", required = false) Double maxJourneyHours,
             @RequestParam(value = "mode", required = false) String mode,
+            @RequestParam(value = "horizon", required = false) String horizon,
             HttpServletRequest httpRequest) {
 
         SseEmitter emitter = new SseEmitter(streamTimeoutMs);
 
         SearchRequest req = new SearchRequest(stationId, maxTransfers, minTransferMinutes, maxTransferMinutes,
-                maxJourneyHours, mode);
+                maxJourneyHours, mode, horizon);
         // Read here: the servlet request is recycled before the worker runs
         SearchAdmission.Client client = client(httpRequest);
 
@@ -140,10 +142,11 @@ public class RailRadiusController {
             @RequestParam(value = "maxTransferMinutes", required = false) Integer maxTransferMinutes,
             @RequestParam(value = "maxJourneyHours", required = false) Double maxJourneyHours,
             @RequestParam(value = "mode", required = false) String mode,
+            @RequestParam(value = "horizon", required = false) String horizon,
             @RequestParam("targetId")             String targetId,
             HttpServletRequest httpRequest) {
         SearchRequest req = new SearchRequest(stationId, maxTransfers, minTransferMinutes, maxTransferMinutes,
-                maxJourneyHours, mode);
+                maxJourneyHours, mode, horizon);
         return ResponseEntity.of(reachabilityService.journey(client(httpRequest), req, targetId));
     }
 
@@ -166,7 +169,7 @@ public class RailRadiusController {
                                               HttpServletRequest httpRequest) {
         SearchRequest request = report == null ? null : new SearchRequest(report.getStationId(),
                 report.getMaxTransfers(), report.getMinTransferMinutes(), report.getMaxTransferMinutes(),
-                report.getMaxJourneyHours(), report.getMode());
+                report.getMaxJourneyHours(), report.getMode(), report.getHorizon());
         usageCounts.countBrowserSearch(client(httpRequest), request);
         return ResponseEntity.noContent().build();
     }

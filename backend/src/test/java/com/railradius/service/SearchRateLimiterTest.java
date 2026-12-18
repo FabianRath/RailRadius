@@ -131,7 +131,8 @@ class SearchRateLimiterTest {
     }
 
     private static SearchOptions options(int maxTransfers, int maxTransferMinutes) {
-        return new SearchOptions("alpha:A1", maxTransfers, 0, maxTransferMinutes, NetworkMode.LIVE);
+        return new SearchOptions("alpha:A1", maxTransfers, 0, maxTransferMinutes, NetworkMode.LIVE,
+                SearchHorizon.FOUR_WEEKS);
     }
 
     // The buckets in memory, expired ones not yet removed included

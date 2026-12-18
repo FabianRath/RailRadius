@@ -18,6 +18,7 @@ final class DayQueues {
     private final int[] arrivalSeconds;
     private final int[] startSeconds;
     private final int extraDays;
+    private final SearchHorizon horizon;
     private final int[][] queues = new int[Long.SIZE][];
     private final int[] heads = new int[Long.SIZE];
     private final int[] tails = new int[Long.SIZE];
@@ -25,11 +26,12 @@ final class DayQueues {
     private long queued;
     private int nextArrival;
 
-    DayQueues(TransferWindowInts.Arrivals arrivals, int extraDays) {
+    DayQueues(TransferWindowInts.Arrivals arrivals, int extraDays, SearchHorizon horizon) {
         this.arrivals = arrivals;
         this.arrivalSeconds = arrivals.arrivalSeconds();
         this.startSeconds = arrivals.startSeconds();
         this.extraDays = extraDays;
+        this.horizon = horizon;
     }
 
     /**
@@ -66,7 +68,7 @@ final class DayQueues {
     private void queueUpTo(int earliestArrival, int endArrival) {
         while (nextArrival < endArrival && arrivalSeconds[nextArrival] < earliestArrival) nextArrival++;
         for (; nextArrival < endArrival; nextArrival++) {
-            long arrivalDays = WeekPeriodDays.movedForward(arrivals.days()[nextArrival], extraDays);
+            long arrivalDays = horizon.movedForward(arrivals.days()[nextArrival], extraDays);
             for (long rest = arrivalDays; rest != 0; rest &= rest - 1) {
                 push(Long.numberOfTrailingZeros(rest), nextArrival);
             }
