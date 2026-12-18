@@ -65,7 +65,8 @@ body {
     flex-direction: column;
 }
 
-/* The corner no map control uses: the map key above the dev footer, so neither covers the other (#301) */
+/* The corner no map control uses: the dev footer above the map key, so neither covers the other and the key, which
+   every visitor sees, keeps the corner (#301) */
 .map-corner {
     position: absolute;
     left: 16px;
