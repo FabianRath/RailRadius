@@ -8,7 +8,6 @@ import { calculate, getJourney, initReachability } from './reachability.js';
 import { startBrowserEngine } from './browser-engine.js';
 import { initDebugOverlay, startDebugPolling, stopDebugPolling } from './debug.js';
 import { initDevAuth } from './dev-auth.js';
-import { hideAdminPanel, initAdminPanel, showAdminEntry } from './admin-panel.js';
 import { showStatus } from './util.js';
 import { renderStaticIcons } from './icons.js';
 import { initAbout } from './about.js';
@@ -27,6 +26,19 @@ import { coveredHomeCountry, exampleStation, guessHomeCountry } from './home-cou
 import { centreOf } from './region-rules.js';
 
 let selectedStation = null;
+let adminPanelModule;
+
+async function openAdminPanel() {
+    if (!adminPanelModule) {
+        adminPanelModule = await import('./admin-panel.js');
+        adminPanelModule.initAdminPanel();
+    }
+    adminPanelModule.showAdminEntry();
+}
+
+function closeAdminPanel() {
+    if (adminPanelModule) adminPanelModule.hideAdminPanel();
+}
 
 applyInitialLanguage();
 isUpdatingTimetables();
@@ -113,13 +125,12 @@ async function fillFormFromLink({ stationId, query }) {
 }
 
 initDebugOverlay();
-initAdminPanel();
 initDevAuth(
     () => {
         startDebugPolling();
-        showAdminEntry();
+        openAdminPanel();
     },
     () => {
         stopDebugPolling();
-        hideAdminPanel();
+        closeAdminPanel();
     });

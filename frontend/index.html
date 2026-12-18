@@ -6,9 +6,35 @@
     <title>RailRadius</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="icon" href="favicon.ico" sizes="48x48">
-    <link rel="stylesheet" href="vendor/maplibre-gl/maplibre-gl.css">
+    <link rel="stylesheet" href="vendor/v1/maplibre-gl/maplibre-gl.css">
     <link rel="stylesheet" href="css/tokens.css">
     <link rel="stylesheet" href="css/app.css">
+    <link rel="modulepreload" href="js/main.js">
+    <link rel="modulepreload" href="js/server-status.js">
+    <link rel="modulepreload" href="js/map.js">
+    <link rel="modulepreload" href="js/station-details.js">
+    <link rel="modulepreload" href="js/result-list.js">
+    <link rel="modulepreload" href="js/search.js">
+    <link rel="modulepreload" href="js/query-form.js">
+    <link rel="modulepreload" href="js/reachability.js">
+    <link rel="modulepreload" href="js/browser-engine.js">
+    <link rel="modulepreload" href="js/debug.js">
+    <link rel="modulepreload" href="js/dev-auth.js">
+    <link rel="modulepreload" href="js/util.js">
+    <link rel="modulepreload" href="js/icons.js">
+    <link rel="modulepreload" href="js/about.js">
+    <link rel="modulepreload" href="js/theme.js">
+    <link rel="modulepreload" href="js/intro-hint.js">
+    <link rel="modulepreload" href="js/click-hint.js">
+    <link rel="modulepreload" href="js/api.js">
+    <link rel="modulepreload" href="js/country-bounds.js">
+    <link rel="modulepreload" href="js/deep-link.js">
+    <link rel="modulepreload" href="js/language.js">
+    <link rel="modulepreload" href="js/i18n.js">
+    <link rel="modulepreload" href="js/station-names.js">
+    <link rel="modulepreload" href="js/station-labels.js">
+    <link rel="modulepreload" href="js/home-country.js">
+    <link rel="modulepreload" href="js/region-rules.js">
     <script type="module" src="js/main.js"></script>
 </head>
 <body>
@@ -171,12 +197,6 @@
                     </div>
                 </div>
 
-                <div class="map-key" id="mapKey" data-i18n-title="mapKey.untimedHint" hidden
-                     title="In OpenStreetMap, but none of the timetables used here covers it">
-                    <span class="map-key-untimed" aria-hidden="true"></span>
-                    <span data-i18n="mapKey.untimed">Rail line without timetable</span>
-                </div>
-
                 <div id="loadingOverlay">
                     <div class="loading-pulse"></div>
                     <div class="loading-text" data-i18n="loading.calculating">Calculating…</div>
@@ -192,17 +212,24 @@
                     <span class="debug-command">scripts/api.sh debug-off</span>
                 </div>
 
-                <div class="dev-footer" id="devFooter" hidden>
-                    <div class="dev-actions">
-                        <button type="button" class="dev-toggle" id="devToggle">Dev login</button>
-                        <button type="button" class="dev-toggle" id="adminOpen" hidden>Admin panel</button>
+                <div class="map-corner">
+                    <div class="dev-footer" id="devFooter" hidden>
+                        <div class="dev-actions">
+                            <button type="button" class="dev-toggle" id="devToggle">Dev login</button>
+                            <button type="button" class="dev-toggle" id="adminOpen" hidden>Admin panel</button>
+                        </div>
+                        <form class="dev-login" id="devLoginForm" hidden>
+                            <input type="password" class="panel-input" id="devToken" placeholder="Admin token"
+                                   aria-label="Admin token" autocomplete="current-password" required>
+                            <button type="submit" class="dev-toggle">Log in</button>
+                        </form>
+                        <div class="dev-error" id="devError" role="alert" hidden></div>
                     </div>
-                    <form class="dev-login" id="devLoginForm" hidden>
-                        <input type="password" class="panel-input" id="devToken" placeholder="Admin token"
-                               aria-label="Admin token" autocomplete="current-password" required>
-                        <button type="submit" class="dev-toggle">Log in</button>
-                    </form>
-                    <div class="dev-error" id="devError" role="alert" hidden></div>
+                    <div class="map-key" id="mapKey" data-i18n-title="mapKey.untimedHint" hidden
+                         title="In OpenStreetMap, but none of the timetables used here covers it">
+                        <span class="map-key-untimed" aria-hidden="true"></span>
+                        <span data-i18n="mapKey.untimed">Rail line without timetable</span>
+                    </div>
                 </div>
             </div>
 
