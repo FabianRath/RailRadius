@@ -84,6 +84,14 @@
                                 <span class="panel-mode-hint" id="networkHint" data-i18n="options.networkHint">Every line, without times: where the tracks connect, not whether a train runs</span></span>
                         </label>
                     </fieldset>
+                    <div class="panel-timed" id="horizonSetting">
+                        <hr class="panel-rule">
+                        <label class="panel-check panel-mode">
+                            <input type="checkbox" id="wholeTimetable" aria-describedby="wholeTimetableHint">
+                            <span><span data-i18n="options.wholeTimetable">Search the whole timetable</span>
+                                <span class="panel-mode-hint" id="wholeTimetableHint" data-i18n="options.wholeTimetableHint">Also trains that only run later than the next 4 weeks. Slower</span></span>
+                        </label>
+                    </div>
                 </div>
             </div>
 
@@ -96,7 +104,7 @@
                 </button>
                 <div id="optionsPanel" class="options-panel" hidden>
                     <p class="panel-muted" id="waitUnused" data-i18n="options.waitUnused" hidden>Network reach ignores waits at changes</p>
-                    <div class="panel-wait" id="waitSettings">
+                    <div class="panel-timed" id="waitSettings">
                         <div class="panel-row">
                             <span class="panel-title" data-i18n="options.limitWait">Limit wait at changes</span>
                             <button type="button" class="toggle is-on" id="transferTimeToggle"
@@ -116,12 +124,6 @@
                             <span class="panel-muted" data-i18n="options.minutesUnit">min</span>
                         </div>
                         <p class="panel-error" id="transferTimeError" role="alert" data-i18n="options.waitRangeError" hidden>Min wait must not be above max wait</p>
-                        <hr class="panel-rule">
-                        <label class="panel-check panel-mode">
-                            <input type="checkbox" id="wholeTimetable" aria-describedby="wholeTimetableHint">
-                            <span><span data-i18n="options.wholeTimetable">Search the whole timetable</span>
-                                <span class="panel-mode-hint" id="wholeTimetableHint" data-i18n="options.wholeTimetableHint">Also trains that only run later than the next 4 weeks. Slower</span></span>
-                        </label>
                     </div>
                     <hr class="panel-rule">
                     <label class="panel-check">

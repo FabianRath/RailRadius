@@ -16,6 +16,7 @@ const maxTransferTimeInput = document.getElementById('maxTransferTime');
 const transferTimeError = document.getElementById('transferTimeError');
 const modeInputs = document.querySelectorAll('input[name="networkMode"]');
 const wholeTimetableInput = document.getElementById('wholeTimetable');
+const horizonSetting = document.getElementById('horizonSetting');
 const areasToggle = document.getElementById('showMergedZones');
 const optionsCell = document.querySelector('.board-options');
 const optionsToggle = document.getElementById('optionsToggle');
@@ -170,6 +171,8 @@ function setMode(newMode) {
     const timed = hasTimes(readQuery());
     waitSettings.hidden = !timed;
     waitUnused.hidden = timed;
+    // The network reach has no days, so the horizon means nothing there (#274)
+    horizonSetting.hidden = !timed;
     updateTransferTimeHint();
     clearWaitRangeErrorIfValid();
 }
