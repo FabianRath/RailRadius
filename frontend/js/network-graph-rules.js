@@ -60,11 +60,9 @@ export function labelledNodes(nodes, degrees, limit) {
     return nodes.length <= limit ? nodes : nodes.sort((a, b) => degrees[b] - degrees[a]).slice(0, limit);
 }
 
-/**
- * The stations at most `maxDepth` links from `centre`, whole rings of the same distance only, at most `maxNodes`
- * (the centre and its own neighbours always). Returns the nodes, centre first, and the distance reached.
- */
-export function neighbourhood({ offsets, neighbours }, centre, maxDepth, maxNodes) {
+/** The stations at most `maxDepth` links from `centre`. Returns the nodes, centre first, and the distance reached:
+ * less than `maxDepth` when no station lies further out. */
+export function neighbourhood({ offsets, neighbours }, centre, maxDepth) {
     const nodes = [centre];
     const seen = new Set(nodes);
     let ringStart = 0;
@@ -78,7 +76,7 @@ export function neighbourhood({ offsets, neighbours }, centre, maxDepth, maxNode
                 ring.push(neighbours[edge]);
             }
         }
-        if (ring.length === 0 || (depth > 0 && nodes.length + ring.length > maxNodes)) break;
+        if (ring.length === 0) break;
         ringStart = nodes.length;
         nodes.push(...ring);
         depth++;
@@ -119,7 +117,8 @@ export function sourceOf(stationId) {
 
 /**
  * Colours the stations by feed: the `colourCount` feeds with the most of them get colours 0 to colourCount - 1, in
- * that order, all others colour `colourCount`. Returns each station's colour and the legend, most stations first.
+ * that order, all others colour `colourCount`. Returns each station's colour and the legend, most stations first,
+ * the other feeds in one entry that lists them (`others`).
  */
 export function feedColours(stationIds, colourCount) {
     const counts = new Map();
@@ -130,8 +129,8 @@ export function feedColours(stationIds, colourCount) {
     const legend = ranked.slice(0, colourCount).map(([source, count], colour) => ({ source, count, colour }));
     const others = ranked.slice(colourCount);
     if (others.length) {
-        legend.push({ source: null, feeds: others.length, count: others.reduce((sum, [, count]) => sum + count, 0),
-            colour: colourCount });
+        legend.push({ source: null, count: others.reduce((sum, [, count]) => sum + count, 0), colour: colourCount,
+            others: others.map(([source, count]) => ({ source, count })) });
     }
     return { colours, legend };
 }

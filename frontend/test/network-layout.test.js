@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createLayout, degreesOf, isSettled, pinNode, releaseNode, stepLayout } from '../js/network-layout.js';
+import { createLayout, degreesOf, isSettled, stepLayout } from '../js/network-layout.js';
 
 function distance(layout, a, b) {
     return Math.hypot(layout.x[a] - layout.x[b], layout.y[a] - layout.y[b]);
@@ -38,15 +38,20 @@ test('stations on top of each other are pushed apart', () => {
     assert.ok(distance(layout, 0, 1) > 1 && distance(layout, 1, 2) > 1);
 });
 
-test('a pinned station stays where it is dragged, a released one moves freely', () => {
-    const layout = createLayout(3, new Int32Array([0, 1, 1, 2]), 1);
+test('separate parts stay apart while the layout runs', () => {
+    // A star of nine stations and a line of three, not linked to each other
+    const star = Array.from({ length: 8 }, (_, leaf) => [0, leaf + 1]);
+    const layout = createLayout(12, Int32Array.from([...star, [9, 10], [10, 11]].flat()), 1);
 
-    pinNode(layout, 1, 500, -500);
-    for (let tick = 0; tick < 50; tick++) stepLayout(layout);
-
-    assert.deepEqual([layout.x[1], layout.y[1]], [500, -500]);
-    assert.ok(!isSettled(layout));
-    releaseNode(layout);
     settle(layout);
-    assert.notDeepEqual([layout.x[1], layout.y[1]], [500, -500]);
+
+    const box = nodes => ({
+        minX: Math.min(...nodes.map(node => layout.x[node])), maxX: Math.max(...nodes.map(node => layout.x[node])),
+        minY: Math.min(...nodes.map(node => layout.y[node])), maxY: Math.max(...nodes.map(node => layout.y[node])),
+    });
+    const starBox = box([...Array(9).keys()]);
+    const lineBox = box([9, 10, 11]);
+    const gapX = Math.max(lineBox.minX - starBox.maxX, starBox.minX - lineBox.maxX);
+    const gapY = Math.max(lineBox.minY - starBox.maxY, starBox.minY - lineBox.maxY);
+    assert.ok(Math.max(gapX, gapY) >= 6 * 30 - 1e-9);
 });

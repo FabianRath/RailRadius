@@ -43,14 +43,9 @@ test('labels go to the best-linked nodes first', () => {
 const STAR_LINE = { offsets: Uint32Array.from([0, 1, 6, 8, 10, 11, 12, 13, 14]),
     neighbours: Uint32Array.from([1, 0, 2, 5, 6, 7, 1, 3, 2, 4, 3, 1, 1, 1]) };
 
-test('a neighbourhood takes whole rings of stations up to the distance', () => {
-    assert.deepEqual(neighbourhood(STAR_LINE, 0, 2, 100), { nodes: [0, 1, 2, 5, 6, 7], depth: 2 });
-    assert.deepEqual(neighbourhood(STAR_LINE, 0, 10, 100).depth, 4);
-});
-
-test('a neighbourhood stops before a ring that would pass the station limit, but keeps the first', () => {
-    assert.deepEqual(neighbourhood(STAR_LINE, 0, 3, 5), { nodes: [0, 1], depth: 1 });
-    assert.deepEqual(neighbourhood(STAR_LINE, 1, 3, 2), { nodes: [1, 0, 2, 5, 6, 7], depth: 1 });
+test('a neighbourhood takes every station up to the distance, and says when none lie further out', () => {
+    assert.deepEqual(neighbourhood(STAR_LINE, 0, 2), { nodes: [0, 1, 2, 5, 6, 7], depth: 2 });
+    assert.deepEqual(neighbourhood(STAR_LINE, 0, 1000), { nodes: [0, 1, 2, 5, 6, 7, 3, 4], depth: 4 });
 });
 
 test('subgraph links are the links among its nodes, renumbered', () => {
@@ -72,7 +67,7 @@ test('the feeds with the most stations get their own colours, the others share o
     assert.deepEqual(legend, [
         { source: 'a', count: 3, colour: 0 },
         { source: 'b', count: 2, colour: 1 },
-        { source: null, feeds: 2, count: 2, colour: 2 },
+        { source: null, count: 2, colour: 2, others: [{ source: 'c', count: 1 }, { source: 'd', count: 1 }] },
     ]);
     assert.deepEqual(feedColours(['a:1'], 2).legend, [{ source: 'a', count: 1, colour: 0 }]);
 });

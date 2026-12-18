@@ -1,5 +1,5 @@
 // Runs the admin network graph's layout off the page's thread and posts the positions about once per frame.
-import { createLayout, isSettled, pinNode, releaseNode, stepLayout } from './network-layout.js';
+import { createLayout, isSettled, stepLayout } from './network-layout.js';
 
 const POST_INTERVAL_MS = 16;
 
@@ -7,9 +7,7 @@ let layout = null;
 let running = false;
 
 self.onmessage = ({ data }) => {
-    if (data.type === 'start') layout = createLayout(data.nodeCount, data.edges, data.startAlpha);
-    if (data.type === 'pin') pinNode(layout, data.node, data.x, data.y);
-    if (data.type === 'release') releaseNode(layout);
+    layout = createLayout(data.nodeCount, data.edges, data.startAlpha);
     if (!running) {
         running = true;
         setTimeout(runBatch);

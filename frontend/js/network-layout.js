@@ -2,7 +2,7 @@
 // LINK_DISTANCE and every station pushes every other away (Barnes-Hut quadtree, so ~n log n per tick). It starts
 // from `network-embedding`'s positions, so the forces only tidy the shape. DOM-free, for the worker and the tests.
 
-import { adjacencyOf, startPositions } from './network-embedding.js';
+import { adjacencyOf, packParts, startPositions } from './network-embedding.js';
 
 const LINK_DISTANCE = 30;
 const CHARGE = -30;
@@ -19,7 +19,6 @@ const VELOCITY_KEPT = 0.6;
 const ALPHA_MIN = 0.001;
 // d3's cooling: from alpha 1 the layout settles in 300 ticks.
 const ALPHA_DECAY = 1 - Math.pow(ALPHA_MIN, 1 / 300);
-const DRAG_ALPHA = 0.1;
 const MAX_TREE_DEPTH = 32;
 const JIGGLE = 1e-6;
 
@@ -46,13 +45,12 @@ export function createLayout(nodeCount, edges, startAlpha) {
         strength[link] = 1 / Math.sqrt(Math.min(from, to));
         bias[link] = from / (from + to);
     }
-    const { x, y } = startPositions(adjacencyOf(degrees, edges), nodeCount, LINK_DISTANCE);
+    const { x, y, parts } = startPositions(adjacencyOf(degrees, edges), nodeCount, LINK_DISTANCE);
     return {
-        nodeCount, edges, strength, bias, x, y,
+        nodeCount, edges, strength, bias, x, y, parts,
         vx: new Float64Array(nodeCount),
         vy: new Float64Array(nodeCount),
-        pinned: -1, pinX: 0, pinY: 0,
-        alpha: startAlpha, alphaTarget: 0,
+        alpha: startAlpha,
         order: Int32Array.from({ length: nodeCount }, (_, node) => node),
         tree: newTree(Math.max(16, 2 * nodeCount)),
         stack: new Int32Array(4 * MAX_TREE_DEPTH + 4),
@@ -63,22 +61,8 @@ export function isSettled(layout) {
     return layout.alpha < ALPHA_MIN;
 }
 
-/** Holds one node where the pointer drags it and keeps the layout moving around it. */
-export function pinNode(layout, node, x, y) {
-    layout.pinned = node;
-    layout.pinX = x;
-    layout.pinY = y;
-    layout.alphaTarget = DRAG_ALPHA;
-    layout.alpha = Math.max(layout.alpha, DRAG_ALPHA);
-}
-
-export function releaseNode(layout) {
-    layout.pinned = -1;
-    layout.alphaTarget = 0;
-}
-
 export function stepLayout(layout) {
-    layout.alpha += (layout.alphaTarget - layout.alpha) * ALPHA_DECAY;
+    layout.alpha *= 1 - ALPHA_DECAY;
     applyLinks(layout);
     applyRepulsion(layout);
     const { x, y, vx, vy } = layout;
@@ -88,12 +72,7 @@ export function stepLayout(layout) {
         x[node] += vx[node];
         y[node] += vy[node];
     }
-    if (layout.pinned >= 0) {
-        x[layout.pinned] = layout.pinX;
-        y[layout.pinned] = layout.pinY;
-        vx[layout.pinned] = 0;
-        vy[layout.pinned] = 0;
-    }
+    packParts(layout.parts, x, y, LINK_DISTANCE);
 }
 
 function applyLinks({ edges, strength, bias, x, y, vx, vy, alpha }) {

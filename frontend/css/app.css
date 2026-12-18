@@ -215,14 +215,15 @@ body {
     color: var(--accent);
 }
 
-#searchInput {
+/* The station search's field and its results, on the page and in the admin panel's Network tab */
+.station-search-input {
     flex: 1;
     width: 100%;
     text-overflow: ellipsis;
 }
 
 /* The box carries the focus ring */
-#searchInput:focus-visible {
+.station-search-input:focus-visible {
     outline: none;
 }
 
@@ -232,7 +233,7 @@ body {
     border-bottom: 1px dotted var(--muted);
 }
 
-#searchInput::placeholder,
+.station-search-input::placeholder,
 #maxJourneyTime::placeholder {
     color: var(--muted);
 }
@@ -243,7 +244,7 @@ body {
     color: var(--muted);
 }
 
-#stationResults {
+.station-results {
     position: absolute;
     top: calc(100% + 3px);
     left: 0;
@@ -256,7 +257,7 @@ body {
     border-top: 0;
 }
 
-#stationResults:empty {
+.station-results:empty {
     display: none;
 }
 
@@ -1628,9 +1629,32 @@ input[type="number"]::-webkit-inner-spin-button {
     align-items: center;
 }
 
-.network-graph-station {
-    width: 280px;
-    text-align: left;
+.network-graph-search {
+    position: relative;
+    width: 320px;
+}
+
+/* The box around it is the field, as in the page's search; the input itself has no box of its own */
+.network-graph-search .station-search-input {
+    padding: 4px 0;
+    background: transparent;
+    border: 0;
+    font: 600 16px var(--font-ui);
+    color: var(--text);
+    caret-color: var(--accent);
+}
+
+.network-graph-clear {
+    display: flex;
+    padding: 2px;
+    background: none;
+    border: 0;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.network-graph-clear:hover {
+    color: var(--accent);
 }
 
 .network-graph-depth {
@@ -1678,9 +1702,31 @@ input[type="number"]::-webkit-inner-spin-button {
 .network-graph-legend {
     top: 12px;
     display: grid;
+    align-content: start;
     gap: 2px;
+    max-height: calc(100% - 80px);
+    overflow-y: auto;
     list-style: none;
     font-size: 13px;
+    pointer-events: auto;
+}
+
+/* The row of the feeds without a colour of their own opens the list of them */
+.legend-others {
+    cursor: pointer;
+}
+
+.legend-others:hover {
+    color: var(--accent);
+}
+
+.legend-others.is-open .icon {
+    transform: rotate(90deg);
+}
+
+.network-graph-legend .legend-other-feed {
+    padding-left: 18px;
+    color: var(--muted);
 }
 
 .network-graph-legend:empty {

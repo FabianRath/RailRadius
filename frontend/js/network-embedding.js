@@ -7,6 +7,8 @@ const PIVOTS = 40;
 const POWER_ITERATIONS = 100;
 // Packed parts lie in rows about this much wider than high, like the canvas.
 const PACKING_ASPECT = 1.6;
+// Space between packed parts, in links: wide enough that parts never read as linked.
+const PART_GAP_LINKS = 6;
 
 /** Each node's neighbours: `neighbours[offsets[node]]` up to `neighbours[offsets[node + 1]]`. */
 export function adjacencyOf(degrees, edges) {
@@ -21,15 +23,15 @@ export function adjacencyOf(degrees, edges) {
     return { offsets, neighbours };
 }
 
-/** Lays out each connected part with links about `linkDistance` long and packs the parts side by side, the
- * largest first, without overlapping. Returns { x, y }. */
+/** Lays out each connected part with links about `linkDistance` long and packs the parts side by side (`packParts`).
+ * Returns { x, y, parts }: parts as lists of nodes, largest first. */
 export function startPositions(adjacency, nodeCount, linkDistance) {
     const x = new Float64Array(nodeCount);
     const y = new Float64Array(nodeCount);
     const parts = partsOf(adjacency, nodeCount);
-    const boxes = parts.map(nodes => embedPart(adjacency, nodes, x, y, linkDistance));
-    packParts(parts, boxes, x, y, 2 * linkDistance);
-    return { x, y };
+    parts.forEach(nodes => embedPart(adjacency, nodes, x, y, linkDistance));
+    packParts(parts, x, y, linkDistance);
+    return { x, y, parts };
 }
 
 /** The connected parts as lists of nodes, largest first; the BFS order puts linked nodes near each other. */
@@ -68,7 +70,6 @@ function embedPart(adjacency, nodes, x, y, linkDistance) {
         });
         scaleToLinkDistance(adjacency, nodes, x, y, linkDistance);
     }
-    return boxOf(nodes, x, y);
 }
 
 /** Hop distances from up to PIVOTS pivots, each the node farthest from those before, centred per pivot:
@@ -127,7 +128,9 @@ function leadingVector(matrix, dimension, orthogonalTo) {
     for (let iteration = 0; iteration < POWER_ITERATIONS; iteration++) {
         const next = new Float64Array(dimension);
         for (let row = 0; row < dimension; row++) {
-            for (let column = 0; column < dimension; column++) next[row] += matrix[row * dimension + column] * vector[column];
+            for (let column = 0; column < dimension; column++) {
+                next[row] += matrix[row * dimension + column] * vector[column];
+            }
         }
         if (orthogonalTo) {
             const overlap = next.reduce((sum, value, index) => sum + value * orthogonalTo[index], 0);
@@ -173,8 +176,13 @@ function boxOf(nodes, x, y) {
     return box;
 }
 
-/** Shelf packing: the parts go left to right in rows, the whole centred on the origin. */
-function packParts(parts, boxes, x, y, gap) {
+/**
+ * Moves the parts where they are now into rows, left to right and largest first, PART_GAP_LINKS links apart and the
+ * whole centred on the origin. Run after every layout step too, so the forces can't push one part into another.
+ */
+export function packParts(parts, x, y, linkDistance) {
+    const gap = PART_GAP_LINKS * linkDistance;
+    const boxes = parts.map(nodes => boxOf(nodes, x, y));
     const area = boxes.reduce((sum, box) => sum + (box.maxX - box.minX + gap) * (box.maxY - box.minY + gap), 0);
     const rowWidth = Math.max(...boxes.map(box => box.maxX - box.minX), Math.sqrt(area * PACKING_ASPECT));
     let left = 0;
