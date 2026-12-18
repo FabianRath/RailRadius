@@ -140,6 +140,10 @@ export function fetchDebugStations() {
     return adminJson('/api/admin/debug/stations');
 }
 
+export function fetchAdminNetworkGraph() {
+    return adminJson('/api/admin/debug/network');
+}
+
 export function setDebugTrigger() {
     return adminJson('/api/admin/debug/trigger', 'POST');
 }

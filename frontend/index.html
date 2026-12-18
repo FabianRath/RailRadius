@@ -498,6 +498,8 @@
                 <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-tab="alerts">Alerts</button>
                 <button type="button" class="dialog-tab" role="tab" aria-selected="false"
                     data-tab="stations">Stations</button>
+                <button type="button" class="dialog-tab" role="tab" aria-selected="false"
+                    data-tab="network">Network</button>
             </div>
             <section class="admin-view" data-view="tools" role="tabpanel">
                 <div class="admin-group">
@@ -602,6 +604,18 @@
                         <tbody id="sanityFlagRows"></tbody>
                     </table>
                 </div>
+            </section>
+            <section class="admin-view admin-network-view" data-view="network" role="tabpanel" hidden>
+                <div class="admin-buttons">
+                    <button type="button" class="admin-btn" id="networkGraphRefresh">Refresh</button>
+                    <button type="button" class="admin-btn" id="networkGraphFit">Fit network</button>
+                </div>
+                <div class="feed-summary" id="networkGraphStatus" role="status">Open this tab to load the graph.</div>
+                <p class="network-graph-hint">Each line links a station pair found in the loaded timetables. Duplicate
+                    services and reverse directions share one line. Drag to pan; use the mouse wheel to zoom.</p>
+                <div class="network-graph-hover" id="networkGraphHover" role="status">Hover over a station for details.</div>
+                <canvas class="network-graph-canvas" id="networkGraphCanvas" aria-label="Rail network station graph"
+                        tabindex="0"></canvas>
             </section>
         </dialog>
     </div>
