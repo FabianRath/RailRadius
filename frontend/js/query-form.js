@@ -2,6 +2,7 @@ import {
     defaultQuery, hasTimes, HORIZONS, MODES, parseQuery, QUERY_BOUNDS, waitHint, waitRangeIsValid
 } from './query.js';
 import { t } from './i18n.js';
+import { attachTooltip } from './tooltip.js';
 
 const calculateBtn = document.getElementById('calculateBtn');
 const transferInput = document.getElementById('transferInput');
@@ -64,6 +65,8 @@ export function initQueryForm(onAreasToggle) {
     wholeTimetableInput.addEventListener('change', () => setHorizon(wholeTimetableInput.checked
         ? HORIZONS.wholeTimetable : HORIZONS.fourWeeks));
     setHorizon(horizon);
+    attachTooltip(wholeTimetableLabel,
+        () => (wholeTimetableInput.disabled ? t('options.wholeTimetableUnused') : ''));
     [minTransferTimeInput, maxTransferTimeInput].forEach(input => input.addEventListener('input', () => {
         updateTransferTimeHint();
         clearWaitRangeErrorIfValid();
@@ -173,10 +176,9 @@ function setMode(newMode) {
     waitSettings.hidden = !timed;
     waitUnused.hidden = timed;
     // The network reach has no days, so the horizon means nothing there; the switch keeps its state for the other
-    // modes, and says why it is off beside it as well as on hover (#274)
+    // modes, and says why it is off beside it as well as in its tooltip (#274)
     wholeTimetableInput.disabled = !timed;
     wholeTimetableUnused.hidden = timed;
-    wholeTimetableLabel.title = timed ? '' : t('options.wholeTimetableUnused');
     updateTransferTimeHint();
     clearWaitRangeErrorIfValid();
 }

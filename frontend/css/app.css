@@ -479,6 +479,20 @@ body {
     cursor: not-allowed;
 }
 
+/* The page's own tooltip (tooltip.js), in its font, where a `title` would show the system's (#274) */
+.tooltip {
+    position: fixed;
+    z-index: 50;
+    max-width: 260px;
+    padding: 6px 9px;
+    font: 13px/1.35 var(--font-ui);
+    color: var(--text);
+    background: var(--board-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    pointer-events: none;
+}
+
 /* flex: none, so a long label beside it doesn't squeeze it */
 .panel-check input {
     flex: none;
