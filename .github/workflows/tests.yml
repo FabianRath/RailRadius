@@ -46,13 +46,13 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y osmium-tool unzip
       - name: Shell script tests
         run: |
-          scripts/test/deploy-test.sh
-          scripts/test/deploy-swap-test.sh
-          scripts/test/provision-test.sh
-          scripts/test/crash-mail-test.sh
-          scripts/test/rail-extract-test.sh
-          scripts/test/convert-timetable-test.sh
-          scripts/test/not-rail-stops-test.sh
+          bash scripts/test/deploy-test.sh
+          bash scripts/test/deploy-swap-test.sh
+          bash scripts/test/provision-test.sh
+          bash scripts/test/crash-mail-test.sh
+          bash scripts/test/rail-extract-test.sh
+          bash scripts/test/convert-timetable-test.sh
+          bash scripts/test/not-rail-stops-test.sh
           node --test scripts/test/station-names-http-test.mjs
       - name: Guideline checks
-        run: scripts/check-guidelines.sh
+        run: bash scripts/check-guidelines.sh
