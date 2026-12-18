@@ -17,6 +17,12 @@ if grep -RIn '/api/' frontend/js --include='*.js' \
   exit 1
 fi
 
+if bom_files=$(grep -rIl $'\xEF\xBB\xBF' frontend \
+  --include='*.css' --include='*.html' --include='*.js' --include='*.mjs'); then
+  printf 'Guideline check failed: frontend source files must not contain a UTF-8 BOM:\n%s\n' "$bom_files" >&2
+  exit 1
+fi
+
 if output=$(backend/mvnw -B -q -f backend/pom.xml \
   -Dtest=GtfsDataServiceTest#feedFilesStartingWithAByteOrderMarkAreParsed test 2>&1); then
   :

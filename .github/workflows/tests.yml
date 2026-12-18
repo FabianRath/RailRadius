@@ -53,5 +53,6 @@ jobs:
           scripts/test/rail-extract-test.sh
           scripts/test/convert-timetable-test.sh
           scripts/test/not-rail-stops-test.sh
+          node --test scripts/test/station-names-http-test.mjs
       - name: Guideline checks
         run: scripts/check-guidelines.sh
