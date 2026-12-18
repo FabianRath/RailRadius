@@ -65,12 +65,20 @@ body {
     flex-direction: column;
 }
 
-/* The key of the lines without timetable (#247), in the corner no control uses, while such a line is in view */
-.map-key {
+/* The corner no map control uses: the map key above the dev footer, so neither covers the other (#301) */
+.map-corner {
     position: absolute;
     left: 16px;
     bottom: 16px;
-    z-index: 4;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+/* The key of the lines without timetable (#247), while such a line is in view */
+.map-key {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -1455,10 +1463,6 @@ input[type="number"]::-webkit-inner-spin-button {
 
 /* ── Dev login ── */
 .dev-footer {
-    position: absolute;
-    left: 16px;
-    bottom: 16px;
-    z-index: 5;
     background: var(--overlay);
     border: 1px solid var(--line);
     border-radius: var(--radius);
@@ -2165,7 +2169,7 @@ body.legal-page {
     }
 
     /* Above the attribution, which spans the narrow map's foot */
-    .map-key {
+    .map-corner {
         left: 8px;
         bottom: 40px;
     }
@@ -2176,11 +2180,6 @@ body.legal-page {
         transform: none;
         justify-content: center;
         bottom: 16px;
-    }
-
-    .dev-footer {
-        left: 8px;
-        bottom: 8px;
     }
 
     #debugBanner {

@@ -197,12 +197,6 @@
                     </div>
                 </div>
 
-                <div class="map-key" id="mapKey" data-i18n-title="mapKey.untimedHint" hidden
-                     title="In OpenStreetMap, but none of the timetables used here covers it">
-                    <span class="map-key-untimed" aria-hidden="true"></span>
-                    <span data-i18n="mapKey.untimed">Rail line without timetable</span>
-                </div>
-
                 <div id="loadingOverlay">
                     <div class="loading-pulse"></div>
                     <div class="loading-text" data-i18n="loading.calculating">Calculating…</div>
@@ -218,17 +212,24 @@
                     <span class="debug-command">scripts/api.sh debug-off</span>
                 </div>
 
-                <div class="dev-footer" id="devFooter" hidden>
-                    <div class="dev-actions">
-                        <button type="button" class="dev-toggle" id="devToggle">Dev login</button>
-                        <button type="button" class="dev-toggle" id="adminOpen" hidden>Admin panel</button>
+                <div class="map-corner">
+                    <div class="map-key" id="mapKey" data-i18n-title="mapKey.untimedHint" hidden
+                         title="In OpenStreetMap, but none of the timetables used here covers it">
+                        <span class="map-key-untimed" aria-hidden="true"></span>
+                        <span data-i18n="mapKey.untimed">Rail line without timetable</span>
                     </div>
-                    <form class="dev-login" id="devLoginForm" hidden>
-                        <input type="password" class="panel-input" id="devToken" placeholder="Admin token"
-                               aria-label="Admin token" autocomplete="current-password" required>
-                        <button type="submit" class="dev-toggle">Log in</button>
-                    </form>
-                    <div class="dev-error" id="devError" role="alert" hidden></div>
+                    <div class="dev-footer" id="devFooter" hidden>
+                        <div class="dev-actions">
+                            <button type="button" class="dev-toggle" id="devToggle">Dev login</button>
+                            <button type="button" class="dev-toggle" id="adminOpen" hidden>Admin panel</button>
+                        </div>
+                        <form class="dev-login" id="devLoginForm" hidden>
+                            <input type="password" class="panel-input" id="devToken" placeholder="Admin token"
+                                   aria-label="Admin token" autocomplete="current-password" required>
+                            <button type="submit" class="dev-toggle">Log in</button>
+                        </form>
+                        <div class="dev-error" id="devError" role="alert" hidden></div>
+                    </div>
                 </div>
             </div>
 
