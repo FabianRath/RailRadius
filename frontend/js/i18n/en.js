@@ -45,6 +45,7 @@ export default {
     'options.waitUnusedShort': 'not used',
     'options.wholeTimetable': 'Search the whole timetable',
     'options.wholeTimetableHint': 'Also trains that only run later than the next 4 weeks. Slower',
+    'options.wholeTimetableUnused': 'Network reach has no times, so the timetable horizon doesn\'t apply',
 
     'intro.hint': 'Pick a station and a number of changes: the map shows every station you can reach by train.',
     'intro.dismiss': 'Dismiss hint',

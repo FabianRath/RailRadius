@@ -16,7 +16,8 @@ const maxTransferTimeInput = document.getElementById('maxTransferTime');
 const transferTimeError = document.getElementById('transferTimeError');
 const modeInputs = document.querySelectorAll('input[name="networkMode"]');
 const wholeTimetableInput = document.getElementById('wholeTimetable');
-const horizonSetting = document.getElementById('horizonSetting');
+const wholeTimetableLabel = document.getElementById('wholeTimetableLabel');
+const wholeTimetableUnused = document.getElementById('wholeTimetableUnused');
 const areasToggle = document.getElementById('showMergedZones');
 const optionsCell = document.querySelector('.board-options');
 const optionsToggle = document.getElementById('optionsToggle');
@@ -171,8 +172,11 @@ function setMode(newMode) {
     const timed = hasTimes(readQuery());
     waitSettings.hidden = !timed;
     waitUnused.hidden = timed;
-    // The network reach has no days, so the horizon means nothing there (#274)
-    horizonSetting.hidden = !timed;
+    // The network reach has no days, so the horizon means nothing there; the switch keeps its state for the other
+    // modes, and says why it is off beside it as well as on hover (#274)
+    wholeTimetableInput.disabled = !timed;
+    wholeTimetableUnused.hidden = timed;
+    wholeTimetableLabel.title = timed ? '' : t('options.wholeTimetableUnused');
     updateTransferTimeHint();
     clearWaitRangeErrorIfValid();
 }

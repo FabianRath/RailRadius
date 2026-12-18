@@ -469,6 +469,16 @@ body {
     cursor: pointer;
 }
 
+/* A setting the chosen mode doesn't use stays in place, greyed out, so it is found again (#274) */
+.panel-check:has(input:disabled) {
+    color: var(--muted);
+    cursor: not-allowed;
+}
+
+.panel-check input:disabled {
+    cursor: not-allowed;
+}
+
 /* flex: none, so a long label beside it doesn't squeeze it */
 .panel-check input {
     flex: none;
@@ -478,9 +488,8 @@ body {
     cursor: pointer;
 }
 
-/* The settings the network reach hides, as it has no times (#281): the waits and the horizon (#274), spaced like the
-   panel's own rows */
-.panel-timed {
+/* A group of a panel's settings, such as the waits the network reach hides (#281), spaced like the panel's own rows */
+.panel-group {
     display: grid;
     gap: 14px;
 }
