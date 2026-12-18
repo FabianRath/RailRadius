@@ -296,6 +296,27 @@ Search time (`bench.sh times full`, two runs each, ms):
 | 4 | 914, 876 | 963, 904 | 1,451, 1,380 | 1,529, 1,362 |
 | 5 | 1,355, 1,420 | 1,581, 1,348 | 2,276, 2,158 | 2,242, 2,237 |
 
+## Search horizon: 4 weeks by default (#274, 2026-12-18)
+Full data store of 2026-12-15 (copied, not rebuilt), today 2026-12-18, the `full` starts of `bench-stations.txt` without `slovakia:5613850`, which the store no longer holds (19 starts), wait 0–180 min, no journey limit, dev machine (Ryzen 5 3600XT, 12 threads), one run each. Base: `dev` at ae45d2d (a year as weekday × 6-week period); `4w` and `all` the two horizons of #274 (`BENCH_HORIZON`). Server: `bench.sh times full` against `-Xmx3g`, warmer off, sum and p50 / p95 over the starts, ms:
+
+| Transfers | Base | 4w | all |
+|---|---|---|---|
+| 3 | 5,545 (265 / 808) | 4,545 (223 / 762), 1.22× | 5,680 (279 / 831) |
+| 4 | 7,536 (452 / 696) | 6,602 (412 / 657), 1.14× | 8,791 (484 / 1,448) |
+| 5 | 8,377 (493 / 755) | 7,364 (442 / 653), 1.14× | 8,465 (490 / 789) |
+
+Browser engine in Node (`bench.sh browser`, Europe's file, the same today), fresh searches p50 / p95, ms:
+
+| Transfers | Base | 4w | all |
+|---|---|---|---|
+| 1 | 65 / 507 | 45 / 358 | 70 / 531 |
+| 2 | 410 / 1,422 | 321 / 1,077 | 371 / 1,438 |
+| 3 | 1,799 / 3,041 | 1,178 / 2,660 | 1,488 / 2,964 |
+| 4 | 2,443 / 4,021 | 2,114 / 3,502 | 2,699 / 3,897 |
+| 5 | 2,825 / 4,226 | 2,453 / 3,637 | 2,691 / 4,133 |
+
+Stations reached at 5 transfers, summed over the starts: base and `all` 364,534 each, `4w` 361,076 (−0.95 %; none added). `all` searches as the base did (its gtfs-mini recordings equal the base's), so its numbers differ from the base's by run-to-run spread only (the 4-transfer p95 of 1,448 is one slow search).
+
 ## Productive limits and parallel riding (2026-12-12)
 Full data parsed fresh on 2026-12-12 (502,106 trips, 6.5 M stop events, 37,307 stations), today 2026-12-12, the 20 `full` starts of `bench-stations.txt`, wait 0–180 min, no journey limit. Server numbers are in-JVM searches (`CompactReachabilitySearch.search`, no stream, no deadline), best of 3 per start, `-Xmx6g`, compact object headers, dev machine (Ryzen 5 3600XT, 6 cores, 12 threads); fewer processors with `-XX:ActiveProcessorCount`, one thread with a common pool of parallelism 1. Base: `dev` at 25960e9. Sum and p50 / p95 over the 20 starts, ms:
 
