@@ -132,7 +132,8 @@ Package `com.railradius.<sub>` lives in `backend/src/main/java/com/railradius/<s
 | `RailRadiusBackendApplication` | root | Spring Boot entry point, `@EnableScheduling` and `@EnableAsync` |
 | `RailRadiusController` | controller | Public API under `/api` |
 | `RailTileController` | controller | The rail-only basemap tiles under `/tiles/rail` (#93), outside the public API; gzipped tiles go out as stored, with `Content-Encoding: gzip` |
-| `AdminController` | controller | Admin/debug API under `/api/admin` |
+| `AdminController` | controller | Admin/debug API under `/api/admin`, including `/debug/network` for the network graph (#325) |
+| `AdminNetworkGraphView` | service | Builds the admin graph response from one served timetable snapshot: distinct undirected station pairs, with connections lacking station coordinates counted but omitted |
 | `GtfsDataService` | service | Fills the `TransitGraph` at startup (binary cache file, else the zips) and on `reload-gtfs`: loads the zips into a `RailNetwork`, merges its stations, builds what is served (`RailNetwork.servedData`), writes the binary cache file, then serves it (`TransitGraph.serve`) and clears the reachability caches, then has `BrowserDataStore` build the browser file; startup from the binary cache goes through the same step. One load from the zips at a time: one asked for while another runs throws `GtfsLoadRunning` and builds nothing (#20). `/admin/gtfs-stats` reports `dataLoaded` from `TransitGraph.isDataLoaded`, as `/health` does. While a load runs, its progress counts come from the network being built |
 | `TransitGraph` | service | Holds the served graph (`ServedGraph`) in one `volatile` field and answers from it: stations, their translated names, the `TripInfo` of each store trip, each feed's `FeedTimespan` (`feedTimespans`, read by `FeedAlerts`) and the `TimetableStore` (an empty one before a load); `nextStationCount` (a station's edges, from the store), `stoppingTripCount` (the store trips that stop at a station), `upcomingDays` and `todayEpochDay` (by its `Clock`). `serve` replaces the served graph whole with what the binary cache, a load or a browser file gives, so a reader sees the graph from before or the new one, never a mix (#18); a reader that needs several values from one graph takes `served()` once. Everything that reads GTFS data injects this |
 | `ServedGraph` | service | The served graph (see `GLOSSARY.md`): an immutable record of the stations, translated names, trip infos (`TripInfos`, `tripInfo(trip)` by store trip index), `TimetableStore`, feed timespans and the station search index. `ServedGraph.of` builds it, index included, from `BinaryCacheData`, or from a `BrowserDataFile`'s `BrowserData` without translated names, trip infos, feeds or index (the browser's graph) |
@@ -293,6 +294,7 @@ Package `com.railradius.<sub>` lives in `backend/src/main/java/com/railradius/<s
 | `SearchError` | dto | The search stream's `error` event (#185): `reason` (a `SearchRefusal.Reason` or `FAILED`), `message` (English, for a client that doesn't know the reason), `waitSeconds` (`TOO_MANY_SEARCHES` only) |
 | `StationLabel` | dto | A station the map names: ID, name, coordinates, importance (its edges) |
 | `BrowserDataRegion` | dto | One region's browser data file in `BrowserDataInfo.regions` (#258): `region`, `version`, `path`, `sizeBytes`, `bounds` (west, south, east, north of its stations) |
+| `AdminNetworkGraph` | dto | Connected stations with coordinates and their distinct station-pair links for the admin network graph (#325); counts stations and links omitted for lack of coordinates |
 | `FeedStatus` | dto | One zip: source, file name, size, download time, first/last service date, days left, `earlyEndingOperators` (`OperatorEnd`: operator, last service date; earliest first), state (`MISSING` = expected but no zip yet, `OK`, `EXPIRING`, `EXPIRED`, `NOT_YET_VALID`, `NO_CALENDAR`, `UNREADABLE`; `EXPIRING` also when the first early-ending operator stops within `feeds.expiring-days` or already has), download URL (the first one in `gtfs-feeds.txt`; null = updated by hand) |
 | `FeedDownloadResult` | dto | Outcome (`REPLACED`, `REJECTED`, `BUSY`), message, `FeedStatus` before and after |
 | `Coverage` | dto | `countries`: sorted ISO codes of the covered countries |
@@ -461,6 +463,11 @@ Every response, API and static files, carries the security headers of `SecurityH
 | POST / DELETE | `/debug/trigger` | Toggle the frontend overlay that shows all stations |
 | GET | `/debug/status` | Polled every 2 s by a browser logged in as dev; also used to check a dev login |
 | GET | `/debug/stations` | All connected stations with edge counts |
+| GET | `/debug/network` | `AdminNetworkGraph`: connected stations with coordinates and distinct station-pair links; duplicate services and reverse directions share a link; reports station/link omissions for missing coordinates |
+
+The admin panel's fifth tab, Network (#325), uses `network-graph.js` to draw the station pairs on a coordinate-positioned
+canvas; it supports panning, zooming, fitting the graph and hovering for station details. `network-graph-rules.js`
+contains its DOM-free coordinate fitting.
 
 ## Configuration (`application.yml`, prefix `railradius.`)
 

@@ -8,6 +8,7 @@ import {
 import { initFeeds, refreshFeedStorage, refreshFeeds } from './feeds.js';
 import { initFeedAlerts, refreshFeedAlerts } from './feed-alerts.js';
 import { initStationSanity, refreshStationSanity } from './station-sanity.js';
+import { initNetworkGraph, showNetworkGraph } from './network-graph.js';
 import { closeOnBackdropClick, fmtSeconds, selectTab } from './util.js';
 
 const JSON_INDENT = 2;
@@ -58,6 +59,7 @@ export function initAdminPanel() {
     initFeeds();
     initFeedAlerts();
     initStationSanity();
+    initNetworkGraph();
 }
 
 export function showAdminEntry() {
@@ -74,6 +76,7 @@ function showTab(name) {
     if (name === 'feeds') refreshFeeds();
     if (name === 'alerts') refreshFeedAlerts();
     if (name === 'stations') refreshStationSanity();
+    if (name === 'network') showNetworkGraph();
 }
 
 // The dialog's padding also targets the dialog itself, so the click position decides

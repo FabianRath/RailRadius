@@ -1620,6 +1620,39 @@ input[type="number"]::-webkit-inner-spin-button {
     overflow-y: auto;
 }
 
+.admin-network-view {
+    gap: 8px;
+}
+
+.network-graph-hint {
+    margin: 0;
+    color: var(--muted);
+}
+
+.network-graph-hover {
+    min-height: 1.25em;
+    color: var(--muted);
+}
+
+.network-graph-canvas {
+    flex: 1;
+    width: 100%;
+    min-height: 300px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--board);
+    cursor: grab;
+    touch-action: none;
+}
+
+.network-graph-canvas.is-panning {
+    cursor: grabbing;
+}
+
+.network-graph-canvas.is-hovering {
+    cursor: pointer;
+}
+
 .dialog-tabs {
     display: flex;
     gap: 4px;

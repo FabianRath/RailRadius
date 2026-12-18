@@ -2,6 +2,7 @@ package com.railradius.controller;
 
 import com.railradius.config.AdminAccess;
 import com.railradius.config.AdminSessions;
+import com.railradius.dto.AdminNetworkGraph;
 import com.railradius.dto.FeedAlertMailResult;
 import com.railradius.dto.FeedAlertStatus;
 import com.railradius.dto.FeedDownloadResult;
@@ -10,6 +11,7 @@ import com.railradius.dto.FeedStorage;
 import com.railradius.dto.GtfsLoadStatus;
 import com.railradius.dto.StationSanityReport;
 import com.railradius.model.Station;
+import com.railradius.service.AdminNetworkGraphView;
 import com.railradius.service.FeedAlerts;
 import com.railradius.service.FeedUpdateCenter;
 import com.railradius.service.GtfsDataService;
@@ -47,6 +49,7 @@ public class AdminController {
 
     private final GtfsDataService gtfsDataService;
     private final TransitGraph transitGraph;
+    private final AdminNetworkGraphView adminNetworkGraphView;
 
     /** Debug flag — toggled by POST/DELETE /api/admin/debug/trigger */
     private final AtomicBoolean debugShowAllStations = new AtomicBoolean(false);
@@ -297,5 +300,11 @@ public class AdminController {
 
         log.info("Debug stations requested — returning {} connected rail stations", stations.size());
         return ResponseEntity.ok(Map.of("stations", stations));
+    }
+
+    /** The unique station pairs in the loaded timetable graph for the admin visualization. */
+    @GetMapping("/debug/network")
+    public AdminNetworkGraph debugNetwork() {
+        return adminNetworkGraphView.get();
     }
 }
