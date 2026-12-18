@@ -151,8 +151,13 @@ export default {
     'about.legal': 'Impressum und Datenschutzerklärung',
     'about.legalPage': 'legal-de.html',
     'sources.intro': 'Fahrpläne der unten genannten Herausgeber. RailRadius übernimmt davon nur den Bahnverkehr, führt'
-        + ' Bahnhöfe zusammen, die in mehreren Fahrplänen vorkommen, und ändert sonst nichts. Kartendaten ©'
-        + ' OpenStreetMap-Mitwirkende, Kartenkacheln von OpenFreeMap.',
+        + ' Bahnhöfe zusammen, die in mehreren Fahrplänen vorkommen, und ändert sonst nichts, außer wo markiert.'
+        + ' Kartendaten © OpenStreetMap-Mitwirkende, Kartenkacheln von OpenFreeMap.',
+    'sources.adapted': 'angepasst',
+    'sources.adaptedNote': 'RailRadius hat diesen Fahrplan selbst in GTFS umgewandelt: Bahnhofspositionen aus'
+        + ' OpenStreetMap, und jeder Zug fährt täglich, wenn der Betreiber nichts anderes sagt, daher sind seine'
+        + ' Verkehrstage geschätzt. Abgelaufene Fahrpläne, die nur das theoretische Netz nutzt, fahren an den'
+        + ' Wochentagen ihrer letzten Wochen.',
     'sources.compiledBy': 'zusammengestellt von',
     'sources.andPrivateRailways': 'und Privatbahnen',
     'sources.convertedBy': 'konvertiert von',

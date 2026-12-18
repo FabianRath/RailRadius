@@ -1155,8 +1155,10 @@ input[type="number"]::-webkit-inner-spin-button {
     color: var(--on-accent);
 }
 
-/* Days not published per date (#259): an outline, so it reads as a caveat beside the train, not as a second train */
-.estimated-badge {
+/* Days not published per date (#259): an outline, so it reads as a caveat beside the train, not as a second train.
+   A timetable RailRadius adapted itself (#245) is the same caveat in the sources list */
+.estimated-badge,
+.adapted-tag {
     display: inline-block;
     margin-left: 6px;
     padding: 0 6px;
@@ -1910,6 +1912,14 @@ input[type="number"]::-webkit-inner-spin-button {
 
 .about-sources a {
     color: var(--accent);
+}
+
+.about-sources-note {
+    font-size: 13px;
+}
+
+.about-sources-note .adapted-tag {
+    margin-left: 0;
 }
 
 .about-legal {
