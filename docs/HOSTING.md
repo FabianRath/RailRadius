@@ -102,6 +102,22 @@ One command on the dev machine, from the repo root: `scripts/deploy.sh jar`, `fr
 
 An urgent fix: branch from `main`, pull request into `main`, deploy as above, then merge `main` into `dev` (a pull request into `dev`).
 
+### Quarterly upstream dependency check
+
+Review these manually each quarter, before deciding whether to test an update. A newer release is not, by itself, evidence that the version in use is unsupported or end-of-life.
+
+Checked **2026-12-18**:
+
+| Project | Version in use | Latest available | Support / EOL |
+|---|---:|---:|---|
+| [Spring Boot](https://spring.io/projects/spring-boot#support) | 4.0.10 | 4.2.1; 4.0.11 is also available | Spring promises at least 12 months of support per minor version; use its supported-version list for current status, not the newest version number. |
+| [TeaVM](https://github.com/konsoletyper/teavm/releases) | 0.17.0 | 0.17.1 | No published support or EOL schedule found. |
+| [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js/releases) | 6.11.2 | 6.22.0 | No published support or EOL schedule found. |
+| [Planetiler](https://github.com/onthegomap/planetiler/releases) | 0.10.2 | 0.11.2 | No published support or EOL schedule found. |
+| [osmium-tool](https://github.com/osmcode/osmium-tool/releases) | 1.19.1 | 1.19.1 | No published support or EOL schedule found. |
+
+`dependabot.yml` schedules monthly version updates for GitHub Actions only; Maven updates remain intentionally off (`docs/decisions.md`). Dependabot vulnerability alerts are enabled for the repository, but automatic security update pull requests are disabled. Those security alerts are separate from this manual version-update policy and do not update the listed pins.
+
 ## Fixing it from the phone
 
 Everything here works over plain SSH, so a phone SSH app is enough (Termius, Blink Shell on iOS, JuiceSSH on Android). Give the phone its own key, made in the app, and add its public key to `~/.ssh/authorized_keys` on the server: losing the phone then means removing that one line. Mobile data reconnects a lot, and `ufw limit` refuses an IP after 6 SSH connections in 30 s, so wait half a minute if a login is refused.
