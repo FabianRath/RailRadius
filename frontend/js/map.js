@@ -1,5 +1,5 @@
 import { Map, Marker, Popup, LngLatBounds, NavigationControl }
-    from '../vendor/maplibre-gl/maplibre-gl.mjs';
+    from '../vendor/v1/maplibre-gl/maplibre-gl.mjs';
 import { MAP_STYLE_URL, MAP_CENTER, MAP_ZOOM } from './config.js';
 import { cssVar, escapeHtml } from './util.js';
 import { t } from './i18n.js';
