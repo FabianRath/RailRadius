@@ -130,6 +130,11 @@ export function normalizeName(name) {
     .replace(/\s+/g, ' ').trim().replace(/^ga /, '');
 }
 
+/** A station name as an ID: its normalized form with anything but letters and digits as one '-'. */
+export function slugOf(name) {
+  return normalizeName(name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
 /** The straight-line distance between two stations in metres. */
 export function distanceMeters(a, b) {
   const rad = Math.PI / 180;

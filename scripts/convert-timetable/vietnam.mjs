@@ -18,8 +18,8 @@ export const vietnam = {
   publisher: { name: 'Vietnam Railways timetables compiled by elpwc (CC BY 4.0), converted by RailRadius',
     url: 'https://github.com/elpwc/VietnamRailwayData' },
   // VNR changes its timetable a few times a year (around Tết, in summer) without a published end date; after this
-  // many days without an update of the compilation its trains count as expired
-  currentDays: 180,
+  // many days without an update of the compilation its trains count as expired (owner's choice)
+  currentDays: 90,
 
   /** Downloads the compilation into the work dir when missing or on refresh; returns its timetable folder. */
   async download(workDir, refresh) {

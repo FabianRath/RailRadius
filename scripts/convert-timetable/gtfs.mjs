@@ -1,7 +1,7 @@
 // Builds the GTFS files of a converted timetable (#245) and zips them, so the backend's loader reads it like any feed.
 // Times: a timetable gives clock times without days, so a time earlier than the one before it is on the next day; a
 // station abroad whose times are in its own zone (station-matches.txt) is moved onto the feed's clock, as GTFS times
-// are all in the agency's zone. Days: a train without running days in the source runs every day. The calendar runs
+// are all in the agency's zone. Days: a train without running days (running-days.mjs) runs every day. The calendar runs
 // from the day the source was compiled for the days the source counts as current (#241: a source without dates
 // repeats its weekday pattern over real dates); once that has passed the loader takes the feed as expired, and the
 // feed alert mail warns of it beforehand like of any feed's end. Every trip is marked CONVERTED (DataQuality, #259).
@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { distanceMeters, normalizeName } from './stations.mjs';
+import { distanceMeters, slugOf } from './stations.mjs';
 
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_DAY = 86_400;
@@ -28,10 +28,10 @@ const METERS_PER_KM = 1000;
 
 /**
  * The GTFS files of the timetable, by file name, each a list of rows with the header first, and the trains left out
- * with why: { files, skipped: [{ number, reason }] }.
+ * with why: { files, skipped: [{ id, reason }] }.
  * source: { agency: { id, name, url, timezone, lang }, publisher: { name, url }, currentDays }
- * timetable: { sourceDate: 'YYYY-MM-DD', trains: [{ number, days?: [7 booleans, Monday first],
- *   stops: [{ name, km?, arrival: 'HH:MM', departure: 'HH:MM' }] }] }
+ * timetable: { sourceDate: 'YYYY-MM-DD', trains: [{ number, id? (the trip ID, else the number),
+ *   days?: [7 booleans, Monday first], stops: [{ name, km?, arrival: 'HH:MM', departure: 'HH:MM' }] }] }
  * stations: station name -> { lat, lon, zone } (zone null: the agency's)
  */
 export function buildFeed(source, timetable, stations) {
@@ -41,11 +41,17 @@ export function buildFeed(source, timetable, stations) {
   const trips = [];
   for (const train of timetable.trains) {
     const times = tripTimes(train, stations, feedOffset, timetable.sourceDate);
-    if (times.error) skipped.push({ number: train.number, reason: times.error });
-    else trips.push({ train, times });
+    const id = train.id ?? train.number;
+    if (times.error) skipped.push({ id, reason: times.error });
+    else trips.push({ train, id, days: train.days ?? EVERY_DAY, times });
   }
-  const services = new Map(trips.map(({ train }) => [serviceIdOf(train.days ?? EVERY_DAY), train.days ?? EVERY_DAY]));
+  const services = new Map(trips.map(({ days }) => [serviceIdOf(days), days]));
   const served = new Set(trips.flatMap(({ train }) => train.stops.map(stop => stop.name)));
+  // One route per train number, named by its first trip: a train's whole run comes before its parts
+  const routes = new Map();
+  for (const { train } of trips) {
+    if (!routes.has(train.number)) routes.set(train.number, `${train.stops[0].name} – ${train.stops.at(-1).name}`);
+  }
   const start = timetable.sourceDate;
   const end = currentUntil(source, timetable);
   const files = {
@@ -55,16 +61,16 @@ export function buildFeed(source, timetable, stations) {
       'feed_version'],
     [source.publisher.name, source.publisher.url, source.agency.lang, gtfsDate(start), gtfsDate(end), start]],
     'stops.txt': [['stop_id', 'stop_name', 'stop_lat', 'stop_lon', 'stop_timezone'],
-      ...[...stations].filter(([name]) => served.has(name)).map(([name, station]) => [stopIds.get(name), name, station.lat.toFixed(6),
-        station.lon.toFixed(6), station.zone ?? ''])],
+      ...[...stations].filter(([name]) => served.has(name)).map(([name, station]) => [stopIds.get(name), name,
+        station.lat.toFixed(6), station.lon.toFixed(6), station.zone ?? ''])],
     'routes.txt': [['route_id', 'agency_id', 'route_short_name', 'route_long_name', 'route_type'],
-      ...trips.map(({ train }) => [train.number, source.agency.id, train.number,
-        `${train.stops[0].name} – ${train.stops.at(-1).name}`, String(GTFS_ROUTE_TYPE_RAIL)])],
+      ...[...routes].map(([number, longName]) => [number, source.agency.id, number, longName,
+        String(GTFS_ROUTE_TYPE_RAIL)])],
     'trips.txt': [['route_id', 'service_id', 'trip_id', 'trip_short_name', 'trip_headsign', QUALITY_COLUMN],
-      ...trips.map(({ train }) => [train.number, serviceIdOf(train.days ?? EVERY_DAY), train.number, train.number,
+      ...trips.map(({ train, id, days }) => [train.number, serviceIdOf(days), id, train.number,
         train.stops.at(-1).name, QUALITY])],
     'stop_times.txt': [['trip_id', 'arrival_time', 'departure_time', 'stop_id', 'stop_sequence'],
-      ...trips.flatMap(({ train, times }) => train.stops.map((stop, i) => [train.number,
+      ...trips.flatMap(({ train, id, times }) => train.stops.map((stop, i) => [id,
         gtfsTime(times[i].arrival), gtfsTime(times[i].departure), stopIds.get(stop.name), String(i + 1)]))],
     'calendar.txt': [['service_id', ...WEEKDAYS, 'start_date', 'end_date'],
       ...[...services].map(([id, days]) => [id, ...days.map(runs => (runs ? '1' : '0')), gtfsDate(start),
@@ -78,7 +84,7 @@ export function currentUntil(source, timetable) {
   return addDays(timetable.sourceDate, source.currentDays);
 }
 
-/** Writes the files as a GTFS zip, through a .part file so a failed run never leaves half a zip. Needs the JDK's jar. */
+/** Writes the files as a GTFS zip, through a .part file so a failed run leaves no half zip. Needs the JDK's jar. */
 export function writeZip(files, zip) {
   const dir = mkdtempSync(join(tmpdir(), 'convert-timetable-'));
   try {
@@ -99,7 +105,7 @@ function stopIdsOf(stations) {
   const ids = new Map();
   const names = new Map();
   for (const name of stations.keys()) {
-    const id = normalizeName(name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const id = slugOf(name);
     if (names.has(id)) throw new Error(`"${name}" and "${names.get(id)}" get the same stop ID ${id}`);
     names.set(id, name);
     ids.set(name, id);

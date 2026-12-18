@@ -279,7 +279,7 @@
             <section data-view="sources" role="tabpanel" hidden>
                 <p class="about-text" data-i18n="sources.intro">
                     Timetables by the publishers below. RailRadius keeps only their rail services, merges stations shared
-                    by several timetables and changes nothing else. Map data © OpenStreetMap contributors, map tiles by
+                    by several timetables and changes nothing else, except where marked. Map data © OpenStreetMap contributors, map tiles by
                     OpenFreeMap.
                 </p>
                 <!-- Attribution wording a publisher prescribes ("Contains data originally published by", "Powered by") stays
@@ -459,7 +459,8 @@
                     <li><b data-region="US">United States</b> <a href="https://www.vre.org/" target="_blank" rel="noopener">VRE</a></li>
                     <li><b data-region="VN">Vietnam</b> <a href="https://dsvn.vn/" target="_blank" rel="noopener">Vietnam Railways</a>,
                         <span data-i18n="sources.compiledBy">compiled by</span> <a href="https://github.com/elpwc/VietnamRailwayData" target="_blank" rel="noopener">elpwc</a> ·
-                        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></li>
+                        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>
+                        <span class="adapted-tag" data-i18n="sources.adapted">adapted</span></li>
                     <li><b>Eurostar</b> <a href="https://www.eurostar.com/" target="_blank" rel="noopener">Eurostar</a> ·
                         <a href="https://www.etalab.gouv.fr/licence-ouverte-open-licence/" target="_blank" rel="noopener">Etalab 2.0</a></li>
                     <li><b>European Sleeper</b> <a href="https://www.europeansleeper.eu/" target="_blank" rel="noopener">European Sleeper</a> ·
@@ -467,6 +468,11 @@
                     <li><b>Trenitalia France</b> <a href="https://www.trenitalia.com/trenitalia-france.html" target="_blank" rel="noopener">Trenitalia France</a> ·
                         <a href="https://www.etalab.gouv.fr/licence-ouverte-open-licence/" target="_blank" rel="noopener">Etalab 2.0</a></li>
                 </ul>
+                <p class="about-text about-sources-note"><span class="adapted-tag" data-i18n="sources.adapted">adapted</span>
+                    <span data-i18n="sources.adaptedNote">RailRadius turned this timetable into GTFS itself: station
+                    positions from OpenStreetMap, and every train runs daily unless the operator says otherwise, so its
+                    days are estimated. Expired timetables, which only the theoretical network uses, run on the weekdays
+                    of their last weeks.</span></p>
             </section>
         </dialog>
 
