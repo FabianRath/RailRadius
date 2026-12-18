@@ -47,6 +47,8 @@ const LABEL_LINE_PX = 15;
 // A station with this many links or more, and the centre, are named in bold.
 const HUB_DEGREE = 4;
 const HOVER_HINT = 'Hover over a station for details.';
+// The admin panel stays English, whatever the page's language
+const COUNTRY_NAMES = new Intl.DisplayNames(['en'], { type: 'region' });
 
 const canvas = document.getElementById('networkGraphCanvas');
 const context = canvas.getContext('2d');
@@ -617,15 +619,19 @@ function setHoveredNode(node) {
     if (node === hoveredNode) return;
     hoveredNode = node;
     canvas.classList.toggle('is-hovering', node >= 0);
-    hoverStatus.textContent = node < 0 ? HOVER_HINT : stationDescription(node);
+    if (node < 0) hoverStatus.textContent = HOVER_HINT;
+    else hoverStatus.innerHTML = stationDescriptionHtml(node);
     requestDraw();
 }
 
-function stationDescription(node) {
-    const { name, id } = stationOf(node);
+/** The station's name, then its country, feed, links and ID. */
+function stationDescriptionHtml(node) {
+    const { name, id, country } = stationOf(node);
     const degree = network.degrees[shown.nodes[node]];
-    return `${name} (${id}) · ${degree} linked ${degree === 1 ? 'station' : 'stations'}`
-        + (node === shown.centre ? '' : ' · click for its neighbourhood');
+    const details = [country ? COUNTRY_NAMES.of(country) : 'country unknown', `${sourceOf(id)} feed`,
+        `${degree} linked ${degree === 1 ? 'station' : 'stations'}`, id];
+    if (node !== shown.centre) details.push('click for its neighbourhood');
+    return `<strong>${escapeHtml(name)}</strong><br>${details.map(escapeHtml).join(' · ')}`;
 }
 
 function zoomAtPointer(event) {

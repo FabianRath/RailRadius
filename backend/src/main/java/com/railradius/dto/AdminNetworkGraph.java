@@ -22,6 +22,8 @@ public class AdminNetworkGraph {
     public static class StationNode {
         private String id;
         private String name;
+        /** ISO code of the station's country; null when unknown. */
+        private String country;
     }
 
     @Data

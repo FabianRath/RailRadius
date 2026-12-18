@@ -1691,7 +1691,7 @@ input[type="number"]::-webkit-inner-spin-button {
 .network-graph-legend,
 .network-graph-hover {
     position: absolute;
-    left: 12px;
+    top: 12px;
     margin: 0;
     padding: 6px 10px;
     background: var(--overlay);
@@ -1700,7 +1700,7 @@ input[type="number"]::-webkit-inner-spin-button {
 }
 
 .network-graph-legend {
-    top: 12px;
+    left: 12px;
     display: grid;
     align-content: start;
     gap: 2px;
@@ -1761,10 +1761,18 @@ input[type="number"]::-webkit-inner-spin-button {
 .graph-swatch-6 { background: var(--graph-7); }
 .graph-swatch-7 { background: var(--graph-other); }
 
+/* The hovered station, at the top across from the legend */
 .network-graph-hover {
-    bottom: 12px;
-    color: var(--text);
+    right: 12px;
+    max-width: 60%;
+    color: var(--muted);
     font-size: 13px;
+    text-align: right;
+}
+
+.network-graph-hover strong {
+    color: var(--text);
+    font-size: 15px;
 }
 
 /* Fullscreen keeps the controls and gives the graph the rest of the screen */

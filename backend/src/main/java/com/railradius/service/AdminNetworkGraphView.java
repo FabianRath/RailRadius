@@ -57,7 +57,8 @@ public class AdminNetworkGraphView {
             String id = store.stations().id(index);
             Station station = served.station(id);
             viewIndex[index] = stations.size();
-            stations.add(new StationNode(id, station == null || station.getName() == null ? id : station.getName()));
+            String name = station == null || station.getName() == null ? id : station.getName();
+            stations.add(new StationNode(id, name, station == null ? null : station.getCountry()));
         }
         return stations;
     }

@@ -1,6 +1,7 @@
 package com.railradius.service;
 
 import com.railradius.dto.AdminNetworkGraph;
+import com.railradius.dto.AdminNetworkGraph.StationNode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -10,6 +11,7 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 class AdminNetworkGraphViewTest {
 
@@ -26,6 +28,16 @@ class AdminNetworkGraphViewTest {
                 "kappa:K1-kappa:K2", "kappa:K2-kappa:K3", "kappa:K4-kappa:K5", "kappa:K6-kappa:K7",
                 "kappa:K8-kappa:K9", "kappa:K10-kappa:K8");
         assertThat(view.getStations()).hasSize(10);
+    }
+
+    @Test
+    void stationsCarryTheirCountry() throws IOException {
+        TransitGraph graph = GtfsTestFixtures.load(tempDir, "kappa");
+
+        AdminNetworkGraph view = new AdminNetworkGraphView(graph).get();
+
+        assertThat(view.getStations()).extracting(StationNode::getId, StationNode::getCountry)
+                .contains(tuple("kappa:K1", "KA"), tuple("kappa:K3", "LA"));
     }
 
     private static List<String> pairs(AdminNetworkGraph view) {
