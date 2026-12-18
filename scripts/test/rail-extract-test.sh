@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Checks scripts/rail-extract.sh (#140, #205) on the fixture rail-extract.osm: the rail-only copy keeps railway ways with
-# all their tags and drops other ways, relations and nodes on no railway way; the names copy keeps place and station
-# nodes with their tags; both keep the header but for its generator. Needs osmium-tool.
+# Checks scripts/rail-extract.sh (#140, #205, #247) on the fixture rail-extract.osm: the rail-only copy keeps railway
+# ways with all their tags and the train routes with their members, and drops other ways, relations and nodes; the
+# names copy keeps place and station nodes with their tags; both keep the header but for its generator. Needs
+# osmium-tool.
 # Usage: scripts/test/rail-extract-test.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -26,8 +27,10 @@ n2 v1 dV c0 t i0 u T x16.2 y47.2
 n3 v1 dV c0 t i0 u T x16.3 y47.3
 n5 v1 dV c0 t i0 u T x16.5 y47.5
 n6 v1 dV c0 t i0 u T x16.6 y47.6
+n13 v1 dV c0 t i0 u Tpublic_transport=stop_position x16.15 y47.15
 w10 v1 dV c0 t i0 u Trailway=rail,usage=main,gauge=1435 Nn1,n2,n3
-w12 v1 dV c0 t i0 u Trailway=construction,construction=rail Nn5,n6'
+w12 v1 dV c0 t i0 u Trailway=construction,construction=rail Nn5,n6
+r20 v1 dV c0 t i0 u Ttype=route,route=train Mn13@stop,w10@'
 actual=$(opl "$dir/test.rail.osm.pbf")
 [[ "$actual" == "$rail" ]] || fail "rail-only copy differs:"$'\n'"$actual"
 names='n7 v1 dV c0 t i0 u Trailway=station,name=Teststadt x16.7 y47.7
@@ -44,6 +47,10 @@ touch -d '2001-01-01' "$dir/test.rail.osm.pbf"
 [[ "$(scripts/rail-extract.sh "$dir/test.osm.pbf")" == "Writing $dir/test.names.osm.pbf" ]] || fail "not only names"
 [[ "$(opl "$dir/test.names.osm.pbf")" == "$names" ]] || fail "names copy differs when written alone"
 [[ "$(date -r "$dir/test.rail.osm.pbf" +%Y)" == 2001 ]] || fail "rail-only copy rewritten"
+# Rail filter changed: only the rail-only copy written again
+echo w/railway > "$dir/test.rail.osm.pbf.filter"
+[[ "$(scripts/rail-extract.sh "$dir/test.osm.pbf")" == "Writing $dir/test.rail.osm.pbf" ]] || fail "not only rail"
+[[ "$(opl "$dir/test.rail.osm.pbf")" == "$rail" ]] || fail "rail-only copy differs after its filter changed"
 # Source newer: both written again
 touch "$dir/test.osm.pbf"
 [[ "$(scripts/rail-extract.sh "$dir/test.osm.pbf")" == "Writing $dir/test.rail.osm.pbf and $dir/test.names.osm.pbf" ]] \

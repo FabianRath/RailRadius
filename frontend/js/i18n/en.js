@@ -146,11 +146,17 @@ export default {
         + ' displayed connection exists or runs as shown. Please check with the rail operator before you travel.',
     'about.countries': 'Covered countries',
     'about.countriesUnavailable': 'Country list unavailable',
+    'mapKey.untimed': 'Rail line without timetable',
+    'mapKey.untimedHint': 'In OpenStreetMap, but none of the timetables used here covers it',
     'about.legal': 'Legal notice and privacy policy',
     'about.legalPage': 'legal.html',
     'sources.intro': 'Timetables by the publishers below. RailRadius keeps only their rail services, merges stations'
-        + ' shared by several timetables and changes nothing else. Map data © OpenStreetMap contributors, map tiles by'
-        + ' OpenFreeMap.',
+        + ' shared by several timetables and changes nothing else, except where marked. Map data © OpenStreetMap'
+        + ' contributors, map tiles by OpenFreeMap.',
+    'sources.adapted': 'adapted',
+    'sources.adaptedNote': 'RailRadius turned this timetable into GTFS itself: station positions from OpenStreetMap,'
+        + ' and every train runs daily unless the operator says otherwise, so its days are estimated. Expired'
+        + ' timetables, which only the theoretical network uses, run on the weekdays of their last weeks.',
     'sources.compiledBy': 'compiled by',
     'sources.andPrivateRailways': 'and private railways',
     'sources.convertedBy': 'converted by',

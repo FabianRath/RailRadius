@@ -21,7 +21,7 @@ Ranked by connection to what we load, licence, and effort.
 
 1. **Malaysia: KTMB GTFS from data.gov.my.** Keyless, CC BY 4.0, rebuilt daily, 47 kB. Joins Thailand at Padang Besar and Singapore at Woodlands. Worth loading together with Thailand's SRT (namtang, CC BY 4.0, see the GTFS survey).
 2. **Bosnia and Herzegovina: the GTFS rehost.** Joins Croatia and Serbia, which we load. Only the non-commercial licence stands in the way; the official ŽFBiH page has end-point times only, so it is no alternative.
-3. **Vietnam: elpwc/VietnamRailwayData (CC BY 4.0).** 52 VNR trains, current timetable of 2026-09-22, one CSV per train with no calendar or coordinates: small conversion work. Whether it links to China (Lào Cai, Đồng Đăng) is not verified.
+3. **Vietnam: elpwc/VietnamRailwayData (CC BY 4.0).** 52 VNR trains, current timetable of 2026-09-22, one CSV per train with no calendar or coordinates: small conversion work. Converted since 2026-12-17 (#245, `scripts/convert-timetable/`): the Hanoi–Beijing train MR1 (Gia Lâm–Đồng Đăng–Nanning–Beijing West) links it to China, with its Chinese stations in China's time; no train crosses at Lào Cai.
 4. **Georgia and Armenia: existing GTFS.** No conversion work, but an island (with the Baku–Tbilisi train), and Georgia's licence is unclear.
 5. **Egypt: ENR via the EG.Train community app's data.** 68 lines, 1,275 runs, updated 2026-12-06. Arabic names only, no coordinates, running days as free text. No licence: ask the author first.
 6. **Mexico: Tren Maya on datos.gob.mx.** Official, CC BY 4.0; format unknown until it is opened in a browser.
@@ -128,7 +128,7 @@ Bhutan, Maldives, Brunei, Timor-Leste, Macau (Light Rail only), Afghanistan (Hai
 ### 3. Most promising additions (ranked)
 
 1. **Malaysia KTMB (data.gov.my GTFS)** – keyless, CC BY 4.0, daily, tiny, and already contains Shuttle Tebrau to Singapore. Joins Thailand (Padang Besar). Zero conversion effort.
-2. **Vietnam VNR (elpwc CSVs)** – CC BY 4.0, 52 trains, current (Sept 2026). Needs: GTFS conversion, station coordinates from OSM, assume daily service. Low effort. Potential China link (Lào Cai/Đồng Đăng) worth checking.
+2. **Vietnam VNR (elpwc CSVs)** – CC BY 4.0, 52 trains, current (Sept 2026). Converted (#245): stations from OSM, daily service assumed, linked to China by the Hanoi–Beijing train through Đồng Đăng.
 3. **India (railpull crawl of NTES)** – biggest network in the region (~9,300 trains), connects Nepal and Bangladesh. Licence risk: no open licence, NTES terms unclear; the Neo2308 GTFS (same NTES origin) has expired. Medium effort (hours of crawling, regenerate every few weeks).
 4. **Bangladesh (Rail Sheba / Shohoz train-routes API)** – keyless JSON per train, ~100+ intercity trains, links to India. Terms unknown. Low–medium effort (iterate train numbers, OSM coordinates).
 5. **Japan ODPT / Korea data.go.kr / Taiwan TDX** – only worth it over existing GTFS if licence clarity matters; Korea and Taiwan already have good GTFS.

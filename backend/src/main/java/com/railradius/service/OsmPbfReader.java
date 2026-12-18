@@ -24,16 +24,26 @@ import java.util.zip.DataFormatException;
 import java.util.zip.Inflater;
 
 /**
- * Reads the ways and nodes of an OpenStreetMap .osm.pbf file for the track network (#110) and the station names
- * (#205): the file's blocks, raw or zlib-compressed, inflated on several threads and visited in file order (#143).
+ * Reads the ways, nodes and relations of an OpenStreetMap .osm.pbf file for the track network (#110), the station
+ * names (#205) and the rail lines without timetable (#247): the file's blocks, raw or zlib-compressed, inflated on
+ * several threads and visited in file order (#143).
  * Nodes only in the dense form, which is all Geofabrik's extracts and osmium's output hold.
  */
 final class OsmPbfReader {
 
-    /** Sees a way that has the required key, with its node IDs in order and all its tags. */
+    /** Sees a way that has the required key, with its ID, its node IDs in order and all its tags. */
     interface WayVisitor {
-        void way(long[] nodeIds, Map<String, String> tags);
+        void way(long id, long[] nodeIds, Map<String, String> tags);
     }
+
+    /** Sees a relation that has the required tag, with its members in order and all its tags. */
+    interface RelationVisitor {
+        void relation(List<Member> members, Map<String, String> tags);
+    }
+
+    enum MemberType { NODE, WAY, RELATION }
+
+    record Member(MemberType type, long id, String role) {}
 
     /** Sees a node's ID and position in 1e-7 degrees, OSM's own precision. */
     interface NodeVisitor {
@@ -52,9 +62,11 @@ final class OsmPbfReader {
     private static final int BLOCK_STRINGS = 1, BLOCK_GROUP = 2, BLOCK_GRANULARITY = 17;
     private static final int BLOCK_LAT_OFFSET = 19, BLOCK_LON_OFFSET = 20;
     private static final int STRING = 1;
-    private static final int GROUP_DENSE = 2, GROUP_WAY = 3;
+    private static final int GROUP_DENSE = 2, GROUP_WAY = 3, GROUP_RELATION = 4;
     private static final int DENSE_ID = 1, DENSE_LAT = 8, DENSE_LON = 9, DENSE_KEYS_VALS = 10;
-    private static final int WAY_KEYS = 2, WAY_VALUES = 3, WAY_REFS = 8;
+    private static final int WAY_ID = 1, WAY_KEYS = 2, WAY_VALUES = 3, WAY_REFS = 8;
+    private static final int RELATION_KEYS = 2, RELATION_VALUES = 3;
+    private static final int RELATION_ROLES = 8, RELATION_MEMBER_IDS = 9, RELATION_MEMBER_TYPES = 10;
     private static final int DEFAULT_GRANULARITY_NANODEG = 100;
     private static final int NANODEG_PER_E7 = 100;
     // Inflating dominates the read (#135). A few blocks per pool thread, so one slow block doesn't leave the others
@@ -74,6 +86,27 @@ final class OsmPbfReader {
                 while (group.next()) {
                     if (group.field() == GROUP_WAY) {
                         way(block, group.message(), keyIndex, visitor);
+                    } else {
+                        group.skip();
+                    }
+                }
+            }
+        });
+    }
+
+    /** Relations whose tag requiredKey has requiredValue. */
+    static void readRelations(Path file, String requiredKey, String requiredValue, RelationVisitor visitor)
+            throws IOException {
+        byte[] key = requiredKey.getBytes(StandardCharsets.UTF_8);
+        byte[] value = requiredValue.getBytes(StandardCharsets.UTF_8);
+        eachBlock(file, block -> {
+            int keyIndex = block.indexOf(key);
+            int valueIndex = block.indexOf(value);
+            if (keyIndex < 0 || valueIndex < 0) return;
+            for (ProtobufCursor group : block.groups()) {
+                while (group.next()) {
+                    if (group.field() == GROUP_RELATION) {
+                        relation(block, group.message(), keyIndex, valueIndex, visitor);
                     } else {
                         group.skip();
                     }
@@ -105,9 +138,11 @@ final class OsmPbfReader {
     }
 
     private static void way(Block block, ProtobufCursor way, int keyIndex, WayVisitor visitor) {
+        long id = 0;
         long[] keys = {}, values = {}, refs = {};
         while (way.next()) {
             switch (way.field()) {
+                case WAY_ID -> id = way.varint();
                 case WAY_KEYS -> keys = varints(way.message(), false);
                 case WAY_VALUES -> values = varints(way.message(), false);
                 case WAY_REFS -> refs = varints(way.message(), true);
@@ -117,7 +152,33 @@ final class OsmPbfReader {
         if (Arrays.stream(keys).noneMatch(k -> k == keyIndex)) return;
         Map<String, String> tags = new HashMap<>();
         for (int i = 0; i < keys.length; i++) tags.put(block.string(keys[i]), block.string(values[i]));
-        visitor.way(refs, tags);
+        visitor.way(id, refs, tags);
+    }
+
+    private static void relation(Block block, ProtobufCursor relation, int keyIndex, int valueIndex,
+                                 RelationVisitor visitor) {
+        long[] keys = {}, values = {}, roles = {}, memberIds = {}, memberTypes = {};
+        while (relation.next()) {
+            switch (relation.field()) {
+                case RELATION_KEYS -> keys = varints(relation.message(), false);
+                case RELATION_VALUES -> values = varints(relation.message(), false);
+                case RELATION_ROLES -> roles = varints(relation.message(), false);
+                case RELATION_MEMBER_IDS -> memberIds = varints(relation.message(), true);
+                case RELATION_MEMBER_TYPES -> memberTypes = varints(relation.message(), false);
+                default -> relation.skip();
+            }
+        }
+        boolean wanted = false;
+        for (int i = 0; i < keys.length; i++) wanted |= keys[i] == keyIndex && values[i] == valueIndex;
+        if (!wanted) return;
+        Map<String, String> tags = new HashMap<>();
+        for (int i = 0; i < keys.length; i++) tags.put(block.string(keys[i]), block.string(values[i]));
+        MemberType[] types = MemberType.values();
+        List<Member> members = new ArrayList<>(memberIds.length);
+        for (int i = 0; i < memberIds.length; i++) {
+            members.add(new Member(types[(int) memberTypes[i]], memberIds[i], block.string(roles[i])));
+        }
+        visitor.relation(members, tags);
     }
 
     private static void denseNodes(Block block, ProtobufCursor dense, NodeVisitor visitor) {

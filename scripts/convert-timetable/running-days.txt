@@ -1,0 +1,17 @@
+# Running days of converted trains that don't run every day (convert.mjs, running-days.mjs, #245). A train not listed
+# runs daily, as its source gives no days. List only what the operator or a report quoting it says, with the link
+# and the day it was checked on the comment line above.
+# Format: source;train;days[;last station], days as Mo,Tu,We,Th,Fr,Sa,Su or ranges such as Mo-Fr. With a last
+# station the line is a trip of the train up to there, on days its whole run doesn't take.
+
+## Vietnam
+# MR1 runs Gia Lâm–Nanning daily, its through coaches on to Beijing West leave Gia Lâm on Tuesdays and Fridays
+# (Vietnam Railways' representative, Vietnamnet 2025-05-25,
+# https://vietnamnet.vn/en/direct-hanoi-beijing-train-to-begin-service-on-may-27-2404520.html, checked 2026-12-18)
+vietnam;MR1;Tu,Fr
+vietnam;MR1;Mo,We,Th,Sa,Su;Nam ninh
+# PL1/PL2 Hà Nội–Phủ Lý, for the staff of Bạch Mai hospital's second campus: Monday to Friday (An ninh Thủ đô
+# 2026-06-26, https://anninhthudo.vn/doi-tau-chuyen-dung-cho-y-bac-si-tu-ha-noi-den-benh-vien-bach-mai-co-so-2-lan-banh-post657499.antd,
+# checked 2026-12-18)
+vietnam;PL1;Mo-Fr
+vietnam;PL2;Mo-Fr
