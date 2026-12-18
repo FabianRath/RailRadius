@@ -633,13 +633,23 @@
                 </div>
             </section>
             <section class="admin-view admin-network-view" data-view="network" role="tabpanel" hidden>
-                <div class="admin-buttons">
-                    <button type="button" class="admin-btn" id="networkGraphRefresh">Refresh</button>
-                    <button type="button" class="admin-btn" id="networkGraphFit">Fit network</button>
-                </div>
+                <form class="admin-buttons network-graph-controls" id="networkGraphForm">
+                    <input type="search" class="panel-input network-graph-station" id="networkGraphStation"
+                        list="networkGraphStations" placeholder="Station" aria-label="Station in the centre">
+                    <datalist id="networkGraphStations"></datalist>
+                    <label class="network-graph-depth">Links away
+                        <input type="number" class="panel-input" id="networkGraphDepth" min="1" max="10" value="3">
+                    </label>
+                    <button type="submit" class="admin-btn">Show</button>
+                    <button type="button" class="admin-btn" id="networkGraphWhole">Whole network</button>
+                    <button type="button" class="admin-btn" id="networkGraphFit">Fit</button>
+                    <button type="button" class="admin-btn" id="networkGraphRefresh">Reload data</button>
+                </form>
                 <div class="feed-summary" id="networkGraphStatus" role="status">Open this tab to load the graph.</div>
-                <p class="network-graph-hint">Each line links a station pair found in the loaded timetables. Duplicate
-                    services and reverse directions share one line. Drag to pan; use the mouse wheel to zoom.</p>
+                <p class="network-graph-hint">Each dot is a station, each line links two stations a train runs between
+                    without stopping. Positions come from the links alone, not from geography. Bigger dots have more
+                    links, red ones are junctions. Click a station to centre on it, drag one to move it, drag the
+                    background to pan, use the mouse wheel to zoom, closer in for names.</p>
                 <div class="network-graph-hover" id="networkGraphHover" role="status">Hover over a station for details.</div>
                 <canvas class="network-graph-canvas" id="networkGraphCanvas" aria-label="Rail network station graph"
                         tabindex="0"></canvas>

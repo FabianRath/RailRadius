@@ -14,8 +14,6 @@ import java.util.List;
 public class AdminNetworkGraph {
     private List<StationNode> stations;
     private List<ConnectionEdge> connections;
-    private int stationsWithoutCoordinates;
-    private int connectionsWithoutCoordinates;
 
     @Data
     @Builder
@@ -24,8 +22,6 @@ public class AdminNetworkGraph {
     public static class StationNode {
         private String id;
         private String name;
-        private double latitude;
-        private double longitude;
     }
 
     @Data

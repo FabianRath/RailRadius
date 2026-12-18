@@ -1624,6 +1624,22 @@ input[type="number"]::-webkit-inner-spin-button {
     gap: 8px;
 }
 
+.network-graph-controls {
+    align-items: center;
+}
+
+.network-graph-station {
+    width: 280px;
+    text-align: left;
+}
+
+.network-graph-depth {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+}
+
 .network-graph-hint {
     margin: 0;
     color: var(--muted);
