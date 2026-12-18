@@ -2,10 +2,11 @@ import { fetchAdminNetworkGraph } from './api.js';
 import { adjacencyOf } from './network-embedding.js';
 import { degreesOf } from './network-layout.js';
 import {
-    boundsOf, findStations, fitView, labelledNodes, nearestNode, neighbourhood, subgraphEdges, zoomAt,
+    boundsOf, feedColours, findStations, fitView, labelledNodes, nearestNode, neighbourhood, subgraphEdges,
+    uncrowdedLabels, zoomAt,
 } from './network-graph-rules.js';
 import { normalized } from './result-list-rules.js';
-import { cssVar } from './util.js';
+import { cssVar, escapeHtml } from './util.js';
 
 // A neighbourhood larger than this would be the unreadable whole network again and take long to lay out.
 const MAX_NEIGHBOURHOOD_STATIONS = 3000;
@@ -21,18 +22,28 @@ const FIT_PADDING_PX = 40;
 const HIT_DISTANCE_PX = 8;
 // A press that moves less than this is a click, which centres the graph on the station.
 const CLICK_DISTANCE_PX = 4;
-const NODE_RADIUS = 3;
+// A station's radius is NODE_RADIUS + NODE_RADIUS_PER_LINK * √links, so hubs stand out from through stations.
+const NODE_RADIUS = 2.5;
+const NODE_RADIUS_PER_LINK = 1.8;
 const MIN_NODE_RADIUS_PX = 1;
-// Below this a station is drawn as a square: much cheaper than an arc and the same at that size.
+// Below this a station is drawn as a square without outline: much cheaper than an arc and the same at that size.
 const ROUND_NODE_RADIUS_PX = 2;
-// A station with more links than a through station is a junction and stands out in the accent colour.
-const JUNCTION_DEGREE = 3;
+const NODE_OUTLINE_PX = 1.5;
+// The feeds with their own colour; the others share --graph-other.
+const FEED_COLOURS = ['--graph-1', '--graph-2', '--graph-3', '--graph-4', '--graph-5', '--graph-6', '--graph-7'];
+const OTHER_FEEDS_COLOUR = '--graph-other';
 const CENTRE_RING_PX = 3;
-const LINK_ALPHA = 0.35;
+const HOVER_GLOW_PX = 14;
+const LINK_ALPHA = 0.5;
 const DIMMED_ALPHA = 0.08;
+const FOCUS_LINK_PX = 1.5;
 const LABEL_MIN_SCALE = 0.6;
 const MAX_LABELS = 300;
 const LABEL_GAP_PX = 3;
+const LABEL_HALO_PX = 3;
+const LABEL_LINE_PX = 15;
+// A station with this many links or more, and the centre, are named in bold.
+const HUB_DEGREE = 4;
 const HOVER_HINT = 'Hover over a station for details.';
 
 const canvas = document.getElementById('networkGraphCanvas');
@@ -44,6 +55,9 @@ const stationInput = document.getElementById('networkGraphStation');
 const stationList = document.getElementById('networkGraphStations');
 const depthInput = document.getElementById('networkGraphDepth');
 const refreshButton = document.getElementById('networkGraphRefresh');
+const legend = document.getElementById('networkGraphLegend');
+const graphView = document.getElementById('networkGraphView');
+const fullscreenButton = document.getElementById('networkGraphFullscreen');
 
 // The loaded network, and the part of it on the canvas: `nodes` maps a shown node to its network station.
 let network = null;
@@ -52,7 +66,7 @@ let suggestions = new Map();
 let worker = null;
 let positions = new Float32Array(0);
 let settled = false;
-let view = { scale: 1, offsetX: 0, offsetY: 0 };
+let view = { scale: 1, offsetX: 0, offsetY: 0, turned: false };
 // Until the visitor moves the view it follows the layout as it spreads out.
 let followLayout = true;
 let press = null;
@@ -73,6 +87,10 @@ export function initNetworkGraph() {
         followLayout = true;
         fitNetwork();
     });
+    fullscreenButton.addEventListener('click', toggleFullscreen);
+    document.addEventListener('fullscreenchange', () => {
+        fullscreenButton.textContent = document.fullscreenElement === graphView ? 'Exit fullscreen' : 'Fullscreen';
+    });
     canvas.addEventListener('pointerdown', startPointer);
     canvas.addEventListener('pointermove', movePointer);
     canvas.addEventListener('pointerup', endPointer);
@@ -84,6 +102,16 @@ export function initNetworkGraph() {
 
 export function showNetworkGraph() {
     if (network === null) refreshNetworkGraph();
+}
+
+function toggleFullscreen() {
+    if (document.fullscreenElement) {
+        document.exitFullscreen();
+    } else {
+        graphView.requestFullscreen().catch(error => {
+            status.textContent = `Fullscreen is not available: ${error.message}`;
+        });
+    }
 }
 
 async function refreshNetworkGraph() {
@@ -183,9 +211,14 @@ function show(part, startAlpha) {
     hoverStatus.textContent = HOVER_HINT;
     shown = part;
     requestDraw();
-    if (!part) return;
+    if (!part) {
+        legend.replaceChildren();
+        return;
+    }
     part.degrees = degreesOf(part.nodes.length, part.edges);
     part.adjacency = adjacencyOf(part.degrees, part.edges);
+    Object.assign(part, feedColours(part.nodes.map(node => network.stations[node].id), FEED_COLOURS.length));
+    showLegend(part.legend);
     settled = false;
     followLayout = true;
     showGraphStatus();
@@ -203,6 +236,13 @@ function show(part, startAlpha) {
         status.textContent = `Network layout failed: ${event.message}`;
     };
     worker.postMessage({ type: 'start', nodeCount: part.nodes.length, edges: part.edges, startAlpha });
+}
+
+function showLegend(feeds) {
+    legend.innerHTML = feeds.map(({ source, feeds: otherFeeds, count, colour }) => '<li>'
+        + `<span class="graph-swatch graph-swatch-${colour}"></span>`
+        + escapeHtml(source ?? `${otherFeeds} other ${otherFeeds === 1 ? 'feed' : 'feeds'}`)
+        + `<span class="legend-count">${count.toLocaleString()}</span></li>`).join('');
 }
 
 function showGraphStatus() {
@@ -262,11 +302,25 @@ function focusOf(node) {
 }
 
 function drawLinks(focus) {
-    strokeLinks(() => true, cssVar('--muted'), focus ? DIMMED_ALPHA : LINK_ALPHA);
-    if (focus) strokeLinks((from, to) => from === focus.node || to === focus.node, cssVar('--accent'), 1);
+    const palette = paletteOf();
+    const { colours } = shown;
+    // A link inside one feed takes its colour, a link between feeds the neutral link colour (-1).
+    const colourOfLink = (from, to) => colours[from] === colours[to] ? colours[from] : -1;
+    for (let colour = -1; colour < palette.length; colour++) {
+        strokeLinks((from, to) => colourOfLink(from, to) === colour,
+            colour < 0 ? cssVar('--graph-link') : palette[colour], focus ? DIMMED_ALPHA : LINK_ALPHA, 1);
+    }
+    if (focus) {
+        strokeLinks((from, to) => from === focus.node || to === focus.node, cssVar('--text'), 1, FOCUS_LINK_PX);
+    }
 }
 
-function strokeLinks(include, colour, alpha) {
+/** The feed colours in the order of `feedColours`, the shared one last. */
+function paletteOf() {
+    return [...FEED_COLOURS, OTHER_FEEDS_COLOUR].map(cssVar);
+}
+
+function strokeLinks(include, colour, alpha, widthPx) {
     const { edges } = shown;
     context.beginPath();
     for (let link = 0; link < edges.length; link += 2) {
@@ -278,12 +332,12 @@ function strokeLinks(include, colour, alpha) {
     }
     context.globalAlpha = alpha;
     context.strokeStyle = colour;
-    context.lineWidth = 1;
+    context.lineWidth = widthPx;
     context.stroke();
     context.globalAlpha = 1;
 }
 
-/** Draws the stations in view, through stations then junctions, and returns those in view. */
+/** Draws the stations in view by colour, the focused ones over the dimmed rest, and returns those in view. */
 function drawStations(focus) {
     const visible = [];
     for (let node = 0; node < shown.nodes.length; node++) {
@@ -293,21 +347,31 @@ function drawStations(focus) {
         if (x < -radius || y < -radius || x > canvasSize.width + radius || y > canvasSize.height + radius) continue;
         visible.push(node);
     }
-    for (const junctions of [false, true]) {
-        const nodes = visible.filter(node => (shown.degrees[node] >= JUNCTION_DEGREE) === junctions);
-        const colour = cssVar(junctions ? '--accent' : '--muted');
+    const palette = paletteOf();
+    const outline = cssVar('--board');
+    palette.forEach((colour, index) => {
+        const nodes = visible.filter(node => shown.colours[node] === index);
         if (focus) {
-            fillStations(nodes.filter(node => !focus.nodes.has(node)), colour, DIMMED_ALPHA);
-            fillStations(nodes.filter(node => focus.nodes.has(node)), colour, 1);
+            fillStations(nodes.filter(node => !focus.nodes.has(node)), colour, outline, DIMMED_ALPHA);
+            fillStations(nodes.filter(node => focus.nodes.has(node) && node !== focus.node), colour, outline, 1);
         } else {
-            fillStations(nodes, colour, 1);
+            fillStations(nodes, colour, outline, 1);
         }
+    });
+    if (focus) {
+        const colour = palette[shown.colours[focus.node]];
+        context.shadowColor = colour;
+        context.shadowBlur = HOVER_GLOW_PX;
+        fillStations([focus.node], colour, outline, 1);
+        context.shadowBlur = 0;
     }
     return visible;
 }
 
-function fillStations(nodes, colour, alpha) {
+/** Fills the stations, round ones with an outline in the background colour that sets them off from the links. */
+function fillStations(nodes, colour, outline, alpha) {
     context.beginPath();
+    let round = false;
     for (const node of nodes) {
         const radius = radiusOf(node);
         const x = screenX(node);
@@ -317,11 +381,17 @@ function fillStations(nodes, colour, alpha) {
         } else {
             context.moveTo(x + radius, y);
             context.arc(x, y, radius, 0, 2 * Math.PI);
+            round = true;
         }
     }
     context.globalAlpha = alpha;
     context.fillStyle = colour;
     context.fill();
+    if (round) {
+        context.strokeStyle = outline;
+        context.lineWidth = NODE_OUTLINE_PX;
+        context.stroke();
+    }
     context.globalAlpha = 1;
 }
 
@@ -334,17 +404,41 @@ function drawCentre() {
     context.stroke();
 }
 
+/** Names the hovered station and its neighbours, else the best-linked stations in view, skipping any name that
+ * would overlap one with more priority: the hovered station, the centre, then by links. */
 function drawLabels(focus, visible) {
-    const nodes = focus ? [...focus.nodes]
+    const candidates = focus ? [...focus.nodes]
         : view.scale >= LABEL_MIN_SCALE ? labelledNodes(visible, shown.degrees, MAX_LABELS) : [];
-    if (!focus && shown.centre >= 0 && !nodes.includes(shown.centre)) nodes.push(shown.centre);
-    context.font = `12px ${cssVar('--font-ui')}`;
+    const first = focus ? focus.node : shown.centre;
+    if (first >= 0 && !candidates.includes(first)) candidates.push(first);
+    candidates.sort((a, b) => (b === first) - (a === first) || shown.degrees[b] - shown.degrees[a]);
+    const font = cssVar('--font-ui');
+    const labels = candidates.map(node => {
+        context.font = labelFont(node, font);
+        const name = stationOf(node).name;
+        const halfWidth = context.measureText(name).width / 2;
+        const x = screenX(node);
+        const y = screenY(node) + radiusOf(node) + LABEL_GAP_PX;
+        const box = { left: x - halfWidth, top: y, right: x + halfWidth, bottom: y + LABEL_LINE_PX };
+        return { node, name, x, y, box };
+    });
     context.textAlign = 'center';
     context.textBaseline = 'top';
+    // A halo in the background colour keeps a name readable over the links behind it
+    context.lineJoin = 'round';
+    context.lineWidth = LABEL_HALO_PX;
+    context.strokeStyle = cssVar('--board');
     context.fillStyle = cssVar('--text');
-    for (const node of nodes) {
-        context.fillText(stationOf(node).name, screenX(node), screenY(node) + radiusOf(node) + LABEL_GAP_PX);
+    for (const index of uncrowdedLabels(labels.map(label => label.box))) {
+        const { node, name, x, y } = labels[index];
+        context.font = labelFont(node, font);
+        context.strokeText(name, x, y);
+        context.fillText(name, x, y);
     }
+}
+
+function labelFont(node, font) {
+    return shown.degrees[node] >= HUB_DEGREE || node === shown.centre ? `600 13px ${font}` : `12px ${font}`;
 }
 
 function stationOf(node) {
@@ -354,15 +448,16 @@ function stationOf(node) {
 /** Better-linked stations are bigger, as in Obsidian's graph. Zooming in past scale 1 lengthens the links but
  * no longer grows the stations, so their names fit between them. */
 function radiusOf(node) {
-    return Math.max(MIN_NODE_RADIUS_PX, (NODE_RADIUS + Math.sqrt(shown.degrees[node])) * Math.min(1, view.scale));
+    const radius = NODE_RADIUS + NODE_RADIUS_PER_LINK * Math.sqrt(shown.degrees[node]);
+    return Math.max(MIN_NODE_RADIUS_PX, radius * Math.min(1, view.scale));
 }
 
 function screenX(node) {
-    return positions[2 * node] * view.scale + view.offsetX;
+    return positions[2 * node + (view.turned ? 1 : 0)] * view.scale + view.offsetX;
 }
 
 function screenY(node) {
-    return positions[2 * node + 1] * view.scale + view.offsetY;
+    return positions[2 * node + (view.turned ? 0 : 1)] * view.scale + view.offsetY;
 }
 
 function canvasPoint(event) {
@@ -371,7 +466,9 @@ function canvasPoint(event) {
 }
 
 function layoutPoint(point) {
-    return { x: (point.x - view.offsetX) / view.scale, y: (point.y - view.offsetY) / view.scale };
+    const across = (point.x - view.offsetX) / view.scale;
+    const down = (point.y - view.offsetY) / view.scale;
+    return view.turned ? { x: down, y: across } : { x: across, y: down };
 }
 
 function nodeAt(point) {

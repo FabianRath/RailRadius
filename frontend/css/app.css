@@ -1645,20 +1645,90 @@ input[type="number"]::-webkit-inner-spin-button {
     color: var(--muted);
 }
 
-.network-graph-hover {
-    min-height: 1.25em;
-    color: var(--muted);
+.network-graph-stage {
+    position: relative;
+    flex: 1;
+    min-height: 300px;
+    display: flex;
 }
 
 .network-graph-canvas {
     flex: 1;
     width: 100%;
-    min-height: 300px;
+    min-height: 0;
     border: 1px solid var(--line);
     border-radius: var(--radius);
-    background: var(--board);
+    background: radial-gradient(circle at center, var(--board) 0%, var(--board-2) 100%);
     cursor: grab;
     touch-action: none;
+}
+
+/* The legend and the hovered station lie over the canvas, so the graph keeps all of the panel's height */
+.network-graph-legend,
+.network-graph-hover {
+    position: absolute;
+    left: 12px;
+    margin: 0;
+    padding: 6px 10px;
+    background: var(--overlay);
+    border: 1px solid var(--line);
+    pointer-events: none;
+}
+
+.network-graph-legend {
+    top: 12px;
+    display: grid;
+    gap: 2px;
+    list-style: none;
+    font-size: 13px;
+}
+
+.network-graph-legend:empty {
+    display: none;
+}
+
+.network-graph-legend li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.network-graph-legend .legend-count {
+    margin-left: auto;
+    padding-left: 12px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.graph-swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+}
+
+.graph-swatch-0 { background: var(--graph-1); }
+.graph-swatch-1 { background: var(--graph-2); }
+.graph-swatch-2 { background: var(--graph-3); }
+.graph-swatch-3 { background: var(--graph-4); }
+.graph-swatch-4 { background: var(--graph-5); }
+.graph-swatch-5 { background: var(--graph-6); }
+.graph-swatch-6 { background: var(--graph-7); }
+.graph-swatch-7 { background: var(--graph-other); }
+
+.network-graph-hover {
+    bottom: 12px;
+    color: var(--text);
+    font-size: 13px;
+}
+
+/* Fullscreen keeps the controls and gives the graph the rest of the screen */
+.admin-network-view:fullscreen {
+    padding: 16px;
+    background: var(--board);
+}
+
+.admin-network-view:fullscreen .network-graph-hint {
+    display: none;
 }
 
 .network-graph-canvas.is-panning {

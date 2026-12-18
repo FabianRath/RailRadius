@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    boundsOf, findStations, fitView, labelledNodes, nearestNode, neighbourhood, subgraphEdges, zoomAt,
+    boundsOf, feedColours, findStations, fitView, labelledNodes, nearestNode, neighbourhood, subgraphEdges,
+    uncrowdedLabels, zoomAt,
 } from '../js/network-graph-rules.js';
 
 test('fitted view puts the layout inside the padded canvas', () => {
@@ -17,9 +18,10 @@ test('fitted view puts the layout inside the padded canvas', () => {
 });
 
 test('zooming keeps the point under the pointer and stays within the scale limits', () => {
-    const view = zoomAt({ scale: 1, offsetX: 10, offsetY: 20 }, 110, 220, 2, 0.5, 4);
+    const view = zoomAt({ scale: 1, offsetX: 10, offsetY: 20, turned: true }, 110, 220, 2, 0.5, 4);
 
     assert.equal(view.scale, 2);
+    assert.equal(view.turned, true);
     assert.equal((110 - view.offsetX) / view.scale, 100);
     assert.equal((220 - view.offsetY) / view.scale, 200);
     assert.equal(zoomAt(view, 0, 0, 10, 0.5, 4).scale, 4);
@@ -61,4 +63,32 @@ test('station search ranks exact names, then names starting with the query, then
 
     assert.deepEqual(findStations(folded, degrees, 'Wíen', 10), [1, 0, 3, 2]);
     assert.deepEqual(findStations(folded, degrees, '  ', 10), []);
+});
+
+test('the feeds with the most stations get their own colours, the others share one', () => {
+    const { colours, legend } = feedColours(['a:1', 'b:1', 'a:2', 'c:1', 'b:2', 'a:3', 'd:1'], 2);
+
+    assert.deepEqual([...colours], [0, 1, 0, 2, 1, 0, 2]);
+    assert.deepEqual(legend, [
+        { source: 'a', count: 3, colour: 0 },
+        { source: 'b', count: 2, colour: 1 },
+        { source: null, feeds: 2, count: 2, colour: 2 },
+    ]);
+    assert.deepEqual(feedColours(['a:1'], 2).legend, [{ source: 'a', count: 1, colour: 0 }]);
+});
+
+test('a tall layout is turned a quarter to fill a wide canvas, a nearly square one is not', () => {
+    const tall = fitView({ minX: 0, maxX: 100, minY: 0, maxY: 400 }, 800, 400, 0);
+    const square = fitView({ minX: 0, maxX: 100, minY: 0, maxY: 105 }, 800, 400, 0);
+
+    assert.equal(tall.turned, true);
+    assert.equal(tall.scale, 2);
+    assert.equal(200 * tall.scale + tall.offsetX, 400);
+    assert.equal(square.turned, false);
+});
+
+test('a label that overlaps one before it is left out', () => {
+    const box = (left, top) => ({ left, top, right: left + 50, bottom: top + 10 });
+
+    assert.deepEqual(uncrowdedLabels([box(0, 0), box(40, 5), box(60, 0), box(0, 10)]), [0, 2, 3]);
 });

@@ -1,7 +1,7 @@
 import { normalized } from './result-list-rules.js';
 
 // View maths of the admin network graph (#325). Positions are a Float32Array of x, y pairs from the layout;
-// a view maps them to the canvas as `position * scale + offset`.
+// a view maps them to the canvas as `position * scale + offset`, with x and y swapped when it is `turned`.
 
 export function boundsOf(positions) {
     if (positions.length === 0) return null;
@@ -15,21 +15,28 @@ export function boundsOf(positions) {
     return bounds;
 }
 
+// Turning the layout a quarter only pays when it fits at least this much larger, so a fit that follows the layout
+// as it moves doesn't flip back and forth.
+const TURN_GAIN = 1.15;
+
+/** Fits the layout into the canvas, turned a quarter (`turned`: x and y swapped) when that shows it larger. */
 export function fitView(bounds, width, height, padding) {
-    const scale = Math.min(Math.max(1, width - 2 * padding) / Math.max(1, bounds.maxX - bounds.minX),
-        Math.max(1, height - 2 * padding) / Math.max(1, bounds.maxY - bounds.minY));
-    return {
-        scale,
-        offsetX: width / 2 - (bounds.minX + bounds.maxX) / 2 * scale,
-        offsetY: height / 2 - (bounds.minY + bounds.maxY) / 2 * scale,
-    };
+    const scaleOf = (spanX, spanY) => Math.min(Math.max(1, width - 2 * padding) / Math.max(1, spanX),
+        Math.max(1, height - 2 * padding) / Math.max(1, spanY));
+    const spanX = bounds.maxX - bounds.minX;
+    const spanY = bounds.maxY - bounds.minY;
+    const turned = scaleOf(spanY, spanX) > TURN_GAIN * scaleOf(spanX, spanY);
+    const scale = turned ? scaleOf(spanY, spanX) : scaleOf(spanX, spanY);
+    const centreX = turned ? (bounds.minY + bounds.maxY) / 2 : (bounds.minX + bounds.maxX) / 2;
+    const centreY = turned ? (bounds.minX + bounds.maxX) / 2 : (bounds.minY + bounds.maxY) / 2;
+    return { scale, turned, offsetX: width / 2 - centreX * scale, offsetY: height / 2 - centreY * scale };
 }
 
 /** Zooms by `factor` within the scale limits, keeping the point under the canvas position (x, y) in place. */
 export function zoomAt(view, x, y, factor, minScale, maxScale) {
     const scale = Math.min(maxScale, Math.max(minScale, view.scale * factor));
     const applied = scale / view.scale;
-    return { scale, offsetX: x - (x - view.offsetX) * applied, offsetY: y - (y - view.offsetY) * applied };
+    return { ...view, scale, offsetX: x - (x - view.offsetX) * applied, offsetY: y - (y - view.offsetY) * applied };
 }
 
 /** The node nearest the layout point (x, y) within `maxDistance`, else -1. */
@@ -103,4 +110,42 @@ export function findStations(foldedNames, degrees, query, limit) {
         if (name.includes(wanted)) hits.push(index);
     });
     return hits.sort((a, b) => rank(a) - rank(b) || degrees[b] - degrees[a]).slice(0, limit);
+}
+
+/** The feed of a station ID, `<source>:<raw id>`. */
+export function sourceOf(stationId) {
+    return stationId.slice(0, stationId.indexOf(':'));
+}
+
+/**
+ * Colours the stations by feed: the `colourCount` feeds with the most of them get colours 0 to colourCount - 1, in
+ * that order, all others colour `colourCount`. Returns each station's colour and the legend, most stations first.
+ */
+export function feedColours(stationIds, colourCount) {
+    const counts = new Map();
+    for (const id of stationIds) counts.set(sourceOf(id), (counts.get(sourceOf(id)) ?? 0) + 1);
+    const ranked = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    const colourOfSource = new Map(ranked.slice(0, colourCount).map(([source], colour) => [source, colour]));
+    const colours = Uint8Array.from(stationIds, id => colourOfSource.get(sourceOf(id)) ?? colourCount);
+    const legend = ranked.slice(0, colourCount).map(([source, count], colour) => ({ source, count, colour }));
+    const others = ranked.slice(colourCount);
+    if (others.length) {
+        legend.push({ source: null, feeds: others.length, count: others.reduce((sum, [, count]) => sum + count, 0),
+            colour: colourCount });
+    }
+    return { colours, legend };
+}
+
+/**
+ * Which labels to draw: `boxes` ({ left, top, right, bottom }) in order of priority, each kept unless it overlaps
+ * one kept before it. Returns the kept indices.
+ */
+export function uncrowdedLabels(boxes) {
+    const kept = [];
+    boxes.forEach((box, index) => {
+        const overlaps = kept.some(other => box.left < boxes[other].right && boxes[other].left < box.right
+            && box.top < boxes[other].bottom && boxes[other].top < box.bottom);
+        if (!overlaps) kept.push(index);
+    });
+    return kept;
 }

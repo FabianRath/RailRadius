@@ -11,6 +11,10 @@ const MIN_DISTANCE_SQUARED = 1;
 // Stations push only those nearby apart: unlimited, the pushes of tens of thousands of stations blow the network
 // up into a ball and lose the shape it starts with.
 const MAX_DISTANCE_SQUARED = (8 * LINK_DISTANCE) ** 2;
+// Stations closer than this push each other apart regardless of heat, as d3's forceCollide, so a hub's many
+// neighbours get room around it instead of a tight star.
+const COLLIDE_DISTANCE = 24;
+const COLLIDE_STRENGTH = 0.7;
 const VELOCITY_KEPT = 0.6;
 const ALPHA_MIN = 0.001;
 // d3's cooling: from alpha 1 the layout settles in 300 ticks.
@@ -38,7 +42,8 @@ export function createLayout(nodeCount, edges, startAlpha) {
     for (let link = 0; link < linkCount; link++) {
         const from = degrees[edges[2 * link]];
         const to = degrees[edges[2 * link + 1]];
-        strength[link] = 1 / Math.min(from, to);
+        // d3 weakens a link by its busier end's links, 1 / min; the square root keeps links between hubs short
+        strength[link] = 1 / Math.sqrt(Math.min(from, to));
         bias[link] = from / (from + to);
     }
     const { x, y } = startPositions(adjacencyOf(degrees, edges), nodeCount, LINK_DISTANCE);
@@ -142,6 +147,12 @@ function applyRepulsion(layout) {
                     const push = CHARGE * alpha / near;
                     pushX += ox * push;
                     pushY += oy * push;
+                    if (squared >= COLLIDE_DISTANCE * COLLIDE_DISTANCE) continue;
+                    const distance = Math.sqrt(squared);
+                    // Half each, as the pair is visited from both stations
+                    const overlap = (COLLIDE_DISTANCE - distance) / distance * COLLIDE_STRENGTH / 2;
+                    pushX -= ox * overlap;
+                    pushY -= oy * overlap;
                 }
             } else {
                 for (let child = 4 * quad; child < 4 * quad + 4; child++) {
