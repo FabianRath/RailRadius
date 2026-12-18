@@ -215,14 +215,15 @@ body {
     color: var(--accent);
 }
 
-#searchInput {
+/* The station search's field and its results, on the page and in the admin panel's Network tab */
+.station-search-input {
     flex: 1;
     width: 100%;
     text-overflow: ellipsis;
 }
 
 /* The box carries the focus ring */
-#searchInput:focus-visible {
+.station-search-input:focus-visible {
     outline: none;
 }
 
@@ -232,7 +233,7 @@ body {
     border-bottom: 1px dotted var(--muted);
 }
 
-#searchInput::placeholder,
+.station-search-input::placeholder,
 #maxJourneyTime::placeholder {
     color: var(--muted);
 }
@@ -243,7 +244,7 @@ body {
     color: var(--muted);
 }
 
-#stationResults {
+.station-results {
     position: absolute;
     top: calc(100% + 3px);
     left: 0;
@@ -256,7 +257,7 @@ body {
     border-top: 0;
 }
 
-#stationResults:empty {
+.station-results:empty {
     display: none;
 }
 
@@ -1624,25 +1625,164 @@ input[type="number"]::-webkit-inner-spin-button {
     gap: 8px;
 }
 
+.network-graph-controls {
+    align-items: center;
+}
+
+.network-graph-search {
+    position: relative;
+    width: 320px;
+}
+
+/* The box around it is the field, as in the page's search; the input itself has no box of its own */
+.network-graph-search .station-search-input {
+    padding: 4px 0;
+    background: transparent;
+    border: 0;
+    font: 600 16px var(--font-ui);
+    color: var(--text);
+    caret-color: var(--accent);
+}
+
+.network-graph-clear {
+    display: flex;
+    padding: 2px;
+    background: none;
+    border: 0;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.network-graph-clear:hover {
+    color: var(--accent);
+}
+
+.network-graph-depth {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+}
+
 .network-graph-hint {
     margin: 0;
     color: var(--muted);
 }
 
-.network-graph-hover {
-    min-height: 1.25em;
-    color: var(--muted);
+.network-graph-stage {
+    position: relative;
+    flex: 1;
+    min-height: 300px;
+    display: flex;
 }
 
 .network-graph-canvas {
     flex: 1;
     width: 100%;
-    min-height: 300px;
+    min-height: 0;
     border: 1px solid var(--line);
     border-radius: var(--radius);
-    background: var(--board);
+    background: radial-gradient(circle at center, var(--board) 0%, var(--board-2) 100%);
     cursor: grab;
     touch-action: none;
+}
+
+/* The legend and the hovered station lie over the canvas, so the graph keeps all of the panel's height */
+.network-graph-legend,
+.network-graph-hover {
+    position: absolute;
+    top: 12px;
+    margin: 0;
+    padding: 6px 10px;
+    background: var(--overlay);
+    border: 1px solid var(--line);
+    pointer-events: none;
+}
+
+.network-graph-legend {
+    left: 12px;
+    display: grid;
+    align-content: start;
+    gap: 2px;
+    max-height: calc(100% - 80px);
+    overflow-y: auto;
+    list-style: none;
+    font-size: 13px;
+    pointer-events: auto;
+}
+
+/* The row of the feeds without a colour of their own opens the list of them */
+.legend-others {
+    cursor: pointer;
+}
+
+.legend-others:hover {
+    color: var(--accent);
+}
+
+.legend-others.is-open .icon {
+    transform: rotate(90deg);
+}
+
+.network-graph-legend .legend-other-feed {
+    padding-left: 18px;
+    color: var(--muted);
+}
+
+.network-graph-legend:empty {
+    display: none;
+}
+
+.network-graph-legend li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.network-graph-legend .legend-count {
+    margin-left: auto;
+    padding-left: 12px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.graph-swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+}
+
+.graph-swatch-0 { background: var(--graph-1); }
+.graph-swatch-1 { background: var(--graph-2); }
+.graph-swatch-2 { background: var(--graph-3); }
+.graph-swatch-3 { background: var(--graph-4); }
+.graph-swatch-4 { background: var(--graph-5); }
+.graph-swatch-5 { background: var(--graph-6); }
+.graph-swatch-6 { background: var(--graph-7); }
+.graph-swatch-7 { background: var(--graph-other); }
+
+/* The hovered station, at the top across from the legend */
+.network-graph-hover {
+    right: 12px;
+    max-width: 60%;
+    color: var(--muted);
+    font-size: 13px;
+    text-align: right;
+}
+
+.network-graph-hover strong {
+    color: var(--text);
+    font-size: 15px;
+}
+
+/* Fullscreen keeps the controls and gives the graph the rest of the screen */
+.admin-network-view:fullscreen {
+    padding: 16px;
+    background: var(--board);
+}
+
+.admin-network-view:fullscreen .network-graph-hint {
+    display: none;
 }
 
 .network-graph-canvas.is-panning {

@@ -49,12 +49,12 @@
                 <label class="board-label" for="searchInput" data-i18n="board.from">From</label>
                 <div class="board-from-row">
                     <span class="board-from-icon" data-icon="search"></span>
-                    <input type="text" id="searchInput" class="board-value" placeholder="Search a station"
+                    <input type="text" id="searchInput" class="board-value station-search-input" placeholder="Search a station"
                            data-i18n-placeholder="board.searchPlaceholder"
                            autocomplete="off" maxlength="100">
                     <small id="searchCountry" class="board-country"></small>
                 </div>
-                <div id="stationResults"></div>
+                <div id="stationResults" class="station-results"></div>
                 <div class="intro-hint" id="introHint" hidden>
                     <p data-i18n="intro.hint">Pick a station and a number of changes: the map shows every station you can reach by train.</p>
                     <button type="button" class="board-close" id="introHintClose" aria-label="Dismiss hint"
@@ -632,17 +632,42 @@
                     </table>
                 </div>
             </section>
-            <section class="admin-view admin-network-view" data-view="network" role="tabpanel" hidden>
-                <div class="admin-buttons">
-                    <button type="button" class="admin-btn" id="networkGraphRefresh">Refresh</button>
-                    <button type="button" class="admin-btn" id="networkGraphFit">Fit network</button>
-                </div>
+            <section class="admin-view admin-network-view" id="networkGraphView" data-view="network" role="tabpanel"
+                hidden>
+                <form class="admin-buttons network-graph-controls" id="networkGraphForm">
+                    <div class="network-graph-search">
+                        <div class="board-from-row">
+                            <span class="board-from-icon" data-icon="search"></span>
+                            <input type="text" class="station-search-input" id="networkGraphStation"
+                                placeholder="Search a station" autocomplete="off" aria-label="Station in the centre">
+                            <button type="button" class="network-graph-clear" id="networkGraphClear" hidden
+                                aria-label="Back to the whole network" title="Back to the whole network"><span
+                                data-icon="x"></span></button>
+                        </div>
+                        <div class="station-results" id="networkGraphResults"></div>
+                    </div>
+                    <label class="network-graph-depth">Links away
+                        <input type="number" class="panel-input" id="networkGraphDepth" min="1" max="1000" value="3">
+                    </label>
+                    <button type="submit" class="admin-btn">Show</button>
+                    <button type="button" class="admin-btn" id="networkGraphWhole">Whole network</button>
+                    <button type="button" class="admin-btn" id="networkGraphFit">Fit</button>
+                    <button type="button" class="admin-btn" id="networkGraphFullscreen">Fullscreen</button>
+                    <button type="button" class="admin-btn" id="networkGraphRefresh">Reload data</button>
+                </form>
                 <div class="feed-summary" id="networkGraphStatus" role="status">Open this tab to load the graph.</div>
-                <p class="network-graph-hint">Each line links a station pair found in the loaded timetables. Duplicate
-                    services and reverse directions share one line. Drag to pan; use the mouse wheel to zoom.</p>
-                <div class="network-graph-hover" id="networkGraphHover" role="status">Hover over a station for details.</div>
-                <canvas class="network-graph-canvas" id="networkGraphCanvas" aria-label="Rail network station graph"
-                        tabindex="0"></canvas>
+                <p class="network-graph-hint">Each dot is a station, each line links two stations a train runs between
+                    without stopping. Positions come from the links alone, not from geography; separate parts of the
+                    network lie apart in rows, largest first. Colours are the timetable feeds, bigger dots have more
+                    links. Click a station to see its neighbourhood, × or "Whole network" to go back. Drag to pan, use
+                    the mouse wheel to zoom, closer in for names.</p>
+                <div class="network-graph-stage">
+                    <canvas class="network-graph-canvas" id="networkGraphCanvas" aria-label="Rail network station graph"
+                            tabindex="0"></canvas>
+                    <ul class="network-graph-legend" id="networkGraphLegend" aria-label="Timetable feeds"></ul>
+                    <div class="network-graph-hover" id="networkGraphHover" role="status">Hover over a station for
+                        details.</div>
+                </div>
             </section>
         </dialog>
     </div>

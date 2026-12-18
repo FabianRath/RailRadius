@@ -23,17 +23,15 @@ public class AdminNetworkGraphView {
         ServedGraph served = transitGraph.served();
         TimetableStore store = served.store();
         Set<Long> connections = connections(store);
-        boolean[] connected = connectedStations(store.stations().size(), connections);
-        int[] viewIndex = new int[connected.length];
+        int[] viewIndex = new int[store.stations().size()];
         Arrays.fill(viewIndex, -1);
-        List<StationNode> stations = stations(served, store, connected, viewIndex);
-        List<ConnectionEdge> edges = edges(connections, viewIndex);
-        int locatedConnectionCount = edges.size();
+        for (long connection : connections) {
+            viewIndex[stationIndex(connection, true)] = 0;
+            viewIndex[stationIndex(connection, false)] = 0;
+        }
         return AdminNetworkGraph.builder()
-                .stations(stations)
-                .connections(edges)
-                .stationsWithoutCoordinates(countConnected(connected) - stations.size())
-                .connectionsWithoutCoordinates(connections.size() - locatedConnectionCount)
+                .stations(stations(served, store, viewIndex))
+                .connections(edges(connections, viewIndex))
                 .build();
     }
 
@@ -44,63 +42,32 @@ public class AdminNetworkGraphView {
                 int event = store.departureEventAt(position);
                 if (!store.hasLeg(event)) continue;
                 int next = store.station(event + 1);
+                if (next == station) continue;
                 connections.add(connectionKey(Math.min(station, next), Math.max(station, next)));
             }
         }
         return connections;
     }
 
-    private static boolean[] connectedStations(int stationCount, Set<Long> connections) {
-        boolean[] connected = new boolean[stationCount];
-        for (long connection : connections) {
-            connected[stationIndex(connection, true)] = true;
-            connected[stationIndex(connection, false)] = true;
-        }
-        return connected;
-    }
-
-    private static List<StationNode> stations(ServedGraph served, TimetableStore store, boolean[] connected,
-                                               int[] viewIndex) {
+    /** Numbers the connected stations (marked 0 in viewIndex) in store order and returns them. */
+    private static List<StationNode> stations(ServedGraph served, TimetableStore store, int[] viewIndex) {
         List<StationNode> stations = new ArrayList<>();
-        for (int index = 0; index < connected.length; index++) {
-            if (!connected[index]) continue;
+        for (int index = 0; index < viewIndex.length; index++) {
+            if (viewIndex[index] < 0) continue;
             String id = store.stations().id(index);
             Station station = served.station(id);
-            if (!hasCoordinates(station)) continue;
             viewIndex[index] = stations.size();
-            stations.add(StationNode.builder()
-                    .id(id)
-                    .name(station.getName() == null ? id : station.getName())
-                    .latitude(station.getLatitude())
-                    .longitude(station.getLongitude())
-                    .build());
+            String name = station == null || station.getName() == null ? id : station.getName();
+            stations.add(new StationNode(id, name, station == null ? null : station.getCountry()));
         }
         return stations;
     }
 
     private static List<ConnectionEdge> edges(Set<Long> connections, int[] viewIndex) {
-        List<Long> sorted = connections.stream().sorted().toList();
-        List<ConnectionEdge> edges = new ArrayList<>(sorted.size());
-        for (long connection : sorted) {
-            int from = viewIndex[stationIndex(connection, true)];
-            int to = viewIndex[stationIndex(connection, false)];
-            if (from < 0 || to < 0) continue;
-            edges.add(new ConnectionEdge(from, to));
-        }
-        return edges;
-    }
-
-    private static int countConnected(boolean[] connected) {
-        int count = 0;
-        for (boolean station : connected) {
-            if (station) count++;
-        }
-        return count;
-    }
-
-    private static boolean hasCoordinates(Station station) {
-        return station != null && station.getLatitude() != null && station.getLongitude() != null
-                && Double.isFinite(station.getLatitude()) && Double.isFinite(station.getLongitude());
+        return connections.stream().sorted()
+                .map(connection -> new ConnectionEdge(viewIndex[stationIndex(connection, true)],
+                        viewIndex[stationIndex(connection, false)]))
+                .toList();
     }
 
     private static long connectionKey(int from, int to) {

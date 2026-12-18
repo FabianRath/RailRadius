@@ -73,6 +73,17 @@
     --debug-mid: #1d4ed8;
     --debug-high: #a8321f;
 
+    /* Admin network graph (#325): one colour per timetable feed in view, the rest in --graph-other */
+    --graph-1: #a8321f;
+    --graph-2: #0f766e;
+    --graph-3: #1d4ed8;
+    --graph-4: #b07d12;
+    --graph-5: #7e22ce;
+    --graph-6: #be185d;
+    --graph-7: #4d7c0f;
+    --graph-other: #8a7f6c;
+    --graph-link: #9c8f78;
+
     --font-ui: 'Source Serif 4', Georgia, serif;
     --font-mono: ui-monospace, 'Cascadia Mono', 'Segoe UI Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace;
     --radius: 0;
@@ -119,4 +130,14 @@
     --debug-low: #2dd4bf;
     --debug-mid: #7aa7ff;
     --debug-high: #e0745c;
+
+    --graph-1: #e0745c;
+    --graph-2: #2dd4bf;
+    --graph-3: #7aa7ff;
+    --graph-4: #e0b04a;
+    --graph-5: #c49bf5;
+    --graph-6: #f472b6;
+    --graph-7: #a3c96b;
+    --graph-other: #8c8273;
+    --graph-link: #6b6152;
 }

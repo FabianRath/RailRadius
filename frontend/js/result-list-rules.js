@@ -42,6 +42,6 @@ function matcherOf(needle) {
             && (normalized(station.country) === needle || countryName(station.country).includes(needle)));
 }
 
-function normalized(text) {
+export function normalized(text) {
     return (text ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 }
