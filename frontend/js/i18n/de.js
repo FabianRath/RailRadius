@@ -45,6 +45,7 @@ export default {
     'options.waitUnusedShort': 'entfällt',
     'options.wholeTimetable': 'Ganzen Fahrplan durchsuchen',
     'options.wholeTimetableHint': 'Auch Züge, die erst nach den nächsten 4 Wochen fahren. Langsamer',
+    'options.wholeTimetableUnused': 'Die Netzreichweite hat keine Zeiten, daher gilt der Fahrplanzeitraum hier nicht',
 
     'intro.hint': 'Wähle einen Bahnhof und eine Zahl an Umstiegen: Die Karte zeigt jeden Bahnhof, den du mit dem Zug'
         + ' erreichst.',
