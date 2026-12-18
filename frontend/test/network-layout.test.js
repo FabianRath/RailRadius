@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createLayout, degreesOf, isSettled, stepLayout } from '../js/network-layout.js';
+import { createLayout, degreesOf, isSettled, layoutProgress, stepLayout } from '../js/network-layout.js';
 
 function distance(layout, a, b) {
     return Math.hypot(layout.x[a] - layout.x[b], layout.y[a] - layout.y[b]);
@@ -54,4 +54,14 @@ test('separate parts stay apart while the layout runs', () => {
     const gapX = Math.max(lineBox.minX - starBox.maxX, starBox.minX - lineBox.maxX);
     const gapY = Math.max(lineBox.minY - starBox.maxY, starBox.minY - lineBox.maxY);
     assert.ok(Math.max(gapX, gapY) >= 6 * 30 - 1e-9);
+});
+
+test('progress runs from 0 at the start to 1 once settled, half way after half the steps', () => {
+    const layout = createLayout(2, Int32Array.from([0, 1]), 1);
+
+    assert.equal(layoutProgress(layout), 0);
+    for (let tick = 0; tick < 150; tick++) stepLayout(layout);
+    assert.ok(Math.abs(layoutProgress(layout) - 0.5) < 0.01);
+    settle(layout);
+    assert.equal(layoutProgress(layout), 1);
 });

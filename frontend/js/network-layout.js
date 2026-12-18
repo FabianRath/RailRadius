@@ -50,6 +50,7 @@ export function createLayout(nodeCount, edges, startAlpha) {
         nodeCount, edges, strength, bias, x, y, parts,
         vx: new Float64Array(nodeCount),
         vy: new Float64Array(nodeCount),
+        startAlpha,
         alpha: startAlpha,
         order: Int32Array.from({ length: nodeCount }, (_, node) => node),
         tree: newTree(Math.max(16, 2 * nodeCount)),
@@ -59,6 +60,12 @@ export function createLayout(nodeCount, edges, startAlpha) {
 
 export function isSettled(layout) {
     return layout.alpha < ALPHA_MIN;
+}
+
+/** How far the layout has cooled from its start to settled, 0 to 1: alpha falls by the same factor every step. */
+export function layoutProgress({ alpha, startAlpha }) {
+    if (alpha <= ALPHA_MIN) return 1;
+    return Math.log(startAlpha / alpha) / Math.log(startAlpha / ALPHA_MIN);
 }
 
 export function stepLayout(layout) {

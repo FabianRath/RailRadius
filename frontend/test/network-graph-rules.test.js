@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    boundsOf, feedColours, findStations, fitView, labelledNodes, nearestNode, neighbourhood, subgraphEdges,
-    uncrowdedLabels, zoomAt,
+    anchoredView, boundsOf, feedColours, findStations, fitView, labelledNodes, nearestNode, neighbourhood,
+    subgraphEdges, uncrowdedLabels, zoomAt,
 } from '../js/network-graph-rules.js';
 
 test('fitted view puts the layout inside the padded canvas', () => {
@@ -86,4 +86,16 @@ test('a label that overlaps one before it is left out', () => {
     const box = (left, top) => ({ left, top, right: left + 50, bottom: top + 10 });
 
     assert.deepEqual(uncrowdedLabels([box(0, 0), box(40, 5), box(60, 0), box(0, 10)]), [0, 2, 3]);
+});
+
+test('a clicked station stays under the pointer, at the same zoom or closer in, never further out', () => {
+    const fitted = { scale: 0.5, turned: false, offsetX: 0, offsetY: 0 };
+    const kept = anchoredView(fitted, 2, { x: 10, y: -5 }, { x: 300, y: 200 });
+
+    assert.deepEqual(kept, { scale: 2, turned: false, offsetX: 280, offsetY: 210 });
+    assert.deepEqual(anchoredView(fitted, 0.1, { x: 10, y: -5 }, { x: 300, y: 200 }),
+        { scale: 0.5, turned: false, offsetX: 295, offsetY: 202.5 });
+    const turned = anchoredView({ ...fitted, turned: true }, 2, { x: 10, y: -5 }, { x: 300, y: 200 });
+    assert.equal(-5 * turned.scale + turned.offsetX, 300);
+    assert.equal(10 * turned.scale + turned.offsetY, 200);
 });

@@ -32,6 +32,18 @@ export function fitView(bounds, width, height, padding) {
     return { scale, turned, offsetX: width / 2 - centreX * scale, offsetY: height / 2 - centreY * scale };
 }
 
+/**
+ * The view of a new layout when the visitor clicked a station at the canvas point `anchor` at `scale`: that station,
+ * at layout point `point`, stays under the pointer. The zoom stays too, or goes in to that of `fitted`, the view of
+ * the whole layout, when that is closer, so a click never zooms out.
+ */
+export function anchoredView(fitted, scale, point, anchor) {
+    const kept = Math.max(scale, fitted.scale);
+    const across = fitted.turned ? point.y : point.x;
+    const down = fitted.turned ? point.x : point.y;
+    return { scale: kept, turned: fitted.turned, offsetX: anchor.x - across * kept, offsetY: anchor.y - down * kept };
+}
+
 /** Zooms by `factor` within the scale limits, keeping the point under the canvas position (x, y) in place. */
 export function zoomAt(view, x, y, factor, minScale, maxScale) {
     const scale = Math.min(maxScale, Math.max(minScale, view.scale * factor));

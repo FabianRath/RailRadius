@@ -3,8 +3,8 @@ import { icon } from './icons.js';
 import { adjacencyOf } from './network-embedding.js';
 import { degreesOf } from './network-layout.js';
 import {
-    boundsOf, feedColours, findStations, fitView, labelledNodes, nearestNode, neighbourhood, sourceOf, subgraphEdges,
-    uncrowdedLabels, zoomAt,
+    anchoredView, boundsOf, feedColours, findStations, fitView, labelledNodes, nearestNode, neighbourhood, sourceOf,
+    subgraphEdges, uncrowdedLabels, zoomAt,
 } from './network-graph-rules.js';
 import { normalized } from './result-list-rules.js';
 import { cssVar, escapeHtml } from './util.js';
@@ -65,10 +65,11 @@ const fullscreenButton = document.getElementById('networkGraphFullscreen');
 
 // The loaded network. A shown part of it (`shown`) lists its stations in `nodes`, by their index in the network, and
 // carries its own layout: positions, worker, view. The whole network's part stays laid out while a neighbourhood is
-// shown, so going back is instant.
+// shown, so going back is instant. A part is shown only once its layout has settled (`laying` until then).
 let network = null;
 let whole = null;
 let shown = null;
+let laying = null;
 let centreStation = -1;
 let legendOpen = false;
 let press = null;
@@ -87,8 +88,8 @@ export function initNetworkGraph() {
     document.getElementById('networkGraphWhole').addEventListener('click', showWholeNetwork);
     document.getElementById('networkGraphFit').addEventListener('click', () => {
         if (!shown) return;
-        shown.followLayout = true;
-        fitNetwork();
+        shown.view = fittedView(shown.positions);
+        requestDraw();
     });
     fullscreenButton.addEventListener('click', toggleFullscreen);
     document.addEventListener('fullscreenchange', () => {
@@ -126,10 +127,10 @@ async function refreshNetworkGraph() {
     refreshButton.disabled = true;
     status.textContent = 'Loading network graph…';
     const centreId = centreStation >= 0 ? network.stations[centreStation].id : null;
-    whole?.worker.terminate();
-    if (shown !== whole) shown?.worker.terminate();
+    for (const part of new Set([whole, shown, laying])) part?.worker.terminate();
     network = null;
     whole = null;
+    laying = null;
     show(null);
     try {
         loadNetwork(await fetchAdminNetworkGraph());
@@ -221,7 +222,8 @@ function showTypedStation() {
     showNeighbourhood(node);
 }
 
-function showNeighbourhood(centre) {
+/** `anchor` ({ x, y, scale }), for a station clicked on the canvas, keeps it where it was at that zoom. */
+function showNeighbourhood(centre, anchor = null) {
     const depth = Math.min(Number(depthInput.max), Math.max(1, Math.round(Number(depthInput.value)) || 1));
     depthInput.value = depth;
     centreStation = centre;
@@ -230,20 +232,18 @@ function showNeighbourhood(centre) {
     const reached = neighbourhood(network.adjacency, centre, depth);
     const others = reached.nodes.length - 1;
     const allReached = reached.depth < depth ? ', no station lies further out' : '';
-    if (shown && shown !== whole) shown.worker.terminate();
-    show(layOut({
+    display(layOut({
         nodes: reached.nodes,
         edges: subgraphEdges(network.edges, network.stations.length, reached.nodes),
         centre: 0,
         title: `${network.stations[centre].name} and the ${others.toLocaleString()} `
             + `${others === 1 ? 'station' : 'stations'} up to ${reached.depth} `
             + `${reached.depth === 1 ? 'link' : 'links'} away${allReached}`,
-    }, reached.nodes.length > LARGE_PART_STATIONS ? WHOLE_NETWORK_START_ALPHA : NEIGHBOURHOOD_START_ALPHA));
+    }, reached.nodes.length > LARGE_PART_STATIONS ? WHOLE_NETWORK_START_ALPHA : NEIGHBOURHOOD_START_ALPHA), anchor);
 }
 
 function showWholeNetwork() {
     if (!network) return;
-    if (shown && shown !== whole) shown.worker.terminate();
     centreStation = -1;
     stationInput.value = '';
     clearButton.hidden = true;
@@ -254,7 +254,20 @@ function showWholeNetwork() {
         centre: -1,
         title: `Whole network: ${network.stations.length.toLocaleString()} stations`,
     }, WHOLE_NETWORK_START_ALPHA);
-    show(whole);
+    display(whole, null);
+}
+
+/** Shows `part` once its layout has settled; until then the graph shown before stays and the status counts up. */
+function display(part, anchor) {
+    if (laying && laying !== whole && laying !== part) laying.worker.terminate();
+    laying = null;
+    part.anchor = anchor;
+    if (part.positions.length > 0) {
+        show(part);
+        return;
+    }
+    laying = part;
+    showProgress();
 }
 
 /** Adds to `part` what drawing it needs and starts laying it out in a worker of its own. */
@@ -263,19 +276,19 @@ function layOut(part, startAlpha) {
     part.adjacency = adjacencyOf(part.degrees, part.edges);
     Object.assign(part, feedColours(part.nodes.map(node => network.stations[node].id), FEED_COLOURS.length));
     part.positions = new Float32Array(0);
-    part.settled = false;
-    part.view = { scale: 1, offsetX: 0, offsetY: 0, turned: false };
-    // Until the view is moved it follows the layout as it spreads out
-    part.followLayout = true;
+    part.progress = 0;
+    part.view = null;
     part.worker = new Worker(new URL('./network-layout-worker.js', import.meta.url), { type: 'module' });
     part.worker.onmessage = ({ data }) => {
+        if (!data.positions) {
+            part.progress = data.progress;
+            if (part === laying) showProgress();
+            return;
+        }
         part.positions = data.positions;
-        const settledNow = data.settled && !part.settled;
-        part.settled = data.settled;
-        if (part !== shown) return;
-        if (settledNow) showGraphStatus();
-        if (part.followLayout) fitNetwork();
-        else requestDraw();
+        if (part !== laying) return;
+        laying = null;
+        show(part);
     };
     part.worker.onerror = event => {
         status.textContent = `Network layout failed: ${event.message}`;
@@ -286,15 +299,38 @@ function layOut(part, startAlpha) {
 
 /** Puts a laid-out part on the canvas, or clears it for null. */
 function show(part) {
+    if (shown && shown !== whole && shown !== part) shown.worker.terminate();
     shown = part;
     press = null;
     hoveredNode = -1;
     hoverStatus.textContent = HOVER_HINT;
     legendOpen = false;
     showLegend();
-    if (part) showGraphStatus();
-    if (part?.followLayout) fitNetwork();
-    else requestDraw();
+    if (part) {
+        part.view ??= startView(part);
+        showGraphStatus();
+    }
+    requestDraw();
+}
+
+/** The whole part in view, or for a clicked station that station where it was, at that zoom or closer in. */
+function startView(part) {
+    const fitted = fittedView(part.positions);
+    if (!part.anchor) return fitted;
+    const { x, y, scale } = part.anchor;
+    const centre = { x: part.positions[2 * part.centre], y: part.positions[2 * part.centre + 1] };
+    return anchoredView(fitted, scale, centre, { x, y });
+}
+
+function fittedView(positions) {
+    const fitted = fitView(boundsOf(positions), canvasSize.width, canvasSize.height, FIT_PADDING_PX);
+    return fitted.scale <= MAX_FIT_SCALE ? fitted
+        : zoomAt(fitted, canvasSize.width / 2, canvasSize.height / 2, MAX_FIT_SCALE / fitted.scale, 0, Infinity);
+}
+
+function showProgress() {
+    status.textContent = `${laying.title} · laying out… ${Math.round(100 * laying.progress)} %`;
+    requestDraw();
 }
 
 function showLegend() {
@@ -312,8 +348,7 @@ function showLegend() {
 }
 
 function showGraphStatus() {
-    status.textContent = `${shown.title} · ${(shown.edges.length / 2).toLocaleString()} links · `
-        + (shown.settled ? 'layout settled' : 'laying out…');
+    status.textContent = `${shown.title} · ${(shown.edges.length / 2).toLocaleString()} links`;
 }
 
 function resizeCanvas() {
@@ -325,22 +360,11 @@ function resizeCanvas() {
     context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     // Keeps the centre of what was in view in the centre
     for (const part of new Set([shown, whole])) {
-        if (!part) continue;
+        if (!part?.view) continue;
         part.view.offsetX += (width - canvasSize.width) / 2;
         part.view.offsetY += (height - canvasSize.height) / 2;
     }
     canvasSize = { width, height };
-    if (shown?.followLayout) fitNetwork();
-    else requestDraw();
-}
-
-function fitNetwork() {
-    const bounds = boundsOf(shown.positions);
-    if (bounds) {
-        const fitted = fitView(bounds, canvasSize.width, canvasSize.height, FIT_PADDING_PX);
-        shown.view = fitted.scale <= MAX_FIT_SCALE ? fitted
-            : zoomAt(fitted, canvasSize.width / 2, canvasSize.height / 2, MAX_FIT_SCALE / fitted.scale, 0, Infinity);
-    }
     requestDraw();
 }
 
@@ -355,12 +379,25 @@ function requestDraw() {
 
 function draw() {
     context.clearRect(0, 0, canvasSize.width, canvasSize.height);
-    if (!shown || shown.positions.length === 0) return;
+    if (!shown) {
+        if (laying) drawProgress();
+        return;
+    }
     const focus = focusOf(hoveredNode);
     drawLinks(focus);
     const visible = drawStations(focus);
     drawCentre();
     drawLabels(focus, visible);
+}
+
+/** Nothing laid out yet, as on the first visit to the tab: the layout's progress in the middle of the canvas. */
+function drawProgress() {
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.font = `14px ${cssVar('--font-ui')}`;
+    context.fillStyle = cssVar('--muted');
+    context.fillText(`Laying out ${laying.nodes.length.toLocaleString()} stations… `
+        + `${Math.round(100 * laying.progress)} %`, canvasSize.width / 2, canvasSize.height / 2);
 }
 
 /** The node a pointer is on with its neighbours, which stay bright while everything else dims. */
@@ -545,21 +582,20 @@ function nodeAt(point) {
 }
 
 function startPointer(event) {
-    if (event.button !== 0 || !shown || shown.positions.length === 0) return;
+    if (event.button !== 0 || !shown) return;
     canvas.setPointerCapture(event.pointerId);
     press = { node: nodeAt(canvasPoint(event)), x: event.clientX, y: event.clientY, moved: false };
 }
 
 /** A press drags the view, wherever it starts; one that hardly moves is a click on the station under it. */
 function movePointer(event) {
-    if (!shown || shown.positions.length === 0) return;
+    if (!shown) return;
     if (!press) {
         setHoveredNode(nodeAt(canvasPoint(event)));
         return;
     }
     if (!press.moved && Math.hypot(event.clientX - press.x, event.clientY - press.y) < CLICK_DISTANCE_PX) return;
     press.moved = true;
-    shown.followLayout = false;
     canvas.classList.add('is-panning');
     shown.view.offsetX += event.clientX - press.x;
     shown.view.offsetY += event.clientY - press.y;
@@ -573,7 +609,8 @@ function endPointer(event) {
     const clicked = event.type === 'pointerup' && !press.moved ? press.node : -1;
     press = null;
     canvas.classList.remove('is-panning');
-    if (clicked >= 0 && clicked !== shown.centre) showNeighbourhood(shown.nodes[clicked]);
+    if (clicked < 0 || clicked === shown.centre) return;
+    showNeighbourhood(shown.nodes[clicked], { x: screenX(clicked), y: screenY(clicked), scale: shown.view.scale });
 }
 
 function setHoveredNode(node) {
@@ -588,13 +625,12 @@ function stationDescription(node) {
     const { name, id } = stationOf(node);
     const degree = network.degrees[shown.nodes[node]];
     return `${name} (${id}) · ${degree} linked ${degree === 1 ? 'station' : 'stations'}`
-        + ' · click for its neighbourhood';
+        + (node === shown.centre ? '' : ' · click for its neighbourhood');
 }
 
 function zoomAtPointer(event) {
     if (!shown) return;
     event.preventDefault();
-    shown.followLayout = false;
     const { x, y } = canvasPoint(event);
     shown.view = zoomAt(shown.view, x, y, event.deltaY < 0 ? ZOOM_FACTOR : 1 / ZOOM_FACTOR, MIN_SCALE, MAX_SCALE);
     requestDraw();

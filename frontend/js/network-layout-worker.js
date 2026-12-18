@@ -1,31 +1,22 @@
-// Runs the admin network graph's layout off the page's thread and posts the positions about once per frame.
-import { createLayout, isSettled, stepLayout } from './network-layout.js';
+// Runs one layout of the admin network graph off the page's thread: posts its progress now and then, and the
+// positions once, when it has settled, so the page never shows stations still moving.
+import { createLayout, isSettled, layoutProgress, stepLayout } from './network-layout.js';
 
-const POST_INTERVAL_MS = 16;
-
-let layout = null;
-let running = false;
+const PROGRESS_INTERVAL_MS = 200;
 
 self.onmessage = ({ data }) => {
-    layout = createLayout(data.nodeCount, data.edges, data.startAlpha);
-    if (!running) {
-        running = true;
-        setTimeout(runBatch);
-    }
-};
-
-function runBatch() {
-    const started = performance.now();
-    do {
+    const layout = createLayout(data.nodeCount, data.edges, data.startAlpha);
+    let posted = performance.now();
+    while (!isSettled(layout)) {
         stepLayout(layout);
-    } while (!isSettled(layout) && performance.now() - started < POST_INTERVAL_MS);
+        if (performance.now() - posted < PROGRESS_INTERVAL_MS) continue;
+        self.postMessage({ progress: layoutProgress(layout) });
+        posted = performance.now();
+    }
     const positions = new Float32Array(2 * layout.nodeCount);
     for (let node = 0; node < layout.nodeCount; node++) {
         positions[2 * node] = layout.x[node];
         positions[2 * node + 1] = layout.y[node];
     }
-    const settled = isSettled(layout);
-    self.postMessage({ positions, settled }, [positions.buffer]);
-    running = !settled;
-    if (running) setTimeout(runBatch);
-}
+    self.postMessage({ positions }, [positions.buffer]);
+};
