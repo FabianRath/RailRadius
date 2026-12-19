@@ -10,11 +10,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { postForm } from '../station-names/http.mjs';
+import { overpass } from '../lib/http.mjs';
 import { classify } from './classify.mjs';
 import { FEEDS } from './feeds.mjs';
 
-const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
 const QUERY_HEAD = '[out:json][timeout:900][maxsize:1073741824];';
 const QUERIES = {
   routes: area => `${QUERY_HEAD}${area}
@@ -66,7 +65,7 @@ async function osmAnswer(name) {
   mkdirSync(osmDir, { recursive: true });
   console.log(`${feed.country}: querying Overpass for ${name}`);
   const area = `area["ISO3166-1"="${feed.country}"][admin_level=2]->.a;`;
-  const answer = await postForm(OVERPASS_URL, { data: QUERIES[name](area) }, 'application/json');
+  const answer = await overpass(QUERIES[name](area));
   writeFileSync(file, JSON.stringify(answer));
   return answer;
 }
