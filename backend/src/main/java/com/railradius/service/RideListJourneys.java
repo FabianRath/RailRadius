@@ -118,8 +118,10 @@ public class RideListJourneys {
         int maxWaitSeconds = options.maxTransferMins() * GtfsTime.SECONDS_PER_MINUTE;
         int sameDayWaitSeconds = departureSeconds - arrivalSeconds;
         int overnightWaitSeconds = sameDayWaitSeconds + GtfsTime.SECONDS_PER_DAY;
+        // Past midnight at most as long as diffMinutes counts as crossing it, so a journey's minutes count the wait
+        int overnightMaxWaitSeconds = Math.min(maxWaitSeconds, GtfsTime.MAX_OVERNIGHT_GAP_SECONDS);
         return sameDayWaitSeconds >= minWaitSeconds && sameDayWaitSeconds <= maxWaitSeconds
                 || overnightWaitSeconds >= minWaitSeconds
-                && overnightWaitSeconds <= CompactTransferRound.overnightMaxWaitSeconds(maxWaitSeconds);
+                && overnightWaitSeconds <= overnightMaxWaitSeconds;
     }
 }

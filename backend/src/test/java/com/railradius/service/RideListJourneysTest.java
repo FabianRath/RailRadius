@@ -38,8 +38,7 @@ class RideListJourneysTest {
 
         CompactResult search(String startId, int maxTransfers, NetworkMode mode) {
             return GtfsTestFixtures.search(graph).search(startId, maxTransfers, MIN_WAIT_MINUTES, MAX_WAIT_MINUTES,
-                    mode, SearchHorizon.FOUR_WEEKS, CompactReachabilitySearch.NO_DEADLINE, paths -> {},
-                            new SearchCounters());
+                    mode, SearchHorizon.FOUR_WEEKS, NativeReachabilitySearch.NO_DEADLINE, paths -> {});
         }
     }
 
@@ -100,8 +99,7 @@ class RideListJourneysTest {
         assertThat(america.region()).isEqualTo("north-america");
         TransitGraph browser = TransitGraph.withToday(GtfsTestFixtures.TODAY);
         browser.serve(BrowserDataStoreTest.read(america));
-        CompactResult inBrowser = GtfsTestFixtures.search(browser).search("testamerica:AM1", 1, MIN_WAIT_MINUTES,
-                MAX_WAIT_MINUTES, CompactReachabilitySearch.NO_DEADLINE, paths -> {});
+        CompactResult inBrowser = GtfsTestFixtures.liveResult(browser, "testamerica:AM1", 1);
         List<CompactResult.Ride> rides = ridesTo(inBrowser, "testamerica:AM3", 0);
         CompactResult onServer = fixture.search("testamerica:AM1", 1);
         assertThat(ridesTo(onServer, "testamerica:AM3", 0).getFirst().trip()).isGreaterThan(rides.getFirst().trip());

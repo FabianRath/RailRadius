@@ -1,6 +1,5 @@
-//! The rides of one round, a row per boarded trip, kept until the next round has boarded from their arrivals (Java's
-//! `RoundRides`). Ride r has records `record_start(r)` up to `record_start(r + 1)`, one per stop after its board
-//! event that it recorded.
+//! The rides of one round, a row per boarded trip, kept until the next round has boarded from their arrivals. Ride r
+//! has records `record_start(r)` up to `record_start(r + 1)`, one per stop after its board event that it recorded.
 
 use super::arena::{LabelArena, NONE};
 
@@ -77,5 +76,36 @@ impl RoundRides {
                 *previous = labels.trimmed_index(*previous);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const EVERY_DAY: u64 = u64::MAX;
+
+    // A search that goes on after its result (#187) trims the arena while the last round's rides wait to be boarded
+    // from: they must keep their labels and point to them where the trim moved them
+    #[test]
+    fn rides_keep_the_labels_they_boarded_from_through_a_trim() {
+        let mut labels = LabelArena::default();
+        labels.add(0, 0, 1, 10, NONE, EVERY_DAY);
+        let first = labels.add(1, 0, 1, 20, NONE, EVERY_DAY);
+        labels.add(2, 0, 1, 30, NONE, EVERY_DAY);
+        let second = labels.add(3, 1, 2, 40, first, EVERY_DAY);
+        let mut rides = RoundRides::default();
+        rides.add(0, second, 40, EVERY_DAY, 1);
+        rides.add(5, NONE, 0, EVERY_DAY, 1);
+
+        labels.start_trim();
+        rides.keep_boarded_from(&mut labels);
+        labels.trim();
+        rides.remap_boarded_from(&labels);
+
+        assert_eq!(labels.len(), 2);
+        assert_eq!(labels.trip(rides.previous(0)), 3);
+        assert_eq!(labels.trip(labels.previous(rides.previous(0))), 1);
+        assert_eq!(rides.previous(1), NONE);
     }
 }

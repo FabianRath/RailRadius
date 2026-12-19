@@ -1,4 +1,4 @@
-//! The search's timetable in flat arrays (Java's `TimetableStore`, `StoreNetworks`, `StationCounts`).
+//! The search's timetable in flat arrays (Java's `TimetableStore`, `StationCounts`).
 //!
 //! A trip's stops are events `trip_first_event[trip]` up to `trip_first_event[trip + 1]`. Event e leaves its station at
 //! `ev_dep_sec[e]` towards event e + 1, or has no leg there ([`NO_LEG`]); it arrives at `ev_arr_sec[e]`, [`NO_LEG`] on
@@ -451,4 +451,49 @@ fn find(parent: &mut [usize], station: usize) -> usize {
         current = next;
     }
     root
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Trip 0 runs from station 0 to 1, trip 1 from station 2 to 3, and trip 2 from station 1 to 4, every day.
+    fn two_networks() -> Store {
+        Store::new(Parts {
+            station_count: 5,
+            trip_first_event: vec![0, 2, 4, 6],
+            ev_station: vec![0, 1, 2, 3, 1, 4],
+            ev_dep_sec: vec![28_800, NO_LEG, 28_800, NO_LEG, 36_000, NO_LEG],
+            ev_arr_sec: vec![NO_LEG, 32_400, NO_LEG, 32_400, NO_LEG, 39_600],
+            day_patterns: DayPatterns::new(vec![ServiceDays::every_day()]),
+            trip_day_pattern: vec![0; 3],
+            trip_quality: vec![0; 3],
+            regular_departure: vec![u64::MAX],
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn trips_that_share_no_station_are_separate_networks_and_a_shared_station_joins_them() {
+        let store = two_networks();
+        let (first, second) = (store.network_of(0), store.network_of(2));
+
+        assert_eq!(first.trip_count() + second.trip_count(), store.trip_count());
+        assert_eq!(second.trip_count(), 1);
+        assert_eq!((first.first_station, first.end_station), (0, 5));
+        assert_eq!(store.network_of(4).first_trip, first.first_trip);
+        assert_ne!(first.first_trip, second.first_trip);
+    }
+
+    #[test]
+    fn durations_below_the_limit_keep_their_value() {
+        assert_eq!(packed_minutes(0), Ok(0));
+        assert_eq!(packed_minutes(i32::from(u16::MAX) - 1), Ok(u16::MAX - 1));
+    }
+
+    #[test]
+    fn a_journey_too_long_to_pack_fails_instead_of_wrapping_around() {
+        assert!(packed_minutes(i32::from(u16::MAX)).is_err());
+        assert!(packed_minutes(-1).is_err());
+    }
 }

@@ -188,7 +188,7 @@ class SearchSnapshotTest {
     static String dump(TransitGraph graph, SearchSnapshot.RideFormat rideFormat, NetworkMode mode,
                        SearchHorizon horizon) throws IOException {
         StringWriter out = new StringWriter();
-        new SearchSnapshot(graph, rideFormat, mode, horizon).writeEveryStation(out);
+        new SearchSnapshot(graph, GtfsTestFixtures.search(graph), rideFormat, mode, horizon).writeEveryStation(out);
         return out.toString();
     }
 
@@ -196,7 +196,7 @@ class SearchSnapshotTest {
     static String dump(TransitGraph graph, SearchSnapshot.RideFormat rideFormat, NetworkMode mode,
                        SearchHorizon horizon, List<String> startIds) throws IOException {
         StringWriter out = new StringWriter();
-        new SearchSnapshot(graph, rideFormat, mode, horizon).write(startIds, out);
+        new SearchSnapshot(graph, GtfsTestFixtures.search(graph), rideFormat, mode, horizon).write(startIds, out);
         return out.toString();
     }
 

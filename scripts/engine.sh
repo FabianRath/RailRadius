@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # The search in Rust (#273): engine/, built to WebAssembly into the gitignored frontend/engine/ (search.wasm and its
 # loader engine.js), where the page runs it (#12), and as a native library into engine/target/release/, which the
-# server runs through FFM (railradius.search.engine-dir). Without those builds the page searches on the server and the
-# server with its Java search. check: the engine's unit tests, then the build check (#10, engine/js/check.mjs) that the
-# browser engine finds exactly what the server's Java search finds on gtfs-mini; it reads what the backend's tests
-# leave in backend/target/browser-engine-check/, so run `mvn -q -f backend/pom.xml test` first (the backend's tests
-# check the native library the same way, NativeReachabilitySearchTest). Needs cargo with the wasm32-unknown-unknown
-# target (from ~/.cargo/bin when that is not on the PATH) and Node.
+# server searches with through FFM (railradius.search.engine-dir). Without the WebAssembly the page searches on the
+# server; without the native library the server does not start and the backend's tests that search fail. check: the
+# engine's unit tests, then the build check (#10, engine/js/check.mjs) that the browser engine finds exactly what the
+# server finds on gtfs-mini; it reads what the backend's tests leave in backend/target/browser-engine-check/, so run
+# `mvn -q -f backend/pom.xml test` first. Needs cargo with the wasm32-unknown-unknown target (from ~/.cargo/bin when
+# that is not on the PATH) and Node.
 # Usage: scripts/engine.sh build|check|verify   (verify: build, then check)
 set -euo pipefail
 cd "$(dirname "$0")/.."

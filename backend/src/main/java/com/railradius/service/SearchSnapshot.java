@@ -48,6 +48,7 @@ final class SearchSnapshot {
     private static final int MAX_TRANSFER_MINUTES = 180;
     // Relative to backend/, where Maven runs the main
     private static final Path BENCH_FILE = Path.of("../docs/bench-stations.txt");
+    private static final String DEFAULT_ENGINE_DIR = "../engine/target/release";
     private static final String GZIP_SUFFIX = ".gz";
     private static final String FIELD_SEPARATOR = "\t";
     private static final String RIDE_SEPARATOR = " | ";
@@ -79,21 +80,13 @@ final class SearchSnapshot {
     }
 
     private final TransitGraph graph;
-    private final TimedSearch search;
+    private final NativeReachabilitySearch search;
     private final RideFormat rideFormat;
     private final NetworkMode mode;
     private final SearchHorizon horizon;
 
-    /**
-     * Searches with the Java search in the mode (#280) over the horizon (#274); the dump doesn't say which, its file
-     * name does.
-     */
-    SearchSnapshot(TransitGraph graph, RideFormat rideFormat, NetworkMode mode, SearchHorizon horizon) {
-        this(graph, new CompactReachabilitySearch(graph), rideFormat, mode, horizon);
-    }
-
-    /** Searches with this search, such as the Rust engine's (#273). */
-    SearchSnapshot(TransitGraph graph, TimedSearch search, RideFormat rideFormat, NetworkMode mode,
+    /** Searches in the mode (#280) over the horizon (#274); the dump doesn't say which, its file name does. */
+    SearchSnapshot(TransitGraph graph, NativeReachabilitySearch search, RideFormat rideFormat, NetworkMode mode,
                    SearchHorizon horizon) {
         this.graph = graph;
         this.search = search;
@@ -110,7 +103,7 @@ final class SearchSnapshot {
                 out.write("## " + startId + " maxTransfers " + maxTransfers + "\n");
                 // No deadline: the oracle must answer every search, however slow the machine
                 CompactResult result = search.search(startId, maxTransfers, MIN_TRANSFER_MINUTES,
-                        MAX_TRANSFER_MINUTES, mode, horizon, CompactReachabilitySearch.NO_DEADLINE, roundPaths -> {});
+                        MAX_TRANSFER_MINUTES, mode, horizon, NativeReachabilitySearch.NO_DEADLINE, roundPaths -> {});
                 Map<String, List<CompactResult.PathSummary>> pathsByStation = new TreeMap<>();
                 result.forEachStation(pathsByStation::put);
                 for (Map.Entry<String, List<CompactResult.PathSummary>> station : pathsByStation.entrySet()) {
@@ -244,8 +237,8 @@ final class SearchSnapshot {
 
     /**
      * Args: binary cache file, bench set, today (yyyy-mm-dd), output file, mode ({@code strict} or
-     * {@code same-result}), and optionally the directory of the Rust engine's library to search with (#273) instead
-     * of the Java search. Paths are relative to backend/.
+     * {@code same-result}), and optionally the directory of the engine's library (#273), by default where
+     * {@code scripts/engine.sh build} puts it. Paths are relative to backend/.
      */
     public static void main(String[] args) throws IOException {
         if (args.length != 5 && args.length != 6) {
@@ -261,9 +254,8 @@ final class SearchSnapshot {
         if (startIds.isEmpty()) throw new IllegalArgumentException("No starts in bench set " + args[1]);
         List<String> unknown = startIds.stream().filter(id -> graph.getStation(id) == null).toList();
         if (!unknown.isEmpty()) throw new IllegalArgumentException("Not in the cache file: " + unknown);
-        TimedSearch search = args.length == 5 ? new CompactReachabilitySearch(graph)
-                : new NativeReachabilitySearch(graph, NativeEngine.load(Path.of(args[5]))
-                        .orElseThrow(() -> new IllegalArgumentException("No engine library in " + args[5])));
+        NativeReachabilitySearch search =
+                new NativeReachabilitySearch(graph, args.length == 6 ? args[5] : DEFAULT_ENGINE_DIR);
         try (Writer out = writer(Path.of(args[3]))) {
             new SearchSnapshot(graph, search, rideFormat, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS)
                     .write(startIds, out);

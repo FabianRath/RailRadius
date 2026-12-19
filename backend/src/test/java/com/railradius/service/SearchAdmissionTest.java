@@ -216,7 +216,7 @@ class SearchAdmissionTest {
     // The clock stands still, so the budget never refills
     private static SearchAdmission admissionWithBudget(ReachabilityCache cache, int tokens) {
         return GtfsTestFixtures.admission(gtfs, cache, GtfsTestFixtures.gate(2, 6),
-                new SearchRateLimiter(tokens, 1, () -> 0L), CompactReachabilitySearch.NO_DEADLINE);
+                new SearchRateLimiter(tokens, 1, () -> 0L), NativeReachabilitySearch.NO_DEADLINE);
     }
 
     private static SearchAdmission admissionWithGate(int permits, int maxQueued, Duration deadline) {
@@ -225,8 +225,7 @@ class SearchAdmissionTest {
     }
 
     private static CompactResult searchedAlone() {
-        return GtfsTestFixtures.search(gtfs).search(START_ID, MAX_TRANSFERS, 0, 180,
-                CompactReachabilitySearch.NO_DEADLINE, roundPaths -> {});
+        return GtfsTestFixtures.liveResult(gtfs, START_ID, MAX_TRANSFERS);
     }
 
     /** A search on another thread that stops after its first round until released, then runs afterRelease. */

@@ -292,7 +292,7 @@ footer { margin-top: 56px; font-size: 13px; color: var(--muted); border-top: 1px
           <div class="flow-body"><h3>Gate: 2 permits, 6 waiting</h3><p class="muted">The permits bound the heap, since each keeps a ~170 MB scratch. A full queue refuses; with a permit, stored results are checked once more.</p>
             <div class="exits"><span class="exit no">503 BUSY</span></div></div></div>
         <div class="flow-step"><div class="flow-rail"><div class="flow-dot"></div><div class="flow-line"></div></div>
-          <div class="flow-body"><h3>Search, round by round</h3><p class="muted">The search in Rust, called through Java's FFM API (<code>NativeReachabilitySearch</code>); the Java <code>CompactReachabilitySearch</code> it was ported from is the fallback and the check. Each round's stations stream out as it ends. Past the 30 s deadline the search stops, stores nothing and frees its permit.</p>
+          <div class="flow-body"><h3>Search, round by round</h3><p class="muted">The search in Rust, called through Java's FFM API (<code>NativeReachabilitySearch</code>), ported line for line from the Java search it replaced. Each round's stations stream out as it ends. Past the 30 s deadline the search stops, stores nothing and frees its permit.</p>
             <div class="exits"><span class="exit ok">stored in cache</span><span class="exit no">503 TOO_SLOW</span></div></div></div>
         <div class="flow-step"><div class="flow-rail"><div class="flow-dot"></div><div class="flow-line"></div></div>
           <div class="flow-body"><h3>Warm up</h3><p class="muted">After a stream with N &lt; 5, <code>ReachabilityWarmer</code> searches 5 transfers in the background, but only when the gate is idle, one at a time, at most once per client every 200 s, and only at the default wait. Every higher count is then a cut-down.</p></div></div>
@@ -312,7 +312,7 @@ footer { margin-top: 56px; font-size: 13px; color: var(--muted); border-top: 1px
 
       <div class="phase">
         <div class="phase-head"><span class="phase-num">STEP 2</span><h3>Sweep departures against arrivals</h3>
-          <p><code>TransferWindowInts</code>: a sliding window over the station's sorted arrivals.</p></div>
+          <p>The transfer window (<code>window.rs</code>): a sliding window over the station's sorted arrivals.</p></div>
         <div class="phase-body">
           <div class="scroll-x"><svg id="window-svg" viewBox="0 0 640 200" style="min-width:520px;width:100%;height:auto" role="img" aria-label="Transfer window at a station"></svg></div>
           <p>Each departure boards from the arrival inside the wait window (min … max) that gives the <b>shortest journey so far</b>. A later arrival can win if its journey started later. Slower arrivals board too, but only for days of the departing train that no faster one covers. Waits past midnight use a second window with the arrivals moved a day back.</p>
@@ -337,14 +337,14 @@ footer { margin-top: 56px; font-size: 13px; color: var(--muted); border-top: 1px
         <div class="phase-head"><span class="phase-num">STEP 4</span><h3>Ride boarded trips forward</h3>
           <p>Every stop after boarding becomes an arrival, unless pruning stops the ride.</p></div>
         <div class="phase-body">
-          <p><code>TripProgressFlat</code> keeps, per stop of each reached trip, the shortest duration and the days of rides recorded there. A ride stops as soon as it is no faster and all its days are already reached: an earlier ride got there with no more transfers and stays ahead for the rest of the trip.</p>
+          <p>The trip progress (<code>progress.rs</code>) keeps, per stop of each reached trip, the shortest duration and the days of rides recorded there. A ride stops as soon as it is no faster and all its days are already reached: an earlier ride got there with no more transfers and stays ahead for the rest of the trip.</p>
           <p class="muted">Arrival time is part of the state, so a slower but earlier arrival that catches a better train is kept (B2), and so is a slower ride on days the faster one does not run (B33). Riding runs in station index order, after the parallel choice.</p>
         </div>
       </div>
 
       <div class="phase">
         <div class="phase-head"><span class="phase-num">STEP 5</span><h3>Choose each station's shown path</h3>
-          <p><code>RegularJourneyChooser</code>, once the round ends. Later rounds only add paths with more transfers, so this choice is final.</p></div>
+          <p>The chooser (<code>journey_days.rs</code>), once the round ends. Later rounds only add paths with more transfers, so this choice is final.</p></div>
         <div class="phase-body">
           <p>Candidates: the fastest ride with this transfer count and every ride at most <b>30 min slower</b>. The shown path is the fastest that runs on at least <b>half as many days</b> as the most frequent candidate, so a slightly faster train that runs on a few days doesn't hide the regular one (B26).</p>
           <p class="muted">A chosen path not faster than one with fewer transfers is left out. That is why Salzburg via Linz (2 h 55, 1 transfer) never shows in the toy: the direct IC takes 2 h 30.</p>
@@ -358,7 +358,7 @@ footer { margin-top: 56px; font-size: 13px; color: var(--muted); border-top: 1px
 <section class="view" id="view-browser" hidden>
   <div class="block">
     <h2>Two ways to search, one result</h2>
-    <p>The page runs the search in the browser when it can: the server's Java search ported line for line to Rust and compiled to WebAssembly, on a trimmed copy of the timetable. The server's SSE stream is the fallback. Both show the same stations, because the port picks them as <code>ShownStations</code> does, and the build check compares the two on every station of the test feeds.</p>
+    <p>The page runs the search in the browser when it can: the server's search in Rust, compiled to WebAssembly, on a trimmed copy of the timetable. The server's SSE stream is the fallback. Both show the same stations, because the port picks them as <code>ShownStations</code> does, and the build check compares the two on every station of the test feeds.</p>
     <div class="split">
       <div class="card">
         <span class="tag r1">preferred</span>
@@ -553,7 +553,7 @@ footer { margin-top: 56px; font-size: 13px; color: var(--muted); border-top: 1px
 
   <div class="block">
     <h2>A search's scratch space</h2>
-    <p>Per running search, a <code>SearchScratch</code> of flat arrays that are reused and never shrink (one per gate permit). Durations are <code>char</code>s (<code>PackedMinutes</code>, up to 65,534 min), because these columns hold millions of entries. Byte layouts per entry:</p>
+    <p>Per running search, a scratch of flat arrays that are reused and never shrink (one per gate permit). Durations are 16-bit (up to 65,534 min), because these columns hold millions of entries. Byte layouts per entry, as the Java search the engine was ported from laid them out (#273):</p>
     <div class="figure">
       <div class="legend"><span><i class="f-int"></i>int (4 B)</span><span><i class="f-short"></i>short (2 B)</span><span><i class="f-char"></i>char (2 B)</span><span><i class="f-long"></i>long (8 B)</span></div>
       <div class="bytes" id="bytes"></div>

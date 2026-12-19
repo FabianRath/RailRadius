@@ -1,6 +1,6 @@
 //! Running days: a service's exact days ([`ServiceDays`]), each distinct set once ([`DayPatterns`]), and the masks a
-//! search compares them as, per horizon (#274). The Java originals: `ServiceDays`, `DayPatterns`, `HorizonDays`,
-//! `WeekPeriodDays`, `SearchHorizon`, `NetworkMode`.
+//! search compares them as, per horizon (#274). Their Java counterparts: `ServiceDays`, `DayPatterns`, `SearchHorizon`,
+//! `NetworkMode`.
 
 use std::collections::HashMap;
 
@@ -396,5 +396,33 @@ mod tests {
     fn whole_timetable_sunday_moves_to_both_mondays() {
         let sunday = 1 << SUNDAY;
         assert_eq!(Horizon::WholeTimetable.moved_forward(sunday, 1), 1 | 1 << DAYS_PER_WEEK);
+    }
+
+    // 2026-01-01, a Thursday: the periods start on Monday 2025-12-29
+    const THURSDAY: i32 = 20_454;
+
+    #[test]
+    fn whole_timetable_mask_has_a_bit_per_weekday_of_each_period_from_today() {
+        // Thursday and Monday of period 0, Monday of period 1
+        let days = days_of(&[THURSDAY, THURSDAY + 4, THURSDAY + 39]);
+        assert_eq!(Horizon::WholeTimetable.mask(&days, THURSDAY), 1 << 3 | 1 | 1 << DAYS_PER_WEEK);
+        // The day before today, and the Monday after the last period
+        let outside = days_of(&[THURSDAY - 1, THURSDAY - 3 + PERIOD_HORIZON_DAYS]);
+        assert_eq!(Horizon::WholeTimetable.mask(&outside, THURSDAY), 0);
+    }
+
+    #[test]
+    fn a_service_without_calendar_runs_on_every_day_of_the_horizon() {
+        assert_eq!(Horizon::FourWeeks.mask(&ServiceDays::every_day(), THURSDAY), HORIZON_ALL);
+        assert_eq!(HORIZON_ALL.count_ones(), HORIZON_DAYS as u32);
+        assert_eq!(Horizon::WholeTimetable.mask(&ServiceDays::every_day(), THURSDAY), PERIOD_ALL);
+    }
+
+    #[test]
+    fn the_last_periods_sunday_moves_only_to_its_own_monday_and_no_shift_keeps_the_mask() {
+        let last_sunday = 1 << ((PERIODS - 1) * DAYS_PER_WEEK + SUNDAY);
+        assert_eq!(Horizon::WholeTimetable.moved_forward(last_sunday, 1), 1 << ((PERIODS - 1) * DAYS_PER_WEEK));
+        assert_eq!(Horizon::WholeTimetable.moved_forward(1 << SUNDAY, 0), 1 << SUNDAY);
+        assert_eq!(Horizon::FourWeeks.moved_forward(1 << 6, 0), 1 << 6);
     }
 }

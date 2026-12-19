@@ -13,14 +13,16 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
- * The search with times on the Rust engine (#273, {@link NativeEngine}): it finds exactly what
- * {@link CompactReachabilitySearch} finds, which stays the oracle it is checked against until it is removed. The
- * engine searches a copy of the served store, made at the first search on it. Without the engine's library, which
- * {@code scripts/engine.sh build} makes, the server searches with the Java search instead.
+ * The search with times (#273): the Rust engine ({@link NativeEngine}, {@code engine/}) searches a copy of the served
+ * store, made at the first search on it. The server does not start without the engine's library, which
+ * {@code scripts/engine.sh build} makes.
  */
 @Component
 @Slf4j
-public class NativeReachabilitySearch implements TimedSearch {
+public class NativeReachabilitySearch {
+
+    /** A search that may run as long as it takes. */
+    public static final Duration NO_DEADLINE = Duration.ofNanos(Long.MAX_VALUE);
 
     private final TransitGraph graph;
     private final NativeEngine engine;
@@ -28,11 +30,13 @@ public class NativeReachabilitySearch implements TimedSearch {
     private TimetableStore copiedFrom;
     private NativeEngine.Store copy;
 
+    /** @throws IllegalStateException without the engine's library in the folder */
     @Autowired
     public NativeReachabilitySearch(
             TransitGraph graph, @Value("${railradius.search.engine-dir:../engine/target/release}") String engineDir) {
-        this(graph, NativeEngine.load(Path.of(engineDir)).orElse(null));
-        if (engine == null) log.warn("No search engine library in {}: searching with the Java search", engineDir);
+        this(graph, NativeEngine.load(Path.of(engineDir)).orElseThrow(() -> new IllegalStateException(
+                "No search engine library in " + Path.of(engineDir).toAbsolutePath()
+                        + ": build it with scripts/engine.sh build, or set railradius.search.engine-dir")));
     }
 
     NativeReachabilitySearch(TransitGraph graph, NativeEngine engine) {
@@ -40,17 +44,14 @@ public class NativeReachabilitySearch implements TimedSearch {
         this.engine = engine;
     }
 
-    /** False without the engine's library. */
-    boolean isLoaded() {
-        return engine != null;
-    }
-
     /**
-     * Per station its paths by ascending transfers, as {@link CompactReachabilitySearch#search} finds them.
+     * Per station the fastest path for each transfer count that is faster than every path with fewer transfers,
+     * ordered by ascending transfers; the start station has an empty path. After each round, roundPaths gets the path
+     * that round added to each station it added one to (never the start station).
      *
      * @throws SearchRefusal if the search runs past its deadline; it returns nothing then
+     * @throws IllegalArgumentException for a mode without times: {@link NetworkReachSearch} searches that
      */
-    @Override
     public CompactResult search(String startId, int maxTransfers, int minTransferMins, int maxTransferMins,
                                 NetworkMode mode, SearchHorizon horizon, Duration deadline,
                                 Consumer<Map<String, CompactResult.PathSummary>> roundPaths) {

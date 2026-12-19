@@ -9,7 +9,7 @@ import java.util.OptionalInt;
 import java.util.function.BiConsumer;
 
 /**
- * What a search found (S19): per station its paths by ascending transfers ({@link CompactReachabilitySearch#search}).
+ * What a search found (S19): per station its paths by ascending transfers ({@link NativeReachabilitySearch#search}).
  * It holds the labels of the chosen paths and of the rides before them, copied out of the search's arena, and per
  * station its chosen labels by ascending transfers. A path's transfers and duration are at hand; its stations,
  * connections and running days are built from the {@link TimetableStore} when it is asked for ({@link #journey}), so
@@ -17,6 +17,9 @@ import java.util.function.BiConsumer;
  * {@link ServedGraph} it was searched on, so it is described by that graph even after a load replaced it (#19).
  */
 final class CompactResult {
+
+    /** The label before a first ride, and that of the start's empty path. */
+    static final int NO_LABEL = -1;
 
     private static final List<PathSummary> START_PATHS = List.of(new PathSummary(0, 0, false));
 
@@ -39,7 +42,7 @@ final class CompactResult {
      */
     record RideList(List<Ride> rides, ServiceDays runningDays, List<JourneyRunningDays.RideDays> rideDays) {}
 
-    /** The columns of {@link LabelArena} that journeys need, as arrays of exact size. */
+    /** The columns of the search's labels that journeys need, as arrays of exact size. */
     record Labels(int[] trip, int[] previous, int[] durationMinutes, short[] boardIdx, short[] alightIdx,
                   byte[] transfers) {
 
@@ -151,9 +154,17 @@ final class CompactResult {
             int label = chosen.labels()[i];
             if (labels.transfers()[label] > maxTransfers) break;
             paths.add(new PathSummary(labels.transfers()[label], labels.durationMinutes()[label],
-                    LabelArena.ridesEstimatedTrip(label, labels.trip(), labels.previous(), store)));
+                    ridesEstimatedTrip(label)));
         }
         return paths;
+    }
+
+    // Worked out from the rides when asked, so a label needs no column for it
+    private boolean ridesEstimatedTrip(int label) {
+        for (int ride = label; ride != NO_LABEL; ride = labels.previous()[ride]) {
+            if (store.isEstimated(labels.trip()[ride])) return true;
+        }
+        return false;
     }
 
     // A station's first path has its fewest transfers
@@ -162,9 +173,9 @@ final class CompactResult {
         return first < chosen.start()[station + 1] && labels.transfers()[chosen.labels()[first]] <= maxTransfers;
     }
 
-    /** The label of the station's path's last ride, or {@link LabelArena#NONE} for the start's empty path. */
+    /** The label of the station's path's last ride, or {@link #NO_LABEL} for the start's empty path. */
     private int label(String stationId, int transfers) {
-        if (stationId.equals(startId) && transfers == 0) return LabelArena.NONE;
+        if (stationId.equals(startId) && transfers == 0) return NO_LABEL;
         OptionalInt station = store.stations().indexOf(stationId);
         if (station.isPresent()) {
             for (int i = chosen.start()[station.getAsInt()]; i < chosen.start()[station.getAsInt() + 1]; i++) {
@@ -175,15 +186,15 @@ final class CompactResult {
         throw new IllegalArgumentException("No path with " + transfers + " transfers to " + stationId);
     }
 
-    /** The rides up to and including the one of label with their days; none for {@link LabelArena#NONE}. */
+    /** The rides up to and including the one of label with their days; none for {@link #NO_LABEL}. */
     private RideList rideList(int last) {
         return rideList(store, rides(last), graph, horizon);
     }
 
-    /** The rides up to and including the one of label; none for {@link LabelArena#NONE}. */
+    /** The rides up to and including the one of label; none for {@link #NO_LABEL}. */
     private List<Ride> rides(int last) {
         List<Integer> backwards = new ArrayList<>();
-        for (int label = last; label != LabelArena.NONE; label = labels.previous()[label]) {
+        for (int label = last; label != NO_LABEL; label = labels.previous()[label]) {
             backwards.add(label);
         }
         List<Ride> rides = new ArrayList<>();
@@ -195,9 +206,9 @@ final class CompactResult {
         return rides;
     }
 
-    /** The journey ending with the ride of label, or the start's empty one for {@link LabelArena#NONE}. */
+    /** The journey ending with the ride of label, or the start's empty one for {@link #NO_LABEL}. */
     private Journey journey(int last) {
-        boolean start = last == LabelArena.NONE;
+        boolean start = last == NO_LABEL;
         return journey(store, startId, rideList(last), start ? 0 : labels.durationMinutes()[last]);
     }
 

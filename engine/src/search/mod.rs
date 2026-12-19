@@ -1,6 +1,6 @@
-//! The search (Java's `CompactReachabilitySearch`): one round per transfer on the [`Store`], with rides as labels.
-//! It follows the rounds and processing order of docs/architecture/search.md → Search semantics contract, on one
-//! thread, so it finds exactly what the server's search finds.
+//! The search: one round per transfer on the [`Store`], with rides as labels. It follows the rounds and processing
+//! order of docs/architecture/search.md → Search semantics contract, on one thread, so its results never depend on
+//! threads.
 
 mod arena;
 mod candidates;

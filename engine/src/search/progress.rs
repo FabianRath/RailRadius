@@ -1,6 +1,6 @@
-//! Per stop of every trip a search reaches: the shortest duration there, the days of that ride, and the days of
-//! every ride recorded there (Java's `TripProgressFlat`). A ride stops where it is no faster on all its days. Trips
-//! get slots when the search first reaches them, marked with the search's generation.
+//! Per stop of every trip a search reaches: the shortest duration there, the days of that ride, and the days of every
+//! ride recorded there. A ride stops where it is no faster on all its days. Trips get slots when the search first
+//! reaches them, marked with the search's generation.
 
 use crate::store::Store;
 

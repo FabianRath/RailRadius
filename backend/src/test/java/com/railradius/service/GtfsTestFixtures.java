@@ -272,7 +272,7 @@ final class GtfsTestFixtures {
     static ReachabilityService reachabilityService(TransitGraph graph, ReachabilityCache cache,
                                                    SearchRateLimiter rateLimiter) {
         return reachabilityService(graph, cache,
-                admission(graph, cache, defaultGate(), rateLimiter, CompactReachabilitySearch.NO_DEADLINE));
+                admission(graph, cache, defaultGate(), rateLimiter, NativeReachabilitySearch.NO_DEADLINE));
     }
 
     static ReachabilityService reachabilityService(TransitGraph graph, ReachabilityCache cache,
@@ -310,7 +310,7 @@ final class GtfsTestFixtures {
     }
 
     static SearchAdmission admission(TransitGraph graph, ReachabilityCache cache, SearchGate gate) {
-        return admission(graph, cache, gate, unlimitedRateLimiter(), CompactReachabilitySearch.NO_DEADLINE);
+        return admission(graph, cache, gate, unlimitedRateLimiter(), NativeReachabilitySearch.NO_DEADLINE);
     }
 
     static SearchAdmission admission(TransitGraph graph, ReachabilityCache cache, SearchGate gate,
@@ -331,8 +331,24 @@ final class GtfsTestFixtures {
         return new SearchRateLimiter(UNLIMITED_SEARCH_BUDGET, 1);
     }
 
-    static CompactReachabilitySearch search(TransitGraph graph) {
-        return new CompactReachabilitySearch(graph);
+    /** The search on the engine's library, which {@code scripts/engine.sh build} makes (#273). */
+    static NativeReachabilitySearch search(TransitGraph graph) {
+        return new NativeReachabilitySearch(graph, EngineHolder.ENGINE);
+    }
+
+    /** The live search over the next 4 weeks with the API's default waits (0-180 min) and no deadline. */
+    static CompactResult liveResult(TransitGraph graph, String startId, int maxTransfers) {
+        return search(graph).search(startId, maxTransfers, 0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS,
+                NativeReachabilitySearch.NO_DEADLINE, roundPaths -> { });
+    }
+
+    // Loaded once, at the first search of the run
+    private static final class EngineHolder {
+        // Relative to backend/, where Maven runs the tests
+        private static final Path ENGINE_DIR = Path.of("../engine/target/release");
+        private static final NativeEngine ENGINE = NativeEngine.load(ENGINE_DIR).orElseThrow(
+                () -> new IllegalStateException("No search engine library in " + ENGINE_DIR.toAbsolutePath()
+                        + ": build it with scripts/engine.sh build"));
     }
 
     /** Zips the gtfs-mini feed folder to {@code zipFile}. */
