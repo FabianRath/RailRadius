@@ -26,7 +26,7 @@ public class BrowserDataManifest {
     private static final String DATA_PATH = "/api/browser-data/";
     // The data file's path ends in it, after the version
     public static final String DATA_SUFFIX = ".bin";
-    // Relative to the frontend's static location, where browser-engine/ builds it
+    // Relative to the frontend's static location, where scripts/engine.sh builds it
     private static final String ENGINE_PATH = "engine/search.wasm";
     // The region the top-level fields describe, as before regions had their own files
     private static final String DEFAULT_REGION = "europe";

@@ -4,7 +4,7 @@ server:
   # proxy set "native" (RAILRADIUS_FORWARD_HEADERS_STRATEGY), or every visitor shares the proxy's budget. Never set it
   # without a proxy that overwrites X-Forwarded-For: clients could then pick any IP
   forward-headers-strategy: ${RAILRADIUS_FORWARD_HEADERS_STRATEGY:none}
-  # The browser engine's search.wasm (#12) goes out gzipped: 0.30 instead of 0.86 MB; the browser data file is gzipped
+  # The browser engine's search.wasm (#12) goes out gzipped: 0.08 instead of 0.22 MB; the browser data file is gzipped
   # already, and so are the rail tiles (#173), sent as stored. JSON such as the station labels (#108) shrinks to about a
   # quarter (dev data: 72 instead of 277 KB). The SSE stream (text/event-stream) stays uncompressed, so each round
   # reaches the browser at once

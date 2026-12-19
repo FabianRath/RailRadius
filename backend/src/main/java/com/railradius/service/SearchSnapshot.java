@@ -176,7 +176,6 @@ final class SearchSnapshot {
 
     /** What the page words the days from, such as "weekdays 1,2,3,4,5 of 20 days", or "weekdays none of 2 days". */
     private static String label(RunningDays runningDays) {
-        // No setEmptyValue: the browser engine's StringJoiner has none
         StringJoiner weekdays = new StringJoiner(",");
         runningDays.getWeekdays().forEach(weekday -> weekdays.add(String.valueOf(weekday)));
         String pattern = runningDays.getWeekdays().isEmpty() ? NO_DAYS : weekdays.toString();

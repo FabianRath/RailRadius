@@ -1,12 +1,12 @@
 // Times the browser engine's search in Node (#33), as `bench.sh times` times the server's: it loads the engine the way
-// the browser engine check does (browser-engine/src/test/js/check.mjs), then searches from each start at transfers
+// the browser engine check does (engine/js/check.mjs), then searches from each start at transfers
 // 0 to 5 with the API's default wait at changes and no journey limit. A fresh search follows one from another start,
 // so it runs from round 0; a raised one follows the same start's search with one transfer fewer, so it goes on from
 // there and runs one round (#187). Prints one line per search, then p50 and p95 per transfer count of both. Node 22
 // or later (Wasm GC); no other dependency. Run it through `scripts/bench.sh browser`. BENCH_HORIZON (4w or all, #274)
 // picks the horizon; without it the engine's default, 4 weeks.
 // Usage: node bench-browser.mjs <engine dir> <browser file, gzipped or not> <today yyyy-mm-dd> <start>...
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { pathToFileURL } from "node:url";
@@ -31,8 +31,7 @@ if (!engineDir || !file || !today || starts.length === 0) {
   console.error("Usage: node bench-browser.mjs <engine dir> <browser file> <today yyyy-mm-dd> <start>...");
   process.exit(1);
 }
-const { load } = await import(pathToFileURL(join(resolve(engineDir), "wasm-gc-module-runtime.js")).href);
-const engine = (await load(join(resolve(engineDir), "search.wasm"))).exports;
+const engine = await loadEngine(resolve(engineDir));
 // perf-check also measures commits from before the mode (#280) and the horizon (#274), whose engine's search takes
 // one or two arguments fewer
 const MODE_ARGS = engine.search.length > SEARCH_ARGS_WITHOUT_HORIZON ? [LIVE_MODE, HORIZON]
@@ -96,4 +95,18 @@ function timedSearch(kind, start, transfers) {
 function percentile(times, p) {
   const sorted = [...times].sort((a, b) => a - b);
   return sorted[Math.max(0, Math.ceil(p / 100 * sorted.length) - 1)];
+}
+
+/**
+ * The engine in the directory: the Rust one with its loader engine.js (#273), or for perf-check's older commits
+ * TeaVM's, whose loader reads the file itself.
+ */
+async function loadEngine(dir) {
+  const wasm = join(dir, "search.wasm");
+  if (existsSync(join(dir, "engine.js"))) {
+    const { load } = await import(pathToFileURL(join(dir, "engine.js")).href);
+    return (await load(readFileSync(wasm))).exports;
+  }
+  const { load } = await import(pathToFileURL(join(dir, "wasm-gc-module-runtime.js")).href);
+  return (await load(wasm)).exports;
 }

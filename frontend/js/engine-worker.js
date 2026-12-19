@@ -3,8 +3,8 @@
 // { id, type: 'failed', message }. Between requests it runs the last search's remaining rounds one at a time (#187),
 // so a request waits at most for one round and raising the transfer count answers at once. It holds one region's
 // timetable at a time (#258): a load replaces the one before. Without a built engine
-// (frontend/engine/) the import fails and the page searches on the server.
-import { load } from '../engine/wasm-gc-module-runtime.js';
+// (frontend/engine/, scripts/engine.sh) the import fails and the page searches on the server.
+import { load } from '../engine/engine.js';
 import { contentVersionOf } from './engine-rules.js';
 
 const ENGINE_URL = new URL('../engine/search.wasm', import.meta.url).href;

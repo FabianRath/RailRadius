@@ -27,7 +27,7 @@ class BrowserDataFileTest {
 
     // Coordinates travel as floats
     private static final double COORDINATE_TOLERANCE_DEG = 1e-5;
-    // Relative to backend/, where Maven runs the tests; the browser engine's build check reads it (browser-engine/)
+    // Relative to backend/, where Maven runs the tests; the browser engine's build check reads it (scripts/engine.sh)
     private static final Path ENGINE_CHECK_DIR = Path.of("target/browser-engine-check");
     private static final String SAME_RESULT_SUFFIX = ".same-result.txt";
     // The searches the engine checks, each in a mode and over a horizon, and the infix of their files: the
