@@ -18,8 +18,8 @@ import java.util.function.Consumer;
  * Finds every station reachable from a start with at most a number of transfers, on the flat {@link TimetableStore}
  * (S18): one round per transfer count, rides are labels in a {@link LabelArena}, per-trip and per-station state are
  * arrays, and all of it is reused from search to search ({@link SearchScratch}). It follows the rounds and processing
- * order of ARCHITECTURE.md → Search semantics contract. Its result is a {@link CompactResult}: the labels of the
- * chosen paths, which every trim of the arena keeps, copied out at the end.
+ * order of docs/architecture/search.md → Search semantics contract. Its result is a {@link CompactResult}: the
+ * labels of the chosen paths, which every trim of the arena keeps, copied out at the end.
  * <p>
  * Stations choose what to board in parallel, within limits that leave out boardings no candidate can come of
  * ({@link ProductiveLimits}); the boarded trips are then ridden in parallel, each trip's rides in boarding order

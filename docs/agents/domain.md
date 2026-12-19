@@ -8,7 +8,7 @@ Layout: **single-context**.
 
 - **`GLOSSARY.md`** at the repo root.
 - **`docs/decisions.md`**: this repo's decision log, used in place of `docs/adr/`. Read the entries that touch the area you're about to work in.
-- **`docs/ARCHITECTURE.md`**: only when the task needs more than `CLAUDE.md` gives.
+- **`docs/ARCHITECTURE.md`**, then the one topic file in `docs/architecture/` the task needs: only when it needs more than `CLAUDE.md` gives.
 
 If `GLOSSARY.md` doesn't exist, **proceed silently**. Don't flag its absence; don't suggest creating it upfront. The `/domain-modeling` skill creates it lazily when terms actually get resolved.
 

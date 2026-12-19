@@ -86,4 +86,4 @@ The backlog is the repo's GitHub Issues (`gh issue list`, `gh issue view <n>`). 
 3. Nothing you added duplicates existing logic (grep for it).
 4. No new dependency without approval.
 5. The commit closes its issue (`Fixes #n`), user-approved new items are opened as issues, and `decisions.md` is updated if relevant.
-6. `ARCHITECTURE.md` still matches the code for everything the diff touches (triggers listed in CLAUDE.md → Workflow). Grep it for every class, field, endpoint, config key and constant you renamed, removed or changed.
+6. The architecture docs (`docs/ARCHITECTURE.md` and `docs/architecture/`) still match the code for everything the diff touches (triggers listed in CLAUDE.md → Workflow). Grep them for every class, field, endpoint, config key and constant you renamed, removed or changed.
