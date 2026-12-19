@@ -2,7 +2,7 @@
 //! `DayPatterns.readFrom`). Its trips, events and stations are numbered from 0 within the region.
 
 use crate::blocks::{BlockReader, PackedStrings, VarInts, unzigzag};
-use crate::days::{DayPatterns, ServiceDays};
+use crate::days::DayPatterns;
 use crate::store::{NO_LEG, Parts, Store};
 
 /// The layout version the server writes (`BrowserDataFile.FORMAT_VERSION`).
@@ -164,14 +164,5 @@ fn read_day_patterns(reader: &mut BlockReader) -> Result<DayPatterns, String> {
     let word_start = reader.ints()?;
     let words = reader.longs()?;
     let every_day_patterns = reader.ints()?;
-    let mut patterns: Vec<ServiceDays> = (0..first_words.len())
-        .map(|pattern| {
-            let range = word_start[pattern] as usize..word_start[pattern + 1] as usize;
-            ServiceDays::new(first_words[pattern], words[range].to_vec())
-        })
-        .collect();
-    for pattern in every_day_patterns {
-        patterns[pattern as usize] = ServiceDays::every_day();
-    }
-    Ok(DayPatterns::new(patterns))
+    Ok(DayPatterns::from_columns(&first_words, &word_start, &words, &every_day_patterns))
 }

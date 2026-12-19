@@ -41,24 +41,27 @@ public class SearchAdmission {
     }
 
     private final ReachabilityCache cache;
-    private final CompactReachabilitySearch engine;
+    private final TimedSearch engine;
     private final NetworkReachSearch networkReach;
     private final SearchRateLimiter rateLimiter;
     private final SearchGate gate;
     private final InFlightSearches inFlight;
     private final Duration deadline;
 
+    /** Searches on the Rust engine (#273), or with the Java search where its library is missing. */
     @Autowired
-    public SearchAdmission(ReachabilityCache cache, CompactReachabilitySearch engine, NetworkReachSearch networkReach,
+    public SearchAdmission(ReachabilityCache cache, NativeReachabilitySearch nativeSearch,
+                           CompactReachabilitySearch javaSearch, NetworkReachSearch networkReach,
                            SearchRateLimiter rateLimiter,
                            @Value("${railradius.search.gate.permits:2}") int permits,
                            @Value("${railradius.search.gate.max-queued:6}") int maxQueued,
                            @Value("${railradius.search.deadline-ms:30000}") long deadlineMs) {
-        this(cache, engine, networkReach, rateLimiter, new SearchGate(permits, maxQueued, WAIT_CHECK),
+        this(cache, nativeSearch.isLoaded() ? nativeSearch : javaSearch, networkReach, rateLimiter,
+                new SearchGate(permits, maxQueued, WAIT_CHECK),
                 Duration.ofMillis(deadlineMs), WAIT_CHECK);
     }
 
-    SearchAdmission(ReachabilityCache cache, CompactReachabilitySearch engine, NetworkReachSearch networkReach,
+    SearchAdmission(ReachabilityCache cache, TimedSearch engine, NetworkReachSearch networkReach,
                     SearchRateLimiter rateLimiter, SearchGate gate, Duration deadline, Duration waitCheck) {
         this.cache = cache;
         this.engine = engine;
@@ -119,7 +122,6 @@ public class SearchAdmission {
             return networkReach.search(options.startId(), options.maxTransfers(), listener::roundPaths);
         }
         return engine.search(options.startId(), options.maxTransfers(), options.minTransferMins(),
-                options.maxTransferMins(), options.mode(), options.horizon(), deadline, listener::roundPaths,
-                new SearchCounters());
+                options.maxTransferMins(), options.mode(), options.horizon(), deadline, listener::roundPaths);
     }
 }

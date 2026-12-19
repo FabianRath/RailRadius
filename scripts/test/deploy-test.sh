@@ -27,6 +27,9 @@ mkdir -p backend/target; echo jar > backend/target/railradius-backend-0.0.1-SNAP
 printf '#!/usr/bin/env bash\necho "engine.sh $*" >> "%s"\nmkdir -p frontend/engine; echo wasm > frontend/engine/search.wasm\n' \
   "$calls" > "$repo/scripts/engine.sh"
 chmod +x "$repo/scripts/engine.sh"
+# gh finds the tests run of the released commit and downloads its engine library; GH_NO_RUN: none passed
+stub gh 'if [[ "$1 $2" == "run list" ]]; then [[ -n "${GH_NO_RUN:-}" ]] || echo 42; fi
+if [[ "$1 $2" == "run download" ]]; then echo so > "${@: -1}/librailradius_engine.so"; fi'
 # ssh runs the status script on the fake server's data folder in place of /opt/railradius/data
 stub ssh 'if [[ ${2:-} == "bash -s -- "* ]]; then set -- $2; shift 4; bash -s -- "'"$served"'" "$@"; fi'
 # scp copies into the fake server's incoming/
@@ -58,10 +61,16 @@ sums_match() { (cd "$server" && sha256sum --quiet -c SHA256SUMS) || fail "SHA256
 swapped() { grep -qx 'ssh railradius sudo -n /usr/local/sbin/railradius-deploy-swap' "$calls"; }
 
 run jar > /dev/null
-[[ $(uploaded) == "SHA256SUMS railradius.jar " ]] || fail "jar deploy uploaded: $(uploaded)"
+[[ $(uploaded) == "SHA256SUMS librailradius_engine.so railradius.jar " ]] || fail "jar deploy uploaded: $(uploaded)"
 sums_match
 grep -qx 'mvn -q -f backend/pom.xml clean package' "$calls" || fail "jar not built with its tests"
+grep -q "^gh run list --workflow tests.yml --commit $(git -C "$repo" rev-parse main) " "$calls" \
+  || fail "engine library not looked up for the released commit"
+grep -qx 'gh run download 42 --name engine-linux-x86_64 --dir .*' "$calls" || fail "engine library not downloaded"
 swapped || fail "swap script not run after the jar upload"
+
+if GH_NO_RUN=1 run jar > /dev/null 2>&1; then fail "jar deployed without the engine library"; fi
+[[ -z $(uploaded) ]] || fail "a jar deploy without engine library uploaded: $(uploaded)"
 
 run frontend > /dev/null
 [[ $(uploaded) == "SHA256SUMS frontend.tar " ]] || fail "frontend deploy uploaded: $(uploaded)"

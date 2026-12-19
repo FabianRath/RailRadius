@@ -1,7 +1,7 @@
 //! What a search found (Java's `CompactResult`): per station its paths by ascending transfers, as the labels of the
 //! chosen paths and the rides before them. A result with fewer transfers is a view on the same labels.
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use super::arena::{NONE, ResultLabels, rides_estimated_trip};
 use super::journey_days::SoFar;
@@ -34,33 +34,39 @@ pub struct ByStation {
 
 #[derive(Clone)]
 pub struct SearchResult {
-    store: Rc<Store>,
+    store: Arc<Store>,
     today: i32,
     horizon: Horizon,
     // None for a start the store doesn't know, which finds nothing
     start: Option<usize>,
-    labels: Rc<ResultLabels>,
-    chosen: Rc<ByStation>,
+    labels: Arc<ResultLabels>,
+    chosen: Arc<ByStation>,
     max_transfers: i32,
 }
 
 impl SearchResult {
     #[allow(clippy::too_many_arguments)]
-    pub fn new(store: Rc<Store>, today: i32, horizon: Horizon, start: Option<usize>, labels: ResultLabels,
+    pub fn new(store: Arc<Store>, today: i32, horizon: Horizon, start: Option<usize>, labels: ResultLabels,
                chosen: ByStation, max_transfers: i32) -> Self {
         SearchResult {
             store,
             today,
             horizon,
             start,
-            labels: Rc::new(labels),
-            chosen: Rc::new(chosen),
+            labels: Arc::new(labels),
+            chosen: Arc::new(chosen),
             max_transfers,
         }
     }
 
     pub fn store(&self) -> &Store {
         &self.store
+    }
+
+    /// The labels of the chosen paths and the rides before them, each station's chosen labels, and the most
+    /// transfers a path may have: what Java's `CompactResult` is made of.
+    pub fn parts(&self) -> (&ResultLabels, &ByStation, i32) {
+        (&self.labels, &self.chosen, self.max_transfers)
     }
 
     /// The paths with at most this many transfers: exactly the result of a search with that many.

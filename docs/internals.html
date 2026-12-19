@@ -292,7 +292,7 @@ footer { margin-top: 56px; font-size: 13px; color: var(--muted); border-top: 1px
           <div class="flow-body"><h3>Gate: 2 permits, 6 waiting</h3><p class="muted">The permits bound the heap, since each keeps a ~170 MB scratch. A full queue refuses; with a permit, stored results are checked once more.</p>
             <div class="exits"><span class="exit no">503 BUSY</span></div></div></div>
         <div class="flow-step"><div class="flow-rail"><div class="flow-dot"></div><div class="flow-line"></div></div>
-          <div class="flow-body"><h3>Search, round by round</h3><p class="muted"><code>CompactReachabilitySearch</code>. Each round's stations stream out as it ends. Past the 30 s deadline the search stops, stores nothing and frees its permit.</p>
+          <div class="flow-body"><h3>Search, round by round</h3><p class="muted">The search in Rust, called through Java's FFM API (<code>NativeReachabilitySearch</code>); the Java <code>CompactReachabilitySearch</code> it was ported from is the fallback and the check. Each round's stations stream out as it ends. Past the 30 s deadline the search stops, stores nothing and frees its permit.</p>
             <div class="exits"><span class="exit ok">stored in cache</span><span class="exit no">503 TOO_SLOW</span></div></div></div>
         <div class="flow-step"><div class="flow-rail"><div class="flow-dot"></div><div class="flow-line"></div></div>
           <div class="flow-body"><h3>Warm up</h3><p class="muted">After a stream with N &lt; 5, <code>ReachabilityWarmer</code> searches 5 transfers in the background, but only when the gate is idle, one at a time, at most once per client every 200 s, and only at the default wait. Every higher count is then a cut-down.</p></div></div>

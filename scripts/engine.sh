@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# The browser engine (#273): engine/, the search in Rust, built to WebAssembly into the gitignored frontend/engine/
-# (search.wasm and its loader engine.js), where the page runs it (#12). Without that build the page searches on the
-# server. check: the engine's unit tests, then the build check (#10, engine/js/check.mjs) that it finds exactly what
-# the server's Java search finds on gtfs-mini; it reads what the backend's tests leave in
-# backend/target/browser-engine-check/, so run `mvn -q -f backend/pom.xml test` first. Needs cargo with the
-# wasm32-unknown-unknown target (from ~/.cargo/bin when that is not on the PATH) and Node.
+# The search in Rust (#273): engine/, built to WebAssembly into the gitignored frontend/engine/ (search.wasm and its
+# loader engine.js), where the page runs it (#12), and as a native library into engine/target/release/, which the
+# server runs through FFM (railradius.search.engine-dir). Without those builds the page searches on the server and the
+# server with its Java search. check: the engine's unit tests, then the build check (#10, engine/js/check.mjs) that the
+# browser engine finds exactly what the server's Java search finds on gtfs-mini; it reads what the backend's tests
+# leave in backend/target/browser-engine-check/, so run `mvn -q -f backend/pom.xml test` first (the backend's tests
+# check the native library the same way, NativeReachabilitySearchTest). Needs cargo with the wasm32-unknown-unknown
+# target (from ~/.cargo/bin when that is not on the PATH) and Node.
 # Usage: scripts/engine.sh build|check|verify   (verify: build, then check)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -21,6 +23,8 @@ build() {
   mkdir -p "$OUT"
   cp "$WASM" "$OUT/search.wasm"
   cp engine/js/engine.js "$OUT/engine.js"
+  # A panic in the server's engine unwinds into an error, where the browser's aborts (engine/src/native.rs)
+  cargo build --quiet --release --manifest-path "$MANIFEST" --config 'profile.release.panic="unwind"'
 }
 
 check() {

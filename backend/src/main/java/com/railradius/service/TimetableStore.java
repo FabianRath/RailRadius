@@ -158,6 +158,19 @@ final class TimetableStore {
         out.ints(stoppingTripCount);
     }
 
+    /**
+     * What the Rust engine derives its own store from (#273), not copied: the stations' count, the trips' events,
+     * the events' stations and times, the trips' day patterns and qualities, and the regular departures.
+     */
+    record SearchColumns(int stationCount, int[] tripFirstEvent, int[] evStation, int[] evDepSec, int[] evArrSec,
+                         DayPatterns.Columns dayPatterns, int[] tripDayPattern, byte[] tripQuality,
+                         long[] regularDeparture) {}
+
+    SearchColumns searchColumns() {
+        return new SearchColumns(stations.size(), tripFirstEvent, evStation, evDepSec, evArrSec, dayPatterns.columns(),
+                tripDayPattern, tripQuality, regularDeparture);
+    }
+
     StationTable stations() {
         return stations;
     }

@@ -7,7 +7,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::data_file::{self, Station};
 use crate::days::{Horizon, Mode};
@@ -38,11 +38,11 @@ impl Options {
 
 /// One region's timetable and what the engine keeps between requests.
 pub struct Loaded {
-    pub store: Rc<Store>,
+    pub store: Arc<Store>,
     pub stations: Vec<Station>,
     index: HashMap<String, usize>,
     pub today: i32,
-    masks: [Option<Rc<[u64]>>; 2],
+    masks: [Option<Arc<[u64]>>; 2],
     idle: Option<Scratch>,
     // The last search's result and journey limit, for its stations' rides
     last: Option<(SearchResult, String, i32)>,
@@ -67,7 +67,7 @@ impl Engine {
         let data = data_file::read(file)?;
         let index = data.stations.iter().enumerate().rev().map(|(i, station)| (station.id.clone(), i)).collect();
         self.loaded = Some(Loaded {
-            store: Rc::new(data.store),
+            store: Arc::new(data.store),
             stations: data.stations,
             index,
             today,
@@ -190,9 +190,9 @@ impl Loaded {
     }
 
     /// The trips' day masks of the horizon as of today, worked out once per load.
-    pub fn masks(&mut self, horizon: Horizon) -> Rc<[u64]> {
+    pub fn masks(&mut self, horizon: Horizon) -> Arc<[u64]> {
         let (store, today) = (&self.store, self.today);
-        Rc::clone(self.masks[horizon as usize]
+        Arc::clone(self.masks[horizon as usize]
             .get_or_insert_with(|| store.day_patterns.horizon_masks(horizon, today).into()))
     }
 
@@ -202,7 +202,7 @@ impl Loaded {
                         max_wait_minutes: i32, mode: Mode, horizon: Horizon) -> Result<RoundSearch, String> {
         let masks = self.masks(horizon);
         let scratch = self.idle.take().unwrap_or_else(|| Scratch::new(&self.store));
-        RoundSearch::start(Rc::clone(&self.store), masks, scratch, self.index_of(start_id), max_transfers,
+        RoundSearch::start(Arc::clone(&self.store), masks, scratch, self.index_of(start_id), max_transfers,
                            min_wait_minutes, max_wait_minutes, mode, horizon, self.today)
     }
 
