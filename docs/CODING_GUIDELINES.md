@@ -6,7 +6,7 @@ Binding for every change. Existing code does not always follow them yet. New and
 | Area | Use | Not this |
 |---|---|---|
 | Backend | Java 25, Spring Boot (webmvc, actuator), Lombok, Caffeine, Jackson, SLF4J via `@Slf4j` | Guava, Apache Commons, Gson, a second cache/JSON/logging lib |
-| Tests | JUnit 5, AssertJ, `gtfs-mini` fixture; frontend: Node's built-in `node:test` and `node:assert` | Mockito (unless there is truly no real object), Hamcrest, Spring context in unit tests |
+| Tests | JUnit 5, AssertJ, `gtfs-mini` fixture; frontend: Node's built-in `node:test` and `node:assert`; the browser smoke test in `e2e/`: `@playwright/test`, a dev-only package outside `frontend/` (#308) | Mockito (unless there is truly no real object), Hamcrest, Spring context in unit tests |
 | Browser engine (`engine/`, #273) | Rust, standard library only; `wasm32-unknown-unknown`, glue written by hand in `engine/js/engine.js` | Crates, wasm-bindgen or other generated glue |
 | Frontend | Vanilla JS (native ES modules), MapLibre GL JS 6, copied into `frontend/vendor/`; OpenFreeMap tiles | Frameworks, jQuery, Leaflet, npm/build step, scripts/styles/fonts from a CDN, map tiles that need a key or forbid commercial use |
 
