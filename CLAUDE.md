@@ -2,7 +2,7 @@
 
 Spring Boot backend + vanilla MapLibre frontend (served by the backend at `http://localhost:8080/`). Given a start station and a max number of transfers, it shows every European rail station you can reach.
 GTFS feeds → merged rail graph (cross-border station dedup) → transfer-bounded trip BFS → results streamed to the map via SSE.
-Details: `docs/ARCHITECTURE.md`. Read it only when the task needs more than this file.
+Details: `docs/ARCHITECTURE.md`, an index of topic files in `docs/architecture/`. Read only the topic the task needs, and only when it needs more than this file.
 
 ## Layout
 - `backend/src/main/java/com/railradius/`
@@ -33,7 +33,7 @@ Details: `docs/ARCHITECTURE.md`. Read it only when the task needs more than this
 - "Unresolved compilation problem", `ClassFormatError` or a bean that fails to resolve while the source is fine: stale classes, because VS Code's Java compiler also writes into `backend/target/classes`. Run `mvn -q -f backend/pom.xml clean test` before debugging.
 - `target/` folders are build output (classes, reports, the jar): don't read or search them unless the task needs a file there, such as the packaged jar for a deploy or a surefire report of a failing test. Then name the file, don't list or grep the whole folder.
 - Run with small dev data: use the `/run-dev` skill (dev feeds if `backend/data/gtfs-dev/` has them, else the offline `mini` profile from `scripts/mini-data.sh`). Then use `scripts/api.sh health`, `scripts/api.sh search wien`, etc.
-- Full data (3 GB heap, ~3 s to start from the binary cache): only when explicitly asked. See ARCHITECTURE.md.
+- Full data (3 GB heap, ~3 s to start from the binary cache): only when explicitly asked. See `docs/architecture/running.md`.
 
 ## Hard rules
 - **`backend/data/` holds multi-GB caches and zips. Look, don't read.**
@@ -54,7 +54,7 @@ All code changes must follow these. They cover allowed libraries, style, reuse a
 
 ## Workflow
 - Small, focused changes. Plan first when a change spans several files.
-- Keep `docs/ARCHITECTURE.md` in sync **in the same commit** as the code change. Update it when you add, remove, rename or re-scope a class or frontend module; change an endpoint, SSE event, DTO/model field, config key or default; change the data pipeline, cache file format, BFS/caching behaviour, or a documented constant (radii, batch sizes, thresholds); or change the directory layout or run commands. Before editing a section, check its claims against the code: the doc must describe the code as it is, not as planned. Pure internal refactors that touch none of these need no update.
+- Keep the architecture docs in sync **in the same commit** as the code change: the topic file in `docs/architecture/` that covers what changed (`running`, `layout`, `data-pipeline`, `store`, `search`, `api`, `frontend`, `configuration`; a class's row sits in the Source files table of its topic), and the index `docs/ARCHITECTURE.md` when a topic is added or re-scoped or the tech stack changes. Update them when you add, remove, rename or re-scope a class or frontend module; change an endpoint, SSE event, DTO/model field, config key or default; change the data pipeline, cache file format, BFS/caching behaviour, or a documented constant (radii, batch sizes, thresholds); or change the directory layout or run commands. Before editing a section, check its claims against the code: the docs must describe the code as it is, not as planned. Pure internal refactors that touch none of these need no update.
 - Close an item's issue from its commit (`Fixes #12`). Ask the user before opening an issue for a newly found bug (guidelines §9). Add a line to `docs/decisions.md` for non-obvious choices.
 - Commit after each completed task. Use short imperative messages, and don't commit `backend/data/`.
 - Two long-lived branches: `dev` (the default branch) collects finished work, `main` is what runs on the live server. Branch from `dev` and open pull requests into `dev`. Changes reach either only through a pull request whose `test` check passed (rulesets, `.github/workflows/tests.yml`). Open that pull request yourself when a task is done, without being asked. Merge your own pull request into `dev` yourself, with a merge commit, once `test` is green on its latest commit, then tell the user. Wait for the user's OK instead when it changes the public API (`/api/**`) or a feed's source or licence. Never merge around a red check: fix it.
