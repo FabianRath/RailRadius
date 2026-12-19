@@ -1,4 +1,4 @@
-//! The exact days on which a journey runs (Java's `JourneyRunningDays`, `LabelDays`, `RegularJourneyChooser`). The
+//! The exact days on which a journey runs (as the server's `JourneyRunningDays` works them out for a result). The
 //! search keeps a journey's days as bits of its horizon; the dates are worked out here, twin trips' days added, for
 //! the journeys a station chooses among and for the journeys shown.
 

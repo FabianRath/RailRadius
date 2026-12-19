@@ -147,8 +147,8 @@ railradius:
     # (SearchAdmission.longestWait)
     deadline-ms: 30000
     # The folder of the Rust engine's library (#273): the search runs there, through FFM. Without the library the
-    # server searches with the Java search and says so in its log. The default is where scripts/engine.sh builds it,
-    # relative to backend/; the live server's unit sets /opt/railradius, where scripts/deploy.sh jar puts it
+    # server does not start. The default is where scripts/engine.sh builds it, relative to backend/; the live server's
+    # unit sets /opt/railradius, where scripts/deploy.sh jar puts it
     engine-dir: ${RAILRADIUS_ENGINE_DIR:../engine/target/release}
     rate-limit:
       # Search budget per client (IPv4 address or IPv6 /64; an IPv6 /48 shares one 4 times as large), refilled

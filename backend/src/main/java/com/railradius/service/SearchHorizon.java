@@ -1,14 +1,19 @@
 package com.railradius.service;
 
 /**
- * How far ahead a search looks for the days its trains run (#274). By default the next 4 weeks, as exact dates
- * ({@link HorizonDays}); on request the whole timetable, about a year, as weekday × 6-week period
- * ({@link WeekPeriodDays}), which is slower and lets trains of the same weekdays in different weeks connect (B33).
- * Each horizon is a search of its own, so the cache keys on it ({@link SearchOptions}).
+ * How far ahead a search looks for the days its trains run (#274). By default the next 4 weeks, as exact dates; on
+ * request the whole timetable, about a year, as weekday × 6-week period, which is slower and lets trains of the same
+ * weekdays in different weeks connect (B33). The engine compares the days as masks of the horizon
+ * ({@code engine/src/days.rs}). Each horizon is a search of its own, so the cache keys on it ({@link SearchOptions}).
  */
 public enum SearchHorizon {
     FOUR_WEEKS,
     WHOLE_TIMETABLE;
+
+    /** How many days from today on {@link #FOUR_WEEKS} tells apart. */
+    static final int FOUR_WEEKS_DAYS = 28;
+    /** How many days from the Monday of today's week on {@link #WHOLE_TIMETABLE} tells apart: 9 periods of 6 weeks. */
+    static final int WHOLE_TIMETABLE_DAYS = 9 * 6 * 7;
 
     /**
      * The horizon a request names as {@code 4w} or {@code all}; {@link #FOUR_WEEKS} when it names none.
@@ -29,20 +34,9 @@ public enum SearchHorizon {
         return this == FOUR_WEEKS ? "4w" : "all";
     }
 
-    /** The search's day mask of the service's days, as of today. */
-    long mask(ServiceDays days, int todayEpochDay) {
-        return this == FOUR_WEEKS ? HorizonDays.of(days, todayEpochDay) : WeekPeriodDays.of(days, todayEpochDay);
-    }
-
-    /** The mask as if every day ran dayShift (0 or 1) days later: a wait past midnight. */
-    long movedForward(long mask, int dayShift) {
-        return this == FOUR_WEEKS ? HorizonDays.movedForward(mask, dayShift)
-                : WeekPeriodDays.movedForward(mask, dayShift);
-    }
-
     /** The days from today on that the horizon holds: those the search compares, and the journey shows. */
     ServiceDays upcoming(ServiceDays days, int todayEpochDay) {
         ServiceDays fromToday = days.from(todayEpochDay);
-        return this == FOUR_WEEKS ? fromToday.before(todayEpochDay + HorizonDays.HORIZON_DAYS) : fromToday;
+        return this == FOUR_WEEKS ? fromToday.before(todayEpochDay + FOUR_WEEKS_DAYS) : fromToday;
     }
 }

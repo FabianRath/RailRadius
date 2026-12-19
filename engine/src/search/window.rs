@@ -1,7 +1,7 @@
-//! A sliding window over one station's arrivals for departures fed in time order (Java's `TransferWindowInts` and
-//! `DayQueues`): among the arrivals whose wait lies in the min/max wait and that add a day the departure needs, the
-//! one with the latest journey start. A window for waits past midnight counts arrivals a day later and moves their
-//! days a day forward. When the queue's best arrival adds no day, per-day queues answer.
+//! A sliding window over one station's arrivals for departures fed in time order: among the arrivals whose wait lies in
+//! the min/max wait and that add a day the departure needs, the one with the latest journey start. A window for waits
+//! past midnight counts arrivals a day later and moves their days a day forward. When the queue's best arrival adds no
+//! day, per-day queues answer.
 
 use crate::days::{BitIter, Horizon};
 use crate::time::SECONDS_PER_DAY;
@@ -146,5 +146,148 @@ impl DayQueues {
         }
         queue.push(position);
         self.queued |= 1 << day;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MONDAY: u64 = 1;
+    const TUESDAY: u64 = 2;
+    const DEPARTURE_SECONDS: i32 = 400;
+    const MAX_WAIT_SECONDS: i32 = 1000;
+    const SEED: u64 = 39;
+    const RANDOM_WINDOWS: usize = 200;
+    // Dense enough for many arrivals within one wait range
+    const RANDOM_ARRIVALS: usize = 300;
+    const RANDOM_DEPARTURES: usize = 300;
+    const RANDOM_SPAN_SECONDS: u64 = 4_000;
+    const RANDOM_LONGEST_JOURNEY_SECONDS: u64 = 2_000;
+    // Few distinct starts make equal starts common; three day bits make arrivals that lack the day common
+    const RANDOM_START_STEP_SECONDS: u64 = 60;
+    const RANDOM_DAY_BITS: u32 = 3;
+    // More day bits make a departure ask again for the days left after its first answers (#82)
+    const REPEAT_DAY_BITS: u32 = 6;
+
+    /// A xorshift generator: the same numbers on every run, without a crate.
+    struct Random(u64);
+
+    impl Random {
+        fn below(&mut self, bound: u64) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0 % bound
+        }
+
+        fn sorted(&mut self, count: usize, bound: u64) -> Vec<i32> {
+            let mut values: Vec<i32> = (0..count).map(|_| self.below(bound) as i32).collect();
+            values.sort_unstable();
+            values
+        }
+    }
+
+    fn arrivals(arrival_seconds: &[i32], start_seconds: &[i32], days: &[u64]) -> Arrivals {
+        Arrivals {
+            arrival_seconds: arrival_seconds.to_vec(),
+            start_seconds: start_seconds.to_vec(),
+            days: days.to_vec(),
+        }
+    }
+
+    fn window(arrivals: &Arrivals) -> TransferWindow {
+        TransferWindow::new(arrivals.days.len(), 0, Horizon::FourWeeks, 0, MAX_WAIT_SECONDS)
+    }
+
+    fn random_arrivals(random: &mut Random, day_bits: u32) -> Arrivals {
+        let arrival_seconds = random.sorted(RANDOM_ARRIVALS, RANDOM_SPAN_SECONDS);
+        let mut start_seconds = Vec::new();
+        let mut days = Vec::new();
+        for &arrival in &arrival_seconds {
+            let journey_steps = random.below(RANDOM_LONGEST_JOURNEY_SECONDS / RANDOM_START_STEP_SECONDS) as i32;
+            let step = RANDOM_START_STEP_SECONDS as i32;
+            start_seconds.push(arrival / step * step - journey_steps * step);
+            days.push(random.below(1 << day_bits));
+        }
+        Arrivals { arrival_seconds, start_seconds, days }
+    }
+
+    /// The answer as the search semantics contract states it: the arrival in the wait range with the latest start,
+    /// the last of equal ones, if it adds the day; else, of those that add it, the latest start, the first of equal
+    /// ones.
+    fn full_scan(arrivals: &Arrivals, departure_seconds: i32, wanted: u64) -> Option<usize> {
+        let (mut latest, mut best): (Option<usize>, Option<usize>) = (None, None);
+        for i in 0..arrivals.days.len() {
+            let arrival = arrivals.arrival_seconds[i];
+            if arrival > departure_seconds || arrival < departure_seconds - MAX_WAIT_SECONDS {
+                continue;
+            }
+            let start = arrivals.start_seconds[i];
+            if latest.is_none_or(|latest| start >= arrivals.start_seconds[latest]) {
+                latest = Some(i);
+            }
+            if arrivals.days[i] & wanted != 0 && best.is_none_or(|best| start > arrivals.start_seconds[best]) {
+                best = Some(i);
+            }
+        }
+        latest.filter(|&latest| arrivals.days[latest] & wanted != 0).or(best)
+    }
+
+    // The departure runs on Monday. Arrival 2 starts latest but runs on Tuesday only; of the Monday arrivals, 0 and 3
+    // start equally late and 1 later than both: the fallback must still pick 1
+    #[test]
+    fn the_latest_starting_arrival_that_adds_the_day_is_chosen_when_the_best_lacks_it() {
+        let arrivals = arrivals(&[100, 200, 300, 350], &[100, 150, 250, 100], &[MONDAY, MONDAY, TUESDAY, MONDAY]);
+        assert_eq!(window(&arrivals).best_for(&arrivals, DEPARTURE_SECONDS, MONDAY, 0), Some(1));
+    }
+
+    // Arrivals 0 and 3 start equally late and run on Monday, 2 starts later on Tuesday only: of equal starts the first
+    // wins, though only the later one is still in the window's queue
+    #[test]
+    fn the_first_of_equally_late_starting_arrivals_that_add_the_day_is_chosen() {
+        let arrivals = arrivals(&[100, 200, 300, 350], &[100, 90, 250, 100], &[MONDAY, MONDAY, TUESDAY, MONDAY]);
+        assert_eq!(window(&arrivals).best_for(&arrivals, DEPARTURE_SECONDS, MONDAY, 0), Some(0));
+    }
+
+    #[test]
+    fn no_arrival_is_chosen_when_none_adds_the_day() {
+        let arrivals = arrivals(&[100, 200], &[100, 150], &[TUESDAY, TUESDAY]);
+        assert_eq!(window(&arrivals).best_for(&arrivals, DEPARTURE_SECONDS, MONDAY, 0), None);
+    }
+
+    #[test]
+    fn random_windows_choose_what_a_full_scan_chooses() {
+        let mut random = Random(SEED);
+        for window_index in 0..RANDOM_WINDOWS {
+            let arrivals = random_arrivals(&mut random, RANDOM_DAY_BITS);
+            let mut transfer_window = window(&arrivals);
+            for departure in random.sorted(RANDOM_DEPARTURES, RANDOM_SPAN_SECONDS) {
+                let wanted = 1 + random.below((1 << RANDOM_DAY_BITS) - 1);
+                assert_eq!(transfer_window.best_for(&arrivals, departure, wanted, 0),
+                           full_scan(&arrivals, departure, wanted), "window {window_index}, departure {departure}");
+            }
+        }
+    }
+
+    // As the boarding asks: again for the days its answers left out, until none is left or no arrival adds one
+    #[test]
+    fn random_repeated_asks_for_the_days_left_choose_what_a_full_scan_chooses() {
+        let mut random = Random(SEED);
+        for window_index in 0..RANDOM_WINDOWS {
+            let arrivals = random_arrivals(&mut random, REPEAT_DAY_BITS);
+            let mut transfer_window = window(&arrivals);
+            for departure in random.sorted(RANDOM_DEPARTURES, RANDOM_SPAN_SECONDS) {
+                let trip_days = 1 + random.below((1 << REPEAT_DAY_BITS) - 1);
+                let mut served = 0;
+                while trip_days & !served != 0 {
+                    let expected = full_scan(&arrivals, departure, trip_days & !served);
+                    assert_eq!(transfer_window.best_for(&arrivals, departure, trip_days, served), expected,
+                               "window {window_index}, departure {departure}, served {served}");
+                    let Some(chosen) = expected else { break };
+                    served |= trip_days & arrivals.days[chosen];
+                }
+            }
+        }
     }
 }

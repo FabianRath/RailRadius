@@ -150,8 +150,8 @@ class ReachabilityServiceTest {
 
     private static List<String> reachedStations(TransitGraph graph, String start) {
         List<String> reached = new ArrayList<>();
-        GtfsTestFixtures.search(graph).search(start, MAX_TRANSFERS_ANYWHERE, 0, 180,
-                CompactReachabilitySearch.NO_DEADLINE, paths -> {}).forEachStation((stopId, paths) -> reached.add(stopId));
+        GtfsTestFixtures.liveResult(graph, start, MAX_TRANSFERS_ANYWHERE)
+                .forEachStation((stopId, paths) -> reached.add(stopId));
         return reached;
     }
 
@@ -582,7 +582,7 @@ class ReachabilityServiceTest {
     void clientThatStopsReadingDoesNotKeepTheSearchFromFinishingAndFreeingItsPermit() throws Exception {
         SearchGate gate = GtfsTestFixtures.gate(1, 0);
         ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(gtfs);
-        ReachabilityService service = serviceWithGate(cache, gate, CompactReachabilitySearch.NO_DEADLINE);
+        ReachabilityService service = serviceWithGate(cache, gate, NativeReachabilitySearch.NO_DEADLINE);
         StalledClientEmitter emitter = new StalledClientEmitter();
 
         Thread stream = Thread.ofVirtual().start(
@@ -609,7 +609,7 @@ class ReachabilityServiceTest {
     void streamTurnedAwayWhenTheSearchQueueIsFullEndsWithAnErrorEvent() throws Exception {
         SearchGate gate = GtfsTestFixtures.gate(1, 0);
         ReachabilityService service = serviceWithGate(GtfsTestFixtures.reachabilityCache(gtfs), gate,
-                CompactReachabilitySearch.NO_DEADLINE);
+                NativeReachabilitySearch.NO_DEADLINE);
         RecordingEmitter emitter = new RecordingEmitter();
 
         try (HeldPermit ignored = new HeldPermit(gate)) {
@@ -673,7 +673,7 @@ class ReachabilityServiceTest {
     @Test
     void streamThatRunsOutOfMemorySendsAnErrorAndFreesItsPermit() {
         ReachabilityService service = serviceWithGate(GtfsTestFixtures.reachabilityCache(gtfs),
-                GtfsTestFixtures.gate(1, 0), CompactReachabilitySearch.NO_DEADLINE);
+                GtfsTestFixtures.gate(1, 0), NativeReachabilitySearch.NO_DEADLINE);
         FailingStationsEmitter emitter = new FailingStationsEmitter(() -> {
             throw new OutOfMemoryError("Java heap space");
         });
@@ -872,7 +872,7 @@ class ReachabilityServiceTest {
     // thread, it is known by the next round; in the app a fixture search's rounds would outrun the send
     private static ReachabilityService serviceSendingOnTheSearchThread(ReachabilityCache cache, SearchGate gate) {
         return GtfsTestFixtures.reachabilityService(gtfs, cache, GtfsTestFixtures.admission(gtfs, cache, gate,
-                GtfsTestFixtures.unlimitedRateLimiter(), CompactReachabilitySearch.NO_DEADLINE), Runnable::run);
+                GtfsTestFixtures.unlimitedRateLimiter(), NativeReachabilitySearch.NO_DEADLINE), Runnable::run);
     }
 
     private static ReachabilityService service(TransitGraph graph) {
@@ -893,8 +893,7 @@ class ReachabilityServiceTest {
     @Test
     void aResultIsDescribedByTheGraphItWasSearchedOn(@TempDir Path dir) throws Exception {
         TransitGraph graph = GtfsTestFixtures.load(dir.resolve("before"), "alpha", "beta");
-        CompactResult result = GtfsTestFixtures.search(graph).search("alpha:A1", 1, 0, 180,
-                CompactReachabilitySearch.NO_DEADLINE, paths -> {});
+        CompactResult result = GtfsTestFixtures.liveResult(graph, "alpha:A1", 1);
 
         graph.serve(GtfsTestFixtures.network(dir.resolve("after"), "omega").servedData(graph.todayEpochDay()));
 

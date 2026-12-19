@@ -86,8 +86,7 @@ class DataQualityTest {
 
     private CompactResult searchFromNewYork() throws IOException {
         TransitGraph graph = GtfsTestFixtures.load(tempDir, "testamerica");
-        return GtfsTestFixtures.search(graph).search("testamerica:AM1", 1, 0, 180,
-                CompactReachabilitySearch.NO_DEADLINE, paths -> {});
+        return GtfsTestFixtures.liveResult(graph, "testamerica:AM1", 1);
     }
 
     private static void addTrip(RailNetwork network, String tripId, DataQuality quality) {

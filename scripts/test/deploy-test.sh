@@ -64,6 +64,10 @@ run jar > /dev/null
 [[ $(uploaded) == "SHA256SUMS librailradius_engine.so railradius.jar " ]] || fail "jar deploy uploaded: $(uploaded)"
 sums_match
 grep -qx 'mvn -q -f backend/pom.xml clean package' "$calls" || fail "jar not built with its tests"
+# The tests search with the engine's library, so it is built first
+built=$(grep -nx 'engine.sh build' "$calls" | head -n 1 | cut -d: -f1)
+packaged=$(grep -nx 'mvn -q -f backend/pom.xml clean package' "$calls" | cut -d: -f1)
+[[ -n $built && $built -lt $packaged ]] || fail "engine not built before the jar's tests"
 grep -q "^gh run list --workflow tests.yml --commit $(git -C "$repo" rev-parse main) " "$calls" \
   || fail "engine library not looked up for the released commit"
 grep -qx 'gh run download 42 --name engine-linux-x86_64 --dir .*' "$calls" || fail "engine library not downloaded"
@@ -79,7 +83,8 @@ listing=$(tar -tf "$server/frontend.tar" | sed 's|^\./||' | sort | tr '\n' ' ')
 [[ "$listing" == *"index.html"* && "$listing" == *"js/main.js"* && "$listing" == *"engine/search.wasm"* ]] \
   || fail "frontend.tar lacks page, script or engine: $listing"
 [[ "$listing" != *"untracked.txt"* && "$listing" != *"a.test.js"* ]] || fail "frontend.tar has untracked or test files"
-grep -qx 'engine.sh verify' "$calls" || fail "browser engine not built"
+grep -qx 'engine.sh build' "$calls" || fail "browser engine not built"
+grep -qx 'engine.sh check' "$calls" || fail "browser engine not checked"
 
 data_set europe.rail.osm.pbf europe.rail.osm.pbf
 run data > /dev/null
@@ -87,7 +92,7 @@ expected="SHA256SUMS gtfs-store.bin rail-tiles.pmtiles rail-tiles.pmtiles.build.
 expected="$expected rail-tracks.bin rail-tracks.bin.build.json station-names.json station-names.json.build.json "
 [[ $(uploaded) == "$expected" ]] || fail "data deploy uploaded: $(uploaded)"
 sums_match
-! grep -q mvn "$calls" || fail "a data deploy built code"
+! grep -qE '^(mvn|engine.sh) ' "$calls" || fail "a data deploy built code"
 data_set planet.rail.osm.pbf europe.rail.osm.pbf
 run data > /dev/null || fail "refused the world's rail tiles"
 

@@ -276,7 +276,8 @@ class BrowserDataFileTest {
         for (int station = 0; station < store.stations().size(); station++) {
             List<String> departures = new ArrayList<>();
             for (int position = store.departuresStart(station); position < store.departuresEnd(station); position++) {
-                departures.add(store.departureSecondsAt(position) + "@" + store.departureEventAt(position));
+                int event = store.departureEventAt(position);
+                departures.add(store.departureSeconds(event) + "@" + event);
             }
             lines.add("station " + station + " " + store.stations().id(station) + " next "
                     + store.nextStationCount(station) + " trips " + store.stoppingTripCount(station, NetworkMode.LIVE)

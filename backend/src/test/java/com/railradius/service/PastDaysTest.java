@@ -89,8 +89,7 @@ class PastDaysTest {
     void aDepartureRegularOnlyWithItsPastDaysStaysRegular() throws IOException {
         TransitGraph graph = GtfsTestFixtures.load(tempDir, ETA_LATE_JANUARY, "eta");
 
-        CompactResult result = GtfsTestFixtures.search(graph).search("eta:H1", 0, 0, 180,
-                CompactReachabilitySearch.NO_DEADLINE, round -> { });
+        CompactResult result = GtfsTestFixtures.liveResult(graph, "eta:H1", 0);
 
         assertThat(result.paths("eta:H7")).containsExactly(new CompactResult.PathSummary(0, 30, false));
     }

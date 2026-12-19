@@ -1,7 +1,7 @@
-//! RailRadius's search in Rust (#273): the server's search, ported line for line from its Java. Built to WebAssembly
-//! it is the page's browser engine on the browser's timetable file of one region (`frontend/engine/`, #12); built as
-//! a native library the server runs it on its whole store through Java's FFM API (`native`). `scripts/engine.sh`
-//! builds both and checks they find exactly what the Java search finds (#10).
+//! RailRadius's search in Rust (#273), ported line for line from the server's Java search, which it replaced. Built
+//! to WebAssembly it is the page's browser engine on the browser's timetable file of one region (`frontend/engine/`,
+//! #12); built as a native library the server runs it on its whole store through Java's FFM API (`native`).
+//! `scripts/engine.sh` builds both and checks that the browser engine finds exactly what the server finds (#10).
 
 mod blocks;
 mod data_file;

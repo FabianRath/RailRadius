@@ -1,6 +1,6 @@
-//! The labels of one search as parallel columns (Java's `LabelArena`): the arrivals that become candidates or are
-//! boarded from, each with its trip, where it boarded and left, its duration, its journey's day mask and the label
-//! before its transfer. Trims drop the labels no later round reads; kept labels stay in order.
+//! The labels of one search as parallel columns: the arrivals that become candidates or are boarded from, each with its
+//! trip, where it boarded and left, its duration, its journey's day mask and the label before its transfer. Trims drop
+//! the labels no later round reads; kept labels stay in order.
 
 use crate::store::{Store, packed_minutes};
 
@@ -221,4 +221,18 @@ pub fn rides_estimated_trip(label: i32, trip: &[i32], previous: &[i32], store: &
         ride = previous[ride as usize];
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_label_returns_the_minutes_it_was_given() {
+        let mut labels = LabelArena::default();
+        let label = labels.add(0, 0, 1, 40_000, NONE, u64::MAX);
+
+        assert_eq!(labels.duration_minutes(label), 40_000);
+        assert_eq!(labels.result_labels().duration_minutes, [40_000]);
+    }
 }

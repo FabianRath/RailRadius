@@ -1,6 +1,6 @@
-//! The candidate rides of every station's result (Java's `StationCandidatesFlat`): per station the fastest ride of
-//! the newest transfer count and those at most [`MAX_SLOWER_MINUTES`] slower, all faster than every ride with fewer
-//! transfers, in the order they were offered.
+//! The candidate rides of every station's result: per station the fastest ride of the newest transfer count and those
+//! at most [`MAX_SLOWER_MINUTES`] slower, all faster than every ride with fewer transfers, in the order they were
+//! offered.
 
 use super::arena::LabelArena;
 

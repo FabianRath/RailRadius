@@ -117,6 +117,13 @@ if $with_data; then
     say "data: $(cd "$out" && ls | tr '\n' ' ')"
 fi
 
+# The backend's tests search with the engine's library for this machine, and the browser engine is checked against
+# them (#273)
+if $jar || $frontend; then
+    say "building the search engine"
+    scripts/engine.sh build
+fi
+
 if $jar; then
     say "building the jar with its tests"
     mvn -q -f backend/pom.xml clean package
@@ -136,8 +143,8 @@ fi
 if $frontend; then
     # The browser engine checks itself against the backend's results, so the backend's tests run first
     $jar || { say "testing the backend for the browser engine"; mvn -q -f backend/pom.xml test; }
-    say "building the browser engine"
-    scripts/engine.sh verify
+    say "checking the browser engine"
+    scripts/engine.sh check
     files=$(git ls-files frontend | grep -v '^frontend/test/' | sed 's|^frontend/||')
     # shellcheck disable=SC2086
     tar -cf "$out/frontend.tar" -C frontend $files engine

@@ -9,9 +9,8 @@ import java.util.Map;
 import java.util.stream.IntStream;
 
 /**
- * The distinct exact running days of the trips, each stored once, and their masks per horizon as of one day. A
- * trip refers to its pattern by index. {@link ServiceDays#EVERY_DAY} stays its own pattern, apart from a service that
- * never runs, and keeps its identity.
+ * The distinct exact running days of the trips, each stored once. A trip refers to its pattern by index.
+ * {@link ServiceDays#EVERY_DAY} stays its own pattern, apart from a service that never runs, and keeps its identity.
  */
 final class DayPatterns {
 
@@ -19,12 +18,6 @@ final class DayPatterns {
     private static final int OBJECT_BYTES_PER_PATTERN = 40;
 
     private final ServiceDays[] patterns;
-    // Per horizon, the masks of the day they were last worked out for. A record's final fields publish it safely
-    private final Masks[] masks = new Masks[SearchHorizon.values().length];
-
-    /** The patterns' masks of one horizon as of one epoch day. */
-    private record Masks(int epochDay, long[] byPattern) {}
-
     private DayPatterns(ServiceDays[] patterns) {
         this.patterns = patterns;
     }
@@ -124,18 +117,6 @@ final class DayPatterns {
 
     ServiceDays days(int pattern) {
         return patterns[pattern];
-    }
-
-    /** The patterns' masks of the horizon ({@link SearchHorizon#mask}) as of epochDay, by pattern index. */
-    long[] horizonMasks(SearchHorizon horizon, int epochDay) {
-        Masks known = masks[horizon.ordinal()];
-        if (known != null && known.epochDay() == epochDay) return known.byPattern();
-        long[] byPattern = new long[patterns.length];
-        for (int pattern = 0; pattern < patterns.length; pattern++) {
-            byPattern[pattern] = horizon.mask(patterns[pattern], epochDay);
-        }
-        masks[horizon.ordinal()] = new Masks(epochDay, byPattern);
-        return byPattern;
     }
 
     long sizeBytes() {

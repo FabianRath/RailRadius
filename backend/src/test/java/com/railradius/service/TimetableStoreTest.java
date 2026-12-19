@@ -71,7 +71,7 @@ class TimetableStoreTest {
         int station = store.stations().indexOf("zeta:Z2").orElseThrow();
 
         List<Long> departures = IntStream.range(store.departuresStart(station), store.departuresEnd(station))
-                .mapToObj(position -> (long) store.departureSecondsAt(position) << Integer.SIZE
+                .mapToObj(position -> (long) store.departureSeconds(store.departureEventAt(position)) << Integer.SIZE
                         | store.departureEventAt(position))
                 .toList();
 
@@ -137,8 +137,6 @@ class TimetableStoreTest {
         assertThat(builder.intern(days(100))).isEqualTo(someDay);
         assertThat(never).isNotEqualTo(everyDay);
         assertThat(patterns.days(everyDay)).isSameAs(ServiceDays.EVERY_DAY);
-        assertThat(patterns.horizonMasks(SearchHorizon.FOUR_WEEKS, 100)).containsExactly(HorizonDays.ALL, 0L,
-                HorizonDays.of(days(100), 100));
     }
 
     @Test

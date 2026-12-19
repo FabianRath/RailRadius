@@ -26,8 +26,6 @@ final class TimetableStore {
     static final int NO_ROUTE_NAME = -1;
     /** Departure or arrival seconds of an event without a leg there. */
     static final int NO_LEG = -1;
-    /** {@link #boardLegMinutes} and {@link #throughMinutes} of an event a ride may not leave. */
-    static final char RIDE_ENDS = Character.MAX_VALUE;
 
     private final StationTable stations;
     private final int[] tripFirstEvent;
@@ -53,12 +51,6 @@ final class TimetableStore {
     private final int[] stoppingTripCount;
     // Derived: the same two counts over the theoretical trips only, which those leave out (#280)
     private final StationCounts theoreticalCounts;
-    // Derived: per event, the minutes of the leg leaving it, and of its dwell and that leg, as rides add them;
-    // RIDE_ENDS where a ride may not leave the event
-    private final char[] legMinutes;
-    private final char[] throughMinutes;
-    // Derived: the connected networks, which a search stays within
-    private final StoreNetworks networks;
     // Derived: per event, a bit whether another trip leaves its station at the same second (a twin, rideDays)
     private final long[] hasTwin;
 
@@ -87,11 +79,7 @@ final class TimetableStore {
         this.nextStationCount = counts.nextStationCount();
         this.stoppingTripCount = counts.stoppingTripCount();
         this.theoreticalCounts = StationCounts.ofTheoretical(parts);
-        this.legMinutes = new char[evStation.length];
-        this.throughMinutes = new char[evStation.length];
-        fillRideMinutes();
         this.hasTwin = twins();
-        this.networks = StoreNetworks.of(this);
     }
 
     static TimetableStore build(RailNetwork network) {
@@ -227,43 +215,10 @@ final class TimetableStore {
      * there, and the leg's run time, both at least 0. Needs {@link #hasLeg}.
      */
     int rideLegMinutes(int boardEvent, int legEvent) {
-        int minutes = legEvent > boardEvent ? throughMinutes[legEvent] : legMinutes[legEvent];
-        if (minutes != RIDE_ENDS) return minutes;
-        // A leg the search never rides, as a journey asked for by its rides may have
-        int dwellMinutes = legEvent > boardEvent ? dwellMinutes(legEvent) : 0;
+        // A dwell needs an arrival: the first stop and a stop after a missing leg have none
+        int dwellMinutes = legEvent > boardEvent && evArrSec[legEvent] != NO_LEG
+                ? Math.max(0, GtfsTime.diffMinutes(evArrSec[legEvent], evDepSec[legEvent])) : 0;
         return dwellMinutes + legMinutes(legEvent);
-    }
-
-    private int dwellMinutes(int event) {
-        return Math.max(0, GtfsTime.diffMinutes(evArrSec[event], evDepSec[event]));
-    }
-
-    /**
-     * {@link #legMinutes} of the event, or {@link #RIDE_ENDS} if a ride may not leave it: it has no leg there or it is
-     * no {@link #isRegularDeparture}.
-     */
-    int boardLegMinutes(int event) {
-        return legMinutes[event];
-    }
-
-    /** What riding through the event adds: its dwell and the leg leaving it, or {@link #RIDE_ENDS} as above. */
-    int throughMinutes(int event) {
-        return throughMinutes[event];
-    }
-
-    private void fillRideMinutes() {
-        for (int event = 0; event < evStation.length; event++) {
-            if (!hasLeg(event) || !isRegularDeparture(event)) {
-                legMinutes[event] = RIDE_ENDS;
-                throughMinutes[event] = RIDE_ENDS;
-                continue;
-            }
-            int leg = legMinutes(event);
-            // A dwell needs an arrival: the first stop and a stop after a missing leg have none
-            int dwell = evArrSec[event] == NO_LEG ? 0 : dwellMinutes(event);
-            legMinutes[event] = PackedMinutes.of(leg);
-            throughMinutes[event] = PackedMinutes.of(leg + dwell);
-        }
     }
 
     /** {@link #isRegularDeparture} of each event as a bit, event e in bit e % 64 of word e / 64; not a copy. */
@@ -363,17 +318,8 @@ final class TimetableStore {
         return depStart[station + 1];
     }
 
-    int departureSecondsAt(int position) {
-        return depSec[position];
-    }
-
     int departureEventAt(int position) {
         return depEvent[position];
-    }
-
-    /** The connected network of the station's trips, which a search from it never leaves. */
-    StoreNetworks.Network networkOf(int station) {
-        return networks.of(station);
     }
 
     /** Events whose station has another departure at the same second, so they may have twins. */
@@ -391,7 +337,7 @@ final class TimetableStore {
 
 
     /** The position of the station's first departure at or after departureSeconds. */
-    int firstDepartureAt(int station, int departureSeconds) {
+    private int firstDepartureAt(int station, int departureSeconds) {
         int low = depStart[station];
         int high = depStart[station + 1];
         while (low < high) {
@@ -427,9 +373,9 @@ final class TimetableStore {
     long sizeBytes() {
         long intArrays = (long) tripFirstEvent.length + evTrip.length + evStation.length + evDepSec.length
                 + evArrSec.length + tripDayPattern.length + tripRouteName.length + depStart.length + depSec.length + depEvent.length + nextStationCount.length
-                + stoppingTripCount.length + 2L * stations.size() + (legMinutes.length + throughMinutes.length) / 2
+                + stoppingTripCount.length + 2L * stations.size()
                 + hasTwin.length * 2L;
-        return intArrays * Integer.BYTES + networks.sizeBytes() + tripQuality.length
+        return intArrays * Integer.BYTES + tripQuality.length
                 + (long) regularDeparture.length * Long.BYTES
                 + stations.sizeBytes()
                 + dayPatterns.sizeBytes() + routeNames.sizeBytes() + tripIds.sizeBytes();

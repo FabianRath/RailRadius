@@ -1,5 +1,5 @@
-//! Rides one round's boardings (Java's `RoundRiding`) on one thread, in boarding order: records the trips' progress,
-//! offers each station the round's candidates, and gives the next round a row per ride.
+//! Rides one round's boardings on one thread, in boarding order: records the trips' progress, offers each station the
+//! round's candidates, and gives the next round a row per ride.
 //!
 //! A ride offers only the stops that can still become candidates of its round: faster than every ride with fewer
 //! transfers, and at most [`MAX_SLOWER_MINUTES`] slower than the fastest offered there so far.

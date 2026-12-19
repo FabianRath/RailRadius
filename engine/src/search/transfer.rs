@@ -1,6 +1,5 @@
-//! The transfer part of a round (Java's `CompactTransferRound`): the arrivals of the previous round's rides, minus
-//! those a faster ride overtook, grouped by station, and what each station's departures board from them. Only the
-//! arrivals boarded from get a label.
+//! The transfer part of a round: the arrivals of the previous round's rides, minus those a faster ride overtook,
+//! grouped by station, and what each station's departures board from them. Only the arrivals boarded from get a label.
 
 use super::arena::{LabelArena, NONE};
 use super::limits::ProductiveLimits;

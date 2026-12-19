@@ -77,7 +77,7 @@ public class NetworkReachSearch {
         private final int[] boardedOffset;
         // The round in which each pattern was last boarded, so a round keeps the stop it was boarded at before
         private final int[] boardedRound;
-        private int start = LabelArena.NONE;
+        private int start = CompactResult.NO_LABEL;
         private IntList frontier = new IntList();
         private long boardings;
         // The labels: per label its station, the ride that reached it and the label it boarded from
@@ -92,7 +92,7 @@ public class NetworkReachSearch {
             this.lines = lines;
             this.store = lines.store();
             labelOf = new int[store.stations().size()];
-            Arrays.fill(labelOf, LabelArena.NONE);
+            Arrays.fill(labelOf, CompactResult.NO_LABEL);
             boardedOffset = new int[lines.patternCount()];
             Arrays.fill(boardedOffset, Integer.MAX_VALUE);
             boardedRound = new int[lines.patternCount()];
@@ -132,7 +132,7 @@ public class NetworkReachSearch {
             int end = Math.min(earlierOffset, lines.length(pattern));
             for (int offset = boardOffset + 1; offset < end; offset++) {
                 int station = lines.station(pattern, offset);
-                if (station == start || labelOf[station] != LabelArena.NONE) continue;
+                if (station == start || labelOf[station] != CompactResult.NO_LABEL) continue;
                 labelOf[station] = addLabel(station, pattern, boardOffset, offset, previous, transfers);
                 frontier.add(station);
                 added.put(store.stations().id(station), new CompactResult.PathSummary(transfers, 0, false));

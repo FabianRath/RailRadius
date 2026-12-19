@@ -1,124 +1,145 @@
 package com.railradius.service;
 
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
 
 import java.io.IOException;
-import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assumptions.assumeThat;
 
 /**
- * The Rust engine through FFM (#273) finds exactly what the Java search finds: the recordings of
- * {@link SearchSnapshotTest}, in every mode and over both horizons. It needs the engine's native library
- * ({@code scripts/engine.sh build}); without it these tests are skipped, except in CI, where they fail.
+ * The search on the Rust engine through FFM (#273). What it finds from every station is held to the recordings by
+ * {@link SearchSnapshotTest}; these check how it hands that out.
  */
 class NativeReachabilitySearchTest {
 
-    // Relative to backend/, where Maven runs the tests
-    private static final Path ENGINE_DIR = Path.of("../engine/target/release");
     private static final String START_ID = "alpha:A1";
-
-    private static NativeEngine engine;
+    private static final int A_DAY_MINUTES = 24 * 60;
+    private static final int LONGEST_MIN_WAIT_MINUTES = 1300;
 
     @TempDir
     Path tempDir;
 
-    @BeforeAll
-    static void loadEngine() {
-        engine = NativeEngine.load(ENGINE_DIR).orElse(null);
-        if (System.getenv("CI") != null) {
-            assertThat(engine).as("the engine's library in %s", ENGINE_DIR.toAbsolutePath()).isNotNull();
-        }
-        assumeThat(engine).as("the engine's library, from scripts/engine.sh build").isNotNull();
-    }
-
-    @ParameterizedTest
-    @MethodSource("com.railradius.service.SearchSnapshotTest#feedCombinations")
-    void searchesFromEveryStationMatchTheRecordings(List<String> feeds) throws IOException {
-        TransitGraph graph = GtfsTestFixtures.load(tempDir, feeds.toArray(String[]::new));
-
-        for (SearchSnapshot.RideFormat format : List.of(SearchSnapshot.RideFormat.TRIP_IDS,
-                SearchSnapshot.RideFormat.STATIONS_AND_TIMES)) {
-            assertThat(dump(graph, format, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS).lines()).as(format.name())
-                    .containsExactlyElementsOf(Files.readAllLines(SearchSnapshotTest.recording(feeds, format)));
-        }
-        assertThat(dump(graph, SearchSnapshot.RideFormat.TRIP_IDS, NetworkMode.LIVE, SearchHorizon.WHOLE_TIMETABLE))
-                .as("whole timetable").isEqualTo(SearchSnapshotTest.dump(graph, SearchSnapshot.RideFormat.TRIP_IDS,
-                        NetworkMode.LIVE, SearchHorizon.WHOLE_TIMETABLE));
-    }
-
-    @ParameterizedTest
-    @MethodSource("com.railradius.service.SearchSnapshotTest#theoreticalCombinations")
-    void theoreticalSearchesMatchTheRecordings(List<String> feeds) throws IOException {
-        TransitGraph graph = GtfsTestFixtures.load(tempDir, feeds.toArray(String[]::new));
-
-        assertThat(dump(graph, SearchSnapshot.RideFormat.TRIP_IDS, NetworkMode.THEORETICAL, SearchHorizon.FOUR_WEEKS))
-                .isEqualTo(SearchSnapshotTest.dump(graph, SearchSnapshot.RideFormat.TRIP_IDS,
-                        NetworkMode.THEORETICAL));
-    }
-
     @Test
-    void eachRoundHandsOutWhatTheJavaSearchHandsOut() throws IOException {
-        TransitGraph graph = GtfsTestFixtures.load(tempDir, "alpha", "beta");
-        List<Map<String, CompactResult.PathSummary>> nativeRounds = new ArrayList<>();
-        List<Map<String, CompactResult.PathSummary>> javaRounds = new ArrayList<>();
+    void pathsHandedOutAfterEachRoundAddUpToTheResult() throws IOException {
+        List<Map<String, CompactResult.PathSummary>> rounds = new ArrayList<>();
 
-        new NativeReachabilitySearch(graph, engine).search(START_ID, 3, 0, 180, NetworkMode.LIVE,
-                SearchHorizon.FOUR_WEEKS, CompactReachabilitySearch.NO_DEADLINE, nativeRounds::add);
-        GtfsTestFixtures.search(graph).search(START_ID, 3, 0, 180, CompactReachabilitySearch.NO_DEADLINE,
-                javaRounds::add);
+        CompactResult result = search(GtfsTestFixtures.load(tempDir, "alpha", "beta"), START_ID, 3, rounds);
 
-        assertThat(nativeRounds).isNotEmpty().isEqualTo(javaRounds);
+        Map<String, List<CompactResult.PathSummary>> handedOut = new HashMap<>();
+        int previousTransfers = -1;
+        for (Map<String, CompactResult.PathSummary> round : rounds) {
+            List<Integer> transfers = round.values().stream()
+                    .map(CompactResult.PathSummary::transfers).distinct().toList();
+            assertThat(transfers).hasSize(1);
+            assertThat(transfers.getFirst()).isGreaterThan(previousTransfers);
+            previousTransfers = transfers.getFirst();
+            round.forEach((stopId, path) -> handedOut.computeIfAbsent(stopId, id -> new ArrayList<>()).add(path));
+        }
+        Map<String, List<CompactResult.PathSummary>> found = new HashMap<>();
+        result.forEachStation(found::put);
+        found.remove(START_ID);
+        assertThat(handedOut).isEqualTo(found);
     }
 
+    // The cache serves fewer transfers from a search with more, so a round may not depend on how many follow it
     @Test
-    void searchPastItsDeadlineIsRefusedAndTheNextOneStillFindsEverything() throws IOException {
+    void resultCutToFewerTransfersEqualsASearchWithThem() throws IOException {
+        TransitGraph graph = GtfsTestFixtures.load(tempDir, "germany", "france", "switzerland", "netherlands",
+                "poland", "alpha", "beta");
+        for (String startId : graph.getAllStations().keySet()) {
+            CompactResult most = GtfsTestFixtures.liveResult(graph, startId, SearchOptions.MAX_TRANSFERS);
+            for (int maxTransfers = 0; maxTransfers < SearchOptions.MAX_TRANSFERS; maxTransfers++) {
+                assertThat(GtfsTestFixtures.journeys(most.withMaxTransfers(maxTransfers)))
+                        .as("%s with %d transfers", startId, maxTransfers)
+                        .isEqualTo(GtfsTestFixtures.journeys(GtfsTestFixtures.liveResult(graph, startId,
+                                maxTransfers)));
+            }
+        }
+    }
+
+    // V1 reaches D1 at 08:30, W1 leaves it at 08:00: under an hour earlier is no 23.5 h wait past midnight. The
+    // minimum wait rules out V2 (10:30) → W1 (21.5 h) but not V2 → W2 at 09:00 (22.5 h). Waits this long are beyond
+    // the API's ceiling (SearchRequestValidator), so this calls the search directly.
+    @Test
+    void trainLeavingLessThanAnHourBeforeTheArrivalIsNotCaughtTheNextDay() throws IOException {
+        TransitGraph graph = GtfsTestFixtures.load(tempDir, "gamma", "delta");
+
+        CompactResult result = GtfsTestFixtures.search(graph).search("gamma:G3", 1, LONGEST_MIN_WAIT_MINUTES,
+                A_DAY_MINUTES, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS, NativeReachabilitySearch.NO_DEADLINE,
+                round -> { });
+
+        assertThat(result.paths("delta:D3")).isNotEmpty();
+        assertThat(result.paths("delta:D2")).isEmpty();
+    }
+
+    // The stopped search's scratch is reused by the next one
+    @Test
+    void searchPastItsDeadlineStopsBeforeItsNextRoundAndTheNextOneStillFindsEverything() throws IOException {
         TransitGraph graph = GtfsTestFixtures.load(tempDir, "alpha", "beta");
-        NativeReachabilitySearch search = new NativeReachabilitySearch(graph, engine);
+        NativeReachabilitySearch search = GtfsTestFixtures.search(graph);
+        List<Map<String, CompactResult.PathSummary>> rounds = new ArrayList<>();
 
         assertThatThrownBy(() -> search.search(START_ID, 3, 0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS,
-                Duration.ZERO, round -> { })).isInstanceOf(SearchRefusal.class);
-        assertThat(GtfsTestFixtures.journeys(search.search(START_ID, 3, 0, 180, NetworkMode.LIVE,
-                SearchHorizon.FOUR_WEEKS, CompactReachabilitySearch.NO_DEADLINE, round -> { })))
-                .isEqualTo(GtfsTestFixtures.journeys(GtfsTestFixtures.search(graph).search(START_ID, 3, 0, 180,
-                        CompactReachabilitySearch.NO_DEADLINE, round -> { })));
+                Duration.ZERO, rounds::add))
+                .isInstanceOfSatisfying(SearchRefusal.class,
+                        refusal -> assertThat(refusal.refusalReason()).isEqualTo(SearchRefusal.Reason.TOO_SLOW));
+        assertThat(rounds).allMatch(round -> round.values().stream().allMatch(path -> path.transfers() == 0));
+        assertThat(GtfsTestFixtures.journeys(liveResult(search, START_ID, 3)))
+                .isNotEmpty()
+                .isEqualTo(GtfsTestFixtures.journeys(GtfsTestFixtures.liveResult(graph, START_ID, 3)));
     }
 
+    // OT2 runs back into O1, but the start is no arrival to transfer from or to hand out
+    @Test
+    void startStationKeepsOnlyItsEmptyPathThoughATrainReturnsToIt() throws IOException {
+        List<Map<String, CompactResult.PathSummary>> rounds = new ArrayList<>();
+
+        CompactResult result = search(GtfsTestFixtures.load(tempDir, "omega"), "omega:O1", 2, rounds);
+
+        assertThat(rounds).noneMatch(round -> round.containsKey("omega:O1"));
+        assertThat(result.paths("omega:O1")).containsExactly(new CompactResult.PathSummary(0, 0, false));
+        assertThat(result.journey("omega:O1", 0).path().getConnections()).isEmpty();
+    }
+
+    // germany:GK is not in the first store, so a search on its stale copy would find nothing
     @Test
     void searchAfterALoadSearchesTheNewStore() throws IOException {
         TransitGraph graph = GtfsTestFixtures.load(tempDir.resolve("first"), "alpha", "beta");
-        NativeReachabilitySearch search = new NativeReachabilitySearch(graph, engine);
-        search.search(START_ID, 1, 0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS,
-                CompactReachabilitySearch.NO_DEADLINE, round -> { });
+        NativeReachabilitySearch search = GtfsTestFixtures.search(graph);
+        liveResult(search, START_ID, 1);
 
         graph.serve(GtfsTestFixtures.binaryCacheStore(writtenStore("germany")).load().orElseThrow());
 
-        assertThat(GtfsTestFixtures.journeys(search.search("germany:GK", 2, 0, 180, NetworkMode.LIVE,
-                SearchHorizon.FOUR_WEEKS, CompactReachabilitySearch.NO_DEADLINE, round -> { })))
+        assertThat(GtfsTestFixtures.journeys(liveResult(search, "germany:GK", 2)))
                 .isNotEmpty()
-                .isEqualTo(GtfsTestFixtures.journeys(GtfsTestFixtures.search(graph).search("germany:GK", 2, 0,
-                        180, CompactReachabilitySearch.NO_DEADLINE, round -> { })));
+                .isEqualTo(GtfsTestFixtures.journeys(GtfsTestFixtures.liveResult(graph, "germany:GK", 2)));
     }
 
     @Test
     void networkModeHasNoTimedSearch() throws IOException {
-        NativeReachabilitySearch search =
-                new NativeReachabilitySearch(GtfsTestFixtures.load(tempDir, "alpha"), engine);
+        NativeReachabilitySearch search = GtfsTestFixtures.search(GtfsTestFixtures.load(tempDir, "alpha"));
 
         assertThatThrownBy(() -> search.search(START_ID, 1, 0, 180, NetworkMode.NETWORK, SearchHorizon.FOUR_WEEKS,
-                CompactReachabilitySearch.NO_DEADLINE, round -> { })).isInstanceOf(IllegalArgumentException.class);
+                NativeReachabilitySearch.NO_DEADLINE, round -> { })).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void serverWithoutTheEngineLibraryDoesNotStart() throws IOException {
+        TransitGraph graph = GtfsTestFixtures.load(tempDir, "alpha");
+        Path noLibrary = Files.createDirectory(tempDir.resolve("no-library"));
+
+        assertThatThrownBy(() -> new NativeReachabilitySearch(graph, noLibrary.toString()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("scripts/engine.sh build");
     }
 
     private Path writtenStore(String feed) throws IOException {
@@ -127,11 +148,14 @@ class NativeReachabilitySearchTest {
         return dir;
     }
 
-    private static String dump(TransitGraph graph, SearchSnapshot.RideFormat format, NetworkMode mode,
-                               SearchHorizon horizon) throws IOException {
-        StringWriter out = new StringWriter();
-        new SearchSnapshot(graph, new NativeReachabilitySearch(graph, engine), format, mode, horizon)
-                .writeEveryStation(out);
-        return out.toString();
+    private static CompactResult search(TransitGraph graph, String startId, int maxTransfers,
+                                        List<Map<String, CompactResult.PathSummary>> rounds) {
+        return GtfsTestFixtures.search(graph).search(startId, maxTransfers, 0, 180, NetworkMode.LIVE,
+                SearchHorizon.FOUR_WEEKS, NativeReachabilitySearch.NO_DEADLINE, rounds::add);
+    }
+
+    private static CompactResult liveResult(NativeReachabilitySearch search, String startId, int maxTransfers) {
+        return search.search(startId, maxTransfers, 0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS,
+                NativeReachabilitySearch.NO_DEADLINE, round -> { });
     }
 }
