@@ -31,7 +31,7 @@ import java.util.function.Consumer;
  */
 @Component
 @Slf4j
-public class CompactReachabilitySearch {
+public class CompactReachabilitySearch implements TimedSearch {
 
     // Long enough never to stop a search
     public static final Duration NO_DEADLINE = Duration.ofNanos(Long.MAX_VALUE);
@@ -68,6 +68,14 @@ public class CompactReachabilitySearch {
                                 Duration deadline, Consumer<Map<String, CompactResult.PathSummary>> roundPaths) {
         return search(startId, maxTransfers, minTransferMins, maxTransferMins, NetworkMode.LIVE,
                 SearchHorizon.FOUR_WEEKS, deadline, roundPaths, new SearchCounters());
+    }
+
+    @Override
+    public CompactResult search(String startId, int maxTransfers, int minTransferMins, int maxTransferMins,
+                                NetworkMode mode, SearchHorizon horizon, Duration deadline,
+                                Consumer<Map<String, CompactResult.PathSummary>> roundPaths) {
+        return search(startId, maxTransfers, minTransferMins, maxTransferMins, mode, horizon, deadline, roundPaths,
+                new SearchCounters());
     }
 
     /**

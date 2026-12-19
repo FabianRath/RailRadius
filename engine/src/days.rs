@@ -307,6 +307,21 @@ impl DayPatterns {
         DayPatterns { patterns }
     }
 
+    /// Each pattern's first word, its words as CSR (`word_start` has one more entry than there are patterns), and
+    /// the patterns that are every day: as Java's `DayPatterns.writeTo` lays them out.
+    pub fn from_columns(first_words: &[i32], word_start: &[i32], words: &[u64], every_day_patterns: &[i32]) -> Self {
+        let mut patterns: Vec<ServiceDays> = (0..first_words.len())
+            .map(|pattern| {
+                let range = word_start[pattern] as usize..word_start[pattern + 1] as usize;
+                ServiceDays::new(first_words[pattern], words[range].to_vec())
+            })
+            .collect();
+        for &pattern in every_day_patterns {
+            patterns[pattern as usize] = ServiceDays::every_day();
+        }
+        DayPatterns::new(patterns)
+    }
+
     pub fn days(&self, pattern: usize) -> &ServiceDays {
         &self.patterns[pattern]
     }

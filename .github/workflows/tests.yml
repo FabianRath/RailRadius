@@ -32,14 +32,25 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
-      - name: Backend tests
-        run: backend/mvnw -B -q -f backend/pom.xml test
-      # The runner's Rust builds the browser engine (#273); its check reads the files the backend's tests leave in
-      # backend/target
-      - name: Browser engine check
+      # The runner's Rust builds the engine (#273): the browser's WebAssembly and the server's native library, which
+      # the backend's tests search with
+      - name: Engine build
         run: |
           rustup target add wasm32-unknown-unknown
-          bash scripts/engine.sh verify
+          bash scripts/engine.sh build
+      - name: Backend tests
+        run: backend/mvnw -B -q -f backend/pom.xml test
+      # Reads the files the backend's tests leave in backend/target
+      - name: Browser engine check
+        run: bash scripts/engine.sh check
+      # scripts/deploy.sh jar takes the server's library from the run of the commit it deploys: no Rust on the server
+      - name: Keep the server's engine library
+        uses: actions/upload-artifact@v7
+        with:
+          name: engine-linux-x86_64
+          path: engine/target/release/librailradius_engine.so
+          if-no-files-found: error
+          retention-days: 90
       - name: Frontend tests
         run: node --test "frontend/test/*.test.js"
       - name: Install shell test dependencies

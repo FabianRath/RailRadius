@@ -13,6 +13,8 @@ EnvironmentFile=/etc/railradius.env
 # The one Host besides loopback names the app answers (HostCheckFilter, GHSA-rfx9-3m5v-q8pp); provision.sh puts in the
 # real domain, like in the Caddyfile
 Environment=RAILRADIUS_ALLOWED_HOSTS=railradius.example.org
+# The search engine's library (#273), which scripts/deploy.sh jar installs next to the jar
+Environment=RAILRADIUS_ENGINE_DIR=/opt/railradius
 ExecStart=/usr/bin/java -Xmx2g -XX:+UseCompactObjectHeaders -XX:+ExitOnOutOfMemoryError -jar /opt/railradius/railradius.jar
 Restart=always
 RestartSec=5

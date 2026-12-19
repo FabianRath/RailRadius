@@ -88,8 +88,14 @@ final class DayPatterns {
         return new DayPatterns(patterns);
     }
 
-    /** Each pattern's first word, its words as CSR, and the index of EVERY_DAY if it is one of them. */
-    void writeTo(BinaryBlocks.Writer out) throws IOException {
+    /**
+     * The patterns as columns: each one's first word, its words as CSR ({@code wordStart} has one more entry than
+     * there are patterns), and the index of EVERY_DAY if it is one of them. The file and the Rust engine (#273) take
+     * them so.
+     */
+    record Columns(int[] firstWords, int[] wordStart, long[] words, int[] everyDayPatterns) {}
+
+    Columns columns() {
         int[] wordStart = new int[patterns.length + 1];
         for (int pattern = 0; pattern < patterns.length; pattern++) {
             wordStart[pattern + 1] = wordStart[pattern] + patterns[pattern].words().length;
@@ -99,10 +105,17 @@ final class DayPatterns {
             long[] patternWords = patterns[pattern].words();
             System.arraycopy(patternWords, 0, words, wordStart[pattern], patternWords.length);
         }
-        out.ints(Arrays.stream(patterns).mapToInt(ServiceDays::firstWord).toArray());
-        out.ints(wordStart);
-        out.longs(words);
-        out.ints(IntStream.range(0, patterns.length).filter(i -> patterns[i] == ServiceDays.EVERY_DAY).toArray());
+        return new Columns(Arrays.stream(patterns).mapToInt(ServiceDays::firstWord).toArray(), wordStart, words,
+                IntStream.range(0, patterns.length).filter(i -> patterns[i] == ServiceDays.EVERY_DAY).toArray());
+    }
+
+    /** {@link #columns} in their order. */
+    void writeTo(BinaryBlocks.Writer out) throws IOException {
+        Columns columns = columns();
+        out.ints(columns.firstWords());
+        out.ints(columns.wordStart());
+        out.longs(columns.words());
+        out.ints(columns.everyDayPatterns());
     }
 
     int size() {

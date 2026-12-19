@@ -13,7 +13,8 @@ mod riding;
 mod transfer;
 mod window;
 
-use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Instant;
 
 use arena::{LabelArena, NONE};
 use candidates::StationCandidates;
@@ -38,7 +39,7 @@ pub const MAX_TRANSFERS: usize = 5;
 /// mode doesn't ride (#280).
 pub struct TripDays<'a> {
     store: &'a Store,
-    pattern_days: Rc<[u64]>,
+    pattern_days: Arc<[u64]>,
     mode: Mode,
     pub horizon: Horizon,
 }
@@ -98,24 +99,27 @@ impl Scratch {
 /// A search going round by round, one per transfer count up to its max transfers. Rounds never change the paths of
 /// earlier ones, so its result after a round is exactly that of a search with that many transfers.
 pub struct RoundSearch {
-    store: Rc<Store>,
+    store: Arc<Store>,
     scratch: Scratch,
     start: Option<usize>,
     network: Network,
     max_transfers: usize,
-    pattern_days: Rc<[u64]>,
+    pattern_days: Arc<[u64]>,
     mode: Mode,
     horizon: Horizon,
     today: i32,
     parameters: Parameters,
     finished_rounds: usize,
+    // The server's backstop (S33): past it, no round runs and the search is stopped. The browser has none
+    deadline: Option<Instant>,
+    stopped: bool,
 }
 
 impl RoundSearch {
     /// Starts a search from the station (None for a start the store doesn't know: it finds nothing), in the mode
     /// and over the horizon, on a scratch made for this store.
     #[allow(clippy::too_many_arguments)]
-    pub fn start(store: Rc<Store>, pattern_days: Rc<[u64]>, mut scratch: Scratch, start: Option<usize>,
+    pub fn start(store: Arc<Store>, pattern_days: Arc<[u64]>, mut scratch: Scratch, start: Option<usize>,
                  max_transfers: usize, min_wait_minutes: i32, max_wait_minutes: i32, mode: Mode, horizon: Horizon,
                  today: i32) -> Result<RoundSearch, String> {
         if mode == Mode::Network {
@@ -138,7 +142,20 @@ impl RoundSearch {
                 max_wait_seconds: max_wait_minutes * SECONDS_PER_MINUTE,
             },
             finished_rounds: 0,
+            deadline: None,
+            stopped: false,
         })
+    }
+
+    /// Stops the search at the next check after this instant: before a round's boardings and before its riding.
+    pub fn stop_after(&mut self, deadline: Instant) {
+        self.deadline = Some(deadline);
+    }
+
+    /// True once the search ran past its deadline: it found nothing then, and runs no round. Its scratch is still
+    /// fit for the next search.
+    pub fn stopped(&self) -> bool {
+        self.stopped
     }
 
     /// Gives back the scratch for the next search.
@@ -152,7 +169,8 @@ impl RoundSearch {
     }
 
     pub fn has_next_round(&self) -> bool {
-        self.finished_rounds == 0 || self.finished_rounds <= self.max_transfers && self.scratch.rides.len() > 0
+        !self.stopped
+            && (self.finished_rounds == 0 || self.finished_rounds <= self.max_transfers && self.scratch.rides.len() > 0)
     }
 
     /// Runs the next round and hands `round_paths` the path it added to each station it added one to, by station
@@ -162,13 +180,18 @@ impl RoundSearch {
             return false;
         }
         let transfers = self.finished_rounds;
-        let store = Rc::clone(&self.store);
-        let trip_days =
-            TripDays { store: &store, pattern_days: Rc::clone(&self.pattern_days), mode: self.mode, horizon: self.horizon };
+        let store = Arc::clone(&self.store);
+        let trip_days = TripDays {
+            store: &store,
+            pattern_days: Arc::clone(&self.pattern_days),
+            mode: self.mode,
+            horizon: self.horizon,
+        };
         if transfers == 0 {
             self.ride_from_start(&store, &trip_days);
-        } else {
-            self.transfer_round(&store, &trip_days, transfers);
+        } else if self.past_deadline() || !self.transfer_round(&store, &trip_days, transfers) {
+            self.stopped = true;
+            return false;
         }
         self.finish_round(&store, transfers, round_paths);
         self.finished_rounds += 1;
@@ -184,7 +207,7 @@ impl RoundSearch {
         trim_arena(&mut scratch.labels, &mut scratch.chosen, |labels| rides.keep_boarded_from(labels));
         scratch.rides.remap_boarded_from(&scratch.labels);
         let max_transfers = if self.has_next_round() { self.finished_rounds - 1 } else { self.max_transfers };
-        SearchResult::new(Rc::clone(&self.store), self.today, self.horizon, self.start,
+        SearchResult::new(Arc::clone(&self.store), self.today, self.horizon, self.start,
                           self.scratch.labels.result_labels(), self.chosen_by_station(), max_transfers as i32)
     }
 
@@ -203,8 +226,9 @@ impl RoundSearch {
     }
 
     /// Boards each station's departures from the arrivals of the previous round's rides, within the round's limits,
-    /// and rides them. Before riding, the arena drops every label no later round reads.
-    fn transfer_round(&mut self, store: &Store, trip_days: &TripDays, transfers: usize) {
+    /// and rides them. Before riding, the arena drops every label no later round reads. False if it stopped before
+    /// riding, past the deadline.
+    fn transfer_round(&mut self, store: &Store, trip_days: &TripDays, transfers: usize) -> bool {
         let start = self.start.expect("a round after the first one has a start");
         let scratch = &mut self.scratch;
         // Limits count the rounds the most transfers allow, not this search's: a search with fewer finds exactly
@@ -225,7 +249,16 @@ impl RoundSearch {
                    |labels| transfer_round.keep_boarded_from(&stations, rides, labels));
         transfer_round.label_boarded_from(&mut stations, store, rides, &mut scratch.labels);
         scratch.riding.add_all(stations);
+        // Riding takes most of a round, so a round that runs far over stops here too
+        if self.past_deadline() {
+            return false;
+        }
         self.ride_all(store, trip_days, transfers);
+        true
+    }
+
+    fn past_deadline(&self) -> bool {
+        self.deadline.is_some_and(|deadline| Instant::now() >= deadline)
     }
 
     /// Rides the round's boardings; the next round boards from their rows.

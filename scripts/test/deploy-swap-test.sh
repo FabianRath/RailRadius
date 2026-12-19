@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks scripts/deploy-swap.sh (#182) in a fake root with stand-ins for systemctl, curl and the owner changes: a
-# deploy puts jar, data and frontend in place and keeps the old ones as .prev, a refused upload changes nothing, an
+# deploy puts jar, engine library, data and frontend in place and keeps the old ones as .prev, a refused upload changes nothing, an
 # unhealthy start rolls back by itself, and rollback undoes the last deploy. The link checks run only where ln -s makes
 # real links (Linux; Git Bash on Windows copies instead).
 # Usage: scripts/test/deploy-swap-test.sh
@@ -54,9 +54,11 @@ echo 'old page' > "$app/frontend/index.html"
 
 # A deploy of all three kinds
 frontend_tar 'new page'
-upload railradius.jar 'new jar' gtfs-store.bin 'new store' gtfs-store.bin.build.json '{}'
+upload railradius.jar 'new jar' librailradius_engine.so 'new engine' gtfs-store.bin 'new store' \
+  gtfs-store.bin.build.json '{}'
 out=$(run)
 [[ $(cat "$app/railradius.jar") == 'new jar' ]] || fail "jar not installed"
+[[ $(cat "$app/librailradius_engine.so") == 'new engine' ]] || fail "engine library not installed next to the jar"
 [[ $(cat "$app/railradius.jar.prev") == 'old jar' ]] || fail "old jar not kept as .prev"
 [[ $(cat "$app/data/gtfs-store.bin") == 'new store' ]] || fail "store not installed"
 [[ -f "$app/data/gtfs-store.bin.build.json" ]] || fail "build info not installed"

@@ -36,6 +36,8 @@ known_data() { case " $data_files " in *" $1 "*) return 0 ;; esac; return 1; }
 target() {
     case "$1" in
         railradius.jar) echo "$app/railradius.jar" ;;
+        # The search engine (#273), which the jar loads from there (RAILRADIUS_ENGINE_DIR in the unit)
+        librailradius_engine.so) echo "$app/librailradius_engine.so" ;;
         frontend.tar) echo "$app/frontend" ;;
         *.build.json) known_data "${1%.build.json}" && echo "$app/data/$1" ;;
         *) known_data "$1" && echo "$app/data/$1" ;;
@@ -109,7 +111,7 @@ install_one() {
         # root's, not the app's user's: the app only reads it (GHSA-x7ww-3jj4-m2gh)
         chown -R root:root "$new"
         chmod -R u=rwX,go=rX "$new"
-    elif [[ "$name" == railradius.jar ]]; then
+    elif [[ "$name" == railradius.jar || "$name" == librailradius_engine.so ]]; then
         install -m 644 -o root -g root "$stage/$name" "$new"
     else
         install -m 644 -o railradius -g railradius "$stage/$name" "$new"
