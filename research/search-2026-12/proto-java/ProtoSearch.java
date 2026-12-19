@@ -15,9 +15,10 @@ import java.util.Map;
 // java ProtoSearch.java <dir> <startsFile> <outFile|-> <reps> [maxT]
 public final class ProtoSearch {
     static final int MAX_WAIT = 180 * 60, MIN_WAIT = 0, DAY = 86400, NO_LEG = -1, ROUNDS = 6, PERIODS = 9;
-    static final long ALL = (1L << 63) - 1;
     static final int IDX_BITS = 28, T_BITS = 18;
-    static final long SUN = sundays(), MON = mondays();
+    // FL28 files (one bit per day of a 4-week horizon) have no Sundays or Mondays to wrap: a day later is m << 1
+    static final int MAGIC_DAYS28 = 0x464c3238;
+    final long sun, mon, all;
 
     static long sundays() {
         long m = 0;
@@ -31,14 +32,14 @@ public final class ProtoSearch {
         return m;
     }
 
-    static long fwd(long m) {
-        long s = m & SUN;
-        return ((m & ~SUN) << 1) | (s >>> 6) | ((s << 1) & ALL);
+    long fwd(long m) {
+        long s = m & sun;
+        return (((m & ~sun) << 1) | (s >>> 6) | (s << 1)) & all;
     }
 
-    static long back(long m) {
-        long x = m & MON;
-        return ((m & ~MON) >>> 1) | (x << 6) | (x >>> 1);
+    long back(long m) {
+        long x = m & mon;
+        return ((m & ~mon) >>> 1) | (x << 6) | (x >>> 1);
     }
 
     static int clampDiff(int from, int to) {
@@ -56,6 +57,10 @@ public final class ProtoSearch {
     ProtoSearch(byte[] bytes) {
         ByteBuffer b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
         int[] h = ints(b, 4);
+        boolean days28 = h[0] == MAGIC_DAYS28;
+        sun = days28 ? 0 : sundays();
+        mon = days28 ? 0 : mondays();
+        all = days28 ? (1L << 28) - 1 : (1L << 63) - 1;
         ns = h[1];
         nt = h[2];
         int ne = h[3];
