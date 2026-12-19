@@ -20,10 +20,13 @@ stub() {
   printf '#!/usr/bin/env bash\necho "%s $*" >> "%s"\n%s\n' "$1" "$calls" "${2:-}" > "$bin/$1"
   chmod +x "$bin/$1"
 }
-# mvn builds the jar and the engine; MVN_FAIL makes the build fail
+# mvn builds the jar; MVN_FAIL makes the build fail
 stub mvn '[[ -z "${MVN_FAIL:-}" ]] || exit 1
-mkdir -p backend/target frontend/engine; echo jar > backend/target/railradius-backend-0.0.1-SNAPSHOT.jar
-echo wasm > frontend/engine/search.wasm'
+mkdir -p backend/target; echo jar > backend/target/railradius-backend-0.0.1-SNAPSHOT.jar'
+# scripts/engine.sh builds the browser engine
+printf '#!/usr/bin/env bash\necho "engine.sh $*" >> "%s"\nmkdir -p frontend/engine; echo wasm > frontend/engine/search.wasm\n' \
+  "$calls" > "$repo/scripts/engine.sh"
+chmod +x "$repo/scripts/engine.sh"
 # ssh runs the status script on the fake server's data folder in place of /opt/railradius/data
 stub ssh 'if [[ ${2:-} == "bash -s -- "* ]]; then set -- $2; shift 4; bash -s -- "'"$served"'" "$@"; fi'
 # scp copies into the fake server's incoming/
@@ -67,7 +70,7 @@ listing=$(tar -tf "$server/frontend.tar" | sed 's|^\./||' | sort | tr '\n' ' ')
 [[ "$listing" == *"index.html"* && "$listing" == *"js/main.js"* && "$listing" == *"engine/search.wasm"* ]] \
   || fail "frontend.tar lacks page, script or engine: $listing"
 [[ "$listing" != *"untracked.txt"* && "$listing" != *"a.test.js"* ]] || fail "frontend.tar has untracked or test files"
-grep -q 'mvn -q -f browser-engine/pom.xml verify' "$calls" || fail "browser engine not built"
+grep -qx 'engine.sh verify' "$calls" || fail "browser engine not built"
 
 data_set europe.rail.osm.pbf europe.rail.osm.pbf
 run data > /dev/null

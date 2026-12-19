@@ -83,7 +83,7 @@ for what in "$@"; do
     esac
 done
 
-code_clean() { [[ -z "$(git status --porcelain --untracked-files=no -- backend/src frontend browser-engine/src)" ]]; }
+code_clean() { [[ -z "$(git status --porcelain --untracked-files=no -- backend/src frontend engine/src engine/js)" ]]; }
 
 released=
 if $jar || $frontend; then
@@ -128,13 +128,13 @@ if $frontend; then
     # The browser engine checks itself against the backend's results, so the backend's tests run first
     $jar || { say "testing the backend for the browser engine"; mvn -q -f backend/pom.xml test; }
     say "building the browser engine"
-    mvn -q -f browser-engine/pom.xml verify
+    scripts/engine.sh verify
     files=$(git ls-files frontend | grep -v '^frontend/test/' | sed 's|^frontend/||')
     # shellcheck disable=SC2086
     tar -cf "$out/frontend.tar" -C frontend $files engine
 fi
 
-[[ -z "$(git status --porcelain --untracked-files=no -- backend/src frontend browser-engine/src)" ]] \
+code_clean \
     || say "WARNING: uncommitted changes in the code; deploying the working tree of $(git rev-parse --short HEAD)"
 (cd "$out" && files=(*) && sha256sum -- "${files[@]}" > SHA256SUMS)
 say "uploading to $host"

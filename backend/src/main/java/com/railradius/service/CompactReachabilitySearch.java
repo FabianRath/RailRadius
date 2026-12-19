@@ -164,11 +164,6 @@ public class CompactReachabilitySearch {
             return true;
         }
 
-        /** Rounds run so far: the next one is for this many transfers. */
-        int finishedRounds() {
-            return finishedRounds;
-        }
-
         boolean hasNextRound() {
             return finishedRounds == 0 || finishedRounds <= run.maxTransfers() && run.scratch().rides().size() > 0;
         }

@@ -28,18 +28,18 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
-          cache-dependency-path: |
-            backend/pom.xml
-            browser-engine/pom.xml
-      # The engine check runs the compiled WebAssembly (Wasm GC) in Node, which needs 22 or later
+          cache-dependency-path: backend/pom.xml
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
       - name: Backend tests
         run: backend/mvnw -B -q -f backend/pom.xml test
-      # Needs the backend's classes and the check files its tests leave in backend/target
+      # The runner's Rust builds the browser engine (#273); its check reads the files the backend's tests leave in
+      # backend/target
       - name: Browser engine check
-        run: backend/mvnw -B -q -f browser-engine/pom.xml verify
+        run: |
+          rustup target add wasm32-unknown-unknown
+          bash scripts/engine.sh verify
       - name: Frontend tests
         run: node --test "frontend/test/*.test.js"
       - name: Install shell test dependencies

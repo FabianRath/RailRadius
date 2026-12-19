@@ -46,10 +46,10 @@ class SecurityHeadersFilterTest {
     }
 
     @Test
-    void onlyTheEngineWorkerMayEvalForTeaVmsRuntime() throws Exception {
+    void onlyTheEngineWorkerMayCompileWebAssemblyAndNoScriptMayEval() throws Exception {
         String csp = filter("/js/engine-worker.js").getHeader("Content-Security-Policy");
 
-        assertThat(csp.split("; ")).contains("script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'",
+        assertThat(csp.split("; ")).contains("script-src 'self' 'wasm-unsafe-eval'",
                 "default-src 'self'", "frame-ancestors 'none'");
     }
 

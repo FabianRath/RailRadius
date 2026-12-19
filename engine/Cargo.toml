@@ -1,0 +1,18 @@
+[package]
+name = "railradius-engine"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "RailRadius's search, for the browser as WebAssembly (#273)"
+
+# No crates: the standard library only (decisions.md)
+[dependencies]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

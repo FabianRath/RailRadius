@@ -76,7 +76,6 @@ final class JourneyRunningDays {
         if (dates.size() >= MIN_PATTERN_DAYS) {
             for (DayOfWeek weekday : DayOfWeek.values()) {
                 long runs = dates.stream().filter(date -> date.getDayOfWeek() == weekday).count();
-                // Not LocalDate.datesUntil: the browser engine's class library has none (#10)
                 long occurrences = LongStream.rangeClosed(dates.getFirst().toEpochDay(), dates.getLast().toEpochDay())
                         .mapToObj(LocalDate::ofEpochDay)
                         .filter(date -> date.getDayOfWeek() == weekday).count();

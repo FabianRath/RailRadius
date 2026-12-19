@@ -65,9 +65,18 @@ build() {
   git -C "$WORKTREE" checkout --quiet --force --detach "$1"
   git -C "$WORKTREE" clean -qfdx
   mvn -q -f "$(native_path "$WORKTREE/backend/pom.xml")" package -DskipTests > "$2/build.log" 2>&1 \
-    && mvn -q -f "$(native_path "$WORKTREE/browser-engine/pom.xml")" verify -DskipTests >> "$2/build.log" 2>&1 \
+    && build_engine >> "$2/build.log" 2>&1 \
     || die "build failed, see $2/build.log"
   built="$1"
+}
+
+# The checked-out commit's browser engine: Rust (#273), or TeaVM before it
+build_engine() {
+  if [ -f "$WORKTREE/scripts/engine.sh" ]; then
+    bash "$WORKTREE/scripts/engine.sh" build
+  else
+    mvn -q -f "$(native_path "$WORKTREE/browser-engine/pom.xml")" verify -DskipTests
+  fi
 }
 
 jar() { ls "$WORKTREE"/backend/target/railradius-backend-*.jar; }

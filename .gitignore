@@ -7,7 +7,7 @@ dump.*
 # config/ in the working directory
 /backend/config/
 
-# Build output; frontend/engine/ is the browser engine, built by browser-engine/
+# Build output; frontend/engine/ is the browser engine, built from engine/ by scripts/engine.sh
 /frontend/engine/
 target/
 !**/src/main/**/target/

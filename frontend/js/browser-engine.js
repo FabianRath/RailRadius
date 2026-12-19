@@ -208,7 +208,7 @@ function optionsOf(params) {
 function startWorker() {
     const started = new Worker(new URL('./engine-worker.js', import.meta.url), { type: 'module' });
     started.onmessage = onWorkerMessage;
-    // The engine failed to load (not built, no Wasm GC) or the worker crashed, e.g. out of memory
+    // The engine failed to load (not built, no WebAssembly) or the worker crashed, e.g. out of memory
     started.onerror = event => giveUp(new Error(event.message || 'The browser engine stopped'));
     return started;
 }

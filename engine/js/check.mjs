@@ -32,8 +32,8 @@ const MAX_JOURNEY_MINUTES = [2147483647, 60];
 const IDLE_AFTER_TRANSFERS = 2;
 
 const [engineDir, checkDir] = process.argv.slice(2).map(dir => resolve(dir));
-const { load } = await import(pathToFileURL(join(engineDir, "wasm-gc-module-runtime.js")).href);
-const engine = (await load(join(engineDir, "search.wasm"))).exports;
+const { load } = await import(pathToFileURL(join(engineDir, "engine.js")).href);
+const engine = (await load(readFileSync(join(engineDir, "search.wasm")))).exports;
 
 const combinations = readdirSync(checkDir).filter(name => name.endsWith(".bin"))
     .map(name => name.slice(0, -".bin".length)).sort();

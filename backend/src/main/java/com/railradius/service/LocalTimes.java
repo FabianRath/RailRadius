@@ -9,7 +9,7 @@ import java.time.ZonedDateTime;
 
 /**
  * Times on the reference clock ({@link FeedClock#REFERENCE_ZONE}) as a station's clocks show them (#242). Only
- * journeys use it, which the server builds: the browser engine's class library has no time zone rules.
+ * journeys use it, which the server builds.
  */
 final class LocalTimes {
 
