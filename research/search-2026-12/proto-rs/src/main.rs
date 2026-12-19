@@ -23,9 +23,12 @@ fn sundays() -> u64 {
 fn mondays() -> u64 {
     (0..PERIODS).fold(0u64, |m, p| m | 1u64 << (p * 7))
 }
-fn fwd(m: u64, sun: u64) -> u64 {
+// FL28 files (one bit per day of a 4-week horizon) have no Sundays or Mondays to wrap: a day later is m << 1
+const MAGIC_DAYS28: i32 = 0x464c3238;
+const ALL28: u64 = (1u64 << 28) - 1;
+fn fwd(m: u64, sun: u64, all: u64) -> u64 {
     let s = m & sun;
-    ((m & !sun) << 1) | (s >> 6) | ((s << 1) & ALL)
+    (((m & !sun) << 1) | (s >> 6) | (s << 1)) & all
 }
 fn back(m: u64, mon: u64) -> u64 {
     let x = m & mon;
@@ -39,6 +42,7 @@ fn clamp_diff(from: i32, to: i32) -> i32 {
 }
 
 pub struct Data {
+    pub days28: bool,
     pub ns: usize,
     pub nt: usize,
     pub tfe: Vec<u32>,
@@ -68,6 +72,7 @@ impl Data {
         let mut off = 0;
         let h = rd_i32(b, &mut off, 4);
         let (ns, nt, ne) = (h[1] as usize, h[2] as usize, h[3] as usize);
+        let days28 = h[0] == MAGIC_DAYS28;
         let tfe: Vec<u32> = rd_i32(b, &mut off, nt + 1).into_iter().map(|x| x as u32).collect();
         let ev_st: Vec<u32> = rd_i32(b, &mut off, ne).into_iter().map(|x| x as u32).collect();
         let dep = rd_i32(b, &mut off, ne);
@@ -94,7 +99,7 @@ impl Data {
             // lossy: every trip that runs at all runs every day
             for m in tmask.iter_mut() {
                 if *m != 0 {
-                    *m = ALL;
+                    *m = if days28 { ALL28 } else { ALL };
                 }
             }
         }
@@ -142,7 +147,7 @@ impl Data {
         }
         let dtime = key.iter().map(|k| (k >> 32) as i32).collect();
         let devent = key.iter().map(|k| *k as u32).collect();
-        Data { ns, nt, tfe, ev_st, dep, arr, leave, tmask, ev_trip, dstart, dtime, devent }
+        Data { days28, ns, nt, tfe, ev_st, dep, arr, leave, tmask, ev_trip, dstart, dtime, devent }
     }
 }
 
@@ -263,6 +268,7 @@ pub struct Opts {
 struct Masks {
     sun: u64,
     mon: u64,
+    all: u64,
 }
 
 // Rides the trip of event e from there: journey seconds d0 at its departure, days mask in the trip's frame.
@@ -318,7 +324,7 @@ fn ride(d: &Data, sc: &mut Scratch, m: &Masks, start: u32, e: usize, d0: i32, ma
             let a = dep0 + (dur - d0);
             let mut cm = mask;
             for _ in 0..a.div_euclid(DAY) {
-                cm = fwd(cm, m.sun);
+                cm = fwd(cm, m.sun, m.all);
             }
             sc.next.push(st, a.rem_euclid(DAY), dur, cm);
             let r = &mut sc.res[st as usize];
@@ -337,9 +343,21 @@ fn ride(d: &Data, sc: &mut Scratch, m: &Masks, start: u32, e: usize, d0: i32, ma
     }
 }
 
+// Nanoseconds for the sweep statistics; 0 in WebAssembly, where Instant::now panics without a host clock
+#[cfg(not(target_arch = "wasm32"))]
+fn now_ns() -> u64 {
+    use std::sync::OnceLock;
+    static T0: OnceLock<Instant> = OnceLock::new();
+    T0.get_or_init(Instant::now).elapsed().as_nanos() as u64
+}
+#[cfg(target_arch = "wasm32")]
+fn now_ns() -> u64 {
+    0
+}
+
 pub fn search(d: &Data, sc: &mut Scratch, start: u32, o: &Opts) {
     sc.reset();
-    let m = Masks { sun: sundays(), mon: mondays() };
+    let m = if d.days28 { Masks { sun: 0, mon: 0, all: ALL28 } } else { Masks { sun: sundays(), mon: mondays(), all: ALL } };
     sc.next.clear();
     let s = start as usize;
     for p in d.dstart[s] as usize..d.dstart[s + 1] as usize {
@@ -359,7 +377,7 @@ pub fn search(d: &Data, sc: &mut Scratch, start: u32, o: &Opts) {
         for i in 0..n {
             if sc.cur.t[i] >= DAY - MAX_WAIT {
                 let (st, t, dd, mk) = (sc.cur.st[i], sc.cur.t[i], sc.cur.d[i], sc.cur.mask[i]);
-                sc.cur.push(st, t - DAY, dd, fwd(mk, m.sun));
+                sc.cur.push(st, t - DAY, dd, fwd(mk, m.sun, m.all));
             }
         }
         let mut keys = std::mem::take(&mut sc.keys);
@@ -367,10 +385,10 @@ pub fn search(d: &Data, sc: &mut Scratch, start: u32, o: &Opts) {
         for i in 0..sc.cur.st.len() {
             keys.push((sc.cur.st[i] as u64) << (T_BITS + IDX_BITS) | ((sc.cur.t[i] + DAY) as u64) << IDX_BITS | i as u64);
         }
-        let ts = std::time::Instant::now();
+        let ts = now_ns();
         keys.sort_unstable();
-        sc.ns_sort += ts.elapsed().as_nanos() as u64;
-        let ts = std::time::Instant::now();
+        sc.ns_sort += now_ns() - ts;
+        let ts = now_ns();
         let mut i = 0;
         while i < keys.len() {
             let st = keys[i] >> (T_BITS + IDX_BITS);
@@ -381,7 +399,7 @@ pub fn search(d: &Data, sc: &mut Scratch, start: u32, o: &Opts) {
             transfer(d, sc, &m, start, &keys[i..z], st as usize, k, o.tol);
             i = z;
         }
-        sc.ns_transfer += ts.elapsed().as_nanos() as u64;
+        sc.ns_transfer += now_ns() - ts;
         sc.keys = keys;
     }
 }
@@ -420,7 +438,7 @@ fn transfer(d: &Data, sc: &mut Scratch, m: &Masks, start: u32, group: &[u64], s:
         let off = d.dep[e].div_euclid(DAY);
         let mut cal = d.tmask[t];
         for _ in 0..off {
-            cal = fwd(cal, m.sun);
+            cal = fwd(cal, m.sun, m.all);
         }
         let mut covered = 0u64;
         loop {

@@ -36,6 +36,22 @@ Same algorithm, same results, 20 bench starts, sum of the best of 3 per start, o
 - **In the browser TeaVM is as fast as HotSpot on this flat-array code**, and Rust → WebAssembly is 1.35× faster than TeaVM, 20 % less memory. The site's real engine fares worse under TeaVM (2.0× its JVM single-thread time, `HOSTING.md`), since it uses more objects and collections than this prototype; a Rust engine would not have that penalty.
 - What a rewrite would cost: ~3,000 lines of the search, store, journeys and browser file in a second language, and the browser engine check (#10) against a Java server, or the server in Rust too. The server's numbers say it is not needed there: a search runs in parallel on 4 vCores, the heap is the limit, not the CPU.
 
+### Re-run with the 4-week day format (2026-12-19, for #273)
+
+After #274 the search's day masks are one bit per date of the 4 weeks from today (`HorizonDays`, 28 bits), and a wait past midnight is a plain shift. `FlatExport` now takes the horizon (`4w` writes header magic `FL28`, `all` the old `FLAT`, byte-identical to the export above), and the prototypes shift by the magic. The same store and day (2026-12-12), the 20 bench starts, best of 3, 5 transfers, one thread, the same machine, nothing else running:
+
+| Build | Whole timetable (63 bits) | 4 weeks (28 bits) | Memory (4 weeks) |
+|---|---|---|---|
+| Rust, native (two runs) | 24.8 / 24.2 s | 22.4 / 22.9 s | |
+| Rust → WebAssembly, in Node | 27.9 s (1,740 / 2,310 ms) | 26.9 s (1,593 / 2,215 ms) | 719 MB RSS |
+| TeaVM → WebAssembly GC, in Node | 37.1 s (2,340 / 3,074 ms) | 35.3 s (2,132 / 2,931 ms) | 826 MB RSS |
+| Java (HotSpot, JDK 25) | 38.0 s | 36.3 s | |
+
+- **The language gap holds on the new format**: Rust native is 1.6× Java, Rust → WebAssembly 1.31× TeaVM with 13 % less memory (1.33× and 8 % on the whole timetable). The whole-timetable times are ~10 % slower than the table above for every build alike, run-to-run spread of the machine.
+- The prototype gains only 1.05–1.1× from the shorter mask, less than the real engine (1.14–1.22×, `HOSTING.md` → Search horizon): its rides are already pruned per stop event, and this store holds few dates past the timetable change of 2026-12-13.
+- Correctness: Java's output equals Rust's byte for byte on both formats. Against the server's 4-week search (`RadOracle`, `dev` at 23bbbe2) the 4-week prototype misses 0.58 % of the stations and adds 0.004 %; 99.2 % of the stations both reach have the same fewest transfers.
+- `proto-rs` timed its sweep with `Instant::now()`, which panics in `wasm32-unknown-unknown`, so the committed WebAssembly build trapped; the timers now read 0 there.
+
 ## 2. The days are the cost
 
 Prototype variants, sum over the 20 bench starts (best of 3), the 200 random starts (one run), and their results against the server:
@@ -104,6 +120,7 @@ From `docs/HOSTING.md` → "Japan, the first feed of world data phase 1": Europe
 
 From the repo root, with the store and oracles in `backend/data/radical/` (local, gitignored):
 - export: compile `harness/*.java` against the backend classes (`backend/data/perf5x/harness/cp.txt` is the classpath), then `FlatExport <store.bin> 2026-12-12 backend/data/radical/flat`
+- export with the 4-week masks: add `4w` after the output dir (writes `FL28`)
 - Rust: `cargo build --release` in `proto-rs/` (Rust 1.100, GNU host), then `proto <flat dir> <starts> <out|-> <reps> [maxT [fromH toH [minDayBits]]]`; switches as environment variables: `PROTO_PERIODS=n`, `PROTO_WEEKDAYS`, `PROTO_NODAYS`, `PROTO_TOL_MIN=n`, `PROTO_REORDER`, `PROTO_STATIC`, `PROTO_NARROW`
 - all variants: `variants.sh <out> <1|2|3>` from `backend/data/radical/`
 - WebAssembly: `cargo build --release --target wasm32-unknown-unknown` in `proto-rs-wasm/`, `mvn process-classes` in `proto-teavm/`, then `node bench-wasm.mjs <rust|teavm> <wasm> <flat dir> <starts> <reps>`

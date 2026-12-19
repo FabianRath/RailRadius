@@ -11,7 +11,7 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 
 // Scratch: writes the search's static data as flat little-endian arrays for prototypes in other languages.
-// args: store.bin today outDir
+// args: store.bin today outDir [4w|all]: the search horizon's day masks, all (weekday x 6-week period) by default
 final class FlatExport {
     public static void main(String[] args) throws Exception {
         TransitGraph graph = TransitGraph.withToday(LocalDate.parse(args[1]));
@@ -22,9 +22,12 @@ final class FlatExport {
         int stations = s.stations().size();
         int trips = s.tripCount();
         int events = s.eventCount();
-        long[] masks = s.dayPatterns().weekPeriodMasks((int) LocalDate.parse(args[1]).toEpochDay());
+        SearchHorizon horizon = SearchHorizon.parse(args.length > 3 ? args[3] : "all");
+        long[] masks = s.dayPatterns().horizonMasks(horizon, (int) LocalDate.parse(args[1]).toEpochDay());
+        // FLAT: 63-bit weekday x period masks; FL28: one bit per day of the 4-week horizon (#274)
+        int magic = horizon == SearchHorizon.FOUR_WEEKS ? 0x464c3238 : 0x464c4154;
         try (OutputStream o = new BufferedOutputStream(Files.newOutputStream(out.resolve("flat.bin")), 1 << 20)) {
-            ints(o, new int[] {0x464c4154, stations, trips, events});
+            ints(o, new int[] {magic, stations, trips, events});
             int[] tfe = new int[trips + 1];
             for (int t = 0; t < trips; t++) tfe[t] = s.firstEvent(t);
             tfe[trips] = events;
