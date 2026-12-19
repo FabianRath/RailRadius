@@ -4,13 +4,9 @@
 // that find none or several.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { overpass } from '../lib/http.mjs';
 
-const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
 const QUERY_HEAD = '[out:json][timeout:300];';
-// The public Overpass server answers 429 or 504 when busy, and asks for backoff
-const RETRIES = 6;
-const FIRST_RETRY_PAUSE_MS = 15_000;
-const USER_AGENT = 'railradius-timetable-converter';
 // A metro's station, which may share its name with a railway station (Hanoi's metro and VNR at Hà Nội, Yên Viên)
 const METRO_STATIONS = new Set(['subway', 'light_rail', 'monorail', 'funicular', 'tram']);
 const NAME_KEYS = ['name', 'name:vi', 'official_name'];
@@ -63,24 +59,10 @@ export async function overpassAnswer(query, cacheFile, refresh) {
     if (cached.query === query) return cached.answer;
   }
   console.log('Querying Overpass for the stations');
-  const answer = await postQuery(query);
+  const answer = await overpass(query);
   mkdirSync(dirname(cacheFile), { recursive: true });
   writeFileSync(cacheFile, JSON.stringify({ query, answer }));
   return answer;
-}
-
-async function postQuery(query) {
-  for (let attempt = 1, pauseMs = FIRST_RETRY_PAUSE_MS; ; attempt++, pauseMs *= 2) {
-    const response = await fetch(OVERPASS_URL, {
-      method: 'POST',
-      headers: { 'User-Agent': USER_AGENT, 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ data: query }),
-    });
-    if (response.ok) return response.json();
-    if (attempt >= RETRIES) throw new Error(`Overpass: HTTP ${response.status} after ${attempt} attempts`);
-    console.error(`  Overpass: HTTP ${response.status}, retry ${attempt} in ${pauseMs / 1000} s`);
-    await new Promise(resolve => setTimeout(resolve, pauseMs));
-  }
 }
 
 /**
