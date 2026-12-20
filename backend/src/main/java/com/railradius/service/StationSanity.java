@@ -7,7 +7,6 @@ import com.railradius.model.Connection;
 import com.railradius.model.Station;
 import com.railradius.util.Coordinates;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -61,10 +60,9 @@ public class StationSanity {
     private final Path reportFile;
     private volatile StationSanityReport report;
 
-    StationSanity(CountryLocator countryLocator,
-                  @Value("${railradius.gtfs.store-file:data/gtfs-store.bin}") String storeFile) {
+    StationSanity(CountryLocator countryLocator, BinaryCacheStore binaryCacheStore) {
         this.countryLocator = countryLocator;
-        Path store = Path.of(storeFile).toAbsolutePath();
+        Path store = Path.of(binaryCacheStore.path());
         String name = store.getFileName().toString();
         String base = name.endsWith(STORE_SUFFIX) ? name.substring(0, name.length() - STORE_SUFFIX.length()) : name;
         this.reportFile = store.resolveSibling(base + REPORT_SUFFIX);

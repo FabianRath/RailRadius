@@ -47,7 +47,7 @@ class GtfsDataServiceTest {
     void startupWithoutZipsLoadsNothingInsteadOfFailing(@TempDir Path dir) throws Exception {
         TransitGraph graph = new TransitGraph();
         GtfsDataService service = GtfsTestFixtures.dataService(dir, graph);
-        ReflectionTestUtils.setField(service, "gtfsDirectory", dir.resolve("missing").toString());
+        ReflectionTestUtils.setField(service, "gtfsDirectory", new GtfsDirectory(dir.resolve("missing").toString()));
         ReflectionTestUtils.setField(service, "autoLoadFromFiles", true);
 
         service.initialize();
@@ -65,7 +65,7 @@ class GtfsDataServiceTest {
 
         TransitGraph fromBinary = new TransitGraph();
         GtfsDataService service = GtfsTestFixtures.dataService(dir, fromBinary);
-        ReflectionTestUtils.setField(service, "gtfsDirectory", dir.resolve("missing").toString());
+        ReflectionTestUtils.setField(service, "gtfsDirectory", new GtfsDirectory(dir.resolve("missing").toString()));
         service.initialize();
 
         assertThat(fromBinary.getAllStations()).isEqualTo(parsed.getAllStations());

@@ -74,8 +74,8 @@ class FeedUpdateCenterTest {
                 austria;https://example.org/at.zip
                 germany;https://example.org/de.zip
                 """);
-        center = new FeedUpdateCenter(new FeedRegistry(feedList.toString()), new FeedDownloader(environment), loadProgress);
-        ReflectionTestUtils.setField(center, "gtfsDirectory", gtfsDir.toString());
+        center = new FeedUpdateCenter(new FeedRegistry(feedList.toString()), new FeedDownloader(environment), loadProgress,
+                new GtfsDirectory(gtfsDir.toString()));
         ReflectionTestUtils.setField(center, "expiringDays", EXPIRING_DAYS);
         expectSources("zeta");
         server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
@@ -218,7 +218,7 @@ class FeedUpdateCenterTest {
     @Test
     void downloadCreatesAMissingGtfsDirectory() throws IOException {
         Path freshDir = tempDir.resolve("fresh-checkout").resolve("gtfs");
-        ReflectionTestUtils.setField(center, "gtfsDirectory", freshDir.toString());
+        ReflectionTestUtils.setField(center, "gtfsDirectory", new GtfsDirectory(freshDir.toString()));
         serve(HTTP_OK, Files.readAllBytes(zipZetaEndingIn2027(tempDir.resolve("new.zip"))), false);
 
         FeedDownloadResult result = center.download(feed(), DURING_ZETA);

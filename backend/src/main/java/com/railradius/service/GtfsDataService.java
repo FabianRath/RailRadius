@@ -30,9 +30,7 @@ public class GtfsDataService {
     private final GtfsLoadProgress loadProgress;
     private final BrowserDataStore browserDataStore;
     private final TrackLines trackLines;
-
-    @Value("${railradius.gtfs.directory:./gtfs}")
-    private String gtfsDirectory;
+    private final GtfsDirectory gtfsDirectory;
 
     @Value("${railradius.gtfs.auto-load-from-files:false}")
     private boolean autoLoadFromFiles;
@@ -56,9 +54,9 @@ public class GtfsDataService {
             log.info("GTFS auto-load disabled. Use POST /api/admin/reload-gtfs to load from files.");
             return;
         }
-        if (!feedLoader.hasFeeds(gtfsDirectory)) {
+        if (!feedLoader.hasFeeds(gtfsDirectory.path().toString())) {
             log.warn("No GTFS zips in {}. Download the feeds in the admin panel (Feeds tab), then reload GTFS.",
-                    gtfsDirectory);
+                    gtfsDirectory.path());
             return;
         }
         loadFromFiles();
@@ -76,7 +74,7 @@ public class GtfsDataService {
 
     private void loadFromFilesAlone() {
         log.info("=== Loading GTFS from files ===");
-        log.info("Scanning directory: {}", gtfsDirectory);
+        log.info("Scanning directory: {}", gtfsDirectory.path());
         // The graph from before is served until the new one is built, and stays if the load fails (#17)
         loadProgress.start();
         try {
@@ -94,7 +92,8 @@ public class GtfsDataService {
         long startMs = System.currentTimeMillis();
         RailNetwork network = new RailNetwork();
         loadingNetwork = network;
-        List<Path> zips = feedLoader.loadDirectory(gtfsDirectory, network, loadProgress, graph.todayEpochDay());
+        List<Path> zips = feedLoader.loadDirectory(gtfsDirectory.path().toString(), network, loadProgress,
+                graph.todayEpochDay());
         long durationMs = System.currentTimeMillis() - startMs;
         loadProgress.enter(GtfsLoadProgress.Phase.MERGING);
         // Before the merge, so each flagged stop is reported as its feed has it
