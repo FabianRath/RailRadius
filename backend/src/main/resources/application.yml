@@ -176,8 +176,9 @@ management:
   endpoints:
     web:
       exposure:
-        # Spring's default too, set explicitly so nothing else (env, beans, heapdump, ...) is opened by accident
-        include: health
+        # Nothing else (env, beans, heapdump, ...) is opened by accident. metrics: aggregates only, never per client
+        # (#314); the proxy keeps it off the internet, so it is read through the admin's SSH tunnel
+        include: health,metrics
 
 logging:
   level:

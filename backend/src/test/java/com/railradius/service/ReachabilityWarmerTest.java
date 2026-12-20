@@ -1,6 +1,8 @@
 package com.railradius.service;
 
 import com.github.benmanes.caffeine.cache.Cache;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -108,7 +110,7 @@ class ReachabilityWarmerTest {
         ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(graph);
         SearchAdmission admission = GtfsTestFixtures.admission(graph, cache);
 
-        assertThatThrownBy(() -> new ReachabilityWarmer(cache, admission, 201))
+        assertThatThrownBy(() -> new ReachabilityWarmer(cache, admission, 201, new SimpleMeterRegistry()))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -136,7 +138,8 @@ class ReachabilityWarmerTest {
         SearchOptions second = new SearchOptions("beta:B1", 0, 0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS);
         ReachabilityWarmer[] warmerWhileStoring = new ReachabilityWarmer[1];
         // Sets off a second warm search, from another client, while the first stores its result
-        ReachabilityCache cache = new ReachabilityCache(graph, GtfsTestFixtures.RAW_CACHE_MAX_ENTRIES) {
+        ReachabilityCache cache = new ReachabilityCache(graph, GtfsTestFixtures.RAW_CACHE_MAX_ENTRIES,
+                new SimpleMeterRegistry()) {
             @Override
             void put(SearchOptions key, CompactResult result) {
                 super.put(key, result);
@@ -174,13 +177,37 @@ class ReachabilityWarmerTest {
         assertThat(warmer.getWarmingInProgress()).isEmpty();
     }
 
+    @Test
+    void warmRunsAreCountedByOutcome(@TempDir Path dir) throws Exception {
+        SearchGate gate = GtfsTestFixtures.gate(1, 1);
+        TransitGraph graph = GtfsTestFixtures.load(dir, "alpha", "beta");
+        ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(graph);
+        SearchAdmission admission = GtfsTestFixtures.admission(graph, cache, gate);
+        MeterRegistry meters = new SimpleMeterRegistry();
+        ReachabilityWarmer warmer = warmer(cache, admission, 1, WARM_CLIENT_INTERVAL_SECONDS, meters);
+        SearchOptions queried = new SearchOptions("alpha:A1", 0, 0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS);
+
+        try (HeldPermit ignored = new HeldPermit(gate)) {
+            warmer.warmHigherTransferCounts(VISITOR, queried);
+        }
+        warmer.warmHigherTransferCounts(OTHER_VISITOR, queried);
+
+        assertThat(meters.get("railradius.warmer.runs").tag("outcome", "busy").counter().count()).isEqualTo(1);
+        assertThat(meters.get("railradius.warmer.runs").tag("outcome", "warmed").counter().count()).isEqualTo(1);
+    }
+
     private static ReachabilityWarmer warmer(ReachabilityCache cache, SearchAdmission admission, int maxTransfers) {
         return warmer(cache, admission, maxTransfers, WARM_CLIENT_INTERVAL_SECONDS);
     }
 
     private static ReachabilityWarmer warmer(ReachabilityCache cache, SearchAdmission admission, int maxTransfers,
                                              long clientIntervalSeconds) {
-        ReachabilityWarmer warmer = new ReachabilityWarmer(cache, admission, clientIntervalSeconds);
+        return warmer(cache, admission, maxTransfers, clientIntervalSeconds, new SimpleMeterRegistry());
+    }
+
+    private static ReachabilityWarmer warmer(ReachabilityCache cache, SearchAdmission admission, int maxTransfers,
+                                             long clientIntervalSeconds, MeterRegistry meters) {
+        ReachabilityWarmer warmer = new ReachabilityWarmer(cache, admission, clientIntervalSeconds, meters);
         ReflectionTestUtils.setField(warmer, "predictiveMaxTransfers", maxTransfers);
         return warmer;
     }
