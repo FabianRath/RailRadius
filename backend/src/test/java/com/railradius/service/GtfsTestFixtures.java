@@ -116,7 +116,7 @@ final class GtfsTestFixtures {
         RailNetwork network = new RailNetwork();
         feedLoader(tripBatchSize).loadDirectory(zipFeeds(tempDir, feedFolders).toString(), network,
                 new GtfsLoadProgress(), (int) TODAY.toEpochDay());
-        StationSanity stationSanity = new StationSanity(countryLocator, binaryCacheStore(tempDir).path());
+        StationSanity stationSanity = new StationSanity(countryLocator, binaryCacheStore(tempDir));
         List<FlaggedStation> flagged = stationSanity.flag(network);
         new StationDeduplicator(countryLocator).deduplicate(network);
         stationSanity.publish(network, flagged);
@@ -194,10 +194,10 @@ final class GtfsTestFixtures {
             throws IOException {
         Path gtfsDir = zipFeeds(tempDir, feedFolders);
         GtfsDataService service = new GtfsDataService(graph, feedLoader,
-                new StationSanity(countryLocator, binaryCacheStore(tempDir).path()),
+                new StationSanity(countryLocator, binaryCacheStore(tempDir)),
                 new StationDeduplicator(countryLocator), new NetworkRegions(), binaryCacheStore(tempDir),
-                reachabilityCache, loadProgress, browserDataStore(tempDir, graph), NO_TRACK_LINES);
-        ReflectionTestUtils.setField(service, "gtfsDirectory", gtfsDir.toString());
+                reachabilityCache, loadProgress, browserDataStore(tempDir, graph), NO_TRACK_LINES,
+                new GtfsDirectory(gtfsDir.toString()));
         return service;
     }
 
@@ -243,7 +243,7 @@ final class GtfsTestFixtures {
 
     /** The station sanity check that a {@link #dataService} or {@link #network} in tempDir reports to. */
     static StationSanity stationSanity(Path tempDir) throws IOException {
-        return new StationSanity(countryLocator(), binaryCacheStore(tempDir).path());
+        return new StationSanity(countryLocator(), binaryCacheStore(tempDir));
     }
 
     private static CountryLocator countryLocator() throws IOException {

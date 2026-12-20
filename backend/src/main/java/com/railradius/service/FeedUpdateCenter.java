@@ -50,9 +50,7 @@ public class FeedUpdateCenter {
     private final FeedRegistry registry;
     private final FeedDownloader downloader;
     private final GtfsLoadProgress loadProgress;
-
-    @Value("${railradius.gtfs.directory:./gtfs}")
-    private String gtfsDirectory;
+    private final GtfsDirectory gtfsDirectory;
 
     @Value("${railradius.feeds.expiring-days:30}")
     private int expiringDays;
@@ -87,7 +85,7 @@ public class FeedUpdateCenter {
 
     public FeedStorage storage() {
         List<Path> inUse = feedZips();
-        List<Path> previous = zipsIn(directory().resolve(FeedDownloader.PREVIOUS_DIRECTORY));
+        List<Path> previous = zipsIn(gtfsDirectory.path().resolve(FeedDownloader.PREVIOUS_DIRECTORY));
         return FeedStorage.builder()
                 .inUseCount(inUse.size())
                 .inUseBytes(totalBytes(inUse))
@@ -143,7 +141,7 @@ public class FeedUpdateCenter {
     }
 
     private FeedDownloadResult downloadLocked(FeedSource feed, LocalDate today) {
-        Path target = directory().resolve(FeedFiles.zipName(feed.source()));
+        Path target = gtfsDirectory.path().resolve(FeedFiles.zipName(feed.source()));
         FeedStatus before = mostUrgentStatus(feed.source(), today);
         try {
             Replacement replacement = downloader.replace(feed, target, today);
@@ -175,7 +173,7 @@ public class FeedUpdateCenter {
     }
 
     private List<Path> feedZips() {
-        return zipsIn(directory());
+        return zipsIn(gtfsDirectory.path());
     }
 
     private static List<Path> zipsIn(Path directory) {
@@ -253,10 +251,6 @@ public class FeedUpdateCenter {
             timespanByZip.put(zip, read);
             return read;
         }
-    }
-
-    private Path directory() {
-        return Path.of(gtfsDirectory).toAbsolutePath();
     }
 
     private static FeedDownloadResult busy(FeedSource feed, String message) {
