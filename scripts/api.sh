@@ -30,8 +30,13 @@ case "${1:-help}" in
   debug-on)      admin -X POST "$BASE/api/admin/debug/trigger" ;;
   debug-off)     admin -X DELETE "$BASE/api/admin/debug/trigger" ;;
   debug-status)  admin "$BASE/api/admin/debug/status" ;;
-  # Aggregate meters (#314): without a name the list of names, else one meter, e.g. metrics railradius.search
-  metrics)       curl -s "$BASE/actuator/metrics${2:+/$2}" ;;
+  # Aggregate meters (#314): without a name the list of names, else one meter, e.g. metrics railradius.search.
+  # A counted meter exists only from the first event it counts, so before that the server answers an empty 404
+  metrics)
+    response=$(curl -s -w '\n%{http_code}' "$BASE/actuator/metrics${2:+/$2}")
+    if [[ "${response##*$'\n'}" != 404 ]]; then printf '%s' "${response%$'\n'*}"
+    elif [[ -n "${2:-}" ]]; then echo "No meter $2 yet: it appears with the first event it counts (metrics lists the names)"
+    else echo "No metrics endpoint: the server predates #314"; fi ;;
   *) sed -n '2,3p' "$0"; grep -oE '^  [a-z-]+\)' "$0" | tr -d ') ' | paste -sd' ' ;;
 esac
 echo
