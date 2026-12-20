@@ -333,7 +333,7 @@ The JVM's CPU time per search over its wall time (1.0 = one thread busy; 5-trans
 | Java, pool 0 | 768–1,536 | 1,797–6,297 | 2.34–4.10 |
 | Java, 12 | 475–1,484 | 3,063–11,516 | 6.03–7.76 |
 
-So the Rust engine is slower on the server because it searches on one thread while the Java search split each search over the cores: on 4 processors a search takes ~2.2× as long and a burst ~1.4×, and with 2 permits Rust leaves 2 of the server's 4 vCores idle. It is not slower per unit of work: it spends about as much CPU per search as the Java search with the common pool off, and about half of what the default Java search spends. `-XX:ActiveProcessorCount=1` and pool 0 did not make the Java search single-threaded (2.3–4.1 cores busy), so these runs give no single-thread comparison. Not measured: the Linux library (no Linux machine but the live server); the search allocates per round, not per label, so the allocator should matter little.
+So the Rust engine is slower on the server because it searches on one thread while the Java search split each search over the cores: on 4 processors a search takes ~2.2× as long and a burst ~1.4×, and with 2 permits Rust leaves 2 of the server's 4 vCores idle. It is not slower per unit of work: it spends about as much CPU per search as the Java search with the common pool off, and about half of what the default Java search spends. `-XX:ActiveProcessorCount=1` and pool 0 did not make the Java search single-threaded (2.3–4.1 cores busy), so these runs give no single-thread comparison. On Linux the gap is the same, see below.
 
 Memory (`bench.sh memory` and the process's working set; Windows' name for the resident set, RSS):
 
@@ -345,6 +345,19 @@ Memory (`bench.sh memory` and the process's working set; Windows' name for the r
 | After `times full` and the burst | 641 MB live heap, 1,689 MB working set (peak 1,742 MB) | 930 MB live heap, 1,898 MB working set (peak 1,906 MB) |
 
 The Java search held its two permits' scratch (~290 MB) on the heap; the Rust engine holds its scratch and copy off it. `-Xmx2g` plus the copy stays below 2 GB of working set, well inside the server's 8 GB, and no search failed.
+
+### On Linux (WSL2, Ubuntu 26.04)
+The same machine, store, starts and settings in WSL2 with Ubuntu 26.04.1 (the server's release; 12 threads, 7.9 GB), OpenJDK 25.0.5, the Linux library built with Rust 1.100.1 as CI builds it, data in the Linux file system. Same stations as on Windows for every start and transfer count. Fresh searches, sum and p50 / p95 over the 19 starts, ms:
+
+| Transfers | Rust | Java, 12 | Java, 4 |
+|---|---|---|---|
+| 3 | 7,455 (184 / 1,296) | 3,025 (82 / 484) | 4,102 (93 / 731) |
+| 4 | 13,013 (595 / 1,767) | 5,037 (242 / 682) | 6,881 (317 / 922) |
+| 5 | 14,477 (732 / 1,814) | 5,742 (293 / 849) | 7,825 (398 / 1,052) |
+
+Burst of 8: Rust 7.1 s, Java 5.0 s on 12 processors and 5.8 s on 4. CPU / wall per large search: Rust 1.05–1.13 (1.79 on the first), Java 6.5–9.1 on 12 and 3.1–4.8 on 4. Searches run faster on Linux than on Windows for both (5-transfer p50 about half), but the gap stays: on 4 processors Rust takes ~1.8× as long at p50, ~1.7× at p95 and ~1.2× for the burst.
+
+Resident set (`VmRSS`, peak `VmHWM` in brackets): after start Rust 1,368 MB, Java 1,414 MB; after `times full` and the burst Rust 2,594 MB (2,684), Java 2,311–2,352 MB. On Linux Rust ends ~250 MB above Java, unlike on Windows: glibc's malloc, which the engine's allocations go to, keeps freed memory in arenas per thread (up to 8 per core). With `MALLOC_ARENA_MAX=2` Rust ended at 2,161 MB (2,253) at the same speed (5 transfers p50 / p95 708 / 1,953 ms, burst 7.8 s). Either way it fits the server's 8 GB.
 
 ## Search horizon: 4 weeks by default (#274, 2026-12-18)
 Full data store of 2026-12-15 (copied, not rebuilt), today 2026-12-18, the `full` starts of `bench-stations.txt` without `slovakia:5613850`, which the store no longer holds (19 starts), wait 0–180 min, no journey limit, dev machine (Ryzen 5 3600XT, 12 threads), one run each. Base: `dev` at ae45d2d (a year as weekday × 6-week period); `4w` and `all` the two horizons of #274 (`BENCH_HORIZON`). Server: `bench.sh times full` against `-Xmx3g`, warmer off, sum and p50 / p95 over the starts, ms:
