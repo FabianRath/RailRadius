@@ -154,7 +154,7 @@ Rebuilding the store or the jar needs the dev machine; from the phone only roll 
 
 - **4 vCores and 8 GB RAM, run with `-Xmx2g -XX:+UseCompactObjectHeaders`** and the default gate (2 searches at once, 6 queued). Measured at `-Xmx1280m` in S25 below, where the process peaked at ~1.5 GB working set. Raised to `-Xmx2g` on 2026-12-13 (#244): with #267's engine and Japan the heap sat close to 1280m (see the Japan measurements), and the world feeds still to come need room. 8 GB still leaves plenty for the OS.
 - RAM: 4 GB would fit too. Below `-Xmx1g` it gets tight: `-Xmx768m` still answers everything but with constant full GCs, and at `-Xmx640m` searches fail with the `error` event.
-- CPU: a 5-transfer search is partly parallel. Capped at 4 processors its p50 is ~2.0 s (12: ~1.5 s, 2: ~3.0 s) on the dev machine. Shared vCores are slower than its cores, so judge S24's targets on the server.
+- CPU: since #273 a search runs on one thread in the Rust engine, so a 5-transfer search's p50 (~1.4 s on the dev machine) does not depend on the core count, and the 2 permits use 2 of the 4 vCores. Shared vCores are slower than the dev machine's cores, so judge S24's targets on the server. See the measurements of the Rust engine on the server.
 - More permits don't help: 4 permits need ~1.5 GB heap and a burst of 8 large searches finished no sooner.
 - **Chosen (2026-11-29): netcup VPS Lite 2 G12.5s with Ubuntu 26.04 LTS** (4 vCores, 8 GB, 160 GB SSD; €9.50/month incl. VAT, 3-month term, price as of 2026-10-13). Reasons in `docs/decisions.md`. Budget option: VPS Lite 1 G12.5s (2 vCores, 4 GB, 80 GB, €5.86/month, 6-month term), with ~1.5× slower searches. Before S25 the candidate was VPS Lite 3 (8 vCores, 16 GB, €16.66/month) for the legacy engine's `-Xmx9g`.
 
@@ -311,6 +311,32 @@ Search time (`bench.sh times full`, two runs each, ms):
 | 3 | 374, 392 | 449, 397 | 801, 810 | 894, 823 |
 | 4 | 914, 876 | 963, 904 | 1,451, 1,380 | 1,529, 1,362 |
 | 5 | 1,355, 1,420 | 1,581, 1,348 | 2,276, 2,158 | 2,242, 2,237 |
+
+## Rust engine on the server against the Java search (#337, 2026-12-20)
+Full data store of 2026-12-18 (51 zips, Japan included), today 2026-12-20, the 19 `full` starts that the store holds, 4-week horizon, `-Xmx2g -XX:+UseCompactObjectHeaders` as on the server, warmer off, one fresh app per line, dev machine (Ryzen 5 3600XT, 12 threads). Rust: `dev` at a20e8ac with its library. Java: the jar of `ea44abd`, the last commit with the Java search, started without the library, so it falls back to it; `-XX:ActiveProcessorCount` caps the cores it splits a search over (the OS still runs its GC and JIT threads anywhere). Both found the same stations for every start and transfer count (356,606 at 5 transfers).
+
+`bench.sh times full`, fresh searches, sum and p50 / p95 over the starts, ms:
+
+| Transfers | Rust (1 thread) | Java, 12 processors | Java, 4 | Java, 1 |
+|---|---|---|---|---|
+| 3 | 11,666 (655 / 1,402) | 4,311 (218 / 666) | 5,887 (304 / 716) | 8,369 (436 / 1,044) |
+| 4 | 19,814 (1,189 / 1,999) | 6,464 (399 / 644) | 9,306 (580 / 897) | 13,435 (812 / 1,354) |
+| 5 | 21,749 (1,396 / 2,003) | 6,945 (427 / 637) | 10,243 (638 / 943) | 14,792 (910 / 1,411) |
+
+Replays from the result cache are the same for both (5 transfers p50 / p95 37–41 / 50–59 ms). A burst of 8 fresh 5-transfer searches at once (S25's starts, horizon `all` so none is cached; 2 permits) finished after 7.9 s on Rust, against 4.2 s for Java on 12 processors, 5.6 s on 4 and 9.6 s on 1.
+
+So the Rust engine is slower on the server, unlike in the browser (1.5× faster than TeaVM, `decisions.md` 2026-12-19): on one thread it takes ~1.5× the Java search's time, and Java also splits a search over the cores, which Rust does not, so on 4 processors a search takes ~2.2× as long and a burst ~1.4×. With 2 permits Rust leaves 2 of the server's 4 vCores idle.
+
+Memory (`bench.sh memory` and the process's working set; Windows' name for the resident set, RSS):
+
+| | Rust | Java (12 processors) |
+|---|---|---|
+| Live heap after start | 624 MB | 652 MB |
+| Working set after start | 1,250 MB | 1,314 MB (after the first search) |
+| After the first search | 1,441 MB working set: the engine's copy of the store, made then in 225 ms, adds ~190 MB off the heap | — |
+| After `times full` and the burst | 641 MB live heap, 1,689 MB working set (peak 1,742 MB) | 930 MB live heap, 1,898 MB working set (peak 1,906 MB) |
+
+The Java search held its two permits' scratch (~290 MB) on the heap; the Rust engine holds its scratch and copy off it. `-Xmx2g` plus the copy stays below 2 GB of working set, well inside the server's 8 GB, and no search failed.
 
 ## Search horizon: 4 weeks by default (#274, 2026-12-18)
 Full data store of 2026-12-15 (copied, not rebuilt), today 2026-12-18, the `full` starts of `bench-stations.txt` without `slovakia:5613850`, which the store no longer holds (19 starts), wait 0–180 min, no journey limit, dev machine (Ryzen 5 3600XT, 12 threads), one run each. Base: `dev` at ae45d2d (a year as weekday × 6-week period); `4w` and `all` the two horizons of #274 (`BENCH_HORIZON`). Server: `bench.sh times full` against `-Xmx3g`, warmer off, sum and p50 / p95 over the starts, ms:
