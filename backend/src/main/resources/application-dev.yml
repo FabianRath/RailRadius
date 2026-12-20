@@ -7,6 +7,10 @@ railradius:
     auto-load-from-files: true
     store-file: data/gtfs-dev-store.bin
 
+  # A folder of its own: each load deletes the files it didn't write, so sharing full data's would empty it (#335)
+  browser-data:
+    directory: data/browser-data-dev
+
   # A fresh checkout starts without zips: download these in the admin panel (Feeds tab), then reload GTFS
   feeds:
     sources: austria,hungary,slovakia
