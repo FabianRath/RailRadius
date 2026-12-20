@@ -100,6 +100,8 @@ done
 check "$WRONG_TOKEN" /api/admin/debug/status -H "X-Admin-Token: probe-wrong-token"
 check 404 /actuator/env
 check 404 /actuator/heapdump
+# Aggregate meters (#314): answered on the app itself, so only the proxy keeps them in
+if $PUBLIC; then check 404 /actuator/metrics; check 404 /actuator/metrics/jvm.memory.used; fi
 check 404 /backend_test.html
 # DNS rebinding through the SSH tunnel (GHSA-rfx9-3m5v-q8pp): the app answers no foreign Host. The proxy serves only
 # its own domain, so this is checked against the app itself

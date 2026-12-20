@@ -53,6 +53,18 @@ Every response, API and static files, carries the security headers of `SecurityH
 | GET | `/debug/stations` | All connected stations with edge counts |
 | GET | `/debug/network` | `AdminNetworkGraph`: the connected stations and the distinct station pairs trips link; trips both ways and several trips share one link |
 
+**Actuator (`/actuator`)**: Spring's, with only `health` and `metrics` exposed (`management.endpoints.web.exposure.include`). It needs no token; the proxy refuses everything below `/actuator` but `/actuator/health`, so `metrics` is read through the admin's SSH tunnel (`docs/HOSTING.md` → Admin surface). `/actuator/metrics` lists the meter names, `/actuator/metrics/<name>?tag=<key>:<value>` reads one (`scripts/api.sh metrics [name]`). Besides Spring's own (`jvm.*`, `process.*`, `http.server.requests`, …) the app's meters (#314) are aggregates, never per client:
+
+| Meter | Type, tags | Where |
+|---|---|---|
+| `railradius.search` | timer; `mode`, `transfers` | `SearchAdmission`: each search run, a refused one past its deadline included; a stored result is no search |
+| `railradius.search.refusals` | counter; `reason` (`TOO_MANY_SEARCHES`, `BUSY`, `TOO_SLOW`) | `SearchAdmission.admit` |
+| `railradius.search.gate.running`, `railradius.search.gate.queued` | gauges | `SearchGate`: searches holding a permit, waiting for one |
+| `railradius.cache.lookups` | counter; `result` (`hit`, `cut-down`, `miss`) | `ReachabilityCache.get`; admission looks up twice per search, before it and again with the permit |
+| `railradius.cache.entries` | gauge | `ReachabilityCache` |
+| `railradius.warmer.runs` | counter; `outcome` (`warmed`, `busy`, `failed`) | `ReachabilityWarmer`, warm searches tried; those skipped before (one already runs, the client warmed recently) are not counted |
+| `railradius.feed.downloads` | counter; `outcome` (`REPLACED`, `REJECTED`, `BUSY`) | `FeedUpdateCenter.download` |
+
 ## Source files
 
 Package `com.railradius.<sub>` lives in `backend/src/main/java/com/railradius/<sub>/`.

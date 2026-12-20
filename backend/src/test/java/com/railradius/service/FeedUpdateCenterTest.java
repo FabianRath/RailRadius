@@ -9,6 +9,8 @@ import com.railradius.dto.OperatorEnd;
 import com.railradius.service.FeedRegistry.FeedSource;
 import com.railradius.service.FeedRegistry.FeedUrl;
 import com.sun.net.httpserver.HttpServer;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -64,6 +66,7 @@ class FeedUpdateCenterTest {
     private MockEnvironment environment;
     private FeedUpdateCenter center;
     private HttpServer server;
+    private final MeterRegistry meters = new SimpleMeterRegistry();
 
     @BeforeEach
     void setUp() throws IOException {
@@ -75,7 +78,7 @@ class FeedUpdateCenterTest {
                 germany;https://example.org/de.zip
                 """);
         center = new FeedUpdateCenter(new FeedRegistry(feedList.toString()), new FeedDownloader(environment), loadProgress,
-                new GtfsDirectory(gtfsDir.toString()));
+                new GtfsDirectory(gtfsDir.toString()), meters);
         ReflectionTestUtils.setField(center, "expiringDays", EXPIRING_DAYS);
         expectSources("zeta");
         server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
@@ -371,6 +374,19 @@ class FeedUpdateCenterTest {
         assertThat(result.getMessage()).contains("Not a zip");
         assertThat(Files.readAllBytes(zip)).isEqualTo(original);
         assertNoPartFileLeft();
+    }
+
+    @Test
+    void downloadsAreCountedByOutcome() throws IOException {
+        GtfsTestFixtures.zipFeed("zeta", gtfsDir.resolve("gtfs_zeta.zip"));
+        serve(HTTP_OK, "<html>Moved</html>".getBytes(), false);
+
+        center.download(feed(), DURING_ZETA);
+        center.download(feed(), DURING_ZETA);
+
+        assertThat(meters.get("railradius.feed.downloads").tag("outcome", "REJECTED").counter().count())
+                .isEqualTo(2);
+        assertThat(meters.find("railradius.feed.downloads").tag("outcome", "REPLACED").counter()).isNull();
     }
 
     @Test

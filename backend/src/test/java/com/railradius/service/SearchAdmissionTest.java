@@ -1,5 +1,7 @@
 package com.railradius.service;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -106,6 +108,29 @@ class SearchAdmissionTest {
                         .isEqualTo(SearchRefusal.Reason.TOO_SLOW));
         assertThat(cache.contains(key(MAX_TRANSFERS))).isFalse();
         assertThat(gate.runIfFree(() -> true)).isPresent();
+    }
+
+    // #314: aggregates only, so nothing in them says who searched
+    @Test
+    void searchesRefusalsAndTheGatesLoadAreMetered() throws Exception {
+        SearchGate gate = GtfsTestFixtures.gate(1, 0);
+        MeterRegistry meters = new SimpleMeterRegistry();
+        SearchAdmission admission = GtfsTestFixtures.admission(gtfs, GtfsTestFixtures.reachabilityCache(gtfs), gate,
+                GtfsTestFixtures.unlimitedRateLimiter(), NativeReachabilitySearch.NO_DEADLINE, meters);
+
+        try (HeldPermit ignored = new HeldPermit(gate)) {
+            assertThat(meters.get("railradius.search.gate.running").gauge().value()).isEqualTo(1);
+            assertThatThrownBy(() -> admission.admit(VISITOR, key(1), SearchAdmission.SearchListener.NONE))
+                    .isInstanceOf(SearchRefusal.class);
+        }
+        admission.admit(VISITOR, key(1), SearchAdmission.SearchListener.NONE);
+        admission.admit(VISITOR, key(1), SearchAdmission.SearchListener.NONE);
+
+        assertThat(meters.get("railradius.search.refusals").tag("reason", "BUSY").counter().count()).isEqualTo(1);
+        assertThat(meters.get("railradius.search").tag("mode", "LIVE").tag("transfers", "1").timer().count())
+                .as("the second is the stored result").isEqualTo(1);
+        assertThat(meters.get("railradius.search.gate.running").gauge().value()).isZero();
+        assertThat(meters.get("railradius.search.gate.queued").gauge().value()).isZero();
     }
 
     // The 6th of 6 queued searches on 2 permits waits for 3 waves of searches, then runs its own

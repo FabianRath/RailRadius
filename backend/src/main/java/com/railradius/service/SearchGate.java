@@ -58,6 +58,16 @@ final class SearchGate {
         }
     }
 
+    /** Searches waiting for a permit now. */
+    int queued() {
+        return queued.get();
+    }
+
+    /** Searches holding a permit now. */
+    int running() {
+        return permitCount - permits.availablePermits();
+    }
+
     /**
      * The longest a search waits in the queue and then runs, if each search runs at most perSearch: the last one in a
      * full queue waits for a wave of searches per permits-full of the queue ahead of and including it, then runs.

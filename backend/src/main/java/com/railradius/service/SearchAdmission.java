@@ -1,5 +1,9 @@
 package com.railradius.service;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -14,6 +18,7 @@ import java.util.Optional;
  * equal search running now ({@link InFlightSearches}), else waits for a {@link SearchGate} permit and runs within the
  * deadline, and its result is stored. It ends in a result or a {@link SearchRefusal}. It owns every limit a search
  * waits or runs under, so the longest a client can wait for a result follows from them ({@link #longestWait}).
+ * Its meters count searches, refusals and the gate's load, never who asked (#314).
  */
 @Component
 @Slf4j
@@ -47,20 +52,22 @@ public class SearchAdmission {
     private final SearchGate gate;
     private final InFlightSearches inFlight;
     private final Duration deadline;
+    private final MeterRegistry meters;
 
     @Autowired
     public SearchAdmission(ReachabilityCache cache, NativeReachabilitySearch engine, NetworkReachSearch networkReach,
-                           SearchRateLimiter rateLimiter,
+                           SearchRateLimiter rateLimiter, MeterRegistry meters,
                            @Value("${railradius.search.gate.permits:2}") int permits,
                            @Value("${railradius.search.gate.max-queued:6}") int maxQueued,
                            @Value("${railradius.search.deadline-ms:30000}") long deadlineMs) {
         this(cache, engine, networkReach, rateLimiter,
                 new SearchGate(permits, maxQueued, WAIT_CHECK),
-                Duration.ofMillis(deadlineMs), WAIT_CHECK);
+                Duration.ofMillis(deadlineMs), WAIT_CHECK, meters);
     }
 
     SearchAdmission(ReachabilityCache cache, NativeReachabilitySearch engine, NetworkReachSearch networkReach,
-                    SearchRateLimiter rateLimiter, SearchGate gate, Duration deadline, Duration waitCheck) {
+                    SearchRateLimiter rateLimiter, SearchGate gate, Duration deadline, Duration waitCheck,
+                    MeterRegistry meters) {
         this.cache = cache;
         this.engine = engine;
         this.networkReach = networkReach;
@@ -68,6 +75,11 @@ public class SearchAdmission {
         this.gate = gate;
         this.inFlight = new InFlightSearches(waitCheck);
         this.deadline = deadline;
+        this.meters = meters;
+        Gauge.builder("railradius.search.gate.running", gate, SearchGate::running)
+                .description("Searches holding a permit").register(meters);
+        Gauge.builder("railradius.search.gate.queued", gate, SearchGate::queued)
+                .description("Searches waiting for a permit").register(meters);
     }
 
     /**
@@ -80,6 +92,16 @@ public class SearchAdmission {
      * @throws SearchRefusal if the client's budget is too low, the queue is full or the search runs past its deadline
      */
     public CompactResult admit(Client client, SearchOptions options, SearchListener listener) {
+        try {
+            return storedJoinedOrSearched(client, options, listener);
+        } catch (SearchRefusal refusal) {
+            Counter.builder("railradius.search.refusals").description("Searches refused, by reason")
+                    .tag("reason", refusal.refusalReason().name()).register(meters).increment();
+            throw refusal;
+        }
+    }
+
+    private CompactResult storedJoinedOrSearched(Client client, SearchOptions options, SearchListener listener) {
         Optional<CompactResult> stored = cache.get(options);
         if (stored.isPresent()) {
             if (!client.admin()) rateLimiter.chargeLookup(client.ip());
@@ -114,8 +136,16 @@ public class SearchAdmission {
         });
     }
 
-    // The network reach ignores the waits, and runs far below the deadline (#281)
+    // Timed whether it ends in a result or a refusal, as a search that runs to its deadline is load all the same
     private CompactResult search(SearchOptions options, SearchListener listener) {
+        Timer timer = Timer.builder("railradius.search").description("Searches run, stored results not included")
+                .tag("mode", options.mode().name()).tag("transfers", String.valueOf(options.maxTransfers()))
+                .register(meters);
+        return timer.record(() -> searchUntimed(options, listener));
+    }
+
+    // The network reach ignores the waits, and runs far below the deadline (#281)
+    private CompactResult searchUntimed(SearchOptions options, SearchListener listener) {
         if (!options.mode().hasTimes()) {
             return networkReach.search(options.startId(), options.maxTransfers(), listener::roundPaths);
         }

@@ -1,5 +1,7 @@
 package com.railradius.service;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -80,6 +82,27 @@ class ReachabilityCacheTest {
 
         assertThat(cache.get(key(2))).isEmpty();
         assertThat(cache.contains(key(1))).as("cut down from it").isFalse();
+    }
+
+    @Test
+    void lookupsAreCountedAsHitCutDownOrMissAndEntriesAreGauged() {
+        MeterRegistry meters = new SimpleMeterRegistry();
+        ReachabilityCache cache = new ReachabilityCache(gtfs, GtfsTestFixtures.RAW_CACHE_MAX_ENTRIES, meters);
+        // Admission looks the result up twice, before the search and again with the permit
+        store(gtfs, cache, key(MAX_TRANSFERS));
+
+        cache.get(key(MAX_TRANSFERS));
+        cache.get(key(1));
+        cache.get(new SearchOptions("beta:B1", 1, 0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS));
+
+        assertThat(lookups(meters, "hit")).isEqualTo(1);
+        assertThat(lookups(meters, "cut-down")).isEqualTo(1);
+        assertThat(lookups(meters, "miss")).isEqualTo(3);
+        assertThat(meters.get("railradius.cache.entries").gauge().value()).isEqualTo(1);
+    }
+
+    private static double lookups(MeterRegistry meters, String result) {
+        return meters.get("railradius.cache.lookups").tag("result", result).counter().count();
     }
 
     private static void store(TransitGraph graph, ReachabilityCache cache, SearchOptions options) {

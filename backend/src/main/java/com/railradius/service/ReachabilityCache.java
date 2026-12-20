@@ -2,6 +2,9 @@ package com.railradius.service;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -21,25 +24,42 @@ public class ReachabilityCache {
     // One full-data result holds paths to every reachable station, so the count must stay small
     private final Cache<SearchOptions, CompactResult> rawPaths;
     private final TransitGraph graph;
+    private final Counter exactHits;
+    private final Counter cutDownHits;
+    private final Counter misses;
 
-    public ReachabilityCache(TransitGraph graph, @Value("${railradius.cache.raw-max-entries:30}") int rawMaxEntries) {
+    public ReachabilityCache(TransitGraph graph, @Value("${railradius.cache.raw-max-entries:30}") int rawMaxEntries,
+                             MeterRegistry meters) {
         this.graph = graph;
         this.rawPaths = Caffeine.newBuilder().maximumSize(rawMaxEntries).build();
+        this.exactHits = lookups(meters, "hit");
+        this.cutDownHits = lookups(meters, "cut-down");
+        this.misses = lookups(meters, "miss");
+        Gauge.builder("railradius.cache.entries", rawPaths, Cache::estimatedSize)
+                .description("Stored search results").register(meters);
+    }
+
+    private static Counter lookups(MeterRegistry meters, String result) {
+        return Counter.builder("railradius.cache.lookups").description("Lookups of a stored search result")
+                .tag("result", result).register(meters);
     }
 
     /** The stored result, else one cut down from a stored result with more transfers. */
     Optional<CompactResult> get(SearchOptions key) {
         Optional<CompactResult> cached = storedExactly(key);
         if (cached.isPresent()) {
+            exactHits.increment();
             log.info("  Raw cache HIT: {} x{} ({} stations)", key.startId(), key.maxTransfers(),
                     cached.get().stationCount());
             return cached;
         }
-        return storedWithMoreTransfers(key).map(higher -> {
+        Optional<CompactResult> cutDown = storedWithMoreTransfers(key).map(higher -> {
             log.info("  Raw cache HIT: {} x{} cut down from x{}",
                     key.startId(), key.maxTransfers(), higher.getKey().maxTransfers());
             return higher.getValue().withMaxTransfers(key.maxTransfers());
         });
+        (cutDown.isPresent() ? cutDownHits : misses).increment();
+        return cutDown;
     }
 
     void put(SearchOptions key, CompactResult result) {

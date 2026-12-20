@@ -8,6 +8,8 @@ import com.railradius.dto.FeedStorage;
 import com.railradius.service.FeedDownloader.Replacement;
 import com.railradius.service.FeedRegistry.FeedSource;
 import com.railradius.util.FeedFiles;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -51,6 +53,7 @@ public class FeedUpdateCenter {
     private final FeedDownloader downloader;
     private final GtfsLoadProgress loadProgress;
     private final GtfsDirectory gtfsDirectory;
+    private final MeterRegistry meters;
 
     @Value("${railradius.feeds.expiring-days:30}")
     private int expiringDays;
@@ -130,6 +133,13 @@ public class FeedUpdateCenter {
     }
 
     FeedDownloadResult download(FeedSource feed, LocalDate today) {
+        FeedDownloadResult result = downloadUnlessBusy(feed, today);
+        Counter.builder("railradius.feed.downloads").description("Feed downloads, by outcome")
+                .tag("outcome", result.getOutcome().name()).register(meters).increment();
+        return result;
+    }
+
+    private FeedDownloadResult downloadUnlessBusy(FeedSource feed, LocalDate today) {
         // A reload reads the zips that a download replaces
         if (loadProgress.isRunning()) return busy(feed, "A GTFS reload is running");
         if (!downloadLock.tryLock()) return busy(feed, "Another feed download is running");

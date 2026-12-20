@@ -2,6 +2,8 @@ package com.railradius.service;
 
 import com.railradius.dto.FlaggedStation;
 import com.railradius.model.JourneyPath;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.IOException;
@@ -284,7 +286,7 @@ final class GtfsTestFixtures {
     static ReachabilityService reachabilityService(TransitGraph graph, ReachabilityCache cache,
                                                    SearchAdmission admission, Executor roundSender) {
         return new ReachabilityService(cache, admission,
-                new ReachabilityWarmer(cache, admission, WARM_CLIENT_INTERVAL_SECONDS),
+                new ReachabilityWarmer(cache, admission, WARM_CLIENT_INTERVAL_SECONDS, new SimpleMeterRegistry()),
                 new JourneyLegBuilder(), NO_TRACK_LINES, new SearchRequestValidator(graph), graph,
                 usageCounts(graph, unlimitedRateLimiter(), UNSAVED_USAGE_FILE), roundSender);
     }
@@ -301,7 +303,7 @@ final class GtfsTestFixtures {
     }
 
     static ReachabilityCache reachabilityCache(TransitGraph graph, int rawMaxEntries) {
-        return new ReachabilityCache(graph, rawMaxEntries);
+        return new ReachabilityCache(graph, rawMaxEntries, new SimpleMeterRegistry());
     }
 
     /** Admission with the app's gate, no deadline (so a slow test machine never stops a search) and no budget limit. */
@@ -315,8 +317,13 @@ final class GtfsTestFixtures {
 
     static SearchAdmission admission(TransitGraph graph, ReachabilityCache cache, SearchGate gate,
                                      SearchRateLimiter rateLimiter, Duration deadline) {
+        return admission(graph, cache, gate, rateLimiter, deadline, new SimpleMeterRegistry());
+    }
+
+    static SearchAdmission admission(TransitGraph graph, ReachabilityCache cache, SearchGate gate,
+                                     SearchRateLimiter rateLimiter, Duration deadline, MeterRegistry meters) {
         return new SearchAdmission(cache, search(graph), new NetworkReachSearch(graph), rateLimiter, gate, deadline,
-                WAIT_CHECK);
+                WAIT_CHECK, meters);
     }
 
     static SearchGate gate(int permits, int maxQueued) {

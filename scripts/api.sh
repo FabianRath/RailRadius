@@ -30,6 +30,8 @@ case "${1:-help}" in
   debug-on)      admin -X POST "$BASE/api/admin/debug/trigger" ;;
   debug-off)     admin -X DELETE "$BASE/api/admin/debug/trigger" ;;
   debug-status)  admin "$BASE/api/admin/debug/status" ;;
+  # Aggregate meters (#314): without a name the list of names, else one meter, e.g. metrics railradius.search
+  metrics)       curl -s "$BASE/actuator/metrics${2:+/$2}" ;;
   *) sed -n '2,3p' "$0"; grep -oE '^  [a-z-]+\)' "$0" | tr -d ') ' | paste -sd' ' ;;
 esac
 echo
