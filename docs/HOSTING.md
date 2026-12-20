@@ -313,19 +313,27 @@ Search time (`bench.sh times full`, two runs each, ms):
 | 5 | 1,355, 1,420 | 1,581, 1,348 | 2,276, 2,158 | 2,242, 2,237 |
 
 ## Rust engine on the server against the Java search (#337, 2026-12-20)
-Full data store of 2026-12-18 (51 zips, Japan included), today 2026-12-20, the 19 `full` starts that the store holds, 4-week horizon, `-Xmx2g -XX:+UseCompactObjectHeaders` as on the server, warmer off, one fresh app per line, dev machine (Ryzen 5 3600XT, 12 threads). Rust: `dev` at a20e8ac with its library. Java: the jar of `ea44abd`, the last commit with the Java search, started without the library, so it falls back to it; `-XX:ActiveProcessorCount` caps the cores it splits a search over (the OS still runs its GC and JIT threads anywhere). Both found the same stations for every start and transfer count (356,606 at 5 transfers).
+Full data store of 2026-12-18 (51 zips, Japan included), today 2026-12-20, the 19 `full` starts that the store holds, 4-week horizon, `-Xmx2g -XX:+UseCompactObjectHeaders` as on the server, warmer off, one fresh app per column, dev machine (Ryzen 5 3600XT, 12 threads, 3–4 % busy with other programs between runs). Rust: `dev` at a20e8ac with its library. Java: the jar of `ea44abd`, the last commit with the Java search, started without the library, so it falls back to it. Both found the same stations for every start and transfer count (356,606 at 5 transfers).
 
-`bench.sh times full`, fresh searches, sum and p50 / p95 over the starts, ms:
+`bench.sh times full`, fresh searches, sum and p50 / p95 over the starts, ms. Java's columns: all 12 processors; `-XX:ActiveProcessorCount=4` and `=1`; and all processors with the common pool's parallelism 0. None of the last three keeps Java on one thread, see the CPU table below.
 
-| Transfers | Rust (1 thread) | Java, 12 processors | Java, 4 | Java, 1 |
-|---|---|---|---|---|
-| 3 | 11,666 (655 / 1,402) | 4,311 (218 / 666) | 5,887 (304 / 716) | 8,369 (436 / 1,044) |
-| 4 | 19,814 (1,189 / 1,999) | 6,464 (399 / 644) | 9,306 (580 / 897) | 13,435 (812 / 1,354) |
-| 5 | 21,749 (1,396 / 2,003) | 6,945 (427 / 637) | 10,243 (638 / 943) | 14,792 (910 / 1,411) |
+| Transfers | Rust | Java, 12 | Java, 4 | Java, 1 | Java, pool 0 |
+|---|---|---|---|---|---|
+| 3 | 11,666 (655 / 1,402) | 4,311 (218 / 666) | 5,887 (304 / 716) | 8,369 (436 / 1,044) | 6,408 (353 / 836) |
+| 4 | 19,814 (1,189 / 1,999) | 6,464 (399 / 644) | 9,306 (580 / 897) | 13,435 (812 / 1,354) | 10,570 (664 / 1,009) |
+| 5 | 21,749 (1,396 / 2,003) | 6,945 (427 / 637) | 10,243 (638 / 943) | 14,792 (910 / 1,411) | 11,790 (729 / 1,111) |
 
-Replays from the result cache are the same for both (5 transfers p50 / p95 37–41 / 50–59 ms). A burst of 8 fresh 5-transfer searches at once (S25's starts, horizon `all` so none is cached; 2 permits) finished after 7.9 s on Rust, against 4.2 s for Java on 12 processors, 5.6 s on 4 and 9.6 s on 1.
+A second Rust run gave the same (5 transfers 22,140, p50 / p95 1,389 / 2,093 ms). Replays from the result cache are the same for both (5 transfers p50 / p95 37–41 / 50–59 ms). A burst of 8 fresh 5-transfer searches at once (S25's starts, horizon `all` so none is cached; 2 permits) finished after 7.9 s on Rust (8.0 s in the second run), against 4.2 s for Java on 12 processors, 5.6 s on 4, 9.6 s on 1 and 6.1 s with pool 0.
 
-So the Rust engine is slower on the server, unlike in the browser (1.5× faster than TeaVM, `decisions.md` 2026-12-19): on one thread it takes ~1.5× the Java search's time, and Java also splits a search over the cores, which Rust does not, so on 4 processors a search takes ~2.2× as long and a burst ~1.4×. With 2 permits Rust leaves 2 of the server's 4 vCores idle.
+The JVM's CPU time per search over its wall time (1.0 = one thread busy; 5-transfer searches from Wien, Paris Nord, München, Zürich, Bruxelles-Midi on a fresh app after one small search; it includes GC, JIT and sending the stations):
+
+| | Wall, ms | CPU, ms | CPU / wall |
+|---|---|---|---|
+| Rust | 1,408–2,099 | 1,468–2,438 | 1.00–1.19 (1.62 on the first) |
+| Java, pool 0 | 768–1,536 | 1,797–6,297 | 2.34–4.10 |
+| Java, 12 | 475–1,484 | 3,063–11,516 | 6.03–7.76 |
+
+So the Rust engine is slower on the server because it searches on one thread while the Java search split each search over the cores: on 4 processors a search takes ~2.2× as long and a burst ~1.4×, and with 2 permits Rust leaves 2 of the server's 4 vCores idle. It is not slower per unit of work: it spends about as much CPU per search as the Java search with the common pool off, and about half of what the default Java search spends. `-XX:ActiveProcessorCount=1` and pool 0 did not make the Java search single-threaded (2.3–4.1 cores busy), so these runs give no single-thread comparison. Not measured: the Linux library (no Linux machine but the live server); the search allocates per round, not per label, so the allocator should matter little.
 
 Memory (`bench.sh memory` and the process's working set; Windows' name for the resident set, RSS):
 
