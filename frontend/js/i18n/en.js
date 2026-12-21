@@ -120,6 +120,8 @@ export default {
     'journey.networkReach': 'Network reach: shows where the tracks connect, not whether a train runs',
     'journey.estimated': 'estimated',
     'journey.estimatedOnly': 'Reached only with estimated timetables',
+    'journey.untimed': 'no timetable',
+    'journey.untimedTitle': 'Reached by a rail line from OpenStreetMap that no timetable here covers',
     'journey.estimatedTitle': 'This train\'s days come from a timetable without dates, so they are estimated',
     'journey.breaksCommonDay': 'no day in common with the trains before',
     'journey.withinHorizon': 'within the next 4 weeks',

@@ -121,6 +121,8 @@ export default {
     'journey.networkReach': 'Netzreichweite: zeigt, wo die Gleise verbunden sind, nicht ob ein Zug fährt',
     'journey.estimated': 'geschätzt',
     'journey.estimatedOnly': 'Nur mit geschätzten Fahrplänen erreichbar',
+    'journey.untimed': 'kein Fahrplan',
+    'journey.untimedTitle': 'Erreicht über eine Bahnstrecke aus OpenStreetMap, für die hier kein Fahrplan vorliegt',
     'journey.estimatedTitle': 'Die Verkehrstage dieses Zuges stammen aus einem Fahrplan ohne Daten und sind geschätzt',
     'journey.breaksCommonDay': 'kein gemeinsamer Tag mit den Zügen davor',
     'journey.withinHorizon': 'in den nächsten 4 Wochen',

@@ -2,7 +2,7 @@
 // The column also holds the list of reached stations (#252, result-list.js); a station picked there, or on the map
 // while the list is open, shows a back button that returns to the list as it was left.
 import {
-    changesText, countryBadgeHtml, escapeHtml, fmtGtfsClock, fmtMins
+    changesText, countryBadgeHtml, escapeHtml, fmtGtfsClock, fmtMins, untimedBadgeHtml
 } from './util.js';
 import { icon } from './icons.js';
 import {
@@ -217,7 +217,7 @@ function trainLegHtml(leg, trainIndex, withTrainDays) {
         + countryBadgeHtml(leg.fromCountry)
         + localNameHtml(leg.fromStopId, leg.fromStation)
         + `<div class="journey-badge-line"><span class="train-badge level-${level}">${escapeHtml(trainTitle(leg))}</span>`
-        + `${estimatedBadgeHtml(leg)}</div>`
+        + `${estimatedBadgeHtml(leg)}${untimedBadgeHtml(leg.untimed)}</div>`
         + (sub ? `<div class="journey-sub">${escapeHtml(sub)}</div>` : '')
         + (withTrainDays ? trainDaysHtml(leg) : '');
     const duration = `<span class="journey-duration">${escapeHtml(durationText(leg.durationMinutes))}</span>`;
