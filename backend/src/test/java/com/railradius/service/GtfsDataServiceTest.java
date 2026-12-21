@@ -8,9 +8,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.File;
+import java.lang.management.GarbageCollectorMXBean;
+import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -24,6 +27,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class GtfsDataServiceTest {
 
     private static final long LATCH_TIMEOUT_SECONDS = 5;
+    // The collectors that count full collections only: G1's, and Serial's on a machine too small for G1
+    private static final Set<String> FULL_COLLECTORS = Set.of("G1 Old Generation", "MarkSweepCompact");
     // Every gtfs-mini feed with a zip of its own (alpha-fast-train is a variant of alpha)
     private static final String[] ALL_MINI_FEEDS = {"alpha", "beta", "delta", "epsilon", "eta", "france", "gamma",
         "germany", "iota", "kappa", "lambda", "netherlands", "omega", "poland", "sigma", "switzerland", "tau", "theta",
@@ -489,6 +494,16 @@ class GtfsDataServiceTest {
     }
 
     @Test
+    void aLoadFromTheZipsEndsWithAFullCollection(@TempDir Path dir) throws Exception {
+        GtfsDataService service = GtfsTestFixtures.dataService(dir, new TransitGraph(), "alpha");
+        long before = fullCollections();
+
+        service.loadFromFiles();
+
+        assertThat(fullCollections()).isGreaterThan(before);
+    }
+
+    @Test
     void parsedTripsShareTheStationsIdStrings() {
         for (String tripId : network.tripIds()) {
             for (String stopId : network.getStopsOnTrip(tripId)) {
@@ -500,6 +515,12 @@ class GtfsDataServiceTest {
     @Test
     void tripsOfAFeedWithoutCalendarRunEveryDay() {
         assertThat(network.getServiceDays("alpha:T1")).isSameAs(ServiceDays.EVERY_DAY);
+    }
+
+    private static long fullCollections() {
+        return ManagementFactory.getGarbageCollectorMXBeans().stream()
+                .filter(collector -> FULL_COLLECTORS.contains(collector.getName()))
+                .mapToLong(GarbageCollectorMXBean::getCollectionCount).sum();
     }
 
     private static void awaitQuietly(CountDownLatch latch) {

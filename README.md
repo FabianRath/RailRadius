@@ -60,7 +60,7 @@ Hungary's feed needs a free account from MÁV, so it is skipped without credenti
 java -Xmx3g -XX:+UseCompactObjectHeaders -jar target/railradius-backend-0.0.1-SNAPSHOT.jar
 ```
 
-The full dataset needs about 3 GB of heap to build the network the first time. Serving it afterwards runs in much less: [docs/HOSTING.md](docs/HOSTING.md) has the memory measurements and a production setup.
+Building the network from the zips the first time needs more: `-Xmx5g -Drailradius.gtfs.parse-threads=2`, as `start.bat` sets. Serving it afterwards runs in much less: [docs/HOSTING.md](docs/HOSTING.md) has the memory measurements and a production setup.
 
 ### Tests
 
