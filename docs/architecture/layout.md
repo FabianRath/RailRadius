@@ -32,7 +32,7 @@ RailRadius/
         ├── gtfs-mini/       # gtfs-mini test feeds zipped by scripts/mini-data.sh for the mini profile (#21)
         ├── snapshots/       # search oracle dumps of dev and full data
         ├── gtfs-store.bin   # what the app serves, as primitive arrays (generated, S20)
-        ├── *.build.json     # next to gtfs-store.bin, rail-tracks.bin, rail-tiles.pmtiles and station-names.json: when and from which inputs each was built (BuildInfo, #156)
+        ├── *.build.json     # next to gtfs-store.bin, rail-tracks.bin, rail-tiles.pmtiles, untimed-lines.json and station-names.json: when and from which inputs each was built (BuildInfo, #156)
         ├── gtfs-store-sanity.json # the station sanity report of the last load from the zips (generated, #115)
         ├── browser-data/    # the gzipped timetable for browsers, newest version only (generated, #9)
         ├── osm-rail/        # Geofabrik extracts and the planet (#104), their rail-only copies (the world regions' boxes cut from the planet's: China, Japan, Southeast Asia, North America, Oceania, the Caucasus, Israel, Morocco, Costa Rica, São Paulo, Jakarta; #202, #244) (*.rail.osm.pbf, #140; the dev area's merged into dev.rail.osm.pbf, #173), their names copies (*.names.osm.pbf, #205), each copy's filter (*.filter), the rail lines without timetable of the last tile build (untimed-lines.geojson, #247) and the pinned Planetiler jar for scripts/rail-tiles.sh (downloaded, #93)
@@ -41,5 +41,6 @@ RailRadius/
         ├── not-rail-stops/  # per country, the OSM routes, stations and tracks scripts/not-rail-stops/generate.mjs makes a feed's not-rail stop and edge rules from, and each feed's stop classes for review (#244)
         ├── converted/       # per converted source (#245): its downloaded timetable (source/) and the Overpass answer for its stations (osm-stations.json), read by scripts/convert-timetable/convert.mjs
         ├── station-names/   # wikipedia-titles.json, the Wikipedia titles of places by Wikidata ID, kept across builds (scripts/station-names.sh, #205)
+        ├── untimed-lines.json # the rail lines without timetable the network reach rides (written by scripts/rail-tiles.sh, #297)
         └── station-names.json # what station names in the interface languages are made from (built by scripts/station-names.sh, #205)
 ```

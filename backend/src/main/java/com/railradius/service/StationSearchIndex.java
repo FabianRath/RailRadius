@@ -43,23 +43,26 @@ public class StationSearchIndex {
      * Searchable stations best connected first, their joined name variants at the same positions, and per trigram
      * the ascending positions of the names that contain it. Ascending positions keep candidates in rank order. The
      * first liveCount stations have a live train; after them come those only an expired feed's trains leave, which
-     * only the modes that ride those trains search (#280).
+     * only the modes that ride those trains search (#280), up to timedCount; and last those only lines without
+     * timetable serve, which only the network reach searches (#297).
      */
-    record Index(List<Station> ranked, List<String> names, Map<String, int[]> positionsByGram, int liveCount) {
-        static final Index EMPTY = new Index(List.of(), List.of(), Map.of(), 0);
+    record Index(List<Station> ranked, List<String> names, Map<String, int[]> positionsByGram, int liveCount,
+                 int timedCount) {
+        static final Index EMPTY = new Index(List.of(), List.of(), Map.of(), 0, 0);
     }
 
     private record RankedStation(Station station, int nextStationCount) {}
 
     /** The index of these stations, by the variants of their names and translated names. */
-    static Index build(Collection<Station> stations, Map<String, Set<String>> translatedNames, TimetableStore store) {
+    static Index build(Collection<Station> stations, Map<String, Set<String>> translatedNames, LineNetwork lines) {
+        TimetableStore store = lines.store();
         Map<Boolean, List<Station>> byLive = stations.stream()
                 .filter(s -> s.getName() != null)
                 .collect(Collectors.partitioningBy(s -> store.nextStationCount(s.getId()) > 0));
         List<Station> live = bestConnectedFirst(byLive.get(true), s -> store.nextStationCount(s.getId()));
         List<Station> expiredOnly = bestConnectedFirst(byLive.get(false), s -> store.stations().indexOf(s.getId())
                 .stream().map(store::theoreticalNextStationCount).findFirst().orElse(0));
-        List<Station> ranked = Stream.concat(live.stream(), expiredOnly.stream()).toList();
+        List<Station> ranked = Stream.of(live, expiredOnly, lines.addedStations()).flatMap(List::stream).toList();
         List<String> names = ranked.stream().map(station -> joinedVariants(station, translatedNames)).toList();
 
         Map<String, List<Integer>> positions = new HashMap<>();
@@ -72,9 +75,10 @@ public class StationSearchIndex {
         positions.forEach((gram, list) ->
                 positionsByGram.put(gram, list.stream().mapToInt(Integer::intValue).toArray()));
 
-        log.info("Station search index built: {} stations ({} only in the theoretical network), {} trigrams",
-                ranked.size(), expiredOnly.size(), positionsByGram.size());
-        return new Index(ranked, names, positionsByGram, live.size());
+        log.info("Station search index built: {} stations ({} only in the theoretical network, {} only on "
+                        + "lines without timetable), {} trigrams", ranked.size(), expiredOnly.size(),
+                lines.addedStations().size(), positionsByGram.size());
+        return new Index(ranked, names, positionsByGram, live.size(), live.size() + expiredOnly.size());
     }
 
     /** The stations with a next station, most next stations first. */
@@ -104,7 +108,8 @@ public class StationSearchIndex {
 
     /**
      * Stations with a name variant that contains the query and a train the mode rides, best connected first: in the
-     * live mode only stations with a live train, in the others also those of expired feeds (#280).
+     * live mode only stations with a live train, in the others also those of expired feeds (#280), in the network
+     * reach also those only lines without timetable serve (#297).
      * @throws SearchRefusal if the limit is outside 1–{@value #MAX_LIMIT} or the query is too long (B44)
      */
     public List<Station> search(String query, int limit, NetworkMode mode) {
@@ -116,7 +121,11 @@ public class StationSearchIndex {
         }
         Index current = graph.served().searchIndex();
         String q = StationNameVariants.fold(query);
-        int searchable = mode == NetworkMode.LIVE ? current.liveCount() : current.ranked().size();
+        int searchable = switch (mode) {
+            case LIVE -> current.liveCount();
+            case THEORETICAL -> current.timedCount();
+            case NETWORK -> current.ranked().size();
+        };
         return candidates(current, q)
                 .filter(position -> position < searchable && current.names().get(position).contains(q))
                 .limit(limit)

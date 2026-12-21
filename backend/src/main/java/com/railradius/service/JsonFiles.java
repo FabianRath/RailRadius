@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.util.ContentVersion;
 import lombok.extern.slf4j.Slf4j;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -31,6 +32,19 @@ final class JsonFiles {
             throw new IOException("Could not write " + part, e);
         }
         Files.move(part, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+    }
+
+    static <T> T read(ObjectMapper json, Path file, Class<T> type) throws IOException {
+        try {
+            return json.readValue(file.toFile(), type);
+        } catch (JacksonException e) {
+            throw new IOException("Could not read " + file, e);
+        }
+    }
+
+    /** The SHA-256 of a file, which its {@link BuildInfo} names it by, as JSON has no header to hold one. */
+    static byte[] contentHash(Path file) throws IOException {
+        return ContentVersion.digest().digest(Files.readAllBytes(file));
     }
 
     /**

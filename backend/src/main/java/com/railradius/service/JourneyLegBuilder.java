@@ -73,12 +73,14 @@ public class JourneyLegBuilder {
         Station station = graph.station(stopId);
         if (station == null) return Optional.empty();
         List<CompactResult.Ride> rides = result.rides(stopId, transfers);
-        List<String> path = CompactResult.stationIds(graph.store(), result.startId(), rides);
+        List<String> path = CompactResult.stationIds(graph.lines(), result.startId(), rides);
         List<JourneyLeg> legs = new ArrayList<>();
         for (CompactResult.Ride ride : rides) {
             if (!legs.isEmpty()) legs.add(changeLeg(graph, stopId(graph, ride.boardEvent())).build());
-            legs.add(lineLeg(graph, ride.trip(), graph.store().routeName(ride.trip()).orElse(null),
-                    stopId(graph, ride.boardEvent()), stopId(graph, ride.alightEvent())).build());
+            legs.add(lineLeg(graph, ride.trip(), graph.lines().routeName(ride.trip()).orElse(null),
+                    stopId(graph, ride.boardEvent()), stopId(graph, ride.alightEvent()))
+                    .untimed(graph.lines().isUntimed(ride.trip()) ? Boolean.TRUE : null)
+                    .build());
         }
         return Optional.of(ReachableStation.builder()
                 .stopId(stopId)
@@ -107,7 +109,8 @@ public class JourneyLegBuilder {
                 .country(station.getCountry())
                 .latitude(station.getLatitude())
                 .longitude(station.getLongitude())
-                .transfers(path.transfers());
+                .transfers(path.transfers())
+                .untimed(path.untimed() ? Boolean.TRUE : null);
         if (!mode.hasTimes()) return Optional.of(summary.build());
         return Optional.of(summary
                 .totalDuration(GtfsTime.formatDuration(path.durationMinutes()))
@@ -245,7 +248,7 @@ public class JourneyLegBuilder {
     }
 
     private static String stopId(ServedGraph graph, int event) {
-        return graph.store().stations().id(graph.store().station(event));
+        return graph.lines().stationId(graph.lines().station(event));
     }
 
     private static boolean isSameRide(Connection prev, Connection next) {

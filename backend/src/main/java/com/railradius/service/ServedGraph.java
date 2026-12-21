@@ -13,24 +13,33 @@ import java.util.Set;
  * The served graph: one snapshot of the merged rail network that the app answers from. A load replaces it whole
  * ({@link TransitGraph#serve}), so a reader that holds one never sees it change. All IDs are canonical stop/trip IDs.
  *
+ * @param stations the stations of the store; those only lines without timetable serve are in lines (#297)
  * @param translatedNames stop ID -> its names in other languages, from the feeds' translations.txt
  * @param tripInfos train number, headsign and operator of each store trip; none on a browser's graph
  * @param feeds how long each feed runs, sorted by source
+ * @param lines what the network reach rides: the store's trips and the lines without timetable (#297)
  */
 record ServedGraph(Map<String, Station> stations, Map<String, Set<String>> translatedNames,
                    TripInfos tripInfos, TimetableStore store, List<FeedTimespan> feeds,
-                   StationSearchIndex.Index searchIndex) {
+                   StationSearchIndex.Index searchIndex, LineNetwork lines) {
 
     static final ServedGraph EMPTY = new ServedGraph(Map.of(), Map.of(), TripInfos.EMPTY, TimetableStore.empty(),
             List.of(), StationSearchIndex.Index.EMPTY);
 
-    static ServedGraph of(BinaryCacheStore.BinaryCacheData data) {
+    /** Without lines that have no timetable. */
+    ServedGraph(Map<String, Station> stations, Map<String, Set<String>> translatedNames, TripInfos tripInfos,
+                TimetableStore store, List<FeedTimespan> feeds, StationSearchIndex.Index searchIndex) {
+        this(stations, translatedNames, tripInfos, store, feeds, searchIndex, LineNetwork.timetabled(store));
+    }
+
+    /** @param lines on the store of data */
+    static ServedGraph of(BinaryCacheStore.BinaryCacheData data, LineNetwork lines) {
         Map<String, Station> stations = new HashMap<>();
         data.stations().forEach(station -> stations.put(station.getId(), station));
         TimetableStore store = data.store();
         Map<String, Set<String>> translatedNames = Collections.unmodifiableMap(data.translatedNames());
         return new ServedGraph(Collections.unmodifiableMap(stations), translatedNames, data.tripInfos(), store,
-                data.feeds(), StationSearchIndex.build(stations.values(), translatedNames, store));
+                data.feeds(), StationSearchIndex.build(stations.values(), translatedNames, lines), lines);
     }
 
     /**
@@ -44,8 +53,10 @@ record ServedGraph(Map<String, Station> stations, Map<String, Set<String>> trans
                 List.of(), StationSearchIndex.Index.EMPTY);
     }
 
+    /** The station, also one only lines without timetable serve; null for an unknown one. */
     Station station(String stopId) {
-        return stations.get(stopId);
+        Station station = stations.get(stopId);
+        return station != null ? station : lines.addedStation(stopId).orElse(null);
     }
 
     Set<String> translatedNamesOf(String stopId) {
@@ -54,6 +65,7 @@ record ServedGraph(Map<String, Station> stations, Map<String, Set<String>> trans
 
     /** Empty for a trip the graph has no info of, as on a browser's graph. */
     Optional<TripInfo> tripInfo(int trip) {
+        if (lines.isUntimed(trip)) return Optional.of(lines.untimedInfo(trip));
         return trip < tripInfos.size() ? Optional.of(tripInfos.get(trip)) : Optional.empty();
     }
 }

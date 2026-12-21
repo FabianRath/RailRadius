@@ -44,7 +44,12 @@ public class TransitGraph {
 
     /** Makes what a load or the binary cache gives the served graph, in one step (#18). */
     void serve(BinaryCacheStore.BinaryCacheData data) {
-        served = ServedGraph.of(data);
+        serve(data, LineNetwork.timetabled(data.store()));
+    }
+
+    /** Like {@link #serve(BinaryCacheStore.BinaryCacheData)}, with lines without timetable for the network reach. */
+    void serve(BinaryCacheStore.BinaryCacheData data, LineNetwork lines) {
+        served = ServedGraph.of(data, lines);
     }
 
     /** Serves what a browser reads from its timetable file (#10): the same search, no journeys by trip ID. */
@@ -90,9 +95,9 @@ public class TransitGraph {
 
     /** How many trips the mode rides stop at the station; 0 for an unknown one. */
     public int stoppingTripCount(String stopId, NetworkMode mode) {
-        TimetableStore store = served.store();
-        return store.stations().indexOf(stopId).stream()
-                .map(station -> store.stoppingTripCount(station, mode)).findFirst().orElse(0);
+        LineNetwork lines = served.lines();
+        return lines.stationIndex(stopId).stream()
+                .map(station -> lines.stoppingTripCount(station, mode)).findFirst().orElse(0);
     }
 
     public boolean isDataLoaded() {

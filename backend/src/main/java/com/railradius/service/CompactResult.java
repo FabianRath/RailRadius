@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalInt;
 import java.util.function.BiConsumer;
+import java.util.function.IntPredicate;
 
 /**
  * What a search found (S19): per station its paths by ascending transfers ({@link NativeReachabilitySearch#search}).
@@ -21,18 +22,21 @@ final class CompactResult {
     /** The label before a first ride, and that of the start's empty path. */
     static final int NO_LABEL = -1;
 
-    private static final List<PathSummary> START_PATHS = List.of(new PathSummary(0, 0, false));
+    private static final List<PathSummary> START_PATHS = List.of(new PathSummary(0, 0, false, false));
 
     /**
-     * A path's transfers and duration, and whether one of its trains has estimated days ({@link DataQuality}, #259):
-     * all the stream sends of it.
+     * A path's transfers and duration, whether one of its trains has estimated days ({@link DataQuality}, #259), and
+     * whether it rides a line without timetable, as only a network reach path can (#297): all the stream sends of it.
      */
-    record PathSummary(int transfers, int durationMinutes, boolean estimated) {}
+    record PathSummary(int transfers, int durationMinutes, boolean estimated, boolean untimed) {}
 
     /** A path's stations and connections, the exact days on which the whole journey runs, and each ride's days. */
     record Journey(JourneyPath path, ServiceDays runningDays, List<JourneyRunningDays.RideDays> rideDays) {}
 
-    /** A ride as positions in the store: its trip and the events it is boarded and left at. */
+    /**
+     * A ride as positions in the {@link LineNetwork}, for a timetabled train the store's: its trip and the events it is
+     * boarded and left at.
+     */
     record Ride(int trip, int boardEvent, int alightEvent) {}
 
     /**
@@ -52,7 +56,7 @@ final class CompactResult {
     }
 
     private final ServedGraph served;
-    private final TimetableStore store;
+    private final LineNetwork lines;
     // Only for its clock: which days are past
     private final TransitGraph graph;
     // The days a journey shows: those the search compared
@@ -65,7 +69,7 @@ final class CompactResult {
     CompactResult(ServedGraph served, TransitGraph graph, SearchHorizon horizon, String startId, Labels labels,
                   ChosenPaths.ByStation chosen, int maxTransfers) {
         this.served = served;
-        this.store = served.store();
+        this.lines = served.lines();
         this.graph = graph;
         this.horizon = horizon;
         this.startId = startId;
@@ -78,14 +82,14 @@ final class CompactResult {
     void forEachStation(BiConsumer<String, List<PathSummary>> action) {
         action.accept(startId, START_PATHS);
         for (int station = 0; station + 1 < chosen.start().length; station++) {
-            if (hasPathWithin(station)) action.accept(store.stations().id(station), paths(station));
+            if (hasPathWithin(station)) action.accept(lines.stationId(station), paths(station));
         }
     }
 
     /** The station's paths by ascending transfers; empty if it has none. */
     List<PathSummary> paths(String stationId) {
         if (stationId.equals(startId)) return START_PATHS;
-        OptionalInt station = store.stations().indexOf(stationId);
+        OptionalInt station = chosenIndex(stationId);
         return station.isPresent() ? paths(station.getAsInt()) : List.of();
     }
 
@@ -154,17 +158,23 @@ final class CompactResult {
             int label = chosen.labels()[i];
             if (labels.transfers()[label] > maxTransfers) break;
             paths.add(new PathSummary(labels.transfers()[label], labels.durationMinutes()[label],
-                    ridesEstimatedTrip(label)));
+                    ridesTrip(label, lines::isEstimated), ridesTrip(label, lines::isUntimed)));
         }
         return paths;
     }
 
     // Worked out from the rides when asked, so a label needs no column for it
-    private boolean ridesEstimatedTrip(int label) {
+    private boolean ridesTrip(int label, IntPredicate kind) {
         for (int ride = label; ride != NO_LABEL; ride = labels.previous()[ride]) {
-            if (store.isEstimated(labels.trip()[ride])) return true;
+            if (kind.test(labels.trip()[ride])) return true;
         }
         return false;
+    }
+
+    // A timed search's result has no entries for the stations only lines without timetable serve
+    private OptionalInt chosenIndex(String stationId) {
+        OptionalInt station = lines.stationIndex(stationId);
+        return station.isPresent() && station.getAsInt() + 1 < chosen.start().length ? station : OptionalInt.empty();
     }
 
     // A station's first path has its fewest transfers
@@ -176,7 +186,7 @@ final class CompactResult {
     /** The label of the station's path's last ride, or {@link #NO_LABEL} for the start's empty path. */
     private int label(String stationId, int transfers) {
         if (stationId.equals(startId) && transfers == 0) return NO_LABEL;
-        OptionalInt station = store.stations().indexOf(stationId);
+        OptionalInt station = chosenIndex(stationId);
         if (station.isPresent()) {
             for (int i = chosen.start()[station.getAsInt()]; i < chosen.start()[station.getAsInt() + 1]; i++) {
                 int label = chosen.labels()[i];
@@ -188,7 +198,7 @@ final class CompactResult {
 
     /** The rides up to and including the one of label with their days; none for {@link #NO_LABEL}. */
     private RideList rideList(int last) {
-        return rideList(store, rides(last), graph, horizon);
+        return rideList(lines.store(), rides(last), graph, horizon);
     }
 
     /** The rides up to and including the one of label; none for {@link #NO_LABEL}. */
@@ -199,7 +209,7 @@ final class CompactResult {
         }
         List<Ride> rides = new ArrayList<>();
         for (int label : backwards.reversed()) {
-            int firstEvent = store.firstEvent(labels.trip()[label]);
+            int firstEvent = lines.firstEvent(labels.trip()[label]);
             rides.add(new Ride(labels.trip()[label], firstEvent + labels.boardIdx()[label],
                     firstEvent + labels.alightIdx()[label]));
         }
@@ -209,7 +219,7 @@ final class CompactResult {
     /** The journey ending with the ride of label, or the start's empty one for {@link #NO_LABEL}. */
     private Journey journey(int last) {
         boolean start = last == NO_LABEL;
-        return journey(store, startId, rideList(last), start ? 0 : labels.durationMinutes()[last]);
+        return journey(lines, startId, rideList(last), start ? 0 : labels.durationMinutes()[last]);
     }
 
     /**
@@ -230,15 +240,15 @@ final class CompactResult {
     }
 
     /** The journey of the rides from startId, which the first ride boards at; one transfer between two rides. */
-    static Journey journey(TimetableStore store, String startId, RideList rideList, int durationMinutes) {
+    static Journey journey(LineNetwork lines, String startId, RideList rideList, int durationMinutes) {
         List<Connection> connections = new ArrayList<>();
         for (Ride ride : rideList.rides()) {
             for (int event = ride.boardEvent(); event < ride.alightEvent(); event++) {
-                connections.add(store.legConnection(event));
+                connections.add(lines.store().legConnection(event));
             }
         }
         JourneyPath path = JourneyPath.builder()
-                .stationIds(stationIds(store, startId, rideList.rides()))
+                .stationIds(stationIds(lines, startId, rideList.rides()))
                 .connections(connections)
                 .transfers(Math.max(0, rideList.rides().size() - 1))
                 .totalDurationMinutes(durationMinutes)
@@ -247,11 +257,11 @@ final class CompactResult {
     }
 
     /** The stations the rides pass from startId on, each stop once: the journey's path. */
-    static List<String> stationIds(TimetableStore store, String startId, List<Ride> rides) {
+    static List<String> stationIds(LineNetwork lines, String startId, List<Ride> rides) {
         List<String> stationIds = new ArrayList<>(List.of(startId));
         for (Ride ride : rides) {
             for (int event = ride.boardEvent(); event < ride.alightEvent(); event++) {
-                stationIds.add(store.stations().id(store.station(event + 1)));
+                stationIds.add(lines.stationId(lines.station(event + 1)));
             }
         }
         return stationIds;

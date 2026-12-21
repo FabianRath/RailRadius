@@ -5,7 +5,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * The lines of the network reach (#281): every distinct stop pattern of the store's trips, theoretical ones included.
+ * The lines of the network reach (#281): every distinct stop pattern of the store's trips, theoretical ones included,
+ * and after them those of the lines without timetable (#297) that no trip has too.
  * A pattern is a run of stops a trip rides without a missing leg, so a trip with a gap gives one per part, as the
  * timed search can't ride across the gap either. Trips with the same stations in the same order share one pattern,
  * whatever their route, times or days; an express and a stopping train of one route are two. Each pattern keeps the
@@ -16,18 +17,20 @@ import java.util.Map;
  */
 final class StopPatterns {
 
-    private final TimetableStore store;
+    private final LineNetwork network;
+    private final int timedPatternCount;
     private final int[] patternFirstEvent;
     private final int[] patternLength;
     private final int[] stopStart;
     private final int[] stopPattern;
     private final int[] stopOffset;
 
-    private StopPatterns(TimetableStore store, IntList firstEvents, IntList lengths) {
-        this.store = store;
+    private StopPatterns(LineNetwork network, IntList firstEvents, IntList lengths, int timedPatternCount) {
+        this.network = network;
+        this.timedPatternCount = timedPatternCount;
         this.patternFirstEvent = firstEvents.toArray();
         this.patternLength = lengths.toArray();
-        int stationCount = store.stations().size();
+        int stationCount = network.stationCount();
         stopStart = new int[stationCount + 1];
         int stopCount = 0;
         for (int pattern = 0; pattern < patternFirstEvent.length; pattern++) {
@@ -49,29 +52,36 @@ final class StopPatterns {
         }
     }
 
-    /** The patterns of the store's trips, in trip order. */
-    static StopPatterns of(TimetableStore store) {
+    /** The patterns of the network's trips, in trip order. */
+    static StopPatterns of(LineNetwork network) {
         Map<IntArrayKey, Integer> seen = new HashMap<>();
         IntList firstEvents = new IntList();
         IntList lengths = new IntList();
-        for (int trip = 0; trip < store.tripCount(); trip++) {
-            int partStart = store.firstEvent(trip);
-            int end = store.endEvent(trip);
+        int timedPatternCount = 0;
+        for (int trip = 0; trip < network.tripCount(); trip++) {
+            int partStart = network.firstEvent(trip);
+            int end = network.endEvent(trip);
             for (int event = partStart; event < end; event++) {
-                if (event + 1 < end && store.hasLeg(event)) continue;
+                if (event + 1 < end && network.hasLeg(event)) continue;
                 int length = event + 1 - partStart;
-                if (length > 1 && seen.putIfAbsent(stations(store, partStart, length), lengths.size()) == null) {
+                if (length > 1 && seen.putIfAbsent(stations(network, partStart, length), lengths.size()) == null) {
                     firstEvents.add(partStart);
                     lengths.add(length);
                 }
                 partStart = event + 1;
             }
+            if (!network.isUntimed(trip)) timedPatternCount = lengths.size();
         }
-        return new StopPatterns(store, firstEvents, lengths);
+        return new StopPatterns(network, firstEvents, lengths, timedPatternCount);
     }
 
-    TimetableStore store() {
-        return store;
+    LineNetwork network() {
+        return network;
+    }
+
+    /** The patterns of trips with times; those after them only lines without timetable have. */
+    int timedPatternCount() {
+        return timedPatternCount;
     }
 
     int patternCount() {
@@ -84,10 +94,10 @@ final class StopPatterns {
 
     /** The station of the pattern's stop at this offset. */
     int station(int pattern, int offset) {
-        return store.station(patternFirstEvent[pattern] + offset);
+        return network.station(patternFirstEvent[pattern] + offset);
     }
 
-    /** The store event of the pattern's stop at this offset, on the first trip with the pattern. */
+    /** The network's event of the pattern's stop at this offset, on the first trip with the pattern. */
     int event(int pattern, int offset) {
         return patternFirstEvent[pattern] + offset;
     }
@@ -114,10 +124,10 @@ final class StopPatterns {
         return (long) (patternFirstEvent.length * 2 + stopStart.length + stopPattern.length * 2) * Integer.BYTES;
     }
 
-    private static IntArrayKey stations(TimetableStore store, int firstEvent, int length) {
+    private static IntArrayKey stations(LineNetwork network, int firstEvent, int length) {
         int[] stations = new int[length];
         for (int offset = 0; offset < length; offset++) {
-            stations[offset] = store.station(firstEvent + offset);
+            stations[offset] = network.station(firstEvent + offset);
         }
         return new IntArrayKey(stations);
     }

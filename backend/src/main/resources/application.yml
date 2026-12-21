@@ -79,6 +79,11 @@ railradius:
     # Stop pairs whose line along the tracks is kept, so a journey clicked again isn't routed again
     cache-size: 20000
 
+  untimed-lines:
+    # The rail lines without timetable the network reach rides too (#297), written by scripts/rail-tiles.sh, read at
+    # start. Without it the network reach rides timetabled lines only
+    file: data/untimed-lines.json
+
   station-names:
     # What station names in the interface languages are made from, built by scripts/station-names.sh (#205), read at
     # start. Without it /api/station-names only romanizes names without Latin letters

@@ -6,7 +6,7 @@
 #                                which the tests workflow on GitHub built for the released commit (needs gh)
 #   scripts/deploy.sh frontend   frontend/ as tracked in git, plus the browser engine built into frontend/engine/
 #   scripts/deploy.sh data       backend/data/: gtfs-store.bin, rail-tracks.bin, rail-tiles.pmtiles,
-#                                station-names.json and build info
+#                                untimed-lines.json, station-names.json and build info
 #   scripts/deploy.sh all        all three; several can be named, e.g. jar frontend
 #   scripts/deploy.sh status     deploys nothing: compares each data file here with the server's (checksum, build
 #                                info), as the code's version says nothing about the data the server runs on
@@ -23,7 +23,7 @@ incoming=/var/lib/railradius-deploy/incoming
 swap=/usr/local/sbin/railradius-deploy-swap
 served=/opt/railradius/data
 data=backend/data
-data_files="gtfs-store.bin rail-tracks.bin rail-tiles.pmtiles station-names.json"
+data_files="gtfs-store.bin rail-tracks.bin rail-tiles.pmtiles untimed-lines.json station-names.json"
 
 say() { echo "deploy: $*"; }
 die() { echo "deploy: $*" >&2; exit 1; }
@@ -97,7 +97,7 @@ fi
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 
-# Rail tiles, track network and station names share their file names with the dev area's; build info tells them apart
+# Rail tiles, track network, lines without timetable and station names share their file names with the dev area's; build info tells them apart
 not_dev_area() {
     local info=$data/$1.build.json
     [[ -f "$info" ]] || die "$data/$1 has no build info, so it can't be told from the dev area's; build it again"
@@ -108,6 +108,7 @@ not_dev_area() {
 if $with_data; then
     not_dev_area rail-tiles.pmtiles rail-tiles
     not_dev_area rail-tracks.bin rail-tracks
+    not_dev_area untimed-lines.json rail-tiles
     not_dev_area station-names.json station-names
     for name in $data_files; do
         [[ -f "$data/$name" ]] || die "$data/$name is missing"

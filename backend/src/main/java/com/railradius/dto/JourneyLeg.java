@@ -37,6 +37,9 @@ public class JourneyLeg {
     // TRAIN legs: true if the train's days are estimated, not published per date (#259); left out otherwise
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private Boolean daysEstimated;
+    // TRAIN legs of the network reach: true for a line without timetable (#297); left out otherwise
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Boolean untimed;
     // TRAIN legs, when the server has a track network (#110): per pair of consecutive stops its line along the
     // tracks as [lon, lat] points, null for a pair the tracks don't join. Null without a network
     private List<float[][]> track;

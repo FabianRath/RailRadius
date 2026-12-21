@@ -94,7 +94,7 @@ public final class StationNameSources {
                 wikidataIds.size()));
         StationNameData data = data(nodes, titles, languages);
         data.write(dataFile);
-        BuildInfo.write(dataFile, StationNameData.contentHash(dataFile), extracts);
+        BuildInfo.write(dataFile, JsonFiles.contentHash(dataFile), extracts);
         log.info("Station name data: {} places named otherwise, {} stations with a Latin name, in {}",
                 data.places().size(), data.stations().size(), dataFile);
     }

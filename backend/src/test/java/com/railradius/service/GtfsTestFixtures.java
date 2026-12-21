@@ -95,6 +95,15 @@ final class GtfsTestFixtures {
         return graph;
     }
 
+    /** Like {@link #load(Path, String...)}, with rail lines without timetable for the network reach (#297). */
+    static TransitGraph loadWithUntimedLines(Path tempDir, UntimedLineData lines, String... feedFolders)
+            throws IOException {
+        TransitGraph graph = TransitGraph.withToday(TODAY);
+        BinaryCacheStore.BinaryCacheData data = network(tempDir, feedFolders).servedData(graph.todayEpochDay());
+        graph.serve(data, new UntimedLines(lines, countryLocator()).joinedTo(data.stations(), data.store()));
+        return graph;
+    }
+
     /** The feeds loaded and their stations merged, as a load of the app does before it builds the store. */
     static RailNetwork network(Path tempDir, String... feedFolders) throws IOException {
         return network(tempDir, TRIP_BATCH_SIZE, feedFolders);
@@ -199,6 +208,7 @@ final class GtfsTestFixtures {
                 new StationSanity(countryLocator, binaryCacheStore(tempDir)),
                 new StationDeduplicator(countryLocator), new NetworkRegions(), binaryCacheStore(tempDir),
                 reachabilityCache, loadProgress, browserDataStore(tempDir, graph), NO_TRACK_LINES,
+                new UntimedLines(UntimedLineData.EMPTY, countryLocator),
                 new GtfsDirectory(gtfsDir.toString()));
         return service;
     }
