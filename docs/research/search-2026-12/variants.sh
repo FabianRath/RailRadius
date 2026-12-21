@@ -2,7 +2,7 @@
 # variants.sh <out file> [batch 1|2|3]: times each prototype variant on the 20 bench starts (best of 3) and checks its results on
 # 20 bench + 200 random starts against the server's (oracle-*.txt.gz). Run from backend/data/radical.
 OUT=$1; : > $OUT
-C=/e/Railradius/research/search-2026-12/harness/compare.py
+C=/e/Railradius/docs/research/search-2026-12/harness/compare.py
 run() { # name env... -- args after maxT
   local name=$1; shift
   echo "=== $name" >> $OUT
