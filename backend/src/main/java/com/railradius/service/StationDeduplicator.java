@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -42,7 +43,7 @@ public class StationDeduplicator {
     // ~500 m
     private static final double CROSS_BORDER_RADIUS_DEG = 0.005;
     // Cross-border candidates are bucketed into ~1 km cells; only neighbouring cells are compared
-    private static final double CROSS_BORDER_CELL_SIZE_DEG = 0.01;
+    static final double CROSS_BORDER_CELL_SIZE_DEG = 0.01;
     // 0.4 still accepts "Paris Gare du Nord" vs "Paris Nord (FR)"
     private static final double CROSS_BORDER_MIN_NAME_SIMILARITY = 0.4;
     // ~100 m. "Split" and "Split željeznički kolodvor" are one station, but Cotral's "Viterbo" and Trenitalia's
@@ -55,8 +56,9 @@ public class StationDeduplicator {
     private static final Pattern PLATFORM_SUFFIX =
             Pattern.compile("\\s*\\(platform\\b[^)]*\\)\\s*$", Pattern.CASE_INSENSITIVE);
 
+    private static final StationNameMatcher NAME_MATCHER = new StationNameMatcher();
+
     private final CountryLocator countryLocator;
-    private final StationNameMatcher nameMatcher = new StationNameMatcher();
     private final StationCodes stationCodes = new StationCodes();
 
     void deduplicate(RailNetwork network) {
@@ -67,7 +69,7 @@ public class StationDeduplicator {
         List<StationPair> candidates = crossBorderCandidates(network);
         mergeSimilarNames(network, candidates, aliasToCanonical);
         mergeSharedTrains(network, candidates, aliasToCanonical);
-        int snapped = ForeignStopSnapper.snap(network.stations(), nameMatcher, aliasToCanonical);
+        int snapped = ForeignStopSnapper.snap(network.stations(), NAME_MATCHER, aliasToCanonical);
         log.info("  Foreign stops merged into the local station: {}", snapped);
         mergeByOverride(network, aliasToCanonical);
         if (!aliasToCanonical.isEmpty()) network.mergeStations(aliasToCanonical);
@@ -193,24 +195,33 @@ public class StationDeduplicator {
         return pairs;
     }
 
-    private void mergeSimilarNames(RailNetwork network, List<StationPair> candidates,
+    private static void mergeSimilarNames(RailNetwork network, List<StationPair> candidates,
                                   Map<String, String> aliasToCanonical) {
         int merges = 0;
         for (StationPair pair : candidates) {
             if (pair.eitherMerged(aliasToCanonical)) continue;
-            String name1 = pair.s1().getName();
-            String name2 = pair.s2().getName();
-            double similarity = nameMatcher.similarity(name1, name2);
-            if (similarity >= CROSS_BORDER_MIN_NAME_SIMILARITY) {
-                mergeIntoBetterConnected(network, pair, aliasToCanonical, String.format("sim=%.2f", similarity));
-                merges++;
-            } else if (areNear(pair.s1(), pair.s2(), CONTAINED_NAME_RADIUS_DEG)
-                    && nameMatcher.oneContainsTheOther(name1, name2)) {
-                mergeIntoBetterConnected(network, pair, aliasToCanonical, "name contained");
-                merges++;
-            }
+            Optional<String> reason = sameStationReason(pair.s1().getName(), pair.s1().getLatitude(),
+                    pair.s1().getLongitude(), pair.s2());
+            if (reason.isEmpty()) continue;
+            mergeIntoBetterConnected(network, pair, aliasToCanonical, reason.get());
+            merges++;
         }
         log.info("  Cross-border stations merged by name: {}", merges);
+    }
+
+    /** Why a stop of another source is this station, by rule 3: near it with a similar name; empty if it is not. */
+    static Optional<String> sameStationReason(String name, double latitude, double longitude, Station station) {
+        if (!isNear(latitude, longitude, station, CROSS_BORDER_RADIUS_DEG)) return Optional.empty();
+        double similarity = NAME_MATCHER.similarity(name, station.getName());
+        if (similarity >= CROSS_BORDER_MIN_NAME_SIMILARITY) return Optional.of(String.format("sim=%.2f", similarity));
+        boolean contained = isNear(latitude, longitude, station, CONTAINED_NAME_RADIUS_DEG)
+                && NAME_MATCHER.oneContainsTheOther(name, station.getName());
+        return contained ? Optional.of("name contained") : Optional.empty();
+    }
+
+    /** Whether two stops of one source with the same name are near enough to be one station, as rule 1 has it. */
+    static boolean withinOneFeedsStation(double latitude1, double longitude1, double latitude2, double longitude2) {
+        return Coordinates.areNear(latitude1, longitude1, latitude2, longitude2, WITHIN_FEED_RADIUS_DEG);
     }
 
     /** Repeats until nothing changes: each merge can make neighbours of a later pair count as one station. */
@@ -249,8 +260,11 @@ public class StationDeduplicator {
     }
 
     private static boolean areNear(Station s1, Station s2, double radiusDeg) {
-        return Coordinates.areNear(s1.getLatitude(), s1.getLongitude(), s2.getLatitude(), s2.getLongitude(),
-                radiusDeg);
+        return isNear(s1.getLatitude(), s1.getLongitude(), s2, radiusDeg);
+    }
+
+    private static boolean isNear(double latitude, double longitude, Station station, double radiusDeg) {
+        return Coordinates.areNear(latitude, longitude, station.getLatitude(), station.getLongitude(), radiusDeg);
     }
 
     private record StationPair(Station s1, Station s2) {

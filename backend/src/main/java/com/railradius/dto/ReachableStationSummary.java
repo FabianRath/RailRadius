@@ -30,4 +30,7 @@ public class ReachableStationSummary {
     // it was
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private Boolean estimatedOnly;
+    // True if the path shown rides a line without timetable (#297), only in the network reach; left out otherwise
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Boolean untimed;
 }

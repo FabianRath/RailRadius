@@ -8,7 +8,8 @@
 # first merged into one with osmium; europe is the one Europe extract, world the planet (#104, #202).
 # The tiles' untimed layer holds the rail lines without timetable (#247): UntimedLinesExtract writes the track of the
 # OSM train routes that no station of the store covers as GeoJSON into the work dir, which Planetiler reads as a
-# second source. The dev area is checked against the dev store, Europe and the world against the full one, so build
+# second source, and their stops into backend/data/untimed-lines.json, which the network reach rides (#297). The dev
+# area is checked against the dev store, Europe and the world against the full one, so build
 # that store first. Needs Java 25, Maven and osmium-tool.
 # Usage: scripts/rail-tiles.sh [europe|world]
 set -euo pipefail
@@ -76,11 +77,12 @@ if (( ${#rails[@]} > 1 )); then
 fi
 
 untimed="$WORK/untimed-lines.geojson"
+lines=backend/data/untimed-lines.json
 mvn -q -f backend/pom.xml package -DskipTests
 jar=$(ls backend/target/railradius-backend-*.jar)
 java -Xmx$HEAP -cp "$(native_path "$jar")" -Dloader.main=com.railradius.service.UntimedLinesExtract \
   org.springframework.boot.loader.launch.PropertiesLauncher "$(native_path "$STORE")" "$(native_path "$untimed")" \
-  "$(native_path "$INPUT")"
+  "$(native_path "$lines")" "$(native_path "$INPUT")"
 
 # Built next to the served file and moved over it at the end, so the backend never serves half a tileset. Planetiler
 # takes the output as a URI, and would read a drive letter as its scheme; the format is named as .part is no extension

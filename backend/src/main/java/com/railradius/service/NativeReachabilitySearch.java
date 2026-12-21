@@ -106,7 +106,7 @@ public class NativeReachabilitySearch {
         Map<String, CompactResult.PathSummary> paths = new HashMap<>();
         for (int i = 0; i < values.length; i += NativeEngine.VALUES_PER_ROUND_PATH) {
             paths.put(store.stations().id(values[i]),
-                    new CompactResult.PathSummary(values[i + 1], values[i + 2], values[i + 3] != 0));
+                    new CompactResult.PathSummary(values[i + 1], values[i + 2], values[i + 3] != 0, false));
         }
         return paths;
     }

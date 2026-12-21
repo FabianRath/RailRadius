@@ -1,12 +1,9 @@
 package com.railradius.service;
 
-import com.railradius.util.ContentVersion;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -38,19 +35,10 @@ record StationNameData(List<String> languages, List<Place> places, List<OsmStati
     }
 
     static StationNameData read(Path file) throws IOException {
-        try {
-            return JSON.readValue(file.toFile(), StationNameData.class);
-        } catch (JacksonException e) {
-            throw new IOException("Could not read the station name data " + file, e);
-        }
+        return JsonFiles.read(JSON, file, StationNameData.class);
     }
 
     void write(Path file) throws IOException {
         JsonFiles.write(JSON.writer(), this, file);
-    }
-
-    /** The SHA-256 of the file, which its {@link BuildInfo} names it by, as the JSON has no header to hold one. */
-    static byte[] contentHash(Path file) throws IOException {
-        return ContentVersion.digest().digest(Files.readAllBytes(file));
     }
 }

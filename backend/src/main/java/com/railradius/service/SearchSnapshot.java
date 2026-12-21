@@ -138,7 +138,7 @@ final class SearchSnapshot {
             CompactResult.RideList rideList = result.rideList(stationId, summary.transfers());
             return String.join(FIELD_SEPARATOR, stationId, String.valueOf(summary.transfers()),
                     String.valueOf(summary.durationMinutes()),
-                    String.join(" ", CompactResult.stationIds(store, startId, rideList.rides())),
+                    String.join(" ", CompactResult.stationIds(result.served().lines(), startId, rideList.rides())),
                     stationsAndTimes(store, rideList.rides()), days(rideList.runningDays()));
         }
         CompactResult.Journey journey = result.journey(stationId, summary.transfers());

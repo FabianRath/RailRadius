@@ -10,6 +10,10 @@ railradius:
   browser-data:
     directory: data/browser-data-mini
 
+  # Never written: the real lines without timetable don't belong between made-up stations
+  untimed-lines:
+    file: data/untimed-lines-mini.json
+
   # The feeds scripts/mini-data.sh zips; none of them can be downloaded
   feeds:
     sources: alpha,beta,gamma,delta,epsilon,omega,iota,germany,netherlands,poland,france,switzerland,testamerica

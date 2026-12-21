@@ -91,7 +91,7 @@ class PastDaysTest {
 
         CompactResult result = GtfsTestFixtures.liveResult(graph, "eta:H1", 0);
 
-        assertThat(result.paths("eta:H7")).containsExactly(new CompactResult.PathSummary(0, 30, false));
+        assertThat(result.paths("eta:H7")).containsExactly(new CompactResult.PathSummary(0, 30, false, false));
     }
 
     // All of zeta's days are past on 1 April: its trips stay only for the theoretical mode (#280), and count none

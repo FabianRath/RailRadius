@@ -58,7 +58,7 @@ public class RideListJourneys {
         CompactResult.RideList rideList = CompactResult.rideList(store, rides, graph, options.horizon());
         String targetId = store.stations().id(store.station(rides.getLast().alightEvent()));
         return legBuilder.toReachableStation(served, targetId,
-                CompactResult.journey(store, startId, rideList, durationMinutes))
+                CompactResult.journey(served.lines(), startId, rideList, durationMinutes))
                 .map(station -> trackLines.addTo(station, served::station));
     }
 

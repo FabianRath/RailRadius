@@ -152,7 +152,7 @@ public class StationNameLocalizer {
         }
         try {
             StationNameData data = StationNameData.read(file);
-            BuildInfo.log(file, StationNameData.contentHash(file));
+            BuildInfo.log(file, JsonFiles.contentHash(file));
             log.info("Station name data: {} places and {} stations in {}", data.places().size(),
                     data.stations().size(), data.languages());
             return data;

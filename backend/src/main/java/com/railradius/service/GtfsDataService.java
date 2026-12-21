@@ -30,6 +30,7 @@ public class GtfsDataService {
     private final GtfsLoadProgress loadProgress;
     private final BrowserDataStore browserDataStore;
     private final TrackLines trackLines;
+    private final UntimedLines untimedLines;
     private final GtfsDirectory gtfsDirectory;
 
     @Value("${railradius.gtfs.auto-load-from-files:false}")
@@ -116,11 +117,11 @@ public class GtfsDataService {
     }
 
     /**
-     * Makes the data the served graph, drops the stored results, which were searched on the one from before, and
-     * starts building its browser data. Warns if the track network doesn't fit the stations.
+     * Makes the data the served graph, joined with the lines without timetable (#297), drops the stored results,
+     * which were searched on the one from before, and starts building its browser data. Warns if the track network doesn't fit the stations.
      */
     private void serve(BinaryCacheStore.BinaryCacheData data) {
-        graph.serve(data);
+        graph.serve(data, untimedLines.joinedTo(data.stations(), data.store()));
         trackLines.checkCoverage(data.stations());
         reachabilityCache.clear();
         browserDataStore.buildServed();
