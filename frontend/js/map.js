@@ -1,4 +1,4 @@
-import { Map, Marker, Popup, LngLatBounds, NavigationControl }
+import { Map, Marker, Popup, LngLatBounds, NavigationControl, addProtocol }
     from '../vendor/v1/maplibre-gl/maplibre-gl.mjs';
 import { MAP_STYLE_URL, MAP_CENTER, MAP_ZOOM } from './config.js';
 import { cssVar, escapeHtml } from './util.js';
@@ -33,6 +33,7 @@ const DOT_STROKE_WIDTH_PX = 1;
 // A hovered dot grows by this factor, and its station's name shows above it (#251)
 const HOVER_DOT_SCALE = 1.6;
 const HOVER_LABEL_OFFSET_PX = 12;
+const HOVER_LABEL_MAX_WIDTH = '240px';
 // A tap is less precise than a mouse, so on touch screens a dot answers a tap this far from its centre (#251)
 const TOUCH_HIT_RADIUS_PX = 16;
 // Invisible circles over the dots that clicks and hovers are tested against: wider than the dots on touch screens
@@ -88,6 +89,9 @@ const STATION_LABEL_LAYERS = STATION_LABEL_TIERS.map((tier, index) => stationLab
 const STATION_LABEL_FONT = ['Noto Sans Regular'];
 const STATION_LABEL_OFFSET_EM = 0.6;
 const STATION_LABEL_HALO_PX = 1.4;
+const LANDSCAPE_MAX_ZOOM = 11;
+const LANDSCAPE_MAX_PITCH_DEG = 80;
+const LANDSCAPE_VIEW = { pitch: 55, bearing: -12 };
 const EMPTY_COLLECTION = { type: 'FeatureCollection', features: [] };
 
 let map;
@@ -284,12 +288,17 @@ function setHoveredStation(feature) {
     hoveredStopId = stopId;
     if (stopId === null) return;
     map.setFeatureState({ source: 'reachable', id: stopId }, { hover: true });
-    hoverLabel = new Popup({ closeButton: false, closeOnClick: false, offset: HOVER_LABEL_OFFSET_PX,
+    hoverLabel = addHoverLabel(map, feature.geometry.coordinates, feature.properties.name);
+}
+
+function addHoverLabel(targetMap, lngLat, text, maxWidth = HOVER_LABEL_MAX_WIDTH) {
+    const label = new Popup({ closeButton: false, closeOnClick: false, offset: HOVER_LABEL_OFFSET_PX, maxWidth,
         className: 'station-popup station-hover' })
-        .setLngLat(feature.geometry.coordinates)
-        .setText(feature.properties.name)
-        .addTo(map);
-    snapToWholePixels(hoverLabel.getElement());
+        .setLngLat(lngLat)
+        .setText(text)
+        .addTo(targetMap);
+    snapToWholePixels(label.getElement());
+    return label;
 }
 
 /** Of the features under the mouse or finger, the one whose centre is closest to it. */
@@ -550,6 +559,60 @@ function bindClick(layerId, onClick) {
     map.on('click', hitLayerId, e => onClick(nearestFeature(e)));
     map.on('mouseenter', hitLayerId, () => { map.getCanvas().style.cursor = 'pointer'; });
     map.on('mouseleave', hitLayerId, () => { map.getCanvas().style.cursor = ''; });
+}
+
+/**
+ * A second map with the admin landscape (#349) in `container`, in a style of landscapeStyle, first showing `home`
+ * ([[west, south], [east, north]]). terrain: the style's height source and its URLs' protocol, loadTile(url), which
+ * resolves to a tile's elevation as an ImageBitmap, and exaggerationAt(zoom), read again by updateHeight().
+ * labelAt(place, kmPerPx) gives the label ({ longitude, latitude, text }) of the station at the mouse, or null.
+ * The landscape's modules are passed in, not imported: only administrators load them.
+ */
+export function createLandscapeMap(container, { style, home, terrain, labelAt }) {
+    addProtocol(terrain.protocol, async ({ url }) => ({ data: await terrain.loadTile(url) }));
+    const landscape = new Map({ container, style, bounds: home, fitBoundsOptions: LANDSCAPE_VIEW,
+        maxZoom: LANDSCAPE_MAX_ZOOM, maxPitch: LANDSCAPE_MAX_PITCH_DEG, attributionControl: { compact: false } });
+    landscape.addControl(new NavigationControl({ visualizePitch: true }), 'top-right');
+    let exaggeration = null;
+    function applyHeight() {
+        const next = terrain.exaggerationAt(landscape.getZoom());
+        if (next === exaggeration) return;
+        exaggeration = next;
+        landscape.setTerrain(next > 0 ? { source: terrain.source, exaggeration: next } : null);
+    }
+    landscape.once('style.load', () => {
+        applyHeight();
+        landscape.on('zoomend', applyHeight);
+    });
+    bindLandscapeHover(landscape, labelAt);
+    return {
+        updateHeight() {
+            if (exaggeration !== null) applyHeight();
+        },
+        showHome() {
+            landscape.fitBounds(home, LANDSCAPE_VIEW);
+        },
+        remove() {
+            landscape.remove();
+        },
+    };
+}
+
+function bindLandscapeHover(landscape, labelAt) {
+    let shownLabel = null;
+    let popup = null;
+    function show(label) {
+        if (label?.text === shownLabel?.text) return;
+        popup?.remove();
+        popup = label && addHoverLabel(landscape, [label.longitude, label.latitude], label.text, POPUP_MAX_WIDTH);
+        shownLabel = label;
+    }
+    landscape.on('mousemove', ({ lngLat, point }) => {
+        // The ground a pixel further, as a map unit is longer on screen near the viewer than at the horizon
+        const beside = landscape.unproject([point.x + 1, point.y]);
+        show(labelAt({ longitude: lngLat.lng, latitude: lngLat.lat }, lngLat.distanceTo(beside) / 1000));
+    });
+    landscape.on('mouseout', () => show(null));
 }
 
 /**

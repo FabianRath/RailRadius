@@ -84,6 +84,22 @@
     --graph-other: #8a7f6c;
     --graph-link: #9c8f78;
 
+    /* Admin landscape (#349), painted once and the same in both themes: valley to summit, one colour per level */
+    --landscape-0: #7a9970;
+    --landscape-1: #a7b87a;
+    --landscape-2: #ded08f;
+    --landscape-3: #d5a662;
+    --landscape-4: #ad6e44;
+    --landscape-5: #805246;
+    --landscape-6: #faf8f4;
+    --landscape-water: #6f9db5;
+    --landscape-rail: #3a2a22;
+    --landscape-border: #4b3b52;
+    --landscape-label: #241a16;
+    --landscape-label-halo: #f6f1e4;
+    --landscape-sky: #9db4c4;
+    --landscape-horizon: #dfe5e2;
+
     --font-ui: 'Source Serif 4', Georgia, serif;
     --font-mono: ui-monospace, 'Cascadia Mono', 'Segoe UI Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace;
     --radius: 0;
