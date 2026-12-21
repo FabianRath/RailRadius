@@ -5,6 +5,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.railradius.dto.JourneyLeg;
 import com.railradius.dto.ReachableStation;
 import com.railradius.model.Station;
+import com.railradius.util.Coordinates;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -120,8 +121,19 @@ public class TrackLines {
 
     private float[][] line(Station from, Station to) {
         if (!hasCoordinates(from) || !hasCoordinates(to)) return null;
-        StopPair pair = new StopPair(from.getLatitude(), from.getLongitude(), to.getLatitude(), to.getLongitude());
-        return lines.get(pair, this::route).orElse(null);
+        return lines.get(pairOf(from, to), this::route).orElse(null);
+    }
+
+    /**
+     * The line between two stations with coordinates; empty if the tracks don't join them. Not cached: the landscape
+     * (#349) asks for every connection once, which would push the journeys' lines out.
+     */
+    Optional<float[][]> lineBetween(Station from, Station to) {
+        return network == null ? Optional.empty() : route(pairOf(from, to));
+    }
+
+    private static StopPair pairOf(Station from, Station to) {
+        return new StopPair(from.getLatitude(), from.getLongitude(), to.getLatitude(), to.getLongitude());
     }
 
     private static boolean hasCoordinates(Station station) {
@@ -181,10 +193,8 @@ public class TrackLines {
     }
 
     private static double segmentDistance(double x, double y, double ax, double ay, double bx, double by) {
-        double dx = bx - ax, dy = by - ay;
-        double lengthSquared = dx * dx + dy * dy;
-        double t = lengthSquared == 0 ? 0 : Math.clamp(((x - ax) * dx + (y - ay) * dy) / lengthSquared, 0, 1);
-        return Math.hypot(x - (ax + t * dx), y - (ay + t * dy));
+        double share = Coordinates.shareAlongSegment(x, y, ax, ay, bx, by);
+        return Math.hypot(x - (ax + share * (bx - ax)), y - (ay + share * (by - ay)));
     }
 
     private static TrackNetwork load(Path file) {

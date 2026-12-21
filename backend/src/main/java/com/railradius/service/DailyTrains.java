@@ -1,0 +1,81 @@
+package com.railradius.service;
+
+import com.railradius.util.StopIds;
+
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The live trains per average day at each station and between each two stations a train links without a stop between
+ * (#349). A trip counts as its running days divided by all days its feed has trains, so a daily train counts 1. Days
+ * after the feed's last one are left out of both: a train two feeds share runs on the days of both
+ * ({@link MergedTrips}), which would stretch the shorter feed's period and shrink all its counts. Trips of expired
+ * feeds don't count: the feed of a neighbouring country often has the same trains.
+ *
+ * @param atStation by station index; a train that stops at a station twice counts once
+ * @param between both directions together
+ */
+record DailyTrains(double[] atStation, Map<StationPair, Double> between) {
+
+    private static final int NO_TRIP = -1;
+
+    /** Two station indexes, the smaller one first. */
+    record StationPair(int first, int second) {
+
+        static StationPair of(int station, int other) {
+            return new StationPair(Math.min(station, other), Math.max(station, other));
+        }
+    }
+
+    static DailyTrains of(TimetableStore store, List<FeedTimespan> feeds) {
+        Map<String, Integer> endBySource = new HashMap<>();
+        feeds.forEach(feed -> endBySource.put(feed.source(), (int) feed.validity().lastDay().toEpochDay() + 1));
+        Map<String, Integer> feedDayCounts = feedDayCounts(store, endBySource);
+        double[] atStation = new double[store.stations().size()];
+        int[] lastTripAt = new int[atStation.length];
+        Arrays.fill(lastTripAt, NO_TRIP);
+        Map<StationPair, Double> between = new HashMap<>();
+        for (int trip = 0; trip < store.tripCount(); trip++) {
+            if (!store.ridesIn(NetworkMode.LIVE, trip)) continue;
+            double perDay = perDay(store, trip, feedDayCounts, endBySource);
+            for (int event = store.firstEvent(trip); event < store.endEvent(trip); event++) {
+                int station = store.station(event);
+                if (lastTripAt[station] != trip) atStation[station] += perDay;
+                lastTripAt[station] = trip;
+                if (!store.hasLeg(event) || store.station(event + 1) == station) continue;
+                between.merge(StationPair.of(station, store.station(event + 1)), perDay, Double::sum);
+            }
+        }
+        return new DailyTrains(atStation, between);
+    }
+
+    /** Per source the number of days on which any of its live trips runs, without those that run every day. */
+    private static Map<String, Integer> feedDayCounts(TimetableStore store, Map<String, Integer> endBySource) {
+        Map<String, ServiceDays> feedDays = new HashMap<>();
+        for (int trip = 0; trip < store.tripCount(); trip++) {
+            ServiceDays days = days(store, trip, endBySource);
+            if (days == ServiceDays.EVERY_DAY || !store.ridesIn(NetworkMode.LIVE, trip)) continue;
+            feedDays.merge(StopIds.source(store.tripId(trip)), days, ServiceDays::union);
+        }
+        Map<String, Integer> counts = new HashMap<>();
+        feedDays.forEach((source, days) -> counts.put(source, days.dayCount()));
+        return counts;
+    }
+
+    private static double perDay(TimetableStore store, int trip, Map<String, Integer> feedDayCounts,
+                                 Map<String, Integer> endBySource) {
+        ServiceDays days = days(store, trip, endBySource);
+        if (days == ServiceDays.EVERY_DAY) return 1;
+        if (days.isEmpty()) return 0;
+        return (double) days.dayCount() / feedDayCounts.get(StopIds.source(store.tripId(trip)));
+    }
+
+    /** The trip's days up to its feed's last one; endBySource has the epoch day after that. */
+    private static ServiceDays days(TimetableStore store, int trip, Map<String, Integer> endBySource) {
+        ServiceDays days = store.dayPatterns().days(store.dayPattern(trip));
+        Integer end = endBySource.get(StopIds.source(store.tripId(trip)));
+        return end == null ? days : days.before(end);
+    }
+}
