@@ -18,54 +18,6 @@ export function distanceKm(a, b) {
     return Math.hypot(dx, a.latitude - b.latitude) * KM_PER_DEGREE;
 }
 
-/**
- * Trains per day on each stretch of line. A train that skips stations is led along the short hops other trains make,
- * so expresses add to the line they use instead of drawing a straight ridge across country.
- */
-export function lineTraffic(stations, connections) {
-    const adjacent = stations.map(() => []);
-    for (const { from, to } of connections) {
-        const cost = distanceKm(stations[from], stations[to]) ** 1.25;
-        adjacent[from].push({ to, cost });
-        adjacent[to].push({ to: from, cost });
-    }
-    const traffic = new Map();
-    for (const { from, to, trainsPerDay } of connections) {
-        const path = cheapestPath(stations, adjacent, from, to);
-        for (let i = 1; i < path.length; i++) {
-            const key = Math.min(path[i - 1], path[i]) * stations.length + Math.max(path[i - 1], path[i]);
-            traffic.set(key, (traffic.get(key) ?? 0) + trainsPerDay);
-        }
-    }
-    return [...traffic].map(([key, trainsPerDay]) =>
-        ({ from: Math.floor(key / stations.length), to: key % stations.length, trainsPerDay }));
-}
-
-function cheapestPath(stations, adjacent, from, to) {
-    const reachKm = 1.4 * distanceKm(stations[from], stations[to]);
-    const best = new Map([[from, 0]]);
-    const previous = new Map();
-    const open = new Set([from]);
-    while (open.size) {
-        let node = null;
-        for (const candidate of open) if (node === null || best.get(candidate) < best.get(node)) node = candidate;
-        open.delete(node);
-        if (node === to) break;
-        for (const edge of adjacent[node]) {
-            const cost = best.get(node) + edge.cost;
-            if (cost >= (best.get(edge.to) ?? Infinity)) continue;
-            const station = stations[edge.to];
-            if (distanceKm(stations[from], station) + distanceKm(station, stations[to]) > reachKm + 0.01) continue;
-            best.set(edge.to, cost);
-            previous.set(edge.to, node);
-            open.add(edge.to);
-        }
-    }
-    const path = [to];
-    while (path[0] !== from) path.unshift(previous.get(path[0]));
-    return path;
-}
-
 /** Height 0..1 for trains per day: a square root, or Vienna would flatten everything else. */
 export function heightScale(stations) {
     const busiest = Math.max(...stations.map(station => station.trainsPerDay));
@@ -104,18 +56,30 @@ export function heightField(stations, lines, scale, bounds) {
     const ridge = kernel(LINE_SIGMA_KM / cellKm);
     const ridges = new Float32Array(width * height);
     for (const line of lines) {
-        const [x1, y1] = at(stations[line.from]);
-        const [x2, y2] = at(stations[line.to]);
         const top = LINE_SHARE * scale(line.trainsPerDay);
-        const steps = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 2) || 1;
-        for (let step = 0; step <= steps; step++) {
-            stamp(width, height, x1 + (x2 - x1) * step / steps, y1 + (y2 - y1) * step / steps, ridge,
+        for (const [x, y] of along(line.points.map(([longitude, latitude]) => at({ longitude, latitude })), 2)) {
+            stamp(width, height, x, y, ridge,
                 (index, weight) => { if (top * weight > ridges[index]) ridges[index] = top * weight; });
         }
     }
     const values = new Float32Array(width * height);
     for (let i = 0; i < values.length; i++) values[i] = (powers[i] + ridges[i] ** 8) ** 0.125;
     return { width, height, values, bounds, cell };
+}
+
+/** Points every `step` along the line, and its last one. */
+function* along(points, step) {
+    let left = 0;
+    for (let i = 1; i < points.length; i++) {
+        const [x1, y1] = points[i - 1];
+        const [x2, y2] = points[i];
+        const length = Math.hypot(x2 - x1, y2 - y1);
+        for (; left < length; left += step) {
+            yield [x1 + (x2 - x1) * left / length, y1 + (y2 - y1) * left / length];
+        }
+        left -= length;
+    }
+    yield points.at(-1);
 }
 
 function kernel(sigma) {

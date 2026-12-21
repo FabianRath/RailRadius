@@ -124,6 +124,11 @@ public class TrackLines {
         return lines.get(pair, this::route).orElse(null);
     }
 
+    /** PROTOTYPE: the line between two positions, not cached. */
+    Optional<float[][]> lineBetween(double fromLat, double fromLon, double toLat, double toLon) {
+        return network == null ? Optional.empty() : route(new StopPair(fromLat, fromLon, toLat, toLon));
+    }
+
     private static boolean hasCoordinates(Station station) {
         return station != null && station.getLatitude() != null && station.getLongitude() != null;
     }

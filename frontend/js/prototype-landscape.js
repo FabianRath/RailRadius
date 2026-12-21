@@ -2,7 +2,7 @@
 import { Map as MapLibreMap, NavigationControl, addProtocol } from '../vendor/v1/maplibre-gl/maplibre-gl.mjs';
 import { fetchAdminNetworkGraph, setAdminToken } from './api.js';
 import {
-    boundsOf, distanceKm, heightField, heightScale, latitudeOf, lineTraffic, longitudeOf, mercatorX, mercatorY, sample,
+    boundsOf, distanceKm, heightField, heightScale, latitudeOf, longitudeOf, mercatorX, mercatorY, sample,
 } from './prototype-landscape-field.js';
 
 const VARIANTS = {
@@ -31,17 +31,17 @@ if (!VARIANTS[variant]) variant = 'relief';
 
 // The dev profile's fixed token
 setAdminToken('dev');
-const { stations, connections } = await fetchAdminNetworkGraph();
+const { stations, stretches: lines } = await fetchAdminNetworkGraph();
 const started = performance.now();
 const scale = heightScale(stations);
-const lines = lineTraffic(stations, connections);
 const field = heightField(stations, lines, scale, boundsOf(stations));
 const { bounds } = field;
 const relief = reliefCanvas();
 const buildMs = Math.round(performance.now() - started);
 const labels = labelled();
 byId('stats').textContent = `${stations.length.toLocaleString('en')} stations, ${lines.length.toLocaleString('en')} `
-    + `stretches of line, average day. Terrain built in ${buildMs} ms.`;
+    + `stretches of line (${lines.filter(line => !line.onTrack).length} without track data), average day. `
+    + `Terrain built in ${buildMs} ms.`;
 
 addProtocol('landscape', async ({ url }) => {
     const [z, x, y] = url.split('://')[1].split('/').map(Number);
@@ -155,11 +155,10 @@ function mapStyle() {
             }))) },
             lines: { type: 'geojson', data: collection(lines.map(line => ({
                 type: 'Feature', properties: { height: scale(line.trainsPerDay) },
-                geometry: { type: 'LineString', coordinates: [line.from, line.to]
-                    .map(i => [stations[i].longitude, stations[i].latitude]) },
+                geometry: { type: 'LineString', coordinates: line.points },
             }))) },
             towers: { type: 'geojson', data: collection(stations.map(tower)) },
-            walls: { type: 'geojson', data: collection(lines.map(wall)) },
+            walls: { type: 'geojson', data: collection(lines.flatMap(walls)) },
         },
         layers: [
             { id: 'land', type: 'background', metadata: { only: 'relief' },
@@ -196,9 +195,16 @@ function tower(station) {
         properties: { trains: station.trainsPerDay, height: scale(station.trainsPerDay) } };
 }
 
-function wall(line) {
-    const a = stations[line.from];
-    const b = stations[line.to];
+/** One wall per piece of the line, on points at least 1 km apart. */
+function walls(line) {
+    const points = line.points.map(([longitude, latitude]) => ({ longitude, latitude }));
+    const kept = [points[0]];
+    for (const point of points.slice(1, -1)) if (distanceKm(kept.at(-1), point) > 1) kept.push(point);
+    kept.push(points.at(-1));
+    return kept.slice(1).map((point, i) => wall(kept[i], point, line));
+}
+
+function wall(a, b, line) {
     const dx = (b.longitude - a.longitude) * Math.cos(a.latitude * Math.PI / 180);
     const dy = b.latitude - a.latitude;
     const length = Math.hypot(dx, dy) || 1;

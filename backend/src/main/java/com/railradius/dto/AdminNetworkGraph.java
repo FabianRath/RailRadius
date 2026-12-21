@@ -14,6 +14,8 @@ import java.util.List;
 public class AdminNetworkGraph {
     private List<StationNode> stations;
     private List<ConnectionEdge> connections;
+    /** PROTOTYPE: the connections laid on the tracks. */
+    private List<Stretch> stretches;
 
     @Data
     @Builder
@@ -28,6 +30,16 @@ public class AdminNetworkGraph {
         private Double longitude;
         /** PROTOTYPE: trains leaving or ending here on an average day of the timetable. */
         private double trainsPerDay;
+    }
+
+    /** PROTOTYPE: track between two neighbouring stations; onTrack is false for a straight line without track. */
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class Stretch {
+        private double trainsPerDay;
+        private boolean onTrack;
+        private List<float[]> points;
     }
 
     @Data

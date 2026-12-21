@@ -22,7 +22,7 @@ class AdminNetworkGraphViewTest {
     void trainsBothWaysBetweenTwoStationsShareOneConnection() throws IOException {
         TransitGraph graph = GtfsTestFixtures.load(tempDir, "kappa");
 
-        AdminNetworkGraph view = new AdminNetworkGraphView(graph).get();
+        AdminNetworkGraph view = new AdminNetworkGraphView(graph, new TrackLines((TrackNetwork) null, 1)).get();
 
         assertThat(pairs(view)).containsExactlyInAnyOrder(
                 "kappa:K1-kappa:K2", "kappa:K2-kappa:K3", "kappa:K4-kappa:K5", "kappa:K6-kappa:K7",
@@ -34,7 +34,7 @@ class AdminNetworkGraphViewTest {
     void stationsCarryTheirCountry() throws IOException {
         TransitGraph graph = GtfsTestFixtures.load(tempDir, "kappa");
 
-        AdminNetworkGraph view = new AdminNetworkGraphView(graph).get();
+        AdminNetworkGraph view = new AdminNetworkGraphView(graph, new TrackLines((TrackNetwork) null, 1)).get();
 
         assertThat(view.getStations()).extracting(StationNode::getId, StationNode::getCountry)
                 .contains(tuple("kappa:K1", "KA"), tuple("kappa:K3", "LA"));

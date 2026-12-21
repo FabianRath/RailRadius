@@ -21,9 +21,21 @@ import java.util.TreeMap;
 public class AdminNetworkGraphView {
 
     private final TransitGraph transitGraph;
+    private final TrackLines trackLines;
+    private ServedGraph builtFrom;
+    private AdminNetworkGraph built;
 
-    public AdminNetworkGraph get() {
+    /** Kept until the next reload, as routing every connection takes a while. */
+    public synchronized AdminNetworkGraph get() {
         ServedGraph served = transitGraph.served();
+        if (served != builtFrom) {
+            built = build(served);
+            builtFrom = served;
+        }
+        return built;
+    }
+
+    private AdminNetworkGraph build(ServedGraph served) {
         TimetableStore store = served.store();
         double[] tripsPerDay = tripsPerDay(store);
         double[] stationTrains = new double[store.stations().size()];
@@ -34,9 +46,12 @@ public class AdminNetworkGraphView {
             viewIndex[stationIndex(connection, true)] = 0;
             viewIndex[stationIndex(connection, false)] = 0;
         }
+        List<StationNode> stations = stations(served, store, viewIndex, stationTrains);
+        List<ConnectionEdge> edges = edges(connections, viewIndex);
         return AdminNetworkGraph.builder()
-                .stations(stations(served, store, viewIndex, stationTrains))
-                .connections(edges(connections, viewIndex))
+                .stations(stations)
+                .connections(edges)
+                .stretches(PrototypeTrackTraffic.of(stations, edges, trackLines))
                 .build();
     }
 
