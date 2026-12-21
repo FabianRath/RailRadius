@@ -1,0 +1,20 @@
+/* PROTOTYPE, throwaway */
+html, body { margin: 0; height: 100%; overflow: hidden; background: #10151c; font: 14px/1.45 system-ui, sans-serif; }
+#map, #ridges { position: absolute; inset: 0; width: 100%; height: 100%; }
+#ridges[hidden], #tip[hidden] { display: none; }
+#panel { position: absolute; top: 16px; left: 16px; width: 250px; padding: 14px 16px; border-radius: 10px;
+    background: rgba(16, 21, 28, .88); color: #e8e4da; }
+#panel h1 { margin: 0 0 6px; font: 600 20px Georgia, serif; }
+#panel p { margin: 0 0 10px; }
+#panel #stats { margin: 10px 0 0; color: #a5adb8; font-size: 12px; }
+#legend { display: grid; grid-template-columns: repeat(7, 1fr); font-size: 11px; margin-bottom: 10px; }
+#legend i { display: block; height: 10px; }
+#heightRow { display: flex; gap: 8px; align-items: center; }
+#height { flex: 1; min-width: 0; }
+#tip { position: absolute; pointer-events: none; padding: 4px 8px; border-radius: 6px; background: #10151c; color: #fff;
+    font-size: 13px; white-space: nowrap; }
+#switcher { position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px;
+    align-items: center; padding: 6px 10px; border-radius: 99px; background: #ffd84d; color: #111; font-weight: 600;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, .5); }
+#switcher button { border: 0; border-radius: 99px; width: 32px; height: 32px; cursor: pointer; font-size: 16px; }
+#variantName { min-width: 130px; text-align: center; }

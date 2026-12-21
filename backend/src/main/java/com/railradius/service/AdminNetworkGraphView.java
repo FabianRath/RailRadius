@@ -4,15 +4,18 @@ import com.railradius.dto.AdminNetworkGraph;
 import com.railradius.dto.AdminNetworkGraph.ConnectionEdge;
 import com.railradius.dto.AdminNetworkGraph.StationNode;
 import com.railradius.model.Station;
+import com.railradius.util.StopIds;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
+import java.util.TreeMap;
 
+/** PROTOTYPE of the rail landscape: the network graph plus coordinates and trains per day. Not for merging. */
 @Service
 @RequiredArgsConstructor
 public class AdminNetworkGraphView {
@@ -22,35 +25,57 @@ public class AdminNetworkGraphView {
     public AdminNetworkGraph get() {
         ServedGraph served = transitGraph.served();
         TimetableStore store = served.store();
-        Set<Long> connections = connections(store);
+        double[] tripsPerDay = tripsPerDay(store);
+        double[] stationTrains = new double[store.stations().size()];
+        Map<Long, Double> connections = connections(store, tripsPerDay, stationTrains);
         int[] viewIndex = new int[store.stations().size()];
         Arrays.fill(viewIndex, -1);
-        for (long connection : connections) {
+        for (long connection : connections.keySet()) {
             viewIndex[stationIndex(connection, true)] = 0;
             viewIndex[stationIndex(connection, false)] = 0;
         }
         return AdminNetworkGraph.builder()
-                .stations(stations(served, store, viewIndex))
+                .stations(stations(served, store, viewIndex, stationTrains))
                 .connections(edges(connections, viewIndex))
                 .build();
     }
 
-    private static Set<Long> connections(TimetableStore store) {
-        Set<Long> connections = new HashSet<>();
-        for (int station = 0; station < store.stations().size(); station++) {
-            for (int position = store.departuresStart(station); position < store.departuresEnd(station); position++) {
-                int event = store.departureEventAt(position);
-                if (!store.hasLeg(event)) continue;
+    /** Per trip: its running days over all days of its feed, so 1 for a daily train. */
+    private static double[] tripsPerDay(TimetableStore store) {
+        Map<String, ServiceDays> feedDays = new HashMap<>();
+        for (int trip = 0; trip < store.tripCount(); trip++) {
+            ServiceDays days = store.dayPatterns().days(store.dayPattern(trip));
+            if (days != ServiceDays.EVERY_DAY) feedDays.merge(StopIds.source(store.tripId(trip)), days, ServiceDays::union);
+        }
+        double[] perDay = new double[store.tripCount()];
+        for (int trip = 0; trip < perDay.length; trip++) {
+            ServiceDays days = store.dayPatterns().days(store.dayPattern(trip));
+            perDay[trip] = days == ServiceDays.EVERY_DAY ? 1
+                    : (double) days.dayCount() / feedDays.get(StopIds.source(store.tripId(trip))).dayCount();
+        }
+        return perDay;
+    }
+
+    private static Map<Long, Double> connections(TimetableStore store, double[] tripsPerDay, double[] stationTrains) {
+        Map<Long, Double> connections = new HashMap<>();
+        for (int trip = 0; trip < store.tripCount(); trip++) {
+            int end = store.endEvent(trip);
+            for (int event = store.firstEvent(trip); event < end; event++) {
+                int station = store.station(event);
+                stationTrains[station] += tripsPerDay[trip];
+                if (event + 1 >= end) continue;
                 int next = store.station(event + 1);
                 if (next == station) continue;
-                connections.add(connectionKey(Math.min(station, next), Math.max(station, next)));
+                connections.merge(connectionKey(Math.min(station, next), Math.max(station, next)), tripsPerDay[trip],
+                        Double::sum);
             }
         }
-        return connections;
+        return new TreeMap<>(connections);
     }
 
     /** Numbers the connected stations (marked 0 in viewIndex) in store order and returns them. */
-    private static List<StationNode> stations(ServedGraph served, TimetableStore store, int[] viewIndex) {
+    private static List<StationNode> stations(ServedGraph served, TimetableStore store, int[] viewIndex,
+                                              double[] stationTrains) {
         List<StationNode> stations = new ArrayList<>();
         for (int index = 0; index < viewIndex.length; index++) {
             if (viewIndex[index] < 0) continue;
@@ -58,15 +83,17 @@ public class AdminNetworkGraphView {
             Station station = served.station(id);
             viewIndex[index] = stations.size();
             String name = station == null || station.getName() == null ? id : station.getName();
-            stations.add(new StationNode(id, name, station == null ? null : station.getCountry()));
+            stations.add(new StationNode(id, name, station == null ? null : station.getCountry(),
+                    station == null ? null : station.getLatitude(), station == null ? null : station.getLongitude(),
+                    stationTrains[index]));
         }
         return stations;
     }
 
-    private static List<ConnectionEdge> edges(Set<Long> connections, int[] viewIndex) {
-        return connections.stream().sorted()
-                .map(connection -> new ConnectionEdge(viewIndex[stationIndex(connection, true)],
-                        viewIndex[stationIndex(connection, false)]))
+    private static List<ConnectionEdge> edges(Map<Long, Double> connections, int[] viewIndex) {
+        return connections.entrySet().stream()
+                .map(entry -> new ConnectionEdge(viewIndex[stationIndex(entry.getKey(), true)],
+                        viewIndex[stationIndex(entry.getKey(), false)], entry.getValue()))
                 .toList();
     }
 
