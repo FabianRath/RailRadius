@@ -1,12 +1,15 @@
 //! The search: one round per transfer on the [`Store`], with rides as labels. It follows the rounds and processing
-//! order of docs/architecture/search.md → Search semantics contract, on one thread, so its results never depend on
-//! threads.
+//! order of docs/architecture/search.md → Search semantics contract. Large rounds spread their work over the
+//! search's threads ([`parallel`]); results never depend on them.
 
 mod arena;
 mod candidates;
 mod journey_days;
 mod limits;
+mod parallel;
 mod progress;
+#[cfg(test)]
+mod random;
 mod result;
 mod rides;
 mod riding;
@@ -16,10 +19,11 @@ mod window;
 use std::sync::Arc;
 use std::time::Instant;
 
-use arena::{LabelArena, NONE};
+use arena::LabelArena;
 use candidates::StationCandidates;
 use journey_days::{LabelDays, choose_regular};
 use limits::ProductiveLimits;
+use parallel::Workers;
 use progress::TripProgress;
 use rides::RoundRides;
 use riding::{RidingState, Round, RoundRiding};
@@ -34,6 +38,9 @@ use crate::time::SECONDS_PER_MINUTE;
 
 /// The most transfers a search may make: the browser keeps its search open up to this many (#187).
 pub const MAX_TRANSFERS: usize = 5;
+
+// A round after fewer stop arrivals takes less time than starting threads for it saves
+const MIN_ARRIVALS_FOR_THREADS: usize = 5_000;
 
 /// The days a search boards each trip on, as masks of its horizon: those of its day pattern, and none for a trip its
 /// mode doesn't ride (#280).
@@ -110,6 +117,8 @@ pub struct RoundSearch {
     today: i32,
     parameters: Parameters,
     finished_rounds: usize,
+    threads: usize,
+    min_arrivals_for_threads: usize,
     // The server's backstop (S33): past it, no round runs and the search is stopped. The browser has none
     deadline: Option<Instant>,
     stopped: bool,
@@ -142,9 +151,16 @@ impl RoundSearch {
                 max_wait_seconds: max_wait_minutes * SECONDS_PER_MINUTE,
             },
             finished_rounds: 0,
+            threads: 1,
+            min_arrivals_for_threads: MIN_ARRIVALS_FOR_THREADS,
             deadline: None,
             stopped: false,
         })
+    }
+
+    /// Spreads the work of large rounds over this many threads, the calling one included; by default over that one.
+    pub fn use_threads(&mut self, threads: usize) {
+        self.threads = threads;
     }
 
     /// Stops the search at the next check after this instant: before a round's boardings and before its riding.
@@ -187,13 +203,15 @@ impl RoundSearch {
             mode: self.mode,
             horizon: self.horizon,
         };
+        let large = transfers > 0 && self.scratch.rides.record_count() >= self.min_arrivals_for_threads;
+        let workers = Workers::new(if large { self.threads } else { 1 });
         if transfers == 0 {
-            self.ride_from_start(&store, &trip_days);
-        } else if self.past_deadline() || !self.transfer_round(&store, &trip_days, transfers) {
+            self.ride_from_start(&store, &trip_days, workers);
+        } else if self.past_deadline() || !self.transfer_round(&store, &trip_days, transfers, workers) {
             self.stopped = true;
             return false;
         }
-        self.finish_round(&store, transfers, round_paths);
+        self.finish_round(&store, transfers, workers, round_paths);
         self.finished_rounds += 1;
         true
     }
@@ -212,29 +230,25 @@ impl RoundSearch {
     }
 
     /// Round 0: every trip leaving the start, on its days from today on.
-    fn ride_from_start(&mut self, store: &Store, trip_days: &TripDays) {
+    fn ride_from_start(&mut self, store: &Store, trip_days: &TripDays, workers: Workers) {
         let Some(start) = self.start else { return };
-        let riding = &mut self.scratch.riding;
-        riding.clear();
-        for position in store.departures_start(start)..store.departures_end(start) {
-            let event = store.departure_event_at(position);
-            if trip_days.of(store.trip_of(event)) != 0 {
-                riding.add(event, 0, 0, NONE);
-            }
-        }
-        self.ride_all(store, trip_days, 0);
+        let events = (store.departures_start(start)..store.departures_end(start))
+            .map(|position| store.departure_event_at(position))
+            .filter(|&event| trip_days.of(store.trip_of(event)) != 0);
+        self.scratch.riding.start_with(store, events);
+        self.ride_all(store, trip_days, 0, workers);
     }
 
     /// Boards each station's departures from the arrivals of the previous round's rides, within the round's limits,
     /// and rides them. Before riding, the arena drops every label no later round reads. False if it stopped before
     /// riding, past the deadline.
-    fn transfer_round(&mut self, store: &Store, trip_days: &TripDays, transfers: usize) -> bool {
+    fn transfer_round(&mut self, store: &Store, trip_days: &TripDays, transfers: usize, workers: Workers) -> bool {
         let start = self.start.expect("a round after the first one has a start");
         let scratch = &mut self.scratch;
         // Limits count the rounds the most transfers allow, not this search's: a search with fewer finds exactly
         // the first rounds of one with more
         scratch.limits.compute(store, start, self.network, &scratch.candidates, MAX_TRANSFERS - transfers,
-                               scratch.rides.record_count());
+                               scratch.rides.record_count(), workers);
         let context = RoundContext {
             store,
             progress: &scratch.progress,
@@ -242,18 +256,19 @@ impl RoundSearch {
             limits: &scratch.limits,
             trip_days,
             parameters: &self.parameters,
+            workers,
         };
-        let mut stations = scratch.transfer_round.boardings(&context, start, self.network);
-        let (transfer_round, rides) = (&scratch.transfer_round, &scratch.rides);
+        scratch.transfer_round.choose_boardings(&context, start, self.network);
+        let (transfer_round, rides) = (&mut scratch.transfer_round, &scratch.rides);
         trim_arena(&mut scratch.labels, &mut scratch.chosen,
-                   |labels| transfer_round.keep_boarded_from(&stations, rides, labels));
-        transfer_round.label_boarded_from(&mut stations, store, rides, &mut scratch.labels);
-        scratch.riding.add_all(stations);
+                   |labels| transfer_round.keep_boarded_from(rides, labels));
+        transfer_round.label_boarded_from(store, rides, &mut scratch.labels);
+        scratch.riding.set_all(transfer_round.parts(), workers);
         // Riding takes most of a round, so a round that runs far over stops here too
         if self.past_deadline() {
             return false;
         }
-        self.ride_all(store, trip_days, transfers);
+        self.ride_all(store, trip_days, transfers, workers);
         true
     }
 
@@ -262,7 +277,7 @@ impl RoundSearch {
     }
 
     /// Rides the round's boardings; the next round boards from their rows.
-    fn ride_all(&mut self, store: &Store, trip_days: &TripDays, transfers: usize) {
+    fn ride_all(&mut self, store: &Store, trip_days: &TripDays, transfers: usize, workers: Workers) {
         let scratch = &mut self.scratch;
         let round = Round {
             start_station: self.start.unwrap_or(usize::MAX),
@@ -270,6 +285,7 @@ impl RoundSearch {
             transfers,
             max_transfers: self.max_transfers,
             trip_days,
+            workers,
         };
         scratch.riding.ride_all(store, &round, RidingState {
             progress: &mut scratch.progress,
@@ -282,7 +298,8 @@ impl RoundSearch {
 
     /// Chooses the path with this many transfers of each station the round reached, among its candidates. A path
     /// that is not faster than the chosen one with fewer transfers is left out.
-    fn finish_round(&mut self, store: &Store, transfers: usize, round_paths: impl FnOnce(Vec<(usize, PathSummary)>)) {
+    fn finish_round(&mut self, store: &Store, transfers: usize, workers: Workers,
+                    round_paths: impl FnOnce(Vec<(usize, PathSummary)>)) {
         let scratch = &mut self.scratch;
         let stations = std::mem::take(&mut scratch.round_stations);
         // The chooser compares the days of candidates only where a station has more than one
@@ -292,15 +309,17 @@ impl RoundSearch {
                 scratch.days.request(label, &mut scratch.labels);
             }
         }
-        scratch.days.resolve(&mut scratch.labels, store, self.today, self.horizon);
+        scratch.days.resolve(&mut scratch.labels, store, self.today, self.horizon, workers);
+        let (labels, days) = (&scratch.labels, &scratch.days);
+        let chosen = workers.map(stations.len(), |i| {
+            (!candidates[i].is_empty()).then(|| {
+                choose_regular(&candidates[i], |label| days.days(label, labels).clone(),
+                               |label| labels.duration_minutes(label))
+            })
+        });
         let mut added = Vec::new();
-        for (&station, station_candidates) in stations.iter().zip(&candidates) {
-            if station_candidates.is_empty() {
-                continue;
-            }
-            let (labels, days) = (&scratch.labels, &scratch.days);
-            let chosen = choose_regular(station_candidates, |label| days.days(label, labels).clone(),
-                                        |label| labels.duration_minutes(label));
+        for (&station, chosen) in stations.iter().zip(chosen) {
+            let Some(chosen) = chosen else { continue };
             let minutes = labels.duration_minutes(chosen);
             if minutes >= scratch.path_minutes[station] {
                 continue;
@@ -352,5 +371,92 @@ fn trim_arena(labels: &mut LabelArena, chosen: &mut [(usize, i32)], keep: impl F
     labels.trim();
     for (_, label) in chosen.iter_mut() {
         *label = labels.trimmed_index(*label);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::random::Random;
+    use super::*;
+    use crate::days::{DayPatterns, ServiceDays};
+    use crate::store::{NO_LEG, Parts};
+
+    const SEED: u64 = 341;
+    const STATIONS: usize = 300;
+    const TRIPS: usize = 3_000;
+    const STOPS_PER_TRIP: usize = 6;
+    const LONGEST_HOP: u64 = 4;
+    const TODAY: i32 = 20_000;
+    const STARTS: usize = 8;
+
+    /// Trips that hop along a line of stations, either way, at random times and on random days: far stations take
+    /// several transfers, and rides overtake each other, tie and leave days that only slower ones run on.
+    fn random_store() -> Store {
+        let mut random = Random(SEED);
+        let patterns: Vec<ServiceDays> =
+            (0..12).map(|_| ServiceDays::new(TODAY / 64, vec![random.below(u64::MAX); 2])).collect();
+        let (mut ev_station, mut ev_dep_sec, mut ev_arr_sec) = (Vec::new(), Vec::new(), Vec::new());
+        let mut trip_day_pattern = Vec::new();
+        for _ in 0..TRIPS {
+            let mut seconds = random.below(1_440) as i32 * 60;
+            let mut station = random.below(STATIONS as u64) as usize;
+            let backwards = random.below(2) == 1;
+            for stop in 0..STOPS_PER_TRIP {
+                ev_station.push(station as i32);
+                ev_arr_sec.push(if stop == 0 { NO_LEG } else { seconds });
+                seconds += 60;
+                ev_dep_sec.push(if stop == STOPS_PER_TRIP - 1 { NO_LEG } else { seconds });
+                seconds += 60 * (5 + random.below(40) as i32);
+                let hop = 1 + random.below(LONGEST_HOP) as usize;
+                station = (station + if backwards { STATIONS - hop } else { hop }) % STATIONS;
+            }
+            trip_day_pattern.push(random.below(patterns.len() as u64) as i32);
+        }
+        let event_count = ev_station.len();
+        Store::new(Parts {
+            station_count: STATIONS,
+            trip_first_event: (0..=TRIPS).map(|trip| (trip * STOPS_PER_TRIP) as i32).collect(),
+            ev_station,
+            ev_dep_sec,
+            ev_arr_sec,
+            day_patterns: DayPatterns::new(patterns),
+            trip_day_pattern,
+            trip_quality: vec![0; TRIPS],
+            regular_departure: vec![u64::MAX; event_count.div_ceil(64)],
+        })
+        .unwrap()
+    }
+
+    /// Every round's paths in their order and every column of the result, with even the smallest round on the threads.
+    fn found(store: &Arc<Store>, scratch: Scratch, start: usize, threads: usize) -> (String, Scratch) {
+        let masks = store.day_patterns.horizon_masks(Horizon::FourWeeks, TODAY).into();
+        let mut search = RoundSearch::start(Arc::clone(store), masks, scratch, Some(start), MAX_TRANSFERS, 0, 180,
+                                            Mode::Live, Horizon::FourWeeks, TODAY).unwrap();
+        search.use_threads(threads);
+        search.min_arrivals_for_threads = 0;
+        let mut found = String::new();
+        while search.next_round(|paths| found.push_str(&format!("{paths:?}\n"))) {}
+        let result = search.result();
+        let (labels, chosen, _) = result.parts();
+        found.push_str(&format!("{:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?}", labels.trip, labels.previous,
+                                labels.duration_minutes, labels.board_idx, labels.alight_idx, labels.transfers,
+                                chosen.start, chosen.labels));
+        (found, search.into_scratch())
+    }
+
+    #[test]
+    fn a_search_finds_exactly_the_same_on_any_number_of_threads() {
+        let store = Arc::new(random_store());
+        let (mut alone, mut together) = (Scratch::new(&store), Scratch::new(&store));
+        for start in 0..STARTS {
+            let expected;
+            (expected, alone) = found(&store, alone, start, 1);
+            assert_eq!(expected.lines().count(), MAX_TRANSFERS + 2, "Not every round added paths");
+            for threads in [2, 5] {
+                let on_threads;
+                (on_threads, together) = found(&store, together, start, threads);
+                assert!(on_threads == expected, "Start {start} differs on {threads} threads");
+            }
+        }
     }
 }

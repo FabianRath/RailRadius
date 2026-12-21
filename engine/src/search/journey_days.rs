@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 
 use super::arena::{LabelArena, NONE, UNKNOWN_DAYS};
+use super::parallel::Workers;
 use crate::days::{DaysInterner, Horizon, ServiceDays};
 use crate::store::Store;
 
@@ -77,15 +78,31 @@ impl LabelDays {
     }
 
     /// Works out the days of every queued label, within the search's horizon.
-    pub fn resolve(&mut self, labels: &mut LabelArena, store: &Store, today: i32, horizon: Horizon) {
+    pub fn resolve(&mut self, labels: &mut LabelArena, store: &Store, today: i32, horizon: Horizon,
+                   workers: Workers) {
         for transfers in 0..self.queued_by_transfers.len() {
             let queued = std::mem::take(&mut self.queued_by_transfers[transfers]);
-            let so_far: Vec<SoFar> =
-                queued.iter().map(|&label| self.so_far(label, labels, store, today, horizon)).collect();
-            for (&label, so_far) in queued.iter().zip(so_far) {
-                let index = self.interned.intern(so_far.days) as i32;
-                assert!(index <= i32::MAX >> DAY_SHIFT_BITS, "Too many distinct journey days");
-                labels.set_days_memo(label, index << DAY_SHIFT_BITS | so_far.day_shift);
+            // Each part interns its own days first: few are distinct, so little is left to do on one thread
+            let ranges = workers.ranges(queued.len());
+            let parts = workers.map(ranges.len(), |part| {
+                let mut distinct = DaysInterner::default();
+                let memos: Vec<(usize, i32)> = queued[ranges[part].clone()]
+                    .iter()
+                    .map(|&label| {
+                        let so_far = self.so_far(label, labels, store, today, horizon);
+                        (distinct.intern(so_far.days), so_far.day_shift)
+                    })
+                    .collect();
+                (distinct, memos)
+            });
+            for (range, (distinct, memos)) in ranges.into_iter().zip(parts) {
+                let interned: Vec<usize> =
+                    distinct.into_days().into_iter().map(|days| self.interned.intern(days)).collect();
+                for (&label, (index, day_shift)) in queued[range].iter().zip(memos) {
+                    let index = interned[index] as i32;
+                    assert!(index <= i32::MAX >> DAY_SHIFT_BITS, "Too many distinct journey days");
+                    labels.set_days_memo(label, index << DAY_SHIFT_BITS | day_shift);
+                }
             }
             let mut emptied = queued;
             emptied.clear();

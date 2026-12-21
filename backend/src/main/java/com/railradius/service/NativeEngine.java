@@ -69,7 +69,8 @@ final class NativeEngine {
                         ADDRESS, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG,
                         ADDRESS, JAVA_LONG),
                 Linker.Option.critical(true));
-        this.storeBuild = handle(linker, library, "railradius_store_build", FunctionDescriptor.of(ADDRESS, ADDRESS));
+        this.storeBuild = handle(linker, library, "railradius_store_build",
+                FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT));
         this.storeFree = handle(linker, library, "railradius_store_free", FunctionDescriptor.ofVoid(ADDRESS));
         this.searchStart = handle(linker, library, "railradius_search_start",
                 FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, ADDRESS, JAVA_LONG,
@@ -95,7 +96,10 @@ final class NativeEngine {
         return Optional.of(new NativeEngine(SymbolLookup.libraryLookup(library, Arena.global())));
     }
 
-    /** The store in native memory; the engine derives the rest of it again from what it copies. */
+    /**
+     * The store in native memory; the engine derives the rest of it again from what it copies. A search on it spreads
+     * its large rounds over as many threads as the JVM sees processors.
+     */
     Store store(TimetableStore store) {
         TimetableStore.SearchColumns columns = store.searchColumns();
         DayPatterns.Columns patterns = columns.dayPatterns();
@@ -109,7 +113,8 @@ final class NativeEngine {
                 MemorySegment.ofArray(patterns.words()), (long) patterns.words().length,
                 heap(patterns.everyDayPatterns()), (long) patterns.everyDayPatterns().length);
         checked(parts);
-        return new Store(checked((MemorySegment) invoke(storeBuild, parts)));
+        return new Store(checked((MemorySegment) invoke(storeBuild, parts,
+                Runtime.getRuntime().availableProcessors())));
     }
 
     /**
