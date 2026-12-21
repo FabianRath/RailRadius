@@ -13,6 +13,14 @@ public final class Coordinates {
         return Math.hypot(dLatMeters, dLonMeters);
     }
 
+    /** Where the segment from a to b comes closest to the point: 0 at a, 1 at b. In any flat unit. */
+    public static double shareAlongSegment(double x, double y, double ax, double ay, double bx, double by) {
+        double dx = bx - ax;
+        double dy = by - ay;
+        double lengthSquared = dx * dx + dy * dy;
+        return lengthSquared == 0 ? 0 : Math.clamp(((x - ax) * dx + (y - ay) * dy) / lengthSquared, 0, 1);
+    }
+
     /** Cheap proximity check: both the latitude and the longitude differ by less than {@code thresholdDeg}. */
     public static boolean areNear(double lat1, double lon1, double lat2, double lon2, double thresholdDeg) {
         return Math.abs(lat1 - lat2) < thresholdDeg && Math.abs(lon1 - lon2) < thresholdDeg;

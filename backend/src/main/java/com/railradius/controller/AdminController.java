@@ -2,6 +2,7 @@ package com.railradius.controller;
 
 import com.railradius.config.AdminAccess;
 import com.railradius.config.AdminSessions;
+import com.railradius.dto.AdminLandscape;
 import com.railradius.dto.AdminNetworkGraph;
 import com.railradius.dto.FeedAlertMailResult;
 import com.railradius.dto.FeedAlertStatus;
@@ -11,6 +12,7 @@ import com.railradius.dto.FeedStorage;
 import com.railradius.dto.GtfsLoadStatus;
 import com.railradius.dto.StationSanityReport;
 import com.railradius.model.Station;
+import com.railradius.service.AdminLandscapeView;
 import com.railradius.service.AdminNetworkGraphView;
 import com.railradius.service.FeedAlerts;
 import com.railradius.service.FeedUpdateCenter;
@@ -50,6 +52,7 @@ public class AdminController {
     private final GtfsDataService gtfsDataService;
     private final TransitGraph transitGraph;
     private final AdminNetworkGraphView adminNetworkGraphView;
+    private final AdminLandscapeView adminLandscapeView;
 
     /** Debug flag — toggled by POST/DELETE /api/admin/debug/trigger */
     private final AtomicBoolean debugShowAllStations = new AtomicBoolean(false);
@@ -306,5 +309,11 @@ public class AdminController {
     @GetMapping("/debug/network")
     public AdminNetworkGraph debugNetwork() {
         return adminNetworkGraphView.get();
+    }
+
+    /** Europe's stations and tracks with their trains per day; the first call after a load takes about 10 s. */
+    @GetMapping("/debug/landscape")
+    public AdminLandscape debugLandscape() {
+        return adminLandscapeView.get();
     }
 }
