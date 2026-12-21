@@ -352,6 +352,11 @@ impl DaysInterner {
     pub fn days(&self, index: usize) -> &ServiceDays {
         &self.days[index]
     }
+
+    /// The distinct days, by index.
+    pub fn into_days(self) -> Vec<ServiceDays> {
+        self.days
+    }
 }
 
 #[cfg(test)]

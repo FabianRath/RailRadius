@@ -2,7 +2,11 @@
 //! result. Upper bounds, worked out backwards over the trips of the start's network, one pass per boarding the round
 //! allows from here on; days are not looked at.
 
+use std::ops::Range;
+use std::sync::atomic::{AtomicI32, AtomicU16, Ordering::Relaxed};
+
 use super::candidates::StationCandidates;
+use super::parallel::Workers;
 use crate::store::{Network, RIDE_ENDS, Store};
 
 // Above every journey's minutes and far from overflowing when a trip's legs are taken off it
@@ -16,13 +20,13 @@ const UNLIMITED_CHAR: u16 = u16::MAX;
 
 pub struct ProductiveLimits {
     // Per event: the board limit there, clamped to u16
-    board_limit: Vec<u16>,
+    board_limit: Vec<AtomicU16>,
     // Per station: the most minutes with which an arrival there boards something useful
     feed_limit: Vec<i32>,
     // Per station: the most minutes with which an arrival there helps, a candidate there included
     arrival_limit: Vec<i32>,
     threshold: Vec<i32>,
-    feeds: Vec<i32>,
+    feeds: Vec<AtomicI32>,
     start_station: usize,
     active: bool,
 }
@@ -31,11 +35,11 @@ impl ProductiveLimits {
     pub fn new(store: &Store) -> Self {
         let station_count = store.station_count();
         ProductiveLimits {
-            board_limit: vec![0; store.event_count()],
+            board_limit: (0..store.event_count()).map(|_| AtomicU16::new(0)).collect(),
             feed_limit: vec![0; station_count],
             arrival_limit: vec![0; station_count],
             threshold: vec![0; station_count],
-            feeds: vec![0; station_count],
+            feeds: (0..station_count).map(|_| AtomicI32::new(0)).collect(),
             start_station: 0,
             active: false,
         }
@@ -43,8 +47,9 @@ impl ProductiveLimits {
 
     /// Works out the limits for a round whose boardings are followed by at most `boardings_after` more, from the
     /// candidates' thresholds as they are now. None beyond [`MAX_LEVELS`] or for a round too small to pay for them.
+    #[allow(clippy::too_many_arguments)]
     pub fn compute(&mut self, store: &Store, start_station: usize, network: Network, candidates: &StationCandidates,
-                   boardings_after: usize, arrivals: usize) {
+                   boardings_after: usize, arrivals: usize, workers: Workers) {
         self.active = boardings_after <= MAX_LEVELS
             && arrivals as u64 * TRIPS_PER_ARRIVAL >= (boardings_after as u64 + 1) * network.trip_count() as u64;
         if !self.active {
@@ -63,9 +68,10 @@ impl ProductiveLimits {
             self.arrival_limit[station] = self.threshold[station];
         }
         for _ in 0..=boardings_after {
-            self.compute_trips(store, network);
+            self.compute_trips(store, network, workers);
             for station in network.first_station..network.end_station {
-                self.feed_limit[station] = if station == start_station { NEVER } else { self.feeds[station] };
+                let feed = *self.feeds[station].get_mut();
+                self.feed_limit[station] = if station == start_station { NEVER } else { feed };
                 self.arrival_limit[station] = self.threshold[station].max(self.feed_limit[station]);
             }
         }
@@ -76,7 +82,7 @@ impl ProductiveLimits {
         if !self.active {
             return UNLIMITED;
         }
-        match self.board_limit[event] {
+        match self.board_limit[event].load(Relaxed) {
             UNLIMITED_CHAR => UNLIMITED,
             limit => i32::from(limit),
         }
@@ -89,25 +95,35 @@ impl ProductiveLimits {
 
     /// Backwards over each trip of the start's network: leaving an event, the ride arrives at the next stop after its
     /// leg, and goes on from there after its dwell if it may leave it.
-    fn compute_trips(&mut self, store: &Store, network: Network) {
-        self.feeds[network.first_station..network.end_station].fill(NEVER);
-        for position in (network.first_trip..network.end_trip).rev() {
+    fn compute_trips(&mut self, store: &Store, network: Network, workers: Workers) {
+        for feed in &mut self.feeds[network.first_station..network.end_station] {
+            *feed.get_mut() = NEVER;
+        }
+        let limits = &*self;
+        workers.for_each(workers.ranges(network.trip_count()), |trips| {
+            limits.compute_trip_range(store, network.first_trip + trips.start..network.first_trip + trips.end);
+        });
+    }
+
+    /// Each trip sets its own events' limits; a station's feed is the highest that any trip gives it.
+    fn compute_trip_range(&self, store: &Store, positions: Range<usize>) {
+        for position in positions.rev() {
             let trip = store.network_trips()[position] as usize;
             let mut through = NEVER;
             for event in (store.first_event(trip)..store.end_event(trip)).rev() {
                 let leg_minutes = store.board_leg_minutes(event);
                 if leg_minutes == RIDE_ENDS {
-                    self.board_limit[event] = 0;
+                    self.board_limit[event].store(0, Relaxed);
                     through = NEVER;
                     continue;
                 }
                 let limit = self.arrival_limit[store.station(event + 1)].max(through);
                 let board = limit - i32::from(leg_minutes);
-                self.board_limit[event] = board.clamp(0, i32::from(UNLIMITED_CHAR)) as u16;
+                self.board_limit[event].store(board.clamp(0, i32::from(UNLIMITED_CHAR)) as u16, Relaxed);
                 through = limit - i32::from(store.through_minutes(event));
                 let station = store.station(event);
-                if board > self.feeds[station] {
-                    self.feeds[station] = board;
+                if board > self.feeds[station].load(Relaxed) {
+                    self.feeds[station].fetch_max(board, Relaxed);
                 }
             }
         }
@@ -161,7 +177,7 @@ mod tests {
     fn limits(store: &Store, boardings_after: usize, arrivals: usize) -> ProductiveLimits {
         let mut limits = ProductiveLimits::new(store);
         limits.compute(store, START, store.network_of(START), &candidates_with_one_reached(store), boardings_after,
-                       arrivals);
+                       arrivals, Workers::new(1));
         limits
     }
 

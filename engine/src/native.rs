@@ -43,6 +43,8 @@ pub struct ServerStore {
     idle: Mutex<Vec<Scratch>>,
     // Per horizon, the trips' day masks as of the day they were last worked out for
     masks: Mutex<[Option<(i32, Arc<[u64]>)>; 2]>,
+    // How many a search on the store may use
+    threads: usize,
 }
 
 impl ServerStore {
@@ -125,12 +127,13 @@ pub unsafe extern "C" fn railradius_store_columns(
     copied_parts.map_or(std::ptr::null_mut(), |parts| Box::into_raw(Box::new(parts)))
 }
 
-/// The store of the columns, which it takes; null if they don't make one.
+/// The store of the columns, which it takes, each search on it spread over up to `threads` threads; null if they
+/// don't make one.
 ///
 /// # Safety
 /// `parts` came from [`railradius_store_columns`] and is passed here once.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn railradius_store_build(parts: *mut Parts) -> *const ServerStore {
+pub unsafe extern "C" fn railradius_store_build(parts: *mut Parts, threads: i32) -> *const ServerStore {
     // SAFETY: the caller's contract
     let parts = unsafe { Box::from_raw(parts) };
     let built = guarded(|| {
@@ -138,6 +141,7 @@ pub unsafe extern "C" fn railradius_store_build(parts: *mut Parts) -> *const Ser
             store: Arc::new(Store::new(*parts)?),
             idle: Mutex::new(Vec::new()),
             masks: Mutex::new([None, None]),
+            threads: usize::try_from(threads).map_err(|_| "Negative threads".to_string())?,
         })
     });
     built.map_or(std::ptr::null(), |store| Arc::into_raw(Arc::new(store)))
@@ -179,6 +183,7 @@ pub unsafe extern "C" fn railradius_search_start(
         let mut search = RoundSearch::start(Arc::clone(&owner.store), owner.masks(horizon, today), owner.scratch(),
                                             start, max_transfers, min_wait_minutes, max_wait_minutes, mode, horizon,
                                             today)?;
+        search.use_threads(owner.threads);
         if deadline_nanos != NO_DEADLINE {
             let deadline = Instant::now().checked_add(Duration::from_nanos(deadline_nanos.max(0) as u64));
             if let Some(deadline) = deadline {
@@ -386,7 +391,7 @@ mod tests {
                                                  trip_day_pattern.as_ptr(), trip_quality.as_ptr(),
                                                  regular_departure.as_ptr(), 1, first_words.as_ptr(),
                                                  word_start.as_ptr(), 1, [0u64; 0].as_ptr(), 0, every_day.as_ptr(), 1);
-            railradius_store_build(parts)
+            railradius_store_build(parts, 2)
         }
     }
 

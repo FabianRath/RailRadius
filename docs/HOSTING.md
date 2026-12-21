@@ -155,7 +155,7 @@ Rebuilding the store or the jar needs the dev machine; from the phone only roll 
 
 - **4 vCores and 8 GB RAM, run with `-Xmx2g -XX:+UseCompactObjectHeaders`** and the default gate (2 searches at once, 6 queued). Measured at `-Xmx1280m` in S25 below, where the process peaked at ~1.5 GB working set. Raised to `-Xmx2g` on 2026-12-13 (#244): with #267's engine and Japan the heap sat close to 1280m (see the Japan measurements), and the world feeds still to come need room. 8 GB still leaves plenty for the OS.
 - RAM: 4 GB would fit too. Below `-Xmx1g` it gets tight: `-Xmx768m` still answers everything but with constant full GCs, and at `-Xmx640m` searches fail with the `error` event.
-- CPU: since #273 a search runs on one thread in the Rust engine, so a 5-transfer search's p50 (~1.4 s on the dev machine) does not depend on the core count, and the 2 permits use 2 of the 4 vCores. Shared vCores are slower than the dev machine's cores, so judge S24's targets on the server. See the measurements of the Rust engine on the server.
+- CPU: since #341 a search in the Rust engine spreads its large rounds over all processors the JVM sees, as the Java search did, so the 2 permits share the 4 vCores and one search alone uses them all. Shared vCores are slower than the dev machine's cores, so judge S24's targets on the server. See the measurements of the Rust engine on the server.
 - More permits don't help: 4 permits need ~1.5 GB heap and a burst of 8 large searches finished no sooner.
 - **Chosen (2026-11-29): netcup VPS Lite 2 G12.5s with Ubuntu 26.04 LTS** (4 vCores, 8 GB, 160 GB SSD; €9.50/month incl. VAT, 3-month term, price as of 2026-10-13). Reasons in `docs/decisions.md`. Budget option: VPS Lite 1 G12.5s (2 vCores, 4 GB, 80 GB, €5.86/month, 6-month term), with ~1.5× slower searches. Before S25 the candidate was VPS Lite 3 (8 vCores, 16 GB, €16.66/month) for the legacy engine's `-Xmx9g`.
 
@@ -359,6 +359,25 @@ The same machine, store, starts and settings in WSL2 with Ubuntu 26.04.1 (the se
 Burst of 8: Rust 7.1 s, Java 5.0 s on 12 processors and 5.8 s on 4. CPU / wall per large search: Rust 1.05–1.13 (1.79 on the first), Java 6.5–9.1 on 12 and 3.1–4.8 on 4. Searches run faster on Linux than on Windows for both (5-transfer p50 about half), but the gap stays: on 4 processors Rust takes ~1.8× as long at p50, ~1.7× at p95 and ~1.2× for the burst.
 
 Resident set (`VmRSS`, peak `VmHWM` in brackets): after start Rust 1,368 MB, Java 1,414 MB; after `times full` and the burst Rust 2,594 MB (2,684), Java 2,311–2,352 MB. On Linux Rust ends ~250 MB above Java, unlike on Windows: glibc's malloc, which the engine's allocations go to, keeps freed memory in arenas per thread (up to 8 per core). With `MALLOC_ARENA_MAX=2` Rust ended at 2,161 MB (2,253) at the same speed (5 transfers p50 / p95 708 / 1,953 ms, burst 7.8 s). Either way it fits the server's 8 GB.
+
+### With threads in the search (#341, 2026-12-21)
+The same Linux setup, store and starts, today 2026-12-21, one fresh app per row, the warmer off, the 19 starts at one transfer count after the other. WSL had been updated since the day before (3.0.5, kernel 6.18.58) and everything ran slower than then, so the Java search and the engine before #341 were measured again the same evening; compare within this table only. All found the same stations (335,783 at 5 transfers, fewer than the day before because the 4 weeks moved on a day). Sum and p50 / p95, ms:
+
+| Transfers | Rust before, one thread | Java, 4 | **Rust, 4** | Rust, 12 |
+|---|---|---|---|---|
+| 1 | – | 1,394 (43 / 415) | 1,008 (31 / 441) | – |
+| 2 | – | 2,406 (109 / 350) | 1,635 (74 / 232) | – |
+| 3 | 10,649 (524 / 1,352) | 5,277 (260 / 637) | 4,117 (218 / 508) | 4,195 (195 / 891) |
+| 4 | 16,478 (1,043 / 1,638) | 8,080 (501 / 832) | 6,395 (390 / 651) | 5,010 (306 / 483) |
+| 5 | 18,263 (1,162 / 1,773) | 9,299 (571 / 889) | 7,632 (446 / 814) | 5,620 (340 / 513) |
+| Burst of 8 | 6,834 | 4,976 | 3,281 | 2,679 |
+| Resident set at the end | 2,359 MB | 1,797 MB | 2,489 MB | 2,593 MB |
+
+On 4 processors the Rust engine is now faster than the Java search, by ~20 % at p50, ~8 % at p95 and ~35 % for the burst. Earlier runs the same evening gave Java 570 / 933 ms with a burst of 5.3 s, and Rust 450 / 669 ms with 3.1 s. Part of the gain is not from threads: the transfer windows' queues are kept from station to station, which also makes the browser engine faster (Node, Europe's file, 6 starts, 5 transfers p50 / p95 1,436 / 2,156 → 1,237 / 1,896 ms).
+
+`MALLOC_ARENA_MAX=2` saves only ~110 MB now (2,379 MB; 5 transfers 461 / 703 ms, burst 3.4 s), so the service does not set it; the resident set fits the server's 8 GB either way.
+
+Results: `SearchSnapshot` strict dumps of the 19 starts at 0–5 transfers (today 2026-12-20) are byte-identical to the engine's before #341, on 4 and on 12 threads.
 
 ## Search horizon: 4 weeks by default (#274, 2026-12-18)
 Full data store of 2026-12-15 (copied, not rebuilt), today 2026-12-18, the `full` starts of `bench-stations.txt` without `slovakia:5613850`, which the store no longer holds (19 starts), wait 0–180 min, no journey limit, dev machine (Ryzen 5 3600XT, 12 threads), one run each. Base: `dev` at ae45d2d (a year as weekday × 6-week period); `4w` and `all` the two horizons of #274 (`BENCH_HORIZON`). Server: `bench.sh times full` against `-Xmx3g`, warmer off, sum and p50 / p95 over the starts, ms:
