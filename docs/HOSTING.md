@@ -93,7 +93,7 @@ One command on the dev machine, from the repo root: `scripts/deploy.sh jar`, `fr
 
 ## Releasing
 
-`dev` (the default branch) collects finished work, each piece through a pull request with a green `test` check; `main` is what runs on the server. A release takes several features at once:
+`dev` (the default branch) collects finished work, each piece through a pull request with a green `test` check; `main` is what runs on the server. Claude Code follows these steps through the `/release` skill (`.claude/skills/release/`): change both together. A release takes several features at once:
 1. Compare both halves of what runs: the code (`git log origin/main..origin/dev`) and the data (`scripts/deploy.sh status`). Decide whether the data goes along; a data file that differs only because it was rebuilt locally is not part of the release unless you deploy it.
 2. Before it, try `dev` locally once (`/run-dev`, or full data when the store or search changed).
 3. Open a pull request from `dev` into `main` and merge it, once `test` is green, with a merge commit, never squashed: a squash leaves `dev` with commits `main` lacks, and the next release conflicts.
