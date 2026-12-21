@@ -85,6 +85,8 @@ public class GtfsDataService {
             throw e;
         } finally {
             loadingNetwork = null;
+            // A load leaves gigabytes of garbage, and G1 on its own keeps that heap for minutes after it
+            System.gc();
         }
         loadProgress.enter(GtfsLoadProgress.Phase.DONE);
     }

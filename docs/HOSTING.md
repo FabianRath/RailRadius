@@ -239,6 +239,19 @@ Full data (49 zips), `-Xmx8g`, compact object headers, port 8081, no other big p
 
 The parse is bounded by `gtfs_great-britain.zip`, so more threads gain little: with 4, the three next biggest feeds and all small ones finish while it runs. Each parsing feed holds its raw tables, so more threads raise the peak; 8 GB heap (`perf-check`'s `PARSE_HEAP`) leaves room.
 
+## Memory of a reload (2026-12-21)
+
+`reload-gtfs` on the full data (96 zips, 48,813 stations) in an app already serving it, compact object headers, port 8081, dev machine with 16 GB and the usual programs open, working set sampled every 5 s. The old graph is served until the new one is built, so both are in memory.
+
+| Heap, parse threads | Load | Working set before / peak | Working set after the load |
+|---|---|---|---|
+| `-Xmx8g`, 4 | Stopped after 4 min with 84 MB of RAM free | 1.5 / 5.8 GB | |
+| `-Xmx5g`, 2 | 493 s, no full GC | 1.4 / 5.4 GB | 5.4 GB, unchanged for 8 min |
+| `-Xmx5g`, 2, `-XX:G1PeriodicGCInterval=60000` | 492 s, no full GC | 1.4 / 5.4 GB | 5.4 GB, unchanged for 5 min |
+| `-Xmx5g`, 2, full GC at the end of the load | 517 s | 1.8 / 5.4 GB | **3.3 GB** within seconds (the GC: 0.12 s, 4,704 → 901 MB live, heap 3,080 MB) |
+
+A reload at `-Xmx3g` ran out of heap on 2026-12-18. `start.bat` therefore runs `-Xmx5g` with 2 parse threads. G1 shrinks the heap only when over 70 % of it is free (`MaxHeapFreeRatio`) at the end of a marking or full collection, which the periodic collections did not reach in 5 min.
+
 ## Server size (S25, 2026-10-13)
 Full data (fresh-parse store), compact object headers, port 8081, set up like the server: `gtfs.directory` an empty folder (no zips), admin token unset, warmer on unless noted. Each line a fresh app. "Burst" = 8 large 5-transfer streams at once (Stockholm, Bruxelles-Midi, København, Roma, München, Basel, Wien, Paris), then "load" = S15's 5 clients × 6 searches over the 20 full starts, 4 and 5 transfers alternating. Full GCs exclude the ones `bench.sh memory` forces.
 
