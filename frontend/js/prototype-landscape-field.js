@@ -1,7 +1,11 @@
 // PROTOTYPE, throwaway: turns stations and connections into a height field on a Web Mercator grid.
 const KM_PER_DEGREE = 111.2;
 const EARTH_KM = 40075;
-const GRID_WIDTH = 2048;
+const MIN_GRID_WIDTH = 2048;
+const MAX_GRID_WIDTH = 4096;
+const CELL_KM = 1;
+// From this width on, the box is all of Europe rather than a few countries
+export const WIDE_KM = 2500;
 const STATION_SIGMA_KM = 9;
 const LINE_SIGMA_KM = 6;
 // A line's ridge stays below the peak a station with the same traffic gets
@@ -24,20 +28,26 @@ export function heightScale(stations) {
     return trains => Math.sqrt(trains / busiest);
 }
 
+export function widthKm({ left, right, top, bottom }) {
+    return (right - left) * EARTH_KM * Math.cos(latitudeOf((top + bottom) / 2) * Math.PI / 180);
+}
+
 /** The box most stations lie in, so a few far ends of night trains don't shrink the rest. */
 export function boundsOf(stations) {
+    // Few countries: cut the far ends. Europe: Portugal and Lapland are the few, so keep all
+    const cut = stations.length > 10000 ? 0 : 0.02;
     const range = values => {
         const sorted = values.sort((a, b) => a - b);
-        return [sorted[Math.floor(sorted.length * 0.02)], sorted[Math.floor(sorted.length * 0.98)]];
+        return [sorted[Math.floor(sorted.length * cut)], sorted[Math.ceil(sorted.length * (1 - cut)) - 1]];
     };
     const [left, right] = range(stations.map(station => mercatorX(station.longitude)));
     const [top, bottom] = range(stations.map(station => mercatorY(station.latitude)));
-    const padding = (right - left) * 0.1;
+    const padding = (right - left) * (cut ? 0.1 : 0.02);
     return { left: left - padding, right: right + padding, top: top - padding, bottom: bottom + padding };
 }
 
 export function heightField(stations, lines, scale, bounds) {
-    const width = GRID_WIDTH;
+    const width = Math.round(Math.max(MIN_GRID_WIDTH, Math.min(MAX_GRID_WIDTH, widthKm(bounds) / CELL_KM)));
     const cell = (bounds.right - bounds.left) / width;
     const height = Math.ceil((bounds.bottom - bounds.top) / cell);
     const middle = latitudeOf((bounds.top + bounds.bottom) / 2);

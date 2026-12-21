@@ -40,6 +40,8 @@ public class AdminNetworkGraphView {
         double[] tripsPerDay = tripsPerDay(store);
         double[] stationTrains = new double[store.stations().size()];
         Map<Long, Double> connections = connections(store, tripsPerDay, stationTrains);
+        connections.keySet().removeIf(connection -> !inEurope(served, store, stationIndex(connection, true))
+                || !inEurope(served, store, stationIndex(connection, false)));
         int[] viewIndex = new int[store.stations().size()];
         Arrays.fill(viewIndex, -1);
         for (long connection : connections.keySet()) {
@@ -69,6 +71,14 @@ public class AdminNetworkGraphView {
                     : (double) days.dayCount() / feedDays.get(StopIds.source(store.tripId(trip))).dayCount();
         }
         return perDay;
+    }
+
+    /** Also false without coordinates. Leaves out Morocco, Israel and the Caucasus. */
+    private static boolean inEurope(ServedGraph served, TimetableStore store, int index) {
+        Station station = served.station(store.stations().id(index));
+        return station != null && station.getLatitude() != null && station.getLongitude() != null
+                && station.getLatitude() > 36 && station.getLatitude() < 72
+                && station.getLongitude() > -11 && station.getLongitude() < 40;
     }
 
     private static Map<Long, Double> connections(TimetableStore store, double[] tripsPerDay, double[] stationTrains) {

@@ -19,6 +19,8 @@ final class PrototypeTrackTraffic {
 
     private static final double CELL_DEG = 0.01;
     private static final double PASSING_METERS = 300;
+    // Finer than the terrain grid; keeps Europe's answer to a few MB
+    private static final double POINT_DISTANCE_DEG = 0.003;
     private static final double METERS_PER_DEG = 111_195;
 
     private final List<StationNode> stations;
@@ -120,8 +122,18 @@ final class PrototypeTrackTraffic {
     private static void add(Map<Long, Stretch> stretches, int from, int to, double trainsPerDay, boolean onTrack,
                             List<float[]> points) {
         long key = (long) Math.min(from, to) << Integer.SIZE | Math.max(from, to);
-        Stretch stretch = stretches.computeIfAbsent(key, k -> new Stretch(0, onTrack, points));
+        Stretch stretch = stretches.computeIfAbsent(key, k -> new Stretch(0, onTrack, thinned(points)));
         stretch.setTrainsPerDay(stretch.getTrainsPerDay() + trainsPerDay);
+    }
+
+    private static List<float[]> thinned(List<float[]> points) {
+        List<float[]> kept = new ArrayList<>(List.of(points.getFirst()));
+        for (float[] point : points.subList(1, points.size() - 1)) {
+            float[] last = kept.getLast();
+            if (Math.hypot(point[0] - last[0], point[1] - last[1]) > POINT_DISTANCE_DEG) kept.add(point);
+        }
+        kept.add(points.getLast());
+        return kept;
     }
 
     private static int cellOf(double degrees) {

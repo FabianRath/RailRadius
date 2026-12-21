@@ -2,7 +2,8 @@
 import { Map as MapLibreMap, NavigationControl, addProtocol } from '../vendor/v1/maplibre-gl/maplibre-gl.mjs';
 import { fetchAdminNetworkGraph, setAdminToken } from './api.js';
 import {
-    boundsOf, distanceKm, heightField, heightScale, latitudeOf, longitudeOf, mercatorX, mercatorY, sample,
+    boundsOf, distanceKm, heightField, heightScale, latitudeOf, longitudeOf, mercatorX, mercatorY, sample, widthKm,
+    WIDE_KM,
 } from './prototype-landscape-field.js';
 
 const VARIANTS = {
@@ -30,15 +31,21 @@ let variant = new URLSearchParams(location.search).get('variant');
 if (!VARIANTS[variant]) variant = 'relief';
 
 // The dev profile's fixed token
+let skylineBuilt = false;
 setAdminToken('dev');
 const { stations, stretches: lines } = await fetchAdminNetworkGraph();
-const started = performance.now();
+const timings = {};
+let started = performance.now();
 const scale = heightScale(stations);
 const field = heightField(stations, lines, scale, boundsOf(stations));
 const { bounds } = field;
+lap('heights');
 const relief = reliefCanvas();
-const buildMs = Math.round(performance.now() - started);
+lap('colours');
 const labels = labelled();
+lap('labels');
+const buildMs = Object.values(timings).reduce((sum, ms) => sum + ms);
+window.prototypeTimings = timings;
 byId('stats').textContent = `${stations.length.toLocaleString('en')} stations, ${lines.length.toLocaleString('en')} `
     + `stretches of line (${lines.filter(line => !line.onTrack).length} without track data), average day. `
     + `Terrain built in ${buildMs} ms.`;
@@ -63,6 +70,7 @@ function start() {
     byId('prev').onclick = () => step(-1);
     byId('next').onclick = () => step(1);
     byId('height').oninput = applyHeight;
+    map.on('zoomend', () => { if (variant === 'relief') applyHeight(); });
     addEventListener('keydown', event => {
         if (event.target.matches?.('input, canvas')) return;
         if (event.key === 'ArrowLeft') step(-1);
@@ -73,7 +81,14 @@ function start() {
         const point = { x: event.offsetX, y: event.offsetY };
         tipAt(point, nearestOnRidges(point));
     });
+    // All of Europe at once leaves the mountains too small to see, so start on its busiest part
+    if (widthKm(bounds) > WIDE_KM) map.jumpTo({ center: [8.5, 48.6], zoom: 4.9 });
     show(variant);
+}
+
+function lap(name) {
+    timings[name] = Math.round(performance.now() - started);
+    started = performance.now();
 }
 
 function step(by) {
@@ -97,10 +112,16 @@ function show(next) {
 }
 
 function applyHeight() {
-    const factor = Number(byId('height').value);
+    // Seen from farther out, the mountains grow, or all of Europe would look flat
+    const factor = Number(byId('height').value) * 2 ** Math.max(0, Math.min(2, 6.2 - map.getZoom()));
     map.setTerrain(variant === 'relief' && factor > 0
         ? { source: 'heights', exaggeration: RELIEF_EXAGGERATION * factor } : null);
     if (variant === 'skyline') {
+        if (!skylineBuilt) {
+            skylineBuilt = true;
+            map.getSource('towers').setData(collection(stations.map(tower)));
+            map.getSource('walls').setData(collection(lines.flatMap(walls)));
+        }
         for (const id of ['towers', 'walls']) {
             map.setPaintProperty(id, 'fill-extrusion-height', ['*', ['get', 'height'], TOWER_METRES * factor]);
         }
@@ -128,7 +149,7 @@ function mapStyle() {
         ...LEVELS.slice(1).flatMap((level, i) => [level, NIGHT[i + 1]])];
     const boundary = ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1]];
     // A name shows once its station is the busiest for this many km around, fewer as the map zooms in
-    const roomy = ['>=', ['get', 'aloneKm'], ['step', ['zoom'], 70, 6, 38, 7, 18, 8, 8, 9, 0]];
+    const roomy = ['>=', ['get', 'aloneKm'], ['step', ['zoom'], 190, 4, 120, 5, 70, 6, 38, 7, 18, 8, 8, 9, 0]];
     const label = (only, text, halo) => ({
         id: `names-${only}`, type: 'symbol', source: 'labels', metadata: { only }, filter: roomy,
         layout: {
@@ -157,8 +178,8 @@ function mapStyle() {
                 type: 'Feature', properties: { height: scale(line.trainsPerDay) },
                 geometry: { type: 'LineString', coordinates: line.points },
             }))) },
-            towers: { type: 'geojson', data: collection(stations.map(tower)) },
-            walls: { type: 'geojson', data: collection(lines.flatMap(walls)) },
+            towers: { type: 'geojson', data: collection([]) },
+            walls: { type: 'geojson', data: collection([]) },
         },
         layers: [
             { id: 'land', type: 'background', metadata: { only: 'relief' },
@@ -219,19 +240,35 @@ function offset(station, eastKm, northKm) {
         station.latitude + northKm / 111.2];
 }
 
-/** The stations, busiest first, each with the distance to the nearest busier one. */
+/** The stations, busiest first, each with the distance to the nearest busier one (999 for none within ~300 km). */
 function labelled() {
-    const sorted = [...stations].sort((a, b) => b.trainsPerDay - a.trainsPerDay);
-    return sorted.map((station, rank) => {
-        let aloneKm = 9999;
-        for (let i = 0; i < rank; i++) aloneKm = Math.min(aloneKm, distanceKm(station, sorted[i]));
+    const cells = new Map();
+    const cellOf = (x, y) => x * 1000 + y;
+    return [...stations].sort((a, b) => b.trainsPerDay - a.trainsPerDay).map(station => {
+        const x = Math.floor(station.longitude);
+        const y = Math.floor(station.latitude);
+        let aloneKm = 999;
+        // Rings of 1 degree cells, until no nearer one can follow (a degree of longitude is over 34 km up to 72 N)
+        for (let ring = 0; ring <= 8 && (ring - 1) * 34 < aloneKm; ring++) {
+            for (let dx = -ring; dx <= ring; dx++) {
+                for (let dy = -ring; dy <= ring; dy++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
+                    for (const other of cells.get(cellOf(x + dx, y + dy)) ?? []) {
+                        aloneKm = Math.min(aloneKm, distanceKm(station, other));
+                    }
+                }
+            }
+        }
+        const own = cells.get(cellOf(x, y));
+        if (own) own.push(station);
+        else cells.set(cellOf(x, y), [station]);
         return { ...station, aloneKm };
     });
 }
 
 /** The height field painted from above: colours by height, light from the north-west, contours at the levels. */
 function reliefCanvas() {
-    const factor = 2;
+    const factor = widthKm(bounds) > WIDE_KM ? 1 : 2;
     const canvas = document.createElement('canvas');
     canvas.width = field.width * factor;
     canvas.height = field.height * factor;
