@@ -81,5 +81,6 @@ jobs:
           bash scripts/test/convert-timetable-test.sh
           bash scripts/test/not-rail-stops-test.sh
           node --test scripts/test/http-test.mjs
+          node --test scripts/test/claude-hooks-test.mjs
       - name: Guideline checks
         run: bash scripts/check-guidelines.sh
