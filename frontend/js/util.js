@@ -108,10 +108,14 @@ export function clearStatus() {
     document.getElementById('statusMessage').hidden = true;
 }
 
+/** '#rrggbb' as [r, g, b]. */
+export function hexToRgb(hex) {
+    return [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+}
+
 export function lerpColor(hexA, hexB, t) {
-    const parse = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-    const a = parse(hexA);
-    const b = parse(hexB);
+    const a = hexToRgb(hexA);
+    const b = hexToRgb(hexB);
     const [r, g, bl] = a.map((v, i) => Math.round(v + (b[i] - v) * t));
     return `rgb(${r},${g},${bl})`;
 }

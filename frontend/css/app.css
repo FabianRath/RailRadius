@@ -1627,6 +1627,15 @@ input[type="number"]::-webkit-inner-spin-button {
     gap: 8px;
 }
 
+/* The graph or the landscape, whichever the tab shows */
+.network-pane:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    gap: 8px;
+    min-height: 0;
+}
+
 .network-graph-controls {
     align-items: center;
 }
@@ -1762,6 +1771,29 @@ input[type="number"]::-webkit-inner-spin-button {
 .graph-swatch-5 { background: var(--graph-6); }
 .graph-swatch-6 { background: var(--graph-7); }
 .graph-swatch-7 { background: var(--graph-other); }
+
+.landscape-map {
+    flex: 1;
+    border: 1px solid var(--line);
+    background: var(--landscape-0);
+}
+
+.landscape-height {
+    accent-color: var(--accent);
+}
+
+.landscape-swatch {
+    width: 18px;
+    height: 12px;
+}
+
+.landscape-swatch-0 { background: var(--landscape-0); }
+.landscape-swatch-1 { background: var(--landscape-1); }
+.landscape-swatch-2 { background: var(--landscape-2); }
+.landscape-swatch-3 { background: var(--landscape-3); }
+.landscape-swatch-4 { background: var(--landscape-4); }
+.landscape-swatch-5 { background: var(--landscape-5); }
+.landscape-swatch-6 { background: var(--landscape-6); }
 
 /* The hovered station, at the top across from the legend */
 .network-graph-hover {

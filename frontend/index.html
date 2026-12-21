@@ -634,39 +634,67 @@
             </section>
             <section class="admin-view admin-network-view" id="networkGraphView" data-view="network" role="tabpanel"
                 hidden>
-                <form class="admin-buttons network-graph-controls" id="networkGraphForm">
-                    <div class="network-graph-search">
-                        <div class="board-from-row">
-                            <span class="board-from-icon" data-icon="search"></span>
-                            <input type="text" class="station-search-input" id="networkGraphStation"
-                                placeholder="Search a station" autocomplete="off" aria-label="Station in the centre">
-                            <button type="button" class="network-graph-clear" id="networkGraphClear" hidden
-                                aria-label="Back to the whole network" title="Back to the whole network"><span
-                                data-icon="x"></span></button>
-                        </div>
-                        <div class="station-results" id="networkGraphResults"></div>
-                    </div>
-                    <label class="network-graph-depth">Links away
-                        <input type="number" class="panel-input" id="networkGraphDepth" min="1" max="1000" value="3">
-                    </label>
-                    <button type="submit" class="admin-btn">Show</button>
-                    <button type="button" class="admin-btn" id="networkGraphWhole">Whole network</button>
-                    <button type="button" class="admin-btn" id="networkGraphFit">Fit</button>
+                <div class="admin-buttons" role="group" aria-label="View of the network">
+                    <button type="button" class="admin-btn" data-network-view="graph"
+                        aria-pressed="true">Graph</button>
+                    <button type="button" class="admin-btn" data-network-view="landscape"
+                        aria-pressed="false">Landscape</button>
                     <button type="button" class="admin-btn" id="networkGraphFullscreen">Fullscreen</button>
-                    <button type="button" class="admin-btn" id="networkGraphRefresh">Reload data</button>
-                </form>
-                <div class="feed-summary" id="networkGraphStatus" role="status">Open this tab to load the graph.</div>
-                <p class="network-graph-hint">Each dot is a station, each line links two stations a train runs between
-                    without stopping. Positions come from the links alone, not from geography; separate parts of the
-                    network lie apart in rows, largest first. Colours are the timetable feeds, bigger dots have more
-                    links. Click a station to see its neighbourhood, × or "Whole network" to go back. Drag to pan, use
-                    the mouse wheel to zoom, closer in for names.</p>
-                <div class="network-graph-stage">
-                    <canvas class="network-graph-canvas" id="networkGraphCanvas" aria-label="Rail network station graph"
-                            tabindex="0"></canvas>
-                    <ul class="network-graph-legend" id="networkGraphLegend" aria-label="Timetable feeds"></ul>
-                    <div class="network-graph-hover" id="networkGraphHover" role="status">Hover over a station for
-                        details.</div>
+                </div>
+                <div class="network-pane" data-network-pane="graph">
+                    <form class="admin-buttons network-graph-controls" id="networkGraphForm">
+                        <div class="network-graph-search">
+                            <div class="board-from-row">
+                                <span class="board-from-icon" data-icon="search"></span>
+                                <input type="text" class="station-search-input" id="networkGraphStation"
+                                    placeholder="Search a station" autocomplete="off" aria-label="Station in the centre">
+                                <button type="button" class="network-graph-clear" id="networkGraphClear" hidden
+                                    aria-label="Back to the whole network" title="Back to the whole network"><span
+                                    data-icon="x"></span></button>
+                            </div>
+                            <div class="station-results" id="networkGraphResults"></div>
+                        </div>
+                        <label class="network-graph-depth">Links away
+                            <input type="number" class="panel-input" id="networkGraphDepth" min="1" max="1000" value="3">
+                        </label>
+                        <button type="submit" class="admin-btn">Show</button>
+                        <button type="button" class="admin-btn" id="networkGraphWhole">Whole network</button>
+                        <button type="button" class="admin-btn" id="networkGraphFit">Fit</button>
+                        <button type="button" class="admin-btn" id="networkGraphRefresh">Reload data</button>
+                    </form>
+                    <div class="feed-summary" id="networkGraphStatus" role="status">Open this tab to load the graph.</div>
+                    <p class="network-graph-hint">Each dot is a station, each line links two stations a train runs between
+                        without stopping. Positions come from the links alone, not from geography; separate parts of the
+                        network lie apart in rows, largest first. Colours are the timetable feeds, bigger dots have more
+                        links. Click a station to see its neighbourhood, × or "Whole network" to go back. Drag to pan, use
+                        the mouse wheel to zoom, closer in for names.</p>
+                    <div class="network-graph-stage">
+                        <canvas class="network-graph-canvas" id="networkGraphCanvas" aria-label="Rail network station graph"
+                                tabindex="0"></canvas>
+                        <ul class="network-graph-legend" id="networkGraphLegend" aria-label="Timetable feeds"></ul>
+                        <div class="network-graph-hover" id="networkGraphHover" role="status">Hover over a station for
+                            details.</div>
+                    </div>
+                </div>
+                <div class="network-pane" data-network-pane="landscape" hidden>
+                    <div class="admin-buttons network-graph-controls">
+                        <label class="network-graph-depth">Height
+                            <input type="range" class="landscape-height" id="landscapeHeight" min="0" max="3" step="0.1"
+                                value="1">
+                        </label>
+                        <button type="button" class="admin-btn" id="landscapeHome">Reset view</button>
+                        <button type="button" class="admin-btn" id="landscapeRefresh">Reload data</button>
+                    </div>
+                    <div class="feed-summary" id="landscapeStatus" role="status"></div>
+                    <p class="network-graph-hint">Peaks are stations, ridges are the tracks between them: four times the
+                        trains is twice the height. Between two stops a train is drawn on its likely route. The mountains
+                        grow as the map zooms out, so compare heights within one zoom level only. Countries whose
+                        timetable has expired are flat. Drag to pan, drag with the right button to tilt and turn.</p>
+                    <div class="network-graph-stage">
+                        <div class="landscape-map" id="landscapeMap"></div>
+                        <ul class="network-graph-legend" id="landscapeLegend" aria-label="Trains per average day"
+                            hidden></ul>
+                    </div>
                 </div>
             </section>
         </dialog>
