@@ -2,7 +2,7 @@
 // and filtering are in result-list-rules.js; picking a station opens its connection as a click on its dot does.
 import { listedStations, SORT_ORDERS } from './result-list-rules.js';
 import { isListShown, showStationList } from './station-details.js';
-import { changesText, countryBadgeHtml, escapeHtml, fmtMins } from './util.js';
+import { changesText, countryBadgeHtml, escapeHtml, fmtMins, untimedBadgeHtml } from './util.js';
 import { MAX_TRANSFER_LEVEL } from './map.js';
 import { t } from './i18n.js';
 import { localStationName, stationName } from './station-names.js';
@@ -125,6 +125,7 @@ function rowHtml(station) {
         + '<span class="result-station">'
         + `<span class="result-name">${escapeHtml(stationName(station.stopId, station.stopName))}</span>`
         + countryBadgeHtml(station.country)
+        + untimedBadgeHtml(station.untimed)
         + (local === null ? '' : `<span class="journey-local-name">${escapeHtml(local)}</span>`)
         + '</span>'
         + '<span class="result-side">'

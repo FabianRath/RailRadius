@@ -1190,8 +1190,10 @@ input[type="number"]::-webkit-inner-spin-button {
 }
 
 /* Days not published per date (#259): an outline, so it reads as a caveat beside the train, not as a second train.
-   A timetable RailRadius adapted itself (#245) is the same caveat in the sources list */
+   A line without timetable (#297) and, in the sources list, a timetable RailRadius adapted itself (#245) are the same
+   kind of caveat */
 .estimated-badge,
+.untimed-badge,
 .adapted-tag {
     display: inline-block;
     margin-left: 6px;

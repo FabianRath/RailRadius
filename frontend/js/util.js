@@ -28,6 +28,13 @@ export function fmtChanges(count) {
 }
 
 /** "direct" for a journey without changes, else the count of changes; nothing when it is unknown. */
+/** Beside a station or train of the network reach that rides a line without timetable (#297). */
+export function untimedBadgeHtml(untimed) {
+    if (untimed !== true) return '';
+    return `<span class="untimed-badge" title="${escapeHtml(t('journey.untimedTitle'))}">`
+        + `${escapeHtml(t('journey.untimed'))}</span>`;
+}
+
 export function changesText(transfers) {
     if (transfers == null) return '';
     if (transfers === 0) return t('journey.direct');
