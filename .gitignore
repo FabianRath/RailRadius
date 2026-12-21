@@ -56,3 +56,6 @@ council-transcript-*.md
 
 # Local tiles of the redesign prototype (prototype/redesign branch), never served by main
 /frontend/prototype-tiles/
+
+# Personal shortcut that runs git pull
+/gitpull.bat
