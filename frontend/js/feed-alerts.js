@@ -1,6 +1,8 @@
-// Alerts tab of the admin panel: the daily email about served feeds whose trains end soon (F29), and per-feed pauses.
+// Alerts tab of the admin panel: the daily email about served feeds whose trains end soon (F29) or have
+// thinned out (#365), and per-feed pauses.
 // A pause holds until the feed's trains end on another day, i.e. until new data for it is served.
 import { fetchFeedAlerts, pauseFeedAlert, resumeFeedAlert, sendTestFeedAlert, setFeedAlertsEnabled } from './api.js';
+import { trainsHtml } from './feeds.js';
 import { escapeHtml } from './util.js';
 
 const toggle = document.getElementById('alertToggle');
@@ -59,16 +61,18 @@ function overview(status) {
         ? `Daily email to ${status.recipient}.`
         : 'Mail is not configured (spring.mail.host, railradius.feeds.alerts.to), so nothing is sent.';
     const paused = status.feeds.filter(feed => feed.paused).length;
-    return `${mail} ${status.feeds.length} served feed(s) end within ${status.alertDays} days, ${paused} paused.`;
+    return `${mail} ${status.feeds.length} served feed(s) end within ${status.alertDays} days or have thinned out, `
+        + `${paused} paused.`;
 }
 
 function alertRowHtml(alert) {
     const source = escapeHtml(alert.source);
     const daysClass = alert.daysLeft < 0 ? 'feed-state-expired' : 'feed-state-expiring';
     const earlyEnding = alert.earlyEndingOperators.map(end => escapeHtml(end.operator)).join(', ') || '–';
+    const trains = alert.thinnedOut ? trainsHtml(alert.trainsPerDay) : '';
     const state = alert.paused ? '<span class="feed-muted">paused</span>' : 'in the email';
     return `<tr><td>${source}</td><td>${alert.trainsEnd}</td><td class="${daysClass}">${alert.daysLeft}</td>`
-        + `<td class="feed-wrap">${earlyEnding}</td><td>${alert.lastServiceDate}</td><td>${state}</td>`
+        + `<td class="feed-wrap">${earlyEnding}${trains}</td><td>${alert.lastServiceDate}</td><td>${state}</td>`
         + `<td><button type="button" class="admin-btn" data-source="${source}" data-paused="${alert.paused}">`
         + `${alert.paused ? 'Resume' : 'Pause'}</button></td></tr>`;
 }

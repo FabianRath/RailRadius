@@ -47,6 +47,7 @@ class FeedUpdateCenterTest {
     private static final LocalDate AFTER_ZETA = LocalDate.of(2026, 10, 5);
     private static final LocalDate LATER_ZETA_LAST_DAY = LocalDate.of(2027, 3, 29);
     private static final int EXPIRING_DAYS = 30;
+    private static final double THINNED_OUT_SHARE = 0.35;
     private static final String EARLY_OPERATOR = "Early Rail";
     private static final String FEED_PATH = "/feed.zip";
     private static final String MIRROR_PATH = "/mirror.zip";
@@ -77,7 +78,9 @@ class FeedUpdateCenterTest {
                 austria;https://example.org/at.zip
                 germany;https://example.org/de.zip
                 """);
-        center = new FeedUpdateCenter(new FeedRegistry(feedList.toString()), new FeedDownloader(environment), loadProgress,
+        ThinningCheck thinningCheck = new ThinningCheck(THINNED_OUT_SHARE);
+        center = new FeedUpdateCenter(new FeedRegistry(feedList.toString()),
+                new FeedDownloader(environment, thinningCheck), thinningCheck, loadProgress,
                 new GtfsDirectory(gtfsDir.toString()), meters);
         ReflectionTestUtils.setField(center, "expiringDays", EXPIRING_DAYS);
         expectSources("zeta");
@@ -142,6 +145,87 @@ class FeedUpdateCenterTest {
         zipZetaEndingIn2027(gtfsDir.resolve("gtfs_zeta.zip"));
 
         assertThat(center.statuses(DURING_ZETA).getFirst().getState()).isEqualTo(State.OK);
+    }
+
+    @Test
+    void feedWithOneLeftoverDateFarAheadHasThinnedOut() throws IOException {
+        Path folder = zetaFolder(text -> text.replace("20260329", "20260301"));
+        appendLine(folder.resolve("calendar_dates.txt"), "ALL,20270329,1");
+        GtfsTestFixtures.zipFolder(folder, gtfsDir.resolve("gtfs_zeta.zip"));
+
+        FeedStatus status = center.statuses(DURING_ZETA).getFirst();
+
+        assertThat(status.getState()).isEqualTo(State.THINNED_OUT);
+        assertThat(status.getLastServiceDate()).isEqualTo(LATER_ZETA_LAST_DAY);
+        assertThat(status.getTrainsPerDay().getBusiestWeek()).isEqualTo(6);
+        assertThat(status.getTrainsPerDay().getNextWeeks()).containsExactly(0, 0, 0, 0);
+    }
+
+    @Test
+    void feedWithOnlyAFewTrainsLeftHasThinnedOut() throws IOException {
+        zipThinnedOutZeta(gtfsDir.resolve("gtfs_zeta.zip"));
+
+        FeedStatus status = center.statuses(DURING_ZETA).getFirst();
+
+        assertThat(status.getState()).isEqualTo(State.THINNED_OUT);
+        assertThat(status.getEarlyEndingOperators()).isEmpty();
+        assertThat(status.getTrainsPerDay().getNextWeeks()).containsExactly(1, 1, 1, 1);
+    }
+
+    @Test
+    void feedWhoseBusesRunOnAfterItsTrainsHasThinnedOut() throws IOException {
+        Path folder = zetaFolder(text -> text.replace("20260329", "20260301"));
+        appendLine(folder.resolve("routes.txt"), "BR,B1,Zeta Bus,3");
+        appendLine(folder.resolve("trips.txt"), "BR,BUS,BT1");
+        appendLine(folder.resolve("calendar.txt"), "BUS,1,1,1,1,1,1,1,20260105,20270329");
+        GtfsTestFixtures.zipFolder(folder, gtfsDir.resolve("gtfs_zeta.zip"));
+
+        assertThat(center.statuses(DURING_ZETA).getFirst().getState()).isEqualTo(State.THINNED_OUT);
+    }
+
+    @Test
+    void aQuietHolidayWeekLeavesTheFeedOk() throws IOException {
+        Path folder = zetaFolder(text -> text.replace("20260329", "20270329"));
+        // No weekday trains from Tuesday to Friday, which leaves about 60 % of the week's trains
+        for (String day : List.of("20260310", "20260311", "20260312", "20260313")) {
+            appendLine(folder.resolve("calendar_dates.txt"), "WD," + day + ",2");
+        }
+        GtfsTestFixtures.zipFolder(folder, gtfsDir.resolve("gtfs_zeta.zip"));
+
+        assertThat(center.statuses(DURING_ZETA).getFirst().getState()).isEqualTo(State.OK);
+    }
+
+    @Test
+    void fullerDownloadThatEndsEarlierReplacesAThinnedOutZip() throws IOException {
+        zipThinnedOutZeta(gtfsDir.resolve("gtfs_zeta.zip"));
+        Path served = tempDir.resolve("full.zip");
+        GtfsTestFixtures.zipFeed("zeta", served);
+        serve(HTTP_OK, Files.readAllBytes(served), false);
+
+        FeedDownloadResult result = center.download(feed(), DURING_ZETA);
+
+        assertThat(result.getOutcome()).isEqualTo(Outcome.REPLACED);
+        assertThat(result.getBefore().getState()).isEqualTo(State.THINNED_OUT);
+        assertThat(result.getAfter().getLastServiceDate()).isEqualTo(ZETA_LAST_DAY);
+    }
+
+    @Test
+    void thinnedOutDownloadIsRejectedThoughItEndsLater() throws IOException {
+        GtfsTestFixtures.zipFeed("zeta", gtfsDir.resolve("gtfs_zeta.zip"));
+        serve(HTTP_OK, Files.readAllBytes(zipThinnedOutZeta(tempDir.resolve("thin.zip"))), false);
+
+        FeedDownloadResult result = center.download(feed(), DURING_ZETA);
+
+        assertThat(result.getOutcome()).isEqualTo(Outcome.REJECTED);
+        assertThat(result.getMessage()).contains("only [1, 1, 1, 1] trains a day");
+    }
+
+    @Test
+    void thinnedOutDownloadReplacesAnExpiredZip() throws IOException {
+        GtfsTestFixtures.zipFeed("zeta", gtfsDir.resolve("gtfs_zeta.zip"));
+        serve(HTTP_OK, Files.readAllBytes(zipThinnedOutZeta(tempDir.resolve("thin.zip"))), false);
+
+        assertThat(center.download(feed(), ZETA_LAST_DAY.plusDays(1)).getOutcome()).isEqualTo(Outcome.REPLACED);
     }
 
     @Test
@@ -656,6 +740,12 @@ class FeedUpdateCenterTest {
     /** zeta with its weekly services running a year longer. */
     private Path zipZetaEndingIn2027(Path zipFile) throws IOException {
         return zipZeta(zipFile, text -> text.replace("20260329", "20270329"));
+    }
+
+    /** zeta until 2026-03-01, then only its one daily train until 2027. */
+    private Path zipThinnedOutZeta(Path zipFile) throws IOException {
+        return zipZeta(zipFile, text -> text.replace("ALL,1,1,1,1,1,1,1,20260105,20260329",
+                "ALL,1,1,1,1,1,1,1,20260105,20270329").replace("20260329", "20260301"));
     }
 
     private Path zipZeta(Path zipFile, UnaryOperator<String> edit) throws IOException {

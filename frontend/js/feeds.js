@@ -6,9 +6,9 @@ import { escapeHtml, fmtBytes } from './util.js';
 
 const STATE_LABELS = {
     MISSING: 'Missing', OK: 'OK', EXPIRING: 'Expiring', EXPIRED: 'Expired', NOT_YET_VALID: 'Not yet valid', NO_CALENDAR: 'No calendar',
-    UNREADABLE: 'Unreadable',
+    UNREADABLE: 'Unreadable', THINNED_OUT: 'Thinned out',
 };
-const OUTDATED_STATES = ['EXPIRED', 'EXPIRING'];
+const OUTDATED_STATES = ['EXPIRED', 'THINNED_OUT', 'EXPIRING'];
 // A fresh checkout has no zips; "Download outdated" fetches them too
 const TO_DOWNLOAD_STATES = ['MISSING', ...OUTDATED_STATES];
 const ISO_DATE_LENGTH = 10;
@@ -28,7 +28,7 @@ export function initFeeds() {
     document.getElementById('feedRefresh').addEventListener('click', refreshFeeds);
     document.getElementById('feedDownloadOutdated').addEventListener('click', () => downloadFeeds(
         feeds.filter(feed => feed.downloadUrl && TO_DOWNLOAD_STATES.includes(feed.state)),
-        'missing, expired or expiring'));
+        'missing, expired, thinned-out or expiring'));
     document.getElementById('feedDownloadAll').addEventListener('click', () => downloadFeeds(
         feeds.filter(feed => feed.downloadUrl), 'downloadable'));
     rows.addEventListener('click', event => {
@@ -99,7 +99,8 @@ function overview() {
     const outdated = feeds.filter(feed => OUTDATED_STATES.includes(feed.state)).length;
     const missing = feeds.filter(feed => feed.state === 'MISSING').length;
     const manual = feeds.filter(feed => !feed.downloadUrl).length;
-    return `${feeds.length} feeds: ${missing} missing, ${outdated} expired or expiring, ${manual} updated by hand.`;
+    return `${feeds.length} feeds: ${missing} missing, ${outdated} expired, thinned out or expiring, `
+        + `${manual} updated by hand.`;
 }
 
 function downloadSummary(sources) {
@@ -121,9 +122,16 @@ function feedRowHtml(feed) {
     const downloaded = feed.downloadedAt?.slice(0, ISO_DATE_LENGTH) ?? '–';
     return `<tr><td>${escapeHtml(feed.source)}</td><td>${runsUntil}</td><td>${feed.daysLeft ?? '–'}</td>`
         + `<td class="feed-wrap"><span class="${stateClass}">${STATE_LABELS[feed.state]}</span>`
+        + `${feed.state === 'THINNED_OUT' ? trainsHtml(feed.trainsPerDay) : ''}`
         + `${feed.earlyEndingOperators.map(operatorEndHtml).join('')}</td><td>${size}</td>`
         + `<td>${downloaded}</td><td class="feed-wrap">${sourceHtml(feed)}</td><td>${downloadButtonHtml(feed)}</td>`
         + `<td class="feed-wrap">${resultHtml(results.get(feed.source))}</td></tr>`;
+}
+
+// A feed that still runs but with hardly any trains (#365)
+export function trainsHtml(trains) {
+    return `<div class="feed-muted" title="Trains per day in each of the next four weeks">`
+        + `${trains.nextWeeks.join(', ')} trains a day, ${trains.busiestWeek} in the busiest week</div>`;
 }
 
 // A main operator whose trains stop before the calendar ends (B34)

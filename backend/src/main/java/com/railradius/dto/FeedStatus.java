@@ -18,9 +18,10 @@ public class FeedStatus {
 
     /**
      * Declared in the order the admin panel lists feeds: the ones that need action first. {@code MISSING}: an
-     * expected feed (see {@code railradius.feeds.sources}) has no zip yet.
+     * expected feed (see {@code railradius.feeds.sources}) has no zip yet. {@code THINNED_OUT}: it still runs, but
+     * one of the coming weeks has hardly any trains against its busiest one (#365).
      */
-    public enum State { MISSING, EXPIRED, NOT_YET_VALID, NO_CALENDAR, UNREADABLE, EXPIRING, OK }
+    public enum State { MISSING, EXPIRED, THINNED_OUT, NOT_YET_VALID, NO_CALENDAR, UNREADABLE, EXPIRING, OK }
 
     private String source;
     private String fileName;
@@ -37,6 +38,8 @@ public class FeedStatus {
      * earliest first. The first one decides {@link State#EXPIRING}, as its trains are gone before the calendar ends.
      */
     private List<OperatorEnd> earlyEndingOperators;
+    /** Null without a calendar. */
+    private TrainOutlook trainsPerDay;
     private State state;
     /** From {@code gtfs-feeds.txt}; null for feeds that are downloaded by hand. */
     private String downloadUrl;

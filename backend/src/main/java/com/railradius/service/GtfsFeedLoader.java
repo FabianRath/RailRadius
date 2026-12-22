@@ -168,7 +168,7 @@ public class GtfsFeedLoader {
             GtfsTripLoader.FeedTables tables = GtfsTripLoader.feedTables(
                     source, clock, routes, trips, canonicalServices, rawToCanonicalService,
                     rawToCanonical, stations, hiddenRawStops, notRailTrips, new ConcurrentHashMap<>(),
-                    TripFrequencies.load(zipFile, trips.keySet()));
+                    TripFrequencies.load(zipFile, trips::containsKey));
             List<ParsedFeed.Trip> parsedTrips = tripLoader.loadStopTimes(zipFile, tables, tripBatchSize);
             return new ParsedFeed(appliedOverrides, timespan, canonicalServices, stations, parsedTrips,
                     GtfsTripLoader.removedStations(tables), translatedNames, expired);

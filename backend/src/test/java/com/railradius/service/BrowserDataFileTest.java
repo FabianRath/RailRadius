@@ -216,7 +216,7 @@ class BrowserDataFileTest {
     }
 
     private static FeedTimespan feed(String source, LocalDate firstDay, LocalDate lastDay) {
-        return new FeedTimespan(source, new FeedValidity(firstDay, lastDay), List.of());
+        return new FeedTimespan(source, new FeedValidity(firstDay, lastDay), List.of(), List.of());
     }
 
     private BrowserDataFile.BrowserData writeAndRead(ServedGraph served) throws IOException {

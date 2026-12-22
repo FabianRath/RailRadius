@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.function.Predicate;
 import java.util.zip.ZipFile;
 
 import static com.railradius.service.GtfsCsvReader.field;
@@ -22,8 +22,8 @@ record TripFrequencies(Map<String, List<Integer>> departuresByTrip) {
 
     static final TripFrequencies NONE = new TripFrequencies(Map.of());
 
-    /** The windows of the given trips, by raw trip ID; none if the feed has no frequencies.txt. */
-    static TripFrequencies load(ZipFile zipFile, Set<String> railTripIds) throws IOException {
+    /** The windows of the trips whose raw ID passes {@code railTripId}, by that ID; none without a frequencies.txt. */
+    static TripFrequencies load(ZipFile zipFile, Predicate<String> railTripId) throws IOException {
         if (GtfsCsvReader.findEntry(zipFile, "frequencies.txt").isEmpty()) return NONE;
         Map<String, List<Integer>> departures = new HashMap<>();
         try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "frequencies.txt")) {
@@ -33,7 +33,7 @@ record TripFrequencies(Map<String, List<Integer>> departuresByTrip) {
             int headwayCol = csv.column("headway_secs");
             for (String[] row = csv.next(); row != null; row = csv.next()) {
                 String tripId = field(row, tripCol);
-                if (tripId == null || !railTripIds.contains(tripId)) continue;
+                if (tripId == null || !railTripId.test(tripId)) continue;
                 int startSeconds = GtfsTime.parseSeconds(field(row, startCol));
                 int endSeconds = GtfsTime.parseSeconds(field(row, endCol));
                 int headwaySeconds = GtfsCsvReader.parseInt(field(row, headwayCol));

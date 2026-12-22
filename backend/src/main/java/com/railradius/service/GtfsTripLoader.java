@@ -75,9 +75,7 @@ public class GtfsTripLoader {
         Map<String, NotRailRules.Rule> dropped = new HashMap<>();
         trips.entrySet().removeIf(entry -> {
             RailRoute route = routes.get(entry.getValue().routeId());
-            Optional<NotRailRules.Rule> rule = route.operator() == null ? Optional.empty()
-                    : notRailRules.ofAgency(source, route.operator());
-            if (rule.isEmpty()) rule = notRailRules.ofRoute(source, route.name());
+            Optional<NotRailRules.Rule> rule = notRailRules.of(source, route);
             rule.ifPresent(r -> dropped.put(entry.getKey(), r));
             return rule.isPresent();
         });

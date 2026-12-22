@@ -17,6 +17,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
@@ -35,7 +36,7 @@ import java.util.Set;
  * After a string table, the blocks are: stations (ID, name, parent station, country, time zone, region as string
  * indexes; latitude, longitude), translated names (stop, then its names as CSR), the trip infos (train number, headsign, operator by
  * store trip), the feed timespans (source, first and last day as epoch days, then the early-ending operators as CSR:
- * name and last day), and the store ({@link TimetableStore#writeTo}). A missing string is {@link #NO_STRING}, a
+ * name and last day, and the trains per day as CSR), and the store ({@link TimetableStore#writeTo}). A missing string is {@link #NO_STRING}, a
  * missing coordinate NaN.
  */
 @Component
@@ -43,7 +44,7 @@ import java.util.Set;
 public class BinaryCacheStore {
 
     /** Bump on every change of the layout or of how the store is built: a file with another version is not read. */
-    static final int FORMAT_VERSION = 7;
+    static final int FORMAT_VERSION = 8;
 
     private static final int NO_STRING = -1;
     private static final long BYTES_PER_MB = 1024 * 1024;
@@ -272,7 +273,10 @@ public class BinaryCacheStore {
         return tripInfos;
     }
 
-    /** Source, first and last day of each feed, then its early-ending operators (name, last day) as CSR. */
+    /**
+     * Source, first and last day of each feed, then its early-ending operators (name, last day) and its trains
+     * per day, both as CSR.
+     */
     private static int[][] feedColumns(List<FeedTimespan> feeds, StringTable strings) {
         int[] sources = new int[feeds.size()];
         int[] firstDays = new int[feeds.size()];
@@ -280,6 +284,8 @@ public class BinaryCacheStore {
         int[] operatorStart = new int[feeds.size() + 1];
         IntList operators = new IntList();
         IntList operatorLastDays = new IntList();
+        int[] trainStart = new int[feeds.size() + 1];
+        IntList trainsPerDay = new IntList();
         for (int feed = 0; feed < feeds.size(); feed++) {
             FeedTimespan timespan = feeds.get(feed);
             sources[feed] = strings.index(timespan.source());
@@ -290,9 +296,11 @@ public class BinaryCacheStore {
                 operatorLastDays.add(Math.toIntExact(end.getLastServiceDate().toEpochDay()));
             }
             operatorStart[feed + 1] = operators.size();
+            timespan.trainsPerDay().forEach(trainsPerDay::add);
+            trainStart[feed + 1] = trainsPerDay.size();
         }
         return new int[][] {sources, firstDays, lastDays, operatorStart, operators.toArray(),
-                operatorLastDays.toArray()};
+                operatorLastDays.toArray(), trainStart, trainsPerDay.toArray()};
     }
 
     private static List<FeedTimespan> readFeeds(BinaryBlocks.Reader in, String[] strings) throws IOException {
@@ -302,6 +310,8 @@ public class BinaryCacheStore {
         int[] operatorStart = in.ints();
         int[] operators = in.ints();
         int[] operatorLastDays = in.ints();
+        int[] trainStart = in.ints();
+        int[] trainsPerDay = in.ints();
         List<FeedTimespan> feeds = new ArrayList<>(sources.length);
         for (int feed = 0; feed < sources.length; feed++) {
             List<OperatorEnd> earlyEnding = new ArrayList<>();
@@ -310,7 +320,9 @@ public class BinaryCacheStore {
             }
             FeedValidity validity = new FeedValidity(LocalDate.ofEpochDay(firstDays[feed]),
                     LocalDate.ofEpochDay(lastDays[feed]));
-            feeds.add(new FeedTimespan(strings[sources[feed]], validity, List.copyOf(earlyEnding)));
+            List<Integer> trains =
+                    Arrays.stream(trainsPerDay, trainStart[feed], trainStart[feed + 1]).boxed().toList();
+            feeds.add(new FeedTimespan(strings[sources[feed]], validity, List.copyOf(earlyEnding), trains));
         }
         return feeds;
     }

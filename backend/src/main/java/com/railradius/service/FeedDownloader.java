@@ -52,6 +52,7 @@ public class FeedDownloader {
 
     // Fills in ${...} settings in feed headers, so credentials stay out of gtfs-feeds.txt
     private final Environment environment;
+    private final ThinningCheck thinningCheck;
     private final RouteTypes routeTypes = new RouteTypes();
     private final HttpClient httpClient = HttpClient.newBuilder()
             .followRedirects(HttpClient.Redirect.NORMAL)
@@ -64,7 +65,8 @@ public class FeedDownloader {
 
     /**
      * Downloads {@code feed} and replaces {@code target} with it, unless the download is no usable rail feed, is less
-     * than half the size of a {@code target} that still runs, does not run today or ends before {@code target} does. A
+     * than half the size of a {@code target} that still runs, does not run today, ends before {@code target} does or
+     * has hardly any trains ahead against it. One that has thinned out may be replaced by one that ends earlier. A
      * download that is a {@link FeedBundle} replaces the feed's zips with its parts that have rail routes, each
      * checked against its own current zip. A failed or rejected URL falls back to the feed's next one; if all fail,
      * the feed's zips are unchanged.
@@ -209,7 +211,7 @@ public class FeedDownloader {
     }
 
     private Optional<String> problemWith(Candidate candidate, LocalDate today) throws IOException {
-        FeedValidity validity;
+        FeedTimespan download;
         try (ZipFile zipFile = new ZipFile(candidate.file().toFile())) {
             List<String> missing = REQUIRED_FILES.stream()
                     .filter(name -> GtfsCsvReader.findEntry(zipFile, name).isEmpty())
@@ -218,23 +220,30 @@ public class FeedDownloader {
             if (!RailTripReader.hasRailRoutes(zipFile, candidate.source(), routeTypes)) {
                 return Optional.of("No rail routes in routes.txt");
             }
-            Optional<FeedValidity> read = FeedValidity.read(zipFile);
+            Optional<FeedTimespan> read = timespan(zipFile, candidate.source());
             if (read.isEmpty()) return Optional.of("No service days in calendar.txt or calendar_dates.txt");
-            validity = read.get();
+            download = read.get();
         }
-        Optional<LocalDate> currentLastDay = lastDay(candidate.target());
+        Optional<FeedTimespan> current = currentTimespan(candidate);
         // A new timetable year can be a fraction of the old one's size, and an expired zip is not worth protecting
-        boolean currentExpired = currentLastDay.isPresent() && currentLastDay.get().isBefore(today);
+        boolean currentExpired = current.isPresent() && current.get().validity().lastDay().isBefore(today);
         Optional<String> sizeProblem =
                 currentExpired ? Optional.empty() : sizeProblem(candidate.file(), candidate.target());
-        return sizeProblem.isPresent() ? sizeProblem : datesProblem(validity, currentLastDay, today);
+        if (sizeProblem.isPresent()) return sizeProblem;
+        Optional<String> datesProblem = datesProblem(download.validity(), today);
+        if (datesProblem.isPresent() || current.isEmpty() || currentExpired) return datesProblem;
+        return comparisonProblem(download, current.get(), today);
     }
 
-    /** The last service day of the zip a download would replace; empty if there is none or it can't be read. */
-    private static Optional<LocalDate> lastDay(Path zip) throws IOException {
-        if (!Files.exists(zip)) return Optional.empty();
-        try (ZipFile zipFile = new ZipFile(zip.toFile())) {
-            return FeedValidity.read(zipFile).map(FeedValidity::lastDay);
+    private static Optional<FeedTimespan> timespan(ZipFile zipFile, String source) throws IOException {
+        return FeedTimespan.read(zipFile, source, ServiceCalendarReader.load(zipFile));
+    }
+
+    /** Of the zip a download would replace; empty if there is none or it can't be read. */
+    private static Optional<FeedTimespan> currentTimespan(Candidate candidate) throws IOException {
+        if (!Files.exists(candidate.target())) return Optional.empty();
+        try (ZipFile zipFile = new ZipFile(candidate.target().toFile())) {
+            return timespan(zipFile, candidate.source());
         } catch (ZipException e) {
             return Optional.empty();
         }
@@ -248,14 +257,27 @@ public class FeedDownloader {
         return Optional.of("The download is only " + partBytes * PERCENT / targetBytes + "% of the current zip's size");
     }
 
-    private static Optional<String> datesProblem(FeedValidity validity, Optional<LocalDate> currentLastDay,
-            LocalDate today) {
+    private static Optional<String> datesProblem(FeedValidity validity, LocalDate today) {
         if (validity.lastDay().isBefore(today)) return Optional.of("The download expired on " + validity.lastDay());
         if (validity.firstDay().isAfter(today)) return Optional.of("The download starts on " + validity.firstDay());
-        if (currentLastDay.isPresent() && validity.lastDay().isBefore(currentLastDay.get())) {
-            return Optional.of("The download ends on " + validity.lastDay() + ", before the current zip ("
-                    + currentLastDay.get() + ")");
-        }
         return Optional.empty();
+    }
+
+    /**
+     * A thin download is refused even when the current zip has thinned out too: it would bring next to nothing, and
+     * with the old zip the busy weeks that show the feed as thinned out would be gone (#365).
+     */
+    private Optional<String> comparisonProblem(FeedTimespan download, FeedTimespan current, LocalDate today) {
+        if (thinningCheck.isThinnedOut(download, current, today)) {
+            return Optional.of("The download has only "
+                    + thinningCheck.outlook(download, today).getNextWeeks() + " trains a day in the next weeks, the "
+                    + "current zip's busiest week has " + thinningCheck.outlook(current, today).getBusiestWeek());
+        }
+        boolean fuller = thinningCheck.isThinnedOut(current, today)
+                && thinningCheck.trainsAhead(download, today) > thinningCheck.trainsAhead(current, today);
+        LocalDate lastDay = download.validity().lastDay();
+        LocalDate currentLastDay = current.validity().lastDay();
+        if (fuller || !lastDay.isBefore(currentLastDay)) return Optional.empty();
+        return Optional.of("The download ends on " + lastDay + ", before the current zip (" + currentLastDay + ")");
     }
 }

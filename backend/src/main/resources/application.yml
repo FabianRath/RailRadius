@@ -93,7 +93,10 @@ railradius:
     # Update center: a feed whose last service day, or the last day of one of its main rail operators, is at most
     # this many days away counts as expiring
     expiring-days: 30
-    # How often the update center logs missing, expired and expiring feeds (first check right after startup)
+    # A feed has thinned out, and is in the alert mail, when one of its next 4 weeks has at most this share of the
+    # trains of its busiest week. Christmas brings healthy feeds down to about half
+    thinned-out-share: 0.35
+    # How often the update center logs missing, expired, thinned-out and expiring feeds (first check right after startup)
     check-interval: PT24H
     # Comma-separated sources that belong in the GTFS directory; one without a zip is listed as MISSING in the
     # update center, ready to download. Empty = every feed in gtfs-feeds.txt
