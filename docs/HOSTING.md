@@ -155,7 +155,7 @@ Rebuilding the store or the jar needs the dev machine; from the phone only roll 
 
 - **4 vCores and 8 GB RAM, run with `-Xmx2g -XX:+UseCompactObjectHeaders`** and the default gate (2 searches at once, 6 queued). Measured at `-Xmx1280m` in S25 below, where the process peaked at ~1.5 GB working set. Raised to `-Xmx2g` on 2026-12-13 (#244): with #267's engine and Japan the heap sat close to 1280m (see the Japan measurements), and the world feeds still to come need room. 8 GB still leaves plenty for the OS.
 - RAM: 4 GB would fit too. Below `-Xmx1g` it gets tight: `-Xmx768m` still answers everything but with constant full GCs, and at `-Xmx640m` searches fail with the `error` event.
-- CPU: since #341 a search in the Rust engine spreads its large rounds over all processors the JVM sees, as the Java search did, so the 2 permits share the 4 vCores and one search alone uses them all. Shared vCores are slower than the dev machine's cores, so judge S24's targets on the server. See the measurements of the Rust engine on the server.
+- CPU: since #341 a search in the Rust engine spreads its large rounds over all processors the JVM sees, as the Java search did, so the 2 permits share the 4 vCores and one search alone uses them all. Shared vCores are slower than the dev machine's cores, so judge S24's targets on the server. Measured there on 2026-12-22: 5 transfers p50 0.9 s, p95 1.3 s ([On the live server](#on-the-live-server-351-2026-12-22)).
 - More permits don't help: 4 permits need ~1.5 GB heap and a burst of 8 large searches finished no sooner.
 - **Chosen (2026-11-29): netcup VPS Lite 2 G12.5s with Ubuntu 26.04 LTS** (4 vCores, 8 GB, 160 GB SSD; €9.50/month incl. VAT, 3-month term, price as of 2026-10-13). Reasons in `docs/decisions.md`. Budget option: VPS Lite 1 G12.5s (2 vCores, 4 GB, 80 GB, €5.86/month, 6-month term), with ~1.5× slower searches. Before S25 the candidate was VPS Lite 3 (8 vCores, 16 GB, €16.66/month) for the legacy engine's `-Xmx9g`.
 
@@ -391,6 +391,16 @@ On 4 processors the Rust engine is now faster than the Java search, by ~20 % at 
 `MALLOC_ARENA_MAX=2` saves only ~110 MB now (2,379 MB; 5 transfers 461 / 703 ms, burst 3.4 s), so the service does not set it; the resident set fits the server's 8 GB either way.
 
 Results: `SearchSnapshot` strict dumps of the 19 starts at 0–5 transfers (today 2026-12-20) are byte-identical to the engine's before #341, on 4 and on 12 threads.
+
+### On the live server (#351, 2026-12-22)
+railradius.de itself (netcup VPS Lite 2, 4 shared vCores, 8 GB) right after the release of that day: `dev` at 7d4d16e, full data store of 2026-12-21 (96 feeds), `-Xmx2g`, the service as visitors get it, so with the warmer on. The `full` starts of `bench-stations.txt`, one search after the other over localhost with the admin token, minimum change time 1 min. 17 of the 20 count: Hegyeshalom and Brennero have new IDs in Austria's new feed (#366), and Vienna's result was already stored. The `done` event's `calculationTimeMs`, ms:
+
+| Transfers | p50 | p95 / max |
+|---|---|---|
+| 3 | 466 | 865 |
+| 5 | 887 | 1,299 |
+
+With 17 starts, p95 is the slowest one. The warmer may have run some 5-transfer searches in advance or slowed others down, so compare these numbers with the tables above only roughly. Seven large 5-transfer searches at once (an eighth had one of the two old IDs) were all answered, the last after 7.0 s. Resident set 2,186 MB before and 2,703 MB after, also the peak, so the server's 8 GB leave plenty of room.
 
 ## Search horizon: 4 weeks by default (#274, 2026-12-18)
 Full data store of 2026-12-15 (copied, not rebuilt), today 2026-12-18, the `full` starts of `bench-stations.txt` without `slovakia:5613850`, which the store no longer holds (19 starts), wait 0–180 min, no journey limit, dev machine (Ryzen 5 3600XT, 12 threads), one run each. Base: `dev` at ae45d2d (a year as weekday × 6-week period); `4w` and `all` the two horizons of #274 (`BENCH_HORIZON`). Server: `bench.sh times full` against `-Xmx3g`, warmer off, sum and p50 / p95 over the starts, ms:
