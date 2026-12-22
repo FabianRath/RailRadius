@@ -1959,6 +1959,7 @@ input[type="number"]::-webkit-inner-spin-button {
     color: var(--ok);
 }
 
+.feed-state-thinned-out,
 .feed-state-expiring,
 .feed-result-busy {
     color: var(--accent);

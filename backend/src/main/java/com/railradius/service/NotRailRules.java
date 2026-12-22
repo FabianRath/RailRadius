@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.service.RailTripReader.RailRoute;
 import com.railradius.util.ResourceLines;
 
 import java.util.Arrays;
@@ -78,6 +79,12 @@ final class NotRailRules {
     /** The rule that makes every route of that name not rail: its short name, or its long name if it has none. */
     Optional<Rule> ofRoute(String source, String routeName) {
         return find(source, Kind.ROUTE, rule -> rule.value.equals(routeName));
+    }
+
+    /** The rule that makes every trip of the route not rail, by its agency or its name. */
+    Optional<Rule> of(String source, RailRoute route) {
+        Optional<Rule> ofAgency = route.operator() == null ? Optional.empty() : ofAgency(source, route.operator());
+        return ofAgency.isPresent() ? ofAgency : ofRoute(source, route.name());
     }
 
     /** The rule that makes a trip calling at the raw stop not rail. */

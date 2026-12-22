@@ -43,14 +43,16 @@ import java.util.zip.ZipFile;
 @RequiredArgsConstructor
 public class FeedUpdateCenter {
 
-    private static final Set<State> OUTDATED = Set.of(State.EXPIRED, State.EXPIRING);
-    private static final Set<State> TO_DOWNLOAD = Set.of(State.MISSING, State.EXPIRED, State.EXPIRING);
+    private static final Set<State> OUTDATED = Set.of(State.EXPIRED, State.THINNED_OUT, State.EXPIRING);
+    private static final Set<State> TO_DOWNLOAD =
+            Set.of(State.MISSING, State.EXPIRED, State.THINNED_OUT, State.EXPIRING);
     private static final Comparator<FeedStatus> BY_STATE_AND_DAYS_LEFT = Comparator
             .comparing(FeedStatus::getState)
             .thenComparing(FeedStatus::getDaysLeft, Comparator.nullsLast(Comparator.naturalOrder()));
 
     private final FeedRegistry registry;
     private final FeedDownloader downloader;
+    private final ThinningCheck thinningCheck;
     private final GtfsLoadProgress loadProgress;
     private final GtfsDirectory gtfsDirectory;
     private final MeterRegistry meters;
@@ -101,9 +103,10 @@ public class FeedUpdateCenter {
     public void logOutdatedFeeds() {
         List<FeedStatus> statuses = statuses();
         List<FeedStatus> outdated = statuses.stream().filter(status -> OUTDATED.contains(status.getState())).toList();
-        outdated.forEach(status -> log.warn("Feed {} {}: last service day {} ({} days left), ending early: {}",
+        outdated.forEach(status -> log.warn(
+                "Feed {} {}: last service day {} ({} days left), ending early: {}, trains per day: {}",
                 status.getSource(), status.getState(), status.getLastServiceDate(), status.getDaysLeft(),
-                status.getEarlyEndingOperators()));
+                status.getEarlyEndingOperators(), status.getTrainsPerDay()));
         List<String> missing = statuses.stream()
                 .filter(status -> status.getState() == State.MISSING)
                 .map(FeedStatus::getSource)
@@ -111,8 +114,8 @@ public class FeedUpdateCenter {
         if (!missing.isEmpty()) {
             log.warn("Feeds without a zip: {}. Download them in the admin panel (Feeds tab)", missing);
         }
-        log.info("Feed check: {} feeds, {} missing, {} expired or expiring", statuses.size(), missing.size(),
-                outdated.size());
+        log.info("Feed check: {} feeds, {} missing, {} expired, thinned out or expiring", statuses.size(),
+                missing.size(), outdated.size());
     }
 
     /** Empty if the source has no download URL. A part of a bundled feed downloads the whole feed. */
@@ -120,7 +123,7 @@ public class FeedUpdateCenter {
         return registry.of(FeedFiles.feed(source)).map(feed -> download(feed, LocalDate.now()));
     }
 
-    /** Downloads every missing, expired or expiring feed that has a download URL, one after the other. */
+    /** Downloads every missing, expired, thinned-out or expiring feed that has a download URL, one after the other. */
     public List<FeedDownloadResult> downloadOutdated() {
         LocalDate today = LocalDate.now();
         return statuses(today).stream()
@@ -225,6 +228,7 @@ public class FeedUpdateCenter {
                     .lastServiceDate(validity.lastDay())
                     .daysLeft(ChronoUnit.DAYS.between(today, validity.lastDay()))
                     .earlyEndingOperators(timespan.earlyEndingOperators())
+                    .trainsPerDay(thinningCheck.outlook(timespan, today))
                     .state(state(timespan, today))
                     .build();
         } catch (IOException e) {
@@ -246,6 +250,7 @@ public class FeedUpdateCenter {
     private State state(FeedTimespan timespan, LocalDate today) {
         if (timespan.validity().lastDay().isBefore(today)) return State.EXPIRED;
         if (timespan.validity().firstDay().isAfter(today)) return State.NOT_YET_VALID;
+        if (thinningCheck.isThinnedOut(timespan, today)) return State.THINNED_OUT;
         if (!timespan.trainsEnd().isAfter(today.plusDays(expiringDays))) return State.EXPIRING;
         return State.OK;
     }

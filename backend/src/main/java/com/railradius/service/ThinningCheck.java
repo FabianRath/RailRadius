@@ -1,0 +1,66 @@
+package com.railradius.service;
+
+import com.railradius.dto.TrainOutlook;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import java.time.LocalDate;
+import java.util.stream.IntStream;
+
+/**
+ * Finds feeds whose trains have almost all run out though a few still run, or a single leftover date lies ahead
+ * (#365). A feed has thinned out when one of the coming weeks has at most a set share of the trains of its busiest
+ * week. Only whole weeks before the feed's last day count: a feed that simply ends soon is expiring instead.
+ */
+@Component
+public class ThinningCheck {
+
+    private static final int DAYS_PER_WEEK = 7;
+    private static final int WEEKS_AHEAD = 4;
+    // A season back, so a summer timetable is not held against the winter's
+    private static final int DAYS_BACK = 120;
+
+    private final double maxShare;
+
+    public ThinningCheck(@Value("${railradius.feeds.thinned-out-share:0.35}") double maxShare) {
+        this.maxShare = maxShare;
+    }
+
+    boolean isThinnedOut(FeedTimespan feed, LocalDate today) {
+        return isThinnedOut(feed, feed, today);
+    }
+
+    /** Whether {@code download} has so few trains ahead that {@code current} would have thinned out with them. */
+    boolean isThinnedOut(FeedTimespan download, FeedTimespan current, LocalDate today) {
+        if (download.trainsPerDay().isEmpty()) return false;
+        double limit = busiestWeek(current, today) * maxShare;
+        return IntStream.range(0, WEEKS_AHEAD)
+                .mapToObj(week -> today.plusWeeks(week))
+                .filter(start -> !start.plusDays(DAYS_PER_WEEK - 1).isAfter(download.validity().lastDay()))
+                .anyMatch(start -> download.trains(start, DAYS_PER_WEEK) <= limit);
+    }
+
+    int trainsAhead(FeedTimespan feed, LocalDate today) {
+        return feed.trains(today, WEEKS_AHEAD * DAYS_PER_WEEK);
+    }
+
+    TrainOutlook outlook(FeedTimespan feed, LocalDate today) {
+        return TrainOutlook.builder()
+                .busiestWeek(perDay(busiestWeek(feed, today)))
+                .nextWeeks(IntStream.range(0, WEEKS_AHEAD)
+                        .mapToObj(week -> perDay(feed.trains(today.plusWeeks(week), DAYS_PER_WEEK)))
+                        .toList())
+                .build();
+    }
+
+    /** The coming weeks count too: a new zip may start today. */
+    private static int busiestWeek(FeedTimespan feed, LocalDate today) {
+        return IntStream.rangeClosed(-DAYS_BACK, (WEEKS_AHEAD - 1) * DAYS_PER_WEEK)
+                .map(day -> feed.trains(today.plusDays(day), DAYS_PER_WEEK))
+                .max().orElseThrow();
+    }
+
+    private static int perDay(int trainsPerWeek) {
+        return Math.toIntExact(Math.round((double) trainsPerWeek / DAYS_PER_WEEK));
+    }
+}

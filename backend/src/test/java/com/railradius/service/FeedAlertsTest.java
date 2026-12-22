@@ -13,10 +13,12 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -24,6 +26,7 @@ import static org.assertj.core.api.Assertions.tuple;
 class FeedAlertsTest {
 
     private static final int ALERT_DAYS = 14;
+    private static final double THINNED_OUT_SHARE = 0.35;
     private static final String RECIPIENT = "owner@example.org";
     private static final LocalDate TODAY = LocalDate.of(2026, 10, 15);
     private static final LocalDate IN_FIVE_DAYS = TODAY.plusDays(5);
@@ -73,7 +76,7 @@ class FeedAlertsTest {
     @Test
     void aMainOperatorThatStopsEarlyMakesTheFeedDue() {
         OperatorEnd early = new OperatorEnd("Early Rail", IN_FIVE_DAYS);
-        serve(new FeedTimespan("austria", new FeedValidity(TODAY.minusYears(1), IN_A_YEAR), List.of(early)));
+        serve(new FeedTimespan("austria", new FeedValidity(TODAY.minusYears(1), IN_A_YEAR), List.of(early), List.of()));
         FeedAlerts alerts = alerts();
         alerts.setEnabled(true);
 
@@ -82,6 +85,24 @@ class FeedAlertsTest {
         assertThat(mailSender.sent.getFirst().getText())
                 .contains("austria: trains end " + IN_FIVE_DAYS + " (in 5 days); ending early: Early Rail, "
                         + "the feed runs until " + IN_A_YEAR);
+    }
+
+    @Test
+    void aFeedWithHardlyAnyTrainsLeftIsDueThoughItRunsForAYear() {
+        FeedValidity validity = new FeedValidity(TODAY.minusDays(10), IN_A_YEAR);
+        int dayCount = (int) ChronoUnit.DAYS.between(validity.firstDay(), validity.lastDay()) + 1;
+        List<Integer> trains = IntStream.range(0, dayCount).mapToObj(day -> day < 10 ? 100 : 5).toList();
+        serve(new FeedTimespan("spain", validity, List.of(), trains), feed("germany", IN_A_YEAR));
+        FeedAlerts alerts = alerts();
+        alerts.setEnabled(true);
+
+        alerts.sendDailyAlert(TODAY);
+
+        assertThat(alerts.status(TODAY).getFeeds()).extracting(FeedAlert::getSource, FeedAlert::isThinnedOut)
+                .containsExactly(tuple("spain", true));
+        assertThat(mailSender.sent.getFirst().getText())
+                .contains("spain: ", "only 5, 5, 5, 5 trains a day in the next weeks, 100 in the busiest")
+                .doesNotContain("germany");
     }
 
     @Test
@@ -172,7 +193,7 @@ class FeedAlertsTest {
 
     /** A new instance reads the settings file, as after a restart. */
     private FeedAlerts alerts(Optional<JavaMailSender> sender) {
-        FeedAlerts alerts = new FeedAlerts(graph, sender);
+        FeedAlerts alerts = new FeedAlerts(graph, new ThinningCheck(THINNED_OUT_SHARE), sender);
         ReflectionTestUtils.setField(alerts, "alertDays", ALERT_DAYS);
         ReflectionTestUtils.setField(alerts, "recipient", RECIPIENT);
         ReflectionTestUtils.setField(alerts, "sender", "");
@@ -182,7 +203,7 @@ class FeedAlertsTest {
     }
 
     private static FeedTimespan feed(String source, LocalDate lastDay) {
-        return new FeedTimespan(source, new FeedValidity(lastDay.minusYears(1), lastDay), List.of());
+        return new FeedTimespan(source, new FeedValidity(lastDay.minusYears(1), lastDay), List.of(), List.of());
     }
 
     private void serve(FeedTimespan... feeds) {
