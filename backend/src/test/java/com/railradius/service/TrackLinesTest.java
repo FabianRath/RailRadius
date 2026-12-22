@@ -47,6 +47,15 @@ class TrackLinesTest {
     }
 
     @Test
+    void aStationBetweenTwoFarApartPointsOfTheTrackIsCovered() {
+        // Half way from A to M, which are 5 km apart
+        Station between = Station.builder().id("t:B").latitude((TrackTestNetworks.A_LAT + TrackTestNetworks.M_LAT) / 2)
+                .longitude((TrackTestNetworks.A_LON + TrackTestNetworks.M_LON) / 2).build();
+
+        assertThat(new TrackLines(TrackTestNetworks.bend(), 10).coverage(List.of(between))).isEqualTo(1);
+    }
+
+    @Test
     void aStopWithoutCoordinatesHasNoLine() {
         ReachableStation journey = journey(List.of("t:A", "t:N"), train("t:A", "t:N"));
 

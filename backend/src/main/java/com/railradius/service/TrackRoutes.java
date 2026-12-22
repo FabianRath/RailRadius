@@ -32,7 +32,7 @@ final class TrackRoutes {
     private TrackRoutes() {
     }
 
-    /** A point of the track near a station, with the cost of reaching it from the station. */
+    /** A point of the track a station reaches, with the cost of reaching it from the station. */
     private record Snap(int point, double costMeters) {
     }
 
@@ -51,10 +51,17 @@ final class TrackRoutes {
     private record Entry(double estimateMeters, double costMeters, int junction) {
     }
 
-    /** The points along the track from the first station to the second; empty without such a path. */
+    /**
+     * The points along the track from the first station to the second; empty without such a path. No points if both
+     * stations lie between the same two neighbouring ones: the track between them is straight.
+     */
     static Optional<int[]> route(TrackNetwork network, double fromLat, double fromLon, double toLat, double toLon) {
-        List<Snap> sources = snaps(network, fromLat, fromLon);
-        List<Snap> targets = snaps(network, toLat, toLon);
+        List<TrackNetwork.Passing> fromPassings =
+                network.passingsBetweenPoints(fromLat, fromLon, SNAP_RADIUS_METERS);
+        List<TrackNetwork.Passing> toPassings = network.passingsBetweenPoints(toLat, toLon, SNAP_RADIUS_METERS);
+        if (shareAPiece(fromPassings, toPassings)) return Optional.of(new int[0]);
+        List<Snap> sources = snaps(network, fromLat, fromLon, fromPassings);
+        List<Snap> targets = snaps(network, toLat, toLon, toPassings);
         if (sources.isEmpty() || targets.isEmpty()) return Optional.empty();
         double maxCostMeters = Coordinates.distanceMeters(fromLat, fromLon, toLat, toLon) * MAX_DETOUR_FACTOR
                 + MAX_DETOUR_EXTRA_METERS;
@@ -111,11 +118,28 @@ final class TrackRoutes {
         return bestJunction;
     }
 
-    /** The points near the station, each with the cost of reaching it from the station. */
-    private static List<Snap> snaps(TrackNetwork network, double lat, double lon) {
+    private static boolean shareAPiece(List<TrackNetwork.Passing> some, List<TrackNetwork.Passing> others) {
+        return some.stream().anyMatch(a -> others.stream()
+                .anyMatch(b -> a.chain() == b.chain() && a.position() == b.position()));
+    }
+
+    /**
+     * The points near the station, and both ends of each piece that passes it far from its ends (#368), each with the
+     * cost of reaching it from the station.
+     */
+    private static List<Snap> snaps(TrackNetwork network, double lat, double lon,
+                                    List<TrackNetwork.Passing> passings) {
         List<Snap> snaps = new ArrayList<>();
         network.forEachPointNear(lat, lon, SNAP_RADIUS_METERS, point -> snaps.add(new Snap(point,
                 SNAP_COST_FACTOR * Coordinates.distanceMeters(lat, lon, network.lat(point), network.lon(point)))));
+        for (TrackNetwork.Passing passing : passings) {
+            int before = network.pointAt(passing.chain(), passing.position());
+            int after = network.pointAt(passing.chain(), passing.position() + 1);
+            double reachMeters = SNAP_COST_FACTOR * passing.distanceMeters();
+            double pieceMeters = costFactor(network, passing.chain()) * network.distanceMeters(before, after);
+            snaps.add(new Snap(before, reachMeters + passing.share() * pieceMeters));
+            snaps.add(new Snap(after, reachMeters + (1 - passing.share()) * pieceMeters));
+        }
         return snaps;
     }
 
@@ -188,7 +212,7 @@ final class TrackRoutes {
         return network.kind(chain).costFactor;
     }
 
-    /** Never more than the rest of the way: every target point lies within the snap radius of the station. */
+    /** Never more than the rest of the way: a target point lies within the snap radius, or costs its way there. */
     private static double remainingMeters(TrackNetwork network, int junction, double toLat, double toLon) {
         double straight = Coordinates.distanceMeters(network.lat(junction), network.lon(junction), toLat, toLon);
         return Math.max(0, straight - SNAP_RADIUS_METERS);
