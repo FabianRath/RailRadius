@@ -456,6 +456,54 @@ class FeedUpdateCenterTest {
     }
 
     @Test
+    void muchSmallerDownloadReplacesAnExpiredZip() throws IOException {
+        zipZeta(gtfsDir.resolve("gtfs_zeta.zip"), UnaryOperator.identity(), PADDING_BYTES);
+        serve(HTTP_OK, Files.readAllBytes(zipZetaEndingIn2027(tempDir.resolve("new.zip"))), false);
+
+        FeedDownloadResult result = center.download(feed(), ZETA_LAST_DAY.plusDays(1));
+
+        assertThat(result.getOutcome()).isEqualTo(Outcome.REPLACED);
+        assertThat(result.getAfter().getLastServiceDate()).isEqualTo(LATER_ZETA_LAST_DAY);
+    }
+
+    @Test
+    void muchSmallerDownloadIsRejectedOnTheCurrentZipsLastDay() throws IOException {
+        zipZeta(gtfsDir.resolve("gtfs_zeta.zip"), UnaryOperator.identity(), PADDING_BYTES);
+        serve(HTTP_OK, Files.readAllBytes(zipZetaEndingIn2027(tempDir.resolve("new.zip"))), false);
+
+        FeedDownloadResult result = center.download(feed(), ZETA_LAST_DAY);
+
+        assertThat(result.getOutcome()).isEqualTo(Outcome.REJECTED);
+        assertThat(result.getMessage()).contains("of the current zip's size");
+    }
+
+    @Test
+    void expiredDownloadIsRejectedWhenTheCurrentZipHasExpiredToo() throws IOException {
+        Path zip = gtfsDir.resolve("gtfs_zeta.zip");
+        zipZeta(zip, UnaryOperator.identity(), PADDING_BYTES);
+        byte[] original = Files.readAllBytes(zip);
+        Path served = tempDir.resolve("zeta.zip");
+        GtfsTestFixtures.zipFeed("zeta", served);
+        serve(HTTP_OK, Files.readAllBytes(served), false);
+
+        FeedDownloadResult result = center.download(feed(), AFTER_ZETA);
+
+        assertThat(result.getOutcome()).isEqualTo(Outcome.REJECTED);
+        assertThat(result.getMessage()).isEqualTo("The download expired on " + ZETA_LAST_DAY);
+        assertThat(Files.readAllBytes(zip)).isEqualTo(original);
+    }
+
+    @Test
+    void timetableYearInTheUrlIsFilledInWhenDownloading() throws IOException {
+        serve("/timetable_2026.zip", HTTP_OK,
+                Files.readAllBytes(zipZetaEndingIn2027(tempDir.resolve("new.zip"))), false);
+
+        FeedDownloadResult result = center.download(feed("/timetable_{timetable-year}.zip"), DURING_ZETA);
+
+        assertThat(result.getOutcome()).isEqualTo(Outcome.REPLACED);
+    }
+
+    @Test
     void downloadStartingAfterTodayIsRejected() throws IOException {
         Path served = tempDir.resolve("zeta.zip");
         GtfsTestFixtures.zipFeed("zeta", served);
