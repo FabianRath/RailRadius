@@ -64,10 +64,10 @@ public class FeedDownloader {
 
     /**
      * Downloads {@code feed} and replaces {@code target} with it, unless the download is no usable rail feed, is less
-     * than half the size of {@code target}, does not run today or ends before {@code target} does. A download that
-     * is a {@link FeedBundle} replaces the feed's zips with its parts that have rail routes, each checked against its
-     * own current zip. A failed or rejected URL falls back to the feed's next one; if all fail, the feed's zips are
-     * unchanged.
+     * than half the size of a {@code target} that still runs, does not run today or ends before {@code target} does. A
+     * download that is a {@link FeedBundle} replaces the feed's zips with its parts that have rail routes, each
+     * checked against its own current zip. A failed or rejected URL falls back to the feed's next one; if all fail,
+     * the feed's zips are unchanged.
      */
     Replacement replace(FeedSource feed, Path target, LocalDate today) throws IOException, InterruptedException {
         // A fresh checkout has no GTFS directory yet
@@ -76,7 +76,8 @@ public class FeedDownloader {
         List<String> rejections = new ArrayList<>();
         List<Candidate> candidates = new ArrayList<>();
         try {
-            for (FeedUrl url : feed.urls()) {
+            for (FeedUrl registered : feed.urls()) {
+                FeedUrl url = registered.on(today);
                 Optional<String> rejection = tryUrl(feed.source(), url, download, target, today, candidates);
                 if (rejection.isEmpty()) {
                     swapIn(feed.source(), candidates);
@@ -221,8 +222,12 @@ public class FeedDownloader {
             if (read.isEmpty()) return Optional.of("No service days in calendar.txt or calendar_dates.txt");
             validity = read.get();
         }
-        Optional<String> sizeProblem = sizeProblem(candidate.file(), candidate.target());
-        return sizeProblem.isPresent() ? sizeProblem : datesProblem(validity, lastDay(candidate.target()), today);
+        Optional<LocalDate> currentLastDay = lastDay(candidate.target());
+        // A new timetable year can be a fraction of the old one's size, and an expired zip is not worth protecting
+        boolean currentExpired = currentLastDay.isPresent() && currentLastDay.get().isBefore(today);
+        Optional<String> sizeProblem =
+                currentExpired ? Optional.empty() : sizeProblem(candidate.file(), candidate.target());
+        return sizeProblem.isPresent() ? sizeProblem : datesProblem(validity, currentLastDay, today);
     }
 
     /** The last service day of the zip a download would replace; empty if there is none or it can't be read. */
