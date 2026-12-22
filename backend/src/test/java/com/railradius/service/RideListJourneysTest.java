@@ -29,17 +29,21 @@ class RideListJourneysTest {
     private record Fixture(TransitGraph graph, BrowserDataStore browserData, RideListJourneys journeys) {
 
         String version() {
-            return browserData.current().orElseThrow().version();
+            return browserData.current().getFirst().version();
         }
 
         CompactResult search(String startId, int maxTransfers) {
+            return search(startId, maxTransfers, NetworkMode.LIVE);
+        }
+
+        CompactResult search(String startId, int maxTransfers, NetworkMode mode) {
             return GtfsTestFixtures.search(graph).search(startId, maxTransfers, MIN_WAIT_MINUTES, MAX_WAIT_MINUTES,
-                    CompactReachabilitySearch.NO_DEADLINE, paths -> {});
+                    mode, SearchHorizon.FOUR_WEEKS, NativeReachabilitySearch.NO_DEADLINE, paths -> {});
         }
     }
 
     private Fixture fixture(SearchRateLimiter rateLimiter, String... feeds) throws IOException {
-        TransitGraph graph = GtfsTestFixtures.load(tempDir.resolve("load"), feeds);
+        TransitGraph graph = GtfsTestFixtures.loadWithWorldBorders(tempDir.resolve("load"), feeds);
         BrowserDataStore browserData = GtfsTestFixtures.browserDataStore(tempDir, graph);
         browserData.buildServed();
         return new Fixture(graph, browserData,
@@ -52,7 +56,11 @@ class RideListJourneysTest {
     }
 
     private static RideListJourneyRequest request(String version, List<CompactResult.Ride> rides) {
-        return new RideListJourneyRequest(version, MIN_WAIT_MINUTES, MAX_WAIT_MINUTES, rides.stream()
+        return request(version, null, rides);
+    }
+
+    private static RideListJourneyRequest request(String version, String mode, List<CompactResult.Ride> rides) {
+        return new RideListJourneyRequest(version, MIN_WAIT_MINUTES, MAX_WAIT_MINUTES, mode, null, rides.stream()
                 .map(ride -> new RidePosition(ride.trip(), ride.boardEvent(), ride.alightEvent())).toList());
     }
 
@@ -81,6 +89,38 @@ class RideListJourneysTest {
             }
             assertThat(checked).anyMatch(journey -> journey.endsWith(" 1"));
         }
+    }
+
+    // The America file's positions start at 0, after Europe's trips and events in the server's store (#258)
+    @Test
+    void ridesFromTheNorthAmericaFileGiveTheSameJourneyAsTheServersSearch() throws IOException {
+        Fixture fixture = fixture("alpha", "beta", "testamerica");
+        BrowserDataStore.Published america = fixture.browserData().current().getLast();
+        assertThat(america.region()).isEqualTo("north-america");
+        TransitGraph browser = TransitGraph.withToday(GtfsTestFixtures.TODAY);
+        browser.serve(BrowserDataStoreTest.read(america));
+        CompactResult inBrowser = GtfsTestFixtures.liveResult(browser, "testamerica:AM1", 1);
+        List<CompactResult.Ride> rides = ridesTo(inBrowser, "testamerica:AM3", 0);
+        CompactResult onServer = fixture.search("testamerica:AM1", 1);
+        assertThat(ridesTo(onServer, "testamerica:AM3", 0).getFirst().trip()).isGreaterThan(rides.getFirst().trip());
+
+        ReachableStation journey = fixture.journeys().journey(VISITOR, request(america.version(), rides))
+                .orElseThrow();
+
+        assertThat(journey).isEqualTo(
+                new JourneyLegBuilder().toReachableStation(onServer, "testamerica:AM3", 0).orElseThrow());
+    }
+
+    // America has 3 trips: trip 3 of its file would be a European trip of the server's store
+    @Test
+    void aTripPastTheVersionsRegionIsRejected() throws IOException {
+        Fixture fixture = fixture("alpha", "beta", "testamerica");
+        BrowserDataStore.Published america = fixture.browserData().current().getLast();
+        RideListJourneyRequest request = new RideListJourneyRequest(america.version(), MIN_WAIT_MINUTES,
+                MAX_WAIT_MINUTES, null, null, List.of(new RidePosition(3, 0, 1)));
+
+        assertThatThrownBy(() -> fixture.journeys().journey(VISITOR, request))
+                .isInstanceOf(SearchRefusal.class).hasMessageContaining("trip does not exist");
     }
 
     @Test
@@ -147,6 +187,18 @@ class RideListJourneysTest {
                 .isInstanceOf(SearchRefusal.class).hasMessageContaining("1 to 6 rides");
         assertThatThrownBy(() -> fixture.journeys().journey(VISITOR, request(fixture.version(), List.of())))
                 .isInstanceOf(SearchRefusal.class).hasMessageContaining("1 to 6 rides");
+    }
+
+    // mu expired, so only the theoretical mode rides its trains (#280)
+    @Test
+    void ridesOnAnExpiredFeedsTrainGiveAJourneyOnlyInTheTheoreticalMode() throws IOException {
+        Fixture fixture = fixture("beta", "mu");
+        List<CompactResult.Ride> rides = ridesTo(fixture.search("beta:B1", 2, NetworkMode.THEORETICAL), "mu:M3", 2);
+
+        assertThat(fixture.journeys().journey(VISITOR, request(fixture.version(), "theoretical", rides)))
+                .hasValueSatisfying(journey -> assertThat(journey.getStopId()).isEqualTo("mu:M3"));
+        assertThatThrownBy(() -> fixture.journeys().journey(VISITOR, request(fixture.version(), rides)))
+                .isInstanceOf(SearchRefusal.class).hasMessageContaining("theoretical");
     }
 
     @Test

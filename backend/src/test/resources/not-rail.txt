@@ -1,6 +1,13 @@
 # The tests' not-rail rules (#129): on the test classpath this file comes first and replaces the app's. The trips
-# are in gtfs-mini's germany and france feeds (see its README).
+# are in gtfs-mini's germany, france and testjapan feeds (see its README).
 ## Bus lines published as rail
 germany;agency;Germany Bus
 ## Coaches filed under train routes
 france;stop-prefix;StopPoint:OCECar TER-
+## Metro stations that through trains also call at
+testjapan;stop;JM1
+testjapan;stop;JM2
+## Metro hops between two rail stations
+testjapan;edge;JE|JD
+## Replacement buses filed under a train type
+germany;route;SEV

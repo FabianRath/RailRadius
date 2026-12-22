@@ -120,7 +120,7 @@ class JourneyRunningDaysTest {
         TimetableStore store = TimetableStore.build(network);
 
         ServiceDays days = JourneyRunningDays.withRide(JourneyRunningDays.SoFar.START, store, store.firstEvent(0),
-                store.firstEvent(0) + 3, TransitGraph.withToday(DAY_ONE)).days();
+                store.firstEvent(0) + 3, TransitGraph.withToday(DAY_ONE), SearchHorizon.FOUR_WEEKS).days();
 
         assertThat(days.epochDays()).containsExactly((int) DAY_ONE.toEpochDay(), (int) DAY_ONE.toEpochDay() + 1);
     }
@@ -128,7 +128,7 @@ class JourneyRunningDaysTest {
     /** A → B → C → B. */
     private static void addLoopTrip(RailNetwork network, String tripId, String serviceId) {
         List<String> stops = List.of("x:A", "x:B", "x:C", "x:B");
-        network.addTrip(tripId, stops, NO_INFO, serviceId);
+        network.addTrip(tripId, stops, NO_INFO, serviceId, DataQuality.EXACT);
         for (int leg = 0; leg < stops.size() - 1; leg++) {
             network.addConnection(connection(tripId, stops, leg));
         }

@@ -1,0 +1,9 @@
+stop_id,stop_name,stop_lat,stop_lon
+TB,TR กรุงเทพ;TR Bangkok,13.7400,100.5200
+TA,TR อยุธยา;TR Ayutthaya,14.3500,100.5800
+TN,TR รังสิต	;TR Rangsit,13.9900,100.6100
+TS,สยาม;Siam,13.7450,100.5340
+TC,TR เชียงใหม่;TR Chiang Mai,18.7800,98.9900
+TL,TR ลำปาง;TR Lampang,18.2900,99.5000
+TK,TR ขอนแก่น;TR Khon Kaen,16.4300,102.8300
+TG,TR บ้านผี;TR Ban Phi,13.9000,100.9000

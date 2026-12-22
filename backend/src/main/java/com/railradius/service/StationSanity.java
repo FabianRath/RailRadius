@@ -7,7 +7,6 @@ import com.railradius.model.Connection;
 import com.railradius.model.Station;
 import com.railradius.util.Coordinates;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -53,8 +52,6 @@ public class StationSanity {
     private static final double SECONDS_PER_HOUR = 3600;
     private static final double MAX_LATITUDE_DEG = 90;
     private static final double MAX_LONGITUDE_DEG = 180;
-    // Natural Earth's 1:10m coast puts true coastal stations up to ~1 km into the sea (Split)
-    private static final double COUNTRY_TOLERANCE_METERS = 5000;
     private static final String STORE_SUFFIX = ".bin";
     private static final String REPORT_SUFFIX = "-sanity.json";
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -63,10 +60,9 @@ public class StationSanity {
     private final Path reportFile;
     private volatile StationSanityReport report;
 
-    StationSanity(CountryLocator countryLocator,
-                  @Value("${railradius.gtfs.store-file:data/gtfs-store.bin}") String storeFile) {
+    StationSanity(CountryLocator countryLocator, BinaryCacheStore binaryCacheStore) {
         this.countryLocator = countryLocator;
-        Path store = Path.of(storeFile).toAbsolutePath();
+        Path store = Path.of(binaryCacheStore.path());
         String name = store.getFileName().toString();
         String base = name.endsWith(STORE_SUFFIX) ? name.substring(0, name.length() - STORE_SUFFIX.length()) : name;
         this.reportFile = store.resolveSibling(base + REPORT_SUFFIX);
@@ -163,9 +159,21 @@ public class StationSanity {
                 .toArray();
         int medianSeconds = durations[durations.length / 2];
         if (medianSeconds < 0) return Optional.empty();
-        double speedKmh = medianSeconds == 0 ? Double.POSITIVE_INFINITY
-                : distanceMeters / METERS_PER_KM / (medianSeconds / SECONDS_PER_HOUR);
+        double speedKmh = speedKmh(distanceMeters, medianSeconds);
         return speedKmh > MAX_SPEED_KMH ? Optional.of(new Edge(from, to, distanceMeters, speedKmh)) : Optional.empty();
+    }
+
+    /**
+     * Whether a train covering the distance in that time runs faster than any train, by the same limits as the
+     * {@code speed} rule; the loader drops a trip with such a hop (#244: placeholder times of one minute per stop).
+     */
+    static boolean fasterThanAnyTrain(double distanceMeters, int seconds) {
+        return distanceMeters >= MIN_SPEED_CHECK_DISTANCE_METERS && seconds >= 0
+                && speedKmh(distanceMeters, seconds) > MAX_SPEED_KMH;
+    }
+
+    private static double speedKmh(double distanceMeters, int seconds) {
+        return seconds == 0 ? Double.POSITIVE_INFINITY : distanceMeters / METERS_PER_KM / (seconds / SECONDS_PER_HOUR);
     }
 
     /**
@@ -188,7 +196,7 @@ public class StationSanity {
             double lon = station.getLongitude();
             if (Math.abs(lat) > MAX_LATITUDE_DEG || Math.abs(lon) > MAX_LONGITUDE_DEG) {
                 flagged.add(flag(station, "range", "coordinates out of range"));
-            } else if (!countryLocator.isNearCountry(lat, lon, COUNTRY_TOLERANCE_METERS)) {
+            } else if (countryLocator.countryAt(lat, lon).isEmpty()) {
                 Optional<String> swapped = Math.abs(lon) <= MAX_LATITUDE_DEG
                         ? countryLocator.countryAt(lon, lat) : Optional.empty();
                 flagged.add(swapped

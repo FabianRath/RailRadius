@@ -1,0 +1,4 @@
+stop_id,stop_name,stop_lat,stop_lon,parent_station
+M1,Beta City,47.5000,17.5000,
+M2,Mu Town,47.4000,17.6000,
+M3,Mu Lake,47.3000,17.7000,

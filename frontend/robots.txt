@@ -1,0 +1,5 @@
+# The map and the legal pages may be indexed; the API serves data and searches, not pages
+User-agent: *
+Disallow: /api/
+
+Sitemap: https://railradius.de/sitemap.xml

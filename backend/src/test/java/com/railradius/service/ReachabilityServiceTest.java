@@ -35,8 +35,12 @@ class ReachabilityServiceTest {
     private static final int BIG_SEARCH_COST = 87;
     private static final int SERVICE_UNAVAILABLE = 503;
     private static final int FRIDAY = 5;
+    // More transfers than any fixture journey takes
+    private static final int MAX_TRANSFERS_ANYWHERE = 5;
     private static final List<Integer> MONDAY_TO_FRIDAY = List.of(1, 2, 3, 4, FRIDAY);
     private static final List<Integer> EVERY_WEEKDAY = List.of(1, 2, 3, 4, FRIDAY, 6, 7);
+    // zeta's first day: the 4 weeks the search looks ahead from it hold every weekday 4 times, enough for a pattern
+    private static final LocalDate ZETA_FIRST_DAY = LocalDate.of(2026, 1, 5);
 
     @TempDir
     static Path tempDir;
@@ -119,6 +123,38 @@ class ReachabilityServiceTest {
                 .containsExactly("beta:B1", "beta:B1", "beta:B2");
     }
 
+    // #242: pi's times are on Brussels time, rho's on London time, an hour behind
+    @Test
+    void transferBetweenFeedsInDifferentTimeZonesWaitsByOneClock(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.load(dir, "pi", "rho");
+        ReachableStation cambridge = find(query(graph, "pi:PB", 1, 0, 180), "rho:RC").orElseThrow();
+
+        // PT1 arrives 08:00 Brussels time, 07:00 in London: RT1 (06:50) has left, RT2 (07:20) leaves 20 min later
+        assertThat(cambridge.getLegs())
+                .extracting(JourneyLeg::getDepartureTime, JourneyLeg::getArrivalTime, JourneyLeg::getDurationMinutes)
+                .containsExactly(tuple("06:00:00", "07:00:00", 120), tuple(null, null, 20),
+                        tuple("07:20:00", "08:00:00", 40));
+        assertThat(cambridge.getTotalDurationMinutes()).isEqualTo(180);
+    }
+
+    // #257: the test feed in America is a network of its own, far from Europe's
+    @Test
+    void searchesNeverCrossBetweenEuropeAndAmerica(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.load(dir, "alpha", "beta", "testamerica");
+
+        assertThat(reachedStations(graph, "testamerica:AM1")).isNotEmpty()
+                .allMatch(stopId -> stopId.startsWith("testamerica:"));
+        assertThat(reachedStations(graph, "alpha:A1")).isNotEmpty()
+                .noneMatch(stopId -> stopId.startsWith("testamerica:"));
+    }
+
+    private static List<String> reachedStations(TransitGraph graph, String start) {
+        List<String> reached = new ArrayList<>();
+        GtfsTestFixtures.liveResult(graph, start, MAX_TRANSFERS_ANYWHERE)
+                .forEachStation((stopId, paths) -> reached.add(stopId));
+        return reached;
+    }
+
     @Test
     void stationAndLegsCarryTheCountries(@TempDir Path dir) throws Exception {
         // KT1 runs from K1 in KA to L1 in LA (K3 was snapped into it), then LT1 continues to L2
@@ -186,7 +222,8 @@ class ReachabilityServiceTest {
             assertThatThrownBy(() -> service.journey(VISITOR, request, "alpha:A2"))
                     .isInstanceOf(SearchRefusal.class);
         }
-        assertThat(cache.contains(new SearchOptions("alpha:NOPE", 1, 0, 180))).isFalse();
+        assertThat(cache.contains(new SearchOptions("alpha:NOPE", 1, 0, 180, NetworkMode.LIVE,
+                SearchHorizon.FOUR_WEEKS))).isFalse();
         RecordingEmitter fullBudget = new RecordingEmitter();
         service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 5), fullBudget);
         assertThat(fullBudget.done().get("total")).isEqualTo(fullBudget.streamedStopIds().size());
@@ -243,27 +280,41 @@ class ReachabilityServiceTest {
                 .extracting(ReachableStation::getTotalDurationMinutes).isEqualTo(90); // ZT7 08:30, ZT2 09:30
     }
 
-    // B33: ZT6 runs only on 8 weekdays that calendar_dates.txt removes from ZT1's service. The search compares days
-    // by weekday and 6-week period, where they meet, so the journey is found but shows that no date fits.
+    // B33, #274: ZT6 runs only on weekdays that calendar_dates.txt removes from ZT1's service, and nothing else leaves
+    // Z1 on those days. The search compares exact dates, so it finds no journey whose trains share no day.
     @Test
-    void trainsOnlyRunningOnDaysRemovedFromTheOtherConnectWithAWarning(@TempDir Path dir) throws Exception {
+    void trainsOnlyRunningOnDaysRemovedFromTheOtherDoNotConnect(@TempDir Path dir) throws Exception {
         Search search = query(GtfsTestFixtures.load(dir, "zeta"), "zeta:Z1", 2, 0, 180);
 
-        ReachableStation holiday = find(search, "zeta:Z6").orElseThrow();
-        assertThat(holiday.getHasCommonDay()).isFalse();
-        assertThat(holiday.getRunningDays()).isNull();
+        assertThat(find(search, "zeta:Z6")).isEmpty();
+        assertThat(find(search, "zeta:Z4")).isPresent();
     }
 
-    // #186: ZT6 is the train that shares no day with ZT1, and each train says when it runs
+    // #274: ZT12 starts running on 2026-02-02, more than 4 weeks after the fixtures' today, 2026-01-01
     @Test
-    void journeyWithoutACommonDayShowsEachTrainsDaysAndTheOneThatBreaksThem(@TempDir Path dir) throws Exception {
-        ReachableStation holiday = find(query(GtfsTestFixtures.load(dir, "zeta"), "zeta:Z1", 2, 0, 180), "zeta:Z6")
-                .orElseThrow();
-        List<JourneyLeg> trains = holiday.getLegs().stream().filter(leg -> leg.getRunningDays() != null).toList();
+    void trainThatStartsRunningAfterTheFourWeeksAheadIsNotBoarded(@TempDir Path dir) throws Exception {
+        Search fromNewYear = query(GtfsTestFixtures.load(dir.resolve("new-year"), "zeta"), "zeta:Z1", 0, 0, 180);
+        Search twoWeeksLater = query(GtfsTestFixtures.load(dir.resolve("later"), LocalDate.of(2026, 1, 15), "zeta"),
+                "zeta:Z1", 0, 0, 180);
 
-        assertThat(trains).extracting(JourneyLeg::getBreaksCommonDay).containsExactly(false, true);
-        assertThat(trains.getFirst().getRunningDays().getWeekdays()).isEqualTo(MONDAY_TO_FRIDAY);
-        assertThat(trains.getLast().getRunningDays().getDayCount()).isEqualTo(8);
+        assertThat(find(fromNewYear, "zeta:Z10")).isEmpty();
+        RunningDays late = find(twoWeeksLater, "zeta:Z10").orElseThrow().getRunningDays();
+        // Only the days within the 4 weeks from 2026-01-15: 2026-02-02 to 2026-02-11
+        assertThat(late.getDayCount()).isEqualTo(10);
+        assertThat(late.getDates().getFirst()).isEqualTo("2026-02-02");
+        assertThat(late.getLastDate()).isEqualTo("2026-02-11");
+    }
+
+    // #274: over the whole timetable ZT12 is boarded, and its days run to the end of its service
+    @Test
+    void wholeTimetableBoardsATrainThatStartsRunningAfterTheFourWeeks(@TempDir Path dir) throws Exception {
+        ReachabilityService service = service(GtfsTestFixtures.load(dir, "zeta"));
+        SearchRequest wholeTimetable = new SearchRequest("zeta:Z1", 0, 0, 180, null, null, "all");
+
+        RunningDays late = service.journey(VISITOR, wholeTimetable, "zeta:Z10").orElseThrow().getRunningDays();
+
+        assertThat(late.getDates().getFirst()).isEqualTo("2026-02-02");
+        assertThat(late.getLastDate()).isEqualTo("2026-03-29");
     }
 
     // B25: Friday-only ZT4 arrives 23:30, Saturday-only ZT5 leaves 00:30, so they connect across midnight
@@ -277,7 +328,7 @@ class ReachabilityServiceTest {
 
     @Test
     void journeyShowsTheDaysOnWhichAllItsTrainsRun(@TempDir Path dir) throws Exception {
-        Search search = query(GtfsTestFixtures.load(dir, "zeta"), "zeta:Z1", 1, 0, 180);
+        Search search = query(GtfsTestFixtures.load(dir, ZETA_FIRST_DAY, "zeta"), "zeta:Z1", 1, 0, 180);
 
         assertThat(find(search, "zeta:Z4")).get().extracting(ReachabilityServiceTest::weekdaysOf)
                 .isEqualTo(MONDAY_TO_FRIDAY);
@@ -289,8 +340,8 @@ class ReachabilityServiceTest {
     // #186: each train runs on its own day, so the Saturday train after midnight says Saturday
     @Test
     void eachTrainOfAJourneyShowsTheDaysItRuns(@TempDir Path dir) throws Exception {
-        ReachableStation night = find(query(GtfsTestFixtures.load(dir, "zeta"), "zeta:Z1", 1, 0, 180), "zeta:Z5")
-                .orElseThrow();
+        ReachableStation night = find(query(GtfsTestFixtures.load(dir, ZETA_FIRST_DAY, "zeta"), "zeta:Z1", 1, 0, 180),
+                "zeta:Z5").orElseThrow();
 
         assertThat(night.getLegs()).filteredOn(leg -> leg.getRunningDays() != null)
                 .extracting(leg -> leg.getRunningDays().getWeekdays(), JourneyLeg::getBreaksCommonDay)
@@ -484,7 +535,8 @@ class ReachabilityServiceTest {
         service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), emitter);
 
         assertThat(emitter.sendAttempts).isEqualTo(1);
-        assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180))).isFalse();
+        assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180, NetworkMode.LIVE,
+                SearchHorizon.FOUR_WEEKS))).isFalse();
     }
 
     @Test
@@ -506,7 +558,8 @@ class ReachabilityServiceTest {
 
         assertThat(emitter.texts).noneMatch(text -> text.contains("event:error"));
         assertThat(emitter.completed).isTrue();
-        assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180))).isTrue();
+        assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180, NetworkMode.LIVE,
+                SearchHorizon.FOUR_WEEKS))).isTrue();
     }
 
     @Test
@@ -520,7 +573,8 @@ class ReachabilityServiceTest {
 
         service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), emitter);
 
-        assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180))).isFalse();
+        assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180, NetworkMode.LIVE,
+                SearchHorizon.FOUR_WEEKS))).isFalse();
         assertThat(gate.runIfFree(() -> true)).isPresent();
     }
 
@@ -528,7 +582,7 @@ class ReachabilityServiceTest {
     void clientThatStopsReadingDoesNotKeepTheSearchFromFinishingAndFreeingItsPermit() throws Exception {
         SearchGate gate = GtfsTestFixtures.gate(1, 0);
         ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(gtfs);
-        ReachabilityService service = serviceWithGate(cache, gate, CompactReachabilitySearch.NO_DEADLINE);
+        ReachabilityService service = serviceWithGate(cache, gate, NativeReachabilitySearch.NO_DEADLINE);
         StalledClientEmitter emitter = new StalledClientEmitter();
 
         Thread stream = Thread.ofVirtual().start(
@@ -536,7 +590,9 @@ class ReachabilityServiceTest {
         try {
             assertThat(emitter.firstSendWaits.await(HeldPermit.TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
             // While the first round's send still waits (GHSA-9rg5-w5wc-3q94)
-            assertThat(eventually(() -> cache.contains(new SearchOptions("alpha:A1", 3, 0, 180)))).isTrue();
+            assertThat(eventually(() -> cache.contains(new SearchOptions("alpha:A1", 3, 0, 180, NetworkMode.LIVE,
+                    SearchHorizon.FOUR_WEEKS))))
+                    .isTrue();
             assertThat(eventually(() -> gate.runIfFree(() -> true).isPresent())).isTrue();
         } finally {
             emitter.reading.countDown();
@@ -553,7 +609,7 @@ class ReachabilityServiceTest {
     void streamTurnedAwayWhenTheSearchQueueIsFullEndsWithAnErrorEvent() throws Exception {
         SearchGate gate = GtfsTestFixtures.gate(1, 0);
         ReachabilityService service = serviceWithGate(GtfsTestFixtures.reachabilityCache(gtfs), gate,
-                CompactReachabilitySearch.NO_DEADLINE);
+                NativeReachabilitySearch.NO_DEADLINE);
         RecordingEmitter emitter = new RecordingEmitter();
 
         try (HeldPermit ignored = new HeldPermit(gate)) {
@@ -581,7 +637,8 @@ class ReachabilityServiceTest {
         assertThat(emitter.searchError().getWaitSeconds()).isPositive();
         assertThat(emitter.completed).isTrue();
         assertThat(emitter.error).isNull();
-        assertThat(cache.contains(new SearchOptions("alpha:A2", 0, 0, 180))).isFalse();
+        assertThat(cache.contains(new SearchOptions("alpha:A2", 0, 0, 180, NetworkMode.LIVE,
+                SearchHorizon.FOUR_WEEKS))).isFalse();
     }
 
     @Test
@@ -616,7 +673,7 @@ class ReachabilityServiceTest {
     @Test
     void streamThatRunsOutOfMemorySendsAnErrorAndFreesItsPermit() {
         ReachabilityService service = serviceWithGate(GtfsTestFixtures.reachabilityCache(gtfs),
-                GtfsTestFixtures.gate(1, 0), CompactReachabilitySearch.NO_DEADLINE);
+                GtfsTestFixtures.gate(1, 0), NativeReachabilitySearch.NO_DEADLINE);
         FailingStationsEmitter emitter = new FailingStationsEmitter(() -> {
             throw new OutOfMemoryError("Java heap space");
         });
@@ -645,7 +702,8 @@ class ReachabilityServiceTest {
                 .containsExactly("TOO_SLOW", null);
         assertThat(emitter.completed).isTrue();
         assertThat(emitter.error).isNull();
-        assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180))).isFalse();
+        assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180, NetworkMode.LIVE,
+                SearchHorizon.FOUR_WEEKS))).isFalse();
         assertThat(gate.runIfFree(() -> true)).isPresent();
     }
 
@@ -796,7 +854,7 @@ class ReachabilityServiceTest {
 
     private static SearchRequest request(String start, int maxTransfers, int minTransferMins,
                                                int maxTransferMins, Double maxJourneyHours) {
-        return new SearchRequest(start, maxTransfers, minTransferMins, maxTransferMins, maxJourneyHours);
+        return new SearchRequest(start, maxTransfers, minTransferMins, maxTransferMins, maxJourneyHours, null, null);
     }
 
     // A clock that stands still, so the budget never refills during the test
@@ -814,7 +872,7 @@ class ReachabilityServiceTest {
     // thread, it is known by the next round; in the app a fixture search's rounds would outrun the send
     private static ReachabilityService serviceSendingOnTheSearchThread(ReachabilityCache cache, SearchGate gate) {
         return GtfsTestFixtures.reachabilityService(gtfs, cache, GtfsTestFixtures.admission(gtfs, cache, gate,
-                GtfsTestFixtures.unlimitedRateLimiter(), CompactReachabilitySearch.NO_DEADLINE), Runnable::run);
+                GtfsTestFixtures.unlimitedRateLimiter(), NativeReachabilitySearch.NO_DEADLINE), Runnable::run);
     }
 
     private static ReachabilityService service(TransitGraph graph) {
@@ -835,13 +893,12 @@ class ReachabilityServiceTest {
     @Test
     void aResultIsDescribedByTheGraphItWasSearchedOn(@TempDir Path dir) throws Exception {
         TransitGraph graph = GtfsTestFixtures.load(dir.resolve("before"), "alpha", "beta");
-        CompactResult result = GtfsTestFixtures.search(graph).search("alpha:A1", 1, 0, 180,
-                CompactReachabilitySearch.NO_DEADLINE, paths -> {});
+        CompactResult result = GtfsTestFixtures.liveResult(graph, "alpha:A1", 1);
 
         graph.serve(GtfsTestFixtures.network(dir.resolve("after"), "omega").servedData(graph.todayEpochDay()));
 
         CompactResult.PathSummary path = result.paths("alpha:A2").getFirst();
-        assertThat(new JourneyLegBuilder().toSummary(result.served(), "alpha:A2", path))
+        assertThat(new JourneyLegBuilder().toSummary(result.served(), "alpha:A2", path, NetworkMode.LIVE))
                 .map(ReachableStationSummary::getStopName).contains("Alpha North");
     }
 }

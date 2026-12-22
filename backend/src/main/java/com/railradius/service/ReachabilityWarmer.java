@@ -4,6 +4,8 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Scheduler;
 import com.railradius.util.ClientKeys;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
@@ -37,13 +39,14 @@ public class ReachabilityWarmer {
     // Client keys that set off a warm search within the interval; the value is unused
     private final Cache<String, Boolean> recentClients;
     private final AtomicReference<SearchOptions> warming = new AtomicReference<>();
+    private final MeterRegistry meters;
 
     @Value("${railradius.cache.predictive-max-transfers:5}")
     private int predictiveMaxTransfers;
 
     public ReachabilityWarmer(ReachabilityCache cache, SearchAdmission admission,
                               @Value("${railradius.cache.predictive-client-interval-seconds:200}")
-                              long clientIntervalSeconds) {
+                              long clientIntervalSeconds, MeterRegistry meters) {
         if (clientIntervalSeconds > MAX_CLIENT_INTERVAL_SECONDS) {
             throw new IllegalArgumentException("cache.predictive-client-interval-seconds " + clientIntervalSeconds
                     + " is above " + MAX_CLIENT_INTERVAL_SECONDS
@@ -51,6 +54,7 @@ public class ReachabilityWarmer {
         }
         this.cache = cache;
         this.admission = admission;
+        this.meters = meters;
         // The scheduler drops a key on time, where Caffeine alone would wait for the next warm search to clean up
         this.recentClients = Caffeine.newBuilder()
                 .expireAfterWrite(Duration.ofSeconds(clientIntervalSeconds))
@@ -61,7 +65,9 @@ public class ReachabilityWarmer {
     @Async
     public void warmHigherTransferCounts(SearchAdmission.Client client, SearchOptions queried) {
         SearchOptions key = queried.withMaxTransfers(predictiveMaxTransfers);
-        if (queried.maxTransfers() >= predictiveMaxTransfers || !queried.hasDefaultWaits() || cache.contains(key)) {
+        // The whole timetable's searches are rare and slow, so only the default horizon is warmed (#274)
+        if (queried.maxTransfers() >= predictiveMaxTransfers || !queried.hasDefaultWaits()
+                || queried.horizon() != SearchHorizon.FOUR_WEEKS || cache.contains(key)) {
             return;
         }
         if (!warming.compareAndSet(null, key)) {
@@ -87,13 +93,21 @@ public class ReachabilityWarmer {
             if (!admission.warmIfIdle(key)) {
                 log.info("  Predictive cache: {} x{} skipped, no free search permit or an equal search runs",
                         key.startId(), key.maxTransfers());
+                countRun("busy");
                 return;
             }
             log.info("  Predictive cache warmed: {} x{} transfers in {}ms",
                     key.startId(), key.maxTransfers(), System.currentTimeMillis() - startMs);
+            countRun("warmed");
         } catch (Exception e) {
             log.warn("  Predictive cache warming failed for {} x{}", key.startId(), key.maxTransfers(), e);
+            countRun("failed");
         }
+    }
+
+    private void countRun(String outcome) {
+        Counter.builder("railradius.warmer.runs").description("Warm searches tried, by outcome")
+                .tag("outcome", outcome).register(meters).increment();
     }
 
     public List<String> getWarmingInProgress() {

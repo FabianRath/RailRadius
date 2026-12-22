@@ -55,9 +55,21 @@ class StationLabelsEndpointTest {
         assertThat(again.body()).isEmpty();
     }
 
+    @Test
+    void aRegionWithoutStationsIsNotFound() throws Exception {
+        HttpResponse<byte[]> response = get(PATH + "?region=europe", "gzip", null);
+
+        assertThat(response.statusCode()).isEqualTo(404);
+    }
+
     private HttpResponse<byte[]> get(String acceptEncoding, String ifNoneMatch)
             throws IOException, InterruptedException {
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + PATH));
+        return get(PATH, acceptEncoding, ifNoneMatch);
+    }
+
+    private HttpResponse<byte[]> get(String path, String acceptEncoding, String ifNoneMatch)
+            throws IOException, InterruptedException {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path));
         if (acceptEncoding != null) request.header("Accept-Encoding", acceptEncoding);
         if (ifNoneMatch != null) request.header("If-None-Match", ifNoneMatch);
         try (HttpClient client = HttpClient.newHttpClient()) {

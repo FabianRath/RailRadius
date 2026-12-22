@@ -63,17 +63,19 @@ final class PastDays {
         int[] evDepSec = keptEvents(parts.evDepSec(), newEvent, eventCount);
         int[] evArrSec = keptEvents(parts.evArrSec(), newEvent, eventCount);
         int[] tripDayPattern = new int[keptTrips.size()];
+        byte[] tripQuality = new byte[keptTrips.size()];
         int[] tripRouteName = new int[keptTrips.size()];
         List<String> tripIds = new ArrayList<>(keptTrips.size());
         for (int newTrip = 0; newTrip < keptTrips.size(); newTrip++) {
             int trip = keptTrips.get(newTrip);
             tripDayPattern[newTrip] = newPattern[parts.tripDayPattern()[trip]];
+            tripQuality[newTrip] = parts.tripQuality()[trip];
             tripRouteName[newTrip] = parts.tripRouteName()[trip];
             tripIds.add(store.tripId(trip));
         }
         // Kept events keep their order, so the departures derived from them are the kept ones in the same order
         TimetableStoreBuilder.Parts kept = TimetableStoreBuilder.withDerivedDepartures(parts.stations(),
-                tripFirstEvent, evStation, evDepSec, evArrSec, upcoming.build(), tripDayPattern, parts.routeNames(),
+                tripFirstEvent, evStation, evDepSec, evArrSec, upcoming.build(), tripDayPattern, tripQuality, parts.routeNames(),
                 tripRouteName, PackedStrings.of(tripIds));
         return TimetableStore.of(kept, keptRegularDepartures(store, newEvent, eventCount));
     }

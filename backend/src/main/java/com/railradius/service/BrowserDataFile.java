@@ -12,13 +12,16 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * The timetable a browser searches on (#9): a {@link BinaryBlocks} file with only what the search and the map need.
+ * The timetable of one region a browser searches on (#9, #258): a {@link BinaryBlocks} file with only what the search
+ * and the map need. Its trips, events and stations are numbered from 0 within the region ({@link StoreRegion}): no trip
+ * crosses two regions, so a search on it finds what the server's finds from the region's stations.
  * <p>
- * Blocks: the notice (UTF-8 text: ODbL and the feeds it comes from); the station IDs, names and countries
+ * Blocks: the notice (UTF-8 text: the region, ODbL and the feeds it comes from); the station IDs, names and countries
  * ({@link PackedStrings}, a missing name or country as ""); latitudes and longitudes as float bits (NaN if missing);
  * the distinct stop sequences, as each one's stop count and their stations, and each trip's sequence (#48: many
  * trips stop at the same stations, so each sequence is stored once); the trips' times ({@link BrowserTripTimes});
- * the day patterns; each trip's day pattern; the regular departures ({@link TimetableStore#regularDepartureWords}).
+ * the day patterns; each trip's day pattern; each trip's {@link DataQuality#bits} (#259); the regular departures
+ * ({@link TimetableStore#regularDepartureWords}).
  * <p>
  * The regular departures are shipped, not derived again, because they count days the file may leave out (#47): the
  * server works them out from every day of the feeds. They are almost all ones, so they gzip to very little.
@@ -31,7 +34,7 @@ import java.util.Objects;
 final class BrowserDataFile {
 
     /** Bump on every change of the layout: a browser with another version searches on the server. */
-    static final int FORMAT_VERSION = 4;
+    static final int FORMAT_VERSION = 6;
 
     private static final String ODBL_URL = "https://opendatacommons.org/licenses/odbl/1-0/";
     // The file has no other input to hash: its own content hash is its version (BrowserDataStore)
@@ -43,16 +46,21 @@ final class BrowserDataFile {
     /** What a browser reads: the stations by store index, the store, and the notice. */
     record BrowserData(List<Station> stations, TimetableStore store, String notice) {}
 
-    /** Writes the served graph's file. Every station of the store must be one of the graph's stations. */
-    static void write(ServedGraph served, Path file) throws IOException {
+    /**
+     * Writes the file of one of the served graph's regions ({@link StoreRegion#of}), with the feeds of that region.
+     * Every station of the store must be one of the graph's stations.
+     */
+    static void write(ServedGraph served, StoreRegion region, List<FeedTimespan> feeds, Path file)
+            throws IOException {
         TimetableStore store = served.store();
         try (BinaryBlocks.Writer out = new BinaryBlocks.Writer(file, FORMAT_VERSION, NO_HASH)) {
-            out.bytes(notice(served.feeds()).getBytes(StandardCharsets.UTF_8));
-            writeStations(served, out);
-            writeTrips(store, out);
-            store.dayPatterns().writeTo(out);
-            out.ints(tripDayPatterns(store));
-            out.longs(store.regularDepartureWords());
+            out.bytes(notice(region.name(), feeds).getBytes(StandardCharsets.UTF_8));
+            writeStations(served, region, out);
+            writeSequences(store, region, out);
+            BrowserTripTimes.write(store, region.firstTrip(), region.endTrip(), out);
+            writeDayPatterns(store, region, out);
+            out.bytes(tripQualities(store, region));
+            out.longs(regularDepartureWords(store, region));
         }
     }
 
@@ -75,18 +83,21 @@ final class BrowserDataFile {
         BrowserTripTimes.Times times = BrowserTripTimes.read(in, tripFirstEvent);
         DayPatterns dayPatterns = DayPatterns.readFrom(in);
         int[] tripDayPattern = in.ints();
+        byte[] tripQuality = in.bytes();
         long[] regularDeparture = in.longs();
         in.checkAllRead();
         StationTable stationTable = StationTable.of(stations.stream().map(Station::getId).toList());
         TimetableStore store = TimetableStore.of(TimetableStoreBuilder.withoutTripNames(stationTable,
-                tripFirstEvent, evStation, times.evDepSec(), times.evArrSec(), dayPatterns, tripDayPattern), regularDeparture);
+                tripFirstEvent, evStation, times.evDepSec(), times.evArrSec(), dayPatterns, tripDayPattern,
+                tripQuality), regularDeparture);
         return new BrowserData(stations, store, notice);
     }
 
-    /** The ODbL notice and each feed with the days it covers. */
-    static String notice(List<FeedTimespan> feeds) {
+    /** The region, the ODbL notice and each feed with the days it covers. */
+    static String notice(String region, List<FeedTimespan> feeds) {
         StringBuilder text = new StringBuilder()
-                .append("RailRadius rail timetable, derived from the GTFS feeds listed below.\n")
+                .append("RailRadius rail timetable of the region ").append(region)
+                .append(", derived from the GTFS feeds listed below.\n")
                 .append("Made available under the Open Database License (ODbL) v1.0: ").append(ODBL_URL).append('\n')
                 .append("Each source's publisher and licence: the Sources tab of the RailRadius About dialog.\n")
                 .append("Feeds (source, first day, last day):\n");
@@ -97,15 +108,17 @@ final class BrowserDataFile {
         return text.toString();
     }
 
-    private static void writeStations(ServedGraph served, BinaryBlocks.Writer out) throws IOException {
+    private static void writeStations(ServedGraph served, StoreRegion region, BinaryBlocks.Writer out)
+            throws IOException {
         StationTable table = served.store().stations();
-        List<String> ids = new ArrayList<>(table.size());
-        List<String> names = new ArrayList<>(table.size());
-        List<String> countries = new ArrayList<>(table.size());
-        int[] latitudeBits = new int[table.size()];
-        int[] longitudeBits = new int[table.size()];
-        for (int index = 0; index < table.size(); index++) {
-            Station station = Objects.requireNonNull(served.station(table.id(index)), table.id(index));
+        List<String> ids = new ArrayList<>(region.stationCount());
+        List<String> names = new ArrayList<>(region.stationCount());
+        List<String> countries = new ArrayList<>(region.stationCount());
+        int[] latitudeBits = new int[region.stationCount()];
+        int[] longitudeBits = new int[region.stationCount()];
+        for (int index = 0; index < region.stationCount(); index++) {
+            String id = table.id(region.firstStation() + index);
+            Station station = Objects.requireNonNull(served.station(id), id);
             ids.add(station.getId());
             names.add(Objects.requireNonNullElse(station.getName(), ""));
             countries.add(Objects.requireNonNullElse(station.getCountry(), ""));
@@ -137,30 +150,50 @@ final class BrowserDataFile {
         return stations;
     }
 
-    /** The stop sequences and each trip's, then the trips' times. */
-    private static void writeTrips(TimetableStore store, BinaryBlocks.Writer out) throws IOException {
-        writeSequences(store, out);
-        BrowserTripTimes.write(store, out);
-    }
-
-    private static int[] tripDayPatterns(TimetableStore store) {
-        int[] patterns = new int[store.tripCount()];
-        for (int trip = 0; trip < patterns.length; trip++) {
-            patterns[trip] = store.dayPattern(trip);
+    /** The day patterns the region's trips run on, each once, and each trip's. */
+    private static void writeDayPatterns(TimetableStore store, StoreRegion region, BinaryBlocks.Writer out)
+            throws IOException {
+        DayPatterns.Builder patterns = new DayPatterns.Builder();
+        int[] tripPatterns = new int[region.tripCount()];
+        for (int trip = 0; trip < tripPatterns.length; trip++) {
+            tripPatterns[trip] = patterns.intern(store.dayPatterns().days(store.dayPattern(region.firstTrip() + trip)));
         }
-        return patterns;
+        patterns.build().writeTo(out);
+        out.ints(tripPatterns);
     }
 
-    /** Each distinct sequence of stations once, numbered in the order trips first stop at it, and each trip's. */
-    private static void writeSequences(TimetableStore store, BinaryBlocks.Writer out) throws IOException {
+    private static byte[] tripQualities(TimetableStore store, StoreRegion region) {
+        byte[] qualities = new byte[region.tripCount()];
+        for (int trip = 0; trip < qualities.length; trip++) {
+            qualities[trip] = store.qualityBits(region.firstTrip() + trip);
+        }
+        return qualities;
+    }
+
+    /** The region's events' bits of {@link TimetableStore#regularDepartureWords}, its first event in bit 0. */
+    private static long[] regularDepartureWords(TimetableStore store, StoreRegion region) {
+        long[] words = new long[(region.eventCount() + Long.SIZE - 1) / Long.SIZE];
+        for (int event = 0; event < region.eventCount(); event++) {
+            if (store.isRegularDeparture(region.firstEvent() + event)) words[event / Long.SIZE] |= 1L << event;
+        }
+        return words;
+    }
+
+    /**
+     * Each distinct sequence of the region's stations once, numbered in the order trips first stop at it, and each
+     * trip's.
+     */
+    private static void writeSequences(TimetableStore store, StoreRegion region, BinaryBlocks.Writer out)
+            throws IOException {
         Map<IntArrayKey, Integer> sequences = new HashMap<>();
         IntList stopCounts = new IntList();
         IntList stations = new IntList();
-        int[] tripSequence = new int[store.tripCount()];
-        for (int trip = 0; trip < store.tripCount(); trip++) {
-            int[] tripStations = new int[store.endEvent(trip) - store.firstEvent(trip)];
+        int[] tripSequence = new int[region.tripCount()];
+        for (int trip = 0; trip < tripSequence.length; trip++) {
+            int firstEvent = store.firstEvent(region.firstTrip() + trip);
+            int[] tripStations = new int[store.endEvent(region.firstTrip() + trip) - firstEvent];
             for (int stop = 0; stop < tripStations.length; stop++) {
-                tripStations[stop] = store.station(store.firstEvent(trip) + stop);
+                tripStations[stop] = region.stationOf(store.station(firstEvent + stop));
             }
             tripSequence[trip] = sequences.computeIfAbsent(new IntArrayKey(tripStations), sequence -> {
                 stopCounts.add(tripStations.length);

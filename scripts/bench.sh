@@ -7,6 +7,7 @@
 # alloc and held write their files to $BENCH_OUT (default: the current directory). Searches send RAILRADIUS_ADMIN_TOKEN
 # (default "dev"): without the dev profile, start the app with the same env var, or the rate limit turns them away.
 # BENCH_APP: a pattern that picks the backend among several running JVMs (default: the first RailRadius one).
+# BENCH_HORIZON: the searches' horizon, 4w or all (#274; default: none sent, so the backend's 4 weeks).
 # Usage: scripts/bench.sh <command> [args]
 set -euo pipefail
 BASE="${RAILRADIUS_URL:-http://localhost:8080}"
@@ -32,7 +33,8 @@ histogram_bytes() { "${JDK_BIN}jcmd" "$(app_pid)" GC.class_histogram | awk '/^To
 # Streams a search and prints "<stations> <calculationTimeMs>" from its done event. It sends the admin token, so the
 # search rate limit never turns a run away
 stream() {
-  curl -sN -H "X-Admin-Token: ${RAILRADIUS_ADMIN_TOKEN:-dev}" "$BASE/api/reachability/stream?stationId=$1&maxTransfers=$2" \
+  curl -sN -H "X-Admin-Token: ${RAILRADIUS_ADMIN_TOKEN:-dev}" \
+    "$BASE/api/reachability/stream?stationId=$1&maxTransfers=$2${BENCH_HORIZON:+&horizon=$BENCH_HORIZON}" \
     | grep -A1 '^event:done' | sed -nE 's/.*"(calculationTimeMs|total)":([0-9]+).*"(calculationTimeMs|total)":([0-9]+).*/\1 \2 \3 \4/p' \
     | awk '{v[$1]=$2; v[$3]=$4; print v["total"], v["calculationTimeMs"]}'
 }
@@ -66,7 +68,8 @@ case "${1:-help}" in
   # The search's time includes sending its stations; the cached replay is the output alone.
   times) search_times "${2:?set}" ;;
   # browser <set> <file> <today>: the same searches in the browser engine, in Node (frontend/engine, from the browser
-  # engine check's build), on a browser data file such as backend/data/browser-data/*.bin.gz; needs no running app
+  # engine check's build), on a region's browser data file in backend/data/browser-data/ (the version of Europe's
+  # is /api/browser-data's top-level one); needs no running app
   browser) browser_times frontend/engine "${3:?file}" "${4:?today yyyy-mm-dd}" "${2:?set}" ;;
   # alloc <stationId> <transfers>: bytes allocated by all threads during one search (JFR, settings=profile)
   alloc)
@@ -105,7 +108,7 @@ case "${1:-help}" in
   perf-check) shift; source scripts/perf-check.sh "$@" ;;
   # The header, then each command's comment
   *)
-    sed -n '2,9p' "$0"
+    sed -n '2,11p' "$0"
     awk '/^  # / {block = block $0 "\n"; next} /^  [a-z-]+\)/ {printf "%s", block} {block = ""}' "$0"
     ;;
 esac

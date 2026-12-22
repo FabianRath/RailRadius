@@ -2,6 +2,7 @@ package com.railradius;
 
 import com.railradius.controller.RailRadiusController;
 import com.railradius.service.ReachabilityWarmer;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +26,9 @@ class RailRadiusBackendApplicationTests {
 	@Autowired
 	RailRadiusController controller;
 
+	@Autowired
+	MeterRegistry meters;
+
 	@Test
 	void contextLoads() {
 	}
@@ -45,8 +49,15 @@ class RailRadiusBackendApplicationTests {
 	}
 
 	@Test
-	void onlyTheHealthActuatorEndpointIsExposedOverHttp() {
-		assertThat(actuatorEndpoints.getAllPaths()).containsExactly("/actuator/health");
+	void onlyTheHealthAndMetricsActuatorEndpointsAreExposedOverHttp() {
+		assertThat(actuatorEndpoints.getAllPaths()).containsExactlyInAnyOrder("/actuator/health", "/actuator/metrics");
+	}
+
+	@Test
+	void theAppsMetersAndTheJvmsAreRegistered() {
+		assertThat(meters.find("railradius.search.gate.running").gauge()).isNotNull();
+		assertThat(meters.find("railradius.cache.entries").gauge()).isNotNull();
+		assertThat(meters.find("jvm.memory.used").gauges()).isNotEmpty();
 	}
 
 }

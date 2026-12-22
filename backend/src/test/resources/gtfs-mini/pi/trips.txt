@@ -1,0 +1,2 @@
+route_id,service_id,trip_id,trip_short_name,trip_headsign
+PR,DAILY,PT1,9002,St Pancras

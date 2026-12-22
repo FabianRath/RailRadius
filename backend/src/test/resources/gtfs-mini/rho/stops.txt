@@ -1,0 +1,3 @@
+stop_id,stop_name,stop_lat,stop_lon,parent_station
+RL,St Pancras,51.5320,-0.1265,
+RC,Rho Cambridge,52.1940,0.1370,

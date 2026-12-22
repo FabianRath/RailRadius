@@ -1,10 +1,11 @@
-import { Map, Marker, Popup, LngLatBounds, NavigationControl }
-    from '../vendor/maplibre-gl/maplibre-gl.mjs';
+import { Map, Marker, Popup, LngLatBounds, NavigationControl, addProtocol }
+    from '../vendor/v1/maplibre-gl/maplibre-gl.mjs';
 import { MAP_STYLE_URL, MAP_CENTER, MAP_ZOOM } from './config.js';
 import { cssVar, escapeHtml } from './util.js';
 import { t } from './i18n.js';
 import { withLatinLabels } from './map-labels.js';
 import { railTileSource } from './rail-tiles.js';
+import { stationName } from './station-names.js';
 
 export const MAX_TRANSFER_LEVEL = 5;
 export const LAYERS = { reachable: 'reachable-stations', debug: 'debug-stations' };
@@ -29,7 +30,20 @@ const DOT_RADIUS_BY_LEVEL_PX = [6, 5, 4.5, 4, 3.5, 3];
 // With the areas shown, the dots shrink so the areas carry the map
 const AREA_DOT_SCALE = 0.5;
 const DOT_STROKE_WIDTH_PX = 1;
+// A hovered dot grows by this factor, and its station's name shows above it (#251)
+const HOVER_DOT_SCALE = 1.6;
+const HOVER_LABEL_OFFSET_PX = 12;
+const HOVER_LABEL_MAX_WIDTH = '240px';
+// A tap is less precise than a mouse, so on touch screens a dot answers a tap this far from its centre (#251)
+const TOUCH_HIT_RADIUS_PX = 16;
+// Invisible circles over the dots that clicks and hovers are tested against: wider than the dots on touch screens
+const REACHABLE_HIT_LAYER = 'reachable-stations-hit';
 const AREA_DOT_STROKE_WIDTH_PX = 0.5;
+// A station reached only through estimated days (#259) is a ring in its level's colour around the land's colour, wide
+// enough to read as one; a train with estimated days and a line without timetable (#297) are dashed lines
+const ESTIMATED_RING_SCALE = 2.5;
+const JOURNEY_DASH = [1.5, 1];
+const IS_ESTIMATED_ONLY = ['==', ['get', 'estimatedOnly'], true];
 // Roads, buildings, towns and water names compete with the coloured dots; land, water, borders, country names and
 // cities stay for orientation
 const CLUTTER_LAYERS = new RegExp('^(road|highway|aeroway|building|railway_.*dashline|water_name|landuse_residential'
@@ -46,6 +60,12 @@ const RAIL_TILES_MINOR_WIDTH_PX = ['interpolate', ['exponential', 1.4], ['zoom']
 const RAIL_TILES_MINOR_DASH = [3, 2];
 const RAIL_TILES_MINOR_OPACITY = 0.5;
 const RAIL_TILES_SOURCE_LAYER = 'rail';
+// The track of OSM train routes that no timetable of ours covers (#247): over the rail, dashed in a colour of its own,
+// wide enough that the dashes hide the rail line under them
+const UNTIMED_LAYER = 'rail-tiles-untimed';
+const UNTIMED_SOURCE_LAYER = 'untimed';
+const UNTIMED_WIDTH_PX = ['interpolate', ['exponential', 1.4], ['zoom'], 4, 1.2, 8, 2.2, 12, 3.6, 16, 5];
+const UNTIMED_DASH = [2, 1.5];
 const RAIL_LAYERS = [...OSM_RAIL_LAYERS, RAIL_TILES_MINOR_LAYER, RAIL_TILES_LAYER];
 // Line width by zoom and rank (main, branch, other running track)
 const RAIL_TILES_WIDTH_PX = ['interpolate', ['exponential', 1.4], ['zoom'],
@@ -64,10 +84,14 @@ const STATION_LABEL_TIERS = [
     { minImportance: 4, minZoom: 8, sizePx: 11 },
     { minImportance: 0, minZoom: 10, sizePx: 11 }
 ];
+const STATION_LABEL_MIN_ZOOM = Math.min(...STATION_LABEL_TIERS.map(({ minZoom }) => minZoom));
 const STATION_LABEL_LAYERS = STATION_LABEL_TIERS.map((tier, index) => stationLabelLayerId(index));
 const STATION_LABEL_FONT = ['Noto Sans Regular'];
 const STATION_LABEL_OFFSET_EM = 0.6;
 const STATION_LABEL_HALO_PX = 1.4;
+const LANDSCAPE_MAX_ZOOM = 11;
+const LANDSCAPE_MAX_PITCH_DEG = 80;
+const LANDSCAPE_VIEW = { pitch: 55, bearing: -12 };
 const EMPTY_COLLECTION = { type: 'FeatureCollection', features: [] };
 
 let map;
@@ -75,6 +99,9 @@ let reachableFeatures = [];
 let reachableRenderPending = false;
 let startMarker = null;
 let placePopup = null;
+let hoveredStopId = null;
+let markedStopId = null;
+let hoverLabel = null;
 
 /** Adds a button under the zoom buttons, styled like them. */
 export function addMapButton(button) {
@@ -116,7 +143,10 @@ function withoutClutter(style) {
     return { ...style, layers: style.layers.filter(layer => !CLUTTER_LAYERS.test(layer.id)) };
 }
 
-/** Under the base style's labels, rail as solid lines: the tiles join OSM's short ways per tile. */
+/**
+ * Under the base style's labels, rail as solid lines, and over it the lines without timetable dashed: the tiles join
+ * OSM's short ways per tile.
+ */
 function addRailTiles(tileJson) {
     for (const id of OSM_RAIL_LAYERS) {
         if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none');
@@ -132,6 +162,8 @@ function addRailTiles(tileJson) {
         'source-layer': RAIL_TILES_SOURCE_LAYER, filter: ['!', isMinor],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: { 'line-width': RAIL_TILES_WIDTH_PX } }, firstLabel?.id);
+    map.addLayer({ id: UNTIMED_LAYER, type: 'line', source: RAIL_TILES_LAYER, 'source-layer': UNTIMED_SOURCE_LAYER,
+        paint: { 'line-width': UNTIMED_WIDTH_PX, 'line-dasharray': UNTIMED_DASH } }, firstLabel?.id);
 }
 
 /** Recolours the base style down to land, water and rail, so the coloured dots carry the map. */
@@ -143,6 +175,7 @@ function applyBoardColors() {
     setPaint(['waterway'], 'line-color', water);
     setPaint(LAND_FILL_LAYERS, 'fill-color', land);
     setPaint(RAIL_LAYERS, 'line-color', cssVar('--map-rail'));
+    setPaint([UNTIMED_LAYER], 'line-color', cssVar('--map-untimed'));
     setPaint(BOUNDARY_LAYERS, 'line-color', cssVar('--map-boundary'));
     setPaint(LABEL_LAYERS, 'text-color', cssVar('--map-label'));
     setPaint(LABEL_LAYERS, 'text-halo-color', cssVar('--map-label-halo'));
@@ -179,7 +212,8 @@ function radiusByLevelExpression(scale) {
 }
 
 function addDataLayers() {
-    map.addSource('reachable', { type: 'geojson', data: EMPTY_COLLECTION });
+    // Ids by stop id, so a hovered station's feature state survives the source's redraws
+    map.addSource('reachable', { type: 'geojson', data: EMPTY_COLLECTION, promoteId: 'stopId' });
     addAreaLayers();
 
 
@@ -194,9 +228,14 @@ function addDataLayers() {
     map.addLayer({ id: 'journey-casing', type: 'line', source: 'journey', filter: onTrack,
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: { 'line-width': JOURNEY_CASING_WIDTH_PX } });
-    map.addLayer({ id: 'journey-lines', type: 'line', source: 'journey', filter: onTrack,
+    map.addLayer({ id: 'journey-lines', type: 'line', source: 'journey',
+        filter: ['all', onTrack, ['!', ['get', 'dashed']]],
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: { 'line-width': JOURNEY_LINE_WIDTH_PX } });
+    map.addLayer({ id: 'journey-dashed', type: 'line', source: 'journey',
+        filter: ['all', onTrack, ['get', 'dashed']],
+        layout: { 'line-join': 'round' },
+        paint: { 'line-width': JOURNEY_LINE_WIDTH_PX, 'line-dasharray': JOURNEY_DASH } });
     map.addLayer({ id: 'journey-unmatched', type: 'line', source: 'journey', filter: ['get', 'unmatched'],
         layout: { 'line-join': 'round' },
         paint: { 'line-width': JOURNEY_UNMATCHED_WIDTH_PX, 'line-dasharray': JOURNEY_UNMATCHED_DASH } });
@@ -210,10 +249,63 @@ function addDataLayers() {
         // Direct connections (level 0) are drawn on top
         layout: { 'circle-sort-key': ['-', MAX_TRANSFER_LEVEL, ['get', 'level']] },
         paint: {
-            'circle-radius': radiusByLevelExpression(1),
-            'circle-stroke-width': DOT_STROKE_WIDTH_PX
+            'circle-radius': dotRadiusExpression(1),
+            'circle-stroke-width': dotStrokeWidthExpression(DOT_STROKE_WIDTH_PX)
+        } });
+    map.addLayer({ id: REACHABLE_HIT_LAYER, type: 'circle', source: 'reachable',
+        paint: {
+            'circle-radius': isTouchScreen() ? TOUCH_HIT_RADIUS_PX : radiusByLevelExpression(1),
+            'circle-opacity': 0
         } });
     applyDataColors();
+    // A tap opens the station at once, and the mouse events a tap fakes would leave its name standing
+    if (!isTouchScreen()) bindStationHover();
+}
+
+function isTouchScreen() {
+    return matchMedia('(pointer: coarse)').matches;
+}
+
+/** The dot's radius by level, larger while the mouse is over it or its station is marked. */
+function dotRadiusExpression(scale) {
+    const hoverScale = ['case', ['any', ['boolean', ['feature-state', 'hover'], false],
+        ['boolean', ['feature-state', 'marked'], false]], HOVER_DOT_SCALE, 1];
+    return ['*', hoverScale, radiusByLevelExpression(scale)];
+}
+
+function bindStationHover() {
+    map.on('mousemove', REACHABLE_HIT_LAYER, e => setHoveredStation(nearestFeature(e)));
+    map.on('mouseleave', REACHABLE_HIT_LAYER, () => setHoveredStation(null));
+}
+
+/** Enlarges the feature's dot and names its station above it; null ends the hover. */
+function setHoveredStation(feature) {
+    const stopId = feature?.properties.stopId ?? null;
+    if (stopId === hoveredStopId) return;
+    if (hoveredStopId !== null) map.setFeatureState({ source: 'reachable', id: hoveredStopId }, { hover: false });
+    hoverLabel?.remove();
+    hoverLabel = null;
+    hoveredStopId = stopId;
+    if (stopId === null) return;
+    map.setFeatureState({ source: 'reachable', id: stopId }, { hover: true });
+    hoverLabel = addHoverLabel(map, feature.geometry.coordinates, feature.properties.name);
+}
+
+function addHoverLabel(targetMap, lngLat, text, maxWidth = HOVER_LABEL_MAX_WIDTH) {
+    const label = new Popup({ closeButton: false, closeOnClick: false, offset: HOVER_LABEL_OFFSET_PX, maxWidth,
+        className: 'station-popup station-hover' })
+        .setLngLat(lngLat)
+        .setText(text)
+        .addTo(targetMap);
+    snapToWholePixels(label.getElement());
+    return label;
+}
+
+/** Of the features under the mouse or finger, the one whose centre is closest to it. */
+function nearestFeature(e) {
+    const squaredDistance = feature => map.project(feature.geometry.coordinates).distSqr(e.point);
+    return e.features.reduce((nearest, feature) =>
+        squaredDistance(feature) < squaredDistance(nearest) ? feature : nearest);
 }
 
 /** Re-reads every map colour from the CSS variables; call after the theme changed. */
@@ -226,9 +318,10 @@ function applyDataColors() {
     const colorByLevel = colorByLevelExpression();
     const stroke = cssVar('--marker-stroke');
     setPaint(['journey-casing'], 'line-color', stroke);
-    setPaint(['journey-lines', 'journey-unmatched'], 'line-color', colorByLevel);
-    setPaint([LAYERS.reachable], 'circle-color', colorByLevel);
-    setPaint([LAYERS.reachable], 'circle-stroke-color', stroke);
+    setPaint(['journey-lines', 'journey-dashed', 'journey-unmatched'], 'line-color', colorByLevel);
+    setPaint([LAYERS.reachable], 'circle-color',
+        ['case', IS_ESTIMATED_ONLY, cssVar('--map-land'), colorByLevel]);
+    setPaint([LAYERS.reachable], 'circle-stroke-color', ['case', IS_ESTIMATED_ONLY, colorByLevel, stroke]);
     setPaint(STATION_LABEL_LAYERS, 'text-color', cssVar('--map-label'));
     setPaint(STATION_LABEL_LAYERS, 'text-halo-color', cssVar('--map-label-halo'));
     for (let level = 0; level <= MAX_TRANSFER_LEVEL; level++) {
@@ -255,6 +348,34 @@ function addStationLabelTier(index) {
             'symbol-sort-key': ['-', importance]
         },
         paint: { 'text-halo-width': STATION_LABEL_HALO_PX } });
+}
+
+/**
+ * Calls back with the view's bounds ([[west, south], [east, north]]) now and after each move, as long as the view is
+ * zoomed in far enough to name stations.
+ */
+export function onStationLabelView(callback) {
+    function report() {
+        if (map.getZoom() >= STATION_LABEL_MIN_ZOOM) callback(map.getBounds().toArray());
+    }
+    map.on('moveend', report);
+    report();
+}
+
+/**
+ * Calls back with whether any line without timetable (#247) is drawn in the view: once the map has drawn it, and
+ * again whenever that changes after a move, zoom or tile load.
+ */
+export function onUntimedLinesShown(callback) {
+    let shown = null;
+    function report() {
+        const now = Boolean(map.getLayer(UNTIMED_LAYER))
+            && map.queryRenderedFeatures({ layers: [UNTIMED_LAYER] }).length > 0;
+        if (now === shown) return;
+        shown = now;
+        callback(now);
+    }
+    map.on('idle', report);
 }
 
 /** Names the stations ({ name, latitude, longitude, importance }) on the map. */
@@ -289,9 +410,13 @@ export function setAreasVisible(visible) {
     for (let level = 0; level <= MAX_TRANSFER_LEVEL; level++) {
         map.setLayoutProperty(areaLayerId(level), 'visibility', visible ? 'visible' : 'none');
     }
-    map.setPaintProperty(LAYERS.reachable, 'circle-radius', radiusByLevelExpression(visible ? AREA_DOT_SCALE : 1));
+    map.setPaintProperty(LAYERS.reachable, 'circle-radius', dotRadiusExpression(visible ? AREA_DOT_SCALE : 1));
     map.setPaintProperty(LAYERS.reachable, 'circle-stroke-width',
-        visible ? AREA_DOT_STROKE_WIDTH_PX : DOT_STROKE_WIDTH_PX);
+        dotStrokeWidthExpression(visible ? AREA_DOT_STROKE_WIDTH_PX : DOT_STROKE_WIDTH_PX));
+}
+
+function dotStrokeWidthExpression(widthPx) {
+    return ['case', IS_ESTIMATED_ONLY, widthPx * ESTIMATED_RING_SCALE, widthPx];
 }
 
 function pointFeature(lon, lat, properties) {
@@ -303,7 +428,9 @@ export function addReachableStations(stations) {
     for (const s of stations) {
         if (!hasCoordinates(s.latitude, s.longitude)) continue;
         const level = Math.min(s.transfers, MAX_TRANSFER_LEVEL);
-        reachableFeatures.push(pointFeature(s.longitude, s.latitude, { stopId: s.stopId, level }));
+        const estimatedOnly = s.estimatedOnly === true;
+        reachableFeatures.push(pointFeature(s.longitude, s.latitude,
+            { stopId: s.stopId, name: stationName(s.stopId, s.stopName), level, estimatedOnly }));
     }
     scheduleReachableRender();
 }
@@ -325,6 +452,7 @@ export function setStartStation(station) {
 
 export function clearReachableStations() {
     clearJourney();
+    setHoveredStation(null);
     reachableFeatures = [];
     scheduleReachableRender();
 }
@@ -339,20 +467,34 @@ function scheduleReachableRender() {
 }
 
 /**
- * Draws the lines ([lon, lat] coordinates, a level for the colour, unmatched for a stop pair off the tracks) and hides
- * every station not in stopIds.
+ * Draws the lines ([lon, lat] coordinates, a level for the colour, unmatched for a stop pair off the tracks, dashed
+ * for a train whose days are estimated or a line without timetable) and hides every station not in stopIds.
  */
 export function showJourney({ stopIds, lines }) {
     const features = lines.map(line => ({ type: 'Feature',
         geometry: { type: 'LineString', coordinates: line.coordinates },
-        properties: { level: line.level, unmatched: line.unmatched } }));
+        properties: { level: line.level, unmatched: line.unmatched, dashed: line.dashed } }));
     map.getSource('journey').setData({ type: 'FeatureCollection', features });
-    map.setFilter(LAYERS.reachable, ['in', ['get', 'stopId'], ['literal', stopIds]]);
+    setReachableFilter(['in', ['get', 'stopId'], ['literal', stopIds]]);
 }
 
 export function clearJourney() {
     map.getSource('journey').setData(EMPTY_COLLECTION);
-    map.setFilter(LAYERS.reachable, null);
+    setReachableFilter(null);
+    markStation(null);
+}
+
+/** Enlarges the station's dot like a hovered one, so the journey's destination stands out; null ends it. */
+export function markStation(stopId) {
+    if (markedStopId !== null) map.setFeatureState({ source: 'reachable', id: markedStopId }, { marked: false });
+    markedStopId = stopId;
+    if (stopId !== null) map.setFeatureState({ source: 'reachable', id: stopId }, { marked: true });
+}
+
+/** The hit circles of hidden stations go too, so they can't be clicked or hovered. */
+function setReachableFilter(filter) {
+    map.setFilter(LAYERS.reachable, filter);
+    map.setFilter(REACHABLE_HIT_LAYER, filter);
 }
 
 /** Each station needs lat, lon, color, radius; all its fields become feature properties for the popup. */
@@ -361,11 +503,15 @@ export function setDebugStations(stations) {
     map.getSource('debug').setData({ type: 'FeatureCollection', features });
 }
 
-/** Points are [lon, lat] pairs. */
-export function fitToPoints(points) {
+/** Points are [lon, lat] pairs; cover ({ right } or { bottom }, in px) is the part of the map a panel lies over. */
+export function fitToPoints(points, cover = {}) {
     if (points.length === 0) return;
     const bounds = points.reduce((b, p) => b.extend(p), new LngLatBounds(points[0], points[0]));
-    map.fitBounds(bounds, { padding: FIT_PADDING_PX, maxZoom: FIT_MAX_ZOOM });
+    const padding = {
+        top: FIT_PADDING_PX, left: FIT_PADDING_PX,
+        right: FIT_PADDING_PX + (cover.right ?? 0), bottom: FIT_PADDING_PX + (cover.bottom ?? 0)
+    };
+    map.fitBounds(bounds, { padding, maxZoom: FIT_MAX_ZOOM });
 }
 
 /** Moves straight to the bounds ([[west, south], [east, north]]), without the fly animation. */
@@ -403,15 +549,70 @@ export function onPointClick(layerId, callback) {
 /** Calls callback when the map is clicked anywhere but on a point. */
 export function onEmptyMapClick(callback) {
     map.on('click', e => {
-        const hits = map.queryRenderedFeatures(e.point, { layers: [LAYERS.reachable, LAYERS.debug] });
+        const hits = map.queryRenderedFeatures(e.point, { layers: [REACHABLE_HIT_LAYER, LAYERS.debug] });
         if (hits.length === 0) callback();
     });
 }
 
 function bindClick(layerId, onClick) {
-    map.on('click', layerId, e => onClick(e.features[0]));
-    map.on('mouseenter', layerId, () => { map.getCanvas().style.cursor = 'pointer'; });
-    map.on('mouseleave', layerId, () => { map.getCanvas().style.cursor = ''; });
+    const hitLayerId = layerId === LAYERS.reachable ? REACHABLE_HIT_LAYER : layerId;
+    map.on('click', hitLayerId, e => onClick(nearestFeature(e)));
+    map.on('mouseenter', hitLayerId, () => { map.getCanvas().style.cursor = 'pointer'; });
+    map.on('mouseleave', hitLayerId, () => { map.getCanvas().style.cursor = ''; });
+}
+
+/**
+ * A second map with the admin landscape (#349) in `container`, in a style of landscapeStyle, first showing `home`
+ * ([[west, south], [east, north]]). terrain: the style's height source and its URLs' protocol, loadTile(url), which
+ * resolves to a tile's elevation as an ImageBitmap, and exaggerationAt(zoom), read again by updateHeight().
+ * labelAt(place, kmPerPx) gives the label ({ longitude, latitude, text }) of the station at the mouse, or null.
+ * The landscape's modules are passed in, not imported: only administrators load them.
+ */
+export function createLandscapeMap(container, { style, home, terrain, labelAt }) {
+    addProtocol(terrain.protocol, async ({ url }) => ({ data: await terrain.loadTile(url) }));
+    const landscape = new Map({ container, style, bounds: home, fitBoundsOptions: LANDSCAPE_VIEW,
+        maxZoom: LANDSCAPE_MAX_ZOOM, maxPitch: LANDSCAPE_MAX_PITCH_DEG, attributionControl: { compact: false } });
+    landscape.addControl(new NavigationControl({ visualizePitch: true }), 'top-right');
+    let exaggeration = null;
+    function applyHeight() {
+        const next = terrain.exaggerationAt(landscape.getZoom());
+        if (next === exaggeration) return;
+        exaggeration = next;
+        landscape.setTerrain(next > 0 ? { source: terrain.source, exaggeration: next } : null);
+    }
+    landscape.once('style.load', () => {
+        applyHeight();
+        landscape.on('zoomend', applyHeight);
+    });
+    bindLandscapeHover(landscape, labelAt);
+    return {
+        updateHeight() {
+            if (exaggeration !== null) applyHeight();
+        },
+        showHome() {
+            landscape.fitBounds(home, LANDSCAPE_VIEW);
+        },
+        remove() {
+            landscape.remove();
+        },
+    };
+}
+
+function bindLandscapeHover(landscape, labelAt) {
+    let shownLabel = null;
+    let popup = null;
+    function show(label) {
+        if (label?.text === shownLabel?.text) return;
+        popup?.remove();
+        popup = label && addHoverLabel(landscape, [label.longitude, label.latitude], label.text, POPUP_MAX_WIDTH);
+        shownLabel = label;
+    }
+    landscape.on('mousemove', ({ lngLat, point }) => {
+        // The ground a pixel further, as a map unit is longer on screen near the viewer than at the horizon
+        const beside = landscape.unproject([point.x + 1, point.y]);
+        show(labelAt({ longitude: lngLat.lng, latitude: lngLat.lat }, lngLat.distanceTo(beside) / 1000));
+    });
+    landscape.on('mouseout', () => show(null));
 }
 
 /**

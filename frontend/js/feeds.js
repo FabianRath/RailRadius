@@ -39,6 +39,8 @@ export function initFeeds() {
 
 export async function refreshFeeds() {
     refreshFeedStorage();
+    // After a restart the server reads every zip again, which takes a while for the big feeds
+    if (!busy) showSummary('Loading the feeds…', false);
     try {
         feeds = await fetchFeeds();
         render();

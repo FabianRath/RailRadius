@@ -26,7 +26,8 @@ import java.util.zip.GZIPOutputStream;
  * The search oracle (S12): every path the search returns as one line of text, sorted, so two runs, or two versions of
  * the search, can be compared with a plain diff. A line holds what the journey shows: the station, transfers,
  * duration, the path's stations, each ride's trip with departure and arrival seconds, and the exact running days
- * with their label. Running days depend on today (B31), so the dump pins it.
+ * with their label, and last {@code estimated} for a path with a train whose days are estimated (#259). Running days
+ * depend on today (B31), so the dump pins it.
  * <p>
  * The gtfs-mini dumps are checked by SearchSnapshotTest. For dev and full data, {@link #main} dumps the starts of one
  * set in {@code docs/bench-stations.txt} from a binary cache file. The browser engine has no trip IDs, so it writes
@@ -47,12 +48,14 @@ final class SearchSnapshot {
     private static final int MAX_TRANSFER_MINUTES = 180;
     // Relative to backend/, where Maven runs the main
     private static final Path BENCH_FILE = Path.of("../docs/bench-stations.txt");
+    private static final String DEFAULT_ENGINE_DIR = "../engine/target/release";
     private static final String GZIP_SUFFIX = ".gz";
     private static final String FIELD_SEPARATOR = "\t";
     private static final String RIDE_SEPARATOR = " | ";
     private static final String EVERY_DAY = "every day";
     private static final String NO_DAYS = "none";
     private static final String NO_LABEL = "-";
+    private static final String ESTIMATED = "estimated";
     private static final String STRICT_MODE = "strict";
     private static final String SAME_RESULT_MODE = "same-result";
 
@@ -77,13 +80,19 @@ final class SearchSnapshot {
     }
 
     private final TransitGraph graph;
-    private final CompactReachabilitySearch search;
+    private final NativeReachabilitySearch search;
     private final RideFormat rideFormat;
+    private final NetworkMode mode;
+    private final SearchHorizon horizon;
 
-    SearchSnapshot(TransitGraph graph, RideFormat rideFormat) {
+    /** Searches in the mode (#280) over the horizon (#274); the dump doesn't say which, its file name does. */
+    SearchSnapshot(TransitGraph graph, NativeReachabilitySearch search, RideFormat rideFormat, NetworkMode mode,
+                   SearchHorizon horizon) {
         this.graph = graph;
-        this.search = new CompactReachabilitySearch(graph);
+        this.search = search;
         this.rideFormat = rideFormat;
+        this.mode = mode;
+        this.horizon = horizon;
     }
 
     /** Today first, then one section per start and transfer limit 0 to {@link #MAX_TRANSFERS}. */
@@ -94,7 +103,7 @@ final class SearchSnapshot {
                 out.write("## " + startId + " maxTransfers " + maxTransfers + "\n");
                 // No deadline: the oracle must answer every search, however slow the machine
                 CompactResult result = search.search(startId, maxTransfers, MIN_TRANSFER_MINUTES,
-                        MAX_TRANSFER_MINUTES, CompactReachabilitySearch.NO_DEADLINE, roundPaths -> {});
+                        MAX_TRANSFER_MINUTES, mode, horizon, NativeReachabilitySearch.NO_DEADLINE, roundPaths -> {});
                 Map<String, List<CompactResult.PathSummary>> pathsByStation = new TreeMap<>();
                 result.forEachStation(pathsByStation::put);
                 for (Map.Entry<String, List<CompactResult.PathSummary>> station : pathsByStation.entrySet()) {
@@ -112,6 +121,12 @@ final class SearchSnapshot {
     }
 
     private String line(CompactResult result, String startId, String stationId, CompactResult.PathSummary summary) {
+        String line = pathFields(result, startId, stationId, summary);
+        return summary.estimated() ? line + FIELD_SEPARATOR + ESTIMATED : line;
+    }
+
+    private String pathFields(CompactResult result, String startId, String stationId,
+                              CompactResult.PathSummary summary) {
         if (rideFormat == RideFormat.STORE_POSITIONS) {
             CompactResult.RideList rideList = result.rideList(stationId, summary.transfers());
             return String.join(FIELD_SEPARATOR, stationId, String.valueOf(summary.transfers()),
@@ -123,7 +138,7 @@ final class SearchSnapshot {
             CompactResult.RideList rideList = result.rideList(stationId, summary.transfers());
             return String.join(FIELD_SEPARATOR, stationId, String.valueOf(summary.transfers()),
                     String.valueOf(summary.durationMinutes()),
-                    String.join(" ", CompactResult.stationIds(store, startId, rideList.rides())),
+                    String.join(" ", CompactResult.stationIds(result.served().lines(), startId, rideList.rides())),
                     stationsAndTimes(store, rideList.rides()), days(rideList.runningDays()));
         }
         CompactResult.Journey journey = result.journey(stationId, summary.transfers());
@@ -162,7 +177,6 @@ final class SearchSnapshot {
 
     /** What the page words the days from, such as "weekdays 1,2,3,4,5 of 20 days", or "weekdays none of 2 days". */
     private static String label(RunningDays runningDays) {
-        // No setEmptyValue: the browser engine's StringJoiner has none
         StringJoiner weekdays = new StringJoiner(",");
         runningDays.getWeekdays().forEach(weekday -> weekdays.add(String.valueOf(weekday)));
         String pattern = runningDays.getWeekdays().isEmpty() ? NO_DAYS : weekdays.toString();
@@ -223,12 +237,13 @@ final class SearchSnapshot {
 
     /**
      * Args: binary cache file, bench set, today (yyyy-mm-dd), output file, mode ({@code strict} or
-     * {@code same-result}). Paths are relative to backend/.
+     * {@code same-result}), and optionally the directory of the engine's library (#273), by default where
+     * {@code scripts/engine.sh build} puts it. Paths are relative to backend/.
      */
     public static void main(String[] args) throws IOException {
-        if (args.length != 5) {
-            throw new IllegalArgumentException(
-                    "Usage: SearchSnapshot <store-file> <bench-set> <today> <out-file> <strict|same-result>");
+        if (args.length != 5 && args.length != 6) {
+            throw new IllegalArgumentException("Usage: SearchSnapshot <store-file> <bench-set> <today> <out-file> "
+                    + "<strict|same-result> [engine-dir]");
         }
         RideFormat rideFormat = RideFormat.ofMode(args[4]);
         long startMs = System.currentTimeMillis();
@@ -239,8 +254,11 @@ final class SearchSnapshot {
         if (startIds.isEmpty()) throw new IllegalArgumentException("No starts in bench set " + args[1]);
         List<String> unknown = startIds.stream().filter(id -> graph.getStation(id) == null).toList();
         if (!unknown.isEmpty()) throw new IllegalArgumentException("Not in the cache file: " + unknown);
+        NativeReachabilitySearch search =
+                new NativeReachabilitySearch(graph, args.length == 6 ? args[5] : DEFAULT_ENGINE_DIR);
         try (Writer out = writer(Path.of(args[3]))) {
-            new SearchSnapshot(graph, rideFormat).write(startIds, out);
+            new SearchSnapshot(graph, search, rideFormat, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS)
+                    .write(startIds, out);
         }
         log.info("Wrote the snapshot of {} starts to {} in {} s", startIds.size(), args[3],
                 TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis() - startMs));

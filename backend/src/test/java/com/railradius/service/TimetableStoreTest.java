@@ -7,10 +7,13 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntFunction;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -37,13 +40,38 @@ class TimetableStoreTest {
                 .containsExactly("x:A", "x:B", "x:C");
     }
 
+    // #257: theta's trip IDs sort after testamerica's, but theta lies in Europe like alpha
+    @Test
+    void eachRegionsTripsEventsAndStationsAreContiguous(@TempDir Path dir) throws IOException {
+        RailNetwork network = GtfsTestFixtures.networkWithWorldBorders(dir, "alpha", "testamerica", "theta");
+        TimetableStore store = TimetableStore.build(network);
+        IntFunction<String> stationRegion = station -> network.getStation(store.stations().id(station)).getRegion();
+
+        assertThat(runs(IntStream.range(0, store.tripCount())
+                .mapToObj(trip -> stationRegion.apply(store.station(store.firstEvent(trip))))))
+                .containsExactly("europe", "north-america");
+        assertThat(runs(IntStream.range(0, store.eventCount()).mapToObj(event ->
+                stationRegion.apply(store.station(event))))).containsExactly("europe", "north-america");
+        assertThat(runs(IntStream.range(0, store.stations().size()).mapToObj(stationRegion)))
+                .containsExactly("europe", "north-america");
+    }
+
+    /** The values with each run of equal ones once: a value twice means its run was broken. */
+    private static List<String> runs(Stream<String> values) {
+        List<String> runs = new ArrayList<>();
+        values.forEach(value -> {
+            if (runs.isEmpty() || !runs.getLast().equals(value)) runs.add(value);
+        });
+        return runs;
+    }
+
     @Test
     void departuresAtAStationAreSortedByTimeThenEvent(@TempDir Path dir) throws IOException {
         TimetableStore store = TimetableStore.build(GtfsTestFixtures.network(dir, "zeta"));
         int station = store.stations().indexOf("zeta:Z2").orElseThrow();
 
         List<Long> departures = IntStream.range(store.departuresStart(station), store.departuresEnd(station))
-                .mapToObj(position -> (long) store.departureSecondsAt(position) << Integer.SIZE
+                .mapToObj(position -> (long) store.departureSeconds(store.departureEventAt(position)) << Integer.SIZE
                         | store.departureEventAt(position))
                 .toList();
 
@@ -55,7 +83,7 @@ class TimetableStoreTest {
         RailNetwork network = new RailNetwork();
         addTrip(network, "x:T1", null, 0);
         addTrip(network, "x:T2", null, HOUR_SECONDS);
-        network.addTrip("x:T3", List.of("x:A", "x:C"), NO_INFO, null);
+        network.addTrip("x:T3", List.of("x:A", "x:C"), NO_INFO, null, DataQuality.EXACT);
         network.addConnection(connection("x:T3", "x:A", "x:C", 100, 400));
 
         TimetableStore store = TimetableStore.build(network);
@@ -67,13 +95,14 @@ class TimetableStoreTest {
     void eachStationCountsTheTripsThatStopThereOnceEvenIfTheyStopTwice() {
         RailNetwork network = new RailNetwork();
         addTrip(network, "x:T1", null, 0);
-        network.addTrip("x:T2", List.of("x:A", "x:B", "x:A"), NO_INFO, null);
+        network.addTrip("x:T2", List.of("x:A", "x:B", "x:A"), NO_INFO, null, DataQuality.EXACT);
         network.addConnection(connection("x:T2", "x:A", "x:B", 1000, 1100));
         network.addConnection(connection("x:T2", "x:B", "x:A", 1200, 1300));
 
         TimetableStore store = TimetableStore.build(network);
 
-        assertThat(IntStream.range(0, store.stations().size()).map(store::stoppingTripCount))
+        assertThat(IntStream.range(0, store.stations().size())
+                .map(station -> store.stoppingTripCount(station, NetworkMode.LIVE)))
                 .containsExactly(2, 2, 1);
     }
 
@@ -81,9 +110,9 @@ class TimetableStoreTest {
     void aStationCountsTheTripsOfEveryStopMergedIntoIt(@TempDir Path dir) throws IOException {
         TransitGraph graph = GtfsTestFixtures.load(dir, "alpha", "beta");
 
-        assertThat(graph.stoppingTripCount("beta:B1")).isEqualTo(5);
-        assertThat(graph.stoppingTripCount("alpha:A1")).isEqualTo(1);
-        assertThat(graph.stoppingTripCount("x:unknown")).isZero();
+        assertThat(graph.stoppingTripCount("beta:B1", NetworkMode.LIVE)).isEqualTo(5);
+        assertThat(graph.stoppingTripCount("alpha:A1", NetworkMode.LIVE)).isEqualTo(1);
+        assertThat(graph.stoppingTripCount("x:unknown", NetworkMode.LIVE)).isZero();
     }
 
     @Test
@@ -108,8 +137,6 @@ class TimetableStoreTest {
         assertThat(builder.intern(days(100))).isEqualTo(someDay);
         assertThat(never).isNotEqualTo(everyDay);
         assertThat(patterns.days(everyDay)).isSameAs(ServiceDays.EVERY_DAY);
-        assertThat(patterns.weekPeriodMasks(100)).containsExactly(WeekPeriodDays.ALL, 0L,
-                WeekPeriodDays.of(days(100), 100));
     }
 
     @Test
@@ -127,7 +154,7 @@ class TimetableStoreTest {
     }
 
     private static void addTrip(RailNetwork network, String tripId, String serviceId, int laterSeconds) {
-        network.addTrip(tripId, List.of("x:A", "x:B", "x:C"), NO_INFO, serviceId);
+        network.addTrip(tripId, List.of("x:A", "x:B", "x:C"), NO_INFO, serviceId, DataQuality.EXACT);
         network.addConnection(connection(tripId, "x:A", "x:B", 100 + laterSeconds, 200 + laterSeconds));
         network.addConnection(connection(tripId, "x:B", "x:C", 300 + laterSeconds, 400 + laterSeconds));
     }

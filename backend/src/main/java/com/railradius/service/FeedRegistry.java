@@ -7,6 +7,10 @@ import org.springframework.stereotype.Component;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.Month;
+import java.time.temporal.TemporalAdjusters;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -29,8 +33,17 @@ public class FeedRegistry {
     private static final String HEADER_SEPARATOR = "\\|";
     private static final String HEADER_NAME_SEPARATOR = ":";
 
+    // For publishers that put the timetable year in the file name, so the URL needn't be edited every December
+    private static final String TIMETABLE_YEAR = "{timetable-year}";
+
     /** One download location; {@code headers} are sent with the request. */
-    record FeedUrl(String url, Map<String, String> headers) {}
+    record FeedUrl(String url, Map<String, String> headers) {
+
+        /** This location with {@code {timetable-year}} in the URL filled in for {@code day}. */
+        FeedUrl on(LocalDate day) {
+            return new FeedUrl(url.replace(TIMETABLE_YEAR, String.valueOf(timetableYear(day))), headers);
+        }
+    }
 
     /** One registered feed; {@code urls} in the order they are tried, never empty. */
     record FeedSource(String source, List<FeedUrl> urls) {}
@@ -48,6 +61,16 @@ public class FeedRegistry {
             feeds = Map.of();
             log.info("No feed list at {}: the update center has no download URLs", file.toAbsolutePath());
         }
+    }
+
+    /**
+     * The European timetable year: 2027 starts in December 2026, on the day after the second Saturday. That is not
+     * always the second Sunday: in 2024, December began on a Sunday and the timetable changed on the 15th.
+     */
+    private static int timetableYear(LocalDate day) {
+        LocalDate secondSaturday = LocalDate.of(day.getYear(), Month.DECEMBER, 1)
+                .with(TemporalAdjusters.dayOfWeekInMonth(2, DayOfWeek.SATURDAY));
+        return day.isAfter(secondSaturday) ? day.getYear() + 1 : day.getYear();
     }
 
     Optional<FeedSource> of(String source) {

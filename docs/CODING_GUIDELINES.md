@@ -6,7 +6,8 @@ Binding for every change. Existing code does not always follow them yet. New and
 | Area | Use | Not this |
 |---|---|---|
 | Backend | Java 25, Spring Boot (webmvc, actuator), Lombok, Caffeine, Jackson, SLF4J via `@Slf4j` | Guava, Apache Commons, Gson, a second cache/JSON/logging lib |
-| Tests | JUnit 5, AssertJ, `gtfs-mini` fixture; frontend: Node's built-in `node:test` and `node:assert` | Mockito (unless there is truly no real object), Hamcrest, Spring context in unit tests |
+| Tests | JUnit 5, AssertJ, `gtfs-mini` fixture; frontend: Node's built-in `node:test` and `node:assert`; the browser smoke test in `e2e/`: `@playwright/test`, a dev-only package outside `frontend/` (#308) | Mockito (unless there is truly no real object), Hamcrest, Spring context in unit tests |
+| Browser engine (`engine/`, #273) | Rust, standard library only; `wasm32-unknown-unknown`, glue written by hand in `engine/js/engine.js` | Crates, wasm-bindgen or other generated glue |
 | Frontend | Vanilla JS (native ES modules), MapLibre GL JS 6, copied into `frontend/vendor/`; OpenFreeMap tiles | Frameworks, jQuery, Leaflet, npm/build step, scripts/styles/fonts from a CDN, map tiles that need a key or forbid commercial use |
 
 - Adding a dependency: **ask first**, then add a line in `decisions.md`. Try the JDK, Spring, and the existing deps first.
@@ -59,7 +60,7 @@ Binding for every change. Existing code does not always follow them yet. New and
 - Need new data? Extend `gtfs-mini` and document it in its README. Don't create a parallel fixture.
 
 ## 8. Frontend (`frontend/`)
-- Vanilla, no build step. `index.html` holds markup only, `css/tokens.css` the design tokens and fonts, `css/app.css` all other styles, `js/` one ES module per concern (`api`, `map`, `search`, `query`, `query-form`, `reachability`, `browser-engine`, `engine-worker`, `engine-rules`, `map-labels`, `rail-tiles`, `station-details`, `journey`, `debug`, `dev-auth`, `admin-panel`, `feeds`, `feed-alerts`, `station-sanity`, `station-sanity-rules`, `about`, `theme`, `theme-rules`, `i18n`, `language`, `running-days`, `country-bounds`, `home-country`, `deep-link`, `intro-hint`, `server-status`, `icons`, `util`, `config`; `main.js` wires them up). New logic goes into the module it belongs to, or a new one.
+- Vanilla, no build step. `index.html` holds markup only, `css/tokens.css` the design tokens and fonts, `css/app.css` all other styles, `js/` one ES module per concern (`api`, `map`, `search`, `query`, `query-form`, `reachability`, `result-list`, `result-list-rules`, `browser-engine`, `engine-worker`, `engine-rules`, `region-rules`, `map-labels`, `rail-tiles`, `map-key`, `station-details`, `station-labels`, `station-names`, `journey`, `debug`, `dev-auth`, `admin-panel`, `feeds`, `feed-alerts`, `station-sanity`, `station-sanity-rules`, `network-graph`, `network-graph-rules`, `network-embedding`, `network-layout`, `network-layout-worker`, `network-landscape`, `landscape-field`, `landscape-style`, `landscape-worker`, `about`, `theme`, `theme-rules`, `i18n`, `language`, `running-days`, `country-bounds`, `home-country`, `deep-link`, `intro-hint`, `click-hint`, `server-status`, `tooltip`, `tooltip-rules`, `icons`, `util`, `config`; `main.js` wires them up). New logic goes into the module it belongs to, or a new one.
 - Icons: no emojis. Use `icon(name)` from `js/icons.js` (in markup: `<span data-icon="name"></span>`). A missing icon is copied from Lucide into that file.
 - Only `js/map.js` talks to MapLibre. Other modules call its functions and never touch the map object.
 - Use `const` by default, `let` only when reassigned, never `var`. Use `async`/`await` with `fetch`. Declare functions with `function name() {}`.
@@ -75,7 +76,7 @@ Binding for every change. Existing code does not always follow them yet. New and
 The backlog is the repo's GitHub Issues (`gh issue list`, `gh issue view <n>`). There is no backlog file.
 - **Found a possible bug? Ask first.** Stop and describe it to the user: what you saw, where (`file:line`), how to reproduce it, and why you think it's a bug. Open an issue only after the user agrees, in the form and with the labels they confirm. Don't fix it on the side either.
 - **Security problems never go into a public issue.** Describe them to the user only; they decide whether to file a private advisory (`SECURITY.md`).
-- **Labels:** `bug`, `feature` (feature/UX), `structure` (structure/cleanup/refactor). Add `needs decision` when the user has to decide before work starts. Items that block the public launch go in the `Launch` milestone.
+- **Labels:** `bug`, `feature` (feature/UX), `structure` (structure/cleanup/refactor). Add `needs decision` when the user has to decide before work starts.
 - **Refer to items by issue number** (`#12`, "caused by #7"), never by position. Issues moved from the old `TODO.md` keep their old ID at the start of the title (`B54: …`); older commits and docs use those IDs (B, F, S plus a number).
 - **Finishing an item:** name the issue in the commit subject and close it from the body, e.g. subject `Fix BOM header parsing (#12)`, body line `Fixes #12`. GitHub closes it when the commit reaches the default branch, `dev`. Reference the issue in the related test's `@Disabled` reason too, if there is one.
 - Writing an issue: say what is wrong or wanted, where (`file:line`), how to reproduce, and what "done" means. Keep long research (tables, links) in the issue, not in the docs.
@@ -86,4 +87,4 @@ The backlog is the repo's GitHub Issues (`gh issue list`, `gh issue view <n>`). 
 3. Nothing you added duplicates existing logic (grep for it).
 4. No new dependency without approval.
 5. The commit closes its issue (`Fixes #n`), user-approved new items are opened as issues, and `decisions.md` is updated if relevant.
-6. `ARCHITECTURE.md` still matches the code for everything the diff touches (triggers listed in CLAUDE.md → Workflow). Grep it for every class, field, endpoint, config key and constant you renamed, removed or changed.
+6. The architecture docs (`docs/ARCHITECTURE.md` and `docs/architecture/`) still match the code for everything the diff touches (triggers listed in CLAUDE.md → Workflow). Grep them for every class, field, endpoint, config key and constant you renamed, removed or changed.

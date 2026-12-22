@@ -2,10 +2,16 @@
 
 Domain terms as the code and docs use them. Architecture words (module, interface, seam, …) are not listed here.
 
-**Search options**: what a search is: its start station, its max transfers (changes) and the min and max wait at each change. Equal options are the same search, so they share a stored result and a running search. In code: `SearchOptions`. The journey-hours limit is not one of them: it filters a search's result.
+**Search options**: what a search is: its start station, its max transfers (changes), the min and max wait at each change, its network mode and its horizon. Equal options are the same search, so they share a stored result and a running search. In code: `SearchOptions`. The journey-hours limit is not one of them: it filters a search's result.
 _Avoid_: search key, search parameters, query (the frontend's form state).
 
-**Query**: what the search form holds, without the start station: the max transfers, whether the wait at changes is limited, the min and max wait, and the journey-hours limit. With a start station it gives the Search options; an unlimited wait means the whole wait range a search allows, and the min and max wait are kept for when the limit is turned on again.
+**Network mode**: which trains a search rides. Live, the default, rides only current timetables: what you see is what you can book. Theoretical also rides the trains of expired feeds, on a rolling calendar that repeats the weekdays they last ran, to show where the network reaches in principle; those trains count as having estimated days. Network reach rides every trip's stops without times or days, and shows only which stations the lines reach with up to N changes, not whether a train runs. In code: `NetworkMode`.
+
+**Horizon**: how far ahead a search looks for the days its trains run. By default the next 4 weeks, as exact dates: a train that only runs later is not ridden, and the running days shown are those of the 4 weeks. On request the whole timetable, about a year, compared by weekday and 6-week period, which is slower and can join trains that share no date. In code: `SearchHorizon`.
+
+**Line** (network reach): one stop pattern, the stations a trip calls at in order; trips with the same pattern are one line, whatever their route, and an express and a stopping train of one route are two. Staying on a line is no change. In code: `StopPatterns`.
+
+**Query**: what the search form holds, without the start station: the max transfers, whether the wait at changes is limited, the min and max wait, the journey-hours limit, its network mode and its horizon. With a start station it gives the Search options; an unlimited wait means the whole wait range a search allows, and the min and max wait are kept for when the limit is turned on again.
 _Avoid_: search options (a query has no station, but has the wait-limit switch and the journey-hours limit).
 
 **Admission**: what a search goes through before and while it runs. It is charged to the client's rate limit (1 token if its result is stored), joins an equal search running now, waits in the queue for a permit, and runs within the deadline. Admission ends in a result or a refusal. The warmer's searches skip the charge and the queue: they run only when a permit is free right now. In code: `SearchAdmission`.
@@ -23,7 +29,7 @@ _Avoid_: admin token (the token is only one of the two proofs), admin identity.
 **Path**: one way a search reaches a station: its rides in order, with the transfers between them, the minutes from the first departure to the last arrival, the stations passed and the running days. A station can have several paths, one per number of transfers, each kept only if it is better than those with fewer. In code: `CompactResult.PathSummary`, and as a journey `JourneyPath`.
 _Avoid_: route (a GTFS route is a line), connection (one leg between two stops).
 
-**Running days**: the exact days, from today on, on which a whole path can be travelled: every ride runs on them and each transfer is caught. Shown with a label such as "Runs daily". In code: `ServiceDays`, worked out by `JourneyRunningDays`.
+**Running days**: the exact days, from today on and within the search's horizon, on which a whole path can be travelled: every ride runs on them and each transfer is caught. Shown with a label such as "Runs daily". In code: `ServiceDays`, worked out by `JourneyRunningDays`.
 _Avoid_: service days (a trip's own days, before the journey's are worked out), calendar.
 
 **Same result**: what a change to the search or its data must keep. For every start and number of transfers, each station has the same paths with the same transfers, minutes, stations, rides boarded and left at the same stations and times, and the same running days. Which of two trains with the same stops and times a ride names may differ. Checked by the "same result" mode of the search oracle; the strict mode also wants the same trains. In code: `SearchSnapshot.RideFormat.STATIONS_AND_TIMES`.

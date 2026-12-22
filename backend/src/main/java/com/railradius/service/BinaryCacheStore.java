@@ -32,8 +32,8 @@ import java.util.Set;
  * parsing the zips takes minutes. The dev machine writes it after each load of the zips; its hash is that of the zips
  * it was built from, so a server's file can be traced to them.
  * <p>
- * After a string table, the blocks are: stations (ID, name, parent station, country as string indexes; latitude,
- * longitude), translated names (stop, then its names as CSR), the trip infos (train number, headsign, operator by
+ * After a string table, the blocks are: stations (ID, name, parent station, country, time zone, region as string
+ * indexes; latitude, longitude), translated names (stop, then its names as CSR), the trip infos (train number, headsign, operator by
  * store trip), the feed timespans (source, first and last day as epoch days, then the early-ending operators as CSR:
  * name and last day), and the store ({@link TimetableStore#writeTo}). A missing string is {@link #NO_STRING}, a
  * missing coordinate NaN.
@@ -43,7 +43,7 @@ import java.util.Set;
 public class BinaryCacheStore {
 
     /** Bump on every change of the layout or of how the store is built: a file with another version is not read. */
-    static final int FORMAT_VERSION = 4;
+    static final int FORMAT_VERSION = 7;
 
     private static final int NO_STRING = -1;
     private static final long BYTES_PER_MB = 1024 * 1024;
@@ -162,26 +162,40 @@ public class BinaryCacheStore {
         data.store().writeTo(out);
     }
 
+    /** Only the stations of a store file, for a build tool that needs no timetable (#247). */
+    static List<Station> readStations(Path file) throws IOException {
+        try (BinaryBlocks.Reader in = new BinaryBlocks.Reader(file, FORMAT_VERSION)) {
+            return readStations(in, readStrings(in));
+        }
+    }
+
     private static BinaryCacheData read(BinaryBlocks.Reader in) throws IOException {
+        String[] strings = readStrings(in);
+        return new BinaryCacheData(readStations(in, strings), readTranslatedNames(in, strings),
+                readTripInfos(in, strings), readFeeds(in, strings), TimetableStore.readFrom(in));
+    }
+
+    private static String[] readStrings(BinaryBlocks.Reader in) throws IOException {
         PackedStrings packed = PackedStrings.readFrom(in);
         // Decoded once, so equal strings share one instance, like the graph's station IDs (S16)
         String[] strings = new String[packed.size()];
         for (int i = 0; i < strings.length; i++) {
             strings[i] = packed.get(i);
         }
-        return new BinaryCacheData(readStations(in, strings), readTranslatedNames(in, strings),
-                readTripInfos(in, strings), readFeeds(in, strings), TimetableStore.readFrom(in));
+        return strings;
     }
 
-    /** ID, name, parent station and country of each station. */
+    /** ID, name, parent station, country, time zone and region of each station. */
     private static int[][] stationColumns(List<Station> stations, StringTable strings) {
-        int[][] columns = new int[4][stations.size()];
+        int[][] columns = new int[6][stations.size()];
         for (int i = 0; i < stations.size(); i++) {
             Station station = stations.get(i);
             columns[0][i] = strings.index(station.getId());
             columns[1][i] = strings.index(station.getName());
             columns[2][i] = strings.index(station.getParentStation());
             columns[3][i] = strings.index(station.getCountry());
+            columns[4][i] = strings.index(station.getTimeZone());
+            columns[5][i] = strings.index(station.getRegion());
         }
         return columns;
     }
@@ -191,12 +205,15 @@ public class BinaryCacheStore {
         int[] names = in.ints();
         int[] parents = in.ints();
         int[] countries = in.ints();
+        int[] timeZones = in.ints();
+        int[] regions = in.ints();
         long[] latitudes = in.longs();
         long[] longitudes = in.longs();
         List<Station> stations = new ArrayList<>(ids.length);
         for (int i = 0; i < ids.length; i++) {
             stations.add(new Station(string(strings, ids[i]), string(strings, names[i]), coordinate(latitudes[i]),
-                    coordinate(longitudes[i]), string(strings, parents[i]), string(strings, countries[i])));
+                    coordinate(longitudes[i]), string(strings, parents[i]), string(strings, countries[i]),
+                    string(strings, timeZones[i]), string(strings, regions[i])));
         }
         return stations;
     }

@@ -1,0 +1,3 @@
+# The tests' feeds with names in two languages (#244): on the test classpath this file comes first and replaces the
+# app's. The names are in gtfs-mini's testthai feed (see its README).
+testthai;TR

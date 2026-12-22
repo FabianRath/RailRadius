@@ -1,0 +1,239 @@
+package com.railradius.service;
+
+import com.railradius.dto.AppliedStationOverride;
+import com.railradius.model.Station;
+import com.railradius.util.Coordinates;
+import com.railradius.util.StopIds;
+import lombok.extern.slf4j.Slf4j;
+
+import java.io.IOException;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.zip.ZipFile;
+
+import static com.railradius.service.GtfsCsvReader.doubleField;
+import static com.railradius.service.GtfsCsvReader.field;
+
+/** Loads and canonicalises a feed's stops, names and station overrides. */
+@Slf4j
+public class GtfsStopLoader {
+
+    // ~150 m: same-name stops of one feed closer than this are one station
+    private static final double SAME_NAME_STOP_RADIUS_DEG = 0.0015;
+
+    private static final List<Pattern> ARRIVAL_DEPARTURE_PATTERNS = List.of(
+        Pattern.compile("_ARRIVAL$", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("_DEPARTURE$", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("_ARR$", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("_DEP$", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("^ARRIVAL_", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("^DEPARTURE_", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("^ARR_", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("^DEP_", Pattern.CASE_INSENSITIVE)
+    );
+
+    private final StationOverrides overrides = new StationOverrides();
+    private final TwoLanguageNames twoLanguageNames = new TwoLanguageNames();
+
+    record GtfsStop(String stopId, String name, double lat, double lon, String parentStation, String timeZone) {}
+
+    Map<String, GtfsStop> load(ZipFile zipFile) throws IOException {
+        Map<String, GtfsStop> stops = new HashMap<>();
+        try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "stops.txt")) {
+            int idCol = csv.column("stop_id");
+            int nameCol = csv.column("stop_name");
+            int latCol = csv.column("stop_lat");
+            int lonCol = csv.column("stop_lon");
+            int parentCol = csv.column("parent_station");
+            int timeZoneCol = csv.column("stop_timezone");
+            for (String[] row = csv.next(); row != null; row = csv.next()) {
+                String stopId = field(row, idCol);
+                if (stopId == null) continue;
+                stops.put(stopId, new GtfsStop(stopId, field(row, nameCol), doubleField(row, latCol),
+                        doubleField(row, lonCol), field(row, parentCol), field(row, timeZoneCol)));
+            }
+        }
+        return stops;
+    }
+
+    void splitTwoLanguageNames(Map<String, GtfsStop> stops, String source,
+                               StopNameTranslations translations) {
+        stops.replaceAll((stopId, stop) -> twoLanguageNames.stopName(source, stop.name())
+                .map(name -> {
+                    if (name.english() != null) translations.addEnglish(stopId, name.english());
+                    return new GtfsStop(stopId, name.local(), stop.lat(), stop.lon(), stop.parentStation(),
+                            stop.timeZone());
+                })
+                .orElse(stop));
+    }
+
+    Set<String> applyOverrides(Map<String, GtfsStop> stops, String source,
+                               List<AppliedStationOverride> applied) {
+        Set<String> hidden = new HashSet<>();
+        for (GtfsStop stop : List.copyOf(stops.values())) {
+            overrides.of(source, stop.stopId()).ifPresent(override -> {
+                if (override.action() == StationOverrides.Action.HIDE) {
+                    hidden.add(stop.stopId());
+                } else if (override.action() == StationOverrides.Action.MOVE) {
+                    stops.put(stop.stopId(), new GtfsStop(stop.stopId(), stop.name(), override.lat(), override.lon(),
+                            stop.parentStation(), stop.timeZone()));
+                }
+                applied.add(applied(stop, source, override));
+            });
+        }
+        for (GtfsStop stop : stops.values()) {
+            if (stop.parentStation() != null && hidden.contains(stop.parentStation())) hidden.add(stop.stopId());
+        }
+        stops.keySet().removeAll(hidden);
+        return hidden;
+    }
+
+    private static AppliedStationOverride applied(GtfsStop stop, String source,
+                                                  StationOverrides.Override override) {
+        boolean moved = override.action() == StationOverrides.Action.MOVE;
+        return AppliedStationOverride.builder()
+                .stopId(canonicaliseStopId(stop.stopId(), source))
+                .name(stop.name())
+                .action(override.action().name().toLowerCase(Locale.ROOT))
+                .feedLatitude(stop.lat())
+                .feedLongitude(stop.lon())
+                .latitude(moved ? override.lat() : null)
+                .longitude(moved ? override.lon() : null)
+                .mergedInto(override.mergeInto())
+                .group(override.group())
+                .build();
+    }
+
+    void reportUnusedOverrides(RailNetwork network, List<String> loadedSources) {
+        Set<String> appliedIds = new HashSet<>();
+        network.appliedOverrides().forEach(applied -> appliedIds.add(applied.getStopId()));
+        List<String> unused = overrides.all().stream()
+                .filter(override -> loadedSources.contains(override.source()))
+                .filter(override -> !appliedIds.contains(canonicaliseStopId(override.rawStopId(), override.source())))
+                .map(override -> override.source() + ":" + override.rawStopId())
+                .sorted()
+                .toList();
+        unused.forEach(id -> log.warn("Station override for {} matched no stop", id));
+        network.setUnusedOverrides(unused);
+    }
+
+    Map<String, String> buildStations(Map<String, GtfsStop> stops, String source, FeedClock clock,
+                                      StationNameCasing casing, StopNameTranslations translations,
+                                      Map<String, Station> stations) {
+        String feedZone = clock == FeedClock.REFERENCE ? null : clock.zone().getId();
+        Map<String, GtfsStop> validStops = new LinkedHashMap<>();
+        for (GtfsStop stop : stops.values()) {
+            if (stop.lat() == 0.0 && stop.lon() == 0.0) continue;
+            validStops.put(stop.stopId(), stop);
+        }
+        Map<String, String> rawToRepresentative = mergeStops(validStops);
+        Map<String, String> rawToCanonical = new HashMap<>();
+        for (GtfsStop stop : validStops.values()) {
+            String representativeId = rawToRepresentative.getOrDefault(stop.stopId(), stop.stopId());
+            GtfsStop representative = validStops.getOrDefault(representativeId, stop);
+            String canonical = canonicaliseStopId(representativeId, source);
+            Station station = stations.computeIfAbsent(canonical, id ->
+                    Station.builder()
+                            .id(id)
+                            .name(representative.name() != null
+                                    ? casing.apply(translations.displayName(representative.stopId(), representative.name()))
+                                    : id)
+                            .latitude(representative.lat())
+                            .longitude(representative.lon())
+                            .parentStation(representative.parentStation() != null
+                                    ? canonicaliseStopId(representative.parentStation(), source) : null)
+                            .timeZone(representative.timeZone() == null ? feedZone
+                                    : FeedClock.zoneOf(representative.timeZone()).map(ZoneId::getId).orElse(feedZone))
+                            .build());
+            rawToCanonical.put(stop.stopId(), station.getId());
+        }
+        log.info("  Stops: {} valid, {} unique after dedup, {} skipped (no coords)",
+                validStops.size(), rawToRepresentative.values().stream().distinct().count(),
+                stops.size() - validStops.size());
+        return rawToCanonical;
+    }
+
+    private Map<String, String> mergeStops(Map<String, GtfsStop> validStops) {
+        Map<String, String> rawToParent = new HashMap<>();
+        Map<String, GtfsStop> topLevelStops = new LinkedHashMap<>();
+        for (GtfsStop stop : validStops.values()) {
+            if (stop.parentStation() != null && validStops.containsKey(stop.parentStation())) {
+                rawToParent.put(stop.stopId(), stop.parentStation());
+            } else {
+                topLevelStops.put(stop.stopId(), stop);
+            }
+        }
+        Map<String, String> topLevelToRepresentative = mergeSameNameStops(topLevelStops);
+        Map<String, String> rawToRepresentative = new HashMap<>();
+        for (String stopId : validStops.keySet()) {
+            String topLevelId = rawToParent.getOrDefault(stopId, stopId);
+            rawToRepresentative.put(stopId, topLevelToRepresentative.getOrDefault(topLevelId, topLevelId));
+        }
+        return rawToRepresentative;
+    }
+
+    private Map<String, String> mergeSameNameStops(Map<String, GtfsStop> validStops) {
+        Map<String, List<GtfsStop>> byName = new HashMap<>();
+        for (GtfsStop stop : validStops.values()) {
+            if (stop.name() != null) byName.computeIfAbsent(stop.name().trim(), k -> new ArrayList<>()).add(stop);
+        }
+        Map<String, String> rawToRepresentative = new HashMap<>();
+        for (List<GtfsStop> group : byName.values()) {
+            group.sort(Comparator.comparing(GtfsStop::stopId));
+            for (int i = 0; i < group.size(); i++) {
+                GtfsStop candidate = group.get(i);
+                rawToRepresentative.put(candidate.stopId(), candidate.stopId());
+                for (int j = 0; j < i; j++) {
+                    GtfsStop existing = group.get(j);
+                    if (Coordinates.areNear(candidate.lat(), candidate.lon(), existing.lat(), existing.lon(),
+                            SAME_NAME_STOP_RADIUS_DEG)) {
+                        rawToRepresentative.put(candidate.stopId(), rawToRepresentative.get(existing.stopId()));
+                        break;
+                    }
+                }
+            }
+        }
+        return rawToRepresentative;
+    }
+
+    static Map<String, Set<String>> translatedNames(StopNameTranslations translations,
+                                                    Map<String, GtfsStop> stops,
+                                                    Map<String, String> rawToCanonical,
+                                                    Map<String, Station> stations) {
+        Map<String, Set<String>> translatedNames = new HashMap<>();
+        rawToCanonical.forEach((rawId, canonical) -> {
+            String stopName = stops.get(rawId).name();
+            Set<String> names = translations.of(rawId, stopName);
+            if (stopName != null && !stopName.equals(translations.displayName(rawId, stopName))) names.add(stopName);
+            names.remove(stations.get(canonical).getName());
+            if (!names.isEmpty()) translatedNames.computeIfAbsent(canonical, k -> new HashSet<>()).addAll(names);
+        });
+        log.info("  Translated names: {} stations", translatedNames.size());
+        return translatedNames;
+    }
+
+    static String canonicaliseStopId(String rawId, String source) {
+        String id = rawId.trim();
+        boolean changed = true;
+        while (changed) {
+            changed = false;
+            for (Pattern p : ARRIVAL_DEPARTURE_PATTERNS) {
+                String replaced = p.matcher(id).replaceAll("");
+                if (!replaced.equals(id)) {
+                    id = replaced;
+                    changed = true;
+                }
+            }
+        }
+        return StopIds.of(source, id);
+    }
+}

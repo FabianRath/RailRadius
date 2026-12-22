@@ -1,0 +1,162 @@
+import { normalized } from './result-list-rules.js';
+
+// View maths of the admin network graph (#325). Positions are a Float32Array of x, y pairs from the layout;
+// a view maps them to the canvas as `position * scale + offset`, with x and y swapped when it is `turned`.
+
+export function boundsOf(positions) {
+    if (positions.length === 0) return null;
+    const bounds = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+    for (let index = 0; index < positions.length; index += 2) {
+        bounds.minX = Math.min(bounds.minX, positions[index]);
+        bounds.maxX = Math.max(bounds.maxX, positions[index]);
+        bounds.minY = Math.min(bounds.minY, positions[index + 1]);
+        bounds.maxY = Math.max(bounds.maxY, positions[index + 1]);
+    }
+    return bounds;
+}
+
+// Turning the layout a quarter only pays when it fits at least this much larger, so a fit that follows the layout
+// as it moves doesn't flip back and forth.
+const TURN_GAIN = 1.15;
+
+/** Fits the layout into the canvas, turned a quarter (`turned`: x and y swapped) when that shows it larger. */
+export function fitView(bounds, width, height, padding) {
+    const scaleOf = (spanX, spanY) => Math.min(Math.max(1, width - 2 * padding) / Math.max(1, spanX),
+        Math.max(1, height - 2 * padding) / Math.max(1, spanY));
+    const spanX = bounds.maxX - bounds.minX;
+    const spanY = bounds.maxY - bounds.minY;
+    const turned = scaleOf(spanY, spanX) > TURN_GAIN * scaleOf(spanX, spanY);
+    const scale = turned ? scaleOf(spanY, spanX) : scaleOf(spanX, spanY);
+    const centreX = turned ? (bounds.minY + bounds.maxY) / 2 : (bounds.minX + bounds.maxX) / 2;
+    const centreY = turned ? (bounds.minX + bounds.maxX) / 2 : (bounds.minY + bounds.maxY) / 2;
+    return { scale, turned, offsetX: width / 2 - centreX * scale, offsetY: height / 2 - centreY * scale };
+}
+
+/**
+ * The view of a new layout when the visitor clicked a station at the canvas point `anchor` at `scale`: that station,
+ * at layout point `point`, stays under the pointer. The zoom stays too, or goes in to that of `fitted`, the view of
+ * the whole layout, when that is closer, so a click never zooms out.
+ */
+export function anchoredView(fitted, scale, point, anchor) {
+    const kept = Math.max(scale, fitted.scale);
+    const across = fitted.turned ? point.y : point.x;
+    const down = fitted.turned ? point.x : point.y;
+    return { scale: kept, turned: fitted.turned, offsetX: anchor.x - across * kept, offsetY: anchor.y - down * kept };
+}
+
+/** Zooms by `factor` within the scale limits, keeping the point under the canvas position (x, y) in place. */
+export function zoomAt(view, x, y, factor, minScale, maxScale) {
+    const scale = Math.min(maxScale, Math.max(minScale, view.scale * factor));
+    const applied = scale / view.scale;
+    return { ...view, scale, offsetX: x - (x - view.offsetX) * applied, offsetY: y - (y - view.offsetY) * applied };
+}
+
+/** The node nearest the layout point (x, y) within `maxDistance`, else -1. */
+export function nearestNode(positions, x, y, maxDistance) {
+    let nearest = -1;
+    let nearestSquared = maxDistance * maxDistance;
+    for (let index = 0; index < positions.length; index += 2) {
+        const dx = positions[index] - x;
+        const dy = positions[index + 1] - y;
+        const squared = dx * dx + dy * dy;
+        if (squared < nearestSquared) {
+            nearest = index / 2;
+            nearestSquared = squared;
+        }
+    }
+    return nearest;
+}
+
+/** The `limit` best-linked of the given nodes, which get a label. */
+export function labelledNodes(nodes, degrees, limit) {
+    return nodes.length <= limit ? nodes : nodes.sort((a, b) => degrees[b] - degrees[a]).slice(0, limit);
+}
+
+/** The stations at most `maxDepth` links from `centre`. Returns the nodes, centre first, and the distance reached:
+ * less than `maxDepth` when no station lies further out. */
+export function neighbourhood({ offsets, neighbours }, centre, maxDepth) {
+    const nodes = [centre];
+    const seen = new Set(nodes);
+    let ringStart = 0;
+    let depth = 0;
+    while (depth < maxDepth && ringStart < nodes.length) {
+        const ring = [];
+        for (let index = ringStart; index < nodes.length; index++) {
+            for (let edge = offsets[nodes[index]]; edge < offsets[nodes[index] + 1]; edge++) {
+                if (seen.has(neighbours[edge])) continue;
+                seen.add(neighbours[edge]);
+                ring.push(neighbours[edge]);
+            }
+        }
+        if (ring.length === 0) break;
+        ringStart = nodes.length;
+        nodes.push(...ring);
+        depth++;
+    }
+    return { nodes, depth };
+}
+
+/** The links among `nodes`, renumbered by their position there, as consecutive index pairs. */
+export function subgraphEdges(edges, nodeCount, nodes) {
+    const position = new Int32Array(nodeCount).fill(-1);
+    nodes.forEach((node, index) => { position[node] = index; });
+    const kept = [];
+    for (let link = 0; link < edges.length; link += 2) {
+        const from = position[edges[link]];
+        const to = position[edges[link + 1]];
+        if (from >= 0 && to >= 0) kept.push(from, to);
+    }
+    return Int32Array.from(kept);
+}
+
+/** Stations whose folded name (`normalized` of `result-list-rules`) contains the query: exact names first, then
+ * names starting with it, each by links. */
+export function findStations(foldedNames, degrees, query, limit) {
+    const wanted = normalized(query).trim();
+    if (!wanted) return [];
+    const rank = index => foldedNames[index] === wanted ? 0 : foldedNames[index].startsWith(wanted) ? 1 : 2;
+    const hits = [];
+    foldedNames.forEach((name, index) => {
+        if (name.includes(wanted)) hits.push(index);
+    });
+    return hits.sort((a, b) => rank(a) - rank(b) || degrees[b] - degrees[a]).slice(0, limit);
+}
+
+/** The feed of a station ID, `<source>:<raw id>`. */
+export function sourceOf(stationId) {
+    return stationId.slice(0, stationId.indexOf(':'));
+}
+
+/**
+ * Colours the stations by feed: the `colourCount` feeds with the most of them get colours 0 to colourCount - 1, in
+ * that order, all others colour `colourCount`. Returns each station's colour and the legend, most stations first,
+ * the other feeds in one entry that lists them (`others`).
+ */
+export function feedColours(stationIds, colourCount) {
+    const counts = new Map();
+    for (const id of stationIds) counts.set(sourceOf(id), (counts.get(sourceOf(id)) ?? 0) + 1);
+    const ranked = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    const colourOfSource = new Map(ranked.slice(0, colourCount).map(([source], colour) => [source, colour]));
+    const colours = Uint8Array.from(stationIds, id => colourOfSource.get(sourceOf(id)) ?? colourCount);
+    const legend = ranked.slice(0, colourCount).map(([source, count], colour) => ({ source, count, colour }));
+    const others = ranked.slice(colourCount);
+    if (others.length) {
+        legend.push({ source: null, count: others.reduce((sum, [, count]) => sum + count, 0), colour: colourCount,
+            others: others.map(([source, count]) => ({ source, count })) });
+    }
+    return { colours, legend };
+}
+
+/**
+ * Which labels to draw: `boxes` ({ left, top, right, bottom }) in order of priority, each kept unless it overlaps
+ * one kept before it. Returns the kept indices.
+ */
+export function uncrowdedLabels(boxes) {
+    const kept = [];
+    boxes.forEach((box, index) => {
+        const overlaps = kept.some(other => box.left < boxes[other].right && boxes[other].left < box.right
+            && box.top < boxes[other].bottom && boxes[other].top < box.bottom);
+        if (!overlaps) kept.push(index);
+    });
+    return kept;
+}

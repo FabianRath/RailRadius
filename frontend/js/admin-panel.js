@@ -8,6 +8,8 @@ import {
 import { initFeeds, refreshFeedStorage, refreshFeeds } from './feeds.js';
 import { initFeedAlerts, refreshFeedAlerts } from './feed-alerts.js';
 import { initStationSanity, refreshStationSanity } from './station-sanity.js';
+import { initNetworkGraph, showNetworkGraph } from './network-graph.js';
+import { initNetworkLandscape, showNetworkLandscape } from './network-landscape.js';
 import { closeOnBackdropClick, fmtSeconds, selectTab } from './util.js';
 
 const JSON_INDENT = 2;
@@ -41,10 +43,14 @@ const dialog = document.getElementById('adminPanel');
 const actionButtons = dialog.querySelectorAll('[data-action]');
 const tabs = dialog.querySelectorAll('[data-tab]');
 const views = dialog.querySelectorAll('[data-view]');
+const networkButtons = dialog.querySelectorAll('[data-network-view]');
+const networkPanes = dialog.querySelectorAll('[data-network-pane]');
 const output = document.getElementById('adminOutput');
 const progress = document.getElementById('adminProgress');
 const progressBar = document.getElementById('adminProgressBar');
 const progressText = document.getElementById('adminProgressText');
+
+let networkView = 'graph';
 
 export function initAdminPanel() {
     openButton.addEventListener('click', () => {
@@ -58,6 +64,10 @@ export function initAdminPanel() {
     initFeeds();
     initFeedAlerts();
     initStationSanity();
+    initNetworkGraph();
+    initNetworkLandscape();
+    networkButtons.forEach(button =>
+        button.addEventListener('click', () => showNetworkView(button.dataset.networkView)));
 }
 
 export function showAdminEntry() {
@@ -74,6 +84,17 @@ function showTab(name) {
     if (name === 'feeds') refreshFeeds();
     if (name === 'alerts') refreshFeedAlerts();
     if (name === 'stations') refreshStationSanity();
+    if (name === 'network') showNetworkView(networkView);
+}
+
+/** The Network tab shows the network as a graph (#325) or as a landscape (#349); each loads when first shown. */
+function showNetworkView(name) {
+    networkView = name;
+    networkButtons.forEach(button =>
+        button.setAttribute('aria-pressed', String(button.dataset.networkView === name)));
+    networkPanes.forEach(pane => { pane.hidden = pane.dataset.networkPane !== name; });
+    if (name === 'graph') showNetworkGraph();
+    else showNetworkLandscape();
 }
 
 // The dialog's padding also targets the dialog itself, so the click position decides

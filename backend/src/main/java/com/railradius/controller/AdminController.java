@@ -2,6 +2,8 @@ package com.railradius.controller;
 
 import com.railradius.config.AdminAccess;
 import com.railradius.config.AdminSessions;
+import com.railradius.dto.AdminLandscape;
+import com.railradius.dto.AdminNetworkGraph;
 import com.railradius.dto.FeedAlertMailResult;
 import com.railradius.dto.FeedAlertStatus;
 import com.railradius.dto.FeedDownloadResult;
@@ -10,10 +12,13 @@ import com.railradius.dto.FeedStorage;
 import com.railradius.dto.GtfsLoadStatus;
 import com.railradius.dto.StationSanityReport;
 import com.railradius.model.Station;
+import com.railradius.service.AdminLandscapeView;
+import com.railradius.service.AdminNetworkGraphView;
 import com.railradius.service.FeedAlerts;
 import com.railradius.service.FeedUpdateCenter;
 import com.railradius.service.GtfsDataService;
 import com.railradius.service.ReachabilityService;
+import com.railradius.service.StartCounts;
 import com.railradius.service.StationSanity;
 import com.railradius.service.TransitGraph;
 import com.railradius.service.UsageCounts;
@@ -46,6 +51,8 @@ public class AdminController {
 
     private final GtfsDataService gtfsDataService;
     private final TransitGraph transitGraph;
+    private final AdminNetworkGraphView adminNetworkGraphView;
+    private final AdminLandscapeView adminLandscapeView;
 
     /** Debug flag — toggled by POST/DELETE /api/admin/debug/trigger */
     private final AtomicBoolean debugShowAllStations = new AtomicBoolean(false);
@@ -55,6 +62,7 @@ public class AdminController {
     private final AdminSessions adminSessions;
     private final StationSanity stationSanity;
     private final UsageCounts usageCounts;
+    private final StartCounts startCounts;
 
     /**
      * Starts an admin session and sets its id as the admin cookie, so this browser's searches skip the rate limit: its
@@ -93,6 +101,16 @@ public class AdminController {
     @GetMapping("/usage")
     public List<UsageCounts.DayUsage> getUsage() {
         return usageCounts.perDay();
+    }
+
+    /**
+     * How often each start station was searched from, per settings, most searched first (#268).
+     *
+     *   curl http://localhost:8080/api/admin/start-counts
+     */
+    @GetMapping("/start-counts")
+    public List<StartCounts.StartCount> getStartCounts() {
+        return startCounts.mostSearched();
     }
 
     /**
@@ -285,5 +303,17 @@ public class AdminController {
 
         log.info("Debug stations requested — returning {} connected rail stations", stations.size());
         return ResponseEntity.ok(Map.of("stations", stations));
+    }
+
+    /** The unique station pairs in the loaded timetable graph for the admin visualization. */
+    @GetMapping("/debug/network")
+    public AdminNetworkGraph debugNetwork() {
+        return adminNetworkGraphView.get();
+    }
+
+    /** Europe's stations and tracks with their trains per day; the first call after a load takes about 10 s. */
+    @GetMapping("/debug/landscape")
+    public AdminLandscape debugLandscape() {
+        return adminLandscapeView.get();
     }
 }

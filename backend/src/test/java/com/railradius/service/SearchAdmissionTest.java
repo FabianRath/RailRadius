@@ -1,5 +1,7 @@
 package com.railradius.service;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -26,7 +28,8 @@ class SearchAdmissionTest {
     private static final int MAX_TRANSFERS = 3;
     // The cost of the biggest search (5 transfers, 360-min wait), the least budget a client can have
     private static final int BIG_SEARCH_COST = 87;
-    private static final SearchOptions BIG_SEARCH = new SearchOptions(START_ID, 5, 0, 360);
+    private static final SearchOptions BIG_SEARCH = new SearchOptions(START_ID, 5, 0, 360, NetworkMode.LIVE,
+            SearchHorizon.FOUR_WEEKS);
 
     @TempDir
     static Path tempDir;
@@ -105,6 +108,29 @@ class SearchAdmissionTest {
                         .isEqualTo(SearchRefusal.Reason.TOO_SLOW));
         assertThat(cache.contains(key(MAX_TRANSFERS))).isFalse();
         assertThat(gate.runIfFree(() -> true)).isPresent();
+    }
+
+    // #314: aggregates only, so nothing in them says who searched
+    @Test
+    void searchesRefusalsAndTheGatesLoadAreMetered() throws Exception {
+        SearchGate gate = GtfsTestFixtures.gate(1, 0);
+        MeterRegistry meters = new SimpleMeterRegistry();
+        SearchAdmission admission = GtfsTestFixtures.admission(gtfs, GtfsTestFixtures.reachabilityCache(gtfs), gate,
+                GtfsTestFixtures.unlimitedRateLimiter(), NativeReachabilitySearch.NO_DEADLINE, meters);
+
+        try (HeldPermit ignored = new HeldPermit(gate)) {
+            assertThat(meters.get("railradius.search.gate.running").gauge().value()).isEqualTo(1);
+            assertThatThrownBy(() -> admission.admit(VISITOR, key(1), SearchAdmission.SearchListener.NONE))
+                    .isInstanceOf(SearchRefusal.class);
+        }
+        admission.admit(VISITOR, key(1), SearchAdmission.SearchListener.NONE);
+        admission.admit(VISITOR, key(1), SearchAdmission.SearchListener.NONE);
+
+        assertThat(meters.get("railradius.search.refusals").tag("reason", "BUSY").counter().count()).isEqualTo(1);
+        assertThat(meters.get("railradius.search").tag("mode", "LIVE").tag("transfers", "1").timer().count())
+                .as("the second is the stored result").isEqualTo(1);
+        assertThat(meters.get("railradius.search.gate.running").gauge().value()).isZero();
+        assertThat(meters.get("railradius.search.gate.queued").gauge().value()).isZero();
     }
 
     // The 6th of 6 queued searches on 2 permits waits for 3 waves of searches, then runs its own
@@ -215,7 +241,7 @@ class SearchAdmissionTest {
     // The clock stands still, so the budget never refills
     private static SearchAdmission admissionWithBudget(ReachabilityCache cache, int tokens) {
         return GtfsTestFixtures.admission(gtfs, cache, GtfsTestFixtures.gate(2, 6),
-                new SearchRateLimiter(tokens, 1, () -> 0L), CompactReachabilitySearch.NO_DEADLINE);
+                new SearchRateLimiter(tokens, 1, () -> 0L), NativeReachabilitySearch.NO_DEADLINE);
     }
 
     private static SearchAdmission admissionWithGate(int permits, int maxQueued, Duration deadline) {
@@ -224,8 +250,7 @@ class SearchAdmissionTest {
     }
 
     private static CompactResult searchedAlone() {
-        return GtfsTestFixtures.search(gtfs).search(START_ID, MAX_TRANSFERS, 0, 180,
-                CompactReachabilitySearch.NO_DEADLINE, roundPaths -> {});
+        return GtfsTestFixtures.liveResult(gtfs, START_ID, MAX_TRANSFERS);
     }
 
     /** A search on another thread that stops after its first round until released, then runs afterRelease. */
@@ -291,6 +316,6 @@ class SearchAdmissionTest {
     }
 
     private static SearchOptions key(int transfers) {
-        return new SearchOptions(START_ID, transfers, 0, 180);
+        return new SearchOptions(START_ID, transfers, 0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS);
     }
 }

@@ -47,14 +47,20 @@ class PastDaysTest {
             TransitGraph loaded = GtfsTestFixtures.load(dir, today, feedFolders);
             TransitGraph readBack = TransitGraph.withToday(today);
             readBack.serve(GtfsTestFixtures.binaryCacheStore(dir).load().orElseThrow());
-            Path browserFile = dir.resolve("browser-data.bin");
-            BrowserDataFile.write(loaded.served(), browserFile);
-            TransitGraph browser = TransitGraph.withToday(today);
-            browser.serve(BrowserDataFile.read(browserFile));
 
             assertThat(sameResult(loaded)).as("loaded on %s", today).isEqualTo(expected);
             assertThat(sameResult(readBack)).as("read back on %s", today).isEqualTo(expected);
-            assertThat(sameResult(browser)).as("browser file on %s", today).isEqualTo(expected);
+            for (StoreRegion region : StoreRegion.of(loaded.served())) {
+                Path browserFile = dir.resolve(region.name() + ".bin");
+                BrowserDataFileTest.write(loaded.served(), region, browserFile);
+                TransitGraph browser = TransitGraph.withToday(today);
+                browser.serve(BrowserDataFile.read(browserFile));
+
+                assertThat(sameResult(browser)).as("browser file of %s on %s", region.name(), today)
+                        .isEqualTo(SearchSnapshotTest.dump(withEveryDay, SearchSnapshot.RideFormat.STATIONS_AND_TIMES,
+                                NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS,
+                                BrowserDataFileTest.startIds(loaded.served(), region)));
+            }
         }
     }
 
@@ -83,20 +89,21 @@ class PastDaysTest {
     void aDepartureRegularOnlyWithItsPastDaysStaysRegular() throws IOException {
         TransitGraph graph = GtfsTestFixtures.load(tempDir, ETA_LATE_JANUARY, "eta");
 
-        CompactResult result = GtfsTestFixtures.search(graph).search("eta:H1", 0, 0, 180,
-                CompactReachabilitySearch.NO_DEADLINE, round -> { });
+        CompactResult result = GtfsTestFixtures.liveResult(graph, "eta:H1", 0);
 
-        assertThat(result.paths("eta:H7")).containsExactly(new CompactResult.PathSummary(0, 30));
+        assertThat(result.paths("eta:H7")).containsExactly(new CompactResult.PathSummary(0, 30, false, false));
     }
 
-    // All of zeta's days are past on 1 April: every trip goes, and with them every count (#211)
+    // All of zeta's days are past on 1 April: its trips stay only for the theoretical mode (#280), and count none
+    // (#211)
     @Test
     void stationsOfAFeedWithOnlyPastDaysCountNoTrip() throws IOException {
         TransitGraph allPast = GtfsTestFixtures.load(tempDir, LocalDate.of(2026, 4, 1), "zeta");
 
-        assertThat(allPast.timetableStore().tripCount()).isZero();
+        TimetableStore store = allPast.timetableStore();
+        assertThat(IntStream.range(0, store.tripCount())).allMatch(trip -> !store.ridesIn(NetworkMode.LIVE, trip));
         for (String stopId : allPast.getAllStations().keySet()) {
-            assertThat(allPast.stoppingTripCount(stopId)).as(stopId).isZero();
+            assertThat(allPast.stoppingTripCount(stopId, NetworkMode.LIVE)).as(stopId).isZero();
             assertThat(allPast.nextStationCount(stopId)).as(stopId).isZero();
         }
     }
@@ -111,7 +118,8 @@ class PastDaysTest {
 
         assertThat(everyDay.nextStationCount("zeta:Z7")).isEqualTo(1);
         assertThat(lastWeekend.nextStationCount("zeta:Z7")).isZero();
-        assertThat(lastWeekend.stoppingTripCount("zeta:Z7")).isEqualTo(everyDay.stoppingTripCount("zeta:Z7") - 1);
+        assertThat(lastWeekend.stoppingTripCount("zeta:Z7", NetworkMode.LIVE))
+                .isEqualTo(everyDay.stoppingTripCount("zeta:Z7", NetworkMode.LIVE) - 1);
     }
 
     private static String sameResult(TransitGraph graph) throws IOException {

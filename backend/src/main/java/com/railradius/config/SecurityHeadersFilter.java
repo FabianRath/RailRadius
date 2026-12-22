@@ -20,10 +20,10 @@ public class SecurityHeadersFilter extends OncePerRequestFilter {
     // Images: data: for MapLibre's control icons in its CSS, blob: for the sprite and raster tiles it decodes.
     // MapLibre starts its worker from the same-origin worker file, so 'self' suffices for workers.
     private static final String CONTENT_SECURITY_POLICY = policy("script-src 'self'");
-    // The browser engine's worker (#12) takes the CSP of its own script. TeaVM's runtime builds its JavaScript glue
-    // with new Function and compiles WebAssembly, so only there may scripts eval; the page itself never may
+    // The browser engine's worker (#12) takes the CSP of its own script. It compiles the engine's WebAssembly, so only
+    // there may scripts do that; no script may eval (#273)
     private static final String ENGINE_WORKER_PATH = "/js/engine-worker.js";
-    private static final String ENGINE_WORKER_POLICY = policy("script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'");
+    private static final String ENGINE_WORKER_POLICY = policy("script-src 'self' 'wasm-unsafe-eval'");
     private static final String NOSNIFF = "nosniff";
     private static final String FRAME_OPTIONS = "DENY";
     // Same-origin calls need no referrer, and OpenFreeMap needs none, so no page URL leaves the site

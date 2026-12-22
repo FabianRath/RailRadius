@@ -25,7 +25,7 @@ health_url=${DEPLOY_HEALTH_URL:-http://127.0.0.1:8080/api/health}
 # Starting from the store takes ~3 s, plus the JVM; a minute leaves room for a slow disk
 health_timeout=${DEPLOY_HEALTH_TIMEOUT:-60}
 poll_seconds=${DEPLOY_POLL_SECONDS:-2}
-data_files="gtfs-store.bin rail-tracks.bin rail-tiles.pmtiles"
+data_files="gtfs-store.bin rail-tracks.bin rail-tiles.pmtiles untimed-lines.json station-names.json"
 
 say() { echo "deploy: $*"; }
 die() { echo "deploy: $*" >&2; exit 1; }
@@ -36,6 +36,8 @@ known_data() { case " $data_files " in *" $1 "*) return 0 ;; esac; return 1; }
 target() {
     case "$1" in
         railradius.jar) echo "$app/railradius.jar" ;;
+        # The search engine (#273), which the jar loads from there (RAILRADIUS_ENGINE_DIR in the unit)
+        librailradius_engine.so) echo "$app/librailradius_engine.so" ;;
         frontend.tar) echo "$app/frontend" ;;
         *.build.json) known_data "${1%.build.json}" && echo "$app/data/$1" ;;
         *) known_data "$1" && echo "$app/data/$1" ;;
@@ -109,7 +111,7 @@ install_one() {
         # root's, not the app's user's: the app only reads it (GHSA-x7ww-3jj4-m2gh)
         chown -R root:root "$new"
         chmod -R u=rwX,go=rX "$new"
-    elif [[ "$name" == railradius.jar ]]; then
+    elif [[ "$name" == railradius.jar || "$name" == librailradius_engine.so ]]; then
         install -m 644 -o root -g root "$stage/$name" "$new"
     else
         install -m 644 -o railradius -g railradius "$stage/$name" "$new"

@@ -4,7 +4,7 @@ server:
   # proxy set "native" (RAILRADIUS_FORWARD_HEADERS_STRATEGY), or every visitor shares the proxy's budget. Never set it
   # without a proxy that overwrites X-Forwarded-For: clients could then pick any IP
   forward-headers-strategy: ${RAILRADIUS_FORWARD_HEADERS_STRATEGY:none}
-  # The browser engine's search.wasm (#12) goes out gzipped: 0.30 instead of 0.86 MB; the browser data file is gzipped
+  # The browser engine's search.wasm (#12) goes out gzipped: 0.08 instead of 0.22 MB; the browser data file is gzipped
   # already, and so are the rail tiles (#173), sent as stored. JSON such as the station labels (#108) shrinks to about a
   # quarter (dev data: 72 instead of 277 KB). The SSE stream (text/event-stream) stays uncompressed, so each round
   # reaches the browser at once
@@ -79,6 +79,16 @@ railradius:
     # Stop pairs whose line along the tracks is kept, so a journey clicked again isn't routed again
     cache-size: 20000
 
+  untimed-lines:
+    # The rail lines without timetable the network reach rides too (#297), written by scripts/rail-tiles.sh, read at
+    # start. Without it the network reach rides timetabled lines only
+    file: data/untimed-lines.json
+
+  station-names:
+    # What station names in the interface languages are made from, built by scripts/station-names.sh (#205), read at
+    # start. Without it /api/station-names only romanizes names without Latin letters
+    file: data/station-names.json
+
   feeds:
     # Update center: a feed whose last service day, or the last day of one of its main rail operators, is at most
     # this many days away counts as expiring
@@ -109,6 +119,9 @@ railradius:
     # Page views and searches per day (UsageCounts), totals only. Kept across restarts in file, which is written
     # every save-interval and at shutdown: a crash loses at most that much
     file: data/usage-counts.json
+    # How often each start station was searched from, per settings (StartCounts, #268): totals without a date, kept
+    # and written like file
+    start-file: data/start-counts.json
     save-interval: PT5M
 
   cache:
@@ -138,6 +151,10 @@ railradius:
     # stream timeout follows from it and the gate: 2.5 x (ceil(max-queued / permits) + 1) x this, 5 min by default
     # (SearchAdmission.longestWait)
     deadline-ms: 30000
+    # The folder of the Rust engine's library (#273): the search runs there, through FFM. Without the library the
+    # server does not start. The default is where scripts/engine.sh builds it, relative to backend/; the live server's
+    # unit sets /opt/railradius, where scripts/deploy.sh jar puts it
+    engine-dir: ${RAILRADIUS_ENGINE_DIR:../engine/target/release}
     rate-limit:
       # Search budget per client (IPv4 address or IPv6 /64; an IPv6 /48 shares one 4 times as large), refilled
       # continuously. A search costs its p50 time on the full data in units of about 100 ms of the engine before S18:
@@ -164,8 +181,9 @@ management:
   endpoints:
     web:
       exposure:
-        # Spring's default too, set explicitly so nothing else (env, beans, heapdump, ...) is opened by accident
-        include: health
+        # Nothing else (env, beans, heapdump, ...) is opened by accident. metrics: aggregates only, never per client
+        # (#314); the proxy keeps it off the internet, so it is read through the admin's SSH tunnel
+        include: health,metrics
 
 logging:
   level:

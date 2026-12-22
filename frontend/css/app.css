@@ -65,6 +65,43 @@ body {
     flex-direction: column;
 }
 
+/* The corner no map control uses: the dev footer above the map key, so neither covers the other and the key, which
+   every visitor sees, keeps the corner (#301) */
+.map-corner {
+    position: absolute;
+    left: 16px;
+    bottom: 16px;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+/* The key of the lines without timetable (#247), while such a line is in view */
+.map-key {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    background: var(--board-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    font-size: 13px;
+    color: var(--text);
+}
+
+.map-key[hidden] {
+    display: none;
+}
+
+/* Drawn as js/map.js draws the lines */
+.map-key-untimed {
+    flex: none;
+    width: 28px;
+    border-top: 3px dashed var(--map-untimed);
+}
+
 .map-notices {
     position: absolute;
     top: 16px;
@@ -150,26 +187,53 @@ body {
     caret-color: var(--accent);
 }
 
+/* The one field a visitor must fill in, so it is a box rather than a fill-in line like the others */
 .board-from-row {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 8px;
+    padding: 4px 10px;
+    background: var(--board-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
 }
 
-#searchInput {
+.board-from-row:focus-within {
+    background: var(--board);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+}
+
+.board-from-icon {
+    flex: none;
+    display: flex;
+    color: var(--muted);
+    font-size: 18px;
+}
+
+.board-from-row:focus-within .board-from-icon {
+    color: var(--accent);
+}
+
+/* The station search's field and its results, on the page and in the admin panel's Network tab */
+.station-search-input {
     flex: 1;
     width: 100%;
     text-overflow: ellipsis;
 }
 
+/* The box carries the focus ring */
+.station-search-input:focus-visible {
+    outline: none;
+}
+
 /* Inputs read as fill-in lines on a printed form */
-#searchInput,
 #maxJourneyTime,
 .stepper-value {
     border-bottom: 1px dotted var(--muted);
 }
 
-#searchInput::placeholder,
+.station-search-input::placeholder,
 #maxJourneyTime::placeholder {
     color: var(--muted);
 }
@@ -180,7 +244,7 @@ body {
     color: var(--muted);
 }
 
-#stationResults {
+.station-results {
     position: absolute;
     top: calc(100% + 3px);
     left: 0;
@@ -193,7 +257,7 @@ body {
     border-top: 0;
 }
 
-#stationResults:empty {
+.station-results:empty {
     display: none;
 }
 
@@ -257,7 +321,8 @@ body {
     margin-left: 4px;
 }
 
-.board-options {
+.board-options,
+.board-network {
     flex: none;
 }
 
@@ -370,6 +435,30 @@ body {
     color: var(--muted);
 }
 
+.panel-modes {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.panel-modes legend {
+    padding: 0;
+    margin-bottom: 4px;
+}
+
+/* The radio stays beside the mode's name, its hint below the name */
+.panel-mode {
+    align-items: flex-start;
+}
+
+.panel-mode-hint {
+    display: block;
+    font-size: 13px;
+    color: var(--muted);
+}
+
 .panel-error {
     margin: 0;
     font-size: 13px;
@@ -390,23 +479,87 @@ body {
     cursor: pointer;
 }
 
+/* A setting the chosen mode doesn't use stays in place, greyed out, so it is found again (#274) */
+.panel-check:has(input:disabled) {
+    color: var(--muted);
+    cursor: not-allowed;
+}
+
+.panel-check input:disabled {
+    cursor: not-allowed;
+}
+
+/* The page's own tooltip (tooltip.js), in its font, where a `title` would show the system's (#274) */
+.tooltip {
+    position: fixed;
+    z-index: 50;
+    max-width: 260px;
+    padding: 6px 9px;
+    font: 13px/1.35 var(--font-ui);
+    color: var(--text);
+    background: var(--board-2);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    pointer-events: none;
+}
+
+/* flex: none, so a long label beside it doesn't squeeze it */
 .panel-check input {
+    flex: none;
     accent-color: var(--accent);
     width: 16px;
     height: 16px;
     cursor: pointer;
 }
 
+/* A group of a panel's settings, such as the waits the network reach hides (#281), spaced like the panel's own rows */
+.panel-group {
+    display: grid;
+    gap: 14px;
+}
+
+/* A button that opens the list of reached stations (#252), once a search has reached any */
 .board-count {
     flex: none;
     margin-left: auto;
     padding: 10px 22px;
+    border: 0;
     border-left: 1px solid var(--line);
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    text-align: right;
     display: flex;
     flex-direction: column;
     justify-content: center;
     align-items: flex-end;
     gap: 2px;
+    cursor: pointer;
+}
+
+.board-count:disabled {
+    cursor: default;
+}
+
+/* Only for a mouse: after a tap, a touch screen would keep the hover look */
+@media (hover: hover) {
+    .board-count:not(:disabled):hover {
+        background: var(--board-2);
+    }
+
+    .board-count:not(:disabled):hover .board-count-unit {
+        text-decoration: underline;
+    }
+}
+
+/* Hidden, not removed, so the cell keeps its width when the first stations arrive */
+.board-count-icon {
+    align-self: center;
+    color: var(--accent);
+}
+
+.board-count:disabled .board-count-icon {
+    visibility: hidden;
 }
 
 /* "1,083 stations" reads as one phrase; the limit sits below it */
@@ -428,9 +581,16 @@ body {
     font: italic 400 18px var(--font-ui);
 }
 
+.board-count-meta {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+}
+
+/* Wide enough for both labels, so picking a station does not shift the bar */
 .board-go {
     flex: none;
-    min-width: 110px;
+    min-width: 140px;
     padding: 0 22px;
     border: 0;
     border-radius: 0;
@@ -444,9 +604,24 @@ body {
     filter: brightness(1.08);
 }
 
+/* Says what is missing instead of greying out a blank button */
 .board-go:disabled {
-    opacity: 0.4;
+    background: var(--board-2);
+    color: var(--muted);
+    box-shadow: inset 1px 0 0 var(--line);
+    font-size: 15px;
+    line-height: 1.2;
     cursor: not-allowed;
+}
+
+.board-go:disabled .btn-go,
+.board-go:not(:disabled) .btn-pick {
+    display: none;
+}
+
+.btn-pick {
+    display: block;
+    max-width: 8em;
 }
 
 .btn-busy {
@@ -479,14 +654,42 @@ body {
     border-top-color: var(--danger);
 }
 
+/* A callout hanging from the From field, its notch pointing at the box; below the station results (z-index 20) */
 .intro-hint {
+    position: absolute;
+    top: calc(100% + 14px);
+    left: 18px;
+    z-index: 15;
+    width: 340px;
     display: flex;
     align-items: flex-start;
     gap: 12px;
+    padding: 12px 12px 12px 16px;
+    background: var(--text);
+    color: var(--board);
+    font-size: 15px;
+    line-height: 1.4;
 }
 
-.intro-hint[hidden] {
-    display: none;
+.intro-hint::before {
+    content: '';
+    position: absolute;
+    bottom: 100%;
+    left: 22px;
+    border: 9px solid transparent;
+    border-bottom-color: var(--text);
+}
+
+.intro-hint .board-close {
+    border-color: currentColor;
+    color: inherit;
+    opacity: 0.7;
+}
+
+.intro-hint .board-close:hover {
+    border-color: currentColor;
+    color: inherit;
+    opacity: 1;
 }
 
 /* ── Search ── */
@@ -569,8 +772,7 @@ input[type="number"]::-webkit-inner-spin-button {
 }
 
 .status-warning,
-#updatingNotice,
-.intro-hint {
+#updatingNotice {
     border-left-color: var(--accent);
 }
 
@@ -579,13 +781,71 @@ input[type="number"]::-webkit-inner-spin-button {
     color: var(--danger);
 }
 
+.click-hint {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-left-color: var(--accent);
+}
+
+.click-hint[hidden] {
+    display: none;
+}
+
+.click-hint p {
+    margin: 0;
+}
+
+/* The wording for the pointer the visitor has: "Click" with a mouse, "Tap" on a touch screen */
+@media (pointer: coarse) {
+    .click-hint-mouse {
+        display: none;
+    }
+}
+
+@media not all and (pointer: coarse) {
+    .click-hint-touch {
+        display: none;
+    }
+}
+
+/* On phones the notices span the map; this one stays while the map is used, so it keeps clear of the map's buttons */
+@media (width < 768px) {
+    .click-hint {
+        margin-right: 40px;
+    }
+}
+
 /* ── Journey column ── */
 .journey-head {
     padding: 16px 18px 12px;
     border-bottom: 1px solid var(--line);
     display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
+    align-items: center;
+    gap: 10px;
+}
+
+.journey-head .journey-eyebrow {
+    margin-right: auto;
+}
+
+.journey-back {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 28px;
+    padding: 0 10px 0 6px;
+    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    color: var(--text);
+    font: 400 14px var(--font-ui);
+    cursor: pointer;
+}
+
+.journey-back:hover {
+    border-color: var(--accent);
 }
 
 .journey-eyebrow {
@@ -620,6 +880,181 @@ input[type="number"]::-webkit-inner-spin-button {
     padding: 0;
 }
 
+/* ── List of reached stations (#252), in the journey column ── */
+.result-list {
+    flex: 1;
+    overflow-y: auto;
+}
+
+.result-list-controls {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: grid;
+    gap: 10px;
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--line);
+    background: var(--board-2);
+}
+
+.result-filter {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    background: var(--board-3);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    color: var(--muted);
+}
+
+.result-filter:focus-within {
+    border-color: var(--accent);
+}
+
+/* The field's border shows the focus, so the input itself needs no outline */
+.result-filter input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--text);
+    font: 400 16px var(--font-ui);
+}
+
+.result-filter input::placeholder {
+    color: var(--muted);
+}
+
+.result-sort {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.result-sort .board-label {
+    margin-right: 4px;
+}
+
+.result-sort-btn {
+    padding: 2px 10px;
+    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    color: var(--muted);
+    font: 400 14px var(--font-ui);
+    cursor: pointer;
+}
+
+.result-sort-btn:hover {
+    color: var(--text);
+    border-color: var(--accent);
+}
+
+.result-sort-btn[aria-pressed="true"] {
+    background: var(--text);
+    border-color: var(--text);
+    color: var(--board);
+}
+
+.result-list-count:empty {
+    display: none;
+}
+
+.result-row {
+    display: grid;
+    grid-template-columns: 10px minmax(0, 1fr) auto;
+    column-gap: 12px;
+    align-items: center;
+    width: 100%;
+    padding: 9px 18px;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    color: var(--text);
+    font: 400 16px var(--font-ui);
+    text-align: left;
+    cursor: pointer;
+}
+
+.result-row:nth-child(even) {
+    background: var(--row-stripe);
+}
+
+.result-row:hover {
+    background: var(--board-3);
+}
+
+/* Coloured like the station's dot on the map */
+.result-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+}
+
+/* A ring like the map's dot of a station reached only with estimated timetables (#259) */
+.result-dot.is-estimated {
+    position: relative;
+}
+
+.result-dot.is-estimated::after {
+    content: '';
+    position: absolute;
+    inset: 2.5px;
+    border-radius: 50%;
+    background: var(--board);
+}
+
+.result-station {
+    min-width: 0;
+    overflow-wrap: break-word;
+}
+
+.result-name {
+    font-weight: 600;
+}
+
+.result-station .journey-local-name {
+    display: block;
+}
+
+.result-side {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+}
+
+.result-duration {
+    font: 600 16px var(--font-ui);
+    color: var(--accent);
+    white-space: nowrap;
+}
+
+.result-changes {
+    font-size: 13px;
+    color: var(--muted);
+    white-space: nowrap;
+}
+
+.result-more {
+    display: block;
+    width: calc(100% - 36px);
+    margin: 12px 18px;
+    padding: 8px;
+    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    color: var(--text);
+    font: 400 14px var(--font-ui);
+    cursor: pointer;
+}
+
+.result-more:hover {
+    border-color: var(--accent);
+}
+
 .journey-summary {
     padding: 4px 18px 12px;
     border-bottom: 1px solid var(--line);
@@ -632,6 +1067,13 @@ input[type="number"]::-webkit-inner-spin-button {
 
 .journey-meta {
     font-size: 14px;
+    color: var(--muted);
+}
+
+/* The station's own name under the translated or romanized one (#205); one rule to hide it if it clutters */
+.journey-local-name {
+    font-size: 12px;
+    font-weight: 400;
     color: var(--muted);
 }
 
@@ -747,6 +1189,21 @@ input[type="number"]::-webkit-inner-spin-button {
     color: var(--on-accent);
 }
 
+/* Days not published per date (#259): an outline, so it reads as a caveat beside the train, not as a second train.
+   A line without timetable (#297) and, in the sources list, a timetable RailRadius adapted itself (#245) are the same
+   kind of caveat */
+.estimated-badge,
+.untimed-badge,
+.adapted-tag {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 0 6px;
+    border: 1px dashed var(--muted);
+    border-radius: var(--radius);
+    font: 600 12px/18px var(--font-ui);
+    color: var(--muted);
+}
+
 .level-0 { background: var(--transfer-0); }
 .level-1 { background: var(--transfer-1); }
 .level-2 { background: var(--transfer-2); }
@@ -849,6 +1306,17 @@ input[type="number"]::-webkit-inner-spin-button {
 
 .station-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip {
     border-left-color: var(--board-2);
+}
+
+/* A hovered station's name: a label, so the mouse passes through it to the dots */
+.station-hover {
+    pointer-events: none;
+}
+
+.station-popup.station-hover .maplibregl-popup-content {
+    padding: 4px 10px;
+    font-size: 13px;
+    font-weight: 600;
 }
 
 .popup-station {
@@ -999,10 +1467,6 @@ input[type="number"]::-webkit-inner-spin-button {
 
 /* ── Dev login ── */
 .dev-footer {
-    position: absolute;
-    left: 16px;
-    bottom: 16px;
-    z-index: 5;
     background: var(--overlay);
     border: 1px solid var(--line);
     border-radius: var(--radius);
@@ -1157,6 +1621,210 @@ input[type="number"]::-webkit-inner-spin-button {
 
 .admin-view[data-view="tools"] {
     overflow-y: auto;
+}
+
+.admin-network-view {
+    gap: 8px;
+}
+
+/* The graph or the landscape, whichever the tab shows */
+.network-pane:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    gap: 8px;
+    min-height: 0;
+}
+
+.network-graph-controls {
+    align-items: center;
+}
+
+.network-graph-search {
+    position: relative;
+    width: 320px;
+}
+
+/* The box around it is the field, as in the page's search; the input itself has no box of its own */
+.network-graph-search .station-search-input {
+    padding: 4px 0;
+    background: transparent;
+    border: 0;
+    font: 600 16px var(--font-ui);
+    color: var(--text);
+    caret-color: var(--accent);
+}
+
+.network-graph-clear {
+    display: flex;
+    padding: 2px;
+    background: none;
+    border: 0;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.network-graph-clear:hover {
+    color: var(--accent);
+}
+
+.network-graph-depth {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+}
+
+.network-graph-hint {
+    margin: 0;
+    color: var(--muted);
+}
+
+.network-graph-stage {
+    position: relative;
+    flex: 1;
+    min-height: 300px;
+    display: flex;
+}
+
+.network-graph-canvas {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: radial-gradient(circle at center, var(--board) 0%, var(--board-2) 100%);
+    cursor: grab;
+    touch-action: none;
+}
+
+/* The legend and the hovered station lie over the canvas, so the graph keeps all of the panel's height */
+.network-graph-legend,
+.network-graph-hover {
+    position: absolute;
+    top: 12px;
+    margin: 0;
+    padding: 6px 10px;
+    background: var(--overlay);
+    border: 1px solid var(--line);
+    pointer-events: none;
+}
+
+.network-graph-legend {
+    left: 12px;
+    display: grid;
+    align-content: start;
+    gap: 2px;
+    max-height: calc(100% - 80px);
+    overflow-y: auto;
+    list-style: none;
+    font-size: 13px;
+    pointer-events: auto;
+}
+
+/* The row of the feeds without a colour of their own opens the list of them */
+.legend-others {
+    cursor: pointer;
+}
+
+.legend-others:hover {
+    color: var(--accent);
+}
+
+.legend-others.is-open .icon {
+    transform: rotate(90deg);
+}
+
+.network-graph-legend .legend-other-feed {
+    padding-left: 18px;
+    color: var(--muted);
+}
+
+.network-graph-legend:empty {
+    display: none;
+}
+
+.network-graph-legend li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.network-graph-legend .legend-count {
+    margin-left: auto;
+    padding-left: 12px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.graph-swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+}
+
+.graph-swatch-0 { background: var(--graph-1); }
+.graph-swatch-1 { background: var(--graph-2); }
+.graph-swatch-2 { background: var(--graph-3); }
+.graph-swatch-3 { background: var(--graph-4); }
+.graph-swatch-4 { background: var(--graph-5); }
+.graph-swatch-5 { background: var(--graph-6); }
+.graph-swatch-6 { background: var(--graph-7); }
+.graph-swatch-7 { background: var(--graph-other); }
+
+.landscape-map {
+    flex: 1;
+    border: 1px solid var(--line);
+    background: var(--landscape-0);
+}
+
+.landscape-height {
+    accent-color: var(--accent);
+}
+
+.landscape-swatch {
+    width: 18px;
+    height: 12px;
+}
+
+.landscape-swatch-0 { background: var(--landscape-0); }
+.landscape-swatch-1 { background: var(--landscape-1); }
+.landscape-swatch-2 { background: var(--landscape-2); }
+.landscape-swatch-3 { background: var(--landscape-3); }
+.landscape-swatch-4 { background: var(--landscape-4); }
+.landscape-swatch-5 { background: var(--landscape-5); }
+.landscape-swatch-6 { background: var(--landscape-6); }
+
+/* The hovered station, at the top across from the legend */
+.network-graph-hover {
+    right: 12px;
+    max-width: 60%;
+    color: var(--muted);
+    font-size: 13px;
+    text-align: right;
+}
+
+.network-graph-hover strong {
+    color: var(--text);
+    font-size: 15px;
+}
+
+/* Fullscreen keeps the controls and gives the graph the rest of the screen */
+.admin-network-view:fullscreen {
+    padding: 16px;
+    background: var(--board);
+}
+
+.admin-network-view:fullscreen .network-graph-hint {
+    display: none;
+}
+
+.network-graph-canvas.is-panning {
+    cursor: grabbing;
+}
+
+.network-graph-canvas.is-hovering {
+    cursor: pointer;
 }
 
 .dialog-tabs {
@@ -1482,6 +2150,14 @@ input[type="number"]::-webkit-inner-spin-button {
     color: var(--accent);
 }
 
+.about-sources-note {
+    font-size: 13px;
+}
+
+.about-sources-note .adapted-tag {
+    margin-left: 0;
+}
+
 .about-legal {
     margin: 16px 0 0;
 }
@@ -1561,20 +2237,22 @@ body.legal-page {
     }
 }
 
-/* The bar wraps into rows; the dropdown and options panel anchor to the bar so they span its width */
-@media (width < 1024px) {
+/* The bar wraps into rows, from 1280px down as the Network cell (#281) leaves the From cell too narrow in one row;
+   the dropdowns and panels anchor to the bar so they span its width */
+@media (width < 1280px) {
     .app {
         grid-template-rows: auto 1fr;
     }
 
     .board-bar {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(4, 1fr);
+        /* The count with its list icon is wider than a quarter of the bar; the wordmark needs less */
         grid-template-areas:
-            "brand brand count"
-            "from from from"
-            "changes maxtime options"
-            "go go go";
+            "brand count count count"
+            "from from from from"
+            "changes maxtime network options"
+            "go go go go";
         gap: 0;
     }
 
@@ -1584,6 +2262,7 @@ body.legal-page {
     .board-changes { grid-area: changes; }
     .board-maxtime { grid-area: maxtime; }
     .board-options { grid-area: options; }
+    .board-network { grid-area: network; }
     .board-go { grid-area: go; }
 
     .board-brand,
@@ -1613,12 +2292,26 @@ body.legal-page {
         border-radius: 0;
     }
 
+    .btn-pick {
+        max-width: none;
+    }
+
+    /* The cells no longer anchor it, and over the map it would cover the zoom buttons: it joins the From cell */
+    .intro-hint {
+        position: relative;
+        top: auto;
+        left: auto;
+        width: auto;
+        margin-top: 10px;
+    }
+
     .board-field {
         position: static;
     }
 
     #stationResults,
-    #optionsPanel {
+    #optionsPanel,
+    #networkPanel {
         left: 0;
         right: 0;
         width: auto;
@@ -1632,10 +2325,15 @@ body.legal-page {
         min-height: 40px;
     }
 
+    .journey-back {
+        height: 40px;
+    }
+
     /* With 40px buttons the stepper is wider than a third of a phone-wide bar: the cells of that row
        keep their content width so the 1fr columns make room, and a narrower gap keeps it fitting at 360px */
     .board-changes,
     .board-maxtime,
+    .board-network,
     .board-options {
         min-width: auto;
     }
@@ -1651,6 +2349,17 @@ body.legal-page {
 
 /* The journey column becomes a bottom sheet over the full-size map */
 @media (width < 768px) {
+    /* Four cells don't fit a phone-wide row: the Network cell gets a row of its own */
+    .board-bar {
+        grid-template-columns: repeat(3, 1fr);
+        grid-template-areas:
+            "brand count count"
+            "from from from"
+            "changes maxtime options"
+            "network network network"
+            "go go go";
+    }
+
     .journey {
         top: auto;
         left: 0;
@@ -1667,17 +2376,18 @@ body.legal-page {
         max-width: none;
     }
 
+    /* Above the attribution, which spans the narrow map's foot */
+    .map-corner {
+        left: 8px;
+        bottom: 40px;
+    }
+
     #loadingOverlay {
         left: 8px;
         right: 8px;
         transform: none;
         justify-content: center;
         bottom: 16px;
-    }
-
-    .dev-footer {
-        left: 8px;
-        bottom: 8px;
     }
 
     #debugBanner {
@@ -1713,11 +2423,21 @@ body.legal-page {
         height: 40px;
     }
 
+    .intro-hint {
+        margin-top: 8px;
+        padding: 8px 8px 8px 12px;
+        font-size: 14px;
+    }
+
     .stepper-btn,
     .board-close,
     .board-options-toggle {
         min-width: 44px;
         min-height: 44px;
+    }
+
+    .journey-back {
+        height: 44px;
     }
 
     .journey {

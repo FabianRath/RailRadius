@@ -1,5 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "attribution": { "commit": "", "pr": "" },
   "permissions": {
     "allow": [
       "Bash(mvn -q -f backend/pom.xml *)",
@@ -25,7 +26,10 @@
       "Bash(unzip -l *)"
     ],
     "deny": [
-      "Bash(git push --force*)"
+      "Bash(git push --force*)",
+      "Skill(mattpocock-skills:codebase-design)",
+      "Skill(mattpocock-skills:grilling)",
+      "Skill(mattpocock-skills:research)"
     ]
   },
   "hooks": {
@@ -37,6 +41,29 @@
             "type": "command",
             "command": "grep -qiE \"backend[/\\\\\\\\]+data[/\\\\\\\\]\" && { echo \"backend/data/ holds multi-GB files: peek with capped Bash commands instead (see CLAUDE.md)\" >&2; exit 2; } || exit 0",
             "statusMessage": "Checking backend/data guard"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/block-force-push.mjs\"",
+            "statusMessage": "Checking for a forced push"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/frontend-tests.mjs\"",
+            "timeout": 60,
+            "statusMessage": "Running frontend tests"
           }
         ]
       }

@@ -2,7 +2,8 @@
 # perf-check <dev|full|mini> [set] [perf-ref]`, whose functions it uses. Run from the repo root.
 # 1. Records main's results where perf last took them in (the merge base) in same-result mode over the set's starts.
 # 2. Builds and measures each first-parent commit of perf since then, and the commit before the first: server search
-#    times, idle heap, browser file size, browser engine times. Prints each one's change from the commit before.
+#    times, idle heap, Europe's browser file size, browser engine times. Prints each one's change from the commit before,
+#    then each region's browser file size the same way.
 # 3. Records perf's results the same way and compares them with step 1's.
 # Each commit is built in a worktree, parses the zips into its own store (a commit may change the store's format), then
 # is measured on a fresh start from that store, as a server starts. Everything goes to backend/data/perf-check/.
@@ -19,6 +20,9 @@ TODAY=$(date +%F)
 # A change misses its target below this gain and costs too much above this loss, in % (decisions.md, 2026-11-25)
 TARGET_GAIN_PCT=5
 MAX_COST_PCT=2
+# A region's file costs too much only if it also grows by this much: the smallest are 7-10 kB gzipped, where a few
+# stations more swing the size by several %, while any change of the format adds more than this to the larger regions
+MIN_COST_BYTES=1024
 # Absolute: the app and the recording run from the worktree's backend/
 CHECK_DIR="$PWD/backend/data/perf-check"
 WORKTREE="$CHECK_DIR/worktree"
@@ -61,9 +65,18 @@ build() {
   git -C "$WORKTREE" checkout --quiet --force --detach "$1"
   git -C "$WORKTREE" clean -qfdx
   mvn -q -f "$(native_path "$WORKTREE/backend/pom.xml")" package -DskipTests > "$2/build.log" 2>&1 \
-    && mvn -q -f "$(native_path "$WORKTREE/browser-engine/pom.xml")" verify -DskipTests >> "$2/build.log" 2>&1 \
+    && build_engine >> "$2/build.log" 2>&1 \
     || die "build failed, see $2/build.log"
   built="$1"
+}
+
+# The checked-out commit's browser engine: Rust (#273), or TeaVM before it
+build_engine() {
+  if [ -f "$WORKTREE/scripts/engine.sh" ]; then
+    bash "$WORKTREE/scripts/engine.sh" build
+  else
+    mvn -q -f "$(native_path "$WORKTREE/browser-engine/pom.xml")" verify -DskipTests
+  fi
 }
 
 jar() { ls "$WORKTREE"/backend/target/railradius-backend-*.jar; }
@@ -122,11 +135,19 @@ measure() {
   prepare "$1" "$2"
   log "measuring"
   start_app "$2" "$MEASURE_HEAP" "$2/browser-data"
-  until ls "$2"/browser-data/browser-data-*.bin.gz > /dev/null 2>&1; do sleep 1; done
+  # Answers once every region's file is built (#258); its top-level version is Europe's, also before regions
+  local version=""
+  until [ -n "$version" ]; do
+    kill -0 "$app" 2> /dev/null || die "the app stopped, see $2/app.log"
+    sleep 1
+    version=$(curl -s "$BASE/api/browser-data" | grep -o '"version":"[0-9a-f]*"' | head -n 1 | cut -d '"' -f 4)
+  done
+  curl -s "$BASE/api/browser-data" | region_sizes | sed "s/^/$(git rev-parse --short "$1")\t/" \
+    >> "$RUN_DIR/region-sizes.tsv"
   local heap_mb; heap_mb=$(live_heap_mb)
   search_times "$SET" > "$2/server-times.txt"
   stop_app
-  local file; file=$(ls "$2"/browser-data/browser-data-*.bin.gz)
+  local file; file=$(ls "$2"/browser-data/browser-data-*"$version".bin.gz)
   browser_times "$(native_path "$WORKTREE/frontend/engine")" "$(native_path "$file")" "$TODAY" "$SET" \
     > "$2/browser-times.txt"
   # Searches at 5 transfers, the ones S24's targets are about
@@ -138,6 +159,45 @@ measure() {
     "$(awk '/^transfers p50/ {table = 1; next} table && $1 == 5 {print $3}' "$2/browser-times.txt")" \
     "$(git log -1 --format=%s "$1" | cut -c "1-$SUBJECT_CHARS")" >> "$RUN_DIR/metrics.tsv"
   [ "$1" = "$tip" ] || rm -f "$2/store.bin"
+}
+
+# region_sizes: "region<TAB>gzipped bytes" for each file of the /api/browser-data answer on stdin; a commit from
+# before regions (#258) has Europe's only
+region_sizes() {
+  node -e 'let text = ""; process.stdin.on("data", part => text += part).on("end", () => {
+    const answer = JSON.parse(text);
+    for (const { region, sizeBytes } of answer.regions ?? [{ region: "europe", sizeBytes: answer.sizeBytes }]) {
+      console.log(`${region}\t${sizeBytes}`);
+    }
+  })'
+}
+
+# region_table: each region's file size per commit (rows of region-sizes.tsv: commit, region, bytes) against the commit
+# before; a region the commit before lacked shows no change
+region_table() {
+  awk -F'\t' -v cost="$MAX_COST_PCT" -v floor="$MIN_COST_BYTES" '
+    !($1 in seen) { seen[$1] = 1; commits[++commitCount] = $1 }
+    !($2 in known) { known[$2] = 1; regions[++regionCount] = $2 }
+    { bytes[$1, $2] = $3 }
+    END {
+      printf "%-9s", "commit"; for (r = 1; r <= regionCount; r++) printf " %18s", regions[r]; printf "  %s\n", "verdict"
+      for (c = 1; c <= commitCount; c++) {
+        printf "%-9s", commits[c]; costly = ""
+        for (r = 1; r <= regionCount; r++) {
+          key = commits[c] SUBSEP regions[r]; before = commits[c - 1] SUBSEP regions[r]; cell = "-"
+          if (key in bytes) {
+            cell = sprintf("%.1fKB", bytes[key] / 1024)
+            if (c > 1 && (before in bytes) && bytes[before] > 0) {
+              grown = bytes[key] - bytes[before]; pct = grown * 100 / bytes[before]
+              cell = cell sprintf(" (%+.1f%%)", pct)
+              if (pct > cost && grown >= floor) costly = costly (costly == "" ? "" : ", ") regions[r]
+            }
+          }
+          printf " %18s", cell
+        }
+        printf "  %s\n", c == 1 ? "-" : (costly == "" ? "ok" : "grows > " cost " %: " costly)
+      }
+    }' "$RUN_DIR/region-sizes.tsv"
 }
 
 # A merge of main into perf, a merged pull request, or a plain commit
@@ -177,6 +237,10 @@ awk -F'\t' -v gain="$TARGET_GAIN_PCT" -v cost="$MAX_COST_PCT" '
     verdict = NR == 1 ? "-" : (gained ? "" : "no " gain " % gain") (gained || !costly ? "" : ", ") (costly ? "costs > " cost " %" : "")
     printf "  %-20s %s\n", verdict == "" ? "ok" : verdict, $9
   }' "$RUN_DIR/metrics.tsv" | tee "$RUN_DIR/table.txt"
+
+echo
+echo "Browser file per region, gzipped (costs too much: > $MAX_COST_PCT % and >= $MIN_COST_BYTES bytes larger)"
+region_table | tee "$RUN_DIR/regions.txt"
 
 snapshot "$tip" "$(dir_of "$tip")" "$RUN_DIR/perf-same-result.txt.gz"
 rm -f "$(dir_of "$tip")/store.bin"

@@ -46,6 +46,10 @@ final class RailNetwork {
     private final Map<String, FeedTimespan> feedTimespans = new ConcurrentHashMap<>();
     // trip ID -> the days it runs, shared per service; trips without a known service are missing (every day)
     private final Map<String, ServiceDays> tripServiceDays = new ConcurrentHashMap<>();
+    // trip ID -> its data quality; only trips that are not EXACT, which are few
+    private final Map<String, DataQuality> estimatedTripQualities = new ConcurrentHashMap<>();
+    // IDs of the trips only the theoretical mode rides: those of expired feeds (#280)
+    private final Set<String> theoreticalTrips = Collections.newSetFromMap(new ConcurrentHashMap<>());
     // stop ID -> IDs of the trips that serve it
     private final Map<String, Set<String>> stopTrips = new ConcurrentHashMap<>();
     // What station-overrides.txt changed, and its lines that matched no stop; for the station sanity report
@@ -82,6 +86,15 @@ final class RailNetwork {
     /** The days the trip runs; {@link ServiceDays#EVERY_DAY} if its feed has no calendar entry for it. */
     ServiceDays getServiceDays(String tripId) {
         return tripServiceDays.getOrDefault(tripId, ServiceDays.EVERY_DAY);
+    }
+
+    DataQuality getQuality(String tripId) {
+        return estimatedTripQualities.getOrDefault(tripId, DataQuality.EXACT);
+    }
+
+    /** Whether only the theoretical mode rides the trip ({@link NetworkMode}). */
+    boolean isTheoretical(String tripId) {
+        return theoreticalTrips.contains(tripId);
     }
 
     Set<String> tripIds() {
@@ -185,14 +198,20 @@ final class RailNetwork {
     }
 
     /** serviceId may be null or unknown; the trip then runs every day. Add its service first. */
-    void addTrip(String tripId, List<String> stopIds, TripInfo info, String serviceId) {
+    void addTrip(String tripId, List<String> stopIds, TripInfo info, String serviceId, DataQuality quality) {
         tripStops.put(tripId, stopIds);
         tripInfos.put(tripId, info);
+        if (quality.isEstimated()) estimatedTripQualities.put(tripId, quality);
         ServiceDays days = serviceId != null ? services.get(serviceId) : null;
         if (days != null) tripServiceDays.put(tripId, days);
         for (String stopId : stopIds) {
             stopTrips.computeIfAbsent(stopId, k -> new HashSet<>()).add(tripId);
         }
+    }
+
+    /** Marks an added trip as one only the theoretical mode rides. */
+    void markTheoretical(String tripId) {
+        theoreticalTrips.add(tripId);
     }
 
     void addConnection(Connection connection) {

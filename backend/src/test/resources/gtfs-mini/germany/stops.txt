@@ -3,3 +3,4 @@ GK,Germany Cologne,50.9400,6.9600
 GH,Germany Hamburg,53.5500,10.0000
 GW,Germany Westerland,54.9000,8.3100
 GB,Germany Busplatz,50.9500,6.9800
+GE,Germany Ersatzhalt,50.9300,6.9900

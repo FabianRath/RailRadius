@@ -1,7 +1,6 @@
 package com.railradius.service;
 
 import com.railradius.dto.RunningDays;
-import com.railradius.util.GtfsTime;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -11,9 +10,9 @@ import java.util.Optional;
 import java.util.stream.LongStream;
 
 /**
- * The days on which a whole journey runs, and their weekday summary for the connection panel. The search compares
- * days by weekday and period only (B33), so the exact dates are computed here, and only for the journeys it chooses
- * from.
+ * The days on which a whole journey runs, and their weekday summary for the connection panel. The search keeps a
+ * journey's days as bits of its horizon ({@link SearchHorizon}), not as dates, so the dates are computed here, with
+ * twin trips' days added, and only for the journeys it chooses from.
  */
 final class JourneyRunningDays {
 
@@ -32,11 +31,11 @@ final class JourneyRunningDays {
     }
 
     /**
-     * The days of one ride, from today on: those of its trip and its twins. departureDayOffset is how many days after
-     * its service day it leaves (GTFS hours past 23); breaksCommonDay is true for the ride that runs on none of the
-     * days on which all rides before it run, so the journey has no common day from it on.
+     * The days of one ride, from today on: those of its trip and its twins, counted on its service day.
+     * breaksCommonDay is true for the ride that runs on none of the days on which all rides before it run, so the
+     * journey has no common day from it on.
      */
-    record RideDays(ServiceDays days, int departureDayOffset, boolean breaksCommonDay) {}
+    record RideDays(ServiceDays days, boolean breaksCommonDay) {}
 
     private JourneyRunningDays() {
     }
@@ -44,24 +43,23 @@ final class JourneyRunningDays {
     /**
      * The journey's days after one more ride, from boardEvent to alightEvent of a trip. A ride boarded at an earlier
      * clock time than the previous one arrived runs a day later: that is the search's overnight transfer. The ride's
-     * days are {@link TimetableStore#rideDays}: those of its trip and its twins.
+     * days are {@link TimetableStore#rideDays}: those of its trip and its twins, within the search's horizon.
      */
-    static SoFar withRide(SoFar before, TimetableStore store, int boardEvent, int alightEvent, TransitGraph graph) {
+    static SoFar withRide(SoFar before, TimetableStore store, int boardEvent, int alightEvent, TransitGraph graph,
+                          SearchHorizon horizon) {
         int dayShift = store.departureSeconds(boardEvent) < before.arrivalSeconds()
                 ? before.dayShift() + 1 : before.dayShift();
         ServiceDays rideDays = store.rideDays(boardEvent, alightEvent);
         // The first train's days from today on set the journey's dates (B31)
-        ServiceDays days = before == SoFar.START ? graph.upcomingDays(rideDays) : rideDays;
+        ServiceDays days = before == SoFar.START ? graph.upcomingDays(rideDays, horizon) : rideDays;
         return new SoFar(before.days().intersect(days, dayShift), dayShift, store.arrivalSeconds(alightEvent));
     }
 
     /** The days of the ride that turned before into after, both {@link #withRide} results. */
     static RideDays rideDays(SoFar before, SoFar after, TimetableStore store, int boardEvent, int alightEvent,
-                             TransitGraph graph) {
-        int departureDayOffset = Math.floorDiv(store.departureSeconds(boardEvent), GtfsTime.SECONDS_PER_DAY);
+                             TransitGraph graph, SearchHorizon horizon) {
         boolean breaksCommonDay = !before.days().isEmpty() && after.days().isEmpty();
-        return new RideDays(graph.upcomingDays(store.rideDays(boardEvent, alightEvent)), departureDayOffset,
-                breaksCommonDay);
+        return new RideDays(graph.upcomingDays(store.rideDays(boardEvent, alightEvent), horizon), breaksCommonDay);
     }
 
     /**
@@ -78,7 +76,6 @@ final class JourneyRunningDays {
         if (dates.size() >= MIN_PATTERN_DAYS) {
             for (DayOfWeek weekday : DayOfWeek.values()) {
                 long runs = dates.stream().filter(date -> date.getDayOfWeek() == weekday).count();
-                // Not LocalDate.datesUntil: the browser engine's class library has none (#10)
                 long occurrences = LongStream.rangeClosed(dates.getFirst().toEpochDay(), dates.getLast().toEpochDay())
                         .mapToObj(LocalDate::ofEpochDay)
                         .filter(date -> date.getDayOfWeek() == weekday).count();

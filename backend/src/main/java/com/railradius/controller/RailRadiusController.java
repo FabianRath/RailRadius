@@ -2,11 +2,13 @@ package com.railradius.controller;
 
 import com.railradius.config.AdminAccess;
 import com.railradius.dto.BrowserDataInfo;
+import com.railradius.dto.BrowserSearchReport;
 import com.railradius.dto.Coverage;
 import com.railradius.dto.ReachableStation;
 import com.railradius.dto.RideListJourneyRequest;
 import com.railradius.model.Station;
 import com.railradius.service.BrowserDataManifest;
+import com.railradius.service.NetworkMode;
 import com.railradius.service.ReachabilityService;
 import com.railradius.service.RideListJourneys;
 import com.railradius.service.SearchAdmission;
@@ -99,6 +101,10 @@ public class RailRadiusController {
      *
      * Example:
      *   GET /api/reachability/stream?stationId=de:8011160&maxTransfers=2&minTransferMinutes=5&maxTransferMinutes=180
+     *
+     * mode is live (the default), theoretical, which also rides expired feeds' trips (#280), or network, which
+     * ignores times and days and sends each station with its changes only (#281). horizon is how far ahead the
+     * trains' days count (#274): 4w (the default) the next 4 weeks, all the whole timetable.
      */
     @GetMapping(value = "/reachability/stream", produces = "text/event-stream")
     public SseEmitter streamReachability(
@@ -107,12 +113,14 @@ public class RailRadiusController {
             @RequestParam(value = "minTransferMinutes", required = false) Integer minTransferMinutes,
             @RequestParam(value = "maxTransferMinutes", required = false) Integer maxTransferMinutes,
             @RequestParam(value = "maxJourneyHours", required = false) Double maxJourneyHours,
+            @RequestParam(value = "mode", required = false) String mode,
+            @RequestParam(value = "horizon", required = false) String horizon,
             HttpServletRequest httpRequest) {
 
         SseEmitter emitter = new SseEmitter(streamTimeoutMs);
 
         SearchRequest req = new SearchRequest(stationId, maxTransfers, minTransferMinutes, maxTransferMinutes,
-                maxJourneyHours);
+                maxJourneyHours, mode, horizon);
         // Read here: the servlet request is recycled before the worker runs
         SearchAdmission.Client client = client(httpRequest);
 
@@ -123,8 +131,8 @@ public class RailRadiusController {
     }
 
     /**
-     * One reachable station with its journey (path, legs, running days), for the same parameters as the stream.
-     * 404 if targetId is not reachable within them, 429 if it would have to search and the client is over its budget.
+     * One reachable station with its journey (path, legs, running days), for the same parameters as the stream; in the
+     * network mode its lines and changes without times (#281). 404 if targetId is not reachable within them, 429 if it would have to search and the client is over its budget.
      */
     @GetMapping("/reachability/journey")
     public ResponseEntity<ReachableStation> journey(
@@ -133,10 +141,12 @@ public class RailRadiusController {
             @RequestParam(value = "minTransferMinutes", required = false) Integer minTransferMinutes,
             @RequestParam(value = "maxTransferMinutes", required = false) Integer maxTransferMinutes,
             @RequestParam(value = "maxJourneyHours", required = false) Double maxJourneyHours,
+            @RequestParam(value = "mode", required = false) String mode,
+            @RequestParam(value = "horizon", required = false) String horizon,
             @RequestParam("targetId")             String targetId,
             HttpServletRequest httpRequest) {
         SearchRequest req = new SearchRequest(stationId, maxTransfers, minTransferMinutes, maxTransferMinutes,
-                maxJourneyHours);
+                maxJourneyHours, mode, horizon);
         return ResponseEntity.of(reachabilityService.journey(client(httpRequest), req, targetId));
     }
 
@@ -150,10 +160,17 @@ public class RailRadiusController {
         return ResponseEntity.of(rideListJourneys.journey(client(httpRequest), request));
     }
 
-    /** Counts a search a browser ran on its own copy of the data (#12), next to the server's streams. */
+    /**
+     * Counts a search a browser ran on its own copy of the data (#12), next to the server's streams, with its start
+     * and settings (#268) if the body has them: the stream's parameters as JSON.
+     */
     @PostMapping("/browser-searches")
-    public ResponseEntity<Void> browserSearch(HttpServletRequest httpRequest) {
-        usageCounts.countBrowserSearch(client(httpRequest));
+    public ResponseEntity<Void> browserSearch(@RequestBody(required = false) BrowserSearchReport report,
+                                              HttpServletRequest httpRequest) {
+        SearchRequest request = report == null ? null : new SearchRequest(report.getStationId(),
+                report.getMaxTransfers(), report.getMinTransferMinutes(), report.getMaxTransferMinutes(),
+                report.getMaxJourneyHours(), report.getMode(), report.getHorizon());
+        usageCounts.countBrowserSearch(client(httpRequest), request);
         return ResponseEntity.noContent().build();
     }
 
@@ -164,9 +181,10 @@ public class RailRadiusController {
     @GetMapping("/stations/search")
     public ResponseEntity<List<StationSearchResult>> searchStations(
             @RequestParam("q") String query,
-            @RequestParam(value = "limit", defaultValue = "50") int limit) {
-        
-        List<Station> stations = stationSearchIndex.search(query, limit);
+            @RequestParam(value = "limit", defaultValue = "50") int limit,
+            @RequestParam(value = "mode", required = false) String mode) {
+        NetworkMode networkMode = NetworkMode.parse(mode);
+        List<Station> stations = stationSearchIndex.search(query, limit, networkMode);
         
         List<StationSearchResult> results = stations.stream()
                 .map(station -> new StationSearchResult(
@@ -175,7 +193,7 @@ public class RailRadiusController {
                         station.getLatitude(),
                         station.getLongitude(),
                         station.getCountry(),
-                        transitGraph.stoppingTripCount(station.getId())
+                        transitGraph.stoppingTripCount(station.getId(), networkMode)
                 ))
                 .toList();
         
@@ -197,28 +215,48 @@ public class RailRadiusController {
     }
     
     /**
-     * The stations the map names, for browsers whose engine doesn't run or failed (#108). Several MB of JSON on the
-     * full data, so it goes out as built once for the served graph, gzipped where the client takes it, and a browser
-     * that has it already gets a 304 for its ETag.
+     * The stations the map names (#108): of one region as {@code /browser-data} names it (#258), so the page loads
+     * only the regions it shows; of every region without one, several MB of JSON on the full data. Each goes out as
+     * built once for the served graph, gzipped where the client takes it, and a browser that has it already gets a
+     * 304 for its ETag; 404 for a region without stations.
      */
     @GetMapping("/station-labels")
-    public ResponseEntity<byte[]> stationLabels(
+    public ResponseEntity<byte[]> stationLabels(@RequestParam(value = "region", required = false) String region,
             @RequestHeader(value = HttpHeaders.ACCEPT_ENCODING, defaultValue = "") String acceptEncoding) {
-        ServedSummaries.JsonFile labels = servedSummaries.stationLabels();
+        if (region == null) return jsonFileResponse(servedSummaries.stationLabels(), acceptEncoding);
+        return servedSummaries.stationLabels(region)
+                .map(labels -> jsonFileResponse(labels, acceptEncoding))
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    /**
+     * Station ID → its name in the interface language {@code lang}, for each station whose name differs there
+     * (#205): city names translated, names without Latin letters romanized. Built once per served graph and sent like
+     * the station labels.
+     */
+    @GetMapping("/station-names")
+    public ResponseEntity<byte[]> stationNames(@RequestParam(defaultValue = "") String lang,
+            @RequestHeader(value = HttpHeaders.ACCEPT_ENCODING, defaultValue = "") String acceptEncoding) {
+        return jsonFileResponse(servedSummaries.stationNames(lang), acceptEncoding);
+    }
+
+    /** No-cache with its version as the ETag, so a browser that has it gets a 304; gzipped where the client takes it. */
+    private static ResponseEntity<byte[]> jsonFileResponse(ServedSummaries.JsonFile file, String acceptEncoding) {
         ResponseEntity.BodyBuilder response = ResponseEntity.ok()
                 .cacheControl(CacheControl.noCache())
                 .varyBy(HttpHeaders.ACCEPT_ENCODING)
                 .contentType(MediaType.APPLICATION_JSON);
-        if (!acceptEncoding.contains(GZIP)) return response.eTag(labels.version()).body(labels.json());
+        if (!acceptEncoding.contains(GZIP)) return response.eTag(file.version()).body(file.json());
         // Tomcat's compression leaves an answer alone that has a Content-Encoding already
-        return response.eTag(labels.version() + GZIP_ETAG_SUFFIX)
+        return response.eTag(file.version() + GZIP_ETAG_SUFFIX)
                 .header(HttpHeaders.CONTENT_ENCODING, GZIP)
-                .body(labels.gzipped());
+                .body(file.gzipped());
     }
 
+    /** The countries the mode covers; the live network when the request names no mode (#280). */
     @GetMapping("/coverage")
-    public Coverage coverage() {
-        return servedSummaries.coverage();
+    public Coverage coverage(@RequestParam(value = "mode", required = false) String mode) {
+        return servedSummaries.coverage(NetworkMode.parse(mode));
     }
 
     /**

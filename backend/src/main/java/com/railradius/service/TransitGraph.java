@@ -44,7 +44,12 @@ public class TransitGraph {
 
     /** Makes what a load or the binary cache gives the served graph, in one step (#18). */
     void serve(BinaryCacheStore.BinaryCacheData data) {
-        served = ServedGraph.of(data);
+        serve(data, LineNetwork.timetabled(data.store()));
+    }
+
+    /** Like {@link #serve(BinaryCacheStore.BinaryCacheData)}, with lines without timetable for the network reach. */
+    void serve(BinaryCacheStore.BinaryCacheData data, LineNetwork lines) {
+        served = ServedGraph.of(data, lines);
     }
 
     /** Serves what a browser reads from its timetable file (#10): the same search, no journeys by trip ID. */
@@ -65,11 +70,12 @@ public class TransitGraph {
     }
 
     /**
-     * The days from today on (B31). A journey's dates start with its first train's, so a train whose days are all
-     * past, such as one of an expired feed, is not ridden until its feed is downloaded again.
+     * The days from today on (B31) within the search's horizon (#274). A journey's dates start with its first
+     * train's, so a train whose days are all past, such as one of an expired feed, is not ridden until its feed is
+     * downloaded again; and the days shown are those the search compared.
      */
-    ServiceDays upcomingDays(ServiceDays days) {
-        return days.from(todayEpochDay());
+    ServiceDays upcomingDays(ServiceDays days, SearchHorizon horizon) {
+        return horizon.upcoming(days, todayEpochDay());
     }
 
     /** Today by the graph's clock, which says which days are past (B31). */
@@ -87,15 +93,17 @@ public class TransitGraph {
         return served.store().nextStationCount(stopId);
     }
 
-    /** How many trips stop at the station; 0 for an unknown one. */
-    public int stoppingTripCount(String stopId) {
-        TimetableStore store = served.store();
-        return store.stations().indexOf(stopId).stream().map(store::stoppingTripCount).findFirst().orElse(0);
+    /** How many trips the mode rides stop at the station; 0 for an unknown one. */
+    public int stoppingTripCount(String stopId, NetworkMode mode) {
+        LineNetwork lines = served.lines();
+        return lines.stationIndex(stopId).stream()
+                .map(station -> lines.stoppingTripCount(station, mode)).findFirst().orElse(0);
     }
 
     public boolean isDataLoaded() {
         ServedGraph graph = served;
-        return !graph.stations().isEmpty() && nodeCount(graph.store()) > 0;
+        // Any trip, an expired feed's too: the theoretical mode searches those (#280)
+        return !graph.stations().isEmpty() && graph.store().tripCount() > 0;
     }
 
     public Map<String, Object> getStats() {

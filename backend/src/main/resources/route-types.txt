@@ -1,0 +1,15 @@
+# Route types a feed gets wrong (RouteTypes, #244): commuter railways filed as trams or metros, so the loader would
+# leave them out with the real ones. A rule names the agency by agency_id, and the type it fixes, so a later release
+# that files the line right is no longer matched.
+# Takes effect at the next load from the zips (admin panel: Reload GTFS), not on a start from the binary cache.
+# Format: source;agency_id;route_type;fixed route_type (109: suburban railway)
+## Commuter railways filed as trams
+# KTM Komuter (Klang Valley, Utara around Butterworth to Padang Besar) and the Shuttle Selatan
+malaysia;ktmb;0;109
+# The Red Lines from Krung Thep Aphiwat (SRTET); the BTS skytrain (BTSC), filed the same way, stays out
+thailand;SRTET;0;109
+
+## Suburban railways filed as metros (400)
+# Metro Trains Melbourne: every line of part 2 of Transport Victoria's feed (FeedBundle), its replacement buses too
+# (not-rail.txt drops those)
+victoria.2;;400;109

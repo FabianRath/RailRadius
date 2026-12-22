@@ -8,7 +8,6 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.time.Period;
 import java.util.Collection;
@@ -29,7 +28,6 @@ final class WikipediaTitles {
     // Sorted, so two builds' files compare line by line
     private static final ObjectMapper JSON = JsonMapper.builder()
             .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS).build();
-    private static final String PART_SUFFIX = ".part";
 
     /**
      * @param languages the languages asked for, so one asked for without an article is not asked again
@@ -56,15 +54,8 @@ final class WikipediaTitles {
         return titles;
     }
 
-    /** Written next to the file and moved over it, so an interrupted write keeps the old one. */
     void write(Path file) throws IOException {
-        Path part = file.resolveSibling(file.getFileName() + PART_SUFFIX);
-        try {
-            JSON.writerWithDefaultPrettyPrinter().writeValue(part.toFile(), new CacheFile(entries));
-        } catch (JacksonException e) {
-            throw new IOException("Could not write the Wikipedia titles " + part, e);
-        }
-        Files.move(part, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        JsonFiles.write(JSON.writerWithDefaultPrettyPrinter(), new CacheFile(entries), file);
     }
 
     /** The IDs to fetch: not known yet, known without one of the languages, or fetched before the refresh age. */

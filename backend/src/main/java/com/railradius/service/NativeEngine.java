@@ -1,0 +1,251 @@
+package com.railradius.service;
+
+import java.lang.foreign.Arena;
+import java.lang.foreign.FunctionDescriptor;
+import java.lang.foreign.Linker;
+import java.lang.foreign.MemoryLayout;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.SymbolLookup;
+import java.lang.foreign.ValueLayout;
+import java.lang.invoke.MethodHandle;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Optional;
+
+import static java.lang.foreign.ValueLayout.ADDRESS;
+import static java.lang.foreign.ValueLayout.JAVA_INT;
+import static java.lang.foreign.ValueLayout.JAVA_LONG;
+
+/**
+ * The search in Rust (#273), called through the FFM API ({@code java.lang.foreign}): the native library that
+ * {@code scripts/engine.sh build} makes of {@code engine/}, whose interface is {@code engine/src/native.rs}. A
+ * {@link Store} is a copy of a {@link TimetableStore}'s columns in native memory, a {@link Search} one search on it.
+ * Every call throws an {@link IllegalStateException} with the engine's message if the engine fails, a panic in it
+ * included.
+ */
+final class NativeEngine {
+
+    /** What {@link Search#nextRound} answers when no round was left. */
+    static final int NO_ROUND = -1;
+    /** What {@link Search#nextRound} answers when the search ran past its deadline. */
+    static final int STOPPED = -2;
+    /** The start index of a start the store doesn't know. */
+    static final int NO_START = -1;
+    /** Values per path of {@link Search#roundPaths}. */
+    static final int VALUES_PER_ROUND_PATH = 4;
+
+    private static final String LIBRARY_NAME = "railradius_engine";
+    private static final int FAILED = -3;
+
+    // railradius_result_column's columns, in CompactResult.Labels order, then the chosen paths
+    private static final int COLUMN_TRIP = 0;
+    private static final int COLUMN_PREVIOUS = 1;
+    private static final int COLUMN_DURATION_MINUTES = 2;
+    private static final int COLUMN_BOARD_INDEX = 3;
+    private static final int COLUMN_ALIGHT_INDEX = 4;
+    private static final int COLUMN_TRANSFERS = 5;
+    private static final int COLUMN_CHOSEN_START = 6;
+    private static final int COLUMN_CHOSEN_LABELS = 7;
+
+    private final MethodHandle storeColumns;
+    private final MethodHandle storeBuild;
+    private final MethodHandle storeFree;
+    private final MethodHandle searchStart;
+    private final MethodHandle searchNextRound;
+    private final MethodHandle searchRoundPaths;
+    private final MethodHandle searchResult;
+    private final MethodHandle resultColumn;
+    private final MethodHandle resultMaxTransfers;
+    private final MethodHandle searchClose;
+    private final MethodHandle error;
+
+    private NativeEngine(SymbolLookup library) {
+        Linker linker = Linker.nativeLinker();
+        // Copying the columns only reads them, so it may read the heap arrays while the GC waits
+        this.storeColumns = linker.downcallHandle(symbol(library, "railradius_store_columns"),
+                FunctionDescriptor.of(ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS, ADDRESS, JAVA_LONG,
+                        ADDRESS, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG,
+                        ADDRESS, JAVA_LONG),
+                Linker.Option.critical(true));
+        this.storeBuild = handle(linker, library, "railradius_store_build",
+                FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT));
+        this.storeFree = handle(linker, library, "railradius_store_free", FunctionDescriptor.ofVoid(ADDRESS));
+        this.searchStart = handle(linker, library, "railradius_search_start",
+                FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, ADDRESS, JAVA_LONG,
+                        ADDRESS, JAVA_LONG, JAVA_INT, JAVA_LONG));
+        this.searchNextRound = handle(linker, library, "railradius_search_next_round",
+                FunctionDescriptor.of(JAVA_LONG, ADDRESS));
+        this.searchRoundPaths = handle(linker, library, "railradius_search_round_paths",
+                FunctionDescriptor.of(ADDRESS, ADDRESS));
+        this.searchResult = handle(linker, library, "railradius_search_result",
+                FunctionDescriptor.of(JAVA_LONG, ADDRESS));
+        this.resultColumn = handle(linker, library, "railradius_result_column",
+                FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT, ADDRESS));
+        this.resultMaxTransfers = handle(linker, library, "railradius_result_max_transfers",
+                FunctionDescriptor.of(JAVA_INT, ADDRESS));
+        this.searchClose = handle(linker, library, "railradius_search_close", FunctionDescriptor.ofVoid(ADDRESS));
+        this.error = handle(linker, library, "railradius_error", FunctionDescriptor.of(ADDRESS, ADDRESS));
+    }
+
+    /** The engine in the directory, which holds the library as the platform names it; empty if it is not there. */
+    static Optional<NativeEngine> load(Path directory) {
+        Path library = directory.resolve(System.mapLibraryName(LIBRARY_NAME)).toAbsolutePath();
+        if (!Files.isRegularFile(library)) return Optional.empty();
+        return Optional.of(new NativeEngine(SymbolLookup.libraryLookup(library, Arena.global())));
+    }
+
+    /**
+     * The store in native memory; the engine derives the rest of it again from what it copies. A search on it spreads
+     * its large rounds over as many threads as the JVM sees processors.
+     */
+    Store store(TimetableStore store) {
+        TimetableStore.SearchColumns columns = store.searchColumns();
+        DayPatterns.Columns patterns = columns.dayPatterns();
+        MemorySegment parts = (MemorySegment) invoke(storeColumns, (long) columns.stationCount(),
+                heap(columns.tripFirstEvent()), (long) columns.tripFirstEvent().length,
+                heap(columns.evStation()), heap(columns.evDepSec()), heap(columns.evArrSec()),
+                (long) columns.evStation().length,
+                heap(columns.tripDayPattern()), MemorySegment.ofArray(columns.tripQuality()),
+                MemorySegment.ofArray(columns.regularDeparture()), (long) columns.regularDeparture().length,
+                heap(patterns.firstWords()), heap(patterns.wordStart()), (long) patterns.firstWords().length,
+                MemorySegment.ofArray(patterns.words()), (long) patterns.words().length,
+                heap(patterns.everyDayPatterns()), (long) patterns.everyDayPatterns().length);
+        checked(parts);
+        return new Store(checked((MemorySegment) invoke(storeBuild, parts,
+                Runtime.getRuntime().availableProcessors())));
+    }
+
+    /**
+     * Starts a search from the start index ({@link #NO_START} if the store lacks it) in the mode and over the horizon,
+     * as of today; it stops once the deadline has passed. Close it when done.
+     */
+    Search start(Store store, int startIndex, int maxTransfers, int minWaitMinutes, int maxWaitMinutes,
+                 NetworkMode mode, SearchHorizon horizon, int todayEpochDay, Duration deadline) {
+        try (Arena arena = Arena.ofConfined()) {
+            byte[] modeName = mode.paramValue().getBytes(StandardCharsets.UTF_8);
+            byte[] horizonName = horizon.paramValue().getBytes(StandardCharsets.UTF_8);
+            MemorySegment search = (MemorySegment) invoke(searchStart, store.pointer, startIndex, maxTransfers,
+                    minWaitMinutes, maxWaitMinutes, arena.allocateFrom(ValueLayout.JAVA_BYTE, modeName),
+                    (long) modeName.length, arena.allocateFrom(ValueLayout.JAVA_BYTE, horizonName),
+                    (long) horizonName.length, todayEpochDay, deadline.toNanos());
+            return new Search(checked(search));
+        }
+    }
+
+    /** One load's store in native memory; searches started on it keep it until they are closed. */
+    final class Store implements AutoCloseable {
+
+        private final MemorySegment pointer;
+
+        private Store(MemorySegment pointer) {
+            this.pointer = pointer;
+        }
+
+        @Override
+        public void close() {
+            invoke(storeFree, pointer);
+        }
+    }
+
+    /** A search going round by round, used by one thread at a time. */
+    final class Search implements AutoCloseable {
+
+        private final MemorySegment pointer;
+
+        private Search(MemorySegment pointer) {
+            this.pointer = pointer;
+        }
+
+        /** Runs the next round: how many paths it added; {@link #NO_ROUND} if none was left, or {@link #STOPPED}. */
+        int nextRound() {
+            return (int) checked((long) invoke(searchNextRound, pointer));
+        }
+
+        /**
+         * The paths the last round added, four values each: station, transfers, minutes, and 1 if one of its trains
+         * has estimated days.
+         */
+        int[] roundPaths(int count) {
+            MemorySegment paths = (MemorySegment) invoke(searchRoundPaths, pointer);
+            return paths.reinterpret((long) count * VALUES_PER_ROUND_PATH * Integer.BYTES).toArray(JAVA_INT);
+        }
+
+        /** The labels and chosen paths of the rounds so far, copied out, and the most transfers a path may have. */
+        Result result() {
+            checked((long) invoke(searchResult, pointer));
+            CompactResult.Labels labels = new CompactResult.Labels(ints(COLUMN_TRIP), ints(COLUMN_PREVIOUS),
+                    ints(COLUMN_DURATION_MINUTES), column(COLUMN_BOARD_INDEX, ValueLayout.JAVA_SHORT).toArray(
+                    ValueLayout.JAVA_SHORT), column(COLUMN_ALIGHT_INDEX, ValueLayout.JAVA_SHORT).toArray(
+                    ValueLayout.JAVA_SHORT), column(COLUMN_TRANSFERS, ValueLayout.JAVA_BYTE).toArray(
+                    ValueLayout.JAVA_BYTE));
+            ChosenPaths.ByStation chosen = new ChosenPaths.ByStation(ints(COLUMN_CHOSEN_START),
+                    ints(COLUMN_CHOSEN_LABELS));
+            return new Result(labels, chosen, (int) invoke(resultMaxTransfers, pointer));
+        }
+
+        @Override
+        public void close() {
+            invoke(searchClose, pointer);
+        }
+
+        private int[] ints(int column) {
+            return column(column, JAVA_INT).toArray(JAVA_INT);
+        }
+
+        private MemorySegment column(int column, MemoryLayout element) {
+            try (Arena arena = Arena.ofConfined()) {
+                MemorySegment length = arena.allocate(JAVA_LONG);
+                MemorySegment values = (MemorySegment) invoke(resultColumn, pointer, column, length);
+                return values.reinterpret(length.get(JAVA_LONG, 0) * element.byteSize());
+            }
+        }
+    }
+
+    /** What a search found, as {@link CompactResult} is made of. */
+    record Result(CompactResult.Labels labels, ChosenPaths.ByStation chosen, int maxTransfers) {}
+
+    private static MemorySegment heap(int[] values) {
+        return MemorySegment.ofArray(values);
+    }
+
+    private static MethodHandle handle(Linker linker, SymbolLookup library, String name,
+                                       FunctionDescriptor descriptor) {
+        return linker.downcallHandle(symbol(library, name), descriptor);
+    }
+
+    private static MemorySegment symbol(SymbolLookup library, String name) {
+        return library.find(name).orElseThrow(() -> new IllegalStateException("The engine lacks " + name));
+    }
+
+    private static Object invoke(MethodHandle handle, Object... arguments) {
+        try {
+            return handle.invokeWithArguments(arguments);
+        } catch (RuntimeException | Error e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new IllegalStateException("Calling the engine failed", e);
+        }
+    }
+
+    private MemorySegment checked(MemorySegment pointer) {
+        if (pointer.equals(MemorySegment.NULL)) throw failure();
+        return pointer;
+    }
+
+    private long checked(long answer) {
+        if (answer == FAILED) throw failure();
+        return answer;
+    }
+
+    /** The engine's message of the call that failed on this thread. */
+    private IllegalStateException failure() {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment length = arena.allocate(JAVA_LONG);
+            MemorySegment text = (MemorySegment) invoke(error, length);
+            byte[] message = text.reinterpret(length.get(JAVA_LONG, 0)).toArray(ValueLayout.JAVA_BYTE);
+            return new IllegalStateException("The engine failed: " + new String(message, StandardCharsets.UTF_8));
+        }
+    }
+}

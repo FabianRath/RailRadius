@@ -8,6 +8,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -45,6 +46,25 @@ class FeedRegistryTest {
         assertThat(feeds.get("serbia").urls()).extracting(FeedUrl::url)
                 .containsExactly("https://primary.example/rs.zip", "https://mirror.example/rs.zip");
         assertThat(feeds.get("germany").urls()).hasSize(1);
+    }
+
+    @Test
+    void timetableYearInAUrlChangesOnTheDayOfTheTimetableChange() {
+        FeedUrl url = parseOne("austria;https://example.org/{timetable-year}/at_{timetable-year}.zip;X-User: Rail")
+                .urls().getFirst();
+
+        assertThat(url.on(LocalDate.of(2026, 12, 12)))
+                .isEqualTo(new FeedUrl("https://example.org/2026/at_2026.zip", Map.of("X-User", "Rail")));
+        assertThat(url.on(LocalDate.of(2026, 12, 13)).url()).isEqualTo("https://example.org/2027/at_2027.zip");
+        assertThat(url.on(LocalDate.of(2027, 1, 1)).url()).isEqualTo("https://example.org/2027/at_2027.zip");
+    }
+
+    @Test
+    void timetableChangesAfterTheSecondSaturdayWhenDecemberStartsOnASunday() {
+        FeedUrl url = new FeedUrl("https://example.org/{timetable-year}.zip", Map.of());
+
+        assertThat(url.on(LocalDate.of(2024, 12, 14)).url()).isEqualTo("https://example.org/2024.zip");
+        assertThat(url.on(LocalDate.of(2024, 12, 15)).url()).isEqualTo("https://example.org/2025.zip");
     }
 
     @Test

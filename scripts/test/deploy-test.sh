@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Checks scripts/deploy.sh (#182) in a copy of the repo's layout with stand-ins for mvn, ssh and scp: each kind uploads
 # the right files with a matching SHA256SUMS and then runs the swap script, rail tiles or a track network of the dev
-# area are refused, code is deployed only from a clean origin/main, and a failed build uploads nothing. The server side is scripts/test/deploy-swap-test.sh.
+# area are refused, code is deployed only from a clean origin/main, a failed build uploads nothing, and status tells
+# which data files differ from the server's without deploying. The server side is scripts/test/deploy-swap-test.sh.
 # Usage: scripts/test/deploy-test.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -11,25 +12,37 @@ repo=$dir/repo
 bin=$dir/bin
 calls=$dir/calls
 server=$dir/server
-mkdir -p "$repo/scripts" "$repo/backend/data" "$repo/frontend/js" "$repo/frontend/test" "$bin" "$server"
+served=$dir/served
+mkdir -p "$repo/scripts" "$repo/backend/data" "$repo/frontend/js" "$repo/frontend/test" "$bin" "$server" "$served"
 cp scripts/deploy.sh "$repo/scripts/"
 
 stub() {
   printf '#!/usr/bin/env bash\necho "%s $*" >> "%s"\n%s\n' "$1" "$calls" "${2:-}" > "$bin/$1"
   chmod +x "$bin/$1"
 }
-# mvn builds the jar and the engine; MVN_FAIL makes the build fail
+# mvn builds the jar; MVN_FAIL makes the build fail
 stub mvn '[[ -z "${MVN_FAIL:-}" ]] || exit 1
-mkdir -p backend/target frontend/engine; echo jar > backend/target/railradius-backend-0.0.1-SNAPSHOT.jar
-echo wasm > frontend/engine/search.wasm'
-stub ssh
+mkdir -p backend/target; echo jar > backend/target/railradius-backend-0.0.1-SNAPSHOT.jar'
+# scripts/engine.sh builds the browser engine
+printf '#!/usr/bin/env bash\necho "engine.sh $*" >> "%s"\nmkdir -p frontend/engine; echo wasm > frontend/engine/search.wasm\n' \
+  "$calls" > "$repo/scripts/engine.sh"
+chmod +x "$repo/scripts/engine.sh"
+# gh finds the tests run of the released commit and downloads its engine library; GH_NO_RUN: none passed
+stub gh 'if [[ "$1 $2" == "run list" ]]; then [[ -n "${GH_NO_RUN:-}" ]] || echo 42; fi
+if [[ "$1 $2" == "run download" ]]; then echo so > "${@: -1}/librailradius_engine.so"; fi'
+# ssh runs the status script on the fake server's data folder in place of /opt/railradius/data
+stub ssh 'if [[ ${2:-} == "bash -s -- "* ]]; then set -- $2; shift 4; bash -s -- "'"$served"'" "$@"; fi'
 # scp copies into the fake server's incoming/
 stub scp 'args=("$@"); n=${#args[@]}; cp "${args[@]:1:n-2}" "'"$server"'/"'
 
-data_set() { # data_set <tiles input> <tracks input>
-  for f in gtfs-store.bin rail-tracks.bin rail-tiles.pmtiles; do echo "$f" > "$repo/backend/data/$f"; done
+data_set() { # data_set <tiles input> <tracks input> [<station names input> [<untimed lines input>]]
+  for f in gtfs-store.bin rail-tracks.bin rail-tiles.pmtiles untimed-lines.json station-names.json; do
+    echo "$f" > "$repo/backend/data/$f"
+  done
   echo "{\"inputs\": [\"$1\"]}" > "$repo/backend/data/rail-tiles.pmtiles.build.json"
+  echo "{\"inputs\": [\"${4:-europe.rail.osm.pbf}\"]}" > "$repo/backend/data/untimed-lines.json.build.json"
   echo "{\"inputs\": [\"$2\"]}" > "$repo/backend/data/rail-tracks.bin.build.json"
+  echo "{\"inputs\": [\"${3:-europe.names.osm.pbf}\"]}" > "$repo/backend/data/station-names.json.build.json"
 }
 echo page > "$repo/frontend/index.html"
 echo main > "$repo/frontend/js/main.js"
@@ -49,10 +62,20 @@ sums_match() { (cd "$server" && sha256sum --quiet -c SHA256SUMS) || fail "SHA256
 swapped() { grep -qx 'ssh railradius sudo -n /usr/local/sbin/railradius-deploy-swap' "$calls"; }
 
 run jar > /dev/null
-[[ $(uploaded) == "SHA256SUMS railradius.jar " ]] || fail "jar deploy uploaded: $(uploaded)"
+[[ $(uploaded) == "SHA256SUMS librailradius_engine.so railradius.jar " ]] || fail "jar deploy uploaded: $(uploaded)"
 sums_match
 grep -qx 'mvn -q -f backend/pom.xml clean package' "$calls" || fail "jar not built with its tests"
+# The tests search with the engine's library, so it is built first
+built=$(grep -nx 'engine.sh build' "$calls" | head -n 1 | cut -d: -f1)
+packaged=$(grep -nx 'mvn -q -f backend/pom.xml clean package' "$calls" | cut -d: -f1)
+[[ -n $built && $built -lt $packaged ]] || fail "engine not built before the jar's tests"
+grep -q "^gh run list --workflow tests.yml --commit $(git -C "$repo" rev-parse main) " "$calls" \
+  || fail "engine library not looked up for the released commit"
+grep -qx 'gh run download 42 --name engine-linux-x86_64 --dir .*' "$calls" || fail "engine library not downloaded"
 swapped || fail "swap script not run after the jar upload"
+
+if GH_NO_RUN=1 run jar > /dev/null 2>&1; then fail "jar deployed without the engine library"; fi
+[[ -z $(uploaded) ]] || fail "a jar deploy without engine library uploaded: $(uploaded)"
 
 run frontend > /dev/null
 [[ $(uploaded) == "SHA256SUMS frontend.tar " ]] || fail "frontend deploy uploaded: $(uploaded)"
@@ -61,15 +84,17 @@ listing=$(tar -tf "$server/frontend.tar" | sed 's|^\./||' | sort | tr '\n' ' ')
 [[ "$listing" == *"index.html"* && "$listing" == *"js/main.js"* && "$listing" == *"engine/search.wasm"* ]] \
   || fail "frontend.tar lacks page, script or engine: $listing"
 [[ "$listing" != *"untracked.txt"* && "$listing" != *"a.test.js"* ]] || fail "frontend.tar has untracked or test files"
-grep -q 'mvn -q -f browser-engine/pom.xml verify' "$calls" || fail "browser engine not built"
+grep -qx 'engine.sh build' "$calls" || fail "browser engine not built"
+grep -qx 'engine.sh check' "$calls" || fail "browser engine not checked"
 
 data_set europe.rail.osm.pbf europe.rail.osm.pbf
 run data > /dev/null
 expected="SHA256SUMS gtfs-store.bin rail-tiles.pmtiles rail-tiles.pmtiles.build.json"
-expected="$expected rail-tracks.bin rail-tracks.bin.build.json "
+expected="$expected rail-tracks.bin rail-tracks.bin.build.json station-names.json station-names.json.build.json "
+expected="${expected}untimed-lines.json untimed-lines.json.build.json "
 [[ $(uploaded) == "$expected" ]] || fail "data deploy uploaded: $(uploaded)"
 sums_match
-! grep -q mvn "$calls" || fail "a data deploy built code"
+! grep -qE '^(mvn|engine.sh) ' "$calls" || fail "a data deploy built code"
 data_set planet.rail.osm.pbf europe.rail.osm.pbf
 run data > /dev/null || fail "refused the world's rail tiles"
 
@@ -77,6 +102,11 @@ data_set austria.rail.osm.pbf europe.rail.osm.pbf
 ! run data > /dev/null 2>&1 || fail "deployed rail tiles of the dev area"
 data_set europe.rail.osm.pbf austria.rail.osm.pbf
 ! run data > /dev/null 2>&1 || fail "deployed a track network of the dev area"
+data_set europe.rail.osm.pbf europe.rail.osm.pbf austria.names.osm.pbf
+! run data > /dev/null 2>&1 || fail "deployed station names of the dev area"
+data_set europe.rail.osm.pbf europe.rail.osm.pbf europe.names.osm.pbf dev.rail.osm.pbf
+! run data > /dev/null 2>&1 || fail "deployed the lines without timetable of the dev area"
+data_set europe.rail.osm.pbf europe.rail.osm.pbf
 rm "$repo/backend/data/rail-tracks.bin.build.json"
 ! run data > /dev/null 2>&1 || fail "deployed a track network without build info"
 [[ -z "$(uploaded)" ]] && ! swapped || fail "a refused data set reached the server"
@@ -95,5 +125,20 @@ echo changed >> "$repo/frontend/index.html"
 [[ -z "$(uploaded)" ]] && ! swapped || fail "a failed build reached the server"
 ! run nonsense > /dev/null 2>&1 || fail "accepted an unknown kind"
 ! run > /dev/null 2>&1 || fail "ran without saying what to deploy"
+
+data_set europe.rail.osm.pbf europe.rail.osm.pbf
+cp "$repo/backend/data/"* "$served/"
+rm "$served/station-names.json" "$served/station-names.json.build.json"
+data_set planet.rail.osm.pbf europe.rail.osm.pbf
+echo planet > "$repo/backend/data/rail-tiles.pmtiles"
+report=$(run status) || fail "status failed"
+grep -qx 'deploy: gtfs-store.bin: same' <<< "$report" || fail "status: store not the same: $report"
+grep -qx 'deploy: rail-tracks.bin: same' <<< "$report" || fail "status: tracks not the same: $report"
+grep -qx 'deploy: rail-tiles.pmtiles: DIFFERS' <<< "$report" || fail "status missed the tiles' build: $report"
+grep -qx '  inputs only here: planet.rail.osm.pbf' <<< "$report" || fail "status missed the tiles' input: $report"
+grep -qx '  inputs only on the server: europe.rail.osm.pbf' <<< "$report" || fail "status missed the server's input"
+grep -qx '  server: missing' <<< "$report" || fail "status missed station names missing on the server: $report"
+[[ -z "$(uploaded)" ]] && ! swapped || fail "status deployed something"
+! run status data > /dev/null 2>&1 || fail "status deployed data too"
 
 echo "deploy: all checks passed"

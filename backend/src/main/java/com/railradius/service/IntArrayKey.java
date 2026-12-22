@@ -2,7 +2,10 @@ package com.railradius.service;
 
 import java.util.Arrays;
 
-/** An int array as a map key, compared by content: the browser file stores equal sequences once (#48, #49). */
+/**
+ * An int array as a map key, compared by content: the browser file stores equal sequences once (#48, #49), the network
+ * reach keeps one line per stop pattern (#281).
+ */
 record IntArrayKey(int[] values) {
 
     @Override

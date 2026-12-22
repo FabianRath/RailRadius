@@ -2,6 +2,7 @@ package com.railradius.service;
 
 import com.railradius.service.FeedRegistry.FeedSource;
 import com.railradius.service.FeedRegistry.FeedUrl;
+import com.railradius.util.FeedFiles;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.env.Environment;
@@ -19,8 +20,11 @@ import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Stream;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.ZipException;
 import java.util.zip.ZipFile;
@@ -48,6 +52,7 @@ public class FeedDownloader {
 
     // Fills in ${...} settings in feed headers, so credentials stay out of gtfs-feeds.txt
     private final Environment environment;
+    private final RouteTypes routeTypes = new RouteTypes();
     private final HttpClient httpClient = HttpClient.newBuilder()
             .followRedirects(HttpClient.Redirect.NORMAL)
             .connectTimeout(CONNECT_TIMEOUT)
@@ -59,20 +64,23 @@ public class FeedDownloader {
 
     /**
      * Downloads {@code feed} and replaces {@code target} with it, unless the download is no usable rail feed, is less
-     * than half the size of {@code target}, does not run today or ends before {@code currentLastDay}. A failed or
-     * rejected URL falls back to the feed's next one; if all fail, {@code target} is unchanged.
+     * than half the size of a {@code target} that still runs, does not run today or ends before {@code target} does. A
+     * download that is a {@link FeedBundle} replaces the feed's zips with its parts that have rail routes, each
+     * checked against its own current zip. A failed or rejected URL falls back to the feed's next one; if all fail,
+     * the feed's zips are unchanged.
      */
-    Replacement replace(FeedSource feed, Path target, Optional<LocalDate> currentLastDay, LocalDate today)
-            throws IOException, InterruptedException {
+    Replacement replace(FeedSource feed, Path target, LocalDate today) throws IOException, InterruptedException {
         // A fresh checkout has no GTFS directory yet
         Files.createDirectories(target.getParent());
-        Path part = target.resolveSibling(target.getFileName() + PART_SUFFIX);
+        Path download = target.resolveSibling(target.getFileName() + PART_SUFFIX);
         List<String> rejections = new ArrayList<>();
+        List<Candidate> candidates = new ArrayList<>();
         try {
-            for (FeedUrl url : feed.urls()) {
-                Optional<String> rejection = tryUrl(feed.source(), url, part, target, currentLastDay, today);
+            for (FeedUrl registered : feed.urls()) {
+                FeedUrl url = registered.on(today);
+                Optional<String> rejection = tryUrl(feed.source(), url, download, target, today, candidates);
                 if (rejection.isEmpty()) {
-                    swapIn(part, target);
+                    swapIn(feed.source(), candidates);
                     return new Replacement(true, host(url));
                 }
                 log.warn("Feed {} from {} rejected: {}", feed.source(), url.url(), rejection.get());
@@ -80,15 +88,35 @@ public class FeedDownloader {
             }
             return new Replacement(false, String.join("; ", rejections));
         } finally {
-            Files.deleteIfExists(part);
+            Files.deleteIfExists(download);
+            for (Candidate candidate : candidates) Files.deleteIfExists(candidate.file());
         }
     }
 
-    private Optional<String> tryUrl(String source, FeedUrl url, Path part, Path target,
-            Optional<LocalDate> currentLastDay, LocalDate today) throws InterruptedException {
+    /** A checked zip, {@code file}, that replaces {@code target}; {@code source} is the target's. */
+    private record Candidate(String source, Path file, Path target) {}
+
+    /** Fills candidates with the zips the download would swap in, and returns why it can't, if it can't. */
+    private Optional<String> tryUrl(String source, FeedUrl url, Path download, Path target, LocalDate today,
+            List<Candidate> candidates) throws InterruptedException {
         try {
-            Optional<String> rejection = download(source, url, part);
-            return rejection.isPresent() ? rejection : problemWith(part, target, currentLastDay, today);
+            // A rejected URL's unpacked parts
+            for (Candidate candidate : candidates) Files.deleteIfExists(candidate.file());
+            candidates.clear();
+            Optional<String> rejection = download(source, url, download);
+            if (rejection.isPresent()) return rejection;
+            candidates.addAll(candidates(source, download, target));
+            if (candidates.isEmpty()) return Optional.of("No part of the zip has rail routes");
+            for (Candidate candidate : candidates) {
+                Optional<String> problem = problemWith(candidate, today);
+                if (problem.isPresent()) {
+                    return Optional.of(candidate.source().equals(source) ? problem.get()
+                            : "Part " + candidate.source() + ": " + problem.get());
+                }
+            }
+            return Optional.empty();
+        } catch (ZipException e) {
+            return Optional.of("Not a zip file");
         } catch (IOException e) {
             log.warn("Download of feed {} from {} failed", source, url.url(), e);
             return Optional.of("Download failed: " + e);
@@ -98,12 +126,63 @@ public class FeedDownloader {
         }
     }
 
-    private static void swapIn(Path part, Path target) throws IOException {
-        if (Files.exists(target)) {
-            Path previous = Files.createDirectories(target.resolveSibling(PREVIOUS_DIRECTORY));
-            Files.move(target, previous.resolve(target.getFileName()), StandardCopyOption.REPLACE_EXISTING);
+    /** The download itself, or a bundle's parts with rail routes, unpacked next to their zips. */
+    private List<Candidate> candidates(String source, Path download, Path target) throws IOException {
+        try (ZipFile zipFile = new ZipFile(download.toFile())) {
+            List<FeedBundle.Part> parts = FeedBundle.parts(zipFile);
+            if (parts.isEmpty()) return List.of(new Candidate(source, download, target));
+            List<Candidate> railParts = new ArrayList<>();
+            for (FeedBundle.Part part : parts) {
+                String partSource = FeedFiles.partSource(source, part.name());
+                Path partTarget = target.resolveSibling(FeedFiles.zipName(partSource));
+                Path file = partTarget.resolveSibling(partTarget.getFileName() + PART_SUFFIX);
+                FeedBundle.extract(zipFile, part, file);
+                if (hasRailRoutes(file, partSource)) {
+                    railParts.add(new Candidate(partSource, file, partTarget));
+                } else {
+                    Files.delete(file);
+                }
+            }
+            return railParts;
         }
+    }
+
+    private boolean hasRailRoutes(Path zip, String source) throws IOException {
+        try (ZipFile zipFile = new ZipFile(zip.toFile())) {
+            return RailTripReader.hasRailRoutes(zipFile, source, routeTypes);
+        } catch (ZipException e) {
+            return false;
+        }
+    }
+
+    /** Swaps the candidates in, and moves the feed's other zips (a bundle's parts it no longer has) out. */
+    private static void swapIn(String feed, List<Candidate> candidates) throws IOException {
+        Set<Path> targets = new HashSet<>();
+        for (Candidate candidate : candidates) {
+            swapIn(candidate.file(), candidate.target());
+            targets.add(candidate.target());
+        }
+        Path directory = candidates.getFirst().target().getParent();
+        try (Stream<Path> files = Files.list(directory)) {
+            for (Path zip : files.filter(path -> isZipOf(feed, path) && !targets.contains(path)).toList()) {
+                retire(zip);
+            }
+        }
+    }
+
+    private static boolean isZipOf(String feed, Path path) {
+        String fileName = path.getFileName().toString();
+        return FeedFiles.isZip(fileName) && FeedFiles.feedOfZip(fileName).equals(feed);
+    }
+
+    private static void swapIn(Path part, Path target) throws IOException {
+        if (Files.exists(target)) retire(target);
         Files.move(part, target, StandardCopyOption.ATOMIC_MOVE);
+    }
+
+    private static void retire(Path zip) throws IOException {
+        Path previous = Files.createDirectories(zip.resolveSibling(PREVIOUS_DIRECTORY));
+        Files.move(zip, previous.resolve(zip.getFileName()), StandardCopyOption.REPLACE_EXISTING);
     }
 
     private Optional<String> download(String source, FeedUrl url, Path part) throws IOException, InterruptedException {
@@ -129,23 +208,36 @@ public class FeedDownloader {
         return URI.create(url.url()).getAuthority();
     }
 
-    private static Optional<String> problemWith(Path part, Path target, Optional<LocalDate> currentLastDay,
-            LocalDate today) throws IOException {
+    private Optional<String> problemWith(Candidate candidate, LocalDate today) throws IOException {
         FeedValidity validity;
-        try (ZipFile zipFile = new ZipFile(part.toFile())) {
+        try (ZipFile zipFile = new ZipFile(candidate.file().toFile())) {
             List<String> missing = REQUIRED_FILES.stream()
                     .filter(name -> GtfsCsvReader.findEntry(zipFile, name).isEmpty())
                     .toList();
             if (!missing.isEmpty()) return Optional.of("Not a GTFS feed, missing " + String.join(", ", missing));
-            if (!RailTripReader.hasRailRoutes(zipFile)) return Optional.of("No rail routes in routes.txt");
+            if (!RailTripReader.hasRailRoutes(zipFile, candidate.source(), routeTypes)) {
+                return Optional.of("No rail routes in routes.txt");
+            }
             Optional<FeedValidity> read = FeedValidity.read(zipFile);
             if (read.isEmpty()) return Optional.of("No service days in calendar.txt or calendar_dates.txt");
             validity = read.get();
-        } catch (ZipException e) {
-            return Optional.of("Not a zip file");
         }
-        Optional<String> sizeProblem = sizeProblem(part, target);
+        Optional<LocalDate> currentLastDay = lastDay(candidate.target());
+        // A new timetable year can be a fraction of the old one's size, and an expired zip is not worth protecting
+        boolean currentExpired = currentLastDay.isPresent() && currentLastDay.get().isBefore(today);
+        Optional<String> sizeProblem =
+                currentExpired ? Optional.empty() : sizeProblem(candidate.file(), candidate.target());
         return sizeProblem.isPresent() ? sizeProblem : datesProblem(validity, currentLastDay, today);
+    }
+
+    /** The last service day of the zip a download would replace; empty if there is none or it can't be read. */
+    private static Optional<LocalDate> lastDay(Path zip) throws IOException {
+        if (!Files.exists(zip)) return Optional.empty();
+        try (ZipFile zipFile = new ZipFile(zip.toFile())) {
+            return FeedValidity.read(zipFile).map(FeedValidity::lastDay);
+        } catch (ZipException e) {
+            return Optional.empty();
+        }
     }
 
     private static Optional<String> sizeProblem(Path part, Path target) throws IOException {

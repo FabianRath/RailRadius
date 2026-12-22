@@ -1,0 +1,20 @@
+{"osm3s": {"timestamp_osm_base": "2026-12-12T00:00:00Z"}, "elements": [
+  {"type": "relation", "id": 1, "tags": {"route": "train", "name": "Private Rail"}, "members": [
+    {"type": "node", "ref": 11, "role": "stop"}, {"type": "node", "ref": 12, "role": "stop"},
+    {"type": "node", "ref": 15, "role": "stop"}, {"type": "node", "ref": 16, "role": "stop"}]},
+  {"type": "relation", "id": 2, "tags": {"route": "train", "name": "Other Rail"}, "members": [
+    {"type": "node", "ref": 17, "role": "stop"}, {"type": "node", "ref": 18, "role": "stop"}]},
+  {"type": "relation", "id": 3, "tags": {"route": "subway", "name": "City Metro"}, "members": [
+    {"type": "node", "ref": 12, "role": "stop"}, {"type": "node", "ref": 13, "role": "stop"},
+    {"type": "node", "ref": 14, "role": "stop"}, {"type": "node", "ref": 15, "role": "stop"}]},
+  {"type": "relation", "id": 4, "tags": {"route": "subway", "name": "City Metro Branch"}, "members": [
+    {"type": "node", "ref": 16, "role": "stop"}, {"type": "node", "ref": 17, "role": "stop"}]},
+  {"type": "node", "id": 11, "lat": 35.6000, "lon": 139.6000, "tags": {"name": "Japan C"}},
+  {"type": "node", "id": 12, "lat": 35.6500, "lon": 139.6500, "tags": {"name": "Japan A"}},
+  {"type": "node", "id": 13, "lat": 35.6600, "lon": 139.6700, "tags": {"name": "Japan Metro One"}},
+  {"type": "node", "id": 14, "lat": 35.6700, "lon": 139.6900, "tags": {"name": "Japan Metro Two"}},
+  {"type": "node", "id": 15, "lat": 35.6800, "lon": 139.7100, "tags": {"name": "Japan B"}},
+  {"type": "node", "id": 16, "lat": 35.7300, "lon": 139.7600, "tags": {"name": "Japan D"}},
+  {"type": "node", "id": 17, "lat": 35.7400, "lon": 139.7800, "tags": {"name": "Japan E"}},
+  {"type": "node", "id": 18, "lat": 35.7500, "lon": 139.8000, "tags": {"name": "Japan F"}}
+]}

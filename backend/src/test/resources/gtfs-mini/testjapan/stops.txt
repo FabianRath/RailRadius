@@ -1,0 +1,8 @@
+stop_id,stop_name,stop_lat,stop_lon
+JC,Japan C,35.6000,139.6000
+JA,Japan A,35.6500,139.6500
+JM1,Japan Metro One,35.6600,139.6700
+JM2,Japan Metro Two,35.6700,139.6900
+JB,Japan B,35.6800,139.7100
+JD,Japan D,35.7300,139.7600
+JE,Japan E,35.7400,139.7800

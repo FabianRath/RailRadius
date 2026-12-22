@@ -9,9 +9,8 @@ import java.util.Map;
 import java.util.stream.IntStream;
 
 /**
- * The distinct exact running days of the trips, each stored once, and their {@link WeekPeriodDays} as of one day. A
- * trip refers to its pattern by index. {@link ServiceDays#EVERY_DAY} stays its own pattern, apart from a service that
- * never runs, and keeps its identity.
+ * The distinct exact running days of the trips, each stored once. A trip refers to its pattern by index.
+ * {@link ServiceDays#EVERY_DAY} stays its own pattern, apart from a service that never runs, and keeps its identity.
  */
 final class DayPatterns {
 
@@ -19,11 +18,6 @@ final class DayPatterns {
     private static final int OBJECT_BYTES_PER_PATTERN = 40;
 
     private final ServiceDays[] patterns;
-    private volatile Masks masks = new Masks(Integer.MIN_VALUE, new long[0]);
-
-    /** The patterns' WeekPeriodDays as of one epoch day. */
-    private record Masks(int epochDay, long[] byPattern) {}
-
     private DayPatterns(ServiceDays[] patterns) {
         this.patterns = patterns;
     }
@@ -87,8 +81,14 @@ final class DayPatterns {
         return new DayPatterns(patterns);
     }
 
-    /** Each pattern's first word, its words as CSR, and the index of EVERY_DAY if it is one of them. */
-    void writeTo(BinaryBlocks.Writer out) throws IOException {
+    /**
+     * The patterns as columns: each one's first word, its words as CSR ({@code wordStart} has one more entry than
+     * there are patterns), and the index of EVERY_DAY if it is one of them. The file and the Rust engine (#273) take
+     * them so.
+     */
+    record Columns(int[] firstWords, int[] wordStart, long[] words, int[] everyDayPatterns) {}
+
+    Columns columns() {
         int[] wordStart = new int[patterns.length + 1];
         for (int pattern = 0; pattern < patterns.length; pattern++) {
             wordStart[pattern + 1] = wordStart[pattern] + patterns[pattern].words().length;
@@ -98,10 +98,17 @@ final class DayPatterns {
             long[] patternWords = patterns[pattern].words();
             System.arraycopy(patternWords, 0, words, wordStart[pattern], patternWords.length);
         }
-        out.ints(Arrays.stream(patterns).mapToInt(ServiceDays::firstWord).toArray());
-        out.ints(wordStart);
-        out.longs(words);
-        out.ints(IntStream.range(0, patterns.length).filter(i -> patterns[i] == ServiceDays.EVERY_DAY).toArray());
+        return new Columns(Arrays.stream(patterns).mapToInt(ServiceDays::firstWord).toArray(), wordStart, words,
+                IntStream.range(0, patterns.length).filter(i -> patterns[i] == ServiceDays.EVERY_DAY).toArray());
+    }
+
+    /** {@link #columns} in their order. */
+    void writeTo(BinaryBlocks.Writer out) throws IOException {
+        Columns columns = columns();
+        out.ints(columns.firstWords());
+        out.ints(columns.wordStart());
+        out.longs(columns.words());
+        out.ints(columns.everyDayPatterns());
     }
 
     int size() {
@@ -110,18 +117,6 @@ final class DayPatterns {
 
     ServiceDays days(int pattern) {
         return patterns[pattern];
-    }
-
-    /** The patterns' {@link WeekPeriodDays} as of epochDay, by pattern index. */
-    long[] weekPeriodMasks(int epochDay) {
-        Masks known = masks;
-        if (known.epochDay() == epochDay) return known.byPattern();
-        long[] byPattern = new long[patterns.length];
-        for (int pattern = 0; pattern < patterns.length; pattern++) {
-            byPattern[pattern] = WeekPeriodDays.of(patterns[pattern], epochDay);
-        }
-        masks = new Masks(epochDay, byPattern);
-        return byPattern;
     }
 
     long sizeBytes() {

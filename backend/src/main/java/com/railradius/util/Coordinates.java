@@ -2,7 +2,7 @@ package com.railradius.util;
 
 public final class Coordinates {
 
-    private static final double METERS_PER_DEGREE_LATITUDE = 111_320;
+    public static final double METERS_PER_DEGREE_LATITUDE = 111_320;
 
     private Coordinates() {}
 
@@ -11,6 +11,14 @@ public final class Coordinates {
         double dLatMeters = (lat1 - lat2) * METERS_PER_DEGREE_LATITUDE;
         double dLonMeters = (lon1 - lon2) * METERS_PER_DEGREE_LATITUDE * Math.cos(Math.toRadians((lat1 + lat2) / 2));
         return Math.hypot(dLatMeters, dLonMeters);
+    }
+
+    /** Where the segment from a to b comes closest to the point: 0 at a, 1 at b. In any flat unit. */
+    public static double shareAlongSegment(double x, double y, double ax, double ay, double bx, double by) {
+        double dx = bx - ax;
+        double dy = by - ay;
+        double lengthSquared = dx * dx + dy * dy;
+        return lengthSquared == 0 ? 0 : Math.clamp(((x - ax) * dx + (y - ay) * dy) / lengthSquared, 0, 1);
     }
 
     /** Cheap proximity check: both the latitude and the longitude differ by less than {@code thresholdDeg}. */

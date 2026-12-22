@@ -49,12 +49,19 @@ export function fetchHealth() {
     return requestJson('/api/health');
 }
 
-export function fetchCoverage() {
-    return requestJson('/api/coverage');
+/** The countries the mode covers (#280); the live network's without one. */
+export function fetchCoverage(mode) {
+    return requestJson(`/api/coverage${modeParam('?', mode)}`);
 }
 
-export function searchStations(query) {
-    return requestJson(`/api/stations/search?q=${encodeURIComponent(query)}&limit=${SEARCH_LIMIT}`);
+/** Stations whose name contains the query and that the mode can start from (#280); the live network's without one. */
+export function searchStations(query, mode) {
+    const params = `q=${encodeURIComponent(query)}&limit=${SEARCH_LIMIT}${modeParam('&', mode)}`;
+    return requestJson(`/api/stations/search?${params}`);
+}
+
+function modeParam(separator, mode) {
+    return mode ? `${separator}mode=${encodeURIComponent(mode)}` : '';
 }
 
 /** One station by its canonical stop ID (id, name, latitude, longitude, country); fails with HTTP 404 if unknown. */
@@ -78,9 +85,17 @@ export async function fetchRailTiles() {
     }
 }
 
-/** The stations the map names ({ name, latitude, longitude, importance }), for a browser without the engine (#108). */
-export function fetchStationLabels() {
-    return requestJson('/api/station-labels');
+/** Station ID → its name in the language, for the stations whose name differs there (#205). */
+export function fetchStationNames(language) {
+    return requestJson(`/api/station-names?${new URLSearchParams({ lang: language })}`);
+}
+
+/**
+ * The stations the map names ({ id, name, latitude, longitude, importance }) of the region as /api/browser-data names
+ * it, of every region without one (#108, #258).
+ */
+export function fetchStationLabels(region = null) {
+    return requestJson(region ? `/api/station-labels?${new URLSearchParams({ region })}` : '/api/station-labels');
 }
 
 /** One reachable station with its journey; params are the stream's plus targetId. */
@@ -88,7 +103,10 @@ export function fetchJourney(params) {
     return requestJson(`/api/reachability/journey?${new URLSearchParams(params)}`);
 }
 
-/** The server's browser data file: version, path and size; fails with HTTP 404 while it is built. */
+/**
+ * The server's browser data files: each region's version, path, size and bounds in regions (#258), Europe's also at
+ * the top level, the engine's version and the server's today; fails with HTTP 404 while they are built.
+ */
 export function fetchBrowserData() {
     return requestJson('/api/browser-data');
 }
@@ -102,9 +120,16 @@ export function fetchRideJourney(request) {
     });
 }
 
-/** Tells the server a search ran in the browser, so it can count them next to its own. */
-export async function countBrowserSearch() {
-    await request('/api/browser-searches', { method: 'POST' });
+/**
+ * Tells the server a search ran in the browser, with its request params, so it can count them and their start
+ * stations next to its own (#268).
+ */
+export async function countBrowserSearch(params) {
+    await request('/api/browser-searches', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(params)
+    });
 }
 
 export function fetchDebugStatus() {
@@ -113,6 +138,15 @@ export function fetchDebugStatus() {
 
 export function fetchDebugStations() {
     return adminJson('/api/admin/debug/stations');
+}
+
+export function fetchAdminNetworkGraph() {
+    return adminJson('/api/admin/debug/network');
+}
+
+/** The landscape's JSON (AdminLandscape) as bytes: 17 MB for Europe, which only its worker should parse. */
+export async function fetchAdminLandscape() {
+    return (await request('/api/admin/debug/landscape', adminInit('GET'))).arrayBuffer();
 }
 
 export function setDebugTrigger() {

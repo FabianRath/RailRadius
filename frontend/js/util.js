@@ -27,6 +27,20 @@ export function fmtChanges(count) {
     return t('changes', { count });
 }
 
+/** "direct" for a journey without changes, else the count of changes; nothing when it is unknown. */
+/** Beside a station or train of the network reach that rides a line without timetable (#297). */
+export function untimedBadgeHtml(untimed) {
+    if (untimed !== true) return '';
+    return `<span class="untimed-badge" title="${escapeHtml(t('journey.untimedTitle'))}">`
+        + `${escapeHtml(t('journey.untimed'))}</span>`;
+}
+
+export function changesText(transfers) {
+    if (transfers == null) return '';
+    if (transfers === 0) return t('journey.direct');
+    return fmtChanges(transfers);
+}
+
 /** File sizes as "12.3 MB", or "1.23 GB" from a GB on. */
 export function fmtBytes(bytes) {
     const mb = bytes / BYTES_PER_MB;
@@ -94,10 +108,14 @@ export function clearStatus() {
     document.getElementById('statusMessage').hidden = true;
 }
 
+/** '#rrggbb' as [r, g, b]. */
+export function hexToRgb(hex) {
+    return [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+}
+
 export function lerpColor(hexA, hexB, t) {
-    const parse = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-    const a = parse(hexA);
-    const b = parse(hexB);
+    const a = hexToRgb(hexA);
+    const b = hexToRgb(hexB);
     const [r, g, bl] = a.map((v, i) => Math.round(v + (b[i] - v) * t));
     return `rgb(${r},${g},${bl})`;
 }

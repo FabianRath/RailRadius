@@ -1,11 +1,12 @@
 import { fetchJourney, openReachabilityStream } from './api.js';
 import { addReachableStations, clearReachableStations, fitToPoints, hasCoordinates, setStartStation } from './map.js';
 import { checkQuery, readQuery } from './query-form.js';
-import { requestParamsOf } from './query.js';
+import { hasTimes, HORIZONS, requestParamsOf } from './query.js';
 import { clearStatus, fmtChanges, showStatus } from './util.js';
 import { isUpdatingTimetables } from './server-status.js';
 import { dismissIntroHint } from './intro-hint.js';
 import { writeDeepLink } from './deep-link.js';
+import { offerClickHint } from './click-hint.js';
 import { CATALOGUES, fmtNumber, t } from './i18n.js';
 import {
     fetchBrowserJourney, isBrowserDataCached, searchInBrowser, startBrowserEngine, waitForBrowserEngine
@@ -27,15 +28,22 @@ const localResultsCache = new Map();
 let shownParams = null;
 let shownInBrowser = false;
 let shownStart = null;
+let shownQuery = null;
 let journeys = new Map();
 // The running search, in the browser or on the server: { cancel() }
 let activeSearch = null;
 // Until the first round's stations arrive, the overlay shows elapsed time
 let elapsedTimer = null;
 const ELAPSED_TICK_MS = 1000;
+let onResultsChange = () => {};
 
-/** getSelectedStation returns a station search result (id, latitude, longitude, …) or null. */
-export function initReachability(getSelectedStation) {
+/**
+ * getSelectedStation returns a station search result (id, latitude, longitude, …) or null; resultsChanged receives
+ * the shown query's stations by stop id each time they change, also while its search still runs. It is the live map:
+ * read it, don't keep a copy of it per call, as a search with full data streams tens of thousands of stations.
+ */
+export function initReachability(getSelectedStation, resultsChanged) {
+    onResultsChange = resultsChanged;
     calculateBtn.addEventListener('click', () => {
         if (activeSearch) {
             cancelQuery();
@@ -49,6 +57,16 @@ export function initReachability(getSelectedStation) {
 export function getStation(stopId) {
     if (stopId === shownStart?.id) return shownStart;
     return results.get(stopId);
+}
+
+/** How far ahead the shown query's trains' days count (#274). */
+export function shownHorizon() {
+    return shownQuery?.horizon ?? HORIZONS.fourWeeks;
+}
+
+/** Whether the shown query's stations have journey times: all but the network reach's (#281). */
+export function shownWithTimes() {
+    return shownQuery === null || hasTimes(shownQuery);
 }
 
 /** The station with its journey (path, legs, running days), fetched on first use for the shown query. */
@@ -94,10 +112,10 @@ export function calculate(station, fromLink = false) {
     dismissIntroHint();
     writeDeepLink(station.id, query);
     shownParams = params;
+    shownQuery = query;
     shownInBrowser = false;
     journeys = new Map();
-    results.clear();
-    clearReachableStations();
+    clearResults();
     setStartStation(station);
     shownStart = station;
     maxTransfersUsed.textContent = t('board.maxChanges', { changes: fmtChanges(query.maxTransfers) });
@@ -111,21 +129,23 @@ export function calculate(station, fromLink = false) {
     }
     setLoadingState(true);
     reachableCount.textContent = '…';
-    runSearch(params, key, fromLink);
+    runSearch(station, params, key, fromLink, hasTimes(query));
     return true;
 }
 
 /**
- * Searches in the browser if its engine is ready or soon will be (waitForBrowserEngine), else on the server; a
- * browser search that fails is searched again on the server from scratch.
+ * Searches in the browser if its engine holds the station's region or soon will (waitForBrowserEngine), else on the
+ * server, which meanwhile loads that region in the background (#258); a browser search that fails is searched again
+ * on the server from scratch. The engine searches only with times: the network reach is always the server's (#281).
  */
-async function runSearch(params, key, fromLink) {
+async function runSearch(station, params, key, fromLink, withTimes) {
     const search = { cancelled: false, cancel() { this.cancelled = true; } };
     activeSearch = search;
-    const inBrowser = (!fromLink || await isBrowserDataCached()) && await waitForBrowserEngine();
+    const inBrowser = withTimes && (!fromLink || await isBrowserDataCached(station))
+        && await waitForBrowserEngine(station);
     if (search.cancelled) return;
     if (!inBrowser) {
-        streamResults(params, key);
+        streamResults(station, params, key);
         return;
     }
     try {
@@ -138,13 +158,12 @@ async function runSearch(params, key, fromLink) {
     } catch (error) {
         if (search.cancelled) return;
         console.warn('Browser search failed, searching on the server:', error);
-        results.clear();
-        clearReachableStations();
-        streamResults(params, key);
+        clearResults();
+        streamResults(station, params, key);
     }
 }
 
-function streamResults(params, key) {
+function streamResults(station, params, key) {
     const stream = openReachabilityStream(params);
     activeSearch = { cancel: () => stream.close() };
 
@@ -152,7 +171,7 @@ function streamResults(params, key) {
 
     stream.addEventListener('done', e => {
         finishSearch(key, JSON.parse(e.data), false);
-        startBrowserEngine();
+        startBrowserEngine(station);
     });
 
     // Fires for the backend's own 'error' event (its reason in e.data) and for a lost connection (no data)
@@ -185,6 +204,7 @@ function finishSearch(key, info, inBrowser) {
     localResultsCache.set(key, { stations: all, inBrowser });
     // Fit once at the end, so the view doesn't jump with every round of the search
     fitToResults(all);
+    if (info.total > 0) offerClickHint();
     console.log('Search done:', info.total, 'stations in', `${info.calculationTimeMs}ms`,
         inBrowser ? '(in the browser)' : '(on the server)');
 }
@@ -193,6 +213,13 @@ function addResults(stations) {
     stations.forEach(s => results.set(s.stopId, s));
     addReachableStations(stations);
     reachableCount.textContent = fmtNumber(results.size);
+    onResultsChange(results);
+}
+
+function clearResults() {
+    results.clear();
+    clearReachableStations();
+    onResultsChange(results);
 }
 
 function fitToResults(stations) {

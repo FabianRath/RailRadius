@@ -49,6 +49,16 @@ class ServiceDaysTest {
     }
 
     @Test
+    void beforeKeepsTheDaysBeforeTheGivenDay() {
+        assertThat(days(5, 127, 128, 200).before(128).epochDays()).containsExactly(5, 127);
+        assertThat(days(5, 6).before(64).epochDays()).containsExactly(5, 6);
+        assertThat(days(5, 6).before(1000).epochDays()).containsExactly(5, 6);
+        assertThat(days(5, 6).before(5).isEmpty()).isTrue();
+        assertThat(days(130).before(-100).isEmpty()).isTrue();
+        assertThat(ServiceDays.EVERY_DAY.before(7)).isSameAs(ServiceDays.EVERY_DAY);
+    }
+
+    @Test
     void unionHoldsTheDaysOfBothServices() {
         assertThat(days(5, 6).union(days(130)).epochDays()).containsExactly(5, 6, 130);
         assertThat(days(130).union(days(5)).epochDays()).containsExactly(5, 130);

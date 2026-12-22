@@ -9,6 +9,8 @@ import com.railradius.dto.OperatorEnd;
 import com.railradius.service.FeedRegistry.FeedSource;
 import com.railradius.service.FeedRegistry.FeedUrl;
 import com.sun.net.httpserver.HttpServer;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,6 +32,8 @@ import java.util.Random;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 import java.util.zip.GZIPOutputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -62,6 +66,7 @@ class FeedUpdateCenterTest {
     private MockEnvironment environment;
     private FeedUpdateCenter center;
     private HttpServer server;
+    private final MeterRegistry meters = new SimpleMeterRegistry();
 
     @BeforeEach
     void setUp() throws IOException {
@@ -72,8 +77,8 @@ class FeedUpdateCenterTest {
                 austria;https://example.org/at.zip
                 germany;https://example.org/de.zip
                 """);
-        center = new FeedUpdateCenter(new FeedRegistry(feedList.toString()), new FeedDownloader(environment), loadProgress);
-        ReflectionTestUtils.setField(center, "gtfsDirectory", gtfsDir.toString());
+        center = new FeedUpdateCenter(new FeedRegistry(feedList.toString()), new FeedDownloader(environment), loadProgress,
+                new GtfsDirectory(gtfsDir.toString()), meters);
         ReflectionTestUtils.setField(center, "expiringDays", EXPIRING_DAYS);
         expectSources("zeta");
         server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
@@ -216,7 +221,7 @@ class FeedUpdateCenterTest {
     @Test
     void downloadCreatesAMissingGtfsDirectory() throws IOException {
         Path freshDir = tempDir.resolve("fresh-checkout").resolve("gtfs");
-        ReflectionTestUtils.setField(center, "gtfsDirectory", freshDir.toString());
+        ReflectionTestUtils.setField(center, "gtfsDirectory", new GtfsDirectory(freshDir.toString()));
         serve(HTTP_OK, Files.readAllBytes(zipZetaEndingIn2027(tempDir.resolve("new.zip"))), false);
 
         FeedDownloadResult result = center.download(feed(), DURING_ZETA);
@@ -252,6 +257,72 @@ class FeedUpdateCenterTest {
 
         assertThat(result.getOutcome()).isEqualTo(Outcome.REPLACED);
         assertThat(result.getAfter().getLastServiceDate()).isEqualTo(ZETA_LAST_DAY);
+    }
+
+    @Test
+    void bundleOfGtfsZipsIsUnpackedIntoItsRailPartsAndReplacesThePlainZip() throws IOException {
+        expectSources("zeta");
+        GtfsTestFixtures.zipFeed("zeta", gtfsDir.resolve("gtfs_zeta.zip"));
+        Path bundle = zipBundle(Map.of(
+                "1/google_transit.zip", zipZetaEndingIn2027(tempDir.resolve("rail.zip")),
+                "2/google_transit.zip", zipZeta(tempDir.resolve("metro.zip"),
+                        text -> text.replace("20260329", "20270329").replace("Zeta Regional,2", "Zeta Regional,400")),
+                "4/google_transit.zip", zipZeta(tempDir.resolve("bus.zip"),
+                        text -> text.replace("20260329", "20270329").replace("Zeta Regional,2", "Zeta Regional,3"))));
+        serve(HTTP_OK, Files.readAllBytes(bundle), false);
+
+        FeedDownloadResult result = center.download(feed(), DURING_ZETA);
+
+        assertThat(result.getOutcome()).isEqualTo(Outcome.REPLACED);
+        assertThat(result.getBefore().getLastServiceDate()).isEqualTo(ZETA_LAST_DAY);
+        assertThat(result.getAfter().getLastServiceDate()).isEqualTo(LATER_ZETA_LAST_DAY);
+        assertThat(gtfsDir.resolve("gtfs_zeta.1.zip")).exists();
+        assertThat(gtfsDir.resolve("gtfs_zeta.2.zip")).exists();
+        assertThat(gtfsDir.resolve("gtfs_zeta.4.zip")).doesNotExist();
+        assertThat(gtfsDir.resolve("gtfs_zeta.zip")).doesNotExist();
+        assertThat(gtfsDir.resolve(FeedDownloader.PREVIOUS_DIRECTORY).resolve("gtfs_zeta.zip")).exists();
+        assertThat(center.statuses(DURING_ZETA)).extracting(FeedStatus::getSource, FeedStatus::getState)
+                .containsExactlyInAnyOrder(tuple("zeta.1", State.OK), tuple("zeta.2", State.OK));
+        assertNoPartFileLeft();
+    }
+
+    @Test
+    void bundleWithAPartEndingBeforeItsCurrentZipIsRejectedAndThePartsKept() throws IOException {
+        Path currentPart = zipZetaEndingIn2027(gtfsDir.resolve("gtfs_zeta.1.zip"));
+        byte[] original = Files.readAllBytes(currentPart);
+        Path older = tempDir.resolve("older.zip");
+        GtfsTestFixtures.zipFeed("zeta", older);
+        serve(HTTP_OK, Files.readAllBytes(zipBundle(Map.of("1/google_transit.zip", older))), false);
+
+        FeedDownloadResult result = center.download(feed(), DURING_ZETA);
+
+        assertThat(result.getOutcome()).isEqualTo(Outcome.REJECTED);
+        assertThat(result.getMessage()).startsWith("Part zeta.1: ").contains("before the current");
+        assertThat(Files.readAllBytes(currentPart)).isEqualTo(original);
+        assertNoPartFileLeft();
+    }
+
+    @Test
+    void bundleWithoutRailPartsIsRejected() throws IOException {
+        Path bus = zipZeta(tempDir.resolve("bus.zip"), text -> text.replace("Zeta Regional,2", "Zeta Regional,3"));
+        serve(HTTP_OK, Files.readAllBytes(zipBundle(Map.of("4/google_transit.zip", bus))), false);
+
+        FeedDownloadResult result = center.download(feed(), DURING_ZETA);
+
+        assertThat(result.getOutcome()).isEqualTo(Outcome.REJECTED);
+        assertThat(result.getMessage()).isEqualTo("No part of the zip has rail routes");
+        assertNoPartFileLeft();
+    }
+
+    @Test
+    void partOfABundledFeedCountsForItsFeedAndTakesItsDownloadUrl() throws IOException {
+        expectSources("austria");
+        GtfsTestFixtures.zipFeed("zeta", gtfsDir.resolve("gtfs_austria.1.zip"));
+
+        assertThat(center.statuses(DURING_ZETA)).singleElement().satisfies(status -> {
+            assertThat(status.getSource()).isEqualTo("austria.1");
+            assertThat(status.getDownloadUrl()).isEqualTo("https://example.org/at.zip");
+        });
     }
 
     @Test
@@ -303,6 +374,19 @@ class FeedUpdateCenterTest {
         assertThat(result.getMessage()).contains("Not a zip");
         assertThat(Files.readAllBytes(zip)).isEqualTo(original);
         assertNoPartFileLeft();
+    }
+
+    @Test
+    void downloadsAreCountedByOutcome() throws IOException {
+        GtfsTestFixtures.zipFeed("zeta", gtfsDir.resolve("gtfs_zeta.zip"));
+        serve(HTTP_OK, "<html>Moved</html>".getBytes(), false);
+
+        center.download(feed(), DURING_ZETA);
+        center.download(feed(), DURING_ZETA);
+
+        assertThat(meters.get("railradius.feed.downloads").tag("outcome", "REJECTED").counter().count())
+                .isEqualTo(2);
+        assertThat(meters.find("railradius.feed.downloads").tag("outcome", "REPLACED").counter()).isNull();
     }
 
     @Test
@@ -369,6 +453,54 @@ class FeedUpdateCenterTest {
         assertThat(result.getOutcome()).isEqualTo(Outcome.REJECTED);
         assertThat(result.getMessage()).contains("of the current zip's size");
         assertThat(Files.readAllBytes(zip)).isEqualTo(original);
+    }
+
+    @Test
+    void muchSmallerDownloadReplacesAnExpiredZip() throws IOException {
+        zipZeta(gtfsDir.resolve("gtfs_zeta.zip"), UnaryOperator.identity(), PADDING_BYTES);
+        serve(HTTP_OK, Files.readAllBytes(zipZetaEndingIn2027(tempDir.resolve("new.zip"))), false);
+
+        FeedDownloadResult result = center.download(feed(), ZETA_LAST_DAY.plusDays(1));
+
+        assertThat(result.getOutcome()).isEqualTo(Outcome.REPLACED);
+        assertThat(result.getAfter().getLastServiceDate()).isEqualTo(LATER_ZETA_LAST_DAY);
+    }
+
+    @Test
+    void muchSmallerDownloadIsRejectedOnTheCurrentZipsLastDay() throws IOException {
+        zipZeta(gtfsDir.resolve("gtfs_zeta.zip"), UnaryOperator.identity(), PADDING_BYTES);
+        serve(HTTP_OK, Files.readAllBytes(zipZetaEndingIn2027(tempDir.resolve("new.zip"))), false);
+
+        FeedDownloadResult result = center.download(feed(), ZETA_LAST_DAY);
+
+        assertThat(result.getOutcome()).isEqualTo(Outcome.REJECTED);
+        assertThat(result.getMessage()).contains("of the current zip's size");
+    }
+
+    @Test
+    void expiredDownloadIsRejectedWhenTheCurrentZipHasExpiredToo() throws IOException {
+        Path zip = gtfsDir.resolve("gtfs_zeta.zip");
+        zipZeta(zip, UnaryOperator.identity(), PADDING_BYTES);
+        byte[] original = Files.readAllBytes(zip);
+        Path served = tempDir.resolve("zeta.zip");
+        GtfsTestFixtures.zipFeed("zeta", served);
+        serve(HTTP_OK, Files.readAllBytes(served), false);
+
+        FeedDownloadResult result = center.download(feed(), AFTER_ZETA);
+
+        assertThat(result.getOutcome()).isEqualTo(Outcome.REJECTED);
+        assertThat(result.getMessage()).isEqualTo("The download expired on " + ZETA_LAST_DAY);
+        assertThat(Files.readAllBytes(zip)).isEqualTo(original);
+    }
+
+    @Test
+    void timetableYearInTheUrlIsFilledInWhenDownloading() throws IOException {
+        serve("/timetable_2026.zip", HTTP_OK,
+                Files.readAllBytes(zipZetaEndingIn2027(tempDir.resolve("new.zip"))), false);
+
+        FeedDownloadResult result = center.download(feed("/timetable_{timetable-year}.zip"), DURING_ZETA);
+
+        assertThat(result.getOutcome()).isEqualTo(Outcome.REPLACED);
     }
 
     @Test
@@ -498,6 +630,19 @@ class FeedUpdateCenterTest {
                 out.write(content);
             }
         });
+    }
+
+    /** A zip of GTFS zips, as Transport Victoria publishes its feed: entry name -> zip. */
+    private Path zipBundle(Map<String, Path> parts) throws IOException {
+        Path bundle = Files.createTempFile(tempDir, "bundle", ".zip");
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(bundle))) {
+            for (Map.Entry<String, Path> part : parts.entrySet()) {
+                zip.putNextEntry(new ZipEntry(part.getKey()));
+                Files.copy(part.getValue(), zip);
+                zip.closeEntry();
+            }
+        }
+        return bundle;
     }
 
     private static byte[] gzipped(byte[] body) throws IOException {

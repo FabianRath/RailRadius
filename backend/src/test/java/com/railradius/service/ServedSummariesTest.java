@@ -11,6 +11,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 import java.util.zip.GZIPInputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -26,7 +28,7 @@ class ServedSummariesTest {
 
         assertThat(summaries.stationLabels()).isSameAs(summaries.stationLabels());
         assertThat(summaries.stats()).isSameAs(summaries.stats());
-        assertThat(summaries.coverage()).isSameAs(summaries.coverage());
+        assertThat(summaries.coverage(NetworkMode.LIVE)).isSameAs(summaries.coverage(NetworkMode.LIVE));
     }
 
     @Test
@@ -37,6 +39,22 @@ class ServedSummariesTest {
 
         assertThat(parse(labels.json())).isEqualTo(StationLabels.of(graph));
         assertThat(gunzip(labels.gzipped())).isEqualTo(labels.json());
+    }
+
+    @Test
+    void eachRegionGetsTheLabelsOfItsOwnStations(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.loadWithWorldBorders(dir, "alpha", "testamerica");
+        ServedSummaries summaries = summaries(graph);
+
+        List<StationLabel> europe = parse(summaries.stationLabels("europe").orElseThrow().json());
+        List<StationLabel> america = parse(summaries.stationLabels("north-america").orElseThrow().json());
+
+        assertThat(europe).isNotEmpty().allMatch(label -> label.getId().startsWith("alpha:"));
+        assertThat(america).isNotEmpty().allMatch(label -> label.getId().startsWith("testamerica:"));
+        assertThat(parse(summaries.stationLabels().json())).containsExactlyInAnyOrderElementsOf(
+                Stream.concat(europe.stream(), america.stream()).toList());
+        assertThat(summaries.stationLabels("europe")).containsSame(summaries.stationLabels("europe").orElseThrow());
+        assertThat(summaries.stationLabels("oceania")).isEmpty();
     }
 
     @Test
@@ -51,11 +69,30 @@ class ServedSummariesTest {
         assertThat(parse(labels.json())).isEqualTo(StationLabels.of(graph)).isNotEmpty();
         assertThat(labels.version()).isNotEqualTo(emptyLabels.version());
         assertThat(summaries.stats()).isEqualTo(graph.getStats());
-        assertThat(summaries.coverage()).isEqualTo(new CoverageService(graph).coverage());
+        assertThat(summaries.coverage(NetworkMode.LIVE))
+                .isEqualTo(new CoverageService(graph).coverage(NetworkMode.LIVE));
     }
 
     private static ServedSummaries summaries(TransitGraph graph) {
-        return new ServedSummaries(graph, new CoverageService(graph), JSON);
+        return summaries(graph, StationNameData.EMPTY);
+    }
+
+    private static ServedSummaries summaries(TransitGraph graph, StationNameData nameData) {
+        return new ServedSummaries(graph, new CoverageService(graph), JSON, new StationNameLocalizer(nameData));
+    }
+
+    @Test
+    void stationNamesAreServedPerLanguageOfTheNameDataAndRomanizedForAnyOther(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.load(dir, "omega");
+        ServedSummaries summaries = summaries(graph, new StationNameData(List.of("de", "en"),
+                List.of(new StationNameData.Place("Köln", 60.0, 40.0, true, Map.of("en", "Cologne"))), List.of()));
+
+        assertThat(JSON.readValue(summaries.stationNames("en").json(), Map.class))
+                .isEqualTo(Map.of("omega:O1", "Cologne Hbf", "omega:O6", "Beograd tsentar"));
+        assertThat(JSON.readValue(summaries.stationNames("de").json(), Map.class))
+                .isEqualTo(Map.of("omega:O6", "Beograd tsentar"));
+        assertThat(summaries.stationNames("fr")).isSameAs(summaries.stationNames("unknown"));
+        assertThat(summaries.stationNames("en")).isSameAs(summaries.stationNames("en"));
     }
 
     private static List<StationLabel> parse(byte[] json) {

@@ -28,17 +28,59 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
-          cache-dependency-path: |
-            backend/pom.xml
-            browser-engine/pom.xml
-      # The engine check runs the compiled WebAssembly (Wasm GC) in Node, which needs 22 or later
+          cache-dependency-path: backend/pom.xml
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
+      # The runner's Rust builds the engine (#273): the browser's WebAssembly and the server's native library, which
+      # the backend's tests search with
+      - name: Engine build
+        run: |
+          rustup target add wasm32-unknown-unknown
+          bash scripts/engine.sh build
       - name: Backend tests
         run: backend/mvnw -B -q -f backend/pom.xml test
-      # Needs the backend's classes and the check files its tests leave in backend/target
+      # Reads the files the backend's tests leave in backend/target
       - name: Browser engine check
-        run: backend/mvnw -B -q -f browser-engine/pom.xml verify
+        run: bash scripts/engine.sh check
+      # scripts/deploy.sh jar takes the server's library from the run of the commit it deploys: no Rust on the server
+      - name: Keep the server's engine library
+        uses: actions/upload-artifact@v7
+        with:
+          name: engine-linux-x86_64
+          path: engine/target/release/librailradius_engine.so
+          if-no-files-found: error
+          retention-days: 90
       - name: Frontend tests
         run: node --test "frontend/test/*.test.js"
+      # Drives the page in Chromium against the mini profile, which Playwright starts on the engine built above (#308)
+      - name: Browser smoke test
+        working-directory: e2e
+        run: |
+          bash ../scripts/mini-data.sh
+          npm ci --no-fund --no-audit
+          npx playwright install --with-deps chromium
+          npx playwright test
+      - name: Keep the smoke test's report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: e2e/playwright-report
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Install shell test dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y osmium-tool unzip
+      - name: Shell script tests
+        run: |
+          bash scripts/test/deploy-test.sh
+          bash scripts/test/deploy-swap-test.sh
+          bash scripts/test/provision-test.sh
+          bash scripts/test/crash-mail-test.sh
+          bash scripts/test/rail-extract-test.sh
+          bash scripts/test/convert-timetable-test.sh
+          bash scripts/test/not-rail-stops-test.sh
+          node --test scripts/test/http-test.mjs
+          node --test scripts/test/claude-hooks-test.mjs
+      - name: Guideline checks
+        run: bash scripts/check-guidelines.sh

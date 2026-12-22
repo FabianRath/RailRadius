@@ -1,0 +1,18 @@
+# The OSM station of each name of a converted timetable that its name finds none or several of (convert.mjs, #245).
+# Format: source;station name as the source writes it;node/123 (or way/, relation/, or lat,lon)[;IANA time zone]
+# The time zone is for a station abroad whose times the source gives in that zone; without one they are in the feed's.
+# Say why on the comment line above each entry.
+
+## Vietnam
+# Renamed Phong Nha (km 498+700) by the Ministry of Construction in November 2026; the compilation of 2026-09-22
+# still has the old name
+vietnam;Thọ Lộc;node/10591198968
+# The Hanoi–Beijing train (MR1) in China, its stations named in Vietnamese, its times in China's
+vietnam;Bằng Tường;node/1577103523;Asia/Shanghai
+vietnam;Sùng Tả;node/1577103484;Asia/Shanghai
+vietnam;Nam ninh;node/7775776484;Asia/Shanghai
+vietnam;Quế Lâm Bắc;node/2509040864;Asia/Shanghai
+vietnam;Hoành Dương;node/582293535;Asia/Shanghai
+vietnam;Trường Sa;node/317113112;Asia/Shanghai
+vietnam;Trịnh Châu;node/269806844;Asia/Shanghai
+vietnam;Bắc Kinh Tây;node/7780210950;Asia/Shanghai

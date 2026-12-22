@@ -1,0 +1,5 @@
+route_id,agency_id,route_short_name,route_long_name,route_type
+R1,TR,101,,2
+RED,ET,Red,,0
+SKY,SK,Green,,0
+GH,XR,900,,2

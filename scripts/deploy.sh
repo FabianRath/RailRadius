@@ -2,10 +2,14 @@
 # Deploys to the live server in one command (#182): builds what is asked for, uploads it with a checksum file and runs
 # the server's swap script (scripts/deploy-swap.sh), which keeps the replaced files as .prev, restarts the app, waits
 # for /api/health and rolls back by itself if it does not come up.
-#   scripts/deploy.sh jar        the backend, built with its tests
+#   scripts/deploy.sh jar        the backend, built with its tests, and the search engine's Linux library (#273),
+#                                which the tests workflow on GitHub built for the released commit (needs gh)
 #   scripts/deploy.sh frontend   frontend/ as tracked in git, plus the browser engine built into frontend/engine/
-#   scripts/deploy.sh data       backend/data/: gtfs-store.bin, rail-tracks.bin, rail-tiles.pmtiles and build info
+#   scripts/deploy.sh data       backend/data/: gtfs-store.bin, rail-tracks.bin, rail-tiles.pmtiles,
+#                                untimed-lines.json, station-names.json and build info
 #   scripts/deploy.sh all        all three; several can be named, e.g. jar frontend
+#   scripts/deploy.sh status     deploys nothing: compares each data file here with the server's (checksum, build
+#                                info), as the code's version says nothing about the data the server runs on
 # Code (jar, frontend) is deployed only from a clean checkout of origin/main, the released state: run it from a
 # detached worktree of origin/main (docs/HOSTING.md, Releasing). Data comes from backend/data/ and has no such check.
 # Undo the last deploy: ssh <host> sudo railradius-deploy-swap rollback
@@ -17,14 +21,59 @@ cd "$(dirname "$0")/.."
 host=${RAILRADIUS_DEPLOY_HOST:-railradius}
 incoming=/var/lib/railradius-deploy/incoming
 swap=/usr/local/sbin/railradius-deploy-swap
+served=/opt/railradius/data
 data=backend/data
-data_files="gtfs-store.bin rail-tracks.bin rail-tiles.pmtiles"
+data_files="gtfs-store.bin rail-tracks.bin rail-tiles.pmtiles untimed-lines.json station-names.json"
 
 say() { echo "deploy: $*"; }
 die() { echo "deploy: $*" >&2; exit 1; }
 
+# Run here and on the server alike: "<file> <sha256 or missing> <build info on one line>", tab-separated, per file
+describe='cd "$1" && shift && for f; do
+    sum=missing; [[ -f $f ]] && sum=$(sha256sum < "$f" | cut -c1-64)
+    printf "%s\t%s\t%s\n" "$f" "$sum" "$(tr -d "\n" 2>/dev/null < "$f.build.json")"
+done'
+
+built_at() { sed -nE 's/.*"builtAt" *: *"([^"]*)".*/\1/p' <<< "$1"; }
+inputs() { sed -nE 's/.*"inputs" *: *\[([^]]*)\].*/\1/p' <<< "$1" | tr -d '" ' | tr ',' '\n' | sort; }
+version() { [[ $1 == missing ]] && echo missing || echo "${2:+built }${2:-no build info}, sha256 ${1:0:12}"; }
+inputs_only() {
+    local only
+    only=$(comm -23 <(inputs "$2") <(inputs "$3") | paste -sd' ')
+    [[ -z "$only" ]] || echo "  inputs only $1: $only"
+}
+
+data_status() {
+    local here there name sum info server_sum server_info
+    # shellcheck disable=SC2086
+    here=$(bash -c "$describe" _ "$data" $data_files)
+    # One connection, as the firewall limits how many it takes in a row; one string, which Git Bash leaves alone where
+    # it would turn a lone /opt/... argument into a Windows path
+    # shellcheck disable=SC2086
+    there=$(ssh "$host" "bash -s -- $served $data_files" <<< "$describe") || die "could not read the data on $host"
+    while IFS=$'\t' read -r name sum info; do
+        IFS=$'\t' read -r _ server_sum server_info < <(grep -F "$name"$'\t' <<< "$there")
+        if [[ $sum == "$server_sum" && $sum != missing ]]; then
+            say "$name: same"
+            continue
+        fi
+        say "$name: DIFFERS"
+        echo "  here:   $(version "$sum" "$(built_at "$info")")"
+        echo "  server: $(version "$server_sum" "$(built_at "$server_info")")"
+        [[ -n "$info" && -n "$server_info" ]] || continue
+        inputs_only here "$info" "$server_info"
+        inputs_only "on the server" "$server_info" "$info"
+    done <<< "$here"
+}
+
+if [[ "${1:-}" == status ]]; then
+    (( $# == 1 )) || die "status takes nothing else"
+    data_status
+    exit
+fi
+
 jar=false frontend=false with_data=false
-(( $# )) || die "usage: $0 jar|frontend|data|all ..."
+(( $# )) || die "usage: $0 jar|frontend|data|all ... or $0 status"
 for what in "$@"; do
     case "$what" in
         jar) jar=true ;;
@@ -35,7 +84,7 @@ for what in "$@"; do
     esac
 done
 
-code_clean() { [[ -z "$(git status --porcelain --untracked-files=no -- backend/src frontend browser-engine/src)" ]]; }
+code_clean() { [[ -z "$(git status --porcelain --untracked-files=no -- backend/src frontend engine/src engine/js)" ]]; }
 
 released=
 if $jar || $frontend; then
@@ -48,7 +97,7 @@ fi
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 
-# Rail tiles and the track network share their file names with the dev area's; their build info tells them apart
+# Rail tiles, track network, lines without timetable and station names share their file names with the dev area's; build info tells them apart
 not_dev_area() {
     local info=$data/$1.build.json
     [[ -f "$info" ]] || die "$data/$1 has no build info, so it can't be told from the dev area's; build it again"
@@ -59,6 +108,8 @@ not_dev_area() {
 if $with_data; then
     not_dev_area rail-tiles.pmtiles rail-tiles
     not_dev_area rail-tracks.bin rail-tracks
+    not_dev_area untimed-lines.json rail-tiles
+    not_dev_area station-names.json station-names
     for name in $data_files; do
         [[ -f "$data/$name" ]] || die "$data/$name is missing"
         cp "$data/$name" "$out/"
@@ -67,25 +118,40 @@ if $with_data; then
     say "data: $(cd "$out" && ls | tr '\n' ' ')"
 fi
 
+# The backend's tests search with the engine's library for this machine, and the browser engine is checked against
+# them (#273)
+if $jar || $frontend; then
+    say "building the search engine"
+    scripts/engine.sh build
+fi
+
 if $jar; then
     say "building the jar with its tests"
     mvn -q -f backend/pom.xml clean package
     jars=(backend/target/railradius-backend-*.jar)
     (( ${#jars[@]} == 1 )) && [[ -f "${jars[0]}" ]] || die "expected one jar in backend/target, found: ${jars[*]}"
     cp "${jars[0]}" "$out/railradius.jar"
+    say "taking the search engine from the tests of $released on GitHub"
+    run_id=$(gh run list --workflow tests.yml --commit "$released" --event push --status success --limit 1 \
+        --json databaseId --jq '.[0].databaseId')
+    [[ -n "$run_id" && "$run_id" != null ]] \
+        || die "no passed tests run of $released on GitHub, whose engine library the server needs; wait for it"
+    gh run download "$run_id" --name engine-linux-x86_64 --dir "$out" \
+        || die "could not download the engine library of run $run_id; after 90 days, run the tests workflow again"
+    [[ -f "$out/librailradius_engine.so" ]] || die "run $run_id has no engine library"
 fi
 
 if $frontend; then
     # The browser engine checks itself against the backend's results, so the backend's tests run first
     $jar || { say "testing the backend for the browser engine"; mvn -q -f backend/pom.xml test; }
-    say "building the browser engine"
-    mvn -q -f browser-engine/pom.xml verify
+    say "checking the browser engine"
+    scripts/engine.sh check
     files=$(git ls-files frontend | grep -v '^frontend/test/' | sed 's|^frontend/||')
     # shellcheck disable=SC2086
     tar -cf "$out/frontend.tar" -C frontend $files engine
 fi
 
-[[ -z "$(git status --porcelain --untracked-files=no -- backend/src frontend browser-engine/src)" ]] \
+code_clean \
     || say "WARNING: uncommitted changes in the code; deploying the working tree of $(git rev-parse --short HEAD)"
 (cd "$out" && files=(*) && sha256sum -- "${files[@]}" > SHA256SUMS)
 say "uploading to $host"

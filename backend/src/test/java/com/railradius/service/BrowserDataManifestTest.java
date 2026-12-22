@@ -1,6 +1,7 @@
 package com.railradius.service;
 
 import com.railradius.dto.BrowserDataInfo;
+import com.railradius.dto.BrowserDataRegion;
 import com.railradius.util.ContentVersion;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -23,19 +24,45 @@ class BrowserDataManifestTest {
     Path tempDir;
 
     @Test
-    void namesTheDataFileTheEngineAndTheServersToday() throws IOException {
-        TransitGraph graph = GtfsTestFixtures.load(tempDir.resolve("load"), "alpha", "beta");
+    void namesEachRegionsDataFileTheEngineAndTheServersToday() throws IOException {
+        TransitGraph graph = GtfsTestFixtures.loadWithWorldBorders(tempDir.resolve("load"), "alpha", "beta",
+                "testamerica");
         BrowserDataStore store = GtfsTestFixtures.browserDataStore(tempDir, graph);
         store.buildServed();
         writeEngine(ENGINE, 1);
 
         BrowserDataInfo info = manifest(store, graph).current().orElseThrow();
 
-        String version = store.current().orElseThrow().version();
-        assertThat(info.getVersion()).isEqualTo(version);
-        assertThat(info.getPath()).isEqualTo("/api/browser-data/" + version + ".bin");
+        assertThat(info.getRegions()).extracting(BrowserDataRegion::getRegion)
+                .containsExactly("europe", "north-america");
+        for (BrowserDataRegion region : info.getRegions()) {
+            BrowserDataStore.Published published = store.current().stream()
+                    .filter(file -> file.region().equals(region.getRegion())).findFirst().orElseThrow();
+            assertThat(region.getVersion()).isEqualTo(published.version());
+            assertThat(region.getPath()).isEqualTo("/api/browser-data/" + published.version() + ".bin");
+            assertThat(region.getSizeBytes()).isEqualTo(published.sizeBytes());
+            assertThat(region.getBounds()).isEqualTo(published.bounds());
+        }
         assertThat(info.getEngineVersion()).isEqualTo(ContentVersion.of(ENGINE));
         assertThat(info.getToday()).isEqualTo(LocalDate.ofEpochDay(graph.todayEpochDay()).toString());
+    }
+
+    // A page cached before the regions reads only the top-level fields
+    @Test
+    void theTopLevelDataFieldsDescribeEurope() throws IOException {
+        TransitGraph graph = GtfsTestFixtures.loadWithWorldBorders(tempDir.resolve("load"), "alpha", "beta",
+                "testamerica");
+        BrowserDataStore store = GtfsTestFixtures.browserDataStore(tempDir, graph);
+        store.buildServed();
+        writeEngine(ENGINE, 1);
+
+        BrowserDataInfo info = manifest(store, graph).current().orElseThrow();
+
+        BrowserDataRegion europe = info.getRegions().getFirst();
+        assertThat(europe.getRegion()).isEqualTo("europe");
+        assertThat(info.getVersion()).isEqualTo(europe.getVersion());
+        assertThat(info.getPath()).isEqualTo(europe.getPath());
+        assertThat(info.getSizeBytes()).isEqualTo(europe.getSizeBytes());
     }
 
     @Test

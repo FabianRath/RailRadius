@@ -2,6 +2,8 @@ package com.railradius.service;
 
 import com.railradius.dto.FlaggedStation;
 import com.railradius.model.JourneyPath;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.IOException;
@@ -56,6 +58,7 @@ final class GtfsTestFixtures {
     private static final int UNLIMITED_SEARCH_BUDGET = 1_000_000;
     // Tests never save the usage counts: only the app does, on a schedule and at shutdown
     private static final String UNSAVED_USAGE_FILE = "never-saved-usage-counts.json";
+    private static final String UNSAVED_START_FILE = "never-saved-start-counts.json";
     // Short, so tests that wait for a queued or joining search to check its client do not wait long
     private static final Duration WAIT_CHECK = Duration.ofMillis(50);
 
@@ -81,6 +84,26 @@ final class GtfsTestFixtures {
         return graph;
     }
 
+    /**
+     * Like {@link #load(Path, String...)}, with the app's borders instead of the test ones, so the stations get real
+     * regions and the browser data one file per region (#258).
+     */
+    static TransitGraph loadWithWorldBorders(Path tempDir, String... feedFolders) throws IOException {
+        TransitGraph graph = TransitGraph.withToday(TODAY);
+        dataService(tempDir, graph, reachabilityCache(graph), feedLoader(TRIP_BATCH_SIZE), new GtfsLoadProgress(),
+                new CountryLocator(), feedFolders).loadFromFiles();
+        return graph;
+    }
+
+    /** Like {@link #load(Path, String...)}, with rail lines without timetable for the network reach (#297). */
+    static TransitGraph loadWithUntimedLines(Path tempDir, UntimedLineData lines, String... feedFolders)
+            throws IOException {
+        TransitGraph graph = TransitGraph.withToday(TODAY);
+        BinaryCacheStore.BinaryCacheData data = network(tempDir, feedFolders).servedData(graph.todayEpochDay());
+        graph.serve(data, new UntimedLines(lines, countryLocator()).joinedTo(data.stations(), data.store()));
+        return graph;
+    }
+
     /** The feeds loaded and their stations merged, as a load of the app does before it builds the store. */
     static RailNetwork network(Path tempDir, String... feedFolders) throws IOException {
         return network(tempDir, TRIP_BATCH_SIZE, feedFolders);
@@ -88,13 +111,27 @@ final class GtfsTestFixtures {
 
     /** Like {@link #network(Path, String...)}, with stop_times handed over in batches of this many trips. */
     static RailNetwork network(Path tempDir, int tripBatchSize, String... feedFolders) throws IOException {
+        return network(tempDir, tripBatchSize, countryLocator(), feedFolders);
+    }
+
+    /**
+     * Like {@link #network(Path, String...)}, with the app's borders instead of the test ones, so each station lies
+     * in the real country of its coordinates and its network gets a real region (#257).
+     */
+    static RailNetwork networkWithWorldBorders(Path tempDir, String... feedFolders) throws IOException {
+        return network(tempDir, TRIP_BATCH_SIZE, new CountryLocator(), feedFolders);
+    }
+
+    private static RailNetwork network(Path tempDir, int tripBatchSize, CountryLocator countryLocator,
+                                       String... feedFolders) throws IOException {
         RailNetwork network = new RailNetwork();
         feedLoader(tripBatchSize).loadDirectory(zipFeeds(tempDir, feedFolders).toString(), network,
-                new GtfsLoadProgress());
-        StationSanity stationSanity = stationSanity(tempDir);
+                new GtfsLoadProgress(), (int) TODAY.toEpochDay());
+        StationSanity stationSanity = new StationSanity(countryLocator, binaryCacheStore(tempDir));
         List<FlaggedStation> flagged = stationSanity.flag(network);
-        deduplicator().deduplicate(network);
+        new StationDeduplicator(countryLocator).deduplicate(network);
         stationSanity.publish(network, flagged);
+        new NetworkRegions().assign(network);
         return network;
     }
 
@@ -159,11 +196,20 @@ final class GtfsTestFixtures {
     private static GtfsDataService dataService(Path tempDir, TransitGraph graph, ReachabilityCache reachabilityCache,
                                                GtfsFeedLoader feedLoader, GtfsLoadProgress loadProgress,
                                                String... feedFolders) throws IOException {
+        return dataService(tempDir, graph, reachabilityCache, feedLoader, loadProgress, countryLocator(), feedFolders);
+    }
+
+    private static GtfsDataService dataService(Path tempDir, TransitGraph graph, ReachabilityCache reachabilityCache,
+                                               GtfsFeedLoader feedLoader, GtfsLoadProgress loadProgress,
+                                               CountryLocator countryLocator, String... feedFolders)
+            throws IOException {
         Path gtfsDir = zipFeeds(tempDir, feedFolders);
-        GtfsDataService service = new GtfsDataService(graph, feedLoader, stationSanity(tempDir), deduplicator(),
-                binaryCacheStore(tempDir), reachabilityCache, loadProgress, browserDataStore(tempDir, graph),
-                NO_TRACK_LINES);
-        ReflectionTestUtils.setField(service, "gtfsDirectory", gtfsDir.toString());
+        GtfsDataService service = new GtfsDataService(graph, feedLoader,
+                new StationSanity(countryLocator, binaryCacheStore(tempDir)),
+                new StationDeduplicator(countryLocator), new NetworkRegions(), binaryCacheStore(tempDir),
+                reachabilityCache, loadProgress, browserDataStore(tempDir, graph), NO_TRACK_LINES,
+                new UntimedLines(UntimedLineData.EMPTY, countryLocator),
+                new GtfsDirectory(gtfsDir.toString()));
         return service;
     }
 
@@ -207,13 +253,9 @@ final class GtfsTestFixtures {
         return feedLoader;
     }
 
-    private static StationDeduplicator deduplicator() throws IOException {
-        return new StationDeduplicator(countryLocator());
-    }
-
     /** The station sanity check that a {@link #dataService} or {@link #network} in tempDir reports to. */
     static StationSanity stationSanity(Path tempDir) throws IOException {
-        return new StationSanity(countryLocator(), binaryCacheStore(tempDir).path());
+        return new StationSanity(countryLocator(), binaryCacheStore(tempDir));
     }
 
     private static CountryLocator countryLocator() throws IOException {
@@ -242,7 +284,7 @@ final class GtfsTestFixtures {
     static ReachabilityService reachabilityService(TransitGraph graph, ReachabilityCache cache,
                                                    SearchRateLimiter rateLimiter) {
         return reachabilityService(graph, cache,
-                admission(graph, cache, defaultGate(), rateLimiter, CompactReachabilitySearch.NO_DEADLINE));
+                admission(graph, cache, defaultGate(), rateLimiter, NativeReachabilitySearch.NO_DEADLINE));
     }
 
     static ReachabilityService reachabilityService(TransitGraph graph, ReachabilityCache cache,
@@ -254,9 +296,15 @@ final class GtfsTestFixtures {
     static ReachabilityService reachabilityService(TransitGraph graph, ReachabilityCache cache,
                                                    SearchAdmission admission, Executor roundSender) {
         return new ReachabilityService(cache, admission,
-                new ReachabilityWarmer(cache, admission, WARM_CLIENT_INTERVAL_SECONDS),
+                new ReachabilityWarmer(cache, admission, WARM_CLIENT_INTERVAL_SECONDS, new SimpleMeterRegistry()),
                 new JourneyLegBuilder(), NO_TRACK_LINES, new SearchRequestValidator(graph), graph,
-                new UsageCounts(graph, unlimitedRateLimiter(), UNSAVED_USAGE_FILE), roundSender);
+                usageCounts(graph, unlimitedRateLimiter(), UNSAVED_USAGE_FILE), roundSender);
+    }
+
+    /** Usage counts saved to usageFile when a test calls save, with start counts that are never saved. */
+    static UsageCounts usageCounts(TransitGraph graph, SearchRateLimiter rateLimiter, String usageFile) {
+        return new UsageCounts(graph, rateLimiter, new SearchRequestValidator(graph),
+                new StartCounts(graph, UNSAVED_START_FILE), usageFile);
     }
 
     /** A cache that serves only results searched on the graph's served graph now. */
@@ -265,7 +313,7 @@ final class GtfsTestFixtures {
     }
 
     static ReachabilityCache reachabilityCache(TransitGraph graph, int rawMaxEntries) {
-        return new ReachabilityCache(graph, rawMaxEntries);
+        return new ReachabilityCache(graph, rawMaxEntries, new SimpleMeterRegistry());
     }
 
     /** Admission with the app's gate, no deadline (so a slow test machine never stops a search) and no budget limit. */
@@ -274,12 +322,18 @@ final class GtfsTestFixtures {
     }
 
     static SearchAdmission admission(TransitGraph graph, ReachabilityCache cache, SearchGate gate) {
-        return admission(graph, cache, gate, unlimitedRateLimiter(), CompactReachabilitySearch.NO_DEADLINE);
+        return admission(graph, cache, gate, unlimitedRateLimiter(), NativeReachabilitySearch.NO_DEADLINE);
     }
 
     static SearchAdmission admission(TransitGraph graph, ReachabilityCache cache, SearchGate gate,
                                      SearchRateLimiter rateLimiter, Duration deadline) {
-        return new SearchAdmission(cache, search(graph), rateLimiter, gate, deadline, WAIT_CHECK);
+        return admission(graph, cache, gate, rateLimiter, deadline, new SimpleMeterRegistry());
+    }
+
+    static SearchAdmission admission(TransitGraph graph, ReachabilityCache cache, SearchGate gate,
+                                     SearchRateLimiter rateLimiter, Duration deadline, MeterRegistry meters) {
+        return new SearchAdmission(cache, search(graph), new NetworkReachSearch(graph), rateLimiter, gate, deadline,
+                WAIT_CHECK, meters);
     }
 
     static SearchGate gate(int permits, int maxQueued) {
@@ -294,8 +348,24 @@ final class GtfsTestFixtures {
         return new SearchRateLimiter(UNLIMITED_SEARCH_BUDGET, 1);
     }
 
-    static CompactReachabilitySearch search(TransitGraph graph) {
-        return new CompactReachabilitySearch(graph);
+    /** The search on the engine's library, which {@code scripts/engine.sh build} makes (#273). */
+    static NativeReachabilitySearch search(TransitGraph graph) {
+        return new NativeReachabilitySearch(graph, EngineHolder.ENGINE);
+    }
+
+    /** The live search over the next 4 weeks with the API's default waits (0-180 min) and no deadline. */
+    static CompactResult liveResult(TransitGraph graph, String startId, int maxTransfers) {
+        return search(graph).search(startId, maxTransfers, 0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS,
+                NativeReachabilitySearch.NO_DEADLINE, roundPaths -> { });
+    }
+
+    // Loaded once, at the first search of the run
+    private static final class EngineHolder {
+        // Relative to backend/, where Maven runs the tests
+        private static final Path ENGINE_DIR = Path.of("../engine/target/release");
+        private static final NativeEngine ENGINE = NativeEngine.load(ENGINE_DIR).orElseThrow(
+                () -> new IllegalStateException("No search engine library in " + ENGINE_DIR.toAbsolutePath()
+                        + ": build it with scripts/engine.sh build"));
     }
 
     /** Zips the gtfs-mini feed folder to {@code zipFile}. */

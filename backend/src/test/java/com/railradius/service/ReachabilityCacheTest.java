@@ -1,5 +1,7 @@
 package com.railradius.service;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -27,14 +29,12 @@ class ReachabilityCacheTest {
     // B20, B21: a shortcut must return exactly what the search returns
     @Test
     void lowerTransferCountsCutFromAStoredResultEqualTheirOwnSearch() {
-        CompactReachabilitySearch search = GtfsTestFixtures.search(gtfs);
         ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(gtfs);
         store(gtfs, cache, key(MAX_TRANSFERS));
 
         for (int transfers = 0; transfers < MAX_TRANSFERS; transfers++) {
             CompactResult cutDown = cache.get(key(transfers)).orElseThrow();
-            CompactResult searched = search.search(START_ID, transfers, 0, 180, CompactReachabilitySearch.NO_DEADLINE,
-                    roundPaths -> {});
+            CompactResult searched = GtfsTestFixtures.liveResult(gtfs, START_ID, transfers);
             assertThat(cache.contains(key(transfers))).isTrue();
             assertThat(GtfsTestFixtures.journeys(cutDown)).as("%d transfers", transfers)
                     .isEqualTo(GtfsTestFixtures.journeys(searched));
@@ -75,8 +75,7 @@ class ReachabilityCacheTest {
         ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(graph);
         GtfsDataService dataService = GtfsTestFixtures.dataService(dir, graph, cache, "alpha", "beta");
         dataService.loadFromFiles();
-        CompactResult searchedBefore = GtfsTestFixtures.search(graph).search(START_ID, 2, 0, 180,
-                CompactReachabilitySearch.NO_DEADLINE, paths -> {});
+        CompactResult searchedBefore = GtfsTestFixtures.liveResult(graph, START_ID, 2);
 
         dataService.loadFromFiles();
         cache.put(key(2), searchedBefore);
@@ -85,11 +84,32 @@ class ReachabilityCacheTest {
         assertThat(cache.contains(key(1))).as("cut down from it").isFalse();
     }
 
+    @Test
+    void lookupsAreCountedAsHitCutDownOrMissAndEntriesAreGauged() {
+        MeterRegistry meters = new SimpleMeterRegistry();
+        ReachabilityCache cache = new ReachabilityCache(gtfs, GtfsTestFixtures.RAW_CACHE_MAX_ENTRIES, meters);
+        // Admission looks the result up twice, before the search and again with the permit
+        store(gtfs, cache, key(MAX_TRANSFERS));
+
+        cache.get(key(MAX_TRANSFERS));
+        cache.get(key(1));
+        cache.get(new SearchOptions("beta:B1", 1, 0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS));
+
+        assertThat(lookups(meters, "hit")).isEqualTo(1);
+        assertThat(lookups(meters, "cut-down")).isEqualTo(1);
+        assertThat(lookups(meters, "miss")).isEqualTo(3);
+        assertThat(meters.get("railradius.cache.entries").gauge().value()).isEqualTo(1);
+    }
+
+    private static double lookups(MeterRegistry meters, String result) {
+        return meters.get("railradius.cache.lookups").tag("result", result).counter().count();
+    }
+
     private static void store(TransitGraph graph, ReachabilityCache cache, SearchOptions options) {
         GtfsTestFixtures.admission(graph, cache).admit(VISITOR, options, SearchAdmission.SearchListener.NONE);
     }
 
     private static SearchOptions key(int transfers) {
-        return new SearchOptions(START_ID, transfers, 0, 180);
+        return new SearchOptions(START_ID, transfers, 0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS);
     }
 }

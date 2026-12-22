@@ -27,12 +27,13 @@ final class BrowserTripTimes {
     private BrowserTripTimes() {
     }
 
-    static void write(TimetableStore store, BinaryBlocks.Writer out) throws IOException {
+    /** The times of the store's trips firstTrip up to endTrip. */
+    static void write(TimetableStore store, int firstTrip, int endTrip, BinaryBlocks.Writer out) throws IOException {
         Map<IntArrayKey, Integer> profiles = new HashMap<>();
         VarInts.Writer profileStopCounts = new VarInts.Writer();
         VarInts.Writer profileDifferences = new VarInts.Writer();
         VarInts.Writer tripCodes = new VarInts.Writer();
-        for (int trip = 0; trip < store.tripCount(); trip++) {
+        for (int trip = firstTrip; trip < endTrip; trip++) {
             int firstEvent = store.firstEvent(trip);
             int stops = store.endEvent(trip) - firstEvent;
             int[] differences = new int[2 * stops];

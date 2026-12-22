@@ -1,30 +1,51 @@
 import { isUpdatingTimetables } from './server-status.js';
-import { initMap, jumpToBounds, LAYERS, onEmptyMapClick, onPointClick, setAreasVisible,
-    setStationLabels } from './map.js';
+import { initMap, jumpToBounds, LAYERS, onEmptyMapClick, onPointClick, setAreasVisible } from './map.js';
 import { closeStationDetails, initStationDetails, showStationDetails } from './station-details.js';
+import { initResultList, refreshResultList, renderIfStale } from './result-list.js';
 import { initSearch, prefillStation, setStation } from './search.js';
 import { applyQuery, initQueryForm, showQueryForm } from './query-form.js';
 import { calculate, getJourney, initReachability } from './reachability.js';
-import { onBrowserStationLabels, startBrowserEngine } from './browser-engine.js';
+import { startBrowserEngine } from './browser-engine.js';
 import { initDebugOverlay, startDebugPolling, stopDebugPolling } from './debug.js';
 import { initDevAuth } from './dev-auth.js';
-import { hideAdminPanel, initAdminPanel, showAdminEntry } from './admin-panel.js';
 import { showStatus } from './util.js';
 import { renderStaticIcons } from './icons.js';
 import { initAbout } from './about.js';
 import { applyInitialTheme, initThemeToggle } from './theme.js';
 import { initIntroHint } from './intro-hint.js';
-import { fetchCoverage, fetchRailTiles, fetchStation } from './api.js';
+import { initClickHint } from './click-hint.js';
+import { fetchCoverage, fetchRailTiles, fetchStation, fetchStationNames } from './api.js';
 import { boundsOfCountries } from './country-bounds.js';
 import { readDeepLink } from './deep-link.js';
 import { applyInitialLanguage, initLanguagePicker } from './language.js';
-import { t } from './i18n.js';
+import { getLanguage, t } from './i18n.js';
+import { setStationNames } from './station-names.js';
+import { initStationLabels } from './station-labels.js';
+import { initMapKey } from './map-key.js';
 import { coveredHomeCountry, exampleStation, guessHomeCountry } from './home-country.js';
+import { centreOf } from './region-rules.js';
 
 let selectedStation = null;
+let adminPanelModule;
+
+async function openAdminPanel() {
+    if (!adminPanelModule) {
+        adminPanelModule = await import('./admin-panel.js');
+        adminPanelModule.initAdminPanel();
+    }
+    adminPanelModule.showAdminEntry();
+}
+
+function closeAdminPanel() {
+    if (adminPanelModule) adminPanelModule.hideAdminPanel();
+}
 
 applyInitialLanguage();
 isUpdatingTimetables();
+// Small and needed for every name the page shows, so requested first; without it names stay as the feeds write them
+const stationNamesLoaded = fetchStationNames(getLanguage())
+    .then(setStationNames)
+    .catch(error => console.warn('Station names stay as the timetables write them:', error));
 
 renderStaticIcons();
 // Requested alongside the map load; until it answers, the map shows the default view
@@ -38,23 +59,28 @@ const homeCountry = coveredCountries.then(countries => coveredHomeCountry(countr
     guessHomeCountry(Intl.DateTimeFormat().resolvedOptions().timeZone, navigator.languages)));
 applyInitialTheme();
 await initMap('map', fetchRailTiles());
-// After the map, so the first view keeps the bandwidth; most visitors pick a station after the engine is ready
-onBrowserStationLabels(setStationLabels);
-startBrowserEngine();
+// After the map, so the first view keeps the bandwidth
+initStationLabels(stationNamesLoaded);
+initMapKey();
 initAbout();
 initThemeToggle();
 initLanguagePicker();
-initStationDetails();
-onPointClick(LAYERS.reachable, async ({ stopId }) => {
+initStationDetails(renderIfStale);
+initClickHint();
+onPointClick(LAYERS.reachable, ({ stopId }) => openStation(stopId));
+onEmptyMapClick(closeStationDetails);
+// Picked from the list, the station may be anywhere: the map moves to its journey
+initResultList(stopId => openStation(stopId, true));
+
+async function openStation(stopId, fitMap = false) {
     try {
-        showStationDetails(await getJourney(stopId));
+        showStationDetails(await getJourney(stopId), fitMap);
     } catch (error) {
         console.error('Journey request failed:', error);
         if (await isUpdatingTimetables()) return;
         showStatus('error', t('status.journeyFailed'));
     }
-});
-onEmptyMapClick(closeStationDetails);
+}
 
 function selectStation(station) {
     selectedStation = station;
@@ -64,7 +90,7 @@ function selectStation(station) {
 initIntroHint();
 initSearch(selectStation);
 initQueryForm(setAreasVisible);
-initReachability(() => selectedStation);
+initReachability(() => selectedStation, refreshResultList);
 
 const deepLink = readDeepLink();
 const linkedStation = deepLink ? fillFormFromLink(deepLink) : Promise.resolve(null);
@@ -74,10 +100,14 @@ Promise.all([linkedStation, homeCountry]).then(([station, home]) => {
 // The form may be invalid (B52), so the link's search may not run
 const searchedFromLink = linkedStation.then(station => station != null && calculate(station, true));
 // A linked search fits the view to its results, so a late coverage reply must not jump away from them
-Promise.all([coveredCountries, homeCountry, searchedFromLink]).then(([countries, home, searched]) => {
-    const bounds = boundsOfCountries(home ? [home] : countries);
-    if (bounds && !searched) jumpToBounds(bounds);
-});
+Promise.all([coveredCountries, homeCountry, linkedStation, searchedFromLink])
+    .then(([countries, home, station, searched]) => {
+        const bounds = boundsOfCountries(home ? [home] : countries);
+        if (bounds && !searched) jumpToBounds(bounds);
+        // Most visitors pick a station after the engine is ready: it loads the linked station's region, else the
+        // first view's
+        startBrowserEngine(station ?? centreOf(bounds));
+    });
 
 /** Fills the form with the search a shared link describes; answers its station, or null if it doesn't exist. */
 async function fillFormFromLink({ stationId, query }) {
@@ -95,13 +125,12 @@ async function fillFormFromLink({ stationId, query }) {
 }
 
 initDebugOverlay();
-initAdminPanel();
 initDevAuth(
     () => {
         startDebugPolling();
-        showAdminEntry();
+        openAdminPanel();
     },
     () => {
         stopDebugPolling();
-        hideAdminPanel();
+        closeAdminPanel();
     });

@@ -1,0 +1,12 @@
+{
+  "name": "railradius-e2e",
+  "private": true,
+  "description": "Browser smoke test of the page on the mini profile (#308). Dev only: the app itself has no npm.",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}

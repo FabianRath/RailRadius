@@ -1,6 +1,5 @@
 # Large local data: GTFS zips, multi-GB caches (see docs/decisions.md)
 data/
-*-cache.json
 *.hprof
 dump.*
 
@@ -8,7 +7,7 @@ dump.*
 # config/ in the working directory
 /backend/config/
 
-# Build output; frontend/engine/ is the browser engine, built by browser-engine/
+# Build output; frontend/engine/ is the browser engine, built from engine/ by scripts/engine.sh
 /frontend/engine/
 target/
 !**/src/main/**/target/
@@ -48,8 +47,8 @@ Thumbs.db
 # Playwright MCP screenshots and logs
 .playwright-mcp/
 
-# Personal manual test notes
-MANUAL_TEST.md
+# Personal notes: manual tests, old llm-council output
+/docs/notes/
 
 # llm-council skill output
 council-report-*.html
@@ -57,3 +56,6 @@ council-transcript-*.md
 
 # Local tiles of the redesign prototype (prototype/redesign branch), never served by main
 /frontend/prototype-tiles/
+
+# Personal shortcut that runs git pull
+/gitpull.bat

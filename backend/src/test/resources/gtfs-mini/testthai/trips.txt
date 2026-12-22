@@ -1,0 +1,8 @@
+route_id,service_id,trip_id,trip_short_name,trip_headsign
+R1,ALL,TT1,,อยุธยา;Ayutthaya
+RED,ALL,TT2,,รังสิต;Rangsit
+SKY,ALL,TT3,,สยาม;Siam
+R1,ALL,TT4,,เชียงใหม่;Chiang Mai
+R1,ALL,TT5,,อยุธยา;Ayutthaya
+GH,ALL,TT6,,บ้านผี;Ban Phi
+R1,ALL,TT7,,อยุธยา;Ayutthaya

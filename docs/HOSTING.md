@@ -6,10 +6,9 @@ How much server RailRadius needs, measured on the full data. Re-measure when the
 
 - The server only answers searches. GTFS zips are parsed on the dev machine, and only the binary cache `data/gtfs-store.bin` (159 MB, S20) is uploaded.
 - Updating data: parse locally (a reload writes the binary cache), upload it, restart the app. It is read only at startup, which takes ~3 s, so that is the downtime of an update. The log line `Binary cache read …` names the SHA-256 of the zips it was built from.
-- Rollback: the git tag `pre-compact` with its JSON cache `data/gtfs-cache.json` (the legacy engine, `-Xmx9g`).
-- The server needs the jar, `frontend/` and `data/gtfs-store.bin`. No zips, so a small disk is enough. Build the browser engine before copying `frontend/` (`mvn -f backend/pom.xml test`, then `mvn -f browser-engine/pom.xml clean verify`), so `frontend/engine/` is there; without it every search runs on the server (#12).
+- The server needs the jar, `frontend/` and `data/gtfs-store.bin`. No zips, so a small disk is enough. Build the browser engine before copying `frontend/` (`mvn -f backend/pom.xml test`, then `scripts/engine.sh verify`), so `frontend/engine/` is there; without it every search runs on the server (#12).
 - Rail tiles (#98): the server also needs the file `data/rail-tiles.pmtiles` (#173; without it the map keeps OpenFreeMap's rail, z8+ only). Build it by hand on the dev machine before a deploy, about every three months (OSM rail changes slowly), with `RAIL_TILES_WORK=E:/TMP/osm-rail scripts/rail-tiles.sh world` since the China feed (#104, #202: the planet, 96 GB, in the work dir; 20 min for its rail-only copy, then 1.7 min; `europe` builds Europe alone, under a minute with the rail-only copy up to date, 7 min from a fresh download: #141, #166; osmium-tool on the PATH: `docs/decisions.md`), and upload it with the deploy like `gtfs-store.bin`. The folder `data/rail-tiles/` of the loose tiles before #173 is no longer read: delete it on the server and the dev machine (and `data/rail-tiles-parts/` on the dev machine). Keep the extract in the work dir for the next build. Disk: see [Rail tiles](#rail-tiles-93-2026-11-27).
-- Track network (#112): the server also needs `data/rail-tracks.bin` (154 MB since #202, with China; without it journeys are drawn as straight lines between the stops). Build it from the same extract right after the rail tiles, so the lines sit on the drawn track: `RAIL_TILES_WORK=E:/TMP/osm-rail scripts/rail-tracks.sh world` (Europe's extract and China cut from the planet's rail-only copy, 29 s, #202; `europe` alone 12 s since #142 from the rail-only extract the tile build wrote, 7.4 min from the full one; `-Xmx12g`). It replaces the dev area's file in `backend/data/`, so build the dev one again afterwards (`scripts/rail-tracks.sh`, 11 s plus packaging the backend) if you keep developing on dev data. Upload it with the deploy like `gtfs-store.bin`; the app reads it at start (~1 s), and logs an error and draws straight lines if its format is older than the jar's. See [Track network](#track-network-110-2026-11-28).
+- Track network (#112): the server also needs `data/rail-tracks.bin` (154 MB since #202 with China, 215 MB since #244 with Japan, Southeast Asia, North America, Oceania and the boxes of the tier 5 countries; without it journeys are drawn as straight lines between the stops). Build it from the same extract right after the rail tiles, so the lines sit on the drawn track: `RAIL_TILES_WORK=E:/TMP/osm-rail scripts/rail-tracks.sh world` (Europe's extract and China cut from the planet's rail-only copy, 29 s, #202; `europe` alone 12 s since #142 from the rail-only extract the tile build wrote, 7.4 min from the full one; `-Xmx12g`). It replaces the dev area's file in `backend/data/`, so build the dev one again afterwards (`scripts/rail-tracks.sh`, 11 s plus packaging the backend) if you keep developing on dev data. Upload it with the deploy like `gtfs-store.bin`; the app reads it at start (~1 s), and logs an error and draws straight lines if its format is older than the jar's. See [Track network](#track-network-110-2026-11-28).
 - Set `RAILRADIUS_ADMIN_TOKEN` to a long random value (e.g. 32+ random bytes in hex): the feed alerts (F29) are turned on and paused in the admin panel, which needs it. Through the SSH tunnel (a loopback address) it also exempts its holder from the search rate limit, never from the public host (GHSA-qqhq-h84w-vh5w), and it opens the whole admin API (reload, cache delete, feed download) to them, so keep it secret. Unset, `/api/admin/**` answers 403. The proxy keeps the admin API off the internet anyway: see [Admin surface](#admin-surface-s35).
 - Feed alert mail (F29): set `SPRING_MAIL_HOST`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` and `RAILRADIUS_ALERTS_TO` (for Gmail: `smtp.gmail.com` and an app password), then open the admin panel → Alerts, send a test email and turn alerts on. They stay off until then, so a server that isn't live yet sends nothing. On/off and the pauses are kept in `data/feed-alerts.json`, so `data/` must be writable. The alerts read how long each feed runs from `gtfs-store.bin`, not from zips; a store written before format version 2 is not read at all, so build it again from the zips before deploying this version.
 - The search rate limit (F26) is per client IP. Behind a reverse proxy (nginx, Caddy, Cloudflare) set `RAILRADIUS_FORWARD_HEADERS_STRATEGY=native`, or every visitor shares the proxy's budget. Without one, leave it unset: clients could otherwise fake their IP with `X-Forwarded-For`.
@@ -21,12 +20,13 @@ The admin API and the actuator stay off the public internet. The proxy refuses t
 
 - The proxy is Caddy (automatic TLS, short config); its site block is [`deploy/Caddyfile`](../deploy/Caddyfile), installed by `scripts/provision.sh`. nginx would need the same three rules.
 - The proxy refuses `/api/admin` and `/actuator` with everything below them, except `/actuator/health`. `/api/health` stays open for the uptime check.
+- `/actuator/metrics` (#314) has no token check of its own, so this proxy rule is all that keeps it off the internet. It holds only totals (searches, refusals, cache, warmer, feed downloads, JVM; list in `docs/architecture/api.md` → Actuator), no IP addresses or other per-visitor data. Read it through the tunnel: `RAILRADIUS_URL=http://localhost:8080 scripts/api.sh metrics railradius.search`. The counts start at zero with each start of the app.
 - Match on the normalized path, not the raw one, or `/api//admin/…`, `/api/x/../admin/…`, `/api/%61dmin/…` or `/API/admin/…` slip past. Caddy's `path` matcher cleans dot segments and double slashes, decodes escapes and ignores case. The app uses no `;` path parameters, but Tomcat strips them (`/api;x/admin/…` reaches `/api/admin/…`), so the proxy refuses any path with `;`.
 - The proxy caps request bodies at 64 KB (`request_body`), and the app at 16 KB itself: a JSON body of any size would otherwise be read into the heap, and enough of them at once crash the JVM.
 - The app answers only its own domain and the loopback names (`HostCheckFilter`, `RAILRADIUS_ALLOWED_HOSTS` in the unit, written by `scripts/provision.sh`), any other `Host` gets 421: a page that rebinds its name to 127.0.0.1 can't use the admin's open tunnel (GHSA-rfx9-3m5v-q8pp). Change the domain by rerunning `provision.sh`, or the app turns the new one away.
 - The app port must not be reachable directly: keep 8080 closed in the firewall ([Launch checklist](#launch-checklist-s38)), and bind the app to loopback with `SERVER_ADDRESS=127.0.0.1`.
 
-After each proxy change, every one of these must get 404 or 400 from the public host, and `/api/health` 200: `/api/admin/debug/status`, `/api//admin/debug/status`, `/api/x/../admin/debug/status`, `/api/%61dmin/debug/status`, `/api%2Fadmin/debug/status`, `/API/admin/debug/status`, `/api;x/admin/debug/status`, `/actuator/env`. Use `curl --path-as-is` so curl sends the dots and slashes unchanged. `scripts/probe.sh --public` runs all of them and more.
+After each proxy change, every one of these must get 404 or 400 from the public host, and `/api/health` 200: `/api/admin/debug/status`, `/api//admin/debug/status`, `/api/x/../admin/debug/status`, `/api/%61dmin/debug/status`, `/api%2Fadmin/debug/status`, `/API/admin/debug/status`, `/api;x/admin/debug/status`, `/actuator/env`, `/actuator/metrics`. Use `curl --path-as-is` so curl sends the dots and slashes unchanged. `scripts/probe.sh --public` runs all of them and more.
 
 Admin panel through the tunnel: `ssh -L 8080:localhost:8080 user@server`, then open `http://localhost:8080/`. The "Dev login" at the bottom left of the map is shown only when the page is opened from a loopback host (`localhost`, `127.0.0.1`, `[::1]`), so the public site has no login form. Log in with `RAILRADIUS_ADMIN_TOKEN`. If 8080 is taken locally, use another local port (`-L 8090:localhost:8080`, then `http://localhost:8090/`).
 
@@ -50,11 +50,11 @@ In order, before the site goes public, on the chosen server (Ubuntu 26.04, [Size
   - Firewall open only for SSH (`ufw limit`: an IP is refused after 6 connections in 30 s), 80 and 443 (TCP, and UDP for HTTP/3); 8080 stays closed. The SSH rule goes in before ufw is enabled. Plus the connection cap below.
   - [`deploy/Caddyfile`](../deploy/Caddyfile) as `/etc/caddy/Caddyfile` with the domain filled in, checked with `caddy validate` first. It turns Caddy's admin API off (`admin off`): on `127.0.0.1:2019` it takes a new config from any local process without a password (GHSA-x7ww-3jj4-m2gh). So `systemctl reload caddy` fails; the script restarts Caddy after a change instead (a second without the site). *Verify*: `ss -tln` lists nothing on 2019.
 - [ ] Fill in every `CHANGE_ME` in `/etc/railradius.env` (`sudo nano /etc/railradius.env`; the admin token from `openssl rand -hex 32`). The other values are fixed: `native` forwarded headers are right only because Caddy is in front and replaces any `X-Forwarded-For` the client sends (it trusts incoming forwarded headers only from its `trusted_proxies`, none by default). Tomcat trusts the header only from loopback and private addresses, so Caddy must reach the app on `127.0.0.1`. The frontend path is needed because its default (`../frontend/`) is relative to `backend/` in the repo.
-- [ ] Deploy the jar, `frontend/` and the data (`gtfs-store.bin`, `rail-tracks.bin`, `rail-tiles.pmtiles`, each with its build info) from the dev machine with `scripts/deploy.sh all` ([Deploying](#deploying-182)). By hand instead: upload them to `/opt/railradius/`, `sudo chown -R railradius:railradius /opt/railradius/data`, `sudo chown -R root:root /opt/railradius/frontend`, then `sudo systemctl start railradius`.
+- [ ] Deploy the jar, `frontend/` and the data (`gtfs-store.bin`, `rail-tracks.bin`, `rail-tiles.pmtiles`, `untimed-lines.json`, `station-names.json`, each with its build info) from the dev machine with `scripts/deploy.sh all` ([Deploying](#deploying-182)). By hand instead: upload them to `/opt/railradius/`, `sudo chown -R railradius:railradius /opt/railradius/data`, `sudo chown -R root:root /opt/railradius/frontend`, then `sudo systemctl start railradius`.
 
 **App: how the unit and crash mail behave**
 - Crash mail (#159): the unit runs `crash-mail.sh` as root after every stop; after an unclean one it mails `RAILRADIUS_ALERTS_TO` the reason and the last 50 journal lines (IP addresses replaced by `[IP removed]`, since failed admin logins log them: privacy notice, #4), with the `SPRING_MAIL_*` login from `/etc/railradius.env` (optional `SPRING_MAIL_PORT`, default 587). At most one mail per 30 min (stamp in `/var/lib/railradius-crash-mail/`). Snooze while it is down and cannot be fixed yet: `sudo /opt/railradius/crash-mail.sh snooze 18:00` (or `"tomorrow 08:00"`, `"+6 hours"`; a time already past today means tomorrow), `... unsnooze`, `... status`; the mail says so too. Local check of the script with stand-ins: `scripts/test/crash-mail-test.sh`.
-- `-XX:+ExitOnOutOfMemoryError`: at `-Xmx1280m` and 2 permits no search ran out of memory (S25), so an OutOfMemoryError means something unexpected; the JVM exits and systemd starts it again (~3 s from the store) instead of running on in an unknown state. Running streams are lost then. Logs: `journalctl -u railradius`. systemd never gives up restarting it (`StartLimitIntervalSec=0`); after repeated crashes it waits longer each time, from 5 s up to 2 min (`RestartSteps`, `RestartMaxDelaySec`).
+- `-XX:+ExitOnOutOfMemoryError`: at `-Xmx1280m` and 2 permits no search ran out of memory (S25; since 2026-12-13 the unit runs `-Xmx2g`, see Size), so an OutOfMemoryError means something unexpected; the JVM exits and systemd starts it again (~3 s from the store) instead of running on in an unknown state. Running streams are lost then. Logs: `journalctl -u railradius`. systemd never gives up restarting it (`StartLimitIntervalSec=0`); after repeated crashes it waits longer each time, from 5 s up to 2 min (`RestartSteps`, `RestartMaxDelaySec`).
 - [ ] **Not yet tested on a server (#159):** check the crash mail once the server is up. `sudo systemctl kill -s KILL railradius` → one mail with `signal` and the log tail; a second kill within 30 min → no mail (`journalctl -u railradius | grep crash-mail` says it was throttled); `sudo systemctl restart railradius` → no mail; `snooze "+10 min"` then a kill → no mail, `unsnooze` then a kill after 30 min → mail. Also confirm that systemd sets `SERVICE_RESULT` in `ExecStopPost` (systemd ≥ 232) and that msmtp accepts the Gmail app password. Then close #159.
 
 **Proxy (Caddy)**
@@ -72,10 +72,10 @@ In order, before the site goes public, on the chosen server (Ubuntu 26.04, [Size
 - [ ] External uptime check (any free monitor, e.g. every 5 min, alert by mail) on `https://<host>/api/health`. It answers 503 while no data is loaded (startup without data, failed load), so the status code alone is enough (#2).
 
 **Each update of the store or jar**
-- [ ] Each data file comes with its build info (#156): `gtfs-store.bin.build.json`, `rail-tracks.bin.build.json` and `rail-tiles.pmtiles.build.json` next to the file. It says when the file was built and from which inputs (zips, OSM extracts), and the hash of those inputs that the file's own header holds. Upload a data file and its build info together, and move them together below.
+- [ ] Each data file comes with its build info (#156): `gtfs-store.bin.build.json`, `rail-tracks.bin.build.json`, `rail-tiles.pmtiles.build.json`, `untimed-lines.json.build.json` and `station-names.json.build.json` next to the file. It says when the file was built and from which inputs (zips, OSM extracts), and the hash of those inputs that the file's own header holds. Upload a data file and its build info together, and move them together below.
 - [ ] Keep the previous ones for rollback. `scripts/deploy.sh` does this ([Deploying](#deploying-182)); by hand: upload as `*.new`, then `mv data/gtfs-store.bin data/gtfs-store.bin.prev` (likewise its `.build.json`), `mv railradius.jar railradius.jar.prev` and move the new files in place, then `sudo systemctl restart railradius`. Roll back by moving the `.prev` files back and restarting. Roll back jar and store together: a jar does not read a store of another format version.
 - [ ] *Verify* after the restart: `journalctl -u railradius -n 200 --no-pager | grep -E "built|build info|format version"` shows one `… built <date> from <inputs>` line per file. A WARN `is of another build` means a data file was moved without its build info; `has format version` means the jar and a file don't match (roll back both). To check that an upload arrived intact, compare `sha256sum data/gtfs-store.bin data/rail-tracks.bin` on the server with the dev machine's.
-- [ ] The off-site copy of the last good data set is the dev machine's: after a deploy that passed the checks above, copy the deployed `gtfs-store.bin`, `rail-tracks.bin`, `rail-tiles.pmtiles` and their build info to `backend/data/deployed/` there. The store can only be rebuilt from feed zips that change upstream, so this copy (and the server's `.prev`) is the only way back to a store as it was.
+- [ ] The off-site copy of the last good data set is the dev machine's: after a deploy that passed the checks above, copy the deployed `gtfs-store.bin`, `rail-tracks.bin`, `rail-tiles.pmtiles`, `untimed-lines.json`, `station-names.json` and their build info to `backend/data/deployed/` there. The store can only be rebuilt from feed zips that change upstream, so this copy (and the server's `.prev`) is the only way back to a store as it was.
 
 **Server backup (#209)**
 - A netcup snapshot of the whole disk is the quick way back to a working server, `/etc/railradius.env` with its secrets included. The VPS boots by UEFI, so netcup offers only offline snapshots, and only by hand: SCP → Media → Snapshots, disk `vda`, type Offline Snapshot. Shut the server down cleanly first (SCP → Control → Shutdown, or `ssh -t railradius "sudo systemctl poweroff"`), create the snapshot, then start it again; the app needs about a minute to answer `/api/health` with 200. The first one, `launch-2026-12-09`, was taken after the domain went live and the audit passed. Take a new one after a change to the server itself (a `provision.sh` run that wrote something, new secrets), not after a deploy: the deployed files have their `.prev` copies and the dev machine's copy above.
@@ -84,22 +84,40 @@ In order, before the site goes public, on the chosen server (Ubuntu 26.04, [Size
 ## Deploying (#182)
 
 One command on the dev machine, from the repo root: `scripts/deploy.sh jar`, `frontend`, `data` or `all` (several may be named). It reaches the server as the SSH host `railradius` (an alias in `~/.ssh/config`; set `RAILRADIUS_DEPLOY_HOST` for another).
-- **What it builds:** `jar` with the backend's tests (`clean package`); `frontend` as tracked in git (without `frontend/test/`) plus the browser engine (`browser-engine` `verify`, after the backend's tests); `data` takes `gtfs-store.bin`, `rail-tracks.bin` and `rail-tiles.pmtiles` with their build info from `backend/data/` as they are. It refuses rail tiles or a track network whose build info names no Europe or planet input, since the dev area's files have the same names. Code (`jar`, `frontend`) it deploys only from a clean checkout of `origin/main`, the released state ([Releasing](#releasing)): it fetches `origin/main` and refuses when `HEAD` is another commit or the code has uncommitted changes, and checks again before the upload, as another session may switch a shared checkout's branch during the build. Data comes from `backend/data/` without that check.
+- **What it builds:** first the search engine for the build machine (`scripts/engine.sh build`, cargo with the `wasm32-unknown-unknown` target), whose library the backend's tests search with; `jar` with the backend's tests (`clean package`), plus the search engine's Linux library (#273), `librailradius_engine.so`, which it downloads with `gh` from the passed `tests` run of the released commit (the artifact `engine-linux-x86_64`, kept 90 days; for an older commit, run the workflow on `main` again), so the server needs no Rust. The swap script installs it next to the jar, where the unit's `RAILRADIUS_ENGINE_DIR` points; a server whose swap script or unit predates it refuses the upload, or the new jar does not start without the library and the swap script rolls back, so rerun `provision.sh` first (step 4 of [Releasing](#releasing)); `frontend` as tracked in git (without `frontend/test/`) plus the browser engine built then, checked against the backend's tests (`scripts/engine.sh check`); `data` takes `gtfs-store.bin`, `rail-tracks.bin`, `rail-tiles.pmtiles` and `station-names.json` with their build info from `backend/data/` as they are. It refuses rail tiles, a track network or station names whose build info names no Europe or planet input, since the dev area's files have the same names. Code (`jar`, `frontend`) it deploys only from a clean checkout of `origin/main`, the released state ([Releasing](#releasing)): it fetches `origin/main` and refuses when `HEAD` is another commit or the code has uncommitted changes, and checks again before the upload, as another session may switch a shared checkout's branch during the build. Data comes from `backend/data/` without that check.
 - **On the server:** it uploads into `/var/lib/railradius-deploy/incoming/` (the admin user's) with a `SHA256SUMS`, then runs `sudo railradius-deploy-swap` (`scripts/deploy-swap.sh`, installed by `provision.sh`). That copies the upload into its own root-only folder without following links, checks the names (only the files above), the checksums and that `frontend.tar` holds no links, keeps each replaced file as `.prev`, restarts the service and waits up to 60 s for `/api/health`. If the app does not come up healthy, it puts the `.prev` files back and restarts again.
+- **What differs from the server:** `scripts/deploy.sh status` deploys nothing. For each data file it says `same` or `DIFFERS`, with the build date and checksum here and on the server and the inputs only one side has (an extract, a feed zip), or `missing`. The served countries and the map's rail lines come from these files, not from the code, so comparing `dev` with `main` alone misses them: on 2026-12-10 the server's rail tiles were built from `europe.rail.osm.pbf`, the dev machine's from `planet.rail.osm.pbf`, while the code compared equal there. It reads the server over one SSH connection.
 - **Undo the last deploy:** `ssh railradius sudo railradius-deploy-swap rollback`. It restores what the last deploy replaced, nothing else; deploy jar and store together when the store's format changed.
 - **Sudo:** `provision.sh` lets the admin user (the one who ran it with sudo) run exactly `railradius-deploy-swap` and `railradius-deploy-swap rollback` as root without a password (`/etc/sudoers.d/railradius-deploy`, checked with `visudo`), and nothing else. The swap script and its state live outside `/opt/railradius/`, whose `data/` the app's user owns. It installs `frontend/` as root's.
 - Tests with stand-ins: `scripts/test/deploy-test.sh` (dev side) and `scripts/test/deploy-swap-test.sh` (server side; its link checks run only on Linux, where `ln -s` makes real links).
 
 ## Releasing
 
-`dev` (the default branch) collects finished work, each piece through a pull request with a green `test` check; `main` is what runs on the server. A release takes several features at once:
-1. Before it, try `dev` locally once (`/run-dev`, or full data when the store or search changed).
-2. Open a pull request from `dev` into `main` and merge it, once `test` is green, with a merge commit, never squashed: a squash leaves `dev` with commits `main` lacks, and the next release conflicts.
-3. When the release changes the server itself (`deploy/`, `scripts/provision.sh`, `deploy-swap.sh`), first take a snapshot ([Server backup](#launch-checklist-s38)) and rerun `provision.sh` on the server. Otherwise the deploy's `.prev` copies are the way back.
-4. Deploy from a detached worktree of `origin/main`, not from a checkout other sessions share: `git fetch origin && git worktree add --detach ../rr-release origin/main`, run `scripts/deploy.sh` there (`jar`, `frontend` or `all`; for `data` it needs the files in its own `backend/data/`), then `git worktree remove ../rr-release`.
-5. Run the abuse probe against the public host ([Launch checklist](#launch-checklist-s38), After each deploy).
+`dev` (the default branch) collects finished work, each piece through a pull request with a green `test` check; `main` is what runs on the server. Claude Code follows these steps through the `/release` skill (`.claude/skills/release/`): change both together. A release takes several features at once:
+1. Compare both halves of what runs: the code (`git log origin/main..origin/dev`) and the data (`scripts/deploy.sh status`). Decide whether the data goes along; a data file that differs only because it was rebuilt locally is not part of the release unless you deploy it.
+2. Before it, try `dev` locally once (`/run-dev`, or full data when the store or search changed).
+3. Open a pull request from `dev` into `main` and merge it, once `test` is green, with a merge commit, never squashed: a squash leaves `dev` with commits `main` lacks, and the next release conflicts.
+4. When the release changes the server itself (`deploy/`, `scripts/provision.sh`, `deploy-swap.sh`), first take a snapshot ([Server backup](#launch-checklist-s38)) and rerun `provision.sh` on the server. Otherwise the deploy's `.prev` copies are the way back.
+5. Deploy from a detached worktree of `origin/main`, not from a checkout other sessions share: `git fetch origin && git worktree add --detach ../rr-release origin/main`, run `scripts/deploy.sh` there (`jar`, `frontend` or `all`; for `data` it needs the files in its own `backend/data/`), then `git worktree remove ../rr-release`.
+6. Run the abuse probe against the public host ([Launch checklist](#launch-checklist-s38), After each deploy).
 
 An urgent fix: branch from `main`, pull request into `main`, deploy as above, then merge `main` into `dev` (a pull request into `dev`).
+
+### Quarterly upstream dependency check
+
+Review these manually each quarter, before deciding whether to test an update. A newer release is not, by itself, evidence that the version in use is unsupported or end-of-life.
+
+Checked **2026-12-18**:
+
+| Project | Version in use | Latest available | Support / EOL |
+|---|---:|---:|---|
+| [Spring Boot](https://spring.io/projects/spring-boot#support) | 4.0.10 | 4.2.1; 4.0.11 is also available | Spring promises at least 12 months of support per minor version; use its supported-version list for current status, not the newest version number. |
+| [Rust](https://releases.rs/) (browser engine, #273) | 1.100.1 on the dev machine; CI uses its runner's stable | not checked yet (added 2026-12-19) | A new stable every 6 weeks; only the latest stable gets fixes. The engine uses no crates, so an update changes only the compiler. |
+| [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js/releases) | 6.11.2 | 6.22.0 | No published support or EOL schedule found. |
+| [Planetiler](https://github.com/onthegomap/planetiler/releases) | 0.10.2 | 0.11.2 | No published support or EOL schedule found. |
+| [osmium-tool](https://github.com/osmcode/osmium-tool/releases) | 1.19.1 | 1.19.1 | No published support or EOL schedule found. |
+
+`dependabot.yml` schedules monthly version updates for GitHub Actions only; Maven updates remain intentionally off (`docs/decisions.md`). Dependabot vulnerability alerts are enabled for the repository, but automatic security update pull requests are disabled. Those security alerts are separate from this manual version-update policy and do not update the listed pins.
 
 ## Fixing it from the phone
 
@@ -135,20 +153,20 @@ Rebuilding the store or the jar needs the dev machine; from the phone only roll 
 
 ## Size
 
-- **4 vCores and 8 GB RAM, run with `-Xmx1280m -XX:+UseCompactObjectHeaders`** and the default gate (2 searches at once, 6 queued). The process peaks at ~1.5 GB working set, so 8 GB leaves room for the OS and for raising heap or permits later. Measured in S25 below.
+- **4 vCores and 8 GB RAM, run with `-Xmx2g -XX:+UseCompactObjectHeaders`** and the default gate (2 searches at once, 6 queued). Measured at `-Xmx1280m` in S25 below, where the process peaked at ~1.5 GB working set. Raised to `-Xmx2g` on 2026-12-13 (#244): with #267's engine and Japan the heap sat close to 1280m (see the Japan measurements), and the world feeds still to come need room. 8 GB still leaves plenty for the OS.
 - RAM: 4 GB would fit too. Below `-Xmx1g` it gets tight: `-Xmx768m` still answers everything but with constant full GCs, and at `-Xmx640m` searches fail with the `error` event.
-- CPU: a 5-transfer search is partly parallel. Capped at 4 processors its p50 is ~2.0 s (12: ~1.5 s, 2: ~3.0 s) on the dev machine. Shared vCores are slower than its cores, so judge S24's targets on the server.
+- CPU: since #341 a search in the Rust engine spreads its large rounds over all processors the JVM sees, as the Java search did, so the 2 permits share the 4 vCores and one search alone uses them all. Shared vCores are slower than the dev machine's cores, so judge S24's targets on the server. See the measurements of the Rust engine on the server.
 - More permits don't help: 4 permits need ~1.5 GB heap and a burst of 8 large searches finished no sooner.
 - **Chosen (2026-11-29): netcup VPS Lite 2 G12.5s with Ubuntu 26.04 LTS** (4 vCores, 8 GB, 160 GB SSD; €9.50/month incl. VAT, 3-month term, price as of 2026-10-13). Reasons in `docs/decisions.md`. Budget option: VPS Lite 1 G12.5s (2 vCores, 4 GB, 80 GB, €5.86/month, 6-month term), with ~1.5× slower searches. Before S25 the candidate was VPS Lite 3 (8 vCores, 16 GB, €16.66/month) for the legacy engine's `-Xmx9g`.
 
 ## Benchmark commands
 
-`scripts/bench.sh` (run from the repo root, in Git Bash on Windows; `scripts/bench.sh help` lists its commands) measures a running backend: `memory`, `times <set>`, `alloc`, `held`, `entry`. The sets are in `docs/bench-stations.txt`: `dev` (5 starts), `full` (20), and `mini` (3 starts of the offline mini profile, a smoke test only).
+`scripts/bench.sh` (run from the repo root, in Git Bash on Windows; `scripts/bench.sh help` lists its commands) measures a running backend: `memory`, `times <set>`, `alloc`, `held`, `entry`. The sets are in `docs/bench-stations.txt`: `dev` (5 starts), `full` (20), and `mini` (3 starts of the offline mini profile, a smoke test only). `BENCH_HORIZON=all` (#274) makes `times` and `browser` search over the whole timetable; without it they search the default 4 weeks.
 
 `scripts/bench.sh browser <set> <file> <today>` times the browser engine instead (#33): Node loads the compiled engine from `frontend/engine/` the way the browser engine check does, loads the browser data file for that today, and searches from each start of the set at transfers 0–5 (wait 0–180 min, no journey limit, one thread, as in a browser's worker). Each count's searches run twice (#187): fresh, each after a search from another start, so it runs from round 0 (the set needs at least two starts), and raised, each after the same start's search with one transfer fewer, so it goes on from there. It prints one line per search, `kind start transfers stations searchMs` (`kind` `fresh` or `raised`, `searchMs` as in `times`), then p50 and p95 per transfer count of the fresh searches, then of the raised ones (`perf-check` reads the fresh ones). For the share of a part of the search, such as the fallback scans, use a CPU profile (`node --cpu-prof`), not a timer in the engine (#81). It needs no running app, only:
-- the engine: `mvn -q -f backend/pom.xml test` then `mvn -q -f browser-engine/pom.xml verify` (writes `frontend/engine/`);
-- Node 22 or later (Wasm GC) on the PATH;
-- a browser data file, gzipped or not: the one the app wrote after its last load, `backend/data/browser-data/browser-data-<version>.bin.gz` (dev and full data; `browser-data-mini/` for the mini profile). Use the `today` that `/api/browser-data` answered for it (`scripts/api.sh` or the browser), since it decides which days are past.
+- the engine: `scripts/engine.sh build` (writes `frontend/engine/`);
+- Node 22 or later on the PATH;
+- a browser data file, gzipped or not: one the app wrote after its last load, `backend/data/browser-data/browser-data-<version>.bin.gz` (full data; `browser-data-dev/` for the dev profile, `browser-data-mini/` for the mini profile). There is one per region (#258); the bench sets start in Europe, whose version is `/api/browser-data`'s top-level `version`. Use the `today` it answered (`scripts/api.sh` or the browser), since it decides which days are past.
 
 Windows (Git Bash), dev data:
 ```
@@ -161,7 +179,7 @@ For full data use the set `full`. The file holds one dataset only, so its set mu
 
 `scripts/bench.sh perf-check <dev|full|mini> [set] [perf-ref]` is the one command that clears the pinned "Full-data check of `perf`" list (#30). The set defaults to the data set's name, `perf-ref` to `origin/perf`; it compares with `origin/main`, so fetch both first. It needs the zips of the data set (`backend/data/gtfs/`, `gtfs-dev/` or `gtfs-mini/`), JDK 25 (from `$JAVA_HOME/bin`, else the PATH), Node 22+, Maven and a free port 8081, and nothing else running that searches (it does not touch `data/gtfs-store.bin` or a running app on 8080). It runs in three steps:
 1. **Main's results.** At the merge base of `origin/main` and `perf` (where `perf` branched off, or `main` as last merged into it), it records the set's starts in same-result mode (`SearchSnapshot`).
-2. **Each commit.** It walks the first-parent commits of `perf` since then in order (each merged pull request, each merge of `main`), plus the commit before the first. For each it builds the jar and the browser engine in a git worktree, parses the zips into that commit's own store (a commit may change the store's format, or what a load keeps), then starts it fresh from that store with `-Xmx3g`, warmer off, and measures: idle live heap after a GC (`memory`), the browser file's size, and p50 and p95 of the 5-transfer searches on the server (`times`) and in the browser engine in Node (`browser`), for the day the run started.
+2. **Each commit.** It walks the first-parent commits of `perf` since then in order (each merged pull request, each merge of `main`), plus the commit before the first. For each it builds the jar and the browser engine in a git worktree, parses the zips into that commit's own store (a commit may change the store's format, or what a load keeps), then starts it fresh from that store with `-Xmx3g`, warmer off, and measures: idle live heap after a GC (`memory`), Europe's browser file's size, each region's gzipped file size as `/api/browser-data` lists it (a commit from before regions has Europe's only), and p50 and p95 of the 5-transfer searches on the server (`times`) and in the browser engine in Node (`browser`), for the day the run started.
 3. **Perf's results.** It records the tip of `perf` the same way as step 1 and compares the two.
 
 Windows (Git Bash), full data (several hours: each commit parses all zips, ~6 min, then searches every start):
@@ -173,6 +191,7 @@ scripts/bench.sh perf-check full
 Output goes to `backend/data/perf-check/<data set>-<date>-<time>/`, one folder per commit (`build.log`, `app.log`, `server-times.txt`, `browser-times.txt`); the worktree stays in `backend/data/perf-check/worktree/` for the next run. At the end it prints, and keeps in `table.txt`:
 - one row per commit: `kind` is `before` (the commit the first change is measured against), `pr` (a merged pull request), `main` (a merge of `main`, not a change of `perf`'s own) or `commit`; then each metric with its change from the row above, in %. Lower is better for all of them.
 - `verdict`: `no 5 % gain` if no metric improved by 5 % or more, `costs > 2 %` if one got worse by more than 2 %, else `ok`. Hold each `pr` row against the target its line in the pinned issue names: a gain on another metric doesn't count, and a single run's times move by a few % on their own, so re-run a borderline change before reverting it.
+- a second table, also in `regions.txt` (the sizes in `region-sizes.tsv`): one row per commit, each region's gzipped file in KB with its change from the row above (`-` where the commit has no such region), and `grows > 2 %: <regions>` for each region whose file grew by more than `MAX_COST_PCT` and by at least `MIN_COST_BYTES` (1 kB: the smallest files are 7–10 kB, where a few stations more swing the size by several %), else `ok`.
 - the comparison (`same-result.txt`): `same result: … finds what … finds`, or `DIFFERENT RESULT` with the count of differing lines and the first 20 (all of them in `same-result-diff.txt`, `<` main, `>` perf). Both recordings stay as `main-same-result.txt.gz` and `perf-same-result.txt.gz`.
 
 Start it early in the day: stores parse with the day they are parsed on, so a run that passes midnight can compare different days (it warns at the end). `scripts/bench.sh perf-check mini` runs every step on the gtfs-mini feeds in a few minutes (`scripts/mini-data.sh` first), as a smoke test with meaningless numbers.
@@ -219,6 +238,19 @@ Full data (49 zips), `-Xmx8g`, compact object headers, port 8081, no other big p
 | Peak working set | 4.2 GB | 4.8 GB (end of parsing) |
 
 The parse is bounded by `gtfs_great-britain.zip`, so more threads gain little: with 4, the three next biggest feeds and all small ones finish while it runs. Each parsing feed holds its raw tables, so more threads raise the peak; 8 GB heap (`perf-check`'s `PARSE_HEAP`) leaves room.
+
+## Memory of a reload (2026-12-21)
+
+`reload-gtfs` on the full data (96 zips, 48,813 stations) in an app already serving it, compact object headers, port 8081, dev machine with 16 GB and the usual programs open, working set sampled every 5 s. The old graph is served until the new one is built, so both are in memory.
+
+| Heap, parse threads | Load | Working set before / peak | Working set after the load |
+|---|---|---|---|
+| `-Xmx8g`, 4 | Stopped after 4 min with 84 MB of RAM free | 1.5 / 5.8 GB | |
+| `-Xmx5g`, 2 | 493 s, no full GC | 1.4 / 5.4 GB | 5.4 GB, unchanged for 8 min |
+| `-Xmx5g`, 2, `-XX:G1PeriodicGCInterval=60000` | 492 s, no full GC | 1.4 / 5.4 GB | 5.4 GB, unchanged for 5 min |
+| `-Xmx5g`, 2, full GC at the end of the load | 517 s | 1.8 / 5.4 GB | **3.3 GB** within seconds (the GC: 0.12 s, 4,704 → 901 MB live, heap 3,080 MB) |
+
+A reload at `-Xmx3g` ran out of heap on 2026-12-18. `start.bat` therefore runs `-Xmx5g` with 2 parse threads. G1 shrinks the heap only when over 70 % of it is free (`MaxHeapFreeRatio`) at the end of a marking or full collection, which the periodic collections did not reach in 5 min.
 
 ## Server size (S25, 2026-10-13)
 Full data (fresh-parse store), compact object headers, port 8081, set up like the server: `gtfs.directory` an empty folder (no zips), admin token unset, warmer on unless noted. Each line a fresh app. "Burst" = 8 large 5-transfer streams at once (Stockholm, Bruxelles-Midi, København, Roma, München, Basel, Wien, Paris), then "load" = S15's 5 clients × 6 searches over the 20 full starts, 4 and 5 transfers alternating. Full GCs exclude the ones `bench.sh memory` forces.
@@ -294,6 +326,124 @@ Search time (`bench.sh times full`, two runs each, ms):
 | 4 | 914, 876 | 963, 904 | 1,451, 1,380 | 1,529, 1,362 |
 | 5 | 1,355, 1,420 | 1,581, 1,348 | 2,276, 2,158 | 2,242, 2,237 |
 
+## Rust engine on the server against the Java search (#337, 2026-12-20)
+Full data store of 2026-12-18 (51 zips, Japan included), today 2026-12-20, the 19 `full` starts that the store holds, 4-week horizon, `-Xmx2g -XX:+UseCompactObjectHeaders` as on the server, warmer off, one fresh app per column, dev machine (Ryzen 5 3600XT, 12 threads, 3–4 % busy with other programs between runs). Rust: `dev` at a20e8ac with its library. Java: the jar of `ea44abd`, the last commit with the Java search, started without the library, so it falls back to it. Both found the same stations for every start and transfer count (356,606 at 5 transfers).
+
+`bench.sh times full`, fresh searches, sum and p50 / p95 over the starts, ms. Java's columns: all 12 processors; `-XX:ActiveProcessorCount=4` and `=1`; and all processors with the common pool's parallelism 0. None of the last three keeps Java on one thread, see the CPU table below.
+
+| Transfers | Rust | Java, 12 | Java, 4 | Java, 1 | Java, pool 0 |
+|---|---|---|---|---|---|
+| 3 | 11,666 (655 / 1,402) | 4,311 (218 / 666) | 5,887 (304 / 716) | 8,369 (436 / 1,044) | 6,408 (353 / 836) |
+| 4 | 19,814 (1,189 / 1,999) | 6,464 (399 / 644) | 9,306 (580 / 897) | 13,435 (812 / 1,354) | 10,570 (664 / 1,009) |
+| 5 | 21,749 (1,396 / 2,003) | 6,945 (427 / 637) | 10,243 (638 / 943) | 14,792 (910 / 1,411) | 11,790 (729 / 1,111) |
+
+A second Rust run gave the same (5 transfers 22,140, p50 / p95 1,389 / 2,093 ms). Replays from the result cache are the same for both (5 transfers p50 / p95 37–41 / 50–59 ms). A burst of 8 fresh 5-transfer searches at once (S25's starts, horizon `all` so none is cached; 2 permits) finished after 7.9 s on Rust (8.0 s in the second run), against 4.2 s for Java on 12 processors, 5.6 s on 4, 9.6 s on 1 and 6.1 s with pool 0.
+
+The JVM's CPU time per search over its wall time (1.0 = one thread busy; 5-transfer searches from Wien, Paris Nord, München, Zürich, Bruxelles-Midi on a fresh app after one small search; it includes GC, JIT and sending the stations):
+
+| | Wall, ms | CPU, ms | CPU / wall |
+|---|---|---|---|
+| Rust | 1,408–2,099 | 1,468–2,438 | 1.00–1.19 (1.62 on the first) |
+| Java, pool 0 | 768–1,536 | 1,797–6,297 | 2.34–4.10 |
+| Java, 12 | 475–1,484 | 3,063–11,516 | 6.03–7.76 |
+
+So the Rust engine is slower on the server because it searches on one thread while the Java search split each search over the cores: on 4 processors a search takes ~2.2× as long and a burst ~1.4×, and with 2 permits Rust leaves 2 of the server's 4 vCores idle. It is not slower per unit of work: it spends about as much CPU per search as the Java search with the common pool off, and about half of what the default Java search spends. `-XX:ActiveProcessorCount=1` and pool 0 did not make the Java search single-threaded (2.3–4.1 cores busy), so these runs give no single-thread comparison. On Linux the gap is the same, see below.
+
+Memory (`bench.sh memory` and the process's working set; Windows' name for the resident set, RSS):
+
+| | Rust | Java (12 processors) |
+|---|---|---|
+| Live heap after start | 624 MB | 652 MB |
+| Working set after start | 1,250 MB | 1,314 MB (after the first search) |
+| After the first search | 1,441 MB working set: the engine's copy of the store, made then in 225 ms, adds ~190 MB off the heap | — |
+| After `times full` and the burst | 641 MB live heap, 1,689 MB working set (peak 1,742 MB) | 930 MB live heap, 1,898 MB working set (peak 1,906 MB) |
+
+The Java search held its two permits' scratch (~290 MB) on the heap; the Rust engine holds its scratch and copy off it. `-Xmx2g` plus the copy stays below 2 GB of working set, well inside the server's 8 GB, and no search failed.
+
+### On Linux (WSL2, Ubuntu 26.04)
+The same machine, store, starts and settings in WSL2 with Ubuntu 26.04.1 (the server's release; 12 threads, 7.9 GB), OpenJDK 25.0.5, the Linux library built with Rust 1.100.1 as CI builds it, data in the Linux file system. Same stations as on Windows for every start and transfer count. Fresh searches, sum and p50 / p95 over the 19 starts, ms:
+
+| Transfers | Rust | Java, 12 | Java, 4 |
+|---|---|---|---|
+| 3 | 7,455 (184 / 1,296) | 3,025 (82 / 484) | 4,102 (93 / 731) |
+| 4 | 13,013 (595 / 1,767) | 5,037 (242 / 682) | 6,881 (317 / 922) |
+| 5 | 14,477 (732 / 1,814) | 5,742 (293 / 849) | 7,825 (398 / 1,052) |
+
+Burst of 8: Rust 7.1 s, Java 5.0 s on 12 processors and 5.8 s on 4. CPU / wall per large search: Rust 1.05–1.13 (1.79 on the first), Java 6.5–9.1 on 12 and 3.1–4.8 on 4. Searches run faster on Linux than on Windows for both (5-transfer p50 about half), but the gap stays: on 4 processors Rust takes ~1.8× as long at p50, ~1.7× at p95 and ~1.2× for the burst.
+
+Resident set (`VmRSS`, peak `VmHWM` in brackets): after start Rust 1,368 MB, Java 1,414 MB; after `times full` and the burst Rust 2,594 MB (2,684), Java 2,311–2,352 MB. On Linux Rust ends ~250 MB above Java, unlike on Windows: glibc's malloc, which the engine's allocations go to, keeps freed memory in arenas per thread (up to 8 per core). With `MALLOC_ARENA_MAX=2` Rust ended at 2,161 MB (2,253) at the same speed (5 transfers p50 / p95 708 / 1,953 ms, burst 7.8 s). Either way it fits the server's 8 GB.
+
+### With threads in the search (#341, 2026-12-21)
+The same Linux setup, store and starts, today 2026-12-21, one fresh app per row, the warmer off, the 19 starts at one transfer count after the other. WSL had been updated since the day before (3.0.5, kernel 6.18.58) and everything ran slower than then, so the Java search and the engine before #341 were measured again the same evening; compare within this table only. All found the same stations (335,783 at 5 transfers, fewer than the day before because the 4 weeks moved on a day). Sum and p50 / p95, ms:
+
+| Transfers | Rust before, one thread | Java, 4 | **Rust, 4** | Rust, 12 |
+|---|---|---|---|---|
+| 1 | – | 1,394 (43 / 415) | 1,008 (31 / 441) | – |
+| 2 | – | 2,406 (109 / 350) | 1,635 (74 / 232) | – |
+| 3 | 10,649 (524 / 1,352) | 5,277 (260 / 637) | 4,117 (218 / 508) | 4,195 (195 / 891) |
+| 4 | 16,478 (1,043 / 1,638) | 8,080 (501 / 832) | 6,395 (390 / 651) | 5,010 (306 / 483) |
+| 5 | 18,263 (1,162 / 1,773) | 9,299 (571 / 889) | 7,632 (446 / 814) | 5,620 (340 / 513) |
+| Burst of 8 | 6,834 | 4,976 | 3,281 | 2,679 |
+| Resident set at the end | 2,359 MB | 1,797 MB | 2,489 MB | 2,593 MB |
+
+On 4 processors the Rust engine is now faster than the Java search, by ~20 % at p50, ~8 % at p95 and ~35 % for the burst. Earlier runs the same evening gave Java 570 / 933 ms with a burst of 5.3 s, and Rust 450 / 669 ms with 3.1 s. Part of the gain is not from threads: the transfer windows' queues are kept from station to station, which also makes the browser engine faster (Node, Europe's file, 6 starts, 5 transfers p50 / p95 1,436 / 2,156 → 1,237 / 1,896 ms).
+
+`MALLOC_ARENA_MAX=2` saves only ~110 MB now (2,379 MB; 5 transfers 461 / 703 ms, burst 3.4 s), so the service does not set it; the resident set fits the server's 8 GB either way.
+
+Results: `SearchSnapshot` strict dumps of the 19 starts at 0–5 transfers (today 2026-12-20) are byte-identical to the engine's before #341, on 4 and on 12 threads.
+
+## Search horizon: 4 weeks by default (#274, 2026-12-18)
+Full data store of 2026-12-15 (copied, not rebuilt), today 2026-12-18, the `full` starts of `bench-stations.txt` without `slovakia:5613850`, which the store no longer holds (19 starts), wait 0–180 min, no journey limit, dev machine (Ryzen 5 3600XT, 12 threads), one run each. Base: `dev` at ae45d2d (a year as weekday × 6-week period); `4w` and `all` the two horizons of #274 (`BENCH_HORIZON`). Server: `bench.sh times full` against `-Xmx3g`, warmer off, sum and p50 / p95 over the starts, ms:
+
+| Transfers | Base | 4w | all |
+|---|---|---|---|
+| 3 | 5,545 (265 / 808) | 4,545 (223 / 762), 1.22× | 5,680 (279 / 831) |
+| 4 | 7,536 (452 / 696) | 6,602 (412 / 657), 1.14× | 8,791 (484 / 1,448) |
+| 5 | 8,377 (493 / 755) | 7,364 (442 / 653), 1.14× | 8,465 (490 / 789) |
+
+Browser engine in Node (`bench.sh browser`, Europe's file, the same today), fresh searches p50 / p95, ms:
+
+| Transfers | Base | 4w | all |
+|---|---|---|---|
+| 1 | 65 / 507 | 45 / 358 | 70 / 531 |
+| 2 | 410 / 1,422 | 321 / 1,077 | 371 / 1,438 |
+| 3 | 1,799 / 3,041 | 1,178 / 2,660 | 1,488 / 2,964 |
+| 4 | 2,443 / 4,021 | 2,114 / 3,502 | 2,699 / 3,897 |
+| 5 | 2,825 / 4,226 | 2,453 / 3,637 | 2,691 / 4,133 |
+
+Stations reached at 5 transfers, summed over the starts: base and `all` 364,534 each, `4w` 361,076 (−0.95 %; none added). `all` searches as the base did (its gtfs-mini recordings equal the base's), so its numbers differ from the base's by run-to-run spread only (the 4-transfer p95 of 1,448 is one slow search).
+
+## Productive limits and parallel riding (2026-12-12)
+Full data parsed fresh on 2026-12-12 (502,106 trips, 6.5 M stop events, 37,307 stations), today 2026-12-12, the 20 `full` starts of `bench-stations.txt`, wait 0–180 min, no journey limit. Server numbers are in-JVM searches (`CompactReachabilitySearch.search`, no stream, no deadline), best of 3 per start, `-Xmx6g`, compact object headers, dev machine (Ryzen 5 3600XT, 6 cores, 12 threads); fewer processors with `-XX:ActiveProcessorCount`, one thread with a common pool of parallelism 1. Base: `dev` at 25960e9. Sum and p50 / p95 over the 20 starts, ms:
+
+| Search | Base | New | Faster |
+|---|---|---|---|
+| 5 transfers, 12 threads | 20,558 (1,346 / 1,643) | 8,477 (539 / 709) | 2.4× |
+| 4 transfers, 12 threads | 14,507 (975 / 1,308) | 8,033 (523 / 699) | 1.8× |
+| 3 transfers, 12 threads | 6,919 (424 / 730) | 4,899 (309 / 504) | 1.4× |
+| 5 transfers, 4 processors (the server has 4 vCores) | 26,894 (1,694 / 2,174) | 12,120 (776 / 1,027) | 2.2× |
+| 5 transfers, 1 thread | 38,982 (2,528 / 3,126) | 19,713 (1,241 / 1,639) | 2.0× |
+
+The 3- and 4-transfer rows were measured again on 2026-12-13, on an otherwise idle machine, with limits counted from 5 transfers for every search (decisions.md): such searches prune less than with limits counted from their own maximum, which gave 3 transfers 2,791 ms (2.4×). A second run that day: 5 transfers base 21,251, new 8,470 (12 threads), new 13,934 on 4 processors; 3 transfers base 6,919, new 5,222. Run-to-run spread is about ±8 %.
+
+Browser engine in Node on Europe's browser file, p50 / p95 per transfer count, ms. "Page" is what the page does: a new search, then `continueSearch` until no round is left, as `engine-worker.js` does while it waits, then the count raised by one (`idle-bench`, a scratch script); `bench.sh browser` raises the count right after a search, before any round ran in between:
+
+| Transfers | Base new search | New new search | Base rounds while waiting | New rounds while waiting | Base raised at once | New raised at once |
+|---|---|---|---|---|---|---|
+| 1 | 69 / 320 | 64 / 289 | 4,862 / 6,695 | 2,396 / 3,637 | 59 / 266 | 60 / 258 |
+| 2 | 398 / 1,227 | 384 / 1,235 | 4,602 / 5,878 | 2,099 / 2,894 | 290 / 939 | 279 / 971 |
+| 3 | 1,196 / 2,887 | 1,294 / 2,784 | 3,379 / 4,246 | 1,115 / 1,286 | 859 / 1,713 | 964 / 1,746 |
+| 4 | 3,031 / 5,125 | 2,296 / 3,650 | 1,824 / 2,252 | 236 / 305 | 1,733 / 2,286 | 978 / 1,129 |
+| 5 | 4,973 / 6,969 | 2,515 / 4,265 | – | – | 1,885 / 2,278 | 349 / 420 |
+
+Measured 2026-12-13, both engines one after the other on an otherwise idle machine. A count raised after the rounds while waiting answers in under 0.1 s, before and now. With limits counted from 5 transfers, a new search with up to 3 transfers is no faster than before (p50 +8 %, p95 −4 %), but the rounds that follow while waiting take a third of the time, so the engine holds all 5 transfers sooner: the p50s of a new 3-transfer search and its rounds while waiting add up to 2.4 s instead of 4.6 s, of a 4-transfer one to 2.5 s instead of 4.9 s.
+
+Where the time went: on one thread, choosing the boardings (the transfer windows and their day queues) took ~60 % of a large search and riding ~10 %. Few rides lead to a candidate: from Wien Hbf at 5 transfers, without limits, 15,909 of the last round's 2.1 M rides offered one; with them, rounds 0–5 boarded 6,621 / 26,930 / 527,926 / 2,435,685 / 1,132,127 / 83,313 rides, of which 892 / 6,553 / 23,287 / 30,226 / 20,528 / 11,106 lay on some candidate's path. `ProductiveLimits` takes the last round from 2.1 M to ~80 k rides and halves the boardings of a large search; it cannot do much better, since in the earlier rounds most stations are still unreached: given each station's final first time as its threshold beforehand, the round before the last still kept 0.95 M of 1.13 M boardings with the station-level limits and 0.38 M with limits counting each arrival's wait window. The rest of the gain: riding, grouping and the trip slots in parallel (`RoundRiding`), a station scans only the departures its arrivals catch, the trip's next stop is read once per departure, day queues skip empty days, ride minutes and twin bits precomputed in the store, and twin-free rides skip the twin scan.
+
+Results (`SearchSnapshot` same result, the 20 starts at 0–5 transfers, limits counted from 5 transfers): 2,635,430 of 2,640,320 paths identical, none lost, 13 new (a station that gained a path with more transfers), 843 faster, 1,953 as fast on other trains or days, 2,094 slower, at most 30 min (median 11); 0–2 transfers are all identical (with limits counted from each search's own maximum: 2,631,743 identical, 17 new, 1,894 faster, 3,508 as fast, 3,175 slower, all of these on more days than before, median 9 min: see decisions.md). A 5-transfer result cut to fewer transfers equals a fresh search with them: 200 (start, transfers) pairs of 40 random starts, 0 differ (32 with limits counted from each search's maximum). The fastest candidate per station and round is never slower (1,049,100 compared, 29 faster, 13 new). gtfs-mini's strict snapshots stay byte-identical.
+
+Memory: the store +21 MB (135.7 → 157.0 MB: ride minutes per event, twin bits, the networks), its load from the cache file 0.96 → 1.13 s; a search's scratch after the 20 starts 212 → 262 MB (Stockholm's search stats line: the limits, 13 MB of board limits as chars, and `RoundRiding`'s rows, ~22 bytes per boarding); the browser file is unchanged.
+
 ## Raising the transfer count in the browser (#187, 2026-11-29)
 The browser engine keeps its last search open up to 5 transfers and runs its remaining rounds while the worker waits, so a search that differs only in its transfer count goes on from where the last one stopped. `scripts/bench.sh browser` on the full data's browser file (`gtfs-store.bin`, data version `4317713fbe7ae0ec`, 34,747 stations; wait 0–180 min, Node 24, dev machine), against the engine of `main` before #194 built in a worktree, two runs each; p50 / p95 in ms.
 
@@ -335,7 +485,7 @@ The timetable browsers search on (`BrowserDataFile`), built from the served grap
 
 - Brotli would save 2.7 MB more, but needs a library (the JDK has none) and took ~110 s at quality 11 on this file; gzip -9 takes ~9 s.
 - Built by `BrowserDataStore` in **16 s** after a start or reload, off the request path (the manifest answers 404 until then). It allocates the event arrays once more (~70 MB) while it writes.
-- Reading it back, departures and regular departures derived, takes **0.6 s** on one JVM thread (the store file: 0.15 s). TeaVM runs ~1.5× slower than one JVM thread (#8), so ~1 s in a browser.
+- Reading it back, departures and regular departures derived, takes **0.6 s** on one JVM thread (the store file: 0.15 s). The browser engine (Rust, #273) reads Europe's file of 2026-12-13 in **0.34 s** in Node (TeaVM's: 0.67 s).
 - Dev data: 0.3 MB gzipped (3.0 MB raw), built in 0.7 s.
 
 ## China, the first feed outside Europe (#202, #104, 2026-11-29)
@@ -360,6 +510,53 @@ Full data with and without `gtfs_china.zip` (3,250 stops, 11,569 trains), the sa
 - The world tiles build in 1.7 min from the planet's rail-only copy (579 MB, 20 min with osmium from the 96 GB planet), Planetiler's heap peaking at 5.8 GB of the script's 10 GB. #104's 3 h 18 min were from the full planet.
 - The tiles' bounds are cut to Web Mercator's ±85.0511°: with the planet's ±90° from its header, MapLibre drew no basemap at all.
 
+## Japan, the first feed of world data phase 1 (#244, 2026-12-13)
+
+Full data (51 zips as downloaded by 2026-12-12) without and with `gtfs_japan.zip` (jbb all-Japan, 45 MB), each parsed fresh by the jar of PR #271 (`japan-jbb` at 51e641f), today 2026-12-13, compact object headers, warmer off, dev machine with nothing else running. Search times are the stream's `calculationTimeMs`, one search each, `-Xmx3g`.
+
+| | Without Japan | With Japan |
+|---|---|---|
+| Parse of all zips (`-Xmx8g`, 4 parse threads) | 300 s | 322 s (Japan's zip: 31 s on its thread) |
+| Trips / stop events / stations | 502,106 / 6.53 M / 37,307 | 608,932 (+21 %) / 8.06 M (+23 %) / 44,834 (+7,527) |
+| Store in memory (`Timetable store built` line) | 187.7 MB | 228.5 MB |
+| `gtfs-store.bin` | 101.2 MB | 137.9 MB |
+| Start from the store | 6.0 s | 6.0 s |
+| Live heap after a GC, idle / after two 5-transfer searches | 557 / 790 MB | 594 / 846 MB |
+| Browser files, gzipped | Europe 3.73 MB, east-asia 0.40 MB | the same, plus Japan 1.46 MB |
+| `/api/station-labels` (all regions) | – | 4.95 MB raw, 1.22 MB gzipped (per region since #244: below) |
+
+- European searches don't change: each searches only its own network (`StoreNetworks`), so the 20 `full` starts at 3 and 5 transfers took the same time ±5 % with and without Japan.
+- Japan, 5 transfers, from Tokyo, Shinjuku, Shin-Osaka, Nagoya, Hakata, Kōchi and Sapporo: 7,126–7,175 stations each, 158–629 ms on the server (before #267's engine), and 1,501 ms p50 / 1,578 p95 in the browser engine in Node with #267 (Japan's browser file; 3 transfers 1,239 / 1,475 ms). Per station reached it costs about 3× a European search: dense commuter networks with many departures per station.
+- The server's heap with #267 merged (dev 47ed9de plus #271), `-Xmx1280m`, 2 searches at once, 6–7 pairs of large 5-transfer searches: no OutOfMemoryError and no failed search, with or without Japan, but the heap stays close to the limit. After young collections it sat at ~1.19 GB at p95 in both, and one world run needed 4 full GCs, with 985–1,118 MB live after them. Without #267 (S25) a full-data search held ~200 MB; #267 adds ~50 MB of scratch per permit and 21 MB of store.
+- So the server (4 vCores, 8 GB) still fits; the heap does not have the margin it had. Raising it to `-Xmx2g` costs nothing the VPS lacks (the process used ~1.5 GB working set at 1280m) and gives the other phase-1 feeds room. Decided 2026-12-13: same server, `-Xmx2g`.
+
+South Korea (`gtfs_south-korea.zip`, Korail from mkuran, 5.5 MB) on top, parsed fresh on 2026-12-13: +2,023 trips and 267 stations, `gtfs-store.bin` 137.9 → 138.5 MB, the east-asia browser file 0.40 → 0.43 MB gzipped, the others unchanged; a 3-transfer search from Seoul reaches all 260 of its stations in 3 ms. Japan's track box (`scripts/rail-tracks.sh world`) makes `rail-tracks.bin` 154 → 159 MB (MiB, as above); the network reaches 99 % of the stations.
+
+Malaysia (`gtfs_malaysia.zip`, KTMB, 46 kB) and Thailand (`gtfs_thailand.zip`, 41 MB of all modes, of which only the Airport Rail Link and Red Lines load) on top, parsed fresh on 2026-12-15 by dev of that day (with #280–#283): 54 zips in 341 s at `-Xmx8g`, 622,337 trips, 45,277 stations, `gtfs-store.bin` 148.4 MB (the two feeds' share is small: 379 KTMB trips and the Thai headway runs; the rest of the growth since 2026-12-13 is dev's), the east-asia browser file 0.43 → 0.44 MB gzipped. From KL Sentral a 3-transfer search reaches all 154 KTMB stations in 23–32 ms. The Southeast Asia track box makes `rail-tracks.bin` 159 → 160 MB (MiB).
+
+Amtrak (`gtfs_amtrak.zip`, 19 MB) and VIA Rail (`gtfs_via-rail.zip`, 1 MB) on top, parsed fresh on 2026-12-15: 56 zips in 326 s at `-Xmx8g`, 623,948 trips, 46,172 stations, store in memory 268.5 MB. The North America track box (`-131,24,-59,59.5`, the US network mostly freight) makes `rail-tracks.bin` 160 → 209 MB (MiB; 23.4 M points, 1.97 M junctions), not near Europe's size, so the whole box stays. Live heap after a full GC, idle after a few searches: 762 MB (594 MB on 2026-12-13 with Japan; the growth is the track network, the new feeds and dev's changes since), well under the server's `-Xmx2g`. Chicago Union Station, 3 transfers: 513 stations (31 in Canada) in 232 ms; Toronto: 528 in 77 ms.
+
+The 24 US and Canadian commuter feeds on top (#244), parsed fresh on 2026-12-15: 80 zips in 319 s at `-Xmx8g`, 634,341 trips (+10,393 in the store; their 72,000 trips include feeds with one trip per date, which fold into day patterns: UP Express publishes 28,502), 47,177 stations, store in memory 272.7 MB. Live heap after a full GC, idle after a few searches: 905 MB (762 MB before), under `-Xmx2g`. 3 transfers: New York Penn 1,098 stations in 487 ms, Chicago Union 1,181 in 52 ms, Toronto 1,136 in 12 ms.
+
+Australia and New Zealand on top (#244: Transport for NSW 303 MB, Transport Victoria's V/Line, metropolitan and interstate zips, Translink SEQ, Adelaide Metro, Auckland Transport, Metlink), parsed fresh on 2026-12-15: 88 zips in 525 s at `-Xmx8g` (Transport for NSW alone 26 s), 654,581 trips, 48,193 stations (1,016 in the new `oceania` region), store in memory 284.0 MB, `gtfs-store.bin` 153 MB, the oceania browser file 0.2 MB gzipped. The Oceania track box (`136,-47.5,179,-24`, Adelaide to Brisbane and New Zealand) makes `rail-tracks.bin` 209 → 213 MB (MiB). Live heap after a full GC, idle after a few searches: 746 MB (905 MB measured after the commuter feeds, in a server that had run more searches), under `-Xmx2g`. 3 transfers: Sydney Central 831 stations in 1,023 ms (the first search after the start), Melbourne Southern Cross 678 in 70 ms, Brisbane Roma Street 816 in 66 ms, Auckland Waitematā 47 in 11 ms.
+
+The tier 5 feeds on top (#244: Israel's national feed 140 MB, Georgia, Armenia, Bosnia, Morocco, Costa Rica, São Paulo's CPTM in SPTrans's feed, Jakarta's KRL), parsed fresh on 2026-12-15: 95 zips, started after 553 s at `-Xmx8g` (Israel alone 22 s), 660,776 trips, 48,704 stations (africa 73, latin-america 132, middle-east 70, all new regions), store in memory 287.0 MB, `gtfs-store.bin` 155 MB. Browser files, raw / gzipped: africa 19.8 KB / 7.1 KB, latin-america 55.6 KB / 10.2 KB, middle-east 23.4 KB / 7.7 KB, east-asia (with Indonesia) 1.33 MB / 0.46 MB, europe (with Bosnia and the Caucasus) 15.7 MB / 4.03 MB, the others unchanged. Six track boxes (Caucasus, Israel, Morocco, Costa Rica, São Paulo, Jakarta) make `rail-tracks.bin` 213 → 215 MB (MiB); the network reaches 100 % of the stations. Live heap after a full GC, idle after a few searches: 759 MB (746 MB before), under `-Xmx2g`. 3 transfers: Tbilisi 121 stations in 5 ms, Tel Aviv Center 69 in 44 ms, Casa Voyageurs 72 in 26 ms, Heredia 33 in 14 ms, Brás 97 in 187 ms (the first search there), Manggarai 93 in 61 ms, Doboj 59 in 4 ms.
+
+Station labels per region (#244), on that data (95 zips, 48,704 stations), measured from the store with `-Xmx3g -XX:+UseCompactObjectHeaders` and `curl -H 'Accept-Encoding: gzip'`. Before, the page always loaded `/api/station-labels`, all regions: 5.37 MB raw, 1.33 MB gzipped. Now it loads `/api/station-labels?region=` of each region its view shows:
+
+| Region | Labels | Raw | Gzipped | Its browser file, gzipped |
+|---|--:|--:|--:|--:|
+| europe | 34,218 | 3.90 MB | 964 kB | 4.03 MB |
+| japan | 7,531 | 752 kB | 150 kB | 1.46 MB |
+| east-asia | 3,764 | 367 kB | 78.6 kB | 0.46 MB |
+| north-america | 1,900 | 203 kB | 46.4 kB | 0.16 MB |
+| oceania | 1,016 | 124 kB | 25.2 kB | 0.19 MB |
+| latin-america | 132 | 14.6 kB | 3.5 kB | 10.2 kB |
+| middle-east | 70 | 7.2 kB | 1.8 kB | 7.7 kB |
+| africa | 73 | 7.2 kB | 1.7 kB | 7.1 kB |
+
+A visitor in Europe saves 0.37 MB, one in Oceania 1.31 MB, one in Israel 1.33 MB of 1.34. The all-regions answer stays for a page whose `/api/browser-data` fails.
+
 ## Station name sources (#205, 2026-12-02)
 
 `scripts/station-names.sh` (dev machine, osmium-tool 1.19.1, Europe's `europe.osm.pbf` of 2026-11-27 in `RAIL_TILES_WORK=E:/TMP/osm-rail`):
@@ -374,7 +571,8 @@ Full data with and without `gtfs_china.zip` (3,250 stops, 11,569 trains), the sa
 - Titles found: Europe en 16,084, de 14,937 of 17,363 items; `wikipedia-titles.json` 3.1 MB.
 - With the extract new and the cache from the last build, a rebuild takes the osmium pass plus the items new since then, so about 3 min for Europe. When both copies of an extract are due, `rail-extract.sh` reads the extract once for both.
 - Before, with `wbgetentities` (50 items per request, 4 at once): 33 min for Europe, almost all of it waiting out 132 HTTP 429 answers with a `Retry-After` of about a minute. The prototype's Overpass queries took about 40 min for the places alone.
-- Not measured: the planet. Its names copy needs a pass over the 96 GB planet (its rail-only copy took 20 min).
+- The planet (2026-12-09, `scripts/station-names.sh world`, the planet of 2026-11-28, rail-only copy up to date): 10 min 15 s from an empty names copy, of it about 8 min for the osmium pass (`planet.names.osm.pbf` 90 MB) and 135 s for the titles of 73,047 items not cached from Europe's build; 23 s with the names copy and the cache up to date. Read: 11,840 cities, 102,833 towns, 1,553,918 villages, 129,891 stations; titles en 58,482, de 39,206 of 90,405 items; `wikipedia-titles.json` 14.6 MB.
+- `station-names.json` (2026-12-09): written in under a second after the titles; Europe 3,583 places and 148 stations (names in scripts without a romanization), 457 KB; dev area one place (Wien), 0.2 KB. The server matches it against the full data's 34,044 stations in about 170 ms per language: en 1,635 names differ, de 1,672, of them about 1,240 romanized (BG 632, RS 323, GR 187, UA ~100), none left without a Latin letter. World: 16,375 places and 27,410 stations, 4.0 MB. Matched against the store with the China feed (37,287 stations): en 1,586 and de 1,625 names differ, in about 270 and 120 ms; 18 Chinese stations keep their Han name in both languages (of 3,206), as OSM names none of them in Latin letters within 300 m. The server needs it like the rail tiles: build it with `scripts/station-names.sh world` before a data deploy; without it names are only romanized.
 
 ## Track network (#110, 2026-11-28)
 The graph journeys are routed on, of the dev area (Austria, Hungary, Slovakia), built by `scripts/rail-tracks.sh` from the extracts in `data/osm-rail/`:
@@ -437,6 +635,8 @@ The rail-only basemap tiles of the dev area (Austria, Hungary, Slovakia), built 
 - **Build time:** 72 s with the extracts on disk (three Planetiler runs of ~10–25 s each plus JVM starts, the merge a few seconds); downloading the extracts adds their transfer time.
 - **Reused parts (#138, 2026-11-29):** the dev build keeps each country's Planetiler output in `data/rail-tiles-parts/` with a key of its inputs, and a rerun with none of them changed skips Planetiler: **18 s** instead of 32 s (the clean build from the rail-only extracts, same day). Of the 18 s, the merge took 3.3 s and the size in the script's last line 13 s (#166, below); since #166 the rerun takes **8.7 s** (merge 4.0 s, swap 0.1 s); the checks (hashing 15 MB of rail-only extracts) take under a second. A schema edit rebuilds all three parts, a missing part or key (an interrupted run) only that one. The tiles are the same: `diff -r` over the 4,277 files finds no difference between a clean build, one that reused all three parts and one that rebuilt Hungary's (#151), nor after a schema edit and its revert. The parts take 5.9 MB more on disk (cluster size).
 - **Europe (#98, 2026-11-28):** built from the Geofabrik Europe extract (35.6 GB; 54 min to download at ~10 MB/s) with `RAIL_TILES_WORK=E:/TMP/osm-rail scripts/rail-tiles.sh europe`. **Tiles:** 87,920 z3–z12 (main lines from z3 since 2026-11-28; z3: 7 tiles, 25 KB), bounds -32.7,29.6 to 46.8,81.5; **14.9 MB** of tile bytes (107 MB on an NTFS disk), **12.4 MB** gzipped as one archive. z4–z7: 452 tiles, 0.70 MB. **Build time** from the full extract (since #141 the build reads the rail-only copy, see below): **85.0 min** with the extract on disk (2026-11-29): Planetiler 79.5 min (node pass 15.0 min, way pass 64.0 min, tiles under a minute; slowed by paging, as its 46 GB of memory-mapped node locations far exceed the 16 GB of RAM), the rest the size in the script's last line (#166, below). Before #145 Planetiler wrote into the work dir and the script then moved the 88k files from E: to C:, 9 min of the 77–82 min measured on 2026-11-28; since #145 it writes them next to `data/rail-tiles/` and that move is gone. The tiles did not change (#146): built from the same `europe.osm.pbf` of 2026-11-27 with the script before #145 (`bcb070a^1`, Planetiler 78.0 min) and after it, `diff -r` finds no difference over the 89,990 files. **Disk:** the extract plus Planetiler's temp files (46 GB node locations, ~5 GB multipolygon cache, 2 GB features), so about **90 GB** free in the work dir; Planetiler asked for 41 GB and refused to start with 35 GB free. The temp files are deleted after the build, the extract is kept.
+- **Lines without timetable (#247, 2026-12-17):** the rail-only copies now keep the train routes with their members: dev area 16.5 MB merged instead of 15.4 MB (Austria 8.7 instead of 8.1 MB). `UntimedLinesExtract` on the dev area against the dev store: 1,041 routes, 106 uncovered, 3,026 ways in a 1.2 MB GeoJSON, a few seconds plus the backend's packaging; the `untimed` layer adds at most 0.45 KB to a dev tile. Europe and the world are not measured yet.
+- **Lines without timetable in the network reach (#297, 2026-12-21):** `UntimedLinesExtract` on the planet's rail-only copy against the full store: 19 s, 2.3 GB of heap at its peak, 19,682 routes, 6,132 lines with 28,477 stops in a 4.1 MB `untimed-lines.json`. On the full data at `-Xmx3g` they add 18,822 stations, and the stop patterns grow from 66,467 (7.6 MB) to 75,065 (9.1 MB). From five big stations with 2 changes, live and theoretical results are identical to those without the lines; the network reach gains 414 to 1,375 stations and loses none.
 - **Rail-only extract (#140, #141, 2026-11-29):** `scripts/rail-tiles.sh` now runs Planetiler on each extract's rail-only copy, which `scripts/rail-extract.sh` writes with osmium-tool 1.19.1 (`tags-filter … w/railway`). Built from the full and from the rail-only extract (Europe: the same `europe.osm.pbf` of 2026-11-27 for both), the tile folders are identical (`diff -r` over every tile and `metadata.json`: dev 4,276 files, Europe 89,990). Planetiler's `metadata.json` keeps the bounds and the `osmosis_replication_*` fields, as osmium keeps the header; only its `generator` changes, which Planetiler does not copy.
 
   | | Dev area | Europe |

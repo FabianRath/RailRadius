@@ -28,6 +28,10 @@ You need **JDK 25**. Maven comes with the repo as a wrapper (`mvnw` / `mvnw.cmd`
 
 The timetable data is not in the repo (the zips are several GB). A fresh checkout starts empty and downloads the feeds itself.
 
+### One click on Windows
+
+Double-click `start.bat` in the repo root. It starts the server with the full dataset and opens <http://localhost:8080/> in your browser when it is ready. For the small dev dataset run `start.bat dev`. Either way the admin token for **Dev login** is `dev`, unless `RAILRADIUS_ADMIN_TOKEN` is set. Close the window to stop the server.
+
 ### Small dev dataset (Austria, Hungary, Slovakia)
 
 From `backend/`:
@@ -56,7 +60,7 @@ Hungary's feed needs a free account from MÁV, so it is skipped without credenti
 java -Xmx3g -XX:+UseCompactObjectHeaders -jar target/railradius-backend-0.0.1-SNAPSHOT.jar
 ```
 
-The full dataset needs about 3 GB of heap to build the network the first time. Serving it afterwards runs in much less: [docs/HOSTING.md](docs/HOSTING.md) has the memory measurements and a production setup.
+Building the network from the zips the first time needs more: `-Xmx5g -Drailradius.gtfs.parse-threads=2`, as `start.bat` sets. Serving it afterwards runs in much less: [docs/HOSTING.md](docs/HOSTING.md) has the memory measurements and a production setup.
 
 ### Tests
 

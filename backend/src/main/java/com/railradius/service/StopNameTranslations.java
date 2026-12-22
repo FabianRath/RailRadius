@@ -56,6 +56,12 @@ record StopNameTranslations(Map<String, Set<String>> byStopId, Map<String, Set<S
         return translations;
     }
 
+    /** Adds an English name the feed gives elsewhere than in translations.txt (#244). */
+    void addEnglish(String rawStopId, String english) {
+        add(byStopId, rawStopId, english);
+        englishByStopId.putIfAbsent(rawStopId, english);
+    }
+
     /** The stop's translated names, by its raw ID and by its name. */
     Set<String> of(String rawStopId, String stopName) {
         Set<String> names = new HashSet<>(byStopId.getOrDefault(rawStopId, Set.of()));

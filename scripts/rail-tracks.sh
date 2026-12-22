@@ -15,7 +15,7 @@ if [[ "${1:-}" == europe ]]; then
   NAMES="europe"
   HEAP=12g
 elif [[ "${1:-}" == world ]]; then
-  NAMES="europe china"
+  NAMES="europe china japan southeast-asia north-america oceania caucasus israel morocco costa-rica sao-paulo jakarta"
   HEAP=12g
 else
   NAMES="austria hungary slovakia"
@@ -32,8 +32,27 @@ cut_from_planet() {
   mv "$out.part" "$out"
 }
 if [[ "${1:-}" == world ]]; then
-  # China with Hong Kong, Macau and the Laos line to Vientiane, as far as the China feed goes
+  # China with Hong Kong, Macau and the Laos line to Vientiane, as far as the China feed goes; Korea and Taiwan too
   cut_from_planet china 73,17.5,135,54
+  # Japan from Okinawa to Hokkaido; the overlap with China's box is merged, as nodes and edges are deduplicated
+  cut_from_planet japan 122.9,24,146,46
+  # Thailand, Peninsular Malaysia and Singapore
+  cut_from_planet southeast-asia 97,1,106,21
+  # The United States and Canada, from Prince Rupert and Churchill to Halifax and Miami
+  cut_from_planet north-america -131,24,-59,59.5
+  # South-east Australia from Adelaide to Brisbane, and New Zealand's North Island lines
+  cut_from_planet oceania 136,-47.5,179,-24
+  # Georgia, Armenia and the line to Baku, east of the Europe extract
+  cut_from_planet caucasus 39.5,38.8,50.5,43.6
+  cut_from_planet israel 34.2,29.4,35.8,33.4
+  # Morocco from Tangier and Oujda to Marrakech
+  cut_from_planet morocco -9.9,30.2,-1.6,35.9
+  # The San José commuter lines
+  cut_from_planet costa-rica -84.5,9.7,-83.7,10.15
+  # São Paulo's CPTM lines
+  cut_from_planet sao-paulo -47.2,-24,-46.1,-23
+  # Jakarta's KRL Commuter Line to Bogor, Cikarang, Rangkasbitung and Merak
+  cut_from_planet jakarta 105.8,-6.95,107.3,-5.95
 fi
 
 extracts=()

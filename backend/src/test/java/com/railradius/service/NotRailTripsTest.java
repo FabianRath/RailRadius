@@ -23,7 +23,18 @@ class NotRailTripsTest {
         assertThat(network.getNeighbors("germany:GK")).doesNotContain("germany:GB");
         assertThat(network.removedStations())
                 .extracting(RemovedStation::getStopId, RemovedStation::getRule, RemovedStation::getGroup)
-                .containsExactly(tuple("germany:GB", "germany;agency;Germany Bus", "Bus lines published as rail"));
+                .contains(tuple("germany:GB", "germany;agency;Germany Bus", "Bus lines published as rail"));
+    }
+
+    @Test
+    void replacementBusRouteOfATrainAgencyIsDroppedByItsName() throws IOException {
+        RailNetwork network = GtfsTestFixtures.network(tempDir, "germany");
+
+        assertThat(network.getStation("germany:GE")).isNull();
+        assertThat(network.getNeighbors("germany:GK")).doesNotContain("germany:GE").contains("germany:GH");
+        assertThat(network.removedStations())
+                .extracting(RemovedStation::getStopId, RemovedStation::getRule, RemovedStation::getGroup)
+                .contains(tuple("germany:GE", "germany;route;SEV", "Replacement buses filed under a train type"));
     }
 
     @Test
@@ -36,5 +47,32 @@ class NotRailTripsTest {
                 .doesNotContain("france:StopArea:OCE87146999");
         assertThat(network.removedStations()).extracting(RemovedStation::getStopId, RemovedStation::getName)
                 .containsExactly(tuple("france:StopArea:OCE87146999", "Coach Village"));
+    }
+
+    @Test
+    void metroStopCutsTripsSoThroughTrainsKeepTheirRailPartsAndMetroTripsVanish() throws IOException {
+        RailNetwork network = GtfsTestFixtures.network(tempDir, "testjapan");
+
+        assertThat(network.getStation("testjapan:JM1")).isNull();
+        assertThat(network.getStation("testjapan:JM2")).isNull();
+        assertThat(network.getNeighbors("testjapan:JC")).containsExactly("testjapan:JA");
+        assertThat(network.getNeighbors("testjapan:JA")).isEmpty();
+        assertThat(network.getNeighbors("testjapan:JB")).containsExactly("testjapan:JD");
+        assertThat(network.removedStations())
+                .extracting(RemovedStation::getStopId, RemovedStation::getRule, RemovedStation::getGroup)
+                .contains(
+                        tuple("testjapan:JM1", "testjapan;stop;JM1", "Metro stations that through trains also call at"),
+                        tuple("testjapan:JM2", "testjapan;stop;JM2", "Metro stations that through trains also call at"));
+    }
+
+    @Test
+    void metroHopBetweenTwoRailStationsIsCutButTheRestOfTheTripStays() throws IOException {
+        RailNetwork network = GtfsTestFixtures.network(tempDir, "testjapan");
+
+        assertThat(network.getNeighbors("testjapan:JB")).containsExactly("testjapan:JD");
+        assertThat(network.getNeighbors("testjapan:JD")).isEmpty();
+        assertThat(network.getStation("testjapan:JE")).isNull();
+        assertThat(network.removedStations()).extracting(RemovedStation::getStopId, RemovedStation::getRule)
+                .contains(tuple("testjapan:JE", "testjapan;edge;JE|JD"));
     }
 }
