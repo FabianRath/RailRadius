@@ -15,6 +15,9 @@ const RIDGE_STEP_CELLS = 2;
 // Heights are joined as (a^8 + b^8)^(1/8), a smooth maximum
 const JOIN_POWER = 8;
 const LINES_PER_PROGRESS = 500;
+// The land rises to its full height over this distance from the water. Around a station it falls from its full height
+// over the same distance, or a station at the coast would lose its peak
+const COAST_KM = 2;
 const LIGHT_STRENGTH = 14;
 const MIN_LIGHT = 0.55;
 const MAX_LIGHT = 1.3;
@@ -113,6 +116,44 @@ export function heightField(stations, stretches, onProgress = () => {}) {
         heights[i] = (heights[i] + ridges[i] ** JOIN_POWER) ** (1 / JOIN_POWER);
     }
     return { ...grid, heights };
+}
+
+/**
+ * Lowers the field to 0 on the water (its mask: above 0 on the sea and large lakes) and, over COAST_KM, towards it. A
+ * station's own cell always counts as land, as a station on a pier or quay may lie in a cell of water.
+ */
+export function flattenWater(field, water, stations) {
+    const { width, heights, cellKm } = field;
+    const reach = COAST_KM / cellKm;
+    const shares = new Float32Array(heights.length).fill(1);
+    for (let i = 0; i < heights.length; i++) {
+        if (!water[i]) continue;
+        shares[i] = 0;
+        if (water[i - 1] && water[i + 1] && water[i - width] && water[i + width]) continue;
+        // The first cell of land is still 0: between it and the water the slope would rise out of the water
+        forCellsAround(field, i % width, Math.floor(i / width), reach + 1, (index, distance) => {
+            shares[index] = Math.min(shares[index], Math.max(0, distance - 1) / reach);
+        });
+    }
+    for (const { longitude, latitude } of stations) {
+        const x = Math.round((mercatorX(longitude) - field.left) / field.cell);
+        const y = Math.round((mercatorY(latitude) - field.top) / field.cell);
+        forCellsAround(field, x, y, reach, (index, distance) => {
+            if (distance === 0 || !water[index]) shares[index] = Math.max(shares[index], 1 - distance / reach);
+        });
+    }
+    for (let i = 0; i < heights.length; i++) heights[i] *= shares[i];
+}
+
+/** Calls visit(cell index, distance in cells) for the grid's cells less than reach away. */
+function forCellsAround({ width, height }, x, y, reach, visit) {
+    const cells = Math.ceil(reach);
+    for (let row = Math.max(0, y - cells); row <= Math.min(height - 1, y + cells); row++) {
+        for (let column = Math.max(0, x - cells); column <= Math.min(width - 1, x + cells); column++) {
+            const distance = Math.hypot(column - x, row - y);
+            if (distance < reach) visit(row * width + column, distance);
+        }
+    }
 }
 
 /** Points every RIDGE_STEP_CELLS along the line, and its last one. */
