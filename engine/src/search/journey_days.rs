@@ -216,6 +216,15 @@ pub fn choose_regular(candidates: &[i32], day_count_of: impl Fn(i32) -> Option<u
     chosen.expect("a candidate with the most days runs often enough")
 }
 
+/// The candidate [`choose_regular`] picks, if that shows without the exact days: the first of the fastest, when it
+/// runs on at least half of the most days a journey can. Only for journeys within `most_days`, so not for one whose
+/// first train has no calendar. `days_at_least` may miss days, as the search's masks miss those of twin trips.
+pub fn surely_regular(candidates: &[i32], most_days: u32, days_at_least: impl Fn(i32) -> u32,
+                      minutes_of: impl Fn(i32) -> i32) -> Option<i32> {
+    let fastest = candidates.iter().copied().min_by_key(|&candidate| minutes_of(candidate))?;
+    (days_at_least(fastest) * MIN_DAY_SHARE_DIVISOR >= most_days).then_some(fastest)
+}
+
 /// The weekdays a journey runs on (Monday 1 to Sunday 7) and how many days: what the page words its days from.
 /// None without days. A weekday counts if it runs on at least half of its dates between the first and last day.
 pub fn describe(days: &ServiceDays) -> Option<(Vec<i32>, usize)> {
@@ -240,3 +249,36 @@ pub fn describe(days: &ServiceDays) -> Option<(Vec<i32>, usize)> {
 
 // Below this, a weekday pattern would read as regular service
 const MIN_PATTERN_DAYS: usize = 4;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::search::random::Random;
+
+    const SEED: u64 = 26;
+    const STATIONS: usize = 5_000;
+    const MOST_DAYS: u64 = 28;
+    // Few distinct minutes make equally fast candidates common
+    const DISTINCT_MINUTES: u64 = 4;
+
+    #[test]
+    fn a_surely_regular_candidate_is_the_one_all_exact_days_choose() {
+        let mut random = Random(SEED);
+        let mut sure = 0;
+        for station in 0..STATIONS {
+            let candidates: Vec<i32> = (0..2 + random.below(4) as i32).collect();
+            let minutes: Vec<i32> = candidates.iter().map(|_| random.below(DISTINCT_MINUTES) as i32).collect();
+            let days: Vec<u32> = candidates.iter().map(|_| random.below(MOST_DAYS + 1) as u32).collect();
+            let known_days: Vec<u32> = days.iter().map(|&days| random.below(u64::from(days) + 1) as u32).collect();
+            let minutes_of = |candidate: i32| minutes[candidate as usize];
+            let chosen = choose_regular(&candidates, |candidate| Some(days[candidate as usize]), minutes_of);
+            let surely = surely_regular(&candidates, MOST_DAYS as u32, |candidate| known_days[candidate as usize],
+                                        minutes_of);
+            if let Some(surely) = surely {
+                assert_eq!(surely, chosen, "Station {station}");
+                sure += 1;
+            }
+        }
+        assert!(sure > STATIONS / 10, "Only {sure} sure choices");
+    }
+}

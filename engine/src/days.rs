@@ -175,7 +175,7 @@ pub enum Horizon {
 }
 
 /// How many days from today on the default horizon tells apart, one bit per date.
-const HORIZON_DAYS: i32 = 28;
+pub const HORIZON_DAYS: i32 = 28;
 pub const HORIZON_ALL: u64 = (1 << HORIZON_DAYS) - 1;
 const DAYS_PER_WEEK: i32 = 7;
 const WEEKS_PER_PERIOD: i32 = 6;

@@ -21,7 +21,7 @@ use std::time::Instant;
 
 use arena::LabelArena;
 use candidates::StationCandidates;
-use journey_days::{LabelDays, choose_regular};
+use journey_days::{LabelDays, choose_regular, surely_regular};
 use limits::ProductiveLimits;
 use parallel::Workers;
 use progress::TripProgress;
@@ -32,7 +32,7 @@ use transfer::{Parameters, RoundContext, TransferRound};
 pub use journey_days::describe;
 pub use result::{PathSummary, Ride, START_PATH, SearchResult};
 
-use crate::days::{Horizon, Mode};
+use crate::days::{HORIZON_DAYS, Horizon, Mode};
 use crate::store::{Network, Store};
 use crate::time::SECONDS_PER_MINUTE;
 
@@ -303,8 +303,19 @@ impl RoundSearch {
                     round_paths: impl FnOnce(Vec<(usize, PathSummary)>)) {
         let scratch = &mut self.scratch;
         let stations = std::mem::take(&mut scratch.round_stations);
-        // The chooser compares the days of candidates only where a station has more than one
-        let candidates: Vec<Vec<i32>> = stations.iter().map(|&station| scratch.candidates.labels(station)).collect();
+        let labels = &scratch.labels;
+        // The chooser compares the exact days of candidates only where a station has more than one, and they matter
+        let candidates: Vec<Vec<i32>> = stations
+            .iter()
+            .map(|&station| {
+                let candidates = scratch.candidates.labels(station);
+                let surely_chosen = scratch.days.within_four_weeks().then(|| {
+                    surely_regular(&candidates, HORIZON_DAYS as u32, |label| labels.horizon_days(label).count_ones(),
+                                   |label| labels.duration_minutes(label))
+                });
+                surely_chosen.flatten().map_or(candidates, |chosen| vec![chosen])
+            })
+            .collect();
         for station_candidates in candidates.iter().filter(|labels| labels.len() >= 2) {
             for &label in station_candidates {
                 scratch.days.request(label, &mut scratch.labels);
