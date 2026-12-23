@@ -1,7 +1,7 @@
 // The height field of the admin landscape (#349): stations as peaks, tracks as ridges, on a Web Mercator grid.
 // DOM-free, so the worker and node --test can import it.
-const EARTH_KM = 40075;
-const KM_PER_DEGREE = EARTH_KM / 360;
+import { EARTH_KM, distanceKm } from './region-rules.js';
+
 // The finest cell. All of Europe gets cells of about 1 km, as the grid has at most MAX_CELLS along its longer side, the
 // largest texture every GPU takes
 const MIN_CELL_KM = 0.5;
@@ -40,11 +40,6 @@ export const mercatorY = latitude =>
     0.5 - Math.log(Math.tan(Math.PI / 4 + latitude * Math.PI / 360)) / (2 * Math.PI);
 export const longitudeOf = x => x * 360 - 180;
 export const latitudeOf = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180 / Math.PI;
-
-export function distanceKm(a, b) {
-    const east = (a.longitude - b.longitude) * Math.cos((a.latitude + b.latitude) * Math.PI / 360);
-    return Math.hypot(east, a.latitude - b.latitude) * KM_PER_DEGREE;
-}
 
 const placeOf = ([longitude, latitude]) => ({ longitude, latitude });
 

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-    LEVELS, TILE_SIZE, boundsOf, distanceKm, elevationTile, flattenWater, heightAt, heightField, heightScale, mercatorX,
-    mercatorY, nearestStation, reliefPixels, thinned, withAloneKm,
+    LEVELS, TILE_SIZE, boundsOf, elevationTile, flattenWater, heightAt, heightField, heightScale, mercatorX, mercatorY,
+    nearestStation, reliefPixels, thinned, withAloneKm,
 } from '../js/landscape-field.js';
+import { distanceKm } from '../js/region-rules.js';
 
 const station = (name, longitude, latitude, trainsPerDay) => ({ name, longitude, latitude, trainsPerDay });
 const VIENNA = station('Vienna', 16.4, 48.2, 400);

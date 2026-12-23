@@ -7,6 +7,8 @@ const START_NAME = 'Alpha Central';
 const START_ID = 'alpha:A1';
 const DESTINATION = 'Beta City';
 const OTHER_START_NAME = 'Alpha West';
+// Chain Junction Hbf and Epsilon Junction, 180 km apart and as well connected
+const SHARED_NAME = 'Junction';
 const STREAM_PATH = '/api/reachability/stream';
 const BROWSER_SEARCH_PATH = '/api/browser-searches';
 
@@ -83,6 +85,22 @@ test('Enter and Go search from the station the field names, and Go from none wit
     await page.locator('#calculateBtn').click();
     await expect(page).toHaveURL(new RegExp(`from=${START_ID}`));
     await expectStationsReached(page);
+});
+
+test('Go with a name stations of several towns share opens the list and searches nothing', async ({ page }) => {
+    await openPage(page);
+    const seen = watchSearches(page);
+    // The first Go needs a chosen station
+    await page.locator('#searchInput').fill(START_NAME);
+    await page.locator('#searchInput').press('Enter');
+
+    await page.locator('#searchInput').fill(SHARED_NAME);
+    await page.locator('#calculateBtn').click();
+
+    await expect(page.locator('#stationResults .station-item')).not.toHaveCount(0);
+    await expect(page.locator('#searchInput')).toHaveValue(SHARED_NAME);
+    await expect(page.locator('#reachableCount')).toHaveText('—');
+    expect(seen).toEqual({ stream: 0, browser: 0 });
 });
 
 test('the arrow keys mark a result and Enter picks it', async ({ page }) => {
