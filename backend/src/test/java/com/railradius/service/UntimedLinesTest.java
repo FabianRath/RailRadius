@@ -98,7 +98,7 @@ class UntimedLinesTest {
                         JourneyLeg::getHeadsign, JourneyLeg::getOperator, JourneyLeg::getUntimed)
                 .containsExactly(tuple("TRAIN", "IC5", "Beta City", "Beta Rail", null),
                         tuple("TRANSFER", null, null, null, null),
-                        tuple("TRAIN", "Museum line", null, null, true),
+                        tuple("TRAIN", "Museum line", "Fern Hill", null, true),
                         tuple("TRANSFER", null, null, null, null),
                         tuple("TRAIN", "S7", "Alpha Central", "Alpha Local", true));
     }

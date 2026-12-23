@@ -223,7 +223,7 @@ public class JourneyLegBuilder {
                 .type(LEG_TRAIN)
                 .trainName(routeName)
                 .trainNumber(tripInfo.map(TripInfo::trainNumber).orElse(null))
-                .headsign(tripInfo.map(TripInfo::headsign).orElse(null))
+                .headsign(tripInfo.map(TripInfo::headsign).orElseGet(() -> lastStationName(graph, storeTrip)))
                 .operator(tripInfo.map(TripInfo::operator).orElse(null))
                 .fromStation(stationName(graph, fromStopId))
                 .toStation(stationName(graph, toStopId))
@@ -231,6 +231,11 @@ public class JourneyLegBuilder {
                 .toStopId(toStopId)
                 .fromCountry(stationCountry(graph, fromStopId))
                 .toCountry(stationCountry(graph, toStopId));
+    }
+
+    /** Where the train ends: its direction where the feed names none. */
+    private static String lastStationName(ServedGraph graph, int trip) {
+        return stationName(graph, stopId(graph, graph.lines().endEvent(trip) - 1));
     }
 
     /** A TRANSFER leg at the station, without its wait. */

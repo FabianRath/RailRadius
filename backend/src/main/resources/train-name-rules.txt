@@ -1,0 +1,52 @@
+# What passengers see instead of a feed's internal train names (TrainNameRules). Each line replaces the first match of
+# a regular expression in one field; all lines of a feed apply in order. An empty result counts as missing: a train
+# without a headsign is headed for its last station, one without a name shows its number only.
+# Fields: name (route_short_name, else route_long_name), number (trip_short_name), category (the column in
+# train-category-columns.txt), headsign (trip_headsign).
+# Format: source;field;pattern;replacement
+# "0083_FR"
+italy;name;^\d+_;
+# Internal line IDs such as "10017414", on every train without a name
+japan;name;^\d{5,}$;
+# "GBSPX -> FRPNO"
+eurostar;name;.*->.*;Eurostar
+# "SŽ Z01 1636718 0 (68181)": the train number is in the brackets
+slovenia;name;^.*\((\d+)\)$;$1
+# Every route is "Paris-Gare-de-Lyon/Milano Centrale"
+trenitalia-france;name;^.*/.*$;Frecciarossa
+brightline;name;.*;Brightline
+ireland;name;^rail$;
+# "Lisburn - Belfast Great Central", "Zilupe - Rīga": the route in place of a name
+northern-ireland;name;^.* - .*$;NIR
+latvia;name;^.* - .*$;Vivi
+israel;name;.*<->.*;
+latvia;headsign;^.* - .*$;
+# Trip IDs "OCESN12100F1187_F:OUI:FR:Line::..." hold the brand (CTE: a coach)
+france;category;^\w+_[A-Z]:([A-Z]+):.*$;$1
+france;category;^OCE.*$;
+france;category;^CTE$;Car TER
+france;category;^OUI$;TGV INOUI
+france;category;^OGO$;OUIGO
+france;category;^IC$;Intercités
+france;category;^ICN$;Intercités de nuit
+france;category;^LYR$;TGV Lyria
+france;category;^NAV$;Navette
+france;category;^TRN$;
+# "S1 - 24014", "RE_11 - 2153"
+italy-trenord;number;^.* - ;
+marc;number;^Train ;
+# "London Waterloo to Southampton Central", cut off at 40 characters
+great-britain;headsign;.*;
+# "LW - Union Station GO"
+go-transit;headsign;^[A-Z]{2} - ;
+# "Pukekohe 1 Clockwise To Newmarket 2 Via ..."
+auckland;headsign;.*;
+# "W - TRE - T&P STATION"
+dart;headsign;.*;
+# "Southbound"
+sunrail;headsign;.*;
+# Station codes ("EKW")
+brightline;headsign;.*;
+frontrunner;headsign;^To ;
+west-coast-express;headsign;.*;
+costa-rica;headsign;.*;

@@ -16,6 +16,7 @@ import {
 import { t } from './i18n.js';
 import { localStationName, stationName } from './station-names.js';
 import { dismissClickHint } from './click-hint.js';
+import { trainTitle } from './train-title.js';
 
 const panel = document.getElementById('stationDetails');
 const eyebrow = document.getElementById('stationDetailsEyebrow');
@@ -266,21 +267,6 @@ function changeHtml(name, duration) {
 function timeHtml(gtfsTime) {
     if (gtfsTime == null) return '';
     return `<span class="journey-time">${fmtGtfsClock(gtfsTime)}</span>`;
-}
-
-/**
- * Feeds split a train's name differently between route name and train number: "Ex 42" + "42", "ICE" + "2",
- * "A10-1" + "RJ 658", "33" + "ICE 2310". Shows what is written on the train; line numbers like "A10-1" or "33"
- * mean nothing to passengers, so a route name that is no category is dropped.
- */
-function trainTitle(leg) {
-    const name = leg.trainName;
-    const number = leg.trainNumber;
-    if (!number) return name || t('journey.train');
-    const numeric = /^\d+$/.test(number);
-    if (name?.split(/\s+/).includes(number)) return name;
-    if (numeric && name && /^\p{L}+$/u.test(name)) return `${name} ${number}`;
-    return numeric ? t('journey.trainNumber', { number }) : number;
 }
 
 /** Fallback when the backend sent no legs: only the station sequence is known. */
