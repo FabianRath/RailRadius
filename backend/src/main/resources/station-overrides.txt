@@ -49,7 +49,8 @@ france-idf;IDFM:71370;merge;france:StopArea:OCE87384008
 france-idf;IDFM:67292;merge;france:StopArea:OCE87276469
 france-idf;IDFM:63812;merge;france:StopArea:OCE87393843
 france-idf;IDFM:63880;merge;france:StopArea:OCE87393009
-# Renfe's names for the French stations of its trains to Lyon and Marseille ("Estación de tren NIMES"), 3-40 m apart, and for Figueres
+# Renfe's names for the French stations of its trains to Lyon and Marseille ("Estación de tren NIMES"), 3-40 m apart,
+# and for Figueres
 france-renfe;87302;merge;france:StopArea:OCE87775007
 france-renfe;87173;merge;france:StopArea:OCE87773002
 france-renfe;87814;merge;france:StopArea:OCE87318964
