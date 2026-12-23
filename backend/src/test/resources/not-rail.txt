@@ -11,3 +11,5 @@ testjapan;stop;JM2
 testjapan;edge;JE|JD
 ## Replacement buses filed under a train type
 germany;route;SEV
+## Replacement buses that only their stops mark
+germany;stop-type;700

@@ -38,6 +38,18 @@ class NotRailTripsTest {
     }
 
     @Test
+    void replacementBusOnATrainRouteIsDroppedByTheVehicleTypeOfItsStops() throws IOException {
+        RailNetwork network = GtfsTestFixtures.network(tempDir, "germany");
+
+        assertThat(network.getStation("germany:GV")).isNull();
+        assertThat(network.getNeighbors("germany:GK")).doesNotContain("germany:GV").contains("germany:GH");
+        assertThat(network.removedStations())
+                .extracting(RemovedStation::getStopId, RemovedStation::getRule, RemovedStation::getGroup)
+                .contains(tuple("germany:GV", "germany;stop-type;700", "Replacement buses that only their stops mark"));
+        assertThat(network.removedStations()).extracting(RemovedStation::getStopId).doesNotContain("germany:GK");
+    }
+
+    @Test
     void tripCallingAtACoachStopIsDroppedButItsStationKeepsItsTrains() throws IOException {
         RailNetwork network = GtfsTestFixtures.network(tempDir, "france");
 
