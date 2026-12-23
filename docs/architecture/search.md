@@ -23,7 +23,7 @@ The search has no start time: every trip leaving the start station can begin a j
 
 Overnight wrap: a time difference below −60 min gets +24 h added.
 
-Minutes are clock minutes: the time from 08:00:00 to 08:04:30 and on to 08:05:00 is 4 + 1 min, each time cut to its minute before the difference is taken (`diff_minutes`, `GtfsTime.diffMinutes`). So a journey's minutes are those between the two times the page shows, however many stops with seconds lie between. The wait limits still compare seconds: a wait of 4:30 is not 5 min.
+Minutes are clock minutes: the time from 08:00:00 to 08:04:30 and on to 08:05:00 is 4 + 1 min, each time cut to its minute before the difference is taken (`diff_minutes`, `GtfsTime.diffMinutes`). So a journey's minutes are those between its first departure and its last arrival on the reference clock (below), however many stops with seconds lie between; between stations of different zones the times the page shows differ from them by the zones' offset. The wait limits still compare seconds: a wait of 4:30 is not 5 min.
 
 Time zones (#242): every time the search compares is on one reference clock, Central European Time with EU summer time (`FeedClock.REFERENCE_ZONE`), each service day's times counted from its noon minus 12 h as GTFS does, so the overnight rule and the wait window apply to the real time between two trains, whatever the feeds' zones. A feed's own clock is its `agency_timezone`; the journeys show each time in the local time of its station (`stop_timezone`, else the feed's zone).
 
