@@ -312,7 +312,7 @@ fn journey(timetable: &Timetable, store: &Store, rides: &[Ride], station: usize)
 fn runs(timetable: &Timetable, board: &Stop, alight: &Stop, day: i32) -> bool {
     timetable.trains.iter().filter(|train| train.live && train.runs_on(day)).any(|train| {
         // The ridden train itself counts at any visit
-        if [board, alight].iter().all(|call| train.stops.iter().any(|stop| std::ptr::eq(stop, **call))) {
+        if [board, alight].iter().all(|call| train.stops.iter().any(|stop| std::ptr::eq(stop, *call))) {
             return true;
         }
         (0..train.stops.len())
