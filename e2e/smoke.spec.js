@@ -6,6 +6,7 @@ import { expect, test } from '@playwright/test';
 const START_NAME = 'Alpha Central';
 const START_ID = 'alpha:A1';
 const DESTINATION = 'Beta City';
+const OTHER_START_NAME = 'Alpha West';
 const STREAM_PATH = '/api/reachability/stream';
 const BROWSER_SEARCH_PATH = '/api/browser-searches';
 
@@ -44,6 +45,61 @@ async function openJourneyToDestination(page) {
     await expect(page.locator('#stationDetailsBody .journey-dest')).toContainText(DESTINATION);
     await expect(page.locator('#stationDetailsBody .train-badge').first()).toBeVisible();
 }
+
+test.describe('in Austria', () => {
+    test.use({ timezoneId: 'Europe/Vienna' });
+
+    test('on a first visit, typing after a click replaces the example station', async ({ page }) => {
+        // The mini profile has no Krems Bahnhof, Austria's example, so its lookup gets Alpha Central
+        await page.route('**/api/stations/search?*', route => route.continue({
+            url: route.request().url().replace('Krems%20Bahnhof', encodeURIComponent(START_NAME))
+        }));
+        await openPage(page);
+        const field = page.locator('#searchInput');
+        await expect(field).toHaveValue(START_NAME);
+        await expect(field).toBeFocused();
+
+        await field.click();
+        await page.keyboard.type(OTHER_START_NAME);
+
+        await expect(field).toHaveValue(OTHER_START_NAME);
+    });
+});
+
+test('Enter and Go search from the station the field names, and Go from none without a match', async ({ page }) => {
+    await openPage(page);
+    const field = page.locator('#searchInput');
+
+    await field.fill('alpha w');
+    await field.press('Enter');
+    await expect(field).toHaveValue(OTHER_START_NAME);
+
+    await field.fill('no such station');
+    await page.locator('#calculateBtn').click();
+    await expect(page.locator('#stationResults .no-results')).toBeVisible();
+    await expect(page.locator('#reachableCount')).toHaveText('—');
+
+    await field.fill(START_NAME);
+    await page.locator('#calculateBtn').click();
+    await expect(page).toHaveURL(new RegExp(`from=${START_ID}`));
+    await expectStationsReached(page);
+});
+
+test('the arrow keys mark a result and Enter picks it', async ({ page }) => {
+    await openPage(page);
+    const field = page.locator('#searchInput');
+
+    await field.fill('alpha');
+    const second = page.locator('#stationResults .station-item').nth(1);
+    const name = await second.getAttribute('data-name');
+    await field.press('ArrowDown');
+    await field.press('ArrowDown');
+    await expect(second).toHaveAttribute('aria-selected', 'true');
+    await field.press('Enter');
+
+    await expect(field).toHaveValue(name);
+    await expect(page.locator('#stationResults .station-item')).toHaveCount(0);
+});
 
 test('a search streamed by the server lists its stations and opens a journey', async ({ page }) => {
     // Without the engine's data the page searches on the server

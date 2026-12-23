@@ -2,7 +2,7 @@ import { isUpdatingTimetables } from './server-status.js';
 import { initMap, jumpToBounds, LAYERS, onEmptyMapClick, onPointClick, setAreasVisible } from './map.js';
 import { closeStationDetails, initStationDetails, showStationDetails } from './station-details.js';
 import { initResultList, refreshResultList, renderIfStale } from './result-list.js';
-import { initSearch, prefillStation, setStation } from './search.js';
+import { initSearch, prefillStation, setStation, settleStation } from './search.js';
 import { applyQuery, initQueryForm, showQueryForm } from './query-form.js';
 import { calculate, getJourney, initReachability } from './reachability.js';
 import { startBrowserEngine } from './browser-engine.js';
@@ -90,7 +90,7 @@ function selectStation(station) {
 initIntroHint();
 initSearch(selectStation);
 initQueryForm(setAreasVisible);
-initReachability(() => selectedStation, refreshResultList);
+initReachability(async () => (await settleStation(selectStation) ? selectedStation : null), refreshResultList);
 
 const deepLink = readDeepLink();
 const linkedStation = deepLink ? fillFormFromLink(deepLink) : Promise.resolve(null);
