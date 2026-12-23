@@ -16,6 +16,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.zip.ZipFile;
@@ -47,6 +48,7 @@ public class GtfsTripLoader {
                       Map<String, String> rawToCanonicalService,
                       Map<String, String> rawToCanonicalStop, Map<String, Station> stations,
                       Set<String> hiddenRawStops, Map<String, NotRailRules.Rule> notRailTrips,
+                      Map<String, NotRailRules.Rule> coachStops,
                       Map<String, NotRailRules.Rule> notRailStops, TripFrequencies frequencies) {}
 
     Map<String, RailRoute> loadRoutes(ZipFile zipFile, String source) throws IOException {
@@ -88,6 +90,10 @@ public class GtfsTripLoader {
         if (!unknown.isEmpty()) {
             log.warn("  {} stop(s) that not-rail rules name are not in the feed: {}", unknown.size(), unknown);
         }
+    }
+
+    Map<String, NotRailRules.Rule> coachStops(Map<String, GtfsStopLoader.GtfsStop> stops, String source) {
+        return notRailRules.coachStops(source, stops.values());
     }
 
     static List<RemovedStation> removedStations(FeedTables tables) {
@@ -178,7 +184,7 @@ public class GtfsTripLoader {
         for (Map.Entry<String, List<GtfsStopTime>> tripEntry : stopTimesByTrip.entrySet()) {
             List<GtfsStopTime> stopTimes = tripEntry.getValue();
             stopTimes.removeIf(st -> tables.hiddenRawStops().contains(st.stopId()));
-            Optional<NotRailRules.Rule> coach = coachRule(stopTimes, tables.source());
+            Optional<NotRailRules.Rule> coach = coachRule(stopTimes, tables);
             if (coach.isPresent()) {
                 stopTimes.forEach(st -> tables.notRailStops().putIfAbsent(st.stopId(), coach.get()));
                 continue;
@@ -377,9 +383,8 @@ public class GtfsTripLoader {
                 .build()).toList();
     }
 
-    private Optional<NotRailRules.Rule> coachRule(List<GtfsStopTime> stopTimes, String source) {
-        if (!notRailRules.hasStopPrefixRules(source)) return Optional.empty();
-        return stopTimes.stream().map(st -> notRailRules.ofStop(source, st.stopId())).flatMap(Optional::stream)
+    private static Optional<NotRailRules.Rule> coachRule(List<GtfsStopTime> stopTimes, FeedTables tables) {
+        return stopTimes.stream().map(st -> tables.coachStops().get(st.stopId())).filter(Objects::nonNull)
                 .findFirst();
     }
 
@@ -388,8 +393,9 @@ public class GtfsTripLoader {
                                  Map<String, String> rawToCanonicalService,
                                  Map<String, String> rawToCanonicalStop, Map<String, Station> stations,
                                  Set<String> hiddenRawStops, Map<String, NotRailRules.Rule> notRailTrips,
+                                 Map<String, NotRailRules.Rule> coachStops,
                                  Map<String, NotRailRules.Rule> notRailStops, TripFrequencies frequencies) {
         return new FeedTables(source, clock, routes, trips, services, rawToCanonicalService, rawToCanonicalStop,
-                stations, hiddenRawStops, notRailTrips, notRailStops, frequencies);
+                stations, hiddenRawStops, notRailTrips, coachStops, notRailStops, frequencies);
     }
 }
