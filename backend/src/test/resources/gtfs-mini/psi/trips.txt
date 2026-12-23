@@ -1,0 +1,11 @@
+route_id,service_id,trip_id,trip_short_name,trip_headsign
+S1,D,PS1,S 1011,Psi B
+R7,D,PS2,R 7022,Psi C
+S1,D,PS3,S 1013,Psi B
+R7,D,PS4,R 7024,Psi C
+S1,D,PS5,S 1015,Psi B
+S1,D,PS6,S 1016,Psi A
+S1,D,PS11,1031,Psi B
+S1,D,PS12,1031,Psi C
+S1,D,PS13,1033,Psi B
+S1,D,PS14,1033,Psi C

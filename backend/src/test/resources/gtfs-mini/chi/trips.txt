@@ -1,0 +1,10 @@
+route_id,service_id,trip_id,trip_short_name,trip_headsign
+CE,WD,CH1,100,Chi East
+CE,ALL,CH2a,200,Chi Middle
+CE,ALL,CH2b,200,Chi East
+CE,ALL,CH3,300,Chi Middle
+CR,ALL,CH4a,400,Chi Middle
+CR,ALL,CH4b,400,Chi Middle
+CE,SA,CH6,600,Chi Middle
+CR,FEW,CH7,700,Chi Middle
+CR,ALL,CH8,800,Chi Return

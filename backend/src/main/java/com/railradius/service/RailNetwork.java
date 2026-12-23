@@ -40,6 +40,10 @@ final class RailNetwork {
     private final Map<String, List<String>> tripStops = new ConcurrentHashMap<>();
     // trip ID -> train number, headsign and operator
     private final Map<String, TripInfo> tripInfos = new ConcurrentHashMap<>();
+    // The trip pairs a passenger stays seated between, as their feeds say
+    private final List<SeatTransfers.Pair> seatTransfers = new CopyOnWriteArrayList<>();
+    // trip ID -> the vehicle's run it belongs to in its feed; only of feeds whose cut trains need it (TrainNumberFeeds)
+    private final Map<String, String> tripBlocks = new ConcurrentHashMap<>();
     // service ID -> the days it runs; only services of rail trips
     private final Map<String, ServiceDays> services = new ConcurrentHashMap<>();
     // source -> how long its trains run
@@ -86,6 +90,32 @@ final class RailNetwork {
     /** The days the trip runs; {@link ServiceDays#EVERY_DAY} if its feed has no calendar entry for it. */
     ServiceDays getServiceDays(String tripId) {
         return tripServiceDays.getOrDefault(tripId, ServiceDays.EVERY_DAY);
+    }
+
+    TripInfo tripInfo(String tripId) {
+        return tripInfos.get(tripId);
+    }
+
+    /** The info of a trip that only the store has, joined from the network's ({@link ThroughTrains}). */
+    void addTripInfo(String tripId, TripInfo info) {
+        tripInfos.put(tripId, info);
+    }
+
+    void addSeatTransfers(Collection<SeatTransfers.Pair> pairs) {
+        seatTransfers.addAll(pairs);
+    }
+
+    List<SeatTransfers.Pair> seatTransfers() {
+        return List.copyOf(seatTransfers);
+    }
+
+    void addBlocks(Map<String, String> blocks) {
+        tripBlocks.putAll(blocks);
+    }
+
+    /** The trip's block in its feed; null if it has none or its feed's are not kept. */
+    String block(String tripId) {
+        return tripBlocks.get(tripId);
     }
 
     DataQuality getQuality(String tripId) {

@@ -36,8 +36,8 @@ final class RailTripReader {
      */
     record RailRoute(String name, String operator, String category, String agencyId) {}
 
-    /** {@code serviceId} is the raw ID from trips.txt, null if missing. */
-    record RailTrip(String routeId, String serviceId, TripInfo info, DataQuality quality) {}
+    /** {@code serviceId} and {@code blockId} are the raw IDs from trips.txt, null if missing. */
+    record RailTrip(String routeId, String serviceId, TripInfo info, DataQuality quality, String blockId) {}
 
     private RailTripReader() {}
 
@@ -118,6 +118,7 @@ final class RailTripReader {
             int headsignCol = csv.column("trip_headsign");
             int categoryCol = categoryColumn != null ? csv.column(categoryColumn) : -1;
             int qualityCol = csv.column(QUALITY_COLUMN);
+            int blockCol = csv.column("block_id");
             for (String[] row = csv.next(); row != null; row = csv.next()) {
                 String tripId = field(row, tripCol);
                 String routeId = field(row, routeCol);
@@ -128,7 +129,7 @@ final class RailTripReader {
                         route.operator());
                 String quality = field(row, qualityCol);
                 trips.put(tripId, new RailTrip(routeId, field(row, serviceCol), info,
-                        quality == null ? feedQuality : DataQuality.parse(quality)));
+                        quality == null ? feedQuality : DataQuality.parse(quality), field(row, blockCol)));
             }
         }
         return trips;
