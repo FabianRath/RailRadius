@@ -92,6 +92,18 @@ public class GtfsTripLoader {
         }
     }
 
+    /** How many trips each rule on coach stops dropped; none may mean that the feed marks its buses another way now. */
+    private void logCoachTrips(Map<NotRailRules.Rule, Integer> coachTrips, String source) {
+        for (NotRailRules.Rule rule : notRailRules.coachStopRules(source)) {
+            Integer dropped = coachTrips.get(rule);
+            if (dropped == null) {
+                log.warn("  not-rail rule {} dropped no trip", rule.text());
+            } else {
+                log.info("  not-rail rule {} dropped {} trips", rule.text(), dropped);
+            }
+        }
+    }
+
     Map<String, NotRailRules.Rule> coachStops(Map<String, GtfsStopLoader.GtfsStop> stops, String source) {
         return notRailRules.coachStops(source, stops.values());
     }
@@ -142,8 +154,9 @@ public class GtfsTripLoader {
             return List.of();
         }
         List<ParsedFeed.Trip> parsedTrips = new ArrayList<>();
-        TripRowBatcher<GtfsStopTime> batcher =
-                new TripRowBatcher<>(tripBatchSize, stopTimesByTrip -> addTrips(stopTimesByTrip, tables, parsedTrips));
+        Map<NotRailRules.Rule, Integer> coachTrips = new HashMap<>();
+        TripRowBatcher<GtfsStopTime> batcher = new TripRowBatcher<>(tripBatchSize,
+                stopTimesByTrip -> addTrips(stopTimesByTrip, tables, parsedTrips, coachTrips));
         int railRowsRead = 0;
         int nonRailRowsSkipped = 0;
         try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "stop_times.txt")) {
@@ -175,17 +188,19 @@ public class GtfsTripLoader {
         }
         int edgesAdded = batcher.finish();
         log.info("  Trips: {}, edges: {}", batcher.tripCount(), edgesAdded);
+        logCoachTrips(coachTrips, tables.source());
         return parsedTrips;
     }
 
     private int addTrips(Map<String, List<GtfsStopTime>> stopTimesByTrip, FeedTables tables,
-                         List<ParsedFeed.Trip> parsedTrips) {
+                         List<ParsedFeed.Trip> parsedTrips, Map<NotRailRules.Rule, Integer> coachTrips) {
         EdgeCounts counts = new EdgeCounts();
         for (Map.Entry<String, List<GtfsStopTime>> tripEntry : stopTimesByTrip.entrySet()) {
             List<GtfsStopTime> stopTimes = tripEntry.getValue();
             stopTimes.removeIf(st -> tables.hiddenRawStops().contains(st.stopId()));
             Optional<NotRailRules.Rule> coach = coachRule(stopTimes, tables);
             if (coach.isPresent()) {
+                coachTrips.merge(coach.get(), 1, Integer::sum);
                 stopTimes.forEach(st -> tables.notRailStops().putIfAbsent(st.stopId(), coach.get()));
                 continue;
             }
