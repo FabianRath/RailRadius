@@ -7,6 +7,7 @@ const START_NAME = 'Alpha Central';
 const START_ID = 'alpha:A1';
 const DESTINATION = 'Beta City';
 const OTHER_START_NAME = 'Alpha West';
+const OTHER_START_ID = 'alpha:A4';
 // Chain Junction Hbf and Epsilon Junction, 180 km apart and as well connected
 const SHARED_NAME = 'Junction';
 const STREAM_PATH = '/api/reachability/stream';
@@ -27,6 +28,21 @@ function watchSearches(page) {
 async function openPage(page, path = '/') {
     await page.goto(path);
     await expect(page.locator('#themeToggle')).toBeVisible();
+}
+
+/** Holds the matching request back; the answered function sends it on and waits until the page has its answer. */
+async function holdBack(page, url) {
+    let release;
+    const released = new Promise(resolve => { release = resolve; });
+    await page.route(url, async route => {
+        await released;
+        await route.continue();
+    });
+    return async () => {
+        const answered = page.waitForResponse(url);
+        release();
+        await answered;
+    };
 }
 
 async function searchFromStart(page) {
@@ -66,6 +82,34 @@ test.describe('in Austria', () => {
 
         await expect(field).toHaveValue(OTHER_START_NAME);
     });
+
+    test('Go searches a name typed before the example station came in', async ({ page }) => {
+        const answerLookup = await holdBack(page, '**/api/stations/search?q=Krems*');
+        await openPage(page);
+        await page.locator('#searchInput').click();
+        await page.keyboard.type(OTHER_START_NAME);
+        await answerLookup();
+
+        await page.locator('#calculateBtn').click();
+
+        await expect(page.locator('#searchInput')).toHaveValue(OTHER_START_NAME);
+        await expect(page).toHaveURL(new RegExp(`from=${OTHER_START_ID}`));
+        await expectStationsReached(page);
+    });
+});
+
+test('a name typed before a deep link\'s station came in is not replaced by it', async ({ page }) => {
+    const answerLookup = await holdBack(page, `**/api/stations/${encodeURIComponent(START_ID)}`);
+    await openPage(page, `/?from=${START_ID}&transfers=2`);
+    await page.locator('#searchInput').click();
+    await page.keyboard.type(OTHER_START_NAME);
+    await answerLookup();
+
+    await page.locator('#calculateBtn').click();
+
+    await expect(page.locator('#searchInput')).toHaveValue(OTHER_START_NAME);
+    await expect(page).toHaveURL(new RegExp(`from=${OTHER_START_ID}`));
+    await expectStationsReached(page);
 });
 
 test('Enter and Go search from the station the field names, and Go from none without a match', async ({ page }) => {
@@ -90,9 +134,6 @@ test('Enter and Go search from the station the field names, and Go from none wit
 test('Go with a name stations of several towns share opens the list and searches nothing', async ({ page }) => {
     await openPage(page);
     const seen = watchSearches(page);
-    // The first Go needs a chosen station
-    await page.locator('#searchInput').fill(START_NAME);
-    await page.locator('#searchInput').press('Enter');
 
     await page.locator('#searchInput').fill(SHARED_NAME);
     await page.locator('#calculateBtn').click();

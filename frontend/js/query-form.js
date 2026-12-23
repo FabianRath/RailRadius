@@ -4,7 +4,6 @@ import {
 import { t } from './i18n.js';
 import { attachTooltip } from './tooltip.js';
 
-const calculateBtn = document.getElementById('calculateBtn');
 const transferInput = document.getElementById('transferInput');
 const transferMinus = document.getElementById('transferMinus');
 const transferPlus = document.getElementById('transferPlus');
@@ -77,10 +76,6 @@ export function initQueryForm(onAreasToggle) {
     initDropdown(networkCell, networkToggle, networkPanel);
     updateStepperButtons();
     updateTransferTimeHint();
-}
-
-export function showQueryForm() {
-    calculateBtn.disabled = false;
 }
 
 /** The query the form holds; typed values are clamped to their bounds. */

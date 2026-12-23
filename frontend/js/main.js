@@ -2,8 +2,8 @@ import { isUpdatingTimetables } from './server-status.js';
 import { initMap, jumpToBounds, LAYERS, onEmptyMapClick, onPointClick, setAreasVisible } from './map.js';
 import { closeStationDetails, initStationDetails, showStationDetails } from './station-details.js';
 import { initResultList, refreshResultList, renderIfStale } from './result-list.js';
-import { initSearch, prefillStation, setStation, settleStation } from './search.js';
-import { applyQuery, initQueryForm, showQueryForm } from './query-form.js';
+import { initSearch, isStationTyped, prefillStation, setStation, settleStation } from './search.js';
+import { applyQuery, initQueryForm } from './query-form.js';
 import { calculate, getJourney, initReachability } from './reachability.js';
 import { startBrowserEngine } from './browser-engine.js';
 import { initDebugOverlay, startDebugPolling, stopDebugPolling } from './debug.js';
@@ -84,7 +84,6 @@ async function openStation(stopId, fitMap = false) {
 
 function selectStation(station) {
     selectedStation = station;
-    showQueryForm();
 }
 
 initIntroHint();
@@ -109,7 +108,10 @@ Promise.all([coveredCountries, homeCountry, linkedStation, searchedFromLink])
         startBrowserEngine(station ?? centreOf(bounds));
     });
 
-/** Fills the form with the search a shared link describes; answers its station, or null if it doesn't exist. */
+/**
+ * Fills the form with the search a shared link describes; answers its station, or null if it doesn't exist or the
+ * visitor has typed another meanwhile.
+ */
 async function fillFormFromLink({ stationId, query }) {
     let station;
     try {
@@ -119,6 +121,7 @@ async function fillFormFromLink({ stationId, query }) {
         if (!await isUpdatingTimetables()) showStatus('error', t('status.linkedStationMissing'));
         return null;
     }
+    if (isStationTyped()) return null;
     applyQuery(query);
     setStation(station, selectStation);
     return station;

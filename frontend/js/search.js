@@ -129,11 +129,16 @@ function markItem(index) {
 export async function prefillStation(example, onSelect) {
     try {
         const station = pickExampleStation(await searchStations(example.name), example);
-        if (!station || searchInput.value) return;
+        if (!station || isStationTyped()) return;
         setStation(station, onSelect);
     } catch (error) {
         console.error('Example station lookup failed:', error);
     }
+}
+
+/** Whether the field holds a text; asked before the page fills in a station, which must not replace a typed one. */
+export function isStationTyped() {
+    return searchInput.value !== '';
 }
 
 /** Shows the station in the search field and selects it, as if it had been picked from the results. */
