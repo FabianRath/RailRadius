@@ -44,11 +44,12 @@ public final class GtfsTime {
     }
 
     /**
-     * Whole minutes from {@code fromSeconds} to {@code toSeconds}. Feeds restart times at midnight
-     * on some trips, so a diff below -60 min is taken to cross midnight and gets +24 h.
+     * Minutes from {@code fromSeconds} to {@code toSeconds} as a clock without seconds shows them, so a journey's legs
+     * and waits add up to its whole time however many stops it has. Feeds restart times at midnight on some trips, so
+     * a diff below -60 min is taken to cross midnight and gets +24 h.
      */
     public static int diffMinutes(int fromSeconds, int toSeconds) {
-        int minutes = (toSeconds - fromSeconds) / SECONDS_PER_MINUTE;
+        int minutes = Math.floorDiv(toSeconds, SECONDS_PER_MINUTE) - Math.floorDiv(fromSeconds, SECONDS_PER_MINUTE);
         return minutes < OVERNIGHT_WRAP_THRESHOLD_MINUTES ? minutes + MINUTES_PER_DAY : minutes;
     }
 

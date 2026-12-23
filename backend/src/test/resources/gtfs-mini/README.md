@@ -92,5 +92,8 @@ Tiny feeds. `GtfsTestFixtures` zips each folder to `gtfs_<name>.zip`, where the 
 - **iota** (loaded alone, by the round-trip test of F24): I1 Iota Start, I2 Iota Hub, I3 Iota Loop, I4 Iota End
   - IT1: I1 08:00 → I2 09:00; IT4: I2 11:30 → I4 12:00 (a 150 min wait at I2)
   - IT2: I2 09:30 → I3 10:00; IT3: I3 10:30 → I2 11:00. With waits of at most 60 min, I4 is reached only by riding I2 → I3 → I2
+- **halfminute** (loaded alone, by the clock minutes tests): U1 Half Start, U2 Half First Halt, U3 Half Second Halt, U4 Half Hub, U5 Half End, U6 Half Too Soon. Times on the half minute, as Czechia and Poland publish them
+  - UT1 RE5: U1 08:00:00 → U2 08:14:30/08:15:00 → U3 08:29:30/08:30:00 → U4 08:44:30, 44 clock minutes whatever the stops between
+  - UT2 RE5: U4 08:50:00 → U5 09:20:30 (a wait of 5:30, 6 by the clock); UT3 RE5: U4 08:49:00 → U6 09:10:00 (4:30, though 5 by the clock, so not caught with a 5 minute minimum)
 - **theta** (loaded alone, by the same-result tests of #32; `calendar.txt`: ALL every day 2026-01-05 – 2026-03-29): Q1 Theta Start, Q2 Theta Hub, Q3 Theta North, Q4 Theta South
   - QT1 RE3: Q1 08:00 → Q2 08:30 → Q3 09:00; QT2 RE3: Q1 08:00 → Q2 08:30 → Q4 09:10. Two trains, equally good from Q1 to Q2, so not merged into one trip; the search rides the one first in trip ID order there

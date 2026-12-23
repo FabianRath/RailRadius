@@ -447,6 +447,25 @@ class ReachabilityServiceTest {
     }
 
     @Test
+    void minutesAreThoseBetweenTheClockTimesShownHoweverManyStopsLieBetween(@TempDir Path dir) throws Exception {
+        TransitGraph halves = GtfsTestFixtures.load(dir, "halfminute");
+
+        ReachableStation hub = find(query(halves, "halfminute:U1", 0, 5, 180), "halfminute:U4").orElseThrow();
+        assertThat(hub.getTotalDurationMinutes()).isEqualTo(44);
+        ReachableStation end = find(query(halves, "halfminute:U1", 1, 5, 180), "halfminute:U5").orElseThrow();
+        assertThat(end.getTotalDurationMinutes()).isEqualTo(80);
+        assertThat(end.getLegs()).extracting(JourneyLeg::getDurationMinutes).containsExactly(44, 6, 30);
+    }
+
+    @Test
+    void waitHalfAMinuteShortOfTheMinimumIsNotCaught(@TempDir Path dir) throws Exception {
+        TransitGraph halves = GtfsTestFixtures.load(dir, "halfminute");
+
+        assertThat(find(query(halves, "halfminute:U1", 1, 5, 180), "halfminute:U6")).isEmpty();
+        assertThat(find(query(halves, "halfminute:U1", 1, 4, 180), "halfminute:U6")).isPresent();
+    }
+
+    @Test
     void journeyThatPassesEveryStationOnceHasNoRoundTrip(@TempDir Path dir) throws Exception {
         ReachableStation end = find(query(GtfsTestFixtures.load(dir, "iota"), "iota:I1", 3, 0, 180), "iota:I4")
                 .orElseThrow();
