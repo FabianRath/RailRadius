@@ -128,6 +128,9 @@ test('a journey warns of missing common days, estimated trains and round trips',
         const response = await route.fetch();
         const journey = await response.json();
         const trains = journey.legs.filter(leg => leg.type === 'TRAIN');
+        // The mini trains run every day and so have no days to list
+        const runningDays = { weekdays: [], dayCount: 1, dates: ['2030-01-01'], lastDate: '2030-01-01' };
+        trains.forEach(train => { train.runningDays = runningDays; });
         trains[0].daysEstimated = true;
         trains.at(-1).breaksCommonDay = true;
         await route.fulfill({ response, json: { ...journey, hasCommonDay: false, roundTripStation: 'Loop Town' } });
