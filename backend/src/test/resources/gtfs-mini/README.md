@@ -100,7 +100,6 @@ Tiny feeds. `GtfsTestFixtures` zips each folder to `gtfs_<name>.zip`, where the 
   - X1: E1 10:00 → E2 10:30; X2: E2 10:40 → E5 11:00; X3: E5 11:10 → E6 11:30; X4: E2 15:00 → E6 15:30. E6 takes 1 transfer with a 4.5 h wait (within the API's 6 h ceiling), or 2 transfers in 90 min (B4 test)
   - S1 S7: E4 09:40 → E7 09:50. E7 is served only by the S-Bahn (B6 test)
 - **omega** (loaded alone, by the station search tests; `translations.txt` in the current format: O1 by `record_id` → "Cologne Main Station" and → "Köln Hbf" (its own name, dropped), O3 by `field_value` → "Lodz Factory Station", O2 a `stop_desc` translation that search ignores, O4 → "Skopje" (`en`), O5 → "Beijingnan" (`zh-Latn-pinyin`, not English)): O1 Köln Hbf (umlaut and a city in `station-aliases.txt`; its English translation is no display name, as the name is Latin), O2 Wiener Neustadt Hbf ("wien" only inside a longer word, so no "vienna" variant), O3 Łódź Fabryczna (letters NFD does not split), O4 Скопје (Cyrillic, so shown as "Skopje", #202), O5 北京南 (Han without an English translation, so it keeps its name), O6 Београд центар (Cyrillic without any translation, so the page shows it romanized and search finds it as "beograd", #205)
-  - OT1 RE8: O1 08:00 → O2 08:30 → O3 09:00; OT2 RE8: O3 10:00 → O1 11:00 (every station has an outgoing edge, so all are searchable)
   - OT3 RE8: O4 12:00 → O5 12:30; OT4 RE8: O5 13:00 → O4 13:30 (apart from O1–O3)
   - OT5 RE8: O4 14:00 → O6 14:30; OT6 RE8: O6 15:00 → O4 15:30
 - **iota** (loaded alone, by the round-trip test of F24): I1 Iota Start, I2 Iota Hub, I3 Iota Loop, I4 Iota End
@@ -111,3 +110,10 @@ Tiny feeds. `GtfsTestFixtures` zips each folder to `gtfs_<name>.zip`, where the 
   - UT2 RE5: U4 08:50:00 → U5 09:20:30 (a wait of 5:30, 6 by the clock); UT3 RE5: U4 08:49:00 → U6 09:10:00 (4:30, though 5 by the clock, so not caught with a 5 minute minimum)
 - **theta** (loaded alone, by the same-result tests of #32; `calendar.txt`: ALL every day 2026-01-05 – 2026-03-29): Q1 Theta Start, Q2 Theta Hub, Q3 Theta North, Q4 Theta South
   - QT1 RE3: Q1 08:00 → Q2 08:30 → Q3 09:00; QT2 RE3: Q1 08:00 → Q2 08:30 → Q4 09:10. Two trains, equally good from Q1 to Q2, so not merged into one trip; the search rides the one first in trip ID order there
+- **nu** (loaded alone, by `PassengerStopsTest`; `pickup_type` and `drop_off_type` are given below as pickup/drop-off where not 0/0): NA Nu Start, NB Nu Tunnel, NC Nu Boarding Only, ND Nu Leaving Only, NE Nu End, NF Nu Branch, NG Nu South, NH Nu Request, NI Nu Terminus, NM Nu Closed, NO Nu Yard, NP Nu Sidings
+  - NT1: NA 08:00 (0/1) → NB 08:10 (1/1) → NC 08:20 (0/1) → ND 09:00/09:05 (1/0) → NE 09:30 (1/0). It runs through NB, which is no station; nobody gets off at NC or on at ND
+  - NT2: NC 08:40 → NF 09:00 (blank values, so open): caught from NT1 only if one could leave it at NC. NT3: NG 08:00 → ND 08:30: NT1 leaves ND 35 min later, but can't be boarded
+  - NT4: NG 12:00 → NH 12:10 (2/3, by arrangement, so a stop) → NI 12:20
+  - NT5: NA 16:00 → NM 16:30 (1/1): one stop left, so the trip is dropped and NM is no station
+  - NT6: NO 17:00 (1/0) → NF 17:10 → NI 17:40 → NP 17:50 (0/1): nobody can be on it before NF or after NI, so it runs NF → NI, and NO and NP are no stations
+  - NT7: NG 18:00 → NH 18:10/18:11 → NB 18:12 (1/1) → NH 18:14/18:15 → NI 18:30: the two calls at NH, next to each other once NB is left out, are one

@@ -34,7 +34,7 @@ import java.util.Objects;
 final class BrowserDataFile {
 
     /** Bump on every change of the layout: a browser with another version searches on the server. */
-    static final int FORMAT_VERSION = 6;
+    static final int FORMAT_VERSION = 7;
 
     private static final String ODBL_URL = "https://opendatacommons.org/licenses/odbl/1-0/";
     // The file has no other input to hash: its own content hash is its version (BrowserDataStore)
@@ -58,6 +58,9 @@ final class BrowserDataFile {
             writeStations(served, region, out);
             writeSequences(store, region, out);
             BrowserTripTimes.write(store, region.firstTrip(), region.endTrip(), out);
+            EventAccess access = store.access().range(region.firstEvent(), region.eventCount());
+            out.longs(access.noBoarding());
+            out.longs(access.noAlighting());
             writeDayPatterns(store, region, out);
             out.bytes(tripQualities(store, region));
             out.longs(regularDepartureWords(store, region));
@@ -81,6 +84,7 @@ final class BrowserDataFile {
         int[] tripFirstEvent = tripFirstEvents(sequenceStopCounts, tripSequence);
         int[] evStation = eventStations(sequenceStopCounts, sequenceStations, tripSequence, tripFirstEvent);
         BrowserTripTimes.Times times = BrowserTripTimes.read(in, tripFirstEvent);
+        EventAccess access = new EventAccess(in.longs(), in.longs());
         DayPatterns dayPatterns = DayPatterns.readFrom(in);
         int[] tripDayPattern = in.ints();
         byte[] tripQuality = in.bytes();
@@ -88,8 +92,8 @@ final class BrowserDataFile {
         in.checkAllRead();
         StationTable stationTable = StationTable.of(stations.stream().map(Station::getId).toList());
         TimetableStore store = TimetableStore.of(TimetableStoreBuilder.withoutTripNames(stationTable,
-                tripFirstEvent, evStation, times.evDepSec(), times.evArrSec(), dayPatterns, tripDayPattern,
-                tripQuality), regularDeparture);
+                tripFirstEvent, evStation, times.evDepSec(), times.evArrSec(), access, dayPatterns,
+                tripDayPattern, tripQuality), regularDeparture);
         return new BrowserData(stations, store, notice);
     }
 

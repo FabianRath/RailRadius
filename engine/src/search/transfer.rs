@@ -87,7 +87,8 @@ pub struct TransferRound {
     stations: Vec<usize>,
     // The round's arrivals, each station's together, in the order they came; what follows them is left from others
     grouped: Vec<AtomicU64>,
-    // Per record of the rides: whether its arrival is left out, being overtaken or at the start station
+    // Per record of the rides: whether its arrival is left out, being overtaken, at the start station or where
+    // passengers may not leave
     dropped: Vec<bool>,
     // Per part of the rides and station: how many of the part's arrivals it keeps, then where the next one goes
     part_next: Vec<Vec<u32>>,
@@ -331,7 +332,8 @@ impl TransferRound {
     }
 }
 
-/// Marks which records of the rides are dropped, `dropped` holding only theirs, and counts the others per station.
+/// Marks which records of the rides are dropped, `dropped` holding only theirs, among them those where passengers may
+/// not leave, and counts the others per station.
 fn count_kept(context: &RoundContext, range: Range<usize>, start_station: usize, dropped: &mut [bool],
               counts: &mut [u32]) {
     let (store, rides, progress) = (context.store, context.rides, context.progress);
@@ -346,6 +348,7 @@ fn count_kept(context: &RoundContext, range: Range<usize>, start_station: usize,
             let station = store.station(event);
             if station == start_station
                 || minutes >= context.limits.feed_limit(station)
+                || !store.may_alight(event)
                 || progress.reached_faster(progress.slot(trip, event), minutes, days)
             {
                 dropped[record - first_record] = true;

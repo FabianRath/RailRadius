@@ -41,7 +41,7 @@ public class GtfsTripLoader {
     private final PlaceholderTrips placeholderTrips = new PlaceholderTrips();
     private final NotRailRules notRailRules = new NotRailRules();
 
-    record GtfsStopTime(String stopId, int sequence, int arrivalSeconds, int departureSeconds) {}
+    record GtfsStopTime(String stopId, int sequence, int arrivalSeconds, int departureSeconds, byte access) {}
 
     record FeedTables(String source, FeedClock clock, Map<String, RailRoute> routes,
                       Map<String, RailTrip> trips, Map<String, ServiceDays> services,
@@ -152,6 +152,8 @@ public class GtfsTripLoader {
             int departureCol = csv.column("departure_time");
             int stopCol = csv.column("stop_id");
             int sequenceCol = csv.column("stop_sequence");
+            int pickupCol = csv.column("pickup_type");
+            int dropOffCol = csv.column("drop_off_type");
             for (String[] row = csv.next(); row != null; row = csv.next()) {
                 String tripId = field(row, tripCol);
                 String stopId = field(row, stopCol);
@@ -166,7 +168,8 @@ public class GtfsTripLoader {
                     continue;
                 }
                 batcher.add(tripId, new GtfsStopTime(stopId, intField(row, sequenceCol),
-                        timeOrNone(field(row, arrivalCol)), timeOrNone(field(row, departureCol))));
+                        timeOrNone(field(row, arrivalCol)), timeOrNone(field(row, departureCol)),
+                        StopAccess.of(intField(row, pickupCol), intField(row, dropOffCol))));
                 if (++railRowsRead % STOP_TIMES_PROGRESS_LOG_INTERVAL == 0) {
                     log.info("  ... {} rail stop_times read ({} non-rail skipped), {} trips buffered",
                             railRowsRead, nonRailRowsSkipped, batcher.bufferedTripCount());
@@ -251,7 +254,7 @@ public class GtfsTripLoader {
         for (int i = 0; i < stopTimes.size(); i++) {
             if (arrivals[i] == UntimedStops.NO_TIME) continue;
             GtfsStopTime st = stopTimes.get(i);
-            filled.add(new GtfsStopTime(st.stopId(), st.sequence(), arrivals[i], departures[i]));
+            filled.add(new GtfsStopTime(st.stopId(), st.sequence(), arrivals[i], departures[i], st.access()));
         }
         return filled;
     }
@@ -304,17 +307,16 @@ public class GtfsTripLoader {
 
     private static List<GtfsStopTime> shifted(List<GtfsStopTime> stopTimes, int shiftSeconds) {
         return stopTimes.stream().map(st -> new GtfsStopTime(st.stopId(), st.sequence(),
-                st.arrivalSeconds() + shiftSeconds, st.departureSeconds() + shiftSeconds)).toList();
+                st.arrivalSeconds() + shiftSeconds, st.departureSeconds() + shiftSeconds, st.access())).toList();
     }
 
     private static void addTrip(RailTrip trip, String tripId, List<GtfsStopTime> stopTimes, FeedTables tables,
                                 EdgeCounts counts, List<ParsedFeed.Trip> parsedTrips) {
         if (stopTimes.size() < 2) return;
+        List<GtfsStopTime> mapped = stopTimes.stream()
+                .filter(st -> tables.rawToCanonicalStop().containsKey(st.stopId())).toList();
         List<String> stopSequence = new ArrayList<>();
-        for (GtfsStopTime st : stopTimes) {
-            String canonical = tables.rawToCanonicalStop().get(st.stopId());
-            if (canonical != null) stopSequence.add(canonical);
-        }
+        mapped.forEach(st -> stopSequence.add(tables.rawToCanonicalStop().get(st.stopId())));
         if (stopSequence.size() < 2) return;
         List<Connection> connections = new ArrayList<>();
         for (int i = 0; i < stopTimes.size() - 1; i++) {
@@ -340,9 +342,16 @@ public class GtfsTripLoader {
                     .build());
             counts.added++;
         }
-        addOnReferenceClock(new ParsedFeed.Trip(tripId, stopSequence, trip.info(),
+        addOnReferenceClock(new ParsedFeed.Trip(tripId, stopSequence, accessOf(mapped), trip.info(),
                 tables.rawToCanonicalService().get(trip.serviceId()), trip.quality(), connections), tables,
                 parsedTrips);
+    }
+
+    private static byte[] accessOf(List<GtfsStopTime> stopTimes) {
+        if (stopTimes.stream().allMatch(st -> st.access() == StopAccess.OPEN)) return StopAccess.ALL_OPEN;
+        byte[] access = new byte[stopTimes.size()];
+        for (int stop = 0; stop < access.length; stop++) access[stop] = stopTimes.get(stop).access();
+        return access;
     }
 
     private static void addOnReferenceClock(ParsedFeed.Trip trip, FeedTables tables,
@@ -358,7 +367,7 @@ public class GtfsTripLoader {
                 continue;
             }
             String tripId = parts.size() == 1 ? trip.tripId() : trip.tripId() + PART_SEPARATOR + part.shiftSeconds();
-            parsedTrips.add(new ParsedFeed.Trip(tripId, trip.stopIds(), trip.info(),
+            parsedTrips.add(new ParsedFeed.Trip(tripId, trip.stopIds(), trip.access(), trip.info(),
                     partServiceId(trip.serviceId(), days, part, tables.services()), trip.quality(),
                     shifted(trip.connections(), tripId, part.shiftSeconds())));
         }

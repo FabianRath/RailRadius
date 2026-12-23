@@ -28,7 +28,7 @@ record StationCounts(int[] nextStationCount, int[] stoppingTripCount) {
         int stationCount = parts.stations().size();
         boolean[] countedEvent = countedEvents(parts.tripFirstEvent(), parts.tripQuality(), counted);
         return new StationCounts(
-                nextStationCounts(stationCount, parts.depStart(), parts.depEvent(), parts.evStation(), countedEvent),
+                nextStationCounts(stationCount, parts, countedEvent),
                 stoppingTripCounts(stationCount, parts.tripFirstEvent(), parts.evStation(), countedEvent));
     }
 
@@ -42,16 +42,19 @@ record StationCounts(int[] nextStationCount, int[] stoppingTripCount) {
         return counted;
     }
 
-    private static int[] nextStationCounts(int stationCount, int[] depStart, int[] depEvent, int[] evStation,
+    /** Only over the departures passengers may board: a station they can only leave at is no start. */
+    private static int[] nextStationCounts(int stationCount, TimetableStoreBuilder.Parts parts,
                                            boolean[] countedEvent) {
+        int[] depStart = parts.depStart();
+        int[] depEvent = parts.depEvent();
         int[] counts = new int[stationCount];
         // The station that last counted each next station, so each counts once per station
         int[] countedBy = new int[stationCount];
         Arrays.fill(countedBy, NOT_SEEN);
         for (int station = 0; station < stationCount; station++) {
             for (int position = depStart[station]; position < depStart[station + 1]; position++) {
-                if (!countedEvent[depEvent[position]]) continue;
-                int next = evStation[depEvent[position] + 1];
+                if (!countedEvent[depEvent[position]] || !parts.access().mayBoard(depEvent[position])) continue;
+                int next = parts.evStation()[depEvent[position] + 1];
                 if (countedBy[next] == station) continue;
                 countedBy[next] = station;
                 counts[station]++;

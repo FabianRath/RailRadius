@@ -38,6 +38,8 @@ final class RailNetwork {
     private final Map<String, List<Connection>> connections = new ConcurrentHashMap<>();
     // trip ID -> ordered stop IDs
     private final Map<String, List<String>> tripStops = new ConcurrentHashMap<>();
+    // trip ID -> its stops' StopAccess, in their order; only trips with a stop that is not open
+    private final Map<String, byte[]> tripAccess = new ConcurrentHashMap<>();
     // trip ID -> train number, headsign and operator
     private final Map<String, TripInfo> tripInfos = new ConcurrentHashMap<>();
     // The trip pairs a passenger stays seated between, as their feeds say
@@ -85,6 +87,11 @@ final class RailNetwork {
 
     List<String> getStopsOnTrip(String tripId) {
         return tripStops.getOrDefault(tripId, Collections.emptyList());
+    }
+
+    /** The {@link StopAccess} of the trip's stops, {@link StopAccess#ALL_OPEN} if all are open. */
+    byte[] getStopAccess(String tripId) {
+        return tripAccess.getOrDefault(tripId, StopAccess.ALL_OPEN);
     }
 
     /** The days the trip runs; {@link ServiceDays#EVERY_DAY} if its feed has no calendar entry for it. */
@@ -178,7 +185,10 @@ final class RailNetwork {
         List<FeedTimespan> feeds = feedTimespans.values().stream()
                 .sorted(Comparator.comparing(FeedTimespan::source))
                 .toList();
-        return new BinaryCacheStore.BinaryCacheData(List.copyOf(stations.values()),
+        // Not the places every train only passes
+        List<Station> servedStations = stations.values().stream()
+                .filter(station -> store.stations().indexOf(station.getId()).isPresent()).toList();
+        return new BinaryCacheStore.BinaryCacheData(servedStations,
                 Collections.unmodifiableMap(translatedNames), storeTripInfos, feeds, store);
     }
 
@@ -227,8 +237,15 @@ final class RailNetwork {
         services.putAll(serviceDaysById);
     }
 
-    /** serviceId may be null or unknown; the trip then runs every day. Add its service first. */
+    /** A trip whose every stop is open to passengers. */
     void addTrip(String tripId, List<String> stopIds, TripInfo info, String serviceId, DataQuality quality) {
+        addTrip(tripId, stopIds, StopAccess.ALL_OPEN, info, serviceId, quality);
+    }
+
+    /** serviceId may be null or unknown; the trip then runs every day. Add its service first. */
+    void addTrip(String tripId, List<String> stopIds, byte[] access, TripInfo info, String serviceId,
+                 DataQuality quality) {
+        if (access.length > 0) tripAccess.put(tripId, access);
         tripStops.put(tripId, stopIds);
         tripInfos.put(tripId, info);
         if (quality.isEstimated()) estimatedTripQualities.put(tripId, quality);
