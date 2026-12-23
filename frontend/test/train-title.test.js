@@ -32,6 +32,14 @@ test('a name that has the number is the title', () => {
     assert.equal(title('G106', 'G106'), 'G106');
 });
 
+test('a line without a train number is the title', () => {
+    assert.equal(title('RER B', null), 'RER B');
+});
+
+test('a brand comes before the number', () => {
+    assert.equal(title('ZOU!', '17466'), 'ZOU! 17466');
+});
+
 test('a route description is no train name', () => {
     assert.equal(title('Rijeka - Zagreb Glavni kolodvor', '701'), 'Train 701');
 });

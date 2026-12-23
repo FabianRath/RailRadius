@@ -3,25 +3,32 @@ package com.railradius.service;
 import com.railradius.util.ResourceLines;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
- * Turns a feed's train names, numbers, categories and headsigns into what passengers see, by the replacements per
- * feed in {@code train-name-rules.txt}: "0083_FR" is a "FR", "London Waterloo to Woking" goes to its last station.
+ * Turns a feed's train names, numbers, categories, headsigns and operators into what passengers see, by the
+ * replacements per feed in {@code train-name-rules.txt}: "0083_FR" is a "FR", "London Waterloo to Woking" goes to its
+ * last station.
  */
 final class TrainNameRules {
 
     private static final String RESOURCE = "/train-name-rules.txt";
     private static final int FIELDS = 4;
 
-    private enum Field { NAME, NUMBER, CATEGORY, HEADSIGN }
+    private enum Field { NAME, NUMBER, CATEGORY, HEADSIGN, OPERATOR }
 
-    private record Rule(String source, Field field, Pattern pattern, String replacement) {}
+    private record Target(String source, Field field) {}
 
-    private final List<Rule> rules;
+    private record Rule(Target target, Pattern pattern, String replacement) {}
+
+    private final Map<Target, List<Rule>> rules;
 
     TrainNameRules() {
-        rules = ResourceLines.read(RESOURCE).stream().map(TrainNameRules::parse).toList();
+        rules = ResourceLines.read(RESOURCE).stream().map(TrainNameRules::parse)
+                .collect(Collectors.groupingBy(Rule::target));
     }
 
     String name(String source, String routeName) {
@@ -40,12 +47,15 @@ final class TrainNameRules {
         return apply(source, Field.HEADSIGN, tripHeadsign);
     }
 
+    String operator(String source, String agencyName) {
+        return apply(source, Field.OPERATOR, agencyName);
+    }
+
     /** The value after every rule of its field in order; null where nothing is left. */
     private String apply(String source, Field field, String value) {
         if (value == null) return null;
         String result = value;
-        for (Rule rule : rules) {
-            if (rule.field() != field || !rule.source().equals(source)) continue;
+        for (Rule rule : rules.getOrDefault(new Target(source, field), List.of())) {
             result = rule.pattern().matcher(result).replaceFirst(rule.replacement());
         }
         return result.isBlank() ? null : result.strip();
@@ -55,6 +65,7 @@ final class TrainNameRules {
     private static Rule parse(String line) {
         String[] fields = line.split(";", -1);
         if (fields.length != FIELDS) throw new IllegalStateException("Invalid train name rule: " + line);
-        return new Rule(fields[0], Field.valueOf(fields[1].toUpperCase()), Pattern.compile(fields[2]), fields[3]);
+        Field field = Field.valueOf(fields[1].toUpperCase(Locale.ROOT));
+        return new Rule(new Target(fields[0], field), Pattern.compile(fields[2]), fields[3]);
     }
 }

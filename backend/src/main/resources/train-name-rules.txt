@@ -2,7 +2,7 @@
 # a regular expression in one field; all lines of a feed apply in order. An empty result counts as missing: a train
 # without a headsign is headed for its last station, one without a name shows its number only.
 # Fields: name (route_short_name, else route_long_name), number (trip_short_name), category (the column in
-# train-category-columns.txt), headsign (trip_headsign).
+# train-category-columns.txt), headsign (trip_headsign), operator (agency_name).
 # Format: source;field;pattern;replacement
 # "0083_FR"
 italy;name;^\d+_;
@@ -32,9 +32,32 @@ france;category;^ICN$;Intercités de nuit
 france;category;^LYR$;TGV Lyria
 france;category;^NAV$;Navette
 france;category;^TRN$;
+# "734A", an internal line of long-distance trains
+france;name;^\d+[A-Z]$;
+# Line letters without the network: "B", "H". TER trains keep their name, number and headsign.
+france-idf;name;^[A-E]$;RER $0
+france-idf;name;^[H-V]$;Transilien $0
+# Mission codes ("EEVE", "EEVE01") and internal numbers ("123465", "129600-129601") of the RER and Transilien trains
+france-idf;number;^[A-Z]{4}\d+$;
+france-idf;number;^1\d{5}(-\d+)?$;
+france-idf;headsign;^[A-Z]{4}$;
+# "SUD_IV15", the region's trains between Marseille and Nice
+france-trsi;name;.*;ZOU!
+france-trsi;operator;.*;Transdev
+# "Madrid – Sevilla"
+spain-iryo;name;.*;iryo
+# Two trains in place of their line, from Gödöllő
+hungary-hev;name;^HÉV H1201/H1231$;H8
+# "HÉV H7049" on the line "H7": with its H the number would look like the line's name
+hungary-hev;number;^HÉV H;
+# "V01435 Praha jih vjezd", a junction
+czechia;headsign;^V\d+ .*$;
 # "S1 - 24014", "RE_11 - 2153"
 italy-trenord;number;^.* - ;
 marc;number;^Train ;
+# Copenhagen's S-trains: a line letter, and numbers ("611215") passengers never see
+denmark;name;^(A|Bx?|C|E|F|H)$;S-tog $1
+denmark;number;^6\d{5}$;
 # "London Waterloo to Southampton Central", cut off at 40 characters
 great-britain;headsign;.*;
 # "LW - Union Station GO"

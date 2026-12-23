@@ -128,11 +128,13 @@ final class RailTripReader {
                 String routeId = field(row, routeCol);
                 RailRoute route = routeId != null ? railRoutes.get(routeId) : null;
                 if (tripId == null || route == null) continue;
-                TripInfo info = tripInfo(source, field(row, shortNameCol), NAME_RULES.category(source, field(row, categoryCol)),
+                String shortName = field(row, shortNameCol);
+                String category = field(row, categoryCol);
+                TripInfo info = tripInfo(source, shortName, NAME_RULES.category(source, category),
                         names.english(source, field(row, headsignCol)), route);
                 String quality = field(row, qualityCol);
                 trips.put(tripId, new RailTrip(routeId, field(row, serviceCol), info,
-                        trainNumber(field(row, shortNameCol), field(row, categoryCol), route.category()),
+                        trainNumber(shortName, category, route.category()),
                         quality == null ? feedQuality : DataQuality.parse(quality)));
             }
         }
@@ -156,7 +158,7 @@ final class RailTripReader {
     /**
      * The train number and direction as passengers see them. Some feeds have the number in the headsign (SNCF) or in
      * front of it (TCDD), or a route in the number's place (Elron); the headsign is then null, and the trip's last
-     * station names the direction.
+     * station names the direction. Sweden's names its routes by the train number.
      */
     private static TripInfo tripInfo(String source, String tripShortName, String tripCategory, String tripHeadsign,
                                      RailRoute route) {
@@ -169,7 +171,9 @@ final class RailTripReader {
         } else if (headsign != null && shortName != null && headsign.startsWith(shortName + " ")) {
             headsign = null;
         }
-        return new TripInfo(trainNumber(shortName, tripCategory, route.category()), headsign, route.operator());
+        if (shortName == null && route.category() != null) shortName = route.name();
+        return new TripInfo(trainNumber(shortName, tripCategory, route.category()), headsign,
+                NAME_RULES.operator(source, route.operator()));
     }
 
     /** A trip's own category comes first; the route's category only goes in front of a bare number. */
