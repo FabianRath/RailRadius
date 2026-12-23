@@ -78,6 +78,11 @@ impl Timetable {
     }
 }
 
+/// The minutes between two times as a clock without seconds shows them.
+fn clock_minutes(from: i64, to: i64) -> i64 {
+    to.div_euclid(60) - from.div_euclid(60)
+}
+
 /// Where a train of one date is: seconds since the epoch at each stop, and the latest departure from the start of a
 /// journey that is on board when it arrives there.
 struct Run {
@@ -161,7 +166,7 @@ fn fastest(timetable: &Timetable, changes: Changes, max_changes: usize) -> Vec<V
         for run in &runs {
             for (stop, call) in trains[run.train].stops.iter().enumerate().skip(1) {
                 if let Some(started) = run.started[stop].filter(|_| call.station != timetable.start) {
-                    let journey = (at(run, call.arrival) - started) / 60;
+                    let journey = clock_minutes(started, at(run, call.arrival));
                     let shortest = &mut minutes[call.station];
                     *shortest = Some(shortest.map_or(journey, |other| other.min(journey)));
                 }
@@ -292,9 +297,9 @@ fn journey(timetable: &Timetable, store: &Store, rides: &[Ride], station: usize)
                     && waits(*shift) <= i64::from(timetable.max_wait_minutes) * 60
             };
             day_shift = (day_shift - 3..=day_shift + 3).find(fits).ok_or("No wait within the limits")?;
-            minutes += waits(day_shift) / 60;
+            minutes += clock_minutes(arrived, departure + i64::from(day_shift) * DAY);
         }
-        minutes += i64::from(alight.arrival - board.departure) / 60;
+        minutes += clock_minutes(i64::from(board.departure), i64::from(alight.arrival));
         arrived = Some(i64::from(alight.arrival) + i64::from(day_shift) * DAY);
         at = alight.station;
         legs.push((board, alight, day_shift));
@@ -343,8 +348,11 @@ fn random_days(random: &mut Random) -> Option<Vec<i32>> {
 }
 
 /// `latest_start_hours` above 24 gives trains that leave after midnight of their service day, as GTFS writes them.
+/// Half of the timetables run on whole minutes, the others on half ones, as Czechia and Poland publish theirs.
 fn random_timetable(random: &mut Random, latest_start_hours: u64) -> Timetable {
     let stations = 4 + random.below(6) as usize;
+    let half_minutes = 1 + random.below(2);
+    let half_minute = |random: &mut Random| 30 * random.below(half_minutes) as i32;
     let mut trains: Vec<Train> = Vec::new();
     for _ in 0..4 + random.below(22) {
         if !trains.is_empty() && random.below(6) == 0 {
@@ -358,7 +366,7 @@ fn random_timetable(random: &mut Random, latest_start_hours: u64) -> Timetable {
             continue;
         }
         let stop_count = 2 + random.below(5) as usize;
-        let mut seconds = 60 * random.below(latest_start_hours * 60) as i32;
+        let mut seconds = 60 * random.below(latest_start_hours * 60) as i32 + half_minute(random);
         let slowest_hop = if random.below(4) == 0 { 500 } else { 90 };
         let mut stops: Vec<Stop> = Vec::new();
         while stops.len() < stop_count {
@@ -367,7 +375,7 @@ fn random_timetable(random: &mut Random, latest_start_hours: u64) -> Timetable {
                 continue;
             }
             let arrival = if stops.is_empty() { NO_LEG } else { seconds };
-            seconds += 60 * random.below(8) as i32;
+            seconds += 60 * random.below(8) as i32 + half_minute(random);
             let last = stops.len() == stop_count - 1;
             stops.push(Stop {
                 station,
@@ -375,7 +383,7 @@ fn random_timetable(random: &mut Random, latest_start_hours: u64) -> Timetable {
                 departure: if last { NO_LEG } else { seconds },
                 regular: random.below(40) != 0,
             });
-            seconds += 60 * (1 + random.below(slowest_hop) as i32);
+            seconds += 60 * (1 + random.below(slowest_hop) as i32) + half_minute(random);
         }
         trains.push(Train { stops, days: random_days(random), live: random.below(12) != 0 });
     }
@@ -423,7 +431,10 @@ fn smallest(timetable: &Timetable, still_wrong: &dyn Fn(&Timetable) -> bool) -> 
 }
 
 fn clock(seconds: i32) -> String {
-    if seconds == NO_LEG { "-".to_string() } else { format!("{:02}:{:02}", seconds / 3600, seconds / 60 % 60) }
+    if seconds == NO_LEG {
+        return "-".to_string();
+    }
+    format!("{:02}:{:02}:{:02}", seconds / 3600, seconds / 60 % 60, seconds % 60)
 }
 
 fn print(timetable: &Timetable) -> String {
@@ -616,7 +627,7 @@ fn real_region() {
     for (rule, sums) in ["contract", "any day"].iter().zip(&sums) {
         for (changes, sum) in sums.iter().enumerate() {
             println!("{rule}, {changes} changes: compared {}, lost {}, phantom {}, slower {}, over 5 min {}, over 30 {}, \
-                      most {}, faster (rounding) {}", sum[0], sum[1], sum[2], sum[3], sum[4], sum[5], sum[6], sum[7]);
+                      most {}, faster {}", sum[0], sum[1], sum[2], sum[3], sum[4], sum[5], sum[6], sum[7]);
         }
     }
     println!("shown paths: {faults:?}");
