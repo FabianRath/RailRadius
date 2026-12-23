@@ -16,9 +16,6 @@ belgien;nmbssncb:s-passauhbf;move;48.573632;13.450776
 # covered countries (country), and Tehran's coordinates swapped happen to lie in Russia (range)
 turkey;1402;checked
 turkey;1403;checked
-# The Norwegian feed's Nordmaling (Sweden) is at the right place, merged into the Swedish feed's station; its own
-# trains have times that imply ~3000 km/h to the next stop (speed). Nothing to fix in the position
-norway;NSR:StopPlace:60968;checked
 # Trenitalia's Casalnuovo (new), between Napoli Afragola and Traccia, lies in the sea west of Capri. Its place is
 # OSM's "Casalnuovo (RFI)" on the line south of Napoli Afragola; EAV's Casalnuovo, 1.7 km east on the narrow-gauge
 # Napoli–Baiano line, is another station
@@ -27,6 +24,19 @@ italy;IT::StopPlace:railTRENITALIA:830009043;move;40.9121504;14.328072
 # Amtrak's Newark Liberty International Airport lies in the airport's P4 parking garage, 1.1 km south-east of the
 # station; the place is OSM's Amtrak station node 7015002886 (railway:ref EWR)
 amtrak;EWR;move;40.7044195;-74.1907347
+
+## France: one station in two feeds under different names
+# Paris termini in the Transilien feed ("Gare de Lyon") and the French one ("Paris Gare de Lyon Hall 1 - 2"), 54-142 m
+# apart. The French feed's name and ID stay
+france-idf;IDFM:73626;merge;france:StopArea:OCE87686006
+france-idf;IDFM:71359;merge;france:StopArea:OCE87113001
+france-idf;IDFM:71135;merge;france:StopArea:OCE87547000
+france-idf;IDFM:71139;merge;france:StopArea:OCE87391003
+# Renfe's names for the French stations of its trains to Lyon and Marseille ("Estación de tren NIMES"), 3-40 m apart
+france-renfe;87302;merge;france:StopArea:OCE87775007
+france-renfe;87173;merge;france:StopArea:OCE87773002
+france-renfe;87814;merge;france:StopArea:OCE87318964
+france-renfe;87810;merge;france:StopArea:OCE87763029
 
 ## North America: one station in two feeds under different names
 # The same station complex in Amtrak's or VIA's feed and a commuter feed (#244), 0–305 m apart, named too differently

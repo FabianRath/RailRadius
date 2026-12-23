@@ -27,6 +27,10 @@ germany;agency;Regionalbuslinien
 # call only at coach stops, none mixes the two
 france;stop-prefix;StopPoint:OCECar TER-
 
+## TER trains in the Transilien feed
+# The French feed has the same ~300 trains a day
+france-idf;agency;TER
+
 ## Replacement buses filed under the train type
 # Part 2 of Transport Victoria's feed, the metropolitan trains, files a "Replacement Bus" route for each line with its
 # trains (type 400), calling at bus stops whose parent is the rail station
