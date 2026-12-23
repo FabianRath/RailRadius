@@ -129,6 +129,7 @@ public class GtfsFeedLoader {
             StopNameTranslations translations = StopNameTranslations.load(zipFile);
             stopLoader.splitTwoLanguageNames(stops, source, translations);
             tripLoader.warnOfUnknownCutStops(stops, source);
+            Map<String, NotRailRules.Rule> coachStops = tripLoader.coachStops(stops, source);
             Map<String, RailTrip> trips = tripLoader.loadTrips(zipFile, routes, source);
             tripLoader.dropPlaceholderTrips(trips, routes, source);
             Map<String, NotRailRules.Rule> notRailTrips = tripLoader.dropNotRailTrips(trips, routes, source);
@@ -167,7 +168,7 @@ public class GtfsFeedLoader {
                     GtfsTripLoader.canonicalServices(services, trips, source, canonicalServices);
             GtfsTripLoader.FeedTables tables = GtfsTripLoader.feedTables(
                     source, clock, routes, trips, canonicalServices, rawToCanonicalService,
-                    rawToCanonical, stations, hiddenRawStops, notRailTrips, new ConcurrentHashMap<>(),
+                    rawToCanonical, stations, hiddenRawStops, notRailTrips, coachStops, new ConcurrentHashMap<>(),
                     TripFrequencies.load(zipFile, trips::containsKey));
             List<ParsedFeed.Trip> parsedTrips = tripLoader.loadStopTimes(zipFile, tables, tripBatchSize);
             return new ParsedFeed(appliedOverrides, timespan, canonicalServices, stations, parsedTrips,
