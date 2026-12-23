@@ -116,7 +116,7 @@ impl TransferRound {
             part.boardings.clear();
             part.from_positions.clear();
         }
-        // As many as threads work at once: a hub's queues are too large to keep some per part
+        // As many as threads work at once: a hub's lists are too large to keep some per part
         let idle = Mutex::new(Vec::new());
         context.workers.for_each(ranges.into_iter().zip(&mut parts), |(stations, part)| {
             let scratch = idle.lock().unwrap().pop();
@@ -405,24 +405,20 @@ impl StationBoard<'_> {
             reached_days = progress.reached_days_at(slot);
         }
         let horizon = context.trip_days.horizon;
-        let mut served = 0u64;
-        while next_days & !served != 0 {
-            let same_day_head = windows.same_day.head_for(arrivals, departure_seconds);
-            let overnight_head = windows.overnight.head_for(arrivals, departure_seconds);
-            if same_day_head.is_none() && overnight_head.is_none() {
-                return;
-            }
-            // The heads board with the fewest minutes any arrival can: if that can't ride on, nothing can
-            let fewest_minutes = self.minutes_or_max(same_day_head, departure_seconds)
-                .min(self.minutes_or_max(overnight_head, departure_seconds));
-            if fewest_minutes >= limit
-                || (reached_minutes as i64 <= fewest_minutes as i64 + leg_minutes as i64
-                    && catchable & !reached_days == 0)
-            {
-                return;
-            }
-            let same_day_from = windows.same_day.best_for(arrivals, departure_seconds, next_days, served);
-            let overnight_from = windows.overnight.best_for(arrivals, departure_seconds, next_days, served);
+        let same_day_head = windows.same_day.move_to(arrivals, departure_seconds);
+        let overnight_head = windows.overnight.move_to(arrivals, departure_seconds);
+        // The heads board with the fewest minutes any arrival can: if neither exists or can ride on, nothing can
+        let fewest_minutes = self.minutes_or_max(same_day_head, departure_seconds)
+            .min(self.minutes_or_max(overnight_head, departure_seconds));
+        if fewest_minutes >= limit
+            || (reached_minutes as i64 <= fewest_minutes as i64 + leg_minutes as i64 && catchable & !reached_days == 0)
+        {
+            return;
+        }
+        let mut wanted = catchable;
+        while wanted != 0 {
+            let same_day_from = windows.same_day.best_for(wanted);
+            let overnight_from = windows.overnight.best_for(wanted);
             let same_day_minutes = self.minutes_or_max(same_day_from, departure_seconds);
             let overnight_minutes = self.minutes_or_max(overnight_from, departure_seconds);
             if same_day_from.is_none() && overnight_from.is_none() {
@@ -436,7 +432,7 @@ impl StationBoard<'_> {
                 (same_day_from.expect("same day wins only with an arrival"), SAME_DAY, same_day_minutes)
             };
             let ride_days = next_days & horizon.moved_forward(arrivals.days[from], extra_days);
-            served |= ride_days;
+            wanted &= !ride_days;
             // Later arrivals board with no fewer minutes
             if minutes >= limit {
                 return;

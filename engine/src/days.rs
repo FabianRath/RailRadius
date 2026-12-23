@@ -147,7 +147,7 @@ fn trimmed(first_word: i32, words: Vec<u64>) -> ServiceDays {
 }
 
 /// The set bits of a word, lowest first.
-pub struct BitIter(pub u64);
+struct BitIter(u64);
 
 impl Iterator for BitIter {
     type Item = u32;
