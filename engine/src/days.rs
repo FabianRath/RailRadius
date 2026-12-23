@@ -128,6 +128,11 @@ impl ServiceDays {
         trimmed(self.first_word - 1, result)
     }
 
+    /// The 64 days from the epoch day on, a bit per day.
+    pub fn dates_from(&self, epoch_day: i32) -> u64 {
+        self.word_moved_back(epoch_day.div_euclid(DAYS_PER_WORD), epoch_day.rem_euclid(DAYS_PER_WORD))
+    }
+
     /// Word `word` as if every day ran `day_shift` days earlier.
     fn word_moved_back(&self, word: i32, day_shift: i32) -> u64 {
         let low = self.word_at(word) >> day_shift;
@@ -171,7 +176,7 @@ pub enum Horizon {
 
 /// How many days from today on the default horizon tells apart, one bit per date.
 const HORIZON_DAYS: i32 = 28;
-const HORIZON_ALL: u64 = (1 << HORIZON_DAYS) - 1;
+pub const HORIZON_ALL: u64 = (1 << HORIZON_DAYS) - 1;
 const DAYS_PER_WEEK: i32 = 7;
 const WEEKS_PER_PERIOD: i32 = 6;
 const PERIODS: i32 = 9;
@@ -326,6 +331,11 @@ impl DayPatterns {
         &self.patterns[pattern]
     }
 
+    /// The patterns' [`ServiceDays::dates_from`] the epoch day, by pattern index.
+    pub fn dates_from(&self, epoch_day: i32) -> Vec<u64> {
+        self.patterns.iter().map(|days| days.dates_from(epoch_day)).collect()
+    }
+
     /// The patterns' masks of the horizon as of the epoch day, by pattern index.
     pub fn horizon_masks(&self, horizon: Horizon, today: i32) -> Vec<u64> {
         self.patterns.iter().map(|days| horizon.mask(days, today)).collect()
@@ -388,6 +398,13 @@ mod tests {
         let days = days_of(&[63, 64, 65, 130]);
         assert_eq!(days.from(64).epoch_days().collect::<Vec<_>>(), vec![64, 65, 130]);
         assert_eq!(days.before(65).epoch_days().collect::<Vec<_>>(), vec![63, 64]);
+    }
+
+    #[test]
+    fn dates_from_a_day_reach_into_the_next_word() {
+        let days = days_of(&[99, 100, 127, 128, 163, 164]);
+        assert_eq!(days.dates_from(100), 1 | 1 << 27 | 1 << 28 | 1 << 63);
+        assert_eq!(days.dates_from(64), 1 << 35 | 1 << 36 | 1 << 63);
     }
 
     #[test]
