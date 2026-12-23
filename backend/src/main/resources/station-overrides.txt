@@ -49,6 +49,9 @@ france-idf;IDFM:71370;merge;france:StopArea:OCE87384008
 france-idf;IDFM:67292;merge;france:StopArea:OCE87276469
 france-idf;IDFM:63812;merge;france:StopArea:OCE87393843
 france-idf;IDFM:63880;merge;france:StopArea:OCE87393009
+# The same for two stations of Transdev's Marseille-Nice feed
+france-trsi;87755371;merge;france:StopArea:OCE87755371
+france-trsi;87756254;merge;france:StopArea:OCE87756254
 
 ## North America: one station in two feeds under different names
 # The same station complex in Amtrak's or VIA's feed and a commuter feed (#244), 0–305 m apart, named too differently
