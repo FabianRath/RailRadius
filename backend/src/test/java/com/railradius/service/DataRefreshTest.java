@@ -189,6 +189,22 @@ class DataRefreshTest {
     }
 
     @Test
+    void stateThatCannotBeReadDoesNotStopTheNextRun() throws Exception {
+        refresh.updateFeeds(List.of(), TODAY);
+        newVersion(2);
+        refresh.updateFeeds(List.of(), TODAY);
+        Path state = tempDir.resolve("state.json");
+        assertThat(Files.readString(state)).contains("\"trainDaysBefore\"");
+        // As a version writes it that doesn't have this number yet
+        Files.writeString(state, Files.readString(state).replaceAll("(?m)^.*\"trainDaysBefore\".*\\R", ""));
+        assertThat(refresh.updateFeeds(List.of(), TODAY)).isEqualTo(DataRefresh.DONE);
+        assertThat(state().feed("zeta").validators().etag()).isEqualTo(etag);
+
+        Files.write(state, new byte[0]);
+        assertThat(refresh.updateFeeds(List.of(), TODAY)).isEqualTo(DataRefresh.DONE);
+    }
+
+    @Test
     void acceptThatWasCutOffDoesNotStopTheNextRun() throws Exception {
         refresh.updateFeeds(List.of(), TODAY);
         served = zeta(DataRefreshTest::anHourLate);
@@ -324,7 +340,7 @@ class DataRefreshTest {
         return gtfsDir.resolve("gtfs_zeta.zip");
     }
 
-    private RefreshState state() throws IOException {
+    private RefreshState state() {
         return RefreshState.read(tempDir.resolve("state.json"));
     }
 

@@ -34,6 +34,8 @@ incoming=$state/incoming
 refreshed=$root/var/lib/railradius-refresh/outgoing
 stage=$state/stage
 last=$state/last-deploy
+# There from before a deploy's first file until the app is healthy on it: the undo and its record
+unproven=$state/unproven
 data_releases=$state/data-releases
 data_releases_kept=3
 auto_deploy=$root/etc/railradius-refresh/auto-deploy
@@ -78,8 +80,9 @@ restore() {
     [[ -s "$last" ]] || die "nothing to roll back: no record of a last deploy"
     # Weekly stores since then are the newer code's, which the older may not read
     ! grep -qE '(^| )gtfs-store\.bin$' "$last" || rm -rf "$data_releases"
+    name_changes
     put_back "$last" prev_of
-    rm -f "$last"
+    rm -f "$last" "$unproven"
     systemctl restart railradius
     healthy || die "rolled back, but still not healthy: journalctl -u railradius"
     say "rolled back, healthy again"
@@ -87,14 +90,23 @@ restore() {
 
 prev_of() { echo "$(target "$1").prev"; }
 
+# A record from before 2026-12-24 holds only the names, which would say nothing any more once a file is back
+name_changes() {
+    local was name
+    grep -qv ' ' "$last" || return 0
+    while read -r was name; do
+        [[ -n "$name" ]] || { name=$was; [[ -e "$(prev_of "$name")" ]] && was=replaced || was=new; }
+        echo "$was $name"
+    done < "$last" > "$last.named"
+    mv -T "$last.named" "$last"
+}
+
 # put_back <record> <command>: undoes the deploy whose record names each file it "replaced" or that was "new"; the
 # command says where the old one of a name is. It can be cut off and run again at any point: a replaced file without an
 # old one is back in place already
 put_back() {
     local was name to old
     while read -r was name; do
-        # A record from before 2026-12-24 holds only the names
-        [[ -n "$name" ]] || { name=$was; [[ -e "$("$2" "$name")" ]] && was=replaced || was=new; }
         to=$(target "$name")
         old=$("$2" "$name")
         if [[ $was == new ]]; then
@@ -131,7 +143,7 @@ restore_data() {
     systemctl restart railradius
     healthy || well=no
     # Only now: run again after a cut, it must not go one deploy further back
-    rm -rf "$release"
+    rm -rf "$release" "$unproven"
     [[ $well == yes ]] || die "data rolled back, but still not healthy: journalctl -u railradius"
     say "data rolled back, healthy again"
 }
@@ -199,7 +211,11 @@ install_one() {
     else
         # A file gets its second name first, then the new one takes its place in one step, so the app never lacks it.
         # A folder can't have two
-        [[ -d "$to" ]] || ln "$to" "$old" 2> /dev/null || cp -p "$to" "$old"
+        if [[ ! -d "$to" ]] && ! ln "$to" "$old" 2> /dev/null; then
+            # On another file system. A .prev never is, and there the app's user could have made it a link by now
+            [[ $4 == in_release ]] || die "could not keep the old $name"
+            cp -pP "$to" "$old"
+        fi
         echo "replaced $name" >> "$record"
     fi
     # Not earlier: without a record of this deploy, the undo would take back the one before
@@ -248,6 +264,18 @@ undo_half() {
     exit "$code"
 }
 
+# After a power cut during a deploy: its files must not count as the good ones that the next deploy keeps
+undo_unproven() {
+    local undo record
+    [[ -s "$unproven" ]] || return 0
+    read -r undo record < "$unproven"
+    if [[ -s "$record" ]]; then
+        say "the last deploy was cut off before the app was healthy; undoing it first"
+        "$undo"
+    fi
+    rm -f "$unproven"
+}
+
 mkdir -p "$state"
 # One at a time: the refresh's deploy and one from the dev machine would replace each other's staged files
 if ! mkdir "$state/lock" 2> /dev/null; then
@@ -267,8 +295,8 @@ case "${1:-}" in
             say "the refresh no longer deploys by itself; turn it on again with: sudo railradius-refresh auto on"
         fi
         exit 0 ;;
-    refresh) names=$(take_refreshed) ;;
-    "") names=$(take_upload "$incoming") ;;
+    refresh) undo_unproven; names=$(take_refreshed) ;;
+    "") undo_unproven; names=$(take_upload "$incoming") ;;
     *) die "usage: $0 [refresh | rollback | rollback-data]" ;;
 esac
 
@@ -278,11 +306,13 @@ if only_data $names; then
     undo=rollback-data
     release=$data_releases/$(date -u +%Y-%m-%dT%H%M%SZ)
     (umask 077 && mkdir -p "$release")
+    echo "restore_data $release/NAMES" > "$unproven"
     for name in $names; do install_one "$name" "$release/NAMES" restore_data in_release; done
     data_release_folders | sed "1,${data_releases_kept}d" | while read -r folder; do rm -rf "$folder"; done
 else
     case " $names " in *" gtfs-store.bin "*) rm -rf "$data_releases" ;; esac
     : > "$last"
+    echo "restore $last" > "$unproven"
     for name in $names; do install_one "$name" "$last" restore prev_of; done
 fi
 rm -rf "$stage"
@@ -291,6 +321,7 @@ rm -rf "$stage"
 systemctl restart railradius
 if healthy; then
     halfway=
+    rm -f "$unproven"
     say "healthy; the replaced files are kept (undo: sudo railradius-deploy-swap $undo)"
 else
     say "not healthy within ${health_timeout} s; rolling back"

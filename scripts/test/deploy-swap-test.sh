@@ -285,6 +285,19 @@ printf 'railradius.jar\nuntimed-lines.json\n' > "$root/var/lib/railradius-deploy
 run rollback > /dev/null
 [[ $(cat "$app/railradius.jar") == 'jar A' && ! -e "$app/data/untimed-lines.json" ]] || fail "older record not undone"
 
+# Power gone while the app starts on a broken jar, and the same deploy again: the good jar must not be lost
+rm -f "$incoming"/*
+upload railradius.jar 'broken jar'
+stub systemctl '[[ $1 != restart ]] || kill -KILL $PPID'
+! run > /dev/null 2>&1 || fail "a deploy that was killed reported success"
+stub systemctl
+[[ $(cat "$app/railradius.jar") == 'broken jar' ]] || fail "killed too early to test it"
+upload railradius.jar 'broken jar'
+stub curl '! grep -q broken "'"$app"'/railradius.jar"'
+! run > /dev/null 2>&1 || fail "a broken jar reported as healthy"
+stub curl '[[ ! -f "'"$dir"'/unhealthy" ]]'
+[[ $(cat "$app/railradius.jar") == 'jar A' ]] || fail "the good jar was lost: $(cat "$app/railradius.jar")"
+
 # An undo turns the refresh's own deploys off, or the next run would bring the same data back
 mkdir -p "$root/etc/railradius-refresh"
 touch "$root/etc/railradius-refresh/auto-deploy"
