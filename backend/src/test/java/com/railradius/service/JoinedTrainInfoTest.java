@@ -22,18 +22,13 @@ class JoinedTrainInfoTest {
         assertThat(operatorOf(null, null)).isNull();
     }
 
-    // SNCF's feed has the train number in its place, which the load drops
+    // SNCF's feed has the train number in its place, which the load drops; a journey then shows the last station
     @Test
-    void aTrainWhoseLastPartHasNoDirectionShowsItsLastStation() {
-        TripInfo towardsBorder = new TripInfo("EC 100", "Border", null);
-        TripInfo withoutDirection = new TripInfo("100", null, null);
-
-        assertThat(directionOf(towardsBorder, withoutDirection)).isEqualTo("Last Station");
-        assertThat(directionOf(withoutDirection, towardsBorder)).isEqualTo("Border");
-    }
-
-    private static String directionOf(TripInfo first, TripInfo last) {
-        return JoinedTrainInfo.of(List.of(first, last), List.of("100", "100"), "Last Station").headsign();
+    void aTrainWhoseLastPartHasNoDirectionHasNoneOfAnEarlierPart() {
+        assertThat(JoinedTrainInfo.of(List.of(part("100", "Border", null, 600), part("100", null, null, 900)))
+                .headsignUntil(900)).isNull();
+        assertThat(JoinedTrainInfo.of(List.of(part("100", null, null, 600), part("100", "Border", null, 900)))
+                .headsignUntil(900)).isEqualTo("Border");
     }
 
     private static String operatorOf(String... operators) {
