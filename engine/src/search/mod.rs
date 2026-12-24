@@ -23,7 +23,7 @@ use std::time::Instant;
 
 use arena::LabelArena;
 use candidates::StationCandidates;
-use journey_days::{LabelDays, choose_regular};
+use journey_days::{LabelDays, choose_regular, surely_regular};
 use limits::ProductiveLimits;
 use parallel::Workers;
 use progress::TripProgress;
@@ -34,7 +34,7 @@ use transfer::{Parameters, RoundContext, TransferRound};
 pub use journey_days::describe;
 pub use result::{PathSummary, Ride, START_PATH, SearchResult};
 
-use crate::days::{Horizon, Mode};
+use crate::days::{HORIZON_DAYS, Horizon, Mode};
 use crate::store::{Network, Store};
 use crate::time::SECONDS_PER_MINUTE;
 
@@ -97,7 +97,6 @@ impl Scratch {
         self.rides.clear();
         self.progress.start_search();
         self.candidates.clear();
-        self.days.clear();
         self.round_stations.clear();
         self.chosen.clear();
         self.path_minutes.fill(i32::MAX);
@@ -138,6 +137,8 @@ impl RoundSearch {
         }
         let network = start.map_or_else(Network::default, |station| store.network_of(station));
         scratch.start_search();
+        let within_four_weeks = horizon == Horizon::FourWeeks && !network.runs_every_day;
+        scratch.days.start_search(within_four_weeks.then(|| store.day_patterns.dates_from(today)));
         Ok(RoundSearch {
             store,
             scratch,
@@ -304,8 +305,19 @@ impl RoundSearch {
                     round_paths: impl FnOnce(Vec<(usize, PathSummary)>)) {
         let scratch = &mut self.scratch;
         let stations = std::mem::take(&mut scratch.round_stations);
-        // The chooser compares the days of candidates only where a station has more than one
-        let candidates: Vec<Vec<i32>> = stations.iter().map(|&station| scratch.candidates.labels(station)).collect();
+        let labels = &scratch.labels;
+        // The chooser compares the exact days of candidates only where a station has more than one, and they matter
+        let candidates: Vec<Vec<i32>> = stations
+            .iter()
+            .map(|&station| {
+                let candidates = scratch.candidates.labels(station);
+                let surely_chosen = scratch.days.within_four_weeks().then(|| {
+                    surely_regular(&candidates, HORIZON_DAYS as u32, |label| labels.horizon_days(label).count_ones(),
+                                   |label| labels.duration_minutes(label))
+                });
+                surely_chosen.flatten().map_or(candidates, |chosen| vec![chosen])
+            })
+            .collect();
         for station_candidates in candidates.iter().filter(|labels| labels.len() >= 2) {
             for &label in station_candidates {
                 scratch.days.request(label, &mut scratch.labels);
@@ -315,7 +327,7 @@ impl RoundSearch {
         let (labels, days) = (&scratch.labels, &scratch.days);
         let chosen = workers.map(stations.len(), |i| {
             (!candidates[i].is_empty()).then(|| {
-                choose_regular(&candidates[i], |label| days.days(label, labels).clone(),
+                choose_regular(&candidates[i], |label| days.day_count(label, labels),
                                |label| labels.duration_minutes(label))
             })
         });
@@ -429,13 +441,14 @@ mod tests {
         .unwrap()
     }
 
-    /// Every round's paths in their order and every column of the result, with even the smallest round on the threads.
-    fn found(store: &Arc<Store>, scratch: Scratch, start: usize, threads: usize) -> (String, Scratch) {
+    fn search(store: &Arc<Store>, scratch: Scratch, start: usize, max_transfers: usize) -> RoundSearch {
         let masks = store.day_patterns.horizon_masks(Horizon::FourWeeks, TODAY).into();
-        let mut search = RoundSearch::start(Arc::clone(store), masks, scratch, Some(start), MAX_TRANSFERS, 0, 180,
-                                            Mode::Live, Horizon::FourWeeks, TODAY).unwrap();
-        search.use_threads(threads);
-        search.min_arrivals_for_threads = 0;
+        RoundSearch::start(Arc::clone(store), masks, scratch, Some(start), max_transfers, 0, 180, Mode::Live,
+                           Horizon::FourWeeks, TODAY).unwrap()
+    }
+
+    /// Every round's paths in their order and every column of the result.
+    fn found(mut search: RoundSearch) -> (String, Scratch) {
         let mut found = String::new();
         while search.next_round(|paths| found.push_str(&format!("{paths:?}\n"))) {}
         let result = search.result();
@@ -452,13 +465,29 @@ mod tests {
         let (mut alone, mut together) = (Scratch::new(&store), Scratch::new(&store));
         for start in 0..STARTS {
             let expected;
-            (expected, alone) = found(&store, alone, start, 1);
+            (expected, alone) = found(search(&store, alone, start, MAX_TRANSFERS));
             assert_eq!(expected.lines().count(), MAX_TRANSFERS + 2, "Not every round added paths");
             for threads in [2, 5] {
                 let on_threads;
-                (on_threads, together) = found(&store, together, start, threads);
+                let mut search = search(&store, together, start, MAX_TRANSFERS);
+                search.use_threads(threads);
+                // Even the smallest round
+                search.min_arrivals_for_threads = 0;
+                (on_threads, together) = found(search);
                 assert!(on_threads == expected, "Start {start} differs on {threads} threads");
             }
+        }
+    }
+
+    #[test]
+    fn a_four_week_search_chooses_what_the_interned_exact_days_of_every_candidate_choose() {
+        let store = Arc::new(random_store());
+        for start in 0..STARTS {
+            let within_four_weeks = search(&store, Scratch::new(&store), start, MAX_TRANSFERS);
+            let mut any_days = search(&store, Scratch::new(&store), start, MAX_TRANSFERS);
+            assert!(within_four_weeks.scratch.days.within_four_weeks());
+            any_days.scratch.days.start_search(None);
+            assert!(found(within_four_weeks).0 == found(any_days).0, "Start {start} differs");
         }
     }
 }
