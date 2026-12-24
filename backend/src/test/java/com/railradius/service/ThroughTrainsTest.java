@@ -71,6 +71,16 @@ class ThroughTrainsTest {
     }
 
     @Test
+    void partsUnderTheNumberOfAnotherTrainThatPassesAreItsConnections() {
+        assertThat(tripIds()).contains("phi:PH16", "chi:CH18", "chi:CH19");
+    }
+
+    @Test
+    void aTrainThatTurnsRoundIsOneTrainOnlyUnderOneNumber() {
+        assertThat(tripIds()).contains("psi:PS21", "psi:PS22", "psi:PS23+psi:PS24");
+    }
+
+    @Test
     void aTrainThatGoesBackIsNotJoined() {
         assertThat(tripIds()).contains("phi:PH5", "phi:PH5b", "psi:PS5", "psi:PS6");
         // By another line, to a station near its start

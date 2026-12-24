@@ -21,6 +21,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /**
@@ -34,8 +35,9 @@ import java.util.stream.Stream;
  * </ul>
  * A number joins only trips of the feeds whose numbers name a train ({@link TrainNumberFeeds}), and in some countries
  * parts of one line only where the feed gives them one block. A trip does not run on as one that mostly goes back the
- * way it came, nor by number where two trains with that number leave (or arrive) at different times on the day: the
- * number is then a line's.
+ * way it came, nor, under another number, as one that brings it back near its start. Nor does it by number where two
+ * trains with that number leave (or arrive) at different times on the day: the number is then a line's; or where
+ * another train of that number passes: the parts are then its connections.
  */
 @Slf4j
 final class ThroughTrainLinks {
@@ -126,8 +128,11 @@ final class ThroughTrainLinks {
         for (int i = 0; i < trips.size(); i++) indexes.put(trips.get(i), i);
         List<Link> links = new ArrayList<>();
         for (SeatPair pair : seatPairs) {
-            endToStart(indexes.get(pair.from()), pair.fromDays(), indexes.get(pair.to()), pair.toDays(), "seat")
-                    .ifPresent(links::add);
+            int from = indexes.get(pair.from());
+            int to = indexes.get(pair.to());
+            boolean sameTrain = numbers[from] != null && numbers[from].equals(numbers[to]);
+            if (!sameTrain && turnsRound(pair.from(), pair.to())) continue;
+            endToStart(from, pair.fromDays(), to, pair.toDays(), "seat").ifPresent(links::add);
         }
         return links;
     }
@@ -143,6 +148,8 @@ final class ThroughTrainLinks {
                     .add(i);
             starting.computeIfAbsent(new NumberAt(numbers[i], stations[0]), k -> new ArrayList<>()).add(i);
         }
+        ending.keySet().retainAll(starting.keySet());
+        Map<NumberAt, List<Integer>> passing = passing(ending.keySet());
         List<Link> links = new ArrayList<>();
         ending.forEach((at, from) -> {
             List<Link> here = new ArrayList<>();
@@ -159,10 +166,51 @@ final class ThroughTrainLinks {
                 for (Link other : here) {
                     if (contradicts(link, other)) clear = clear.minus(other.days());
                 }
+                for (int whole : passing.getOrDefault(at, List.of())) {
+                    if (isAnotherTrain(whole, link)) clear = clear.minus(trips.get(whole).days());
+                }
                 if (!clear.isEmpty()) links.add(link.on(clear));
             }
         });
         return links;
+    }
+
+    /** The trips of a number that call at one of these places on their way, by the place. */
+    private Map<NumberAt, List<Integer>> passing(Set<NumberAt> places) {
+        Map<NumberAt, List<Integer>> passing = new HashMap<>();
+        for (int i = 0; i < trips.size(); i++) {
+            if (!joinsByNumber(i)) continue;
+            int[] stations = trips.get(i).stationIndexes();
+            for (int stop = 1; stop < stations.length - 1; stop++) {
+                NumberAt at = new NumberAt(numbers[i], stations[stop]);
+                if (places.contains(at)) passing.computeIfAbsent(at, k -> new ArrayList<>()).add(i);
+            }
+        }
+        return passing;
+    }
+
+    /**
+     * Whether the trip passes where the link joins, at that time, and stops nowhere else on the joined train's way:
+     * Renfe's 18030 Madrid-Jaén passes Linares-Baeza, and its feed numbers the shuttles that bring passengers there
+     * from the two stations it leaves out 18030 too.
+     */
+    private boolean isAnotherTrain(int trip, Link link) {
+        Trip whole = trips.get(trip);
+        Trip first = trips.get(link.from());
+        Trip second = trips.get(link.to());
+        Set<Integer> joined = IntStream.concat(Arrays.stream(first.stationIndexes()),
+                Arrays.stream(second.stationIndexes())).boxed().collect(Collectors.toSet());
+        int[] stations = whole.stationIndexes();
+        int cut = second.stationIndexes()[0];
+        boolean passes = false;
+        for (int stop = 0; stop < stations.length; stop++) {
+            if (stations[stop] != cut) {
+                if (joined.contains(stations[stop])) return false;
+            } else if (within(SAME_TRAIN_MINUTES, whole.departureSeconds(stop), second.departureSeconds(0))) {
+                passes = true;
+            }
+        }
+        return passes;
     }
 
     private boolean joinsByNumber(int trip) {
