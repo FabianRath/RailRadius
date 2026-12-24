@@ -178,6 +178,14 @@ class ThroughTrainsTest {
     }
 
     @Test
+    void aTrainJoinedFromTwoLinesShowsBoth() {
+        TimetableStore store = graph.served().store();
+
+        assertThat(store.routeName(tripsOf("psi:PS1+psi:PS2").findFirst().orElseThrow())).contains("S1 / R7");
+        assertThat(store.routeName(tripsOf("testlines:TL3+testlines:TL4").findFirst().orElseThrow())).contains("RB1");
+    }
+
+    @Test
     void aRideThatEndsBeforeTheTrainGoesOnAsAnotherShowsItsOwnDirection() {
         assertThat(headsign("psi:PSA", "psi:PSB")).isEqualTo("Psi B");
         assertThat(headsign("psi:PSA", "psi:PSC")).isEqualTo("Psi C");

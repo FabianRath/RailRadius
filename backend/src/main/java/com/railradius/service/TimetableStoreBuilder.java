@@ -4,12 +4,15 @@ import com.railradius.model.Connection;
 
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
 /** Lays out {@link MergedTrips} as the arrays of a {@link TimetableStore}. */
 final class TimetableStoreBuilder {
+
+    private static final String LINE_SEPARATOR = " / ";
 
     private static final int SECONDS_SHIFT = Integer.SIZE;
     private static final long EVENT_MASK = 0xFFFF_FFFFL;
@@ -97,12 +100,17 @@ final class TimetableStoreBuilder {
         return new Events(tripFirstEvent, station, depSec, arrSec);
     }
 
-    // Every connection of a trip carries its route's name; a trip without connections has none
+    /**
+     * The trip's line: every connection carries its route's name. A train joined from parts of several lines
+     * ({@link ThroughTrains}) has them all, "S2 / REX7", once each however its feeds space it ("S 2").
+     */
     private static int routeNameIndex(MergedTrips.Trip trip, Map<String, Integer> routeNameIndexes) {
-        return Arrays.stream(trip.legConnections()).filter(Objects::nonNull).map(Connection::getRouteName)
-                .filter(Objects::nonNull).findFirst()
-                .map(name -> routeNameIndexes.computeIfAbsent(name, k -> routeNameIndexes.size()))
-                .orElse(TimetableStore.NO_ROUTE_NAME);
+        Map<String, String> nameWithoutSpaces = new LinkedHashMap<>();
+        Arrays.stream(trip.legConnections()).filter(Objects::nonNull).map(Connection::getRouteName)
+                .filter(Objects::nonNull).forEach(name -> nameWithoutSpaces.putIfAbsent(name.replace(" ", ""), name));
+        if (nameWithoutSpaces.isEmpty()) return TimetableStore.NO_ROUTE_NAME;
+        return routeNameIndexes.computeIfAbsent(String.join(LINE_SEPARATOR, nameWithoutSpaces.values()),
+                name -> routeNameIndexes.size());
     }
 
     /** Each station's events with a leg, by departure time, equal times in event order. */

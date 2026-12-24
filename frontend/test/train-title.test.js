@@ -58,3 +58,9 @@ test('a bare number is a train number from three digits on', () => {
     assert.equal(title('40', null), '40');
     assert.equal(title(null, null), 'Train');
 });
+
+test('a train joined from two lines shows both, or its number where that has the category', () => {
+    assert.equal(title('S2 / REX7', '22747'), 'S2 / REX7 (22747)');
+    assert.equal(title('Alamein / Belgrave', null), 'Alamein / Belgrave');
+    assert.equal(title('90 / IC', 'IC 260'), 'IC 260');
+});

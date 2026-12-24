@@ -29,7 +29,7 @@ final class WrongTimes {
         }
     }
 
-    private record Ride(Hop hop, int departureSeconds, int arrivalSeconds) {}
+    private record Ride(Hop hop, int seconds) {}
 
     private WrongTimes() {}
 
@@ -43,7 +43,7 @@ final class WrongTimes {
                 .filter(connection -> tooFast.contains(Hop.of(connection)) && !isTooFast(connection, stations))
                 .map(Hop::of).collect(Collectors.toSet());
         int before = trips.size();
-        // A feed can cut a daily train into several trips by period, all with the same wrong time
+        // A daily train can be several trips, by period or by a clock change, all with the same wrong time
         Map<Ride, ServiceDays> daysByRide = new HashMap<>();
         trips.forEach(trip -> wrongRides(trip, possible, stations).forEach(ride ->
                 daysByRide.merge(ride, daysOf(trip, services), ServiceDays::union)));
@@ -58,8 +58,8 @@ final class WrongTimes {
     private static Stream<Ride> wrongRides(ParsedFeed.Trip trip, Set<Hop> possible, Map<String, Station> stations) {
         return trip.connections().stream()
                 .filter(connection -> possible.contains(Hop.of(connection)) && isTooFast(connection, stations))
-                .map(connection -> new Ride(Hop.of(connection), connection.getDepartureTimeSeconds(),
-                        connection.getArrivalTimeSeconds()));
+                .map(connection -> new Ride(Hop.of(connection),
+                        connection.getArrivalTimeSeconds() - connection.getDepartureTimeSeconds()));
     }
 
     private static ServiceDays daysOf(ParsedFeed.Trip trip, Map<String, ServiceDays> services) {

@@ -115,6 +115,8 @@ The server downloads the timetables and builds the store itself, every Tuesday a
 - **Measured** on 2026-12-24 with the unit and its limits in WSL2 (Ubuntu 26.04, Java 25.0.5.1, 4 processors, the app serving the full data beside it), 99 zips, dev machine busy with other work, one run each: 28 min with downloads of all feeds, 15 min when nearly all answered "not modified"; at most 3.3 GB of memory of its own; deploy 19 s and undo 13 s until the app was healthy again. Median of 20 fresh searches with 3 changes: 183 to 186 ms right after, 213 to 443 ms during a run; with 1 change 19 to 20 ms and 21 to 49 ms. Not measured on the live server.
 - **What it caught on that day:** fresh German and Dutch zips with as many trains as before, in which trains across the border had lost their foreign or their German half. Each passed on its own; the comparison of the stores held them, as Zürich reached 13,324 stations with 2 changes instead of 17,245.
 
+The comparison doesn't notice when trains that a feed cuts in parts are no longer joined: a feed that drops its in-seat transfers or train numbers keeps its trains, which then need a change. Such a feed has more trains than before in the report; `scripts/known-trains.sh <new> <served>` names the direct trains that are gone.
+
 ## Releasing
 
 `dev` (the default branch) collects finished work, each piece through a pull request with a green `test` check; `main` is what runs on the server. Claude Code follows these steps through the `/release` skill (`.claude/skills/release/`): change both together. A release takes several features at once:
