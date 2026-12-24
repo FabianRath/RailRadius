@@ -1,0 +1,65 @@
+# What feeds add to their station names and passengers don't call them (StationNameRules). Each line replaces the first
+# match of a regular expression; all lines of a feed apply in order, to station names and headsigns. Only for showing:
+# stations are merged by the feeds' own names, and the search finds both.
+# Format: source[,source...];pattern;replacement
+
+# A name twice: "Köln Porz Bf Porz", "Grüna, Hp Grüna", "Erkrath Erkrath S",
+# "Offenbach (Main)-Bieber Bieber". Not "Bad Neuenahr-Ahrweiler Ahrweiler", a part of the town
+germany; (\S+) Bf \1$; $1
+germany;^(\S+?),? (?:(?:Bf|Hp) )?(?=\1(?:\P{L}|$));
+germany;(?<=\)-)(\S+) \1(?= |$);$1
+# "S Südkreuz Bhf (Berlin)", "S+U Pankow (Berlin)", "S Oranienburg Bhf"
+germany;^(?:S\+U|S|U) (.+?)(?: Bhf)? \(Berlin\)$;Berlin $1
+germany;^Berlin(?= Berlin );
+germany;^(?:S\+U|S) (?=\p{Lu}\p{Ll});
+# "Schwerin Hbf Gl. 4b"
+germany; Gl\. ?\d+\w?$;
+# "D-Benrath S", "Essen Werden S", "Alfter Impekoven (S)", "Achim(b Bremen) (Zug)", "Langhagen DB"
+germany; (?:S|S U|DB|\(S\)|\(Zug\))$;
+germany;^D-(?=\p{Lu});Düsseldorf-
+germany;^LU-(?=\p{Lu});Ludwigshafen-
+germany;^MA-(?=\p{Lu});Mannheim-
+germany;^DU-(?=\p{Lu});Duisburg-
+germany;^KA(?= \p{Lu});Karlsruhe
+germany;^MG(?= \p{Lu});Mönchengladbach
+# "Eckartshausen Bahnhof", "Walldürn, Bahnhof", but not "Auerbach, oberer Bahnhof" or "Basel Bad Bf"
+germany,austria;(?<! \p{Ll}{2,12}er| Oberer| Unterer| Äußerer| [oO]b| unt|Bayerischer|Anhalter|Badischer| Bad),? (?:Bahnhof|Bf\.?|Bhf\.?|Bahnhst|Haltepunkt|Hp)$;
+germany,austria;,? (?:Bahnhof|Bf)/ZOB$;
+germany,austria;,? Bahnhalt$;
+germany; \(Bahnhof\)$;
+# "Aachen, Eilendorf"
+germany;^([^,(]+),(?= \p{Lu});$1
+# "Dresden S-Bf. Plauen", "Schmilka Hp Hirschmühle"
+germany; (?:S-)?(?:Bf|Bhf|Hp)\.?(?= \p{Lu});
+austria; S-Bahn$;
+# "Brunico, Stazione di Brunico"
+austria;, Stazione di .*$;
+# Halts and stations with passing tracks
+romania; (?:h|hc|hcv|Hm|hm)\.$;
+romania; PO$;
+denmark; St\.$;
+sweden; (?:station|Järnvägsstation)$;
+norway; (?:stasjon|station)$;
+hungary;,? vasútállomás$;
+luxembourg;,? Gare$;
+luxembourg;^(.+)-Gare$;$1
+turkey; (?:Durağı|Gar)$;
+turkey;(?<= )Yht$;YHT
+# Stops abroad: "Lamadeleine (LU)"
+belgien; \([A-Z]{2}\)$;
+northern-ireland; railway station$;
+tfnsw,victoria.1,victoria.2,victoria.10,adelaide-metro; (?:Railway )?Station$;
+translink-seq; station$;
+auckland; Train Station$;
+metlink,caltrain,frontrunner,dart,rtd-denver,sounder,south-shore;(?: Caltrain)? (?:Station|STATION)$;
+west-coast-express;(?: Station)?(?: @ West Coast Express)?$;
+rail-runner; Rail Runner Station$;
+go-transit;(?<!Union Station) GO$;
+go-transit;^Union Station GO$;Toronto Union Station
+exo;^Gare ;
+costa-rica;^Estación (?:del )?;
+amtrak,gold-runner,capitol-corridor;(?:, [A-Z]{2})? Amtrak(?:/\w+)?(?: Station)?$;
+amtrak;^Ny Moynihan Train Hall.*$;New York Penn Station
+# "Paris Montparnasse Hall 1 - 2"
+france; Hall \d.*$;
+marc;(?: STATION)? MARC(?: [nsew]b)?$;

@@ -208,7 +208,8 @@ final class GtfsTestFixtures {
         Path gtfsDir = zipFeeds(tempDir, feedFolders);
         GtfsDataService service = new GtfsDataService(graph, feedLoader,
                 new StationSanity(countryLocator, binaryCacheStore(tempDir)),
-                new StationDeduplicator(countryLocator), new NetworkRegions(), binaryCacheStore(tempDir),
+                new StationDeduplicator(countryLocator), new StationDisplayNames(),
+                new NetworkRegions(), binaryCacheStore(tempDir),
                 reachabilityCache, loadProgress, browserDataStore(tempDir, graph), NO_TRACK_LINES,
                 new UntimedLines(UntimedLineData.EMPTY, countryLocator),
                 new GtfsDirectory(gtfsDir.toString()));

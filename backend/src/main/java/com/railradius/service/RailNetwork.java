@@ -68,6 +68,8 @@ final class RailNetwork {
     private final List<RemovedStation> removedStations = new CopyOnWriteArrayList<>();
     // alias stop ID -> the station it was merged into, straight to the end of its chain
     private final Map<String, String> mergedInto = new ConcurrentHashMap<>();
+    // station ID -> the stops merged into it, whose names the display names choose from
+    private final Map<String, List<Station>> mergedStations = new ConcurrentHashMap<>();
 
     Station getStation(String stopId) {
         return stations.get(stopId);
@@ -208,7 +210,7 @@ final class RailNetwork {
         List<Station> servedStations = stations.values().stream()
                 .filter(station -> store.stations().indexOf(station.getId()).isPresent()).toList();
         return new BinaryCacheStore.BinaryCacheData(servedStations,
-                Collections.unmodifiableMap(translatedNames), storeTripInfos, feeds, store);
+                Collections.unmodifiableMap(translatedNames), Map.of(), storeTripInfos, feeds, store);
     }
 
     void addAppliedOverride(AppliedStationOverride applied) {
@@ -240,6 +242,11 @@ final class RailNetwork {
         return mergedInto.getOrDefault(stopId, stopId);
     }
 
+    /** The stops merged into the station, as their feeds have them; empty for most. */
+    List<Station> mergedStations(String stopId) {
+        return mergedStations.getOrDefault(stopId, List.of());
+    }
+
     void addFeedTimespan(FeedTimespan timespan, int minRunningDays) {
         feedTimespans.put(timespan.source(), timespan);
         minRunningDaysBySource.put(timespan.source(), minRunningDays);
@@ -252,6 +259,10 @@ final class RailNetwork {
 
     void addStationIfAbsent(Station station) {
         stations.putIfAbsent(station.getId(), station);
+    }
+
+    Set<String> translatedNames(String stopId) {
+        return translatedNames.getOrDefault(stopId, Set.of());
     }
 
     void addTranslatedNames(String stopId, Collection<String> names) {
@@ -313,7 +324,13 @@ final class RailNetwork {
             Set<String> aliasTranslatedNames = translatedNames.remove(alias);
             if (aliasTranslatedNames != null) addTranslatedNames(canonical, aliasTranslatedNames);
             addAliasName(alias, canonical);
-            stations.remove(alias);
+            Station aliasStation = stations.remove(alias);
+            if (aliasStation != null) {
+                List<Station> stops = mergedStations.computeIfAbsent(canonical, k -> new ArrayList<>());
+                stops.add(aliasStation);
+                List<Station> earlier = mergedStations.remove(alias);
+                if (earlier != null) stops.addAll(earlier);
+            }
         }
     }
 

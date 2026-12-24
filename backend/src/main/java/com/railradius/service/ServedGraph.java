@@ -4,6 +4,7 @@ import com.railradius.model.Station;
 
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -37,8 +38,17 @@ record ServedGraph(Map<String, Station> stations, Map<String, Set<String>> trans
         Map<String, Station> stations = new HashMap<>();
         data.stations().forEach(station -> stations.put(station.getId(), station));
         TimetableStore store = data.store();
-        Map<String, Set<String>> translatedNames = Collections.unmodifiableMap(data.translatedNames());
-        return new ServedGraph(Collections.unmodifiableMap(stations), translatedNames, data.tripInfos(), store,
+        Map<String, Set<String>> translatedNames = new HashMap<>(data.translatedNames());
+        data.displayNames().forEach((stopId, name) -> {
+            Station station = stations.get(stopId);
+            stations.put(stopId, station.withName(name));
+            // The feed's own name still finds the station
+            Set<String> searchNames = new HashSet<>(translatedNames.getOrDefault(stopId, Set.of()));
+            searchNames.add(station.getName());
+            translatedNames.put(stopId, searchNames);
+        });
+        return new ServedGraph(Collections.unmodifiableMap(stations), Collections.unmodifiableMap(translatedNames),
+                data.tripInfos(), store,
                 data.feeds(), StationSearchIndex.build(stations.values(), translatedNames, lines), lines);
     }
 

@@ -32,6 +32,7 @@ class RuleFilesTest {
             Map.entry("route-types.txt", RouteTypes.class),
             Map.entry("station-aliases.txt", StationNameVariants.class),
             Map.entry("station-codes.txt", StationCodes.class),
+            Map.entry("station-name-rules.txt", StationNameRules.class),
             Map.entry("station-overrides.txt", StationOverrides.class),
             Map.entry("train-categories.txt", TrainCategories.class),
             Map.entry("train-category-columns.txt", TrainCategories.class),
