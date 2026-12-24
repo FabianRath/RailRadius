@@ -205,6 +205,66 @@ test('a journey warns of missing common days, estimated trains and round trips',
     await expect(details.locator('.journey-train-days.is-breaking')).toHaveCount(1);
 });
 
+/** Holds back the next journey answer until release() is called. */
+async function holdNextJourney(page) {
+    let release;
+    const released = new Promise(resolve => { release = resolve; });
+    await page.route(JOURNEY_URL, async route => {
+        const response = await route.fetch();
+        await released;
+        await route.fulfill({ response });
+    }, { times: 1 });
+    return release;
+}
+
+test('a journey that loads late does not replace the one picked after it', async ({ page }) => {
+    await searchOnServer(page);
+    await openPage(page);
+    await searchFromStart(page);
+    await expectStationsReached(page);
+    await page.locator('#resultsSection').click();
+    const release = await holdNextJourney(page);
+    const lateRequest = page.waitForRequest(JOURNEY_URL);
+    await page.locator('#resultListRows .result-row').filter({ hasNotText: DESTINATION }).first().click();
+    await lateRequest;
+    await page.locator('#resultListRows .result-row', { hasText: DESTINATION }).click();
+    const destination = page.locator('#stationDetailsBody .journey-dest');
+    await expect(destination).toContainText(DESTINATION);
+
+    const lateAnswer = page.waitForResponse(JOURNEY_URL);
+    release();
+    await (await lateAnswer).finished();
+
+    await expect(destination).toContainText(DESTINATION);
+});
+
+test('a new search closes the open journey and drops one still loading', async ({ page }) => {
+    await searchOnServer(page);
+    await openPage(page, `/?from=${START_ID}&transfers=2`);
+    await expectStationsReached(page);
+    await openJourneyToDestination(page);
+    const column = page.locator('#stationDetails');
+
+    await page.locator('#transferInput').fill('1');
+    await page.locator('#calculateBtn').click();
+    await expect(column).toBeHidden();
+    await expectStationsReached(page);
+
+    await page.locator('#resultsSection').click();
+    const release = await holdNextJourney(page);
+    const lateRequest = page.waitForRequest(JOURNEY_URL);
+    await page.locator('#resultListRows .result-row').first().click();
+    await lateRequest;
+    await page.locator('#transferInput').fill('0');
+    await page.locator('#calculateBtn').click();
+    const lateAnswer = page.waitForResponse(JOURNEY_URL);
+    release();
+    await (await lateAnswer).finished();
+
+    await expect(page.locator('#resultList')).toBeVisible();
+    await expect(page.locator('#stationDetailsBody')).toBeHidden();
+});
+
 test('a visitor over the search limit reads how long to wait', async ({ page }) => {
     await searchOnServer(page);
     const refusal = { reason: 'TOO_MANY_SEARCHES', message: 'Too many searches', waitSeconds: 42 };

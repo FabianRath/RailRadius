@@ -1,6 +1,6 @@
 import { isUpdatingTimetables } from './server-status.js';
 import { initMap, jumpToBounds, LAYERS, onEmptyMapClick, onPointClick, setAreasVisible } from './map.js';
-import { closeStationDetails, initStationDetails, showStationDetails } from './station-details.js';
+import { closeStationDetails, endJourney, initStationDetails, openStationDetails } from './station-details.js';
 import { initResultList, refreshResultList, renderIfStale } from './result-list.js';
 import { initSearch, prefillStation, setStation, settleStation } from './search.js';
 import { applyQuery, initQueryForm, showQueryForm } from './query-form.js';
@@ -74,12 +74,18 @@ initResultList(stopId => openStation(stopId, true));
 
 async function openStation(stopId, fitMap = false) {
     try {
-        showStationDetails(await getJourney(stopId), fitMap);
+        await openStationDetails(getJourney(stopId), fitMap);
     } catch (error) {
         console.error('Journey request failed:', error);
         if (await isUpdatingTimetables()) return;
         showStatus('error', t('status.journeyFailed'));
     }
+}
+
+/** The stations reached so far, none when a search starts over: a journey of the last one must not stay beside it. */
+function showReached(stations) {
+    if (stations.size === 0) endJourney();
+    refreshResultList(stations);
 }
 
 function selectStation(station) {
@@ -90,7 +96,7 @@ function selectStation(station) {
 initIntroHint();
 initSearch(selectStation);
 initQueryForm(setAreasVisible);
-initReachability(async () => (await settleStation(selectStation) ? selectedStation : null), refreshResultList);
+initReachability(async () => (await settleStation(selectStation) ? selectedStation : null), showReached);
 
 const deepLink = readDeepLink();
 const linkedStation = deepLink ? fillFormFromLink(deepLink) : Promise.resolve(null);
