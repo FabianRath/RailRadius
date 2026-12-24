@@ -263,7 +263,7 @@ public class StationDeduplicator {
         return isNear(s1.getLatitude(), s1.getLongitude(), s2, radiusDeg);
     }
 
-    private static boolean isNear(double latitude, double longitude, Station station, double radiusDeg) {
+    static boolean isNear(double latitude, double longitude, Station station, double radiusDeg) {
         return Coordinates.areNear(latitude, longitude, station.getLatitude(), station.getLongitude(), radiusDeg);
     }
 

@@ -24,6 +24,7 @@ public class GtfsDataService {
     private final GtfsFeedLoader feedLoader;
     private final StationSanity stationSanity;
     private final StationDeduplicator deduplicator;
+    private final StationDisplayNames stationDisplayNames;
     private final NetworkRegions networkRegions;
     private final BinaryCacheStore binaryCacheStore;
     private final ReachabilityCache reachabilityCache;
@@ -113,7 +114,8 @@ public class GtfsDataService {
         log.info("Total edges     : {}", network.edgeCount());
 
         loadProgress.enter(GtfsLoadProgress.Phase.SAVING);
-        BinaryCacheStore.BinaryCacheData data = network.servedData(graph.todayEpochDay());
+        BinaryCacheStore.BinaryCacheData data = network.servedData(graph.todayEpochDay())
+                .withDisplayNames(stationDisplayNames.of(network));
         binaryCacheStore.save(data, zips);
         serve(data);
     }
