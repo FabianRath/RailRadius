@@ -17,11 +17,14 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -35,7 +38,8 @@ import java.util.stream.Stream;
  * The steps of the data refresh, each run by {@code scripts/data-refresh.sh} as a process of its own, so the memory of
  * one is gone before the next: {@code feeds} downloads what is new and keeps the old zip where {@link FeedGate}
  * refuses the new one, {@code accept <feed>} takes a refused one anyway and {@code back <feed>} the one before,
- * {@code build} builds a store from the zips, {@code check} compares it with the served one and writes the report.
+ * {@code build} builds a store from the zips, {@code check} compares it with the served one and writes the report,
+ * {@code list} only reads the feed list.
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -97,6 +101,8 @@ class DataRefresh {
             case "back" -> back(arguments.getFirst(), today);
             case "build" -> build(today);
             case "check" -> check(today);
+            // The feed list was read when this process started, which ends it if a line can't be used
+            case "list" -> DONE;
             default -> throw new IllegalArgumentException("Unknown command " + command.getFirst());
         };
     }
@@ -107,7 +113,8 @@ class DataRefresh {
      */
     int updateFeeds(List<String> only, LocalDate today) throws IOException, InterruptedException {
         RefreshState state = RefreshState.read(directory.resolve(STATE_FILE));
-        if (isServed(zips())) state.feeds().replaceAll((source, feed) -> feed.withoutChanges());
+        servedBuild().map(served -> LocalDate.ofInstant(served.builtAt(), ZoneId.systemDefault()))
+                .ifPresent(day -> state.feeds().replaceAll((source, feed) -> feed.withoutChangesUntil(day)));
         List<String> sources = only.isEmpty() ? registry.sources().stream().sorted().toList() : only;
         int failed = 0;
         int changed = 0;
@@ -125,14 +132,20 @@ class DataRefresh {
         }
         log.info("Feeds: {} checked, {} new versions in use, {} not downloaded", sources.size(), changed, failed);
         if (failed > MAX_FAILED_SHARE * sources.size()) return FAILED;
-        if (!isServed(zips())) return DONE;
+        byte[] zipsHash = BinaryCacheStore.hash(zips());
+        if (servedBuild().filter(served -> served.isOf(zipsHash)).isEmpty()) return DONE;
         write(new RefreshReport(today, state, zipSources(), registry.all(), null, List.of(), List.of()).nothingNew());
         return NOTHING_NEW;
     }
 
-    private boolean isServed(List<Path> zips) throws IOException {
-        Optional<BuildInfo> served = BuildInfo.read(BuildInfo.fileOf(servedStore));
-        return served.isPresent() && served.get().isOf(BinaryCacheStore.hash(zips));
+    /** Empty also if the file can't be read, as after a power cut: then a new store is built and brings another. */
+    private Optional<BuildInfo> servedBuild() {
+        try {
+            return BuildInfo.read(BuildInfo.fileOf(servedStore));
+        } catch (IOException e) {
+            log.warn("No usable build info of the served store", e);
+            return Optional.empty();
+        }
     }
 
     /** One feed's trouble, such as a zip that can't be read, must not keep the others from being updated. */
@@ -198,7 +211,10 @@ class DataRefresh {
     private int back(String source, LocalDate today) throws IOException {
         Path inUse = gtfsDirectory.path().resolve(FeedFiles.zipName(source));
         Path previous = previousZip(inUse);
-        if (!Files.exists(previous)) throw new IllegalArgumentException("No earlier version of " + source);
+        if (!Files.exists(previous)) {
+            throw new IllegalArgumentException("No earlier version of " + source + " in one zip; the parts of a feed "
+                    + "of several zips go back one by one, with the server's zip command");
+        }
         Files.createDirectories(heldZip(source).getParent());
         Files.move(inUse, heldZip(source), StandardCopyOption.REPLACE_EXISTING);
         Files.move(previous, inUse);
@@ -220,9 +236,7 @@ class DataRefresh {
             Files.delete(held);
             return withoutProblem(feed);
         }
-        // Of several versions since the served store, the one that is in it is worth going back to
-        boolean keepReplaced = feed.changes().isEmpty() || !Files.exists(previousZip(inUse));
-        Installation installation = downloader.install(source, held, inUse, today, force, keepReplaced);
+        Installation installation = downloader.install(source, held, inUse, today, force, this::isWorthKeeping);
         if (installation.problem() != null) {
             log.warn("Feed {} kept as it is: {}", source, installation.problem());
             return withProblem(feed, installation.problem(), true, today);
@@ -243,6 +257,17 @@ class DataRefresh {
                                                  LocalDate today) {
         LocalDate since = feed.problemSince() == null ? today : feed.problemSince();
         return new RefreshState.Feed(feed.urlKey(), feed.validators(), problem, since, held, feed.changes());
+    }
+
+    /** Of several versions since the served store was built, only the one that is in it is worth going back to. */
+    private boolean isWorthKeeping(Path replacedZip) {
+        try {
+            Instant inUseSince = Files.getLastModifiedTime(replacedZip).toInstant();
+            return !Files.exists(previousZip(replacedZip))
+                    || servedBuild().filter(served -> inUseSince.isAfter(served.builtAt())).isEmpty();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private static Path previousZip(Path inUse) {

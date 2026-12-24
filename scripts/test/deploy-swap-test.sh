@@ -22,15 +22,6 @@ stub() {
 stub systemctl
 stub chown
 stub curl '[[ ! -f "'"$dir"'/unhealthy" ]]'
-# install without -o/-g: the test does not run as root
-real_install=$(command -v install)
-cat > "$bin/install" <<EOF
-#!/usr/bin/env bash
-args=()
-while (( \$# )); do case "\$1" in -o|-g) shift 2 ;; *) args+=("\$1"); shift ;; esac; done
-exec "$real_install" "\${args[@]}"
-EOF
-chmod +x "$bin/install"
 
 run() {
   : > "$calls"
@@ -72,7 +63,7 @@ out=$(run)
 page_newer_than_mark || fail "installed page keeps its upload's dates, so browsers may keep the old one"
 [[ $(cat "$app/frontend.prev/index.html") == 'old page' ]] || fail "old frontend not kept as .prev"
 # Served, not written by the app: root's (GHSA-x7ww-3jj4-m2gh)
-called "chown -R root:root $root/var/lib/railradius-deploy/stage/frontend.tar.new" || fail "frontend not root's"
+called "chown -R root:root $root/var/lib/railradius-deploy/stage/frontend.new" || fail "frontend not root's"
 [[ -z "$(ls -A "$incoming")" ]] || fail "incoming not emptied"
 [[ ! -e "$root/var/lib/railradius-deploy/stage" ]] || fail "stage left behind"
 called "systemctl restart railradius" || fail "service not restarted"
@@ -264,6 +255,35 @@ rm "$bin/mv"
 [[ -s "$app/data/gtfs-store.bin" ]] || fail "a stopped undo left no store"
 run rollback-data > /dev/null
 [[ $(store) == 'other store' ]] || fail "an undo run again did not end with the store from before: $(store)"
+
+# Code deploys and rollbacks that are cut off at each step: afterwards the rollback always ends with the files from before
+rm -f "$incoming"/*
+upload railradius.jar 'jar A' librailradius_engine.so 'engine A'
+run > /dev/null
+for step in 1 2 3; do
+    frontend_tar 'page B'
+    upload railradius.jar 'jar B' librailradius_engine.so 'engine B'
+    before="$(cat "$app/railradius.jar" "$app/librailradius_engine.so" "$app/frontend/index.html")"
+    stops_at mv $step
+    ! run > /dev/null 2>&1 || fail "a code deploy stopped at move $step reported success"
+    rm "$bin/mv"
+    [[ ! -s "$root/var/lib/railradius-deploy/last-deploy" ]] || run rollback > /dev/null
+    [[ "$(cat "$app/railradius.jar" "$app/librailradius_engine.so" "$app/frontend/index.html")" == "$before" ]] \
+        || fail "a code deploy stopped at move $step was not undone"
+done
+# Stopped from outside while the app restarts
+stub systemctl '[[ $1 != restart || -e "'"$dir"'/stopped" ]] || { touch "'"$dir"'/stopped"; kill -TERM $PPID; sleep 1; }'
+upload railradius.jar 'jar C'
+! run > /dev/null 2>&1 || fail "a deploy that was stopped reported success"
+[[ $(cat "$app/railradius.jar") == 'jar A' ]] || fail "a deploy that was stopped was not undone"
+stub systemctl
+# A record of the swap script from before 2026-12-24 holds only the names
+rm -f "$incoming"/*
+upload railradius.jar 'jar D' untimed-lines.json 'lines'
+run > /dev/null
+printf 'railradius.jar\nuntimed-lines.json\n' > "$root/var/lib/railradius-deploy/last-deploy"
+run rollback > /dev/null
+[[ $(cat "$app/railradius.jar") == 'jar A' && ! -e "$app/data/untimed-lines.json" ]] || fail "older record not undone"
 
 # An undo turns the refresh's own deploys off, or the next run would bring the same data back
 mkdir -p "$root/etc/railradius-refresh"

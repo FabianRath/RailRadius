@@ -28,8 +28,9 @@ record RefreshState(Map<String, Feed> feeds) {
 
         static final Feed NEW = new Feed(null, FeedDownloader.Validators.NONE, null, null, false, List.of());
 
-        Feed withoutChanges() {
-            return new Feed(urlKey, validators, problem, problemSince, held, List.of());
+        Feed withoutChangesUntil(LocalDate day) {
+            return new Feed(urlKey, validators, problem, problemSince, held,
+                    changes.stream().filter(change -> change.day().isAfter(day)).toList());
         }
     }
 

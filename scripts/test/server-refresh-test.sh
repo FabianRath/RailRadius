@@ -23,7 +23,8 @@ stub "$bin/curl" '[[ -z "${DOWN:-}" ]]'
 stub "$bin/chown"
 # runs the command as whoever runs the test
 stub "$bin/runuser" 'shift 3; exec "$@"'
-stub "$root/opt/railradius/data-refresh.sh" 'echo "in $RAILRADIUS_REFRESH_DIR" >> "$CALLS"'
+stub "$root/opt/railradius/data-refresh.sh" 'echo "in $RAILRADIUS_REFRESH_DIR" >> "$CALLS"
+[[ $1 != list ]] || ! grep -q unreadable "$RAILRADIUS_REFRESH_CONFIG/gtfs-feeds.txt"'
 stub "$root/usr/local/sbin/railradius-deploy-swap" 'echo "swap says"; [[ -z "${SWAP_FAILS:-}" ]]'
 stub "$root/opt/railradius/send-mail.sh" '{ echo "Subject: $1"; cat; } > "$MAIL"; [[ -z "${MAIL_FAILS:-}" ]]'
 
@@ -70,7 +71,7 @@ for name in "" "../x" "a b" "-x" 'x;y'; do
     ! run accept "$name" || fail "accepted the feed name '$name'"
     ! run zip "$name" < /dev/null || fail "accepted the zip name '$name'"
 done
-for command in run deploy release "accept serbia" "back serbia" "zip serbia"; do
+for command in run deploy release feeds "accept serbia" "back serbia" "zip serbia"; do
     # shellcheck disable=SC2086
     ! ACTIVE=activating run $command < /dev/null || fail "'$command' during a run"
 done
@@ -85,7 +86,7 @@ for feed in a b c d e f g; do echo "$feed;https://example.net/$feed.zip"; done >
 printf '# a comment\n\nzeta;hold;2027-01-31;the new zip is the old timetable\n' >> "$dir/feeds"
 run feeds < "$dir/feeds" || fail "a list with holds and comments refused"
 ! head -n 4 "$dir/feeds" | run feeds || fail "accepted half a feed list"
-! { cat "$dir/feeds"; echo "italy-cot"; } | run feeds || fail "accepted a line cut off in its middle"
+! { cat "$dir/feeds"; echo "unreadable"; } | run feeds || fail "accepted a line the app can't read"
 cmp -s "$dir/feeds" "$config/gtfs-feeds.txt" || fail "a refused upload replaced the feed list"
 
 echo zipped > "$dir/zip"

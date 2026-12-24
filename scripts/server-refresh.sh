@@ -106,21 +106,21 @@ status() {
 addresses() { grep -cE '^[a-z0-9.-]+;https?://' "$1" 2> /dev/null || true; }
 
 replace_feed_list() {
-    local list=$config/gtfs-feeds.txt new old
-    cat > "$list.new"
-    chmod 640 "$list.new"
-    chown "root:$user" "$list.new"
-    # A line the app can't read would end every run, and an upload that was cut off most downloads
-    if grep -vE '^[[:space:]]*(#|$)|^[a-z0-9.-]+;(https?://|hold;)' "$list.new" > /dev/null; then
-        rm "$list.new"
-        die "a line of the list is neither an address nor a hold; nothing changed"
-    fi
-    new=$(addresses "$list.new") old=$(addresses "$list")
+    local list=$config/gtfs-feeds.txt upload=$config/new new old
+    rm -rf "$upload"
+    mkdir "$upload"
+    cat > "$upload/gtfs-feeds.txt"
+    chmod 750 "$upload"
+    chmod 640 "$upload/gtfs-feeds.txt"
+    chown -R "root:$user" "$upload"
+    # An upload that was cut off would end most downloads, and a line the app can't read all of them
+    new=$(addresses "$upload/gtfs-feeds.txt") old=$(addresses "$list")
     if (( new == 0 || new * 4 < old * 3 )); then
-        rm "$list.new"
         die "only $new addresses instead of $old; nothing changed (if that is right: sudo rm $list first)"
     fi
-    mv "$list.new" "$list"
+    as_refresh env "RAILRADIUS_REFRESH_CONFIG=$upload" "$app/data-refresh.sh" list || die "nothing changed"
+    mv "$upload/gtfs-feeds.txt" "$list"
+    rm -r "$upload"
     say "$new addresses in the feed list"
     systemctl enable --now railradius-refresh.timer
 }
@@ -143,7 +143,7 @@ case "${1:-}" in
     auto)
         case "${2:-}" in on) touch "$auto" ;; off) rm -f "$auto" ;; *) usage ;; esac
         status ;;
-    feeds) replace_feed_list ;;
+    feeds) idle; replace_feed_list ;;
     zip) check_feed_name "${2:-}"; idle; put_zip "$2" ;;
     finish) finish ;;
     *) usage ;;

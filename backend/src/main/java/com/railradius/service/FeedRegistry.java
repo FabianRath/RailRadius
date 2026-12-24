@@ -103,7 +103,7 @@ public class FeedRegistry {
         Map<String, FeedHold> holdBySource = new HashMap<>();
         for (String line : lines) {
             List<String> fields = Arrays.stream(line.split(";")).map(String::strip).toList();
-            if (fields.size() < MIN_FIELDS) throw new IllegalStateException("Invalid feed line: " + line);
+            if (fields.size() < MIN_FIELDS) throw new IllegalStateException("Invalid feed line " + named(line));
             if (fields.get(1).equals(HOLD)) {
                 holdBySource.put(fields.getFirst(), hold(fields, line));
             } else {
@@ -118,19 +118,24 @@ public class FeedRegistry {
                         holdBySource.get(entry.getKey()))));
     }
 
+    /** Without the rest of the line, as an address can hold a key, and these messages are logged and mailed. */
+    private static String named(String line) {
+        return "of " + line.split(";", 2)[0].strip();
+    }
+
     // Format: source;url[;Header: value|Header: value]
     private static FeedUrl url(List<String> fields, String line) {
-        if (fields.size() > MAX_FIELDS) throw new IllegalStateException("Invalid feed line: " + line);
+        if (fields.size() > MAX_FIELDS) throw new IllegalStateException("Invalid feed line " + named(line));
         return new FeedUrl(fields.get(1), fields.size() < MAX_FIELDS ? Map.of() : headers(fields.get(2), line));
     }
 
     // Format: source;hold;last day;reason
     private static FeedHold hold(List<String> fields, String line) {
-        if (fields.size() != HOLD_FIELDS) throw new IllegalStateException("Invalid hold line: " + line);
+        if (fields.size() != HOLD_FIELDS) throw new IllegalStateException("Invalid hold line " + named(line));
         try {
             return new FeedHold(LocalDate.parse(fields.get(2)), fields.get(3));
         } catch (DateTimeParseException e) {
-            throw new IllegalStateException("Invalid last day in hold line: " + line, e);
+            throw new IllegalStateException("Invalid last day in hold line " + named(line), e);
         }
     }
 
@@ -138,7 +143,7 @@ public class FeedRegistry {
         Map<String, String> headers = new HashMap<>();
         for (String header : text.split(HEADER_SEPARATOR)) {
             String[] nameAndValue = header.split(HEADER_NAME_SEPARATOR, 2);
-            if (nameAndValue.length != 2) throw new IllegalStateException("Invalid header in feed line: " + line);
+            if (nameAndValue.length != 2) throw new IllegalStateException("Invalid header in feed line " + named(line));
             headers.put(nameAndValue[0].strip(), nameAndValue[1].strip());
         }
         return Map.copyOf(headers);

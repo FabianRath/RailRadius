@@ -9,6 +9,7 @@
 #   scripts/data-refresh.sh accept <feed>  use a refused version anyway
 #   scripts/data-refresh.sh back <feed>    use the version before again, until the publisher has a newer one
 #   scripts/data-refresh.sh release        release a held store after a look at the report
+#   scripts/data-refresh.sh list           only checks that the feed list can be read
 # Exit code: 0 done, 1 failed, 2 held or refused (see the report), 3 nothing new.
 # "Release" keeps the store as the newest of three in stores/ and puts a copy with a checksum file into outgoing/, the
 # form scripts/deploy-swap.sh takes. It never contacts a server.
@@ -34,7 +35,7 @@ done_code=0 failed=1 held=2 nothing_new=3
 
 say() { echo "data-refresh: $*"; }
 die() { echo "data-refresh: $*" >&2; exit $failed; }
-usage() { die "usage: $0 [feeds | build | accept <feed> | back <feed> | release]"; }
+usage() { die "usage: $0 [feeds | build | accept <feed> | back <feed> | release | list]"; }
 
 # Java on Windows does not know Git Bash's paths
 native() { if command -v cygpath > /dev/null; then cygpath -m "$1"; else echo "$1"; fi; }
@@ -137,5 +138,7 @@ case "${1:-run}" in
         say "$1 $2 done; build a store to use it: scripts/data-refresh.sh build"
         ;;
     release) release ;;
+    list) step $step_heap list || die "$(grep -oE 'Invalid [a-z ]* of [a-z0-9.-]*|Hold for a feed .*' "$dir/refresh.log" | tail -n 1 \
+        || echo "the list can't be read, see $dir/refresh.log")" ;;
     *) usage ;;
 esac

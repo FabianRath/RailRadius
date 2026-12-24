@@ -21,7 +21,9 @@ import java.net.http.HttpTimeoutException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.FileTime;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -32,6 +34,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import java.util.zip.GZIPInputStream;
@@ -106,7 +109,8 @@ public class FeedDownloader {
             for (FeedUrl registered : feed.urls()) {
                 FeedUrl url = registered.on(today);
                 String problem = fetch(feed.source(), url, download, Validators.NONE).problem();
-                if (problem == null) problem = install(feed.source(), download, target, today, false, true).problem();
+                if (problem == null) problem = install(feed.source(), download, target, today, false, zip -> true)
+                        .problem();
                 if (problem == null) return new Replacement(true, host(url));
                 rejections.add(feed.urls().size() == 1 ? problem : host(url) + ": " + problem);
             }
@@ -135,11 +139,11 @@ public class FeedDownloader {
     /**
      * Replaces {@code target} with {@code download}. A download that is a {@link FeedBundle} replaces the feed's zips
      * with its parts that have rail routes, each checked against its own current zip. {@code force} overrides the
-     * gate, never what makes a zip unusable. Nothing changes if there is a problem. The replaced zip goes to
-     * {@code previous/} only with {@code keepReplaced}.
+     * gate, never what makes a zip unusable. Nothing changes if there is a problem. A replaced zip that
+     * {@code keepReplaced} accepts goes to {@code previous/}.
      */
     Installation install(String source, Path download, Path target, LocalDate today, boolean force,
-                         boolean keepReplaced) throws IOException {
+                         Predicate<Path> keepReplaced) throws IOException {
         List<Candidate> candidates = new ArrayList<>();
         List<Judged> judged = new ArrayList<>();
         try {
@@ -197,11 +201,14 @@ public class FeedDownloader {
     }
 
     /** Swaps the candidates in, and moves the feed's other zips (a bundle's parts it no longer has) out. */
-    private static void swapIn(String feed, List<Candidate> candidates, boolean keepReplaced) throws IOException {
+    private static void swapIn(String feed, List<Candidate> candidates, Predicate<Path> keepReplaced)
+            throws IOException {
         Set<Path> targets = new HashSet<>();
         for (Candidate candidate : candidates) {
-            if (keepReplaced && Files.exists(candidate.target())) retire(candidate.target());
+            if (Files.exists(candidate.target()) && keepReplaced.test(candidate.target())) retire(candidate.target());
             Files.move(candidate.file(), candidate.target(), StandardCopyOption.ATOMIC_MOVE);
+            // In use since now: a refused one can have been downloaded long before
+            Files.setLastModifiedTime(candidate.target(), FileTime.from(Instant.now()));
             targets.add(candidate.target());
         }
         Path directory = candidates.getFirst().target().getParent();

@@ -162,6 +162,33 @@ class DataRefreshTest {
     }
 
     @Test
+    void versionOfTheServedStoreIsKeptAlsoWhenAnotherZipHasChangedSince() throws Exception {
+        refresh.updateFeeds(List.of(), TODAY);
+        deployed();
+        newVersion(2);
+        refresh.updateFeeds(List.of(), TODAY);
+        deployed();
+        byte[] inTheServedStore = Files.readAllBytes(zip());
+        // Put in by hand, so the zips are not the served store's any more
+        Files.write(gtfsDir.resolve("gtfs_vietnam.zip"), served);
+        newVersion(3);
+        refresh.updateFeeds(List.of(), TODAY.plusDays(7));
+
+        refresh.run(List.of("back", "zeta"), TODAY.plusDays(7));
+
+        assertThat(Files.readAllBytes(zip())).isEqualTo(inTheServedStore);
+    }
+
+    @Test
+    void unreadableBuildInfoOfTheServedStoreLeadsToANewStore() throws Exception {
+        refresh.updateFeeds(List.of(), TODAY);
+        deployed();
+        Files.write(BuildInfo.fileOf(servedStore()), new byte[0]);
+
+        assertThat(refresh.updateFeeds(List.of(), TODAY)).isEqualTo(DataRefresh.DONE);
+    }
+
+    @Test
     void acceptThatWasCutOffDoesNotStopTheNextRun() throws Exception {
         refresh.updateFeeds(List.of(), TODAY);
         served = zeta(DataRefreshTest::anHourLate);
@@ -275,8 +302,8 @@ class DataRefreshTest {
         FeedGate gate = new FeedGate(new ThinningCheck(0.35), GtfsTestFixtures.countryLocator());
         FeedDownloader downloader = new FeedDownloader(new MockEnvironment(), gate);
         ReflectionTestUtils.setField(downloader, "downloadTimeout", DOWNLOAD_TIMEOUT);
-        DataRefresh created = new DataRefresh(new FeedRegistry(feedList.toString()), downloader, null, GtfsTestFixtures.stationSanity(tempDir),
-                new GtfsDirectory(gtfsDir.toString()));
+        DataRefresh created = new DataRefresh(new FeedRegistry(feedList.toString()), downloader, null,
+                GtfsTestFixtures.stationSanity(tempDir), new GtfsDirectory(gtfsDir.toString()));
         ReflectionTestUtils.setField(created, "directory", tempDir);
         ReflectionTestUtils.setField(created, "storeFile", tempDir.resolve("new").resolve("gtfs-store.bin"));
         ReflectionTestUtils.setField(created, "servedStore", servedStore());
