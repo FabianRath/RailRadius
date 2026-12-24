@@ -572,6 +572,7 @@ Tokyo: one station
 New York Penn: one station
 
 Graz Hbf: one station
+Ostrava hl.n.: one station | its uhelné nádraží is a part of it, for the trains towards Frýdlant
 Budapest-Nyugati: one station
 
 # Where a cross-border operator's feed has the station too

@@ -120,6 +120,10 @@ france;StopArea:OCE87391102;merge;france:StopArea:OCE87391003
 great-britain;910GSTPADOM;merge;great-britain:910GSTPX
 # Saint-Gervais-les-Bains and "Saint-Gervais-les-Bains-Le Fayet", two entries of one station, 23 m apart
 france;StopArea:OCE87744078;merge;france:StopArea:OCE87746479
+# Ostrava uhelné nádraží, the platforms of Ostrava hlavní nádraží towards Frýdlant, 152 m from its others
+czechia;czptt:stop:CZ:38034;merge;czechia:czptt:stop:CZ:34364
+# Třemešná ve Slezsku, the narrow-gauge platforms ("úz.r."), 62 m from the main line's
+czechia;czptt:stop:CZ:38006;merge;czechia:czptt:stop:CZ:34894
 # Venezia Mestre's track 1, "Venezia Mestre Binario 1 Giardino"
 italy;IT::StopPlace:railTRENITALIA:830014916;merge;italy:IT::StopPlace:otherTRENITALIA:830002589
 
