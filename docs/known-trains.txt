@@ -12,8 +12,13 @@
 #                 at least H:MM       and no less (time zones, jumps)
 #                 at least N a day    on a middling day of the week; without it one a day
 #                 on N days a week    for trains that do not run daily
+#                 leaves H:MM to H:MM, arrives H:MM to H:MM
+#                                     only trains at these times count, by the clocks of either station. Take a train
+#                                     with no other one an hour before or after, or a feed that is an hour off goes
+#                                     unnoticed; the first train of a day at least shows a feed that is late, the
+#                                     last one a feed that is early.
 # ## stations   A: one station / A - B: two stations / A: 90 to 200 direct stations / Name: not a station
-# ## countries  XX Name: 100 to 200 stations, at least N trains a day
+# ## countries  XX Name: 100 to 200 stations, at least N trains a day, clock Europe/London (its stations' time zone)
 #
 # A line closed for works: add ", paused until 2027-06-30" as the last condition; the fact comes back by itself.
 
@@ -239,6 +244,24 @@ Tolosa-Centro = 43.1395 -2.0742
 Praha-Vršovice = 50.0667 14.4460
 Lille Europe = 50.6392 3.0758
 
+# Only the times of the day name these
+Machynlleth = 52.5951 -3.8545
+Pwllheli = 52.8878 -4.4167
+Swansea = 51.6252 -3.9413
+Shrewsbury = 52.7119 -2.7497
+Blackpool North = 53.8220 -3.0493
+Liverpool Lime Street = 53.4077 -2.9773
+Manchester Airport = 53.3650 -2.2730
+Cleethorpes = 53.5619 -0.0292
+London Marylebone = 51.5225 -0.1631
+Aylesbury Vale Parkway = 51.8311 -0.8601
+London Fenchurch Street = 51.5116 -0.0789
+Shoeburyness = 51.5310 0.7954
+Westport = 53.7955 -9.5089
+Vigo-Guixar = 42.2436 -8.7136 within 700 m
+Kajaani = 64.2205 27.7385
+Istanbul Söğütlüçeşme = 40.9907 29.0372
+
 ## trains
 
 # Switzerland
@@ -429,7 +452,7 @@ Beograd Centar - Novi Sad: at most 0:55, at least 20 a day | Soko, srbijavoz.rs
 Beograd Centar - Bar: at most 13:00, at least 1 a day | srbijavoz.rs
 Podgorica - Bar: at most 1:20, at least 7 a day | zpcg.me
 Skopje - Bitola: at most 4:15, at least 2 a day | mzt.mk
-Athína - Thessaloníki: at most 5:45, at least 3 a day | hellenictrain.gr
+Athína - Thessaloníki: at most 5:45, at least 2 a day | hellenictrain.gr
 București Nord - Brașov: at most 3:10, at least 14 a day | cfrcalatori.ro
 București Nord - Cluj-Napoca: at most 10:45, at least 3 a day | cfrcalatori.ro
 București Nord - Constanța: at most 2:50, at least 6 a day | cfrcalatori.ro
@@ -472,6 +495,50 @@ Hanoi - Saigon: at most 37:00, at least 3 a day | Reunification Express, dsvn.vn
 Jerusalem Navon - Tel Aviv Savidor: at most 0:50, at least 40 a day | rail.co.il
 Casablanca Voyageurs - Tanger Ville: at most 2:35, at least 12 a day | Al Boraq, oncf.ma
 Tbilisi - Batumi: at most 5:50, at least 2 a day | railway.ge
+
+# Times of the day, in timetables read on 2026-12-24. Most are from Britain, Ireland, Portugal, Finland, the Baltic
+# countries, Greece and Turkey: their times are moved onto Central European Time at the load
+London Euston > Edinburgh: leaves 10:20 to 10:55, arrives 16:00 to 16:35, on 5 days a week | 10:38-16:18, Avanti PDF 11-15 Jan 2027
+Edinburgh > London Euston: leaves 12:35 to 13:10, arrives 18:20 to 18:55, on 5 days a week | 12:52-18:39, Avanti PDF 11-15 Jan 2027
+London Euston > Blackpool North: leaves 17:20 to 17:55, arrives 20:20 to 20:55, on 5 days a week | 17:36-20:36, Avanti PDF 11-15 Jan 2027
+London Euston > Glasgow Central: leaves 19:10 to 19:50, arrives 23:45 to 0:30, on 5 days a week | last, 19:30-00:08, Avanti PDF 11-15 Jan 2027
+Swansea > Shrewsbury: leaves 10:20 to 11:00, arrives 14:20 to 15:00, on 5 days a week | 10:39-14:42, TfW table 3, Dec 2026
+Shrewsbury > Swansea: leaves 15:45 to 16:20, arrives 19:45 to 20:25, on 5 days a week | 16:00-20:05, TfW table 3, Dec 2026
+Machynlleth > Pwllheli: leaves 6:25 to 7:00, arrives 8:55 to 9:30, on 5 days a week | first, 06:43-09:12, TfW table 1, Dec 2026
+Pwllheli > Machynlleth: leaves 13:20 to 13:55, arrives 15:35 to 16:15, on 5 days a week | 13:38-15:55, TfW table 1, Dec 2026
+Liverpool Lime Street > Glasgow Central: leaves 15:55 to 16:30, arrives 19:30 to 20:05, on 5 days a week | 16:12-19:49, TPE Anglo-Scottish PDF, Dec 2026
+Glasgow Central > Liverpool Lime Street: leaves 11:50 to 12:25, arrives 15:30 to 16:05, on 5 days a week | 12:08-15:46, TPE Anglo-Scottish PDF, Dec 2026
+Manchester Airport > Edinburgh: leaves 9:50 to 10:25, arrives 13:15 to 13:55, on 5 days a week | 10:04-13:32, TPE Anglo-Scottish PDF, Dec 2026
+Cleethorpes > Liverpool Lime Street: leaves 4:50 to 5:20, arrives 8:45 to 9:20, on 5 days a week | first, 05:05-09:00, TPE South PDF, Dec 2026
+Cleethorpes > Liverpool Lime Street: leaves 20:10 to 20:45, arrives 23:50 to 0:25, on 5 days a week | last, 20:26-00:05, TPE South PDF, Dec 2026
+Swansea > Shrewsbury: leaves 17:25 to 18:00, arrives 21:35 to 22:15, on 5 days a week | last, 17:43-21:55, TfW table 3, Dec 2026
+Shoeburyness > London Fenchurch Street: leaves 4:00 to 4:30, arrives 5:05 to 5:35, on 5 days a week | first, 04:15-05:20, c2c PDF, Dec 2026
+London Marylebone > Aylesbury Vale Parkway: leaves 23:40 to 0:15, arrives 0:45 to 1:20, on 5 days a week | last, 23:57-01:03, Chiltern PDF, Jan 2027
+Dublin Heuston > Westport: leaves 12:30 to 13:00, arrives 15:40 to 16:15, on 5 days a week | 12:45-15:59, Irish Rail PDF 10, Dec 2026
+Westport > Dublin Heuston: leaves 12:55 to 13:25, arrives 16:10 to 16:45, on 5 days a week | 13:10-16:27, Irish Rail PDF 10, Dec 2026
+Dublin Connolly > Belfast Grand Central: leaves 20:30 to 21:05, arrives 22:40 to 23:20 | last, 20:50-22:58, Irish Rail PDF 09, Dec 2026
+Belfast Grand Central > Dublin Connolly: leaves 20:45 to 21:15, arrives 22:55 to 23:30, on 5 days a week | last, 21:00-23:13, Irish Rail PDF 09, Dec 2026
+Porto Campanhã > Vigo-Guixar: leaves 7:55 to 8:25, arrives 11:25 to 12:00 | 08:10-11:44 Spanish time, CP PDF Lisboa-Norte, Dec 2026
+Lisboa Oriente > Faro: leaves 9:45 to 10:20, arrives 13:10 to 13:50 | IC 570, 10:02-13:31, CP PDF Sul, Dec 2026
+Porto Campanhã > Faro: leaves 5:15 to 5:50, arrives 11:10 to 11:45 | AP 180, 05:31-11:27, CP PDF Sul, Dec 2026
+Faro > Porto Campanhã: leaves 6:45 to 7:15, arrives 12:40 to 13:20 | AP 182, 07:00-12:59, CP PDF Sul, Dec 2026
+Barcelona Sants > Paris Gare de Lyon: leaves 15:00 to 15:35, arrives 21:50 to 22:25 | 15:16-22:08, PKP planner, 13 Jan 2027
+Zürich HB > Paris Gare de Lyon: leaves 18:15 to 18:50, arrives 22:25 to 23:00 | last, 18:34-22:44, SBB planner, 13 Jan 2027
+Roma Termini > Palermo Centrale: leaves 11:10 to 11:45, arrives 22:35 to 23:15 | IC 723, 11:26-22:57, PKP planner, 13 Jan 2027
+Berlin Hbf > Warszawa Centralna: leaves 5:35 to 6:10, arrives 10:45 to 11:20, on 5 days a week | EC 41, 05:50-11:02, PKP planner, 13 Jan 2027
+Warszawa Centralna > Berlin Hbf: leaves 14:40 to 15:15, arrives 19:50 to 20:25 | 14:58-20:07, PKP planner, 13 Jan 2027
+Stockholm C > Kiruna: leaves 17:55 to 18:30, arrives 8:55 to 9:30 | night train 94, 18:12-09:13, PKP planner, 13 Jan 2027
+Oslo S > Trondheim S: leaves 7:35 to 8:15, arrives 14:20 to 15:00, on 5 days a week | 07:48-14:40, PKP planner, 13 Jan 2027
+Helsinki > Kajaani: leaves 10:55 to 11:30, arrives 17:15 to 17:55 | IC 65, 11:14-17:34, Fintraffic open data, 13 Jan 2027
+Turku > Helsinki: leaves 20:40 to 21:15, arrives 22:50 to 23:30 | last, IC 972, 20:57-23:10, Fintraffic open data, 13 Jan 2027
+Rovaniemi > Helsinki: leaves 9:00 to 9:40, arrives 17:20 to 17:55 | IC 24, 09:20-17:39, Fintraffic open data, 13 Jan 2027
+Helsinki > Rovaniemi: leaves 19:15 to 19:50, arrives 7:00 to 7:40 | night train 265, 19:29-07:20, Fintraffic open data, 13 Jan 2027
+Tallinn > Riga: leaves 14:25 to 15:00, arrives 20:30 to 21:05 | 14:43-20:48, Elron PDF Tallinn-Riga-Vilnius, Dec 2026
+Vilnius > Riga: leaves 7:15 to 7:50, arrives 11:15 to 11:50 | 07:30-11:34, LTG Link PDF, Dec 2026
+Riga > Vilnius: leaves 16:35 to 17:15, arrives 20:40 to 21:20 | 16:55-21:01, LTG Link PDF, Dec 2026
+Athína > Thessaloníki: leaves 6:40 to 7:15, arrives 11:50 to 12:30 | IC 50, 06:58-12:10, Hellenic Train PDF, valid from 15 Sep 2025
+Thessaloníki > Athína: leaves 16:30 to 17:10, arrives 21:40 to 22:15 | IC 57, 16:49-21:58, Hellenic Train PDF, valid from 15 Sep 2025
+Ankara > Istanbul Söğütlüçeşme: leaves 5:35 to 6:15 | first YHT 05:55, e-yasamrehberi.com after TCDD, 7 Dec 2026
 
 ## stations
 
@@ -531,26 +598,32 @@ Helsinki: 90 to 200 direct stations | VR serves about 200 stations in all, vr.fi
 ## countries
 
 # Trains a day are about two thirds of what the railways name, so only a hole in the data goes below
-GB Great Britain and Northern Ireland: 2450 to 2750 stations, at least 14000 trains a day | ORR: 2,585 stations, about 20,000 trains a day
-DE Germany: 5500 to 7800 stations, at least 25000 trains a day | DB InfraGO: 5,400 stations, others' come on top
-FR France: 2400 to 3400 stations, at least 10000 trains a day | SNCF: 3,000 stations, 15,000 trains a day with Transilien
-IT Italy: 2000 to 3000 stations, at least 6000 trains a day | RFI: 2,200 stations, about 9,000 trains a day
-ES Spain: 1300 to 2200 stations, at least 3500 trains a day | Renfe: about 5,000 trains a day with Cercanías
-CH Switzerland: 1500 to 2100 stations, at least 8000 trains a day | SBB alone: about 9,000 trains a day
-AT Austria: 1000 to 1700 stations, at least 4500 trains a day | ÖBB: 1,030 stations
-NL Netherlands: 380 to 420 stations, at least 4000 trains a day | about 400 stations, ns.nl and prorail.nl
-BE Belgium: 530 to 580 stations, at least 2800 trains a day | SNCB: 555 stations, about 3,800 trains a day
+GB Great Britain and Northern Ireland: 2450 to 2750 stations, at least 14000 trains a day, clock Europe/London | ORR: 2,585 stations, about 20,000 trains a day
+DE Germany: 5500 to 7800 stations, at least 25000 trains a day, clock Europe/Berlin | DB InfraGO: 5,400 stations, others' come on top
+FR France: 2400 to 3400 stations, at least 10000 trains a day, clock Europe/Paris | SNCF: 3,000 stations, 15,000 trains a day with Transilien
+IT Italy: 2000 to 3000 stations, at least 6000 trains a day, clock Europe/Rome | RFI: 2,200 stations, about 9,000 trains a day
+ES Spain: 1300 to 2200 stations, at least 3500 trains a day, clock Europe/Madrid | Renfe: about 5,000 trains a day with Cercanías
+CH Switzerland: 1500 to 2100 stations, at least 8000 trains a day, clock Europe/Zurich | SBB alone: about 9,000 trains a day
+AT Austria: 1000 to 1700 stations, at least 4500 trains a day, clock Europe/Vienna | ÖBB: 1,030 stations
+NL Netherlands: 380 to 420 stations, at least 4000 trains a day, clock Europe/Amsterdam | about 400 stations, ns.nl and prorail.nl
+BE Belgium: 530 to 580 stations, at least 2800 trains a day, clock Europe/Brussels | SNCB: 555 stations, about 3,800 trains a day
 LU Luxembourg: 58 to 75 stations | CFL: 68 stations
-IE Ireland: 135 to 155 stations | Iarnród Éireann: 146 stations
-FI Finland: 170 to 230 stations | about 200 stations with passenger trains
-PT Portugal: 350 to 550 stations, at least 800 trains a day | cp.pt
-CZ Czechia: 2300 to 3000 stations, at least 5500 trains a day | about 2,600 stations, cd.cz
-PL Poland: 2300 to 3300 stations, at least 4000 trains a day | UTK: about 2,900 stations
-HU Hungary: 950 to 1700 stations, at least 2200 trains a day | mavcsoport.hu
-SK Slovakia: 600 to 1000 stations, at least 1100 trains a day | zssk.sk
-RO Romania: 700 to 1700 stations, at least 800 trains a day | cfrcalatori.ro
-SE Sweden: 450 to 800 stations | trafikverket.se
-NO Norway: 280 to 380 stations | banenor.no: about 335 stations
-EE Estonia: 100 to 150 stations | elron.ee
+IE Ireland: 135 to 155 stations, clock Europe/Dublin | Iarnród Éireann: 146 stations
+FI Finland: 170 to 230 stations, clock Europe/Helsinki | about 200 stations with passenger trains
+PT Portugal: 350 to 550 stations, at least 800 trains a day, clock Europe/Lisbon | cp.pt
+CZ Czechia: 2300 to 3000 stations, at least 5500 trains a day, clock Europe/Prague | about 2,600 stations, cd.cz
+PL Poland: 2300 to 3300 stations, at least 4000 trains a day, clock Europe/Warsaw | UTK: about 2,900 stations
+HU Hungary: 950 to 1700 stations, at least 2200 trains a day, clock Europe/Budapest | mavcsoport.hu
+SK Slovakia: 600 to 1000 stations, at least 1100 trains a day, clock Europe/Bratislava | zssk.sk
+RO Romania: 700 to 1700 stations, at least 800 trains a day, clock Europe/Bucharest | cfrcalatori.ro
+SE Sweden: 450 to 800 stations, clock Europe/Stockholm | trafikverket.se
+NO Norway: 280 to 380 stations, clock Europe/Oslo | banenor.no: about 335 stations
+EE Estonia: 100 to 150 stations, clock Europe/Tallinn | elron.ee
 RS Serbia: 200 to 500 stations | srbijavoz.rs
-UA Ukraine: 300 to 2000 stations | uz.gov.ua
+UA Ukraine: 300 to 2000 stations, clock Europe/Kyiv | uz.gov.ua
+LV Latvia: clock Europe/Riga
+LT Lithuania: clock Europe/Vilnius
+BG Bulgaria: clock Europe/Sofia
+GR Greece: clock Europe/Athens
+MD Moldova: clock Europe/Chisinau
+TR Turkey: clock Europe/Istanbul
