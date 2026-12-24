@@ -5,6 +5,7 @@ import com.railradius.util.Coordinates;
 import com.railradius.util.GtfsTime;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
@@ -30,6 +31,8 @@ final class StoreFacts {
     private static final int EVERY_DAY = (1 << DAYS) - 1;
     private static final int MAX_CUT_PAUSE_MINUTES = 45;
     private static final int MAX_CUTS = 2;
+    // Summer time then, if the zone has it
+    private static final int HALF_A_YEAR_DAYS = 182;
 
     /** Direct trains between two places: how many leave on each day, and the fastest one's minutes. */
     record DirectTrains(int[] perDay, int fastestMinutes) {
@@ -44,6 +47,7 @@ final class StoreFacts {
     /** A ride so far: up to the last stop of its last trip. */
     private record Part(int trip, int minutes, int days, List<String> cutAt, boolean sameNumber) {}
 
+    private final int todayEpochDay;
     private final TimetableStore store;
     private final TripInfos tripInfos;
     private final Map<String, FeedTimespan> feeds = new HashMap<>();
@@ -53,6 +57,7 @@ final class StoreFacts {
     private final int[] stationDays;
 
     StoreFacts(BinaryCacheStore.BinaryCacheData data, LocalDate today) {
+        todayEpochDay = Math.toIntExact(today.toEpochDay());
         store = data.store();
         tripInfos = data.tripInfos();
         data.feeds().forEach(feed -> feeds.put(feed.source(), feed));
@@ -64,7 +69,7 @@ final class StoreFacts {
                 .filter(index -> stations[index] != null && stations[index].getLatitude() != null).toList(),
                 GRID_CELL_DEG, index -> stations[index].getLatitude(), index -> stations[index].getLongitude());
         int[] patternDays = IntStream.range(0, store.dayPatterns().size())
-                .map(pattern -> bits(store.dayPatterns().days(pattern), Math.toIntExact(today.toEpochDay()))).toArray();
+                .map(pattern -> bits(store.dayPatterns().days(pattern), todayEpochDay)).toArray();
         tripDays = IntStream.range(0, store.tripCount())
                 .map(trip -> store.ridesIn(NetworkMode.LIVE, trip) ? patternDays[store.dayPattern(trip)] : 0).toArray();
         stationDays = new int[stations.length];
@@ -75,7 +80,8 @@ final class StoreFacts {
 
     private static int bits(ServiceDays days, int today) {
         if (days == ServiceDays.EVERY_DAY) return EVERY_DAY;
-        return days.from(today).before(today + DAYS).epochDays().map(day -> 1 << (day - today)).reduce(0, (a, b) -> a | b);
+        return days.from(today).before(today + DAYS).epochDays().map(day -> 1 << (day - today))
+                .reduce(0, (a, b) -> a | b);
     }
 
     StationTrains stationTrains() {
@@ -117,7 +123,9 @@ final class StoreFacts {
                 .filter(index -> stations[index] != null && name.equalsIgnoreCase(name(index))).boxed().toList();
     }
 
-    DirectTrains directTrains(Collection<Integer> from, Collection<Integer> to) {
+    /** Those that leave and arrive within the windows, by the clocks of the two places. */
+    DirectTrains directTrains(Collection<Integer> from, Collection<Integer> to, KnownFacts.ClockWindow leaves,
+                              KnownFacts.ClockWindow arrives) {
         Set<Integer> targets = new HashSet<>(to);
         // By the minute they leave, so a train that two feeds publish counts once
         Map<Integer, Integer> daysByDeparture = new HashMap<>();
@@ -125,9 +133,13 @@ final class StoreFacts {
         for (int board : boardings(from)) {
             int minutes = minutesTo(targets, board);
             if (minutes < 0) continue;
+            int departureSeconds = store.departureSeconds(board);
+            int trip = store.tripOf(board);
+            if (!leaves.contains(localMinute(store.station(board), trip, departureSeconds))) continue;
+            int arrivalSeconds = departureSeconds + minutes * GtfsTime.SECONDS_PER_MINUTE;
+            if (!arrives.contains(localMinute(to.iterator().next(), trip, arrivalSeconds))) continue;
             fastest = Math.min(fastest, minutes);
-            daysByDeparture.merge(GtfsTime.minuteOfDay(store.departureSeconds(board)), tripDays[store.tripOf(board)],
-                    (a, b) -> a | b);
+            daysByDeparture.merge(GtfsTime.minuteOfDay(departureSeconds), tripDays[trip], (a, b) -> a | b);
         }
         int[] perDay = new int[DAYS];
         for (int days : daysByDeparture.values()) {
@@ -136,11 +148,19 @@ final class StoreFacts {
         return new DirectTrains(perDay, fastest);
     }
 
+    /** The minute of the day that the station's clocks show then, on the trip's first day of the 4 weeks. */
+    private int localMinute(int station, int trip, int referenceSeconds) {
+        int epochDay = todayEpochDay + Integer.numberOfTrailingZeros(tripDays[trip]);
+        int seconds = LocalTimes.localSeconds(stations[station].getTimeZone(), referenceSeconds, epochDay);
+        return GtfsTime.minuteOfDay(Math.floorMod(seconds, GtfsTime.SECONDS_PER_DAY));
+    }
+
     /** Where a train of the 4 weeks may be boarded. */
     private int[] boardings(Collection<Integer> from) {
         return from.stream().flatMapToInt(station -> IntStream.range(store.departuresStart(station),
                         store.departuresEnd(station)).map(store::departureEventAt))
-                .filter(event -> tripDays[store.tripOf(event)] != 0 && store.isRegularDeparture(event)).toArray();
+                .filter(event -> tripDays[store.tripOf(event)] != 0 && store.isRegularDeparture(event)
+                        && store.access().mayBoard(event)).toArray();
     }
 
     /** Minutes of the ride from the event to its trip's first stop at a target; -1 if it has none. */
@@ -149,7 +169,7 @@ final class StoreFacts {
         int end = store.endEvent(store.tripOf(board));
         for (int event = board; event + 1 < end && store.hasLeg(event); event++) {
             minutes += store.rideLegMinutes(board, event);
-            if (targets.contains(store.station(event + 1))) return minutes;
+            if (targets.contains(store.station(event + 1)) && store.access().mayAlight(event + 1)) return minutes;
         }
         return -1;
     }
@@ -158,7 +178,9 @@ final class StoreFacts {
         BitSet reached = new BitSet();
         for (int board : boardings(from)) {
             int end = store.endEvent(store.tripOf(board));
-            for (int event = board; event + 1 < end && store.hasLeg(event); event++) reached.set(store.station(event + 1));
+            for (int event = board; event + 1 < end && store.hasLeg(event); event++) {
+                if (store.access().mayAlight(event + 1)) reached.set(store.station(event + 1));
+            }
         }
         from.forEach(reached::clear);
         return reached.cardinality();
@@ -218,6 +240,16 @@ final class StoreFacts {
         if (number == null) return null;
         String digits = number.replaceAll("\\D", "").replaceFirst("^0+", "");
         return digits.isEmpty() ? null : digits;
+    }
+
+    /** The country's stations with trains whose clocks differ from the zone's, now or in half a year. */
+    List<Integer> stationsOffClock(String country, ZoneId zone) {
+        return IntStream.range(0, stations.length).filter(this::hasTrains)
+                .filter(station -> stations[station] != null && country.equals(stations[station].getCountry()))
+                .filter(station -> IntStream.of(todayEpochDay, todayEpochDay + HALF_A_YEAR_DAYS).anyMatch(day ->
+                        LocalTimes.localSeconds(stations[station].getTimeZone(), 0, day)
+                                != LocalTimes.localSeconds(zone.getId(), 0, day)))
+                .boxed().toList();
     }
 
     /** The country's stations with a train in each week. */

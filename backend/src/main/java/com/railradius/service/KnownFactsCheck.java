@@ -37,6 +37,8 @@ final class KnownFactsCheck {
     // Beyond its limit by less than this, a fact is off: the real timetable may have changed that much
     private static final double OFF_SHARE = 0.25;
     private static final double THIN_SHARE = 0.6;
+    // Next to a border a station of the neighbour may count as the country's
+    private static final double BORDER_SHARE = 0.05;
 
     private static final List<String> MARKS = List.of("NEW ", "FAIL", "warn");
 
@@ -46,10 +48,12 @@ final class KnownFactsCheck {
         NO_TRAINS("Station without trains: feed expired, thinned out, or lacks the operator"),
         NO_STATION("Station not on the map"),
         CUT("Direct train cut in parts: the feeds end it and start it again under its number"),
-        CHANGE("No direct train, though trains meet end to start: cut without a number, or the feed ends at the border"),
+        CHANGE("No direct train, though trains meet end to start: cut without a number, or at the border"),
         NOT_DIRECT("No direct train in the data"),
         TOO_FEW("Too few trains"),
         TIME("Wrong travel time"),
+        CLOCK("No direct train at that time of day, though at others: feed an hour off, or a new timetable"),
+        ZONE("Stations in the wrong time zone"),
         SPLIT("One station shown as several"),
         MERGED("Two stations shown as one"),
         GHOST("Shown as a station, but nobody can get on or off"),
@@ -132,7 +136,8 @@ final class KnownFactsCheck {
         groups.forEach((cause, lines) -> {
             System.out.println("\n" + cause.title + " (" + lines.size() + ")");
             // NEW, FAIL, warn
-            lines.entrySet().stream().sorted(Comparator.comparingInt(line -> MARKS.indexOf(line.getKey().substring(2, 6))))
+            lines.entrySet().stream()
+                    .sorted(Comparator.comparingInt(line -> MARKS.indexOf(line.getKey().substring(2, 6))))
                     .forEach(line -> System.out.println(line.getKey() + "\n" + String.join("\n", line.getValue())));
         });
         System.out.println("\n" + findings.size() + " facts: " + Arrays.stream(Status.values())
@@ -158,10 +163,17 @@ final class KnownFactsCheck {
                     new int[] {store.directStationCount(store.stationsAt(direct.place()))}, direct.min(), direct.max());
             case KnownFacts.CountryStations stations ->
                     range(fact, store.stationsPerWeek(stations.country()), stations.min(), stations.max());
+            case KnownFacts.CountryClock clock -> {
+                List<Integer> off = store.stationsOffClock(clock.country(), clock.zone());
+                int stations = Arrays.stream(store.stationsPerWeek(clock.country())).max().orElse(0);
+                yield off.size() <= stations * BORDER_SHARE ? Finding.ok(fact)
+                        : new Finding(fact, Status.FAILED, Cause.ZONE, off.size() + " of " + stations
+                                + " stations, such as " + store.name(off.getFirst()));
+            }
             case KnownFacts.CountryTrains trains -> {
                 int[] perDay = store.trainsPerDay(trains.country());
-                yield range(fact, IntStream.range(0, WEEKS).map(week -> StoreFacts.medianOfWeek(perDay, week)).toArray(),
-                        trains.minPerDay(), Integer.MAX_VALUE);
+                int[] perWeek = IntStream.range(0, WEEKS).map(week -> StoreFacts.medianOfWeek(perDay, week)).toArray();
+                yield range(fact, perWeek, trains.minPerDay(), Integer.MAX_VALUE);
             }
         };
     }
@@ -176,10 +188,9 @@ final class KnownFactsCheck {
                 return new Finding(fact, Status.FAILED, Cause.NO_TRAINS, place.name() + feedState(stations));
             }
         }
-        StoreFacts.DirectTrains direct = store.directTrains(from, to);
+        StoreFacts.DirectTrains direct = store.directTrains(from, to, train.leaves(), train.arrives());
         Status status = byWeek(week -> daysWith(direct.perDay(), week, train.minPerDay()) >= daysNeeded(train));
-        String way = train.from().name() + " > " + train.to().name() + ": ";
-        String shown = way + (direct.any() ? perDay(direct.perDay()) + ", fastest " + time(direct.fastestMinutes()) : "none");
+        String shown = shown(train, direct);
         if (direct.any() && status != Status.FAILED) {
             boolean slow = train.limitsTime() && direct.fastestMinutes() > train.maxMinutes();
             if (slow || direct.fastestMinutes() < train.minMinutes()) {
@@ -188,6 +199,20 @@ final class KnownFactsCheck {
             }
             return status == Status.OK ? Finding.ok(fact)
                     : new Finding(fact, status, Cause.RUNS_OUT, shown + feedState(both(from, to)));
+        }
+        return withoutEnoughTrains(fact, train, from, to, direct);
+    }
+
+    private Finding withoutEnoughTrains(KnownFacts.Fact fact, KnownFacts.DirectTrain train, List<Integer> from,
+                                        List<Integer> to, StoreFacts.DirectTrains direct) {
+        String way = way(train);
+        String shown = shown(train, direct);
+        if (!direct.any()) {
+            StoreFacts.DirectTrains others =
+                    store.directTrains(from, to, KnownFacts.ClockWindow.ALL_DAY, KnownFacts.ClockWindow.ALL_DAY);
+            if (others.any()) {
+                return new Finding(fact, Status.FAILED, Cause.CLOCK, way + "at other times " + perDay(others.perDay()));
+            }
         }
         Optional<StoreFacts.CutTrain> cut = store.cutTrain(from, to)
                 .filter(found -> found.minutes() <= train.maxMinutes() * (1 + OFF_SHARE));
@@ -203,6 +228,15 @@ final class KnownFactsCheck {
         int enough = (int) Math.ceil(train.minPerDay() * (1 - OFF_SHARE));
         boolean off = byWeek(week -> daysWith(direct.perDay(), week, enough) >= daysNeeded(train)) != Status.FAILED;
         return new Finding(fact, off ? Status.OFF : Status.FAILED, Cause.TOO_FEW, shown + feedState(both(from, to)));
+    }
+
+    private static String way(KnownFacts.DirectTrain train) {
+        return train.from().name() + " > " + train.to().name() + ": ";
+    }
+
+    private static String shown(KnownFacts.DirectTrain train, StoreFacts.DirectTrains direct) {
+        if (!direct.any()) return way(train) + "none";
+        return way(train) + perDay(direct.perDay()) + ", fastest " + time(direct.fastestMinutes());
     }
 
     private static int daysNeeded(KnownFacts.DirectTrain train) {
@@ -256,7 +290,8 @@ final class KnownFactsCheck {
     private String feedState(Collection<Integer> stations) {
         return stations.stream().map(store::feedOf).flatMap(Optional::stream).distinct().map(feed -> {
             TrainOutlook outlook = thinning.outlook(feed, today);
-            boolean thin = outlook.getNextWeeks().stream().anyMatch(week -> week < THIN_SHARE * outlook.getBusiestWeek());
+            boolean thin = outlook.getNextWeeks().stream()
+                    .anyMatch(week -> week < THIN_SHARE * outlook.getBusiestWeek());
             return thin ? "; feed " + feed.source() + " ends " + feed.trainsEnd() + ", trains a day "
                     + outlook.getNextWeeks() + ", once " + outlook.getBusiestWeek() : "";
         }).reduce("", String::concat);

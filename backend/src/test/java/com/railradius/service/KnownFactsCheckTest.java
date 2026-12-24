@@ -35,6 +35,51 @@ class KnownFactsCheckTest {
     }
 
     @Test
+    void aTrainHoldsOnlyAtItsTimeOfDay() throws IOException {
+        List<KnownFactsCheck.Finding> findings = check("""
+                ## trains
+                Alpha > Border: leaves 7:55 to 8:05, arrives 8:55 to 9:05
+                Alpha > Border: leaves 8:55 to 9:05
+                Alpha > Border: arrives 23:30 to 0:30
+                """);
+
+        assertThat(findings).extracting(KnownFactsCheck.Finding::cause)
+                .containsExactly(null, KnownFactsCheck.Cause.CLOCK, KnownFactsCheck.Cause.CLOCK);
+    }
+
+    @Test
+    void timesOfDayAreThoseOfTheStationsClocks() throws IOException {
+        TransitGraph graph = GtfsTestFixtures.loadWithWorldBorders(tempDir, "testamerica");
+        String places = "## places\nNew York = " + place(graph, "testamerica:AM1")
+                + "\nTrenton = " + place(graph, "testamerica:AM3") + "\n";
+
+        assertThat(check(places + """
+                ## trains
+                New York > Trenton: leaves 7:55 to 8:05, arrives 8:55 to 9:05
+                ## countries
+                US United States: clock America/New_York
+                US United States: clock Europe/Berlin
+                """, GtfsTestFixtures.TODAY)).extracting(KnownFactsCheck.Finding::cause)
+                .containsExactly(null, null, KnownFactsCheck.Cause.ZONE);
+    }
+
+    // nu's NT1 sets nobody down at NC and picks nobody up at ND
+    @Test
+    void aTrainIsDirectOnlyWherePassengersMayBoardAndLeave() throws IOException {
+        TransitGraph graph = GtfsTestFixtures.load(tempDir, "nu");
+        String places = "## places\nStart = " + place(graph, "nu:NA") + "\nBoarding = " + place(graph, "nu:NC")
+                + "\nLeaving = " + place(graph, "nu:ND") + "\nEnd = " + place(graph, "nu:NE") + "\n";
+
+        assertThat(check(places + """
+                ## trains
+                Start > End: at most 1:35
+                Start > Boarding: at most 0:25
+                Leaving > End: at most 0:30
+                """, GtfsTestFixtures.TODAY)).extracting(KnownFactsCheck.Finding::cause)
+                .containsExactly(null, KnownFactsCheck.Cause.NOT_DIRECT, KnownFactsCheck.Cause.NOT_DIRECT);
+    }
+
+    @Test
     void aTrainThatEndsWhereTheNextOneStartsIsNotDirect() throws IOException {
         KnownFactsCheck.Finding finding = check("## trains\nAlpha > Beta City: at most 2:10").getFirst();
 
