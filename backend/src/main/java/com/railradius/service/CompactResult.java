@@ -59,6 +59,7 @@ final class CompactResult {
     private final LineNetwork lines;
     // Only for its clock: which days are past
     private final TransitGraph graph;
+    private final int searchedOnEpochDay;
     // The days a journey shows: those the search compared
     private final SearchHorizon horizon;
     private final String startId;
@@ -66,11 +67,12 @@ final class CompactResult {
     private final ChosenPaths.ByStation chosen;
     private final int maxTransfers;
 
-    CompactResult(ServedGraph served, TransitGraph graph, SearchHorizon horizon, String startId, Labels labels,
-                  ChosenPaths.ByStation chosen, int maxTransfers) {
+    CompactResult(ServedGraph served, TransitGraph graph, int searchedOnEpochDay, SearchHorizon horizon,
+                  String startId, Labels labels, ChosenPaths.ByStation chosen, int maxTransfers) {
         this.served = served;
         this.lines = served.lines();
         this.graph = graph;
+        this.searchedOnEpochDay = searchedOnEpochDay;
         this.horizon = horizon;
         this.startId = startId;
         this.labels = labels;
@@ -126,7 +128,8 @@ final class CompactResult {
      * exactly the result of a search with that many.
      */
     CompactResult withMaxTransfers(int transfers) {
-        return new CompactResult(served, graph, horizon, startId, labels, chosen, Math.min(transfers, maxTransfers));
+        return new CompactResult(served, graph, searchedOnEpochDay, horizon, startId, labels, chosen,
+                Math.min(transfers, maxTransfers));
     }
 
     String startId() {
@@ -136,6 +139,11 @@ final class CompactResult {
     /** The graph the result was searched on. */
     ServedGraph served() {
         return served;
+    }
+
+    /** The day that was today when the search started: it rides only trains that run from then on. */
+    int searchedOnEpochDay() {
+        return searchedOnEpochDay;
     }
 
     /** Stations with a path, the start station included. */
