@@ -7,6 +7,9 @@ const START_NAME = 'Alpha Central';
 const START_ID = 'alpha:A1';
 const DESTINATION = 'Beta City';
 const OTHER_START_NAME = 'Alpha West';
+const OTHER_START_ID = 'alpha:A4';
+// Chain Junction Hbf and Epsilon Junction, 180 km apart and as well connected
+const SHARED_NAME = 'Junction';
 const STREAM_PATH = '/api/reachability/stream';
 const BROWSER_SEARCH_PATH = '/api/browser-searches';
 const JOURNEY_URL = '**/api/reachability/journey**';
@@ -26,6 +29,28 @@ function watchSearches(page) {
 async function openPage(page, path = '/') {
     await page.goto(path);
     await expect(page.locator('#themeToggle')).toBeVisible();
+}
+
+/** The mini profile has no Krems Bahnhof, Austria's example, so its lookup gets Alpha Central. */
+async function answerExampleLookup(page) {
+    await page.route('**/api/stations/search?*', route => route.continue({
+        url: route.request().url().replace('Krems%20Bahnhof', encodeURIComponent(START_NAME))
+    }));
+}
+
+/** Holds the matching request back; the answered function sends it on and waits until the page has its answer. */
+async function holdBack(page, url) {
+    let release;
+    const released = new Promise(resolve => { release = resolve; });
+    await page.route(url, async route => {
+        await released;
+        await route.continue();
+    });
+    return async () => {
+        const answered = page.waitForResponse(url);
+        release();
+        await answered;
+    };
 }
 
 async function searchFromStart(page) {
@@ -51,10 +76,7 @@ test.describe('in Austria', () => {
     test.use({ timezoneId: 'Europe/Vienna' });
 
     test('on a first visit, typing after a click replaces the example station', async ({ page }) => {
-        // The mini profile has no Krems Bahnhof, Austria's example, so its lookup gets Alpha Central
-        await page.route('**/api/stations/search?*', route => route.continue({
-            url: route.request().url().replace('Krems%20Bahnhof', encodeURIComponent(START_NAME))
-        }));
+        await answerExampleLookup(page);
         await openPage(page);
         const field = page.locator('#searchInput');
         await expect(field).toHaveValue(START_NAME);
@@ -65,6 +87,64 @@ test.describe('in Austria', () => {
 
         await expect(field).toHaveValue(OTHER_START_NAME);
     });
+
+    test('a second click sets the cursor in the example station\'s name', async ({ page }) => {
+        await answerExampleLookup(page);
+        await openPage(page);
+        const field = page.locator('#searchInput');
+        await expect(field).toHaveValue(START_NAME);
+
+        await field.click();
+        await field.click();
+
+        await expect.poll(() => field.evaluate(input => input.selectionEnd - input.selectionStart)).toBe(0);
+    });
+
+    test('a click after Enter picked a station keeps it selected, so typing replaces it', async ({ page }) => {
+        await answerExampleLookup(page);
+        await openPage(page);
+        const field = page.locator('#searchInput');
+        await expect(field).toHaveValue(START_NAME);
+        // Takes the focus from the field, so the next click brings it back
+        await page.locator('#introHintClose').click();
+        await field.click();
+        await page.keyboard.type(OTHER_START_NAME);
+        await field.press('Enter');
+        await expect(page.locator('#searchCountry')).not.toBeEmpty();
+
+        await field.click();
+        await page.keyboard.type(START_NAME);
+
+        await expect(field).toHaveValue(START_NAME);
+    });
+
+    test('Go searches a name typed before the example station came in', async ({ page }) => {
+        const answerLookup = await holdBack(page, '**/api/stations/search?q=Krems*');
+        await openPage(page);
+        await page.locator('#searchInput').click();
+        await page.keyboard.type(OTHER_START_NAME);
+        await answerLookup();
+
+        await page.locator('#calculateBtn').click();
+
+        await expect(page.locator('#searchInput')).toHaveValue(OTHER_START_NAME);
+        await expect(page).toHaveURL(new RegExp(`from=${OTHER_START_ID}`));
+        await expectStationsReached(page);
+    });
+});
+
+test('a name typed before a deep link\'s station came in is not replaced by it', async ({ page }) => {
+    const answerLookup = await holdBack(page, `**/api/stations/${encodeURIComponent(START_ID)}`);
+    await openPage(page, `/?from=${START_ID}&transfers=2`);
+    await page.locator('#searchInput').click();
+    await page.keyboard.type(OTHER_START_NAME);
+    await answerLookup();
+
+    await page.locator('#calculateBtn').click();
+
+    await expect(page.locator('#searchInput')).toHaveValue(OTHER_START_NAME);
+    await expect(page).toHaveURL(new RegExp(`from=${OTHER_START_ID}`));
+    await expectStationsReached(page);
 });
 
 test('Enter and Go search from the station the field names, and Go from none without a match', async ({ page }) => {
@@ -84,6 +164,19 @@ test('Enter and Go search from the station the field names, and Go from none wit
     await page.locator('#calculateBtn').click();
     await expect(page).toHaveURL(new RegExp(`from=${START_ID}`));
     await expectStationsReached(page);
+});
+
+test('Go with a name stations of several towns share opens the list and searches nothing', async ({ page }) => {
+    await openPage(page);
+    const seen = watchSearches(page);
+
+    await page.locator('#searchInput').fill(SHARED_NAME);
+    await page.locator('#calculateBtn').click();
+
+    await expect(page.locator('#stationResults .station-item')).not.toHaveCount(0);
+    await expect(page.locator('#searchInput')).toHaveValue(SHARED_NAME);
+    await expect(page.locator('#reachableCount')).toHaveText('—');
+    expect(seen).toEqual({ stream: 0, browser: 0 });
 });
 
 test('the arrow keys mark a result and Enter picks it', async ({ page }) => {
@@ -179,7 +272,7 @@ test('a deep link runs its search', async ({ page }) => {
     await openJourneyToDestination(page);
 });
 
-test('a browser engine that stops working gives the search to the server', async ({ page }) => {
+test('a search the browser engine has outdated data for goes to the server', async ({ page }) => {
     const engineLoaded = page.waitForEvent('console', message => message.text().startsWith('Searches now run'));
     const seen = watchSearches(page);
     await openPage(page);

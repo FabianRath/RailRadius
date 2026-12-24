@@ -92,6 +92,18 @@ public class GtfsTripLoader {
         }
     }
 
+    /** How many trips each rule on coach stops dropped; none may mean that the feed marks its buses another way now. */
+    private void logCoachTrips(Map<NotRailRules.Rule, Integer> coachTrips, String source) {
+        for (NotRailRules.Rule rule : notRailRules.coachStopRules(source)) {
+            Integer dropped = coachTrips.get(rule);
+            if (dropped == null) {
+                log.warn("  not-rail rule {} dropped no trip", rule.text());
+            } else {
+                log.info("  not-rail rule {} dropped {} trips", rule.text(), dropped);
+            }
+        }
+    }
+
     Map<String, NotRailRules.Rule> coachStops(Map<String, GtfsStopLoader.GtfsStop> stops, String source) {
         return notRailRules.coachStops(source, stops.values());
     }
@@ -142,8 +154,9 @@ public class GtfsTripLoader {
             return List.of();
         }
         List<ParsedFeed.Trip> parsedTrips = new ArrayList<>();
-        TripRowBatcher<GtfsStopTime> batcher =
-                new TripRowBatcher<>(tripBatchSize, stopTimesByTrip -> addTrips(stopTimesByTrip, tables, parsedTrips));
+        Map<NotRailRules.Rule, Integer> coachTrips = new HashMap<>();
+        TripRowBatcher<GtfsStopTime> batcher = new TripRowBatcher<>(tripBatchSize,
+                stopTimesByTrip -> addTrips(stopTimesByTrip, tables, parsedTrips, coachTrips));
         int railRowsRead = 0;
         int nonRailRowsSkipped = 0;
         try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "stop_times.txt")) {
@@ -175,22 +188,25 @@ public class GtfsTripLoader {
         }
         int edgesAdded = batcher.finish();
         log.info("  Trips: {}, edges: {}", batcher.tripCount(), edgesAdded);
+        logCoachTrips(coachTrips, tables.source());
         return parsedTrips;
     }
 
     private int addTrips(Map<String, List<GtfsStopTime>> stopTimesByTrip, FeedTables tables,
-                         List<ParsedFeed.Trip> parsedTrips) {
+                         List<ParsedFeed.Trip> parsedTrips, Map<NotRailRules.Rule, Integer> coachTrips) {
         EdgeCounts counts = new EdgeCounts();
         for (Map.Entry<String, List<GtfsStopTime>> tripEntry : stopTimesByTrip.entrySet()) {
             List<GtfsStopTime> stopTimes = tripEntry.getValue();
             stopTimes.removeIf(st -> tables.hiddenRawStops().contains(st.stopId()));
             Optional<NotRailRules.Rule> coach = coachRule(stopTimes, tables);
             if (coach.isPresent()) {
+                coachTrips.merge(coach.get(), 1, Integer::sum);
                 stopTimes.forEach(st -> tables.notRailStops().putIfAbsent(st.stopId(), coach.get()));
                 continue;
             }
             stopTimes.sort(Comparator.comparingInt(GtfsStopTime::sequence));
             stopTimes = withUntimedStopsFilled(stopTimes, tables);
+            takeDayOffLateArrivals(stopTimes);
             if (hasPlaceholderTimes(stopTimes, tables)) {
                 counts.droppedTooFast++;
                 log.debug("  Dropped trip {}: placeholder times, hops faster than any train", tripEntry.getKey());
@@ -254,6 +270,22 @@ public class GtfsTripLoader {
             filled.add(new GtfsStopTime(st.stopId(), st.sequence(), arrivals[i], departures[i]));
         }
         return filled;
+    }
+
+    /**
+     * China's feed gives the arrival of some trains that stand at a station over midnight a day too late (47:50, then
+     * a departure at 24:09), which would make every journey past that stop a day longer. An arrival after its own
+     * departure loses a day if it then lies between the departure of the stop before and its own.
+     */
+    private static void takeDayOffLateArrivals(List<GtfsStopTime> stopTimes) {
+        for (int i = 1; i < stopTimes.size(); i++) {
+            GtfsStopTime st = stopTimes.get(i);
+            int dayEarlier = st.arrivalSeconds() - GtfsTime.SECONDS_PER_DAY;
+            if (st.arrivalSeconds() > st.departureSeconds() && dayEarlier <= st.departureSeconds()
+                    && dayEarlier >= stopTimes.get(i - 1).departureSeconds()) {
+                stopTimes.set(i, new GtfsStopTime(st.stopId(), st.sequence(), dayEarlier, st.departureSeconds()));
+            }
+        }
     }
 
     private static boolean hasPlaceholderTimes(List<GtfsStopTime> stopTimes, FeedTables tables) {

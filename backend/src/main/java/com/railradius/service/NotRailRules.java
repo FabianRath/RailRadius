@@ -91,16 +91,20 @@ final class NotRailRules {
         return ofAgency.isPresent() ? ofAgency : ofRoute(source, route.name());
     }
 
+    /** The feed's rules that make a trip not rail by a stop it calls at. */
+    List<Rule> coachStopRules(String source) {
+        return rules.stream().filter(rule -> rule.source.equals(source)
+                && (rule.kind == Kind.STOP_PREFIX || rule.kind == Kind.STOP_TYPE)).toList();
+    }
+
     /** The raw IDs of the feed's stops that make a trip calling at them not rail, with their rules. */
     Map<String, Rule> coachStops(String source, Collection<GtfsStop> stops) {
         Map<String, Rule> coachStops = new HashMap<>();
         // the feed's rules outside, as most feeds have none and up to 500,000 stops
-        rules.stream().filter(rule -> rule.source.equals(source)).forEach(rule -> {
-            if (rule.kind != Kind.STOP_PREFIX && rule.kind != Kind.STOP_TYPE) return;
-            stops.stream().filter(stop -> rule.kind == Kind.STOP_PREFIX
-                            ? stop.stopId().startsWith(rule.value) : rule.value.equals(stop.vehicleType()))
-                    .forEach(stop -> coachStops.putIfAbsent(stop.stopId(), rule));
-        });
+        coachStopRules(source).forEach(rule -> stops.stream()
+                .filter(stop -> rule.kind == Kind.STOP_PREFIX
+                        ? stop.stopId().startsWith(rule.value) : rule.value.equals(stop.vehicleType()))
+                .forEach(stop -> coachStops.putIfAbsent(stop.stopId(), rule)));
         return coachStops;
     }
 

@@ -53,6 +53,8 @@ export function initReachability(getSelectedStation, resultsChanged) {
         const station = await getSelectedStation();
         if (station) calculate(station);
     });
+    // Not only once a station is chosen: a name typed before the example station came in is searched too
+    calculateBtn.disabled = false;
 }
 
 /** A reachable station, or the start station: journeys begin there though the stream never sends it. */

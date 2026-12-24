@@ -7,10 +7,12 @@ import { pickExampleStation } from './home-country.js';
 import { stationName } from './station-names.js';
 import { readQuery } from './query-form.js';
 import { requestModeOf } from './query.js';
-import { bestMatch, clickSelectsAll, namesChosenStation, nextMarked } from './search-rules.js';
+import { bestMatch, namesChosenStation, nextMarked } from './search-rules.js';
 
 const SEARCH_DEBOUNCE_MS = 300;
 const MIN_QUERY_LENGTH = 2;
+// The keyCode of a key an input method took
+const INPUT_METHOD_KEY = 229;
 
 const searchInput = document.getElementById('searchInput');
 const searchCountry = document.getElementById('searchCountry');
@@ -18,8 +20,12 @@ const stationResults = document.getElementById('stationResults');
 const searchCell = searchInput.closest('.board-from');
 // The shown results by id, so a click hands on the whole station, coordinates included
 const stationsById = new Map();
-// The chosen station's name as the field shows it; while the field holds another text, no station is picked for it
+// The chosen station's name as the field shows it, and its country; while the field holds another text, no station is
+// picked for it
 let chosenName = null;
+let chosenCountry = '';
+// Whether the page selected the focused field's text itself, as on a first visit: the next click then keeps it selected
+let keepsSelection = false;
 let debounceTimer;
 // Counts the searches, so an answer that arrives after a newer search or a pick is dropped
 let latestSearch = 0;
@@ -27,21 +33,20 @@ let latestSearch = 0;
 /** onSelect receives the picked station as the search returns it (id, name, latitude, longitude, …). */
 export function initSearch(onSelect) {
     searchInput.addEventListener('input', () => {
-        searchCountry.textContent = '';
-        searchInput.title = '';
+        labelField();
+        keepsSelection = false;
         markItem(-1);
         clearTimeout(debounceTimer);
         debounceTimer = setTimeout(() => runSearch(searchInput.value), SEARCH_DEBOUNCE_MS);
     });
-    // Selected on focus, so typing replaces the chosen station; the mouseup of the focusing click would clear it again
-    searchInput.addEventListener('focus', () => {
-        searchInput.select();
-        searchInput.addEventListener('mouseup', e => e.preventDefault(), { once: true });
-    });
+    // Selected on focus, so typing replaces the chosen station
+    searchInput.addEventListener('focus', selectForMouse);
     searchInput.addEventListener('mousedown', e => {
-        if (!clickSelectsAll(document.activeElement === searchInput, searchInput.value, chosenName)) return;
-        e.preventDefault();
-        searchInput.select();
+        if (keepsSelection && document.activeElement === searchInput) {
+            e.preventDefault();
+            selectForMouse();
+        }
+        keepsSelection = false;
     });
     stationResults.addEventListener('click', e => {
         const item = e.target.closest('.station-item');
@@ -49,8 +54,9 @@ export function initSearch(onSelect) {
     });
     // The list covers the map, so it closes like a dropdown; stopPropagation keeps Escape from also closing the journey
     searchInput.addEventListener('keydown', e => {
-        // While an input method composes a word (Japanese), its keys are not for the list
-        if (e.isComposing) return;
+        // While an input method composes a word (Japanese), its keys are not for the list. In Safari until 2026 the
+        // Enter that ends the word came after the composition, told only by its keyCode (WebKit bug 165004)
+        if (e.isComposing || e.keyCode === INPUT_METHOD_KEY) return;
         if (e.key === 'Escape') {
             e.stopPropagation();
             closeResults();
@@ -70,7 +76,8 @@ export function initSearch(onSelect) {
 
 /**
  * Makes the chosen station the one the field names: picks the marked result, else the best match of a typed text.
- * Answers whether the field names a station; if not, the list says why, or an unsearchable text gets the focus.
+ * Answers whether the field names a station; if not, the list offers the choice or says why, or an unsearchable text
+ * gets the focus.
  */
 export async function settleStation(onSelect) {
     const marked = markedItem();
@@ -79,7 +86,11 @@ export async function settleStation(onSelect) {
         return true;
     }
     const text = searchInput.value;
-    if (namesChosenStation(text, chosenName)) return true;
+    if (namesChosenStation(text, chosenName)) {
+        dropSearch();
+        closeResults();
+        return true;
+    }
     clearTimeout(debounceTimer);
     const station = bestMatch(await runSearch(text), text, searchInput.value);
     if (station) {
@@ -89,6 +100,26 @@ export async function settleStation(onSelect) {
         searchInput.focus();
     }
     return station !== null;
+}
+
+/** Selects the whole text on a mouse press, whose mouseup would clear the selection again. */
+function selectForMouse() {
+    searchInput.select();
+    searchInput.addEventListener('mouseup', e => e.preventDefault(), { once: true });
+}
+
+/** Shows the chosen station's country and full name beside its name, and neither beside another text. */
+function labelField() {
+    const isNamed = namesChosenStation(searchInput.value, chosenName);
+    searchCountry.textContent = isNamed ? chosenCountry : '';
+    // The field fits 99 % of the names; the rest are cut off with an ellipsis
+    searchInput.title = isNamed ? chosenName : '';
+}
+
+/** Forgets the search that waits or runs, so its answer doesn't open the list. */
+function dropSearch() {
+    clearTimeout(debounceTimer);
+    latestSearch++;
 }
 
 function pickItem(item, onSelect) {
@@ -129,26 +160,31 @@ function markItem(index) {
 export async function prefillStation(example, onSelect) {
     try {
         const station = pickExampleStation(await searchStations(example.name), example);
-        if (!station || searchInput.value) return;
+        if (!station || isStationTyped()) return;
         setStation(station, onSelect);
     } catch (error) {
         console.error('Example station lookup failed:', error);
     }
 }
 
+/** Whether the field holds a text; asked before the page fills in a station, which must not replace a typed one. */
+export function isStationTyped() {
+    return searchInput.value !== '';
+}
+
 /** Shows the station in the search field and selects it, as if it had been picked from the results. */
 export function setStation(station, onSelect) {
-    clearTimeout(debounceTimer);
-    latestSearch++;
-    const name = stationName(station.id, station.name);
-    searchInput.value = name;
+    dropSearch();
+    searchInput.value = stationName(station.id, station.name);
     // Read back, as the field may hold it changed (no line breaks)
     chosenName = searchInput.value;
-    // The field fits 99 % of the names; the rest are cut off with an ellipsis
-    searchInput.title = name;
-    searchCountry.textContent = station.country ?? '';
+    chosenCountry = station.country ?? '';
+    labelField();
     // A station filled in while the field has focus (the example, on a first visit) is replaced by typing too
-    if (document.activeElement === searchInput) searchInput.select();
+    if (document.activeElement === searchInput) {
+        searchInput.select();
+        keepsSelection = true;
+    }
     onSelect(station);
 }
 
@@ -164,6 +200,8 @@ async function runSearch(query) {
         // During a reload the index is empty; the notice explains that better than "No stations found"
         const updating = stations.length === 0 && await isUpdatingTimetables();
         if (search !== latestSearch) return null;
+        // Marked on the list of an earlier text while this answer was on its way
+        const markedId = markedItem()?.dataset.id;
         stationsById.clear();
         stations.forEach(s => stationsById.set(s.id, s));
         if (updating) {
@@ -174,6 +212,7 @@ async function runSearch(query) {
                 : '<div class="station-list" role="listbox" id="stationList"'
                     + ` aria-label="${escapeHtml(t('board.from'))}">`
                     + `${stations.map(stationItemHtml).join('')}</div>`);
+            markItem(stations.findIndex(station => station.id === markedId));
         }
         return stations;
     } catch (error) {

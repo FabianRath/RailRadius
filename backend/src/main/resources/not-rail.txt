@@ -22,11 +22,14 @@ germany;agency;Ansbach Bd 6_2
 germany;agency;Rhön-Grabfeld
 germany;agency;Busverkehr-Rhein-Neckar
 germany;agency;Regionalbuslinien
+# Weimar's town buses: 8 of the 263 trips of line 5 have type 100, the rest and every other line type 3
+germany;agency;Stadtwirtschaft Weimar GmbH (SWG)
 
-## TER coaches that SNCF files under its train routes
-# SNCF's coach stops are StopPoints "OCECar TER-<UIC>" (train ones "OCETrain TER-"); 3,806 trips of rail routes
-# call only at coach stops, none mixes the two
-france;stop-prefix;StopPoint:OCECar TER-
+## Coaches that SNCF files under its train routes
+# SNCF's coach stops are StopPoints "OCECar TER-<UIC>" and, for Intercités and TGV, "OCECar à réservation-<UIC>"
+# (train ones "OCETrain TER-"); 2,298 trips of rail routes in the feed of 2026-12-23 call only at coach stops, none
+# mixes the two
+france;stop-prefix;StopPoint:OCECar
 
 ## TER trains in the Transilien feed
 # The French feed has the same ~300 trains a day
@@ -36,6 +39,11 @@ france-idf;agency;TER
 # Part 2 of Transport Victoria's feed, the metropolitan trains, files a "Replacement Bus" route for each line with its
 # trains (type 400), calling at bus stops whose parent is the rail station
 victoria.2;route;Replacement Bus
+
+## Replacement buses filed as the line's trains
+# Metro-North's Waterbury Branch: all 1,902 trips of its route in the feed of 2026-12-23 have the headsign "Bridgeport
+# (Bus)" or "Waterbury (Bus)". Remove the rule once a feed has trains there again, headsigns without "(Bus)"
+mta-metro-north;route;Waterbury
 
 ## Replacement buses that Entur files under the train's line
 # Every trip of Norway's rail routes calls either only at stops of vehicle_type 100 (railway) or only at stops of

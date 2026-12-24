@@ -6,10 +6,11 @@
 {
 	admin off
 
-	# The privacy policy promises that no visitor is in the log: entries carry no request
+	# The privacy policy promises that no visitor is in the log: entries carry no request, error texts no address
 	log {
 		format filter {
 			request delete
+			error regexp "->\S+" "->[IP removed]"
 		}
 	}
 }
