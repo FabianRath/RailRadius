@@ -139,7 +139,7 @@ class PassengerStopsTest {
         network.addServices(Map.of("x:S1", days(100), "x:S2", days(101)));
         addTrip(network, "x:T1", "x:S1", StopAccess.ALL_OPEN);
         addTrip(network, "x:T2", "x:S2", accessOfSecond);
-        return TimetableStore.build(network);
+        return TimetableStore.build(network, 0);
     }
 
     private static void addTrip(RailNetwork network, String tripId, String serviceId, byte[] access) {

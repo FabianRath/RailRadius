@@ -2,6 +2,7 @@ package com.railradius.service;
 
 import com.railradius.model.Connection;
 import com.railradius.model.Station;
+import com.railradius.util.StopIds;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.Arrays;
@@ -25,8 +26,9 @@ import java.util.stream.Stream;
  * several trips that differ only in their days, and some trains are in two feeds; on the full data that was almost
  * half of all trips, each searched separately. Under the whole-journey day check (B33) this is exact: a date has the
  * train if any of the trips runs then. The merged trip keeps the ID of the first trip, or of the first whose number
- * names a train ({@link TrainNumberFeeds}), so its connections, train number and operator stand for the train. The
- * other trips' IDs are dropped: nothing reads them. Trains of two numbers are merged only after the parts of cut trains
+ * names a train ({@link TrainNumberFeeds}), so its connections, train number and operator stand for the train; of trips
+ * of one feed, of the one with most days left, as some feeds number a train anew every few weeks. The other trips' IDs
+ * are dropped: nothing reads them. Trains of two numbers are merged only after the parts of cut trains
  * are joined ({@link ThroughTrains}). A theoretical trip (#280) is never merged with one of the live network, whose
  * days the live mode must keep apart.
  */
@@ -34,19 +36,30 @@ import java.util.stream.Stream;
 record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int sourceTripCount) {
 
     /**
-     * One merged trip. tripId is the first in trip ID order of the trips it stands for. access: its stops'
+     * One merged trip. tripId is that of one of the trips it stands for, ownDays are that trip's. access: its stops'
      * {@link StopAccess}. legConnections[i] is leg i's connection, null where the trip has none. quality is the most
      * exact of its trips' (#259): the same train in an estimated source and a dated feed is the dated one.
      * theoretical: only the theoretical mode rides it ({@link NetworkMode}). minRunningDays: the fewest its trips'
      * feeds ask of a train ({@link RareTrainFilter}).
      */
     record Trip(String tripId, List<String> stops, int[] stationIndexes, byte[] access, Connection[] legConnections,
-                ServiceDays days, DataQuality quality, boolean theoretical, int minRunningDays) {
+                ServiceDays days, ServiceDays ownDays, DataQuality quality, boolean theoretical, int minRunningDays) {
 
         private Trip withMember(Trip same) {
             return new Trip(tripId, stops, stationIndexes, access, legConnections, days.union(same.days()),
-                    DataQuality.moreExact(quality, same.quality()), theoretical,
+                    ownDays, DataQuality.moreExact(quality, same.quality()), theoretical,
                     Math.min(minRunningDays, same.minRunningDays()));
+        }
+
+        /** Merges two trips alike under the one the class comment says stands for both. */
+        private Trip mergedWith(Trip same, int todayEpochDay) {
+            boolean sameFeed = StopIds.source(tripId).equals(StopIds.source(same.tripId));
+            return sameFeed && same.ownDaysLeft(todayEpochDay) > ownDaysLeft(todayEpochDay)
+                    ? same.withMember(this) : withMember(same);
+        }
+
+        private int ownDaysLeft(int todayEpochDay) {
+            return ownDays == ServiceDays.EVERY_DAY ? Integer.MAX_VALUE : ownDays.from(todayEpochDay).dayCount();
         }
 
         byte accessAt(int stop) {
@@ -99,7 +112,7 @@ record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int so
 
     private static final String NO_NUMBER = "";
 
-    static MergedTrips of(RailNetwork network) {
+    static MergedTrips of(RailNetwork network, int todayEpochDay) {
         Map<String, List<Connection>> connectionsByTrip = network.connectionsByTrip();
         List<String> tripIds = inRegionOrder(network);
         Map<String, Integer> stationIndexes = new HashMap<>();
@@ -112,10 +125,10 @@ record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int so
             List<String> stops = network.getStopsOnTrip(tripId);
             Trip trip = new Trip(tripId, stops, indexesOf(stops, stationIndexes), network.getStopAccess(tripId),
                     legConnections(stops, connectionsByTrip.getOrDefault(tripId, List.of())),
-                    network.getServiceDays(tripId), network.getQuality(tripId), network.isTheoretical(tripId),
-                    network.minRunningDays(tripId));
+                    network.getServiceDays(tripId), network.getServiceDays(tripId), network.getQuality(tripId),
+                    network.isTheoretical(tripId), network.minRunningDays(tripId));
             Map<String, Trip> byNumber = tripsByTimes.computeIfAbsent(TripKey.of(trip), key -> new LinkedHashMap<>());
-            String number = addByNumber(trip, byNumber, network);
+            String number = addByNumber(trip, byNumber, network, todayEpochDay);
             if (seatedTrips.contains(tripId)) {
                 mergedOfSeated.put(tripId, () -> byNumber.getOrDefault(number, byNumber.values().iterator().next()));
             }
@@ -128,7 +141,7 @@ record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int so
                         network.getServiceDays(pair.toTripId())))
                 .toList();
         List<Trip> trips = tripsByTimes.values().stream().flatMap(byNumber -> byNumber.values().stream()).toList();
-        return usable(ThroughTrains.joined(trips, seatPairs, network), network, tripIds.size());
+        return usable(ThroughTrains.joined(trips, seatPairs, network), network, tripIds.size(), todayEpochDay);
     }
 
     /**
@@ -136,12 +149,16 @@ record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int so
      * Two trains coupled up to a junction stay two until the parts of cut trains are joined, as each runs on to its
      * own end. A trip whose number names no train goes with the first train there is.
      */
-    private static String addByNumber(Trip trip, Map<String, Trip> byNumber, RailNetwork network) {
-        String number = ThroughTrainLinks.joiningNumber(trip, network);
+    private static String addByNumber(Trip trip, Map<String, Trip> byNumber, RailNetwork network,
+                                      int todayEpochDay) {
+        String joiningNumber = ThroughTrainLinks.joiningNumber(trip, network);
+        String number = joiningNumber;
         if (number == null) number = byNumber.isEmpty() ? NO_NUMBER : byNumber.keySet().iterator().next();
         // The trip with the number stands for the train: its parts are found by it
         Trip withoutNumber = number.equals(NO_NUMBER) ? null : byNumber.remove(NO_NUMBER);
-        byNumber.merge(number, withoutNumber == null ? trip : trip.withMember(withoutNumber), Trip::withMember);
+        boolean standsForNumber = joiningNumber != null || number.equals(NO_NUMBER);
+        byNumber.merge(number, withoutNumber == null ? trip : trip.withMember(withoutNumber), (known, same) ->
+                standsForNumber ? known.mergedWith(same, todayEpochDay) : known.withMember(same));
         return number;
     }
 
@@ -150,7 +167,8 @@ record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int so
      * whole in another, and trips can differ only in places closed to passengers. Of two alike, one that is the same
      * train from end to end stands for both: feeds keep passengers of two coupled trains seated in the one going on.
      */
-    private static MergedTrips usable(List<Trip> trips, RailNetwork network, int sourceTripCount) {
+    private static MergedTrips usable(List<Trip> trips, RailNetwork network, int sourceTripCount,
+                                      int todayEpochDay) {
         Map<TripKey, Trip> tripsByTimes = new LinkedHashMap<>();
         int closedStops = 0;
         int uselessTrips = 0;
@@ -161,9 +179,11 @@ record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int so
                 uselessTrips++;
                 continue;
             }
-            tripsByTimes.merge(TripKey.of(usable.get()), usable.get(), (first, same) ->
-                    !isOneTrain(first, network) && isOneTrain(same, network)
-                            ? same.withMember(first) : first.withMember(same));
+            tripsByTimes.merge(TripKey.of(usable.get()), usable.get(), (first, same) -> {
+                boolean firstIsOne = isOneTrain(first, network);
+                if (firstIsOne == isOneTrain(same, network)) return first.mergedWith(same, todayEpochDay);
+                return firstIsOne ? first.withMember(same) : same.withMember(first);
+            });
         }
         if (closedStops > 0) {
             log.info("Passenger stops: {} stop times where nobody can get on or off, or repeated, left out; "
@@ -183,8 +203,8 @@ record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int so
         Map<String, Integer> stationIndexes = new HashMap<>();
         List<Trip> numbered = trips.stream()
                 .map(trip -> new Trip(trip.tripId(), trip.stops(), indexesOf(trip.stops(), stationIndexes),
-                        trip.access(), trip.legConnections(), trip.days(), trip.quality(), trip.theoretical(),
-                        trip.minRunningDays()))
+                        trip.access(), trip.legConnections(), trip.days(), trip.ownDays(), trip.quality(),
+                        trip.theoretical(), trip.minRunningDays()))
                 .toList();
         return new MergedTrips(numbered, stationIndexes, sourceTripCount);
     }

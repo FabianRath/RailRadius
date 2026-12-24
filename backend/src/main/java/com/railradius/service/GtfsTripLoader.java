@@ -352,9 +352,9 @@ public class GtfsTripLoader {
         mapped.forEach(st -> stopSequence.add(tables.rawToCanonicalStop().get(st.stopId())));
         if (stopSequence.size() < 2) return;
         List<Connection> connections = new ArrayList<>();
-        for (int i = 0; i < stopTimes.size() - 1; i++) {
-            GtfsStopTime from = stopTimes.get(i);
-            GtfsStopTime to = stopTimes.get(i + 1);
+        for (int i = 0; i < mapped.size() - 1; i++) {
+            GtfsStopTime from = mapped.get(i);
+            GtfsStopTime to = mapped.get(i + 1);
             String fromCanonical = tables.rawToCanonicalStop().get(from.stopId());
             String toCanonical = tables.rawToCanonicalStop().get(to.stopId());
             if (fromCanonical == null || toCanonical == null) {

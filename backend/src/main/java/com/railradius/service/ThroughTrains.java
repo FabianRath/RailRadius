@@ -83,7 +83,7 @@ final class ThroughTrains {
         Trip first = trips.get(parts.getFirst().to());
         if (parts.size() == 1) {
             return days == first.days() ? first : new Trip(first.tripId(), first.stops(), first.stationIndexes(),
-                    first.access(), first.legConnections(), days, first.quality(), first.theoretical(),
+                    first.access(), first.legConnections(), days, first.ownDays(), first.quality(), first.theoretical(),
                     first.minRunningDays());
         }
         List<String> stops = new ArrayList<>();
@@ -122,7 +122,7 @@ final class ThroughTrains {
                 .collect(Collectors.joining(PART_SEPARATOR));
         network.addTripInfo(tripId, JoinedTrainInfo.of(infos));
         return new Trip(tripId, stops, stationIndexes.stream().mapToInt(Integer::intValue).toArray(),
-                access.toByteArray(), legs.toArray(Connection[]::new), days, quality, first.theoretical(),
+                access.toByteArray(), legs.toArray(Connection[]::new), days, days, quality, first.theoretical(),
                 minRunningDays);
     }
 

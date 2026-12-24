@@ -117,7 +117,7 @@ class JourneyRunningDaysTest {
                 "x:S2", days(DAY_ONE.plusDays(1), DAY_ONE.plusDays(1), date -> true)));
         addLoopTrip(network, "x:T1", "x:S1");
         addLoopTrip(network, "x:T2", "x:S2");
-        TimetableStore store = TimetableStore.build(network);
+        TimetableStore store = TimetableStore.build(network, 0);
 
         ServiceDays days = JourneyRunningDays.withRide(JourneyRunningDays.SoFar.START, store, store.firstEvent(0),
                 store.firstEvent(0) + 3, TransitGraph.withToday(DAY_ONE), SearchHorizon.FOUR_WEEKS).days();

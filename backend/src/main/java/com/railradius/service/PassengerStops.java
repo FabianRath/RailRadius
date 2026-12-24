@@ -51,8 +51,8 @@ final class PassengerStops {
             if (i > 0) legs[i - 1] = leg(trip.legConnections(), calls.get(i - 1).to(), call.from());
         }
         return Optional.of(new MergedTrips.Trip(trip.tripId(), stops, stationIndexes,
-                allOpen ? StopAccess.ALL_OPEN : access, legs, trip.days(), trip.quality(), trip.theoretical(),
-                trip.minRunningDays()));
+                allOpen ? StopAccess.ALL_OPEN : access, legs, trip.days(), trip.ownDays(), trip.quality(),
+                trip.theoretical(), trip.minRunningDays()));
     }
 
     private static boolean callsTwiceInARow(int[] stationIndexes) {

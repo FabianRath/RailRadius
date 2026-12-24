@@ -53,7 +53,7 @@ class RareTrainFilterTest {
     }
 
     private static void assertThatOneTrainRunsThroughB(RailNetwork network, String tripId) {
-        TimetableStore store = TimetableStore.build(network);
+        TimetableStore store = TimetableStore.build(network, 0);
 
         assertThat(store.tripCount()).isEqualTo(1);
         assertThat(store.tripId(0)).isEqualTo(tripId);

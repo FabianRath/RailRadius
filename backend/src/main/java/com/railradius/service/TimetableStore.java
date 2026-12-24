@@ -85,9 +85,10 @@ final class TimetableStore {
         this.hasTwin = twins();
     }
 
-    static TimetableStore build(RailNetwork network) {
+    /** todayEpochDay decides which of several trips alike names the train ({@link MergedTrips}). */
+    static TimetableStore build(RailNetwork network, int todayEpochDay) {
         long startMs = System.currentTimeMillis();
-        TimetableStore store = of(MergedTrips.of(network));
+        TimetableStore store = of(MergedTrips.of(network, todayEpochDay));
         log.info("Timetable store built in {} ms: {} trips, {} stop events, {} stations, {} day patterns, {}",
                 System.currentTimeMillis() - startMs, store.tripCount(), store.eventCount(), store.stations.size(),
                 store.dayPatterns.size(), String.format("%.1f MB", store.sizeBytes() / 1e6));
@@ -96,7 +97,7 @@ final class TimetableStore {
 
     /** A store without trips or stations, what the app searches before a load. */
     static TimetableStore empty() {
-        return of(MergedTrips.of(new RailNetwork()));
+        return of(MergedTrips.of(new RailNetwork(), 0));
     }
 
     private static TimetableStore of(MergedTrips merged) {

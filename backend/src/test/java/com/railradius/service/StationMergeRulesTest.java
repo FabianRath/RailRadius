@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -268,6 +269,24 @@ class StationMergeRulesTest {
         merges.mergeByHand(tunnel, named);
 
         assertThat(List.of(rail, named, tunnel)).allMatch(stop -> merges.stationOf(stop) == named);
+    }
+
+    // The leg from the border point to the station would run from the station to itself
+    @Test
+    void aTrainPastAClosedBorderPointMergedIntoTheNextStationKeepsItsTimes() throws IOException {
+        Station lastBefore = stop("de:1", "Neisse", 0);
+        Station borderPoint = stop("de:2", "Zgorzelec(Gr)", 1400);
+        Station firstBehind = stop("pl:1", "Zgorzelec", 1450);
+        RailNetwork network = networkOf(lastBefore, borderPoint, firstBehind);
+        byte[] onlyPassesTheBorder = {StopAccess.OPEN, StopAccess.NO_BOARDING | StopAccess.NO_ALIGHTING, StopAccess.OPEN};
+        addTrain(network, "de:T1", 60, onlyPassesTheBorder, lastBefore, borderPoint, firstBehind);
+        addTrain(network, "de:T2", 120, onlyPassesTheBorder, firstBehind, borderPoint, lastBefore);
+        network.mergeStations(Map.of("de:2", "pl:1"));
+
+        TimetableStore store = TimetableStore.build(network, 0);
+
+        assertThat(store.arrivalSeconds(store.firstEvent(0) + 1)).isEqualTo(80 * 60);
+        assertThat(store.departureSeconds(store.firstEvent(1))).isEqualTo(120 * 60);
     }
 
     private static List<Station> withRandomIds(List<Station> stops, Random random) {

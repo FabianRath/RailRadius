@@ -191,7 +191,7 @@ final class RailNetwork {
      * the days before today ({@link PastDays}) and the {@link TripInfo} of each store trip.
      */
     BinaryCacheStore.BinaryCacheData servedData(int todayEpochDay) {
-        TimetableStore built = TimetableStore.build(this);
+        TimetableStore built = TimetableStore.build(this, todayEpochDay);
         TimetableStore store = PastDays.dropped(built, todayEpochDay);
         log.info("Past days dropped: {} of {} trips and {} of {} stop events kept, {} of {} day patterns",
                 store.tripCount(), built.tripCount(), store.eventCount(), built.eventCount(),
@@ -386,7 +386,8 @@ final class RailNetwork {
             String[] ends = oldKey.split(EDGE_SEPARATOR);
             String newFrom = aliasToCanonical.getOrDefault(ends[0], ends[0]);
             String newTo = aliasToCanonical.getOrDefault(ends[1], ends[1]);
-            if (newFrom.equals(newTo)) continue;
+            // Also where both ends are one station now: past a stop closed to passengers there, such as a border point,
+            // the train's next leg starts with this one (PassengerStops)
             for (Connection c : edgeConnections) {
                 c.setFromStopId(newFrom);
                 c.setToStopId(newTo);
