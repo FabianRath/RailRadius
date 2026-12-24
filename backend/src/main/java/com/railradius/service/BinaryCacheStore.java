@@ -101,6 +101,7 @@ public class BinaryCacheStore {
                     System.currentTimeMillis() - startMs, Files.size(file) / BYTES_PER_MB, HASH_ALGORITHM,
                     HexFormat.of().formatHex(in.hash()));
             BuildInfo.log(file, in.hash());
+            BuildInfo.checkTimeZones(file);
             return Optional.of(data);
         } catch (Exception e) {
             log.warn("Binary cache {} is not usable", file, e);

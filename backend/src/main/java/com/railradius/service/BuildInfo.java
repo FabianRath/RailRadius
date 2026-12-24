@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.zone.ZoneRulesProvider;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
@@ -21,9 +22,10 @@ import java.util.Optional;
  * @param sourceHash hex, as the data file's header holds it; for the rail tiles, of what scripts/rail-tiles.sh built
  *                   them from
  * @param inputs     the files it was built from, by name
+ * @param timeZones  the version of the time zone data it was built with ("2026f"); null where scripts wrote the info
  */
 @Slf4j
-record BuildInfo(Instant builtAt, String sourceHash, List<String> inputs) {
+record BuildInfo(Instant builtAt, String sourceHash, List<String> inputs, String timeZones) {
 
     private static final String SUFFIX = ".build.json";
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -36,7 +38,7 @@ record BuildInfo(Instant builtAt, String sourceHash, List<String> inputs) {
     /** Records that dataFile was just built from these inputs. */
     static void write(Path dataFile, byte[] sourceHash, List<Path> inputs) throws IOException {
         BuildInfo info = new BuildInfo(Instant.now(), HexFormat.of().formatHex(sourceHash),
-                inputs.stream().map(input -> input.getFileName().toString()).toList());
+                inputs.stream().map(input -> input.getFileName().toString()).toList(), timeZonesHere());
         try {
             JSON.writerWithDefaultPrettyPrinter().writeValue(fileOf(dataFile).toFile(), info);
         } catch (JacksonException e) {
@@ -70,6 +72,26 @@ record BuildInfo(Instant builtAt, String sourceHash, List<String> inputs) {
             log.warn("{} is of another build than {}: it names inputs with hash {}, the file {}", infoFile, dataFile,
                     info.get().sourceHash(), HexFormat.of().formatHex(headerHash));
         }
+    }
+
+    /**
+     * WARNs when a store was built with other time zone data than this JVM's. Its times were moved from the feeds'
+     * clocks onto one with the first and are moved back with the second, so a country that changed its clocks in
+     * between shows wrong times: Morocco an hour early from 2026b to 2026f.
+     */
+    static void checkTimeZones(Path store) {
+        readLogged(fileOf(store)).filter(BuildInfo::hasOtherTimeZones).ifPresent(info ->
+                log.warn("{} was built with time zone data {}, this Java has {}: times are wrong where a country "
+                        + "changed its clocks in between. Build it again with the same version", store,
+                        info.timeZones(), timeZonesHere()));
+    }
+
+    boolean hasOtherTimeZones() {
+        return timeZones != null && !timeZones.equals(timeZonesHere());
+    }
+
+    private static String timeZonesHere() {
+        return ZoneRulesProvider.getVersions(FeedClock.REFERENCE_ZONE.getId()).lastKey();
     }
 
     /** Logs the build info in infoFile, for data that has no header to check it against. */
