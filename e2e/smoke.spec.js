@@ -30,6 +30,13 @@ async function openPage(page, path = '/') {
     await expect(page.locator('#themeToggle')).toBeVisible();
 }
 
+/** The mini profile has no Krems Bahnhof, Austria's example, so its lookup gets Alpha Central. */
+async function answerExampleLookup(page) {
+    await page.route('**/api/stations/search?*', route => route.continue({
+        url: route.request().url().replace('Krems%20Bahnhof', encodeURIComponent(START_NAME))
+    }));
+}
+
 /** Holds the matching request back; the answered function sends it on and waits until the page has its answer. */
 async function holdBack(page, url) {
     let release;
@@ -68,10 +75,7 @@ test.describe('in Austria', () => {
     test.use({ timezoneId: 'Europe/Vienna' });
 
     test('on a first visit, typing after a click replaces the example station', async ({ page }) => {
-        // The mini profile has no Krems Bahnhof, Austria's example, so its lookup gets Alpha Central
-        await page.route('**/api/stations/search?*', route => route.continue({
-            url: route.request().url().replace('Krems%20Bahnhof', encodeURIComponent(START_NAME))
-        }));
+        await answerExampleLookup(page);
         await openPage(page);
         const field = page.locator('#searchInput');
         await expect(field).toHaveValue(START_NAME);
@@ -81,6 +85,36 @@ test.describe('in Austria', () => {
         await page.keyboard.type(OTHER_START_NAME);
 
         await expect(field).toHaveValue(OTHER_START_NAME);
+    });
+
+    test('a second click sets the cursor in the example station\'s name', async ({ page }) => {
+        await answerExampleLookup(page);
+        await openPage(page);
+        const field = page.locator('#searchInput');
+        await expect(field).toHaveValue(START_NAME);
+
+        await field.click();
+        await field.click();
+
+        await expect.poll(() => field.evaluate(input => input.selectionEnd - input.selectionStart)).toBe(0);
+    });
+
+    test('a click after Enter picked a station keeps it selected, so typing replaces it', async ({ page }) => {
+        await answerExampleLookup(page);
+        await openPage(page);
+        const field = page.locator('#searchInput');
+        await expect(field).toHaveValue(START_NAME);
+        // Takes the focus from the field, so the next click brings it back
+        await page.locator('#introHintClose').click();
+        await field.click();
+        await page.keyboard.type(OTHER_START_NAME);
+        await field.press('Enter');
+        await expect(page.locator('#searchCountry')).not.toBeEmpty();
+
+        await field.click();
+        await page.keyboard.type(START_NAME);
+
+        await expect(field).toHaveValue(START_NAME);
     });
 
     test('Go searches a name typed before the example station came in', async ({ page }) => {

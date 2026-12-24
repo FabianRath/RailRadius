@@ -15,15 +15,6 @@ export function namesChosenStation(text, chosenName) {
 }
 
 /**
- * Whether a click into the field selects its whole text rather than setting the cursor: when the field has the focus
- * already, as on a first visit, and still names the chosen station, which typing should replace. A click that brings
- * the focus selects through the focus, and a text being typed stays editable by mouse.
- */
-export function clickSelectsAll(hasFocus, text, chosenName) {
-    return hasFocus && namesChosenStation(text, chosenName);
-}
-
-/**
  * The station a typed text stands for, of its search's results ({ id, name, latitude, longitude, connections }, best
  * connected first): the one with exactly this name, else the first with the text as whole words in its name, else the
  * only result. None where the visitor has to choose, because the text may as well mean a station of another town, and

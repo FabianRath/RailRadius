@@ -1,6 +1,6 @@
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bestMatch, clickSelectsAll, namesChosenStation, nextMarked } from '../js/search-rules.js';
+import { bestMatch, namesChosenStation, nextMarked } from '../js/search-rules.js';
 import { setStationNames } from '../js/station-names.js';
 
 // Stations as the search answers them, best connected first, with the full data's names, places and connections
@@ -19,19 +19,6 @@ const NEWPORT_AUSTRALIA = station('victoria:1', 'Newport Railway Station', -37.8
 const matchOf = (typed, ...stations) => bestMatch(stations, typed, typed);
 
 afterEach(() => setStationNames({}));
-
-test('a click into the focused field keeps the example selected, so typing replaces it', () => {
-    assert.equal(clickSelectsAll(true, 'Krems Bahnhof', 'Krems Bahnhof'), true);
-});
-
-test('a click into a text being typed sets the cursor', () => {
-    assert.equal(clickSelectsAll(true, 'Krem', 'Krems Bahnhof'), false);
-    assert.equal(clickSelectsAll(true, '', null), false);
-});
-
-test('a click that brings the focus leaves the selecting to the focus', () => {
-    assert.equal(clickSelectsAll(false, 'Krems Bahnhof', 'Krems Bahnhof'), false);
-});
 
 test('a typed or emptied field no longer names the chosen station', () => {
     assert.equal(namesChosenStation('Köln Hbf', 'Köln Hbf'), true);
