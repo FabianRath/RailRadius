@@ -157,6 +157,19 @@ test('the theme and the language switch, and the search survives the reload', as
     await expectStationsReached(page);
 });
 
+test.describe('in German', () => {
+    test.use({ locale: 'de-DE' });
+
+    test('the sources are listed by their German country names', async ({ page }) => {
+        await openPage(page);
+
+        const countries = await page.locator('.about-sources b:is([data-region], [data-i18n])').allTextContents();
+
+        expect(countries).toContain('Österreich');
+        expect(countries).toEqual([...countries].sort((a, b) => a.localeCompare(b, 'de')));
+    });
+});
+
 test('a deep link runs its search', async ({ page }) => {
     await openPage(page, `/?from=${START_ID}&transfers=2`);
 
