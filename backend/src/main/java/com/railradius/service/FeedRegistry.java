@@ -10,7 +10,9 @@ import java.nio.file.Path;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.Month;
+import java.time.format.DateTimeParseException;
 import java.time.temporal.TemporalAdjusters;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -32,6 +34,8 @@ public class FeedRegistry {
     private static final int MAX_FIELDS = 3;
     private static final String HEADER_SEPARATOR = "\\|";
     private static final String HEADER_NAME_SEPARATOR = ":";
+    private static final String HOLD = "hold";
+    private static final int HOLD_FIELDS = 4;
 
     // For publishers that put the timetable year in the file name, so the URL needn't be edited every December
     private static final String TIMETABLE_YEAR = "{timetable-year}";
@@ -45,10 +49,17 @@ public class FeedRegistry {
         }
     }
 
-    /** One registered feed; {@code urls} in the order they are tried, never empty. */
-    record FeedSource(String source, List<FeedUrl> urls) {}
+    /** A feed whose zip stays as it is up to and including {@code until}, as its publisher's new one is worse. */
+    record FeedHold(LocalDate until, String reason) {}
 
-    private record FeedLine(String source, FeedUrl url) {}
+    /** One registered feed; {@code urls} in the order they are tried, never empty; {@code hold} null without one. */
+    record FeedSource(String source, List<FeedUrl> urls, FeedHold hold) {
+
+        /** Empty once the hold has ended, so a forgotten one doesn't keep a feed from being updated. */
+        Optional<FeedHold> holdOn(LocalDate day) {
+            return Optional.ofNullable(hold).filter(held -> !day.isAfter(held.until()));
+        }
+    }
 
     private final Map<String, FeedSource> feeds;
 
@@ -83,22 +94,39 @@ public class FeedRegistry {
 
     /** A source on several lines gets their URLs as fallbacks, in line order. */
     static Map<String, FeedSource> parseAll(List<String> lines) {
-        Map<String, List<FeedUrl>> urlsBySource = lines.stream()
-                .map(FeedRegistry::parse)
-                .collect(Collectors.groupingBy(FeedLine::source, LinkedHashMap::new,
-                        Collectors.mapping(FeedLine::url, Collectors.toUnmodifiableList())));
+        Map<String, List<FeedUrl>> urlsBySource = new LinkedHashMap<>();
+        Map<String, FeedHold> holdBySource = new HashMap<>();
+        for (String line : lines) {
+            List<String> fields = Arrays.stream(line.split(";")).map(String::strip).toList();
+            if (fields.size() < MIN_FIELDS) throw new IllegalStateException("Invalid feed line: " + line);
+            if (fields.get(1).equals(HOLD)) {
+                holdBySource.put(fields.getFirst(), hold(fields, line));
+            } else {
+                urlsBySource.computeIfAbsent(fields.getFirst(), source -> new ArrayList<>()).add(url(fields, line));
+            }
+        }
+        if (!urlsBySource.keySet().containsAll(holdBySource.keySet())) {
+            throw new IllegalStateException("Hold for a feed without a download URL, among " + holdBySource.keySet());
+        }
         return urlsBySource.entrySet().stream().collect(Collectors.toUnmodifiableMap(Map.Entry::getKey,
-                entry -> new FeedSource(entry.getKey(), entry.getValue())));
+                entry -> new FeedSource(entry.getKey(), List.copyOf(entry.getValue()),
+                        holdBySource.get(entry.getKey()))));
     }
 
     // Format: source;url[;Header: value|Header: value]
-    private static FeedLine parse(String line) {
-        List<String> fields = Arrays.stream(line.split(";")).map(String::strip).toList();
-        if (fields.size() < MIN_FIELDS || fields.size() > MAX_FIELDS) {
-            throw new IllegalStateException("Invalid feed line: " + line);
+    private static FeedUrl url(List<String> fields, String line) {
+        if (fields.size() > MAX_FIELDS) throw new IllegalStateException("Invalid feed line: " + line);
+        return new FeedUrl(fields.get(1), fields.size() < MAX_FIELDS ? Map.of() : headers(fields.get(2), line));
+    }
+
+    // Format: source;hold;last day;reason
+    private static FeedHold hold(List<String> fields, String line) {
+        if (fields.size() != HOLD_FIELDS) throw new IllegalStateException("Invalid hold line: " + line);
+        try {
+            return new FeedHold(LocalDate.parse(fields.get(2)), fields.get(3));
+        } catch (DateTimeParseException e) {
+            throw new IllegalStateException("Invalid last day in hold line: " + line, e);
         }
-        Map<String, String> headers = fields.size() < MAX_FIELDS ? Map.of() : headers(fields.get(2), line);
-        return new FeedLine(fields.get(0), new FeedUrl(fields.get(1), headers));
     }
 
     private static Map<String, String> headers(String text, String line) {

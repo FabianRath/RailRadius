@@ -43,4 +43,7 @@ public class FeedStatus {
     private State state;
     /** From {@code gtfs-feeds.txt}; null for feeds that are downloaded by hand. */
     private String downloadUrl;
+    /** Last day on which the feed is not downloaded, and why, from {@code gtfs-feeds.txt}; null when not on hold. */
+    private LocalDate heldUntil;
+    private String holdReason;
 }
