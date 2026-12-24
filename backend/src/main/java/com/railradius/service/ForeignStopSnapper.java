@@ -61,8 +61,9 @@ final class ForeignStopSnapper {
         int snapped = 0;
         for (Snap snap : snaps) {
             Station stop = snap.stop();
-            Station local = snap.local();
-            if (merges.shareTrip(stop, local)) continue;
+            // Itself abroad for its feed, the local station can have been merged by now
+            Station local = merges.stationOf(snap.local());
+            if (local == stop || merges.shareTrip(stop, local)) continue;
             merges.mergeInto(stop, local);
             snapped++;
             log.info("  SNAPPED: '{}' ({}) -> '{}' ({})", stop.getId(), stop.getName(), local.getId(), local.getName());
