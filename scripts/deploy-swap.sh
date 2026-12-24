@@ -56,22 +56,27 @@ healthy() {
 
 # The page's files are dated when they go into place, here and in install_one: a browser asks for each with the date of
 # the copy it has, and gets "not modified" for a file that isn't newer. With their own dates, restored files would leave
-# visitors with the newer page's scripts, which import modules that are gone, and a reload would not help
+# visitors with the newer page's scripts, which import modules that are gone, and a reload would not help.
+# Each name leaves the record once restored: a rollback cut off and run again would take it for one without a .prev and
+# delete it
 restore() {
     [[ -s "$last" ]] || die "nothing to roll back: no record of a last deploy"
-    local name to
-    while read -r name; do
+    local name to names
+    names=$(cat "$last")
+    for name in $names; do
         to=$(target "$name")
         # Before anything goes, so that a rollback this stops can be run again, and the page is never served undated
         [[ "$name" != frontend.tar || ! -e "$to.prev" ]] || find "$to.prev" -type f -exec touch {} +
         rm -rf "$to"
         if [[ -e "$to.prev" ]]; then
             mv -T "$to.prev" "$to"
+            sed -i 1d "$last"
             say "restored $name"
         else
+            sed -i 1d "$last"
             say "removed $name (there was none before)"
         fi
-    done < "$last"
+    done
     rm -f "$last"
     systemctl restart railradius
     healthy || die "rolled back, but still not healthy: journalctl -u railradius"
