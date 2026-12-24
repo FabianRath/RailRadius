@@ -115,6 +115,13 @@ class StationMergeRulesTest {
                 .containsExactlyInAnyOrder("Konz+Konz", "Konz Mitte");
     }
 
+    @Test
+    void aHaltThatItsFeedNamesSoIsNotTheStationOfThePlace() throws IOException {
+        assertThat(merged(List.of(
+                stop("cz:1", "Paka", 0), stop("cz:2", "Paka zastávka", 240), stop("de:1", "Paka", 100))))
+                .containsExactlyInAnyOrder("Paka+Paka", "Paka zastávka");
+    }
+
     // The network lists its stations in the order of a hash map, so other IDs stand for another order
     @Test
     void theSameStopsUnderOtherIdsMergeAlike() throws IOException {
@@ -128,6 +135,22 @@ class StationMergeRulesTest {
         for (int run = 0; run < RANDOM_ORDERS; run++) {
             assertThat(merged(withRandomIds(stops, random))).isEqualTo(expected);
         }
+    }
+
+    // London: the Eurostar's stop goes to the feed's "St Pancras International", which goes to "St Pancras" by hand
+    @Test
+    void aMergeByHandBringsAlongWhatTheRulesMergedIntoTheStop() {
+        RailNetwork network = new RailNetwork();
+        Station main = stop("gb:1", "St Pancras", 0);
+        Station international = stop("gb:2", "St Pancras International", 1);
+        Station eurostar = stop("es:1", "St-Pancras-International", 150);
+        List.of(main, international, eurostar).forEach(network::addStationIfAbsent);
+        StationMerges merges = new StationMerges(network);
+        merges.mergeInto(international, eurostar);
+
+        merges.mergeByHand(international, main);
+
+        assertThat(List.of(main, international, eurostar)).allMatch(stop -> merges.stationOf(stop) == main);
     }
 
     @Test
