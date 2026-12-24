@@ -27,6 +27,9 @@ const closeButton = document.getElementById('stationDetailsClose');
 // Where the list was scrolled to: a hidden element forgets it
 let listScrollTop = 0;
 let shownStopId = null;
+// The journey picked last, while it loads: closing the column, the list or a new search drops it, so a late answer
+// can't replace what the visitor has opened since
+let awaitedJourney = null;
 let beforeListShown = () => {};
 
 /** beforeListShown runs each time the list is about to show, so it can catch up on what changed while hidden. */
@@ -40,10 +43,26 @@ export function initStationDetails(onListShowing) {
 }
 
 /**
+ * Shows the journey (a promise of its station) once it has loaded, unless another one was picked or the wait for it
+ * ended meanwhile. Fails if it doesn't load, but not for a journey nobody waits for any more.
+ */
+export async function openStationDetails(journey, fitMap = false) {
+    awaitedJourney = journey;
+    let station;
+    try {
+        station = await journey;
+    } catch (error) {
+        if (awaitedJourney !== journey) return;
+        throw error;
+    }
+    if (awaitedJourney === journey) showStationDetails(station, fitMap);
+}
+
+/**
  * Lists the journey in the journey column and draws it on the map, hiding all stations not on it. With fitMap the
  * map moves to the journey, beside the column.
  */
-export function showStationDetails(station, fitMap = false) {
+function showStationDetails(station, fitMap = false) {
     const fromList = isListShown() || !backButton.hidden;
     if (isListShown()) listScrollTop = list.scrollTop;
     showView(t('journey.eyebrow'), t('journey.panel'), t('journey.close'), false);
@@ -61,6 +80,7 @@ export function showStationDetails(station, fitMap = false) {
 
 /** Shows the list of reached stations in the column, scrolled to where it was left, without a journey on the map. */
 export function showStationList() {
+    awaitedJourney = null;
     beforeListShown();
     showView(t('resultList.title'), t('resultList.title'), t('resultList.close'), true);
     backButton.hidden = true;
@@ -105,7 +125,14 @@ function panelCover() {
     return panelRect.top > mapRect.top ? { bottom: panelRect.height } : { right: panelRect.width };
 }
 
+/** Ends the shown or awaited journey, whose results are gone; an open list stays and shows the next search's. */
+export function endJourney() {
+    awaitedJourney = null;
+    if (!isListShown()) closeStationDetails();
+}
+
 export function closeStationDetails() {
+    awaitedJourney = null;
     if (panel.hidden) return;
     panel.hidden = true;
     backButton.hidden = true;

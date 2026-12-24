@@ -11,12 +11,14 @@ const dialog = document.getElementById('aboutPanel');
 const countryList = document.getElementById('aboutCountries');
 const tabs = dialog.querySelectorAll('[data-tab]');
 const views = dialog.querySelectorAll('[data-view]');
+const sourceList = dialog.querySelector('.about-sources');
 
 // The mode whose countries the list shows (#280): undefined for the live network, null before any are loaded
 let countriesMode = null;
 
 export function initAbout() {
     const openButton = document.getElementById('aboutOpen');
+    sortSources();
     addMapButton(openButton);
     openButton.hidden = false;
     openButton.addEventListener('click', () => {
@@ -27,6 +29,17 @@ export function initAbout() {
     document.getElementById('aboutClose').addEventListener('click', () => dialog.close());
     closeOnBackdropClick(dialog);
     tabs.forEach(tab => tab.addEventListener('click', () => selectTab(tabs, views, tab.dataset.tab)));
+}
+
+/** By country in the interface's language: the markup lists them by their English names, publishers of several last. */
+function sortSources() {
+    const byCountry = [...sourceList.children].filter(item => item.querySelector('b[data-region], b[data-i18n]'));
+    byCountry.sort((a, b) => countryOf(a).localeCompare(countryOf(b), getLanguage()));
+    sourceList.prepend(...byCountry);
+}
+
+function countryOf(sourceItem) {
+    return sourceItem.querySelector('b').textContent;
 }
 
 async function loadCountries(mode) {
