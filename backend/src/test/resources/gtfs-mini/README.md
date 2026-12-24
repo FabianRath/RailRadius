@@ -76,6 +76,8 @@ Tiny feeds. `GtfsTestFixtures` zips each folder to `gtfs_<name>.zip`, where the 
 - **pi** + **rho** (loaded together, by the time zone test of #242; around London and Brussels, far from every other feed): pi's `agency_timezone` is `Europe/Brussels` (like Eurostar's), rho's `Europe/London`, an hour behind. pi: PB Pi Brussels, PL St Pancras (`stop_timezone` `Europe/London`); rho: RL St Pancras (~15 m from PL, merged by name), RC Rho Cambridge
   - PT1 PX "9002": PB 06:00 → PL 08:00 (Brussels time, 07:00 in London)
   - RT1 RT: RL 06:50 → RC 07:30; RT2 RT: RL 07:20 → RC 08:00 (London time). Only RT2 leaves after PT1 arrives; compared without the zones, PT1 would arrive after both
+- **utcstops** (loaded with pi, by the test of a feed in UTC; in Belgium, far from every other feed but pi): `agency_timezone` `UTC`, as Trenitalia's French feed has. YG UTC Gent, YN UTC Namur
+  - YT1 PS "11": YG 05:00 → YN 06:10 (UTC, 06:00 → 07:10 in Brussels)
 - **testamerica** (the first feed outside Europe, #257; `agency_timezone` `America/New_York`; around New York, in two US states, far from every other feed, so its stations are a network and region of their own, `north-america`, with the app's borders): AM1 America New York (NY), AM2 America Newark (NJ), AM3 America Trenton (NJ), AM4 America Philadelphia (PA)
   - AT1 NE "101": AM1 08:00 → AM2 08:20/08:22 → AM3 09:00; AT2 NE "102": AM3 10:00 → AM2 10:38/10:40 → AM1 11:00
   - AT3 NE "103": AM1 07:00 → AM3 08:30 → AM4 09:30, `railradius_quality` CONVERTED (the only trip with the column, #259). From AM1, AT1 reaches AM3 faster, so only AM4 is reached through estimated days
