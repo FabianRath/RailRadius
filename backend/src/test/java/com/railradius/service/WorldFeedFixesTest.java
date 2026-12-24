@@ -150,11 +150,12 @@ class WorldFeedFixesTest {
     }
 
     @Test
-    void trainFasterThanAnyWhereOthersAreNotHasAWrongTimeAndIsDropped() throws IOException {
+    void trainOfAFewDaysFasterThanAnyWhereOthersAreNotHasAWrongTimeAndIsDropped() throws IOException {
         RailNetwork network = GtfsTestFixtures.network(tempDir, "testkorea");
 
         assertThat(network.tripIds()).noneMatch(tripId -> tripId.startsWith("testkorea:KT3"))
-                .anyMatch(tripId -> tripId.startsWith("testkorea:KT4"));
+                .anyMatch(tripId -> tripId.startsWith("testkorea:KT4"))
+                .anyMatch(tripId -> tripId.startsWith("testkorea:KT7"));
     }
 
     private static List<String> firstAndLastDay(RailNetwork network, String tripId) {

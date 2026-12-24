@@ -12,9 +12,11 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * Trips with a wrong time in their feed: faster than any train on a hop that others of the feed cover in a possible
- * time. Eurostar's 9434 of 1 January reaches Paris an hour early, 11 minutes after Brussels, and as the fastest it
- * would be the one shown. Where all are too fast, a stop is in the wrong place ({@link StationSanity}).
+ * Trips of a few days with a wrong time in their feed: faster than any train on a hop that others of the feed cover in
+ * a possible time. Eurostar's 9434 of 1 January reaches Paris an hour early, 11 minutes after Brussels, and as the
+ * fastest it would be the one shown. A trip of more days stays, as without Amtrak's 4, wrong between two stops every
+ * day, Los Angeles-Chicago would have no train. Where all are too fast, a stop is in the wrong place
+ * ({@link StationSanity}).
  */
 @Slf4j
 final class WrongTimes {
@@ -28,8 +30,9 @@ final class WrongTimes {
 
     private WrongTimes() {}
 
-    /** Removes such trips from the feed's trips; stations by their canonical ID. */
-    static void dropTrips(List<ParsedFeed.Trip> trips, Map<String, Station> stations) {
+    /** Removes such trips from the feed's trips; stations and services by their canonical IDs. */
+    static void dropTrips(List<ParsedFeed.Trip> trips, Map<String, Station> stations,
+                          Map<String, ServiceDays> services) {
         Set<Hop> tooFast = connections(trips).filter(connection -> isTooFast(connection, stations))
                 .map(Hop::of).collect(Collectors.toSet());
         if (tooFast.isEmpty()) return;
@@ -37,12 +40,17 @@ final class WrongTimes {
                 .filter(connection -> tooFast.contains(Hop.of(connection)) && !isTooFast(connection, stations))
                 .map(Hop::of).collect(Collectors.toSet());
         int before = trips.size();
-        trips.removeIf(trip -> trip.connections().stream().anyMatch(connection ->
+        trips.removeIf(trip -> runsOnFewDays(trip, services) && trip.connections().stream().anyMatch(connection ->
                 possible.contains(Hop.of(connection)) && isTooFast(connection, stations)));
         if (trips.size() < before) {
             log.warn("  Dropped {} trips with a wrong time: faster than any train where others are not",
                     before - trips.size());
         }
+    }
+
+    private static boolean runsOnFewDays(ParsedFeed.Trip trip, Map<String, ServiceDays> services) {
+        ServiceDays days = trip.serviceId() == null ? ServiceDays.EVERY_DAY : services.get(trip.serviceId());
+        return days != ServiceDays.EVERY_DAY && days.dayCount() < RareTrainFilter.MIN_RUNNING_DAYS;
     }
 
     private static Stream<Connection> connections(List<ParsedFeed.Trip> trips) {
