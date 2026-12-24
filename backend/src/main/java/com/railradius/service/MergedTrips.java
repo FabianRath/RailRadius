@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -23,9 +24,11 @@ import java.util.stream.Stream;
  * Trips with the same stations and times become one trip that runs on all their days. Feeds publish one train as
  * several trips that differ only in their days, and some trains are in two feeds; on the full data that was almost
  * half of all trips, each searched separately. Under the whole-journey day check (B33) this is exact: a date has the
- * train if any of the trips runs then. The merged trip keeps the first trip's ID, so its connections, and that trip's
- * train number and operator, stand for the train. The other trips' IDs are dropped: nothing reads them. A theoretical
- * trip (#280) is never merged with one of the live network, whose days the live mode must keep apart.
+ * train if any of the trips runs then. The merged trip keeps the ID of the first trip, or of the first whose number
+ * names a train ({@link TrainNumberFeeds}), so its connections, train number and operator stand for the train. The
+ * other trips' IDs are dropped: nothing reads them. Trains of two numbers are merged only after the parts of cut trains
+ * are joined ({@link ThroughTrains}). A theoretical trip (#280) is never merged with one of the live network, whose
+ * days the live mode must keep apart.
  */
 @Slf4j
 record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int sourceTripCount) {
@@ -94,32 +97,52 @@ record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int so
         }
     }
 
+    private static final String NO_NUMBER = "";
+
     static MergedTrips of(RailNetwork network) {
         Map<String, List<Connection>> connectionsByTrip = network.connectionsByTrip();
         List<String> tripIds = inRegionOrder(network);
         Map<String, Integer> stationIndexes = new HashMap<>();
         // Insertion order keeps the trips numbered in the order of their first trip ID
-        Map<TripKey, Trip> tripsByTimes = new LinkedHashMap<>();
+        Map<TripKey, Map<String, Trip>> tripsByTimes = new LinkedHashMap<>();
         Set<String> seatedTrips = network.seatTransfers().stream()
                 .flatMap(pair -> Stream.of(pair.fromTripId(), pair.toTripId())).collect(Collectors.toSet());
-        Map<String, TripKey> keyOfSeated = new HashMap<>();
+        Map<String, Supplier<Trip>> mergedOfSeated = new HashMap<>();
         for (String tripId : tripIds) {
             List<String> stops = network.getStopsOnTrip(tripId);
             Trip trip = new Trip(tripId, stops, indexesOf(stops, stationIndexes), network.getStopAccess(tripId),
                     legConnections(stops, connectionsByTrip.getOrDefault(tripId, List.of())),
                     network.getServiceDays(tripId), network.getQuality(tripId), network.isTheoretical(tripId),
                     network.minRunningDays(tripId));
-            TripKey key = TripKey.of(trip);
-            tripsByTimes.merge(key, trip, Trip::withMember);
-            if (seatedTrips.contains(tripId)) keyOfSeated.put(tripId, key);
+            Map<String, Trip> byNumber = tripsByTimes.computeIfAbsent(TripKey.of(trip), key -> new LinkedHashMap<>());
+            String number = addByNumber(trip, byNumber, network);
+            if (seatedTrips.contains(tripId)) {
+                mergedOfSeated.put(tripId, () -> byNumber.getOrDefault(number, byNumber.values().iterator().next()));
+            }
         }
         List<ThroughTrainLinks.SeatPair> seatPairs = network.seatTransfers().stream()
-                .filter(pair -> keyOfSeated.containsKey(pair.fromTripId()) && keyOfSeated.containsKey(pair.toTripId()))
-                .map(pair -> new ThroughTrainLinks.SeatPair(tripsByTimes.get(keyOfSeated.get(pair.fromTripId())),
-                        network.getServiceDays(pair.fromTripId()), tripsByTimes.get(keyOfSeated.get(pair.toTripId())),
+                .filter(pair -> mergedOfSeated.containsKey(pair.fromTripId())
+                        && mergedOfSeated.containsKey(pair.toTripId()))
+                .map(pair -> new ThroughTrainLinks.SeatPair(mergedOfSeated.get(pair.fromTripId()).get(),
+                        network.getServiceDays(pair.fromTripId()), mergedOfSeated.get(pair.toTripId()).get(),
                         network.getServiceDays(pair.toTripId())))
                 .toList();
-        return usable(ThroughTrains.joined(tripsByTimes.values(), seatPairs, network), tripIds.size());
+        List<Trip> trips = tripsByTimes.values().stream().flatMap(byNumber -> byNumber.values().stream()).toList();
+        return usable(ThroughTrains.joined(trips, seatPairs, network), tripIds.size());
+    }
+
+    /**
+     * Merges a trip with those of its stations and times that have its train number, and answers under which number.
+     * Two trains coupled up to a junction stay two until the parts of cut trains are joined, as each runs on to its
+     * own end. A trip whose number names no train goes with the first train there is.
+     */
+    private static String addByNumber(Trip trip, Map<String, Trip> byNumber, RailNetwork network) {
+        String number = ThroughTrainLinks.joiningNumber(trip, network);
+        if (number == null) number = byNumber.isEmpty() ? NO_NUMBER : byNumber.keySet().iterator().next();
+        // The trip with the number stands for the train: its parts are found by it
+        Trip withoutNumber = number.equals(NO_NUMBER) ? null : byNumber.remove(NO_NUMBER);
+        byNumber.merge(number, withoutNumber == null ? trip : trip.withMember(withoutNumber), Trip::withMember);
+        return number;
     }
 
     /**
