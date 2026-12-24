@@ -1,3 +1,4 @@
 stop_id,stop_name,stop_lat,stop_lon
 KA,Korea North,37.5000,127.0000
 KB,Korea South,36.5000,127.5000
+KC,Korea Island,34.5000,127.5000

@@ -192,6 +192,7 @@ public class GtfsTripLoader {
         int edgesAdded = batcher.finish();
         log.info("  Trips: {}, edges: {}", batcher.tripCount(), edgesAdded);
         logCoachTrips(coachTrips, tables.source());
+        WrongTimes.dropTrips(parsedTrips, tables.stations());
         return parsedTrips;
     }
 

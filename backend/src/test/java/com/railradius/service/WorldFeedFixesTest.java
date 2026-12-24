@@ -129,6 +129,14 @@ class WorldFeedFixesTest {
         assertThat(firstAndLastDay(network, "testkorea:KT2@-25200")).containsExactly("2026-03-29", "2026-04-10");
     }
 
+    @Test
+    void trainFasterThanAnyWhereOthersAreNotHasAWrongTimeAndIsDropped() throws IOException {
+        RailNetwork network = GtfsTestFixtures.network(tempDir, "testkorea");
+
+        assertThat(network.tripIds()).noneMatch(tripId -> tripId.startsWith("testkorea:KT3"))
+                .anyMatch(tripId -> tripId.startsWith("testkorea:KT4"));
+    }
+
     private static List<String> firstAndLastDay(RailNetwork network, String tripId) {
         ServiceDays days = network.getServiceDays(tripId);
         return IntStream.of(days.epochDays().findFirst().orElseThrow(), days.lastEpochDay())
