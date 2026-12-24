@@ -390,11 +390,10 @@ public class GtfsTripLoader {
     private static void addOnReferenceClock(ParsedFeed.Trip trip, FeedTables tables,
                                             List<ParsedFeed.Trip> parsedTrips) {
         ServiceDays days = trip.serviceId() != null ? tables.services().get(trip.serviceId()) : ServiceDays.EVERY_DAY;
-        List<FeedClock.Part> parts = tables.clock().parts(days);
         int earliestSeconds = trip.connections().stream()
                 .mapToInt(c -> Math.min(c.getDepartureTimeSeconds(), c.getArrivalTimeSeconds())).min().orElse(0);
-        for (FeedClock.Part feedPart : parts) {
-            FeedClock.Part part = FeedClock.onReferenceClock(feedPart, earliestSeconds);
+        List<FeedClock.Part> parts = tables.clock().parts(days, earliestSeconds);
+        for (FeedClock.Part part : parts) {
             if (part.shiftSeconds() == 0 && part.days() == days) {
                 parsedTrips.add(trip);
                 continue;

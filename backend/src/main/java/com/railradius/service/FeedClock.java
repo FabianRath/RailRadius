@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.time.DateTimeException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -34,13 +35,14 @@ final class FeedClock {
     /** The clock of a feed without a usable {@code agency_timezone}: its times are taken as reference times. */
     static final FeedClock REFERENCE = new FeedClock(REFERENCE_ZONE, 0);
 
-    /** The days of a service on which its times move by {@code shiftSeconds}. */
+    /** The days, on the reference clock, of a trip whose times move by {@code shiftSeconds}. */
     record Part(int shiftSeconds, ServiceDays days) {}
 
     private final ZoneId zone;
     // The day whose amount a trip without calendar days moves by
     private final int todayEpochDay;
     private final Map<Integer, Integer> shiftByDay = new HashMap<>();
+    private final Map<Integer, Integer> noonToNoon = new HashMap<>();
 
     FeedClock(ZoneId zone, int todayEpochDay) {
         this.zone = zone;
@@ -95,27 +97,45 @@ final class FeedClock {
     }
 
     /**
-     * The service's days grouped by how far their times move, by ascending amount: one part for a service whose
-     * amount never changes. A service without days, or {@link ServiceDays#EVERY_DAY}, moves by today's amount.
+     * The days of a trip that first leaves at {@code firstDepartureSeconds} on the reference clock, grouped by how far
+     * its times move, by ascending amount: one part for a trip whose amount never changes. Where it would then leave
+     * before midnight it runs a day earlier, so no time is negative, later in its times by the time from that day's
+     * noon to the next: 24 h, but 23 or 25 where the reference clock changes in between. A service without days, or
+     * {@link ServiceDays#EVERY_DAY}, moves by today's amount.
      */
-    List<Part> parts(ServiceDays days) {
-        if (days == ServiceDays.EVERY_DAY || days.isEmpty()) return List.of(new Part(shiftSeconds(todayEpochDay), days));
-        int firstDay = days.epochDays().findFirst().orElseThrow();
+    List<Part> parts(ServiceDays days, int firstDepartureSeconds) {
+        if (days == ServiceDays.EVERY_DAY || days.isEmpty()) {
+            int shift = shiftSeconds(todayEpochDay);
+            return List.of(firstDepartureSeconds + shift >= 0 ? new Part(shift, days)
+                    : new Part(shift + GtfsTime.SECONDS_PER_DAY, days.movedBack(1)));
+        }
+        int dayBeforeFirst = days.epochDays().findFirst().orElseThrow() - 1;
         Map<Integer, BitSet> daysByShift = new TreeMap<>();
-        days.epochDays().forEach(day ->
-                daysByShift.computeIfAbsent(shiftSeconds(day), shift -> new BitSet()).set(day - firstDay));
-        if (daysByShift.size() == 1) return List.of(new Part(daysByShift.keySet().iterator().next(), days));
+        boolean dayEarlier = false;
+        for (int day : days.epochDays().toArray()) {
+            int shift = shiftSeconds(day);
+            int referenceDay = day;
+            if (firstDepartureSeconds + shift < 0) {
+                shift += secondsFromNoonBefore(day);
+                referenceDay--;
+                dayEarlier = true;
+            }
+            daysByShift.computeIfAbsent(shift, k -> new BitSet()).set(referenceDay - dayBeforeFirst);
+        }
+        if (daysByShift.size() == 1 && !dayEarlier) {
+            return List.of(new Part(daysByShift.keySet().iterator().next(), days));
+        }
         return daysByShift.entrySet().stream()
-                .map(entry -> new Part(entry.getKey(), ServiceDays.of(entry.getValue(), firstDay)))
+                .map(entry -> new Part(entry.getKey(), ServiceDays.of(entry.getValue(), dayBeforeFirst)))
                 .toList();
     }
 
-    /**
-     * A trip's part on the reference clock: its times move by {@code shiftSeconds}, and a trip that would then leave
-     * before midnight runs a day earlier, a day later in its times, so no time is negative.
-     */
-    static Part onReferenceClock(Part part, int firstDepartureSeconds) {
-        if (firstDepartureSeconds + part.shiftSeconds() >= 0) return part;
-        return new Part(part.shiftSeconds() + GtfsTime.SECONDS_PER_DAY, part.days().movedBack(1));
+    /** From the reference clock's noon of the day before to its noon of this day. */
+    private int secondsFromNoonBefore(int epochDay) {
+        return noonToNoon.computeIfAbsent(epochDay, day -> {
+            LocalDate date = LocalDate.ofEpochDay(day);
+            return (int) Duration.between(date.minusDays(1).atTime(LocalTime.NOON).atZone(REFERENCE_ZONE),
+                    date.atTime(LocalTime.NOON).atZone(REFERENCE_ZONE)).toSeconds();
+        });
     }
 }
