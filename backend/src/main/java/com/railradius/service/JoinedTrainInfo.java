@@ -11,7 +11,8 @@ import java.util.stream.Collectors;
 
 /**
  * What a train joined from parts ({@link ThroughTrains}) shows: the first part's number, with those of later parts that
- * differ; the last part's direction; all operators, several by their short names ({@code operator-short-names.txt}).
+ * differ, as the part writes it that has its category ("RJ 383", not "383"); the last part's direction; all operators,
+ * several by their short names ({@code operator-short-names.txt}).
  * Under one number it is one train from end to end, else a train that goes on as another: whoever leaves before that
  * sees the direction of the part they ride, as a Melbourne train into the city shows the city, not the suburb it
  * serves next.
@@ -31,11 +32,18 @@ final class JoinedTrainInfo {
         Map<String, String> shownByNumber = new LinkedHashMap<>();
         for (Part part : parts) {
             String shown = part.info().trainNumber();
-            if (shown != null) shownByNumber.putIfAbsent(Objects.requireNonNullElse(part.number(), shown), shown);
+            if (shown == null) continue;
+            shownByNumber.merge(Objects.requireNonNullElse(part.number(), shown), shown,
+                    (first, later) -> hasCategory(first) || !hasCategory(later) ? first : later);
         }
         return new TripInfo(shownByNumber.isEmpty() ? null : String.join(SEPARATOR, shownByNumber.values()),
                 parts.getLast().info().headsign(),
                 operators(parts.stream().map(Part::info).toList()), earlierHeadsigns(parts));
+    }
+
+    /** Whether the number says what train it is ("RJ 383"), as not every feed's does ("383"). */
+    private static boolean hasCategory(String trainNumber) {
+        return Character.isLetter(trainNumber.charAt(0));
     }
 
     /** For each part that goes on as a train of another number or of none, its own direction. */

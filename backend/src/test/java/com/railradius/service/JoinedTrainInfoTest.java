@@ -52,6 +52,20 @@ class JoinedTrainInfoTest {
         assertThat(info.headsignUntil(300)).isEqualTo("East");
     }
 
+    // The Danish feed has "383", the German one "RJ 383"
+    @Test
+    void aNumberIsShownWithTheCategoryThatOnlyOnePartGives() {
+        assertThat(numberOf("383", "RJ 383")).isEqualTo("RJ 383");
+        assertThat(numberOf("EC 150", "150")).isEqualTo("EC 150");
+        assertThat(numberOf("383", "383")).isEqualTo("383");
+    }
+
+    private static String numberOf(String... shown) {
+        return JoinedTrainInfo.of(Arrays.stream(shown)
+                .map(number -> new JoinedTrainInfo.Part(new TripInfo(number, "Somewhere", null), "one", "Somewhere", 0))
+                .toList()).trainNumber();
+    }
+
     private static JoinedTrainInfo.Part part(String number, String headsign, String operator, int endSeconds) {
         TripInfo info = new TripInfo(number == null ? null : "EC " + number, headsign, operator);
         return new JoinedTrainInfo.Part(info, number, "Somewhere", endSeconds);
