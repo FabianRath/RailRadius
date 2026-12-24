@@ -3,39 +3,102 @@ import { dateName, dayMonthName, t, weekdayName } from './i18n.js';
 import { HORIZONS } from './query.js';
 
 const WEEK_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
+// The days a search looks ahead with the four weeks' horizon, today included (SearchHorizon.FOUR_WEEKS_DAYS)
+const FOUR_WEEKS_DAYS = 28;
+// The clock the timetables' days are compared on (FeedClock.REFERENCE_ZONE), whatever the visitor's own
+const TIMETABLE_TIME_ZONE = 'Europe/Berlin';
 // Below this, consecutive days are listed rather than written as a range
 const MIN_RANGE_LENGTH = 3;
 
 /**
  * "Departs Mon–Fri · within the next 4 weeks", "Departs daily · …", or without a weekday pattern its next dates,
- * "Departs only Fri, Dec 4 · Fri, Dec 11 and 3 more days · …". runningDays is the server's { weekdays (ISO,
- * 1 = Monday, ascending), dayCount, dates (the next few, ISO), lastDate }. estimated: a train of the journey has no
- * dates published (#259), so its dates would only be worked out from its weekdays: "Usually departs Mon, Wed, Fri (no
- * dates published)". horizon is the search's (#274): over the next 4 weeks the days are only those, and it says so.
+ * "Departs only Fri, Dec 4 · Fri, Dec 11 and 3 more days · …". A weekday pattern holds on at least half of its dates
+ * only, so the text also says where it fails: "Departs daily from Mon, Dec 28 until Sat, Jan 9, except Fri, Jan 1 and
+ * 2 more days · …". runningDays is the server's { weekdays (ISO, 1 = Monday, ascending), dayCount, dates (the next
+ * few, ISO), lastDate }. estimated: a train of the journey has no dates published (#259), so its dates would only be
+ * worked out from its weekdays: "Usually departs Mon, Wed, Fri (no dates published)". horizon is the search's (#274):
+ * over the next 4 weeks the days are only those, and it says so. today is an ISO date.
  */
-export function runningDaysText({ weekdays, dayCount, dates }, estimated = false, horizon = HORIZONS.fourWeeks) {
+export function runningDaysText(runningDays, estimated = false, horizon = HORIZONS.fourWeeks, today = timetableToday()) {
+    const { weekdays, dayCount, dates } = runningDays;
     if (estimated && weekdays.length > 0) return t('journey.usuallyDeparts', { days: estimatedDays(weekdays) });
-    const text = datedDaysText(weekdays, dayCount, dates);
+    const lastSearchedDay = horizon === HORIZONS.fourWeeks ? epochDay(today) + FOUR_WEEKS_DAYS - 1 : null;
+    const text = weekdays.length === 0
+        ? datesText('journey.departsOnDates', dates, dayCount)
+        : patternText(runningDays, epochDay(today), lastSearchedDay);
     return horizon === HORIZONS.fourWeeks ? `${text} · ${t('journey.withinHorizon')}` : text;
 }
 
-function datedDaysText(weekdays, dayCount, dates) {
-    if (weekdays.length === 0) return datesText('journey.departsOnDates', dates, dayCount);
-    if (weekdays.length === WEEK_DAYS) return t('journey.departsDaily');
-    return t('journey.departsOn', { days: weekdayPattern(weekdays) });
+/** The weekday pattern, from and until when it holds if not on all days searched, and its exceptions in between. */
+function patternText(runningDays, firstSearchedDay, lastSearchedDay) {
+    const { weekdays, dates, lastDate } = runningDays;
+    const parts = [weekdays.length === WEEK_DAYS
+        ? t('journey.departsDaily') : t('journey.departsOn', { days: weekdayPattern(weekdays) })];
+    if (patternDays(weekdays, firstSearchedDay, epochDay(dates[0]) - 1).length > 0) {
+        parts.push(t('journey.fromDate', { date: dateName(dates[0]) }));
+    }
+    if (lastSearchedDay !== null && patternDays(weekdays, epochDay(lastDate) + 1, lastSearchedDay).length > 0) {
+        parts.push(t('journey.untilDate', { date: dateName(lastDate) }));
+    }
+    return parts.join(' ') + exceptionsText(runningDays);
+}
+
+/**
+ * ", except Fri, Dec 25 and 2 more days" for the days of the weekday pattern on which it doesn't run, between its first
+ * and last day. The server names only the next few days it runs, so an exception after those is known by its number
+ * alone, and a day off the pattern after them hides one.
+ */
+function exceptionsText({ weekdays, dayCount, dates, lastDate }) {
+    const firstDay = epochDay(dates[0]);
+    const lastListedDay = epochDay(dates.at(-1));
+    const listed = new Set(dates.map(epochDay));
+    const named = patternDays(weekdays, firstDay, lastListedDay).filter(day => !listed.has(day));
+    const expectedLater = patternDays(weekdays, lastListedDay + 1, epochDay(lastDate)).length;
+    const more = Math.max(0, expectedLater - (dayCount - dates.length));
+    if (named.length === 0) return more > 0 ? `, ${t('journey.exceptDays', { count: more })}` : '';
+    const text = `, ${t('journey.exceptDates', { dates: named.map(day => dateName(isoDate(day))).join(' · ') })}`;
+    return more > 0 ? `${text} ${t('journey.moreExceptDays', { count: more })}` : text;
+}
+
+/** The days from first to last, both included, that fall on one of the weekdays; days are counted from 1970-01-01. */
+function patternDays(weekdays, first, last) {
+    const days = [];
+    for (let day = first; day <= last; day++) {
+        if (weekdays.includes(isoWeekday(day))) days.push(day);
+    }
+    return days;
+}
+
+function epochDay(date) {
+    return Date.parse(date) / DAY_MS;
+}
+
+function isoDate(day) {
+    return new Date(day * DAY_MS).toISOString().slice(0, 'YYYY-MM-DD'.length);
+}
+
+function isoWeekday(day) {
+    return new Date(day * DAY_MS).getUTCDay() || WEEK_DAYS;
+}
+
+function timetableToday() {
+    // Canadian English writes a date as ISO does
+    return new Intl.DateTimeFormat('en-CA', { timeZone: TIMETABLE_TIME_ZONE }).format(new Date());
 }
 
 /**
  * A train's days under it, without "Departs" so the line fits beside its calendar icon, with its first and last day
- * after a weekday pattern: "Sat, Sun · Dec 13 – Mar 14", "Daily · Nov 29 – Dec 12", or "Only Fri, Dec 4 · Fri,
- * Dec 11". The pattern alone hides that trains of a journey run in different periods, such as before and after a
- * timetable change.
+ * after a weekday pattern: "Sat, Sun · Dec 13 – Mar 14", "Daily, except Fri, Dec 25 · Nov 29 – Jan 12", or "Only
+ * Fri, Dec 4 · Fri, Dec 11". The pattern alone hides that trains of a journey run in different periods, such as before
+ * and after a timetable change.
  */
-export function trainDaysText({ weekdays, dayCount, dates, lastDate }, estimated = false) {
+export function trainDaysText(runningDays, estimated = false) {
+    const { weekdays, dayCount, dates, lastDate } = runningDays;
     if (estimated && weekdays.length > 0) return t('journey.usually', { days: estimatedDays(weekdays) });
     if (weekdays.length === 0) return datesText('journey.onlyDates', dates, dayCount);
     const days = weekdays.length === WEEK_DAYS ? t('journey.daily') : weekdayPattern(weekdays);
-    return `${days} · ${dayMonthName(dates[0])} – ${dayMonthName(lastDate)}`;
+    return `${days}${exceptionsText(runningDays)} · ${dayMonthName(dates[0])} – ${dayMonthName(lastDate)}`;
 }
 
 /** "daily" or the weekday pattern, inside a sentence about days that are not published. */
