@@ -221,6 +221,25 @@ test('a search streamed by the server lists its stations and opens a journey', a
     expect(seen.browser).toBe(0);
 });
 
+test('a repeated search is answered from the page\'s memory only on the same day', async ({ page }) => {
+    const seen = watchSearches(page);
+    const searches = () => seen.stream + seen.browser;
+    // Half an hour before and after midnight on the timetables' clock
+    await page.clock.setFixedTime('2026-01-31T22:30:00Z');
+    await openPage(page);
+    await searchFromStart(page);
+    await expect(page.locator('#resultsSection')).toBeEnabled();
+    await expect.poll(searches).toBe(1);
+
+    await page.locator('#calculateBtn').click();
+    await expect(page.locator('#resultsSection')).toBeEnabled();
+    expect(searches()).toBe(1);
+
+    await page.clock.setFixedTime('2026-01-31T23:30:00Z');
+    await page.locator('#calculateBtn').click();
+    await expect.poll(searches).toBe(2);
+});
+
 test('a search in the browser engine lists its stations and opens a journey', async ({ page }) => {
     const seen = watchSearches(page);
     await openPage(page);

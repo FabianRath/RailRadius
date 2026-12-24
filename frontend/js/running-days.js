@@ -96,7 +96,8 @@ function isoWeekday(day) {
     return new Date(day * DAY_MS).getUTCDay() || WEEK_DAYS;
 }
 
-function timetableToday() {
+/** Today as an ISO date on the timetables' clock. */
+export function timetableToday() {
     // Canadian English writes a date as ISO does
     return new Intl.DateTimeFormat('en-CA', { timeZone: TIMETABLE_TIME_ZONE }).format(new Date());
 }

@@ -2,6 +2,7 @@ import { fetchJourney, openReachabilityStream } from './api.js';
 import { addReachableStations, clearReachableStations, fitToPoints, hasCoordinates, setStartStation } from './map.js';
 import { checkQuery, readQuery } from './query-form.js';
 import { hasTimes, HORIZONS, requestParamsOf } from './query.js';
+import { timetableToday } from './running-days.js';
 import { clearStatus, fmtChanges, showStatus } from './util.js';
 import { isUpdatingTimetables } from './server-status.js';
 import { dismissIntroHint } from './intro-hint.js';
@@ -96,8 +97,9 @@ async function fetchShownJourney(stopId) {
     return fetchJourney({ ...shownParams, targetId: stopId });
 }
 
+/** With the day, as a page can stay open for days and the last trains of a timetable may have run since. */
 function cacheKey(params) {
-    return Object.values(params).join('|');
+    return [...Object.values(params), timetableToday()].join('|');
 }
 
 /**
