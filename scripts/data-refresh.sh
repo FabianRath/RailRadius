@@ -18,6 +18,7 @@
 # RAILRADIUS_REFRESH_CONFIG  folder with gtfs-feeds.txt and application.yml for credentials (default backend/config)
 # RAILRADIUS_JAR             the app's jar; use the served one, so the store has the format it reads
 # RAILRADIUS_ENGINE_DIR      folder of the search engine's library
+# RAILRADIUS_REFRESH_COMMAND what the report tells the reader to start the commands above with (default this script)
 # RAILRADIUS_SERVED_STORE    the store that is served, to compare with (default: the newest in stores/)
 set -euo pipefail
 
@@ -52,6 +53,7 @@ step() { # step <heap> <command> [argument]...
         "--railradius.refresh.directory=$home" "--railradius.gtfs.directory=$home/gtfs" \
         "--railradius.gtfs.store-file=$home/new/gtfs-store.bin" --railradius.gtfs.parse-threads=1 \
         "--railradius.refresh.served-store=$(native "$served")" \
+        "--railradius.refresh.command=${RAILRADIUS_REFRESH_COMMAND:-scripts/data-refresh.sh}" \
         "--railradius.search.engine-dir=$(native "$engine")" >> "$dir/refresh.log" 2>&1
 }
 
@@ -134,8 +136,9 @@ case "${1:-run}" in
         ;;
     accept|back)
         [[ $# == 2 ]] || usage
-        step $step_heap "$1" "$2" || die "$1 $2 failed, see $dir/refresh.log"
-        say "$1 $2 done; build a store to use it: scripts/data-refresh.sh build"
+        step $step_heap "$1" "$2" || die "$1 $2 failed: $(grep -oE 'Data refresh failed: .*|can.t be used: .*' \
+            "$dir/refresh.log" | tail -n 1 || echo "see $dir/refresh.log")"
+        say "$1 $2 done; the next run builds with it"
         ;;
     release) release ;;
     list) step $step_heap list || die "$(grep -oE 'Invalid [a-z ]* of [a-z0-9.-]*|Hold for a feed .*' "$dir/refresh.log" | tail -n 1 \

@@ -70,6 +70,9 @@ class DataRefresh {
     @Value("${railradius.gtfs.store-file}")
     private Path storeFile;
 
+    @Value("${railradius.refresh.command}")
+    private String command;
+
     // What visitors get now; missing before the first deploy
     @Value("${railradius.refresh.served-store}")
     private Path servedStore;
@@ -134,7 +137,8 @@ class DataRefresh {
         if (failed > MAX_FAILED_SHARE * sources.size()) return FAILED;
         byte[] zipsHash = BinaryCacheStore.hash(zips());
         if (servedBuild().filter(served -> served.isOf(zipsHash)).isEmpty()) return DONE;
-        write(new RefreshReport(today, state, zipSources(), registry.all(), null, List.of(), List.of()).nothingNew());
+        write(new RefreshReport(today, command, state, zipSources(), registry.all(), null, List.of(), List.of())
+                .nothingNew());
         return NOTHING_NEW;
     }
 
@@ -295,7 +299,7 @@ class DataRefresh {
         if (Files.exists(servedStore)) {
             comparison = compare(feeds, today);
         }
-        RefreshReport report = new RefreshReport(today, state, feeds, registry.all(), comparison,
+        RefreshReport report = new RefreshReport(today, command, state, feeds, registry.all(), comparison,
                 newFlags(), stationSanity.report().getUnusedOverrides());
         write(report.text());
         return report.isHeld() ? HELD : DONE;

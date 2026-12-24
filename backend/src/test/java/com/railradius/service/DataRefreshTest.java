@@ -96,7 +96,8 @@ class DataRefreshTest {
         assertThat(Files.readAllBytes(zip())).isEqualTo(inUse);
         assertThat(state().feed("zeta").problem()).contains("of the departures look moved by +60 min");
         refresh.check(TODAY.plusDays(4));
-        assertThat(report()).contains("Refused", "departures look moved by +60 min", "(for 3 days)");
+        assertThat(report()).contains("Refused", "take it anyway: refresh accept <feed>",
+                "departures look moved by +60 min", "(for 3 days)");
     }
 
     @Test
@@ -321,6 +322,7 @@ class DataRefreshTest {
         DataRefresh created = new DataRefresh(new FeedRegistry(feedList.toString()), downloader, null,
                 GtfsTestFixtures.stationSanity(tempDir), new GtfsDirectory(gtfsDir.toString()));
         ReflectionTestUtils.setField(created, "directory", tempDir);
+        ReflectionTestUtils.setField(created, "command", "refresh");
         ReflectionTestUtils.setField(created, "storeFile", tempDir.resolve("new").resolve("gtfs-store.bin"));
         ReflectionTestUtils.setField(created, "servedStore", servedStore());
         return created;

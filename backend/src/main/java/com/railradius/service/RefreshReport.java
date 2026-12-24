@@ -22,6 +22,8 @@ final class RefreshReport {
     private static final int PERCENT = 100;
 
     private final LocalDate today;
+    // What the reader starts the refresh's commands with
+    private final String command;
     private final RefreshState state;
     private final List<String> zipSources;
     private final Collection<FeedSource> registered;
@@ -31,10 +33,11 @@ final class RefreshReport {
     private final List<String> unusedOverrides;
     private final StringBuilder text = new StringBuilder();
 
-    RefreshReport(LocalDate today, RefreshState state, List<String> zipSources,
+    RefreshReport(LocalDate today, String command, RefreshState state, List<String> zipSources,
                   Collection<FeedSource> registered, StoreComparison comparison, List<String> newFlags,
                   List<String> unusedOverrides) {
         this.today = today;
+        this.command = command;
         this.state = state;
         this.zipSources = zipSources;
         this.registered = registered;
@@ -61,8 +64,8 @@ final class RefreshReport {
         line("RailRadius data refresh, " + today + ": " + outcome);
         if (isHeld()) {
             section("Why the new store was not released", comparison.problems(), comparison.problems().size());
-            line("Release it anyway: scripts/data-refresh.sh release");
-            line("Or take a feed's last version back and build again: scripts/data-refresh.sh back <feed>");
+            line("Release it anyway: " + command + " release");
+            line("Or take a feed's last version back and build again: " + command + " back <feed>");
         }
         feeds();
         if (comparison != null) network();
@@ -81,7 +84,7 @@ final class RefreshReport {
             String days = " (for " + ChronoUnit.DAYS.between(feed.problemSince(), today) + " days)";
             (feed.held() ? refused : notDownloaded).add(source + ": " + feed.problem() + days);
         });
-        section("Refused, the zip from before stays in use (take it anyway: scripts/data-refresh.sh accept <feed>)",
+        section("Refused, the zip from before stays in use (take it anyway: " + command + " accept <feed>)",
                 refused, refused.size());
         section("Not downloaded", notDownloaded, notDownloaded.size());
         // The biggest losses first: the gate lets a small one pass
