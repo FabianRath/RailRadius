@@ -145,4 +145,72 @@ run rollback > /dev/null
 [[ $(cat "$app/railradius.jar") == 'new jar' ]] || fail "a rollback run again did not restore the jar"
 ! run something > /dev/null 2>&1 || fail "accepted an unknown argument"
 
+# Data deployed alone has its own way back, three steps deep, and leaves the code release's untouched
+store() { cat "$app/data/gtfs-store.bin"; }
+data_deploy() { upload gtfs-store.bin "$1" moved-stations.tsv "ids $1"; run > /dev/null; sleep 1; }
+upload railradius.jar 'release jar'
+run > /dev/null
+for week in 1 2 3 4; do data_deploy "store $week"; done
+[[ $(store) == 'store 4' && $(cat "$app/data/moved-stations.tsv") == 'ids store 4' ]] || fail "data not installed"
+[[ $(ls "$root/var/lib/railradius-deploy/data-releases" | wc -l) == 3 ]] || fail "not three data releases kept"
+upload gtfs-store.bin 'broken store'
+touch "$dir/unhealthy"
+! run > /dev/null 2>&1 || fail "reported success with a store that never got healthy"
+rm "$dir/unhealthy"
+[[ $(store) == 'store 4' ]] || fail "broken store not rolled back"
+run rollback-data > /dev/null
+[[ $(store) == 'store 3' && $(cat "$app/data/moved-stations.tsv") == 'ids store 3' ]] || fail "data not rolled back"
+run rollback-data > /dev/null
+[[ $(store) == 'store 2' ]] || fail "data not rolled back a second time"
+[[ $(cat "$app/railradius.jar") == 'release jar' ]] || fail "data rollback touched the jar"
+run rollback > /dev/null
+[[ $(cat "$app/railradius.jar") == 'new jar' && $(store) == 'store 2' ]] || fail "code rollback lost to data deploys"
+
+# New code with its own store: the stores from before may have a format it can't read
+upload railradius.jar 'jar 2' gtfs-store.bin 'store of jar 2'
+run > /dev/null
+! run rollback-data > /dev/null 2>&1 || fail "data rolled back to before a release that brought its own"
+run rollback > /dev/null
+[[ $(cat "$app/railradius.jar") == 'new jar' && $(store) == 'store 2' ]] || fail "jar and store not rolled back together"
+
+# The data refresh's store: only a store, only a new one, and only one the served jar's own build wrote
+out=$root/var/lib/railradius-refresh/outgoing
+refreshed() { # refreshed <store> [other name]: what scripts/data-refresh.sh leaves
+    rm -rf "$out"; mkdir -p "$out"
+    echo "$1" > "$out/gtfs-store.bin"; echo '{}' > "$out/gtfs-store.bin.build.json"; echo "ids $1" > "$out/moved-stations.tsv"
+    [[ -z "${2:-}" ]] || echo planted > "$out/$2"
+    (cd "$out" && sha256sum -- * > "$dir/sums" && mv "$dir/sums" SHA256SUMS)
+}
+refused() { ! run refresh > "$dir/refused" 2>&1 && grep -q "$1" "$dir/refused"; }
+sleep 1
+refreshed 'weekly store'
+run refresh > /dev/null
+[[ $(store) == 'weekly store' && $(cat "$app/data/moved-stations.tsv") == 'ids weekly store' ]] || fail "refresh not installed"
+refused "served already" || fail "installed the same store again"
+run rollback-data > /dev/null
+[[ $(store) == 'store 2' ]] || fail "refresh not rolled back"
+for name in railradius.jar frontend.tar rail-tiles.pmtiles; do
+    refreshed 'weekly store' "$name"
+    refused "does not come from the data refresh" || fail "the refresh could install $name"
+done
+refreshed 'weekly store'
+echo changed > "$out/gtfs-store.bin"
+refused "checksums do not match" || fail "installed a damaged refresh"
+refreshed 'weekly store'
+touch -d '1 minute ago' "$out/gtfs-store.bin"
+touch "$app/railradius.jar"
+refused "older than the jar" || fail "installed a store from before the jar"
+rm -rf "$out"
+refused "nothing to deploy" || fail "no message without a refreshed store"
+[[ $(store) == 'store 2' ]] || fail "a refused refresh changed the store"
+
+# Two deploys at once, and the lock of one that was cut off
+mkdir "$root/var/lib/railradius-deploy/lock"
+echo $$ > "$root/var/lib/railradius-deploy/lock/pid"
+upload gtfs-store.bin 'other store'
+! run > /dev/null 2>&1 || fail "two deploys at once"
+echo 999999 > "$root/var/lib/railradius-deploy/lock/pid"
+run > /dev/null
+[[ $(store) == 'other store' && ! -e "$root/var/lib/railradius-deploy/lock" ]] || fail "blocked by an old lock"
+
 echo "deploy-swap: all checks passed"

@@ -47,7 +47,7 @@ record RailServices(Map<String, Map<String, Integer>> byOperator) {
         return new RailServices(byOperator);
     }
 
-    private static Map<String, RailRoute> railRoutes(ZipFile zipFile, String source) throws IOException {
+    static Map<String, RailRoute> railRoutes(ZipFile zipFile, String source) throws IOException {
         Map<String, RailRoute> routes = RailTripReader.loadRailRoutes(zipFile, source, new TrainCategories(),
                 new RouteTypes(), new TwoLanguageNames());
         NotRailRules notRailRules = new NotRailRules();

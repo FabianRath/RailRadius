@@ -14,6 +14,7 @@ import java.time.format.DateTimeParseException;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -90,6 +91,10 @@ public class FeedRegistry {
 
     Set<String> sources() {
         return feeds.keySet();
+    }
+
+    Collection<FeedSource> all() {
+        return feeds.values();
     }
 
     /** A source on several lines gets their URLs as fallbacks, in line order. */

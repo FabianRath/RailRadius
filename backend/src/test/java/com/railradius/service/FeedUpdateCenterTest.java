@@ -82,8 +82,9 @@ class FeedUpdateCenterTest {
                 greece;hold;2026-12-31;Fewer trains
                 """);
         ThinningCheck thinningCheck = new ThinningCheck(THINNED_OUT_SHARE);
+        FeedGate gate = new FeedGate(thinningCheck, GtfsTestFixtures.countryLocator());
         center = new FeedUpdateCenter(new FeedRegistry(feedList.toString()),
-                new FeedDownloader(environment, thinningCheck), thinningCheck, loadProgress,
+                new FeedDownloader(environment, gate), thinningCheck, loadProgress,
                 new GtfsDirectory(gtfsDir.toString()), meters);
         ReflectionTestUtils.setField(center, "expiringDays", EXPIRING_DAYS);
         expectSources("zeta");
@@ -220,7 +221,7 @@ class FeedUpdateCenterTest {
         FeedDownloadResult result = center.download(feed(), DURING_ZETA);
 
         assertThat(result.getOutcome()).isEqualTo(Outcome.REJECTED);
-        assertThat(result.getMessage()).contains("only [1, 1, 1, 1] trains a day");
+        assertThat(result.getMessage()).contains("only 1 trains a day");
     }
 
     @Test
@@ -410,7 +411,7 @@ class FeedUpdateCenterTest {
         FeedDownloadResult result = center.download(feed(), DURING_ZETA);
 
         assertThat(result.getOutcome()).isEqualTo(Outcome.REJECTED);
-        assertThat(result.getMessage()).startsWith("Part zeta.1: ").contains("before the current");
+        assertThat(result.getMessage()).startsWith("Part zeta.1: ").contains("trains a day in the next 4 weeks");
         assertThat(Files.readAllBytes(currentPart)).isEqualTo(original);
         assertNoPartFileLeft();
     }
@@ -526,7 +527,7 @@ class FeedUpdateCenterTest {
         FeedDownloadResult result = center.download(feed(), DURING_ZETA);
 
         assertThat(result.getOutcome()).isEqualTo(Outcome.REJECTED);
-        assertThat(result.getMessage()).contains("before the current");
+        assertThat(result.getMessage()).contains("trains a day in the next 4 weeks");
         assertThat(center.statuses(DURING_ZETA).getFirst().getLastServiceDate()).isEqualTo(LATER_ZETA_LAST_DAY);
     }
 
@@ -555,17 +556,11 @@ class FeedUpdateCenterTest {
     }
 
     @Test
-    void downloadMuchSmallerThanTheCurrentZipIsRejected() throws IOException {
-        Path zip = gtfsDir.resolve("gtfs_zeta.zip");
-        zipZeta(zip, UnaryOperator.identity(), PADDING_BYTES);
-        byte[] original = Files.readAllBytes(zip);
+    void muchSmallerDownloadWithTheSameTrainsReplacesTheZip() throws IOException {
+        zipZeta(gtfsDir.resolve("gtfs_zeta.zip"), UnaryOperator.identity(), PADDING_BYTES);
         serve(HTTP_OK, Files.readAllBytes(zipZetaEndingIn2027(tempDir.resolve("new.zip"))), false);
 
-        FeedDownloadResult result = center.download(feed(), DURING_ZETA);
-
-        assertThat(result.getOutcome()).isEqualTo(Outcome.REJECTED);
-        assertThat(result.getMessage()).contains("of the current zip's size");
-        assertThat(Files.readAllBytes(zip)).isEqualTo(original);
+        assertThat(center.download(feed(), DURING_ZETA).getOutcome()).isEqualTo(Outcome.REPLACED);
     }
 
     @Test
@@ -577,17 +572,6 @@ class FeedUpdateCenterTest {
 
         assertThat(result.getOutcome()).isEqualTo(Outcome.REPLACED);
         assertThat(result.getAfter().getLastServiceDate()).isEqualTo(LATER_ZETA_LAST_DAY);
-    }
-
-    @Test
-    void muchSmallerDownloadIsRejectedOnTheCurrentZipsLastDay() throws IOException {
-        zipZeta(gtfsDir.resolve("gtfs_zeta.zip"), UnaryOperator.identity(), PADDING_BYTES);
-        serve(HTTP_OK, Files.readAllBytes(zipZetaEndingIn2027(tempDir.resolve("new.zip"))), false);
-
-        FeedDownloadResult result = center.download(feed(), ZETA_LAST_DAY);
-
-        assertThat(result.getOutcome()).isEqualTo(Outcome.REJECTED);
-        assertThat(result.getMessage()).contains("of the current zip's size");
     }
 
     @Test

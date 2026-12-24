@@ -1,83 +1,134 @@
 #!/usr/bin/env bash
-# Refreshes live GTFS data, compares the served SearchSnapshot and deploys the data only if it stayed identical.
-# The caller supplies the previous same-result dump; the script never builds or deletes a store on its own.
-# Usage:
-#   scripts/data-refresh.sh <baseline same-result snapshot>
-#   RAILRADIUS_SNAPSHOT_BASELINE=... scripts/data-refresh.sh
+# Turns new feed downloads into a store that is safe to deploy, without anyone watching. Each step is a process of its
+# own (com.railradius.service.DataRefresh in the app's jar), so it needs bash, java and the jar, no Maven or checkout.
+#   scripts/data-refresh.sh feeds          daily: downloads the feeds whose server has a newer version; the zip in use
+#                                          stays where the new one is worse to ride
+#   scripts/data-refresh.sh build          weekly: builds a store, compares it with the served one, writes the report
+#                                          and releases the store unless the comparison finds a problem
+#   scripts/data-refresh.sh                both
+#   scripts/data-refresh.sh accept <feed>  use a refused version anyway
+#   scripts/data-refresh.sh back <feed>    use the version before again, until the publisher has a newer one
+#   scripts/data-refresh.sh release        release a held store after a look at the report
+# Exit code: 0 done, 1 failed, 2 held or refused (see the report), 3 nothing new.
+# "Release" keeps the store as the newest of three in stores/ and puts a copy with a checksum file into outgoing/, the
+# form scripts/deploy-swap.sh takes. It never contacts a server.
+#
+# RAILRADIUS_REFRESH_DIR     zips, state, stores and reports (default backend/data/refresh; ~10 GB)
+# RAILRADIUS_REFRESH_CONFIG  folder with gtfs-feeds.txt and application.yml for credentials (default backend/config)
+# RAILRADIUS_JAR             the app's jar; use the served one, so the store has the format it reads
+# RAILRADIUS_ENGINE_DIR      folder of the search engine's library
+# RAILRADIUS_SERVED_STORE    the store to compare with (default: the newest in stores/)
 set -euo pipefail
-cd "$(dirname "$0")/.."
 
-host_url=${RAILRADIUS_URL:-http://localhost:8080}
-baseline=${1:-${RAILRADIUS_SNAPSHOT_BASELINE:-}}
-set_name=${RAILRADIUS_SNAPSHOT_SET:-full}
-today=${RAILRADIUS_SNAPSHOT_TODAY:-$(date -u +%F)}
-store=${RAILRADIUS_SNAPSHOT_STORE:-backend/data/gtfs-store.bin}
-candidate=${RAILRADIUS_SNAPSHOT_OUT:-backend/data/snapshots/$set_name-$today.same-result.txt.gz}
+repo=$(cd "$(dirname "$0")/.." && pwd)
+dir=${RAILRADIUS_REFRESH_DIR:-$repo/backend/data/refresh}
+config=${RAILRADIUS_REFRESH_CONFIG:-$repo/backend/config}
+jar=${RAILRADIUS_JAR:-$repo/backend/target/railradius-backend-0.0.1-SNAPSHOT.jar}
+engine=${RAILRADIUS_ENGINE_DIR:-$repo/engine/target/release}
+stores_kept=3
+# A build of all feeds needs just over 3 GB with one parse thread (docs/HOSTING.md); the other steps far less
+build_heap=3g
+step_heap=2g
+
+done_code=0 failed=1 held=2 nothing_new=3
 
 say() { echo "data-refresh: $*"; }
-die() { echo "data-refresh: $*" >&2; exit 1; }
+die() { echo "data-refresh: $*" >&2; exit $failed; }
+usage() { die "usage: $0 [feeds | build | accept <feed> | back <feed> | release]"; }
 
-(( $# <= 1 )) || die "usage: $0 [baseline same-result snapshot]"
-[[ -n "$baseline" ]] || die "set RAILRADIUS_SNAPSHOT_BASELINE or pass the previous snapshot"
+# Java on Windows does not know Git Bash's paths
+native() { if command -v cygpath > /dev/null; then cygpath -m "$1"; else echo "$1"; fi; }
 
-resolve_repo_path() {
-  local path=$1
-  [[ -f "$path" ]] && { echo "$path"; return; }
-  [[ -f "backend/$path" ]] && { echo "backend/$path"; return; }
-  [[ "$path" == /* ]] && die "snapshot not found: $path"
-  die "snapshot not found: $path"
+step() { # step <heap> <command> [argument]...
+    local heap=$1 home
+    shift
+    home=$(native "$dir")
+    java "-Xmx$heap" -XX:+UseCompactObjectHeaders --enable-native-access=ALL-UNNAMED \
+        -Dloader.main=com.railradius.service.DataRefresh -cp "$(native "$jar")" \
+        org.springframework.boot.loader.launch.PropertiesLauncher "$@" \
+        "--spring.config.additional-location=optional:file:$(native "$config")/" \
+        "--railradius.feeds.registry-file=$(native "$config")/gtfs-feeds.txt" \
+        "--railradius.refresh.directory=$home" "--railradius.gtfs.directory=$home/gtfs" \
+        "--railradius.gtfs.store-file=$home/new/gtfs-store.bin" --railradius.gtfs.parse-threads=1 \
+        "--railradius.search.engine-dir=$(native "$engine")" >> "$dir/refresh.log" 2>&1
 }
-resolve_maven_path() {
-  local path=$1
-  [[ "$path" == backend/* ]] && path=${path#backend/}
-  echo "$path"
+
+served_store() {
+    [[ -z "${RAILRADIUS_SERVED_STORE:-}" ]] || { echo "$RAILRADIUS_SERVED_STORE"; return; }
+    find "$dir/stores" -mindepth 1 -maxdepth 1 -type d | sort | tail -n 1 | sed 's|$|/gtfs-store.bin|'
 }
 
-baseline=$(resolve_repo_path "$baseline")
-mkdir -p "$(dirname "$candidate")"
+feeds() {
+    local code=0
+    say "checking the feeds for new versions"
+    step $step_heap feeds "$@" || code=$?
+    return $code
+}
 
-admin_header=(-H "X-Admin-Token: ${RAILRADIUS_ADMIN_TOKEN:-dev}")
+build() {
+    local code=0 served
+    rm -rf "$dir/new"
+    mkdir "$dir/new"
+    say "building the store"
+    step $build_heap build || die "the build failed, see $dir/refresh.log"
+    served=$(served_store)
+    say "comparing it with ${served:-nothing: no store was released yet}"
+    step $step_heap check "$(native "${served:-$dir/stores/none}")" || code=$?
+    (( code == done_code || code == held )) || die "the comparison failed, see $dir/refresh.log"
+    cp "$dir/report.txt" "$dir/reports/$(date +%F).txt"
+    if (( code == held )); then
+        say "HELD, see $dir/report.txt"
+        return $held
+    fi
+    release
+}
 
-say "downloading feeds whose zips are missing or outdated"
-downloads=$(curl -fsS "${admin_header[@]}" -X POST \
-  "$host_url/api/admin/feeds/download-outdated") || die "feed download failed"
-if grep -qE '"(outcome|Outcome)"[[:space:]]*:[[:space:]]*"(BUSY|REJECTED)"' <<< "$downloads"; then
-  die "a feed download was rejected or blocked: $downloads"
+release() {
+    local release out=$dir/outgoing
+    [[ -s "$dir/new/gtfs-store.bin" ]] || die "no built store to release"
+    # Copied aside first: outgoing/ never holds half an upload
+    rm -rf "$out.part"
+    mkdir "$out.part"
+    cp "$dir/new/gtfs-store.bin" "$dir/new/gtfs-store.bin.build.json" "$out.part/"
+    [[ ! -f "$dir/new/moved-stations.tsv" ]] || cp "$dir/new/moved-stations.tsv" "$out.part/"
+    (cd "$out.part" && sha256sum -- * > "$dir/SHA256SUMS" && mv "$dir/SHA256SUMS" .)
+    rm -rf "$out"
+    mv "$out.part" "$out"
+    release=$dir/stores/$(date +%Y-%m-%dT%H%M%S)
+    mv "$dir/new" "$release"
+    find "$dir/stores" -mindepth 1 -maxdepth 1 -type d | sort -r | tail -n +$(( stores_kept + 1 )) \
+        | while read -r old; do rm -rf "$old"; done
+    step $step_heap released || die "could not note the release, see $dir/refresh.log"
+    say "released $release; ready to deploy in $out, report in $dir/report.txt"
+}
+
+command -v java > /dev/null || die "java not found"
+[[ -f "$jar" ]] || die "no jar at $jar"
+mkdir -p "$dir/gtfs" "$dir/stores" "$dir/reports"
+# One run at a time: the timer's and one by hand would replace each other's zips
+if ! mkdir "$dir/lock" 2> /dev/null; then
+    kill -0 "$(cat "$dir/lock/pid" 2> /dev/null)" 2> /dev/null && die "another run is going on"
+    say "removing the lock of a run that was cut off"
 fi
+echo $$ > "$dir/lock/pid"
+trap 'rm -rf "$dir/lock"' EXIT
+# Only this run's lines: feed names and counts, never a download URL
+: > "$dir/refresh.log"
 
-say "reloading GTFS and rebuilding the binary store"
-curl -fsS "${admin_header[@]}" -X POST "$host_url/api/admin/reload-gtfs" >/dev/null \
-  || die "GTFS reload failed"
-
-say "writing same-result snapshot $candidate"
-candidate_maven=$(resolve_maven_path "$candidate")
-store_maven=$(resolve_maven_path "$store")
-mvn -q -f backend/pom.xml spring-boot:run \
-  -Dspring-boot.run.main-class=com.railradius.service.SearchSnapshot \
-  "-Dspring-boot.run.jvmArguments=-Xmx3g -XX:+UseCompactObjectHeaders" \
-  "-Dspring-boot.run.arguments=$store_maven $set_name $today $candidate_maven same-result"
-[[ -f "$candidate" ]] || die "snapshot was not written: $candidate"
-
-snapshot_cmp() {
-  if [[ $1 == *.gz && $2 == *.gz ]]; then
-    cmp -s <(gzip -dc "$1") <(gzip -dc "$2")
-  elif [[ $1 == *.gz ]]; then
-    cmp -s <(gzip -dc "$1") "$2"
-  elif [[ $2 == *.gz ]]; then
-    cmp -s "$1" <(gzip -dc "$2")
-  else
-    cmp -s "$1" "$2"
-  fi
-}
-
-if snapshot_cmp "$baseline" "$candidate"; then
-  say "snapshot unchanged: $candidate"
-else
-  say "snapshot CHANGED: deployment stopped"
-  say "baseline: $baseline"
-  say "candidate: $candidate"
-  exit 2
-fi
-
-say "deploying data"
-scripts/deploy.sh data
+case "${1:-run}" in
+    feeds) shift; feeds "$@" ;;
+    build) build ;;
+    run)
+        code=0
+        feeds || code=$?
+        (( code == done_code )) || { (( code != nothing_new )) || say "nothing new"; exit $code; }
+        build
+        ;;
+    accept|back)
+        [[ $# == 2 ]] || usage
+        step $step_heap "$1" "$2" || die "$1 $2 failed, see $dir/refresh.log"
+        say "$1 $2 done; build a store to use it: scripts/data-refresh.sh build"
+        ;;
+    release) release ;;
+    *) usage ;;
+esac

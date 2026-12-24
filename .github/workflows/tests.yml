@@ -76,6 +76,8 @@ jobs:
           bash scripts/test/deploy-test.sh
           bash scripts/test/deploy-swap-test.sh
           bash scripts/test/provision-test.sh
+          bash scripts/test/data-refresh-test.sh
+          bash scripts/test/server-refresh-test.sh
           bash scripts/test/crash-mail-test.sh
           bash scripts/test/rail-extract-test.sh
           bash scripts/test/convert-timetable-test.sh

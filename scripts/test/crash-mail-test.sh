@@ -26,7 +26,7 @@ EOF
 chmod +x "$dir/msmtp" "$dir/journalctl"
 
 run() {
-  CRASH_MAIL_ENV_FILE="$dir/env" CRASH_MAIL_STATE_DIR="$dir/state" CRASH_MAIL_MSMTP="$dir/msmtp" \
+  MAIL_ENV_FILE="$dir/env" CRASH_MAIL_STATE_DIR="$dir/state" MAIL_MSMTP="$dir/msmtp" \
     CRASH_MAIL_JOURNALCTL="$dir/journalctl" CRASH_MAIL_THROTTLE=1800 CRASH_MAIL_NOW="$1" \
     SERVICE_RESULT="$2" EXIT_CODE=killed EXIT_STATUS=KILL scripts/crash-mail.sh 2>/dev/null
 }
