@@ -275,7 +275,8 @@ final class ThroughTrainLinks {
     private List<Link> withoutRare(List<Link> links) {
         Map<Cut, ServiceDays> daysByCut = new HashMap<>();
         links.forEach(link -> daysByCut.merge(cutOf(link), link.days(), ServiceDays::union));
-        return links.stream().filter(link -> RareTrainFilter.runsOftenEnough(daysByCut.get(cutOf(link)))).toList();
+        return links.stream().filter(link -> RareTrainFilter.runsOftenEnough(daysByCut.get(cutOf(link)),
+                Math.min(trips.get(link.from()).minRunningDays(), trips.get(link.to()).minRunningDays()))).toList();
     }
 
     private Cut cutOf(Link link) {

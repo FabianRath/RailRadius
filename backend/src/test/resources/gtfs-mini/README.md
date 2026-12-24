@@ -57,7 +57,7 @@ Tiny feeds. `GtfsTestFixtures` zips each folder to `gtfs_<name>.zip`, where the 
   - ZT8 ALL: Z2 09:50 → Z7 10:20; ZT9 WD: Z7 10:40 → Z8 11:10. Z8 is reached via ZT7 (weekend), ZT8, ZT9 (weekdays): each transfer shares a day, the whole journey none
   - ZT10 WD and ZT11 WE: both Z1 07:00 → Z9 07:40, one train published as two trips that differ only in their days
   - ZT12 LATE: Z1 12:00 → Z10 12:30. It starts running more than 4 weeks after the tests' today, 2026-01-01, so the search doesn't board it then (#274)
-- **eta** (loaded alone, by the rare-train tests of B26; route HR "NJ", HT1–HT7 and HT11–HT14 have a train number, HT8–HT10 none): H1 Eta Start, H2 Eta End, H3 Eta Far, H4 Eta Special, H5 Eta Split, H6 Eta Unnumbered, H7 Eta Junction, H8 Eta Variant End. Services in January 2026: REG daily 5–31 Jan (27 days), FEW 8 days, RARE 2 days, SEVEN 7 days, SPLITA and SPLITB 4 days each (calendar_dates only)
+- **eta** (loaded alone, by the rare-train tests of B26; route HR "NJ", HT1–HT7 and HT11–HT14 have a train number, HT8–HT10 none): H1 Eta Start, H2 Eta End, H3 Eta Far, H4 Eta Special, H5 Eta Split, H6 Eta Unnumbered, H7 Eta Junction, H8 Eta Variant End. Services in January 2026: REG daily 5–31 Jan (27 days), FEW 8 days, RARE 2 days, SEVEN 7 days, SPLITA and SPLITB 4 days each (calendar_dates only); LONG until 29 March has no trips, but makes the feed long enough for the limit of 8 days, and without it the limit is 4
   - HT1 "469" REG: H1 08:00 → H2 10:00; HT2 "479" FEW: H1 08:20 → H2 10:00 (20 min faster, under half the days)
   - HT3 "471" REG: H1 08:00 → H3 11:00; HT4 "473" FEW: H1 08:30 → H3 10:20 (70 min faster)
   - HT5 "499" RARE: H1 09:00 → H4 09:30 (dropped at load, so H4 is no station)

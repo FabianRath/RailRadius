@@ -23,8 +23,11 @@ import static com.railradius.service.GtfsCsvReader.intField;
 @Slf4j
 final class RareTrainFilter {
 
-    // Seasonal and weekly trains stay; the shortest feed spans about a month
-    private static final int MIN_RUNNING_DAYS = 8;
+    // Seasonal and weekly trains stay
+    static final int MIN_RUNNING_DAYS = 8;
+    // A weekly train's days in the 4 weeks the search looks ahead
+    private static final int MIN_RUNNING_DAYS_SHORT_FEED = 4;
+    private static final int DAYS_PER_WEEK = 7;
 
     /**
      * Feeds publish one train as several trips with different days, so the days are counted per train: the trips of
@@ -45,12 +48,23 @@ final class RareTrainFilter {
     private RareTrainFilter() {}
 
     /**
-     * Removes the trips of every train that runs on fewer than {@link #MIN_RUNNING_DAYS} days. A train with a trip
-     * that has no calendar entry is kept, and so is a trip without stop_times. {@code servicesByRawId} is the feed's
+     * On how many days a train of the feed must run at least: as often as a weekly train in the weeks the feed covers,
+     * at most {@link #MIN_RUNNING_DAYS}. In a feed of a month, that many days would drop every train that runs on
+     * Saturdays only, and the trains of its holiday weeks. Past weeks count too, so the day of the load changes
+     * nothing ({@link PastDays}).
+     */
+    static int minRunningDays(FeedValidity validity) {
+        long days = validity.lastDay().toEpochDay() - validity.firstDay().toEpochDay() + 1;
+        return Math.clamp(days / DAYS_PER_WEEK, MIN_RUNNING_DAYS_SHORT_FEED, MIN_RUNNING_DAYS);
+    }
+
+    /**
+     * Removes the trips of every train that runs on fewer than {@code minRunningDays} days. A train with a trip that
+     * has no calendar entry is kept, and so is a trip without stop_times. {@code servicesByRawId} is the feed's
      * calendar.
      */
     static void dropRareTrains(ZipFile zipFile, Map<String, RailTrip> trips, Map<String, ServiceDays> servicesByRawId,
-                               Map<String, String> rawToCanonicalStop) throws IOException {
+                               Map<String, String> rawToCanonicalStop, int minRunningDays) throws IOException {
         Map<String, FirstDeparture> firstDepartures = firstDepartures(zipFile, trips, rawToCanonicalStop);
         Map<String, Train> trainByTripId = new HashMap<>();
         Map<Train, ServiceDays> daysByTrain = new HashMap<>();
@@ -60,18 +74,18 @@ final class RareTrainFilter {
             daysByTrain.merge(train, days != null ? days : ServiceDays.EVERY_DAY, ServiceDays::union);
         }));
         Set<Train> rareTrains = daysByTrain.entrySet().stream()
-                .filter(entry -> !runsOftenEnough(entry.getValue()))
+                .filter(entry -> !runsOftenEnough(entry.getValue(), minRunningDays))
                 .map(Map.Entry::getKey)
                 .collect(Collectors.toSet());
         if (rareTrains.isEmpty()) return;
         int tripCount = trips.size();
         trips.keySet().removeIf(tripId -> rareTrains.contains(trainByTripId.get(tripId)));
         log.info("  Dropped {} trips of {} trains that run on fewer than {} days",
-                tripCount - trips.size(), rareTrains.size(), MIN_RUNNING_DAYS);
+                tripCount - trips.size(), rareTrains.size(), minRunningDays);
     }
 
-    static boolean runsOftenEnough(ServiceDays days) {
-        return days == ServiceDays.EVERY_DAY || days.dayCount() >= MIN_RUNNING_DAYS;
+    static boolean runsOftenEnough(ServiceDays days, int minRunningDays) {
+        return days == ServiceDays.EVERY_DAY || days.dayCount() >= minRunningDays;
     }
 
     /**

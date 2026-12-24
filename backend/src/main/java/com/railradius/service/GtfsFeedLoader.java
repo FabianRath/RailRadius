@@ -160,7 +160,9 @@ public class GtfsFeedLoader {
                     GtfsStopLoader.translatedNames(translations, stops, rawToCanonical, stations);
             Map<String, ServiceDays> calendar = ServiceCalendarReader.load(zipFile);
             Optional<FeedTimespan> timespan = FeedTimespan.read(zipFile, source, calendar);
-            RareTrainFilter.dropRareTrains(zipFile, trips, calendar, rawToCanonical);
+            int minRunningDays = timespan.map(FeedTimespan::validity).map(RareTrainFilter::minRunningDays)
+                    .orElse(RareTrainFilter.MIN_RUNNING_DAYS);
+            RareTrainFilter.dropRareTrains(zipFile, trips, calendar, rawToCanonical, minRunningDays);
             boolean expired = timespan.isPresent()
                     && timespan.get().validity().lastDay().toEpochDay() < todayEpochDay;
             Map<String, ServiceDays> services =
@@ -173,7 +175,7 @@ public class GtfsFeedLoader {
                     rawToCanonical, stations, hiddenRawStops, notRailTrips, coachStops, new ConcurrentHashMap<>(),
                     TripFrequencies.load(zipFile, trips::containsKey));
             List<ParsedFeed.Trip> parsedTrips = tripLoader.loadStopTimes(zipFile, tables, tripBatchSize);
-            return new ParsedFeed(appliedOverrides, timespan, canonicalServices, stations, parsedTrips,
+            return new ParsedFeed(appliedOverrides, timespan, minRunningDays, canonicalServices, stations, parsedTrips,
                     GtfsTripLoader.removedStations(tables), translatedNames,
                     SeatTransfers.load(zipFile, source, trips.keySet()), blocks(trips, source),
                     expired);
