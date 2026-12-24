@@ -14,6 +14,7 @@ mkdir "$work/bin"
 # Answers each step with the exit code in its variable, and writes what the step would
 cat > "$work/bin/java" <<'EOF'
 #!/usr/bin/env bash
+echo "$*" >> "$CALLS.all"
 while [[ $1 != *PropertiesLauncher ]]; do shift; done
 echo "$2 ${3:-}" >> "$CALLS"
 new=$RAILRADIUS_REFRESH_DIR/new
@@ -46,7 +47,7 @@ FEEDS=1 run 1
 [[ $(steps) == feeds ]] || fail "built although the feeds could not be checked"
 
 STORE=first run 0
-[[ $(steps) == "feeds build check released" ]] || fail "wrong steps: $(steps)"
+[[ $(steps) == "feeds build check" ]] || fail "wrong steps: $(steps)"
 [[ $(cat "$dir/outgoing/gtfs-store.bin") == first && $(cat "$dir/outgoing/moved-stations.tsv") == 'old new' ]] \
     || fail "store not staged"
 (cd "$dir/outgoing" && sha256sum --quiet -c SHA256SUMS) || fail "wrong checksums"
@@ -54,7 +55,7 @@ sleep 1
 
 # A held store is compared with the released one, stays out of outgoing/, and can be released after a look
 CHECK=2 STORE=second run 2 build
-grep -q "stores/.*gtfs-store.bin" "$CALLS" || fail "not compared with the released store"
+grep -q "served-store=.*stores/.*gtfs-store.bin" "$CALLS.all" || fail "not compared with the released store"
 [[ $(cat "$dir/outgoing/gtfs-store.bin") == first && $(stores) == 1 ]] || fail "a held store was released"
 run 0 release
 [[ $(cat "$dir/outgoing/gtfs-store.bin") == second && $(stores) == 2 ]] || fail "held store not released by hand"
@@ -74,11 +75,23 @@ run 1 accept
 run 1 something
 
 mkdir "$dir/lock"
+# This test's own name holds "data-refresh" too
 echo $$ > "$dir/lock/pid"
 code=0
 PATH="$work/bin:$PATH" scripts/data-refresh.sh feeds > /dev/null 2>&1 || code=$?
 [[ $code == 1 && -d "$dir/lock" ]] || fail "two runs at once"
 echo 999999 > "$dir/lock/pid"
 run 0 feeds
+# The number of a run that was cut off can belong to another program by now
+mkdir "$dir/lock"
+sleep 20 > /dev/null 2>&1 & other=$!
+echo $other > "$dir/lock/pid"
+run 0 feeds
+kill $other
+
+rm "$RAILRADIUS_JAR"
+echo "the run before" > "$dir/refresh.log"
+run 1
+! grep -q "the run before" "$dir/refresh.log" || fail "a run that fails at once leaves the log of the one before"
 
 echo "data-refresh: all checks passed"

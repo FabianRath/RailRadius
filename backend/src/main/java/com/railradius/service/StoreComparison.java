@@ -71,6 +71,8 @@ record StoreComparison(List<String> problems, List<ServedPlace> lostStations, Li
         List<JourneyChange> faster = new ArrayList<>();
         Set<String> busy = busyStations(before);
         before.minutesByStart().forEach((startId, minutesBefore) -> {
+            // The trains of its feed have run out
+            if (!before.stations().containsKey(startId)) return;
             Map<String, Integer> minutesAfter =
                     after.minutesByStart().getOrDefault(moved.getOrDefault(startId, startId), Map.of());
             StartChange start = startChange(before.stations().get(startId).name(), minutesBefore, minutesAfter);

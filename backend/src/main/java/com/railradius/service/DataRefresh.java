@@ -23,9 +23,11 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -33,8 +35,7 @@ import java.util.stream.Stream;
  * The steps of the data refresh, each run by {@code scripts/data-refresh.sh} as a process of its own, so the memory of
  * one is gone before the next: {@code feeds} downloads what is new and keeps the old zip where {@link FeedGate}
  * refuses the new one, {@code accept <feed>} takes a refused one anyway and {@code back <feed>} the one before,
- * {@code build} builds a store from the zips, {@code check <served store>} compares the two and writes the report,
- * {@code released} notes that the built store is the served one now.
+ * {@code build} builds a store from the zips, {@code check} compares it with the served one and writes the report.
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -65,6 +66,10 @@ class DataRefresh {
     @Value("${railradius.gtfs.store-file}")
     private Path storeFile;
 
+    // What visitors get now; missing before the first deploy
+    @Value("${railradius.refresh.served-store}")
+    private Path servedStore;
+
     @Value("${railradius.search.engine-dir}")
     private String engineDirectory;
 
@@ -90,16 +95,19 @@ class DataRefresh {
             case "feeds" -> updateFeeds(arguments, today);
             case "accept" -> accept(arguments.getFirst(), today);
             case "back" -> back(arguments.getFirst(), today);
-            case "released" -> released();
             case "build" -> build(today);
-            case "check" -> check(Path.of(arguments.getFirst()), today);
+            case "check" -> check(today);
             default -> throw new IllegalArgumentException("Unknown command " + command.getFirst());
         };
     }
 
-    /** Checks the named feeds, or all with a download URL. */
+    /**
+     * Checks the named feeds, or all with a download URL. There is something new when the zips are not the ones the
+     * served store was built from, also if this run changed none: a store may not have been deployed, or undone.
+     */
     int updateFeeds(List<String> only, LocalDate today) throws IOException, InterruptedException {
         RefreshState state = RefreshState.read(directory.resolve(STATE_FILE));
+        if (isServed(zips())) state.feeds().replaceAll((source, feed) -> feed.withoutChanges());
         List<String> sources = only.isEmpty() ? registry.sources().stream().sorted().toList() : only;
         int failed = 0;
         int changed = 0;
@@ -108,7 +116,7 @@ class DataRefresh {
                     new IllegalArgumentException("No download URL for " + source));
             if (feed.holdOn(today).isPresent()) continue;
             RefreshState.Feed before = state.feed(source);
-            RefreshState.Feed after = update(feed, before, today);
+            RefreshState.Feed after = updateSafely(feed, before, today);
             state.feeds().put(source, after);
             // Written after each feed, so a run that is cut off loses nothing
             state.write(directory.resolve(STATE_FILE));
@@ -117,12 +125,33 @@ class DataRefresh {
         }
         log.info("Feeds: {} checked, {} new versions in use, {} not downloaded", sources.size(), changed, failed);
         if (failed > MAX_FAILED_SHARE * sources.size()) return FAILED;
-        return state.feeds().values().stream().allMatch(feed -> feed.changes().isEmpty()) ? NOTHING_NEW : DONE;
+        if (!isServed(zips())) return DONE;
+        write(new RefreshReport(today, state, zipSources(), registry.all(), null, List.of(), List.of()).nothingNew());
+        return NOTHING_NEW;
     }
 
-    private RefreshState.Feed update(FeedSource feed, RefreshState.Feed before, LocalDate today)
+    private boolean isServed(List<Path> zips) throws IOException {
+        Optional<BuildInfo> served = BuildInfo.read(BuildInfo.fileOf(servedStore));
+        return served.isPresent() && served.get().isOf(BinaryCacheStore.hash(zips));
+    }
+
+    /** One feed's trouble, such as a zip that can't be read, must not keep the others from being updated. */
+    private RefreshState.Feed updateSafely(FeedSource feed, RefreshState.Feed before, LocalDate today)
+            throws InterruptedException {
+        try {
+            return update(feed, before, today);
+        } catch (IOException | RuntimeException e) {
+            String problem = "Not updated: " + FeedDownloader.withoutUrls(e.toString());
+            log.error("Feed {}: {}", feed.source(), problem);
+            return withProblem(before, problem, before.held(), today);
+        }
+    }
+
+    private RefreshState.Feed update(FeedSource feed, RefreshState.Feed last, LocalDate today)
             throws IOException, InterruptedException {
         Path held = heldZip(feed.source());
+        // A run cut off after a zip was taken over leaves the state from before
+        RefreshState.Feed before = last.held() && !Files.exists(held) ? withoutProblem(last) : last;
         Path download = held.resolveSibling(held.getFileName() + ".part");
         Files.createDirectories(held.getParent());
         List<String> problems = new ArrayList<>();
@@ -168,7 +197,7 @@ class DataRefresh {
     /** Takes the version before the one in use back, which becomes a refused one. */
     private int back(String source, LocalDate today) throws IOException {
         Path inUse = gtfsDirectory.path().resolve(FeedFiles.zipName(source));
-        Path previous = inUse.resolveSibling(FeedDownloader.PREVIOUS_DIRECTORY).resolve(inUse.getFileName());
+        Path previous = previousZip(inUse);
         if (!Files.exists(previous)) throw new IllegalArgumentException("No earlier version of " + source);
         Files.createDirectories(heldZip(source).getParent());
         Files.move(inUse, heldZip(source), StandardCopyOption.REPLACE_EXISTING);
@@ -177,15 +206,6 @@ class DataRefresh {
         RefreshState.Feed feed = state.feed(source);
         state.feeds().put(source, new RefreshState.Feed(feed.urlKey(), feed.validators(), PUT_BACK, today, true,
                 List.of()));
-        state.write(directory.resolve(STATE_FILE));
-        return DONE;
-    }
-
-    /** The store of the last build is the served one now, so the next report starts from it. */
-    private int released() throws IOException {
-        RefreshState state = RefreshState.read(directory.resolve(STATE_FILE));
-        state.feeds().replaceAll((source, feed) -> new RefreshState.Feed(feed.urlKey(), feed.validators(),
-                feed.problem(), feed.problemSince(), feed.held(), List.of()));
         state.write(directory.resolve(STATE_FILE));
         return DONE;
     }
@@ -200,7 +220,9 @@ class DataRefresh {
             Files.delete(held);
             return withoutProblem(feed);
         }
-        Installation installation = downloader.install(source, held, inUse, today, force);
+        // Of several versions since the served store, the one that is in it is worth going back to
+        boolean keepReplaced = feed.changes().isEmpty() || !Files.exists(previousZip(inUse));
+        Installation installation = downloader.install(source, held, inUse, today, force, keepReplaced);
         if (installation.problem() != null) {
             log.warn("Feed {} kept as it is: {}", source, installation.problem());
             return withProblem(feed, installation.problem(), true, today);
@@ -223,6 +245,10 @@ class DataRefresh {
         return new RefreshState.Feed(feed.urlKey(), feed.validators(), problem, since, held, feed.changes());
     }
 
+    private static Path previousZip(Path inUse) {
+        return inUse.resolveSibling(FeedDownloader.PREVIOUS_DIRECTORY).resolve(inUse.getFileName());
+    }
+
     private Path heldZip(String source) {
         return directory.resolve("held").resolve(FeedFiles.zipName(source));
     }
@@ -236,21 +262,25 @@ class DataRefresh {
         return Files.exists(storeFile) ? DONE : FAILED;
     }
 
-    /** Compares the built store with {@code servedStore}, which may be missing at the first run. */
-    int check(Path servedStore, LocalDate today) throws IOException {
+    /** Compares the built store with the served one, which may be missing at the first run. */
+    int check(LocalDate today) throws IOException {
         List<String> feeds = zipSources();
         RefreshState state = RefreshState.read(directory.resolve(STATE_FILE));
         StoreComparison comparison = null;
         if (Files.exists(servedStore)) {
-            comparison = compare(servedStore, feeds, today);
+            comparison = compare(feeds, today);
         }
         RefreshReport report = new RefreshReport(today, state, feeds, registry.all(), comparison,
-                newFlags(servedStore), stationSanity.report().getUnusedOverrides());
-        Files.writeString(directory.resolve(REPORT_FILE), FeedDownloader.withoutUrls(report.text()));
+                newFlags(), stationSanity.report().getUnusedOverrides());
+        write(report.text());
         return report.isHeld() ? HELD : DONE;
     }
 
-    private StoreComparison compare(Path servedStore, List<String> feeds, LocalDate today) throws IOException {
+    private void write(String report) throws IOException {
+        Files.writeString(directory.resolve(REPORT_FILE), FeedDownloader.withoutUrls(report));
+    }
+
+    private StoreComparison compare(List<String> feeds, LocalDate today) throws IOException {
         List<String> starts = new RefreshStarts().stationIds();
         StoreSummary before = StoreSummary.read(servedStore, starts, today, engineDirectory);
         Path movedBefore = servedStore.resolveSibling(MovedStations.FILE_NAME);
@@ -267,7 +297,7 @@ class DataRefresh {
         return StoreComparison.of(before, after, feeds, moved);
     }
 
-    private List<String> newFlags(Path servedStore) {
+    private List<String> newFlags() {
         StationSanityReport before = new StationSanity(null, new BinaryCacheStore(servedStore.toString())).report();
         Set<String> known = new HashSet<>();
         before.getFlagged().forEach(flag -> known.add(flag.getStopId() + flag.getRule()));
@@ -278,9 +308,15 @@ class DataRefresh {
     }
 
     private List<String> zipSources() throws IOException {
+        return zips().stream().map(zip -> FeedFiles.source(zip.getFileName().toString())).toList();
+    }
+
+    /** In file name order, as a load reads them. */
+    private List<Path> zips() throws IOException {
+        Files.createDirectories(gtfsDirectory.path());
         try (Stream<Path> files = Files.list(gtfsDirectory.path())) {
-            return files.map(path -> path.getFileName().toString()).filter(FeedFiles::isZip)
-                    .map(FeedFiles::source).sorted().toList();
+            return files.filter(path -> FeedFiles.isZip(path.getFileName().toString()))
+                    .sorted(Comparator.comparing(path -> path.getFileName().toString())).toList();
         }
     }
 }

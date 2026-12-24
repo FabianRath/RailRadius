@@ -12,8 +12,11 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.function.UnaryOperator;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -24,6 +27,7 @@ class DataRefreshTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 2, 9);
     private static final String ETAG = "\"v1\"";
     private static final String SECRET_PATH = "/download/s3cret-key/zeta.zip";
+    private static final Duration DOWNLOAD_TIMEOUT = Duration.ofSeconds(2);
 
     @TempDir
     Path tempDir;
@@ -38,6 +42,7 @@ class DataRefreshTest {
     @BeforeEach
     void setUp() throws IOException {
         server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+        server.setExecutor(Thread::startVirtualThread);
         server.createContext("/", exchange -> {
             boolean known = etag != null && etag.equals(exchange.getRequestHeaders().getFirst("If-None-Match"));
             if (etag != null) exchange.getResponseHeaders().add("ETag", etag);
@@ -63,7 +68,7 @@ class DataRefreshTest {
     @Test
     void versionTheServerStillHasIsNotDownloadedAgain() throws Exception {
         assertThat(refresh.updateFeeds(List.of(), TODAY)).isEqualTo(DataRefresh.DONE);
-        released();
+        deployed();
 
         assertThat(refresh.updateFeeds(List.of(), TODAY)).isEqualTo(DataRefresh.NOTHING_NEW);
         assertThat(downloads).isEqualTo(1);
@@ -73,7 +78,7 @@ class DataRefreshTest {
     void sameZipFromAServerWithoutValidatorsIsNothingNew() throws Exception {
         etag = null;
         refresh.updateFeeds(List.of(), TODAY);
-        released();
+        deployed();
 
         assertThat(refresh.updateFeeds(List.of(), TODAY)).isEqualTo(DataRefresh.NOTHING_NEW);
         assertThat(downloads).isEqualTo(2);
@@ -90,7 +95,7 @@ class DataRefreshTest {
 
         assertThat(Files.readAllBytes(zip())).isEqualTo(inUse);
         assertThat(state().feed("zeta").problem()).contains("of the departures look moved by +60 min");
-        refresh.check(tempDir.resolve("none.bin"), TODAY.plusDays(4));
+        refresh.check(TODAY.plusDays(4));
         assertThat(report()).contains("Refused", "departures look moved by +60 min", "(for 3 days)");
     }
 
@@ -127,6 +132,81 @@ class DataRefreshTest {
     }
 
     @Test
+    void zipsThatAreNotServedAreSomethingNewWithoutADownload() throws Exception {
+        refresh.updateFeeds(List.of(), TODAY);
+
+        // Not deployed yet, or undone
+        assertThat(refresh.updateFeeds(List.of(), TODAY)).isEqualTo(DataRefresh.DONE);
+        deployed();
+        newVersion(2);
+        refresh.updateFeeds(List.of(), TODAY);
+        deployed();
+        refresh.run(List.of("back", "zeta"), TODAY);
+
+        assertThat(refresh.updateFeeds(List.of(), TODAY)).isEqualTo(DataRefresh.DONE);
+    }
+
+    @Test
+    void versionOfTheServedStoreCanBePutBackAfterSeveralNewOnes() throws Exception {
+        refresh.updateFeeds(List.of(), TODAY);
+        deployed();
+        byte[] inTheServedStore = Files.readAllBytes(zip());
+        for (int version = 2; version <= 3; version++) {
+            newVersion(version);
+            refresh.updateFeeds(List.of(), TODAY);
+        }
+
+        refresh.run(List.of("back", "zeta"), TODAY);
+
+        assertThat(Files.readAllBytes(zip())).isEqualTo(inTheServedStore);
+    }
+
+    @Test
+    void acceptThatWasCutOffDoesNotStopTheNextRun() throws Exception {
+        refresh.updateFeeds(List.of(), TODAY);
+        served = zeta(DataRefreshTest::anHourLate);
+        etag = "\"v2\"";
+        refresh.updateFeeds(List.of(), TODAY);
+        assertThat(state().feed("zeta").held()).isTrue();
+        // The zip went into place, but the state was not written any more
+        Files.move(tempDir.resolve("held").resolve("gtfs_zeta.zip"), zip(), StandardCopyOption.REPLACE_EXISTING);
+
+        assertThat(refresh.updateFeeds(List.of(), TODAY)).isEqualTo(DataRefresh.DONE);
+
+        assertThat(state().feed("zeta").problem()).isNull();
+    }
+
+    @Test
+    void downloadThatStallsEndsAndLeavesTheOtherFeedsAlone() throws Exception {
+        CountDownLatch testOver = new CountDownLatch(1);
+        server.createContext("/stalls.zip", exchange -> {
+            exchange.sendResponseHeaders(200, served.length);
+            exchange.getResponseBody().write(served, 0, served.length / 2);
+            exchange.getResponseBody().flush();
+            awaitQuietly(testOver);
+        });
+        refresh = refresh("alpha;http://localhost:" + server.getAddress().getPort() + "/stalls.zip\n" + feedLine());
+
+        assertThat(refresh.updateFeeds(List.of(), TODAY)).isEqualTo(DataRefresh.DONE);
+        testOver.countDown();
+
+        assertThat(state().feed("alpha").problem()).contains("not finished within 2 s");
+        assertThat(zip()).exists();
+    }
+
+    @Test
+    void reportOfARunWithNothingNewNamesTheFeedsThatFail() throws Exception {
+        refresh.updateFeeds(List.of(), TODAY);
+        deployed();
+        served = zeta(DataRefreshTest::anHourLate);
+        etag = "\"v2\"";
+
+        assertThat(refresh.updateFeeds(List.of(), TODAY)).isEqualTo(DataRefresh.NOTHING_NEW);
+
+        assertThat(report()).contains("nothing new", "Refused", "departures look moved by +60 min");
+    }
+
+    @Test
     void feedOnHoldKeepsItsZipUntilTheHoldEnds() throws Exception {
         refresh.updateFeeds(List.of(), TODAY);
         byte[] inUse = Files.readAllBytes(zip());
@@ -136,7 +216,7 @@ class DataRefreshTest {
 
         refresh.updateFeeds(List.of(), TODAY.plusDays(1));
         assertThat(Files.readAllBytes(zip())).isEqualTo(inUse);
-        refresh.check(tempDir.resolve("none.bin"), TODAY.plusDays(1));
+        refresh.check(TODAY.plusDays(1));
         assertThat(report()).contains("On hold in the feed list", "the new zip is the old timetable");
 
         refresh.updateFeeds(List.of(), TODAY.plusDays(2));
@@ -148,7 +228,7 @@ class DataRefreshTest {
         refresh.updateFeeds(List.of(), TODAY);
         server.stop(0);
         refresh.updateFeeds(List.of(), TODAY);
-        refresh.check(tempDir.resolve("none.bin"), TODAY);
+        refresh.check(TODAY);
 
         assertThat(report()).contains("Not downloaded", "zeta: Download failed: ConnectException")
                 .doesNotContain("localhost", "s3cret-key");
@@ -162,6 +242,19 @@ class DataRefreshTest {
         server.stop(0);
 
         assertThat(refresh.updateFeeds(List.of(), TODAY)).isEqualTo(DataRefresh.FAILED);
+    }
+
+    private void newVersion(int number) throws IOException {
+        served = zeta(text -> text.replace("Zeta Hub", "Zeta Hub " + number));
+        etag = "\"v" + number + "\"";
+    }
+
+    private static void awaitQuietly(CountDownLatch latch) {
+        try {
+            latch.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private static String anHourLate(String text) {
@@ -180,16 +273,24 @@ class DataRefreshTest {
         Path feedList = Files.writeString(tempDir.resolve("gtfs-feeds.txt"), feedLine);
         gtfsDir = tempDir.resolve("gtfs");
         FeedGate gate = new FeedGate(new ThinningCheck(0.35), GtfsTestFixtures.countryLocator());
-        DataRefresh created = new DataRefresh(new FeedRegistry(feedList.toString()),
-                new FeedDownloader(new MockEnvironment(), gate), null, GtfsTestFixtures.stationSanity(tempDir),
+        FeedDownloader downloader = new FeedDownloader(new MockEnvironment(), gate);
+        ReflectionTestUtils.setField(downloader, "downloadTimeout", DOWNLOAD_TIMEOUT);
+        DataRefresh created = new DataRefresh(new FeedRegistry(feedList.toString()), downloader, null, GtfsTestFixtures.stationSanity(tempDir),
                 new GtfsDirectory(gtfsDir.toString()));
         ReflectionTestUtils.setField(created, "directory", tempDir);
         ReflectionTestUtils.setField(created, "storeFile", tempDir.resolve("new").resolve("gtfs-store.bin"));
+        ReflectionTestUtils.setField(created, "servedStore", servedStore());
         return created;
     }
 
-    private void released() throws Exception {
-        refresh.run(List.of("released"), TODAY);
+    /** The served store is the one built from the zips in use now. */
+    private void deployed() throws IOException {
+        List<Path> zips = List.of(zip());
+        BuildInfo.write(servedStore(), BinaryCacheStore.hash(zips), zips);
+    }
+
+    private Path servedStore() {
+        return tempDir.resolve("served.bin");
     }
 
     private Path zip() {

@@ -5,6 +5,7 @@ import com.railradius.service.FeedRegistry.FeedUrl;
 import com.railradius.util.FeedFiles;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
@@ -15,6 +16,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpResponse.BodySubscribers;
+import java.net.http.HttpTimeoutException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -25,11 +28,19 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.ZipException;
 import java.util.zip.ZipFile;
+
+import static java.nio.file.StandardOpenOption.CREATE;
+import static java.nio.file.StandardOpenOption.TRUNCATE_EXISTING;
+import static java.nio.file.StandardOpenOption.WRITE;
 
 /**
  * Downloads a new version of a feed zip, checks it and swaps it in. The old zip is kept in {@code previous/}, which
@@ -41,8 +52,6 @@ import java.util.zip.ZipFile;
 public class FeedDownloader {
 
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(30);
-    // The largest feeds are ~500 MB
-    private static final Duration DOWNLOAD_TIMEOUT = Duration.ofMinutes(30);
     private static final int HTTP_OK = 200;
     private static final int HTTP_NOT_MODIFIED = 304;
     private static final List<String> REQUIRED_FILES =
@@ -55,6 +64,9 @@ public class FeedDownloader {
     // Fills in ${...} settings in feed headers, so credentials stay out of gtfs-feeds.txt
     private final Environment environment;
     private final FeedGate gate;
+    // For a whole download; the largest feeds are ~1 GB. The request's own timeout ends with the response's headers
+    @Value("${railradius.feeds.download-timeout:PT30M}")
+    private Duration downloadTimeout = Duration.ofMinutes(30);
     private final RouteTypes routeTypes = new RouteTypes();
     private final HttpClient httpClient = HttpClient.newBuilder()
             .followRedirects(HttpClient.Redirect.NORMAL)
@@ -94,7 +106,7 @@ public class FeedDownloader {
             for (FeedUrl registered : feed.urls()) {
                 FeedUrl url = registered.on(today);
                 String problem = fetch(feed.source(), url, download, Validators.NONE).problem();
-                if (problem == null) problem = install(feed.source(), download, target, today, false).problem();
+                if (problem == null) problem = install(feed.source(), download, target, today, false, true).problem();
                 if (problem == null) return new Replacement(true, host(url));
                 rejections.add(feed.urls().size() == 1 ? problem : host(url) + ": " + problem);
             }
@@ -123,10 +135,11 @@ public class FeedDownloader {
     /**
      * Replaces {@code target} with {@code download}. A download that is a {@link FeedBundle} replaces the feed's zips
      * with its parts that have rail routes, each checked against its own current zip. {@code force} overrides the
-     * gate, never what makes a zip unusable. Nothing changes if there is a problem.
+     * gate, never what makes a zip unusable. Nothing changes if there is a problem. The replaced zip goes to
+     * {@code previous/} only with {@code keepReplaced}.
      */
-    Installation install(String source, Path download, Path target, LocalDate today, boolean force)
-            throws IOException {
+    Installation install(String source, Path download, Path target, LocalDate today, boolean force,
+                         boolean keepReplaced) throws IOException {
         List<Candidate> candidates = new ArrayList<>();
         List<Judged> judged = new ArrayList<>();
         try {
@@ -139,7 +152,7 @@ public class FeedDownloader {
                 return new Installation(candidate.source().equals(source) ? verdict.problem()
                         : "Part " + candidate.source() + ": " + verdict.problem(), judged);
             }
-            swapIn(source, candidates);
+            swapIn(source, candidates, keepReplaced);
             return new Installation(null, judged);
         } catch (ZipException | EOFException e) {
             return new Installation("Not a zip file, or a damaged one", judged);
@@ -184,10 +197,11 @@ public class FeedDownloader {
     }
 
     /** Swaps the candidates in, and moves the feed's other zips (a bundle's parts it no longer has) out. */
-    private static void swapIn(String feed, List<Candidate> candidates) throws IOException {
+    private static void swapIn(String feed, List<Candidate> candidates, boolean keepReplaced) throws IOException {
         Set<Path> targets = new HashSet<>();
         for (Candidate candidate : candidates) {
-            swapIn(candidate.file(), candidate.target());
+            if (keepReplaced && Files.exists(candidate.target())) retire(candidate.target());
+            Files.move(candidate.file(), candidate.target(), StandardCopyOption.ATOMIC_MOVE);
             targets.add(candidate.target());
         }
         Path directory = candidates.getFirst().target().getParent();
@@ -203,11 +217,6 @@ public class FeedDownloader {
         return FeedFiles.isZip(fileName) && FeedFiles.feedOfZip(fileName).equals(feed);
     }
 
-    private static void swapIn(Path part, Path target) throws IOException {
-        if (Files.exists(target)) retire(target);
-        Files.move(part, target, StandardCopyOption.ATOMIC_MOVE);
-    }
-
     private static void retire(Path zip) throws IOException {
         Path previous = Files.createDirectories(zip.resolveSibling(PREVIOUS_DIRECTORY));
         Files.move(zip, previous.resolve(zip.getFileName()), StandardCopyOption.REPLACE_EXISTING);
@@ -216,27 +225,49 @@ public class FeedDownloader {
     private Fetched download(String source, FeedUrl url, Path file, Validators known)
             throws IOException, InterruptedException {
         log.info("Downloading feed {}", source);
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(url.url())).timeout(DOWNLOAD_TIMEOUT);
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(url.url())).timeout(downloadTimeout);
         url.headers().forEach((name, value) -> request.header(name, environment.resolveRequiredPlaceholders(value)));
         if (known.etag() != null) request.header("If-None-Match", known.etag());
         if (known.lastModified() != null) request.header("If-Modified-Since", known.lastModified());
-        HttpResponse<InputStream> response =
-                httpClient.send(request.build(), HttpResponse.BodyHandlers.ofInputStream());
+        HttpResponse<Path> response = send(request.build(), file);
+        if (response.statusCode() == HTTP_NOT_MODIFIED) return new Fetched(null, true, known);
+        if (response.statusCode() != HTTP_OK) {
+            return new Fetched("HTTP " + response.statusCode(), false, Validators.NONE);
+        }
         // Some servers only answer when asked for gzip (Finland), and the client doesn't unpack it
-        boolean gzipped = response.headers().firstValue("Content-Encoding")
-                .filter("gzip"::equalsIgnoreCase)
-                .isPresent();
-        try (InputStream body = response.body()) {
-            if (response.statusCode() == HTTP_NOT_MODIFIED) return new Fetched(null, true, known);
-            if (response.statusCode() != HTTP_OK) {
-                return new Fetched("HTTP " + response.statusCode(), false, Validators.NONE);
-            }
-            try (InputStream content = gzipped ? new GZIPInputStream(body) : body) {
-                Files.copy(content, file, StandardCopyOption.REPLACE_EXISTING);
-            }
+        if (response.headers().firstValue("Content-Encoding").filter("gzip"::equalsIgnoreCase).isPresent()) {
+            unpack(file);
         }
         return new Fetched(null, false, new Validators(response.headers().firstValue("ETag").orElse(null),
                 response.headers().firstValue("Last-Modified").orElse(null)));
+    }
+
+    /** Sends the request and writes a 200's body to {@code file}, all within the timeout, as a server can stall. */
+    private HttpResponse<Path> send(HttpRequest request, Path file) throws IOException, InterruptedException {
+        CompletableFuture<HttpResponse<Path>> response = httpClient.sendAsync(request, info ->
+                info.statusCode() == HTTP_OK
+                        ? BodySubscribers.ofFile(file, CREATE, WRITE, TRUNCATE_EXISTING)
+                        : BodySubscribers.replacing(file));
+        try {
+            return response.get(downloadTimeout.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            throw new HttpTimeoutException("not finished within " + downloadTimeout.toSeconds() + " s");
+        } catch (ExecutionException e) {
+            throw e.getCause() instanceof IOException cause ? cause : new IOException(e.getCause());
+        } finally {
+            // Of a download still running, this closes its connection
+            response.cancel(true);
+        }
+    }
+
+    private static void unpack(Path file) throws IOException {
+        Path packed = file.resolveSibling(file.getFileName() + ".gz");
+        Files.move(file, packed, StandardCopyOption.REPLACE_EXISTING);
+        try (InputStream content = new GZIPInputStream(Files.newInputStream(packed))) {
+            Files.copy(content, file);
+        } finally {
+            Files.delete(packed);
+        }
     }
 
     private static String host(FeedUrl url) {

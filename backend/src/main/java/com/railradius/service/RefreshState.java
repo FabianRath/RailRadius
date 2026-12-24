@@ -21,12 +21,16 @@ record RefreshState(Map<String, Feed> feeds) {
      * @param problem      why the newest version is not in use, null if it is
      * @param problemSince the day of the first of the checks in a row that found a problem
      * @param held         whether the refused version is kept, so it can be accepted by hand
-     * @param changes      the versions taken over since the last store that was released
+     * @param changes      the versions taken over since the served store
      */
     record Feed(String urlKey, FeedDownloader.Validators validators, String problem, LocalDate problemSince,
                 boolean held, List<Change> changes) {
 
         static final Feed NEW = new Feed(null, FeedDownloader.Validators.NONE, null, null, false, List.of());
+
+        Feed withoutChanges() {
+            return new Feed(urlKey, validators, problem, problemSince, held, List.of());
+        }
     }
 
     /** {@code comparison} is null for a feed's first version. */

@@ -47,9 +47,18 @@ final class RefreshReport {
         return comparison != null && !comparison.problems().isEmpty();
     }
 
+    /** Of a run without a new store, as no feed has changed. */
+    String nothingNew() {
+        return text("nothing new");
+    }
+
     String text() {
+        return text(isHeld() ? "HELD, needs a look" : "ready");
+    }
+
+    private String text(String outcome) {
         text.setLength(0);
-        line("RailRadius data refresh, " + today + ": " + (isHeld() ? "HELD, needs a look" : "ready"));
+        line("RailRadius data refresh, " + today + ": " + outcome);
         if (isHeld()) {
             section("Why the new store was not released", comparison.problems(), comparison.problems().size());
             line("Release it anyway: scripts/data-refresh.sh release");

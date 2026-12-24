@@ -20,6 +20,10 @@
 # DEPLOY_ROOT prefixes every path, and DEPLOY_HEALTH_URL / DEPLOY_HEALTH_TIMEOUT / DEPLOY_POLL_SECONDS can be set, for
 # scripts/test/deploy-swap-test.sh.
 set -euo pipefail
+# Also inside $(...), where a check that fails must not be passed over
+shopt -s inherit_errexit
+# A lost SSH connection must not stop it halfway
+trap '' HUP PIPE
 
 root=${DEPLOY_ROOT:-}
 app=$root/opt/railradius
@@ -30,6 +34,7 @@ stage=$state/stage
 last=$state/last-deploy
 data_releases=$state/data-releases
 data_releases_kept=3
+auto_deploy=$root/etc/railradius-refresh/auto-deploy
 health_url=${DEPLOY_HEALTH_URL:-http://127.0.0.1:8080/api/health}
 # Starting from the store takes ~3 s, plus the JVM; a minute leaves room for a slow disk
 health_timeout=${DEPLOY_HEALTH_TIMEOUT:-60}
@@ -38,8 +43,8 @@ data_files="gtfs-store.bin moved-stations.tsv rail-tracks.bin rail-tiles.pmtiles
 # The refresh runs as a user of its own, who must not be able to install code
 refreshed_files="gtfs-store.bin gtfs-store.bin.build.json moved-stations.tsv"
 
-say() { echo "deploy: $*"; }
-die() { echo "deploy: $*" >&2; exit 1; }
+say() { echo "deploy: $*" || true; }
+die() { echo "deploy: $*" >&2 || true; exit 1; }
 
 known_data() { case " $data_files " in *" $1 "*) return 0 ;; esac; return 1; }
 
@@ -58,7 +63,7 @@ target() {
 healthy() {
     local waited=0
     while (( waited < health_timeout )); do
-        curl -sf -o /dev/null "$health_url" && return 0
+        curl -sf --max-time 5 -o /dev/null "$health_url" && return 0
         sleep "$poll_seconds"
         waited=$(( waited + poll_seconds ))
     done
@@ -74,6 +79,8 @@ restore() {
     [[ -s "$last" ]] || die "nothing to roll back: no record of a last deploy"
     local name to names
     names=$(cat "$last")
+    # Weekly stores since then are the newer code's, which the older may not read
+    case " ${names//$'\n'/ } " in *" gtfs-store.bin "*) rm -rf "$data_releases" ;; esac
     for name in $names; do
         to=$(target "$name")
         # Before anything goes, so that a rollback this stops can be run again, and the page is never served undated
@@ -94,20 +101,28 @@ restore() {
     say "rolled back, healthy again"
 }
 
-data_release_folders() { find "$data_releases" -mindepth 1 -maxdepth 1 -type d 2> /dev/null | sort -r; }
+# The newest first; one without NAMES is of a deploy that was stopped before it replaced anything
+data_release_folders() {
+    [[ -d "$data_releases" ]] || return 0
+    find "$data_releases" -mindepth 2 -maxdepth 2 -name NAMES | xargs -r dirname | sort -r
+}
 
+# Can be cut off and run again at any point: a file listed as replaced that is not in the folder is back in place
 restore_data() {
-    local release name to
-    release=$(data_release_folders | head -n 1)
-    [[ -n "$release" && -s "$release/NAMES" ]] || die "nothing to roll back: no record of a deploy of data alone"
-    while read -r name; do
+    local release was name to
+    release=$(data_release_folders | sed -n 1p)
+    [[ -n "$release" ]] || die "nothing to roll back: no record of a deploy of data alone"
+    while read -r was name; do
         to=$(target "$name")
-        rm -rf "$to"
-        if [[ -e "$release/$name" ]]; then
-            mv -T "$release/$name" "$to"
-            say "restored $name"
-        else
+        if [[ $was == new ]]; then
+            rm -f "$to"
             say "removed $name (there was none before)"
+        elif [[ "$release/$name" -ef "$to" ]]; then
+            # Stopped before the new file came, so both names are the old one, which mv refuses
+            rm "$release/$name"
+        elif [[ -e "$release/$name" ]]; then
+            mv -T "$release/$name" "$to" || die "could not restore $name; run rollback-data again"
+            say "restored $name"
         fi
     done < "$release/NAMES"
     rm -rf "$release"
@@ -136,7 +151,9 @@ take_upload() {
         # sha256sum marks binary-mode lines with * instead of a second space (Git Bash does so by default)
         grep -qE "^[0-9a-f]{64} [ *]$name\$" "$stage/SHA256SUMS" || die "$name is not in SHA256SUMS"
     done
-    (cd "$stage" && sha256sum --quiet -c SHA256SUMS) || die "checksums do not match; nothing changed"
+    # Only the lines of these names: root must read no other file for a user of its folder
+    for name in $names; do grep -E "^[0-9a-f]{64} [ *]$name\$" "$stage/SHA256SUMS"; done > "$stage/checked"
+    (cd "$stage" && sha256sum --quiet -c checked) || die "checksums do not match; nothing changed"
     # Links in the served folder could expose any file of the server, and Spring would follow them
     if [[ -f "$stage/frontend.tar" ]] && tar -tvf "$stage/frontend.tar" | grep -q '^[lh]'; then
         die "frontend.tar holds links; nothing changed"
@@ -149,6 +166,23 @@ install_one() {
     local name=$1 release=${2:-} to new
     to=$(target "$name")
     new=$stage/$name.new
+    if [[ -n "$release" ]]; then
+        # Moved, not copied, so a full disk stops nothing here, and the app never lacks the file: the old one gets a
+        # second name in the folder, then the new one takes its place in one step
+        chown railradius:railradius "$stage/$name"
+        chmod 644 "$stage/$name"
+        if [[ -e "$to" ]]; then
+            ln "$to" "$release/$name" 2> /dev/null || cp -p "$to" "$release/$name"
+            echo "replaced $name" >> "$release/NAMES"
+        else
+            echo "new $name" >> "$release/NAMES"
+        fi
+        # Not earlier: without a record of this deploy it would undo the one before
+        halfway=restore_data
+        mv -T "$stage/$name" "$to"
+        say "installed $name"
+        return
+    fi
     if [[ "$name" == frontend.tar ]]; then
         mkdir "$new"
         tar -xmf "$stage/$name" -C "$new" --no-same-owner --no-same-permissions
@@ -160,46 +194,71 @@ install_one() {
     else
         install -m 644 -o railradius -g railradius "$stage/$name" "$new"
     fi
-    if [[ -n "$release" ]]; then
-        # Named first: a deploy cut off here can still be undone
-        echo "$name" >> "$release/NAMES"
-        if [[ -e "$to" || -L "$to" ]]; then mv -T "$to" "$release/$name"; fi
-    else
-        rm -rf "$to.prev"
-        if [[ -e "$to" || -L "$to" ]]; then mv -T "$to" "$to.prev"; fi
-        echo "$name" >> "$last"
-    fi
+    rm -rf "$to.prev"
+    if [[ -e "$to" || -L "$to" ]]; then mv -T "$to" "$to.prev"; fi
     mv -T "$new" "$to"
+    echo "$name" >> "$last"
     say "installed $name"
 }
 
 only_data() { local name; for name; do known_data "${name%.build.json}" || return 1; done; }
 
 take_refreshed() {
-    local name names
-    names=$(take_upload "$refreshed")
+    local name names served=$app/data/gtfs-store.bin
+    names=$(take_upload "$refreshed") || exit 1
     for name in $names; do
         case " $refreshed_files " in *" $name "*) ;; *) die "$name does not come from the data refresh" ;; esac
     done
     # A release since the build may read another format; its rollback would work, but only after a minute of downtime
     [[ "$refreshed/gtfs-store.bin" -nt "$app/railradius.jar" ]] \
         || die "the refreshed store is older than the jar; start a new one: sudo railradius-refresh run"
-    ! cmp -s "$stage/gtfs-store.bin" "$app/data/gtfs-store.bin" || die "the refreshed store is served already"
+    ! cmp -s "$stage/gtfs-store.bin" "$served" || die "the refreshed store is served already"
+    # One deployed from the dev machine since, for example
+    [[ ! -e "$served" || "$refreshed/gtfs-store.bin" -nt "$served" ]] \
+        || die "the served store is newer than the refreshed one; start a new one: sudo railradius-refresh run"
     echo "$names"
+}
+
+lock_holder_runs() {
+    local pid
+    pid=$(cat "$state/lock/pid" 2> /dev/null) || return 1
+    # Its number may belong to another program by now
+    { tr '\0' ' ' < "/proc/$pid/cmdline"; } 2> /dev/null | grep -q deploy-swap
+}
+
+# Whatever stops a deploy halfway, what was served before comes back
+undo_half() {
+    local code=$?
+    trap - EXIT
+    if [[ $code != 0 && -n "${halfway:-}" ]]; then
+        say "stopped halfway; putting back what was served before"
+        # Not with "|| true": set -e would be off inside, and a step that fails would be followed by the next
+        set +e
+        (set -e; "$halfway")
+    fi
+    rm -rf "$state/lock"
+    exit "$code"
 }
 
 mkdir -p "$state"
 # One at a time: the refresh's deploy and one from the dev machine would replace each other's staged files
 if ! mkdir "$state/lock" 2> /dev/null; then
-    kill -0 "$(cat "$state/lock/pid" 2> /dev/null)" 2> /dev/null && die "another deploy is going on"
+    ! lock_holder_runs || die "another deploy is going on"
     say "removing the lock of a deploy that was cut off"
 fi
 echo $$ > "$state/lock/pid"
-trap 'rm -rf "$state/lock"' EXIT
+trap undo_half EXIT
 
 case "${1:-}" in
     rollback) restore; exit 0 ;;
-    rollback-data) restore_data; exit 0 ;;
+    rollback-data)
+        restore_data
+        # The next run would build the same data again
+        if [[ -e "$auto_deploy" ]]; then
+            rm -f "$auto_deploy"
+            say "the refresh no longer deploys by itself; turn it on again with: sudo railradius-refresh auto on"
+        fi
+        exit 0 ;;
     refresh) names=$(take_refreshed) ;;
     "") names=$(take_upload "$incoming") ;;
     *) die "usage: $0 [refresh | rollback | rollback-data]" ;;
@@ -212,10 +271,11 @@ if only_data $names; then
     release=$data_releases/$(date -u +%Y-%m-%dT%H%M%SZ)
     (umask 077 && mkdir -p "$release")
     for name in $names; do install_one "$name" "$release"; done
-    data_release_folders | tail -n +$(( data_releases_kept + 1 )) | while read -r folder; do rm -rf "$folder"; done
+    data_release_folders | sed "1,${data_releases_kept}d" | while read -r folder; do rm -rf "$folder"; done
 else
     case " $names " in *" gtfs-store.bin "*) rm -rf "$data_releases" ;; esac
     : > "$last"
+    halfway=restore
     for name in $names; do install_one "$name"; done
 fi
 rm -rf "$stage"
@@ -223,9 +283,11 @@ rm -rf "$stage"
 [[ "${1:-}" == refresh ]] || rm -f "$incoming"/*
 systemctl restart railradius
 if healthy; then
+    halfway=
     say "healthy; the replaced files are kept (undo: sudo railradius-deploy-swap $undo)"
 else
     say "not healthy within ${health_timeout} s; rolling back"
+    halfway=
     if [[ $undo == rollback ]]; then restore; else restore_data; fi
     exit 1
 fi

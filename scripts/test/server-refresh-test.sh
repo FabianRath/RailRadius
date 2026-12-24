@@ -17,7 +17,9 @@ echo 'the report' > "$state/report.txt"
 echo 'the log' > "$state/refresh.log"
 
 stub() { printf '#!/usr/bin/env bash\necho "%s $*" >> "$CALLS"\n%s\n' "$(basename "$1")" "${2:-}" > "$1"; chmod +x "$1"; }
-stub "$bin/systemctl" '[[ $1 != is-active || -n "${ACTIVE:-}" ]]'
+stub "$bin/systemctl" '[[ $1 != show ]] || echo "${ACTIVE:-inactive}"'
+stub "$bin/journalctl" 'echo "the journal"'
+stub "$bin/curl" '[[ -z "${DOWN:-}" ]]'
 stub "$bin/chown"
 # runs the command as whoever runs the test
 stub "$bin/runuser" 'shift 3; exec "$@"'
@@ -25,7 +27,7 @@ stub "$root/opt/railradius/data-refresh.sh" 'echo "in $RAILRADIUS_REFRESH_DIR" >
 stub "$root/usr/local/sbin/railradius-deploy-swap" 'echo "swap says"; [[ -z "${SWAP_FAILS:-}" ]]'
 stub "$root/opt/railradius/send-mail.sh" '{ echo "Subject: $1"; cat; } > "$MAIL"; [[ -z "${MAIL_FAILS:-}" ]]'
 
-run() { : > "$CALLS"; PATH="$bin:$PATH" REFRESH_ROOT=$root scripts/server-refresh.sh "$@" > "$dir/out" 2>&1; }
+run() { : > "$CALLS"; PATH="$bin:$PATH" REFRESH_ROOT=$root REFRESH_MAIL_PAUSE=0 scripts/server-refresh.sh "$@" > "$dir/out" 2>&1; }
 finish() { rm -f "$MAIL"; EXIT_STATUS=$1 SERVICE_RESULT=${2:-success} EXIT_CODE=exited run finish; }
 fail() { echo "FAIL: $1" >&2; cat "$dir/out" >&2; exit 1; }
 called() { grep -q -- "$1" "$CALLS"; }
@@ -41,18 +43,21 @@ finish 0
 called "^railradius-deploy-swap refresh$" && mailed "new data is live" && mailed "rollback-data" || fail "not deployed"
 SWAP_FAILS=1 finish 0
 mailed "NOT deployed" && mailed "swap says" || fail "a failed deploy not mailed"
+SWAP_FAILS=1 DOWN=1 finish 0
+mailed "THE SITE IS DOWN" && ! mailed "data from before is served" || fail "the mail does not say that the site is down"
 finish 2
 mailed HELD && mailed "the report" && ! called "railradius-deploy-swap" || fail "a held store not only mailed"
 finish 3
-mailed "nothing new" && ! called "railradius-deploy-swap" || fail "nothing new not only mailed"
+mailed "nothing new" && mailed "the report" && ! called "railradius-deploy-swap" || fail "nothing new not only mailed"
 for outcome in "1 exit-code" "KILL oom-kill" "TERM timeout"; do
     # shellcheck disable=SC2086
     finish $outcome
-    mailed FAILED && mailed "${outcome#* }" && mailed "the log" && ! called "railradius-deploy-swap" \
+    mailed FAILED && mailed "${outcome#* }" && mailed "the log" && mailed "the journal" && ! called "railradius-deploy-swap" \
         || fail "failure '$outcome' not only mailed"
 done
 MAIL_FAILS=1 finish 0 || fail "a mail that fails stopped the deploy"
 called "^railradius-deploy-swap refresh$" || fail "not deployed because of the mail"
+[[ $(grep -c "^send-mail.sh" "$CALLS") == 3 ]] || fail "a mail that fails is not tried again"
 mv "$state/report.txt" "$dir/kept"
 finish 0 && mailed "new data is live" || fail "a missing report stopped the deploy"
 mv "$dir/kept" "$state/report.txt"
@@ -67,7 +72,7 @@ for name in "" "../x" "a b" "-x" 'x;y'; do
 done
 for command in run deploy release "accept serbia" "back serbia" "zip serbia"; do
     # shellcheck disable=SC2086
-    ! ACTIVE=1 run $command < /dev/null || fail "'$command' during a run"
+    ! ACTIVE=activating run $command < /dev/null || fail "'$command' during a run"
 done
 ! run something || fail "accepted an unknown command"
 
@@ -76,9 +81,18 @@ run feeds < "$dir/feeds"
 cmp -s "$dir/feeds" "$config/gtfs-feeds.txt" || fail "feed list not replaced"
 called "systemctl enable --now railradius-refresh.timer" || fail "not scheduled with the feed list"
 ! run feeds < /dev/null || fail "accepted an empty feed list"
-cmp -s "$dir/feeds" "$config/gtfs-feeds.txt" || fail "an empty upload replaced the feed list"
+for feed in a b c d e f g; do echo "$feed;https://example.net/$feed.zip"; done >> "$dir/feeds"
+printf '# a comment\n\nzeta;hold;2027-01-31;the new zip is the old timetable\n' >> "$dir/feeds"
+run feeds < "$dir/feeds" || fail "a list with holds and comments refused"
+! head -n 4 "$dir/feeds" | run feeds || fail "accepted half a feed list"
+! { cat "$dir/feeds"; echo "italy-cot"; } | run feeds || fail "accepted a line cut off in its middle"
+cmp -s "$dir/feeds" "$config/gtfs-feeds.txt" || fail "a refused upload replaced the feed list"
 
 echo zipped > "$dir/zip"
 run zip vietnam < "$dir/zip"
 [[ $(cat "$state/gtfs/gtfs_vietnam.zip") == zipped ]] || fail "zip not put in"
+! run zip vietnam < /dev/null || fail "accepted an empty zip"
+[[ $(cat "$state/gtfs/gtfs_vietnam.zip") == zipped ]] || fail "an empty upload replaced the zip"
+echo newer | run zip vietnam
+[[ $(cat "$state/gtfs/previous/gtfs_vietnam.zip") == zipped ]] || fail "the zip from before is not kept"
 echo "server-refresh: all checks passed"

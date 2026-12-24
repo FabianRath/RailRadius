@@ -28,6 +28,8 @@ config=$root/etc/railradius-refresh
 dir=$root/var/lib/railradius-refresh
 # There while runs deploy by themselves; root's folder, so the refresh's user can't turn it on
 auto=$config/auto-deploy
+mail_tries=3
+mail_pause=${REFRESH_MAIL_PAUSE:-60}
 
 say() { echo "refresh: $*"; }
 die() { echo "refresh: $*" >&2; exit 1; }
@@ -43,16 +45,28 @@ as_refresh() { # as_refresh <command>...: as the refresh's user, with the unit's
     (cd / && runuser -u "$user" -- env "${settings[@]}" "$@")
 }
 
-idle() { ! systemctl is-active --quiet "$unit" || die "a refresh is running; try again when its mail has come"; }
+# A running oneshot unit is "activating", which is-active doesn't count as active
+idle() {
+    case "$(systemctl show -p ActiveState --value "$unit")" in
+        active|activating|deactivating) die "a refresh is running; try again when its mail has come" ;;
+    esac
+}
 
 # Read as the refresh's user, who could make either file a link to one only root may read
 report() { as_refresh cat "$dir/report.txt"; }
 log_end() { as_refresh tail -n 30 "$dir/refresh.log"; }
 
 mail_report() { # mail_report <subject> [report]: standard input first, then the report
-    { cat; [[ "${2:-}" != report ]] || { echo; report 2>&1 || true; }; } \
-        | "$app/send-mail.sh" "RailRadius data refresh on $(hostname): $1" || say "no mail: $1"
+    local text try
+    text=$(cat; [[ "${2:-}" != report ]] || { echo; report 2>&1 || true; })
+    for (( try = 1; try <= mail_tries; try++ )); do
+        "$app/send-mail.sh" "RailRadius data refresh on $(hostname): $1" <<< "$text" && return
+        (( try == mail_tries )) || sleep "$mail_pause"
+    done
+    say "no mail: $1"
 }
+
+is_healthy() { curl -sf --max-time 5 -o /dev/null http://127.0.0.1:8080/api/health; }
 
 finish() {
     local out by_hand="ssh railradius sudo"
@@ -62,16 +76,21 @@ finish() {
                 mail_report "new data ready, waiting for you" report <<< "Serve it: $by_hand railradius-refresh deploy"
             elif out=$("$swap" refresh 2>&1); then
                 mail_report "new data is live" report <<< "Undo: $by_hand railradius-deploy-swap rollback-data"
-            else
+            elif is_healthy; then
                 mail_report "NOT deployed, the data from before is served" report <<< "$out"
+            else
+                mail_report "THE SITE IS DOWN after a deploy that failed" report <<< "$out"
             fi ;;
         2) mail_report "HELD, needs a look" report <<< "Nothing was deployed." ;;
         # Mailed as well: a week without any mail means that the refresh itself has stopped
-        3) mail_report "nothing new" <<< "No feed has a newer version that passed its checks." ;;
+        3) mail_report "nothing new" report <<< "The served data is up to date with every feed that passed its checks." ;;
         *)
             mail_report "FAILED" <<EOT
-The run ended with ${SERVICE_RESULT:-?} (${EXIT_CODE:-?} ${EXIT_STATUS:-?}). The data from before is served.
+The run ended with ${SERVICE_RESULT:-?} (${EXIT_CODE:-?} ${EXIT_STATUS:-?}). Nothing was deployed.
 
+$(journalctl -u "$unit" -n 15 --no-pager -o cat 2>&1)
+
+The end of its log:
 $(log_end 2>&1)
 EOT
             ;;
@@ -84,22 +103,33 @@ status() {
     if [[ -f "$auto" ]]; then say "deploys by itself"; else say "waits for you before each deploy"; fi
 }
 
+addresses() { grep -cE '^[a-z0-9.-]+;https?://' "$1" 2> /dev/null || true; }
+
 replace_feed_list() {
-    local list=$config/gtfs-feeds.txt
+    local list=$config/gtfs-feeds.txt new old
     cat > "$list.new"
     chmod 640 "$list.new"
     chown "root:$user" "$list.new"
-    # At least one line of each form the app reads; a cut-off or empty upload must not end every download
-    grep -qE '^[a-z0-9-]+;https?://' "$list.new" || { rm "$list.new"; die "no feed in the list; nothing changed"; }
+    # A line the app can't read would end every run, and an upload that was cut off most downloads
+    if grep -vE '^[[:space:]]*(#|$)|^[a-z0-9.-]+;(https?://|hold;)' "$list.new" > /dev/null; then
+        rm "$list.new"
+        die "a line of the list is neither an address nor a hold; nothing changed"
+    fi
+    new=$(addresses "$list.new") old=$(addresses "$list")
+    if (( new == 0 || new * 4 < old * 3 )); then
+        rm "$list.new"
+        die "only $new addresses instead of $old; nothing changed (if that is right: sudo rm $list first)"
+    fi
     mv "$list.new" "$list"
-    say "$(grep -cE '^[a-z0-9-]+;https?://' "$list") addresses in the feed list"
+    say "$new addresses in the feed list"
     systemctl enable --now railradius-refresh.timer
 }
 
 put_zip() {
     local zip=$dir/gtfs/gtfs_$1.zip
     # shellcheck disable=SC2016
-    as_refresh sh -c 'mkdir -p "${1%/*}" && cat > "$1.new" && mv "$1.new" "$1"' sh "$zip"
+    as_refresh sh -c 'mkdir -p "${1%/*}/previous" && cat > "$1.new" && [ -s "$1.new" ] || exit 1
+        [ ! -f "$1" ] || mv "$1" "${1%/*}/previous/"; mv "$1.new" "$1"' sh "$zip" || die "no zip received; nothing changed"
     say "put in $(basename "$zip"), $(stat -c %s "$zip") bytes; the next build uses it"
 }
 

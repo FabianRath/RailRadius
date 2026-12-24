@@ -88,6 +88,14 @@ class StoreComparisonTest {
         assertThat(MovedStations.between(before, store(Map.of("a", 100), START, TOWN), Map.of(), Map.of())).isEmpty();
     }
 
+    @Test
+    void startWhoseTrainsHadRunOutBeforeIsNotCompared() {
+        StoreSummary expired = new StoreSummary(Map.of(TOWN.id(), TOWN), Map.of(TOWN.id(), 10), Map.of("a", 100),
+                Map.of(START.id(), Map.of()));
+
+        assertThat(StoreComparison.of(expired, before, List.of("a", "b"), Map.of()).starts()).isEmpty();
+    }
+
     private static StoreSummary store(Map<String, Integer> trainsByFeed, ServedPlace... stations) {
         Map<String, ServedPlace> byId = Stream.of(stations).collect(Collectors.toMap(ServedPlace::id, place -> place));
         Map<String, Integer> trains = new HashMap<>();

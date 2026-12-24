@@ -15,8 +15,8 @@ ExecStopPost=+/usr/local/sbin/railradius-refresh finish
 # 2: held, 3: nothing new. Neither is a failure of the job
 SuccessExitStatus=2 3
 TimeoutStartSec=6h
-# Room for the restart of the app, its health check and a rollback
-TimeoutStopSec=5min
+# Room for the restart of the app, its health check, a rollback and a mail that is tried again
+TimeoutStopSec=10min
 
 # Searches come first: the build takes the processor time they leave, and is killed rather than the app when memory runs
 # out. A build needs about 3.3 GB (docs/HOSTING.md)

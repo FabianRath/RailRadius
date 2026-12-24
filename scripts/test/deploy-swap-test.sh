@@ -134,15 +134,29 @@ rm "$bin/touch"
 run rollback > /dev/null
 [[ $(cat "$app/frontend/index.html") == 'new page' ]] || fail "a repeated rollback did not restore the frontend"
 
-# One cut off between two files (its first message fails here, as over a lost connection) goes on where it stopped
+# stops_at <command> <n>: that command fails from its nth call on, as when the disk is full or the process killed
+stops_at() {
+    printf '#!/usr/bin/env bash\necho x >> "%s/count"\n(( $(wc -l < "%s/count") < %s )) || exit 1\nexec %s "$@"\n' \
+        "$dir" "$dir" "$2" "$(PATH=${PATH#"$bin":} command -v "$1")" > "$bin/$1"
+    chmod +x "$bin/$1"
+    rm -f "$dir/count"
+}
+# One cut off between two files goes on where it stopped, and a lost connection, where no message gets out, stops none
 frontend_tar 'newest page'
 upload railradius.jar 'newest jar'
 run > /dev/null
-! run rollback > /dev/full 2>&1 || fail "the rollback was not cut off"
-[[ $(cat "$app/railradius.jar") == 'newest jar' ]] || fail "the rollback was cut off too late to test it"
+stops_at mv 2
+! run rollback > /dev/null 2>&1 || fail "the rollback was not cut off"
+rm "$bin/mv"
 run rollback > /dev/null
-[[ $(cat "$app/frontend/index.html") == 'new page' ]] || fail "a rollback run again removed the restored page"
-[[ $(cat "$app/railradius.jar") == 'new jar' ]] || fail "a rollback run again did not restore the jar"
+[[ $(cat "$app/frontend/index.html") == 'new page' && $(cat "$app/railradius.jar") == 'new jar' ]] \
+    || fail "a rollback run again did not restore both"
+frontend_tar 'newest page'
+upload railradius.jar 'newest jar'
+run > /dev/full 2>&1 || fail "a lost connection stopped the deploy"
+run rollback > /dev/full 2>&1 || fail "a lost connection stopped the rollback"
+[[ $(cat "$app/frontend/index.html") == 'new page' && $(cat "$app/railradius.jar") == 'new jar' ]] \
+    || fail "a rollback over a lost connection did not restore both"
 ! run something > /dev/null 2>&1 || fail "accepted an unknown argument"
 
 # Data deployed alone has its own way back, three steps deep, and leaves the code release's untouched
@@ -200,17 +214,74 @@ refreshed 'weekly store'
 touch -d '1 minute ago' "$out/gtfs-store.bin"
 touch "$app/railradius.jar"
 refused "older than the jar" || fail "installed a store from before the jar"
+refreshed 'weekly store'
+touch -d '1 hour ago' "$app/railradius.jar"
+touch -d '1 minute ago' "$out/gtfs-store.bin"
+touch "$app/data/gtfs-store.bin"
+refused "served store is newer" || fail "installed an older store over a newer one"
+refreshed 'weekly store'
+rm "$out/SHA256SUMS"
+refused "no SHA256SUMS" || fail "installed without checksums"
 rm -rf "$out"
 refused "nothing to deploy" || fail "no message without a refreshed store"
 [[ $(store) == 'store 2' ]] || fail "a refused refresh changed the store"
 
-# Two deploys at once, and the lock of one that was cut off
-mkdir "$root/var/lib/railradius-deploy/lock"
-echo $$ > "$root/var/lib/railradius-deploy/lock/pid"
+# Two deploys at once, and the lock of one that was cut off, also when another program has its number by now
+lock=$root/var/lib/railradius-deploy/lock
+mkdir "$lock"
+bash -c 'sleep 20; :' deploy-swap > /dev/null 2>&1 & holder=$!
+echo $holder > "$lock/pid"
 upload gtfs-store.bin 'other store'
 ! run > /dev/null 2>&1 || fail "two deploys at once"
-echo 999999 > "$root/var/lib/railradius-deploy/lock/pid"
+kill $holder
+mkdir -p "$lock"
+sleep 20 > /dev/null 2>&1 & holder=$!
+echo $holder > "$lock/pid"
 run > /dev/null
-[[ $(store) == 'other store' && ! -e "$root/var/lib/railradius-deploy/lock" ]] || fail "blocked by an old lock"
+kill $holder
+[[ $(store) == 'other store' && ! -e "$lock" ]] || fail "blocked by an old lock"
+
+# Data deploys and undos that are cut off at each step: a working store is always in place, and the undo can be repeated
+releases=$root/var/lib/railradius-deploy/data-releases
+for step in 1 2 3; do
+    sleep 1
+    rm -f "$incoming"/*
+    upload gtfs-store.bin "half store $step" moved-stations.tsv ids rail-tracks.bin tracks
+    stops_at mv $step
+    ! run > /dev/null 2>&1 || fail "a deploy stopped at file $step reported success"
+    rm "$bin/mv"
+    [[ -s "$app/data/gtfs-store.bin" ]] || fail "no store after a deploy stopped at file $step"
+    # What could not put things back by itself can be put back by hand
+    [[ $(store) == 'other store' ]] || run rollback-data > /dev/null
+    [[ $(store) == 'other store' ]] || fail "wrong store after a deploy stopped at file $step: $(store)"
+done
+sleep 1
+upload gtfs-store.bin 'last store' moved-stations.tsv 'last ids'
+run > /dev/null
+stops_at mv 2
+! run rollback-data > /dev/null 2>&1 || fail "a stopped undo reported success"
+rm "$bin/mv"
+[[ -s "$app/data/gtfs-store.bin" ]] || fail "a stopped undo left no store"
+run rollback-data > /dev/null
+[[ $(store) == 'other store' ]] || fail "an undo run again did not end with the store from before: $(store)"
+
+# An undo turns the refresh's own deploys off, or the next run would bring the same data back
+mkdir -p "$root/etc/railradius-refresh"
+touch "$root/etc/railradius-refresh/auto-deploy"
+sleep 1
+upload gtfs-store.bin 'bad store'
+run > /dev/null
+run rollback-data > /dev/null
+[[ ! -e "$root/etc/railradius-refresh/auto-deploy" ]] || fail "the refresh still deploys by itself after an undo"
+
+# Undoing a release takes the newer code's weekly stores along, which the older code may not read
+upload railradius.jar 'jar 3' gtfs-store.bin 'store of jar 3'
+run > /dev/null
+sleep 1
+upload gtfs-store.bin 'weekly store of jar 3'
+run > /dev/null
+run rollback > /dev/null
+! run rollback-data > /dev/null 2>&1 || fail "the older code got a store of the newer one"
+[[ $(store) == 'other store' ]] || fail "wrong store after undoing a release: $(store)"
 
 echo "deploy-swap: all checks passed"

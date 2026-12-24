@@ -17,7 +17,7 @@
 # RAILRADIUS_REFRESH_CONFIG  folder with gtfs-feeds.txt and application.yml for credentials (default backend/config)
 # RAILRADIUS_JAR             the app's jar; use the served one, so the store has the format it reads
 # RAILRADIUS_ENGINE_DIR      folder of the search engine's library
-# RAILRADIUS_SERVED_STORE    the store to compare with (default: the newest in stores/)
+# RAILRADIUS_SERVED_STORE    the store that is served, to compare with (default: the newest in stores/)
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
@@ -50,12 +50,17 @@ step() { # step <heap> <command> [argument]...
         "--railradius.feeds.registry-file=$(native "$config")/gtfs-feeds.txt" \
         "--railradius.refresh.directory=$home" "--railradius.gtfs.directory=$home/gtfs" \
         "--railradius.gtfs.store-file=$home/new/gtfs-store.bin" --railradius.gtfs.parse-threads=1 \
+        "--railradius.refresh.served-store=$(native "$served")" \
         "--railradius.search.engine-dir=$(native "$engine")" >> "$dir/refresh.log" 2>&1
 }
 
-served_store() {
-    [[ -z "${RAILRADIUS_SERVED_STORE:-}" ]] || { echo "$RAILRADIUS_SERVED_STORE"; return; }
-    find "$dir/stores" -mindepth 1 -maxdepth 1 -type d | sort | tail -n 1 | sed 's|$|/gtfs-store.bin|'
+newest_store() { find "$dir/stores" -mindepth 1 -maxdepth 1 -type d | sort | sed -n '$s|$|/gtfs-store.bin|p'; }
+
+lock_holder_runs() {
+    local pid
+    pid=$(cat "$dir/lock/pid" 2> /dev/null) || return 1
+    # Its number may belong to another program by now
+    { tr '\0' ' ' < "/proc/$pid/cmdline"; } 2> /dev/null | grep -q data-refresh
 }
 
 feeds() {
@@ -66,14 +71,13 @@ feeds() {
 }
 
 build() {
-    local code=0 served
+    local code=0
     rm -rf "$dir/new"
     mkdir "$dir/new"
     say "building the store"
     step $build_heap build || die "the build failed, see $dir/refresh.log"
-    served=$(served_store)
-    say "comparing it with ${served:-nothing: no store was released yet}"
-    step $step_heap check "$(native "${served:-$dir/stores/none}")" || code=$?
+    say "comparing it with the served one"
+    step $step_heap check || code=$?
     (( code == done_code || code == held )) || die "the comparison failed, see $dir/refresh.log"
     cp "$dir/report.txt" "$dir/reports/$(date +%F).txt"
     if (( code == held )); then
@@ -89,8 +93,9 @@ release() {
     # Copied aside first: outgoing/ never holds half an upload
     rm -rf "$out.part"
     mkdir "$out.part"
-    cp "$dir/new/gtfs-store.bin" "$dir/new/gtfs-store.bin.build.json" "$out.part/"
-    [[ ! -f "$dir/new/moved-stations.tsv" ]] || cp "$dir/new/moved-stations.tsv" "$out.part/"
+    # With the time it was built at, which tells a deploy whether the served jar or store is newer
+    cp -p "$dir/new/gtfs-store.bin" "$dir/new/gtfs-store.bin.build.json" "$out.part/"
+    [[ ! -f "$dir/new/moved-stations.tsv" ]] || cp -p "$dir/new/moved-stations.tsv" "$out.part/"
     (cd "$out.part" && sha256sum -- * > "$dir/SHA256SUMS" && mv "$dir/SHA256SUMS" .)
     rm -rf "$out"
     mv "$out.part" "$out"
@@ -98,22 +103,24 @@ release() {
     mv "$dir/new" "$release"
     find "$dir/stores" -mindepth 1 -maxdepth 1 -type d | sort -r | tail -n +$(( stores_kept + 1 )) \
         | while read -r old; do rm -rf "$old"; done
-    step $step_heap released || die "could not note the release, see $dir/refresh.log"
     say "released $release; ready to deploy in $out, report in $dir/report.txt"
 }
 
-command -v java > /dev/null || die "java not found"
-[[ -f "$jar" ]] || die "no jar at $jar"
 mkdir -p "$dir/gtfs" "$dir/stores" "$dir/reports"
 # One run at a time: the timer's and one by hand would replace each other's zips
 if ! mkdir "$dir/lock" 2> /dev/null; then
-    kill -0 "$(cat "$dir/lock/pid" 2> /dev/null)" 2> /dev/null && die "another run is going on"
+    ! lock_holder_runs || die "another run is going on"
     say "removing the lock of a run that was cut off"
 fi
 echo $$ > "$dir/lock/pid"
 trap 'rm -rf "$dir/lock"' EXIT
 # Only this run's lines: feed names and counts, never a download URL
 : > "$dir/refresh.log"
+command -v java > /dev/null || die "java not found"
+[[ -f "$jar" ]] || die "no jar at $jar"
+served=${RAILRADIUS_SERVED_STORE:-$(newest_store)}
+# A file that is not there before the first release
+served=${served:-$dir/stores/none}
 
 case "${1:-run}" in
     feeds) shift; feeds "$@" ;;

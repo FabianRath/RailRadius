@@ -5,9 +5,11 @@
 #   scripts/deploy.sh jar        the backend, built with its tests, and the search engine's Linux library (#273),
 #                                which the tests workflow on GitHub built for the released commit (needs gh)
 #   scripts/deploy.sh frontend   frontend/ as tracked in git, plus the browser engine built into frontend/engine/
-#   scripts/deploy.sh data       backend/data/: gtfs-store.bin, rail-tracks.bin, rail-tiles.pmtiles,
-#                                untimed-lines.json, station-names.json and build info
-#   scripts/deploy.sh all        all three; several can be named, e.g. jar frontend
+#   scripts/deploy.sh data       backend/data/: rail-tracks.bin, rail-tiles.pmtiles, untimed-lines.json,
+#                                station-names.json and build info
+#   scripts/deploy.sh store      backend/data/gtfs-store.bin and its build info. Only with a jar that reads another
+#                                format: the server builds a newer store every week (docs/HOSTING.md, Data refresh)
+#   scripts/deploy.sh all        all four; several can be named, e.g. jar frontend
 #   scripts/deploy.sh status     deploys nothing: compares each data file here with the server's (checksum, build
 #                                info), as the code's version says nothing about the data the server runs on
 # Code (jar, frontend) is deployed only from a clean checkout of origin/main, the released state: run it from a
@@ -23,7 +25,8 @@ incoming=/var/lib/railradius-deploy/incoming
 swap=/usr/local/sbin/railradius-deploy-swap
 served=/opt/railradius/data
 data=backend/data
-data_files="gtfs-store.bin rail-tracks.bin rail-tiles.pmtiles untimed-lines.json station-names.json"
+map_files="rail-tracks.bin rail-tiles.pmtiles untimed-lines.json station-names.json"
+data_files="gtfs-store.bin $map_files"
 
 say() { echo "deploy: $*"; }
 die() { echo "deploy: $*" >&2; exit 1; }
@@ -72,15 +75,16 @@ if [[ "${1:-}" == status ]]; then
     exit
 fi
 
-jar=false frontend=false with_data=false
-(( $# )) || die "usage: $0 jar|frontend|data|all ... or $0 status"
+jar=false frontend=false files=""
+(( $# )) || die "usage: $0 jar|frontend|data|store|all ... or $0 status"
 for what in "$@"; do
     case "$what" in
         jar) jar=true ;;
         frontend) frontend=true ;;
-        data) with_data=true ;;
-        all) jar=true frontend=true with_data=true ;;
-        *) die "unknown: $what (jar, frontend, data or all)" ;;
+        data) files+=" $map_files" ;;
+        store) files+=" gtfs-store.bin" ;;
+        all) jar=true frontend=true files=$data_files ;;
+        *) die "unknown: $what (jar, frontend, data, store or all)" ;;
     esac
 done
 
@@ -105,12 +109,14 @@ not_dev_area() {
         || die "$data/$1 is built for the dev area, not the world: RAIL_TILES_WORK=... scripts/${2}.sh world"
 }
 
-if $with_data; then
-    not_dev_area rail-tiles.pmtiles rail-tiles
-    not_dev_area rail-tracks.bin rail-tracks
-    not_dev_area untimed-lines.json rail-tiles
-    not_dev_area station-names.json station-names
-    for name in $data_files; do
+if [[ -n "$files" ]]; then
+    if [[ "$files" == *rail-tiles* ]]; then
+        not_dev_area rail-tiles.pmtiles rail-tiles
+        not_dev_area rail-tracks.bin rail-tracks
+        not_dev_area untimed-lines.json rail-tiles
+        not_dev_area station-names.json station-names
+    fi
+    for name in $files; do
         [[ -f "$data/$name" ]] || die "$data/$name is missing"
         cp "$data/$name" "$out/"
         [[ ! -f "$data/$name.build.json" ]] || cp "$data/$name.build.json" "$out/"
@@ -146,9 +152,9 @@ if $frontend; then
     $jar || { say "testing the backend for the browser engine"; mvn -q -f backend/pom.xml test; }
     say "checking the browser engine"
     scripts/engine.sh check
-    files=$(git ls-files frontend | grep -v '^frontend/test/' | sed 's|^frontend/||')
+    page=$(git ls-files frontend | grep -v '^frontend/test/' | sed 's|^frontend/||')
     # shellcheck disable=SC2086
-    tar -cf "$out/frontend.tar" -C frontend $files engine
+    tar -cf "$out/frontend.tar" -C frontend $page engine
 fi
 
 code_clean \

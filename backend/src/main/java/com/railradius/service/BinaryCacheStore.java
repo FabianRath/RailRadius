@@ -2,6 +2,7 @@ package com.railradius.service;
 
 import com.railradius.dto.OperatorEnd;
 import com.railradius.model.Station;
+import com.railradius.util.ContentVersion;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -14,7 +15,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -340,8 +340,9 @@ public class BinaryCacheStore {
         return Double.isNaN(degrees) ? null : degrees;
     }
 
-    private static byte[] hash(List<Path> inputFiles) throws IOException, NoSuchAlgorithmException {
-        MessageDigest digest = MessageDigest.getInstance(HASH_ALGORITHM);
+    /** What a store's header names the zips by that it was built from; they are in file name order. */
+    static byte[] hash(List<Path> inputFiles) throws IOException {
+        MessageDigest digest = ContentVersion.digest();
         for (Path inputFile : inputFiles) {
             try (InputStream in = new DigestInputStream(Files.newInputStream(inputFile), digest)) {
                 in.transferTo(OutputStream.nullOutputStream());
