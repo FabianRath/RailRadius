@@ -1,3 +1,4 @@
-route_id,route_short_name,route_long_name,route_type
-RB1,RB1,Regional 1,106
-RB2,RB2,Regional 2,106
+route_id,agency_id,route_short_name,route_long_name,route_type
+RB1,TL,RB1,Regional 1,106
+RB2,TL,RB2,Regional 2,106
+RB1A,LA,RB1,Regional 1,106

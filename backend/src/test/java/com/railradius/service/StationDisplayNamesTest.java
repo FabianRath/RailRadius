@@ -23,6 +23,8 @@ class StationDisplayNamesTest {
             germany | S Südkreuz Bhf (Berlin)          | Berlin Südkreuz
             germany | S+U Berlin Hauptbahnhof          | Berlin Hauptbahnhof
             germany | Walldürn, Bahnhof                | Walldürn
+            austria | Tullnerfeld Bahnhof              | Tullnerfeld
+            germany | Basel Bad Bf                     | Basel Bad Bf
             germany | Auerbach, oberer Bahnhof         | Auerbach, oberer Bahnhof
             germany | Annaberg-Buchholz, Unterer Bahnhof | Annaberg-Buchholz Unterer Bahnhof
             germany | Köln Porz Bf Porz                | Köln Porz
@@ -51,6 +53,11 @@ class StationDisplayNamesTest {
     }
 
     @Test
+    void aNameOfWhichTheRulesLeaveNoWordIsShownAsItIs() {
+        assertThat(new StationNameRules().apply("germany", "A Bahnhof")).isEqualTo("A Bahnhof");
+    }
+
+    @Test
     void theFeedOfTheStationsCountryNamesIt() {
         RailNetwork network = network(station("foreign:1", "Chalupki", "PL"), station("home:1", "Chałupki", "PL"),
                 station("home:2", "Opole", "PL"), station("foreign:2", "Praha", "CZ"),
@@ -64,7 +71,8 @@ class StationDisplayNamesTest {
     // A feed of the country in another language, in capitals, with other words, or with nothing more to say
     @ParameterizedTest
     @CsvSource({"Antwerpen-Centraal, Anvers-Central", "Figueres-Vilafant, FIGUERES-VILAFANT",
-            "Copenhagen Airport, CPH Lufthavn", "Hamburg-Langenfelde, Langenfelde", "Empel-Rees, Rees Empel"})
+            "Copenhagen Airport, CPH Lufthavn", "Hamburg-Langenfelde, Langenfelde", "Empel-Rees, Rees Empel",
+            "Chałupki, Nowe Chalupki", "Triangeln, MALMÖ TRIANGELN", "Triangeln, Triangeln Malmö"})
     void anotherNameThatLosesSomethingIsNotShown(String own, String ofTheCountrysFeed) {
         RailNetwork network = network(station("foreign:1", own, "PL"), station("home:1", ofTheCountrysFeed, "PL"),
                 station("home:2", "Opole", "PL"), station("foreign:2", "Praha", "CZ"),
@@ -76,16 +84,59 @@ class StationDisplayNamesTest {
 
     @Test
     void theTownIsShownWhereOneOfTheStopsNamesIt() {
-        RailNetwork network = network(station("home:1", "Langenfelde", "DE"),
-                station("home:2", "Hamburg-Langenfelde", "DE"));
+        RailNetwork network = network(station("germany:1", "Langenfelde", "DE"),
+                station("germany:2", "Hamburg-Langenfelde Bahnhof", "DE"));
+        network.mergeStations(Map.of("germany:2", "germany:1"));
+
+        assertThat(shown(network)).containsExactly(Map.entry("germany:1", "Hamburg-Langenfelde"));
+    }
+
+    @Test
+    void aStopMergedIntoAStopThatWasMergedStillNamesTheStation() {
+        RailNetwork network = network(station("home:1", "Langenfelde", "DE"), station("home:2", "Langenfelde", "DE"),
+                station("home:3", "Hamburg-Langenfelde", "DE"));
+        network.mergeStations(Map.of("home:3", "home:2"));
         network.mergeStations(Map.of("home:2", "home:1"));
 
         assertThat(shown(network)).containsExactly(Map.entry("home:1", "Hamburg-Langenfelde"));
     }
 
+    // So that one load after another shows the same name, in whatever order the stops were merged
+    @Test
+    void ofTwoStopsThatNameTheTownTheFirstByIdNamesTheStation() {
+        RailNetwork network = network(station("home:1", "Langenfelde", "DE"),
+                station("home:2", "Hamburg Langenfelde", "DE"), station("home:3", "Altona Langenfelde", "DE"));
+        network.mergeStations(Map.of("home:3", "home:1"));
+        network.mergeStations(Map.of("home:2", "home:1"));
+
+        assertThat(shown(network)).containsExactly(Map.entry("home:1", "Hamburg Langenfelde"));
+    }
+
     @Test
     void stationsThatWouldShareANameKeepTheirOwn() {
         RailNetwork network = network(station("denmark:1", "Ry St.", "DK"), station("denmark:2", "Ry", "DK"));
+
+        assertThat(shown(network)).isEmpty();
+    }
+
+    // 0.1° of latitude is 11 km, 0.5° 56 km
+    @ParameterizedTest
+    @CsvSource({"0.1, 0", "0.5, 1"})
+    void onlyStationsNearEachOtherMustKeepTwoNames(double degreesApart, int renamed) {
+        Station other = station("denmark:2", "Ry", "DK");
+        other.setLatitude(LAT + degreesApart);
+        RailNetwork network = network(station("denmark:1", "Ry St.", "DK"), other);
+
+        assertThat(shown(network)).hasSize(renamed);
+    }
+
+    // The other feed's home is Czechia, so it says nothing about how a German station is called
+    @Test
+    void aFeedOfAnotherCountryDoesNotNameAStation() {
+        RailNetwork network = network(station("home:1", "Langenfelde", "DE"), station("home:2", "Ulm", "DE"),
+                station("foreign:1", "Hamburg-Langenfelde", "DE"), station("foreign:2", "Praha", "CZ"),
+                station("foreign:3", "Brno", "CZ"));
+        network.mergeStations(Map.of("foreign:1", "home:1"));
 
         assertThat(shown(network)).isEmpty();
     }
@@ -106,6 +157,16 @@ class StationDisplayNamesTest {
                 .extracting(Station::getName).containsExactly("Alpha Central");
     }
 
+    @Test
+    void aRenamedStationIsStillFoundByItsTranslatedName(@TempDir Path tempDir) throws IOException {
+        TransitGraph graph = new TransitGraph();
+        graph.serve(GtfsTestFixtures.network(tempDir, "omega").servedData(0)
+                .withDisplayNames(Map.of("omega:O1", "Köln")));
+
+        assertThat(new StationSearchIndex(graph).search("Cologne Main Station", 5, NetworkMode.THEORETICAL))
+                .extracting(Station::getId).contains("omega:O1");
+    }
+
     // Stuttgart is "Hauptbahnhof" in its own feed; foreign feeds name the town
     @Test
     void aNameThatSaysNoPlaceGivesWayToAnyFeedsNameWithTheTown() {
@@ -121,6 +182,8 @@ class StationDisplayNamesTest {
     void aDirectionThatSaysNoPlaceIsLeftToTheLastStation() {
         assertThat(headsignOf("Hauptbahnhof")).isNull();
         assertThat(headsignOf("Hauptbahnhof (tief)")).isNull();
+        assertThat(headsignOf("Ostbahnhof")).isNull();
+        assertThat(headsignOf("Westbahnhof")).isNull();
         assertThat(headsignOf("Ulm Hauptbahnhof")).isEqualTo("Ulm Hauptbahnhof");
         assertThat(headsignOf("Grand Central")).isEqualTo("Grand Central");
     }

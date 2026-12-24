@@ -163,8 +163,10 @@ class ThroughTrainsTest {
     }
 
     @Test
-    void partsOfTwoLinesOrAcrossTheBorderNeedNoBlock() {
+    void partsOfTwoLinesOrOfTwoRailwaysAcrossTheBorderNeedNoBlock() {
         assertThat(tripIds()).contains("testlines:TL7+testlines:TL8", "testlines:TL9+testlines:TL10");
+        // One railway's line that leaves the country ends at the cut like one that stays
+        assertThat(tripIds()).contains("testlines:TL17", "testlines:TL18");
     }
 
     @Test

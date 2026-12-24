@@ -25,6 +25,13 @@ class TrainNameRulesTest {
     }
 
     @Test
+    void frenchNightTrainsAndCzechJunctionsAreToldAsPassengersKnowThem() {
+        assertThat(rules.category("france", "OCESN1F1_F:IC:FR:Line::x")).isEqualTo("Intercités");
+        assertThat(rules.category("france", "OCESN1F1_F:ICN:FR:Line::x")).isEqualTo("Intercités de nuit");
+        assertThat(rules.headsign("czechia", "V01435 Praha jih vjezd")).isNull();
+    }
+
+    @Test
     void aRouteNameGivesTheDirectionWhereTheFeedCutsTheTrainOff() {
         assertThat(rules.direction("trenitalia-france", "Paris-Gare-de-Lyon/Milano Centrale"))
                 .isEqualTo("Milano Centrale");
@@ -73,6 +80,33 @@ class TrainNameRulesTest {
         assertThat(rules.name("denmark", "Bx")).isEqualTo("S-tog Bx");
         assertThat(rules.number("denmark", "611215")).isNull();
         assertThat(rules.number("denmark", "005701")).isEqualTo("005701");
+    }
+
+    @Test
+    void theNumberShownIsTheOnePassengersKnow() {
+        assertThat(info("italy-trenord", "RE_11 - 2153", null, null).trainNumber()).isEqualTo("2153");
+        assertThat(info("estonia", "Tallinn - Keila", "Keila", null).trainNumber()).isNull();
+        assertThat(info("germany", null, "Ulm", null).trainNumber()).isNull();
+    }
+
+    @Test
+    void aNumberOrTheNumberInFrontOfAHeadsignIsNoDirection() {
+        assertThat(info("turkey", "72008", "72008 Basmane", null).headsign()).isNull();
+        TripInfo two = info("france", "4711", "6201", null);
+        assertThat(two.trainNumber()).isEqualTo("4711");
+        assertThat(two.headsign()).isNull();
+        assertThat(info("turkey", "1", "10 Ekim", null).headsign()).isEqualTo("10 Ekim");
+    }
+
+    @Test
+    void theRoutesNameGivesTheDirectionOnlyWhereTheTripHasNone() {
+        assertThat(info("trenitalia-france", "9", null, "Milano Centrale").headsign()).isEqualTo("Milano Centrale");
+        assertThat(info("trenitalia-france", "9", "Torino", "Milano Centrale").headsign()).isEqualTo("Torino");
+    }
+
+    private static TripInfo info(String source, String number, String headsign, String direction) {
+        return RailTripReader.tripInfo(source, number, null, headsign,
+                new RailTripReader.RailRoute("RB10", direction, null, null, null));
     }
 
     @Test

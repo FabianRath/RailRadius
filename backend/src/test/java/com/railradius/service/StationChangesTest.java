@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 /** The served store has "main" with all trains, or main and its platforms; the new one the other way round. */
 class StationChangesTest {
@@ -67,6 +68,46 @@ class StationChangesTest {
     }
 
     @Test
+    void aSplitShowsTheTrainsADayOfBothPlaces() {
+        StationChanges changes = StationChanges.between(oneStation("gb:main"), twoStations("gb:main", "es:tief"));
+
+        assertThat(changes.split()).extracting(StationChanges.Change::trainsPerDay,
+                StationChanges.Change::otherTrainsPerDay).containsExactly(tuple(3.0, 2.0));
+    }
+
+    // The report shows the first of each list only: a split between two feeds is the likelier fault
+    @Test
+    void splitsOfTwoFeedsComeFirstAndTheBusiestBeforeTheOthers() {
+        StationTrains before = halls(Map.of());
+        StationTrains after = halls(Map.of("B", "es:B", "C", "es:C", "D", "gb:D2"));
+
+        assertThat(StationChanges.between(before, after).split()).extracting(change -> change.other().getId())
+                .containsExactly("es:C", "es:B", "gb:D2");
+    }
+
+    @Test
+    void placesWithoutACounterpartAreCountedAsNewOrGone() {
+        StationChanges changes = StationChanges.between(trains(Map.of("main", "gb:main", "tief", "gb:main"), 0),
+                trains(Map.of("main", "es:a", "tief", "es:b"), 7200));
+
+        assertThat(changes.added()).isEqualTo(2);
+        assertThat(changes.gone()).isEqualTo(1);
+    }
+
+    @Test
+    void entriesHalfAKilometreApartOrOfOneTrainsTwoStopsAreNotSideBySide() {
+        RailNetwork network = new RailNetwork();
+        for (Station station : List.of(stop("a:1", "Halle", 0), stop("a:2", "Halle Nord", 500),
+                stop("a:3", "Werk", 9000), stop("a:4", "Werk Tor", 9150))) {
+            network.addStationIfAbsent(station);
+        }
+        ride(network, "a:T1", 3600, "a:1", "a:3", "a:4");
+        ride(network, "a:T2", 7200, "a:2", "a:3");
+
+        assertThat(StationChanges.between(stations(network), stations(network)).alike()).isEmpty();
+    }
+
+    @Test
     void theReportStaysShortHoweverMuchChanged() {
         Station station = stop("a:1", "A", 0);
         List<StationChanges.Change> many =
@@ -84,8 +125,33 @@ class StationChangesTest {
         return trains(Map.of("main", main, "tief", tief));
     }
 
+    /**
+     * Four places far apart, each a hall whose trains the given IDs move to a second entry 150 m away: A keeps one
+     * entry, B loses 1 train of 3, C 2 of 5 and D 3 of 7.
+     */
+    private static StationTrains halls(Map<String, String> secondEntries) {
+        RailNetwork network = new RailNetwork();
+        network.addStationIfAbsent(stop("x:west", "West", -90_000));
+        List<String> names = List.of("A", "B", "C", "D");
+        for (int hall = 0; hall < names.size(); hall++) {
+            String main = "gb:" + names.get(hall);
+            String second = secondEntries.getOrDefault(names.get(hall), main);
+            network.addStationIfAbsent(stop(main, names.get(hall), 10_000 * hall));
+            network.addStationIfAbsent(stop(second, names.get(hall) + " tief", 10_000 * hall + 150));
+            for (int train = 0; train < 2 * hall + 1; train++) {
+                ride(network, "x:" + names.get(hall) + train, 3600 * (5 + hall) + 60 * train, "x:west",
+                        train < hall ? second : main);
+            }
+        }
+        return stations(network);
+    }
+
     /** Three trains through the main hall and two through the tunnel, 150 m away, between two far places. */
     private static StationTrains trains(Map<String, String> ids) {
+        return trains(ids, 0);
+    }
+
+    private static StationTrains trains(Map<String, String> ids, int laterSeconds) {
         RailNetwork network = new RailNetwork();
         network.addStationIfAbsent(stop("x:west", "West", -90_000));
         network.addStationIfAbsent(stop("x:east", "East", 90_000));
@@ -93,13 +159,20 @@ class StationChangesTest {
         network.addStationIfAbsent(stop(ids.get("tief"), "Halle tief", 150));
         for (int train = 0; train < 5; train++) {
             String here = ids.get(train < 3 ? "main" : "tief");
-            String tripId = "x:T" + train;
-            int departure = 3600 * (6 + train) + 60 * train;
-            network.addTrip(tripId, new ArrayList<>(List.of("x:west", here, "x:east")),
-                    new TripInfo(null, null, null), null, DataQuality.EXACT);
-            network.addConnection(leg(tripId, "x:west", here, departure));
-            network.addConnection(leg(tripId, here, "x:east", departure + 1800));
+            ride(network, "x:T" + train, 3600 * (6 + train) + 60 * train + laterSeconds, "x:west", here, "x:east");
         }
+        return stations(network);
+    }
+
+    /** A trip through these stations, 1800 s from each departure to the next. */
+    private static void ride(RailNetwork network, String tripId, int departureSeconds, String... stops) {
+        network.addTrip(tripId, List.of(stops), new TripInfo(null, null, null), null, DataQuality.EXACT);
+        for (int leg = 0; leg + 1 < stops.length; leg++) {
+            network.addConnection(leg(tripId, stops[leg], stops[leg + 1], departureSeconds + 1800 * leg));
+        }
+    }
+
+    private static StationTrains stations(RailNetwork network) {
         return new StoreFacts(network.servedData((int) TODAY.toEpochDay()), TODAY).stationTrains();
     }
 
