@@ -5,21 +5,21 @@ import com.railradius.util.Coordinates;
 import com.railradius.util.StopIds;
 import lombok.extern.slf4j.Slf4j;
 
-import java.util.Collection;
+import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.function.Function;
+import java.util.function.ToDoubleFunction;
 
 /**
  * Merges a feed's stops abroad into the local feed's station. A feed's home country is where most of its stations
  * lie. A stop in another country (a cross-border train's last stops) is a station that country's own feed has too,
- * under whatever name, so it is folded into the nearest station of a feed at home there, if one is close enough.
- * Farther away only a station of the same name will do, as some feeds' coordinates are a few km off.
+ * under whatever name, so it is folded into a station of a feed at home there: the nearest of the same name, as some
+ * feeds' coordinates are a few km off, else the nearest one, if it is close enough. Never into a station that one of
+ * its trains calls at too. A stop whose station number (DHID, {@code de:14521:55988}) is the home country's lies there,
+ * whatever side of a border river its coordinates are on.
  */
 @Slf4j
 final class ForeignStopSnapper {
@@ -33,60 +33,69 @@ final class ForeignStopSnapper {
 
     private ForeignStopSnapper() {}
 
-    /** Adds alias → local station for every foreign stop with a local station in reach; returns how many. */
-    static int snap(Collection<Station> stations, StationNameMatcher nameMatcher,
-                    Map<String, String> aliasToCanonical) {
+    private record Snap(Station stop, Station local, double distanceMeters) {}
+
+    /**
+     * Merges every foreign stop with a local station in reach into it, the nearest first; returns how many. The
+     * stations come in ID order.
+     */
+    static int snap(List<Station> stations, RailNetwork network, StationNameMatcher nameMatcher, StationMerges merges) {
         Map<String, String> homeBySource = HomeCountries.bySource(stations);
         PointGrid<Station> grid = new PointGrid<>(stations, SNAP_CELL_SIZE_DEG, Station::getLatitude,
                 Station::getLongitude);
-        Map<String, Set<String>> mergedHomes = homesMergedInto(aliasToCanonical, homeBySource);
-
-        int snapped = 0;
+        List<Snap> snaps = new ArrayList<>();
         for (Station stop : stations) {
             String country = stop.getCountry();
             String home = homeBySource.get(StopIds.source(stop.getId()));
             if (country == null || home == null || country.equals(home)) continue;
-            if (aliasToCanonical.containsKey(stop.getId())) continue;
+            if (merges.isAlias(stop) || isNumberedIn(home, stop)) continue;
             // Already one with the local station (#78): snapping it would move both onto a neighbour
-            if (mergedHomes.getOrDefault(stop.getId(), Set.of()).contains(country)) continue;
-            Optional<Station> local = localStation(stop, country, grid, homeBySource, aliasToCanonical, nameMatcher);
-            if (local.isEmpty()) continue;
-            aliasToCanonical.put(stop.getId(), local.get().getId());
+            if (merges.members(stop).stream()
+                    .anyMatch(member -> country.equals(homeBySource.get(StopIds.source(member.getId()))))) {
+                continue;
+            }
+            localStation(stop, country, network, grid, homeBySource, merges, nameMatcher)
+                    .ifPresent(local -> snaps.add(new Snap(stop, local, distanceMeters(stop, local))));
+        }
+        snaps.sort(Comparator.comparingDouble(Snap::distanceMeters));
+        int snapped = 0;
+        for (Snap snap : snaps) {
+            Station stop = snap.stop();
+            Station local = snap.local();
+            if (merges.shareTrip(stop, local)) continue;
+            merges.mergeInto(stop, local);
             snapped++;
-            log.info("  SNAPPED: '{}' ({}) -> '{}' ({})",
-                    stop.getId(), stop.getName(), local.get().getId(), local.get().getName());
+            log.info("  SNAPPED: '{}' ({}) -> '{}' ({})", stop.getId(), stop.getName(), local.getId(), local.getName());
         }
         return snapped;
     }
 
-    /** Per station, the home countries of the feeds whose stations an earlier rule merged into it. */
-    private static Map<String, Set<String>> homesMergedInto(Map<String, String> aliasToCanonical,
-                                                            Map<String, String> homeBySource) {
-        Map<String, Set<String>> homesByCanonical = new HashMap<>();
-        aliasToCanonical.forEach((alias, canonical) -> {
-            String home = homeBySource.get(StopIds.source(alias));
-            if (home != null) homesByCanonical.computeIfAbsent(canonical, k -> new HashSet<>()).add(home);
-        });
-        return homesByCanonical;
+    private static boolean isNumberedIn(String country, Station stop) {
+        return StopIds.rawId(stop.getId()).matches(country.toLowerCase(Locale.ROOT) + ":\\d{2,}:.*");
     }
 
-    /** The nearest local station within the snap distance, else the nearest one of the same name farther away. */
-    private static Optional<Station> localStation(Station stop, String country, PointGrid<Station> grid,
-                                                  Map<String, String> homeBySource,
-                                                  Map<String, String> aliasToCanonical,
+    /** The nearest local station of the same name, else the nearest one within the snap distance. */
+    private static Optional<Station> localStation(Station stop, String country, RailNetwork network,
+                                                  PointGrid<Station> grid,
+                                                  Map<String, String> homeBySource, StationMerges merges,
                                                   StationNameMatcher nameMatcher) {
-        Function<Station, Double> distanceMeters = candidate -> Coordinates.distanceMeters(
-                stop.getLatitude(), stop.getLongitude(), candidate.getLatitude(), candidate.getLongitude());
+        ToDoubleFunction<Station> distance = candidate -> distanceMeters(stop, candidate);
         List<Station> local = grid.near(stop.getLatitude(), stop.getLongitude()).stream()
                 .filter(candidate -> country.equals(homeBySource.get(StopIds.source(candidate.getId()))))
-                .filter(candidate -> !aliasToCanonical.containsKey(candidate.getId()))
-                .filter(candidate -> distanceMeters.apply(candidate) <= MAX_SAME_NAME_SNAP_DISTANCE_METERS)
-                .sorted(Comparator.comparing(distanceMeters))
+                .filter(candidate -> !merges.isAlias(candidate))
+                .filter(candidate -> distance.applyAsDouble(candidate) <= MAX_SAME_NAME_SNAP_DISTANCE_METERS)
+                .filter(candidate -> network.isPassengerStop(candidate.getId()))
+                .sorted(Comparator.comparingDouble(distance))
                 .toList();
-        if (local.isEmpty()) return Optional.empty();
-        if (distanceMeters.apply(local.getFirst()) <= MAX_SNAP_DISTANCE_METERS) return Optional.of(local.getFirst());
         return local.stream()
                 .filter(candidate -> nameMatcher.sameName(stop.getName(), candidate.getName()))
-                .findFirst();
+                .findFirst()
+                .or(() -> local.stream().findFirst()
+                        .filter(nearest -> distance.applyAsDouble(nearest) <= MAX_SNAP_DISTANCE_METERS));
+    }
+
+    private static double distanceMeters(Station stop, Station other) {
+        return Coordinates.distanceMeters(stop.getLatitude(), stop.getLongitude(), other.getLatitude(),
+                other.getLongitude());
     }
 }

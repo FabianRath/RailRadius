@@ -37,6 +37,11 @@ enum DataQuality {
         return a.ordinal() <= b.ordinal() ? a : b;
     }
 
+    /** The less exact of the two: a train joined from both is known no better than its worse part. */
+    static DataQuality lessExact(DataQuality a, DataQuality b) {
+        return moreExact(a, b) == a ? b : a;
+    }
+
     /** A store's byte: the tier, with {@link #isTheoretical} set if theoretical. */
     byte bits(boolean theoretical) {
         return (byte) (theoretical ? ordinal() | THEORETICAL_BIT : ordinal());

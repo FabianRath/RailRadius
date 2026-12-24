@@ -53,7 +53,7 @@ class StationDisplayNamesTest {
                 station("foreign:3", "Brno", "CZ"));
         network.mergeStations(Map.of("home:1", "foreign:1"));
 
-        assertThat(new StationDisplayNames().of(network)).containsExactly(Map.entry("foreign:1", "Chałupki"));
+        assertThat(new StationDisplayNames().of(network, List.copyOf(network.stations()))).containsExactly(Map.entry("foreign:1", "Chałupki"));
         assertThat(network.getStation("foreign:1").getName()).isEqualTo("Chalupki");
     }
 
@@ -61,7 +61,7 @@ class StationDisplayNamesTest {
     void stationsThatWouldShareANameKeepTheirOwn() {
         RailNetwork network = network(station("denmark:1", "Ry St.", "DK"), station("denmark:2", "Ry", "DK"));
 
-        assertThat(new StationDisplayNames().of(network)).isEmpty();
+        assertThat(new StationDisplayNames().of(network, List.copyOf(network.stations()))).isEmpty();
     }
 
     @Test

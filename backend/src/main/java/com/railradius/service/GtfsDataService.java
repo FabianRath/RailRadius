@@ -114,8 +114,9 @@ public class GtfsDataService {
         log.info("Total edges     : {}", network.edgeCount());
 
         loadProgress.enter(GtfsLoadProgress.Phase.SAVING);
-        BinaryCacheStore.BinaryCacheData data = network.servedData(graph.todayEpochDay())
-                .withDisplayNames(stationDisplayNames.of(network));
+        BinaryCacheStore.BinaryCacheData served = network.servedData(graph.todayEpochDay());
+        BinaryCacheStore.BinaryCacheData data =
+                served.withDisplayNames(stationDisplayNames.of(network, served.stations()));
         binaryCacheStore.save(data, zips);
         serve(data);
     }

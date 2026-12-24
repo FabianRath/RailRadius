@@ -1,0 +1,5 @@
+# The tests' feeds whose train numbers join cut trains: on the test classpath this file comes first and replaces the
+# app's. psi is left out on purpose (see gtfs-mini's README).
+phi
+chi
+testlines;KA

@@ -31,9 +31,8 @@ class StationDisplayNames {
 
     private final StationNameRules rules = new StationNameRules();
 
-    /** Station ID → the name to show, for the stations whose own name is another one. */
-    Map<String, String> of(RailNetwork network) {
-        Collection<Station> stations = network.stations();
+    /** Station ID → the name to show, for those of the stations whose own name is another one. */
+    Map<String, String> of(RailNetwork network, List<Station> stations) {
         Map<String, String> homeBySource = HomeCountries.bySource(stations.stream()
                 .flatMap(station -> withMerged(network, station)).toList());
         Map<String, String> shown = new HashMap<>();
