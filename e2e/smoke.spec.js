@@ -196,6 +196,13 @@ test('the arrow keys mark a result and Enter picks it', async ({ page }) => {
     await expect(page.locator('#stationResults .station-item')).toHaveCount(0);
 });
 
+test('a single station reached is counted in the singular', async ({ page }) => {
+    await openPage(page, '/?from=iota:I1&transfers=0');
+
+    await expect(page.locator('#reachableCount')).toHaveText('1');
+    await expect(page.locator('#reachableUnit')).toHaveText('station');
+});
+
 /** Without the engine's data the page searches on the server. */
 async function searchOnServer(page) {
     await page.route('**/api/browser-data**', route => route.abort());
@@ -242,6 +249,19 @@ test('the theme and the language switch, and the search survives the reload', as
     await expect(page.locator('#calculateBtn .btn-go')).toHaveText('Los');
     await expect(page).toHaveURL(new RegExp(`from=${START_ID}`));
     await expectStationsReached(page);
+});
+
+test.describe('in German', () => {
+    test.use({ locale: 'de-DE' });
+
+    test('the sources are listed by their German country names', async ({ page }) => {
+        await openPage(page);
+
+        const countries = await page.locator('.about-sources b:is([data-region], [data-i18n])').allTextContents();
+
+        expect(countries).toContain('Österreich');
+        expect(countries).toEqual([...countries].sort((a, b) => a.localeCompare(b, 'de')));
+    });
 });
 
 test('a deep link runs its search', async ({ page }) => {
@@ -297,6 +317,66 @@ test('a journey warns of missing common days, estimated trains and round trips',
     await expect(details.locator('.journey-note', { hasText: 'Loop Town' })).toBeVisible();
     await expect(details.locator('.estimated-badge')).toHaveCount(1);
     await expect(details.locator('.journey-train-days.is-breaking')).toHaveCount(1);
+});
+
+/** Holds back the next journey answer until release() is called. */
+async function holdNextJourney(page) {
+    let release;
+    const released = new Promise(resolve => { release = resolve; });
+    await page.route(JOURNEY_URL, async route => {
+        const response = await route.fetch();
+        await released;
+        await route.fulfill({ response });
+    }, { times: 1 });
+    return release;
+}
+
+test('a journey that loads late does not replace the one picked after it', async ({ page }) => {
+    await searchOnServer(page);
+    await openPage(page);
+    await searchFromStart(page);
+    await expectStationsReached(page);
+    await page.locator('#resultsSection').click();
+    const release = await holdNextJourney(page);
+    const lateRequest = page.waitForRequest(JOURNEY_URL);
+    await page.locator('#resultListRows .result-row').filter({ hasNotText: DESTINATION }).first().click();
+    await lateRequest;
+    await page.locator('#resultListRows .result-row', { hasText: DESTINATION }).click();
+    const destination = page.locator('#stationDetailsBody .journey-dest');
+    await expect(destination).toContainText(DESTINATION);
+
+    const lateAnswer = page.waitForResponse(JOURNEY_URL);
+    release();
+    await (await lateAnswer).finished();
+
+    await expect(destination).toContainText(DESTINATION);
+});
+
+test('a new search closes the open journey and drops one still loading', async ({ page }) => {
+    await searchOnServer(page);
+    await openPage(page, `/?from=${START_ID}&transfers=2`);
+    await expectStationsReached(page);
+    await openJourneyToDestination(page);
+    const column = page.locator('#stationDetails');
+
+    await page.locator('#transferInput').fill('1');
+    await page.locator('#calculateBtn').click();
+    await expect(column).toBeHidden();
+    await expectStationsReached(page);
+
+    await page.locator('#resultsSection').click();
+    const release = await holdNextJourney(page);
+    const lateRequest = page.waitForRequest(JOURNEY_URL);
+    await page.locator('#resultListRows .result-row').first().click();
+    await lateRequest;
+    await page.locator('#transferInput').fill('0');
+    await page.locator('#calculateBtn').click();
+    const lateAnswer = page.waitForResponse(JOURNEY_URL);
+    release();
+    await (await lateAnswer).finished();
+
+    await expect(page.locator('#resultList')).toBeVisible();
+    await expect(page.locator('#stationDetailsBody')).toBeHidden();
 });
 
 test('a visitor over the search limit reads how long to wait', async ({ page }) => {

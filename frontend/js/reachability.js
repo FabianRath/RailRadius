@@ -14,6 +14,7 @@ import {
 
 const calculateBtn = document.getElementById('calculateBtn');
 const reachableCount = document.getElementById('reachableCount');
+const reachableUnit = document.getElementById('reachableUnit');
 const maxTransfersUsed = document.getElementById('maxTransfersUsed');
 const loadingOverlay = document.getElementById('loadingOverlay');
 const loadingCount = document.getElementById('loadingCount');
@@ -181,7 +182,7 @@ function streamResults(station, params, key) {
     stream.addEventListener('error', async e => {
         console.error('SSE error:', e, e.data);
         endSearch();
-        reachableCount.textContent = results.size > 0 ? fmtNumber(results.size) : '—';
+        showPartialCount();
         if (await isUpdatingTimetables()) return;
         showStatus('error', e.data
             ? t('status.searchFailed', { reason: refusalText(JSON.parse(e.data)) })
@@ -202,7 +203,7 @@ function addRoundStations(stations) {
 
 function finishSearch(key, info, inBrowser) {
     endSearch();
-    reachableCount.textContent = fmtNumber(info.total);
+    showCount(info.total);
     const all = [...results.values()];
     localResultsCache.set(key, { stations: all, inBrowser });
     // Fit once at the end, so the view doesn't jump with every round of the search
@@ -215,7 +216,7 @@ function finishSearch(key, info, inBrowser) {
 function addResults(stations) {
     stations.forEach(s => results.set(s.stopId, s));
     addReachableStations(stations);
-    reachableCount.textContent = fmtNumber(results.size);
+    showCount(results.size);
     onResultsChange(results);
 }
 
@@ -242,8 +243,19 @@ function endSearch() {
 function cancelQuery() {
     endSearch();
     const found = results.size;
-    reachableCount.textContent = found > 0 ? fmtNumber(found) : '—';
+    showPartialCount();
     showStatus('info', found > 0 ? t('status.cancelledPartial', { count: found }) : t('status.cancelled'));
+}
+
+function showCount(count) {
+    reachableCount.textContent = fmtNumber(count);
+    reachableUnit.textContent = t('board.stations', { count });
+}
+
+/** After a search that did not finish: what it found, or a dash, as finding nothing would look like its answer. */
+function showPartialCount() {
+    if (results.size > 0) showCount(results.size);
+    else reachableCount.textContent = '—';
 }
 
 function setLoadingState(active) {
