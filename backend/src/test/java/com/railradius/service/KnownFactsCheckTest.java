@@ -35,6 +35,35 @@ class KnownFactsCheckTest {
     }
 
     @Test
+    void aTrainHoldsOnlyAtItsTimeOfDay() throws IOException {
+        List<KnownFactsCheck.Finding> findings = check("""
+                ## trains
+                Alpha > Border: leaves 7:55 to 8:05, arrives 8:55 to 9:05
+                Alpha > Border: leaves 8:55 to 9:05
+                Alpha > Border: arrives 23:30 to 0:30
+                """);
+
+        assertThat(findings).extracting(KnownFactsCheck.Finding::cause)
+                .containsExactly(null, KnownFactsCheck.Cause.CLOCK, KnownFactsCheck.Cause.CLOCK);
+    }
+
+    @Test
+    void timesOfDayAreThoseOfTheStationsClocks() throws IOException {
+        TransitGraph graph = GtfsTestFixtures.loadWithWorldBorders(tempDir, "testamerica");
+        String places = "## places\nNew York = " + place(graph, "testamerica:AM1")
+                + "\nTrenton = " + place(graph, "testamerica:AM3") + "\n";
+
+        assertThat(check(places + """
+                ## trains
+                New York > Trenton: leaves 7:55 to 8:05, arrives 8:55 to 9:05
+                ## countries
+                US United States: clock America/New_York
+                US United States: clock Europe/Berlin
+                """, GtfsTestFixtures.TODAY)).extracting(KnownFactsCheck.Finding::cause)
+                .containsExactly(null, null, KnownFactsCheck.Cause.ZONE);
+    }
+
+    @Test
     void aTrainThatEndsWhereTheNextOneStartsIsNotDirect() throws IOException {
         KnownFactsCheck.Finding finding = check("## trains\nAlpha > Beta City: at most 2:10").getFirst();
 

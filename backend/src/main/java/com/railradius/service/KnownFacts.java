@@ -5,6 +5,7 @@ import com.railradius.util.ResourceLines;
 
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -38,7 +39,10 @@ record KnownFacts(Map<String, Place> places, List<Fact> facts) {
     private static final Pattern MIN_TIME = Pattern.compile("at least (\\d+:\\d{2})");
     private static final Pattern PER_DAY = Pattern.compile("at least (\\d+) a day");
     private static final Pattern PER_WEEK = Pattern.compile("on (\\d) days a week");
+    private static final Pattern LEAVES = Pattern.compile("leaves (\\d+:\\d{2}) to (\\d+:\\d{2})");
+    private static final Pattern ARRIVES = Pattern.compile("arrives (\\d+:\\d{2}) to (\\d+:\\d{2})");
     private static final Pattern DIRECT_STATIONS = Pattern.compile("(\\d+) to (\\d+) direct stations");
+    private static final Pattern CLOCK = Pattern.compile("clock (\\S+/\\S+)");
     private static final Pattern STATION_COUNT = Pattern.compile("(\\d+) to (\\d+) stations");
 
     /** Stations within {@code radiusMeters} count as the place. */
@@ -49,9 +53,22 @@ record KnownFacts(Map<String, Place> places, List<Fact> facts) {
 
     sealed interface Claim {}
 
-    /** A direct train between two places; {@code minDaysPerWeek} is 7 unless the train runs on fewer days. */
-    record DirectTrain(Place from, Place to, int minMinutes, int maxMinutes, int minPerDay, int minDaysPerWeek)
-            implements Claim {
+    /** Minutes of the day on a station's clocks, both ends included; from after to spans midnight. */
+    record ClockWindow(int fromMinute, int toMinute) {
+        static final ClockWindow ALL_DAY = new ClockWindow(0, GtfsTime.MINUTES_PER_DAY - 1);
+
+        boolean contains(int minuteOfDay) {
+            return fromMinute <= toMinute ? fromMinute <= minuteOfDay && minuteOfDay <= toMinute
+                    : fromMinute <= minuteOfDay || minuteOfDay <= toMinute;
+        }
+    }
+
+    /**
+     * A direct train between two places; {@code minDaysPerWeek} is 7 unless the train runs on fewer days. Only trains
+     * that leave and arrive within the windows count.
+     */
+    record DirectTrain(Place from, Place to, int minMinutes, int maxMinutes, int minPerDay, int minDaysPerWeek,
+                       ClockWindow leaves, ClockWindow arrives) implements Claim {
         boolean limitsTime() {
             return maxMinutes != NO_MINUTES;
         }
@@ -71,6 +88,9 @@ record KnownFacts(Map<String, Place> places, List<Fact> facts) {
     record CountryStations(String country, int min, int max) implements Claim {}
 
     record CountryTrains(String country, int minPerDay) implements Claim {}
+
+    /** The country's stations show the time of the zone, but for a few next to a border. */
+    record CountryClock(String country, ZoneId zone) implements Claim {}
 
     static KnownFacts read(Path file) {
         Map<String, Place> places = new LinkedHashMap<>();
@@ -142,6 +162,8 @@ record KnownFacts(Map<String, Place> places, List<Fact> facts) {
         int maxMinutes = NO_MINUTES;
         int minPerDay = 1;
         int minDaysPerWeek = 7;
+        ClockWindow leaves = ClockWindow.ALL_DAY;
+        ClockWindow arrives = ClockWindow.ALL_DAY;
         for (String condition : conditions) {
             Matcher matcher;
             if ((matcher = MAX_TIME.matcher(condition)).matches()) maxMinutes = minutes(matcher.group(1));
@@ -149,9 +171,15 @@ record KnownFacts(Map<String, Place> places, List<Fact> facts) {
             else if ((matcher = PER_DAY.matcher(condition)).matches()) minPerDay = Integer.parseInt(matcher.group(1));
             else if ((matcher = PER_WEEK.matcher(condition)).matches()) {
                 minDaysPerWeek = Integer.parseInt(matcher.group(1));
-            } else throw invalid("unknown condition \"" + condition + "\"");
+            } else if ((matcher = LEAVES.matcher(condition)).matches()) leaves = clockWindow(matcher);
+            else if ((matcher = ARRIVES.matcher(condition)).matches()) arrives = clockWindow(matcher);
+            else throw invalid("unknown condition \"" + condition + "\"");
         }
-        return new DirectTrain(from, to, minMinutes, maxMinutes, minPerDay, minDaysPerWeek);
+        return new DirectTrain(from, to, minMinutes, maxMinutes, minPerDay, minDaysPerWeek, leaves, arrives);
+    }
+
+    private static ClockWindow clockWindow(Matcher matcher) {
+        return new ClockWindow(minutes(matcher.group(1)), minutes(matcher.group(2)));
     }
 
     private static Claim stationClaim(String subject, String other, String condition, Map<String, Place> places) {
@@ -166,6 +194,8 @@ record KnownFacts(Map<String, Place> places, List<Fact> facts) {
     private static Claim countryClaim(String country, String condition) {
         Matcher perDay = PER_DAY.matcher(condition.replace("trains ", ""));
         if (perDay.matches()) return new CountryTrains(country, Integer.parseInt(perDay.group(1)));
+        Matcher clock = CLOCK.matcher(condition);
+        if (clock.matches()) return new CountryClock(country, ZoneId.of(clock.group(1)));
         Matcher range = matched(STATION_COUNT, condition);
         return new CountryStations(country, Integer.parseInt(range.group(1)), Integer.parseInt(range.group(2)));
     }
