@@ -5,6 +5,14 @@
 # (GHSA-x7ww-3jj4-m2gh). So `systemctl reload caddy` fails; a changed config needs `systemctl restart caddy`.
 {
 	admin off
+
+	# The privacy policy promises that no visitor is in the log: entries carry no request, error texts no address
+	log {
+		format filter {
+			request delete
+			error regexp "->\S+" "->[IP removed]"
+		}
+	}
 }
 
 railradius.example.org {
