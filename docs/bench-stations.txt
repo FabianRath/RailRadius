@@ -12,13 +12,13 @@ dev slovakia:5613850 Pribeník (rural halt)
 full austria:Pat:49:1349 Wien Hauptbahnhof (hub, many night trains)
 full france:StopArea:OCE87271007 Paris Gare du Nord
 full slovakia:5613850 Pribeník (rural halt)
-full austria:Phu:17905:27000493 Hegyeshalom pályaudvar (border)
+full austria:hu:17905:27000493:27000459 Hegyeshalom pályaudvar (border)
 full netherlands:stoparea:17843 Utrecht Centraal (NS, split trips)
 full germany:de:09162:100 München Hbf
 full switzerland:8503000 Zürich HB
 full switzerland:8500010 Basel SBB (border)
 full austria:Pat:45:50002 Salzburg Hauptbahnhof (border)
-full austria:Pit:22021:1389 Brennero (border)
+full austria:it:22021:1389:50:31089 Brennero (border)
 full belgien:gs:nmbssncb:S8814001 Bruxelles-Midi
 full great-britain:910GSTPX London St Pancras International
 full denmark:000008600626 København H
