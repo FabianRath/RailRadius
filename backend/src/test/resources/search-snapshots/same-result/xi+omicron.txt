@@ -1,0 +1,467 @@
+# today 2026-01-01
+## omicron:O1 maxTransfers 0
+omicron:O1	0	0	omicron:O1		every day	-
+xi:X11	0	120	omicron:O1 xi:X11	omicron:O1 50400 xi:X11 57600	every day	-
+xi:X12	0	120	omicron:O1 xi:X12	omicron:O1 61200 xi:X12 68400	every day	-
+## omicron:O1 maxTransfers 1
+omicron:O1	0	0	omicron:O1		every day	-
+xi:X11	0	120	omicron:O1 xi:X11	omicron:O1 50400 xi:X11 57600	every day	-
+xi:X12	0	120	omicron:O1 xi:X12	omicron:O1 61200 xi:X12 68400	every day	-
+## omicron:O1 maxTransfers 2
+omicron:O1	0	0	omicron:O1		every day	-
+xi:X11	0	120	omicron:O1 xi:X11	omicron:O1 50400 xi:X11 57600	every day	-
+xi:X12	0	120	omicron:O1 xi:X12	omicron:O1 61200 xi:X12 68400	every day	-
+## omicron:O1 maxTransfers 3
+omicron:O1	0	0	omicron:O1		every day	-
+xi:X11	0	120	omicron:O1 xi:X11	omicron:O1 50400 xi:X11 57600	every day	-
+xi:X12	0	120	omicron:O1 xi:X12	omicron:O1 61200 xi:X12 68400	every day	-
+## omicron:O1 maxTransfers 4
+omicron:O1	0	0	omicron:O1		every day	-
+xi:X11	0	120	omicron:O1 xi:X11	omicron:O1 50400 xi:X11 57600	every day	-
+xi:X12	0	120	omicron:O1 xi:X12	omicron:O1 61200 xi:X12 68400	every day	-
+## omicron:O1 maxTransfers 5
+omicron:O1	0	0	omicron:O1		every day	-
+xi:X11	0	120	omicron:O1 xi:X11	omicron:O1 50400 xi:X11 57600	every day	-
+xi:X12	0	120	omicron:O1 xi:X12	omicron:O1 61200 xi:X12 68400	every day	-
+## xi:X10 maxTransfers 0
+xi:X10	0	0	xi:X10		every day	-
+## xi:X10 maxTransfers 1
+xi:X10	0	0	xi:X10		every day	-
+## xi:X10 maxTransfers 2
+xi:X10	0	0	xi:X10		every day	-
+## xi:X10 maxTransfers 3
+xi:X10	0	0	xi:X10		every day	-
+## xi:X10 maxTransfers 4
+xi:X10	0	0	xi:X10		every day	-
+## xi:X10 maxTransfers 5
+xi:X10	0	0	xi:X10		every day	-
+## xi:X11 maxTransfers 0
+xi:X11	0	0	xi:X11		every day	-
+xi:X12	0	2	xi:X11 xi:X12	xi:X11 39600 xi:X12 39720	every day	-
+xi:X13	0	20	xi:X11 xi:X12 xi:X13	xi:X11 39600 xi:X13 40800	every day	-
+xi:de:09999:100	0	40	xi:X11 xi:de:09999:100	xi:X11 46800 xi:de:09999:100 49200	every day	-
+## xi:X11 maxTransfers 1
+xi:X11	0	0	xi:X11		every day	-
+xi:X12	0	2	xi:X11 xi:X12	xi:X11 39600 xi:X12 39720	every day	-
+xi:X13	0	20	xi:X11 xi:X12 xi:X13	xi:X11 39600 xi:X13 40800	every day	-
+xi:de:09999:100	0	40	xi:X11 xi:de:09999:100	xi:X11 46800 xi:de:09999:100 49200	every day	-
+## xi:X11 maxTransfers 2
+xi:X11	0	0	xi:X11		every day	-
+xi:X12	0	2	xi:X11 xi:X12	xi:X11 39600 xi:X12 39720	every day	-
+xi:X13	0	20	xi:X11 xi:X12 xi:X13	xi:X11 39600 xi:X13 40800	every day	-
+xi:de:09999:100	0	40	xi:X11 xi:de:09999:100	xi:X11 46800 xi:de:09999:100 49200	every day	-
+## xi:X11 maxTransfers 3
+xi:X11	0	0	xi:X11		every day	-
+xi:X12	0	2	xi:X11 xi:X12	xi:X11 39600 xi:X12 39720	every day	-
+xi:X13	0	20	xi:X11 xi:X12 xi:X13	xi:X11 39600 xi:X13 40800	every day	-
+xi:de:09999:100	0	40	xi:X11 xi:de:09999:100	xi:X11 46800 xi:de:09999:100 49200	every day	-
+## xi:X11 maxTransfers 4
+xi:X11	0	0	xi:X11		every day	-
+xi:X12	0	2	xi:X11 xi:X12	xi:X11 39600 xi:X12 39720	every day	-
+xi:X13	0	20	xi:X11 xi:X12 xi:X13	xi:X11 39600 xi:X13 40800	every day	-
+xi:de:09999:100	0	40	xi:X11 xi:de:09999:100	xi:X11 46800 xi:de:09999:100 49200	every day	-
+## xi:X11 maxTransfers 5
+xi:X11	0	0	xi:X11		every day	-
+xi:X12	0	2	xi:X11 xi:X12	xi:X11 39600 xi:X12 39720	every day	-
+xi:X13	0	20	xi:X11 xi:X12 xi:X13	xi:X11 39600 xi:X13 40800	every day	-
+xi:de:09999:100	0	40	xi:X11 xi:de:09999:100	xi:X11 46800 xi:de:09999:100 49200	every day	-
+## xi:X12 maxTransfers 0
+xi:X11	0	2	xi:X12 xi:X11	xi:X12 44400 xi:X11 44520	every day	-
+xi:X12	0	0	xi:X12		every day	-
+xi:X13	0	18	xi:X12 xi:X13	xi:X12 39720 xi:X13 40800	every day	-
+## xi:X12 maxTransfers 1
+xi:X11	0	2	xi:X12 xi:X11	xi:X12 44400 xi:X11 44520	every day	-
+xi:X12	0	0	xi:X12		every day	-
+xi:X13	0	18	xi:X12 xi:X13	xi:X12 39720 xi:X13 40800	every day	-
+xi:de:09999:100	1	80	xi:X12 xi:X11 xi:de:09999:100	xi:X12 44400 xi:X11 44520 | xi:X11 46800 xi:de:09999:100 49200	every day	-
+## xi:X12 maxTransfers 2
+xi:X11	0	2	xi:X12 xi:X11	xi:X12 44400 xi:X11 44520	every day	-
+xi:X12	0	0	xi:X12		every day	-
+xi:X13	0	18	xi:X12 xi:X13	xi:X12 39720 xi:X13 40800	every day	-
+xi:de:09999:100	1	80	xi:X12 xi:X11 xi:de:09999:100	xi:X12 44400 xi:X11 44520 | xi:X11 46800 xi:de:09999:100 49200	every day	-
+## xi:X12 maxTransfers 3
+xi:X11	0	2	xi:X12 xi:X11	xi:X12 44400 xi:X11 44520	every day	-
+xi:X12	0	0	xi:X12		every day	-
+xi:X13	0	18	xi:X12 xi:X13	xi:X12 39720 xi:X13 40800	every day	-
+xi:de:09999:100	1	80	xi:X12 xi:X11 xi:de:09999:100	xi:X12 44400 xi:X11 44520 | xi:X11 46800 xi:de:09999:100 49200	every day	-
+## xi:X12 maxTransfers 4
+xi:X11	0	2	xi:X12 xi:X11	xi:X12 44400 xi:X11 44520	every day	-
+xi:X12	0	0	xi:X12		every day	-
+xi:X13	0	18	xi:X12 xi:X13	xi:X12 39720 xi:X13 40800	every day	-
+xi:de:09999:100	1	80	xi:X12 xi:X11 xi:de:09999:100	xi:X12 44400 xi:X11 44520 | xi:X11 46800 xi:de:09999:100 49200	every day	-
+## xi:X12 maxTransfers 5
+xi:X11	0	2	xi:X12 xi:X11	xi:X12 44400 xi:X11 44520	every day	-
+xi:X12	0	0	xi:X12		every day	-
+xi:X13	0	18	xi:X12 xi:X13	xi:X12 39720 xi:X13 40800	every day	-
+xi:de:09999:100	1	80	xi:X12 xi:X11 xi:de:09999:100	xi:X12 44400 xi:X11 44520 | xi:X11 46800 xi:de:09999:100 49200	every day	-
+## xi:X13 maxTransfers 0
+xi:X10	0	22	xi:X13 xi:X9 xi:X10	xi:X13 36000 xi:X10 37320	every day	-
+xi:X11	0	22	xi:X13 xi:X12 xi:X11	xi:X13 43200 xi:X11 44520	every day	-
+xi:X12	0	20	xi:X13 xi:X12	xi:X13 43200 xi:X12 44400	every day	-
+xi:X13	0	0	xi:X13		every day	-
+xi:X3	0	30	xi:X13 xi:X7 xi:X5 xi:X3	xi:X13 32400 xi:X3 34200	every day	-
+xi:X5	0	20	xi:X13 xi:X7 xi:X5	xi:X13 32400 xi:X5 33600	every day	-
+xi:X7	0	10	xi:X13 xi:X7	xi:X13 32400 xi:X7 33000	every day	-
+xi:X9	0	20	xi:X13 xi:X9	xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	0	50	xi:X13 xi:X7 xi:X5 xi:X3 xi:de:09999:200:1:1 xi:de:09999:100	xi:X13 32400 xi:de:09999:100 35400	every day	-
+xi:de:09999:200:1:1	0	40	xi:X13 xi:X7 xi:X5 xi:X3 xi:de:09999:200:1:1	xi:X13 32400 xi:de:09999:200:1:1 34800	every day	-
+## xi:X13 maxTransfers 1
+xi:X10	0	22	xi:X13 xi:X9 xi:X10	xi:X13 36000 xi:X10 37320	every day	-
+xi:X11	0	22	xi:X13 xi:X12 xi:X11	xi:X13 43200 xi:X11 44520	every day	-
+xi:X12	0	20	xi:X13 xi:X12	xi:X13 43200 xi:X12 44400	every day	-
+xi:X13	0	0	xi:X13		every day	-
+xi:X3	0	30	xi:X13 xi:X7 xi:X5 xi:X3	xi:X13 32400 xi:X3 34200	every day	-
+xi:X5	0	20	xi:X13 xi:X7 xi:X5	xi:X13 32400 xi:X5 33600	every day	-
+xi:X7	0	10	xi:X13 xi:X7	xi:X13 32400 xi:X7 33000	every day	-
+xi:X9	0	20	xi:X13 xi:X9	xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	0	50	xi:X13 xi:X7 xi:X5 xi:X3 xi:de:09999:200:1:1 xi:de:09999:100	xi:X13 32400 xi:de:09999:100 35400	every day	-
+xi:de:09999:200:1:1	0	40	xi:X13 xi:X7 xi:X5 xi:X3 xi:de:09999:200:1:1	xi:X13 32400 xi:de:09999:200:1:1 34800	every day	-
+## xi:X13 maxTransfers 2
+xi:X10	0	22	xi:X13 xi:X9 xi:X10	xi:X13 36000 xi:X10 37320	every day	-
+xi:X11	0	22	xi:X13 xi:X12 xi:X11	xi:X13 43200 xi:X11 44520	every day	-
+xi:X12	0	20	xi:X13 xi:X12	xi:X13 43200 xi:X12 44400	every day	-
+xi:X13	0	0	xi:X13		every day	-
+xi:X3	0	30	xi:X13 xi:X7 xi:X5 xi:X3	xi:X13 32400 xi:X3 34200	every day	-
+xi:X5	0	20	xi:X13 xi:X7 xi:X5	xi:X13 32400 xi:X5 33600	every day	-
+xi:X7	0	10	xi:X13 xi:X7	xi:X13 32400 xi:X7 33000	every day	-
+xi:X9	0	20	xi:X13 xi:X9	xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	0	50	xi:X13 xi:X7 xi:X5 xi:X3 xi:de:09999:200:1:1 xi:de:09999:100	xi:X13 32400 xi:de:09999:100 35400	every day	-
+xi:de:09999:200:1:1	0	40	xi:X13 xi:X7 xi:X5 xi:X3 xi:de:09999:200:1:1	xi:X13 32400 xi:de:09999:200:1:1 34800	every day	-
+## xi:X13 maxTransfers 3
+xi:X10	0	22	xi:X13 xi:X9 xi:X10	xi:X13 36000 xi:X10 37320	every day	-
+xi:X11	0	22	xi:X13 xi:X12 xi:X11	xi:X13 43200 xi:X11 44520	every day	-
+xi:X12	0	20	xi:X13 xi:X12	xi:X13 43200 xi:X12 44400	every day	-
+xi:X13	0	0	xi:X13		every day	-
+xi:X3	0	30	xi:X13 xi:X7 xi:X5 xi:X3	xi:X13 32400 xi:X3 34200	every day	-
+xi:X5	0	20	xi:X13 xi:X7 xi:X5	xi:X13 32400 xi:X5 33600	every day	-
+xi:X7	0	10	xi:X13 xi:X7	xi:X13 32400 xi:X7 33000	every day	-
+xi:X9	0	20	xi:X13 xi:X9	xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	0	50	xi:X13 xi:X7 xi:X5 xi:X3 xi:de:09999:200:1:1 xi:de:09999:100	xi:X13 32400 xi:de:09999:100 35400	every day	-
+xi:de:09999:200:1:1	0	40	xi:X13 xi:X7 xi:X5 xi:X3 xi:de:09999:200:1:1	xi:X13 32400 xi:de:09999:200:1:1 34800	every day	-
+## xi:X13 maxTransfers 4
+xi:X10	0	22	xi:X13 xi:X9 xi:X10	xi:X13 36000 xi:X10 37320	every day	-
+xi:X11	0	22	xi:X13 xi:X12 xi:X11	xi:X13 43200 xi:X11 44520	every day	-
+xi:X12	0	20	xi:X13 xi:X12	xi:X13 43200 xi:X12 44400	every day	-
+xi:X13	0	0	xi:X13		every day	-
+xi:X3	0	30	xi:X13 xi:X7 xi:X5 xi:X3	xi:X13 32400 xi:X3 34200	every day	-
+xi:X5	0	20	xi:X13 xi:X7 xi:X5	xi:X13 32400 xi:X5 33600	every day	-
+xi:X7	0	10	xi:X13 xi:X7	xi:X13 32400 xi:X7 33000	every day	-
+xi:X9	0	20	xi:X13 xi:X9	xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	0	50	xi:X13 xi:X7 xi:X5 xi:X3 xi:de:09999:200:1:1 xi:de:09999:100	xi:X13 32400 xi:de:09999:100 35400	every day	-
+xi:de:09999:200:1:1	0	40	xi:X13 xi:X7 xi:X5 xi:X3 xi:de:09999:200:1:1	xi:X13 32400 xi:de:09999:200:1:1 34800	every day	-
+## xi:X13 maxTransfers 5
+xi:X10	0	22	xi:X13 xi:X9 xi:X10	xi:X13 36000 xi:X10 37320	every day	-
+xi:X11	0	22	xi:X13 xi:X12 xi:X11	xi:X13 43200 xi:X11 44520	every day	-
+xi:X12	0	20	xi:X13 xi:X12	xi:X13 43200 xi:X12 44400	every day	-
+xi:X13	0	0	xi:X13		every day	-
+xi:X3	0	30	xi:X13 xi:X7 xi:X5 xi:X3	xi:X13 32400 xi:X3 34200	every day	-
+xi:X5	0	20	xi:X13 xi:X7 xi:X5	xi:X13 32400 xi:X5 33600	every day	-
+xi:X7	0	10	xi:X13 xi:X7	xi:X13 32400 xi:X7 33000	every day	-
+xi:X9	0	20	xi:X13 xi:X9	xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	0	50	xi:X13 xi:X7 xi:X5 xi:X3 xi:de:09999:200:1:1 xi:de:09999:100	xi:X13 32400 xi:de:09999:100 35400	every day	-
+xi:de:09999:200:1:1	0	40	xi:X13 xi:X7 xi:X5 xi:X3 xi:de:09999:200:1:1	xi:X13 32400 xi:de:09999:200:1:1 34800	every day	-
+## xi:X3 maxTransfers 0
+xi:X13	0	30	xi:X3 xi:X5 xi:X7 xi:X13	xi:X3 30000 xi:X13 31800	every day	-
+xi:X3	0	0	xi:X3		every day	-
+xi:X5	0	10	xi:X3 xi:X5	xi:X3 30000 xi:X5 30600	every day	-
+xi:X7	0	20	xi:X3 xi:X5 xi:X7	xi:X3 30000 xi:X7 31200	every day	-
+xi:de:09999:100	0	20	xi:X3 xi:de:09999:200:1:1 xi:de:09999:100	xi:X3 34200 xi:de:09999:100 35400	every day	-
+xi:de:09999:200:1:1	0	10	xi:X3 xi:de:09999:200:1:1	xi:X3 34200 xi:de:09999:200:1:1 34800	every day	-
+## xi:X3 maxTransfers 1
+xi:X10	1	122	xi:X3 xi:X5 xi:X7 xi:X13 xi:X9 xi:X10	xi:X3 30000 xi:X13 31800 | xi:X13 36000 xi:X10 37320	every day	-
+xi:X13	0	30	xi:X3 xi:X5 xi:X7 xi:X13	xi:X3 30000 xi:X13 31800	every day	-
+xi:X3	0	0	xi:X3		every day	-
+xi:X5	0	10	xi:X3 xi:X5	xi:X3 30000 xi:X5 30600	every day	-
+xi:X7	0	20	xi:X3 xi:X5 xi:X7	xi:X3 30000 xi:X7 31200	every day	-
+xi:X9	1	120	xi:X3 xi:X5 xi:X7 xi:X13 xi:X9	xi:X3 30000 xi:X13 31800 | xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	0	20	xi:X3 xi:de:09999:200:1:1 xi:de:09999:100	xi:X3 34200 xi:de:09999:100 35400	every day	-
+xi:de:09999:200:1:1	0	10	xi:X3 xi:de:09999:200:1:1	xi:X3 34200 xi:de:09999:200:1:1 34800	every day	-
+## xi:X3 maxTransfers 2
+xi:X10	1	122	xi:X3 xi:X5 xi:X7 xi:X13 xi:X9 xi:X10	xi:X3 30000 xi:X13 31800 | xi:X13 36000 xi:X10 37320	every day	-
+xi:X13	0	30	xi:X3 xi:X5 xi:X7 xi:X13	xi:X3 30000 xi:X13 31800	every day	-
+xi:X3	0	0	xi:X3		every day	-
+xi:X5	0	10	xi:X3 xi:X5	xi:X3 30000 xi:X5 30600	every day	-
+xi:X7	0	20	xi:X3 xi:X5 xi:X7	xi:X3 30000 xi:X7 31200	every day	-
+xi:X9	1	120	xi:X3 xi:X5 xi:X7 xi:X13 xi:X9	xi:X3 30000 xi:X13 31800 | xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	0	20	xi:X3 xi:de:09999:200:1:1 xi:de:09999:100	xi:X3 34200 xi:de:09999:100 35400	every day	-
+xi:de:09999:200:1:1	0	10	xi:X3 xi:de:09999:200:1:1	xi:X3 34200 xi:de:09999:200:1:1 34800	every day	-
+## xi:X3 maxTransfers 3
+xi:X10	1	122	xi:X3 xi:X5 xi:X7 xi:X13 xi:X9 xi:X10	xi:X3 30000 xi:X13 31800 | xi:X13 36000 xi:X10 37320	every day	-
+xi:X13	0	30	xi:X3 xi:X5 xi:X7 xi:X13	xi:X3 30000 xi:X13 31800	every day	-
+xi:X3	0	0	xi:X3		every day	-
+xi:X5	0	10	xi:X3 xi:X5	xi:X3 30000 xi:X5 30600	every day	-
+xi:X7	0	20	xi:X3 xi:X5 xi:X7	xi:X3 30000 xi:X7 31200	every day	-
+xi:X9	1	120	xi:X3 xi:X5 xi:X7 xi:X13 xi:X9	xi:X3 30000 xi:X13 31800 | xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	0	20	xi:X3 xi:de:09999:200:1:1 xi:de:09999:100	xi:X3 34200 xi:de:09999:100 35400	every day	-
+xi:de:09999:200:1:1	0	10	xi:X3 xi:de:09999:200:1:1	xi:X3 34200 xi:de:09999:200:1:1 34800	every day	-
+## xi:X3 maxTransfers 4
+xi:X10	1	122	xi:X3 xi:X5 xi:X7 xi:X13 xi:X9 xi:X10	xi:X3 30000 xi:X13 31800 | xi:X13 36000 xi:X10 37320	every day	-
+xi:X13	0	30	xi:X3 xi:X5 xi:X7 xi:X13	xi:X3 30000 xi:X13 31800	every day	-
+xi:X3	0	0	xi:X3		every day	-
+xi:X5	0	10	xi:X3 xi:X5	xi:X3 30000 xi:X5 30600	every day	-
+xi:X7	0	20	xi:X3 xi:X5 xi:X7	xi:X3 30000 xi:X7 31200	every day	-
+xi:X9	1	120	xi:X3 xi:X5 xi:X7 xi:X13 xi:X9	xi:X3 30000 xi:X13 31800 | xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	0	20	xi:X3 xi:de:09999:200:1:1 xi:de:09999:100	xi:X3 34200 xi:de:09999:100 35400	every day	-
+xi:de:09999:200:1:1	0	10	xi:X3 xi:de:09999:200:1:1	xi:X3 34200 xi:de:09999:200:1:1 34800	every day	-
+## xi:X3 maxTransfers 5
+xi:X10	1	122	xi:X3 xi:X5 xi:X7 xi:X13 xi:X9 xi:X10	xi:X3 30000 xi:X13 31800 | xi:X13 36000 xi:X10 37320	every day	-
+xi:X13	0	30	xi:X3 xi:X5 xi:X7 xi:X13	xi:X3 30000 xi:X13 31800	every day	-
+xi:X3	0	0	xi:X3		every day	-
+xi:X5	0	10	xi:X3 xi:X5	xi:X3 30000 xi:X5 30600	every day	-
+xi:X7	0	20	xi:X3 xi:X5 xi:X7	xi:X3 30000 xi:X7 31200	every day	-
+xi:X9	1	120	xi:X3 xi:X5 xi:X7 xi:X13 xi:X9	xi:X3 30000 xi:X13 31800 | xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	0	20	xi:X3 xi:de:09999:200:1:1 xi:de:09999:100	xi:X3 34200 xi:de:09999:100 35400	every day	-
+xi:de:09999:200:1:1	0	10	xi:X3 xi:de:09999:200:1:1	xi:X3 34200 xi:de:09999:200:1:1 34800	every day	-
+## xi:X5 maxTransfers 0
+xi:X13	0	20	xi:X5 xi:X7 xi:X13	xi:X5 30600 xi:X13 31800	every day	-
+xi:X3	0	10	xi:X5 xi:X3	xi:X5 33600 xi:X3 34200	every day	-
+xi:X5	0	0	xi:X5		every day	-
+xi:X7	0	10	xi:X5 xi:X7	xi:X5 30600 xi:X7 31200	every day	-
+xi:de:09999:100	0	30	xi:X5 xi:X3 xi:de:09999:200:1:1 xi:de:09999:100	xi:X5 33600 xi:de:09999:100 35400	every day	-
+xi:de:09999:200:1:1	0	20	xi:X5 xi:X3 xi:de:09999:200:1:1	xi:X5 33600 xi:de:09999:200:1:1 34800	every day	-
+## xi:X5 maxTransfers 1
+xi:X10	1	112	xi:X5 xi:X7 xi:X13 xi:X9 xi:X10	xi:X5 30600 xi:X13 31800 | xi:X13 36000 xi:X10 37320	every day	-
+xi:X13	0	20	xi:X5 xi:X7 xi:X13	xi:X5 30600 xi:X13 31800	every day	-
+xi:X3	0	10	xi:X5 xi:X3	xi:X5 33600 xi:X3 34200	every day	-
+xi:X5	0	0	xi:X5		every day	-
+xi:X7	0	10	xi:X5 xi:X7	xi:X5 30600 xi:X7 31200	every day	-
+xi:X9	1	110	xi:X5 xi:X7 xi:X13 xi:X9	xi:X5 30600 xi:X13 31800 | xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	0	30	xi:X5 xi:X3 xi:de:09999:200:1:1 xi:de:09999:100	xi:X5 33600 xi:de:09999:100 35400	every day	-
+xi:de:09999:200:1:1	0	20	xi:X5 xi:X3 xi:de:09999:200:1:1	xi:X5 33600 xi:de:09999:200:1:1 34800	every day	-
+## xi:X5 maxTransfers 2
+xi:X10	1	112	xi:X5 xi:X7 xi:X13 xi:X9 xi:X10	xi:X5 30600 xi:X13 31800 | xi:X13 36000 xi:X10 37320	every day	-
+xi:X13	0	20	xi:X5 xi:X7 xi:X13	xi:X5 30600 xi:X13 31800	every day	-
+xi:X3	0	10	xi:X5 xi:X3	xi:X5 33600 xi:X3 34200	every day	-
+xi:X5	0	0	xi:X5		every day	-
+xi:X7	0	10	xi:X5 xi:X7	xi:X5 30600 xi:X7 31200	every day	-
+xi:X9	1	110	xi:X5 xi:X7 xi:X13 xi:X9	xi:X5 30600 xi:X13 31800 | xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	0	30	xi:X5 xi:X3 xi:de:09999:200:1:1 xi:de:09999:100	xi:X5 33600 xi:de:09999:100 35400	every day	-
+xi:de:09999:200:1:1	0	20	xi:X5 xi:X3 xi:de:09999:200:1:1	xi:X5 33600 xi:de:09999:200:1:1 34800	every day	-
+## xi:X5 maxTransfers 3
+xi:X10	1	112	xi:X5 xi:X7 xi:X13 xi:X9 xi:X10	xi:X5 30600 xi:X13 31800 | xi:X13 36000 xi:X10 37320	every day	-
+xi:X13	0	20	xi:X5 xi:X7 xi:X13	xi:X5 30600 xi:X13 31800	every day	-
+xi:X3	0	10	xi:X5 xi:X3	xi:X5 33600 xi:X3 34200	every day	-
+xi:X5	0	0	xi:X5		every day	-
+xi:X7	0	10	xi:X5 xi:X7	xi:X5 30600 xi:X7 31200	every day	-
+xi:X9	1	110	xi:X5 xi:X7 xi:X13 xi:X9	xi:X5 30600 xi:X13 31800 | xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	0	30	xi:X5 xi:X3 xi:de:09999:200:1:1 xi:de:09999:100	xi:X5 33600 xi:de:09999:100 35400	every day	-
+xi:de:09999:200:1:1	0	20	xi:X5 xi:X3 xi:de:09999:200:1:1	xi:X5 33600 xi:de:09999:200:1:1 34800	every day	-
+## xi:X5 maxTransfers 4
+xi:X10	1	112	xi:X5 xi:X7 xi:X13 xi:X9 xi:X10	xi:X5 30600 xi:X13 31800 | xi:X13 36000 xi:X10 37320	every day	-
+xi:X13	0	20	xi:X5 xi:X7 xi:X13	xi:X5 30600 xi:X13 31800	every day	-
+xi:X3	0	10	xi:X5 xi:X3	xi:X5 33600 xi:X3 34200	every day	-
+xi:X5	0	0	xi:X5		every day	-
+xi:X7	0	10	xi:X5 xi:X7	xi:X5 30600 xi:X7 31200	every day	-
+xi:X9	1	110	xi:X5 xi:X7 xi:X13 xi:X9	xi:X5 30600 xi:X13 31800 | xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	0	30	xi:X5 xi:X3 xi:de:09999:200:1:1 xi:de:09999:100	xi:X5 33600 xi:de:09999:100 35400	every day	-
+xi:de:09999:200:1:1	0	20	xi:X5 xi:X3 xi:de:09999:200:1:1	xi:X5 33600 xi:de:09999:200:1:1 34800	every day	-
+## xi:X5 maxTransfers 5
+xi:X10	1	112	xi:X5 xi:X7 xi:X13 xi:X9 xi:X10	xi:X5 30600 xi:X13 31800 | xi:X13 36000 xi:X10 37320	every day	-
+xi:X13	0	20	xi:X5 xi:X7 xi:X13	xi:X5 30600 xi:X13 31800	every day	-
+xi:X3	0	10	xi:X5 xi:X3	xi:X5 33600 xi:X3 34200	every day	-
+xi:X5	0	0	xi:X5		every day	-
+xi:X7	0	10	xi:X5 xi:X7	xi:X5 30600 xi:X7 31200	every day	-
+xi:X9	1	110	xi:X5 xi:X7 xi:X13 xi:X9	xi:X5 30600 xi:X13 31800 | xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	0	30	xi:X5 xi:X3 xi:de:09999:200:1:1 xi:de:09999:100	xi:X5 33600 xi:de:09999:100 35400	every day	-
+xi:de:09999:200:1:1	0	20	xi:X5 xi:X3 xi:de:09999:200:1:1	xi:X5 33600 xi:de:09999:200:1:1 34800	every day	-
+## xi:X7 maxTransfers 0
+xi:X13	0	10	xi:X7 xi:X13	xi:X7 31200 xi:X13 31800	every day	-
+xi:X3	0	20	xi:X7 xi:X5 xi:X3	xi:X7 33000 xi:X3 34200	every day	-
+xi:X5	0	10	xi:X7 xi:X5	xi:X7 33000 xi:X5 33600	every day	-
+xi:X7	0	0	xi:X7		every day	-
+xi:de:09999:100	0	40	xi:X7 xi:X5 xi:X3 xi:de:09999:200:1:1 xi:de:09999:100	xi:X7 33000 xi:de:09999:100 35400	every day	-
+xi:de:09999:200:1:1	0	30	xi:X7 xi:X5 xi:X3 xi:de:09999:200:1:1	xi:X7 33000 xi:de:09999:200:1:1 34800	every day	-
+## xi:X7 maxTransfers 1
+xi:X10	1	102	xi:X7 xi:X13 xi:X9 xi:X10	xi:X7 31200 xi:X13 31800 | xi:X13 36000 xi:X10 37320	every day	-
+xi:X13	0	10	xi:X7 xi:X13	xi:X7 31200 xi:X13 31800	every day	-
+xi:X3	0	20	xi:X7 xi:X5 xi:X3	xi:X7 33000 xi:X3 34200	every day	-
+xi:X5	0	10	xi:X7 xi:X5	xi:X7 33000 xi:X5 33600	every day	-
+xi:X7	0	0	xi:X7		every day	-
+xi:X9	1	100	xi:X7 xi:X13 xi:X9	xi:X7 31200 xi:X13 31800 | xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	0	40	xi:X7 xi:X5 xi:X3 xi:de:09999:200:1:1 xi:de:09999:100	xi:X7 33000 xi:de:09999:100 35400	every day	-
+xi:de:09999:200:1:1	0	30	xi:X7 xi:X5 xi:X3 xi:de:09999:200:1:1	xi:X7 33000 xi:de:09999:200:1:1 34800	every day	-
+## xi:X7 maxTransfers 2
+xi:X10	1	102	xi:X7 xi:X13 xi:X9 xi:X10	xi:X7 31200 xi:X13 31800 | xi:X13 36000 xi:X10 37320	every day	-
+xi:X13	0	10	xi:X7 xi:X13	xi:X7 31200 xi:X13 31800	every day	-
+xi:X3	0	20	xi:X7 xi:X5 xi:X3	xi:X7 33000 xi:X3 34200	every day	-
+xi:X5	0	10	xi:X7 xi:X5	xi:X7 33000 xi:X5 33600	every day	-
+xi:X7	0	0	xi:X7		every day	-
+xi:X9	1	100	xi:X7 xi:X13 xi:X9	xi:X7 31200 xi:X13 31800 | xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	0	40	xi:X7 xi:X5 xi:X3 xi:de:09999:200:1:1 xi:de:09999:100	xi:X7 33000 xi:de:09999:100 35400	every day	-
+xi:de:09999:200:1:1	0	30	xi:X7 xi:X5 xi:X3 xi:de:09999:200:1:1	xi:X7 33000 xi:de:09999:200:1:1 34800	every day	-
+## xi:X7 maxTransfers 3
+xi:X10	1	102	xi:X7 xi:X13 xi:X9 xi:X10	xi:X7 31200 xi:X13 31800 | xi:X13 36000 xi:X10 37320	every day	-
+xi:X13	0	10	xi:X7 xi:X13	xi:X7 31200 xi:X13 31800	every day	-
+xi:X3	0	20	xi:X7 xi:X5 xi:X3	xi:X7 33000 xi:X3 34200	every day	-
+xi:X5	0	10	xi:X7 xi:X5	xi:X7 33000 xi:X5 33600	every day	-
+xi:X7	0	0	xi:X7		every day	-
+xi:X9	1	100	xi:X7 xi:X13 xi:X9	xi:X7 31200 xi:X13 31800 | xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	0	40	xi:X7 xi:X5 xi:X3 xi:de:09999:200:1:1 xi:de:09999:100	xi:X7 33000 xi:de:09999:100 35400	every day	-
+xi:de:09999:200:1:1	0	30	xi:X7 xi:X5 xi:X3 xi:de:09999:200:1:1	xi:X7 33000 xi:de:09999:200:1:1 34800	every day	-
+## xi:X7 maxTransfers 4
+xi:X10	1	102	xi:X7 xi:X13 xi:X9 xi:X10	xi:X7 31200 xi:X13 31800 | xi:X13 36000 xi:X10 37320	every day	-
+xi:X13	0	10	xi:X7 xi:X13	xi:X7 31200 xi:X13 31800	every day	-
+xi:X3	0	20	xi:X7 xi:X5 xi:X3	xi:X7 33000 xi:X3 34200	every day	-
+xi:X5	0	10	xi:X7 xi:X5	xi:X7 33000 xi:X5 33600	every day	-
+xi:X7	0	0	xi:X7		every day	-
+xi:X9	1	100	xi:X7 xi:X13 xi:X9	xi:X7 31200 xi:X13 31800 | xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	0	40	xi:X7 xi:X5 xi:X3 xi:de:09999:200:1:1 xi:de:09999:100	xi:X7 33000 xi:de:09999:100 35400	every day	-
+xi:de:09999:200:1:1	0	30	xi:X7 xi:X5 xi:X3 xi:de:09999:200:1:1	xi:X7 33000 xi:de:09999:200:1:1 34800	every day	-
+## xi:X7 maxTransfers 5
+xi:X10	1	102	xi:X7 xi:X13 xi:X9 xi:X10	xi:X7 31200 xi:X13 31800 | xi:X13 36000 xi:X10 37320	every day	-
+xi:X13	0	10	xi:X7 xi:X13	xi:X7 31200 xi:X13 31800	every day	-
+xi:X3	0	20	xi:X7 xi:X5 xi:X3	xi:X7 33000 xi:X3 34200	every day	-
+xi:X5	0	10	xi:X7 xi:X5	xi:X7 33000 xi:X5 33600	every day	-
+xi:X7	0	0	xi:X7		every day	-
+xi:X9	1	100	xi:X7 xi:X13 xi:X9	xi:X7 31200 xi:X13 31800 | xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	0	40	xi:X7 xi:X5 xi:X3 xi:de:09999:200:1:1 xi:de:09999:100	xi:X7 33000 xi:de:09999:100 35400	every day	-
+xi:de:09999:200:1:1	0	30	xi:X7 xi:X5 xi:X3 xi:de:09999:200:1:1	xi:X7 33000 xi:de:09999:200:1:1 34800	every day	-
+## xi:X9 maxTransfers 0
+xi:X10	0	2	xi:X9 xi:X10	xi:X9 37200 xi:X10 37320	every day	-
+xi:X9	0	0	xi:X9		every day	-
+## xi:X9 maxTransfers 1
+xi:X10	0	2	xi:X9 xi:X10	xi:X9 37200 xi:X10 37320	every day	-
+xi:X9	0	0	xi:X9		every day	-
+## xi:X9 maxTransfers 2
+xi:X10	0	2	xi:X9 xi:X10	xi:X9 37200 xi:X10 37320	every day	-
+xi:X9	0	0	xi:X9		every day	-
+## xi:X9 maxTransfers 3
+xi:X10	0	2	xi:X9 xi:X10	xi:X9 37200 xi:X10 37320	every day	-
+xi:X9	0	0	xi:X9		every day	-
+## xi:X9 maxTransfers 4
+xi:X10	0	2	xi:X9 xi:X10	xi:X9 37200 xi:X10 37320	every day	-
+xi:X9	0	0	xi:X9		every day	-
+## xi:X9 maxTransfers 5
+xi:X10	0	2	xi:X9 xi:X10	xi:X9 37200 xi:X10 37320	every day	-
+xi:X9	0	0	xi:X9		every day	-
+## xi:de:09999:100 maxTransfers 0
+xi:X13	0	50	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13	xi:de:09999:100 28800 xi:X13 31800	every day	-
+xi:X3	0	20	xi:de:09999:100 xi:de:09999:200 xi:X3	xi:de:09999:100 28800 xi:X3 30000	every day	-
+xi:X5	0	30	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:X5	xi:de:09999:100 28800 xi:X5 30600	every day	-
+xi:X7	0	40	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:X5 xi:X7	xi:de:09999:100 28800 xi:X7 31200	every day	-
+xi:de:09999:100	0	0	xi:de:09999:100		every day	-
+xi:de:09999:200	0	10	xi:de:09999:100 xi:de:09999:200	xi:de:09999:100 28800 xi:de:09999:200 29400	every day	-
+## xi:de:09999:100 maxTransfers 1
+xi:X10	1	142	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13 xi:X9 xi:X10	xi:de:09999:100 28800 xi:X13 31800 | xi:X13 36000 xi:X10 37320	every day	-
+xi:X13	0	50	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13	xi:de:09999:100 28800 xi:X13 31800	every day	-
+xi:X3	0	20	xi:de:09999:100 xi:de:09999:200 xi:X3	xi:de:09999:100 28800 xi:X3 30000	every day	-
+xi:X5	0	30	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:X5	xi:de:09999:100 28800 xi:X5 30600	every day	-
+xi:X7	0	40	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:X5 xi:X7	xi:de:09999:100 28800 xi:X7 31200	every day	-
+xi:X9	1	140	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13 xi:X9	xi:de:09999:100 28800 xi:X13 31800 | xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	0	0	xi:de:09999:100		every day	-
+xi:de:09999:200	0	10	xi:de:09999:100 xi:de:09999:200	xi:de:09999:100 28800 xi:de:09999:200 29400	every day	-
+xi:de:09999:200:1:1	1	100	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:de:09999:200:1:1	xi:de:09999:100 28800 xi:X3 30000 | xi:X3 34200 xi:de:09999:200:1:1 34800	every day	-
+## xi:de:09999:100 maxTransfers 2
+xi:X10	1	142	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13 xi:X9 xi:X10	xi:de:09999:100 28800 xi:X13 31800 | xi:X13 36000 xi:X10 37320	every day	-
+xi:X13	0	50	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13	xi:de:09999:100 28800 xi:X13 31800	every day	-
+xi:X3	0	20	xi:de:09999:100 xi:de:09999:200 xi:X3	xi:de:09999:100 28800 xi:X3 30000	every day	-
+xi:X5	0	30	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:X5	xi:de:09999:100 28800 xi:X5 30600	every day	-
+xi:X7	0	40	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:X5 xi:X7	xi:de:09999:100 28800 xi:X7 31200	every day	-
+xi:X9	1	140	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13 xi:X9	xi:de:09999:100 28800 xi:X13 31800 | xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	0	0	xi:de:09999:100		every day	-
+xi:de:09999:200	0	10	xi:de:09999:100 xi:de:09999:200	xi:de:09999:100 28800 xi:de:09999:200 29400	every day	-
+xi:de:09999:200:1:1	1	100	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:de:09999:200:1:1	xi:de:09999:100 28800 xi:X3 30000 | xi:X3 34200 xi:de:09999:200:1:1 34800	every day	-
+## xi:de:09999:100 maxTransfers 3
+xi:X10	1	142	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13 xi:X9 xi:X10	xi:de:09999:100 28800 xi:X13 31800 | xi:X13 36000 xi:X10 37320	every day	-
+xi:X13	0	50	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13	xi:de:09999:100 28800 xi:X13 31800	every day	-
+xi:X3	0	20	xi:de:09999:100 xi:de:09999:200 xi:X3	xi:de:09999:100 28800 xi:X3 30000	every day	-
+xi:X5	0	30	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:X5	xi:de:09999:100 28800 xi:X5 30600	every day	-
+xi:X7	0	40	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:X5 xi:X7	xi:de:09999:100 28800 xi:X7 31200	every day	-
+xi:X9	1	140	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13 xi:X9	xi:de:09999:100 28800 xi:X13 31800 | xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	0	0	xi:de:09999:100		every day	-
+xi:de:09999:200	0	10	xi:de:09999:100 xi:de:09999:200	xi:de:09999:100 28800 xi:de:09999:200 29400	every day	-
+xi:de:09999:200:1:1	1	100	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:de:09999:200:1:1	xi:de:09999:100 28800 xi:X3 30000 | xi:X3 34200 xi:de:09999:200:1:1 34800	every day	-
+## xi:de:09999:100 maxTransfers 4
+xi:X10	1	142	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13 xi:X9 xi:X10	xi:de:09999:100 28800 xi:X13 31800 | xi:X13 36000 xi:X10 37320	every day	-
+xi:X13	0	50	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13	xi:de:09999:100 28800 xi:X13 31800	every day	-
+xi:X3	0	20	xi:de:09999:100 xi:de:09999:200 xi:X3	xi:de:09999:100 28800 xi:X3 30000	every day	-
+xi:X5	0	30	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:X5	xi:de:09999:100 28800 xi:X5 30600	every day	-
+xi:X7	0	40	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:X5 xi:X7	xi:de:09999:100 28800 xi:X7 31200	every day	-
+xi:X9	1	140	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13 xi:X9	xi:de:09999:100 28800 xi:X13 31800 | xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	0	0	xi:de:09999:100		every day	-
+xi:de:09999:200	0	10	xi:de:09999:100 xi:de:09999:200	xi:de:09999:100 28800 xi:de:09999:200 29400	every day	-
+xi:de:09999:200:1:1	1	100	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:de:09999:200:1:1	xi:de:09999:100 28800 xi:X3 30000 | xi:X3 34200 xi:de:09999:200:1:1 34800	every day	-
+## xi:de:09999:100 maxTransfers 5
+xi:X10	1	142	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13 xi:X9 xi:X10	xi:de:09999:100 28800 xi:X13 31800 | xi:X13 36000 xi:X10 37320	every day	-
+xi:X13	0	50	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13	xi:de:09999:100 28800 xi:X13 31800	every day	-
+xi:X3	0	20	xi:de:09999:100 xi:de:09999:200 xi:X3	xi:de:09999:100 28800 xi:X3 30000	every day	-
+xi:X5	0	30	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:X5	xi:de:09999:100 28800 xi:X5 30600	every day	-
+xi:X7	0	40	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:X5 xi:X7	xi:de:09999:100 28800 xi:X7 31200	every day	-
+xi:X9	1	140	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13 xi:X9	xi:de:09999:100 28800 xi:X13 31800 | xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	0	0	xi:de:09999:100		every day	-
+xi:de:09999:200	0	10	xi:de:09999:100 xi:de:09999:200	xi:de:09999:100 28800 xi:de:09999:200 29400	every day	-
+xi:de:09999:200:1:1	1	100	xi:de:09999:100 xi:de:09999:200 xi:X3 xi:de:09999:200:1:1	xi:de:09999:100 28800 xi:X3 30000 | xi:X3 34200 xi:de:09999:200:1:1 34800	every day	-
+## xi:de:09999:200 maxTransfers 0
+xi:X13	0	40	xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13	xi:de:09999:200 29400 xi:X13 31800	every day	-
+xi:X3	0	10	xi:de:09999:200 xi:X3	xi:de:09999:200 29400 xi:X3 30000	every day	-
+xi:X5	0	20	xi:de:09999:200 xi:X3 xi:X5	xi:de:09999:200 29400 xi:X5 30600	every day	-
+xi:X7	0	30	xi:de:09999:200 xi:X3 xi:X5 xi:X7	xi:de:09999:200 29400 xi:X7 31200	every day	-
+xi:de:09999:200	0	0	xi:de:09999:200		every day	-
+## xi:de:09999:200 maxTransfers 1
+xi:X10	1	132	xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13 xi:X9 xi:X10	xi:de:09999:200 29400 xi:X13 31800 | xi:X13 36000 xi:X10 37320	every day	-
+xi:X13	0	40	xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13	xi:de:09999:200 29400 xi:X13 31800	every day	-
+xi:X3	0	10	xi:de:09999:200 xi:X3	xi:de:09999:200 29400 xi:X3 30000	every day	-
+xi:X5	0	20	xi:de:09999:200 xi:X3 xi:X5	xi:de:09999:200 29400 xi:X5 30600	every day	-
+xi:X7	0	30	xi:de:09999:200 xi:X3 xi:X5 xi:X7	xi:de:09999:200 29400 xi:X7 31200	every day	-
+xi:X9	1	130	xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13 xi:X9	xi:de:09999:200 29400 xi:X13 31800 | xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	1	100	xi:de:09999:200 xi:X3 xi:de:09999:200:1:1 xi:de:09999:100	xi:de:09999:200 29400 xi:X3 30000 | xi:X3 34200 xi:de:09999:100 35400	every day	-
+xi:de:09999:200	0	0	xi:de:09999:200		every day	-
+xi:de:09999:200:1:1	1	90	xi:de:09999:200 xi:X3 xi:de:09999:200:1:1	xi:de:09999:200 29400 xi:X3 30000 | xi:X3 34200 xi:de:09999:200:1:1 34800	every day	-
+## xi:de:09999:200 maxTransfers 2
+xi:X10	1	132	xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13 xi:X9 xi:X10	xi:de:09999:200 29400 xi:X13 31800 | xi:X13 36000 xi:X10 37320	every day	-
+xi:X13	0	40	xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13	xi:de:09999:200 29400 xi:X13 31800	every day	-
+xi:X3	0	10	xi:de:09999:200 xi:X3	xi:de:09999:200 29400 xi:X3 30000	every day	-
+xi:X5	0	20	xi:de:09999:200 xi:X3 xi:X5	xi:de:09999:200 29400 xi:X5 30600	every day	-
+xi:X7	0	30	xi:de:09999:200 xi:X3 xi:X5 xi:X7	xi:de:09999:200 29400 xi:X7 31200	every day	-
+xi:X9	1	130	xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13 xi:X9	xi:de:09999:200 29400 xi:X13 31800 | xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	1	100	xi:de:09999:200 xi:X3 xi:de:09999:200:1:1 xi:de:09999:100	xi:de:09999:200 29400 xi:X3 30000 | xi:X3 34200 xi:de:09999:100 35400	every day	-
+xi:de:09999:200	0	0	xi:de:09999:200		every day	-
+xi:de:09999:200:1:1	1	90	xi:de:09999:200 xi:X3 xi:de:09999:200:1:1	xi:de:09999:200 29400 xi:X3 30000 | xi:X3 34200 xi:de:09999:200:1:1 34800	every day	-
+## xi:de:09999:200 maxTransfers 3
+xi:X10	1	132	xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13 xi:X9 xi:X10	xi:de:09999:200 29400 xi:X13 31800 | xi:X13 36000 xi:X10 37320	every day	-
+xi:X13	0	40	xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13	xi:de:09999:200 29400 xi:X13 31800	every day	-
+xi:X3	0	10	xi:de:09999:200 xi:X3	xi:de:09999:200 29400 xi:X3 30000	every day	-
+xi:X5	0	20	xi:de:09999:200 xi:X3 xi:X5	xi:de:09999:200 29400 xi:X5 30600	every day	-
+xi:X7	0	30	xi:de:09999:200 xi:X3 xi:X5 xi:X7	xi:de:09999:200 29400 xi:X7 31200	every day	-
+xi:X9	1	130	xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13 xi:X9	xi:de:09999:200 29400 xi:X13 31800 | xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	1	100	xi:de:09999:200 xi:X3 xi:de:09999:200:1:1 xi:de:09999:100	xi:de:09999:200 29400 xi:X3 30000 | xi:X3 34200 xi:de:09999:100 35400	every day	-
+xi:de:09999:200	0	0	xi:de:09999:200		every day	-
+xi:de:09999:200:1:1	1	90	xi:de:09999:200 xi:X3 xi:de:09999:200:1:1	xi:de:09999:200 29400 xi:X3 30000 | xi:X3 34200 xi:de:09999:200:1:1 34800	every day	-
+## xi:de:09999:200 maxTransfers 4
+xi:X10	1	132	xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13 xi:X9 xi:X10	xi:de:09999:200 29400 xi:X13 31800 | xi:X13 36000 xi:X10 37320	every day	-
+xi:X13	0	40	xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13	xi:de:09999:200 29400 xi:X13 31800	every day	-
+xi:X3	0	10	xi:de:09999:200 xi:X3	xi:de:09999:200 29400 xi:X3 30000	every day	-
+xi:X5	0	20	xi:de:09999:200 xi:X3 xi:X5	xi:de:09999:200 29400 xi:X5 30600	every day	-
+xi:X7	0	30	xi:de:09999:200 xi:X3 xi:X5 xi:X7	xi:de:09999:200 29400 xi:X7 31200	every day	-
+xi:X9	1	130	xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13 xi:X9	xi:de:09999:200 29400 xi:X13 31800 | xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	1	100	xi:de:09999:200 xi:X3 xi:de:09999:200:1:1 xi:de:09999:100	xi:de:09999:200 29400 xi:X3 30000 | xi:X3 34200 xi:de:09999:100 35400	every day	-
+xi:de:09999:200	0	0	xi:de:09999:200		every day	-
+xi:de:09999:200:1:1	1	90	xi:de:09999:200 xi:X3 xi:de:09999:200:1:1	xi:de:09999:200 29400 xi:X3 30000 | xi:X3 34200 xi:de:09999:200:1:1 34800	every day	-
+## xi:de:09999:200 maxTransfers 5
+xi:X10	1	132	xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13 xi:X9 xi:X10	xi:de:09999:200 29400 xi:X13 31800 | xi:X13 36000 xi:X10 37320	every day	-
+xi:X13	0	40	xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13	xi:de:09999:200 29400 xi:X13 31800	every day	-
+xi:X3	0	10	xi:de:09999:200 xi:X3	xi:de:09999:200 29400 xi:X3 30000	every day	-
+xi:X5	0	20	xi:de:09999:200 xi:X3 xi:X5	xi:de:09999:200 29400 xi:X5 30600	every day	-
+xi:X7	0	30	xi:de:09999:200 xi:X3 xi:X5 xi:X7	xi:de:09999:200 29400 xi:X7 31200	every day	-
+xi:X9	1	130	xi:de:09999:200 xi:X3 xi:X5 xi:X7 xi:X13 xi:X9	xi:de:09999:200 29400 xi:X13 31800 | xi:X13 36000 xi:X9 37200	every day	-
+xi:de:09999:100	1	100	xi:de:09999:200 xi:X3 xi:de:09999:200:1:1 xi:de:09999:100	xi:de:09999:200 29400 xi:X3 30000 | xi:X3 34200 xi:de:09999:100 35400	every day	-
+xi:de:09999:200	0	0	xi:de:09999:200		every day	-
+xi:de:09999:200:1:1	1	90	xi:de:09999:200 xi:X3 xi:de:09999:200:1:1	xi:de:09999:200 29400 xi:X3 30000 | xi:X3 34200 xi:de:09999:200:1:1 34800	every day	-
+## xi:de:09999:200:1:1 maxTransfers 0
+xi:de:09999:100	0	10	xi:de:09999:200:1:1 xi:de:09999:100	xi:de:09999:200:1:1 34800 xi:de:09999:100 35400	every day	-
+xi:de:09999:200:1:1	0	0	xi:de:09999:200:1:1		every day	-
+## xi:de:09999:200:1:1 maxTransfers 1
+xi:de:09999:100	0	10	xi:de:09999:200:1:1 xi:de:09999:100	xi:de:09999:200:1:1 34800 xi:de:09999:100 35400	every day	-
+xi:de:09999:200:1:1	0	0	xi:de:09999:200:1:1		every day	-
+## xi:de:09999:200:1:1 maxTransfers 2
+xi:de:09999:100	0	10	xi:de:09999:200:1:1 xi:de:09999:100	xi:de:09999:200:1:1 34800 xi:de:09999:100 35400	every day	-
+xi:de:09999:200:1:1	0	0	xi:de:09999:200:1:1		every day	-
+## xi:de:09999:200:1:1 maxTransfers 3
+xi:de:09999:100	0	10	xi:de:09999:200:1:1 xi:de:09999:100	xi:de:09999:200:1:1 34800 xi:de:09999:100 35400	every day	-
+xi:de:09999:200:1:1	0	0	xi:de:09999:200:1:1		every day	-
+## xi:de:09999:200:1:1 maxTransfers 4
+xi:de:09999:100	0	10	xi:de:09999:200:1:1 xi:de:09999:100	xi:de:09999:200:1:1 34800 xi:de:09999:100 35400	every day	-
+xi:de:09999:200:1:1	0	0	xi:de:09999:200:1:1		every day	-
+## xi:de:09999:200:1:1 maxTransfers 5
+xi:de:09999:100	0	10	xi:de:09999:200:1:1 xi:de:09999:100	xi:de:09999:200:1:1 34800 xi:de:09999:100 35400	every day	-
+xi:de:09999:200:1:1	0	0	xi:de:09999:200:1:1		every day	-

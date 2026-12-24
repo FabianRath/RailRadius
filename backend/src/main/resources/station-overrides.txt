@@ -82,3 +82,30 @@ sounder;SS02;merge;amtrak:TUK
 rail-runner;abq;merge;amtrak:ABQ
 rtd-denver;33727;merge;amtrak:DEN
 frontrunner;23073;merge;amtrak:PRO
+
+## Main halls and their underground platforms under another number, 50 to 280 m apart
+# Stuttgart Hauptbahnhof and Hauptbahnhof (tief)
+germany;de:08111:6118;merge;germany:de:08111:6115
+# Frankfurt (Main) Hauptbahnhof tief
+germany;de:06412:7010;merge;germany:de:06412:10
+# Leipzig Hbf, main hall and City-Tunnel
+germany;de:14713:8098205;merge;germany:de:14713:10811::06_G
+# München "Hauptbahnhof (U, Tram)", where the feed has the S-Bahn's tunnel platforms
+germany;de:09162:6;merge;germany:de:09162:100
+# Milano Porta Garibaldi Passante, the platforms of the S lines' tunnel
+italy-trenord;S01647;merge;italy:IT::StopPlace:railTRENITALIA:830001645
+# Paris Montparnasse Vaugirard, a hall that the feed puts at the same place
+france;StopArea:OCE87391102;merge;france:StopArea:OCE87391003
+# Venezia Mestre's track 1, "Venezia Mestre Binario 1 Giardino"
+italy;IT::StopPlace:railTRENITALIA:830014916;merge;italy:IT::StopPlace:otherTRENITALIA:830002589
+
+## One interchange under two names
+# Lugano FLP, the terminus of the line to Ponte Tresa, ~200 m below the SBB station
+switzerland;8505391;merge;switzerland:8505300
+# Napoli Afragola: Trenitalia's "NA Afragola PES", Italo's stop 214 m and EAV's "Afragola Alta Velocità Rfi" 218 m off
+italy-italo;IT::StopPlace:NAF;merge;italy:IT::StopPlace:railTRENITALIA:830009988
+italy-eav;6722;merge;italy:IT::StopPlace:railTRENITALIA:830009988
+# Avignon TGV, which Trenitalia France's feed puts at Avignon Centre, 2.7 km away
+trenitalia-france;10016;merge;france:StopArea:OCE87318964
+# Renfe's long-distance and suburban trains at one place, "Callosa de Segura-Cox" and "Callosa de Segura"
+spain;03412;merge;spain-cercanias:62003

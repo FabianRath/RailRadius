@@ -17,6 +17,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /**
  * The merged rail network of all feeds while they are loaded from the zips: stations, edges, every trip's stops and
@@ -83,6 +85,21 @@ final class RailNetwork {
 
     Set<String> getTripsAtStop(String stopId) {
         return stopTrips.getOrDefault(stopId, Collections.emptySet());
+    }
+
+    /** Those of the trips at the stop that let passengers on or off there; none at a place trains only pass. */
+    Stream<String> passengerTripsAtStop(String stopId) {
+        return getTripsAtStop(stopId).stream().filter(tripId -> {
+            byte[] access = getStopAccess(tripId);
+            if (access.length == 0) return true;
+            List<String> stops = getStopsOnTrip(tripId);
+            return IntStream.range(0, stops.size())
+                    .anyMatch(stop -> stops.get(stop).equals(stopId) && !StopAccess.isClosed(access, stop));
+        });
+    }
+
+    boolean isPassengerStop(String stopId) {
+        return passengerTripsAtStop(stopId).findAny().isPresent();
     }
 
     List<String> getStopsOnTrip(String tripId) {

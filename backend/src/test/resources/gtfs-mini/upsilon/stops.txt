@@ -1,0 +1,6 @@
+stop_id,stop_name,stop_lat,stop_lon,parent_station
+C1,Upsilon Central,50.1000,30.1000,
+C2,Upsilon East,50.1000,30.2000,
+C3,Upsilon North,50.2000,30.3000,
+ka:10000:1,Upsilon Riverside,50.5009,31.3300,
+C5,Nordkreuz,50.8955,31.1005,

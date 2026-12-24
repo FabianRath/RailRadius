@@ -14,6 +14,8 @@ class StationCodesTest {
         assertThat(codes.of("france:StopArea:OCE87146217")).as("check digit dropped").contains("8714621");
         assertThat(codes.of("italy:IT::StopPlace:otherTRENITALIA:830006040")).contains("8306040");
         assertThat(codes.of("italy-trenord:S06040")).contains("8306040");
+        assertThat(codes.of("belgien:gs:nmbssncb:S8821121")).contains("8821121");
+        assertThat(codes.of("european-sleeper:8821121")).contains("8821121");
         assertThat(codes.of("italy:IT::StopPlace:railTRENITALIA:810003877")).contains("8103877");
         assertThat(codes.of("austria:Pat:47:3877")).contains("8103877");
         assertThat(codes.of("slovakia:5616446")).contains("5616446");

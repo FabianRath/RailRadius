@@ -20,6 +20,8 @@ final class StationNameMatcher {
     private static final Pattern COUNTRY_SUFFIX = Pattern.compile("\\s*\\(\\p{Alpha}{2}\\)\\s*$");
     // Italian feeds abbreviate "Centrale"; the dot would otherwise split it into two words
     private static final Pattern CENTRALE_ABBREVIATION = Pattern.compile("(?<![a-z])c\\.le(?![a-z])");
+    // "Praha hl.n." is "Praha hlavní nádraží"
+    private static final Pattern HLAVNI_NADRAZI_ABBREVIATION = Pattern.compile("(?<![a-z])hl\\. ?n\\.?(?![a-z])");
     /**
      * Words that say "station", and link words; they don't tell two stations of one place apart. "tsentralna" is
      * from the Bulgarian "Централна гара" (central station), the name of each city's main station.
@@ -91,6 +93,7 @@ final class StationNameMatcher {
 
     private static Set<String> words(String foldedName) {
         String name = CENTRALE_ABBREVIATION.matcher(Romanization.romanizeFolded(foldedName)).replaceAll("centrale");
+        name = HLAVNI_NADRAZI_ABBREVIATION.matcher(name).replaceAll("hlavni nadrazi");
         return Arrays.stream(WORD_SEPARATORS.split(name))
                 .map(StationNameMatcher::normalizeWord)
                 .filter(word -> !word.isEmpty() && !GENERIC_WORDS.contains(word))
