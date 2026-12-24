@@ -7,7 +7,7 @@ server:
   # The browser engine's search.wasm (#12) goes out gzipped: 0.08 instead of 0.22 MB; the browser data file is gzipped
   # already, and so are the rail tiles (#173), sent as stored. JSON such as the station labels (#108) shrinks to about a
   # quarter (dev data: 72 instead of 277 KB), the page's own files to a fifth to a third and the SSE stream
-  # (text/event-stream) to a sixth. Tomcat flushes the gzip with every event, so each round still arrives at once
+  # (text/event-stream) to a fifth. Tomcat flushes the gzip with every event, so each round still arrives at once
   compression:
     enabled: true
     mime-types: application/wasm,application/json,text/html,text/css,text/javascript,image/svg+xml,text/event-stream
