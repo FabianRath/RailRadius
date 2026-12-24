@@ -252,7 +252,7 @@ test('a deep link runs its search', async ({ page }) => {
     await openJourneyToDestination(page);
 });
 
-test('a browser engine that stops working gives the search to the server', async ({ page }) => {
+test('a search the browser engine has outdated data for goes to the server', async ({ page }) => {
     const engineLoaded = page.waitForEvent('console', message => message.text().startsWith('Searches now run'));
     const seen = watchSearches(page);
     await openPage(page);
