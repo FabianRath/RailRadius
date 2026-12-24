@@ -32,6 +32,15 @@ test('a name that has the number is the title', () => {
     assert.equal(title('G106', 'G106'), 'G106');
 });
 
+test('a category of two trains is one category', () => {
+    assert.equal(title('IC', 'EC/IC 231 Gedania'), 'EC/IC 231 Gedania');
+});
+
+test('a name that ends in the number keeps it once', () => {
+    assert.equal(title('EC 342 BARTÓK BÉLA', '342'), 'EC 342 BARTÓK BÉLA');
+    assert.equal(title('EC 342 BARTÓK BÉLA', 'EC 342'), 'EC 342 BARTÓK BÉLA');
+});
+
 test('a line without a train number is the title', () => {
     assert.equal(title('RER B', null), 'RER B');
 });

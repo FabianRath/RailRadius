@@ -20,6 +20,47 @@ trenitalia-france;name;^.*/.*$;Frecciarossa
 trenitalia-france;direction;^.*/(?!Milano Centrale$).*$;
 trenitalia-france;direction;^.*/;
 brightline;name;.*;Brightline
+# "TGV" and "TGV 6461", in Spain
+spain-ouigo;name;^TGV$;OUIGO
+spain-ouigo;number;^TGV ;
+# "Ø Göteborg-Halmstad-Helsingborg-Malmö-Købe", cut off
+norway;name;^Ø .*$;Öresundståg
+# "KONYA-İZMİR (BASMANE)"
+turkey;name;^.*-.*$;
+turkey;headsign;^\d+ .*-.*$;
+# Codes of lines, by their names in route_long_name
+adelaide-metro;name;^BEL$;Belair
+adelaide-metro;name;^FLNDRS$;Flinders
+adelaide-metro;name;^GAW$;Gawler
+adelaide-metro;name;^GAWC$;Gawler Central
+adelaide-metro;name;^GRNG$;Grange
+adelaide-metro;name;^NOAR$;Noarlunga
+adelaide-metro;name;^OSBORN$;Osborne
+adelaide-metro;name;^OUTHA$;Outer Harbor
+adelaide-metro;name;^PTDOCK$;Port Dock
+adelaide-metro;name;^SALIS$;Salisbury
+adelaide-metro;name;^SEAFRD$;Seaford
+go-transit;name;^BR$;Barrie
+go-transit;name;^KI$;Kitchener
+go-transit;name;^LE$;Lakeshore East
+go-transit;name;^LW$;Lakeshore West
+go-transit;name;^MI$;Milton
+go-transit;name;^RH$;Richmond Hill
+go-transit;name;^ST$;Stouffville
+exo;name;^CA$;Candiac
+exo;name;^MA$;Mascouche
+exo;name;^SH$;Mont-Saint-Hilaire
+exo;name;^SJ$;Saint-Jérôme
+exo;name;^VH$;Vaudreuil/Hudson
+italy-cotral;name;^ROMALIDO$;Metromare
+italy-cotral;name;^RV(?:URB|EXT)$;Roma-Viterbo
+capitol-corridor;name;^CC$;Capitol Corridor
+# "SHBR", from Shorncliffe to Brisbane: the direction says it
+translink-seq;name;^[A-Z]{4}$;
+# Newlines, encoded for an address; a name has up to three
+japan;name;%0a;
+japan;name;%0a(?=.);
+japan;name;(?<=.)%0a;
 ireland;name;^rail$;
 # "Lisburn - Belfast Great Central", "Zilupe - Rīga": the route in place of a name
 northern-ireland;name;^.* - .*$;NIR
@@ -46,11 +87,32 @@ france-idf;name;^[H-V]$;Transilien $0
 france-idf;number;^[A-Z]{4}\d+$;
 france-idf;number;^1\d{5}(-\d+)?$;
 france-idf;headsign;^[A-Z]{4}$;
+france;operator;^OCEdefault$;SNCF VOYAGEURS
 # "SUD_IV15", the region's trains between Marseille and Nice
 france-trsi;name;.*;ZOU!
 france-trsi;operator;.*;Transdev
 # "Madrid – Sevilla"
 spain-iryo;name;.*;iryo
+# Czech trains under their timetable's number, and numbers the feed makes up ("CD 030", "1800054"). Both lines or
+# none: without the second alone, ThroughTrains would take 030 for the number of a train
+germany;name;^CD 0\d\d$;
+germany;number;^\d{7}$;
+# "vlexx1", "DB-Zug  (nicht VVS)1", "NE-Zug (VVS)"
+germany;operator;(?<=[\p{L})])\d$;
+germany;operator;^(?:DB|NE)-Zug .*$;
+austria;operator;^OEBB Personenverkehr AG Kundenservice$;ÖBB-Personenverkehr AG
+# "BLS-bls (BLS AG (bls))"
+switzerland;operator;^[^()]+ \((.+)\)$;$1
+switzerland;operator; \([a-z]+\)$;
+# "K (HL 19000)"
+finland;number;^[A-Z] \(HL .*$;
+# The brand of an express, not a direction
+spain-cercanias;headsign;^CIVIS$;
+# "K22/K22 BUS": trains whose line has buses too
+poland;category;^K22/K22 BUS(?:/R)?$;K22
+# In Chinese and Korean, always the last station, which has an English name
+china;headsign;.*;
+south-korea;headsign;.*;
 # Two trains in place of their line, from Gödöllő
 hungary-hev;name;^HÉV H1201/H1231$;H8
 # "HÉV H7049" on the line "H7": with its H the number would look like the line's name

@@ -20,6 +20,7 @@ Nederlandse Spoorwegen;NS
 OEBB Personenverkehr AG Kundenservice;ÖBB
 PKP INTERCITY S.A.;PKP Intercity
 SBB (Schweizerische Bundesbahnen SBB);SBB
+Schweizerische Bundesbahnen SBB;SBB
 SNCF VOYAGEURS;SNCF
 TRENITALIA;Trenitalia
 vogtlandbahn - Die Länderbahn GmbH DLB;Die Länderbahn

@@ -3,8 +3,8 @@ import { t } from './i18n.js';
 
 // "Rijeka - Zagreb Glavni kolodvor", "Baku — Tbilisi": where the line runs, which the direction says already
 const ROUTE_DESCRIPTION = /\s[-–—→]\s/u;
-// "S 5584", "Os 11917", "TGV INOUI 8401"
-const CATEGORY_AND_NUMBER = /^(\p{L}[\p{L} ]*) (\d.*)$/u;
+// "S 5584", "Os 11917", "TGV INOUI 8401", "EC/IC 117"
+const CATEGORY_AND_NUMBER = /^(\p{L}[\p{L} /]*) (\d.*)$/u;
 // Shorter numbers are lines ("40" of Stockholm's commuter trains)
 const BARE_TRAIN_NUMBER = /^\d{3,}$/;
 
@@ -15,7 +15,7 @@ const BARE_TRAIN_NUMBER = /^\d{3,}$/;
  */
 export function trainTitle({ trainName: name, trainNumber: number }) {
     if (!number) return !name || BARE_TRAIN_NUMBER.test(name) ? numberTitle(name) : name;
-    if (name === number || name?.split(/\s+/).includes(number)) return name;
+    if (name === number || ` ${name ?? ''} `.includes(` ${number} `)) return name;
     const [, category, digits] = CATEGORY_AND_NUMBER.exec(number) ?? [];
     if (category) return name && isLineOf(name, category) ? `${name} (${digits})` : number;
     if (!name || ROUTE_DESCRIPTION.test(name) || /^\d+$/.test(name)) return numberTitle(number);
