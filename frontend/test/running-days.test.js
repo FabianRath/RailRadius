@@ -125,7 +125,7 @@ test('estimated days without a weekday pattern still list the dates', () => {
 
 test('estimated days are worded in the interface language', () => {
     setLanguage('de');
-    assert.equal(trainDaysText(days([1, 3, 5], 12), true), 'Meist Mo, Mi, Fr (keine Daten veröffentlicht)');
+    assert.equal(trainDaysText(days([1, 3, 5], 12), true), 'Meist Mo, Mi, Fr (genaue Tage nicht veröffentlicht)');
 });
 
 test('the days are named in the interface language', () => {
