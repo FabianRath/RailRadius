@@ -1,16 +1,18 @@
 package com.railradius.service;
 
+import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
-/** The per-feed fixes the feeds outside Europe need (#244), on gtfs-mini's testthai feed. */
+/** The per-feed fixes the feeds outside Europe need (#244), on gtfs-mini's testthai and testchina feeds. */
 class WorldFeedFixesTest {
 
     @TempDir
@@ -93,5 +95,34 @@ class WorldFeedFixesTest {
 
         assertThat(network.tripIds()).doesNotContain("testthai:TT6");
         assertThat(network.getStation("testthai:TG")).isNull();
+    }
+
+    @Test
+    void arrivalADayTooLateAtAStopOverMidnightLosesTheDay() throws IOException {
+        RailNetwork network = GtfsTestFixtures.network(tempDir, "testchina");
+
+        // CT1 arrives at 23:50 of the first day, which the feed gives as 47:50, and leaves at 24:09
+        assertThat(minutesOf(network, "testchina:CT1", "testchina:CA", "testchina:CB"))
+                .containsExactly(tuple(22 * 60, 23 * 60 + 50));
+        assertThat(minutesOf(network, "testchina:CT1", "testchina:CB", "testchina:CC"))
+                .containsExactly(tuple(24 * 60 + 9, 25 * 60));
+    }
+
+    @Test
+    void arrivalBeforeTimesThatRestartAfterMidnightKeepsItsDay() throws IOException {
+        RailNetwork network = GtfsTestFixtures.network(tempDir, "testchina");
+
+        // CT2 also leaves by its times before it arrives, but a day earlier it would arrive before it left Start
+        assertThat(minutesOf(network, "testchina:CT2", "testchina:CA", "testchina:CB"))
+                .containsExactly(tuple(24 * 60 + 40, 24 * 60 + 54));
+    }
+
+    /** Departure and arrival of the trip's connections between the two stations, in minutes since midnight. */
+    private static List<Tuple> minutesOf(RailNetwork network, String tripId, String fromStopId, String toStopId) {
+        return network.getConnections(fromStopId, toStopId).stream()
+                .filter(connection -> connection.getTripId().equals(tripId))
+                .map(connection -> tuple(connection.getDepartureTimeSeconds() / 60,
+                        connection.getArrivalTimeSeconds() / 60))
+                .toList();
     }
 }

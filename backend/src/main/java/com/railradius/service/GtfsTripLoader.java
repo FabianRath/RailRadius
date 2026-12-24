@@ -206,6 +206,7 @@ public class GtfsTripLoader {
             }
             stopTimes.sort(Comparator.comparingInt(GtfsStopTime::sequence));
             stopTimes = withUntimedStopsFilled(stopTimes, tables);
+            takeDayOffLateArrivals(stopTimes);
             if (hasPlaceholderTimes(stopTimes, tables)) {
                 counts.droppedTooFast++;
                 log.debug("  Dropped trip {}: placeholder times, hops faster than any train", tripEntry.getKey());
@@ -269,6 +270,22 @@ public class GtfsTripLoader {
             filled.add(new GtfsStopTime(st.stopId(), st.sequence(), arrivals[i], departures[i]));
         }
         return filled;
+    }
+
+    /**
+     * China's feed gives the arrival of some trains that stand at a station over midnight a day too late (47:50, then
+     * a departure at 24:09), which would make every journey past that stop a day longer. An arrival after its own
+     * departure loses a day if it then lies between the departure of the stop before and its own.
+     */
+    private static void takeDayOffLateArrivals(List<GtfsStopTime> stopTimes) {
+        for (int i = 1; i < stopTimes.size(); i++) {
+            GtfsStopTime st = stopTimes.get(i);
+            int dayEarlier = st.arrivalSeconds() - GtfsTime.SECONDS_PER_DAY;
+            if (st.arrivalSeconds() > st.departureSeconds() && dayEarlier <= st.departureSeconds()
+                    && dayEarlier >= stopTimes.get(i - 1).departureSeconds()) {
+                stopTimes.set(i, new GtfsStopTime(st.stopId(), st.sequence(), dayEarlier, st.departureSeconds()));
+            }
+        }
     }
 
     private static boolean hasPlaceholderTimes(List<GtfsStopTime> stopTimes, FeedTables tables) {

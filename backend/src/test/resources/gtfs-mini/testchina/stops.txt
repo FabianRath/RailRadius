@@ -1,0 +1,4 @@
+stop_id,stop_name,stop_lat,stop_lon,parent_station
+CA,China Start,36.6000,117.0000,
+CB,China Midnight,36.7000,117.1000,
+CC,China End,36.8000,117.2000,
