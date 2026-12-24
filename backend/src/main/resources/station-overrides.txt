@@ -1,12 +1,14 @@
 # Fixes for stops whose feed data is clearly wrong (StationOverrides, #115). The load applies them to the raw stops,
 # before any merging; StationSanity flags the stops that still look wrong, in the log and the admin panel.
 # Takes effect at the next load from the zips (admin panel: Reload GTFS), not on a start from the binary cache.
-# Format: source;raw stop_id as in stops.txt;action[;lat;lon or ;canonical stop ID]
+# Format: source;raw stop_id as in stops.txt;action[;lat;lon or ;canonical stop ID or ;name]
 #   move: puts the stop at lat;lon. A platform with this stop as its parent station moves with it.
 #   hide: drops the stop and its platforms; their trips run straight from the stop before to the stop after.
 #   checked: changes nothing; the stop was checked and is right, so StationSanity no longer flags it.
 #   merge;<canonical stop ID>: folds the stop into that station, which keeps its name and position (and stays the
 #     station whatever the merge rules decide); the stop's own name becomes a search name of it.
+#   english;<name>: the English name of a stop in another script, whose translation in the feed is wrong. For names in
+#     Latin letters use station-name-rules.txt.
 # Each line says why, with where the right position comes from.
 
 # 1° south of the real Passau Hbf (germany:de:09262:156); found in the #112 routing sweep
@@ -16,13 +18,17 @@ belgien;nmbssncb:s-passauhbf;move;48.573632;13.450776
 # covered countries (country), and Tehran's coordinates swapped happen to lie in Russia (range)
 turkey;1402;checked
 turkey;1403;checked
-# Trenitalia France puts "Avignon-TGV" and "Valence-TGV" at the stations in the towns, 2.7 and 9 km from the real ones.
+# Trenitalia France puts "Avignon-TGV", "Valence-TGV" and "Aix-en-Provence-TGV" at the stations in the towns, 2.7, 9 and
+# 12.8 km from the real ones.
 # The places are those of SNCF's feed; there they merge by name
 trenitalia-france;10016;move;43.92194;4.786136
 trenitalia-france;10017;move;44.991907;4.978652
+trenitalia-france;10015;move;43.455237;5.317534
 # Renfe puts "Callosa de Segura-Cox" on the high-speed line at Callosa de Segura on the old one, 1.6 km south; the place
 # is OSM's (way 491621368)
 spain;03412;move;38.137014;-0.875093
+# and "Medina del Campo AV" at Medina del Campo in the town, 3.1 km north; the place is OSM's
+spain;08240;move;41.29133;-4.92299
 # Trenitalia's Casalnuovo (new), between Napoli Afragola and Traccia, lies in the sea west of Capri. Its place is
 # OSM's "Casalnuovo (RFI)" on the line south of Napoli Afragola; EAV's Casalnuovo, 1.7 km east on the narrow-gauge
 # Napoli–Baiano line, is another station
@@ -140,3 +146,139 @@ italy-italo;IT::StopPlace:SDP;merge;italy:IT::StopPlace:otherTRENITALIA:83000266
 italy-italo;IT::StopPlace:SDC;merge;italy:IT::StopPlace:railTRENITALIA:830011727
 # København airport in the German feed, "Kopenhagen Flughafen", 263 m from the Swedish feed's "Copenhagen Airport"
 germany;000008601242;merge;sweden:860000858
+
+## One station under two names or places in two feeds, its trains listed twice
+# Rejseplanen's Swedish stops lie 2.1 and 2.6 km from the Swedish feed's; the same trains call at both, to the minute
+denmark;000007401554;merge;sweden:740001554
+denmark;000007415362;merge;sweden:740000020
+# The German feed has these stations under two IDs, 33 to 408 m apart, each train at both; Ostritz's station lies in
+# Poland, as Krzewina Zgorzelecka
+germany;de:13004:9005:1:1a;merge;germany:000008010324
+germany;de:14626:8625:1:Gl.1;merge;germany:000008010174
+germany;de:14626:9009:0:1;merge;germany:pl:unknown:EVANR-5100244
+germany;de:09180:30020:0:1;merge;germany:de:09180:99221:1:1
+germany;ch:23005:6;merge;germany:ch:1:sloid:90
+# Fangschleuse moved on 24 July 2026 (Wikipedia); trains still stand at the two stops of the old station too
+germany;de:12067:900310003;merge;germany:de:12067:900310031
+germany;de:12067:900310003:1:50;merge;germany:de:12067:900310031
+# Potůčky 3.4 km and Treviso Centrale 4.8 km from where the home feed and OSM have them
+germany;000000743054;merge;czechia:czptt:stop:CZ:74305
+italy-italo;IT::StopPlace:TRX;merge;italy:IT::StopPlace:otherTRENITALIA:830002712
+# Amtrak's "Martin Airport" is MARC's, 942 m away
+amtrak;MSA;merge;marc:11979
+go-transit;00159;merge;via-rail:367
+hungary;152470;merge;hungary:7258
+armenia;ararat_st;merge;armenia:ararat
+# Irun's main station, which Renfe serves, would take the name of Euskotren's Belaskoenea-Irun, 375 m away
+spain-euskotren;ES:Euskotren:StopPlace:2636:;merge;spain:11600
+
+## China: stations of new lines, 3 to 165 km from their place
+# The feed puts them on a neighbour or spreads them evenly between two known stations. The places are those of the
+# station of that Chinese name in OSM; the trains' times fit them (120 to 230 km/h)
+china;HOI;move;37.69773;115.63496
+china;OZU;move;33.59792;116.91824
+china;KBU;move;33.9414;116.73068
+china;QQI;move;37.07252;115.60515
+china;CEE;move;30.59746;104.19149
+china;RQI;move;38.70294;116.02126
+china;SJI;move;38.41446;115.93468
+china;SGB;move;46.61145;126.99858
+china;ZQI;move;37.32487;115.66572
+china;SZI;move;38.00489;115.67193
+china;APY;move;32.73289;108.94679
+china;GZU;move;33.25254;117.30463
+china;NGY;move;33.8549;109.0466
+china;AXB;move;47.72056;128.73493
+china;CCK;move;34.84784;115.49951
+china;ZTY;move;33.4415;109.10767
+china;ZCY;move;33.66025;109.0955
+china;MCU;move;33.21054;116.59356
+china;VVK;move;36.82285;115.7572
+china;NWH;move;32.00033;120.94979
+china;LPU;move;33.10628;116.18268
+china;QMB;move;46.85348;127.50161
+china;OJU;move;33.43832;116.95317
+china;TWK;move;36.00671;115.92394
+china;XWB;move;46.4068;126.9386
+china;KYB;move;46.00769;126.59321
+china;AGK;move;36.19711;115.88712
+china;YQU;move;33.07603;115.87422
+china;KJU;move;31.65887;118.06614
+china;RYB;move;47.20758;128.35019
+china;MNU;move;31.59422;118.49867
+china;YRO;move;37.32299;95.87001
+china;ZPU;move;31.59851;118.33291
+
+## China: wrong names in the feed's translations
+# The feed gives these stations the English name of another one, mostly a neighbour or an older station. Found by the
+# reading of each character in all other names of the feed
+# 重庆北
+china;CUW;english;Chongqingbei
+# 徐州东
+china;UUH/;english;Xuzhoudong
+# 香港西九龙
+china;XJA;english;Hong Kong West Kowloon
+# 河源东
+china;HEA;english;Heyuandong
+# 来宾北
+china;UCZ;english;Laibinbei
+# 邵阳
+china;SYQ;english;Shaoyang
+# 永州
+china;AOQ;english;Yongzhou
+# 泰安
+china;TMK;english;Taian
+# 温州北
+china;URH;english;Wenzhoubei
+# 湛江北
+china;ZMQ;english;Zhanjiangbei
+# 龙洞
+china;UGQ;english;Longdong
+# 青州市
+china;QZK;english;Qingzhoushi
+# 河池西
+china;HIZ;english;Hechixi
+# 沙坪坝
+china;CYW;english;Shapingba
+# 漯河
+china;LON;english;Luohe
+# 滕州东
+china;TEK;english;Tengzhoudong
+# 乐清东
+china;OLH;english;Yueqingdong
+# 道滘
+china;RRQ;english;Daojiao
+# 离堆公园
+china;INW;english;Liduigongyuan
+# 深井
+china;SHQ;english;Shenjing
+# 武汉东
+china;LFN;english;Wuhandong
+# 商丘东
+china;SIF;english;Shangqiudong
+# 黄石
+china;HSN;english;Huangshi
+# 蓬溪
+china;KZW;english;Pengxi
+# 帽儿山西
+china;MUB;english;Maoershanxi
+# 兴业
+china;SNZ;english;Xingye
+# 广水
+china;GSN;english;Guangshui
+# 连云港东
+china;UKH;english;Lianyungangdong
+# 轮台
+china;LAR;english;Luntai
+# 依安
+china;YAX;english;Yian
+# 湟源
+china;HNO;english;Huangyuan
+# 黄平
+china;VFW;english;Huangping
+# 翠屏
+china;YBW;english;Cuiping
+# 乐善村
+china;LUM;english;Leshancun
+# 哈尔盖
+china;HRJ;english;Haergai

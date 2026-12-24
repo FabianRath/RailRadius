@@ -117,6 +117,14 @@ class WorldFeedFixesTest {
                 .containsExactly(tuple(24 * 60 + 40, 24 * 60 + 54));
     }
 
+    @Test
+    void wrongEnglishNameIsCorrectedByHandAndForgotten() throws IOException {
+        TransitGraph graph = GtfsTestFixtures.load(tempDir, "testchina");
+
+        assertThat(graph.getStation("testchina:CB").getName()).isEqualTo("Xuzhoudong");
+        assertThat(graph.getTranslatedNames("testchina:CB")).containsExactly("徐州东");
+    }
+
     /** Departure and arrival of the trip's connections between the two stations, in minutes since midnight. */
     private static List<Tuple> minutesOf(RailNetwork network, String tripId, String fromStopId, String toStopId) {
         return network.getConnections(fromStopId, toStopId).stream()

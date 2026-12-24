@@ -143,7 +143,7 @@ public class GtfsFeedLoader {
             }
 
             List<AppliedStationOverride> appliedOverrides = new ArrayList<>();
-            Set<String> hiddenRawStops = stopLoader.applyOverrides(stops, source, appliedOverrides);
+            Set<String> hiddenRawStops = stopLoader.applyOverrides(stops, source, translations, appliedOverrides);
             Map<String, Station> stations = new HashMap<>();
             StationNameCasing casing =
                     StationNameCasing.of(zipFile, stops.values().stream()

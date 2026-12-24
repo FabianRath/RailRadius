@@ -11,3 +11,5 @@ sigma;SG99;hide
 sigma;SG8;checked
 # TU2 is merged into SG6, though they are far apart with different names; SG6 keeps its name and position
 tau;TU2;merge;sigma:SG6
+# The feed translates CB (徐州东) wrongly
+testchina;CB;english;Xuzhoudong
