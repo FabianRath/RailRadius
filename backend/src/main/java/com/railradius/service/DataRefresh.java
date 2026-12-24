@@ -79,12 +79,15 @@ class DataRefresh {
     @Value("${railradius.search.engine-dir}")
     private String engineDirectory;
 
+    // The app's beans the refresh needs, with all that they need; it starts without the rest
+    static final Class<?>[] BEANS = {FeedRegistry.class, FeedDownloader.class, FeedGate.class, ThinningCheck.class,
+            GtfsDirectory.class, GtfsParseConfig.class, GtfsFeedLoader.class, CountryLocator.class,
+            BinaryCacheStore.class, StationSanity.class, StationDeduplicator.class, NetworkRegions.class,
+            StationDisplayNames.class, GtfsStoreBuilder.class, DataRefresh.class};
+
     public static void main(String[] args) {
         int exitCode;
-        try (ConfigurableApplicationContext context = new SpringApplicationBuilder(FeedRegistry.class,
-                FeedDownloader.class, FeedGate.class, ThinningCheck.class, GtfsDirectory.class, GtfsParseConfig.class,
-                GtfsFeedLoader.class, CountryLocator.class, BinaryCacheStore.class, StationSanity.class,
-                StationDeduplicator.class, NetworkRegions.class, GtfsStoreBuilder.class, DataRefresh.class)
+        try (ConfigurableApplicationContext context = new SpringApplicationBuilder(BEANS)
                 .web(WebApplicationType.NONE).run(args)) {
             List<String> command = Stream.of(args).filter(arg -> !arg.startsWith("--")).toList();
             exitCode = context.getBean(DataRefresh.class).run(command, LocalDate.now());

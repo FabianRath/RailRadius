@@ -5,6 +5,7 @@ import com.railradius.model.Station;
 import com.railradius.util.Coordinates;
 import lombok.extern.slf4j.Slf4j;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -28,6 +29,8 @@ final class WrongTimes {
         }
     }
 
+    private record Ride(Hop hop, int departureSeconds, int arrivalSeconds) {}
+
     private WrongTimes() {}
 
     /** Removes such trips from the feed's trips; stations and services by their canonical IDs. */
@@ -40,16 +43,31 @@ final class WrongTimes {
                 .filter(connection -> tooFast.contains(Hop.of(connection)) && !isTooFast(connection, stations))
                 .map(Hop::of).collect(Collectors.toSet());
         int before = trips.size();
-        trips.removeIf(trip -> runsOnFewDays(trip, services) && trip.connections().stream().anyMatch(connection ->
-                possible.contains(Hop.of(connection)) && isTooFast(connection, stations)));
+        // A feed can cut a daily train into several trips by period, all with the same wrong time
+        Map<Ride, ServiceDays> daysByRide = new HashMap<>();
+        trips.forEach(trip -> wrongRides(trip, possible, stations).forEach(ride ->
+                daysByRide.merge(ride, daysOf(trip, services), ServiceDays::union)));
+        trips.removeIf(trip -> wrongRides(trip, possible, stations).anyMatch(ride -> isRare(daysByRide.get(ride))));
         if (trips.size() < before) {
             log.warn("  Dropped {} trips with a wrong time: faster than any train where others are not",
                     before - trips.size());
         }
     }
 
-    private static boolean runsOnFewDays(ParsedFeed.Trip trip, Map<String, ServiceDays> services) {
-        ServiceDays days = trip.serviceId() == null ? ServiceDays.EVERY_DAY : services.get(trip.serviceId());
+    /** The trip's hops with a wrong time. */
+    private static Stream<Ride> wrongRides(ParsedFeed.Trip trip, Set<Hop> possible, Map<String, Station> stations) {
+        return trip.connections().stream()
+                .filter(connection -> possible.contains(Hop.of(connection)) && isTooFast(connection, stations))
+                .map(connection -> new Ride(Hop.of(connection), connection.getDepartureTimeSeconds(),
+                        connection.getArrivalTimeSeconds()));
+    }
+
+    private static ServiceDays daysOf(ParsedFeed.Trip trip, Map<String, ServiceDays> services) {
+        return trip.serviceId() == null ? ServiceDays.EVERY_DAY
+                : services.getOrDefault(trip.serviceId(), ServiceDays.EVERY_DAY);
+    }
+
+    private static boolean isRare(ServiceDays days) {
         return days != ServiceDays.EVERY_DAY && days.dayCount() < RareTrainFilter.MIN_RUNNING_DAYS;
     }
 

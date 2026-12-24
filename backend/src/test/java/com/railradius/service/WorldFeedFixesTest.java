@@ -155,7 +155,8 @@ class WorldFeedFixesTest {
 
         assertThat(network.tripIds()).noneMatch(tripId -> tripId.startsWith("testkorea:KT3"))
                 .anyMatch(tripId -> tripId.startsWith("testkorea:KT4"))
-                .anyMatch(tripId -> tripId.startsWith("testkorea:KT7"));
+                .anyMatch(tripId -> tripId.startsWith("testkorea:KT7"))
+                .anyMatch(tripId -> tripId.startsWith("testkorea:KT8"));
     }
 
     private static List<String> firstAndLastDay(RailNetwork network, String tripId) {
