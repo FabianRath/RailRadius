@@ -6,6 +6,8 @@ mod arena;
 mod candidates;
 mod journey_days;
 mod limits;
+#[cfg(test)]
+mod oracle;
 mod parallel;
 mod progress;
 #[cfg(test)]
