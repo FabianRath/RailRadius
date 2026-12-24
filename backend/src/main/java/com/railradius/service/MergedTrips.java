@@ -128,7 +128,7 @@ record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int so
                         network.getServiceDays(pair.toTripId())))
                 .toList();
         List<Trip> trips = tripsByTimes.values().stream().flatMap(byNumber -> byNumber.values().stream()).toList();
-        return usable(ThroughTrains.joined(trips, seatPairs, network), tripIds.size());
+        return usable(ThroughTrains.joined(trips, seatPairs, network), network, tripIds.size());
     }
 
     /**
@@ -147,9 +147,10 @@ record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int so
 
     /**
      * The trips as passengers can ride them ({@link PassengerStops}), merged once more: a train one feed cuts can be
-     * whole in another, and trips can differ only in places closed to passengers.
+     * whole in another, and trips can differ only in places closed to passengers. Of two alike, one that is the same
+     * train from end to end stands for both: feeds keep passengers of two coupled trains seated in the one going on.
      */
-    private static MergedTrips usable(List<Trip> trips, int sourceTripCount) {
+    private static MergedTrips usable(List<Trip> trips, RailNetwork network, int sourceTripCount) {
         Map<TripKey, Trip> tripsByTimes = new LinkedHashMap<>();
         int closedStops = 0;
         int uselessTrips = 0;
@@ -160,13 +161,21 @@ record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int so
                 uselessTrips++;
                 continue;
             }
-            tripsByTimes.merge(TripKey.of(usable.get()), usable.get(), Trip::withMember);
+            tripsByTimes.merge(TripKey.of(usable.get()), usable.get(), (first, same) ->
+                    !isOneTrain(first, network) && isOneTrain(same, network)
+                            ? same.withMember(first) : first.withMember(same));
         }
         if (closedStops > 0) {
             log.info("Passenger stops: {} stop times where nobody can get on or off, or repeated, left out; "
                     + "{} trips gone", closedStops, uselessTrips);
         }
         return numbered(List.copyOf(tripsByTimes.values()), sourceTripCount);
+    }
+
+    /** Whether the trip goes on under no other train's number on its way ({@link JoinedTrainInfo}). */
+    private static boolean isOneTrain(Trip trip, RailNetwork network) {
+        TripInfo info = network.tripInfo(trip.tripId());
+        return info == null || info.earlier().isEmpty();
     }
 
     /** The trips with the stations they still stop at numbered in order of first appearance. */

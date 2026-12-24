@@ -125,6 +125,13 @@ class ThroughTrainsTest {
         assertThat(tripIds()).doesNotContain("phi:PH13", "phi:PH14", "phi:PH15", "chi:CH13", "chi:CH14");
     }
 
+    // The feed keeps passengers of both coupled trains seated in the one that goes on
+    @Test
+    void ofTwoJoinedTrainsAlikeTheOneThatKeepsItsNumberIsShown() {
+        assertThat(tripIds()).contains("chi:CH16+chi:CH17").doesNotContain("chi:CH15+chi:CH17");
+        assertThat(info("chi:CH16+chi:CH17").orElseThrow().trainNumber()).contains("912").doesNotContain("911");
+    }
+
     @Test
     void tripsWithAnInSeatTransferAreOneTrainWhateverTheirNumbers() {
         assertThat(trips("psi:PS1+psi:PS2")).containsExactly("Psi A 08:00 > Psi B 08:30/08:32 > Psi C 09:00");
