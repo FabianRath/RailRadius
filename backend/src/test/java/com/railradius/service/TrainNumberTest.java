@@ -23,6 +23,14 @@ class TrainNumberTest {
         assertThat(numberOf("5", "IC5")).isNull();
     }
 
+    // The German feed gives two Czech trains of the lines CD 036 and CD 037 one number of its own making
+    @Test
+    void aNumberLongerThanAnyTrainsNamesNone() {
+        assertThat(numberOf("1700007", "CD 037")).isNull();
+        assertThat(numberOf("0001700007", "CD 037")).isNull();
+        assertThat(numberOf("0000123456", "CD 037")).isEqualTo("123456");
+    }
+
     @Test
     void partsToldApartByALetterAreDifferentTrains() {
         assertThat(numberOf("612B", "TGV")).isNotEqualTo(numberOf("612E", "TGV"));
