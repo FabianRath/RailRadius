@@ -62,10 +62,11 @@ restore() {
     local name to
     while read -r name; do
         to=$(target "$name")
+        # Before anything goes, so that a rollback this stops can be run again, and the page is never served undated
+        [[ "$name" != frontend.tar || ! -e "$to.prev" ]] || find "$to.prev" -type f -exec touch {} +
         rm -rf "$to"
         if [[ -e "$to.prev" ]]; then
             mv -T "$to.prev" "$to"
-            [[ "$name" != frontend.tar ]] || find "$to" -type f -exec touch {} +
             say "restored $name"
         else
             say "removed $name (there was none before)"

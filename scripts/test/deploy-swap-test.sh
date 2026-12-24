@@ -123,6 +123,16 @@ touch "$dir/mark"
 run rollback > /dev/null
 [[ $(cat "$app/frontend/index.html") == 'new page' ]] || fail "rollback did not restore the frontend"
 page_newer_than_mark || fail "restored page keeps its old dates, so browsers keep the newer one"
+
+# A rollback that stops while it dates the page has taken nothing away yet, so it can be run again
+frontend_tar 'newest page'; sums
+run > /dev/null
+stub touch 'exit 1'
+! run rollback > /dev/null 2>&1 || fail "reported success although the page could not be dated"
+[[ $(cat "$app/frontend/index.html") == 'newest page' ]] || fail "changed the page without dating it"
+rm "$bin/touch"
+run rollback > /dev/null
+[[ $(cat "$app/frontend/index.html") == 'new page' ]] || fail "a repeated rollback did not restore the frontend"
 ! run something > /dev/null 2>&1 || fail "accepted an unknown argument"
 
 echo "deploy-swap: all checks passed"
