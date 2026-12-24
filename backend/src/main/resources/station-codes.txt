@@ -18,3 +18,6 @@ czechia;czptt:stop:SK:(\d{5});56$1
 spain;(\d{5});71$1
 spain-ouigo;00(\d{7});$1
 spain-iryo;(\d{5});71$1
+# gs:nmbssncb:S8821121: the code behind the agency
+belgien;gs:nmbssncb:S(\d{7});$1
+european-sleeper;(\d{7});$1

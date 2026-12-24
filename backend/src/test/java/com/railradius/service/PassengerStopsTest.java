@@ -70,6 +70,14 @@ class PassengerStopsTest {
     }
 
     @Test
+    void placeTrainsOnlyPassNeverStandsForAStation() throws IOException {
+        RailNetwork network = GtfsTestFixtures.network(tempDir, "nu");
+
+        assertThat(network.isPassengerStop("nu:NB")).isFalse();
+        assertThat(network.isPassengerStop("nu:NC")).isTrue();
+    }
+
+    @Test
     void stationWhereTheTrainOnlyLetsPassengersOnIsNotReachedButIsAStart() throws IOException {
         TransitGraph graph = GtfsTestFixtures.load(tempDir, "nu");
 

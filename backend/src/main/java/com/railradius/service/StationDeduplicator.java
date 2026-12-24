@@ -9,10 +9,15 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -20,26 +25,32 @@ import java.util.stream.Collectors;
  * Merges stations that are the same place after all feeds are loaded. The rules run in this order, each on the
  * stations the earlier ones left:
  * <ol>
- *   <li>exact-name duplicates within one feed, also where a feed lists a station's platforms as stops of their own:
- *       "Adelaide (Platform 1)" and "Adelaide (Platform 2)" become one "Adelaide";</li>
+ *   <li>stops of the same name within one feed, also where a feed lists a station's platforms, tracks or sides as stops
+ *       of their own ("Adelaide (Platform 1)" and "Adelaide (Platform 2)" become one "Adelaide") or adds the word for
+ *       station to one of them ("Xanten" and "Xanten, Bahnhof");</li>
+ *   <li>stops with the same German-style station number (DHID, {@code de:08111:6115}) close to each other: main hall
+ *       and underground platforms;</li>
  *   <li>stations of different feeds with the same station code ({@link StationCodes}) up to a few km apart, as one
  *       feed's coordinates can be that far off;</li>
  *   <li>stations of different feeds near each other with similar names ({@link StationNameMatcher}), or very near
- *       each other where one name has all the other's words;</li>
- *   <li>stations of different feeds near each other that share trains ({@link SharedTrainMatcher}): needs rules 2
- *       and 3 first, as it compares neighbouring stations;</li>
+ *       each other where one name has all the other's words, the most similar names first;</li>
+ *   <li>stations of different feeds near each other that share trains ({@link SharedTrainMatcher}): needs rules 3
+ *       and 4 first, as it compares neighbouring stations;</li>
  *   <li>a feed's stops abroad folded into the local feed's station ({@link ForeignStopSnapper}).</li>
  * </ol>
- * In rules 1 to 4 the better connected station survives; in rule 5 the local one. Last, the {@code merge} lines of
- * {@code station-overrides.txt} fold a stop into the station they name, which survives whatever the rules decided.
+ * Each rule takes its best pair first: the nearest, in rule 4 the most similar names. {@link StationMerges} keeps two
+ * stations apart that one trip calls at. In rules 1 to 5 the better connected station survives, in rule 6 the local
+ * one. Last, the {@code merge} lines of {@code station-overrides.txt} fold a stop into the station they name, which
+ * survives whatever the rules decided.
  */
 @Component
 @Slf4j
 @RequiredArgsConstructor
 public class StationDeduplicator {
 
-    // ~200 m
-    private static final double WITHIN_FEED_RADIUS_DEG = 0.002;
+    private static final double SAME_NAME_MAX_DISTANCE_METERS = 220;
+    // "Warszawa Zachodnia (Peron 9)" says which station it belongs to, so it may lie farther off: 307 m there
+    private static final double PLATFORM_MAX_DISTANCE_METERS = 500;
     // ~500 m
     private static final double CROSS_BORDER_RADIUS_DEG = 0.005;
     // Cross-border candidates are bucketed into ~1 km cells; only neighbouring cells are compared
@@ -52,9 +63,14 @@ public class StationDeduplicator {
     // The farthest true match on the full data is 3.8 km (Cavaria, Trenord / Swiss feed); a false one, the
     // Austrian numbers that repeat per state, is 160 km and more
     private static final double SAME_CODE_MAX_DISTANCE_METERS = 5000;
-    // A platform listed as a stop of its own, without a parent station (#77)
-    private static final Pattern PLATFORM_SUFFIX =
-            Pattern.compile("\\s*\\(platform\\b[^)]*\\)\\s*$", Pattern.CASE_INSENSITIVE);
+    // Stuttgart's and Leipzig's underground platforms lie 260-280 m from the main hall; stops of one number farther
+    // apart are other places of it, such as a bus station
+    private static final double SAME_NUMBER_MAX_DISTANCE_METERS = 500;
+    private static final Pattern STATION_WORD_SUFFIX = Pattern.compile(
+            "[\\s,]+(?:Bahnhof|Bhf|Bf|vasútállomás|railway station|station)\\.?$",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    // de:08111:6115 in de:08111:6115:1:2, also Austria's at:47:3883; the Swiss ch:1:... IDs are another scheme
+    private static final Pattern STATION_NUMBER = Pattern.compile("([a-z]{2}:\\d{2,}:[^:]+)(?::.*)?");
 
     private static final StationNameMatcher NAME_MATCHER = new StationNameMatcher();
 
@@ -65,32 +81,34 @@ public class StationDeduplicator {
         log.info("=== Station deduplication ===");
         assignCountries(network);
         UtcStations.giveLocalZones(network.stations());
-        Map<String, String> aliasToCanonical = findWithinFeedDuplicates(network);
-        mergeSameStationCodes(network, aliasToCanonical);
-        List<StationPair> candidates = crossBorderCandidates(network);
-        mergeSimilarNames(network, candidates, aliasToCanonical);
-        mergeSharedTrains(network, candidates, aliasToCanonical);
-        int snapped = ForeignStopSnapper.snap(network.stations(), NAME_MATCHER, aliasToCanonical);
+        // In ID order: the network's own order is that of a hash map
+        List<Station> stations = network.stations().stream().sorted(Comparator.comparing(Station::getId)).toList();
+        StationMerges merges = new StationMerges(network);
+        mergeWithinFeedDuplicates(stations, merges);
+        mergeSameStationNumbers(stations, merges);
+        mergeSameStationCodes(stations, merges);
+        List<StationPair> candidates = crossBorderCandidates(stations);
+        mergeSimilarNames(candidates, merges);
+        mergeSharedTrains(network, candidates, merges);
+        int snapped = ForeignStopSnapper.snap(stations, network, NAME_MATCHER, merges);
         log.info("  Foreign stops merged into the local station: {}", snapped);
-        mergeByOverride(network, aliasToCanonical);
-        if (!aliasToCanonical.isEmpty()) network.mergeStations(aliasToCanonical);
-        log.info("  Deduplication complete: {} total stations merged", aliasToCanonical.size());
+        mergeByOverride(network, merges);
+        if (!merges.aliasToCanonical().isEmpty()) network.mergeStations(merges.aliasToCanonical());
+        log.info("  Deduplication complete: {} total stations merged", merges.aliasToCanonical().size());
     }
 
-    /**
-     * Folds each stop that {@code station-overrides.txt} merges into the station it names. That station stays
-     * canonical: a rule that merged it into another station, perhaps the stop itself, is undone.
-     */
-    private static void mergeByOverride(RailNetwork network, Map<String, String> aliasToCanonical) {
+    /** Folds each stop that {@code station-overrides.txt} merges into the station it names, which stays canonical. */
+    private static void mergeByOverride(RailNetwork network, StationMerges merges) {
         for (AppliedStationOverride merge : network.appliedOverrides()) {
             if (!"merge".equals(merge.getAction())) continue;
-            if (network.getStation(merge.getStopId()) == null || network.getStation(merge.getMergedInto()) == null) {
+            Station stop = network.getStation(merge.getStopId());
+            Station station = network.getStation(merge.getMergedInto());
+            if (stop == null || station == null) {
                 log.warn("  Station override merge {} -> {}: no such station, skipped", merge.getStopId(),
                         merge.getMergedInto());
                 continue;
             }
-            aliasToCanonical.remove(merge.getMergedInto());
-            aliasToCanonical.put(merge.getStopId(), merge.getMergedInto());
+            merges.mergeByHand(stop, station);
         }
     }
 
@@ -112,152 +130,154 @@ public class StationDeduplicator {
         }
     }
 
-    private Map<String, String> findWithinFeedDuplicates(RailNetwork network) {
-        Map<String, List<Station>> byName = new HashMap<>();
-        for (Station station : network.stations()) {
-            if (station.getName() != null) {
-                byName.computeIfAbsent(withoutPlatform(station.getName()), k -> new ArrayList<>()).add(station);
-            }
-        }
-
-        Map<String, String> aliasToCanonical = new HashMap<>();
-        for (List<Station> sameName : byName.values()) {
-            if (sameName.size() < 2) continue;
-            Map<String, List<Station>> bySource = sameName.stream()
-                    .collect(Collectors.groupingBy(s -> StopIds.source(s.getId())));
-            for (List<Station> group : bySource.values()) {
-                mergeNearbyPairs(network, group, aliasToCanonical);
-            }
-        }
-        log.info("  Within-country duplicates merged: {}", aliasToCanonical.size());
-        return aliasToCanonical;
+    private static void mergeWithinFeedDuplicates(List<Station> stations, StationMerges merges) {
+        Map<String, List<Station>> sameName = stations.stream()
+                .filter(station -> station.getName() != null)
+                .collect(Collectors.groupingBy(
+                        station -> StopIds.source(station.getId()) + "|" + comparableName(station.getName())));
+        int merged = mergePairs(sameName.values(), StationDeduplicator::withinOneFeedsStation, merges, "same name");
+        log.info("  Within-country duplicates merged: {}", merged);
     }
 
-    private void mergeNearbyPairs(RailNetwork network, List<Station> group, Map<String, String> aliasToCanonical) {
-        for (int i = 0; i < group.size(); i++) {
-            for (int j = i + 1; j < group.size(); j++) {
-                Station s1 = group.get(i);
-                Station s2 = group.get(j);
-                if (aliasToCanonical.containsKey(s1.getId()) || aliasToCanonical.containsKey(s2.getId())) continue;
-                if (!areNear(s1, s2, WITHIN_FEED_RADIUS_DEG)) continue;
-                Station canonical = betterConnected(network, s1, s2);
-                aliasToCanonical.put((canonical == s1 ? s2 : s1).getId(), canonical.getId());
-                canonical.setName(withoutPlatform(canonical.getName()));
-            }
+    /** The name without platform, track or side and without the word for station at its end, for comparing only. */
+    private static String comparableName(String name) {
+        return STATION_WORD_SUFFIX.matcher(StationMerges.withoutPlatform(name)).replaceFirst("")
+                .toLowerCase(Locale.ROOT);
+    }
+
+    private static boolean withinOneFeedsStation(StationPair pair) {
+        return pair.distanceMeters() <= (isPlatform(pair.s1()) || isPlatform(pair.s2())
+                ? PLATFORM_MAX_DISTANCE_METERS : SAME_NAME_MAX_DISTANCE_METERS);
+    }
+
+    private static boolean isPlatform(Station station) {
+        return !StationMerges.withoutPlatform(station.getName()).equals(station.getName().trim());
+    }
+
+    private static void mergeSameStationNumbers(List<Station> stations, StationMerges merges) {
+        Map<String, List<Station>> byNumber = new HashMap<>();
+        for (Station station : stations) {
+            Matcher number = STATION_NUMBER.matcher(StopIds.rawId(station.getId()));
+            if (number.matches()) byNumber.computeIfAbsent(number.group(1), k -> new ArrayList<>()).add(station);
         }
+        int merged = mergePairs(byNumber.values(), pair -> pair.distanceMeters() <= SAME_NUMBER_MAX_DISTANCE_METERS,
+                merges, "station number");
+        log.info("  Stations merged by station number: {}", merged);
     }
 
-    private static String withoutPlatform(String name) {
-        return PLATFORM_SUFFIX.matcher(name).replaceFirst("").trim();
-    }
-
-    private void mergeSameStationCodes(RailNetwork network, Map<String, String> aliasToCanonical) {
+    private void mergeSameStationCodes(List<Station> stations, StationMerges merges) {
         Map<String, List<Station>> byCode = new HashMap<>();
-        for (Station station : network.stations()) {
-            if (aliasToCanonical.containsKey(station.getId())) continue;
+        for (Station station : stations) {
             stationCodes.of(station.getId())
                     .ifPresent(code -> byCode.computeIfAbsent(code, k -> new ArrayList<>()).add(station));
         }
-        int merges = 0;
-        for (Map.Entry<String, List<Station>> sameCode : byCode.entrySet()) {
-            merges += mergeSameCodePairs(network, sameCode.getKey(), sameCode.getValue(), aliasToCanonical);
-        }
-        log.info("  Cross-border stations merged by station code: {}", merges);
+        int merged = mergePairs(byCode.values(),
+                pair -> !pair.sameSource() && pair.distanceMeters() <= SAME_CODE_MAX_DISTANCE_METERS, merges,
+                "station code");
+        log.info("  Cross-border stations merged by station code: {}", merged);
     }
 
-    /** Returns the number of merges. */
-    private static int mergeSameCodePairs(RailNetwork network, String code, List<Station> sameCode,
-                                          Map<String, String> aliasToCanonical) {
-        int merges = 0;
-        for (int i = 0; i < sameCode.size(); i++) {
-            for (int j = i + 1; j < sameCode.size(); j++) {
-                StationPair pair = new StationPair(sameCode.get(i), sameCode.get(j));
-                if (pair.eitherMerged(aliasToCanonical) || pair.sameSource()) continue;
-                if (pair.distanceMeters() > SAME_CODE_MAX_DISTANCE_METERS) continue;
-                mergeIntoBetterConnected(network, pair, aliasToCanonical, "station code " + code);
-                merges++;
+    /** Merges the accepted pairs within each group, the nearest first; returns the number of merges. */
+    private static int mergePairs(Collection<List<Station>> groups, Predicate<StationPair> accepted,
+                                  StationMerges merges, String reason) {
+        List<StationPair> pairs = new ArrayList<>();
+        for (List<Station> group : groups) {
+            for (int i = 0; i < group.size(); i++) {
+                for (int j = i + 1; j < group.size(); j++) pairs.add(StationPair.of(group.get(i), group.get(j)));
             }
         }
-        return merges;
+        return (int) pairs.stream().filter(accepted).sorted(StationPair.NEAREST_FIRST)
+                .filter(pair -> merges.merge(pair, reason)).count();
     }
 
-    /** Pairs of stations of different feeds within the cross-border radius, each pair once. */
-    private static List<StationPair> crossBorderCandidates(RailNetwork network) {
-        PointGrid<Station> grid = new PointGrid<>(network.stations(), CROSS_BORDER_CELL_SIZE_DEG,
+    /** Pairs of stations of different feeds within the cross-border radius, each pair once, the nearest first. */
+    private static List<StationPair> crossBorderCandidates(List<Station> stations) {
+        PointGrid<Station> grid = new PointGrid<>(stations, CROSS_BORDER_CELL_SIZE_DEG,
                 Station::getLatitude, Station::getLongitude);
         List<StationPair> pairs = new ArrayList<>();
-        for (Station s1 : network.stations()) {
+        for (Station s1 : stations) {
             for (Station s2 : grid.near(s1.getLatitude(), s1.getLongitude())) {
-                if (s1.getId().compareTo(s2.getId()) >= 0) continue;
-                if (StopIds.source(s1.getId()).equals(StopIds.source(s2.getId()))) continue;
-                if (areNear(s1, s2, CROSS_BORDER_RADIUS_DEG)) pairs.add(new StationPair(s1, s2));
+                StationPair pair = StationPair.of(s1, s2);
+                if (pair.s1() == s1 && s1 != s2 && !pair.sameSource() && areNear(s1, s2, CROSS_BORDER_RADIUS_DEG)) {
+                    pairs.add(pair);
+                }
             }
         }
+        pairs.sort(StationPair.NEAREST_FIRST);
         return pairs;
     }
 
-    private static void mergeSimilarNames(RailNetwork network, List<StationPair> candidates,
-                                  Map<String, String> aliasToCanonical) {
-        int merges = 0;
-        for (StationPair pair : candidates) {
-            if (pair.eitherMerged(aliasToCanonical)) continue;
-            Optional<String> reason = sameStationReason(pair.s1().getName(), pair.s1().getLatitude(),
+    /**
+     * The most similar names first, the nearest of equally similar ones: a stop near two stations of a place would else
+     * go into whichever comes first ("Konz Mitte" into "Konz, Bahnhof").
+     */
+    private static void mergeSimilarNames(List<StationPair> candidates, StationMerges merges) {
+        List<SimilarPair> bySimilarity = candidates.stream()
+                .map(pair -> new SimilarPair(pair, NAME_MATCHER.similarity(plainName(pair.s1()), plainName(pair.s2()))))
+                .sorted(Comparator.comparingDouble(SimilarPair::similarity).reversed()
+                        .thenComparing(SimilarPair::pair, StationPair.NEAREST_FIRST))
+                .toList();
+        int merged = 0;
+        for (SimilarPair similar : bySimilarity) {
+            StationPair pair = similar.pair();
+            Optional<String> reason = sameStationReason(plainName(pair.s1()), pair.s1().getLatitude(),
                     pair.s1().getLongitude(), pair.s2());
-            if (reason.isEmpty()) continue;
-            mergeIntoBetterConnected(network, pair, aliasToCanonical, reason.get());
-            merges++;
+            if (reason.isEmpty() || joinsTwoOfOneFeed(pair, merges)) continue;
+            if (merges.merge(pair, reason.get())) merged++;
         }
-        log.info("  Cross-border stations merged by name: {}", merges);
+        log.info("  Cross-border stations merged by name: {}", merged);
     }
 
-    /** Why a stop of another source is this station, by rule 3: near it with a similar name; empty if it is not. */
+    /**
+     * Whether the merge would join stops that one feed lists under different names, through another feed's stop that
+     * is like both: the feed tells "Konz" from "Konz Mitte", and the halt "Bělá u Staré Paky zastávka" from the station
+     * "Bělá u Staré Paky", so they are two.
+     */
+    private static boolean joinsTwoOfOneFeed(StationPair pair, StationMerges merges) {
+        List<Station> others = merges.members(merges.stationOf(pair.s2()));
+        return merges.members(merges.stationOf(pair.s1())).stream().anyMatch(stop -> others.stream()
+                .anyMatch(other -> StationPair.of(stop, other).sameSource()
+                        && !NAME_MATCHER.sameStationOfOneFeed(stop.getName(), other.getName())));
+    }
+
+    /** Why a stop of another source is this station, by rule 4: near it with a similar name; empty if it is not. */
     static Optional<String> sameStationReason(String name, double latitude, double longitude, Station station) {
         if (!isNear(latitude, longitude, station, CROSS_BORDER_RADIUS_DEG)) return Optional.empty();
-        double similarity = NAME_MATCHER.similarity(name, station.getName());
+        double similarity = NAME_MATCHER.similarity(name, plainName(station));
         if (similarity >= CROSS_BORDER_MIN_NAME_SIMILARITY) return Optional.of(String.format("sim=%.2f", similarity));
         boolean contained = isNear(latitude, longitude, station, CONTAINED_NAME_RADIUS_DEG)
-                && NAME_MATCHER.oneContainsTheOther(name, station.getName());
+                && NAME_MATCHER.oneContainsTheOther(name, plainName(station));
         return contained ? Optional.of("name contained") : Optional.empty();
+    }
+
+    /** Whichever of its stops an earlier merge kept, and with it a platform in the name or none. */
+    private static String plainName(Station station) {
+        return station.getName() == null ? null : StationMerges.withoutPlatform(station.getName());
     }
 
     /** Whether two stops of one source with the same name are near enough to be one station, as rule 1 has it. */
     static boolean withinOneFeedsStation(double latitude1, double longitude1, double latitude2, double longitude2) {
-        return Coordinates.areNear(latitude1, longitude1, latitude2, longitude2, WITHIN_FEED_RADIUS_DEG);
+        double meters = Coordinates.distanceMeters(latitude1, longitude1, latitude2, longitude2);
+        return meters <= SAME_NAME_MAX_DISTANCE_METERS;
     }
 
     /** Repeats until nothing changes: each merge can make neighbours of a later pair count as one station. */
-    private void mergeSharedTrains(RailNetwork network, List<StationPair> candidates,
-                                  Map<String, String> aliasToCanonical) {
-        int merges = 0;
+    private static void mergeSharedTrains(RailNetwork network, List<StationPair> candidates, StationMerges merges) {
+        int merged = 0;
         int roundMerges;
         do {
             roundMerges = 0;
             for (StationPair pair : candidates) {
-                if (pair.eitherMerged(aliasToCanonical)) continue;
-                if (!SharedTrainMatcher.shareTrains(network, pair.s1().getId(), pair.s2().getId(),
-                        aliasToCanonical)) {
-                    continue;
+                if (merges.stationOf(pair.s1()) == merges.stationOf(pair.s2())) continue;
+                if (SharedTrainMatcher.shareTrains(network, pair.s1().getId(), pair.s2().getId(),
+                        merges.aliasToCanonical()) && !joinsTwoOfOneFeed(pair, merges)
+                        && merges.merge(pair, "shared trains")) {
+                    roundMerges++;
                 }
-                mergeIntoBetterConnected(network, pair, aliasToCanonical, "shared trains");
-                roundMerges++;
             }
-            merges += roundMerges;
+            merged += roundMerges;
         } while (roundMerges > 0);
-        log.info("  Cross-border stations merged by shared trains: {}", merges);
-    }
-
-    private static void mergeIntoBetterConnected(RailNetwork network, StationPair pair,
-                                                 Map<String, String> aliasToCanonical, String reason) {
-        Station canonical = betterConnected(network, pair.s1(), pair.s2());
-        Station alias = canonical == pair.s1() ? pair.s2() : pair.s1();
-        aliasToCanonical.put(alias.getId(), canonical.getId());
-        log.info("  MERGED: '{}' ({}) -> '{}' ({}) [{}]",
-                alias.getId(), alias.getName(), canonical.getId(), canonical.getName(), reason);
-    }
-
-    /** The station with more outgoing edges; s1 on a tie. */
-    private static Station betterConnected(RailNetwork network, Station s1, Station s2) {
-        return network.getNeighbors(s1.getId()).size() >= network.getNeighbors(s2.getId()).size() ? s1 : s2;
+        log.info("  Cross-border stations merged by shared trains: {}", merged);
     }
 
     private static boolean areNear(Station s1, Station s2, double radiusDeg) {
@@ -268,18 +288,5 @@ public class StationDeduplicator {
         return Coordinates.areNear(latitude, longitude, station.getLatitude(), station.getLongitude(), radiusDeg);
     }
 
-    private record StationPair(Station s1, Station s2) {
-
-        boolean eitherMerged(Map<String, String> aliasToCanonical) {
-            return aliasToCanonical.containsKey(s1.getId()) || aliasToCanonical.containsKey(s2.getId());
-        }
-
-        boolean sameSource() {
-            return StopIds.source(s1.getId()).equals(StopIds.source(s2.getId()));
-        }
-
-        double distanceMeters() {
-            return Coordinates.distanceMeters(s1.getLatitude(), s1.getLongitude(), s2.getLatitude(), s2.getLongitude());
-        }
-    }
+    private record SimilarPair(StationPair pair, double similarity) {}
 }
