@@ -49,7 +49,7 @@ class OsmPbfReaderTest {
         for (int b = 0; b < BLOCK_COUNT; b++) {
             for (long id : nodeIds(b)) expected.add(new Node(id, latE7(id), lonE7(id)));
         }
-        assertThat(nodes).containsExactlyElementsOf(expected);
+        assertThat(nodes).isEqualTo(expected);
     }
 
     @Test
