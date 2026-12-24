@@ -84,12 +84,38 @@ test('a far bigger station found by a name the page does not know leaves the cho
     assert.equal(matchOf('Nizza', NICE, NIZZA_DI_SICILIA), null);
 });
 
-test('names that only contain the letters stand for no station, unless it is the only result', () => {
+test('a town whose first result is not its best connected station is left to the visitor', () => {
+    const syd = station('denmark:1', 'København Syd St.', 55.65, 12.52, 1813);
+    const copenhagen = station('denmark:2', 'København H', 55.67, 12.56, 3537);
+    assert.equal(matchOf('København', syd, copenhagen), null);
+    assert.equal(matchOf('København Syd St.', syd, copenhagen), syd);
+});
+
+test('a better connected station known by a name the page does not know is not passed over', () => {
+    const midi = station('belgium:2', 'Bruxelles-Midi', 50.84, 4.34, 6445);
+    const airport = station('belgium:3', 'Brussels Airport-Zaventem', 50.90, 4.48, 1581);
+    const cologneInItaly = station('italy:6', 'Cologne', 45.58, 9.94, 38);
+    assert.equal(matchOf('Brussels', midi, airport), null);
+    assert.equal(matchOf('Cologne', KOELN, cologneInItaly), null);
+});
+
+test('letters inside a word are no match, not even of the only result', () => {
+    const vigo = station('spain:1', 'Vigo Urzaiz', 42.23, -8.71, 61);
+    const rovigo = station('italy:7', 'Rovigo', 45.07, 11.78, 258);
+    const kirkikievler = station('turkey:1', 'Kırkikievler Ht', 41.6, 32.5, 12);
+    assert.equal(matchOf('Vigo', rovigo, vigo), vigo);
+    assert.equal(matchOf('Kiev', kirkikievler), null);
+});
+
+test('the only result counts too where the text begins a word of its name or is not in it', () => {
+    assert.equal(matchOf('Köl', KOELN), KOELN);
+    assert.equal(matchOf('Köln Hauptbahnhof', KOELN), KOELN);
+});
+
+test('several results without the text as whole words stand for no station', () => {
     const portogruaro = station('italy:3', 'Portogruaro Caorle', 45.78, 12.83, 192);
     const portofino = station('italy:4', 'S.Margherita Ligure Portofino', 44.34, 9.22, 275);
     assert.equal(matchOf('Porto', portogruaro, portofino), null);
-    assert.equal(matchOf('Köl', KOELN), KOELN);
-    assert.equal(matchOf('Köln Hauptbahnhof', KOELN), KOELN);
 });
 
 test('a text without a match, with a failed search or changed meanwhile stands for no station', () => {
