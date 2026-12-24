@@ -128,7 +128,9 @@ class StationMergeRulesTest {
         List<Station> stops = List.of(
                 stop("a:1", "Nordstadt", 0), stop("a:2", "Nordstadt", 150), stop("a:3", "Nordstadt", 310),
                 stop("a:4", "Nordstadt Hafen", 420), stop("b:1", "Nordstadt Hafen Bf", 380),
-                stop("b:2", "Nordstadt Hbf", 60), stop("c:1", "Nordstadt", 200), stop("c:2", "Hafen", 460));
+                stop("b:2", "Nordstadt Hbf", 60), stop("c:1", "Nordstadt", 200), stop("c:2", "Hafen", 460),
+                stop("a:5", "Nordstadt Markt Gl. 1", 900), stop("a:6", "Nordstadt Markt", 950),
+                stop("b:3", "Markt Gl. 7", 1000), stop("c:3", "Markt 1", 1050));
         List<String> expected = merged(stops);
         Random random = new Random(SEED);
 

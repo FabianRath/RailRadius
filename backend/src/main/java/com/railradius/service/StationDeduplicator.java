@@ -40,8 +40,8 @@ import java.util.stream.Collectors;
  * </ol>
  * Each rule takes its best pair first: the nearest, in rule 4 the most similar names. {@link StationMerges} keeps two
  * stations apart that one trip calls at. In rules 1 to 5 the better connected station survives, in rule 6 the local
- * one. Last, the {@code merge} lines of {@code station-overrides.txt} fold a stop into the station they name, which survives
- * whatever the rules decided.
+ * one. Last, the {@code merge} lines of {@code station-overrides.txt} fold a stop into the station they name, which
+ * survives whatever the rules decided.
  */
 @Component
 @Slf4j
@@ -212,14 +212,14 @@ public class StationDeduplicator {
      */
     private static void mergeSimilarNames(List<StationPair> candidates, StationMerges merges) {
         List<SimilarPair> bySimilarity = candidates.stream()
-                .map(pair -> new SimilarPair(pair, NAME_MATCHER.similarity(pair.s1().getName(), pair.s2().getName())))
+                .map(pair -> new SimilarPair(pair, NAME_MATCHER.similarity(plainName(pair.s1()), plainName(pair.s2()))))
                 .sorted(Comparator.comparingDouble(SimilarPair::similarity).reversed()
                         .thenComparing(SimilarPair::pair, StationPair.NEAREST_FIRST))
                 .toList();
         int merged = 0;
         for (SimilarPair similar : bySimilarity) {
             StationPair pair = similar.pair();
-            Optional<String> reason = sameStationReason(pair.s1().getName(), pair.s1().getLatitude(),
+            Optional<String> reason = sameStationReason(plainName(pair.s1()), pair.s1().getLatitude(),
                     pair.s1().getLongitude(), pair.s2());
             if (reason.isEmpty() || joinsTwoOfOneFeed(pair, merges)) continue;
             if (merges.merge(pair, reason.get())) merged++;
@@ -236,17 +236,22 @@ public class StationDeduplicator {
         List<Station> others = merges.members(merges.stationOf(pair.s2()));
         return merges.members(merges.stationOf(pair.s1())).stream().anyMatch(stop -> others.stream()
                 .anyMatch(other -> StationPair.of(stop, other).sameSource()
-                        && !comparableName(stop.getName()).equals(comparableName(other.getName()))));
+                        && !NAME_MATCHER.sameStationOfOneFeed(stop.getName(), other.getName())));
     }
 
     /** Why a stop of another source is this station, by rule 4: near it with a similar name; empty if it is not. */
     static Optional<String> sameStationReason(String name, double latitude, double longitude, Station station) {
         if (!isNear(latitude, longitude, station, CROSS_BORDER_RADIUS_DEG)) return Optional.empty();
-        double similarity = NAME_MATCHER.similarity(name, station.getName());
+        double similarity = NAME_MATCHER.similarity(name, plainName(station));
         if (similarity >= CROSS_BORDER_MIN_NAME_SIMILARITY) return Optional.of(String.format("sim=%.2f", similarity));
         boolean contained = isNear(latitude, longitude, station, CONTAINED_NAME_RADIUS_DEG)
-                && NAME_MATCHER.oneContainsTheOther(name, station.getName());
+                && NAME_MATCHER.oneContainsTheOther(name, plainName(station));
         return contained ? Optional.of("name contained") : Optional.empty();
+    }
+
+    /** Whichever of its stops an earlier merge kept, and with it a platform in the name or none. */
+    private static String plainName(Station station) {
+        return station.getName() == null ? null : StationMerges.withoutPlatform(station.getName());
     }
 
     /** Whether two stops of one source with the same name are near enough to be one station, as rule 1 has it. */

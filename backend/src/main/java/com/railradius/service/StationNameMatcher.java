@@ -33,6 +33,8 @@ final class StationNameMatcher {
     private static final Map<String, String> SYNONYMS = Map.of(
             "hbf", "hauptbahnhof", "aeroporto", "airport", "aeroport", "airport", "aeropuerto", "airport",
             "flughafen", "airport", "lotnisko", "airport");
+    // Unlike the other words for a station, they tell a halt from the station of the same place
+    private static final Set<String> HALT_WORDS = Set.of("przystanek", "zastavka", "zast");
     // German compounds like "Ostbf" (Ostbahnhof)
     private static final String BAHNHOF_ABBREVIATION = "bf";
     private static final String BAHNHOF = "bahnhof";
@@ -84,6 +86,16 @@ final class StationNameMatcher {
             }
         }
         return false;
+    }
+
+    /** Whether one feed means one station by the two names: "Bělá u Staré Paky" and "… zastávka" are two. */
+    boolean sameStationOfOneFeed(String name1, String name2) {
+        return sameName(name1, name2) && isHalt(name1) == isHalt(name2);
+    }
+
+    private static boolean isHalt(String name) {
+        String folded = Romanization.romanizeFolded(StationNameVariants.fold(name));
+        return Arrays.stream(WORD_SEPARATORS.split(folded)).anyMatch(HALT_WORDS::contains);
     }
 
     private List<Set<String>> wordSets(String name) {

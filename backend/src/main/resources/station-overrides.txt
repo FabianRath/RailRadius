@@ -16,6 +16,13 @@ belgien;nmbssncb:s-passauhbf;move;48.573632;13.450776
 # covered countries (country), and Tehran's coordinates swapped happen to lie in Russia (range)
 turkey;1402;checked
 turkey;1403;checked
+# Trenitalia France puts "Avignon-TGV" and "Valence-TGV" at the stations in the towns, 2.7 and 9 km from the real ones.
+# The places are those of SNCF's feed; there they merge by name
+trenitalia-france;10016;move;43.92194;4.786136
+trenitalia-france;10017;move;44.991907;4.978652
+# Renfe puts "Callosa de Segura-Cox" on the high-speed line at Callosa de Segura on the old one, 1.6 km south; the place
+# is OSM's (way 491621368)
+spain;03412;move;38.137014;-0.875093
 # Trenitalia's Casalnuovo (new), between Napoli Afragola and Traccia, lies in the sea west of Capri. Its place is
 # OSM's "Casalnuovo (RFI)" on the line south of Napoli Afragola; EAV's Casalnuovo, 1.7 km east on the narrow-gauge
 # Napoli–Baiano line, is another station
@@ -110,7 +117,10 @@ switzerland;8505391;merge;switzerland:8505300
 # Napoli Afragola: Trenitalia's "NA Afragola PES", Italo's stop 214 m and EAV's "Afragola Alta Velocità Rfi" 218 m off
 italy-italo;IT::StopPlace:NAF;merge;italy:IT::StopPlace:railTRENITALIA:830009988
 italy-eav;6722;merge;italy:IT::StopPlace:railTRENITALIA:830009988
-# Avignon TGV, which Trenitalia France's feed puts at Avignon Centre, 2.7 km away
-trenitalia-france;10016;merge;france:StopArea:OCE87318964
-# Renfe's long-distance and suburban trains at one place, "Callosa de Segura-Cox" and "Callosa de Segura"
-spain;03412;merge;spain-cercanias:62003
+# EAV's "Aversa RFI", as its own "Aversa" is another station
+italy-eav;6113;merge;italy:IT::StopPlace:otherTRENITALIA:830009006
+# Italo's "San Donà -Jesolo" and "Scalea", 15 m and 220 m from Trenitalia's "S.Dona' di Piave" and "Scalea S.Domenica Talao"
+italy-italo;IT::StopPlace:SDP;merge;italy:IT::StopPlace:otherTRENITALIA:830002666
+italy-italo;IT::StopPlace:SDC;merge;italy:IT::StopPlace:railTRENITALIA:830011727
+# København airport in the German feed, "Kopenhagen Flughafen", 263 m from the Swedish feed's "Copenhagen Airport"
+germany;000008601242;merge;sweden:860000858
