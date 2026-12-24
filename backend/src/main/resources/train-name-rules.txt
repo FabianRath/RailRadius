@@ -2,7 +2,8 @@
 # a regular expression in one field; all lines of a feed apply in order. An empty result counts as missing: a train
 # without a headsign is headed for its last station, one without a name shows its number only.
 # Fields: name (route_short_name, else route_long_name), number (trip_short_name), category (the column in
-# train-category-columns.txt), headsign (trip_headsign), operator (agency_name).
+# train-category-columns.txt), headsign (trip_headsign), operator (agency_name),
+# direction (the route's name, taken for a train without a headsign; not looked at in a feed without such a line).
 # Format: source;field;pattern;replacement
 # "0083_FR"
 italy;name;^\d+_;
@@ -10,10 +11,14 @@ italy;name;^\d+_;
 japan;name;^\d{5,}$;
 # "GBSPX -> FRPNO"
 eurostar;name;.*->.*;Eurostar
-# "SŽ Z01 1636718 0 (68181)": the train number is in the brackets
-slovenia;name;^.*\((\d+)\)$;$1
+# "SŽ Z01 1636718 0 (68181)": internal numbers, the last one is the route's ID
+slovenia;name;^SŽ .*$;
 # Every route is "Paris-Gare-de-Lyon/Milano Centrale"
 trenitalia-france;name;^.*/.*$;Frecciarossa
+# The trains to Milano end at Modane in the feed, but not in their route's name. The other routes also name trains that
+# turn round earlier
+trenitalia-france;direction;^.*/(?!Milano Centrale$).*$;
+trenitalia-france;direction;^.*/;
 brightline;name;.*;Brightline
 ireland;name;^rail$;
 # "Lisburn - Belfast Great Central", "Zilupe - Rīga": the route in place of a name
@@ -31,9 +36,9 @@ france;category;^IC$;Intercités
 france;category;^ICN$;Intercités de nuit
 france;category;^LYR$;TGV Lyria
 france;category;^NAV$;Navette
-france;category;^TRN$;
-# "734A", an internal line of long-distance trains
-france;name;^\d+[A-Z]$;
+# The classic trains of OUIGO, and a coach
+france;category;^TRN$;OUIGO
+france;category;^CRE$;Car
 # Line letters without the network: "B", "H". TER trains keep their name, number and headsign.
 france-idf;name;^[A-E]$;RER $0
 france-idf;name;^[H-V]$;Transilien $0

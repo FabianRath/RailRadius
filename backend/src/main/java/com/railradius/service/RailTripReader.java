@@ -37,7 +37,7 @@ final class RailTripReader {
      * {@code category} is set only where {@link TrainCategories} prefixes the route's bare train numbers;
      * {@code name} is null where the feed has none to show, {@code agencyId} where routes.txt leaves it out.
      */
-    record RailRoute(String name, String operator, String category, String agencyId) {}
+    record RailRoute(String name, String direction, String operator, String category, String agencyId) {}
 
     /**
      * {@code serviceId} and {@code blockId} are the raw IDs from trips.txt, null if missing. {@code feedNumber} is the
@@ -77,12 +77,13 @@ final class RailTripReader {
                 String id = field(row, idCol);
                 if (id == null) continue;
                 String shortName = field(row, shortNameCol);
-                String name = NAME_RULES.name(source, shortName != null ? shortName : field(row, longNameCol));
+                String feedName = shortName != null ? shortName : field(row, longNameCol);
                 String operator = names.english(source,
                         agencyId != null ? agencyNames.get(agencyId) : singleAgencyName);
                 String category = type != null
                         ? trainCategories.of(source, operator, type, shortName).orElse(null) : null;
-                routes.put(id, new RailRoute(name, operator, category, agencyId));
+                routes.put(id, new RailRoute(NAME_RULES.name(source, feedName),
+                        NAME_RULES.direction(source, feedName), operator, category, agencyId));
             }
         }
         log.info("  Routes: {} total, {} rail routes selected", totalRoutes, routes.size());
@@ -175,6 +176,7 @@ final class RailTripReader {
         } else if (headsign != null && shortName != null && headsign.startsWith(shortName + " ")) {
             headsign = null;
         }
+        if (headsign == null) headsign = route.direction();
         if (shortName == null && route.category() != null) shortName = route.name();
         return new TripInfo(trainNumber(shortName, tripCategory, route.category()), headsign,
                 NAME_RULES.operator(source, route.operator()));

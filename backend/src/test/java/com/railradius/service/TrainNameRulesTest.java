@@ -12,7 +12,7 @@ class TrainNameRulesTest {
     void aFeedsInternalCodesLeaveTheName() {
         assertThat(rules.name("italy", "0083_FR")).isEqualTo("FR");
         assertThat(rules.name("japan", "10017414")).isNull();
-        assertThat(rules.name("slovenia", "SŽ Z01 1636718 0 (68181)")).isEqualTo("68181");
+        assertThat(rules.name("slovenia", "SŽ Z01 1636718 0 (68181)")).isNull();
         assertThat(rules.number("italy-trenord", "RE_11 - 2153")).isEqualTo("2153");
     }
 
@@ -20,7 +20,16 @@ class TrainNameRulesTest {
     void theFrenchTripIdGivesTheBrand() {
         assertThat(rules.category("france", "OCESN12100F1187_F:OUI:FR:Line::x")).isEqualTo("TGV INOUI");
         assertThat(rules.category("france", "OCESN34511R1187_R:CTE:FR:Line::x")).isEqualTo("Car TER");
+        assertThat(rules.category("france", "OCESN4091F1187_F:TRN:FR:Line::x")).isEqualTo("OUIGO");
         assertThat(rules.category("france", "OCE1")).isNull();
+    }
+
+    @Test
+    void aRouteNameGivesTheDirectionWhereTheFeedCutsTheTrainOff() {
+        assertThat(rules.direction("trenitalia-france", "Paris-Gare-de-Lyon/Milano Centrale"))
+                .isEqualTo("Milano Centrale");
+        assertThat(rules.direction("trenitalia-france", "Paris-Gare-de-Lyon/Lyon-Perrache-Voyageurs")).isNull();
+        assertThat(rules.direction("croatia", "Rijeka - Zagreb Glavni kolodvor")).isNull();
     }
 
     @Test
