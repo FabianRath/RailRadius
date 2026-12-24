@@ -21,7 +21,7 @@ stub() { printf '#!/usr/bin/env bash\necho "%s $*" >> "%s"\n%s\n' "$1" "$calls" 
 stub apt-get 'echo "apt-get frontend=${DEBIAN_FRONTEND:-}" >> "'"$calls"'"'
 stub debconf-set-selections 'echo "debconf $(cat)" >> "'"$calls"'"'
 stub chown
-stub systemctl
+stub systemctl "case \"\$*\" in is-enabled*) [[ ! -f '$dir/rsyslog-off' ]];; disable*rsyslog*) touch '$dir/rsyslog-off';; esac"
 stub ufw
 stub caddy
 stub sshd '[[ -z "${SSHD_FAIL:-}" ]]'
@@ -80,6 +80,7 @@ called "systemctl restart caddy" || fail "Caddy not restarted"
 ! called "systemctl reload caddy" || fail "Caddy reloaded: that needs the admin API"
 called "systemctl try-reload-or-restart ssh" || fail "sshd not reloaded"
 called "systemctl restart systemd-journald" || fail "journald not restarted"
+called "systemctl disable --now rsyslog.service syslog.socket" || fail "rsyslog still keeps a second log"
 # The SSH rule must be in before the firewall is enabled
 [[ $(grep -n 'ufw limit 22/tcp' "$calls" | cut -d: -f1) -lt $(grep -n 'ufw --force enable' "$calls" | cut -d: -f1) ]] \
   || fail "firewall enabled before the SSH rule"
@@ -94,7 +95,8 @@ called "chown root:root $root/var/lib/railradius-deploy" || fail "deploy state n
 
 out=$(run)
 ! grep -q 'wrote' <<< "$out" || fail "second run wrote files: $(grep wrote <<< "$out")"
-for c in useradd "apt-get update" "restart caddy" "restart systemd-journald" "try-reload-or-restart ssh"; do
+for c in useradd "apt-get update" "restart caddy" "restart systemd-journald" "disable --now rsyslog" \
+  "try-reload-or-restart ssh"; do
   ! grep -q "$c" "$calls" || fail "second run ran $c"
 done
 [[ $(grep -c 'connlimit-above' "$root/etc/ufw/before.rules") == 1 ]] || fail "connection cap added twice"

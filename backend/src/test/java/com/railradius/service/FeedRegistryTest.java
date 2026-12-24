@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.service.FeedRegistry.FeedHold;
 import com.railradius.service.FeedRegistry.FeedSource;
 import com.railradius.service.FeedRegistry.FeedUrl;
 import org.junit.jupiter.api.Test;
@@ -46,6 +47,30 @@ class FeedRegistryTest {
         assertThat(feeds.get("serbia").urls()).extracting(FeedUrl::url)
                 .containsExactly("https://primary.example/rs.zip", "https://mirror.example/rs.zip");
         assertThat(feeds.get("germany").urls()).hasSize(1);
+    }
+
+    @Test
+    void holdLineHoldsTheFeedUntilItsLastDay() {
+        FeedSource feed = FeedRegistry.parseAll(List.of(
+                "lithuania;https://example.org/lt.zip",
+                "lithuania;hold;2027-01-21;The new zip has the old timetable")).get("lithuania");
+
+        assertThat(feed.urls()).hasSize(1);
+        assertThat(feed.holdOn(LocalDate.of(2027, 1, 21)))
+                .contains(new FeedHold(LocalDate.of(2027, 1, 21), "The new zip has the old timetable"));
+        assertThat(feed.holdOn(LocalDate.of(2027, 1, 22))).isEmpty();
+    }
+
+    @Test
+    void holdLineWithoutLastDayOrReasonOrUrlIsInvalid() {
+        String url = "greece;https://example.org/gr.zip";
+
+        assertThatThrownBy(() -> FeedRegistry.parseAll(List.of(url, "greece;hold;2026-12-31")))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> FeedRegistry.parseAll(List.of(url, "greece;hold;New Year;Fewer trains")))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> parseOne("greece;hold;2026-12-31;Fewer trains"))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test

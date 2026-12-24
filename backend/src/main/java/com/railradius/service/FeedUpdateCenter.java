@@ -6,6 +6,7 @@ import com.railradius.dto.FeedStatus;
 import com.railradius.dto.FeedStatus.State;
 import com.railradius.dto.FeedStorage;
 import com.railradius.service.FeedDownloader.Replacement;
+import com.railradius.service.FeedRegistry.FeedHold;
 import com.railradius.service.FeedRegistry.FeedSource;
 import com.railradius.util.FeedFiles;
 import io.micrometer.core.instrument.Counter;
@@ -83,7 +84,7 @@ public class FeedUpdateCenter {
         List<Path> zips = feedZips();
         Set<String> missing = new TreeSet<>(sources.isEmpty() ? registry.sources() : sources);
         zips.forEach(zip -> missing.remove(FeedFiles.feedOfZip(zip.getFileName().toString())));
-        return Stream.concat(missing.stream().map(this::missingStatus), zips.stream().map(zip -> status(zip, today)))
+        return Stream.concat(missing.stream().map(source -> missingStatus(source, today)), zips.stream().map(zip -> status(zip, today)))
                 .sorted(BY_STATE_AND_DAYS_LEFT)
                 .toList();
     }
@@ -143,6 +144,12 @@ public class FeedUpdateCenter {
     }
 
     private FeedDownloadResult downloadUnlessBusy(FeedSource feed, LocalDate today) {
+        Optional<FeedHold> hold = feed.holdOn(today);
+        if (hold.isPresent()) {
+            String message = "On hold until " + hold.get().until() + ": " + hold.get().reason()
+                    + ". Remove its hold line from the feed list and restart to download it.";
+            return result(feed, Outcome.REJECTED, message, null, null);
+        }
         // A reload reads the zips that a download replaces
         if (loadProgress.isRunning()) return busy(feed, "A GTFS reload is running");
         if (!downloadLock.tryLock()) return busy(feed, "Another feed download is running");
@@ -210,13 +217,13 @@ public class FeedUpdateCenter {
         return bytes;
     }
 
-    private FeedStatus missingStatus(String source) {
-        return statusBuilder(source, FeedFiles.zipName(source)).state(State.MISSING).build();
+    private FeedStatus missingStatus(String source, LocalDate today) {
+        return statusBuilder(source, FeedFiles.zipName(source), today).state(State.MISSING).build();
     }
 
     private FeedStatus status(Path zip, LocalDate today) {
         String fileName = zip.getFileName().toString();
-        FeedStatus.FeedStatusBuilder status = statusBuilder(FeedFiles.source(fileName), fileName);
+        FeedStatus.FeedStatusBuilder status = statusBuilder(FeedFiles.source(fileName), fileName, today);
         try {
             long sizeBytes = Files.size(zip);
             long lastModifiedMs = Files.getLastModifiedTime(zip).toMillis();
@@ -237,13 +244,16 @@ public class FeedUpdateCenter {
         }
     }
 
-    private FeedStatus.FeedStatusBuilder statusBuilder(String source, String fileName) {
+    private FeedStatus.FeedStatusBuilder statusBuilder(String source, String fileName, LocalDate today) {
+        Optional<FeedSource> feed = registry.of(FeedFiles.feed(source));
+        Optional<FeedHold> hold = feed.flatMap(registered -> registered.holdOn(today));
         return FeedStatus.builder()
                 .source(source)
                 .fileName(fileName)
                 .earlyEndingOperators(List.of())
-                .downloadUrl(registry.of(FeedFiles.feed(source)).map(feed -> feed.urls().getFirst().url())
-                        .orElse(null));
+                .downloadUrl(feed.map(registered -> registered.urls().getFirst().url()).orElse(null))
+                .heldUntil(hold.map(FeedHold::until).orElse(null))
+                .holdReason(hold.map(FeedHold::reason).orElse(null));
     }
 
     /** A main operator that stops early makes the feed expiring, though its calendar runs on (B34). */
