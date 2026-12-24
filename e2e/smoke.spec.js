@@ -224,7 +224,8 @@ test('a search streamed by the server lists its stations and opens a journey', a
 test('a repeated search is answered from the page\'s memory only on the same day', async ({ page }) => {
     const seen = watchSearches(page);
     const searches = () => seen.stream + seen.browser;
-    await page.clock.setFixedTime('2026-01-31T12:00:00Z');
+    // Half an hour before and after midnight on the timetables' clock
+    await page.clock.setFixedTime('2026-01-31T22:30:00Z');
     await openPage(page);
     await searchFromStart(page);
     await expect(page.locator('#resultsSection')).toBeEnabled();
@@ -234,7 +235,7 @@ test('a repeated search is answered from the page\'s memory only on the same day
     await expect(page.locator('#resultsSection')).toBeEnabled();
     expect(searches()).toBe(1);
 
-    await page.clock.setFixedTime('2026-02-01T12:00:00Z');
+    await page.clock.setFixedTime('2026-01-31T23:30:00Z');
     await page.locator('#calculateBtn').click();
     await expect.poll(searches).toBe(2);
 });

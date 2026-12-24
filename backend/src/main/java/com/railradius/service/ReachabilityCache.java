@@ -64,6 +64,8 @@ public class ReachabilityCache {
 
     void put(SearchOptions key, CompactResult result) {
         if (!isCurrent(result)) return;
+        // Those of a past day answer no more, so the first result of the new one frees their memory
+        rawPaths.asMap().values().removeIf(stored -> !isCurrent(stored));
         rawPaths.put(key, result);
         log.info("  Cached raw result: {} x{} ({} stations)", key.startId(), key.maxTransfers(),
                 result.stationCount());
@@ -91,7 +93,7 @@ public class ReachabilityCache {
      * for the new graph, even if it is stored after {@link #clear} (#19). Nor does a result answer after its day: it
      * may ride trains that ran for the last time then, as feeds end while the server runs on.
      */
-    private boolean isCurrent(CompactResult result) {
+    boolean isCurrent(CompactResult result) {
         return result.served() == graph.served() && result.searchedOnEpochDay() == graph.todayEpochDay();
     }
 
