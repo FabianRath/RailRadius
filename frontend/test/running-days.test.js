@@ -74,6 +74,16 @@ test('a pattern whose next day is not today needs no start', () => {
     assert.equal(textOf(runs([6, 7], { first: '2026-12-26' })), 'Departs Sat, Sun · within the next 4 weeks');
 });
 
+test('a train leaving a day after or before its service day has no start or end of its own', () => {
+    // At 24:24, or in the evening in New York, the server's 4 weeks of service days are a day later or earlier
+    assert.equal(textOf(runs(DAILY, { first: '2026-12-25', last: '2027-01-21' })),
+        'Departs daily · within the next 4 weeks');
+    assert.equal(textOf(runs(DAILY, { first: '2026-12-23', last: '2027-01-19' })),
+        'Departs daily · within the next 4 weeks');
+    assert.equal(textOf(runs(DAILY, { first: '2026-12-26', last: '2027-01-21' })),
+        'Departs daily from Sat, Dec 26 · within the next 4 weeks');
+});
+
 test('the exceptions are worded in the interface language', () => {
     setLanguage('de');
     assert.equal(textOf(runs(DAILY, { first: '2026-12-26', without: ['2026-12-27', '2027-01-01', '2027-01-06'] })),
@@ -99,10 +109,14 @@ test('estimated days give the weekdays as usual, never dates', () => {
 });
 
 test('over the whole timetable the days need no horizon (#274)', () => {
-    const weekdays = [1, 2, 3, 4, 5];
-    assert.equal(runningDaysText(runs(weekdays, { last: '2027-06-30' }), false, 'all', TODAY), 'Departs Mon–Fri');
-    assert.equal(runningDaysText(runs(weekdays, { last: '2027-06-30', without: ['2027-03-26'] }), false, 'all', TODAY),
-        'Departs Mon–Fri, except on 1 day');
+    const wholeTimetable = options => runningDaysText(runs([1, 2, 3, 4, 5], options), false, 'all', TODAY);
+    assert.equal(wholeTimetable({ last: '2030-12-31' }), 'Departs Mon–Fri');
+    assert.equal(wholeTimetable({ last: '2030-12-31', without: ['2027-03-26'] }), 'Departs Mon–Fri, except on 1 day');
+});
+
+test('over the whole timetable a pattern that ends within a year says when', () => {
+    assert.equal(runningDaysText(runs(DAILY, { last: '2027-01-09' }), false, 'all', TODAY),
+        'Departs daily until Sat, Jan 9');
 });
 
 test('estimated days without a weekday pattern still list the dates', () => {
@@ -129,7 +143,7 @@ test('a train with a weekday pattern shows its first and last day', () => {
 
 test('a train names the days of its pattern on which it does not run', () => {
     assert.equal(trainDaysText(runs(DAILY, { without: ['2026-12-25', '2027-01-01'] })),
-        'Daily, except Fri, Dec 25 and 1 more day · Dec 24 – Jan 20');
+        'Daily · Dec 24 – Jan 20, except Fri, Dec 25 and 1 more day');
 });
 
 test('a train listed by its dates needs no range', () => {
