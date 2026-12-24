@@ -18,7 +18,7 @@ final class TrainNameRules {
     private static final String RESOURCE = "/train-name-rules.txt";
     private static final int FIELDS = 4;
 
-    private enum Field { NAME, NUMBER, CATEGORY, HEADSIGN, OPERATOR }
+    private enum Field { NAME, NUMBER, CATEGORY, HEADSIGN, OPERATOR, DIRECTION }
 
     private record Target(String source, Field field) {}
 
@@ -49,6 +49,12 @@ final class TrainNameRules {
 
     String operator(String source, String agencyName) {
         return apply(source, Field.OPERATOR, agencyName);
+    }
+
+    /** Where a route's trains go by its name; null for a feed whose route names don't say. */
+    String direction(String source, String routeName) {
+        boolean said = rules.containsKey(new Target(source, Field.DIRECTION));
+        return said ? apply(source, Field.DIRECTION, routeName) : null;
     }
 
     /** The value after every rule of its field in order; null where nothing is left. */
