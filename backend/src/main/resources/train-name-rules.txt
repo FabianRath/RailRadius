@@ -110,6 +110,8 @@ finland;number;^[A-Z] \(HL .*$;
 spain-cercanias;headsign;^CIVIS$;
 # "K22/K22 BUS": trains whose line has buses too
 poland;category;^K22/K22 BUS(?:/R)?$;K22
+# Of the trains beyond too: 97-64 goes on to New York. For the others it is the last station
+via-rail;headsign;^Niagara Falls$;
 # In Chinese and Korean, always the last station, which has an English name
 china;headsign;.*;
 south-korea;headsign;.*;
