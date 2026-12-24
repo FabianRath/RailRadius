@@ -17,6 +17,7 @@ import java.util.Set;
  * a feed always added it. Feeds are parsed in parallel and applied one by one in file-name order (#137), so the
  * network gets the same calls in the same order as when each feed was read straight into it.
  *
+ * @param minRunningDays on how many days a train of the feed must run at least ({@link RareTrainFilter})
  * @param stations     the feed's stations by canonical ID; one enters the network once a trip uses it
  * @param removed      the stations only dropped trips served, in the order they were found; reported unless a kept
  *                     trip's station has the same ID by the time this feed is applied
@@ -24,7 +25,7 @@ import java.util.Set;
  *                     (#280)
  */
 @Slf4j
-record ParsedFeed(List<AppliedStationOverride> appliedOverrides, Optional<FeedTimespan> timespan,
+record ParsedFeed(List<AppliedStationOverride> appliedOverrides, Optional<FeedTimespan> timespan, int minRunningDays,
                   Map<String, ServiceDays> services, Map<String, Station> stations, List<Trip> trips,
                   List<RemovedStation> removed, Map<String, Set<String>> translatedNames, boolean theoretical) {
 
@@ -34,14 +35,14 @@ record ParsedFeed(List<AppliedStationOverride> appliedOverrides, Optional<FeedTi
 
     /** A feed that adds nothing but the station overrides it applied before it was found to be unusable. */
     static ParsedFeed unusable(List<AppliedStationOverride> appliedOverrides) {
-        return new ParsedFeed(appliedOverrides, Optional.empty(), Map.of(), Map.of(), List.of(), List.of(), Map.of(),
-                false);
+        return new ParsedFeed(appliedOverrides, Optional.empty(), RareTrainFilter.MIN_RUNNING_DAYS, Map.of(), Map.of(),
+                List.of(), List.of(), Map.of(), false);
     }
 
     /** Adds the feed to the network; returns the number of connections added. */
     int applyTo(RailNetwork network) {
         appliedOverrides.forEach(network::addAppliedOverride);
-        timespan.ifPresent(network::addFeedTimespan);
+        timespan.ifPresent(span -> network.addFeedTimespan(span, minRunningDays));
         network.addServices(services);
         int connectionsAdded = 0;
         for (Trip trip : trips) {
