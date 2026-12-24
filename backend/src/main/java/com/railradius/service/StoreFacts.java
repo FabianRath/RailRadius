@@ -78,6 +78,10 @@ final class StoreFacts {
         return days.from(today).before(today + DAYS).epochDays().map(day -> 1 << (day - today)).reduce(0, (a, b) -> a | b);
     }
 
+    StationTrains stationTrains() {
+        return new StationTrains(store, stations, tripDays);
+    }
+
     /** The stations around the place, nearest first, also those without live trains. */
     List<Integer> stationsAt(KnownFacts.Place place, double radiusMeters) {
         return grid.near(place.latitude(), place.longitude()).stream()
