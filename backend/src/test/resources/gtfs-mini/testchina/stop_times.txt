@@ -1,0 +1,7 @@
+trip_id,arrival_time,departure_time,stop_id,stop_sequence
+CT1,22:00:00,22:00:00,CA,1
+CT1,47:50:00,24:09:00,CB,2
+CT1,25:00:00,25:00:00,CC,3
+CT2,24:40:00,24:40:00,CA,1
+CT2,24:54:00,01:08:00,CB,2
+CT2,01:30:00,01:30:00,CC,3
