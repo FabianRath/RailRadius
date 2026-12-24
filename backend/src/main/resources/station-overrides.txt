@@ -108,6 +108,11 @@ germany;de:09162:6;merge;germany:de:09162:100
 italy-trenord;S01647;merge;italy:IT::StopPlace:railTRENITALIA:830001645
 # Paris Montparnasse Vaugirard, a hall that the feed puts at the same place
 france;StopArea:OCE87391102;merge;france:StopArea:OCE87391003
+# London St Pancras, whose domestic high-speed platforms the feed lists as "London St Pancras International", with the
+# Eurostar's stop merged into them
+great-britain;910GSTPADOM;merge;great-britain:910GSTPX
+# Saint-Gervais-les-Bains and "Saint-Gervais-les-Bains-Le Fayet", two entries of one station, 23 m apart
+france;StopArea:OCE87744078;merge;france:StopArea:OCE87746479
 # Venezia Mestre's track 1, "Venezia Mestre Binario 1 Giardino"
 italy;IT::StopPlace:railTRENITALIA:830014916;merge;italy:IT::StopPlace:otherTRENITALIA:830002589
 

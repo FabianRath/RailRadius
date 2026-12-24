@@ -229,13 +229,14 @@ public class StationDeduplicator {
 
     /**
      * Whether the merge would join stops that one feed lists under different names, through another feed's stop that
-     * is like both: the feed tells "Konz" from "Konz Mitte", so they are two.
+     * is like both: the feed tells "Konz" from "Konz Mitte", and the halt "Bělá u Staré Paky zastávka" from the station
+     * "Bělá u Staré Paky", so they are two.
      */
     private static boolean joinsTwoOfOneFeed(StationPair pair, StationMerges merges) {
         List<Station> others = merges.members(merges.stationOf(pair.s2()));
         return merges.members(merges.stationOf(pair.s1())).stream().anyMatch(stop -> others.stream()
                 .anyMatch(other -> StationPair.of(stop, other).sameSource()
-                        && !NAME_MATCHER.sameName(stop.getName(), other.getName())));
+                        && !comparableName(stop.getName()).equals(comparableName(other.getName()))));
     }
 
     /** Why a stop of another source is this station, by rule 4: near it with a similar name; empty if it is not. */
