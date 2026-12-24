@@ -231,8 +231,8 @@ final class ThroughTrainLinks {
 
     /**
      * Whether a railway's line that leaves such a country may end here for a change into a train of its number, as RB23
-     * to Świnoujście does at Zinnowitz on some days: the feed names no block for a part. Two different blocks are no
-     * sign of it, as trains get a new one at some stations.
+     * to Świnoujście does at Zinnowitz on some days: the feed names no block for either part. One block or two are no
+     * sign of it, as trains get another at some stations (RB6 at Mittenwald).
      */
     private boolean mayEndForAChange(Trip first, Trip second) {
         String source = StopIds.source(first.tripId());
@@ -241,7 +241,7 @@ final class ThroughTrainLinks {
                 && Objects.equals(routeName(first), routeName(second))
                 && Objects.equals(network.tripInfo(first.tripId()).operator(),
                         network.tripInfo(second.tripId()).operator())
-                && (network.block(first.tripId()) == null || network.block(second.tripId()) == null);
+                && network.block(first.tripId()) == null && network.block(second.tripId()) == null;
     }
 
     /** Whether the two would make one train leave, or arrive, at two times. */
