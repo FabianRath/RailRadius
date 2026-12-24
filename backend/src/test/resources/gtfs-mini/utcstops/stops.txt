@@ -1,0 +1,3 @@
+stop_id,stop_name,stop_lat,stop_lon
+YG,UTC Gent,51.0360,3.7106
+YN,UTC Namur,50.4690,4.8620

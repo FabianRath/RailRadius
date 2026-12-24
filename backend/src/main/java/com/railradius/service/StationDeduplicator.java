@@ -64,6 +64,7 @@ public class StationDeduplicator {
     void deduplicate(RailNetwork network) {
         log.info("=== Station deduplication ===");
         assignCountries(network);
+        UtcStations.giveLocalZones(network.stations());
         Map<String, String> aliasToCanonical = findWithinFeedDuplicates(network);
         mergeSameStationCodes(network, aliasToCanonical);
         List<StationPair> candidates = crossBorderCandidates(network);
