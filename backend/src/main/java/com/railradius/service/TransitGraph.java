@@ -28,7 +28,7 @@ public class TransitGraph {
     }
 
     /** {@code clock} says which days are past (B31). */
-    private TransitGraph(Clock clock) {
+    TransitGraph(Clock clock) {
         this.clock = clock;
     }
 

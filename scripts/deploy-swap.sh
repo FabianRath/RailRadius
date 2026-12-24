@@ -54,6 +54,9 @@ healthy() {
     return 1
 }
 
+# The page's files are dated when they go into place, here and in install_one: a browser asks for each with the date of
+# the copy it has, and gets "not modified" for a file that isn't newer. With their own dates, restored files would leave
+# visitors with the newer page's scripts, which import modules that are gone, and a reload would not help
 restore() {
     [[ -s "$last" ]] || die "nothing to roll back: no record of a last deploy"
     local name to
@@ -62,6 +65,7 @@ restore() {
         rm -rf "$to"
         if [[ -e "$to.prev" ]]; then
             mv -T "$to.prev" "$to"
+            [[ "$name" != frontend.tar ]] || find "$to" -type f -exec touch {} +
             say "restored $name"
         else
             say "removed $name (there was none before)"
@@ -107,7 +111,7 @@ install_one() {
     new=$stage/$name.new
     if [[ "$name" == frontend.tar ]]; then
         mkdir "$new"
-        tar -xf "$stage/$name" -C "$new" --no-same-owner --no-same-permissions
+        tar -xmf "$stage/$name" -C "$new" --no-same-owner --no-same-permissions
         # root's, not the app's user's: the app only reads it (GHSA-x7ww-3jj4-m2gh)
         chown -R root:root "$new"
         chmod -R u=rwX,go=rX "$new"
