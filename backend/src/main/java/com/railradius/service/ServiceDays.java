@@ -79,6 +79,10 @@ public record ServiceDays(int firstWord, long[] words) {
         return trimmed(firstWord, result);
     }
 
+    boolean isSameAs(ServiceDays other) {
+        return firstWord == other.firstWord && Arrays.equals(words, other.words);
+    }
+
     /** True if this service never runs; {@link #EVERY_DAY} runs on every day. */
     boolean isEmpty() {
         return this != EVERY_DAY && words.length == 0;

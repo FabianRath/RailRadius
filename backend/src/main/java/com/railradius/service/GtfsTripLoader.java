@@ -408,8 +408,13 @@ public class GtfsTripLoader {
     private static String partServiceId(String serviceId, ServiceDays ownDays, FeedClock.Part part,
                                         Map<String, ServiceDays> services) {
         if (serviceId == null || part.days() == ownDays) return serviceId;
-        String partId = serviceId + PART_SEPARATOR + part.shiftSeconds();
-        services.putIfAbsent(partId, part.days());
+        String shiftedId = serviceId + PART_SEPARATOR + part.shiftSeconds();
+        // Two trips of one service can move by the same on other days, as the hour they leave decides which run a day
+        // earlier
+        String partId = shiftedId;
+        for (int other = 2; !services.computeIfAbsent(partId, id -> part.days()).isSameAs(part.days()); other++) {
+            partId = shiftedId + PART_SEPARATOR + other;
+        }
         return partId;
     }
 

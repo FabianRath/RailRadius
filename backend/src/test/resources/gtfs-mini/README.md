@@ -120,6 +120,7 @@ Tiny feeds. `GtfsTestFixtures` zips each folder to `gtfs_<name>.zip`, where the 
   - UT2 RE5: U4 08:50:00 → U5 09:20:30 (a wait of 5:30, 6 by the clock); UT3 RE5: U4 08:49:00 → U6 09:10:00 (4:30, though 5 by the clock, so not caught with a 5 minute minimum)
 - **theta** (loaded alone, by the same-result tests of #32; `calendar.txt`: ALL every day 2026-01-05 – 2026-03-29): Q1 Theta Start, Q2 Theta Hub, Q3 Theta North, Q4 Theta South
   - QT1 RE3: Q1 08:00 → Q2 08:30 → Q3 09:00; QT2 RE3: Q1 08:00 → Q2 08:30 → Q4 09:10. Two trains, equally good from Q1 to Q2, so not merged into one trip; the search rides the one first in trip ID order there
+- **testkorea** (loaded alone, by `WorldFeedFixesTest`; Asia/Seoul, service ALL 2026-03-20 to 2026-04-10, over the night Berlin's clocks change): KT1 KA Korea North 05:00 → KB Korea South 06:30, the evening before in Berlin all year; KT2 07:30 → 09:00, the evening before in winter only
 - **testchina** (loaded alone, by the feed fix tests of `WorldFeedFixesTest`): CA China Start, CB 徐州东 (its `translations.txt` wrongly says "Yazhou"; the tests' `station-overrides.txt` corrects it to "Xuzhoudong"), CC China End
   - CT1: CA 22:00 → CB 47:50/24:09 → CC 25:00. The train stands at CB over midnight and the feed gives that arrival a day too late, as China's does; it is loaded as 23:50
   - CT2: CA 24:40 → CB 24:54/01:08 → CC 01:30. Its times restart after midnight while it stands at CB, as one Swiss trip's do; its arrival stays 24:54

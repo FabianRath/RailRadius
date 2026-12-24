@@ -6,6 +6,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.stream.IntStream;
 
@@ -115,6 +116,23 @@ class WorldFeedFixesTest {
         // CT2 also leaves by its times before it arrives, but a day earlier it would arrive before it left Start
         assertThat(minutesOf(network, "testchina:CT2", "testchina:CA", "testchina:CB"))
                 .containsExactly(tuple(24 * 60 + 40, 24 * 60 + 54));
+    }
+
+    // By Berlin's clock both leave the evening before in winter, KT2 only then; its clocks change on 29 March
+    @Test
+    void twoTrainsOfOneServiceKeepTheirOwnDaysWhereTheClocksChange() throws IOException {
+        RailNetwork network = GtfsTestFixtures.network(tempDir, "testkorea");
+
+        assertThat(firstAndLastDay(network, "testkorea:KT1@57600")).containsExactly("2026-03-19", "2026-03-28");
+        assertThat(firstAndLastDay(network, "testkorea:KT1@61200")).containsExactly("2026-03-29", "2026-04-09");
+        assertThat(firstAndLastDay(network, "testkorea:KT2@57600")).containsExactly("2026-03-19", "2026-03-27");
+        assertThat(firstAndLastDay(network, "testkorea:KT2@-25200")).containsExactly("2026-03-29", "2026-04-10");
+    }
+
+    private static List<String> firstAndLastDay(RailNetwork network, String tripId) {
+        ServiceDays days = network.getServiceDays(tripId);
+        return IntStream.of(days.epochDays().findFirst().orElseThrow(), days.lastEpochDay())
+                .mapToObj(day -> LocalDate.ofEpochDay(day).toString()).toList();
     }
 
     @Test
