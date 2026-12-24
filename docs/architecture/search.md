@@ -23,6 +23,8 @@ The search has no start time: every trip leaving the start station can begin a j
 
 Overnight wrap: a time difference below −60 min gets +24 h added.
 
+Minutes are clock minutes: the time from 08:00:00 to 08:04:30 and on to 08:05:00 is 4 + 1 min, each time cut to its minute before the difference is taken (`diff_minutes`, `GtfsTime.diffMinutes`). So a journey's minutes are those between its first departure and its last arrival on the reference clock (below), however many stops with seconds lie between; between stations of different zones the times the page shows differ from them by the zones' offset. The wait limits still compare seconds: a wait of 4:30 is not 5 min.
+
 Time zones (#242): every time the search compares is on one reference clock, Central European Time with EU summer time (`FeedClock.REFERENCE_ZONE`), each service day's times counted from its noon minus 12 h as GTFS does, so the overnight rule and the wait window apply to the real time between two trains, whatever the feeds' zones. A feed's own clock is its `agency_timezone`; the journeys show each time in the local time of its station (`stop_timezone`, else the feed's zone).
 
 **Timing log:** each search logs one INFO line (`Search stats (native)`) with the stations found, the time of the whole search and the result's size; copying a newly loaded store into the engine logs its time once. A stream also logs its total time and when it sent the first stations.
@@ -56,6 +58,7 @@ What the search must keep, so a rewrite gives the same result as `SearchSnapshot
 - **Rare departures:** a ride ends at a stop where its trip leaves at a time that, over all trips leaving there then, runs on fewer than 8 days. `rideEndsWhereItsTripLeavesAtATimeThatRunsOnFewDays`
 - **Overnight window:** a wait past midnight lies within the min/max wait and is at most 24 h − 61 min (`GtfsTime.MAX_OVERNIGHT_GAP_SECONDS`), so a train leaving up to an hour before the arrival's clock time is not caught the next day. `trainLeavingLessThanAnHourBeforeTheArrivalIsNotCaughtTheNextDay` (the wrap itself: `transferAcrossMidnightWrapsToNextDay`)
 - **One clock (#242):** each feed's times are in its `agency_timezone` and are compared on the reference clock, so a transfer between feeds of different zones waits the real time. `transferBetweenFeedsInDifferentTimeZonesWaitsByOneClock`
+- **Clock minutes:** a journey takes the minutes between its first departure and its last arrival, each cut to its minute, whatever the seconds at the stops between; the wait limits compare seconds. `minutesAreThoseBetweenTheClockTimesShownHoweverManyStopsLieBetween`, `waitHalfAMinuteShortOfTheMinimumIsNotCaught`
 - **Start excluded:** a ride through the start station records no arrival there, so no journey transfers at or ends at the start; its result is the one empty path. `NativeReachabilitySearchTest.startStationKeepsOnlyItsEmptyPathThoughATrainReturnsToIt`
 
 **Processing order.** Ties are decided by who comes first, so the result depends on this order:

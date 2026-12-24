@@ -99,7 +99,7 @@ Package `com.railradius.<sub>` lives in `backend/src/main/java/com/railradius/<s
 | `GtfsParseConfig` | config | The `gtfsParseExecutor` bean: `railradius.gtfs.parse-threads` (4) threads that parse the zips of a load. As it is an executor bean, `spring.task.execution.mode: force` keeps Spring's own `applicationTaskExecutor` (SSE streams, search rounds) |
 | `Station` | model | id, name, latitude, longitude, parentStation, country (ISO code from the coordinates, null if outside every border), timeZone (IANA ID: its stop's `stop_timezone`, else the feed's `agency_timezone`; null in a feed without one, #242), region (its network's, from `NetworkRegions`, #257; `@JsonIgnore`, so not in `/api/**`) |
 | `Connection` | model | One leg of one trip: tripId, routeName, from/to, dep/arr times as **int seconds since midnight** (string getters for display); `storeTrip`, the trip's index in the `TimetableStore`, only on a search result's connections |
-| `GtfsTime` | util | Parse/format GTFS times, minute diffs with overnight wrap, clock minute of a time, duration text |
+| `GtfsTime` | util | Parse/format GTFS times, minute diffs by the clock (seconds cut from both times) with overnight wrap, clock minute of a time, duration text |
 | `StopIds` | util | Canonical `<source>:<rawId>` stop IDs |
 | `FeedFiles` | util | Feed zip names: `gtfs_<source>.zip` ↔ source; a bundled feed's parts are sources `<feed>.<part>` (`victoria.2`, file `gtfs_victoria.2.zip`), and `feed` gives the `gtfs-feeds.txt` feed of a source (`.` never occurs in one) |
 | `ResourceLines` | util | Lines of a classpath `.txt` config file, or of a file, without blanks and `#` comments; `readUnderHeadings` also gives each line the last `## ` heading above it |
