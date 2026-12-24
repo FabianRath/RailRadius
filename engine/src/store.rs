@@ -223,25 +223,36 @@ impl Store {
         low + self.dep_sec[low..high].partition_point(|&seconds| seconds < departure_seconds)
     }
 
-    /// The days of a ride from board to alight event: its trip's, and those of every trip that leaves the board
-    /// station at the same time and, at its first later stop there, reaches the alight station at the same time.
+    /// The days of a ride from board to alight event: those of its trip and of the trip's twins on it.
     pub fn ride_days(&self, board_event: usize, alight_event: usize) -> ServiceDays {
-        let mut days = self.day_patterns.days(self.day_pattern(self.trip_of(board_event))).clone();
-        if self.has_twin[board_event / 64] & 1 << (board_event % 64) == 0 {
-            return days;
-        }
-        let board_station = self.station(board_event);
+        let days = self.day_patterns.days(self.day_pattern(self.trip_of(board_event))).clone();
+        self.twin_patterns(board_event, alight_event)
+            .fold(days, |days, pattern| days.union(self.day_patterns.days(pattern)))
+    }
+
+    /// [`Self::ride_days`] as [`ServiceDays::dates_from`] a day on, given each day pattern's: not for a ride on a trip
+    /// that runs on every day.
+    pub fn ride_dates(&self, board_event: usize, alight_event: usize, pattern_dates: &[u64]) -> u64 {
+        let dates = pattern_dates[self.day_pattern(self.trip_of(board_event))];
+        self.twin_patterns(board_event, alight_event).fold(dates, |dates, pattern| dates | pattern_dates[pattern])
+    }
+
+    /// The day pattern of every trip that leaves the board station when the ride does and, at its first later stop
+    /// there, reaches the alight station when the ride does.
+    fn twin_patterns(&self, board_event: usize, alight_event: usize) -> impl Iterator<Item = usize> + '_ {
         let departure = self.ev_dep_sec[board_event];
-        let end = self.departures_end(board_station);
-        let mut position = self.first_departure_at(board_station, departure);
-        while position < end && self.dep_sec[position] == departure {
-            let twin = self.departure_event_at(position);
-            if self.arrives_like(twin, self.station(alight_event), self.ev_arr_sec[alight_event]) {
-                days = days.union(self.day_patterns.days(self.day_pattern(self.trip_of(twin))));
-            }
-            position += 1;
-        }
-        days
+        let positions = if self.has_twin[board_event / 64] & 1 << (board_event % 64) == 0 {
+            0..0
+        } else {
+            let board_station = self.station(board_event);
+            self.first_departure_at(board_station, departure)..self.departures_end(board_station)
+        };
+        let (alight_station, arrival) = (self.station(alight_event), self.ev_arr_sec[alight_event]);
+        positions
+            .take_while(move |&position| self.dep_sec[position] == departure)
+            .map(|position| self.departure_event_at(position))
+            .filter(move |&twin| self.arrives_like(twin, alight_station, arrival))
+            .map(|twin| self.day_pattern(self.trip_of(twin)))
     }
 
     fn arrives_like(&self, departure_event: usize, station: usize, arrival_seconds: i32) -> bool {
@@ -330,13 +341,14 @@ fn departures(station_count: usize, ev_station: &[i32], ev_dep_sec: &[i32]) -> (
 }
 
 /// A connected network: its trips, positions `first_trip` up to `end_trip` of the shared trips array, and the range
-/// of station indexes its stations lie in.
+/// of station indexes its stations lie in, and whether a trip of it has no calendar, so runs on every day.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Network {
     pub first_trip: usize,
     pub end_trip: usize,
     pub first_station: usize,
     pub end_station: usize,
+    pub runs_every_day: bool,
 }
 
 impl Network {
@@ -428,12 +440,14 @@ fn networks(store: &Store, station_network: &[i32], count: usize) -> (Vec<Networ
         trips[next[network]] = trip as i32;
         next[network] += 1;
     }
+    let without_calendar = |&trip: &i32| store.day_patterns.days(store.day_pattern(trip as usize)).is_every_day();
     let networks = (0..count)
         .map(|network| Network {
             first_trip: trip_start[network],
             end_trip: trip_start[network + 1],
             first_station: first_station[network],
             end_station: end_station[network],
+            runs_every_day: trips[trip_start[network]..trip_start[network + 1]].iter().any(without_calendar),
         })
         .collect();
     (networks, trips)

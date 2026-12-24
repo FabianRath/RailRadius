@@ -21,6 +21,16 @@ turkey;1403;checked
 # Napoli–Baiano line, is another station
 italy;IT::StopPlace:railTRENITALIA:830009043;move;40.9121504;14.328072
 
+# Fare points of Rejseplanen's zones ("Via - zone 87", "Via - Rampen"), no stations: four of the 935 "Via" stops of the
+# 2026-12-23 feed stand in trips of the local railways, between two stations
+denmark;000000053316;hide
+denmark;000000053317;hide
+denmark;000000053939;hide
+denmark;000000055588;hide
+# Lokaltog's trains call at Helsingør under other stop IDs since that feed. Those join the bus stops 203 m from the stop
+# of the other trains, just too far for the merge within a feed
+denmark;000000003264;merge;denmark:000008600669
+
 # Amtrak's Newark Liberty International Airport lies in the airport's P4 parking garage, 1.1 km south-east of the
 # station; the place is OSM's Amtrak station node 7015002886 (railway:ref EWR)
 amtrak;EWR;move;40.7044195;-74.1907347

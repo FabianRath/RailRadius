@@ -357,8 +357,9 @@ class GtfsDataServiceTest {
     }
 
     @Test
-    void crossFeedStationsWithoutSharedTrainsOrSimilarNamesStaySeparate(@TempDir Path dir) throws Exception {
-        // "Gamma Sidings" and "Delta Yard" are ~330 m apart; their trains to Twin Halt leave 5 min apart
+    void crossFeedStationsSharingOnlyTwoTrainsStaySeparate(@TempDir Path dir) throws Exception {
+        // "Gamma Sidings" and "Delta Yard" are ~330 m apart; two of their three trains to Twin Halt leave at the same
+        // minute, which can be chance
         TransitGraph graph = GtfsTestFixtures.load(dir, "gamma", "delta");
 
         assertThat(graph.getStation("gamma:G6")).isNotNull();

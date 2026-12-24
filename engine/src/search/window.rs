@@ -1,9 +1,9 @@
 //! A sliding window over one station's arrivals for departures fed in time order: among the arrivals whose wait lies in
 //! the min/max wait and that add a day the departure needs, the one with the latest journey start. A window for waits
-//! past midnight counts arrivals a day later and moves their days a day forward. When the queue's best arrival adds no
-//! day, per-day queues answer.
+//! past midnight counts arrivals a day later and moves their days a day forward. It lists only the arrivals that are
+//! the best on some day, so one pass over the list answers all of a departure's days.
 
-use crate::days::{BitIter, Horizon};
+use crate::days::Horizon;
 use crate::time::SECONDS_PER_DAY;
 
 /// A station's arrivals sorted by arrival time: arrival seconds, journey start seconds and day mask.
@@ -14,159 +14,119 @@ pub struct Arrivals {
     pub days: Vec<u64>,
 }
 
-/// Kept from station to station, so that its queues are allocated once.
+/// An arrival in the wait range that some day's departure would board from.
+#[derive(Clone, Copy)]
+struct Entry {
+    position: usize,
+    arrival_seconds: i32,
+    start_seconds: i32,
+    // Its days, moved the window's extra days forward
+    days: u64,
+    // Those of them on which no later arrival starts later: one that does also stays in range longer
+    best_days: u64,
+}
+
+/// Kept from station to station, so that its list is allocated once.
 pub struct TransferWindow {
-    queue: Vec<u32>,
+    // By falling start, the first of equal starts ahead
+    entries: Vec<Entry>,
     extra_days: u32,
     horizon: Horizon,
     shift_seconds: i32,
     min_wait_seconds: i32,
     max_wait_seconds: i32,
-    head: usize,
     next_arrival: usize,
-    day_queues: DayQueues,
-    // Whether the day queues are this station's: they are started at its first fallback to them
-    day_queues_started: bool,
+    // No entry arrives earlier
+    earliest_entry_seconds: i32,
+    // For the departure moved to: the head while it may still add a day, and the first entry that may
+    head: Option<usize>,
+    next_entry: usize,
 }
 
 impl TransferWindow {
     pub fn new(extra_days: u32, horizon: Horizon, min_wait_seconds: i32, max_wait_seconds: i32) -> Self {
         TransferWindow {
-            queue: Vec::new(),
+            entries: Vec::new(),
             extra_days,
             horizon,
             shift_seconds: -(extra_days as i32) * SECONDS_PER_DAY,
             min_wait_seconds,
             max_wait_seconds,
-            head: 0,
             next_arrival: 0,
-            day_queues: DayQueues::new(extra_days, horizon),
-            day_queues_started: false,
+            earliest_entry_seconds: i32::MAX,
+            head: None,
+            next_entry: 0,
         }
     }
 
     /// Starts over, for another station's arrivals.
     pub fn restart(&mut self) {
-        self.queue.clear();
-        self.head = 0;
+        self.entries.clear();
         self.next_arrival = 0;
-        self.day_queues_started = false;
+        self.earliest_entry_seconds = i32::MAX;
     }
 
-    /// Position of the best arrival for the departure whose days, moved the window's extra days forward, hold a day of
-    /// `next_trip_days` that `served` lacks; None if none.
-    pub fn best_for(&mut self, arrivals: &Arrivals, departure_seconds: i32, next_trip_days: u64, served: u64)
-                    -> Option<usize> {
-        let head = self.head_for(arrivals, departure_seconds)?;
-        let earliest_arrival = departure_seconds - self.max_wait_seconds - self.shift_seconds;
-        let wanted = next_trip_days & !served;
-        if self.horizon.moved_forward(arrivals.days[head], self.extra_days) & wanted != 0 {
-            return Some(head);
-        }
-        if !self.day_queues_started {
-            self.day_queues.restart();
-            self.day_queues_started = true;
-        }
-        self.day_queues.best(arrivals, earliest_arrival, self.next_arrival, wanted)
-    }
-
-    /// Position of the arrival in the wait range with the latest journey start, whatever its days; None if the range
-    /// is empty.
-    pub fn head_for(&mut self, arrivals: &Arrivals, departure_seconds: i32) -> Option<usize> {
+    /// Moves the window to the departure. Answers the position of its head: the arrival in the wait range with the
+    /// latest journey start, the last of equal ones, whatever its days; None if the range is empty.
+    pub fn move_to(&mut self, arrivals: &Arrivals, departure_seconds: i32) -> Option<usize> {
         let latest_arrival = departure_seconds - self.min_wait_seconds - self.shift_seconds;
-        let (arrival_seconds, start_seconds) = (&arrivals.arrival_seconds, &arrivals.start_seconds);
-        while self.next_arrival < arrival_seconds.len() && arrival_seconds[self.next_arrival] <= latest_arrival {
-            let start = start_seconds[self.next_arrival];
-            while self.queue.len() > self.head && start_seconds[*self.queue.last().unwrap() as usize] <= start {
-                self.queue.pop();
-            }
-            self.queue.push(self.next_arrival as u32);
-            self.next_arrival += 1;
-        }
         let earliest_arrival = departure_seconds - self.max_wait_seconds - self.shift_seconds;
-        while self.queue.len() > self.head && arrival_seconds[self.queue[self.head] as usize] < earliest_arrival {
-            self.head += 1;
-        }
-        self.queue.get(self.head).map(|&position| position as usize)
-    }
-}
-
-/// One queue per day bit over a window's arrivals: those in range that run on that day, by falling start, the
-/// first of equal starts ahead.
-struct DayQueues {
-    extra_days: u32,
-    horizon: Horizon,
-    queues: Vec<Vec<u32>>,
-    heads: [usize; 64],
-    // A bit per day whose queue may hold an arrival
-    queued: u64,
-    next_arrival: usize,
-}
-
-impl DayQueues {
-    fn new(extra_days: u32, horizon: Horizon) -> Self {
-        DayQueues { extra_days, horizon, queues: vec![Vec::new(); 64], heads: [0; 64], queued: 0, next_arrival: 0 }
-    }
-
-    fn restart(&mut self) {
-        self.queues.iter_mut().for_each(Vec::clear);
-        self.heads.fill(0);
-        self.queued = 0;
-        self.next_arrival = 0;
-    }
-
-    /// Position of the arrival before `end_arrival` and from the earliest arrival time on with the latest start that
-    /// runs on one of the days, the first of equal ones.
-    fn best(&mut self, arrivals: &Arrivals, earliest_arrival: i32, end_arrival: usize, days: u64) -> Option<usize> {
-        self.queue_up_to(arrivals, earliest_arrival, end_arrival);
-        let mut best: Option<usize> = None;
-        let mut best_start = i32::MIN;
-        for day in BitIter(days & self.queued) {
-            let day = day as usize;
-            let queue = &self.queues[day];
-            let mut head = self.heads[day];
-            while head < queue.len() && arrivals.arrival_seconds[queue[head] as usize] < earliest_arrival {
-                head += 1;
+        while let Some(&arrival) = arrivals.arrival_seconds.get(self.next_arrival) {
+            if arrival > latest_arrival {
+                break;
             }
-            self.heads[day] = head;
-            if head == queue.len() {
-                self.queued &= !(1 << day);
-                continue;
-            }
-            let position = queue[head] as usize;
-            let start = arrivals.start_seconds[position];
-            if start > best_start || (start == best_start && best.is_some_and(|best| position < best)) {
-                best = Some(position);
-                best_start = start;
-            }
-        }
-        best
-    }
-
-    /// Queues the arrivals before `end_arrival` not yet queued, skipping those already out of range.
-    fn queue_up_to(&mut self, arrivals: &Arrivals, earliest_arrival: i32, end_arrival: usize) {
-        while self.next_arrival < end_arrival && arrivals.arrival_seconds[self.next_arrival] < earliest_arrival {
-            self.next_arrival += 1;
-        }
-        while self.next_arrival < end_arrival {
-            let arrival_days = self.horizon.moved_forward(arrivals.days[self.next_arrival], self.extra_days);
-            for day in BitIter(arrival_days) {
-                self.push(arrivals, day as usize, self.next_arrival);
+            if arrival >= earliest_arrival {
+                self.enter(arrivals, self.next_arrival);
             }
             self.next_arrival += 1;
         }
+        if self.earliest_entry_seconds < earliest_arrival {
+            self.entries.retain(|entry| entry.arrival_seconds >= earliest_arrival);
+            self.earliest_entry_seconds =
+                self.entries.iter().map(|entry| entry.arrival_seconds).min().unwrap_or(i32::MAX);
+        }
+        self.next_entry = 0;
+        let latest_start = self.entries.first().map(|entry| entry.start_seconds);
+        let equal_starts = self.entries.iter().take_while(|entry| Some(entry.start_seconds) == latest_start).count();
+        self.head = equal_starts.checked_sub(1);
+        self.head.map(|head| self.entries[head].position)
     }
 
-    /// Equal starts stay queued: the earlier one wins while in range, the later one after it has left.
-    fn push(&mut self, arrivals: &Arrivals, day: usize, position: usize) {
-        let head = self.heads[day];
-        let queue = &mut self.queues[day];
-        let start = arrivals.start_seconds[position];
-        while queue.len() > head && arrivals.start_seconds[*queue.last().unwrap() as usize] < start {
-            queue.pop();
+    /// Position of the best arrival for the departure moved to that runs on one of the wanted days, None if none: the
+    /// head if it does, else the latest start, the first of equal ones. After a move, each call's wanted days are
+    /// among those of the call before.
+    pub fn best_for(&mut self, wanted: u64) -> Option<usize> {
+        self.head = self.head.filter(|&head| self.entries[head].days & wanted != 0);
+        if let Some(head) = self.head {
+            return Some(self.entries[head].position);
         }
-        queue.push(position as u32);
-        self.queued |= 1 << day;
+        while let Some(entry) = self.entries.get(self.next_entry) {
+            if entry.best_days & wanted != 0 {
+                return Some(entry.position);
+            }
+            self.next_entry += 1;
+        }
+        None
+    }
+
+    /// Takes in the arrival, which arrives no earlier than every entry: those that start before it lose its days, and
+    /// go if none is left. It enters even without days, as the head is the latest start whatever its days.
+    fn enter(&mut self, arrivals: &Arrivals, position: usize) {
+        let days = self.horizon.moved_forward(arrivals.days[position], self.extra_days);
+        let (arrival_seconds, start_seconds) = (arrivals.arrival_seconds[position], arrivals.start_seconds[position]);
+        let from = self.entries.partition_point(|entry| entry.start_seconds >= start_seconds);
+        let mut kept = from;
+        for i in from..self.entries.len() {
+            let mut entry = self.entries[i];
+            entry.best_days &= !days;
+            if entry.best_days != 0 {
+                self.entries[kept] = entry;
+                kept += 1;
+            }
+        }
+        self.entries.truncate(kept);
+        self.entries.insert(from, Entry { position, arrival_seconds, start_seconds, days, best_days: days });
+        self.earliest_entry_seconds = self.earliest_entry_seconds.min(arrival_seconds);
     }
 }
 
@@ -204,6 +164,12 @@ mod tests {
         TransferWindow::new(0, Horizon::FourWeeks, 0, MAX_WAIT_SECONDS)
     }
 
+    fn best_on_monday(arrivals: &Arrivals) -> Option<usize> {
+        let mut window = window();
+        window.move_to(arrivals, DEPARTURE_SECONDS);
+        window.best_for(MONDAY)
+    }
+
     fn random_arrivals(random: &mut Random, day_bits: u32) -> Arrivals {
         let arrival_seconds = random.sorted(RANDOM_ARRIVALS, RANDOM_SPAN_SECONDS);
         let mut start_seconds = Vec::new();
@@ -217,25 +183,25 @@ mod tests {
         Arrivals { arrival_seconds, start_seconds, days }
     }
 
+    fn in_range(arrivals: &Arrivals, departure_seconds: i32) -> impl DoubleEndedIterator<Item = usize> + '_ {
+        let range = departure_seconds - MAX_WAIT_SECONDS..=departure_seconds;
+        (0..arrivals.days.len()).filter(move |&i| range.contains(&arrivals.arrival_seconds[i]))
+    }
+
+    /// The arrival in the wait range with the latest start, the last of equal ones.
+    fn latest_start(arrivals: &Arrivals, departure_seconds: i32) -> Option<usize> {
+        in_range(arrivals, departure_seconds).max_by_key(|&i| arrivals.start_seconds[i])
+    }
+
     /// The answer as the search semantics contract states it: the arrival in the wait range with the latest start,
     /// the last of equal ones, if it adds the day; else, of those that add it, the latest start, the first of equal
     /// ones.
     fn full_scan(arrivals: &Arrivals, departure_seconds: i32, wanted: u64) -> Option<usize> {
-        let (mut latest, mut best): (Option<usize>, Option<usize>) = (None, None);
-        for i in 0..arrivals.days.len() {
-            let arrival = arrivals.arrival_seconds[i];
-            if arrival > departure_seconds || arrival < departure_seconds - MAX_WAIT_SECONDS {
-                continue;
-            }
-            let start = arrivals.start_seconds[i];
-            if latest.is_none_or(|latest| start >= arrivals.start_seconds[latest]) {
-                latest = Some(i);
-            }
-            if arrivals.days[i] & wanted != 0 && best.is_none_or(|best| start > arrivals.start_seconds[best]) {
-                best = Some(i);
-            }
-        }
-        latest.filter(|&latest| arrivals.days[latest] & wanted != 0).or(best)
+        let adds_day = |&i: &usize| arrivals.days[i] & wanted != 0;
+        let first_of_latest = || {
+            in_range(arrivals, departure_seconds).filter(adds_day).rev().max_by_key(|&i| arrivals.start_seconds[i])
+        };
+        latest_start(arrivals, departure_seconds).filter(adds_day).or_else(first_of_latest)
     }
 
     // The departure runs on Monday. Arrival 2 starts latest but runs on Tuesday only; of the Monday arrivals, 0 and 3
@@ -243,21 +209,21 @@ mod tests {
     #[test]
     fn the_latest_starting_arrival_that_adds_the_day_is_chosen_when_the_best_lacks_it() {
         let arrivals = arrivals(&[100, 200, 300, 350], &[100, 150, 250, 100], &[MONDAY, MONDAY, TUESDAY, MONDAY]);
-        assert_eq!(window().best_for(&arrivals, DEPARTURE_SECONDS, MONDAY, 0), Some(1));
+        assert_eq!(best_on_monday(&arrivals), Some(1));
     }
 
     // Arrivals 0 and 3 start equally late and run on Monday, 2 starts later on Tuesday only: of equal starts the first
-    // wins, though only the later one is still in the window's queue
+    // wins
     #[test]
     fn the_first_of_equally_late_starting_arrivals_that_add_the_day_is_chosen() {
         let arrivals = arrivals(&[100, 200, 300, 350], &[100, 90, 250, 100], &[MONDAY, MONDAY, TUESDAY, MONDAY]);
-        assert_eq!(window().best_for(&arrivals, DEPARTURE_SECONDS, MONDAY, 0), Some(0));
+        assert_eq!(best_on_monday(&arrivals), Some(0));
     }
 
     #[test]
     fn no_arrival_is_chosen_when_none_adds_the_day() {
         let arrivals = arrivals(&[100, 200], &[100, 150], &[TUESDAY, TUESDAY]);
-        assert_eq!(window().best_for(&arrivals, DEPARTURE_SECONDS, MONDAY, 0), None);
+        assert_eq!(best_on_monday(&arrivals), None);
     }
 
     #[test]
@@ -268,8 +234,9 @@ mod tests {
             let mut transfer_window = window();
             for departure in random.sorted(RANDOM_DEPARTURES, RANDOM_SPAN_SECONDS) {
                 let wanted = 1 + random.below((1 << RANDOM_DAY_BITS) - 1);
-                assert_eq!(transfer_window.best_for(&arrivals, departure, wanted, 0),
-                           full_scan(&arrivals, departure, wanted), "window {window_index}, departure {departure}");
+                assert_eq!(transfer_window.move_to(&arrivals, departure), latest_start(&arrivals, departure));
+                assert_eq!(transfer_window.best_for(wanted), full_scan(&arrivals, departure, wanted),
+                           "window {window_index}, departure {departure}");
             }
         }
     }
@@ -282,14 +249,14 @@ mod tests {
             let arrivals = random_arrivals(&mut random, REPEAT_DAY_BITS);
             let mut transfer_window = window();
             for departure in random.sorted(RANDOM_DEPARTURES, RANDOM_SPAN_SECONDS) {
-                let trip_days = 1 + random.below((1 << REPEAT_DAY_BITS) - 1);
-                let mut served = 0;
-                while trip_days & !served != 0 {
-                    let expected = full_scan(&arrivals, departure, trip_days & !served);
-                    assert_eq!(transfer_window.best_for(&arrivals, departure, trip_days, served), expected,
-                               "window {window_index}, departure {departure}, served {served}");
+                let mut wanted = 1 + random.below((1 << REPEAT_DAY_BITS) - 1);
+                transfer_window.move_to(&arrivals, departure);
+                while wanted != 0 {
+                    let expected = full_scan(&arrivals, departure, wanted);
+                    assert_eq!(transfer_window.best_for(wanted), expected,
+                               "window {window_index}, departure {departure}, wanted {wanted}");
                     let Some(chosen) = expected else { break };
-                    served |= trip_days & arrivals.days[chosen];
+                    wanted &= !arrivals.days[chosen];
                 }
             }
         }
