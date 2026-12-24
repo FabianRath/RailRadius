@@ -14,7 +14,10 @@ import java.util.regex.Pattern;
 final class TimetableStoreBuilder {
 
     private static final String LINE_SEPARATOR = " / ";
-    private static final Pattern LINE_CODE = Pattern.compile("\\d+\\p{L}?");
+    // What some feeds have in place of a line: its number ("91N", "145-W") or the train's ("Os 5015", "367 HARGITA")
+    private static final Pattern NO_LINE =
+            Pattern.compile("\\d+(?:-?\\p{L})?|\\d{3,} .*|\\p{L}+(?:-\\p{L})? \\d{3,}.*");
+    private static final Pattern DIGIT = Pattern.compile("\\d");
 
     private static final int SECONDS_SHIFT = Integer.SIZE;
     private static final long EVENT_MASK = 0xFFFF_FFFFL;
@@ -112,14 +115,14 @@ final class TimetableStoreBuilder {
 
     /**
      * The lines of a train joined from parts of several ({@link ThroughTrains}), "S2 / REX7", once each however its
-     * feeds write it ("S 2", "RE" beside "RE11"), without the numbers some feeds have in their place ("NJ", "91N").
+     * feeds write it ("S 2", "RE" beside "RE11"), without the numbers some feeds have in their place.
      */
     static String lineOf(List<String> names) {
-        List<String> lines = names.stream().filter(name -> !LINE_CODE.matcher(name).matches()).toList();
+        List<String> lines = names.stream().filter(name -> !NO_LINE.matcher(name).matches()).toList();
         Map<String, String> bySpelling = new LinkedHashMap<>();
         for (String line : lines.isEmpty() ? names.subList(0, 1) : lines) {
             String spelling = line.replace(" ", "");
-            boolean lessExact = names.stream().map(name -> name.replace(" ", ""))
+            boolean lessExact = !DIGIT.matcher(spelling).find() && names.stream().map(name -> name.replace(" ", ""))
                     .anyMatch(other -> other.matches(Pattern.quote(spelling) + "\\d+"));
             if (!lessExact) bySpelling.putIfAbsent(spelling, line);
         }

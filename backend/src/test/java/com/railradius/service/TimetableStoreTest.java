@@ -64,6 +64,9 @@ class TimetableStoreTest {
         assertThat(TimetableStoreBuilder.lineOf(List.of("RE", "RE11"))).isEqualTo("RE11");
         assertThat(TimetableStoreBuilder.lineOf(List.of("91N", "NJ"))).isEqualTo("NJ");
         assertThat(TimetableStoreBuilder.lineOf(List.of("90", "88"))).isEqualTo("90");
+        assertThat(TimetableStoreBuilder.lineOf(List.of("S4", "S41"))).isEqualTo("S4 / S41");
+        assertThat(TimetableStoreBuilder.lineOf(List.of("S10", "Os 5015"))).isEqualTo("S10");
+        assertThat(TimetableStoreBuilder.lineOf(List.of("367 HARGITA", "IR 367"))).isEqualTo("367 HARGITA");
     }
 
     // #257: theta's trip IDs sort after testamerica's, but theta lies in Europe like alpha

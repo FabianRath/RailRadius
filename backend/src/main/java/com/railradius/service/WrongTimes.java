@@ -15,9 +15,9 @@ import java.util.stream.Stream;
 /**
  * Trips of a few days with a wrong time in their feed: faster than any train on a hop that others of the feed cover in
  * a possible time. Eurostar's 9434 of 1 January reaches Paris an hour early, 11 minutes after Brussels, and as the
- * fastest it would be the one shown. A trip of more days stays, as without Amtrak's 4, wrong between two stops every
- * day, Los Angeles-Chicago would have no train. Where all are too fast, a stop is in the wrong place
- * ({@link StationSanity}).
+ * fastest it would be the one shown. Where the trips with that wrong time run on more days together they stay: without
+ * Amtrak's 4, wrong between two stops every day, Los Angeles-Chicago would have no train. Where all are too fast, a
+ * stop is in the wrong place ({@link StationSanity}).
  */
 @Slf4j
 final class WrongTimes {
