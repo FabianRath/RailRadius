@@ -6,6 +6,7 @@ import com.railradius.dto.FeedStatus;
 import com.railradius.dto.FeedStatus.State;
 import com.railradius.dto.FeedStorage;
 import com.railradius.dto.OperatorEnd;
+import com.railradius.service.FeedRegistry.FeedHold;
 import com.railradius.service.FeedRegistry.FeedSource;
 import com.railradius.service.FeedRegistry.FeedUrl;
 import com.sun.net.httpserver.HttpServer;
@@ -77,6 +78,8 @@ class FeedUpdateCenterTest {
         Path feedList = Files.writeString(tempDir.resolve("gtfs-feeds.txt"), """
                 austria;https://example.org/at.zip
                 germany;https://example.org/de.zip
+                greece;https://example.org/gr.zip
+                greece;hold;2026-12-31;Fewer trains
                 """);
         ThinningCheck thinningCheck = new ThinningCheck(THINNED_OUT_SHARE);
         center = new FeedUpdateCenter(new FeedRegistry(feedList.toString()),
@@ -328,6 +331,32 @@ class FeedUpdateCenterTest {
         assertThat(center.statuses(DURING_ZETA).getFirst().getLastServiceDate()).isEqualTo(LATER_ZETA_LAST_DAY);
         assertThat(gtfsDir.resolve(FeedDownloader.PREVIOUS_DIRECTORY).resolve("gtfs_zeta.zip")).exists();
         assertNoPartFileLeft();
+    }
+
+    @Test
+    void feedOnHoldKeepsItsZipUntilTheHoldEnds() throws IOException {
+        GtfsTestFixtures.zipFeed("zeta", gtfsDir.resolve("gtfs_zeta.zip"));
+        serve(HTTP_OK, Files.readAllBytes(zipZetaEndingIn2027(tempDir.resolve("new.zip"))), false);
+        FeedSource held = new FeedSource("zeta", feed().urls(), new FeedHold(DURING_ZETA, "Old timetable"));
+
+        FeedDownloadResult refused = center.download(held, DURING_ZETA);
+
+        assertThat(refused.getOutcome()).isEqualTo(Outcome.REJECTED);
+        assertThat(refused.getMessage()).contains("2026-03-08", "Old timetable");
+        assertThat(center.statuses(DURING_ZETA).getFirst().getLastServiceDate()).isEqualTo(ZETA_LAST_DAY);
+        assertThat(center.download(held, DURING_ZETA.plusDays(1)).getOutcome()).isEqualTo(Outcome.REPLACED);
+    }
+
+    @Test
+    void statusNamesTheHoldWhileItLasts() {
+        expectSources("greece");
+        LocalDate lastDay = LocalDate.of(2026, 12, 31);
+
+        FeedStatus held = center.statuses(lastDay).getFirst();
+
+        assertThat(held.getHeldUntil()).isEqualTo(lastDay);
+        assertThat(held.getHoldReason()).isEqualTo("Fewer trains");
+        assertThat(center.statuses(lastDay.plusDays(1)).getFirst().getHeldUntil()).isNull();
     }
 
     // B35
@@ -693,12 +722,13 @@ class FeedUpdateCenterTest {
 
     private FeedSource feed(String... paths) {
         String base = "http://localhost:" + server.getAddress().getPort();
-        return new FeedSource("zeta", Stream.of(paths).map(path -> new FeedUrl(base + path, Map.of())).toList());
+        return new FeedSource("zeta", Stream.of(paths).map(path -> new FeedUrl(base + path, Map.of())).toList(),
+                null);
     }
 
     private FeedSource feedWithAuthHeader() {
         String url = "http://localhost:" + server.getAddress().getPort() + FEED_PATH;
-        return new FeedSource("zeta", List.of(new FeedUrl(url, Map.of("Authorization", AUTH_HEADER))));
+        return new FeedSource("zeta", List.of(new FeedUrl(url, Map.of("Authorization", AUTH_HEADER))), null);
     }
 
     private void serve(int statusCode, byte[] body, boolean gzip) {

@@ -27,10 +27,10 @@ let busy = false;
 export function initFeeds() {
     document.getElementById('feedRefresh').addEventListener('click', refreshFeeds);
     document.getElementById('feedDownloadOutdated').addEventListener('click', () => downloadFeeds(
-        feeds.filter(feed => feed.downloadUrl && TO_DOWNLOAD_STATES.includes(feed.state)),
+        feeds.filter(feed => isDownloadable(feed) && TO_DOWNLOAD_STATES.includes(feed.state)),
         'missing, expired, thinned-out or expiring'));
     document.getElementById('feedDownloadAll').addEventListener('click', () => downloadFeeds(
-        feeds.filter(feed => feed.downloadUrl), 'downloadable'));
+        feeds.filter(isDownloadable), 'downloadable'));
     rows.addEventListener('click', event => {
         const button = event.target.closest('[data-source]');
         if (button) downloadFeeds(feeds.filter(feed => feed.source === button.dataset.source), 'selected');
@@ -61,10 +61,15 @@ export async function refreshFeedStorage() {
     }
 }
 
+/** A feed on hold keeps its zip, as the publisher's new one is worse; the server refuses its download too. */
+function isDownloadable(feed) {
+    return feed.downloadUrl && !feed.heldUntil;
+}
+
 async function downloadFeeds(selected, description) {
     if (busy) return;
     if (selected.length === 0) {
-        showSummary(`No ${description} feed has a download URL.`, false);
+        showSummary(`No ${description} feed can be downloaded.`, false);
         return;
     }
     const sources = selected.map(feed => feed.source);
@@ -99,8 +104,9 @@ function overview() {
     const outdated = feeds.filter(feed => OUTDATED_STATES.includes(feed.state)).length;
     const missing = feeds.filter(feed => feed.state === 'MISSING').length;
     const manual = feeds.filter(feed => !feed.downloadUrl).length;
+    const held = feeds.filter(feed => feed.heldUntil).length;
     return `${feeds.length} feeds: ${missing} missing, ${outdated} expired, thinned out or expiring, `
-        + `${manual} updated by hand.`;
+        + `${manual} updated by hand, ${held} on hold.`;
 }
 
 function downloadSummary(sources) {
@@ -144,11 +150,17 @@ function sourceHtml(feed) {
     if (!feed.downloadUrl) return '<span class="feed-muted" title="No download URL in gtfs-feeds.txt">manual</span>';
     // A narrow column breaks the host after a dot, not inside a word
     const host = escapeHtml(new URL(feed.downloadUrl).host).replaceAll('.', '.<wbr>');
-    return `<span title="${escapeHtml(feed.downloadUrl)}">${host}</span>`;
+    return `<span title="${escapeHtml(feed.downloadUrl)}">${host}</span>${holdHtml(feed)}`;
+}
+
+function holdHtml(feed) {
+    if (!feed.heldUntil) return '';
+    return `<div class="feed-muted" title="Hold line in gtfs-feeds.txt">On hold until ${feed.heldUntil}: `
+        + `${escapeHtml(feed.holdReason)}</div>`;
 }
 
 function downloadButtonHtml(feed) {
-    if (!feed.downloadUrl) return '';
+    if (!isDownloadable(feed)) return '';
     const source = escapeHtml(feed.source);
     return `<button type="button" class="admin-btn feed-download" data-source="${source}"`
         + ` aria-label="Download ${source}"${busy ? ' disabled' : ''}>${icon('download')}</button>`;
