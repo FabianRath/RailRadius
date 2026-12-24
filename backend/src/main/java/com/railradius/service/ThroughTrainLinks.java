@@ -161,7 +161,9 @@ final class ThroughTrainLinks {
                 }
             }
             for (Link link : here) {
-                if (lacksBlock(trips.get(link.from()), trips.get(link.to()))) continue;
+                Trip first = trips.get(link.from());
+                Trip second = trips.get(link.to());
+                if (lacksBlock(first, second) || mayEndForAChange(first, second)) continue;
                 ServiceDays clear = link.days();
                 for (Link other : here) {
                     if (contradicts(link, other)) clear = clear.minus(other.days());
@@ -217,21 +219,29 @@ final class ThroughTrainLinks {
         return numbers[trip] != null && namesTrains(trips.get(trip));
     }
 
-    /**
-     * Whether the two are of one line of a country where the number needs the feed's block, and have none. A line that
-     * leaves the country is one where the same railway runs both parts: RB23 to Świnoujście ends at Zinnowitz on some
-     * days, for a change into a train of the same number.
-     */
+    /** Whether the two are of one line inside a country where the number needs the feed's block, and have none. */
     private boolean lacksBlock(Trip first, Trip second) {
-        String country = network.getStation(second.stops().getFirst()).getCountry();
+        String country = network.getStation(first.stops().getFirst()).getCountry();
         if (!NUMBER_FEEDS.needsBlockIn(country) || !Objects.equals(routeName(first), routeName(second))) return false;
         boolean inside = Stream.of(first, second).flatMap(trip -> trip.stops().stream())
                 .allMatch(stop -> country.equals(network.getStation(stop).getCountry()));
-        boolean ofOneRailway = StopIds.source(first.tripId()).equals(StopIds.source(second.tripId()))
-                && Objects.equals(network.tripInfo(first.tripId()).operator(),
-                        network.tripInfo(second.tripId()).operator());
         String block = network.block(first.tripId());
-        return (inside || ofOneRailway) && (block == null || !block.equals(network.block(second.tripId())));
+        return inside && (block == null || !block.equals(network.block(second.tripId())));
+    }
+
+    /**
+     * Whether a railway's line that leaves such a country may end here for a change into a train of its number, as RB23
+     * to Świnoujście does at Zinnowitz on some days: the feed names no block for a part. Two different blocks are no
+     * sign of it, as trains get a new one at some stations.
+     */
+    private boolean mayEndForAChange(Trip first, Trip second) {
+        String source = StopIds.source(first.tripId());
+        return NUMBER_FEEDS.needsBlocks(source) && source.equals(StopIds.source(second.tripId()))
+                && NUMBER_FEEDS.needsBlockIn(network.getStation(second.stops().getFirst()).getCountry())
+                && Objects.equals(routeName(first), routeName(second))
+                && Objects.equals(network.tripInfo(first.tripId()).operator(),
+                        network.tripInfo(second.tripId()).operator())
+                && (network.block(first.tripId()) == null || network.block(second.tripId()) == null);
     }
 
     /** Whether the two would make one train leave, or arrive, at two times. */

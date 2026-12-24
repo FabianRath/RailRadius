@@ -17,3 +17,5 @@ RB1,D,TL15,1115,Lines Middle,B4
 RB1,D,TL16,1115,Lines East,B4
 RB1,D,TL17,1117,Lines Cut,
 RB1,D,TL18,1117,Lines Abroad,
+RB1,D,TL19,1119,Lines Cut,B5
+RB1,D,TL20,1119,Lines Abroad,B6

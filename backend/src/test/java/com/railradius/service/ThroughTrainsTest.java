@@ -165,8 +165,8 @@ class ThroughTrainsTest {
     @Test
     void partsOfTwoLinesOrOfTwoRailwaysAcrossTheBorderNeedNoBlock() {
         assertThat(tripIds()).contains("testlines:TL7+testlines:TL8", "testlines:TL9+testlines:TL10");
-        // One railway's line that leaves the country ends at the cut like one that stays
-        assertThat(tripIds()).contains("testlines:TL17", "testlines:TL18");
+        // One railway's line that leaves the country may end at the cut where the feed knows no block
+        assertThat(tripIds()).contains("testlines:TL17", "testlines:TL18", "testlines:TL19+testlines:TL20");
     }
 
     @Test
