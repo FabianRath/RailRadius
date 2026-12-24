@@ -8,11 +8,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 /** Lays out {@link MergedTrips} as the arrays of a {@link TimetableStore}. */
 final class TimetableStoreBuilder {
 
     private static final String LINE_SEPARATOR = " / ";
+    private static final Pattern LINE_CODE = Pattern.compile("\\d+\\p{L}?");
 
     private static final int SECONDS_SHIFT = Integer.SIZE;
     private static final long EVENT_MASK = 0xFFFF_FFFFL;
@@ -100,17 +102,28 @@ final class TimetableStoreBuilder {
         return new Events(tripFirstEvent, station, depSec, arrSec);
     }
 
-    /**
-     * The trip's line: every connection carries its route's name. A train joined from parts of several lines
-     * ({@link ThroughTrains}) has them all, "S2 / REX7", once each however its feeds space it ("S 2").
-     */
+    /** The trip's line: every connection carries its route's name. A joined train's names are {@link #lineOf}. */
     private static int routeNameIndex(MergedTrips.Trip trip, Map<String, Integer> routeNameIndexes) {
-        Map<String, String> nameWithoutSpaces = new LinkedHashMap<>();
-        Arrays.stream(trip.legConnections()).filter(Objects::nonNull).map(Connection::getRouteName)
-                .filter(Objects::nonNull).forEach(name -> nameWithoutSpaces.putIfAbsent(name.replace(" ", ""), name));
-        if (nameWithoutSpaces.isEmpty()) return TimetableStore.NO_ROUTE_NAME;
-        return routeNameIndexes.computeIfAbsent(String.join(LINE_SEPARATOR, nameWithoutSpaces.values()),
-                name -> routeNameIndexes.size());
+        List<String> names = Arrays.stream(trip.legConnections()).filter(Objects::nonNull)
+                .map(Connection::getRouteName).filter(Objects::nonNull).distinct().toList();
+        if (names.isEmpty()) return TimetableStore.NO_ROUTE_NAME;
+        return routeNameIndexes.computeIfAbsent(lineOf(names), name -> routeNameIndexes.size());
+    }
+
+    /**
+     * The lines of a train joined from parts of several ({@link ThroughTrains}), "S2 / REX7", once each however its
+     * feeds write it ("S 2", "RE" beside "RE11"), without the numbers some feeds have in their place ("NJ", "91N").
+     */
+    static String lineOf(List<String> names) {
+        List<String> lines = names.stream().filter(name -> !LINE_CODE.matcher(name).matches()).toList();
+        Map<String, String> bySpelling = new LinkedHashMap<>();
+        for (String line : lines.isEmpty() ? names.subList(0, 1) : lines) {
+            String spelling = line.replace(" ", "");
+            boolean lessExact = names.stream().map(name -> name.replace(" ", ""))
+                    .anyMatch(other -> other.matches(Pattern.quote(spelling) + "\\d+"));
+            if (!lessExact) bySpelling.putIfAbsent(spelling, line);
+        }
+        return String.join(LINE_SEPARATOR, bySpelling.values());
     }
 
     /** Each station's events with a leg, by departure time, equal times in event order. */

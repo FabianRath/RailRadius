@@ -57,6 +57,15 @@ class TimetableStoreTest {
         assertThat(store.tripId(0)).isEqualTo("x:T2");
     }
 
+    @Test
+    void aTrainOfSeveralLinesHasThemAllWithoutCodesAndTwins() {
+        assertThat(TimetableStoreBuilder.lineOf(List.of("S2", "REX7"))).isEqualTo("S2 / REX7");
+        assertThat(TimetableStoreBuilder.lineOf(List.of("S 2", "S2"))).isEqualTo("S 2");
+        assertThat(TimetableStoreBuilder.lineOf(List.of("RE", "RE11"))).isEqualTo("RE11");
+        assertThat(TimetableStoreBuilder.lineOf(List.of("91N", "NJ"))).isEqualTo("NJ");
+        assertThat(TimetableStoreBuilder.lineOf(List.of("90", "88"))).isEqualTo("90");
+    }
+
     // #257: theta's trip IDs sort after testamerica's, but theta lies in Europe like alpha
     @Test
     void eachRegionsTripsEventsAndStationsAreContiguous(@TempDir Path dir) throws IOException {
