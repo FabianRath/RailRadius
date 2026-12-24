@@ -8,8 +8,6 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
 import java.time.Instant;
-import java.time.InstantSource;
-import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -20,8 +18,9 @@ class ReachabilityCacheTest {
 
     private static final String START_ID = "alpha:A1";
     private static final int MAX_TRANSFERS = 3;
-    private static final Instant LAST_EVENING = Instant.parse("2026-01-31T23:59:00Z");
-    private static final Instant NEXT_DAY = Instant.parse("2026-02-01T00:01:00Z");
+    // Around midnight on the timetables' clock, an hour ahead of UTC
+    private static final Instant LAST_EVENING = Instant.parse("2026-01-31T22:59:00Z");
+    private static final Instant NEXT_DAY = Instant.parse("2026-01-31T23:01:00Z");
 
     @TempDir
     static Path tempDir;
@@ -95,7 +94,7 @@ class ReachabilityCacheTest {
     @Test
     void aStoredResultDoesNotOutliveItsDay(@TempDir Path dir) throws Exception {
         AtomicReference<Instant> now = new AtomicReference<>(LAST_EVENING);
-        TransitGraph graph = graphAt(now);
+        TransitGraph graph = new TransitGraph(now::get);
         ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(graph);
         GtfsTestFixtures.dataService(dir, graph, cache, "eta").loadFromFiles();
         store(graph, cache, etaKey(1));
@@ -109,10 +108,28 @@ class ReachabilityCacheTest {
         assertThat(cache.get(etaKey(1)).orElseThrow().paths("eta:H2")).as("searched again").isEmpty();
     }
 
+    // Else the results of one day would hold the places of the next day's until each is pushed out
+    @Test
+    void theFirstResultOfADayFreesTheMemoryOfTheDayBefore(@TempDir Path dir) throws Exception {
+        AtomicReference<Instant> now = new AtomicReference<>(LAST_EVENING);
+        TransitGraph graph = new TransitGraph(now::get);
+        ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(graph);
+        GtfsTestFixtures.dataService(dir, graph, cache, "eta").loadFromFiles();
+        store(graph, cache, etaKey(0));
+        store(graph, cache, etaKey(2));
+        assertThat(cache.getStats()).containsEntry("rawPathCacheEntries", 2L);
+
+        now.set(NEXT_DAY);
+        store(graph, cache, etaKey(1));
+
+        assertThat(cache.getStats()).containsEntry("rawPathCacheEntries", 1L);
+        assertThat(cache.contains(etaKey(1))).isTrue();
+    }
+
     @Test
     void aSearchThatRunsOverMidnightIsNotStoredForTheNewDay(@TempDir Path dir) throws Exception {
         AtomicReference<Instant> now = new AtomicReference<>(LAST_EVENING);
-        TransitGraph graph = graphAt(now);
+        TransitGraph graph = new TransitGraph(now::get);
         ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(graph);
         GtfsTestFixtures.dataService(dir, graph, cache, "eta").loadFromFiles();
         SearchAdmission.SearchListener midnightInTheFirstRound = new SearchAdmission.SearchListener() {
@@ -151,11 +168,6 @@ class ReachabilityCacheTest {
 
     private static void store(TransitGraph graph, ReachabilityCache cache, SearchOptions options) {
         GtfsTestFixtures.admission(graph, cache).admit(VISITOR, options, SearchAdmission.SearchListener.NONE);
-    }
-
-    private static TransitGraph graphAt(AtomicReference<Instant> now) {
-        InstantSource source = now::get;
-        return new TransitGraph(source.withZone(ZoneOffset.UTC));
     }
 
     private static SearchOptions etaKey(int transfers) {

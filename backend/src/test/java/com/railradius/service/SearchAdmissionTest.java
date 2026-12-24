@@ -8,6 +8,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CountDownLatch;
@@ -15,6 +16,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static com.railradius.service.GtfsTestFixtures.VISITOR;
 import static com.railradius.service.HeldPermit.TIMEOUT;
@@ -231,6 +233,26 @@ class SearchAdmissionTest {
 
         first.task.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
         assertThat(cache.contains(key(MAX_TRANSFERS))).isTrue();
+    }
+
+    // The page of the client that asks on the new day would show the day before until the next midnight
+    @Test
+    void aSearchIsNotAnsweredByAnEqualOneThatBeganTheDayBefore(@TempDir Path dir) throws Exception {
+        AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-01-31T22:59:00Z"));
+        TransitGraph graph = new TransitGraph(now::get);
+        ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(graph);
+        GtfsTestFixtures.dataService(dir, graph, cache, "alpha").loadFromFiles();
+        SearchAdmission admission = GtfsTestFixtures.admission(graph, cache, GtfsTestFixtures.gate(2, 6));
+        HeldSearch first = new HeldSearch(admission, key(MAX_TRANSFERS), () -> {});
+        now.set(Instant.parse("2026-01-31T23:01:00Z"));
+        Waiter second = new Waiter(admission);
+        second.awaitWaiting();
+
+        first.release();
+
+        CompactResult dayBefore = first.task.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+        CompactResult newDay = second.task.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+        assertThat(newDay.searchedOnEpochDay()).isEqualTo(dayBefore.searchedOnEpochDay() + 1);
     }
 
     // A clock that stands still, so the budget never refills during the test
