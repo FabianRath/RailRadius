@@ -87,16 +87,27 @@ final class KnownFactsCheck {
         LocalDate today = !rest.isEmpty() && rest.getLast().matches("\\d{4}-\\d{2}-\\d{2}")
                 ? LocalDate.parse(rest.removeLast()) : LocalDate.now();
         KnownFacts facts = KnownFacts.read(Path.of(args[0]));
-        List<Finding> findings = findings(facts, args[1], today);
-        List<Finding> served = rest.isEmpty() ? List.of() : findings(facts, rest.getFirst(), today);
-        System.exit(report(findings, served) ? 1 : 0);
+        Checked now = checked(facts, args[1], today)
+                .orElseThrow(() -> new IllegalArgumentException("Not a usable store file: " + args[1]));
+        Optional<Checked> served = rest.isEmpty() ? Optional.empty() : checked(facts, rest.getFirst(), today);
+        boolean broken = report(now.findings(), served.map(Checked::findings).orElse(List.of()));
+        served.ifPresent(before -> StationChanges.between(before.stations(), now.stations()).report()
+                .forEach(System.out::println));
+        if (served.isEmpty() && !rest.isEmpty()) {
+            System.out.println("\nNOT COMPARED: " + rest.getFirst() + " is no store file of this build's format. "
+                    + "Every failed fact counts, and no station change is shown.");
+        }
+        System.exit(broken ? 1 : 0);
     }
 
-    // One store after the other, so that only one is in memory
-    private static List<Finding> findings(KnownFacts facts, String storeFile, LocalDate today) {
-        KnownFactsCheck check = new KnownFactsCheck(new BinaryCacheStore(storeFile).load()
-                .orElseThrow(() -> new IllegalArgumentException("Not a usable store file: " + storeFile)), today);
-        return facts.facts().stream().map(check::check).toList();
+    /** What is kept of a store, so that only one is in memory at a time. */
+    private record Checked(List<Finding> findings, StationTrains stations) {}
+
+    private static Optional<Checked> checked(KnownFacts facts, String storeFile, LocalDate today) {
+        return new BinaryCacheStore(storeFile).load().map(data -> {
+            KnownFactsCheck check = new KnownFactsCheck(data, today);
+            return new Checked(facts.facts().stream().map(check::check).toList(), check.store.stationTrains());
+        });
     }
 
     /** Prints the findings by cause, new ones first, and says whether they should stop a deploy. */
