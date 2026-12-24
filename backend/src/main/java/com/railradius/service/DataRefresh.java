@@ -24,7 +24,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -116,8 +115,8 @@ class DataRefresh {
      */
     int updateFeeds(List<String> only, LocalDate today) throws IOException, InterruptedException {
         RefreshState state = RefreshState.read(directory.resolve(STATE_FILE));
-        servedBuild().map(served -> LocalDate.ofInstant(served.builtAt(), ZoneId.systemDefault()))
-                .ifPresent(day -> state.feeds().replaceAll((source, feed) -> feed.withoutChangesUntil(day)));
+        servedBuild().ifPresent(served ->
+                state.feeds().replaceAll((source, feed) -> feed.withoutChangesUntil(served.builtAt())));
         List<String> sources = only.isEmpty() ? registry.sources().stream().sorted().toList() : only;
         int failed = 0;
         int changed = 0;
@@ -248,7 +247,7 @@ class DataRefresh {
         // Moved into place, except for a bundle, whose parts were
         Files.deleteIfExists(held);
         List<RefreshState.Change> changes = new ArrayList<>(feed.changes());
-        installation.judged().forEach(judged -> changes.add(new RefreshState.Change(today, judged.source(), force,
+        installation.judged().forEach(judged -> changes.add(new RefreshState.Change(Instant.now(), judged.source(), force,
                 judged.verdict().notes(), judged.verdict().comparison())));
         return new RefreshState.Feed(feed.urlKey(), feed.validators(), null, null, false, changes);
     }

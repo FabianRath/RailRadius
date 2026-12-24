@@ -181,6 +181,21 @@ class DataRefreshTest {
     }
 
     @Test
+    void reportNamesTheVersionsSinceTheServedStoreWasBuiltAlsoOfTheSameDay() throws Exception {
+        refresh.updateFeeds(List.of(), TODAY);
+        deployed();
+        refresh.updateFeeds(List.of(), TODAY);
+        assertThat(state().feed("zeta").changes()).isEmpty();
+        newVersion(2);
+
+        refresh.updateFeeds(List.of(), TODAY);
+        refresh.updateFeeds(List.of(), TODAY);
+        refresh.check(TODAY);
+
+        assertThat(report()).contains("New versions in use: 1", "zeta: trains a day");
+    }
+
+    @Test
     void unreadableBuildInfoOfTheServedStoreLeadsToANewStore() throws Exception {
         refresh.updateFeeds(List.of(), TODAY);
         deployed();

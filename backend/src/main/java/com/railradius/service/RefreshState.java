@@ -8,6 +8,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -32,14 +33,14 @@ record RefreshState(Map<String, Feed> feeds) {
 
         static final Feed NEW = new Feed(null, FeedDownloader.Validators.NONE, null, null, false, List.of());
 
-        Feed withoutChangesUntil(LocalDate day) {
+        Feed withoutChangesUntil(Instant time) {
             return new Feed(urlKey, validators, problem, problemSince, held,
-                    changes.stream().filter(change -> change.day().isAfter(day)).toList());
+                    changes.stream().filter(change -> change.takenOver().isAfter(time)).toList());
         }
     }
 
     /** {@code comparison} is null for a feed's first version. */
-    record Change(LocalDate day, String source, boolean forced, List<String> notes, FeedComparison comparison) {}
+    record Change(Instant takenOver, String source, boolean forced, List<String> notes, FeedComparison comparison) {}
 
     /** Empty without a file or with one that can't be read: then each feed is downloaded and judged once more. */
     static RefreshState read(Path file) {
