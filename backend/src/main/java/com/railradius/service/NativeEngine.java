@@ -66,6 +66,7 @@ final class NativeEngine {
         // Copying the columns only reads them, so it may read the heap arrays while the GC waits
         this.storeColumns = linker.downcallHandle(symbol(library, "railradius_store_columns"),
                 FunctionDescriptor.of(ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS, ADDRESS, JAVA_LONG,
+                        ADDRESS, ADDRESS, JAVA_LONG,
                         ADDRESS, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG,
                         ADDRESS, JAVA_LONG),
                 Linker.Option.critical(true));
@@ -107,6 +108,8 @@ final class NativeEngine {
                 heap(columns.tripFirstEvent()), (long) columns.tripFirstEvent().length,
                 heap(columns.evStation()), heap(columns.evDepSec()), heap(columns.evArrSec()),
                 (long) columns.evStation().length,
+                MemorySegment.ofArray(columns.access().noBoarding()),
+                MemorySegment.ofArray(columns.access().noAlighting()), (long) columns.access().noBoarding().length,
                 heap(columns.tripDayPattern()), MemorySegment.ofArray(columns.tripQuality()),
                 MemorySegment.ofArray(columns.regularDeparture()), (long) columns.regularDeparture().length,
                 heap(patterns.firstWords()), heap(patterns.wordStart()), (long) patterns.firstWords().length,

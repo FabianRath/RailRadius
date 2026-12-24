@@ -2,6 +2,7 @@ package com.railradius.service;
 
 import com.railradius.model.Connection;
 import com.railradius.model.Station;
+import lombok.extern.slf4j.Slf4j;
 
 import java.util.Arrays;
 import java.util.Comparator;
@@ -9,6 +10,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -25,22 +27,27 @@ import java.util.stream.Stream;
  * train number and operator, stand for the train. The other trips' IDs are dropped: nothing reads them. A theoretical
  * trip (#280) is never merged with one of the live network, whose days the live mode must keep apart.
  */
+@Slf4j
 record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int sourceTripCount) {
 
     /**
-     * One merged trip. tripId is the first in trip ID order of the trips it stands for.
-     * legConnections[i] is leg i's connection, null where the trip has none. quality is the most exact of its trips'
-     * (#259): the same train in an estimated source and a dated feed is the dated one. theoretical: only the
-     * theoretical mode rides it ({@link NetworkMode}). minRunningDays: the fewest its trips' feeds ask of a train
-     * ({@link RareTrainFilter}).
+     * One merged trip. tripId is the first in trip ID order of the trips it stands for. access: its stops'
+     * {@link StopAccess}. legConnections[i] is leg i's connection, null where the trip has none. quality is the most
+     * exact of its trips' (#259): the same train in an estimated source and a dated feed is the dated one.
+     * theoretical: only the theoretical mode rides it ({@link NetworkMode}). minRunningDays: the fewest its trips'
+     * feeds ask of a train ({@link RareTrainFilter}).
      */
-    record Trip(String tripId, List<String> stops, int[] stationIndexes, Connection[] legConnections,
+    record Trip(String tripId, List<String> stops, int[] stationIndexes, byte[] access, Connection[] legConnections,
                 ServiceDays days, DataQuality quality, boolean theoretical, int minRunningDays) {
 
         private Trip withMember(Trip same) {
-            return new Trip(tripId, stops, stationIndexes, legConnections, days.union(same.days()),
+            return new Trip(tripId, stops, stationIndexes, access, legConnections, days.union(same.days()),
                     DataQuality.moreExact(quality, same.quality()), theoretical,
                     Math.min(minRunningDays, same.minRunningDays()));
+        }
+
+        byte accessAt(int stop) {
+            return access.length == 0 ? StopAccess.OPEN : access[stop];
         }
 
         /** {@link TimetableStore#NO_LEG} where the trip has no leg to the stop. */
@@ -60,8 +67,8 @@ record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int so
         }
     }
 
-    /** The stations and leg times of a trip, and whether it is theoretical, compared by content. */
-    private record TripKey(int[] stationIndexes, int[] legSeconds, boolean theoretical) {
+    /** The stations, their access and the leg times of a trip, and whether it is theoretical, compared by content. */
+    private record TripKey(int[] stationIndexes, byte[] access, int[] legSeconds, boolean theoretical) {
 
         static TripKey of(Trip trip) {
             Connection[] legs = trip.legConnections();
@@ -70,13 +77,14 @@ record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int so
                 legSeconds[2 * leg] = legs[leg] != null ? legs[leg].getDepartureTimeSeconds() : TimetableStore.NO_LEG;
                 legSeconds[2 * leg + 1] = legs[leg] != null ? legs[leg].getArrivalTimeSeconds() : TimetableStore.NO_LEG;
             }
-            return new TripKey(trip.stationIndexes(), legSeconds, trip.theoretical());
+            return new TripKey(trip.stationIndexes(), trip.access(), legSeconds, trip.theoretical());
         }
 
         @Override
         public boolean equals(Object other) {
             return other instanceof TripKey key && Arrays.equals(stationIndexes, key.stationIndexes)
-                    && Arrays.equals(legSeconds, key.legSeconds) && theoretical == key.theoretical;
+                    && Arrays.equals(legSeconds, key.legSeconds) && Arrays.equals(access, key.access)
+                    && theoretical == key.theoretical;
         }
 
         @Override
@@ -97,7 +105,7 @@ record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int so
         Map<String, TripKey> keyOfSeated = new HashMap<>();
         for (String tripId : tripIds) {
             List<String> stops = network.getStopsOnTrip(tripId);
-            Trip trip = new Trip(tripId, stops, indexesOf(stops, stationIndexes),
+            Trip trip = new Trip(tripId, stops, indexesOf(stops, stationIndexes), network.getStopAccess(tripId),
                     legConnections(stops, connectionsByTrip.getOrDefault(tripId, List.of())),
                     network.getServiceDays(tripId), network.getQuality(tripId), network.isTheoretical(tripId),
                     network.minRunningDays(tripId));
@@ -111,12 +119,42 @@ record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int so
                         network.getServiceDays(pair.fromTripId()), tripsByTimes.get(keyOfSeated.get(pair.toTripId())),
                         network.getServiceDays(pair.toTripId())))
                 .toList();
-        // A train one feed cuts can be whole in another, so the joined trips are merged once more
-        Map<TripKey, Trip> throughTrips = new LinkedHashMap<>();
-        for (Trip trip : ThroughTrains.joined(tripsByTimes.values(), seatPairs, network)) {
-            throughTrips.merge(TripKey.of(trip), trip, Trip::withMember);
+        return usable(ThroughTrains.joined(tripsByTimes.values(), seatPairs, network), tripIds.size());
+    }
+
+    /**
+     * The trips as passengers can ride them ({@link PassengerStops}), merged once more: a train one feed cuts can be
+     * whole in another, and trips can differ only in places closed to passengers.
+     */
+    private static MergedTrips usable(List<Trip> trips, int sourceTripCount) {
+        Map<TripKey, Trip> tripsByTimes = new LinkedHashMap<>();
+        int closedStops = 0;
+        int uselessTrips = 0;
+        for (Trip trip : trips) {
+            Optional<Trip> usable = PassengerStops.of(trip);
+            closedStops += trip.stops().size() - usable.map(kept -> kept.stops().size()).orElse(0);
+            if (usable.isEmpty()) {
+                uselessTrips++;
+                continue;
+            }
+            tripsByTimes.merge(TripKey.of(usable.get()), usable.get(), Trip::withMember);
         }
-        return new MergedTrips(List.copyOf(throughTrips.values()), stationIndexes, tripIds.size());
+        if (closedStops > 0) {
+            log.info("Passenger stops: {} stop times where nobody can get on or off, or repeated, left out; "
+                    + "{} trips gone", closedStops, uselessTrips);
+        }
+        return numbered(List.copyOf(tripsByTimes.values()), sourceTripCount);
+    }
+
+    /** The trips with the stations they still stop at numbered in order of first appearance. */
+    private static MergedTrips numbered(List<Trip> trips, int sourceTripCount) {
+        Map<String, Integer> stationIndexes = new HashMap<>();
+        List<Trip> numbered = trips.stream()
+                .map(trip -> new Trip(trip.tripId(), trip.stops(), indexesOf(trip.stops(), stationIndexes),
+                        trip.access(), trip.legConnections(), trip.days(), trip.quality(), trip.theoretical(),
+                        trip.minRunningDays()))
+                .toList();
+        return new MergedTrips(numbered, stationIndexes, sourceTripCount);
     }
 
     /** By region, then trip ID; a network whose regions are not assigned yet counts as one region. */

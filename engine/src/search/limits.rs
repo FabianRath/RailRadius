@@ -94,7 +94,7 @@ impl ProductiveLimits {
     }
 
     /// Backwards over each trip of the start's network: leaving an event, the ride arrives at the next stop after its
-    /// leg, and goes on from there after its dwell if it may leave it.
+    /// leg, where it helps if passengers may leave there, and goes on after its dwell if it may leave the stop.
     fn compute_trips(&mut self, store: &Store, network: Network, workers: Workers) {
         for feed in &mut self.feeds[network.first_station..network.end_station] {
             *feed.get_mut() = NEVER;
@@ -111,16 +111,23 @@ impl ProductiveLimits {
             let trip = store.network_trips()[position] as usize;
             let mut through = NEVER;
             for event in (store.first_event(trip)..store.end_event(trip)).rev() {
-                let leg_minutes = store.board_leg_minutes(event);
-                if leg_minutes == RIDE_ENDS {
+                let through_minutes = store.through_minutes(event);
+                if through_minutes == RIDE_ENDS {
                     self.board_limit[event].store(0, Relaxed);
                     through = NEVER;
                     continue;
                 }
-                let limit = self.arrival_limit[store.station(event + 1)].max(through);
+                let next_station = store.station(event + 1);
+                let arrival_limit = if store.may_alight(event + 1) { self.arrival_limit[next_station] } else { NEVER };
+                let limit = arrival_limit.max(through);
+                through = limit - i32::from(through_minutes);
+                let leg_minutes = store.board_leg_minutes(event);
+                if leg_minutes == RIDE_ENDS {
+                    self.board_limit[event].store(0, Relaxed);
+                    continue;
+                }
                 let board = limit - i32::from(leg_minutes);
                 self.board_limit[event].store(board.clamp(0, i32::from(UNLIMITED_CHAR)) as u16, Relaxed);
-                through = limit - i32::from(store.through_minutes(event));
                 let station = store.station(event);
                 if board > self.feeds[station].load(Relaxed) {
                     self.feeds[station].fetch_max(board, Relaxed);
@@ -156,6 +163,8 @@ mod tests {
             ev_station: vec![0, 1, 0, 2, 1, 3],
             ev_dep_sec: vec![28_800, NO_LEG, 28_800, NO_LEG, 36_000, NO_LEG],
             ev_arr_sec: vec![NO_LEG, 32_400, NO_LEG, 32_400, NO_LEG, 39_600],
+            no_boarding: vec![0],
+            no_alighting: vec![0],
             day_patterns: DayPatterns::new(vec![ServiceDays::every_day()]),
             trip_day_pattern: vec![0; 3],
             trip_quality: vec![0; 3],

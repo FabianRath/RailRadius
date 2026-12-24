@@ -80,6 +80,9 @@ public class RideListJourneys {
         for (int event = boardEvent; event < alightEvent; event++) {
             if (!store.hasLeg(event)) throw SearchRefusal.invalid("A ride's trip does not run between its stops");
         }
+        if (!store.access().mayBoard(boardEvent) || !store.access().mayAlight(alightEvent)) {
+            throw SearchRefusal.invalid("A ride's train lets nobody on or off there");
+        }
         return new CompactResult.Ride(trip, boardEvent, alightEvent);
     }
 

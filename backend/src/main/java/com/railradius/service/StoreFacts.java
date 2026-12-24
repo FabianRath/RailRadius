@@ -155,7 +155,8 @@ final class StoreFacts {
     private int[] boardings(Collection<Integer> from) {
         return from.stream().flatMapToInt(station -> IntStream.range(store.departuresStart(station),
                         store.departuresEnd(station)).map(store::departureEventAt))
-                .filter(event -> tripDays[store.tripOf(event)] != 0 && store.isRegularDeparture(event)).toArray();
+                .filter(event -> tripDays[store.tripOf(event)] != 0 && store.isRegularDeparture(event)
+                        && store.access().mayBoard(event)).toArray();
     }
 
     /** Minutes of the ride from the event to its trip's first stop at a target; -1 if it has none. */
@@ -164,7 +165,7 @@ final class StoreFacts {
         int end = store.endEvent(store.tripOf(board));
         for (int event = board; event + 1 < end && store.hasLeg(event); event++) {
             minutes += store.rideLegMinutes(board, event);
-            if (targets.contains(store.station(event + 1))) return minutes;
+            if (targets.contains(store.station(event + 1)) && store.access().mayAlight(event + 1)) return minutes;
         }
         return -1;
     }
@@ -174,7 +175,7 @@ final class StoreFacts {
         for (int board : boardings(from)) {
             int end = store.endEvent(store.tripOf(board));
             for (int event = board; event + 1 < end && store.hasLeg(event); event++) {
-                reached.set(store.station(event + 1));
+                if (store.access().mayAlight(event + 1)) reached.set(store.station(event + 1));
             }
         }
         from.forEach(reached::clear);

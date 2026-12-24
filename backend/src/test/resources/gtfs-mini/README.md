@@ -94,8 +94,8 @@ Tiny feeds. `GtfsTestFixtures` zips each folder to `gtfs_<name>.zip`, where the 
   - PH8 "800": PW 06:00 → PB 07:00; CH8 "800": CB 07:05 → CR 08:05 (not joined, it ends near where the first began)
   - PH9 "900": PW 14:00 → PB 15:00; CH9 "900": CB 15:50 → CM 16:50 (not joined, 50 min at the border are no stop)
   - CH10a WD and CH10b SA "2001": CB 06:00 → CM 07:00, merged into one trip; CH11 "2002" ALL: CM 07:05 → CE 08:00. chi's `transfers.txt` keeps passengers seated from CH10a only, so on weekdays
-- **psi** (by the through train tests; no calendar): PSA Psi A, PSB Psi B, PSC Psi C; `transfers.txt` keeps passengers seated (type 4) from PS1 to PS2 and from PS5 to PS6
-  - PS1 "S 1011": PSA 08:00 → PSB 08:30, PS2 "R 7022": PSB 08:32 → PSC 09:00 (one train with two numbers); PS3 and PS4 the same two hours later without the in-seat transfer (not joined); PS5 "S 1015": PSA 12:00 → PSB 12:30, PS6 "S 1016": back 12:32 → 13:00 (not joined, it goes back)
+- **psi** (by the through train tests; no calendar): PSA Psi A, PSB Psi B, PSC Psi C; `transfers.txt` keeps passengers seated (type 4) from PS1 to PS2, from PS5 to PS6 and from PS7 to PS8; pickup/drop-off as in nu
+  - PS1 "S 1011": PSA 08:00 → PSB 08:30 (1/0), PS2 "R 7022": PSB 08:32 (0/1) → PSC 09:00 (one train with two numbers, open at PSB: its parts only say that they end and begin there); PS3 and PS4 the same two hours later without the in-seat transfer (not joined); PS5 "S 1015": PSA 12:00 → PSB 12:30, PS6 "S 1016": back 12:32 → 13:00 (not joined, it goes back); PS7 "S 1017": PSA 14:00 → PSB 14:30 (0/1), PS8 "R 7028": PSB 14:32 → PSC 15:00 (one train that lets nobody off at PSB)
   - PS11, PS12 "1031" cut at PSB, PS13, PS14 "1033" overlapping between PSB and PSM Psi Middle (not joined: the tests' `train-number-feeds.txt` leaves psi out)
 - **testlines** (by the through train tests; no calendar; numbers join cut trains, but within one line of country KA only with the feed's block): TLA Lines West, TLB Lines Cut, TLM Lines Middle, TLC Lines East (all in KA of `borders.geojson`), TLD Lines Abroad (in LA). Each pair has one number and is cut at TLB for 10 min, route RB1 unless named: TL1, TL2 without a block and TL5, TL6 with two blocks (not joined); TL3, TL4 with one block, TL7, TL8 (RB2), TL9, TL10 (to TLD) and TL11, TL12 (in-seat transfer) are one train each. TL13, TL14 (no block, not joined) and TL15, TL16 (one block, one train) overlap instead, between TLB and TLM
 - **alpha-fast-train**: alpha plus T6 NJ A1 21:00 → A3 21:30. The faster train reaches the border later and misses U1 (B2 test).
@@ -118,3 +118,10 @@ Tiny feeds. `GtfsTestFixtures` zips each folder to `gtfs_<name>.zip`, where the 
 - **testchina** (loaded alone, by the feed fix tests of `WorldFeedFixesTest`): CA China Start, CB China Midnight, CC China End
   - CT1: CA 22:00 → CB 47:50/24:09 → CC 25:00. The train stands at CB over midnight and the feed gives that arrival a day too late, as China's does; it is loaded as 23:50
   - CT2: CA 24:40 → CB 24:54/01:08 → CC 01:30. Its times restart after midnight while it stands at CB, as one Swiss trip's do; its arrival stays 24:54
+- **nu** (loaded alone, by `PassengerStopsTest`; `pickup_type` and `drop_off_type` are given below as pickup/drop-off where not 0/0): NA Nu Start, NB Nu Tunnel, NC Nu Boarding Only, ND Nu Leaving Only, NE Nu End, NF Nu Branch, NG Nu South, NH Nu Request, NI Nu Terminus, NM Nu Closed, NO Nu Yard, NP Nu Sidings
+  - NT1: NA 08:00 (0/1) → NB 08:10 (1/1) → NC 08:20 (0/1) → ND 09:00/09:05 (1/0) → NE 09:30 (1/0). It runs through NB, which is no station; nobody gets off at NC or on at ND
+  - NT2: NC 08:40 → NF 09:00 (blank values, so open): caught from NT1 only if one could leave it at NC. NT3: NG 08:00 → ND 08:30: NT1 leaves ND 35 min later, but can't be boarded
+  - NT4: NG 12:00 → NH 12:10 (2/3, by arrangement, so a stop) → NI 12:20
+  - NT5: NA 16:00 → NM 16:30 (1/1): one stop left, so the trip is dropped and NM is no station
+  - NT6: NO 17:00 (1/0) → NF 17:10 → NI 17:40 → NP 17:50 (0/1): nobody can be on it before NF or after NI, so it runs NF → NI, and NO and NP are no stations
+  - NT7: NG 18:00 → NH 18:10/18:11 (1/0) → NB 18:12 (1/1) → NH 18:14/18:15 (0/1) → NI 18:30: the two calls at NH, next to each other once NB is left out, are one, where passengers may leave and board

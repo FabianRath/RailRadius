@@ -63,6 +63,22 @@ class KnownFactsCheckTest {
                 .containsExactly(null, null, KnownFactsCheck.Cause.ZONE);
     }
 
+    // nu's NT1 sets nobody down at NC and picks nobody up at ND
+    @Test
+    void aTrainIsDirectOnlyWherePassengersMayBoardAndLeave() throws IOException {
+        TransitGraph graph = GtfsTestFixtures.load(tempDir, "nu");
+        String places = "## places\nStart = " + place(graph, "nu:NA") + "\nBoarding = " + place(graph, "nu:NC")
+                + "\nLeaving = " + place(graph, "nu:ND") + "\nEnd = " + place(graph, "nu:NE") + "\n";
+
+        assertThat(check(places + """
+                ## trains
+                Start > End: at most 1:35
+                Start > Boarding: at most 0:25
+                Leaving > End: at most 0:30
+                """, GtfsTestFixtures.TODAY)).extracting(KnownFactsCheck.Finding::cause)
+                .containsExactly(null, KnownFactsCheck.Cause.NOT_DIRECT, KnownFactsCheck.Cause.NOT_DIRECT);
+    }
+
     @Test
     void aTrainThatEndsWhereTheNextOneStartsIsNotDirect() throws IOException {
         KnownFactsCheck.Finding finding = check("## trains\nAlpha > Beta City: at most 2:10").getFirst();

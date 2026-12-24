@@ -6,6 +6,7 @@ import com.railradius.service.ThroughTrainLinks.Link;
 import com.railradius.service.ThroughTrainLinks.SeatPair;
 import com.railradius.util.GtfsTime;
 
+import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -82,11 +83,12 @@ final class ThroughTrains {
         Trip first = trips.get(parts.getFirst().to());
         if (parts.size() == 1) {
             return days == first.days() ? first : new Trip(first.tripId(), first.stops(), first.stationIndexes(),
-                    first.legConnections(), days, first.quality(), first.theoretical(),
+                    first.access(), first.legConnections(), days, first.quality(), first.theoretical(),
                     first.minRunningDays());
         }
         List<String> stops = new ArrayList<>();
         List<Integer> stationIndexes = new ArrayList<>();
+        ByteArrayOutputStream access = new ByteArrayOutputStream();
         List<Connection> legs = new ArrayList<>();
         DataQuality quality = first.quality();
         int minRunningDays = first.minRunningDays();
@@ -100,6 +102,9 @@ final class ThroughTrains {
             for (int stop = part.joinStop(); stop < end; stop++) {
                 stops.add(trip.stops().get(stop));
                 stationIndexes.add(trip.stationIndexes()[stop]);
+                access.write(stop == part.joinStop() && i > 0
+                        ? accessAtCut(trips.get(parts.get(i - 1).to()), part.keptStops() - 1, trip, stop)
+                        : trip.accessAt(stop));
                 legs.add(later(trip.legConnections()[stop], dayShift));
             }
             quality = DataQuality.lessExact(quality, trip.quality());
@@ -108,6 +113,7 @@ final class ThroughTrains {
         Trip last = trips.get(parts.getLast().to());
         stops.add(last.stops().getLast());
         stationIndexes.add(last.stationIndexes()[last.stationIndexes().length - 1]);
+        access.write(last.accessAt(last.stops().size() - 1));
         String tripId = parts.stream().map(part -> trips.get(part.to()).tripId())
                 .collect(Collectors.joining(PART_SEPARATOR));
         network.addTripInfo(tripId, JoinedTrainInfo.of(
@@ -115,7 +121,14 @@ final class ThroughTrains {
                 parts.stream().map(part -> ThroughTrainLinks.numberOf(trips.get(part.to()), network)).toList(),
                 network.getStation(last.stops().getLast()).getName()));
         return new Trip(tripId, stops, stationIndexes.stream().mapToInt(Integer::intValue).toArray(),
-                legs.toArray(Connection[]::new), days, quality, first.theoretical(), minRunningDays);
+                access.toByteArray(), legs.toArray(Connection[]::new), days, quality, first.theoretical(),
+                minRunningDays);
+    }
+
+    /** Where a train was cut, passengers leave as the earlier part allows it and board as the later one does. */
+    private static byte accessAtCut(Trip earlier, int lastStop, Trip later, int firstStop) {
+        return (byte) (earlier.accessAt(lastStop) & StopAccess.NO_ALIGHTING
+                | later.accessAt(firstStop) & StopAccess.NO_BOARDING);
     }
 
     private static Connection later(Connection leg, int days) {

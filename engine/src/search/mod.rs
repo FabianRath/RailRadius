@@ -433,12 +433,22 @@ mod tests {
             ev_station,
             ev_dep_sec,
             ev_arr_sec,
+            // About one stop in 16 each
+            no_boarding: random_words(&mut random, event_count),
+            no_alighting: random_words(&mut random, event_count),
             day_patterns: DayPatterns::new(patterns),
             trip_day_pattern,
             trip_quality: vec![0; TRIPS],
             regular_departure: vec![u64::MAX; event_count.div_ceil(64)],
         })
         .unwrap()
+    }
+
+    /// A bit per event, set for about one in 16.
+    fn random_words(random: &mut Random, event_count: usize) -> Vec<u64> {
+        (0..event_count.div_ceil(64))
+            .map(|_| (0..4).fold(u64::MAX, |word, _| word & (random.below(1 << 32) << 32 | random.below(1 << 32))))
+            .collect()
     }
 
     fn search(store: &Arc<Store>, scratch: Scratch, start: usize, max_transfers: usize) -> RoundSearch {
@@ -477,6 +487,27 @@ mod tests {
                 assert!(on_threads == expected, "Start {start} differs on {threads} threads");
             }
         }
+    }
+
+    #[test]
+    fn no_ride_boards_or_leaves_where_passengers_may_not() {
+        let store = Arc::new(random_store());
+        let mut scratch = Scratch::new(&store);
+        let mut rides = 0;
+        for start in 0..STARTS {
+            let mut search = search(&store, scratch, start, MAX_TRANSFERS);
+            while search.next_round(|_| ()) {}
+            let result = search.result();
+            let labels = result.parts().0;
+            for label in 0..labels.trip.len() {
+                let first_event = store.first_event(labels.trip[label] as usize);
+                assert!(store.may_board(first_event + labels.board_idx[label] as usize));
+                assert!(store.may_alight(first_event + labels.alight_idx[label] as usize));
+                rides += 1;
+            }
+            scratch = search.into_scratch();
+        }
+        assert!(rides > 0);
     }
 
     #[test]

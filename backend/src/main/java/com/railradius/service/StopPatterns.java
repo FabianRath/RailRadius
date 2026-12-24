@@ -8,9 +8,9 @@ import java.util.Map;
  * The lines of the network reach (#281): every distinct stop pattern of the store's trips, theoretical ones included,
  * and after them those of the lines without timetable (#297) that no trip has too.
  * A pattern is a run of stops a trip rides without a missing leg, so a trip with a gap gives one per part, as the
- * timed search can't ride across the gap either. Trips with the same stations in the same order share one pattern,
- * whatever their route, times or days; an express and a stopping train of one route are two. Each pattern keeps the
- * events of the first trip with it, which name its line in a journey.
+ * timed search can't ride across the gap either. Trips with the same stations in the same order, where passengers may
+ * board and leave alike, share one pattern, whatever their route, times or days; an express and a stopping train of
+ * one route are two. Each pattern keeps the events of the first trip with it, which name its line in a journey.
  * <p>
  * A station's stops are positions {@code stopStart[station]} up to {@code stopStart[station + 1]} of
  * {@code stopPattern}/{@code stopOffset}: the pattern and the stop's offset in it, by pattern, then offset.
@@ -124,11 +124,14 @@ final class StopPatterns {
         return (long) (patternFirstEvent.length * 2 + stopStart.length + stopPattern.length * 2) * Integer.BYTES;
     }
 
+    /** The stations of the run of stops and, after them, where passengers may not board or not leave. */
     private static IntArrayKey stations(LineNetwork network, int firstEvent, int length) {
-        int[] stations = new int[length];
+        IntList key = new IntList();
+        for (int offset = 0; offset < length; offset++) key.add(network.station(firstEvent + offset));
         for (int offset = 0; offset < length; offset++) {
-            stations[offset] = network.station(firstEvent + offset);
+            if (!network.mayBoard(firstEvent + offset)) key.add(-1 - 2 * offset);
+            if (!network.mayAlight(firstEvent + offset)) key.add(-2 - 2 * offset);
         }
-        return new IntArrayKey(stations);
+        return new IntArrayKey(key.toArray());
     }
 }

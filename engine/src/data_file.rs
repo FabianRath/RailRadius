@@ -6,7 +6,7 @@ use crate::days::DayPatterns;
 use crate::store::{NO_LEG, Parts, Store};
 
 /// The layout version the server writes (`BrowserDataFile.FORMAT_VERSION`).
-const FORMAT_VERSION: i32 = 6;
+const FORMAT_VERSION: i32 = 7;
 // No real time difference is this low
 const NO_TIME: i32 = i32::MIN;
 const NO_TIME_CODE: u64 = 0;
@@ -35,6 +35,8 @@ pub fn read(bytes: &[u8]) -> Result<BrowserData, String> {
     let trip_first_event = trip_first_events(&sequence_stop_counts, &trip_sequence)?;
     let ev_station = event_stations(&sequence_stop_counts, &sequence_stations, &trip_sequence, &trip_first_event);
     let (ev_arr_sec, ev_dep_sec) = read_times(&mut reader, &trip_first_event)?;
+    let no_boarding = reader.longs()?;
+    let no_alighting = reader.longs()?;
     let day_patterns = read_day_patterns(&mut reader)?;
     let trip_day_pattern = reader.ints()?;
     let trip_quality = reader.bytes()?;
@@ -46,6 +48,8 @@ pub fn read(bytes: &[u8]) -> Result<BrowserData, String> {
         ev_station,
         ev_dep_sec,
         ev_arr_sec,
+        no_boarding,
+        no_alighting,
         day_patterns,
         trip_day_pattern,
         trip_quality,

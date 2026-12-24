@@ -98,6 +98,7 @@ pub unsafe extern "C" fn railradius_store_columns(
     station_count: i64,
     trip_first_event: *const i32, trip_bound_count: i64,
     ev_station: *const i32, ev_dep_sec: *const i32, ev_arr_sec: *const i32, event_count: i64,
+    no_boarding: *const u64, no_alighting: *const u64, access_len: i64,
     trip_day_pattern: *const i32, trip_quality: *const u8,
     regular_departure: *const u64, regular_departure_len: i64,
     pattern_first_word: *const i32, pattern_word_start: *const i32, pattern_count: i64,
@@ -114,6 +115,8 @@ pub unsafe extern "C" fn railradius_store_columns(
                 ev_station: copied(ev_station, event_count),
                 ev_dep_sec: copied(ev_dep_sec, event_count),
                 ev_arr_sec: copied(ev_arr_sec, event_count),
+                no_boarding: copied(no_boarding, access_len),
+                no_alighting: copied(no_alighting, access_len),
                 day_patterns: DayPatterns::from_columns(slice(pattern_first_word, pattern_count),
                                                         slice(pattern_word_start, pattern_count + 1),
                                                         slice(pattern_words, pattern_words_len),
@@ -383,11 +386,13 @@ mod tests {
     fn one_trip_store() -> *const ServerStore {
         let (trip_first_event, ev_station, ev_dep_sec, ev_arr_sec) = ([0, 2], [0, 1], [28_800, -1], [-1, 30_000]);
         let (trip_day_pattern, trip_quality, regular_departure) = ([0], [0u8], [0b11u64]);
+        let (no_boarding, no_alighting) = ([0u64], [0u64]);
         let (first_words, word_start, every_day) = ([0], [0, 0], [0]);
         // SAFETY: each pointer has the length passed with it
         unsafe {
             let parts = railradius_store_columns(2, trip_first_event.as_ptr(), 2, ev_station.as_ptr(),
                                                  ev_dep_sec.as_ptr(), ev_arr_sec.as_ptr(), 2,
+                                                 no_boarding.as_ptr(), no_alighting.as_ptr(), 1,
                                                  trip_day_pattern.as_ptr(), trip_quality.as_ptr(),
                                                  regular_departure.as_ptr(), 1, first_words.as_ptr(),
                                                  word_start.as_ptr(), 1, [0u64; 0].as_ptr(), 0, every_day.as_ptr(), 1);

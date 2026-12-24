@@ -117,6 +117,16 @@ final class LineNetwork {
         return event >= store.eventCount() || store.hasLeg(event);
     }
 
+    /** Whether passengers may board at the event; always on a line without timetable. */
+    boolean mayBoard(int event) {
+        return event >= store.eventCount() || store.access().mayBoard(event);
+    }
+
+    /** Whether passengers may leave at the event; always on a line without timetable. */
+    boolean mayAlight(int event) {
+        return event >= store.eventCount() || store.access().mayAlight(event);
+    }
+
     boolean isEstimated(int trip) {
         return !isUntimed(trip) && store.isEstimated(trip);
     }
