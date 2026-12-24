@@ -76,8 +76,8 @@ export function initSearch(onSelect) {
 
 /**
  * Makes the chosen station the one the field names: picks the marked result, else the best match of a typed text.
- * Answers whether the field names a station; if not, the list offers the choice or says why, or an unsearchable text
- * gets the focus.
+ * Answers whether the field names a station; if not, the list asks for the choice or says why there is none, or an
+ * unsearchable text gets the focus.
  */
 export async function settleStation(onSelect) {
     const marked = markedItem();
@@ -92,14 +92,23 @@ export async function settleStation(onSelect) {
         return true;
     }
     clearTimeout(debounceTimer);
-    const station = bestMatch(await runSearch(text), text, searchInput.value);
+    const stations = await runSearch(text);
+    const station = bestMatch(stations, text, searchInput.value);
     if (station) {
         closeResults();
         setStation(station, onSelect);
     } else if (text.length < MIN_QUERY_LENGTH) {
         searchInput.focus();
+    } else if (stations?.length > 0 && searchInput.value === text) {
+        askToPick();
     }
     return station !== null;
+}
+
+/** Says above the list that it waits for a choice: it was open before Go or Enter, so nothing else would change. */
+function askToPick() {
+    stationResults.insertAdjacentHTML('afterbegin',
+        `<div class="no-results" role="status">${escapeHtml(t('board.pickStationFirst'))}</div>`);
 }
 
 /** Selects the whole text on a mouse press, whose mouseup would clear the selection again. */
