@@ -3,3 +3,4 @@ TLA,Lines West,50.5000,30.1000
 TLB,Lines Cut,50.5000,30.4000
 TLC,Lines East,50.5000,30.7000
 TLD,Lines Abroad,50.5000,31.3000
+TLM,Lines Middle,50.5000,30.5500

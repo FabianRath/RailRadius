@@ -60,6 +60,16 @@ class PassengerStopsTest {
     }
 
     @Test
+    void trainThatLetsPassengersOffAndThenOnAtAStationIsOpenThere() throws IOException {
+        TimetableStore store = GtfsTestFixtures.load(tempDir, "nu").served().store();
+
+        // NT7 at NH: its first call there is for leaving only, its second for boarding only
+        int secondStop = store.firstEvent(GtfsTestFixtures.tripsOf(store, "nu:NT7").findFirst().orElseThrow()) + 1;
+        assertThat(store.access().mayAlight(secondStop)).isTrue();
+        assertThat(store.access().mayBoard(secondStop)).isTrue();
+    }
+
+    @Test
     void placeTrainsOnlyPassNeverStandsForAStation() throws IOException {
         RailNetwork network = GtfsTestFixtures.network(tempDir, "nu");
 
@@ -148,7 +158,7 @@ class PassengerStopsTest {
 
     /** The trip's stops, each with its arrival and departure in seconds; none if the store has no such trip. */
     private static List<String> calls(TimetableStore store, String tripId) {
-        return IntStream.range(0, store.tripCount()).filter(trip -> store.tripId(trip).equals(tripId))
+        return GtfsTestFixtures.tripsOf(store, tripId)
                 .flatMap(trip -> IntStream.range(store.firstEvent(trip), store.endEvent(trip)))
                 .mapToObj(event -> store.stations().id(store.station(event)) + " "
                         + time(store.arrivalSeconds(event)) + "-" + time(store.departureSeconds(event)))

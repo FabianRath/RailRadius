@@ -90,6 +90,31 @@ class ThroughTrainsTest {
     }
 
     @Test
+    void partsThatWaitLongerThanATrainStopsAreTwoTrains() {
+        assertThat(tripIds()).contains("phi:PH9", "chi:CH9");
+    }
+
+    // Its twin on Saturdays has the same times, but no in-seat transfer
+    @Test
+    void anInSeatTransferHoldsOnTheDaysOfTheTripsItNames() {
+        assertThat(weekdays("chi:CH10a+chi:CH11")).containsExactlyInAnyOrder(DayOfWeek.MONDAY, DayOfWeek.TUESDAY,
+                DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY);
+        assertThat(weekdays("chi:CH10a")).containsExactly(DayOfWeek.SATURDAY);
+    }
+
+    @Test
+    void whereTwoPartsMeetPassengersLeaveAsTheFirstAllowsAndBoardAsTheSecondDoes() {
+        EventAccess access = graph.served().store().access();
+
+        // PS1 may not be boarded at its end, nor PS2 left at its start
+        assertThat(access.mayAlight(secondStop("psi:PS1+psi:PS2"))).isTrue();
+        assertThat(access.mayBoard(secondStop("psi:PS1+psi:PS2"))).isTrue();
+        // PS7 lets nobody off at its end
+        assertThat(access.mayAlight(secondStop("psi:PS7+psi:PS8"))).isFalse();
+        assertThat(access.mayBoard(secondStop("psi:PS7+psi:PS8"))).isTrue();
+    }
+
+    @Test
     void tripsWithAnInSeatTransferAreOneTrainWhateverTheirNumbers() {
         assertThat(trips("psi:PS1+psi:PS2")).containsExactly("Psi A 08:00 > Psi B 08:30/08:32 > Psi C 09:00");
         assertThat(tripIds()).contains("psi:PS3", "psi:PS4");
@@ -102,9 +127,11 @@ class ThroughTrainsTest {
 
     @Test
     void partsOfOneRegionalLineAreJoinedOnlyWhereTheFeedConfirmsThem() {
-        assertThat(tripIds()).contains("testlines:TL1", "testlines:TL2", "testlines:TL5", "testlines:TL6");
+        assertThat(tripIds()).contains("testlines:TL1", "testlines:TL2", "testlines:TL5", "testlines:TL6",
+                "testlines:TL13", "testlines:TL14");
         // The same block, and an in-seat transfer
-        assertThat(tripIds()).contains("testlines:TL3+testlines:TL4", "testlines:TL11+testlines:TL12");
+        assertThat(tripIds()).contains("testlines:TL3+testlines:TL4", "testlines:TL11+testlines:TL12",
+                "testlines:TL15+testlines:TL16");
     }
 
     @Test
@@ -135,8 +162,11 @@ class ThroughTrainsTest {
     }
 
     private IntStream tripsOf(String tripId) {
-        TimetableStore store = graph.served().store();
-        return IntStream.range(0, store.tripCount()).filter(trip -> store.tripId(trip).equals(tripId));
+        return GtfsTestFixtures.tripsOf(graph.served().store(), tripId);
+    }
+
+    private int secondStop(String tripId) {
+        return graph.served().store().firstEvent(tripsOf(tripId).findFirst().orElseThrow()) + 1;
     }
 
     private Set<DayOfWeek> weekdays(String tripId) {
