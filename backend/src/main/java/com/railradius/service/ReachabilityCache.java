@@ -63,7 +63,7 @@ public class ReachabilityCache {
     }
 
     void put(SearchOptions key, CompactResult result) {
-        if (!isServed(result)) return;
+        if (!isCurrent(result)) return;
         rawPaths.put(key, result);
         log.info("  Cached raw result: {} x{} ({} stations)", key.startId(), key.maxTransfers(),
                 result.stationCount());
@@ -75,23 +75,24 @@ public class ReachabilityCache {
     }
 
     private Optional<CompactResult> storedExactly(SearchOptions key) {
-        return Optional.ofNullable(rawPaths.getIfPresent(key)).filter(this::isServed);
+        return Optional.ofNullable(rawPaths.getIfPresent(key)).filter(this::isCurrent);
     }
 
     private Optional<Map.Entry<SearchOptions, CompactResult>> storedWithMoreTransfers(SearchOptions key) {
         return rawPaths.asMap().entrySet().stream()
                 .filter(entry -> entry.getKey().maxTransfers() > key.maxTransfers()
                         && entry.getKey().withMaxTransfers(key.maxTransfers()).equals(key)
-                        && isServed(entry.getValue()))
+                        && isCurrent(entry.getValue()))
                 .findAny();
     }
 
     /**
      * A search that started before a load can finish after it, on the graph from before. Its result must not answer
-     * for the new graph, even if it is stored after {@link #clear} (#19).
+     * for the new graph, even if it is stored after {@link #clear} (#19). Nor does a result answer after its day: it
+     * may ride trains that ran for the last time then, as feeds end while the server runs on.
      */
-    private boolean isServed(CompactResult result) {
-        return result.served() == graph.served();
+    private boolean isCurrent(CompactResult result) {
+        return result.served() == graph.served() && result.searchedOnEpochDay() == graph.todayEpochDay();
     }
 
     /** Drops every stored result, to free the memory of results searched on a graph that is no longer served. */
