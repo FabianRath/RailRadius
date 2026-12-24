@@ -90,6 +90,7 @@ final class ThroughTrains {
         List<Integer> stationIndexes = new ArrayList<>();
         ByteArrayOutputStream access = new ByteArrayOutputStream();
         List<Connection> legs = new ArrayList<>();
+        List<JoinedTrainInfo.Part> infos = new ArrayList<>();
         DataQuality quality = first.quality();
         int minRunningDays = first.minRunningDays();
         int dayShift = 0;
@@ -107,6 +108,9 @@ final class ThroughTrains {
                         : trip.accessAt(stop));
                 legs.add(later(trip.legConnections()[stop], dayShift));
             }
+            infos.add(new JoinedTrainInfo.Part(network.tripInfo(trip.tripId()),
+                    ThroughTrainLinks.numberOf(trip, network), network.getStation(trip.stops().get(end)).getName(),
+                    legs.getLast().getArrivalTimeSeconds()));
             quality = DataQuality.lessExact(quality, trip.quality());
             minRunningDays = Math.min(minRunningDays, trip.minRunningDays());
         }
@@ -116,10 +120,7 @@ final class ThroughTrains {
         access.write(last.accessAt(last.stops().size() - 1));
         String tripId = parts.stream().map(part -> trips.get(part.to()).tripId())
                 .collect(Collectors.joining(PART_SEPARATOR));
-        network.addTripInfo(tripId, JoinedTrainInfo.of(
-                parts.stream().map(part -> network.tripInfo(trips.get(part.to()).tripId())).toList(),
-                parts.stream().map(part -> ThroughTrainLinks.numberOf(trips.get(part.to()), network)).toList(),
-                network.getStation(last.stops().getLast()).getName()));
+        network.addTripInfo(tripId, JoinedTrainInfo.of(infos));
         return new Trip(tripId, stops, stationIndexes.stream().mapToInt(Integer::intValue).toArray(),
                 access.toByteArray(), legs.toArray(Connection[]::new), days, quality, first.theoretical(),
                 minRunningDays);

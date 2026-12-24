@@ -16,6 +16,7 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -93,6 +94,18 @@ class BinaryCacheStoreTest {
         BinaryCacheStore.BinaryCacheData restored = store().load().orElseThrow();
         assertThat(restored.displayNames()).isEqualTo(data.displayNames());
         assertThat(restored.stations()).isEqualTo(data.stations());
+    }
+
+    @Test
+    void theDirectionsOfAJoinedTrainsPartsAreStored() throws IOException {
+        BinaryCacheStore.BinaryCacheData data = GtfsTestFixtures.network(tempDir, "psi").servedData(0);
+        store().save(data, List.of());
+
+        TripInfos restored = store().load().orElseThrow().tripInfos();
+        assertThat(IntStream.range(0, restored.size()).mapToObj(restored::get))
+                .anyMatch(info -> !info.earlier().isEmpty())
+                .containsExactlyElementsOf(
+                        IntStream.range(0, restored.size()).mapToObj(data.tripInfos()::get).toList());
     }
 
     @Test

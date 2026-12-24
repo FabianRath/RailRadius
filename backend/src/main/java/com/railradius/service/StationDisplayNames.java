@@ -10,15 +10,16 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * The names stations are shown with, chosen once all merges are done, so they never decide one. Of the feeds that
- * share a station the one of its country names it ("Antwerpen-Centraal" by the Belgian feed), as a feed writes stops
- * abroad in its own way; then the feed's additions go ({@link StationNameRules}).
+ * The names stations are shown with, chosen once all merges are done, so they never decide one: the station's own
+ * without its feed's additions ({@link StationNameRules}). Where a feed of the station's country has the same name with
+ * the town or with accents, its name is shown, as a feed writes stops abroad in its own way.
  */
 @Component
 @Slf4j
@@ -26,8 +27,7 @@ class StationDisplayNames {
 
     // Two stations this near with one name could not be told apart
     private static final double SAME_NAME_RADIUS_DEG = 0.2;
-    // A dot stays with its word, as it marks a shortened one
-    private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+\\.?");
+    private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+");
 
     private final StationNameRules rules = new StationNameRules();
 
@@ -52,11 +52,22 @@ class StationDisplayNames {
 
     private String displayName(RailNetwork network, Station station, Map<String, String> homeBySource) {
         String own = cleaned(station);
-        String home = withMerged(network, station).filter(stop -> isAtHome(stop, station, homeBySource))
-                .map(this::cleaned).findFirst().orElse(own);
-        // "Schaidt (Pfalz)" abroad says more than "Schaidt" at home; accents a feed abroad leaves out are missed
-        boolean ownSaysAll = saysAllOf(own, home) && (hasAccents(own) || !hasAccents(home));
-        return ownSaysAll ? own : home;
+        return withMerged(network, station).filter(stop -> isAtHome(stop, station, homeBySource))
+                .map(this::cleaned).filter(home -> isFuller(home, own)).findFirst().orElse(own);
+    }
+
+    /**
+     * Whether a name is the other one with the town before it ("Malmö Triangeln", "Triangeln") or with the accents it
+     * leaves out ("Chałupki", "Chalupki"), so nothing of the other is lost: not another language's ("Anvers-Central"
+     * for "Antwerpen-Centraal"), and not one in capitals.
+     */
+    private static boolean isFuller(String name, String other) {
+        List<String> words = words(name);
+        List<String> otherWords = words(other);
+        int extraWords = words.size() - otherWords.size();
+        if (extraWords < 0 || !words.subList(extraWords, words.size()).equals(otherWords)) return false;
+        if (name.equals(name.toUpperCase(Locale.ROOT)) && !other.equals(other.toUpperCase(Locale.ROOT))) return false;
+        return extraWords > 0 ? hasAccents(name) || !hasAccents(other) : hasAccents(name) && !hasAccents(other);
     }
 
     private String cleaned(Station stop) {
@@ -73,21 +84,6 @@ class StationDisplayNames {
     private static Stream<Station> withMerged(RailNetwork network, Station station) {
         return Stream.concat(Stream.of(station),
                 network.mergedStations(station.getId()).stream().sorted(Comparator.comparing(Station::getId)));
-    }
-
-    /** Whether the name has the other one's words in order, a shortened one ("S.", "n.") as the start of a longer. */
-    private static boolean saysAllOf(String name, String other) {
-        List<String> otherWords = words(other);
-        int next = 0;
-        for (String word : words(name)) {
-            if (next < otherWords.size() && isWordOf(otherWords.get(next), word)) next++;
-        }
-        return next == otherWords.size();
-    }
-
-    private static boolean isWordOf(String word, String longer) {
-        if (word.equals(longer)) return true;
-        return word.endsWith(".") && longer.startsWith(word.substring(0, word.length() - 1));
     }
 
     private static List<String> words(String name) {
