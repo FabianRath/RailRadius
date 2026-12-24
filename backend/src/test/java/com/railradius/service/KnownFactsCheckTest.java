@@ -1,0 +1,113 @@
+package com.railradius.service;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/** alpha's train ends at Border Town at 09:00, beta's leaves there for Beta City at 09:20: a train cut in two. */
+class KnownFactsCheckTest {
+
+    private static final String PLACES = """
+            ## places
+            Alpha = 48.2000 16.2000
+            Border = 48.0000 17.0000
+            Beta City = 47.5000 17.5000
+            Nowhere = 10.0000 10.0000
+            """;
+    // The last day of zeta's weekday trains is 2026-03-29
+    private static final LocalDate THREE_WEEKS_BEFORE_THE_END = LocalDate.of(2026, 3, 9);
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void aDirectTrainWithinItsLimitsHolds() throws IOException {
+        assertThat(check("## trains\nAlpha > Border: at most 1:05, at least 0:55, at least 1 a day"))
+                .extracting(KnownFactsCheck.Finding::status).containsExactly(KnownFactsCheck.Status.OK);
+    }
+
+    @Test
+    void aTrainThatEndsWhereTheNextOneStartsIsNotDirect() throws IOException {
+        KnownFactsCheck.Finding finding = check("## trains\nAlpha > Beta City: at most 2:10").getFirst();
+
+        assertThat(finding.status()).isEqualTo(KnownFactsCheck.Status.FAILED);
+        assertThat(finding.cause()).isEqualTo(KnownFactsCheck.Cause.CHANGE);
+        assertThat(finding.detail()).contains("2:00");
+    }
+
+    @Test
+    void aFarTooSlowTrainFailsAndASlightlySlowOneIsOff() throws IOException {
+        assertThat(check("## trains\nAlpha > Border: at most 0:30\nAlpha > Border: at most 0:55"))
+                .extracting(KnownFactsCheck.Finding::status)
+                .containsExactly(KnownFactsCheck.Status.FAILED, KnownFactsCheck.Status.OFF);
+    }
+
+    @Test
+    void stationsAreLookedForWhereTheyReallyAre() throws IOException {
+        assertThat(check("""
+                ## stations
+                Alpha: one station
+                Alpha - Border: two stations
+                Alpha North: not a station
+                Nowhere: one station
+                """)).extracting(KnownFactsCheck.Finding::cause)
+                .containsExactly(null, null, KnownFactsCheck.Cause.GHOST, KnownFactsCheck.Cause.NO_STATION);
+    }
+
+    @Test
+    void aPausedFactIsNotCheckedUntilItsDay() throws IOException {
+        assertThat(check("## trains\nAlpha > Border: at most 0:30, paused until 2026-01-01"))
+                .extracting(KnownFactsCheck.Finding::status).containsExactly(KnownFactsCheck.Status.PAUSED);
+    }
+
+    @Test
+    void aFeedThatEndsWithinTheWeeksRunsOut() throws IOException {
+        TransitGraph graph = GtfsTestFixtures.load(tempDir, "zeta");
+        String start = place(graph, "zeta:Z1");
+        String end = place(graph, "zeta:Z9");
+
+        List<KnownFactsCheck.Finding> findings = check("## places\nStart = " + start + "\nTwin = " + end
+                + "\n## trains\nStart > Twin: at most 0:45", THREE_WEEKS_BEFORE_THE_END);
+
+        assertThat(findings).extracting(KnownFactsCheck.Finding::status)
+                .containsExactly(KnownFactsCheck.Status.RUNS_OUT);
+    }
+
+    @Test
+    void aLineItCannotReadNamesItself() {
+        assertThatThrownBy(() -> facts(PLACES + "## trains\nAlpha > Border: soon"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Alpha > Border: soon");
+    }
+
+    @Test
+    void theFactsOfTheRealRailwayCanBeRead() {
+        assertThat(KnownFacts.read(Path.of("../docs/known-trains.txt")).facts()).isNotEmpty();
+    }
+
+    private static String place(TransitGraph graph, String id) {
+        return graph.getStation(id).getLatitude() + " " + graph.getStation(id).getLongitude();
+    }
+
+    private List<KnownFactsCheck.Finding> check(String facts) throws IOException {
+        GtfsTestFixtures.load(tempDir, "alpha", "beta");
+        return check(PLACES + facts, GtfsTestFixtures.TODAY);
+    }
+
+    private List<KnownFactsCheck.Finding> check(String file, LocalDate today) throws IOException {
+        KnownFactsCheck check = new KnownFactsCheck(
+                GtfsTestFixtures.binaryCacheStore(tempDir).load().orElseThrow(), today);
+        return facts(file).facts().stream().map(check::check).toList();
+    }
+
+    private KnownFacts facts(String file) throws IOException {
+        return KnownFacts.read(Files.writeString(tempDir.resolve("facts.txt"), file));
+    }
+}
