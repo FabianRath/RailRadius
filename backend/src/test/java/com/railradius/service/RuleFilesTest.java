@@ -35,6 +35,7 @@ class RuleFilesTest {
             Map.entry("station-overrides.txt", StationOverrides.class),
             Map.entry("train-categories.txt", TrainCategories.class),
             Map.entry("train-category-columns.txt", TrainCategories.class),
+            Map.entry("train-name-rules.txt", TrainNameRules.class),
             Map.entry("train-number-feeds.txt", TrainNumberFeeds.class),
             Map.entry("two-language-names.txt", TwoLanguageNames.class));
 

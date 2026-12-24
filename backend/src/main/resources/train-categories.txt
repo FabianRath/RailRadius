@@ -1,4 +1,5 @@
-# Train categories for feeds whose trip_short_name is a bare number (TrainCategories). A matching trip's train
+# Train categories for feeds whose trains have a bare number (TrainCategories): their trip_short_name or, where that
+# is empty as in Sweden, their route_short_name. A matching trip's train
 # number becomes "<category> <number>", e.g. DELFI's DB Fernverkehr trip "002310" on a route_type 101 route
 # becomes "ICE 2310", as written on the train.
 # Format: source;agency_name;route_type;category[;route_short_name...]. Without route short names the line matches
@@ -7,3 +8,35 @@
 germany;DB Fernverkehr AG;102;ECE;20;75;85;88
 germany;DB Fernverkehr AG;101;ICE
 germany;DB Fernverkehr AG;102;IC
+denmark;DSB Vores Tog;2;RE;030;031
+denmark;Skånetrafiken;2;Öresundståg
+denmark;Lokaltog A/S;2;Lokaltog;410;910
+denmark;NT;2;NT
+denmark;Midttrafik;2;Midttrafik
+denmark;Snälltåget AB;2;Snälltåget
+# Sweden: the brand on the train. Stockholm's two-digit numbers are lines.
+sweden;Storstockholms Lokaltrafik;106;Pendeltåg;40;41;42;42X;43;43X;44;48
+sweden;Storstockholms Lokaltrafik;106;Saltsjöbanan;25;26
+sweden;Storstockholms Lokaltrafik;106;Roslagsbanan
+sweden;SJ;101;SJ Snabbtåg
+sweden;SJ;102;SJ
+sweden;SJ Nord;102;SJ Nord
+sweden;Västtrafik;106;Västtågen
+sweden;Skånetrafiken;106;Pågatågen
+sweden;Öresundståg;102;Öresundståg
+sweden;Mälartåg;102;Mälartåg
+sweden;Tåg i Bergslagen;102;Tåg i Bergslagen
+sweden;Snälltåget;102;Snälltåget
+sweden;Jönköpings Länstrafik;106;Krösatågen
+sweden;Krösatågen Öst;106;Krösatågen
+sweden;Krösatågen Syd;106;Krösatågen
+sweden;Krösatåg;102;Krösatågen
+sweden;Värmlandstrafik;106;Värmlandstrafik
+sweden;Norrtåg;102;Norrtåg
+sweden;Arlanda Express;101;Arlanda Express
+sweden;Östgötatrafiken;106;Östgötapendeln
+sweden;X-trafik;106;X-trafik
+sweden;VR Snabbtåg;101;VR Snabbtåg
+sweden;Tågåkeriet i Bergslagen;102;Tågåkeriet
+sweden;Vy Norge;101;Vy
+sweden;Vy Tåg;102;Vy
