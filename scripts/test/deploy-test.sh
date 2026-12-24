@@ -89,12 +89,15 @@ grep -qx 'engine.sh check' "$calls" || fail "browser engine not checked"
 
 data_set europe.rail.osm.pbf europe.rail.osm.pbf
 run data > /dev/null
-expected="SHA256SUMS gtfs-store.bin rail-tiles.pmtiles rail-tiles.pmtiles.build.json"
+expected="SHA256SUMS rail-tiles.pmtiles rail-tiles.pmtiles.build.json"
 expected="$expected rail-tracks.bin rail-tracks.bin.build.json station-names.json station-names.json.build.json "
 expected="${expected}untimed-lines.json untimed-lines.json.build.json "
 [[ $(uploaded) == "$expected" ]] || fail "data deploy uploaded: $(uploaded)"
 sums_match
 ! grep -qE '^(mvn|engine.sh) ' "$calls" || fail "a data deploy built code"
+# The server builds a newer store every week, so the one here goes along only when it is named
+run store > /dev/null
+[[ $(uploaded) == "SHA256SUMS gtfs-store.bin " ]] || fail "store deploy uploaded: $(uploaded)"
 data_set planet.rail.osm.pbf europe.rail.osm.pbf
 run data > /dev/null || fail "refused the world's rail tiles"
 

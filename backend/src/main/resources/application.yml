@@ -98,6 +98,8 @@ railradius:
     thinned-out-share: 0.35
     # How often the update center logs missing, expired, thinned-out and expiring feeds (first check right after startup)
     check-interval: PT24H
+    # How long one download may take; a server can stall in the middle of a zip
+    download-timeout: PT30M
     # Comma-separated sources that belong in the GTFS directory; one without a zip is listed as MISSING in the
     # update center, ready to download. Empty = every feed in gtfs-feeds.txt
     sources:

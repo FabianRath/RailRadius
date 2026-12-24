@@ -205,9 +205,9 @@ final class GtfsTestFixtures {
             throws IOException {
         Path gtfsDir = zipFeeds(tempDir, feedFolders);
         GtfsDataService service = new GtfsDataService(graph, feedLoader,
-                new StationSanity(countryLocator, binaryCacheStore(tempDir)),
-                new StationDeduplicator(countryLocator), new NetworkRegions(), binaryCacheStore(tempDir),
-                reachabilityCache, loadProgress, browserDataStore(tempDir, graph), NO_TRACK_LINES,
+                new GtfsStoreBuilder(feedLoader, new StationSanity(countryLocator, binaryCacheStore(tempDir)),
+                        new StationDeduplicator(countryLocator), new NetworkRegions(), binaryCacheStore(tempDir)),
+                binaryCacheStore(tempDir), reachabilityCache, loadProgress, browserDataStore(tempDir, graph), NO_TRACK_LINES,
                 new UntimedLines(UntimedLineData.EMPTY, countryLocator),
                 new GtfsDirectory(gtfsDir.toString()));
         return service;
@@ -258,7 +258,7 @@ final class GtfsTestFixtures {
         return new StationSanity(countryLocator(), binaryCacheStore(tempDir));
     }
 
-    private static CountryLocator countryLocator() throws IOException {
+    static CountryLocator countryLocator() throws IOException {
         return new CountryLocator(Files.newInputStream(resource(BORDERS_FILE)));
     }
 

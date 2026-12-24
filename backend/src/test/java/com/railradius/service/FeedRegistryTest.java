@@ -38,6 +38,14 @@ class FeedRegistryTest {
     }
 
     @Test
+    void messageAboutAnInvalidLineNamesTheFeedButNotItsAddress() {
+        assertThatThrownBy(() -> parseOne("austria;https://example.org/s3cret;X-User: Rail;more"))
+                .hasMessageContaining("austria").message().doesNotContain("example.org", "s3cret");
+        assertThatThrownBy(() -> parseOne("austria;https://example.org/s3cret;no header"))
+                .hasMessageContaining("austria").message().doesNotContain("example.org", "s3cret");
+    }
+
+    @Test
     void sourceOnSeveralLinesGetsFallbackUrlsInLineOrder() {
         Map<String, FeedSource> feeds = FeedRegistry.parseAll(List.of(
                 "serbia;https://primary.example/rs.zip",

@@ -1,0 +1,41 @@
+[Unit]
+Description=RailRadius data refresh
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Its own user: it reads the app's jar, engine and served store, and writes only its own folder. The app's user can't
+# read the feed list and its credentials
+User=railradius-refresh
+EnvironmentFile=/etc/railradius-refresh/paths.env
+ExecStart=/opt/railradius/data-refresh.sh
+# Mails the report, and deploys the store if that is turned on. As root, outside the sandbox (+)
+ExecStopPost=+/usr/local/sbin/railradius-refresh finish
+# 2: held, 3: nothing new. Neither is a failure of the job
+SuccessExitStatus=2 3
+TimeoutStartSec=6h
+# Room for the restart of the app, its health check, a rollback and a mail that is tried again
+TimeoutStopSec=10min
+
+# Searches come first: the build takes the processor time they leave, and is killed rather than the app when memory runs
+# out. A build needs about 3.3 GB (docs/HOSTING.md)
+Nice=19
+CPUWeight=10
+CPUQuota=200%
+IOSchedulingClass=idle
+MemoryMax=4G
+MemorySwapMax=0
+OOMScoreAdjust=900
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/railradius-refresh
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes

@@ -1,84 +1,97 @@
 #!/usr/bin/env bash
-# Checks scripts/data-refresh.sh with stand-ins: every earlier failure stops the chain, a changed same-result snapshot
-# prevents deployment, and an identical snapshot permits one data deploy. It never calls the real API or mvn.
+# Checks scripts/data-refresh.sh with a stand-in for java: which steps run, what is released and kept, and the exit code
+# a timer sees when nothing is new, a store is held or a step fails. DataRefreshTest checks the steps themselves.
+# Usage: scripts/test/data-refresh-test.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-dir=$(mktemp -d)
-trap 'rm -rf "$dir"' EXIT
-repo=$dir/repo
-bin=$dir/bin
-calls=$dir/calls
-mkdir -p "$repo/scripts/test" "$repo/backend/data/snapshots" "$repo/backend/data" "$bin"
-cp scripts/data-refresh.sh "$repo/scripts/"
-cat > "$repo/scripts/deploy.sh" <<'EOF'
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+export RAILRADIUS_REFRESH_DIR=$work/refresh RAILRADIUS_JAR=$work/app.jar
+dir=$RAILRADIUS_REFRESH_DIR
+touch "$RAILRADIUS_JAR"
+mkdir "$work/bin"
+
+# Answers each step with the exit code in its variable, and writes what the step would
+cat > "$work/bin/java" <<'EOF'
 #!/usr/bin/env bash
-echo "deploy $*" >> "$(dirname "$0")/../../calls"
-exit "${DEPLOY_FAIL:-0}"
+echo "$*" >> "$CALLS.all"
+while [[ $1 != *PropertiesLauncher ]]; do shift; done
+echo "$2 ${3:-}" >> "$CALLS"
+new=$RAILRADIUS_REFRESH_DIR/new
+case $2 in
+    feeds) exit "${FEEDS:-0}" ;;
+    build) [[ -z "${BUILD_FAILS:-}" ]] || exit 1
+           echo "${STORE:-store}" > "$new/gtfs-store.bin"; echo '{}' > "$new/gtfs-store.bin.build.json" ;;
+    check) echo report > "$RAILRADIUS_REFRESH_DIR/report.txt"; echo 'old new' > "$new/moved-stations.tsv"
+           exit "${CHECK:-0}" ;;
+esac
 EOF
-chmod +x "$repo/scripts/deploy.sh"
+chmod +x "$work/bin/java"
+export CALLS=$work/calls
 
-stub() {
-  printf '#!/usr/bin/env bash\necho "%s $*" >> "%s"\n%s\n' "$1" "$calls" "${2:-}" > "$bin/$1"
-  chmod +x "$bin/$1"
+fail() { echo "FAIL: $1" >&2; exit 1; }
+run() { # run <expected exit code> [argument]...
+    local expected=$1 code=0
+    shift
+    : > "$CALLS"
+    PATH="$work/bin:$PATH" scripts/data-refresh.sh "$@" > "$work/out" 2>&1 || code=$?
+    [[ $code == "$expected" ]] || { cat "$work/out" >&2; fail "exit code $code instead of $expected for '$*'"; }
+    [[ ! -e "$dir/lock" ]] || fail "lock left behind"
 }
-stub curl 'if [[ "$*" == *"/feeds/download-outdated"* ]]; then
-  [[ -z "${DOWNLOAD_BUSY:-}" ]] || { echo "[{\"outcome\":\"BUSY\"}]" ; exit 0; }
-  echo "[]"
-elif [[ "$*" == *"/reload-gtfs"* ]]; then
-  [[ -z "${RELOAD_FAIL:-}" ]] || exit 22
-  echo "{\"message\":\"reloaded\"}"
-else exit 1
-fi'
-stub mvn 'arg=""
-for item in "$@"; do [[ "$item" == -*spring-boot.run.arguments=* ]] && arg=$item; done
-candidate=$(printf "%s" "$arg" | sed -n "s/.*-Dspring-boot.run.arguments=.* [^ ]* [^ ]* \\([^ ]*\\) same-result/\1/p")
-[[ -n "$candidate" ]] || exit 1
-mkdir -p "'"$repo"'/backend/$(dirname "$candidate")"
-if [[ -n "${SNAPSHOT_CHANGE:-}" ]]; then echo changed > "'"$repo"'/backend/$candidate"; else echo same > "'"$repo"'/backend/$candidate"; fi'
-stub deploy 'exit "${DEPLOY_FAIL:-0}"'
+steps() { cut -d' ' -f1 "$CALLS" | paste -sd' '; }
+stores() { find "$dir/stores" -mindepth 1 -maxdepth 1 | wc -l; }
 
-echo same > "$repo/backend/data/snapshots/baseline.txt"
-echo store > "$repo/backend/data/gtfs-store.bin"
-run() {
-  : > "$calls"
-  (cd "$repo" && RAILRADIUS_SNAPSHOT_OUT=backend/data/snapshots/candidate.txt \
-    PATH="$bin:$PATH" scripts/data-refresh.sh backend/data/snapshots/baseline.txt)
-}
+FEEDS=3 run 3
+[[ $(steps) == feeds ]] || fail "built although nothing is new"
+FEEDS=1 run 1
+[[ $(steps) == feeds ]] || fail "built although the feeds could not be checked"
 
-run > /dev/null
-grep -q '^curl .*download-outdated' "$calls" || fail=1
-grep -q '^curl .*reload-gtfs' "$calls" || fail=1
-grep -q '^mvn .*spring-boot.run.main-class=com.railradius.service.SearchSnapshot' "$calls" || fail=1
-grep -qx 'deploy data' "$calls" || fail=1
-[[ -z "${fail:-}" ]] || { echo "identical snapshot did not run the full chain" >&2; exit 1; }
+STORE=first run 0
+[[ $(steps) == "feeds build check" ]] || fail "wrong steps: $(steps)"
+[[ $(cat "$dir/outgoing/gtfs-store.bin") == first && $(cat "$dir/outgoing/moved-stations.tsv") == 'old new' ]] \
+    || fail "store not staged"
+(cd "$dir/outgoing" && sha256sum --quiet -c SHA256SUMS) || fail "wrong checksums"
+sleep 1
 
-: > "$calls"
-if (cd "$repo" && SNAPSHOT_CHANGE=1 RAILRADIUS_SNAPSHOT_OUT=backend/data/snapshots/candidate.txt \
-  PATH="$bin:$PATH" scripts/data-refresh.sh backend/data/snapshots/baseline.txt) \
-  >/dev/null 2>&1; then echo "changed snapshot deployed" >&2; exit 1; fi
-! grep -q '^deploy ' "$calls" || { echo "changed snapshot reached deploy" >&2; exit 1; }
+# A held store is compared with the released one, stays out of outgoing/, and can be released after a look
+CHECK=2 STORE=second run 2 build
+grep -q "served-store=.*stores/.*gtfs-store.bin" "$CALLS.all" || fail "not compared with the released store"
+[[ $(cat "$dir/outgoing/gtfs-store.bin") == first && $(stores) == 1 ]] || fail "a held store was released"
+run 0 release
+[[ $(cat "$dir/outgoing/gtfs-store.bin") == second && $(stores) == 2 ]] || fail "held store not released by hand"
+run 1 release
 
-: > "$calls"
-if (cd "$repo" && DOWNLOAD_BUSY=1 RAILRADIUS_SNAPSHOT_OUT=backend/data/snapshots/candidate.txt \
-  PATH="$bin:$PATH" scripts/data-refresh.sh backend/data/snapshots/baseline.txt) \
-  >/dev/null 2>&1; then echo "busy download continued" >&2; exit 1; fi
-grep -q '^curl .*download-outdated' "$calls" || { echo "busy download did not start" >&2; exit 1; }
-! grep -q '^curl .*reload-gtfs' "$calls" || { echo "busy download reached reload" >&2; exit 1; }
-! grep -q '^mvn ' "$calls" || { echo "busy download reached snapshot" >&2; exit 1; }
-! grep -q '^deploy ' "$calls" || { echo "busy download reached deploy" >&2; exit 1; }
+BUILD_FAILS=1 run 1 build
+[[ $(steps) == build && $(cat "$dir/outgoing/gtfs-store.bin") == second ]] || fail "went on after a failed build"
+CHECK=1 run 1 build
+[[ $(stores) == 2 ]] || fail "released a store that could not be compared"
 
-: > "$calls"
-if (cd "$repo" && RELOAD_FAIL=1 RAILRADIUS_SNAPSHOT_OUT=backend/data/snapshots/candidate.txt \
-  PATH="$bin:$PATH" scripts/data-refresh.sh backend/data/snapshots/baseline.txt) \
-  >/dev/null 2>&1; then echo "reload failure continued" >&2; exit 1; fi
-grep -q '^curl .*reload-gtfs' "$calls" || { echo "reload failure did not start" >&2; exit 1; }
-! grep -q '^mvn ' "$calls" || { echo "reload failure reached snapshot" >&2; exit 1; }
-! grep -q '^deploy ' "$calls" || { echo "reload failure reached deploy" >&2; exit 1; }
+for store in third fourth; do sleep 1; STORE=$store run 0 build; done
+[[ $(stores) == 3 ]] || fail "$(stores) stores kept instead of 3"
 
-: > "$calls"
-if (cd "$repo" && DEPLOY_FAIL=9 RAILRADIUS_SNAPSHOT_OUT=backend/data/snapshots/candidate.txt \
-  PATH="$bin:$PATH" scripts/data-refresh.sh backend/data/snapshots/baseline.txt) \
-  >/dev/null 2>&1; then echo "failed deploy succeeded" >&2; exit 1; fi
-grep -qx 'deploy data' "$calls" || { echo "deploy failure was not attempted" >&2; exit 1; }
+run 0 accept serbia
+grep -qx "accept serbia" "$CALLS" || fail "accept not passed on"
+run 1 accept
+run 1 something
+
+mkdir "$dir/lock"
+# This test's own name holds "data-refresh" too
+echo $$ > "$dir/lock/pid"
+code=0
+PATH="$work/bin:$PATH" scripts/data-refresh.sh feeds > /dev/null 2>&1 || code=$?
+[[ $code == 1 && -d "$dir/lock" ]] || fail "two runs at once"
+echo 999999 > "$dir/lock/pid"
+run 0 feeds
+# The number of a run that was cut off can belong to another program by now
+mkdir "$dir/lock"
+sleep 20 > /dev/null 2>&1 & other=$!
+echo $other > "$dir/lock/pid"
+run 0 feeds
+kill $other
+
+rm "$RAILRADIUS_JAR"
+echo "the run before" > "$dir/refresh.log"
+run 1
+! grep -q "the run before" "$dir/refresh.log" || fail "a run that fails at once leaves the log of the one before"
 
 echo "data-refresh: all checks passed"

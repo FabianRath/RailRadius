@@ -56,13 +56,13 @@ final class JsonFiles {
         try {
             for (T entry : json.readValue(file.toFile(), type)) add.accept(entry);
         } catch (JacksonException | IllegalArgumentException e) {
-            Path aside = file.resolveSibling(file.getFileName() + UNREADABLE_SUFFIX);
-            log.warn("{} not readable, moving it to {}; starting without it", file, aside, e);
-            moveAside(file, aside);
+            moveAside(file, e);
         }
     }
 
-    private static void moveAside(Path file, Path aside) {
+    static void moveAside(Path file, Exception reason) {
+        Path aside = file.resolveSibling(file.getFileName() + UNREADABLE_SUFFIX);
+        log.warn("{} not readable, moving it to {}; starting without it", file, aside, reason);
         try {
             Files.move(file, aside, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {

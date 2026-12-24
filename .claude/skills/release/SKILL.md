@@ -28,7 +28,7 @@ Run `status` in the checkout whose `backend/data/` holds the real data; a fresh 
 
 Tell the user:
 - the changes in plain words, grouped, with issue numbers
-- which parts to deploy: `jar`, `frontend`, `data`. A data file that differs only because it was rebuilt locally stays out unless the user wants it. When the store's format changed, `jar` and `data` go in the same deploy.
+- which parts to deploy: `jar`, `frontend`, `data` (map lines and names), `store` (the timetables). A data file that differs only because it was rebuilt locally stays out unless the user wants it. When the store's format changed, `jar` and `store` go in the same deploy. Otherwise `store` stays out: the server builds a newer one itself every week (HOSTING.md → Data refresh).
 - whether the server itself changes (the third command prints something): then step 4 applies
 - whether anything changes what visitor data reaches or leaves the server (CLAUDE.md → Personal data). If so, stop until the privacy policy and the AVV are settled.
 
@@ -54,17 +54,18 @@ The user takes an offline snapshot in netcup's panel (HOSTING.md → Server back
 git fetch origin
 git worktree add --detach ../rr-release origin/main
 cd ../rr-release
-scripts/deploy.sh <jar|frontend|data|all>
+scripts/deploy.sh <jar|frontend|data|store|all>
 ```
 
-Check that `HEAD` there is the merge commit of step 3. For `data`, first copy the files that `deploy.sh` lists in `data_files`, each with its `.build.json`, into the worktree's `backend/data/`.
+Check that `HEAD` there is the merge commit of step 3. For `data` and `store`, first copy the files that `deploy.sh` lists in `data_files`, each with its `.build.json`, into the worktree's `backend/data/`.
 
 ## 6. Check and clean up
 
 1. `RAILRADIUS_URL=https://railradius.de scripts/probe.sh --public` must end with `0 failed`.
 2. `curl -s https://railradius.de/api/health` says `UP`.
 3. After a data deploy, copy the deployed data files and their build info to `backend/data/deployed/` of the main checkout: that copy is the way back to a good store.
-4. Leave the worktree, then `git worktree remove ../rr-release`. If git refuses because of files left in it, look at what they are before forcing anything.
+4. After a deploy that brought a store, `ssh railradius sudo railradius-refresh run`: the server's own zips may be newer than the ones this store was built from. Its report comes by mail.
+5. Leave the worktree, then `git worktree remove ../rr-release`. If git refuses because of files left in it, look at what they are before forcing anything.
 
 Report what went live, the probe's result and anything skipped.
 
@@ -74,4 +75,4 @@ Branch from `origin/main`, pull request into `main` (`/commit` with base `main`)
 
 ## Rollback
 
-`ssh railradius sudo railradius-deploy-swap rollback` restores what the last deploy replaced, nothing older. Ask first unless the user asked for the rollback, then run step 6's checks.
+`ssh railradius sudo railradius-deploy-swap rollback` restores what the last deploy of code replaced, nothing older. Data deployed alone, by the weekly refresh or by `deploy.sh data` or `store`, goes back with `rollback-data`, up to three deploys deep. Ask first unless the user asked for the rollback, then run step 6's checks.

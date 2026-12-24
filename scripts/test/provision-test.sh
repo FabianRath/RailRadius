@@ -27,8 +27,8 @@ stub caddy
 stub sshd '[[ -z "${SSHD_FAIL:-}" ]]'
 stub curl 'echo "deb [signed-by=/usr/share/keyrings/caddy-stable-archive-keyring.gpg] https://example/caddy any main"'
 stub gpg 'cat > /dev/null; mkdir -p "$(dirname "$3")"; echo key > "$3"'
-stub useradd "touch '$dir/user'"
-stub id "[[ \$1 == -u ]] && echo 0 || [[ -f '$dir/user' ]]"
+stub useradd "touch '$dir/user.'\"\${*: -1}\""
+stub id "[[ \$1 == -u ]] && echo 0 || [[ -f '$dir/user.'\$1 ]]"
 stub getent 'echo "$2:x:1000:1000::/home/$2:/bin/bash"'
 stub visudo '[[ -z "${VISUDO_FAIL:-}" ]]'
 
@@ -88,10 +88,22 @@ grep -q 'fill in every CHANGE_ME' <<< "$out" || fail "no reminder to fill in the
 # Deploy access (#182): the swap script outside the app's folder, incoming/ for the admin, sudo for exactly it
 same scripts/deploy-swap.sh /usr/local/sbin/railradius-deploy-swap
 swap=/usr/local/sbin/railradius-deploy-swap
-[[ $(cat "$root/etc/sudoers.d/railradius-deploy") == "admin ALL=(root) NOPASSWD: $swap \"\", $swap rollback" ]] \
-  || fail "sudo rule is not exactly the swap script"
+[[ $(cat "$root/etc/sudoers.d/railradius-deploy") == "admin ALL=(root) NOPASSWD: $swap \"\", $swap rollback, $swap rollback-data, /usr/local/sbin/railradius-refresh" ]] \
+  || fail "sudo rule is not exactly the swap script and the refresh"
 called "chown admin:admin $root/var/lib/railradius-deploy/incoming" || fail "incoming not the admin's"
 called "chown root:root $root/var/lib/railradius-deploy" || fail "deploy state not root's"
+# The data refresh: its own user, who can't change what root runs, and no timer before there is a feed list
+same scripts/server-refresh.sh /usr/local/sbin/railradius-refresh
+same scripts/data-refresh.sh /opt/railradius/data-refresh.sh
+same scripts/send-mail.sh /opt/railradius/send-mail.sh
+same deploy/railradius-refresh.service /etc/systemd/system/railradius-refresh.service
+same deploy/railradius-refresh.timer /etc/systemd/system/railradius-refresh.timer
+same deploy/railradius-refresh.env /etc/railradius-refresh/paths.env
+called "useradd --system --home-dir /var/lib/railradius-refresh --no-create-home --shell /usr/sbin/nologin railradius-refresh" \
+  || fail "no user for the refresh"
+called "chown railradius-refresh:railradius-refresh $root/var/lib/railradius-refresh" || fail "refresh folder not its user's"
+called "chown root:railradius-refresh $root/etc/railradius-refresh" || fail "feed list folder not root's"
+! grep -q "systemctl .*refresh.timer" "$calls" || fail "refresh scheduled without a feed list"
 
 out=$(run)
 ! grep -q 'wrote' <<< "$out" || fail "second run wrote files: $(grep wrote <<< "$out")"
@@ -101,6 +113,11 @@ for c in useradd "apt-get update" "restart caddy" "restart systemd-journald" "di
 done
 [[ $(grep -c 'connlimit-above' "$root/etc/ufw/before.rules") == 1 ]] || fail "connection cap added twice"
 [[ $(grep -c 'connlimit-above' "$root/etc/ufw/before6.rules") == 1 ]] || fail "IPv6 connection cap added twice"
+
+echo 'zeta;https://example.net/zeta.zip' > "$root/etc/railradius-refresh/gtfs-feeds.txt"
+run > /dev/null
+called "systemctl enable --now railradius-refresh.timer" || fail "refresh not scheduled"
+[[ $(cat "$root/etc/railradius-refresh/gtfs-feeds.txt") == zeta* ]] || fail "feed list overwritten"
 
 # A .prev frontend from a deploy before GHSA-x7ww-3jj4-m2gh, the app user's, becomes root's too
 mkdir -p "$root/opt/railradius/frontend.prev"

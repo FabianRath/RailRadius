@@ -183,6 +183,11 @@ final class RailNetwork {
         return mergedInto.getOrDefault(stopId, stopId);
     }
 
+    /** Each merged stop and the station it ended up in. */
+    Map<String, String> mergedStations() {
+        return Map.copyOf(mergedInto);
+    }
+
     void addFeedTimespan(FeedTimespan timespan, int minRunningDays) {
         feedTimespans.put(timespan.source(), timespan);
         minRunningDaysBySource.put(timespan.source(), minRunningDays);
