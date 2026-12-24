@@ -172,6 +172,13 @@ armenia;ararat_st;merge;armenia:ararat
 # Irun's main station, which Renfe serves, would take the name of Euskotren's Belaskoenea-Irun, 375 m away
 spain-euskotren;ES:Euskotren:StopPlace:2636:;merge;spain:11600
 
+## One station whose halves have other names, too far apart for the rules
+# Altona's S-Bahn and long-distance platforms, 102 m; Brig's narrow-gauge trains leave from the forecourt, 125 m;
+# Novara Nord, Trenord's part of Novara, 107 m. Changing there is what passengers do
+germany;de:02000:80953;merge;germany:de:02000:8002553
+switzerland;8515296;merge;switzerland:8501609
+italy-trenord;S00023;merge;italy:IT::StopPlace:otherTRENITALIA:830000248
+
 ## China: stations of new lines, 3 to 165 km from their place
 # The feed puts them on a neighbour or spreads them evenly between two known stations. The places are those of the
 # station of that Chinese name in OSM; the trains' times fit them (120 to 230 km/h)
