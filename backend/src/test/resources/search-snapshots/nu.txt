@@ -1,0 +1,157 @@
+# today 2026-01-01
+## nu:NA maxTransfers 0
+nu:NA	0	0	nu:NA		every day	-
+nu:ND	0	60	nu:NA nu:NC nu:ND	nu:NT1 nu:NA 28800 nu:ND 32400	every day	-
+nu:NE	0	90	nu:NA nu:NC nu:ND nu:NE	nu:NT1 nu:NA 28800 nu:NE 34200	every day	-
+## nu:NA maxTransfers 1
+nu:NA	0	0	nu:NA		every day	-
+nu:ND	0	60	nu:NA nu:NC nu:ND	nu:NT1 nu:NA 28800 nu:ND 32400	every day	-
+nu:NE	0	90	nu:NA nu:NC nu:ND nu:NE	nu:NT1 nu:NA 28800 nu:NE 34200	every day	-
+## nu:NA maxTransfers 2
+nu:NA	0	0	nu:NA		every day	-
+nu:ND	0	60	nu:NA nu:NC nu:ND	nu:NT1 nu:NA 28800 nu:ND 32400	every day	-
+nu:NE	0	90	nu:NA nu:NC nu:ND nu:NE	nu:NT1 nu:NA 28800 nu:NE 34200	every day	-
+## nu:NA maxTransfers 3
+nu:NA	0	0	nu:NA		every day	-
+nu:ND	0	60	nu:NA nu:NC nu:ND	nu:NT1 nu:NA 28800 nu:ND 32400	every day	-
+nu:NE	0	90	nu:NA nu:NC nu:ND nu:NE	nu:NT1 nu:NA 28800 nu:NE 34200	every day	-
+## nu:NA maxTransfers 4
+nu:NA	0	0	nu:NA		every day	-
+nu:ND	0	60	nu:NA nu:NC nu:ND	nu:NT1 nu:NA 28800 nu:ND 32400	every day	-
+nu:NE	0	90	nu:NA nu:NC nu:ND nu:NE	nu:NT1 nu:NA 28800 nu:NE 34200	every day	-
+## nu:NA maxTransfers 5
+nu:NA	0	0	nu:NA		every day	-
+nu:ND	0	60	nu:NA nu:NC nu:ND	nu:NT1 nu:NA 28800 nu:ND 32400	every day	-
+nu:NE	0	90	nu:NA nu:NC nu:ND nu:NE	nu:NT1 nu:NA 28800 nu:NE 34200	every day	-
+## nu:NC maxTransfers 0
+nu:NC	0	0	nu:NC		every day	-
+nu:ND	0	40	nu:NC nu:ND	nu:NT1 nu:NC 30000 nu:ND 32400	every day	-
+nu:NE	0	70	nu:NC nu:ND nu:NE	nu:NT1 nu:NC 30000 nu:NE 34200	every day	-
+nu:NF	0	20	nu:NC nu:NF	nu:NT2 nu:NC 31200 nu:NF 32400	every day	-
+## nu:NC maxTransfers 1
+nu:NC	0	0	nu:NC		every day	-
+nu:ND	0	40	nu:NC nu:ND	nu:NT1 nu:NC 30000 nu:ND 32400	every day	-
+nu:NE	0	70	nu:NC nu:ND nu:NE	nu:NT1 nu:NC 30000 nu:NE 34200	every day	-
+nu:NF	0	20	nu:NC nu:NF	nu:NT2 nu:NC 31200 nu:NF 32400	every day	-
+## nu:NC maxTransfers 2
+nu:NC	0	0	nu:NC		every day	-
+nu:ND	0	40	nu:NC nu:ND	nu:NT1 nu:NC 30000 nu:ND 32400	every day	-
+nu:NE	0	70	nu:NC nu:ND nu:NE	nu:NT1 nu:NC 30000 nu:NE 34200	every day	-
+nu:NF	0	20	nu:NC nu:NF	nu:NT2 nu:NC 31200 nu:NF 32400	every day	-
+## nu:NC maxTransfers 3
+nu:NC	0	0	nu:NC		every day	-
+nu:ND	0	40	nu:NC nu:ND	nu:NT1 nu:NC 30000 nu:ND 32400	every day	-
+nu:NE	0	70	nu:NC nu:ND nu:NE	nu:NT1 nu:NC 30000 nu:NE 34200	every day	-
+nu:NF	0	20	nu:NC nu:NF	nu:NT2 nu:NC 31200 nu:NF 32400	every day	-
+## nu:NC maxTransfers 4
+nu:NC	0	0	nu:NC		every day	-
+nu:ND	0	40	nu:NC nu:ND	nu:NT1 nu:NC 30000 nu:ND 32400	every day	-
+nu:NE	0	70	nu:NC nu:ND nu:NE	nu:NT1 nu:NC 30000 nu:NE 34200	every day	-
+nu:NF	0	20	nu:NC nu:NF	nu:NT2 nu:NC 31200 nu:NF 32400	every day	-
+## nu:NC maxTransfers 5
+nu:NC	0	0	nu:NC		every day	-
+nu:ND	0	40	nu:NC nu:ND	nu:NT1 nu:NC 30000 nu:ND 32400	every day	-
+nu:NE	0	70	nu:NC nu:ND nu:NE	nu:NT1 nu:NC 30000 nu:NE 34200	every day	-
+nu:NF	0	20	nu:NC nu:NF	nu:NT2 nu:NC 31200 nu:NF 32400	every day	-
+## nu:ND maxTransfers 0
+nu:ND	0	0	nu:ND		every day	-
+## nu:ND maxTransfers 1
+nu:ND	0	0	nu:ND		every day	-
+## nu:ND maxTransfers 2
+nu:ND	0	0	nu:ND		every day	-
+## nu:ND maxTransfers 3
+nu:ND	0	0	nu:ND		every day	-
+## nu:ND maxTransfers 4
+nu:ND	0	0	nu:ND		every day	-
+## nu:ND maxTransfers 5
+nu:ND	0	0	nu:ND		every day	-
+## nu:NE maxTransfers 0
+nu:NE	0	0	nu:NE		every day	-
+## nu:NE maxTransfers 1
+nu:NE	0	0	nu:NE		every day	-
+## nu:NE maxTransfers 2
+nu:NE	0	0	nu:NE		every day	-
+## nu:NE maxTransfers 3
+nu:NE	0	0	nu:NE		every day	-
+## nu:NE maxTransfers 4
+nu:NE	0	0	nu:NE		every day	-
+## nu:NE maxTransfers 5
+nu:NE	0	0	nu:NE		every day	-
+## nu:NF maxTransfers 0
+nu:NF	0	0	nu:NF		every day	-
+nu:NI	0	30	nu:NF nu:NI	nu:NT6 nu:NF 61800 nu:NI 63600	every day	-
+## nu:NF maxTransfers 1
+nu:NF	0	0	nu:NF		every day	-
+nu:NI	0	30	nu:NF nu:NI	nu:NT6 nu:NF 61800 nu:NI 63600	every day	-
+## nu:NF maxTransfers 2
+nu:NF	0	0	nu:NF		every day	-
+nu:NI	0	30	nu:NF nu:NI	nu:NT6 nu:NF 61800 nu:NI 63600	every day	-
+## nu:NF maxTransfers 3
+nu:NF	0	0	nu:NF		every day	-
+nu:NI	0	30	nu:NF nu:NI	nu:NT6 nu:NF 61800 nu:NI 63600	every day	-
+## nu:NF maxTransfers 4
+nu:NF	0	0	nu:NF		every day	-
+nu:NI	0	30	nu:NF nu:NI	nu:NT6 nu:NF 61800 nu:NI 63600	every day	-
+## nu:NF maxTransfers 5
+nu:NF	0	0	nu:NF		every day	-
+nu:NI	0	30	nu:NF nu:NI	nu:NT6 nu:NF 61800 nu:NI 63600	every day	-
+## nu:NG maxTransfers 0
+nu:ND	0	30	nu:NG nu:ND	nu:NT3 nu:NG 28800 nu:ND 30600	every day	-
+nu:NG	0	0	nu:NG		every day	-
+nu:NH	0	10	nu:NG nu:NH	nu:NT4 nu:NG 43200 nu:NH 43800	every day	-
+nu:NI	0	20	nu:NG nu:NH nu:NI	nu:NT4 nu:NG 43200 nu:NI 44400	every day	-
+## nu:NG maxTransfers 1
+nu:ND	0	30	nu:NG nu:ND	nu:NT3 nu:NG 28800 nu:ND 30600	every day	-
+nu:NG	0	0	nu:NG		every day	-
+nu:NH	0	10	nu:NG nu:NH	nu:NT4 nu:NG 43200 nu:NH 43800	every day	-
+nu:NI	0	20	nu:NG nu:NH nu:NI	nu:NT4 nu:NG 43200 nu:NI 44400	every day	-
+## nu:NG maxTransfers 2
+nu:ND	0	30	nu:NG nu:ND	nu:NT3 nu:NG 28800 nu:ND 30600	every day	-
+nu:NG	0	0	nu:NG		every day	-
+nu:NH	0	10	nu:NG nu:NH	nu:NT4 nu:NG 43200 nu:NH 43800	every day	-
+nu:NI	0	20	nu:NG nu:NH nu:NI	nu:NT4 nu:NG 43200 nu:NI 44400	every day	-
+## nu:NG maxTransfers 3
+nu:ND	0	30	nu:NG nu:ND	nu:NT3 nu:NG 28800 nu:ND 30600	every day	-
+nu:NG	0	0	nu:NG		every day	-
+nu:NH	0	10	nu:NG nu:NH	nu:NT4 nu:NG 43200 nu:NH 43800	every day	-
+nu:NI	0	20	nu:NG nu:NH nu:NI	nu:NT4 nu:NG 43200 nu:NI 44400	every day	-
+## nu:NG maxTransfers 4
+nu:ND	0	30	nu:NG nu:ND	nu:NT3 nu:NG 28800 nu:ND 30600	every day	-
+nu:NG	0	0	nu:NG		every day	-
+nu:NH	0	10	nu:NG nu:NH	nu:NT4 nu:NG 43200 nu:NH 43800	every day	-
+nu:NI	0	20	nu:NG nu:NH nu:NI	nu:NT4 nu:NG 43200 nu:NI 44400	every day	-
+## nu:NG maxTransfers 5
+nu:ND	0	30	nu:NG nu:ND	nu:NT3 nu:NG 28800 nu:ND 30600	every day	-
+nu:NG	0	0	nu:NG		every day	-
+nu:NH	0	10	nu:NG nu:NH	nu:NT4 nu:NG 43200 nu:NH 43800	every day	-
+nu:NI	0	20	nu:NG nu:NH nu:NI	nu:NT4 nu:NG 43200 nu:NI 44400	every day	-
+## nu:NH maxTransfers 0
+nu:NH	0	0	nu:NH		every day	-
+nu:NI	0	10	nu:NH nu:NI	nu:NT4 nu:NH 43800 nu:NI 44400	every day	-
+## nu:NH maxTransfers 1
+nu:NH	0	0	nu:NH		every day	-
+nu:NI	0	10	nu:NH nu:NI	nu:NT4 nu:NH 43800 nu:NI 44400	every day	-
+## nu:NH maxTransfers 2
+nu:NH	0	0	nu:NH		every day	-
+nu:NI	0	10	nu:NH nu:NI	nu:NT4 nu:NH 43800 nu:NI 44400	every day	-
+## nu:NH maxTransfers 3
+nu:NH	0	0	nu:NH		every day	-
+nu:NI	0	10	nu:NH nu:NI	nu:NT4 nu:NH 43800 nu:NI 44400	every day	-
+## nu:NH maxTransfers 4
+nu:NH	0	0	nu:NH		every day	-
+nu:NI	0	10	nu:NH nu:NI	nu:NT4 nu:NH 43800 nu:NI 44400	every day	-
+## nu:NH maxTransfers 5
+nu:NH	0	0	nu:NH		every day	-
+nu:NI	0	10	nu:NH nu:NI	nu:NT4 nu:NH 43800 nu:NI 44400	every day	-
+## nu:NI maxTransfers 0
+nu:NI	0	0	nu:NI		every day	-
+## nu:NI maxTransfers 1
+nu:NI	0	0	nu:NI		every day	-
+## nu:NI maxTransfers 2
+nu:NI	0	0	nu:NI		every day	-
+## nu:NI maxTransfers 3
+nu:NI	0	0	nu:NI		every day	-
+## nu:NI maxTransfers 4
+nu:NI	0	0	nu:NI		every day	-
+## nu:NI maxTransfers 5
+nu:NI	0	0	nu:NI		every day	-

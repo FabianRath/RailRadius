@@ -1,0 +1,181 @@
+package com.railradius.service;
+
+import com.railradius.model.Station;
+import com.railradius.util.StopIds;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import java.util.stream.Collectors;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** Which stops of a feed are one station and which stay apart, on gtfs-mini's xi and omicron feeds. */
+class StationMergeRulesTest {
+
+    private static final double METERS_PER_DEGREE = 111_195;
+    private static final long SEED = 115;
+    private static final int RANDOM_ORDERS = 200;
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void stopsWithTheSameGermanStationNumberAreOneStation() throws IOException {
+        RailNetwork network = GtfsTestFixtures.network(tempDir, "xi");
+
+        assertThat(network.stationOf("xi:de:09999:100:6:7")).isEqualTo(network.stationOf("xi:de:09999:100"));
+    }
+
+    @Test
+    void stopsWithTheSameGermanStationNumberFarApartStaySeparate() throws IOException {
+        RailNetwork network = GtfsTestFixtures.network(tempDir, "xi");
+
+        assertThat(network.stationOf("xi:de:09999:200:1:1")).isNotEqualTo(network.stationOf("xi:de:09999:200"));
+    }
+
+    @Test
+    void sameNameWithTheWordStationIsOneStationThatKeepsItsName() throws IOException {
+        RailNetwork network = GtfsTestFixtures.network(tempDir, "xi");
+
+        assertThat(network.stationOf("xi:X3")).isEqualTo(network.stationOf("xi:X4"));
+        assertThat(network.getStation(network.stationOf("xi:X3")).getName()).isIn("Xi Dorf, Bahnhof", "Xi Dorf");
+    }
+
+    @Test
+    void sidesAndTracksOfAStationAreOneStationNamedWithoutThem() throws IOException {
+        RailNetwork network = GtfsTestFixtures.network(tempDir, "xi");
+
+        assertThat(network.stationOf("xi:X5")).isEqualTo(network.stationOf("xi:X6"));
+        assertThat(network.getStation(network.stationOf("xi:X5")).getName()).isEqualTo("XI AIRPORT");
+        assertThat(network.stationOf("xi:X7")).isEqualTo(network.stationOf("xi:X8"));
+        assertThat(network.getStation(network.stationOf("xi:X7")).getName()).isEqualTo("Xi Mitte");
+    }
+
+    @Test
+    void stopsOfOneTripAreNeverOneStation() throws IOException {
+        RailNetwork network = GtfsTestFixtures.network(tempDir, "xi");
+
+        assertThat(network.stationOf("xi:X9")).isEqualTo("xi:X9");
+        assertThat(network.stationOf("xi:X10")).isEqualTo("xi:X10");
+    }
+
+    // Each of omicron's two names is similar enough to both of xi's
+    @Test
+    void stopsAcrossFeedsMergeWithTheBestNameAndDoNotJoinTwoStopsOfOneTrip() throws IOException {
+        RailNetwork network = GtfsTestFixtures.network(tempDir, "xi", "omicron");
+
+        assertThat(network.stationOf("xi:X11")).isEqualTo(network.stationOf("omicron:O2"));
+        assertThat(network.stationOf("xi:X12")).isEqualTo(network.stationOf("omicron:O3"));
+        assertThat(network.stationOf("xi:X11")).isNotEqualTo(network.stationOf("xi:X12"));
+        assertThat(network.stations()).extracting(Station::getName).contains("Xi Alt", "Xi Alt Centro");
+    }
+
+    @Test
+    void stopAbroadMergesIntoTheLocalStationOfItsNameThoughAnotherIsNearer() throws IOException {
+        RailNetwork network = GtfsTestFixtures.network(tempDir, "upsilon", "lambda");
+
+        // ~500 m from lambda's L5 "Lambda Hafen Hbf", ~830 m from its L6 "Nordkreuz"
+        assertThat(network.stationOf("upsilon:C5")).isEqualTo("lambda:L6");
+    }
+
+    @Test
+    void stopNumberedInItsHomeCountryIsNotMergedIntoAStationAcrossTheBorder() throws IOException {
+        RailNetwork network = GtfsTestFixtures.network(tempDir, "upsilon", "lambda");
+
+        // Its coordinates lie in LA, ~100 m from lambda's L4, but its number says KA, upsilon's home
+        assertThat(network.stationOf("upsilon:ka:10000:1")).isEqualTo("upsilon:ka:10000:1");
+    }
+
+    @Test
+    void platformListedAsAStationIsPartOfItAlsoFartherOff() throws IOException {
+        assertThat(merged(List.of(
+                stop("pl:1", "Zachodnia", 0), stop("pl:2", "Zachodnia (Peron 9)", 307),
+                stop("pl:3", "Zachodnia", 1000))))
+                .containsExactlyInAnyOrder("Zachodnia+Zachodnia (Peron 9)", "Zachodnia");
+    }
+
+    // The third feed's name is like the first's, but not like the second's, which the first is merged with before
+    @Test
+    void stopJoinsAStationThroughWhicheverOfItsStopsIsAlike() throws IOException {
+        assertThat(merged(List.of(
+                stop("a:1", "Capital Union Station", 0), stop("m:1", "Capital Union Station Local", 200),
+                stop("v:1", "Union Station", 80))))
+                .containsExactly("Capital Union Station+Capital Union Station Local+Union Station");
+    }
+
+    @Test
+    void anotherFeedsStopDoesNotJoinTwoStopsThatOneFeedTellsApart() throws IOException {
+        assertThat(merged(List.of(
+                stop("de:1", "Konz", 0), stop("de:2", "Konz Mitte", 300), stop("lu:1", "Konz", 150))))
+                .containsExactlyInAnyOrder("Konz+Konz", "Konz Mitte");
+    }
+
+    // The network lists its stations in the order of a hash map, so other IDs stand for another order
+    @Test
+    void theSameStopsUnderOtherIdsMergeAlike() throws IOException {
+        List<Station> stops = List.of(
+                stop("a:1", "Nordstadt", 0), stop("a:2", "Nordstadt", 150), stop("a:3", "Nordstadt", 310),
+                stop("a:4", "Nordstadt Hafen", 420), stop("b:1", "Nordstadt Hafen Bf", 380),
+                stop("b:2", "Nordstadt Hbf", 60), stop("c:1", "Nordstadt", 200), stop("c:2", "Hafen", 460));
+        List<String> expected = merged(stops);
+        Random random = new Random(SEED);
+
+        for (int run = 0; run < RANDOM_ORDERS; run++) {
+            assertThat(merged(withRandomIds(stops, random))).isEqualTo(expected);
+        }
+    }
+
+    @Test
+    void stationThatAMergeByHandNamesStandsForAllThatTheRulesMerged() {
+        RailNetwork network = new RailNetwork();
+        Station rail = stop("a:1", "Halle", 0);
+        Station named = stop("b:1", "Halle", 50);
+        Station tunnel = stop("a:2", "Halle tief", 250);
+        List.of(rail, named, tunnel).forEach(network::addStationIfAbsent);
+        StationMerges merges = new StationMerges(network);
+        merges.mergeInto(named, rail);
+
+        merges.mergeByHand(tunnel, named);
+
+        assertThat(List.of(rail, named, tunnel)).allMatch(stop -> merges.stationOf(stop) == named);
+    }
+
+    private static List<Station> withRandomIds(List<Station> stops, Random random) {
+        return stops.stream().map(stop -> withId(StopIds.of(StopIds.source(stop.getId()),
+                Integer.toHexString(random.nextInt())), stop)).toList();
+    }
+
+    private static Station withId(String id, Station stop) {
+        return Station.builder().id(id).name(stop.getName()).latitude(stop.getLatitude())
+                .longitude(stop.getLongitude()).build();
+    }
+
+    /** A stop so many metres north of a place, in no country. */
+    private static Station stop(String id, String name, int metersNorth) {
+        return Station.builder().id(id).name(name).latitude(metersNorth / METERS_PER_DEGREE).longitude(70.0).build();
+    }
+
+    /** The stations the stops become, each as the names of its stops, sorted. */
+    private static List<String> merged(List<Station> stops) throws IOException {
+        RailNetwork network = new RailNetwork();
+        for (Station stop : stops) {
+            network.addStationIfAbsent(withId(stop.getId(), stop));
+            // Each has a train of its own, to a place far from all others
+            String next = stop.getId() + "-next";
+            network.addStationIfAbsent(Station.builder().id(next).name(next).latitude(stop.getLatitude() + 1)
+                    .longitude(80.0 + network.stationCount()).build());
+            network.addTrip(stop.getId() + "-trip", new ArrayList<>(List.of(stop.getId(), next)),
+                    new TripInfo(null, null, null), null, DataQuality.EXACT);
+        }
+        new StationDeduplicator(GtfsTestFixtures.countryLocator()).deduplicate(network);
+        return stops.stream().collect(Collectors.groupingBy(stop -> network.stationOf(stop.getId())))
+                .values().stream()
+                .map(together -> together.stream().map(Station::getName).sorted().collect(Collectors.joining("+")))
+                .sorted().toList();
+    }
+}

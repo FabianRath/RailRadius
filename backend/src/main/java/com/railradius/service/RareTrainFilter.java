@@ -35,7 +35,7 @@ final class RareTrainFilter {
 
         static Optional<Train> of(RailTrip trip, FirstDeparture firstDeparture) {
             if (firstDeparture == null) return Optional.empty();
-            return Optional.of(new Train(trip.routeId(), trip.info().trainNumber(), firstDeparture.stopId(),
+            return Optional.of(new Train(trip.routeId(), trip.feedNumber(), firstDeparture.stopId(),
                     firstDeparture.departureSeconds()));
         }
     }

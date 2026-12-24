@@ -1,0 +1,30 @@
+# Feeds whose train numbers join the parts of a cut train (TrainNumberFeeds, ThroughTrains). In a feed not listed, only
+# an in-seat transfer (transfers.txt, transfer_type 4) joins two trips.
+# A feed earns its place when
+#   - its numbers name one train on a day, in the numbering its neighbours' railways use too. In Great Britain, Ireland,
+#     China and New York they don't: SN6054 to London and SE6054 from London are two trains, and so are the 8715 of
+#     the Long Island Rail Road and that of Metro-North;
+#   - its joined trains were read, or checked with a planner, and none was wrong.
+# Not listed for want of joins: poland, whose trains to Praha, Wien, München and Berlin are whole in its own feed (none of
+# its trips joined one of theirs by number in December 2026).
+# Takes effect at the next load from the zips (admin panel: Reload GTFS), not on a start from the binary cache.
+# Format: source
+#     or: source;country (ISO code): inside one line of that country the number alone proves nothing, as regional trains
+#         there keep it over a connection with a change (RB37 at Soltau, RB62 at Heide). Such parts are joined only if
+#         the feed gives both one block_id.
+austria
+belgien
+croatia
+czechia
+denmark
+france
+germany;DE
+hungary
+italy
+italy-italo
+luxembourg
+netherlands
+romania
+slovakia
+spain
+switzerland

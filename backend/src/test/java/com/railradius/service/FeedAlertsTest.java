@@ -207,7 +207,7 @@ class FeedAlertsTest {
     }
 
     private void serve(FeedTimespan... feeds) {
-        graph.serve(new BinaryCacheStore.BinaryCacheData(List.of(), Map.of(), TripInfos.EMPTY, List.of(feeds),
+        graph.serve(new BinaryCacheStore.BinaryCacheData(List.of(), Map.of(), Map.of(), TripInfos.EMPTY, List.of(feeds),
                 TimetableStore.empty()));
     }
 }

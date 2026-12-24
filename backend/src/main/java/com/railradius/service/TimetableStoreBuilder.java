@@ -16,8 +16,9 @@ final class TimetableStoreBuilder {
 
     /** Everything a TimetableStore holds except what it derives itself; tripQuality as {@link DataQuality#bits}. */
     record Parts(StationTable stations, int[] tripFirstEvent, int[] evStation, int[] evDepSec, int[] evArrSec,
-                 DayPatterns dayPatterns, int[] tripDayPattern, byte[] tripQuality, PackedStrings routeNames,
-                 int[] tripRouteName, PackedStrings tripIds, int[] depStart, int[] depSec, int[] depEvent) {}
+                 EventAccess access, DayPatterns dayPatterns, int[] tripDayPattern, byte[] tripQuality,
+                 PackedStrings routeNames, int[] tripRouteName, PackedStrings tripIds, int[] depStart, int[] depSec,
+                 int[] depEvent) {}
 
     private record Events(int[] tripFirstEvent, int[] station, int[] depSec, int[] arrSec) {}
 
@@ -41,6 +42,7 @@ final class TimetableStoreBuilder {
         Departures departures = departures(merged.stationIndexes().size(), events.station(), events.depSec());
         StationTable stations = StationTable.of(inIndexOrder(merged.stationIndexes()));
         return new Parts(stations, events.tripFirstEvent(), events.station(), events.depSec(), events.arrSec(),
+                EventAccess.of(trips, events.tripFirstEvent()),
                 dayPatterns.build(), tripDayPattern, tripQuality,
                 PackedStrings.of(inIndexOrder(routeNameIndexes)), tripRouteName, tripIds, departures.start(),
                 departures.seconds(), departures.events());
@@ -51,21 +53,22 @@ final class TimetableStoreBuilder {
      * the departures are derived from the events.
      */
     static Parts withoutTripNames(StationTable stations, int[] tripFirstEvent, int[] evStation, int[] evDepSec,
-                                  int[] evArrSec, DayPatterns dayPatterns, int[] tripDayPattern,
+                                  int[] evArrSec, EventAccess access, DayPatterns dayPatterns, int[] tripDayPattern,
                                   byte[] tripQuality) {
         int[] tripRouteName = new int[tripDayPattern.length];
         Arrays.fill(tripRouteName, TimetableStore.NO_ROUTE_NAME);
-        return withDerivedDepartures(stations, tripFirstEvent, evStation, evDepSec, evArrSec, dayPatterns,
+        return withDerivedDepartures(stations, tripFirstEvent, evStation, evDepSec, evArrSec, access, dayPatterns,
                 tripDayPattern, tripQuality, PackedStrings.of(List.of()), tripRouteName, PackedStrings.of(List.of()));
     }
 
     /** The parts of these trips, with the departures derived from their events. */
     static Parts withDerivedDepartures(StationTable stations, int[] tripFirstEvent, int[] evStation, int[] evDepSec,
-                                       int[] evArrSec, DayPatterns dayPatterns, int[] tripDayPattern,
+                                       int[] evArrSec, EventAccess access, DayPatterns dayPatterns,
+                                       int[] tripDayPattern,
                                        byte[] tripQuality, PackedStrings routeNames, int[] tripRouteName,
                                        PackedStrings tripIds) {
         Departures departures = departures(stations.size(), evStation, evDepSec);
-        return new Parts(stations, tripFirstEvent, evStation, evDepSec, evArrSec, dayPatterns, tripDayPattern,
+        return new Parts(stations, tripFirstEvent, evStation, evDepSec, evArrSec, access, dayPatterns, tripDayPattern,
                 tripQuality, routeNames, tripRouteName, tripIds, departures.start(), departures.seconds(), departures.events());
     }
 

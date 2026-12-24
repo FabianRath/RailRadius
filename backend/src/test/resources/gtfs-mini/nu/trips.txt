@@ -1,0 +1,8 @@
+route_id,service_id,trip_id
+NR,ALL,NT1
+NR,ALL,NT2
+NR,ALL,NT3
+NR,ALL,NT4
+NR,ALL,NT5
+NR,ALL,NT6
+NR,ALL,NT7

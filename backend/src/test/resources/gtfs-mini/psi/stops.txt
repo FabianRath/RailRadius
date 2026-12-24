@@ -1,0 +1,5 @@
+stop_id,stop_name,stop_lat,stop_lon
+PSA,Psi A,41.0000,8.0000
+PSB,Psi B,41.0000,8.5000
+PSC,Psi C,41.0000,9.0000
+PSM,Psi Middle,41.0000,8.7500

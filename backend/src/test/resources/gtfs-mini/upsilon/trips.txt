@@ -1,0 +1,3 @@
+route_id,service_id,trip_id
+CR,ALL,CT1
+CR,ALL,CT2

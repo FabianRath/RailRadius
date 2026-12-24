@@ -1,0 +1,6 @@
+stop_id,stop_name,stop_lat,stop_lon
+CB,Phi Border,42.0001,4.0001
+CG,Phi Gate,42.0001,4.5001
+CM,Chi Middle,42.0000,5.0000
+CE,Chi East,42.0000,5.5000
+CR,Chi Return,42.0500,3.0000

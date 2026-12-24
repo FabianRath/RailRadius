@@ -5,6 +5,7 @@ import com.railradius.model.Station;
 import com.railradius.service.RailTripReader.RailRoute;
 import com.railradius.service.RailTripReader.RailTrip;
 import com.railradius.util.FeedFiles;
+import com.railradius.util.StopIds;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -40,6 +41,7 @@ public class GtfsFeedLoader {
     private final Executor feedParser;
     private final GtfsStopLoader stopLoader = new GtfsStopLoader();
     private final GtfsTripLoader tripLoader = new GtfsTripLoader();
+    private final TrainNumberFeeds trainNumberFeeds = new TrainNumberFeeds();
 
     GtfsFeedLoader(@Qualifier("gtfsParseExecutor") Executor feedParser) {
         this.feedParser = feedParser;
@@ -172,8 +174,20 @@ public class GtfsFeedLoader {
                     TripFrequencies.load(zipFile, trips::containsKey));
             List<ParsedFeed.Trip> parsedTrips = tripLoader.loadStopTimes(zipFile, tables, tripBatchSize);
             return new ParsedFeed(appliedOverrides, timespan, canonicalServices, stations, parsedTrips,
-                    GtfsTripLoader.removedStations(tables), translatedNames, expired);
+                    GtfsTripLoader.removedStations(tables), translatedNames,
+                    SeatTransfers.load(zipFile, source, trips.keySet()), blocks(trips, source),
+                    expired);
         }
+    }
+
+    /** Canonical trip ID -> block, for a feed whose trains are joined only with one ({@link TrainNumberFeeds}). */
+    private Map<String, String> blocks(Map<String, RailTrip> trips, String source) {
+        Map<String, String> blocks = new HashMap<>();
+        if (!trainNumberFeeds.needsBlocks(source)) return blocks;
+        trips.forEach((tripId, trip) -> {
+            if (trip.blockId() != null) blocks.put(StopIds.of(source, tripId), trip.blockId());
+        });
+        return blocks;
     }
 
     /**

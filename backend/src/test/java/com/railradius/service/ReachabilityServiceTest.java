@@ -417,6 +417,28 @@ class ReachabilityServiceTest {
         assertThat(weekdaysOf(hub)).isEqualTo(MONDAY_TO_FRIDAY);
     }
 
+    // ZT8 leaves Z2 in the minute ZT1 arrives, both trains of the line R9
+    @Test
+    void changingToAnotherTrainOfTheSameLineIsAChange(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.loadEdited(dir, "zeta", file -> file.replace("09:50:00", "09:00:00"));
+
+        ReachableStation end = find(query(graph, "zeta:Z1", 1, 0, 180), "zeta:Z7").orElseThrow();
+
+        assertThat(end.getLegs()).extracting(JourneyLeg::getType).containsExactly("TRAIN", "TRANSFER", "TRAIN");
+    }
+
+    // The same two trips, published under one train number
+    @Test
+    void partsOfATrainWithOneNumberAreOneRide(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.loadEdited(dir, "zeta", file -> file.replace("09:50:00", "09:00:00")
+                .replace("trip_id\nZR", "trip_id,trip_short_name\nZR")
+                .replace("WD,ZT1\n", "WD,ZT1,4711\n").replace("ALL,ZT8\n", "ALL,ZT8,4711\n"));
+
+        ReachableStation end = find(query(graph, "zeta:Z1", 1, 0, 180), "zeta:Z7").orElseThrow();
+
+        assertThat(end.getLegs()).singleElement().extracting(JourneyLeg::getToStopId).isEqualTo("zeta:Z7");
+    }
+
     // B33: weekend ZT7 and daily ZT8 share a day, ZT8 and weekday ZT9 too, but all three share none. The faster
     // ZT7 ride on ZT8 must not cut off the slower weekday ZT1 ride that ZT9 needs.
     @Test

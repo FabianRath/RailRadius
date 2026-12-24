@@ -92,6 +92,12 @@ class StationNameMatcherTest {
     }
 
     @Test
+    void sameNameReadsTheCzechAbbreviationOfMainStation() {
+        assertThat(matcher.sameName("Praha hl.n.", "Praha hlavní nádraží")).isTrue();
+        assertThat(matcher.sameName("Praha hl.n.", "Praha-Vršovice")).isFalse();
+    }
+
+    @Test
     void sameNameNeedsEveryWordOfBothNames() {
         assertThat(matcher.sameName("Interlaken West", "Interlaken Ost")).isFalse();
         assertThat(matcher.sameName("La Chaux-de-Fonds Les Forges", "La Chaux-de-Fonds")).isFalse();

@@ -26,18 +26,26 @@ final class RailTripReader {
     private static final Pattern LEADING_ZEROS = Pattern.compile("^0+(?=\\d+$)");
 
     private static final Pattern DIGITS = Pattern.compile("\\d+");
+    private static final Pattern HAS_DIGIT = Pattern.compile("\\d");
+    private static final TrainNameRules NAME_RULES = new TrainNameRules();
+    private static final StationNameRules STATION_NAME_RULES = new StationNameRules();
     // trips.txt column a converter writes where only some of a feed's trips are estimated (#259); GTFS readers
     // ignore unknown columns, so the zip stays valid GTFS
     private static final String QUALITY_COLUMN = "railradius_quality";
 
     /**
      * {@code category} is set only where {@link TrainCategories} prefixes the route's bare train numbers;
-     * {@code agencyId} is null where routes.txt leaves it out.
+     * {@code name} is null where the feed has none to show, {@code agencyId} where routes.txt leaves it out.
      */
     record RailRoute(String name, String operator, String category, String agencyId) {}
 
-    /** {@code serviceId} is the raw ID from trips.txt, null if missing. */
-    record RailTrip(String routeId, String serviceId, TripInfo info, DataQuality quality) {}
+    /**
+     * {@code serviceId} and {@code blockId} are the raw IDs from trips.txt, null if missing. {@code feedNumber} is the
+     * train number before the name rules: {@link RareTrainFilter} counts trains by it, so a rule for names never
+     * changes which run.
+     */
+    record RailTrip(String routeId, String serviceId, TripInfo info, String feedNumber, DataQuality quality,
+                    String blockId) {}
 
     private RailTripReader() {}
 
@@ -69,12 +77,12 @@ final class RailTripReader {
                 String id = field(row, idCol);
                 if (id == null) continue;
                 String shortName = field(row, shortNameCol);
-                String name = shortName != null ? shortName : field(row, longNameCol);
+                String name = NAME_RULES.name(source, shortName != null ? shortName : field(row, longNameCol));
                 String operator = names.english(source,
                         agencyId != null ? agencyNames.get(agencyId) : singleAgencyName);
                 String category = type != null
                         ? trainCategories.of(source, operator, type, shortName).orElse(null) : null;
-                routes.put(id, new RailRoute(name != null ? name : "Unknown", operator, category, agencyId));
+                routes.put(id, new RailRoute(name, operator, category, agencyId));
             }
         }
         log.info("  Routes: {} total, {} rail routes selected", totalRoutes, routes.size());
@@ -118,17 +126,20 @@ final class RailTripReader {
             int headsignCol = csv.column("trip_headsign");
             int categoryCol = categoryColumn != null ? csv.column(categoryColumn) : -1;
             int qualityCol = csv.column(QUALITY_COLUMN);
+            int blockCol = csv.column("block_id");
             for (String[] row = csv.next(); row != null; row = csv.next()) {
                 String tripId = field(row, tripCol);
                 String routeId = field(row, routeCol);
                 RailRoute route = routeId != null ? railRoutes.get(routeId) : null;
                 if (tripId == null || route == null) continue;
-                String trainNumber = trainNumber(field(row, shortNameCol), field(row, categoryCol), route.category());
-                TripInfo info = new TripInfo(trainNumber, names.english(source, field(row, headsignCol)),
-                        route.operator());
+                String shortName = field(row, shortNameCol);
+                String category = field(row, categoryCol);
+                TripInfo info = tripInfo(source, shortName, NAME_RULES.category(source, category),
+                        names.english(source, field(row, headsignCol)), route);
                 String quality = field(row, qualityCol);
                 trips.put(tripId, new RailTrip(routeId, field(row, serviceCol), info,
-                        quality == null ? feedQuality : DataQuality.parse(quality)));
+                        trainNumber(shortName, category, route.category()),
+                        quality == null ? feedQuality : DataQuality.parse(quality), field(row, blockCol)));
             }
         }
         return trips;
@@ -146,6 +157,27 @@ final class RailTripReader {
             }
         }
         return names;
+    }
+
+    /**
+     * The train number and direction as passengers see them. Some feeds have the number in the headsign (SNCF) or in
+     * front of it (TCDD), or a route in the number's place (Elron); the headsign is then null, and the trip's last
+     * station names the direction. Sweden's names its routes by the train number.
+     */
+    private static TripInfo tripInfo(String source, String tripShortName, String tripCategory, String tripHeadsign,
+                                     RailRoute route) {
+        String shortName = NAME_RULES.number(source, tripShortName);
+        if (shortName != null && !HAS_DIGIT.matcher(shortName).find()) shortName = null;
+        String headsign = STATION_NAME_RULES.apply(source, NAME_RULES.headsign(source, tripHeadsign));
+        if (headsign != null && DIGITS.matcher(headsign).matches()) {
+            if (shortName == null) shortName = headsign;
+            headsign = null;
+        } else if (headsign != null && shortName != null && headsign.startsWith(shortName + " ")) {
+            headsign = null;
+        }
+        if (shortName == null && route.category() != null) shortName = route.name();
+        return new TripInfo(trainNumber(shortName, tripCategory, route.category()), headsign,
+                NAME_RULES.operator(source, route.operator()));
     }
 
     /** A trip's own category comes first; the route's category only goes in front of a bare number. */
