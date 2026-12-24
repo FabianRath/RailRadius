@@ -101,6 +101,15 @@ final class ThroughTrainLinks {
         return TrainNumber.of(network.tripInfo(trip.tripId()), routeName(trip)).orElse(null);
     }
 
+    /** The trip's bare train number if it can join the trip to another, else null. */
+    static String joiningNumber(Trip trip, RailNetwork network) {
+        return namesTrains(trip) ? numberOf(trip, network) : null;
+    }
+
+    private static boolean namesTrains(Trip trip) {
+        return NUMBER_FEEDS.contains(StopIds.source(trip.tripId()));
+    }
+
     /** Links that several rules found, once, on the days of all of them. */
     private static List<Link> merged(List<Link> links) {
         Map<Link, Link> byPlace = new LinkedHashMap<>();
@@ -157,7 +166,7 @@ final class ThroughTrainLinks {
     }
 
     private boolean joinsByNumber(int trip) {
-        return numbers[trip] != null && NUMBER_FEEDS.contains(StopIds.source(trips.get(trip).tripId()));
+        return numbers[trip] != null && namesTrains(trips.get(trip));
     }
 
     /** Whether the two are of one line inside a country where the number needs the feed's block, and have none. */

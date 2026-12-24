@@ -115,6 +115,16 @@ class ThroughTrainsTest {
         assertThat(access.mayBoard(secondStop("psi:PS7+psi:PS8"))).isTrue();
     }
 
+    // Two trains coupled up to the border, with the same stations and times there, and a third trip without a number
+    @Test
+    void trainsCoupledOnTheirFirstStretchEachRunOnToTheirOwnEnd() {
+        assertThat(trips("phi:PH13+chi:CH13")).containsExactly(
+                "Phi West 03:00 > Phi Border 04:00/04:05 > Chi Middle 05:00");
+        assertThat(trips("phi:PH14+chi:CH14")).containsExactly(
+                "Phi West 03:00 > Phi Border 04:00/04:05 > Chi East 05:30");
+        assertThat(tripIds()).doesNotContain("phi:PH13", "phi:PH14", "phi:PH15", "chi:CH13", "chi:CH14");
+    }
+
     @Test
     void tripsWithAnInSeatTransferAreOneTrainWhateverTheirNumbers() {
         assertThat(trips("psi:PS1+psi:PS2")).containsExactly("Psi A 08:00 > Psi B 08:30/08:32 > Psi C 09:00");

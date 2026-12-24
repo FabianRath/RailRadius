@@ -94,6 +94,7 @@ Tiny feeds. `GtfsTestFixtures` zips each folder to `gtfs_<name>.zip`, where the 
   - PH7 "700" ALL: PW 10:00 → PB 11:00; CH7 "700" FEW: CB 11:03 → CM 12:00 (4 days in common, too few to join)
   - PH8 "800": PW 06:00 → PB 07:00; CH8 "800": CB 07:05 → CR 08:05 (not joined, it ends near where the first began)
   - PH9 "900": PW 14:00 → PB 15:00; CH9 "900": CB 15:50 → CM 16:50 (not joined, 50 min at the border are no stop)
+  - PH13 "901" and PH14 "90901": both PW 03:00 → PB 04:00, coupled; CH13 "901": CB 04:05 → CM 05:00, CH14 "90901": CB 04:05 → CE 05:30 (two trains, each with its own end); PH15 without a number: the same stops and times (part of the first)
   - CH10a WD and CH10b SA "2001": CB 06:00 → CM 07:00, merged into one trip; CH11 "2002" ALL: CM 07:05 → CE 08:00. chi's `transfers.txt` keeps passengers seated from CH10a only, so on weekdays
 - **psi** (by the through train tests; no calendar): PSA Psi A, PSB Psi B, PSC Psi C; `transfers.txt` keeps passengers seated (type 4) from PS1 to PS2, from PS5 to PS6 and from PS7 to PS8; pickup/drop-off as in nu
   - PS1 "S 1011": PSA 08:00 → PSB 08:30 (1/0), PS2 "R 7022": PSB 08:32 (0/1) → PSC 09:00 (one train with two numbers, open at PSB: its parts only say that they end and begin there); PS3 and PS4 the same two hours later without the in-seat transfer (not joined); PS5 "S 1015": PSA 12:00 → PSB 12:30, PS6 "S 1016": back 12:32 → 13:00 (not joined, it goes back); PS7 "S 1017": PSA 14:00 → PSB 14:30 (0/1), PS8 "R 7028": PSB 14:32 → PSC 15:00 (one train that lets nobody off at PSB)
