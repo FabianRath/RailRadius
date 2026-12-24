@@ -28,7 +28,9 @@ class StationDisplayNamesTest {
             germany | Köln Porz Bf Porz                | Köln Porz
             germany | Grüna, Hp Grüna                  | Grüna
             germany | Neukirchen, Bf Neukirchen-Klaffenbach | Neukirchen-Klaffenbach
-            germany | Bad Neuenahr-Ahrweiler Ahrweiler Bahnhof | Bad Neuenahr-Ahrweiler
+            germany | Bad Neuenahr-Ahrweiler Ahrweiler Bahnhof | Bad Neuenahr-Ahrweiler Ahrweiler
+            germany | Offenbach (Main)-Bieber Bieber Bahnhof | Offenbach (Main)-Bieber
+            germany | Delitzsch unt Bf                 | Delitzsch unt Bf
             germany | Erkrath Erkrath S                | Erkrath
             germany | Schwerin Hbf Gl. 4b              | Schwerin Hbf
             germany | Potsdam Hauptbahnhof             | Potsdam Hauptbahnhof
@@ -53,15 +55,37 @@ class StationDisplayNamesTest {
                 station("foreign:3", "Brno", "CZ"));
         network.mergeStations(Map.of("home:1", "foreign:1"));
 
-        assertThat(new StationDisplayNames().of(network, List.copyOf(network.stations()))).containsExactly(Map.entry("foreign:1", "Chałupki"));
+        assertThat(shown(network)).containsExactly(Map.entry("foreign:1", "Chałupki"));
         assertThat(network.getStation("foreign:1").getName()).isEqualTo("Chalupki");
+    }
+
+    // A feed of the country in another language, in capitals, with other words, or with nothing more to say
+    @ParameterizedTest
+    @CsvSource({"Antwerpen-Centraal, Anvers-Central", "Figueres-Vilafant, FIGUERES-VILAFANT",
+            "Copenhagen Airport, CPH Lufthavn", "Hamburg-Langenfelde, Langenfelde", "Empel-Rees, Rees Empel"})
+    void anotherNameThatLosesSomethingIsNotShown(String own, String ofTheCountrysFeed) {
+        RailNetwork network = network(station("foreign:1", own, "PL"), station("home:1", ofTheCountrysFeed, "PL"),
+                station("home:2", "Opole", "PL"), station("foreign:2", "Praha", "CZ"),
+                station("foreign:3", "Brno", "CZ"));
+        network.mergeStations(Map.of("home:1", "foreign:1"));
+
+        assertThat(shown(network)).isEmpty();
+    }
+
+    @Test
+    void theTownIsShownWhereOneOfTheStopsNamesIt() {
+        RailNetwork network = network(station("home:1", "Langenfelde", "DE"),
+                station("home:2", "Hamburg-Langenfelde", "DE"));
+        network.mergeStations(Map.of("home:2", "home:1"));
+
+        assertThat(shown(network)).containsExactly(Map.entry("home:1", "Hamburg-Langenfelde"));
     }
 
     @Test
     void stationsThatWouldShareANameKeepTheirOwn() {
         RailNetwork network = network(station("denmark:1", "Ry St.", "DK"), station("denmark:2", "Ry", "DK"));
 
-        assertThat(new StationDisplayNames().of(network, List.copyOf(network.stations()))).isEmpty();
+        assertThat(shown(network)).isEmpty();
     }
 
     @Test
@@ -78,6 +102,10 @@ class StationDisplayNamesTest {
         }
         assertThat(data.stations()).filteredOn(station -> station.getId().equals("alpha:A1"))
                 .extracting(Station::getName).containsExactly("Alpha Central");
+    }
+
+    private static Map<String, String> shown(RailNetwork network) {
+        return new StationDisplayNames().of(network, List.copyOf(network.stations()));
     }
 
     private static RailNetwork network(Station... stations) {

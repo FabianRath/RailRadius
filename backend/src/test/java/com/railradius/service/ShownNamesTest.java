@@ -18,10 +18,13 @@ class ShownNamesTest {
     Path tempDir;
 
     @Test
-    void aSwedishTrainShowsItsBrandAndTheNumberOfItsRoute() throws IOException {
+    void aSwedishTrainShowsItsBrandAndNumberAndStationsWithoutTheFeedsWord() throws IOException {
         JourneyLeg leg = leg("sweden", "sweden:S1", "sweden:S2");
 
         assertThat(leg.getTrainNumber()).isEqualTo("Pendeltåg 43");
+        assertThat(leg.getHeadsign()).isEqualTo("Mini Syd");
+        assertThat(leg.getFromStation()).isEqualTo("Mini Norr");
+        assertThat(leg.getToStation()).isEqualTo("Mini Syd");
     }
 
     @Test

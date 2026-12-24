@@ -208,7 +208,11 @@ public class JourneyLegBuilder {
     private static JourneyLeg.JourneyLegBuilder trainLeg(ServedGraph graph, Connection first, Connection last,
                                                          int serviceEpochDay) {
         int rideMinutes = GtfsTime.diffMinutes(first.getDepartureTimeSeconds(), last.getArrivalTimeSeconds());
+        String headsign = graph.tripInfo(first.getStoreTrip())
+                .map(info -> info.headsignUntil(last.getArrivalTimeSeconds()))
+                .orElseGet(() -> lastStationName(graph, first.getStoreTrip()));
         return lineLeg(graph, first.getStoreTrip(), first.getRouteName(), first.getFromStopId(), last.getToStopId())
+                .headsign(headsign)
                 .departureTime(clockTime(localSeconds(graph, first.getFromStopId(),
                         first.getDepartureTimeSeconds(), serviceEpochDay)))
                 .arrivalTime(clockTime(localSeconds(graph, last.getToStopId(),

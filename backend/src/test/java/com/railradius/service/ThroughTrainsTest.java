@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.service.SearchRequestValidator.SearchRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -115,7 +116,20 @@ class ThroughTrainsTest {
     @Test
     void aJoinedTrainShowsItsNumberItsLastDirectionAndBothOperators() {
         assertThat(info("phi:PH1+chi:CH1")).contains(new TripInfo("EC 100", "Chi East", "Phi Rail / Chi Trains"));
-        assertThat(info("psi:PS1+psi:PS2")).contains(new TripInfo("S 1011 / R 7022", "Psi C", "Psi Rail"));
+        assertThat(info("psi:PS1+psi:PS2")).contains(new TripInfo("S 1011 / R 7022", "Psi C", "Psi Rail",
+                List.of(new TripInfo.EarlierHeadsign(8 * 3600 + 30 * 60, "Psi B"))));
+    }
+
+    @Test
+    void aRideThatEndsBeforeTheTrainGoesOnAsAnotherShowsItsOwnDirection() {
+        assertThat(headsign("psi:PSA", "psi:PSB")).isEqualTo("Psi B");
+        assertThat(headsign("psi:PSA", "psi:PSC")).isEqualTo("Psi C");
+    }
+
+    private String headsign(String fromId, String toId) {
+        SearchRequest request = new SearchRequest(fromId, 0, 0, 180, null, null, null);
+        return GtfsTestFixtures.reachabilityService(graph).journey(GtfsTestFixtures.VISITOR, request, toId)
+                .orElseThrow().getLegs().getFirst().getHeadsign();
     }
 
     @Test

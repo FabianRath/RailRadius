@@ -35,16 +35,17 @@ import java.util.Set;
  * <p>
  * After a string table, the blocks are: stations (ID, name, parent station, country, time zone, region as string
  * indexes; latitude, longitude), translated names (stop, then its names as CSR), the display names (station ID, name),
- * the trip infos (train number, headsign, operator by store trip), the feed timespans (source, first and last day as epoch days, then the early-ending operators as CSR:
- * name and last day, and the trains per day as CSR), and the store ({@link TimetableStore#writeTo}). A missing string is {@link #NO_STRING}, a
- * missing coordinate NaN.
+ * the trip infos (train number, headsign, operator by store trip, then the earlier headsigns of joined trains), the
+ * feed timespans (source, first and last day as epoch days, then the early-ending operators as CSR: name and last day,
+ * and the trains per day as CSR), and the store ({@link TimetableStore#writeTo}). A missing string is
+ * {@link #NO_STRING}, a missing coordinate NaN.
  */
 @Component
 @Slf4j
 public class BinaryCacheStore {
 
     /** Bump on every change of the layout or of how the store is built: a file with another version is not read. */
-    static final int FORMAT_VERSION = 10;
+    static final int FORMAT_VERSION = 11;
 
     private static final int NO_STRING = -1;
     private static final long BYTES_PER_MB = 1024 * 1024;
@@ -283,14 +284,25 @@ public class BinaryCacheStore {
         return displayNames;
     }
 
-    /** Train number, headsign and operator of each store trip. */
+    /**
+     * Train number, headsign and operator of each store trip, then the earlier headsigns of joined trains: trip, end
+     * and headsign.
+     */
     private static int[][] tripInfoColumns(TripInfos tripInfos, StringTable strings) {
-        int[][] columns = new int[3][tripInfos.size()];
+        int[][] columns = new int[6][tripInfos.size()];
+        List<int[]> earlier = new ArrayList<>();
         for (int trip = 0; trip < tripInfos.size(); trip++) {
             TripInfo info = tripInfos.get(trip);
             columns[0][trip] = strings.index(info.trainNumber());
             columns[1][trip] = strings.index(info.headsign());
             columns[2][trip] = strings.index(info.operator());
+            for (TripInfo.EarlierHeadsign part : info.earlier()) {
+                earlier.add(new int[] {trip, part.endSeconds(), strings.index(part.headsign())});
+            }
+        }
+        for (int column = 0; column < 3; column++) {
+            int field = column;
+            columns[3 + column] = earlier.stream().mapToInt(row -> row[field]).toArray();
         }
         return columns;
     }
@@ -299,10 +311,18 @@ public class BinaryCacheStore {
         int[] trainNumbers = in.ints();
         int[] headsigns = in.ints();
         int[] operators = in.ints();
+        int[] earlierTrips = in.ints();
+        int[] earlierEnds = in.ints();
+        int[] earlierHeadsigns = in.ints();
+        Map<Integer, List<TripInfo.EarlierHeadsign>> earlier = new HashMap<>();
+        for (int row = 0; row < earlierTrips.length; row++) {
+            earlier.computeIfAbsent(earlierTrips[row], k -> new ArrayList<>())
+                    .add(new TripInfo.EarlierHeadsign(earlierEnds[row], strings[earlierHeadsigns[row]]));
+        }
         TripInfos tripInfos = new TripInfos(trainNumbers.length);
         for (int trip = 0; trip < trainNumbers.length; trip++) {
             tripInfos.set(trip, new TripInfo(string(strings, trainNumbers[trip]), string(strings, headsigns[trip]),
-                    string(strings, operators[trip])));
+                    string(strings, operators[trip]), earlier.getOrDefault(trip, List.of())));
         }
         return tripInfos;
     }

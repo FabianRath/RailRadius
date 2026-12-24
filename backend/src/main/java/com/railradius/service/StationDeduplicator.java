@@ -40,8 +40,8 @@ import java.util.stream.Collectors;
  * </ol>
  * Each rule takes its best pair first: the nearest, in rule 4 the most similar names. {@link StationMerges} keeps two
  * stations apart that one trip calls at. In rules 1 to 5 the better connected station survives, in rule 6 the local
- * one. Last, the {@code merge} lines of {@code station-overrides.txt} fold a stop into the station they name, which survives
- * whatever the rules decided.
+ * one. Last, the {@code merge} lines of {@code station-overrides.txt} fold a stop into the station they name, which
+ * survives whatever the rules decided.
  */
 @Component
 @Slf4j
