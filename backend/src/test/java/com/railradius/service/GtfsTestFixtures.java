@@ -139,13 +139,15 @@ final class GtfsTestFixtures {
     /** The info of the store trip with this ID; the served graph finds infos by trip index only (#35). */
     static Optional<TripInfo> tripInfo(ServedGraph served, String tripId) {
         TimetableStore store = served.store();
-        return IntStream.range(0, store.tripCount())
-                .filter(trip -> store.tripId(trip).equals(tripId))
-                .findFirst()
-                .stream()
+        return tripsOf(store, tripId).limit(1)
                 .mapToObj(served::tripInfo)
                 .flatMap(Optional::stream)
                 .findFirst();
+    }
+
+    /** The store's trips with this ID, as their indexes. */
+    static IntStream tripsOf(TimetableStore store, String tripId) {
+        return IntStream.range(0, store.tripCount()).filter(trip -> store.tripId(trip).equals(tripId));
     }
 
     static Map<String, List<JourneyValue>> journeys(CompactResult result) {

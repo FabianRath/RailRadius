@@ -21,13 +21,17 @@ import java.util.Set;
  * @param stations     the feed's stations by canonical ID; one enters the network once a trip uses it
  * @param removed      the stations only dropped trips served, in the order they were found; reported unless a kept
  *                     trip's station has the same ID by the time this feed is applied
+ * @param seatTransfers trip pairs a passenger stays seated between, by canonical trip ID
+ * @param blocks       the block of each trip that has one, by canonical trip ID; only of feeds that need them
  * @param theoretical  true for an expired feed on its rolling calendar: only the theoretical mode rides its trips
  *                     (#280)
  */
 @Slf4j
 record ParsedFeed(List<AppliedStationOverride> appliedOverrides, Optional<FeedTimespan> timespan, int minRunningDays,
                   Map<String, ServiceDays> services, Map<String, Station> stations, List<Trip> trips,
-                  List<RemovedStation> removed, Map<String, Set<String>> translatedNames, boolean theoretical) {
+                  List<RemovedStation> removed, Map<String, Set<String>> translatedNames,
+                  List<SeatTransfers.Pair> seatTransfers, Map<String, String> blocks,
+                  boolean theoretical) {
 
     /** A kept trip with its stop sequence and the connections between its stops. */
     record Trip(String tripId, List<String> stopIds, TripInfo info, String serviceId, DataQuality quality,
@@ -36,7 +40,7 @@ record ParsedFeed(List<AppliedStationOverride> appliedOverrides, Optional<FeedTi
     /** A feed that adds nothing but the station overrides it applied before it was found to be unusable. */
     static ParsedFeed unusable(List<AppliedStationOverride> appliedOverrides) {
         return new ParsedFeed(appliedOverrides, Optional.empty(), RareTrainFilter.MIN_RUNNING_DAYS, Map.of(), Map.of(),
-                List.of(), List.of(), Map.of(), false);
+                List.of(), List.of(), Map.of(), List.of(), Map.of(), false);
     }
 
     /** Adds the feed to the network; returns the number of connections added. */
@@ -52,6 +56,8 @@ record ParsedFeed(List<AppliedStationOverride> appliedOverrides, Optional<FeedTi
             trip.connections().forEach(network::addConnection);
             connectionsAdded += trip.connections().size();
         }
+        network.addSeatTransfers(seatTransfers);
+        network.addBlocks(blocks);
         addRemovedStations(network);
         translatedNames.forEach((id, names) -> {
             if (network.getStation(id) != null) network.addTranslatedNames(id, names);

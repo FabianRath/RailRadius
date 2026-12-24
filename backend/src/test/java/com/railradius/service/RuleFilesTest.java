@@ -26,6 +26,7 @@ class RuleFilesTest {
     private static final Map<String, Class<?>> READERS = Map.ofEntries(
             Map.entry("feed-quality.txt", FeedQualities.class),
             Map.entry("not-rail.txt", NotRailRules.class),
+            Map.entry("operator-short-names.txt", JoinedTrainInfo.class),
             Map.entry("placeholder-trips.txt", PlaceholderTrips.class),
             Map.entry("regions.txt", NetworkRegions.class),
             Map.entry("route-types.txt", RouteTypes.class),
@@ -34,6 +35,7 @@ class RuleFilesTest {
             Map.entry("station-overrides.txt", StationOverrides.class),
             Map.entry("train-categories.txt", TrainCategories.class),
             Map.entry("train-category-columns.txt", TrainCategories.class),
+            Map.entry("train-number-feeds.txt", TrainNumberFeeds.class),
             Map.entry("two-language-names.txt", TwoLanguageNames.class));
 
     @ParameterizedTest

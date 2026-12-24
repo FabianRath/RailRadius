@@ -9,6 +9,9 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * The network's trips as the search sees them, the input of {@link TimetableStore}. Trips are numbered by the region of
@@ -38,6 +41,22 @@ record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int so
             return new Trip(tripId, stops, stationIndexes, legConnections, days.union(same.days()),
                     DataQuality.moreExact(quality, same.quality()), theoretical,
                     Math.min(minRunningDays, same.minRunningDays()));
+        }
+
+        /** {@link TimetableStore#NO_LEG} where the trip has no leg to the stop. */
+        int arrivalSeconds(int stop) {
+            Connection leg = stop > 0 ? legConnections[stop - 1] : null;
+            return leg == null ? TimetableStore.NO_LEG : leg.getArrivalTimeSeconds();
+        }
+
+        /** {@link TimetableStore#NO_LEG} where the trip has no leg from the stop. */
+        int departureSeconds(int stop) {
+            Connection leg = stop < legConnections.length ? legConnections[stop] : null;
+            return leg == null ? TimetableStore.NO_LEG : leg.getDepartureTimeSeconds();
+        }
+
+        int lastArrivalSeconds() {
+            return arrivalSeconds(stops.size() - 1);
         }
     }
 
@@ -73,15 +92,31 @@ record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int so
         Map<String, Integer> stationIndexes = new HashMap<>();
         // Insertion order keeps the trips numbered in the order of their first trip ID
         Map<TripKey, Trip> tripsByTimes = new LinkedHashMap<>();
+        Set<String> seatedTrips = network.seatTransfers().stream()
+                .flatMap(pair -> Stream.of(pair.fromTripId(), pair.toTripId())).collect(Collectors.toSet());
+        Map<String, TripKey> keyOfSeated = new HashMap<>();
         for (String tripId : tripIds) {
             List<String> stops = network.getStopsOnTrip(tripId);
             Trip trip = new Trip(tripId, stops, indexesOf(stops, stationIndexes),
                     legConnections(stops, connectionsByTrip.getOrDefault(tripId, List.of())),
                     network.getServiceDays(tripId), network.getQuality(tripId), network.isTheoretical(tripId),
                     network.minRunningDays(tripId));
-            tripsByTimes.merge(TripKey.of(trip), trip, Trip::withMember);
+            TripKey key = TripKey.of(trip);
+            tripsByTimes.merge(key, trip, Trip::withMember);
+            if (seatedTrips.contains(tripId)) keyOfSeated.put(tripId, key);
         }
-        return new MergedTrips(List.copyOf(tripsByTimes.values()), stationIndexes, tripIds.size());
+        List<ThroughTrainLinks.SeatPair> seatPairs = network.seatTransfers().stream()
+                .filter(pair -> keyOfSeated.containsKey(pair.fromTripId()) && keyOfSeated.containsKey(pair.toTripId()))
+                .map(pair -> new ThroughTrainLinks.SeatPair(tripsByTimes.get(keyOfSeated.get(pair.fromTripId())),
+                        network.getServiceDays(pair.fromTripId()), tripsByTimes.get(keyOfSeated.get(pair.toTripId())),
+                        network.getServiceDays(pair.toTripId())))
+                .toList();
+        // A train one feed cuts can be whole in another, so the joined trips are merged once more
+        Map<TripKey, Trip> throughTrips = new LinkedHashMap<>();
+        for (Trip trip : ThroughTrains.joined(tripsByTimes.values(), seatPairs, network)) {
+            throughTrips.merge(TripKey.of(trip), trip, Trip::withMember);
+        }
+        return new MergedTrips(List.copyOf(throughTrips.values()), stationIndexes, tripIds.size());
     }
 
     /** By region, then trip ID; a network whose regions are not assigned yet counts as one region. */

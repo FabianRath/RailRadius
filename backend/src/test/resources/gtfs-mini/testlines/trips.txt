@@ -1,0 +1,17 @@
+route_id,service_id,trip_id,trip_short_name,trip_headsign,block_id
+RB1,D,TL1,1101,Lines Cut,
+RB1,D,TL2,1101,Lines East,
+RB1,D,TL3,1103,Lines Cut,B1
+RB1,D,TL4,1103,Lines East,B1
+RB1,D,TL5,1105,Lines Cut,B2
+RB1,D,TL6,1105,Lines East,B3
+RB1,D,TL7,1107,Lines Cut,
+RB2,D,TL8,1107,Lines East,
+RB1,D,TL9,1109,Lines Cut,
+RB1,D,TL10,1109,Lines Abroad,
+RB1,D,TL11,1111,Lines Cut,
+RB1,D,TL12,1111,Lines East,
+RB1,D,TL13,1113,Lines Middle,
+RB1,D,TL14,1113,Lines East,
+RB1,D,TL15,1115,Lines Middle,B4
+RB1,D,TL16,1115,Lines East,B4
