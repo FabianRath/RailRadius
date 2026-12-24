@@ -4,6 +4,7 @@ import com.railradius.dto.AppliedStationOverride;
 import com.railradius.dto.RemovedStation;
 import com.railradius.model.Connection;
 import com.railradius.model.Station;
+import com.railradius.util.StopIds;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.ArrayList;
@@ -52,6 +53,7 @@ final class RailNetwork {
     private final Map<String, ServiceDays> services = new ConcurrentHashMap<>();
     // source -> how long its trains run
     private final Map<String, FeedTimespan> feedTimespans = new ConcurrentHashMap<>();
+    private final Map<String, Integer> minRunningDaysBySource = new ConcurrentHashMap<>();
     // trip ID -> the days it runs, shared per service; trips without a known service are missing (every day)
     private final Map<String, ServiceDays> tripServiceDays = new ConcurrentHashMap<>();
     // trip ID -> its data quality; only trips that are not EXACT, which are few
@@ -245,8 +247,14 @@ final class RailNetwork {
         return mergedStations.getOrDefault(stopId, List.of());
     }
 
-    void addFeedTimespan(FeedTimespan timespan) {
+    void addFeedTimespan(FeedTimespan timespan, int minRunningDays) {
         feedTimespans.put(timespan.source(), timespan);
+        minRunningDaysBySource.put(timespan.source(), minRunningDays);
+    }
+
+    /** On how many days a train of the trip's feed must run at least ({@link RareTrainFilter}). */
+    int minRunningDays(String tripId) {
+        return minRunningDaysBySource.getOrDefault(StopIds.source(tripId), RareTrainFilter.MIN_RUNNING_DAYS);
     }
 
     void addStationIfAbsent(Station station) {

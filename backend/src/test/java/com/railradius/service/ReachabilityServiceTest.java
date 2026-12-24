@@ -407,6 +407,29 @@ class ReachabilityServiceTest {
         assertThat(far.getTotalDurationMinutes()).isEqualTo(110);
     }
 
+    // Without its LONG service the feed covers 4 weeks, so 4 days are enough: HT14 with 7 days stays, and so does
+    // HT13, here given the same 7 days, which may also be ridden on from H7
+    @Test
+    void aFeedOfFourWeeksKeepsTrainsOfFourDays(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.loadEdited(dir, "eta", file -> file
+                .replaceAll("LONG,.*\n", "").replace("HR,RARE,HT13", "HR,SEVEN,HT13"));
+        Search reached = query(graph, "eta:H1", 0, 0, 180);
+
+        assertThat(find(reached, "eta:H4")).isPresent();
+        assertThat(find(reached, "eta:H8")).isPresent();
+        assertThat(find(reached, "eta:H6")).isEmpty(); // HT8 on 2 days
+    }
+
+    @Test
+    void aLongFeedDropsTheSameTrains(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.loadEdited(dir, "eta", file -> file
+                .replace("HR,RARE,HT13", "HR,SEVEN,HT13"));
+        Search reached = query(graph, "eta:H1", 0, 0, 180);
+
+        assertThat(find(reached, "eta:H4")).isEmpty();
+        assertThat(find(reached, "eta:H8")).isEmpty();
+    }
+
     // ZT1 (weekdays, 52 days) is 20 min slower than ZT7 (weekends, 24 days)
     @Test
     void slowerTrainIsShownWhenItRunsOnTwiceAsManyDays(@TempDir Path dir) throws Exception {

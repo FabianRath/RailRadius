@@ -83,13 +83,15 @@ final class ThroughTrains {
         Trip first = trips.get(parts.getFirst().to());
         if (parts.size() == 1) {
             return days == first.days() ? first : new Trip(first.tripId(), first.stops(), first.stationIndexes(),
-                    first.access(), first.legConnections(), days, first.quality(), first.theoretical());
+                    first.access(), first.legConnections(), days, first.quality(), first.theoretical(),
+                    first.minRunningDays());
         }
         List<String> stops = new ArrayList<>();
         List<Integer> stationIndexes = new ArrayList<>();
         ByteArrayOutputStream access = new ByteArrayOutputStream();
         List<Connection> legs = new ArrayList<>();
         DataQuality quality = first.quality();
+        int minRunningDays = first.minRunningDays();
         int dayShift = 0;
         for (int i = 0; i < parts.size(); i++) {
             Link part = parts.get(i);
@@ -106,6 +108,7 @@ final class ThroughTrains {
                 legs.add(later(trip.legConnections()[stop], dayShift));
             }
             quality = DataQuality.lessExact(quality, trip.quality());
+            minRunningDays = Math.min(minRunningDays, trip.minRunningDays());
         }
         Trip last = trips.get(parts.getLast().to());
         stops.add(last.stops().getLast());
@@ -118,7 +121,8 @@ final class ThroughTrains {
                 parts.stream().map(part -> ThroughTrainLinks.numberOf(trips.get(part.to()), network)).toList(),
                 network.getStation(last.stops().getLast()).getName()));
         return new Trip(tripId, stops, stationIndexes.stream().mapToInt(Integer::intValue).toArray(),
-                access.toByteArray(), legs.toArray(Connection[]::new), days, quality, first.theoretical());
+                access.toByteArray(), legs.toArray(Connection[]::new), days, quality, first.theoretical(),
+                minRunningDays);
     }
 
     /** Where a train was cut, passengers leave as the earlier part allows it and board as the later one does. */
