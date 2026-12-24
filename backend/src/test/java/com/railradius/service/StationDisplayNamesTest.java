@@ -106,6 +106,30 @@ class StationDisplayNamesTest {
                 .extracting(Station::getName).containsExactly("Alpha Central");
     }
 
+    // Stuttgart is "Hauptbahnhof" in its own feed; foreign feeds name the town
+    @Test
+    void aNameThatSaysNoPlaceGivesWayToAnyFeedsNameWithTheTown() {
+        RailNetwork network = network(station("home:1", "Hauptbahnhof", "DE"), station("home:2", "Ulm", "DE"),
+                station("foreign:1", "Stuttgart Hauptbahnhof", "DE"), station("foreign:2", "Praha", "CZ"),
+                station("foreign:3", "Brno", "CZ"));
+        network.mergeStations(Map.of("foreign:1", "home:1"));
+
+        assertThat(shown(network)).containsExactly(Map.entry("home:1", "Stuttgart Hauptbahnhof"));
+    }
+
+    @Test
+    void aDirectionThatSaysNoPlaceIsLeftToTheLastStation() {
+        assertThat(headsignOf("Hauptbahnhof")).isNull();
+        assertThat(headsignOf("Hauptbahnhof (tief)")).isNull();
+        assertThat(headsignOf("Ulm Hauptbahnhof")).isEqualTo("Ulm Hauptbahnhof");
+        assertThat(headsignOf("Grand Central")).isEqualTo("Grand Central");
+    }
+
+    private static String headsignOf(String feedsHeadsign) {
+        return RailTripReader.tripInfo("germany", "280", null, feedsHeadsign,
+                new RailTripReader.RailRoute("IC", null, null, null, null)).headsign();
+    }
+
     private static Map<String, String> shown(RailNetwork network) {
         return new StationDisplayNames().of(network, List.copyOf(network.stations()));
     }

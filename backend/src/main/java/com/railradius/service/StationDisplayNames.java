@@ -19,7 +19,8 @@ import java.util.stream.Stream;
 /**
  * The names stations are shown with, chosen once all merges are done, so they never decide one: the station's own
  * without its feed's additions ({@link StationNameRules}). Where a feed of the station's country has the same name with
- * the town or with accents, its name is shown, as a feed writes stops abroad in its own way.
+ * the town or with accents, its name is shown, as a feed writes stops abroad in its own way. Where the name is nothing
+ * but the word for a station, any feed's with the town is ("Stuttgart Hauptbahnhof").
  */
 @Component
 @Slf4j
@@ -27,6 +28,8 @@ class StationDisplayNames {
 
     // Two stations this near with one name could not be told apart
     private static final double SAME_NAME_RADIUS_DEG = 0.2;
+    private static final Pattern STATION_WORD =
+            Pattern.compile("(?:(?:haupt|nord|sud|ost|west)?bahnhof|hbf)(?: \\(?tief\\)?)?");
     private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+");
 
     private final StationNameRules rules = new StationNameRules();
@@ -52,8 +55,15 @@ class StationDisplayNames {
 
     private String displayName(RailNetwork network, Station station, Map<String, String> homeBySource) {
         String own = cleaned(station);
-        return withMerged(network, station).filter(stop -> isAtHome(stop, station, homeBySource))
+        boolean anyFeed = isOnlyAStationWord(own);
+        return withMerged(network, station)
+                .filter(stop -> stop.getName() != null && (anyFeed || isAtHome(stop, station, homeBySource)))
                 .map(this::cleaned).filter(home -> isFuller(home, own)).findFirst().orElse(own);
+    }
+
+    /** Whether a name says no place, as Stuttgart's in the German feed: "Hauptbahnhof". */
+    static boolean isOnlyAStationWord(String name) {
+        return STATION_WORD.matcher(StationNameVariants.fold(name)).matches();
     }
 
     /**
