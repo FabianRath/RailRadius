@@ -159,6 +159,7 @@ Debrecen = 47.5196 21.6288
 Szeged = 46.2398 20.1432
 Győr = 47.6820 17.6348
 Budapest-Kelenföld = 47.4645 19.0200
+Eger = 47.8917 20.3817
 Pécs = 46.0662 18.2253
 Kraków Główny = 50.0672 19.9474
 Gdańsk Główny = 54.3555 18.6438
@@ -434,6 +435,7 @@ Bratislava hl.st. - Budapest-Nyugati: at most 2:50, at least 6 a day | zssk.sk
 Budapest-Nyugati - Debrecen: at most 3:00, at least 10 a day | mavcsoport.hu
 Budapest-Nyugati - Szeged: at most 2:40, at least 10 a day | mavcsoport.hu
 Budapest-Keleti - Győr: at most 1:40, at least 15 a day | mavcsoport.hu
+Budapest-Keleti - Eger: at most 2:15, at least 10 a day | hourly, MÁV timetable book of December 2026, line 80, mavcsoport.hu
 Budapest-Kelenföld - Pécs: at most 3:00, at least 6 a day | mavcsoport.hu
 Warszawa Centralna - Kraków Główny: at most 2:50, at least 16 a day | intercity.pl
 Warszawa Centralna - Gdańsk Główny: at most 3:15, at least 14 a day | intercity.pl
