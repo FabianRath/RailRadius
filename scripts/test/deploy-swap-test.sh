@@ -45,7 +45,12 @@ upload() { # upload <name> <content>...
 }
 frontend_tar() { # frontend_tar <index.html content>
   mkdir -p "$dir/fe/js"; printf '%s' "$1" > "$dir/fe/index.html"; echo 'x' > "$dir/fe/js/main.js"
+  # Dated long before what is served, like files of an older checkout
+  touch -d 2020-01-01 "$dir/fe/index.html" "$dir/fe/js/main.js"
   tar -cf "$incoming/frontend.tar" -C "$dir/fe" .
+}
+page_newer_than_mark() {
+  [[ "$app/frontend/index.html" -nt "$dir/mark" && "$app/frontend/js/main.js" -nt "$dir/mark" ]]
 }
 
 echo 'old jar' > "$app/railradius.jar"
@@ -53,6 +58,7 @@ echo 'old store' > "$app/data/gtfs-store.bin"
 echo 'old page' > "$app/frontend/index.html"
 
 # A deploy of all three kinds
+touch "$dir/mark"
 frontend_tar 'new page'
 upload railradius.jar 'new jar' librailradius_engine.so 'new engine' gtfs-store.bin 'new store' \
   gtfs-store.bin.build.json '{}'
@@ -63,6 +69,7 @@ out=$(run)
 [[ $(cat "$app/data/gtfs-store.bin") == 'new store' ]] || fail "store not installed"
 [[ -f "$app/data/gtfs-store.bin.build.json" ]] || fail "build info not installed"
 [[ $(cat "$app/frontend/index.html") == 'new page' && -f "$app/frontend/js/main.js" ]] || fail "frontend not unpacked"
+page_newer_than_mark || fail "installed page keeps its upload's dates, so browsers may keep the old one"
 [[ $(cat "$app/frontend.prev/index.html") == 'old page' ]] || fail "old frontend not kept as .prev"
 # Served, not written by the app: root's (GHSA-x7ww-3jj4-m2gh)
 called "chown -R root:root $root/var/lib/railradius-deploy/stage/frontend.tar.new" || fail "frontend not root's"
@@ -108,6 +115,34 @@ run rollback > /dev/null
 [[ $(cat "$app/railradius.jar") == 'new jar' ]] || fail "rollback did not restore the jar"
 [[ ! -e "$app/data/rail-tracks.bin" ]] || fail "rollback kept a file that did not exist before"
 ! run rollback > /dev/null 2>&1 || fail "a second rollback found something to undo"
+
+# Browsers that hold the newer page must be sent the restored one
+frontend_tar 'newer page'; sums
+run > /dev/null
+touch "$dir/mark"
+run rollback > /dev/null
+[[ $(cat "$app/frontend/index.html") == 'new page' ]] || fail "rollback did not restore the frontend"
+page_newer_than_mark || fail "restored page keeps its old dates, so browsers keep the newer one"
+
+# A rollback that stops while it dates the page has taken nothing away yet, so it can be run again
+frontend_tar 'newest page'; sums
+run > /dev/null
+stub touch 'exit 1'
+! run rollback > /dev/null 2>&1 || fail "reported success although the page could not be dated"
+[[ $(cat "$app/frontend/index.html") == 'newest page' ]] || fail "changed the page without dating it"
+rm "$bin/touch"
+run rollback > /dev/null
+[[ $(cat "$app/frontend/index.html") == 'new page' ]] || fail "a repeated rollback did not restore the frontend"
+
+# One cut off between two files (its first message fails here, as over a lost connection) goes on where it stopped
+frontend_tar 'newest page'
+upload railradius.jar 'newest jar'
+run > /dev/null
+! run rollback > /dev/full 2>&1 || fail "the rollback was not cut off"
+[[ $(cat "$app/railradius.jar") == 'newest jar' ]] || fail "the rollback was cut off too late to test it"
+run rollback > /dev/null
+[[ $(cat "$app/frontend/index.html") == 'new page' ]] || fail "a rollback run again removed the restored page"
+[[ $(cat "$app/railradius.jar") == 'new jar' ]] || fail "a rollback run again did not restore the jar"
 ! run something > /dev/null 2>&1 || fail "accepted an unknown argument"
 
 echo "deploy-swap: all checks passed"
