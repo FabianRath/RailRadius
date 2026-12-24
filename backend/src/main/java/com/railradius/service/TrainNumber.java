@@ -21,6 +21,8 @@ final class TrainNumber {
     private static final Pattern NUMBER_ONLY = Pattern.compile("0*(\\d{3,6})");
     // Below it a number is a line's ("S 8", Swiss "5" for the IC5), unless its category numbers trains that low
     private static final int MIN_DIGITS = 3;
+    // The German feed numbers Czech trains "1700007", two of them alike; no listed feed's real numbers are as long
+    private static final int MAX_DIGITS = 6;
     private static final Pattern LETTERS = Pattern.compile("^\\p{L}+");
     private static final Set<String> SHORT_NUMBER_CATEGORIES =
             Set.of("EC", "ECE", "EN", "ES", "ICE", "IC", "NJ", "RJ", "RJX", "TGV", "EX");
@@ -41,6 +43,7 @@ final class TrainNumber {
         if (!matcher.find()) return Optional.empty();
         String number = LEADING_ZEROS.matcher(matcher.group()).replaceFirst("");
         int digits = LEADING_ZEROS.matcher(matcher.group(1)).replaceFirst("").length();
+        if (digits > MAX_DIGITS) return Optional.empty();
         boolean enough = digits >= MIN_DIGITS || hasShortNumbers(category(trainNumber))
                 || routeName != null && hasShortNumbers(routeName);
         return enough ? Optional.of(number) : Optional.empty();
