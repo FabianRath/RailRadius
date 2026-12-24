@@ -83,6 +83,8 @@ Strasbourg = 48.5850 7.7346
 Paris Nord = 48.8802 2.3552
 Lille Flandres = 50.6366 3.0699
 London St Pancras = 51.5319 -0.1264
+Torino Porta Susa = 45.0727 7.6664
+Warszawa Zachodnia = 52.2202 20.9652
 Aéroport CDG 2 TGV = 49.0037 2.5709
 Luxembourg = 49.5997 6.1344
 London Kings Cross = 51.5308 -0.1229
@@ -571,6 +573,13 @@ New York Penn: one station
 
 Graz Hbf: one station
 Budapest-Nyugati: one station
+
+# Where a cross-border operator's feed has the station too
+London St Pancras: one station
+Paris Nord: one station
+Lyon Part-Dieu: one station
+Torino Porta Susa: one station
+Warszawa Zachodnia: one station
 
 # Neighbours that a wrong merge would join
 Irun - Hendaye: two stations | the two sides of the border, 2 km apart

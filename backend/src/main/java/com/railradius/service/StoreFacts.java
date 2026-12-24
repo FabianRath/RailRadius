@@ -84,6 +84,10 @@ final class StoreFacts {
                 .reduce(0, (a, b) -> a | b);
     }
 
+    StationTrains stationTrains() {
+        return new StationTrains(store, stations, tripDays);
+    }
+
     /** The stations around the place, nearest first, also those without live trains. */
     List<Integer> stationsAt(KnownFacts.Place place, double radiusMeters) {
         return grid.near(place.latitude(), place.longitude()).stream()
