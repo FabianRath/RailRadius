@@ -71,6 +71,19 @@ class ServiceDaysTest {
         assertThat(ServiceDays.EVERY_DAY.isEmpty()).isFalse();
     }
 
+    @Test
+    void movedLaterKeepsEveryDayAsItIs() {
+        assertThat(days(5, 130).movedLater(1).epochDays()).containsExactly(6, 131);
+        assertThat(ServiceDays.EVERY_DAY.movedLater(1)).isSameAs(ServiceDays.EVERY_DAY);
+    }
+
+    @Test
+    void minusKeepsTheDaysOnWhichTheOtherDoesNotRun() {
+        assertThat(days(5, 6, 130).minus(days(6)).epochDays()).containsExactly(5, 130);
+        assertThat(days(5).minus(ServiceDays.EVERY_DAY).isEmpty()).isTrue();
+        assertThat(ServiceDays.EVERY_DAY.minus(days(5))).isSameAs(ServiceDays.EVERY_DAY);
+    }
+
     private static ServiceDays days(int... epochDays) {
         int baseDay = -10;
         BitSet bits = new BitSet();

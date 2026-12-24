@@ -13,6 +13,7 @@ class JoinedTrainInfoTest {
     void severalOperatorsAreShownByTheirShortNamesOnceEach() {
         assertThat(operatorOf("SBB (Schweizerische Bundesbahnen SBB)", "OEBB Personenverkehr AG Kundenservice",
                 "Österreichische Bundesbahnen", "DB Fernverkehr AG")).isEqualTo("SBB / ÖBB / DB Fernverkehr");
+        assertThat(operatorOf("DB Regio AG", "DB Regio AG Nord")).isEqualTo("DB Regio");
         assertThat(operatorOf("Phi Rail", null, "Chi Trains")).isEqualTo("Phi Rail / Chi Trains");
     }
 
@@ -52,11 +53,28 @@ class JoinedTrainInfoTest {
         assertThat(info.headsignUntil(300)).isEqualTo("East");
     }
 
+    @Test
+    void ofSeveralPartsGoingOnAsOthersTheOneLeftFirstGivesTheDirection() {
+        TripInfo info = JoinedTrainInfo.of(List.of(part(null, "City", null, 600), part(null, "Airport", null, 900),
+                part(null, "Harbour", null, 1200)));
+
+        assertThat(info.headsignUntil(600)).isEqualTo("City");
+    }
+
+    @Test
+    void aPartWithoutADirectionThatGoesOnAsAnotherIsHeadedForItsLastStation() {
+        TripInfo info = JoinedTrainInfo.of(List.of(part("100", null, null, 600), part("200", "East", null, 900)));
+
+        assertThat(info.headsignUntil(600)).isEqualTo("Somewhere");
+    }
+
     // The Danish feed has "383", the German one "RJ 383"
     @Test
     void aNumberIsShownWithTheCategoryThatOnlyOnePartGives() {
         assertThat(numberOf("383", "RJ 383")).isEqualTo("RJ 383");
         assertThat(numberOf("EC 150", "150")).isEqualTo("EC 150");
+        assertThat(numberOf("RJ 383", "383")).isEqualTo("RJ 383");
+        assertThat(numberOf("RJ 383", "rj 383")).isEqualTo("RJ 383");
         assertThat(numberOf("383", "383")).isEqualTo("383");
     }
 

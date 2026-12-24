@@ -45,6 +45,23 @@ class TrainNumberTest {
         assertThat(numberOf(null, "Bar - Podgorica")).isNull();
     }
 
+    @Test
+    void aLinesNumberNamesNoTrainWhereverTheFeedPutsIt() {
+        assertThat(numberOf("43", "RE1")).isNull();
+        assertThat(numberOf("S 8", "S8")).isNull();
+        assertThat(numberOf(null, "RE 43")).isNull();
+        assertThat(numberOf(null, "CD 1700007")).isNull();
+        assertThat(TrainNumber.of(new TripInfo(null, "43", null), "RE1")).isEmpty();
+        // Three digits are a train's, and two in a category that has them
+        assertThat(numberOf("105", "RE1")).isEqualTo("105");
+        assertThat(numberOf("IC 5", "x")).isEqualTo("5");
+    }
+
+    @Test
+    void theNumberInTheHeadsignComesBeforeTheOneInTheRouteName() {
+        assertThat(TrainNumber.of(new TripInfo(null, "096221", null), "EN 476 METROPOL")).contains("96221");
+    }
+
     private static String numberOf(String trainNumber, String routeName) {
         return TrainNumber.of(new TripInfo(trainNumber, "Somewhere", null), routeName).orElse(null);
     }
