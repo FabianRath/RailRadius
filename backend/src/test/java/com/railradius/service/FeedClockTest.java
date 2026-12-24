@@ -64,6 +64,23 @@ class FeedClockTest {
                         tuple(17 * HOUR_SECONDS, List.of(march28 + 1)));
     }
 
+    // Auckland's clocks are 13 h ahead: its morning of 29 March is Berlin's evening before, still on winter time
+    @Test
+    void theFirstDepartureDecidesOnWhichSideOfAClockChangeATripRuns() {
+        FeedClock auckland = new FeedClock(ZoneId.of("Pacific/Auckland"), WINTER_DAY);
+        FeedClock helsinki = new FeedClock(ZoneId.of("Europe/Helsinki"), WINTER_DAY);
+        int march29 = day(2026, 3, 29);
+        int october25 = day(2026, 10, 25);
+
+        assertThat(auckland.parts(days(march29 - 1, march29, march29 + 1), 5 * HOUR_SECONDS))
+                .extracting(FeedClock.Part::shiftSeconds, part -> part.days().epochDays().boxed().toList())
+                .containsExactly(tuple(12 * HOUR_SECONDS, List.of(march29 - 2, march29 - 1)),
+                        tuple(13 * HOUR_SECONDS, List.of(march29)));
+        // Both clocks change after the train at 0:17 has left
+        assertThat(helsinki.parts(days(october25 - 1, october25), 17 * 60)).singleElement()
+                .extracting(FeedClock.Part::shiftSeconds).isEqualTo(23 * HOUR_SECONDS);
+    }
+
     private static int day(int year, int month, int dayOfMonth) {
         return (int) LocalDate.of(year, month, dayOfMonth).toEpochDay();
     }

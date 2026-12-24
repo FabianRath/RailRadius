@@ -118,15 +118,17 @@ class WorldFeedFixesTest {
                 .containsExactly(tuple(24 * 60 + 40, 24 * 60 + 54));
     }
 
-    // By Berlin's clock both leave the evening before in winter, KT2 only then; its clocks change on 29 March
+    // By Berlin's clock KT1 leaves the evening before all year, KT2 only in winter and on 25 October, whose hours 0 to 3
+    // are 4: both trips have a part that moves by 17 h, on other days
     @Test
     void twoTrainsOfOneServiceKeepTheirOwnDaysWhereTheClocksChange() throws IOException {
         RailNetwork network = GtfsTestFixtures.network(tempDir, "testkorea");
 
-        assertThat(firstAndLastDay(network, "testkorea:KT1@57600")).containsExactly("2026-03-19", "2026-03-28");
-        assertThat(firstAndLastDay(network, "testkorea:KT1@61200")).containsExactly("2026-03-29", "2026-04-09");
-        assertThat(firstAndLastDay(network, "testkorea:KT2@57600")).containsExactly("2026-03-19", "2026-03-27");
-        assertThat(firstAndLastDay(network, "testkorea:KT2@-25200")).containsExactly("2026-03-29", "2026-04-10");
+        assertThat(firstAndLastDay(network, "testkorea:KT1@61200")).containsExactly("2026-10-09", "2026-10-24");
+        assertThat(firstAndLastDay(network, "testkorea:KT1@57600")).containsExactly("2026-10-25", "2026-11-09");
+        assertThat(firstAndLastDay(network, "testkorea:KT2@-25200")).containsExactly("2026-10-10", "2026-10-24");
+        assertThat(firstAndLastDay(network, "testkorea:KT2@61200")).containsExactly("2026-10-24", "2026-10-24");
+        assertThat(firstAndLastDay(network, "testkorea:KT2@57600")).containsExactly("2026-10-25", "2026-11-09");
     }
 
     @Test
