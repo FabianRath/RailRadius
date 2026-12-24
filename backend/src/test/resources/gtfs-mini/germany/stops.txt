@@ -1,6 +1,8 @@
-stop_id,stop_name,stop_lat,stop_lon
-GK,Germany Cologne,50.9400,6.9600
-GH,Germany Hamburg,53.5500,10.0000
-GW,Germany Westerland,54.9000,8.3100
-GB,Germany Busplatz,50.9500,6.9800
-GE,Germany Ersatzhalt,50.9300,6.9900
+stop_id,stop_name,stop_lat,stop_lon,vehicle_type
+GK,Germany Cologne,50.9400,6.9600,100
+GH,Germany Hamburg,53.5500,10.0000,100
+GW,Germany Westerland,54.9000,8.3100,100
+GB,Germany Busplatz,50.9500,6.9800,100
+GE,Germany Ersatzhalt,50.9300,6.9900,100
+GKB,Germany Cologne,50.9401,6.9601,700
+GV,Germany Vorplatz,50.9200,7.0000,700

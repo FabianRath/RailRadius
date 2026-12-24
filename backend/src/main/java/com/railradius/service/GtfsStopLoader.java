@@ -44,7 +44,8 @@ public class GtfsStopLoader {
     private final StationOverrides overrides = new StationOverrides();
     private final TwoLanguageNames twoLanguageNames = new TwoLanguageNames();
 
-    record GtfsStop(String stopId, String name, double lat, double lon, String parentStation, String timeZone) {}
+    record GtfsStop(String stopId, String name, double lat, double lon, String parentStation, String timeZone,
+                    String vehicleType) {}
 
     Map<String, GtfsStop> load(ZipFile zipFile) throws IOException {
         Map<String, GtfsStop> stops = new HashMap<>();
@@ -55,11 +56,13 @@ public class GtfsStopLoader {
             int lonCol = csv.column("stop_lon");
             int parentCol = csv.column("parent_station");
             int timeZoneCol = csv.column("stop_timezone");
+            int vehicleTypeCol = csv.column("vehicle_type");
             for (String[] row = csv.next(); row != null; row = csv.next()) {
                 String stopId = field(row, idCol);
                 if (stopId == null) continue;
                 stops.put(stopId, new GtfsStop(stopId, field(row, nameCol), doubleField(row, latCol),
-                        doubleField(row, lonCol), field(row, parentCol), field(row, timeZoneCol)));
+                        doubleField(row, lonCol), field(row, parentCol), field(row, timeZoneCol),
+                        field(row, vehicleTypeCol)));
             }
         }
         return stops;
@@ -71,7 +74,7 @@ public class GtfsStopLoader {
                 .map(name -> {
                     if (name.english() != null) translations.addEnglish(stopId, name.english());
                     return new GtfsStop(stopId, name.local(), stop.lat(), stop.lon(), stop.parentStation(),
-                            stop.timeZone());
+                            stop.timeZone(), stop.vehicleType());
                 })
                 .orElse(stop));
     }
@@ -85,7 +88,7 @@ public class GtfsStopLoader {
                     hidden.add(stop.stopId());
                 } else if (override.action() == StationOverrides.Action.MOVE) {
                     stops.put(stop.stopId(), new GtfsStop(stop.stopId(), stop.name(), override.lat(), override.lon(),
-                            stop.parentStation(), stop.timeZone()));
+                            stop.parentStation(), stop.timeZone(), stop.vehicleType()));
                 }
                 applied.add(applied(stop, source, override));
             });
