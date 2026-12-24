@@ -162,11 +162,12 @@ final class RailTripReader {
 
     /**
      * The train number and direction as passengers see them. Some feeds have the number in the headsign (SNCF) or in
-     * front of it (TCDD), or a route in the number's place (Elron); the headsign is then null, and the trip's last
-     * station names the direction. Sweden's names its routes by the train number.
+     * front of it (TCDD), or a route in the number's place (Elron), or only "Hauptbahnhof" for a direction; the
+     * headsign is then null, and the trip's last station names the direction. Sweden's names its routes by the train
+     * number.
      */
-    private static TripInfo tripInfo(String source, String tripShortName, String tripCategory, String tripHeadsign,
-                                     RailRoute route) {
+    static TripInfo tripInfo(String source, String tripShortName, String tripCategory, String tripHeadsign,
+                             RailRoute route) {
         String shortName = NAME_RULES.number(source, tripShortName);
         if (shortName != null && !HAS_DIGIT.matcher(shortName).find()) shortName = null;
         String headsign = STATION_NAME_RULES.apply(source, NAME_RULES.headsign(source, tripHeadsign));
@@ -177,6 +178,7 @@ final class RailTripReader {
             headsign = null;
         }
         if (headsign == null) headsign = route.direction();
+        if (headsign != null && StationDisplayNames.isOnlyAStationWord(headsign)) headsign = null;
         if (shortName == null && route.category() != null) shortName = route.name();
         return new TripInfo(trainNumber(shortName, tripCategory, route.category()), headsign,
                 NAME_RULES.operator(source, route.operator()));
