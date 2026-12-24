@@ -82,9 +82,10 @@ final class ThroughTrains {
     private Trip train(List<Link> parts, ServiceDays days) {
         Trip first = trips.get(parts.getFirst().to());
         if (parts.size() == 1) {
-            return days == first.days() ? first : new Trip(first.tripId(), first.stops(), first.stationIndexes(),
-                    first.access(), first.legConnections(), days, first.ownDays(), first.quality(), first.theoretical(),
-                    first.minRunningDays());
+            if (days == first.days()) return first;
+            return new Trip(first.tripId(), first.stops(), first.stationIndexes(), first.access(),
+                    first.legConnections(), days, first.ownDays().intersect(days, 0), first.quality(),
+                    first.theoretical(), first.minRunningDays());
         }
         List<String> stops = new ArrayList<>();
         List<Integer> stationIndexes = new ArrayList<>();

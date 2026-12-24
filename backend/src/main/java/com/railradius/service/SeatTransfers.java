@@ -5,7 +5,9 @@ import com.railradius.util.StopIds;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.zip.ZipFile;
 
 import static com.railradius.service.GtfsCsvReader.field;
@@ -37,5 +39,21 @@ final class SeatTransfers {
             }
         }
         return pairs;
+    }
+
+    /**
+     * The pairs with each trip that a clock change split ({@link FeedClock}) as its parts, all with all: which of them
+     * share a day shows when they are joined.
+     */
+    static List<Pair> ofParts(List<Pair> pairs, Set<String> tripIds) {
+        Map<String, List<String>> parts = tripIds.stream().filter(id -> id.contains(GtfsTripLoader.PART_SEPARATOR))
+                .collect(Collectors.groupingBy(id -> id.substring(0, id.lastIndexOf(GtfsTripLoader.PART_SEPARATOR))));
+        return pairs.stream().flatMap(pair -> partsOf(pair.fromTripId(), tripIds, parts).stream()
+                .flatMap(from -> partsOf(pair.toTripId(), tripIds, parts).stream().map(to -> new Pair(from, to))))
+                .toList();
+    }
+
+    private static List<String> partsOf(String tripId, Set<String> tripIds, Map<String, List<String>> parts) {
+        return tripIds.contains(tripId) ? List.of(tripId) : parts.getOrDefault(tripId, List.of());
     }
 }

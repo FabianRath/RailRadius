@@ -22,7 +22,7 @@ import static org.assertj.core.api.Assertions.tuple;
 class ThroughTrainLinksTest {
 
     private static final String NAMES = "ABCDEFGHIJKL";
-    private static final int[] KILOMETERS = {0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 64, 60};
+    private static final int[] KILOMETERS = {0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 60, 45};
     private static final double KILOMETERS_PER_DEGREE = 111.32;
 
     private final RailNetwork network = new RailNetwork();
@@ -157,7 +157,7 @@ class ThroughTrainLinksTest {
         assertThat(links()).containsExactlyInAnyOrder("phi:2>chi:3", "phi:3>chi:5");
     }
 
-    // K is 64 km and L 60 km from A, on the way back from B, 100 km away: 0.47 and 0.43 of the way there and back
+    // K is 60 km and L 45 km from A, on the way back from B, 100 km away: 0.43 and 0.29 of the way there and back
     @Test
     void aTrainThatEndsNearItsStartForTheWayItWentHasTurnedRound() {
         trip("phi:1", "100", "A 8:00, B 9:00");
@@ -166,6 +166,17 @@ class ThroughTrainLinksTest {
         trip("chi:2", "200", "B 9:05, L 10:00");
 
         assertThat(links()).containsExactly("phi:1>chi:1");
+    }
+
+    // The same 0.43 as above
+    @Test
+    void anInSeatTransferIntoAnotherTrainMustLeadFurtherFromTheStart() {
+        Trip first = trip("phi:1", "100", "A 8:00, B 9:00");
+        Trip other = trip("chi:1", "200", "B 9:05, K 10:00");
+        Trip same = trip("chi:2", "100", "B 9:05, K 10:00");
+
+        assertThat(found(seat(first, other, other.days()), seat(first, same, same.days())))
+                .extracting(link -> trips.get(link.to()).tripId()).containsOnly("chi:2");
     }
 
     @Test
@@ -268,6 +279,20 @@ class ThroughTrainLinksTest {
 
         assertThat(ThroughTrains.joined(trips, List.of(), network)).extracting(Trip::tripId)
                 .containsExactly("phi:1+chi:1", "phi:2+chi:1");
+    }
+
+    @Test
+    void aLineAbroadNeedsABlockOnlyInAFeedThatGivesThemAndWhereItIsCutInItsCountry() {
+        trip("phi:1", "100", "A 8:00, B 9:00");
+        trip("phi:2", "100", "B 9:05, C 10:00");
+        trip("testlines:1", "200", "D 8:00, E 9:00");
+        trip("testlines:2", "200", "E 9:05, F 10:00");
+        trip("testlines:3", "300", "G 8:00, H 9:00");
+        trip("testlines:4", "300", "H 9:05, I 10:00");
+        network.stations().forEach(station -> station.setCountry("ABDEG".contains(station.getName()) ? "KA" : "LA"));
+
+        // 1 and 2 are cut in the country, 3 and 4 behind its border
+        assertThat(links()).containsExactlyInAnyOrder("phi:1>phi:2", "testlines:3>testlines:4");
     }
 
     // Only a listed country's lines need it

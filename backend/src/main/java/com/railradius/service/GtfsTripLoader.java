@@ -29,7 +29,8 @@ import static com.railradius.service.GtfsCsvReader.intField;
 public class GtfsTripLoader {
 
     private static final int STOP_TIMES_PROGRESS_LOG_INTERVAL = 500_000;
-    private static final String PART_SEPARATOR = "@";
+    /** Between a trip's ID and the seconds its times moved, where a clock change splits it. */
+    static final String PART_SEPARATOR = "@";
     private static final String CUT_SEPARATOR = "~";
     private static final String HEADWAY_SEPARATOR = "~h";
     private static final int MAX_TOO_FAST_HOPS = 2;

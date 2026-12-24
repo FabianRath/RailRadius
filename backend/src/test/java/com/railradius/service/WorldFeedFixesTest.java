@@ -118,8 +118,8 @@ class WorldFeedFixesTest {
                 .containsExactly(tuple(24 * 60 + 40, 24 * 60 + 54));
     }
 
-    // By Berlin's clock KT1 leaves the evening before all year, KT2 only in winter and on 25 October, whose hours 0 to 3
-    // are 4: both trips have a part that moves by 17 h, on other days
+    // By Berlin's clock KT1 leaves the evening before all year, KT2 only in winter and on 25 October, whose night is
+    // an hour longer: both trips have a part that moves by 17 h, on other days
     @Test
     void twoTrainsOfOneServiceKeepTheirOwnDaysWhereTheClocksChange() throws IOException {
         RailNetwork network = GtfsTestFixtures.network(tempDir, "testkorea");
@@ -129,6 +129,24 @@ class WorldFeedFixesTest {
         assertThat(firstAndLastDay(network, "testkorea:KT2@-25200")).containsExactly("2026-10-10", "2026-10-24");
         assertThat(firstAndLastDay(network, "testkorea:KT2@61200")).containsExactly("2026-10-24", "2026-10-24");
         assertThat(firstAndLastDay(network, "testkorea:KT2@57600")).containsExactly("2026-10-25", "2026-11-09");
+    }
+
+    @Test
+    void anInSeatTransferHoldsForTheTripsAClockChangeSplit() throws IOException {
+        TimetableStore store = GtfsTestFixtures.load(tempDir, "testkorea").served().store();
+
+        assertThat(IntStream.range(0, store.tripCount()).mapToObj(store::tripId))
+                .contains("testkorea:KT1@57600+testkorea:KT5@57600", "testkorea:KT1@61200+testkorea:KT5@61200")
+                .noneMatch(tripId -> tripId.startsWith("testkorea:KT5"));
+    }
+
+    @Test
+    void aStopTheFeedDoesNotKnowIsPassed() throws IOException {
+        RailNetwork network = GtfsTestFixtures.network(tempDir, "testkorea");
+
+        // 12:00 to 13:30 in Seoul is 04:00 to 05:30 in Berlin in winter, an hour later in summer
+        assertThat(minutesOf(network, "testkorea:KT6@-28800", "testkorea:KA", "testkorea:KB"))
+                .containsExactly(tuple(4 * 60, 5 * 60 + 30));
     }
 
     @Test

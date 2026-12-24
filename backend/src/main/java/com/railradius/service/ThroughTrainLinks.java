@@ -49,8 +49,10 @@ final class ThroughTrainLinks {
     private static final int SAME_TRAIN_MINUTES = 10;
     // Of the shorter part's stations, how many the other part may pass too: a train may reverse and pass a few again
     private static final double MAX_SHARED_STATIONS = 1.0 / 3;
-    // Of its way over the cut, how far a train at least gets from its start: one that turns round is another train
-    private static final double MIN_WAY_FORWARD = 0.45;
+    // Of its way over the cut, how far a train at least gets from its start: one that turns round is another train. By
+    // number a real one gets as little as 0.39 (Praha-Kladno-Kralupy), Melbourne's trains that turn round up to 0.42
+    private static final double MIN_WAY_FORWARD = 0.35;
+    private static final double MIN_WAY_FORWARD_IN_SEAT = 0.45;
     private static final TrainNumberFeeds NUMBER_FEEDS = new TrainNumberFeeds();
 
     /** A trip pair the feed joins, with the days of the feed's own two trips: a merged trip may run on more. */
@@ -131,7 +133,7 @@ final class ThroughTrainLinks {
             int from = indexes.get(pair.from());
             int to = indexes.get(pair.to());
             boolean sameTrain = numbers[from] != null && numbers[from].equals(numbers[to]);
-            if (!sameTrain && turnsRound(pair.from(), pair.to())) continue;
+            if (!sameTrain && turnsRound(pair.from(), pair.to(), MIN_WAY_FORWARD_IN_SEAT)) continue;
             endToStart(from, pair.fromDays(), to, pair.toDays(), "seat").ifPresent(links::add);
         }
         return links;
@@ -155,7 +157,7 @@ final class ThroughTrainLinks {
             List<Link> here = new ArrayList<>();
             for (int first : from) {
                 for (int second : starting.getOrDefault(at, List.of())) {
-                    if (first == second || turnsRound(trips.get(first), trips.get(second))) continue;
+                    if (first == second || turnsRound(trips.get(first), trips.get(second), MIN_WAY_FORWARD)) continue;
                     endToStart(first, trips.get(first).days(), second, trips.get(second).days(), "number")
                             .ifPresent(here::add);
                 }
@@ -334,11 +336,11 @@ final class ThroughTrainLinks {
     }
 
     /** Whether the second trip brings the train back near where the first began, by whatever line. */
-    private boolean turnsRound(Trip first, Trip second) {
+    private boolean turnsRound(Trip first, Trip second, double minWayForward) {
         Station start = network.getStation(first.stops().getFirst());
         Station cut = network.getStation(second.stops().getFirst());
         Station end = network.getStation(second.stops().getLast());
-        return meters(start, end) < MIN_WAY_FORWARD * (meters(start, cut) + meters(cut, end));
+        return meters(start, end) < minWayForward * (meters(start, cut) + meters(cut, end));
     }
 
     private static double meters(Station from, Station to) {

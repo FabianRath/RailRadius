@@ -3,3 +3,5 @@ KR,ALL,KT1,1002,Korea South
 KR,ALL,KT2,1004,Korea South
 KR,ALL,KT3,1006,Korea South
 KR,ALL,KT4,1008,Korea Island
+KR,ALL,KT5,1010,Korea Island
+KR,ALL,KT6,1012,Korea South

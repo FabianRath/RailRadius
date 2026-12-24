@@ -28,6 +28,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+import java.util.stream.Collectors;
 import java.util.zip.ZipFile;
 
 /** Parses the rail part of every {@code gtfs_<source>.zip} in a directory into a {@link RailNetwork}. */
@@ -177,7 +178,9 @@ public class GtfsFeedLoader {
             List<ParsedFeed.Trip> parsedTrips = tripLoader.loadStopTimes(zipFile, tables, tripBatchSize);
             return new ParsedFeed(appliedOverrides, timespan, minRunningDays, canonicalServices, stations, parsedTrips,
                     GtfsTripLoader.removedStations(tables), translatedNames,
-                    SeatTransfers.load(zipFile, source, trips.keySet()), blocks(trips, source),
+                    SeatTransfers.ofParts(SeatTransfers.load(zipFile, source, trips.keySet()),
+                            parsedTrips.stream().map(ParsedFeed.Trip::tripId).collect(Collectors.toSet())),
+                    blocks(trips, source),
                     expired);
         }
     }
