@@ -1,0 +1,2 @@
+route_id,service_id,trip_id,trip_short_name,trip_headsign
+PS,DAILY,YT1,11,UTC Namur

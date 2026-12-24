@@ -9,14 +9,16 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.function.IntConsumer;
 import java.util.stream.IntStream;
+import java.util.stream.LongStream;
 
 /**
  * The OSM running track as a graph (#110, #112): its vertices are the junctions (OSM nodes where the track splits or
  * ends), its edges the chains of track between two junctions, each with the nodes it passes as its geometry. Points
  * are all those nodes, junctions first (point j is junction j), then each chain's inner points in order. A chain's
- * positions run from 0 (its first junction) over its inner points to its last junction. A grid over all points finds
- * the track near a station. A chain is of one {@link Kind} all along (#114, #129): where the kind changes, the node
- * is a junction. Written by {@link TrackNetworkExtract} as a {@link BinaryBlocks} file, read by {@link TrackLines}.
+ * positions run from 0 (its first junction) over its inner points to its last junction. Grids ({@link CellGrid})
+ * over all points and over the long pieces between two of them find the track near a station. A chain is of one
+ * {@link Kind} all along (#114, #129): where the kind changes, the node is a junction. Written by
+ * {@link TrackNetworkExtract} as a {@link BinaryBlocks} file, read by {@link TrackLines}.
  * Only the junctions and chains are searched and held as a graph: a tenth of the nodes in Europe.
  */
 final class TrackNetwork {
@@ -24,12 +26,11 @@ final class TrackNetwork {
     static final int FORMAT_VERSION = 4;
     static final double E7 = 1e7;
 
-    private static final double CELL_DEG = 0.01;
-    private static final double METERS_PER_DEGREE = 111_320;
-    // Offsets that make every cell row and column of the globe non-negative, so a cell key fits an int
-    private static final int CELL_ROW_OFFSET = (int) Math.ceil(90 / CELL_DEG);
-    private static final int CELL_COLUMNS = (int) Math.ceil(360 / CELL_DEG) + 1;
-    private static final int CELL_COLUMN_OFFSET = (int) Math.ceil(180 / CELL_DEG);
+    // A piece of track this long can pass a station without a point near it, so pieces from here on have a grid too:
+    // a shorter one is missed only by a station more than 346 m beside it. All pieces would double the grid
+    private static final double LONG_PIECE_METERS = 400;
+    // A long piece is in the cells of its places this far apart, and is looked up half as far beyond the radius
+    private static final double PIECE_STEP_METERS = 200;
 
     /**
      * What a chain is, cheapest first, with how much more riding it costs than rail ({@link TrackRoutes}). OSM tags
@@ -65,10 +66,9 @@ final class TrackNetwork {
     // Junction j's chains are junctionChains[junctionChainStart[j] .. junctionChainStart[j + 1]), loops left out
     private final int[] junctionChainStart;
     private final int[] junctionChains;
-    // Grid: the points of cell cellKeys[i] are cellPoints[cellStart[i] .. cellStart[i + 1])
-    private final int[] cellKeys;
-    private final int[] cellStart;
-    private final int[] cellPoints;
+    private final CellGrid pointGrid;
+    // The long pieces: one that starts at an inner point by that point, a chain's first by pointCount() + chain
+    private final CellGrid longPieceGrid;
 
     private TrackNetwork(int[] latE7, int[] lonE7, int[] chainFrom, int[] chainTo, int[] chainPointStart,
                          byte[] chainKind) {
@@ -98,24 +98,36 @@ final class TrackNetwork {
             junctionChains[filled[chainFrom[c]]++] = c;
             junctionChains[filled[chainTo[c]]++] = c;
         }
-        long[] keyed = new long[latE7.length];
-        for (int p = 0; p < keyed.length; p++) keyed[p] = (long) cellKey(lat(p), lon(p)) << Integer.SIZE | p;
-        Arrays.sort(keyed);
-        cellPoints = new int[keyed.length];
-        int[] keys = new int[keyed.length];
-        int[] starts = new int[keyed.length + 1];
-        int cells = 0;
-        for (int i = 0; i < keyed.length; i++) {
-            int key = (int) (keyed[i] >>> Integer.SIZE);
-            if (cells == 0 || keys[cells - 1] != key) {
-                keys[cells] = key;
-                starts[cells++] = i;
+        long[] pointEntries = new long[latE7.length];
+        for (int p = 0; p < pointEntries.length; p++) pointEntries[p] = CellGrid.entry(lat(p), lon(p), p);
+        pointGrid = new CellGrid(pointEntries);
+        longPieceGrid = new CellGrid(longPieceEntries());
+    }
+
+    private long[] longPieceEntries() {
+        LongStream.Builder entries = LongStream.builder();
+        for (int c = 0; c < chainCount(); c++) {
+            for (int pos = 0; pos < lastPosition(c); pos++) {
+                int a = pointAt(c, pos), b = pointAt(c, pos + 1);
+                double meters = distanceMeters(a, b);
+                if (meters < LONG_PIECE_METERS) continue;
+                int piece = pos == 0 ? pointCount() + c : a;
+                int steps = (int) Math.ceil(meters / PIECE_STEP_METERS);
+                long last = -1;
+                for (int step = 0; step <= steps; step++) {
+                    double share = (double) step / steps;
+                    long entry = CellGrid.entry(lat(a) + share * (lat(b) - lat(a)),
+                            lon(a) + share * (lon(b) - lon(a)), piece);
+                    if (entry != last) entries.add(entry);
+                    last = entry;
+                }
             }
-            cellPoints[i] = (int) keyed[i];
         }
-        starts[cells] = keyed.length;
-        cellKeys = Arrays.copyOf(keys, cells);
-        cellStart = Arrays.copyOf(starts, cells + 1);
+        return entries.build().toArray();
+    }
+
+    /** A place on a chain between the points at position and position + 1, share of the way to the second. */
+    record Passing(int chain, int position, double share, double distanceMeters) {
     }
 
     private record Chain(int from, int to, int[] innerNodes, byte kind) {
@@ -337,31 +349,39 @@ final class TrackNetwork {
 
     /** Every point within radiusMeters of the position. */
     void forEachPointNear(double lat, double lon, double radiusMeters, IntConsumer action) {
-        double latRadiusDeg = radiusMeters / METERS_PER_DEGREE;
-        double lonRadiusDeg = latRadiusDeg / Math.max(Math.cos(Math.toRadians(lat)), CELL_DEG);
-        int firstRow = cellRow(lat - latRadiusDeg), lastRow = cellRow(lat + latRadiusDeg);
-        int firstColumn = cellColumn(lon - lonRadiusDeg), lastColumn = cellColumn(lon + lonRadiusDeg);
-        for (int row = firstRow; row <= lastRow; row++) {
-            for (int column = firstColumn; column <= lastColumn; column++) {
-                int cell = Arrays.binarySearch(cellKeys, row * CELL_COLUMNS + column);
-                if (cell < 0) continue;
-                for (int i = cellStart[cell]; i < cellStart[cell + 1]; i++) {
-                    int p = cellPoints[i];
-                    if (Coordinates.distanceMeters(lat, lon, lat(p), lon(p)) <= radiusMeters) action.accept(p);
-                }
-            }
-        }
+        pointGrid.forEachNear(lat, lon, radiusMeters, p -> {
+            if (Coordinates.distanceMeters(lat, lon, lat(p), lon(p)) <= radiusMeters) action.accept(p);
+        });
     }
 
-    private static int cellKey(double lat, double lon) {
-        return cellRow(lat) * CELL_COLUMNS + cellColumn(lon);
+    /**
+     * Where long pieces of track pass within radiusMeters of the position though neither of their ends lies so near
+     * (#368): the track that {@link #forEachPointNear} misses.
+     */
+    List<Passing> passingsBetweenPoints(double lat, double lon, double radiusMeters) {
+        IntStream.Builder pieces = IntStream.builder();
+        longPieceGrid.forEachNear(lat, lon, radiusMeters + PIECE_STEP_METERS / 2, pieces::add);
+        return pieces.build().distinct().mapToObj(piece -> passing(piece, lat, lon))
+                .filter(passing -> passing.distanceMeters <= radiusMeters)
+                .filter(passing -> distanceMeters(lat, lon, pointAt(passing.chain, passing.position)) > radiusMeters
+                        && distanceMeters(lat, lon, pointAt(passing.chain, passing.position + 1)) > radiusMeters)
+                .toList();
     }
 
-    private static int cellRow(double lat) {
-        return (int) Math.floor(lat / CELL_DEG) + CELL_ROW_OFFSET;
+    private Passing passing(int piece, double lat, double lon) {
+        boolean first = piece >= pointCount();
+        int chain = first ? piece - pointCount() : chainOf(piece);
+        int position = first ? 0 : positionOf(piece);
+        int a = pointAt(chain, position), b = pointAt(chain, position + 1);
+        double lonScale = Math.cos(Math.toRadians(lat));
+        double share = Coordinates.shareAlongSegment(lon * lonScale, lat, lon(a) * lonScale, lat(a),
+                lon(b) * lonScale, lat(b));
+        double meters = Coordinates.distanceMeters(lat, lon, lat(a) + share * (lat(b) - lat(a)),
+                lon(a) + share * (lon(b) - lon(a)));
+        return new Passing(chain, position, share, meters);
     }
 
-    private static int cellColumn(double lon) {
-        return (int) Math.floor(lon / CELL_DEG) + CELL_COLUMN_OFFSET;
+    private double distanceMeters(double lat, double lon, int point) {
+        return Coordinates.distanceMeters(lat, lon, lat(point), lon(point));
     }
 }

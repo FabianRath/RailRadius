@@ -28,14 +28,16 @@ record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int so
      * One merged trip. tripId is the first in trip ID order of the trips it stands for.
      * legConnections[i] is leg i's connection, null where the trip has none. quality is the most exact of its trips'
      * (#259): the same train in an estimated source and a dated feed is the dated one. theoretical: only the
-     * theoretical mode rides it ({@link NetworkMode}).
+     * theoretical mode rides it ({@link NetworkMode}). minRunningDays: the fewest its trips' feeds ask of a train
+     * ({@link RareTrainFilter}).
      */
     record Trip(String tripId, List<String> stops, int[] stationIndexes, Connection[] legConnections,
-                ServiceDays days, DataQuality quality, boolean theoretical) {
+                ServiceDays days, DataQuality quality, boolean theoretical, int minRunningDays) {
 
         private Trip withMember(Trip same) {
             return new Trip(tripId, stops, stationIndexes, legConnections, days.union(same.days()),
-                    DataQuality.moreExact(quality, same.quality()), theoretical);
+                    DataQuality.moreExact(quality, same.quality()), theoretical,
+                    Math.min(minRunningDays, same.minRunningDays()));
         }
     }
 
@@ -75,7 +77,8 @@ record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int so
             List<String> stops = network.getStopsOnTrip(tripId);
             Trip trip = new Trip(tripId, stops, indexesOf(stops, stationIndexes),
                     legConnections(stops, connectionsByTrip.getOrDefault(tripId, List.of())),
-                    network.getServiceDays(tripId), network.getQuality(tripId), network.isTheoretical(tripId));
+                    network.getServiceDays(tripId), network.getQuality(tripId), network.isTheoretical(tripId),
+                    network.minRunningDays(tripId));
             tripsByTimes.merge(TripKey.of(trip), trip, Trip::withMember);
         }
         return new MergedTrips(List.copyOf(tripsByTimes.values()), stationIndexes, tripIds.size());

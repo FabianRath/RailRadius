@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-    LEVELS, TILE_SIZE, boundsOf, distanceKm, elevationTile, heightAt, heightField, heightScale, mercatorX, mercatorY,
+    LEVELS, TILE_SIZE, boundsOf, elevationTile, flattenWater, heightAt, heightField, heightScale, mercatorX, mercatorY,
     nearestStation, reliefPixels, thinned, withAloneKm,
 } from '../js/landscape-field.js';
+import { distanceKm } from '../js/region-rules.js';
 
 const station = (name, longitude, latitude, trainsPerDay) => ({ name, longitude, latitude, trainsPerDay });
 const VIENNA = station('Vienna', 16.4, 48.2, 400);
@@ -66,6 +67,40 @@ test('reports the share of the stretches done', () => {
     const shares = [];
     heightField([VIENNA], Array(1000).fill(stretch), share => shares.push(share));
     assert.deepEqual(shares, [0, 0.5]);
+});
+
+/** Water east of the longitude. */
+function waterEastOf(field, longitude) {
+    const coast = (mercatorX(longitude) - field.left) / field.cell;
+    return Uint8Array.from(field.heights, (_, index) => index % field.width >= coast ? 1 : 0);
+}
+
+test('a peak at the coast keeps its height on land and leaves the sea flat', () => {
+    const field = heightField([VIENNA], []);
+    flattenWater(field, waterEastOf(field, VIENNA.longitude + 0.01), [VIENNA]);
+    assertClose(heightOver(field, VIENNA.longitude, VIENNA.latitude), 1, 0.05);
+    assert.ok(heightOver(field, VIENNA.longitude - 0.05, VIENNA.latitude) > 0.5);
+    assert.equal(heightOver(field, VIENNA.longitude + 0.03, VIENNA.latitude), 0);
+    assert.equal(heightOver(field, VIENNA.longitude + 0.1, VIENNA.latitude), 0);
+});
+
+test('a station on a pier in the water keeps its peak', () => {
+    const field = heightField([VIENNA], []);
+    flattenWater(field, new Uint8Array(field.heights.length).fill(1), [VIENNA]);
+    assert.ok(Math.max(...field.heights) > 0.9);
+    assert.equal(field.heights.filter(height => height > 0).length, 1);
+});
+
+test('away from stations the land falls towards the coast', () => {
+    const track = { trainsPerDay: 400, points: [[14.8, 48.3], [15.8, 48.3]] };
+    const field = heightField([VIENNA, LINZ], [track]);
+    const before = heightOver(field, 15.28, 48.3);
+    flattenWater(field, waterEastOf(field, 15.3), [VIENNA, LINZ]);
+    const nearCoast = heightOver(field, 15.285, 48.3);
+    assert.ok(nearCoast > 0 && nearCoast < before);
+    assert.equal(heightOver(field, 15.299, 48.3), 0);
+    assert.equal(heightOver(field, 15.4, 48.3), 0);
+    assertClose(heightOver(field, 15.2, 48.3), before, 0.01);
 });
 
 test('a height tile holds the elevation in metres', () => {

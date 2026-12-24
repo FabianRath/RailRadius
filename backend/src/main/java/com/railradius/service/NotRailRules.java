@@ -1,8 +1,11 @@
 package com.railradius.service;
 
+import com.railradius.service.GtfsStopLoader.GtfsStop;
+import com.railradius.service.RailTripReader.RailRoute;
 import com.railradius.util.ResourceLines;
 
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -15,11 +18,12 @@ import java.util.regex.Pattern;
 /**
  * Trips that feeds publish as rail but that are buses, coaches or metros, from {@code not-rail.txt} (#129): the loader
  * drops them, and a stop only they served is no station. A rule names a whole agency, a route by its name (such as
- * the replacement buses a feed files under its train type, #244), a raw stop ID prefix that
- * marks a coach stop (a trip that calls at one is a coach), or a raw stop ID that is no rail station though rail trips
- * call at it, such as a metro station that through trains run across: trips are cut there and keep their parts on
- * either side; or two raw stop IDs, joined by {@code |}, between which trips run on no railway, such as a metro hop
- * between two rail stations: trips are cut between them (#244). The {@code ## } heading above a rule is its group.
+ * the replacement buses a feed files under its train type, #244), a raw stop ID prefix or a {@code vehicle_type} of
+ * stops.txt that marks a coach stop (a trip that calls at one is a coach), or a raw stop ID that is no rail station
+ * though rail trips call at it, such as a metro station that through trains run across: trips are cut there and keep
+ * their parts on either side; or two raw stop IDs, joined by {@code |}, between which trips run on no railway, such as
+ * a metro hop between two rail stations: trips are cut between them (#244). The {@code ## } heading above a rule is
+ * its group.
  */
 final class NotRailRules {
 
@@ -28,7 +32,8 @@ final class NotRailRules {
     private static final String EDGE_SEPARATOR = "|";
 
     enum Kind {
-        AGENCY("agency"), ROUTE("route"), STOP_PREFIX("stop-prefix"), STOP("stop"), EDGE("edge");
+        AGENCY("agency"), ROUTE("route"), STOP_PREFIX("stop-prefix"), STOP_TYPE("stop-type"),
+        STOP("stop"), EDGE("edge");
 
         private final String keyword;
 
@@ -80,9 +85,27 @@ final class NotRailRules {
         return find(source, Kind.ROUTE, rule -> rule.value.equals(routeName));
     }
 
-    /** The rule that makes a trip calling at the raw stop not rail. */
-    Optional<Rule> ofStop(String source, String rawStopId) {
-        return find(source, Kind.STOP_PREFIX, rule -> rawStopId.startsWith(rule.value));
+    /** The rule that makes every trip of the route not rail, by its agency or its name. */
+    Optional<Rule> of(String source, RailRoute route) {
+        Optional<Rule> ofAgency = route.operator() == null ? Optional.empty() : ofAgency(source, route.operator());
+        return ofAgency.isPresent() ? ofAgency : ofRoute(source, route.name());
+    }
+
+    /** The feed's rules that make a trip not rail by a stop it calls at. */
+    List<Rule> coachStopRules(String source) {
+        return rules.stream().filter(rule -> rule.source.equals(source)
+                && (rule.kind == Kind.STOP_PREFIX || rule.kind == Kind.STOP_TYPE)).toList();
+    }
+
+    /** The raw IDs of the feed's stops that make a trip calling at them not rail, with their rules. */
+    Map<String, Rule> coachStops(String source, Collection<GtfsStop> stops) {
+        Map<String, Rule> coachStops = new HashMap<>();
+        // the feed's rules outside, as most feeds have none and up to 500,000 stops
+        coachStopRules(source).forEach(rule -> stops.stream()
+                .filter(stop -> rule.kind == Kind.STOP_PREFIX
+                        ? stop.stopId().startsWith(rule.value) : rule.value.equals(stop.vehicleType()))
+                .forEach(stop -> coachStops.putIfAbsent(stop.stopId(), rule)));
+        return coachStops;
     }
 
     /** The raw stop IDs at which the feed's trips are cut, with their rules. */
@@ -105,17 +128,13 @@ final class NotRailRules {
         return named;
     }
 
-    boolean hasStopPrefixRules(String source) {
-        return rules.stream().anyMatch(rule -> rule.source.equals(source) && rule.kind == Kind.STOP_PREFIX);
-    }
-
     private Optional<Rule> find(String source, Kind kind, Predicate<Rule> matches) {
         return rules.stream().filter(rule -> rule.source.equals(source) && rule.kind == kind).filter(matches)
                 .findFirst();
     }
 
     // Format: source;agency;agency_name, source;route;route name, source;stop-prefix;raw stop ID prefix,
-    // source;stop;raw stop ID
+    // source;stop-type;vehicle_type of the stop, source;stop;raw stop ID
     // or source;edge;raw stop ID|raw stop ID
     private static Rule parse(String line, String group) {
         String[] fields = line.split(";", RULE_FIELDS);

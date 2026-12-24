@@ -94,6 +94,37 @@ class TrackRoutesTest {
     }
 
     @Test
+    void aStationBetweenTwoFarApartPointsReachesTheTrackBothWays() {
+        TrackNetwork line = longPieces();
+
+        assertThat(positions(line, TrackRoutes.route(line, LINE_LAT + 0.001, 16.06, LINE_LAT, 16.12)))
+                .containsExactly(at(LINE_LAT, 16.08), at(LINE_LAT, 16.12));
+        assertThat(positions(line, TrackRoutes.route(line, LINE_LAT, 16.12, LINE_LAT + 0.001, 16.06)))
+                .containsExactly(at(LINE_LAT, 16.12), at(LINE_LAT, 16.08));
+        assertThat(positions(line, TrackRoutes.route(line, LINE_LAT + 0.001, 16.06, LINE_LAT, 16.00)))
+                .containsExactly(at(LINE_LAT, 16.04), at(LINE_LAT, 16.00));
+    }
+
+    @Test
+    void stationsBetweenTheSameTwoFarApartPointsAreJoinedStraight() {
+        TrackNetwork line = longPieces();
+        assertThat(TrackRoutes.route(line, LINE_LAT, 16.05, LINE_LAT, 16.07))
+                .hasValueSatisfying(points -> assertThat(points).isEmpty());
+    }
+
+    @Test
+    void aStationTooFarFromALongPieceHasNoRoute() {
+        // 0.004° north is 445 m
+        assertThat(TrackRoutes.route(longPieces(), LINE_LAT + 0.004, 16.06, LINE_LAT, 16.12)).isEmpty();
+    }
+
+    /** A line whose nodes are 0.04° (3 km) apart. */
+    private static TrackNetwork longPieces() {
+        return TrackTestNetworks.network(new double[][] {
+                {LINE_LAT, 16.00}, {LINE_LAT, 16.04}, {LINE_LAT, 16.08}, {LINE_LAT, 16.12}}, 0, 1, 1, 2, 2, 3);
+    }
+
+    @Test
     void aRingOfTrackWithoutJunctionsIsRoutedTheShorterWayRound() {
         // Corners 0 (where the ring gets its junction), 1, 2 far north, 3: from 1 to 3 the way round over 0 is shorter
         TrackNetwork ring = TrackTestNetworks.network(new double[][] {

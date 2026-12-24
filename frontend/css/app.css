@@ -713,6 +713,7 @@ input[type="number"]::-webkit-inner-spin-button {
     border-bottom: none;
 }
 
+.station-item[aria-selected="true"],
 .station-item:hover {
     background: var(--board-3);
     box-shadow: inset 3px 0 0 var(--accent);
@@ -1959,6 +1960,7 @@ input[type="number"]::-webkit-inner-spin-button {
     color: var(--ok);
 }
 
+.feed-state-thinned-out,
 .feed-state-expiring,
 .feed-result-busy {
     color: var(--accent);

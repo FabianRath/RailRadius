@@ -6,11 +6,11 @@ server:
   forward-headers-strategy: ${RAILRADIUS_FORWARD_HEADERS_STRATEGY:none}
   # The browser engine's search.wasm (#12) goes out gzipped: 0.08 instead of 0.22 MB; the browser data file is gzipped
   # already, and so are the rail tiles (#173), sent as stored. JSON such as the station labels (#108) shrinks to about a
-  # quarter (dev data: 72 instead of 277 KB). The SSE stream (text/event-stream) stays uncompressed, so each round
-  # reaches the browser at once
+  # quarter (dev data: 72 instead of 277 KB), the page's own files to a fifth to a third and the SSE stream
+  # (text/event-stream) to a fifth. Tomcat flushes the gzip with every event, so each round still arrives at once
   compression:
     enabled: true
-    mime-types: application/wasm,application/json
+    mime-types: application/wasm,application/json,text/html,text/css,text/javascript,image/svg+xml,text/event-stream
   tomcat:
     # Tomcat's default of 10 Accept-Language entries gave every request from a browser set to more languages a 500, as
     # Spring reads the locale on each one (#179). The app ignores the locale; a cap stays against huge headers
@@ -93,7 +93,10 @@ railradius:
     # Update center: a feed whose last service day, or the last day of one of its main rail operators, is at most
     # this many days away counts as expiring
     expiring-days: 30
-    # How often the update center logs missing, expired and expiring feeds (first check right after startup)
+    # A feed has thinned out, and is in the alert mail, when one of its next 4 weeks has at most this share of the
+    # trains of its busiest week. Christmas brings healthy feeds down to about half
+    thinned-out-share: 0.35
+    # How often the update center logs missing, expired, thinned-out and expiring feeds (first check right after startup)
     check-interval: PT24H
     # Comma-separated sources that belong in the GTFS directory; one without a zip is listed as MISSING in the
     # update center, ready to download. Empty = every feed in gtfs-feeds.txt

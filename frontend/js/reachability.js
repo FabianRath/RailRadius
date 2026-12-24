@@ -2,6 +2,7 @@ import { fetchJourney, openReachabilityStream } from './api.js';
 import { addReachableStations, clearReachableStations, fitToPoints, hasCoordinates, setStartStation } from './map.js';
 import { checkQuery, readQuery } from './query-form.js';
 import { hasTimes, HORIZONS, requestParamsOf } from './query.js';
+import { timetableToday } from './running-days.js';
 import { clearStatus, fmtChanges, showStatus } from './util.js';
 import { isUpdatingTimetables } from './server-status.js';
 import { dismissIntroHint } from './intro-hint.js';
@@ -14,6 +15,7 @@ import {
 
 const calculateBtn = document.getElementById('calculateBtn');
 const reachableCount = document.getElementById('reachableCount');
+const reachableUnit = document.getElementById('reachableUnit');
 const maxTransfersUsed = document.getElementById('maxTransfersUsed');
 const loadingOverlay = document.getElementById('loadingOverlay');
 const loadingCount = document.getElementById('loadingCount');
@@ -38,19 +40,22 @@ const ELAPSED_TICK_MS = 1000;
 let onResultsChange = () => {};
 
 /**
- * getSelectedStation returns a station search result (id, latitude, longitude, …) or null; resultsChanged receives
- * the shown query's stations by stop id each time they change, also while its search still runs. It is the live map:
- * read it, don't keep a copy of it per call, as a search with full data streams tens of thousands of stations.
+ * getSelectedStation resolves to the station the form names (id, latitude, longitude, …) or null; resultsChanged
+ * receives the shown query's stations by stop id each time they change, also while its search still runs. It is the
+ * live map: read it, don't keep a copy of it per call, as a search with full data streams tens of thousands of stations.
  */
 export function initReachability(getSelectedStation, resultsChanged) {
     onResultsChange = resultsChanged;
-    calculateBtn.addEventListener('click', () => {
+    calculateBtn.addEventListener('click', async () => {
         if (activeSearch) {
             cancelQuery();
-        } else if (getSelectedStation()) {
-            calculate(getSelectedStation());
+            return;
         }
+        const station = await getSelectedStation();
+        if (station) calculate(station);
     });
+    // Not only once a station is chosen: a name typed before the example station came in is searched too
+    calculateBtn.disabled = false;
 }
 
 /** A reachable station, or the start station: journeys begin there though the stream never sends it. */
@@ -92,8 +97,9 @@ async function fetchShownJourney(stopId) {
     return fetchJourney({ ...shownParams, targetId: stopId });
 }
 
+/** With the day, as a page can stay open for days and the last trains of a timetable may have run since. */
 function cacheKey(params) {
-    return Object.values(params).join('|');
+    return [...Object.values(params), timetableToday()].join('|');
 }
 
 /**
@@ -178,7 +184,7 @@ function streamResults(station, params, key) {
     stream.addEventListener('error', async e => {
         console.error('SSE error:', e, e.data);
         endSearch();
-        reachableCount.textContent = results.size > 0 ? fmtNumber(results.size) : '—';
+        showPartialCount();
         if (await isUpdatingTimetables()) return;
         showStatus('error', e.data
             ? t('status.searchFailed', { reason: refusalText(JSON.parse(e.data)) })
@@ -199,7 +205,7 @@ function addRoundStations(stations) {
 
 function finishSearch(key, info, inBrowser) {
     endSearch();
-    reachableCount.textContent = fmtNumber(info.total);
+    showCount(info.total);
     const all = [...results.values()];
     localResultsCache.set(key, { stations: all, inBrowser });
     // Fit once at the end, so the view doesn't jump with every round of the search
@@ -212,7 +218,7 @@ function finishSearch(key, info, inBrowser) {
 function addResults(stations) {
     stations.forEach(s => results.set(s.stopId, s));
     addReachableStations(stations);
-    reachableCount.textContent = fmtNumber(results.size);
+    showCount(results.size);
     onResultsChange(results);
 }
 
@@ -239,8 +245,19 @@ function endSearch() {
 function cancelQuery() {
     endSearch();
     const found = results.size;
-    reachableCount.textContent = found > 0 ? fmtNumber(found) : '—';
+    showPartialCount();
     showStatus('info', found > 0 ? t('status.cancelledPartial', { count: found }) : t('status.cancelled'));
+}
+
+function showCount(count) {
+    reachableCount.textContent = fmtNumber(count);
+    reachableUnit.textContent = t('board.stations', { count });
+}
+
+/** After a search that did not finish: what it found, or a dash, as finding nothing would look like its answer. */
+function showPartialCount() {
+    if (results.size > 0) showCount(results.size);
+    else reachableCount.textContent = '—';
 }
 
 function setLoadingState(active) {

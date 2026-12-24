@@ -8,22 +8,89 @@ import { FALLBACK_LANGUAGE, setLanguage } from '../js/i18n.js';
 afterEach(() => setLanguage(FALLBACK_LANGUAGE));
 
 const NEXT_DATES = ['2026-12-04', '2026-12-11'];
+const DAY_MS = 24 * 60 * 60 * 1000;
+const TODAY = '2026-12-24';
+const DAILY = [1, 2, 3, 4, 5, 6, 7];
 
 function days(weekdays, dayCount, dates = NEXT_DATES, lastDate = '2027-03-14') {
     return { weekdays, dayCount, dates, lastDate };
 }
 
+/** The server's summary of a journey on the weekdays from first to last, except on the dates of without. */
+function runs(weekdays, { first = TODAY, last = '2027-01-20', without = [], also = [] } = {}) {
+    const dates = [];
+    for (let ms = Date.parse(first); ms <= Date.parse(last); ms += DAY_MS) {
+        const date = new Date(ms).toISOString().slice(0, 10);
+        const onPattern = weekdays.includes(new Date(ms).getUTCDay() || 7) && !without.includes(date);
+        if (onPattern || also.includes(date)) dates.push(date);
+    }
+    return { weekdays, dayCount: dates.length, dates: dates.slice(0, 5), lastDate: dates.at(-1) };
+}
+
+function textOf(runningDays) {
+    return runningDaysText(runningDays, false, '4w', TODAY);
+}
+
 test('three or more consecutive weekdays become a range', () => {
-    assert.equal(runningDaysText(days([1, 2, 3, 4, 5], 20)), 'Departs Mon–Fri · within the next 4 weeks');
+    assert.equal(textOf(runs([1, 2, 3, 4, 5])), 'Departs Mon–Fri · within the next 4 weeks');
 });
 
 test('shorter runs of weekdays are listed', () => {
-    assert.equal(runningDaysText(days([6, 7], 8)), 'Departs Sat, Sun · within the next 4 weeks');
-    assert.equal(runningDaysText(days([1, 2, 3, 5], 16)), 'Departs Mon–Wed, Fri · within the next 4 weeks');
+    assert.equal(textOf(runs([6, 7])), 'Departs Sat, Sun · within the next 4 weeks');
+    assert.equal(textOf(runs([1, 2, 3, 5])), 'Departs Mon–Wed, Fri · within the next 4 weeks');
 });
 
 test('every weekday is daily', () => {
-    assert.equal(runningDaysText(days([1, 2, 3, 4, 5, 6, 7], 27)), 'Departs daily · within the next 4 weeks');
+    assert.equal(textOf(runs(DAILY)), 'Departs daily · within the next 4 weeks');
+});
+
+test('a day of the pattern without the journey is named', () => {
+    assert.equal(textOf(runs(DAILY, { without: ['2026-12-25'] })),
+        'Departs daily, except Fri, Dec 25 · within the next 4 weeks');
+    assert.equal(textOf(runs([1, 2, 3, 4, 5], { without: ['2026-12-25', '2026-12-28'] })),
+        'Departs Mon–Fri, except Fri, Dec 25 · Mon, Dec 28 · within the next 4 weeks');
+});
+
+test('exceptions after the dates the server names are counted', () => {
+    assert.equal(textOf(runs(DAILY, { without: ['2026-12-25', '2027-01-01'] })),
+        'Departs daily, except Fri, Dec 25 and 1 more day · within the next 4 weeks');
+    assert.equal(textOf(runs(DAILY, { without: ['2027-01-01', '2027-01-06'] })),
+        'Departs daily, except on 2 days · within the next 4 weeks');
+});
+
+test('a day off the pattern among the named dates hides no exception', () => {
+    assert.equal(textOf(runs([1, 2, 3, 4, 5], { without: ['2027-01-01'], also: ['2026-12-26'] })),
+        'Departs Mon–Fri, except on 1 day · within the next 4 weeks');
+});
+
+test('a pattern that starts later or ends earlier than the days searched says so', () => {
+    assert.equal(textOf(runs([1, 2, 3, 4, 5], { first: '2026-12-28' })),
+        'Departs Mon–Fri from Mon, Dec 28 · within the next 4 weeks');
+    assert.equal(textOf(runs(DAILY, { last: '2027-01-09', without: ['2026-12-25'] })),
+        'Departs daily until Sat, Jan 9, except Fri, Dec 25 · within the next 4 weeks');
+});
+
+test('a pattern whose next day is not today needs no start', () => {
+    assert.equal(textOf(runs([6, 7], { first: '2026-12-26' })), 'Departs Sat, Sun · within the next 4 weeks');
+});
+
+test('a train leaving a day after or before its service day has no start or end of its own', () => {
+    // At 24:24, or in the evening in New York, the server's 4 weeks of service days are a day later or earlier
+    assert.equal(textOf(runs(DAILY, { first: '2026-12-25', last: '2027-01-21' })),
+        'Departs daily · within the next 4 weeks');
+    assert.equal(textOf(runs(DAILY, { first: '2026-12-23', last: '2027-01-19' })),
+        'Departs daily · within the next 4 weeks');
+    assert.equal(textOf(runs(DAILY, { first: '2026-12-26', last: '2027-01-21' })),
+        'Departs daily from Sat, Dec 26 · within the next 4 weeks');
+});
+
+test('the exceptions are worded in the interface language', () => {
+    setLanguage('de');
+    assert.equal(textOf(runs(DAILY, { first: '2026-12-26', without: ['2026-12-27', '2027-01-01', '2027-01-06'] })),
+        'Abfahrt täglich ab Sa., 26. Dez., außer am So., 27. Dez. und an 2 weiteren Tagen'
+        + ' · in den nächsten 4 Wochen');
+    assert.equal(textOf(runs(DAILY, { last: '2027-01-09', without: ['2027-01-01'] })),
+        'Abfahrt täglich bis Sa., 9. Jan., außer an 1 Tag · in den nächsten 4 Wochen');
 });
 
 test('no weekday pattern lists the next dates', () => {
@@ -42,7 +109,14 @@ test('estimated days give the weekdays as usual, never dates', () => {
 });
 
 test('over the whole timetable the days need no horizon (#274)', () => {
-    assert.equal(runningDaysText(days([1, 2, 3, 4, 5], 200), false, 'all'), 'Departs Mon–Fri');
+    const wholeTimetable = options => runningDaysText(runs([1, 2, 3, 4, 5], options), false, 'all', TODAY);
+    assert.equal(wholeTimetable({ last: '2030-12-31' }), 'Departs Mon–Fri');
+    assert.equal(wholeTimetable({ last: '2030-12-31', without: ['2027-03-26'] }), 'Departs Mon–Fri, except on 1 day');
+});
+
+test('over the whole timetable a pattern that ends within a year says when', () => {
+    assert.equal(runningDaysText(runs(DAILY, { last: '2027-01-09' }), false, 'all', TODAY),
+        'Departs daily until Sat, Jan 9');
 });
 
 test('estimated days without a weekday pattern still list the dates', () => {
@@ -51,21 +125,25 @@ test('estimated days without a weekday pattern still list the dates', () => {
 
 test('estimated days are worded in the interface language', () => {
     setLanguage('de');
-    assert.equal(trainDaysText(days([1, 3, 5], 12), true), 'Meist Mo, Mi, Fr (keine Daten veröffentlicht)');
+    assert.equal(trainDaysText(days([1, 3, 5], 12), true), 'Meist Mo, Mi, Fr (genaue Tage nicht veröffentlicht)');
 });
 
 test('the days are named in the interface language', () => {
     setLanguage('de');
-    assert.equal(runningDaysText(days([1, 2, 3, 4, 5], 20)), 'Abfahrt Mo–Fr · in den nächsten 4 Wochen');
+    assert.equal(textOf(runs([1, 2, 3, 4, 5])), 'Abfahrt Mo–Fr · in den nächsten 4 Wochen');
     assert.equal(runningDaysText(days([], 4)), 'Abfahrt nur Fr., 4. Dez. · Fr., 11. Dez. und 2 weitere Tage · in den nächsten 4 Wochen');
 });
 
 test('a train with a weekday pattern shows its first and last day', () => {
-    assert.equal(trainDaysText(days([6, 7], 30)), 'Sat, Sun · Dec 4 – Mar 14');
-    assert.equal(trainDaysText(days([1, 2, 3, 4, 5, 6, 7], 30)), 'Daily · Dec 4 – Mar 14');
+    assert.equal(trainDaysText(runs([6, 7], { first: '2026-12-26', last: '2027-03-14' })), 'Sat, Sun · Dec 26 – Mar 14');
+    assert.equal(trainDaysText(runs(DAILY)), 'Daily · Dec 24 – Jan 20');
     setLanguage('de');
-    assert.equal(trainDaysText(days([1, 4, 5], 6, NEXT_DATES, '2026-12-11')),
-        'Mo, Do, Fr · 4. Dez. – 11. Dez.');
+    assert.equal(trainDaysText(runs([1, 4, 5], { last: '2027-01-08' })), 'Mo, Do, Fr · 24. Dez. – 8. Jan.');
+});
+
+test('a train names the days of its pattern on which it does not run', () => {
+    assert.equal(trainDaysText(runs(DAILY, { without: ['2026-12-25', '2027-01-01'] })),
+        'Daily · Dec 24 – Jan 20, except Fri, Dec 25 and 1 more day');
 });
 
 test('a train listed by its dates needs no range', () => {

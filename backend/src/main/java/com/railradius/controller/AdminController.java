@@ -191,7 +191,7 @@ public class AdminController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
-    /** Downloads every expired or expiring feed that has a download URL. */
+    /** Downloads every missing, expired, thinned-out or expiring feed that has a download URL. */
     @PostMapping("/feeds/download-outdated")
     public List<FeedDownloadResult> downloadOutdatedFeeds() {
         return feedUpdateCenter.downloadOutdated();

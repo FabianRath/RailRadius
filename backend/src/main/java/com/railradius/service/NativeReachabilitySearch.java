@@ -57,11 +57,12 @@ public class NativeReachabilitySearch {
                                 Consumer<Map<String, CompactResult.PathSummary>> roundPaths) {
         if (!mode.hasTimes()) throw new IllegalArgumentException("No timed search in the mode " + mode);
         long startNanos = System.nanoTime();
+        int todayEpochDay = graph.todayEpochDay();
         ServedGraph served = graph.served();
         TimetableStore store = served.store();
         int startIndex = store.stations().indexOf(startId).orElse(NativeEngine.NO_START);
         try (NativeEngine.Search search = start(store, startIndex, maxTransfers, minTransferMins, maxTransferMins,
-                mode, horizon, deadline)) {
+                mode, horizon, todayEpochDay, deadline)) {
             for (int round = 0; ; round++) {
                 int added = search.nextRound();
                 if (added == NativeEngine.NO_ROUND) break;
@@ -74,8 +75,8 @@ public class NativeReachabilitySearch {
                 if (added > 0) roundPaths.accept(paths(store, search.roundPaths(added)));
             }
             NativeEngine.Result found = search.result();
-            CompactResult result = new CompactResult(served, graph, horizon, startId, found.labels(), found.chosen(),
-                    found.maxTransfers());
+            CompactResult result = new CompactResult(served, graph, todayEpochDay, horizon, startId, found.labels(),
+                    found.chosen(), found.maxTransfers());
             log.info("  Search stats (native): {} stations; {} ms, result {}", result.stationCount(),
                     millisSince(startNanos), String.format("%.2f MB", result.sizeBytes() / 1e6));
             return result;
@@ -88,7 +89,7 @@ public class NativeReachabilitySearch {
      */
     private synchronized NativeEngine.Search start(TimetableStore store, int startIndex, int maxTransfers,
                                                    int minTransferMins, int maxTransferMins, NetworkMode mode,
-                                                   SearchHorizon horizon, Duration deadline) {
+                                                   SearchHorizon horizon, int todayEpochDay, Duration deadline) {
         if (store != copiedFrom) {
             long startNanos = System.nanoTime();
             NativeEngine.Store replaced = copy;
@@ -98,7 +99,7 @@ public class NativeReachabilitySearch {
             log.info("Copied the timetable store to the search engine in {} ms", millisSince(startNanos));
         }
         return engine.start(copy, startIndex, maxTransfers, minTransferMins, maxTransferMins, mode, horizon,
-                graph.todayEpochDay(), deadline);
+                todayEpochDay, deadline);
     }
 
     /** The round's paths by station ID. */

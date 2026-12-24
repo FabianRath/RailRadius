@@ -137,6 +137,17 @@ class ReachabilityServiceTest {
         assertThat(cambridge.getTotalDurationMinutes()).isEqualTo(180);
     }
 
+    @Test
+    void stationsOfAFeedInUtcShowTheTimeOfTheirNeighbours(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.load(dir, "pi", "utcstops");
+        ReachableStation namur = find(query(graph, "utcstops:YG", 0, 0, 180), "utcstops:YN").orElseThrow();
+
+        // YT1 runs from 05:00 to 06:10 UTC, an hour behind Brussels in winter
+        assertThat(namur.getLegs())
+                .extracting(JourneyLeg::getDepartureTime, JourneyLeg::getArrivalTime, JourneyLeg::getDurationMinutes)
+                .containsExactly(tuple("06:00:00", "07:10:00", 70));
+    }
+
     // #257: the test feed in America is a network of its own, far from Europe's
     @Test
     void searchesNeverCrossBetweenEuropeAndAmerica(@TempDir Path dir) throws Exception {
@@ -407,6 +418,29 @@ class ReachabilityServiceTest {
         assertThat(far.getTotalDurationMinutes()).isEqualTo(110);
     }
 
+    // Without its LONG service the feed covers 4 weeks, so 4 days are enough: HT14 with 7 days stays, and so does
+    // HT13, here given the same 7 days, which may also be ridden on from H7
+    @Test
+    void aFeedOfFourWeeksKeepsTrainsOfFourDays(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.loadEdited(dir, "eta", file -> file
+                .replaceAll("LONG,.*\n", "").replace("HR,RARE,HT13", "HR,SEVEN,HT13"));
+        Search reached = query(graph, "eta:H1", 0, 0, 180);
+
+        assertThat(find(reached, "eta:H4")).isPresent();
+        assertThat(find(reached, "eta:H8")).isPresent();
+        assertThat(find(reached, "eta:H6")).isEmpty(); // HT8 on 2 days
+    }
+
+    @Test
+    void aLongFeedDropsTheSameTrains(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.loadEdited(dir, "eta", file -> file
+                .replace("HR,RARE,HT13", "HR,SEVEN,HT13"));
+        Search reached = query(graph, "eta:H1", 0, 0, 180);
+
+        assertThat(find(reached, "eta:H4")).isEmpty();
+        assertThat(find(reached, "eta:H8")).isEmpty();
+    }
+
     // ZT1 (weekdays, 52 days) is 20 min slower than ZT7 (weekends, 24 days)
     @Test
     void slowerTrainIsShownWhenItRunsOnTwiceAsManyDays(@TempDir Path dir) throws Exception {
@@ -444,6 +478,25 @@ class ReachabilityServiceTest {
 
         assertThat(end.getPathNames()).containsExactly("Iota Start", "Iota Hub", "Iota Loop", "Iota Hub", "Iota End");
         assertThat(end.getRoundTripStation()).isEqualTo("Iota Hub");
+    }
+
+    @Test
+    void minutesAreThoseBetweenTheClockTimesShownHoweverManyStopsLieBetween(@TempDir Path dir) throws Exception {
+        TransitGraph halves = GtfsTestFixtures.load(dir, "halfminute");
+
+        ReachableStation hub = find(query(halves, "halfminute:U1", 0, 5, 180), "halfminute:U4").orElseThrow();
+        assertThat(hub.getTotalDurationMinutes()).isEqualTo(44);
+        ReachableStation end = find(query(halves, "halfminute:U1", 1, 5, 180), "halfminute:U5").orElseThrow();
+        assertThat(end.getTotalDurationMinutes()).isEqualTo(80);
+        assertThat(end.getLegs()).extracting(JourneyLeg::getDurationMinutes).containsExactly(44, 6, 30);
+    }
+
+    @Test
+    void waitHalfAMinuteShortOfTheMinimumIsNotCaught(@TempDir Path dir) throws Exception {
+        TransitGraph halves = GtfsTestFixtures.load(dir, "halfminute");
+
+        assertThat(find(query(halves, "halfminute:U1", 1, 5, 180), "halfminute:U6")).isEmpty();
+        assertThat(find(query(halves, "halfminute:U1", 1, 4, 180), "halfminute:U6")).isPresent();
     }
 
     @Test

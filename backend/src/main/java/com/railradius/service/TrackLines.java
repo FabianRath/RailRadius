@@ -71,7 +71,7 @@ public class TrackLines {
         }
     }
 
-    /** The share of the stations with coordinates that have a track point within snapping reach; 1 for none. */
+    /** The share of the stations with coordinates that have track within snapping reach; 1 for none. */
     double coverage(Collection<Station> stations) {
         int located = 0;
         int reached = 0;
@@ -81,7 +81,8 @@ public class TrackLines {
             boolean[] near = {false};
             network.forEachPointNear(station.getLatitude(), station.getLongitude(), TrackRoutes.SNAP_RADIUS_METERS,
                     point -> near[0] = true);
-            if (near[0]) reached++;
+            if (near[0] || !network.passingsBetweenPoints(station.getLatitude(), station.getLongitude(),
+                    TrackRoutes.SNAP_RADIUS_METERS).isEmpty()) reached++;
         }
         return located == 0 ? 1 : (double) reached / located;
     }

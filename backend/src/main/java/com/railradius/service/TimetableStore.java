@@ -84,7 +84,7 @@ final class TimetableStore {
 
     static TimetableStore build(RailNetwork network) {
         long startMs = System.currentTimeMillis();
-        TimetableStore store = of(TimetableStoreBuilder.parts(MergedTrips.of(network)));
+        TimetableStore store = of(MergedTrips.of(network));
         log.info("Timetable store built in {} ms: {} trips, {} stop events, {} stations, {} day patterns, {}",
                 System.currentTimeMillis() - startMs, store.tripCount(), store.eventCount(), store.stations.size(),
                 store.dayPatterns.size(), String.format("%.1f MB", store.sizeBytes() / 1e6));
@@ -93,13 +93,14 @@ final class TimetableStore {
 
     /** A store without trips or stations, what the app searches before a load. */
     static TimetableStore empty() {
-        return of(TimetableStoreBuilder.parts(MergedTrips.of(new RailNetwork())));
+        return of(MergedTrips.of(new RailNetwork()));
     }
 
-    /** A store of the parts; it derives the trip of each event and the regular departures. */
-    static TimetableStore of(TimetableStoreBuilder.Parts parts) {
+    private static TimetableStore of(MergedTrips merged) {
+        TimetableStoreBuilder.Parts parts = TimetableStoreBuilder.parts(merged);
         int[] evTrip = eventTrips(parts.tripFirstEvent());
-        return new TimetableStore(parts, evTrip, regularDepartures(parts, evTrip));
+        int[] minRunningDays = merged.trips().stream().mapToInt(MergedTrips.Trip::minRunningDays).toArray();
+        return new TimetableStore(parts, evTrip, regularDepartures(parts, evTrip, minRunningDays));
     }
 
     /** A store of the parts with the regular departures as {@link #regularDepartureWords} gave them. */
@@ -398,13 +399,13 @@ final class TimetableStore {
     }
 
     /**
-     * Per event: whether all trips leaving its station at its time together run on enough days
+     * Per event: whether all trips leaving its station at its time together run on enough days for its trip's feed
      * ({@link RareTrainFilter#runsOftenEnough}). A variant can match its regular train at the first stop and leave a
      * later one at another time on a few days only (B33: Snälltåget NT from Berlin at 21:07 on 4 days, the regular
      * ones at 20:53, 21:06 and 21:09); a ride must not continue from such a stop. Equal times are next to each other
      * in a station's departures, so each such group is checked once.
      */
-    private static long[] regularDepartures(TimetableStoreBuilder.Parts parts, int[] evTrip) {
+    private static long[] regularDepartures(TimetableStoreBuilder.Parts parts, int[] evTrip, int[] minRunningDays) {
         int[] depStart = parts.depStart();
         int[] depSec = parts.depSec();
         int[] depEvent = parts.depEvent();
@@ -418,9 +419,10 @@ final class TimetableStore {
                     ServiceDays twinDays = parts.dayPatterns().days(parts.tripDayPattern()[evTrip[depEvent[groupEnd]]]);
                     days = days == null ? twinDays : days.union(twinDays);
                 }
-                if (RareTrainFilter.runsOftenEnough(days)) {
-                    for (int position = groupStart; position < groupEnd; position++) {
-                        regular[depEvent[position] / BITS_PER_WORD] |= 1L << depEvent[position];
+                for (int position = groupStart; position < groupEnd; position++) {
+                    int event = depEvent[position];
+                    if (RareTrainFilter.runsOftenEnough(days, minRunningDays[evTrip[event]])) {
+                        regular[event / BITS_PER_WORD] |= 1L << event;
                     }
                 }
                 groupStart = groupEnd;

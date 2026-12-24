@@ -5,12 +5,12 @@ import { cssVar, escapeHtml } from './util.js';
 import { t } from './i18n.js';
 import { withLatinLabels } from './map-labels.js';
 import { railTileSource } from './rail-tiles.js';
+import { fitPadding } from './fit-rules.js';
 import { stationName } from './station-names.js';
 
 export const MAX_TRANSFER_LEVEL = 5;
 export const LAYERS = { reachable: 'reachable-stations', debug: 'debug-stations' };
 
-const FIT_PADDING_PX = 50;
 const FIT_MAX_ZOOM = 12;
 const RAILWAY_MIN_ZOOM = 8;
 const POPUP_MAX_WIDTH = '360px';
@@ -507,16 +507,17 @@ export function setDebugStations(stations) {
 export function fitToPoints(points, cover = {}) {
     if (points.length === 0) return;
     const bounds = points.reduce((b, p) => b.extend(p), new LngLatBounds(points[0], points[0]));
-    const padding = {
-        top: FIT_PADDING_PX, left: FIT_PADDING_PX,
-        right: FIT_PADDING_PX + (cover.right ?? 0), bottom: FIT_PADDING_PX + (cover.bottom ?? 0)
-    };
-    map.fitBounds(bounds, { padding, maxZoom: FIT_MAX_ZOOM });
+    map.fitBounds(bounds, { padding: fitPadding(mapSize(), cover), maxZoom: FIT_MAX_ZOOM });
 }
 
 /** Moves straight to the bounds ([[west, south], [east, north]]), without the fly animation. */
 export function jumpToBounds(bounds) {
-    map.fitBounds(bounds, { padding: FIT_PADDING_PX, maxZoom: FIT_MAX_ZOOM, animate: false });
+    map.fitBounds(bounds, { padding: fitPadding(mapSize()), maxZoom: FIT_MAX_ZOOM, animate: false });
+}
+
+function mapSize() {
+    const { clientWidth, clientHeight } = map.getContainer();
+    return { width: clientWidth, height: clientHeight };
 }
 
 /** Flies to the position and shows html in a popup there, in place of the last one shown this way. */

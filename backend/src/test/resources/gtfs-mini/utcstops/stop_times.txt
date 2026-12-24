@@ -1,0 +1,3 @@
+trip_id,arrival_time,departure_time,stop_id,stop_sequence
+YT1,05:00:00,05:00:00,YG,1
+YT1,06:10:00,06:10:00,YN,2

@@ -129,6 +129,7 @@ public class GtfsFeedLoader {
             StopNameTranslations translations = StopNameTranslations.load(zipFile);
             stopLoader.splitTwoLanguageNames(stops, source, translations);
             tripLoader.warnOfUnknownCutStops(stops, source);
+            Map<String, NotRailRules.Rule> coachStops = tripLoader.coachStops(stops, source);
             Map<String, RailTrip> trips = tripLoader.loadTrips(zipFile, routes, source);
             tripLoader.dropPlaceholderTrips(trips, routes, source);
             Map<String, NotRailRules.Rule> notRailTrips = tripLoader.dropNotRailTrips(trips, routes, source);
@@ -157,7 +158,9 @@ public class GtfsFeedLoader {
                     GtfsStopLoader.translatedNames(translations, stops, rawToCanonical, stations);
             Map<String, ServiceDays> calendar = ServiceCalendarReader.load(zipFile);
             Optional<FeedTimespan> timespan = FeedTimespan.read(zipFile, source, calendar);
-            RareTrainFilter.dropRareTrains(zipFile, trips, calendar, rawToCanonical);
+            int minRunningDays = timespan.map(FeedTimespan::validity).map(RareTrainFilter::minRunningDays)
+                    .orElse(RareTrainFilter.MIN_RUNNING_DAYS);
+            RareTrainFilter.dropRareTrains(zipFile, trips, calendar, rawToCanonical, minRunningDays);
             boolean expired = timespan.isPresent()
                     && timespan.get().validity().lastDay().toEpochDay() < todayEpochDay;
             Map<String, ServiceDays> services =
@@ -167,10 +170,10 @@ public class GtfsFeedLoader {
                     GtfsTripLoader.canonicalServices(services, trips, source, canonicalServices);
             GtfsTripLoader.FeedTables tables = GtfsTripLoader.feedTables(
                     source, clock, routes, trips, canonicalServices, rawToCanonicalService,
-                    rawToCanonical, stations, hiddenRawStops, notRailTrips, new ConcurrentHashMap<>(),
-                    TripFrequencies.load(zipFile, trips.keySet()));
+                    rawToCanonical, stations, hiddenRawStops, notRailTrips, coachStops, new ConcurrentHashMap<>(),
+                    TripFrequencies.load(zipFile, trips::containsKey));
             List<ParsedFeed.Trip> parsedTrips = tripLoader.loadStopTimes(zipFile, tables, tripBatchSize);
-            return new ParsedFeed(appliedOverrides, timespan, canonicalServices, stations, parsedTrips,
+            return new ParsedFeed(appliedOverrides, timespan, minRunningDays, canonicalServices, stations, parsedTrips,
                     GtfsTripLoader.removedStations(tables), translatedNames, expired);
         }
     }

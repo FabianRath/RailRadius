@@ -1,9 +1,9 @@
 import { isUpdatingTimetables } from './server-status.js';
 import { initMap, jumpToBounds, LAYERS, onEmptyMapClick, onPointClick, setAreasVisible } from './map.js';
-import { closeStationDetails, initStationDetails, showStationDetails } from './station-details.js';
+import { closeStationDetails, endJourney, initStationDetails, openStationDetails } from './station-details.js';
 import { initResultList, refreshResultList, renderIfStale } from './result-list.js';
-import { initSearch, prefillStation, setStation } from './search.js';
-import { applyQuery, initQueryForm, showQueryForm } from './query-form.js';
+import { initSearch, isStationTyped, prefillStation, setStation, settleStation } from './search.js';
+import { applyQuery, initQueryForm } from './query-form.js';
 import { calculate, getJourney, initReachability } from './reachability.js';
 import { startBrowserEngine } from './browser-engine.js';
 import { initDebugOverlay, startDebugPolling, stopDebugPolling } from './debug.js';
@@ -74,7 +74,7 @@ initResultList(stopId => openStation(stopId, true));
 
 async function openStation(stopId, fitMap = false) {
     try {
-        showStationDetails(await getJourney(stopId), fitMap);
+        await openStationDetails(getJourney(stopId), fitMap);
     } catch (error) {
         console.error('Journey request failed:', error);
         if (await isUpdatingTimetables()) return;
@@ -82,15 +82,20 @@ async function openStation(stopId, fitMap = false) {
     }
 }
 
+/** The stations reached so far, none when a search starts over: a journey of the last one must not stay beside it. */
+function showReached(stations) {
+    if (stations.size === 0) endJourney();
+    refreshResultList(stations);
+}
+
 function selectStation(station) {
     selectedStation = station;
-    showQueryForm();
 }
 
 initIntroHint();
 initSearch(selectStation);
 initQueryForm(setAreasVisible);
-initReachability(() => selectedStation, refreshResultList);
+initReachability(async () => (await settleStation(selectStation) ? selectedStation : null), showReached);
 
 const deepLink = readDeepLink();
 const linkedStation = deepLink ? fillFormFromLink(deepLink) : Promise.resolve(null);
@@ -109,7 +114,10 @@ Promise.all([coveredCountries, homeCountry, linkedStation, searchedFromLink])
         startBrowserEngine(station ?? centreOf(bounds));
     });
 
-/** Fills the form with the search a shared link describes; answers its station, or null if it doesn't exist. */
+/**
+ * Fills the form with the search a shared link describes; answers its station, or null if it doesn't exist or the
+ * visitor has typed another meanwhile.
+ */
 async function fillFormFromLink({ stationId, query }) {
     let station;
     try {
@@ -119,6 +127,7 @@ async function fillFormFromLink({ stationId, query }) {
         if (!await isUpdatingTimetables()) showStatus('error', t('status.linkedStationMissing'));
         return null;
     }
+    if (isStationTyped()) return null;
     applyQuery(query);
     setStation(station, selectStation);
     return station;

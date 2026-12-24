@@ -174,7 +174,6 @@ class BrowserDataFileTest {
         TimetableStoreBuilder.Parts parts = TimetableStoreBuilder.withoutTripNames(StationTable.of(ids),
                 new int[] {0, 2}, new int[] {0, 1}, new int[] {3600, TimetableStore.NO_LEG},
                 new int[] {TimetableStore.NO_LEG, 4200}, dayPatterns.build(), new int[] {everyDay}, new byte[1]);
-        assertThat(TimetableStore.of(parts).isRegularDeparture(0)).isTrue();
         TimetableStore noneRegular = TimetableStore.of(parts, new long[1]);
         ServedGraph served = new ServedGraph(Map.of("x:A", Station.builder().id("x:A").build(),
                 "x:B", Station.builder().id("x:B").build()), Map.of(), TripInfos.EMPTY, noneRegular, List.of(),
@@ -196,7 +195,7 @@ class BrowserDataFileTest {
                 new int[] {86_000, 89_990, noLeg, 89_600, 93_590, noLeg, noLeg, noLeg},
                 new int[] {noLeg, 90_000, 100_000, noLeg, 93_600, 103_600, noLeg, noLeg},
                 dayPatterns.build(), new int[] {everyDay, everyDay, everyDay}, new byte[3]);
-        TimetableStore store = TimetableStore.of(parts);
+        TimetableStore store = TimetableStore.of(parts, new long[] {0b11011});
         ServedGraph served = new ServedGraph(Map.of("x:A", Station.builder().id("x:A").build(),
                 "x:B", Station.builder().id("x:B").build(), "x:C", Station.builder().id("x:C").build()), Map.of(),
                 TripInfos.EMPTY, store, List.of(), StationSearchIndex.Index.EMPTY);
@@ -216,7 +215,7 @@ class BrowserDataFileTest {
     }
 
     private static FeedTimespan feed(String source, LocalDate firstDay, LocalDate lastDay) {
-        return new FeedTimespan(source, new FeedValidity(firstDay, lastDay), List.of());
+        return new FeedTimespan(source, new FeedValidity(firstDay, lastDay), List.of(), List.of());
     }
 
     private BrowserDataFile.BrowserData writeAndRead(ServedGraph served) throws IOException {

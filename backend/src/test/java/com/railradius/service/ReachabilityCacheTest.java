@@ -7,6 +7,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
+import java.time.Instant;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static com.railradius.service.GtfsTestFixtures.VISITOR;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -15,6 +18,9 @@ class ReachabilityCacheTest {
 
     private static final String START_ID = "alpha:A1";
     private static final int MAX_TRANSFERS = 3;
+    // Around midnight on the timetables' clock, an hour ahead of UTC
+    private static final Instant LAST_EVENING = Instant.parse("2026-01-31T22:59:00Z");
+    private static final Instant NEXT_DAY = Instant.parse("2026-01-31T23:01:00Z");
 
     @TempDir
     static Path tempDir;
@@ -84,6 +90,61 @@ class ReachabilityCacheTest {
         assertThat(cache.contains(key(1))).as("cut down from it").isFalse();
     }
 
+    // Eta's trains run for the last time on 31 January
+    @Test
+    void aStoredResultDoesNotOutliveItsDay(@TempDir Path dir) throws Exception {
+        AtomicReference<Instant> now = new AtomicReference<>(LAST_EVENING);
+        TransitGraph graph = new TransitGraph(now::get);
+        ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(graph);
+        GtfsTestFixtures.dataService(dir, graph, cache, "eta").loadFromFiles();
+        store(graph, cache, etaKey(1));
+        assertThat(cache.get(etaKey(1)).orElseThrow().paths("eta:H2")).isNotEmpty();
+
+        now.set(NEXT_DAY);
+
+        assertThat(cache.contains(etaKey(1))).as("also asked by the warmer").isFalse();
+        assertThat(cache.contains(etaKey(0))).as("cut down from it").isFalse();
+        store(graph, cache, etaKey(1));
+        assertThat(cache.get(etaKey(1)).orElseThrow().paths("eta:H2")).as("searched again").isEmpty();
+    }
+
+    // Else the results of one day would hold the places of the next day's until each is pushed out
+    @Test
+    void theFirstResultOfADayFreesTheMemoryOfTheDayBefore(@TempDir Path dir) throws Exception {
+        AtomicReference<Instant> now = new AtomicReference<>(LAST_EVENING);
+        TransitGraph graph = new TransitGraph(now::get);
+        ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(graph);
+        GtfsTestFixtures.dataService(dir, graph, cache, "eta").loadFromFiles();
+        store(graph, cache, etaKey(0));
+        store(graph, cache, etaKey(2));
+        assertThat(cache.getStats()).containsEntry("rawPathCacheEntries", 2L);
+
+        now.set(NEXT_DAY);
+        store(graph, cache, etaKey(1));
+
+        assertThat(cache.getStats()).containsEntry("rawPathCacheEntries", 1L);
+        assertThat(cache.contains(etaKey(1))).isTrue();
+    }
+
+    @Test
+    void aSearchThatRunsOverMidnightIsNotStoredForTheNewDay(@TempDir Path dir) throws Exception {
+        AtomicReference<Instant> now = new AtomicReference<>(LAST_EVENING);
+        TransitGraph graph = new TransitGraph(now::get);
+        ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(graph);
+        GtfsTestFixtures.dataService(dir, graph, cache, "eta").loadFromFiles();
+        SearchAdmission.SearchListener midnightInTheFirstRound = new SearchAdmission.SearchListener() {
+            @Override
+            public void roundPaths(Map<String, CompactResult.PathSummary> paths) {
+                now.set(NEXT_DAY);
+            }
+        };
+
+        GtfsTestFixtures.admission(graph, cache).admit(VISITOR, etaKey(1), midnightInTheFirstRound);
+
+        assertThat(now).hasValue(NEXT_DAY);
+        assertThat(cache.contains(etaKey(1))).isFalse();
+    }
+
     @Test
     void lookupsAreCountedAsHitCutDownOrMissAndEntriesAreGauged() {
         MeterRegistry meters = new SimpleMeterRegistry();
@@ -107,6 +168,10 @@ class ReachabilityCacheTest {
 
     private static void store(TransitGraph graph, ReachabilityCache cache, SearchOptions options) {
         GtfsTestFixtures.admission(graph, cache).admit(VISITOR, options, SearchAdmission.SearchListener.NONE);
+    }
+
+    private static SearchOptions etaKey(int transfers) {
+        return new SearchOptions("eta:H1", transfers, 0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS);
     }
 
     private static SearchOptions key(int transfers) {

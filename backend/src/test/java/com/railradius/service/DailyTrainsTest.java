@@ -35,7 +35,7 @@ class DailyTrainsTest {
         // As if the later days came from trains zeta shares with a feed that runs longer
         FeedValidity fiveWeeks = new FeedValidity(LocalDate.of(2026, 1, 5), LocalDate.of(2026, 2, 8));
 
-        DailyTrains trains = DailyTrains.of(store, List.of(new FeedTimespan("zeta", fiveWeeks, List.of())));
+        DailyTrains trains = DailyTrains.of(store, List.of(new FeedTimespan("zeta", fiveWeeks, List.of(), List.of())));
 
         assertThat(between(store, trains, "zeta:Z2", "zeta:Z7")).as("daily").isEqualTo(1);
         assertThat(between(store, trains, "zeta:Z1", "zeta:Z10")).as("daily from 2 February on")

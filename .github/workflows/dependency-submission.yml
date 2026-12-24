@@ -4,7 +4,8 @@ name: Dependency submission
 
 on:
   push:
-    branches: [main]
+    # The default branch: GitHub raises and closes alerts only from what is submitted for that one
+    branches: [dev]
     paths:
       - backend/pom.xml
       - .github/workflows/dependency-submission.yml

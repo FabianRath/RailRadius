@@ -20,7 +20,7 @@ Tiny feeds. `GtfsTestFixtures` zips each folder to `gtfs_<name>.zip`, where the 
   - V3/V4/V5 R7: G5 11:00/12:00/13:00 → G7; V6/V7/V8 R7: G6 14:00/15:00/16:00 → G7
   - W1 IC9: D1 08:00 → D2 08:40; W2 IC9: D1 09:00 → D3 09:40
   - W3/W4/W5 IC9: D4 11:00/12:00/13:00 → D6, the same trains as V3–V5, so G5 and D4 merge (B22 test)
-  - W6/W7/W8 IC9: D5 14:05/15:05/16:05 → D6, 5 min off V6–V8, so G6 and D5 stay apart
+  - W6/W7/W8 IC9: D5 14:05/15:00/16:00 → D6: only two are the same trains as V6–V8, one too few, so G6 and D5 stay apart
   - V9 R7: G8 17:00 → G7; W9 IC9: D7 17:30 → D6 (no shared train)
   - V10 R7: G9 18:00 → G7; W10 IC9: D8 18:30 → D6; V11 R7: G10 19:00 → G7; W11 IC9: D9 19:30 → D6 (no shared trains)
 - **kappa** + **lambda** (only loaded together, by the foreign-stop tests). `borders.geojson` puts made-up country KA at lon 30–31 and LA at lon 31–32 (lat 50–51); every other feed lies outside both. kappa: K1 Kappa Central, K2 Kappa East, K5 Kappa North, K7 Kappa West (in KA, so kappa's home is KA), K3 Lambda Gate, K4 Lambda Field and K6 Lambda Dorf (LA) (in LA); lambda: L1 Lambdastadt Ost (~700 m from K3), L2 Lambdastadt, L3 Lambda Dorf (~2 km from K6), L4 Lambda Field Ost (~2 km from K4). K3 merges into L1; K6 merges into L3, the same name once "(LA)" is dropped (B30); K4 has no lambda station within 1 km nor one of the same name and stays. K8 Lambda Hafen (LA) merges by name with L5 Lambda Hafen Hbf (~35 m) and, better connected, stays canonical; the foreign-stop rule then leaves it alone instead of moving both onto L6 Nordkreuz (~330 m; #78). K9 Kappa Nordwest and K10 Kappa Nordost lie in KA. L7 Lambdaheim Station (Platform 1), L8 Lambdaheim Station (Platform 2) and L10 Lambdaheim Station, ~20 m apart with no parent station, become one station named Lambdaheim Station (#77); L9 Lambda Ost.
@@ -37,6 +37,7 @@ Tiny feeds. `GtfsTestFixtures` zips each folder to `gtfs_<name>.zip`, where the 
   - GT4 RE7, DB Regio, type 106, "04711": GK 11:00 → GH 15:00 (no rule, → "4711")
   - GT5 line 823 of agency BX "Germany Bus", type 100: GK 16:00 → GB Germany Busplatz 16:30. The tests' `not-rail.txt` names the agency, so the trip is dropped and GB, which nothing else serves, is reported as removed (#129)
   - GT6 line "SEV" of DB Regio, type 106, a replacement bus: GK 17:00 → GE Germany Ersatzhalt 17:20. The tests' `not-rail.txt` names the route, so the trip is dropped and GE is reported as removed (#244)
+  - GT7 on the RE7 route of DB Regio, a replacement bus that only its stops mark: GKB (`vehicle_type` 700, beside GK and of the same name, so one station with it) 18:00 → GV Germany Vorplatz (700) 18:20; the feed's other stops have type 100. The tests' `not-rail.txt` drops trips calling at stops of type 700, so GK keeps only its trains and GV is reported as removed
 - **testjapan** (loaded alone, by the not-rail test of #244): JC Japan C, JA Japan A, JM1 Japan Metro One, JM2 Japan Metro Two, JB Japan B, JD Japan D, JE Japan E. The tests' `not-rail.txt` has a `stop` rule for JM1 and JM2 and an `edge` rule for JE and JD, so trips are cut there
   - JT1 through train of "Japan Private Rail", type 106: JC 08:00 → JA 08:10 → JM1 08:15 → JM2 08:20 → JB 08:25 → JD 08:35. Its parts JC → JA and JB → JD stay
   - JT2 of "Japan City Metro", type 106: JA 09:00 → JM1 09:05 → JM2 09:10 → JB 09:15. No part has two stops, so it vanishes and leaves no JA → JB edge
@@ -56,10 +57,11 @@ Tiny feeds. `GtfsTestFixtures` zips each folder to `gtfs_<name>.zip`, where the 
   - ZT8 ALL: Z2 09:50 → Z7 10:20; ZT9 WD: Z7 10:40 → Z8 11:10. Z8 is reached via ZT7 (weekend), ZT8, ZT9 (weekdays): each transfer shares a day, the whole journey none
   - ZT10 WD and ZT11 WE: both Z1 07:00 → Z9 07:40, one train published as two trips that differ only in their days
   - ZT12 LATE: Z1 12:00 → Z10 12:30. It starts running more than 4 weeks after the tests' today, 2026-01-01, so the search doesn't board it then (#274)
-- **eta** (loaded alone, by the rare-train tests of B26; route HR "NJ", HT1–HT7 and HT11–HT13 have a train number, HT8–HT10 none): H1 Eta Start, H2 Eta End, H3 Eta Far, H4 Eta Special, H5 Eta Split, H6 Eta Unnumbered, H7 Eta Junction, H8 Eta Variant End. Services in January 2026: REG daily 5–31 Jan (27 days), FEW 8 days, RARE 2 days, SPLITA and SPLITB 4 days each (calendar_dates only)
+- **eta** (loaded alone, by the rare-train tests of B26; route HR "NJ", HT1–HT7 and HT11–HT14 have a train number, HT8–HT10 none): H1 Eta Start, H2 Eta End, H3 Eta Far, H4 Eta Special, H5 Eta Split, H6 Eta Unnumbered, H7 Eta Junction, H8 Eta Variant End. Services in January 2026: REG daily 5–31 Jan (27 days), FEW 8 days, RARE 2 days, SEVEN 7 days, SPLITA and SPLITB 4 days each (calendar_dates only); LONG until 29 March has no trips, but makes the feed long enough for the limit of 8 days, and without it the limit is 4
   - HT1 "469" REG: H1 08:00 → H2 10:00; HT2 "479" FEW: H1 08:20 → H2 10:00 (20 min faster, under half the days)
   - HT3 "471" REG: H1 08:00 → H3 11:00; HT4 "473" FEW: H1 08:30 → H3 10:20 (70 min faster)
   - HT5 "499" RARE: H1 09:00 → H4 09:30 (dropped at load, so H4 is no station)
+  - HT14 "485" SEVEN: H1 10:00 → H4 10:30 (one day short of the limit, so dropped too)
   - HT6 "481" SPLITA and HT7 "481" SPLITB: H1 12:00 → H5 13:00 (one train with 8 days, kept)
   - HT8 RARE, no number: H1 14:00 → H6 14:30 (dropped at load, so H6 is no station; B32)
   - HT9 SPLITA and HT10 SPLITB, no number: H1 15:00 → H5 16:00 (same route, first stop and departure, so one train with 8 days, kept)
@@ -74,6 +76,8 @@ Tiny feeds. `GtfsTestFixtures` zips each folder to `gtfs_<name>.zip`, where the 
 - **pi** + **rho** (loaded together, by the time zone test of #242; around London and Brussels, far from every other feed): pi's `agency_timezone` is `Europe/Brussels` (like Eurostar's), rho's `Europe/London`, an hour behind. pi: PB Pi Brussels, PL St Pancras (`stop_timezone` `Europe/London`); rho: RL St Pancras (~15 m from PL, merged by name), RC Rho Cambridge
   - PT1 PX "9002": PB 06:00 → PL 08:00 (Brussels time, 07:00 in London)
   - RT1 RT: RL 06:50 → RC 07:30; RT2 RT: RL 07:20 → RC 08:00 (London time). Only RT2 leaves after PT1 arrives; compared without the zones, PT1 would arrive after both
+- **utcstops** (loaded with pi, by the test of a feed in UTC; in Belgium, far from every other feed but pi): `agency_timezone` `UTC`, as Trenitalia's French feed has. YG UTC Gent, YN UTC Namur
+  - YT1 PS "11": YG 05:00 → YN 06:10 (UTC, 06:00 → 07:10 in Brussels)
 - **testamerica** (the first feed outside Europe, #257; `agency_timezone` `America/New_York`; around New York, in two US states, far from every other feed, so its stations are a network and region of their own, `north-america`, with the app's borders): AM1 America New York (NY), AM2 America Newark (NJ), AM3 America Trenton (NJ), AM4 America Philadelphia (PA)
   - AT1 NE "101": AM1 08:00 → AM2 08:20/08:22 → AM3 09:00; AT2 NE "102": AM3 10:00 → AM2 10:38/10:40 → AM1 11:00
   - AT3 NE "103": AM1 07:00 → AM3 08:30 → AM4 09:30, `railradius_quality` CONVERTED (the only trip with the column, #259). From AM1, AT1 reaches AM3 faster, so only AM4 is reached through estimated days
@@ -91,5 +95,11 @@ Tiny feeds. `GtfsTestFixtures` zips each folder to `gtfs_<name>.zip`, where the 
 - **iota** (loaded alone, by the round-trip test of F24): I1 Iota Start, I2 Iota Hub, I3 Iota Loop, I4 Iota End
   - IT1: I1 08:00 → I2 09:00; IT4: I2 11:30 → I4 12:00 (a 150 min wait at I2)
   - IT2: I2 09:30 → I3 10:00; IT3: I3 10:30 → I2 11:00. With waits of at most 60 min, I4 is reached only by riding I2 → I3 → I2
+- **halfminute** (loaded alone, by the clock minutes tests): U1 Half Start, U2 Half First Halt, U3 Half Second Halt, U4 Half Hub, U5 Half End, U6 Half Too Soon. Times on the half minute, as Czechia and Poland publish them
+  - UT1 RE5: U1 08:00:00 → U2 08:14:30/08:15:00 → U3 08:29:30/08:30:00 → U4 08:44:30, 44 clock minutes whatever the stops between
+  - UT2 RE5: U4 08:50:00 → U5 09:20:30 (a wait of 5:30, 6 by the clock); UT3 RE5: U4 08:49:00 → U6 09:10:00 (4:30, though 5 by the clock, so not caught with a 5 minute minimum)
 - **theta** (loaded alone, by the same-result tests of #32; `calendar.txt`: ALL every day 2026-01-05 – 2026-03-29): Q1 Theta Start, Q2 Theta Hub, Q3 Theta North, Q4 Theta South
   - QT1 RE3: Q1 08:00 → Q2 08:30 → Q3 09:00; QT2 RE3: Q1 08:00 → Q2 08:30 → Q4 09:10. Two trains, equally good from Q1 to Q2, so not merged into one trip; the search rides the one first in trip ID order there
+- **testchina** (loaded alone, by the feed fix tests of `WorldFeedFixesTest`): CA China Start, CB China Midnight, CC China End
+  - CT1: CA 22:00 → CB 47:50/24:09 → CC 25:00. The train stands at CB over midnight and the feed gives that arrival a day too late, as China's does; it is loaded as 23:50
+  - CT2: CA 24:40 → CB 24:54/01:08 → CC 01:30. Its times restart after midnight while it stands at CB, as one Swiss trip's do; its arrival stays 24:54

@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
+import java.time.Instant;
+import java.time.LocalDate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -25,5 +27,17 @@ class TransitGraphTest {
         assertThat(graph.getStation("alpha:A1")).isNull();
         assertThat(graph.getStation("omega:O1")).isNotNull();
         assertThat(graph.served().searchIndex().ranked()).extracting("id").doesNotContain("alpha:A1");
+    }
+
+    // The page takes its own today from this clock too (timetableToday), and a server's zone is often UTC
+    @Test
+    void todayChangesAtMidnightOnTheTimetablesClock() {
+        assertThat(today("2026-01-31T22:59:59Z")).isEqualTo("2026-01-31");
+        assertThat(today("2026-01-31T23:00:00Z")).isEqualTo("2026-02-01");
+        assertThat(today("2026-07-31T22:00:00Z")).as("in summer time").isEqualTo("2026-08-01");
+    }
+
+    private static LocalDate today(String instant) {
+        return LocalDate.ofEpochDay(new TransitGraph(() -> Instant.parse(instant)).todayEpochDay());
     }
 }
