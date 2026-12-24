@@ -80,6 +80,7 @@ public class StationDeduplicator {
     void deduplicate(RailNetwork network) {
         log.info("=== Station deduplication ===");
         assignCountries(network);
+        UtcStations.giveLocalZones(network.stations());
         // In ID order: the network's own order is that of a hash map
         List<Station> stations = network.stations().stream().sorted(Comparator.comparing(Station::getId)).toList();
         StationMerges merges = new StationMerges(network);

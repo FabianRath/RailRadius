@@ -137,6 +137,17 @@ class ReachabilityServiceTest {
         assertThat(cambridge.getTotalDurationMinutes()).isEqualTo(180);
     }
 
+    @Test
+    void stationsOfAFeedInUtcShowTheTimeOfTheirNeighbours(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.load(dir, "pi", "utcstops");
+        ReachableStation namur = find(query(graph, "utcstops:YG", 0, 0, 180), "utcstops:YN").orElseThrow();
+
+        // YT1 runs from 05:00 to 06:10 UTC, an hour behind Brussels in winter
+        assertThat(namur.getLegs())
+                .extracting(JourneyLeg::getDepartureTime, JourneyLeg::getArrivalTime, JourneyLeg::getDurationMinutes)
+                .containsExactly(tuple("06:00:00", "07:10:00", 70));
+    }
+
     // #257: the test feed in America is a network of its own, far from Europe's
     @Test
     void searchesNeverCrossBetweenEuropeAndAmerica(@TempDir Path dir) throws Exception {
