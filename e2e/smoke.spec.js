@@ -172,6 +172,7 @@ test('Go with a name stations of several towns share opens the list and searches
     await page.locator('#searchInput').fill(SHARED_NAME);
     await page.locator('#calculateBtn').click();
 
+    await expect(page.locator('#stationResults [role="status"]')).toHaveText('Pick a station first');
     await expect(page.locator('#stationResults .station-item')).not.toHaveCount(0);
     await expect(page.locator('#searchInput')).toHaveValue(SHARED_NAME);
     await expect(page.locator('#reachableCount')).toHaveText('—');
