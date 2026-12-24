@@ -1,6 +1,5 @@
 package com.railradius.service;
 
-import com.railradius.dto.FlaggedStation;
 import com.railradius.dto.GtfsLoadStatus;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -8,8 +7,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import jakarta.annotation.PostConstruct;
-import java.nio.file.Path;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -22,10 +19,7 @@ public class GtfsDataService {
 
     private final TransitGraph graph;
     private final GtfsFeedLoader feedLoader;
-    private final StationSanity stationSanity;
-    private final StationDeduplicator deduplicator;
-    private final StationDisplayNames stationDisplayNames;
-    private final NetworkRegions networkRegions;
+    private final GtfsStoreBuilder storeBuilder;
     private final BinaryCacheStore binaryCacheStore;
     private final ReachabilityCache reachabilityCache;
     private final GtfsLoadProgress loadProgress;
@@ -93,32 +87,9 @@ public class GtfsDataService {
     }
 
     private void buildGraphFromFiles() {
-        long startMs = System.currentTimeMillis();
         RailNetwork network = new RailNetwork();
         loadingNetwork = network;
-        List<Path> zips = feedLoader.loadDirectory(gtfsDirectory.path().toString(), network, loadProgress,
-                graph.todayEpochDay());
-        long durationMs = System.currentTimeMillis() - startMs;
-        loadProgress.enter(GtfsLoadProgress.Phase.MERGING);
-        // Before the merge, so each flagged stop is reported as its feed has it
-        List<FlaggedStation> flagged = stationSanity.flag(network);
-        deduplicator.deduplicate(network);
-        stationSanity.publish(network, flagged);
-        networkRegions.assign(network);
-
-        long connected = network.connectedStationCount();
-        log.info("=== Loading complete in {}ms ===", durationMs);
-        log.info("Total stations  : {} ({} connected, {} isolated)",
-                network.stationCount(), connected, network.stationCount() - connected);
-        log.info("Graph nodes     : {}", network.nodeCount());
-        log.info("Total edges     : {}", network.edgeCount());
-
-        loadProgress.enter(GtfsLoadProgress.Phase.SAVING);
-        BinaryCacheStore.BinaryCacheData served = network.servedData(graph.todayEpochDay());
-        BinaryCacheStore.BinaryCacheData data =
-                served.withDisplayNames(stationDisplayNames.of(network, served.stations()));
-        binaryCacheStore.save(data, zips);
-        serve(data);
+        serve(storeBuilder.build(gtfsDirectory.path(), network, loadProgress, graph.todayEpochDay()));
     }
 
     /**

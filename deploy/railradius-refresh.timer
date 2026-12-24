@@ -1,0 +1,11 @@
+[Unit]
+Description=Weekly RailRadius data refresh
+
+[Timer]
+# At night, when few search. Tuesday: publishers change timetables on Sundays, and this leaves them a day to repair one
+OnCalendar=Tue *-*-* 02:30:00
+# Catches up after a downtime
+Persistent=true
+
+[Install]
+WantedBy=timers.target

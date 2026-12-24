@@ -1,0 +1,20 @@
+austria:Pat:49:1349 Wien Hauptbahnhof (hub, many night trains)
+france:StopArea:OCE87271007 Paris Gare du Nord
+slovakia:5613850 Pribeník (rural halt)
+netherlands:stoparea:17843 Utrecht Centraal (NS, split trips)
+germany:de:09162:100 München Hbf
+switzerland:8503000 Zürich HB
+switzerland:8500010 Basel SBB (border)
+austria:Pat:45:50002 Salzburg Hauptbahnhof (border)
+belgien:gs:nmbssncb:S8814001 Bruxelles-Midi
+great-britain:910GSTPX London St Pancras International
+denmark:000008600626 København H
+sweden:740000001 Stockholm Centralstation (night trains)
+finland:HKI Helsinki
+finland:KLI Kolari (rural terminus, night train)
+spain:60000 Madrid-Puerta de Atocha
+italy:IT::StopPlace:otherTRENITALIA:830008409 Roma Termini
+czechia:czptt:stop:CZ:57076 Praha hlavní nádraží
+romania:10017 Bucureşti Nord (night trains)
+japan:1748 Tokyo
+amtrak:NYP New York Penn Station

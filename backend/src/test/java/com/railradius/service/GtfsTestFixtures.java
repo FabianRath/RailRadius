@@ -207,10 +207,11 @@ final class GtfsTestFixtures {
             throws IOException {
         Path gtfsDir = zipFeeds(tempDir, feedFolders);
         GtfsDataService service = new GtfsDataService(graph, feedLoader,
-                new StationSanity(countryLocator, binaryCacheStore(tempDir)),
-                new StationDeduplicator(countryLocator), new StationDisplayNames(),
-                new NetworkRegions(), binaryCacheStore(tempDir),
-                reachabilityCache, loadProgress, browserDataStore(tempDir, graph), NO_TRACK_LINES,
+                new GtfsStoreBuilder(feedLoader, new StationSanity(countryLocator, binaryCacheStore(tempDir)),
+                        new StationDeduplicator(countryLocator), new NetworkRegions(), new StationDisplayNames(),
+                        binaryCacheStore(tempDir)),
+                binaryCacheStore(tempDir), reachabilityCache, loadProgress, browserDataStore(tempDir, graph),
+                NO_TRACK_LINES,
                 new UntimedLines(UntimedLineData.EMPTY, countryLocator),
                 new GtfsDirectory(gtfsDir.toString()));
         return service;

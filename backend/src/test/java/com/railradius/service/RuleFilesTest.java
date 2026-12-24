@@ -28,6 +28,7 @@ class RuleFilesTest {
             Map.entry("not-rail.txt", NotRailRules.class),
             Map.entry("operator-short-names.txt", JoinedTrainInfo.class),
             Map.entry("placeholder-trips.txt", PlaceholderTrips.class),
+            Map.entry("refresh-starts.txt", RefreshStarts.class),
             Map.entry("regions.txt", NetworkRegions.class),
             Map.entry("route-types.txt", RouteTypes.class),
             Map.entry("station-aliases.txt", StationNameVariants.class),
