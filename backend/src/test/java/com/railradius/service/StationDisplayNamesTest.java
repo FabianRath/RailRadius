@@ -41,6 +41,8 @@ class StationDisplayNamesTest {
             amtrak  | Bakersfield, CA Amtrak Station   | Bakersfield
             marc    | DUFFIELDS W VA MARC eb           | DUFFIELDS W VA
             france  | Paris Est                        | Paris Est
+            france  | Paris Bercy Bourg. Pays d'Auv.   | Paris Bercy Bourgogne - Pays d'Auvergne
+            france-idf | Luxembourg                    | Paris Luxembourg
             """)
     void aFeedsAdditionsAreNotShown(String source, String name, String shown) {
         assertThat(new StationNameRules().apply(source, name)).isEqualTo(shown);
