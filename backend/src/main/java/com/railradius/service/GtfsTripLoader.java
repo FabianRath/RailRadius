@@ -286,7 +286,8 @@ public class GtfsTripLoader {
             int dayEarlier = st.arrivalSeconds() - GtfsTime.SECONDS_PER_DAY;
             if (st.arrivalSeconds() > st.departureSeconds() && dayEarlier <= st.departureSeconds()
                     && dayEarlier >= stopTimes.get(i - 1).departureSeconds()) {
-                stopTimes.set(i, new GtfsStopTime(st.stopId(), st.sequence(), dayEarlier, st.departureSeconds()));
+                stopTimes.set(i, new GtfsStopTime(st.stopId(), st.sequence(), dayEarlier, st.departureSeconds(),
+                        st.access()));
             }
         }
     }
