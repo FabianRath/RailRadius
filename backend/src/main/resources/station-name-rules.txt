@@ -167,6 +167,9 @@ marc;(?: STATION)? MARC(?: [nsew]b)?$;
 # "Inca Estació (215)"
 spain-mallorca; Estació \(\d+\)$;
 spain-mallorca;^Estació Intermodal$;Palma Estació Intermodal
+# Irun's main station is Renfe's; Euskotren's own "Irun" is the stop at Colón square
+spain-euskotren;^Belaskoenea-Irun$;Irun
+spain-euskotren;^Irun$;Irun Kolon
 # Capitals the casing of a feed without small letters takes away (StationNameCasing): "Ｊｒ難波"
 japan;Ｊｒ;ＪＲ
 japan;Ｉｒ;ＩＲ
