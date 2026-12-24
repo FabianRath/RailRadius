@@ -50,7 +50,9 @@ france-idf;IDFM:71359;merge;france:StopArea:OCE87113001
 france-idf;IDFM:71135;merge;france:StopArea:OCE87547000
 france-idf;IDFM:71139;merge;france:StopArea:OCE87391003
 # The same name in both feeds, but the Transilien feed's stop has more trains and would take the station over: links
-# to the French ID would break, and Paris Saint-Lazare would become "Gare Saint-Lazare"
+# to the French ID would break, and Paris Saint-Lazare would become "Gare Saint-Lazare" and Aéroport Charles de Gaulle
+# 2 TGV "Aéroport CDG (Terminal 2) - TGV"
+france-idf;IDFM:73699;merge;france:StopArea:OCE87271494
 france-idf;IDFM:66741;merge;france:StopArea:OCE87415893
 france-idf;IDFM:411429;merge;france:StopArea:OCE87276113
 france-idf;IDFM:69254;merge;france:StopArea:OCE87271536
