@@ -36,6 +36,19 @@ class GtfsTimeTest {
     }
 
     @Test
+    void diffCountsClockMinutesSoPartsAddUpToTheWhole() {
+        int departure = GtfsTime.parseSeconds("08:00:00");
+        int arrival = GtfsTime.parseSeconds("08:04:30");
+        int onwards = GtfsTime.parseSeconds("08:05:00");
+        int end = GtfsTime.parseSeconds("08:09:30");
+
+        assertThat(GtfsTime.diffMinutes(departure, end)).isEqualTo(9);
+        assertThat(GtfsTime.diffMinutes(departure, arrival) + GtfsTime.diffMinutes(arrival, onwards)
+                + GtfsTime.diffMinutes(onwards, end)).isEqualTo(9);
+        assertThat(GtfsTime.diffMinutes(GtfsTime.parseSeconds("23:59:30"), 30)).isEqualTo(1);
+    }
+
+    @Test
     void formatsDurationsWithHoursOnlyWhenNeeded() {
         assertThat(GtfsTime.formatDuration(125)).isEqualTo("2h 5m");
         assertThat(GtfsTime.formatDuration(45)).isEqualTo("45m");
