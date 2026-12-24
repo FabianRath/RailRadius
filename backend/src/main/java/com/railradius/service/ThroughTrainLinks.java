@@ -50,7 +50,7 @@ final class ThroughTrainLinks {
     // Of the shorter part's stations, how many the other part may pass too: a train may reverse and pass a few again
     private static final double MAX_SHARED_STATIONS = 1.0 / 3;
     // Of its way over the cut, how far a train at least gets from its start: one that turns round is another train
-    private static final double MIN_WAY_FORWARD = 0.35;
+    private static final double MIN_WAY_FORWARD = 0.45;
     private static final TrainNumberFeeds NUMBER_FEEDS = new TrainNumberFeeds();
 
     /** A trip pair the feed joins, with the days of the feed's own two trips: a merged trip may run on more. */

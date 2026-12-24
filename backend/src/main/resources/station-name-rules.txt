@@ -163,6 +163,7 @@ france; Hall \d.*$;
 france;^Paris Bercy Bourg\. Pays d'Auv\.$;Paris Bercy Bourgogne - Pays d'Auvergne
 # The RER's stop at the Jardin du Luxembourg, not the country's capital
 france-idf;^Luxembourg$;Paris Luxembourg
+marc;^UNION STATION MARC Washington$;Washington Union Station
 marc;(?: STATION)? MARC(?: [nsew]b)?$;
 # "Inca Estació (215)"
 spain-mallorca; Estació \(\d+\)$;
@@ -180,5 +181,6 @@ greece; Railway Station$;
 bulgaria;^T(?=ракия);Т
 bulgaria;^Бe(?=ло поле);Бе
 amtrak,capitol-corridor;^University-Santa Clara$;Santa Clara
+italy;C\.Le$;Centrale
 # The high-speed platforms ("PES") are the whole station
 italy;^NA Afragola PES$;Napoli Afragola

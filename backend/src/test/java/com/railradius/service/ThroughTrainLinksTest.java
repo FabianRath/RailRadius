@@ -22,7 +22,7 @@ import static org.assertj.core.api.Assertions.tuple;
 class ThroughTrainLinksTest {
 
     private static final String NAMES = "ABCDEFGHIJKL";
-    private static final int[] KILOMETERS = {0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 60, 45};
+    private static final int[] KILOMETERS = {0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 64, 60};
     private static final double KILOMETERS_PER_DEGREE = 111.32;
 
     private final RailNetwork network = new RailNetwork();
@@ -157,9 +157,9 @@ class ThroughTrainLinksTest {
         assertThat(links()).containsExactlyInAnyOrder("phi:2>chi:3", "phi:3>chi:5");
     }
 
-    // K is 60 km and L 45 km from A, on the way back from B, 100 km away: 0.43 and 0.29 of the way there and back
+    // K is 64 km and L 60 km from A, on the way back from B, 100 km away: 0.47 and 0.43 of the way there and back
     @Test
-    void aTrainThatEndsWithinAThirdOfItsWayFromItsStartHasTurnedRound() {
+    void aTrainThatEndsNearItsStartForTheWayItWentHasTurnedRound() {
         trip("phi:1", "100", "A 8:00, B 9:00");
         trip("chi:1", "100", "B 9:05, K 10:00");
         trip("phi:2", "200", "A 8:00, B 9:00");

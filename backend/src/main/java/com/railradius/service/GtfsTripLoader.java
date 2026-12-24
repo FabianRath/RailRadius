@@ -238,17 +238,16 @@ public class GtfsTripLoader {
             log.warn("  Batch: {} trips dropped for placeholder times (hops faster than any train)",
                     counts.droppedTooFast);
         }
-        if (counts.skippedNoMapping > 0 || counts.skippedSelfLoop > 0) {
-            log.warn("  Batch: {} edges added, {} skipped (no mapping), {} skipped (self-loop)",
-                    counts.added, counts.skippedNoMapping, counts.skippedSelfLoop);
+        if (counts.skippedNoStation > 0) {
+            log.warn("  Batch: {} edges added, {} stop times without a station left out", counts.added,
+                    counts.skippedNoStation);
         }
         return counts.added;
     }
 
     private static final class EdgeCounts {
         private int added;
-        private int skippedNoMapping;
-        private int skippedSelfLoop;
+        private int skippedNoStation;
         private int droppedTooFast;
     }
 
@@ -349,6 +348,7 @@ public class GtfsTripLoader {
         if (stopTimes.size() < 2) return;
         List<GtfsStopTime> mapped = stopTimes.stream()
                 .filter(st -> tables.rawToCanonicalStop().containsKey(st.stopId())).toList();
+        counts.skippedNoStation += stopTimes.size() - mapped.size();
         List<String> stopSequence = new ArrayList<>();
         mapped.forEach(st -> stopSequence.add(tables.rawToCanonicalStop().get(st.stopId())));
         if (stopSequence.size() < 2) return;
@@ -358,14 +358,6 @@ public class GtfsTripLoader {
             GtfsStopTime to = mapped.get(i + 1);
             String fromCanonical = tables.rawToCanonicalStop().get(from.stopId());
             String toCanonical = tables.rawToCanonicalStop().get(to.stopId());
-            if (fromCanonical == null || toCanonical == null) {
-                counts.skippedNoMapping++;
-                continue;
-            }
-            if (fromCanonical.equals(toCanonical)) {
-                counts.skippedSelfLoop++;
-                continue;
-            }
             connections.add(Connection.builder()
                     .tripId(tripId)
                     .routeName(tables.routes().get(trip.routeId()).name())

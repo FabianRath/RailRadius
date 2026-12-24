@@ -303,7 +303,10 @@ final class RailNetwork {
     }
 
     void addConnection(Connection connection) {
-        neighbors.computeIfAbsent(connection.getFromStopId(), k -> new HashSet<>()).add(connection.getToStopId());
+        // From one platform of a station to another, as in mergeConnections
+        if (!connection.getFromStopId().equals(connection.getToStopId())) {
+            neighbors.computeIfAbsent(connection.getFromStopId(), k -> new HashSet<>()).add(connection.getToStopId());
+        }
         connections.computeIfAbsent(edgeKey(connection.getFromStopId(), connection.getToStopId()),
                 k -> new ArrayList<>()).add(connection);
     }

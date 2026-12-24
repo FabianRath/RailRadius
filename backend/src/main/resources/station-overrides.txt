@@ -47,6 +47,8 @@ denmark;000000003264;merge;denmark:000008600669
 # Amtrak's Newark Liberty International Airport lies in the airport's P4 parking garage, 1.1 km south-east of the
 # station; the place is OSM's Amtrak station node 7015002886 (railway:ref EWR)
 amtrak;EWR;move;40.7044195;-74.1907347
+# The border on the bridge at Niagara Falls, no station
+amtrak;CBN;hide
 
 ## France: one station in two feeds under different names
 # Paris termini in the Transilien feed ("Gare de Lyon") and the French one ("Paris Gare de Lyon Hall 1 - 2"), 54-142 m
@@ -164,6 +166,8 @@ germany;de:12067:900310003:1:50;merge;germany:de:12067:900310031
 # Potůčky 3.4 km and Treviso Centrale 4.8 km from where the home feed and OSM have them
 germany;000000743054;merge;czechia:czptt:stop:CZ:74305
 italy-italo;IT::StopPlace:TRX;merge;italy:IT::StopPlace:otherTRENITALIA:830002712
+# NS's ski trains lie 1 km from the station, and Genève-Moûtiers went by way of Hamburg to reach theirs
+netherlands;stoparea:28347;merge;france:StopArea:OCE87741728
 # Amtrak's "Martin Airport" is MARC's, 942 m away
 amtrak;MSA;merge;marc:11979
 go-transit;00159;merge;via-rail:367

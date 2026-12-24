@@ -278,7 +278,8 @@ class StationMergeRulesTest {
         Station borderPoint = stop("de:2", "Zgorzelec(Gr)", 1400);
         Station firstBehind = stop("pl:1", "Zgorzelec", 1450);
         RailNetwork network = networkOf(lastBefore, borderPoint, firstBehind);
-        byte[] onlyPassesTheBorder = {StopAccess.OPEN, StopAccess.NO_BOARDING | StopAccess.NO_ALIGHTING, StopAccess.OPEN};
+        byte closed = StopAccess.NO_BOARDING | StopAccess.NO_ALIGHTING;
+        byte[] onlyPassesTheBorder = {StopAccess.OPEN, closed, StopAccess.OPEN};
         addTrain(network, "de:T1", 60, onlyPassesTheBorder, lastBefore, borderPoint, firstBehind);
         addTrain(network, "de:T2", 120, onlyPassesTheBorder, firstBehind, borderPoint, lastBefore);
         network.mergeStations(Map.of("de:2", "pl:1"));
