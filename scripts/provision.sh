@@ -128,6 +128,12 @@ fi
 if put "$deploy/journald.conf" /etc/systemd/journald.conf.d/railradius.conf 644; then
     systemctl restart systemd-journald
 fi
+# Ubuntu's rsyslog writes every entry a second time and rotates by its own rules, so journald's retention would not
+# hold for it. Its socket too, which would start it again
+if systemctl is-enabled --quiet rsyslog.service 2> /dev/null; then
+    systemctl disable --now rsyslog.service syslog.socket
+    say "stopped rsyslog. Its old files stay until you delete them: sudo bash -c 'rm -f /var/log/{syslog,auth.log,kern.log,ufw.log}*'"
+fi
 
 # SSH by key only, if the user who ran sudo can log in by key
 sshd_dropin=/etc/ssh/sshd_config.d/10-railradius.conf
