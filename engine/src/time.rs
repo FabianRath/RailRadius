@@ -9,9 +9,10 @@ const OVERNIGHT_WRAP_THRESHOLD_MINUTES: i32 = -60;
 /// The longest gap that [`diff_minutes`] counts as crossing midnight.
 pub const MAX_OVERNIGHT_GAP_SECONDS: i32 = SECONDS_PER_DAY + (OVERNIGHT_WRAP_THRESHOLD_MINUTES - 1) * SECONDS_PER_MINUTE;
 
-/// Whole minutes from one time to the other, a day added if it falls more than an hour back (overnight wrap).
+/// Minutes from one time to the other as a clock without seconds shows them, so legs and waits add up to the whole
+/// journey's; a day added if it falls more than an hour back (overnight wrap).
 pub fn diff_minutes(from_seconds: i32, to_seconds: i32) -> i32 {
-    let minutes = (to_seconds - from_seconds) / SECONDS_PER_MINUTE;
+    let minutes = to_seconds.div_euclid(SECONDS_PER_MINUTE) - from_seconds.div_euclid(SECONDS_PER_MINUTE);
     if minutes < OVERNIGHT_WRAP_THRESHOLD_MINUTES { minutes + MINUTES_PER_DAY } else { minutes }
 }
 
@@ -79,6 +80,16 @@ mod tests {
     fn diff_minutes_wraps_past_midnight() {
         assert_eq!(diff_minutes(23 * 3600 + 50 * 60, 10 * 60), 20);
         assert_eq!(diff_minutes(600, 0), -10);
+    }
+
+    #[test]
+    fn diff_minutes_counts_clock_minutes_so_parts_add_up_to_the_whole() {
+        // 08:00:00 - 08:04:30 - 08:05:00 - 08:09:30
+        let times = [28_800, 29_070, 29_100, 29_370];
+        let parts: i32 = times.windows(2).map(|pair| diff_minutes(pair[0], pair[1])).sum();
+        assert_eq!(parts, 9);
+        assert_eq!(parts, diff_minutes(times[0], times[3]));
+        assert_eq!(diff_minutes(86_370, 30), 1);
     }
 
     #[test]

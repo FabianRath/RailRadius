@@ -1,0 +1,4 @@
+route_id,service_id,trip_id
+UR,ALL,UT1
+UR,ALL,UT2
+UR,ALL,UT3

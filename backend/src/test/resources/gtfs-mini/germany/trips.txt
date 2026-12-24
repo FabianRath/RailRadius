@@ -5,3 +5,4 @@ L85,WD,GT3,000009,Hamburg
 LRE,WD,GT4,04711,Hamburg
 LBX,WD,GT5,,Busplatz
 LSEV,WD,GT6,,Ersatzhalt
+LRE,WD,GT7,,Vorplatz
