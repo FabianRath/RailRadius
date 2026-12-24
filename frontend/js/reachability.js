@@ -38,19 +38,22 @@ const ELAPSED_TICK_MS = 1000;
 let onResultsChange = () => {};
 
 /**
- * getSelectedStation returns a station search result (id, latitude, longitude, …) or null; resultsChanged receives
- * the shown query's stations by stop id each time they change, also while its search still runs. It is the live map:
- * read it, don't keep a copy of it per call, as a search with full data streams tens of thousands of stations.
+ * getSelectedStation resolves to the station the form names (id, latitude, longitude, …) or null; resultsChanged
+ * receives the shown query's stations by stop id each time they change, also while its search still runs. It is the
+ * live map: read it, don't keep a copy of it per call, as a search with full data streams tens of thousands of stations.
  */
 export function initReachability(getSelectedStation, resultsChanged) {
     onResultsChange = resultsChanged;
-    calculateBtn.addEventListener('click', () => {
+    calculateBtn.addEventListener('click', async () => {
         if (activeSearch) {
             cancelQuery();
-        } else if (getSelectedStation()) {
-            calculate(getSelectedStation());
+            return;
         }
+        const station = await getSelectedStation();
+        if (station) calculate(station);
     });
+    // Not only once a station is chosen: a name typed before the example station came in is searched too
+    calculateBtn.disabled = false;
 }
 
 /** A reachable station, or the start station: journeys begin there though the stream never sends it. */

@@ -51,7 +51,8 @@
                     <span class="board-from-icon" data-icon="search"></span>
                     <input type="text" id="searchInput" class="board-value station-search-input" placeholder="Search a station"
                            data-i18n-placeholder="board.searchPlaceholder"
-                           autocomplete="off" maxlength="100">
+                           autocomplete="off" maxlength="100"
+                           role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="stationList">
                     <small id="searchCountry" class="board-country"></small>
                 </div>
                 <div id="stationResults" class="station-results"></div>
