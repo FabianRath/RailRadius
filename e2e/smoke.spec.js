@@ -102,6 +102,13 @@ test('the arrow keys mark a result and Enter picks it', async ({ page }) => {
     await expect(page.locator('#stationResults .station-item')).toHaveCount(0);
 });
 
+test('a single station reached is counted in the singular', async ({ page }) => {
+    await openPage(page, '/?from=iota:I1&transfers=0');
+
+    await expect(page.locator('#reachableCount')).toHaveText('1');
+    await expect(page.locator('#reachableUnit')).toHaveText('station');
+});
+
 /** Without the engine's data the page searches on the server. */
 async function searchOnServer(page) {
     await page.route('**/api/browser-data**', route => route.abort());

@@ -16,7 +16,7 @@ export default {
     'board.noTimeLimit': 'Leave empty for no time limit',
     'board.hoursUnit': 'h',
     'board.waitAtChanges': 'Wait at changes',
-    'board.stations': 'stations',
+    'board.stations': { one: 'station', other: 'stations' },
     'board.go': 'Go',
     'board.pickStationFirst': 'Pick a station first',
     'board.stop': 'Stop',

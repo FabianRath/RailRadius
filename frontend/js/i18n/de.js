@@ -15,7 +15,7 @@ export default {
     'board.noTimeLimit': 'Leer lassen für keine Zeitgrenze',
     'board.hoursUnit': 'h',
     'board.waitAtChanges': 'Umstiegszeit',
-    'board.stations': 'Bahnhöfe',
+    'board.stations': { one: 'Bahnhof', other: 'Bahnhöfe' },
     'board.go': 'Los',
     'board.pickStationFirst': 'Erst einen Bahnhof wählen',
     'board.stop': 'Stopp',
