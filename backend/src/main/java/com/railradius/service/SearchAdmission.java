@@ -73,7 +73,7 @@ public class SearchAdmission {
         this.networkReach = networkReach;
         this.rateLimiter = rateLimiter;
         this.gate = gate;
-        this.inFlight = new InFlightSearches(waitCheck);
+        this.inFlight = new InFlightSearches(waitCheck, cache::isCurrent);
         this.deadline = deadline;
         this.meters = meters;
         Gauge.builder("railradius.search.gate.running", gate, SearchGate::running)

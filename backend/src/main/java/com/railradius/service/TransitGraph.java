@@ -3,9 +3,8 @@ package com.railradius.service;
 import com.railradius.model.Station;
 import org.springframework.stereotype.Component;
 
-import java.time.Clock;
+import java.time.InstantSource;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -21,20 +20,20 @@ import java.util.stream.IntStream;
 public class TransitGraph {
 
     private volatile ServedGraph served = ServedGraph.EMPTY;
-    private final Clock clock;
+    private final InstantSource clock;
 
     public TransitGraph() {
-        this(Clock.systemDefaultZone());
+        this(InstantSource.system());
     }
 
     /** {@code clock} says which days are past (B31). */
-    private TransitGraph(Clock clock) {
+    TransitGraph(InstantSource clock) {
         this.clock = clock;
     }
 
     /** A graph whose today is fixed, so a search gives the same result on every day it runs. */
     static TransitGraph withToday(LocalDate today) {
-        return new TransitGraph(Clock.fixed(today.atStartOfDay(ZoneOffset.UTC).toInstant(), ZoneOffset.UTC));
+        return new TransitGraph(InstantSource.fixed(today.atStartOfDay(FeedClock.REFERENCE_ZONE).toInstant()));
     }
 
     /** The served graph now; empty before a load. */
@@ -78,9 +77,12 @@ public class TransitGraph {
         return horizon.upcoming(days, todayEpochDay());
     }
 
-    /** Today by the graph's clock, which says which days are past (B31). */
+    /**
+     * Today on the timetables' clock, which says which days are past (B31): the server's own zone may be another, and
+     * the page keeps its results by this day too.
+     */
     int todayEpochDay() {
-        return (int) LocalDate.now(clock).toEpochDay();
+        return (int) LocalDate.ofInstant(clock.instant(), FeedClock.REFERENCE_ZONE).toEpochDay();
     }
 
     /** The trips in flat arrays for the search; empty before a load. */
