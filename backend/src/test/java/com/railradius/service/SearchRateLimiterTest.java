@@ -16,8 +16,8 @@ class SearchRateLimiterTest {
     private static final String IP = "192.0.2.1";
     private static final long NANOS_PER_SECOND = 1_000_000_000L;
     // The costs of the biggest search (5 transfers, 360-min max wait) and of a 2-transfer search at a 180-min max wait
-    private static final int BIG_COST = 87;
-    private static final int TWO_TRANSFER_COST = 5;
+    private static final int BIG_COST = 17;
+    private static final int TWO_TRANSFER_COST = 4;
     private static final int MAX_WAIT_MINUTES = 360;
     private static final int TABLE_WAIT_MINUTES = 180;
 
@@ -31,7 +31,7 @@ class SearchRateLimiterTest {
 
         assertThatThrownBy(() -> limiter.charge(IP, options(2, TABLE_WAIT_MINUTES)))
                 .isInstanceOf(SearchRefusal.class)
-                .hasMessageContaining("try again in 3 s");
+                .hasMessageContaining("try again in 2 s");
     }
 
     @Test
@@ -105,11 +105,11 @@ class SearchRateLimiterTest {
         SearchRateLimiter limiter = new SearchRateLimiter(BIG_COST, 1, nowNanos::get);
         limiter.charge(IP, options(5, MAX_WAIT_MINUTES));
 
-        assertThatThrownBy(() -> limiter.charge(IP, options(5, 0))).hasMessageContaining("try again in 43 s");
+        assertThatThrownBy(() -> limiter.charge(IP, options(5, 0))).hasMessageContaining("try again in 9 s");
         assertThatThrownBy(() -> limiter.charge(IP, options(5, TABLE_WAIT_MINUTES)))
-                .hasMessageContaining("try again in 65 s");
+                .hasMessageContaining("try again in 13 s");
         assertThatThrownBy(() -> limiter.charge(IP, options(5, MAX_WAIT_MINUTES)))
-                .hasMessageContaining("try again in 87 s");
+                .hasMessageContaining("try again in 17 s");
     }
 
     // The privacy policy promises an IP address is gone at the latest 200 s, the refill time, after the last search

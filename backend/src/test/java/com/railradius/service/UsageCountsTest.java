@@ -16,7 +16,7 @@ class UsageCountsTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 11, 24);
     // The cost of the biggest search, the least budget a client can have
-    private static final int SMALLEST_BUDGET = 87;
+    private static final int SMALLEST_BUDGET = 17;
 
     @TempDir
     Path tempDir;

@@ -24,10 +24,10 @@ import java.util.function.LongSupplier;
 @Slf4j
 public class SearchRateLimiter {
 
-    // A search's p50 time on the full data per max transfers at a 0-180 min wait at changes, in units of about 100 ms
-    // of the engine before S18, at least 1 (docs/HOSTING.md, "Baselines (S13)"). Today's engine is faster but has the
-    // same shape (S34). One entry per allowed max transfers, 0 to SearchOptions.MAX_TRANSFERS
-    private static final int[] COST_BY_MAX_TRANSFERS = {1, 1, 5, 17, 40, 65};
+    // A search's processor time on the full data per max transfers at a 0-180 min wait at changes, the engine's and what
+    // sending takes, in units of about 24 ms, at least 1 (docs/HOSTING.md, "Server since the new engine"). One entry per
+    // allowed max transfers, 0 to SearchOptions.MAX_TRANSFERS
+    private static final int[] COST_BY_MAX_TRANSFERS = {1, 1, 4, 8, 11, 13};
     // The time grows about linearly with the max wait at changes (S34): the cost scales with the max wait plus this, so
     // a 0-min max wait costs 2/3 of the table and the 360-min maximum 4/3
     private static final int WAIT_COST_OFFSET_MINUTES = 360;

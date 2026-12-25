@@ -482,7 +482,7 @@ Memory: the store +21 MB (135.7 → 157.0 MB: ride minutes per event, twin bits,
 
 ### Browser engine since 2026-12-25
 
-The search by days first (`engine/src/fast/`, decisions.md) against the one before, in Node on Europe's browser file of 24 December, 20 `full` starts, wait 5-180 min, three runs of each search, alone on the dev machine. p50 / p95 in ms:
+The search by days first (`engine/src/search/`, decisions.md) against the one before, in Node on Europe's browser file of 24 December, 20 `full` starts, wait 5-180 min, three runs of each search, alone on the dev machine. p50 / p95 in ms:
 
 | Transfers | Before | Now | Factor |
 |---|---|---|---|
@@ -494,6 +494,21 @@ The search by days first (`engine/src/fast/`, decisions.md) against the one befo
 | 5 | 1,321 / 2,162 | 186 / 261 | 7.1 / 8.3 |
 
 Within a journey limit, 5 transfers, one run: 5 h 1,424 / 2,430 to 78 / 381, 10 h 1,342 / 2,174 to 284 / 852, 24 h 1,373 / 2,158 to 682 / 1,234. The loaded timetable takes 83 MiB instead of 170, and a search with 5 transfers adds 45 (largest start 64) instead of 267 (538). On the page in Chromium (8 starts) the last station is drawn 454 instead of 1,945 ms after Go with 5 transfers, and 330 instead of 1,212 with 3.
+
+### Server since the new engine
+
+Full data of 24 December, 20 `full` starts, wait 5-180 min, `-XX:ActiveProcessorCount=4 -Xmx2g`, no warmer, one run, times at a client on the same machine, p50 / p95 in ms. 6 to 10 transfers with a build whose limit was raised:
+
+| Transfers | Last station before | Now | 8 clients at once before | Now |
+|---|---|---|---|---|
+| 1 | 42 / 115 | 29 / 81 | | |
+| 3 | 314 / 579 | 152 / 189 | | |
+| 5 | 551 / 837 | 205 / 222 | 1,779 / 4,977 (3.2 searches/s) | 537 / 748 (14.9/s) |
+| 6 | | 221 / 241 | | 570 / 1,076 (13.3/s) |
+| 8 | | 270 / 303 | | 707 / 1,467 (9.9/s) |
+| 10 | | 291 / 318 | | 923 / 1,306 (8.9/s) |
+
+The first station comes after 10 to 15 ms as before. Setting a journey limit after a search with 5 transfers: 5 h 69, 10 h 137, 24 h 274 (before 75 to 133, cut from the stored result). Peak working set 1,985 MB with up to 10 transfers, before 2,610 with up to 5. The timetable of a day is built in about 0.4 s at the first search. About 110 ms of a search with 5 transfers are Java's: JSON and gzip.
 
 ## Raising the transfer count in the browser (#187, 2026-11-29)
 The browser engine keeps its last search open up to 5 transfers and runs its remaining rounds while the worker waits, so a search that differs only in its transfer count goes on from where the last one stopped. `scripts/bench.sh browser` on the full data's browser file (`gtfs-store.bin`, data version `4317713fbe7ae0ec`, 34,747 stations; wait 0–180 min, Node 24, dev machine), against the engine of `main` before #194 built in a worktree, two runs each; p50 / p95 in ms.
