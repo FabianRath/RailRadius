@@ -424,9 +424,10 @@ test('the server streams stations whole until the page has their names, then by 
     await sendLabels();
 
     await page.locator('#transferInput').fill('3');
-    const secondStream = page.waitForResponse(response => response.url().includes(`${STREAM_PATH}?`));
+    const secondStream = page.waitForRequest(request => request.url().includes(`${STREAM_PATH}?`));
     await page.locator('#calculateBtn').click();
-    const events = await (await secondStream).text();
+    // Asked for again, as WebKit keeps no body of a stream the page has closed
+    const events = await (await page.request.get((await secondStream).url())).text();
 
     expect(events).toContain('"ids":[');
     expect(events).not.toContain(DESTINATION);
