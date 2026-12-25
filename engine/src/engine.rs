@@ -57,8 +57,8 @@ struct Loaded {
     file: Vec<u8>,
     today: i32,
     stations: Stations,
-    table: Timetable,
-    mode: Mode,
+    // None only after one could not be built
+    timetable: Option<(Mode, Timetable)>,
     scratch: Option<Scratch>,
     // The search whose paths the scratch holds, and how many changes the last request asked for of it
     searched: Option<Options>,
@@ -108,11 +108,11 @@ impl Engine {
         let data = data_file::read(&file)?;
         grow_memory(data.trips.event_count() * LOADED_BYTES_PER_EVENT);
         let stations = Stations::new(data.stations.len(), data.stations.text_bytes(), data.stations.iter())?;
-        let mode = Mode::Live;
-        let table = build(&data.trips, today, mode, Horizon::FourWeeks)?;
+        let table = build(&data.trips, today, Mode::Live, Horizon::FourWeeks)?;
         drop(data.trips);
+        let timetable = Some((Mode::Live, table));
         self.loaded =
-            Some(Loaded { file, today, stations, table, mode, scratch: None, searched: None, shown_transfers: 0 });
+            Some(Loaded { file, today, stations, timetable, scratch: None, searched: None, shown_transfers: 0 });
         Ok(())
     }
 
@@ -153,7 +153,7 @@ impl Loaded {
             max_transfers: options.max_transfers,
             max_journey_minutes: options.max_journey_minutes,
         };
-        let table = &self.table;
+        let (_, table) = self.timetable.as_ref().expect("a timetable just prepared");
         let scratch = self.scratch.get_or_insert_with(|| {
             grow_memory(SEARCH_BYTES);
             Scratch::new(table, THREADS)
@@ -170,22 +170,21 @@ impl Loaded {
 
     /// Builds the mode's and horizon's timetable in place of another one.
     fn prepare(&mut self, mode: Mode, horizon: Horizon) -> Result<(), String> {
-        if (self.mode, self.table.horizon) == (mode, horizon) {
+        if self.timetable.as_ref().is_some_and(|(built, table)| (*built, table.horizon) == (mode, horizon)) {
             return Ok(());
         }
         // Never two in memory at once
-        self.scratch = None;
-        self.table = Timetable::empty(0, horizon);
-        self.table = build(&data_file::read(&self.file)?.trips, self.today, mode, horizon)?;
-        self.mode = mode;
+        (self.scratch, self.timetable) = (None, None);
+        let table = build(&data_file::read(&self.file)?.trips, self.today, mode, horizon)?;
+        self.timetable = Some((mode, table));
         Ok(())
     }
 
     fn show_known(&self, on_round: &mut dyn FnMut(&[Found])) -> usize {
-        let Some(scratch) = &self.scratch else { return 0 };
-        let found: Vec<Found> = (0..self.table.station_count)
+        let Some(((_, table), scratch)) = self.timetable.as_ref().zip(self.scratch.as_ref()) else { return 0 };
+        let found: Vec<Found> = (0..table.station_count)
             .filter_map(|station| Some((station as u32, scratch.path(station, self.shown_transfers)?)))
-            .map(|(station, path)| shown(&self.table, scratch, station, path)).collect();
+            .map(|(station, path)| shown(table, scratch, station, path)).collect();
         if !found.is_empty() {
             on_round(&found);
         }
@@ -193,13 +192,13 @@ impl Loaded {
     }
 
     fn rides(&self, station_id: &str) -> Result<String, String> {
-        let (searched, scratch) = self.searched.as_ref().zip(self.scratch.as_ref()).ok_or("No search ran")?;
+        let searched = self.searched.as_ref().ok_or("No search ran")?;
+        let ((_, table), scratch) = self.timetable.as_ref().zip(self.scratch.as_ref()).ok_or("No search ran")?;
         if station_id == searched.start_id {
             return Ok("[]".to_string());
         }
         let path = self.stations.index_of(station_id).and_then(|station| scratch.path(station, self.shown_transfers))
             .ok_or_else(|| format!("Not shown: {station_id}"))?;
-        let table = &self.table;
         let mut rides: Vec<(u32, u32)> = scratch.rides_back(path).map(|(ride, left_at)| {
             (table.departures.place(ride.departure as usize), table.arrivals.place(left_at as usize))
         }).collect();
