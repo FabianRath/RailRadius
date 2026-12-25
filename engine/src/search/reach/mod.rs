@@ -74,7 +74,6 @@ pub struct Catch {
 pub struct Limits {
     pub min_wait: i32,
     pub max_wait: i32,
-    pub overnight_max_wait: i32,
 }
 
 /// What some stations in a row catch in a round, by departure.

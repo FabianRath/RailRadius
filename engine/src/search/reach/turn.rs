@@ -123,13 +123,13 @@ pub fn for_each_open(words: &[AtomicU64], range: Range<usize>, mut action: impl 
 fn days_of_others<'a>(round: &Round, arrivals: impl Iterator<Item = (&'a (i32, u32), &'a (u32, u32))> + Clone,
                       trip: usize, seconds: i32) -> u32 {
     let limits = round.limits;
-    let days_since = |shift: i32, max_wait: i32| {
-        let waits = seconds + shift - max_wait..=seconds + shift - limits.min_wait;
+    let days_since = |shift: i32| {
+        let waits = seconds + shift - limits.max_wait..=seconds + shift - limits.min_wait;
         arrivals.clone().filter(|(arrival, place)| {
             waits.contains(&arrival.0) && !round.table.same_train(trip, place.1 as usize)
         }).fold(0, |all, (arrival, _)| all | arrival.1)
     };
-    days_since(0, limits.max_wait) | days_since(SECONDS_PER_DAY, limits.overnight_max_wait) << 1 & ALL_DAYS
+    days_since(0) | days_since(SECONDS_PER_DAY) << 1 & ALL_DAYS
 }
 
 impl Turn {
@@ -157,8 +157,8 @@ impl Turn {
             let today = same_day.days(seconds - limits.max_wait, seconds - limits.min_wait);
             // Few departures are early enough to be waited for since the day before
             let next_day = seconds + SECONDS_PER_DAY;
-            let yesterday = if next_day - limits.overnight_max_wait <= last_arrival {
-                overnight.days(next_day - limits.overnight_max_wait, next_day - limits.min_wait)
+            let yesterday = if next_day - limits.max_wait <= last_arrival {
+                overnight.days(next_day - limits.max_wait, next_day - limits.min_wait)
             } else {
                 0
             };
@@ -220,9 +220,9 @@ impl Turn {
         self.arrivals.clear();
         let end = list.range(station).end;
         let mut from = 0;
-        for (shift, max_wait) in [(0, limits.max_wait), (SECONDS_PER_DAY, limits.overnight_max_wait)] {
+        for shift in [0, SECONDS_PER_DAY] {
             let latest = last - limits.min_wait + shift;
-            from = list.first_at(station, (first - max_wait + shift).max(0)).max(from);
+            from = list.first_at(station, (first - limits.max_wait + shift).max(0)).max(from);
             let to = if latest < 0 { from } else { list.first_at(station, latest + 1).max(from).min(end) };
             // Without a branch: which of them have rides of the last round is hard to foresee
             let mut kept = self.places.len();

@@ -102,8 +102,10 @@ final class SearchSnapshot {
             for (int maxTransfers = 0; maxTransfers <= MAX_TRANSFERS; maxTransfers++) {
                 out.write("## " + startId + " maxTransfers " + maxTransfers + "\n");
                 // No deadline: the oracle must answer every search, however slow the machine
-                CompactResult result = search.search(startId, maxTransfers, MIN_TRANSFER_MINUTES,
-                        MAX_TRANSFER_MINUTES, mode, horizon, NativeReachabilitySearch.NO_DEADLINE, roundPaths -> {});
+                SearchOptions options = new SearchOptions(startId, maxTransfers, MIN_TRANSFER_MINUTES,
+                        MAX_TRANSFER_MINUTES, mode, horizon);
+                CompactResult result =
+                        search.search(options, NativeReachabilitySearch.NO_DEADLINE, roundPaths -> {});
                 Map<String, List<CompactResult.PathSummary>> pathsByStation = new TreeMap<>();
                 result.forEachStation(pathsByStation::put);
                 for (Map.Entry<String, List<CompactResult.PathSummary>> station : pathsByStation.entrySet()) {

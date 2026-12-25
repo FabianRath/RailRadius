@@ -149,7 +149,6 @@ public class SearchAdmission {
         if (!options.mode().hasTimes()) {
             return networkReach.search(options.startId(), options.maxTransfers(), listener::roundPaths);
         }
-        return engine.search(options.startId(), options.maxTransfers(), options.minTransferMins(),
-                options.maxTransferMins(), options.mode(), options.horizon(), deadline, listener::roundPaths);
+        return engine.search(options, deadline, listener::roundPaths);
     }
 }

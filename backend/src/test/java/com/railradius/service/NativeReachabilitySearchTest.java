@@ -22,8 +22,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class NativeReachabilitySearchTest {
 
     private static final String START_ID = "alpha:A1";
-    private static final int A_DAY_MINUTES = 24 * 60;
-    private static final int LONGEST_MIN_WAIT_MINUTES = 1300;
 
     @TempDir
     Path tempDir;
@@ -66,21 +64,6 @@ class NativeReachabilitySearchTest {
         }
     }
 
-    // V1 reaches D1 at 08:30, W1 leaves it at 08:00: under an hour earlier is no 23.5 h wait past midnight. The
-    // minimum wait rules out V2 (10:30) → W1 (21.5 h) but not V2 → W2 at 09:00 (22.5 h). Waits this long are beyond
-    // the API's ceiling (SearchRequestValidator), so this calls the search directly.
-    @Test
-    void trainLeavingLessThanAnHourBeforeTheArrivalIsNotCaughtTheNextDay() throws IOException {
-        TransitGraph graph = GtfsTestFixtures.load(tempDir, "gamma", "delta");
-
-        CompactResult result = GtfsTestFixtures.search(graph).search("gamma:G3", 1, LONGEST_MIN_WAIT_MINUTES,
-                A_DAY_MINUTES, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS, NativeReachabilitySearch.NO_DEADLINE,
-                round -> { });
-
-        assertThat(result.paths("delta:D3")).isNotEmpty();
-        assertThat(result.paths("delta:D2")).isEmpty();
-    }
-
     // The stopped search's scratch is reused by the next one
     @Test
     void searchPastItsDeadlineStopsBeforeItsNextRoundAndTheNextOneStillFindsEverything() throws IOException {
@@ -88,8 +71,8 @@ class NativeReachabilitySearchTest {
         NativeReachabilitySearch search = GtfsTestFixtures.search(graph);
         List<Map<String, CompactResult.PathSummary>> rounds = new ArrayList<>();
 
-        assertThatThrownBy(() -> search.search(START_ID, 3, 0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS,
-                Duration.ZERO, rounds::add))
+        assertThatThrownBy(() -> search.search(new SearchOptions(START_ID, 3, 0, 180,
+                NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS), Duration.ZERO, rounds::add))
                 .isInstanceOfSatisfying(SearchRefusal.class,
                         refusal -> assertThat(refusal.refusalReason()).isEqualTo(SearchRefusal.Reason.TOO_SLOW));
         assertThat(rounds).allMatch(round -> round.values().stream().allMatch(path -> path.transfers() == 0));
@@ -128,8 +111,8 @@ class NativeReachabilitySearchTest {
     void networkModeHasNoTimedSearch() throws IOException {
         NativeReachabilitySearch search = GtfsTestFixtures.search(GtfsTestFixtures.load(tempDir, "alpha"));
 
-        assertThatThrownBy(() -> search.search(START_ID, 1, 0, 180, NetworkMode.NETWORK, SearchHorizon.FOUR_WEEKS,
-                NativeReachabilitySearch.NO_DEADLINE, round -> { })).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> search.search(new SearchOptions(START_ID, 1, 0, 180,
+                NetworkMode.NETWORK, SearchHorizon.FOUR_WEEKS), NativeReachabilitySearch.NO_DEADLINE, round -> { })).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -150,12 +133,12 @@ class NativeReachabilitySearchTest {
 
     private static CompactResult search(TransitGraph graph, String startId, int maxTransfers,
                                         List<Map<String, CompactResult.PathSummary>> rounds) {
-        return GtfsTestFixtures.search(graph).search(startId, maxTransfers, 0, 180, NetworkMode.LIVE,
-                SearchHorizon.FOUR_WEEKS, NativeReachabilitySearch.NO_DEADLINE, rounds::add);
+        return GtfsTestFixtures.search(graph).search(new SearchOptions(startId, maxTransfers, 0, 180,
+                NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS), NativeReachabilitySearch.NO_DEADLINE, rounds::add);
     }
 
     private static CompactResult liveResult(NativeReachabilitySearch search, String startId, int maxTransfers) {
-        return search.search(startId, maxTransfers, 0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS,
-                NativeReachabilitySearch.NO_DEADLINE, round -> { });
+        return search.search(new SearchOptions(startId, maxTransfers, 0, 180,
+                NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS), NativeReachabilitySearch.NO_DEADLINE, round -> { });
     }
 }

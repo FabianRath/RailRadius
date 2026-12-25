@@ -157,14 +157,14 @@ class UntimedLinesTest {
         Map<String, Integer> transfers = new TreeMap<>();
         CompactResult result = mode == NetworkMode.NETWORK
                 ? new NetworkReachSearch(graph).search(startId, MAX_TRANSFERS, round -> { })
-                : GtfsTestFixtures.search(graph).search(startId, MAX_TRANSFERS, 0, 1440, mode,
-                        SearchHorizon.FOUR_WEEKS, NativeReachabilitySearch.NO_DEADLINE, round -> { });
+                : GtfsTestFixtures.search(graph).search(new SearchOptions(startId, MAX_TRANSFERS, 0, SearchOptions.MAX_TRANSFER_WAIT_MINUTES,
+                mode, SearchHorizon.FOUR_WEEKS), NativeReachabilitySearch.NO_DEADLINE, round -> { });
         result.forEachStation((id, paths) -> transfers.put(id, paths.getFirst().transfers()));
         return transfers;
     }
 
     private static ShownStations shownStations() {
-        return new ShownStations("alpha:A1", Integer.MAX_VALUE, new JourneyLegBuilder(), NetworkMode.NETWORK);
+        return new ShownStations("alpha:A1", new JourneyLegBuilder(), NetworkMode.NETWORK);
     }
 
     private static SearchRequest request(String startId) {

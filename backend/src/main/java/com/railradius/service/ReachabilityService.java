@@ -4,7 +4,6 @@ import com.railradius.dto.ReachableStation;
 import com.railradius.dto.ReachableStationSummary;
 import com.railradius.dto.SearchError;
 import com.railradius.service.SearchRequestValidator.SearchRequest;
-import com.railradius.service.SearchRequestValidator.ValidSearch;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -69,11 +68,11 @@ public class ReachabilityService {
      * @throws SearchRefusal if the request is invalid or the search is refused ({@link SearchAdmission#admit})
      */
     public Optional<ReachableStation> journey(SearchAdmission.Client client, SearchRequest request, String targetId) {
-        ValidSearch search = validator.validate(request);
-        if (targetId.equals(search.options().startId())) return Optional.empty();
-        CompactResult result = admission.admit(client, search.options(), SearchAdmission.SearchListener.NONE);
-        boolean timed = search.options().mode().hasTimes();
-        return ShownStations.fewestTransfersWithin(result.paths(targetId), search.maxJourneyMinutes())
+        SearchOptions search = validator.validate(request);
+        if (targetId.equals(search.startId())) return Optional.empty();
+        CompactResult result = admission.admit(client, search, SearchAdmission.SearchListener.NONE);
+        boolean timed = search.mode().hasTimes();
+        return result.paths(targetId).stream().findFirst()
                 .flatMap(path -> timed ? legBuilder.toReachableStation(result, targetId, path.transfers())
                         : legBuilder.toNetworkStation(result, targetId, path.transfers()))
                 .map(station -> trackLines.addTo(station, result.served()::station));
@@ -92,11 +91,9 @@ public class ReachabilityService {
                                                SseEmitter emitter) {
         long startMs = System.currentTimeMillis();
         try {
-            ValidSearch search = validator.validate(request);
+            SearchOptions search = validator.validate(request);
             usageCounts.countServerSearch(search);
             StreamedStations streamed = new StreamedStations(search, emitter, startMs);
-            // A station is sent once, with its first path within the time limit. Rounds add paths by ascending
-            // transfers, so that is the path its journey shows too (B4).
             streamed.sendNew(streamed.search(client));
             log.info("Streamed {} stations in {} ms, the first after {} ms", streamed.shown.count(),
                     System.currentTimeMillis() - startMs, streamed.firstSentMs);
@@ -104,7 +101,7 @@ public class ReachabilityService {
             emitter.complete();
 
             if (predictiveEnabled) {
-                warmer.warmHigherTransferCounts(client, search.options());
+                warmer.warmHigherTransferCounts(client, search);
             }
         } catch (CancellationException e) {
             log.info("Stream stopped after {} ms: {}", System.currentTimeMillis() - startMs, e.getMessage());
@@ -159,10 +156,9 @@ public class ReachabilityService {
         // The rounds being built and sent on roundSender, one after the other, so the search goes on meanwhile (#84)
         private CompletableFuture<Void> sending = CompletableFuture.completedFuture(null);
 
-        StreamedStations(ValidSearch search, SseEmitter emitter, long startMs) {
-            this.options = search.options();
-            this.shown = new ShownStations(search.options().startId(), search.maxJourneyMinutes(), legBuilder,
-                    search.options().mode());
+        StreamedStations(SearchOptions options, SseEmitter emitter, long startMs) {
+            this.options = options;
+            this.shown = new ShownStations(options.startId(), legBuilder, options.mode());
             this.emitter = emitter;
             this.startMs = startMs;
         }

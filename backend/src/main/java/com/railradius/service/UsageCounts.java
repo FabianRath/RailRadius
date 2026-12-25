@@ -1,7 +1,6 @@
 package com.railradius.service;
 
 import com.railradius.service.SearchRequestValidator.SearchRequest;
-import com.railradius.service.SearchRequestValidator.ValidSearch;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
@@ -60,7 +59,7 @@ public class UsageCounts {
         today().pageViews().increment();
     }
 
-    public void countServerSearch(ValidSearch search) {
+    public void countServerSearch(SearchOptions search) {
         today().serverSearches().increment();
         startCounts.count(search);
     }
@@ -72,7 +71,7 @@ public class UsageCounts {
      * @throws SearchRefusal if the request is invalid or the client's budget is too low; nothing is counted then
      */
     public void countBrowserSearch(SearchAdmission.Client client, SearchRequest request) {
-        ValidSearch search = request != null ? validator.validate(request) : null;
+        SearchOptions search = request != null ? validator.validate(request) : null;
         if (!client.admin()) rateLimiter.chargeLookup(client.ip());
         today().browserSearches().increment();
         if (search != null) startCounts.count(search);

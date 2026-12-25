@@ -195,9 +195,9 @@ pub fn is_estimated(quality_bits: u8) -> bool {
     quality_bits & TIER_BITS != EXACT_TIER || is_theoretical(quality_bits)
 }
 
-/// The distinct days of the store's trips from their columns: each pattern's first word, its words as CSR (`word_start`
-/// has one more entry than there are patterns), and the patterns that are every day, as Java's `DayPatterns.writeTo` lays
-/// them out.
+/// The distinct days of the store's trips from their columns: each pattern's first word, its words as CSR
+/// (`word_start` has one more entry than there are patterns), and the patterns that are every day, as Java's
+/// `DayPatterns.writeTo` lays them out.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn day_patterns(first_words: &[i32], word_start: &[i32], words: &[u64], every_day_patterns: &[i32])
                     -> Vec<ServiceDays> {

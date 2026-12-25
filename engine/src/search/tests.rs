@@ -125,7 +125,8 @@ fn the_first_pass_leaves_out_nothing_a_search_without_it_finds() {
 
 #[test]
 fn results_do_not_depend_on_the_number_of_threads() {
-    for (horizon, limit) in [(Horizon::FourWeeks, None), (Horizon::FourWeeks, Some(300)), (Horizon::WholeTimetable, None)] {
+    use Horizon::{FourWeeks, WholeTimetable};
+    for (horizon, limit) in [(FourWeeks, None), (FourWeeks, Some(300)), (WholeTimetable, None)] {
         let table = table(parts(SEEDS), horizon);
         let mut one = Scratch::new(&table, 1);
         for threads in [2, 4] {
@@ -134,7 +135,8 @@ fn results_do_not_depend_on_the_number_of_threads() {
                 let query = query(start, MAX_TRANSFERS, limit);
                 let rides = |scratch: &Scratch| -> Vec<Vec<(u32, u32)>> {
                     let path = |station| scratch.path(station, MAX_TRANSFERS);
-                    let rides = |path| scratch.rides_back(path).map(|(ride, left_at)| (ride.departure, left_at)).collect();
+                    let rides =
+                        |path| scratch.rides_back(path).map(|(ride, left_at)| (ride.departure, left_at)).collect();
                     (0..STATIONS).map(|station| path(station).map(rides).unwrap_or_default()).collect()
                 };
                 run(&table, &mut one, query);

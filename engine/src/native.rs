@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use crate::days::{Horizon, Mode, day_patterns};
 use crate::search::build::build;
 use crate::search::columns::{Columns, ColumnsSource};
-use crate::search::lists::{stop_of, trip_of};
+use crate::search::lists::trip_of;
 use crate::search::search::{Query, Rounds, Scratch};
 use crate::search::timetable::Timetable;
 
@@ -101,7 +101,7 @@ impl ResultColumns {
                 // The first part of a trip starts at its first stop
                 let first_part = (0..=trip_of(board)).rev().take_while(|&part| table.trip_id[part] == trip).last();
                 let first_event = table.trip_event[first_part.expect("the trip's own part")];
-                let index = |place: u32| (table.trip_event[trip_of(place)] - first_event) as i16 + stop_of(place) as i16;
+                let index = |place: u32| (table.event(place) - first_event as usize) as i16;
                 columns.trip.push(trip as i32);
                 columns.previous.push(previous);
                 columns.duration_minutes.push(table.arrival_minute(left_at as usize) - i32::from(ride.start));

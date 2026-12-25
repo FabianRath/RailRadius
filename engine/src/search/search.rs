@@ -18,7 +18,7 @@ use super::rides::{Boarding, LastRides, MAX_RIDES, Ride};
 use super::state::TripStates;
 use super::timetable::Timetable;
 use crate::days::Horizon;
-use crate::time::{MAX_OVERNIGHT_GAP_SECONDS, SECONDS_PER_MINUTE};
+use crate::time::SECONDS_PER_MINUTE;
 
 // Less than this isn't worth waking a thread for
 const FEW_CATCHES: usize = 1_000;
@@ -157,6 +157,10 @@ impl Rounds {
     /// Runs the next round, always on the same timetable and scratch; answers the stations it found a path to, in
     /// order, or None if none was left.
     pub fn next(&mut self, table: &Timetable, scratch: &mut Scratch) -> Option<Vec<u32>> {
+        if !self.has_next(scratch) {
+            Search { table, scratch, query: self.query, round: self.next }.finish();
+            return None;
+        }
         let mut search = match self.next {
             0 if self.direct_first => Search::start(table, scratch, Query { max_transfers: 0, ..self.query }),
             0 => Search::start(table, scratch, self.query),
@@ -167,11 +171,7 @@ impl Rounds {
             }
             round => Search { table, scratch, query: self.query, round },
         };
-        if self.next > 0 && !search.has_next_round() {
-            search.finish();
-            return None;
-        }
-        let found = search.next_round();
+        let found = if search.has_next_round() { search.next_round() } else { Vec::new() };
         if self.next == 0 && self.direct_first {
             search.finish();
         }
@@ -182,11 +182,9 @@ impl Rounds {
 
 impl<'a> Search<'a> {
     pub fn start(table: &'a Timetable, scratch: &'a mut Scratch, query: Query) -> Search<'a> {
-        let max_wait = query.max_wait_minutes * SECONDS_PER_MINUTE;
         let limits = Limits {
             min_wait: query.min_wait_minutes * SECONDS_PER_MINUTE,
-            max_wait,
-            overnight_max_wait: max_wait.min(MAX_OVERNIGHT_GAP_SECONDS),
+            max_wait: query.max_wait_minutes * SECONDS_PER_MINUTE,
         };
         if GIVES_BACK {
             scratch.rides = Vec::new();

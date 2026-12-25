@@ -97,7 +97,7 @@ pub struct Boarder {
 impl Boarder {
     pub fn start_search(&mut self, limits: &Limits, horizon: Horizon) {
         self.window[0].waits = Waits { max_seconds: limits.max_wait, overnight: None };
-        self.window[OVERNIGHT].waits = Waits { max_seconds: limits.overnight_max_wait, overnight: Some(horizon) };
+        self.window[OVERNIGHT].waits = Waits { max_seconds: limits.max_wait, overnight: Some(horizon) };
     }
 
     /// Boards the wanted departures from the wanted arrivals.

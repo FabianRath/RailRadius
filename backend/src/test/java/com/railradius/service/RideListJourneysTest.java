@@ -37,8 +37,8 @@ class RideListJourneysTest {
         }
 
         CompactResult search(String startId, int maxTransfers, NetworkMode mode) {
-            return GtfsTestFixtures.search(graph).search(startId, maxTransfers, MIN_WAIT_MINUTES, MAX_WAIT_MINUTES,
-                    mode, SearchHorizon.FOUR_WEEKS, NativeReachabilitySearch.NO_DEADLINE, paths -> {});
+            return GtfsTestFixtures.search(graph).search(new SearchOptions(startId, maxTransfers, MIN_WAIT_MINUTES, MAX_WAIT_MINUTES,
+                mode, SearchHorizon.FOUR_WEEKS), NativeReachabilitySearch.NO_DEADLINE, paths -> {});
         }
     }
 

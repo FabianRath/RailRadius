@@ -20,7 +20,7 @@ import java.util.Set;
  * @param stations       the stations trains stop at, by ID
  * @param trainsAtStation trips that stop there, by station ID
  * @param trainsByFeed   trains a day over the next 4 weeks, by source
- * @param minutesByStart the shortest journey to each station reached with 2 changes, by start and station ID
+ * @param minutesByStart the journey shown to each station reached with 2 changes, by start and station ID
  */
 record StoreSummary(Map<String, ServedPlace> stations, Map<String, Integer> trainsAtStation,
                     Map<String, Integer> trainsByFeed, Map<String, Map<String, Integer>> minutesByStart) {
@@ -70,10 +70,10 @@ record StoreSummary(Map<String, ServedPlace> stations, Map<String, Integer> trai
         for (String startId : startIds) {
             if (graph.getStation(startId) == null) continue;
             Map<String, Integer> minutes = new HashMap<>();
-            search.search(startId, MAX_TRANSFERS, MIN_TRANSFER_MINUTES, MAX_TRANSFER_MINUTES, NetworkMode.LIVE,
-                            SearchHorizon.FOUR_WEEKS, NativeReachabilitySearch.NO_DEADLINE, roundPaths -> {})
-                    .forEachStation((stationId, paths) -> paths.forEach(path ->
-                            minutes.merge(stationId, path.durationMinutes(), Math::min)));
+            SearchOptions options = new SearchOptions(startId, MAX_TRANSFERS, MIN_TRANSFER_MINUTES,
+                    MAX_TRANSFER_MINUTES, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS);
+            search.search(options, NativeReachabilitySearch.NO_DEADLINE, roundPaths -> {})
+                    .forEachStation((stationId, paths) -> minutes.put(stationId, paths.getFirst().durationMinutes()));
             minutesByStart.put(startId, minutes);
         }
         return minutesByStart;

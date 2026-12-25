@@ -246,9 +246,9 @@ impl Turn {
             }
         });
         let (Some(&(first, _)), Some(&(last, _))) = (self.waiting.first(), self.waiting.last()) else { return };
-        for (shift, max_wait) in [(0, limits.max_wait), (SECONDS_PER_DAY, limits.overnight_max_wait)] {
+        for shift in [0, SECONDS_PER_DAY] {
             let mut departures = Sliding::over(&self.waiting, &mut self.from_each_on[0]);
-            let from = table.arrivals.first_at(station, (first + shift - max_wait).max(0));
+            let from = table.arrivals.first_at(station, (first + shift - limits.max_wait).max(0));
             for position in from..table.arrivals.range(station).end {
                 let seconds = table.arrivals.seconds(position) - shift;
                 if seconds + limits.min_wait > last {
@@ -261,7 +261,7 @@ impl Turn {
                 if is_within && known_days == trip_days {
                     continue;
                 }
-                let waiting = departures.days(seconds + limits.min_wait, seconds + max_wait);
+                let waiting = departures.days(seconds + limits.min_wait, seconds + limits.max_wait);
                 let days = trip_days & if shift == 0 { waiting } else { waiting >> 1 };
                 if is_within && days & !known_days == 0 {
                     continue;

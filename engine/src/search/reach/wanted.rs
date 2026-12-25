@@ -125,8 +125,8 @@ impl Turn {
         for (&(position, trip), &(seconds, days)) in self.places.iter().zip(&self.arrivals) {
             let mut waited = same_day.days(seconds + limits.min_wait, seconds + limits.max_wait);
             let day_before = seconds - SECONDS_PER_DAY;
-            if day_before + limits.overnight_max_wait >= first {
-                waited |= overnight.days(day_before + limits.min_wait, day_before + limits.overnight_max_wait) >> 1;
+            if day_before + limits.max_wait >= first {
+                waited |= overnight.days(day_before + limits.min_wait, day_before + limits.max_wait) >> 1;
             }
             if days & waited != 0 {
                 raise(&wanted[trip as usize], stop_of(table.arrivals.place(position as usize)) as u8);

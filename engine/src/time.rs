@@ -8,8 +8,6 @@ pub const SECONDS_PER_DAY: i32 = MINUTES_PER_DAY * SECONDS_PER_MINUTE;
 pub const NO_LEG: i32 = -1;
 // A difference below this is a wrap past midnight
 const OVERNIGHT_WRAP_THRESHOLD_MINUTES: i32 = -60;
-/// The longest gap that [`diff_minutes`] counts as crossing midnight.
-pub const MAX_OVERNIGHT_GAP_SECONDS: i32 = SECONDS_PER_DAY + (OVERNIGHT_WRAP_THRESHOLD_MINUTES - 1) * SECONDS_PER_MINUTE;
 
 /// Minutes from one time to the other as a clock without seconds shows them, so legs and waits add up to the whole
 /// journey's; a day added if it falls more than an hour back (overnight wrap).
