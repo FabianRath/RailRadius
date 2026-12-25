@@ -12,7 +12,7 @@ export const HORIZONS = { fourWeeks: '4w', wholeTimetable: 'all' };
 
 /** Each number's bounds. The backend rejects values outside them (B41), so values are clamped to them. */
 export const QUERY_BOUNDS = {
-    maxTransfers: { min: 0, max: 5 },
+    maxTransfers: { min: 0, max: 10 },
     maxJourneyHours: { min: 0.5, max: 24 },
     minWaitMinutes: { min: 0, max: MAX_WAIT_MINUTES },
     maxWaitMinutes: { min: 1, max: MAX_WAIT_MINUTES }

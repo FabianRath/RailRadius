@@ -280,7 +280,7 @@ body {
 .stepper-value {
     font: 600 21px var(--font-ui);
     color: var(--text);
-    width: 1.4ch;
+    width: 2.4ch;
     text-align: center;
 }
 
@@ -2332,7 +2332,7 @@ body.legal-page {
     }
 
     /* With 40px buttons the stepper is wider than a third of a phone-wide bar: the cells of that row
-       keep their content width so the 1fr columns make room, and a narrower gap keeps it fitting at 360px */
+       keep their content width so the 1fr columns make room, and without a gap it fits at 360px */
     .board-changes,
     .board-maxtime,
     .board-network,
@@ -2341,7 +2341,7 @@ body.legal-page {
     }
 
     .stepper {
-        gap: 4px;
+        gap: 0;
     }
 
     .stepper-value {

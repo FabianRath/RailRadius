@@ -33,8 +33,8 @@ import static org.assertj.core.api.Assertions.tuple;
 
 class ReachabilityServiceTest {
 
-    // What SearchRateLimiter charges for the biggest search: 5 transfers at the 360-min max wait
-    private static final int BIG_SEARCH_COST = 17;
+    // What SearchRateLimiter charges for the biggest search: 10 transfers at the 360-min max wait
+    private static final int BIG_SEARCH_COST = 36;
     private static final int SERVICE_UNAVAILABLE = 503;
     private static final int FRIDAY = 5;
     // More transfers than any fixture journey takes
@@ -216,7 +216,7 @@ class ReachabilityServiceTest {
         ReachabilityService service = serviceWithBudgetForOneBigSearch(cache);
         List<SearchRequest> invalid = List.of(
                 request("alpha:A1", -1, 0, 180, null),
-                request("alpha:A1", 6, 0, 180, null),
+                request("alpha:A1", 11, 0, 180, null),
                 request("alpha:A1", 1, -1, 180, null),
                 request("alpha:A1", 1, 0, 361, null),
                 request("alpha:A1", 1, 30, 20, null),
@@ -730,7 +730,7 @@ class ReachabilityServiceTest {
     void streamOverTheSearchBudgetEndsWithAnErrorEventAndSearchesNothing() {
         ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(gtfs);
         ReachabilityService service = serviceWithBudgetForOneBigSearch(cache);
-        service.calculateReachabilityStreaming(VISITOR, request("alpha:A1", 5, 0, 360, null),
+        service.calculateReachabilityStreaming(VISITOR, request("alpha:A1", 10, 0, 360, null),
                 new RecordingEmitter());
 
         RecordingEmitter emitter = new RecordingEmitter();

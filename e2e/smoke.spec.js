@@ -283,6 +283,18 @@ test.describe('in German', () => {
     });
 });
 
+test('the changes go up to 10, which a phone shows whole', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await openPage(page);
+    const count = page.locator('#transferInput');
+    for (let changes = 2; changes <= 10; changes++) await page.locator('#transferPlus').click();
+
+    await expect(count).toHaveValue('10');
+    await expect(page.locator('#transferPlus')).toBeDisabled();
+    expect(await count.evaluate(input => input.scrollWidth <= input.clientWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
 test('a deep link runs its search', async ({ page }) => {
     await openPage(page, `/?from=${START_ID}&transfers=2`);
 

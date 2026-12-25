@@ -13,7 +13,7 @@ use crate::stations::Stations;
 use crate::time::parse_date;
 
 // The most changes and the longest wait at one that the API allows
-const MAX_TRANSFERS: i32 = 5;
+const MAX_TRANSFERS: i32 = 10;
 const MAX_TRANSFER_WAIT_MINUTES: i32 = 360;
 // The page's value for no journey limit
 const NO_JOURNEY_LIMIT: i32 = i32::MAX;
@@ -238,12 +238,12 @@ mod tests {
         let is_fine = |max_transfers, min_wait, max_wait, mode, horizon| {
             Options::parse("a", max_transfers, min_wait, max_wait, mode, horizon, NO_JOURNEY_LIMIT).is_ok()
         };
-        assert!(!is_fine(6, 0, 180, "live", "4w"));
+        assert!(!is_fine(11, 0, 180, "live", "4w"));
         assert!(!is_fine(2, 30, 20, "live", "4w"));
         assert!(!is_fine(2, 0, 361, "live", "4w"));
         assert!(!is_fine(2, 0, 180, "fast", "4w"));
         assert!(!is_fine(2, 0, 180, "network", "4w"));
         assert!(!is_fine(2, 0, 180, "live", "8w"));
-        assert!(is_fine(5, 0, 360, "theoretical", "all"));
+        assert!(is_fine(10, 0, 360, "theoretical", "all"));
     }
 }

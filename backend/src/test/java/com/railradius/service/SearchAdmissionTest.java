@@ -28,9 +28,9 @@ class SearchAdmissionTest {
 
     private static final String START_ID = "alpha:A1";
     private static final int MAX_TRANSFERS = 3;
-    // The cost of the biggest search (5 transfers, 360-min wait), the least budget a client can have
-    private static final int BIG_SEARCH_COST = 17;
-    private static final SearchOptions BIG_SEARCH = new SearchOptions(START_ID, 5, 0, 360, NetworkMode.LIVE,
+    // The cost of the biggest search (10 transfers, 360-min wait), the least budget a client can have
+    private static final int BIG_SEARCH_COST = 36;
+    private static final SearchOptions BIG_SEARCH = new SearchOptions(START_ID, 10, 0, 360, NetworkMode.LIVE,
             SearchHorizon.FOUR_WEEKS);
 
     @TempDir

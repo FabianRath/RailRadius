@@ -16,9 +16,9 @@ test('the untouched form parses to the default query', () => {
 });
 
 test('typed numbers are clamped to their bounds', () => {
-    const query = parseQuery(fields({ maxTransfers: '9', maxJourneyHours: '0.1', minWaitMinutes: '-3',
+    const query = parseQuery(fields({ maxTransfers: '19', maxJourneyHours: '0.1', minWaitMinutes: '-3',
         maxWaitMinutes: '999' }), true, 'live');
-    assert.equal(query.maxTransfers, 5);
+    assert.equal(query.maxTransfers, 10);
     assert.equal(query.maxJourneyHours, 0.5);
     assert.equal(query.minWaitMinutes, 0);
     assert.equal(query.maxWaitMinutes, 360);

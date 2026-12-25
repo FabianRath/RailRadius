@@ -17,7 +17,7 @@ use crate::time::NO_LEG;
 
 const TODAY: i32 = 20_000;
 const HORIZON_DAYS: i32 = 28;
-const MAX_TRANSFERS: usize = 5;
+const MAX_TRANSFERS: usize = 10;
 const DAY: i64 = 86_400;
 
 #[derive(Clone, Debug)]

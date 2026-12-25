@@ -268,13 +268,13 @@ struct KnownRide {
 }
 
 const NO_KNOWN_RIDE: KnownRide = KnownRide { board: u32::MAX, alight: u32::MAX, word: 0, dates: 0 };
-// Several stations' rides
-const KNOWN_RIDES: usize = 1 << 12;
+// Several stations' rides, and fewer for a small timetable: a power of two
+const MOST_KNOWN_RIDES: usize = 1 << 12;
 
 impl KnownRides {
-    pub fn clear(&mut self) {
+    pub fn start_search(&mut self, table: &Timetable) {
         self.rides.clear();
-        self.rides.resize(KNOWN_RIDES, NO_KNOWN_RIDE);
+        self.rides.resize(table.ridden_trips.next_power_of_two().min(MOST_KNOWN_RIDES), NO_KNOWN_RIDE);
     }
 
     /// The dates of the ride between two list positions, one word's worth from this many days after today on: its
@@ -301,7 +301,7 @@ impl KnownRides {
         let returns = table.returns(trip);
         let (board, alight, word_index) = (boards.start as u32, alights.start as u32, word as u32);
         let mut known = KnownRide { board, alight, word: word_index, dates: 0 };
-        let slot = (known.board.wrapping_mul(31) ^ known.alight ^ known.word << 8) as usize % KNOWN_RIDES;
+        let slot = (known.board.wrapping_mul(31) ^ known.alight ^ known.word << 8) as usize & (self.rides.len() - 1);
         let before = self.rides[slot];
         if (before.board, before.alight, before.word) == (known.board, known.alight, known.word) && !returns {
             return before.dates;

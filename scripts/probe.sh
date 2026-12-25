@@ -72,8 +72,8 @@ check 404 /api/stations/nope
 sse_error "stationId=nope&maxTransfers=1"
 check 400 "/api/reachability/journey?stationId=nope&maxTransfers=1&targetId=nope"
 
-# Search bounds (B41): changes 0-5, 0 <= min wait <= max wait <= 360, max journey 0.5-24 h
-for params in maxTransfers=-1 maxTransfers=6 maxTransfers=100 \
+# Search bounds (B41): changes 0-10, 0 <= min wait <= max wait <= 360, max journey 0.5-24 h
+for params in maxTransfers=-1 maxTransfers=11 maxTransfers=100 \
     "maxTransfers=1&minTransferMinutes=-1" "maxTransfers=1&minTransferMinutes=60&maxTransferMinutes=30" \
     "maxTransfers=1&maxTransferMinutes=361" "maxTransfers=1&minTransferMinutes=-500&maxTransferMinutes=100000" \
     "maxTransfers=1&maxJourneyHours=NaN" "maxTransfers=1&maxJourneyHours=Infinity" \
@@ -83,7 +83,7 @@ done
 check 400 "/api/reachability/stream?$s&maxTransfers=abc"
 check 400 "/api/reachability/stream?$s&maxTransfers=2147483648"
 check 400 "/api/reachability/stream?maxTransfers=1"
-check 400 "/api/reachability/journey?$s&maxTransfers=6&targetId=nope"
+check 400 "/api/reachability/journey?$s&maxTransfers=11&targetId=nope"
 check 400 "/api/reachability/journey?$s&maxTransfers=1&maxTransferMinutes=361&targetId=nope"
 
 # Request bodies: the proxy refuses over 64 KB, the app over 16 KB, both with 413 before reading the body

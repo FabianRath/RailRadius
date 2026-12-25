@@ -21,7 +21,7 @@ class RideListJourneysTest {
     private static final int MIN_WAIT_MINUTES = 0;
     private static final int MAX_WAIT_MINUTES = 180;
     // The cheapest budget SearchRateLimiter allows: the biggest search's cost
-    private static final int SMALLEST_BUDGET = 17;
+    private static final int SMALLEST_BUDGET = 36;
 
     @TempDir
     Path tempDir;
@@ -200,9 +200,9 @@ class RideListJourneysTest {
 
         assertThatThrownBy(() -> fixture.journeys().journey(VISITOR,
                 request(fixture.version(), Collections.nCopies(SearchOptions.MAX_TRANSFERS + 2, ride))))
-                .isInstanceOf(SearchRefusal.class).hasMessageContaining("1 to 6 rides");
+                .isInstanceOf(SearchRefusal.class).hasMessageContaining("1 to 11 rides");
         assertThatThrownBy(() -> fixture.journeys().journey(VISITOR, request(fixture.version(), List.of())))
-                .isInstanceOf(SearchRefusal.class).hasMessageContaining("1 to 6 rides");
+                .isInstanceOf(SearchRefusal.class).hasMessageContaining("1 to 11 rides");
     }
 
     // mu expired, so only the theoretical mode rides its trains (#280)

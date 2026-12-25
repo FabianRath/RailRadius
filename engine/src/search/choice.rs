@@ -19,8 +19,9 @@ pub const MAX_SLOWER_MINUTES: i32 = 30;
 pub const MIN_DAY_SHARE_DIVISOR: u32 = 2;
 
 const UNKNOWN: u16 = u16::MAX;
-// As many as a large round has rides that candidates arrive with
-const KNOWN_DATES: usize = 1 << 16;
+// As many as a large round has rides that candidates arrive with, and fewer for a small timetable: a power of two
+const MOST_KNOWN_DATES: usize = 1 << 16;
+const KNOWN_DATES_PER_TRIP: usize = 4;
 
 /// One thread's room for choosing.
 #[derive(Default)]
@@ -65,10 +66,11 @@ impl Timetable {
 }
 
 impl Chooser {
-    pub fn start_search(&mut self) {
+    pub fn start_search(&mut self, table: &Timetable) {
+        let known_dates = (table.ridden_trips * KNOWN_DATES_PER_TRIP).next_power_of_two().min(MOST_KNOWN_DATES);
         self.known_dates.clear();
-        self.known_dates.resize(KNOWN_DATES, NO_DATES);
-        self.known_rides.clear();
+        self.known_dates.resize(known_dates, NO_DATES);
+        self.known_rides.start_search(table);
         self.dates_before.clear();
     }
 
@@ -153,7 +155,7 @@ impl Chooser {
             let dates = if table.horizon == Horizon::FourWeeks { HORIZON_ALL } else { u64::MAX };
             return KnownDates { ride, word: word as u16, words: table.date_words as u16, day_shift: 0, dates };
         }
-        let slot = (ride as usize * table.date_words + word) % KNOWN_DATES;
+        let slot = (ride as usize * table.date_words + word) & (self.known_dates.len() - 1);
         let known = self.known_dates[slot];
         if known.ride == ride && usize::from(known.word) == word {
             return known;

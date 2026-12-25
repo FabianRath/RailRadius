@@ -11,7 +11,7 @@ const TRIPS: usize = 3_000;
 const STOPS_PER_TRIP: usize = 6;
 const LONGEST_HOP: u64 = 4;
 const TODAY: i32 = 20_000;
-const MAX_TRANSFERS: usize = 5;
+const MAX_TRANSFERS: usize = 10;
 // Beyond every journey of the random timetables
 const LONGEST_JOURNEY: i32 = 30_000;
 const STARTS: usize = 40;
@@ -105,7 +105,7 @@ fn the_first_pass_leaves_out_nothing_a_search_without_it_finds() {
         let table = table(parts(seed), Horizon::FourWeeks);
         let (mut scratch, mut other) = (Scratch::new(&table, 1 + seed as usize % 4), Scratch::new(&table, 1));
         for start in (0..STARTS).step_by(3) {
-            for max_transfers in [1, 2, MAX_TRANSFERS] {
+            for max_transfers in [1, 2, 5, MAX_TRANSFERS] {
                 run(&table, &mut scratch, query(start, max_transfers, None));
                 run(&table, &mut other, query(start, max_transfers, Some(LONGEST_JOURNEY)));
                 for station in 0..STATIONS {

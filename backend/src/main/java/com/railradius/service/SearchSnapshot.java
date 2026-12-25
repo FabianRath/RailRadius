@@ -42,6 +42,7 @@ import java.util.zip.GZIPOutputStream;
 @Slf4j
 final class SearchSnapshot {
 
+    // The recordings' own, below the most a search may have: more rounds would only make them longer
     private static final int MAX_TRANSFERS = 5;
     // The API's defaults for a request without a transfer window
     private static final int MIN_TRANSFER_MINUTES = 0;

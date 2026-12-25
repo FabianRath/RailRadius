@@ -36,11 +36,13 @@ unsafe impl Send for Shared {}
 
 pub struct Pool {
     shared: Arc<Shared>,
+    // Started with the first work that is worth it
     helpers: Vec<thread::JoinHandle<()>>,
+    threads: usize,
 }
 
 impl Pool {
-    /// A pool of this many threads, the calling one included; fewer if they can't be started.
+    /// A pool of this many threads, the calling one included.
     pub fn new(threads: usize) -> Pool {
         let shared = Arc::new(Shared {
             turn: AtomicU32::new(0),
@@ -50,21 +52,26 @@ impl Pool {
             ended: AtomicBool::new(false),
             panic: Mutex::new(None),
         });
-        let mut helpers = Vec::new();
-        for index in 1..threads {
-            let of_helper = Arc::clone(&shared);
-            let started = thread::Builder::new().stack_size(HELPER_STACK_BYTES)
-                .spawn(move || help(&of_helper, index));
-            match started {
-                Ok(helper) => helpers.push(helper),
-                Err(_) => break,
-            }
-        }
-        Pool { shared, helpers }
+        Pool { shared, helpers: Vec::new(), threads }
     }
 
     pub fn threads(&self) -> usize {
-        self.helpers.len() + 1
+        self.threads
+    }
+
+    /// Fewer than wanted if they can't be started; the next work tries again.
+    fn start_helpers(&mut self) {
+        // The turn a new helper waits to see change
+        let turn = self.shared.turn.load(Ordering::Relaxed);
+        for index in self.helpers.len() + 1..self.threads {
+            let of_helper = Arc::clone(&self.shared);
+            let started = thread::Builder::new().stack_size(HELPER_STACK_BYTES)
+                .spawn(move || help(&of_helper, index, turn));
+            match started {
+                Ok(helper) => self.helpers.push(helper),
+                Err(_) => break,
+            }
+        }
     }
 
     /// Does the work once on every thread, each with its index; a panic in it goes on in the caller.
@@ -94,10 +101,11 @@ impl Pool {
     /// on the calling thread.
     pub fn for_each<T: Send>(&mut self, small: bool, items: impl ExactSizeIterator<Item = T> + Send,
                              work: impl Fn(usize, T) + Sync) {
-        if small || self.helpers.is_empty() || items.len() < 2 {
+        if small || self.threads == 1 || items.len() < 2 {
             items.for_each(|item| work(0, item));
             return;
         }
+        self.start_helpers();
         let items = Mutex::new(items);
         self.on_every_thread(&|thread| {
             loop {
@@ -121,8 +129,7 @@ impl Drop for Pool {
     }
 }
 
-fn help(shared: &Shared, index: usize) {
-    let mut turn = 0;
+fn help(shared: &Shared, index: usize, mut turn: u32) {
     loop {
         wait_until(|| shared.turn.load(Ordering::Acquire) != turn);
         turn = turn.wrapping_add(1);

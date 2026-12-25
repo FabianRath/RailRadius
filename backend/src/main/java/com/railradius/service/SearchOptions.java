@@ -12,7 +12,7 @@ import java.util.Objects;
 public record SearchOptions(String startId, int maxTransfers, int minTransferMins, int maxTransferMins,
                             NetworkMode mode, SearchHorizon horizon, int maxJourneyMins) {
 
-    public static final int MAX_TRANSFERS = 5;
+    public static final int MAX_TRANSFERS = 10;
     public static final int NO_JOURNEY_LIMIT = Integer.MAX_VALUE;
     // The longest wait at a change: longer windows make a search many times slower than the rate limit charges for
     public static final int MAX_TRANSFER_WAIT_MINUTES = 360;

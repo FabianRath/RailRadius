@@ -205,7 +205,7 @@ impl<'a> Search<'a> {
         for work in &mut scratch.work {
             let work = work.get_mut().unwrap_or_else(|poisoned| poisoned.into_inner());
             work.boarder.start_search(&limits, table.horizon);
-            work.chooser.start_search();
+            work.chooser.start_search(table);
         }
         search
     }
