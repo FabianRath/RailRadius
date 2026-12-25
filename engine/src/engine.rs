@@ -85,12 +85,21 @@ impl Engine {
         self.loaded.as_mut().ok_or_else(|| "No timetable loaded".to_string())
     }
 
-    /// Searches as the server's stream does: after each round, `on_round` gets the stations it shows for the first
-    /// time as JSON in the stream's shape. Answers how many stations it showed in all.
+    /// [`Self::search_found`] with each round's stations as JSON in the stream's shape.
     #[allow(clippy::too_many_arguments)]
     pub fn search(&mut self, start_id: &str, max_transfers: i32, min_wait_minutes: i32, max_wait_minutes: i32,
                   mode: &str, horizon: &str, max_journey_minutes: i32, on_round: &mut dyn FnMut(&str))
                   -> Result<usize, String> {
+        self.search_found(start_id, max_transfers, min_wait_minutes, max_wait_minutes, mode, horizon,
+                          max_journey_minutes, &mut |stations, found| on_round(&summaries(stations, found)))
+    }
+
+    /// Searches as the server's stream does: after each round, `on_round` gets the region's stations and those the
+    /// round shows for the first time. Answers how many stations it showed in all.
+    #[allow(clippy::too_many_arguments)]
+    pub fn search_found(&mut self, start_id: &str, max_transfers: i32, min_wait_minutes: i32, max_wait_minutes: i32,
+                        mode: &str, horizon: &str, max_journey_minutes: i32,
+                        on_round: &mut dyn FnMut(&[Station], &[Found])) -> Result<usize, String> {
         let loaded = self.loaded()?;
         let options = options(start_id, max_transfers, min_wait_minutes, max_wait_minutes, mode, horizon)?;
         let max_transfers = options.max_transfers;
@@ -105,10 +114,10 @@ impl Engine {
             // The rounds that ran already show at once
             if running.finished_rounds() > 0 {
                 let ran = running.result().with_max_transfers(max_transfers as i32);
-                send(on_round, &shown.new_in_result(&ran, stations));
+                send(on_round, stations, shown.new_in_result(&ran));
             }
             while running.finished_rounds() <= max_transfers
-                && running.next_round(|paths| send(on_round, &shown.new_in_round(&paths, stations)))
+                && running.next_round(|paths| send(on_round, stations, shown.new_in_round(&paths)))
             {}
             let ran = running.result();
             let done = !running.has_next_round();
@@ -118,7 +127,7 @@ impl Engine {
             }
         }
         let result = result.expect("a search either runs or has finished").with_max_transfers(max_transfers as i32);
-        send(on_round, &shown.new_in_result(&result, &loaded.stations));
+        send(on_round, &loaded.stations, shown.new_in_result(&result));
         loaded.last = Some((result, start_id.to_string(), max_journey_minutes));
         Ok(shown.count())
     }
@@ -161,22 +170,16 @@ impl Engine {
         Ok(json)
     }
 
-    /// The loaded region's stations with coordinates (#96), as JSON, each one's importance how many stations its
-    /// trips run to without a stop between. The page takes their IDs to know which starts the region has (#258).
-    pub fn station_labels(&mut self) -> Result<String, String> {
+    /// The loaded region's stations as JSON, in the order [`Found`] numbers them, each as a search's summaries begin.
+    pub fn stations(&mut self) -> Result<String, String> {
         let loaded = self.loaded()?;
         let mut json = String::from("[");
-        for (index, station) in loaded.stations.iter().enumerate() {
-            let (Some(latitude), Some(longitude)) = (station.latitude, station.longitude) else { continue };
+        for station in &loaded.stations {
             if json.len() > 1 {
                 json.push(',');
             }
-            json.push_str("{\"id\":");
-            text(&mut json, Some(&station.id));
-            json.push_str(",\"name\":");
-            text(&mut json, station.name.as_deref());
-            let _ = write!(json, ",\"latitude\":{latitude},\"longitude\":{longitude},\"importance\":{}}}",
-                           loaded.store.next_station_count(index));
+            identity(&mut json, station);
+            json.push('}');
         }
         json.push(']');
         Ok(json)
@@ -258,6 +261,9 @@ fn fewest_transfers_within(paths: &[PathSummary], max_journey_minutes: i32) -> O
     paths.iter().copied().find(|path| path.duration_minutes <= max_journey_minutes)
 }
 
+/// A station a search shows, by its number in the region, and the path it shows.
+pub type Found = (usize, PathSummary);
+
 /// The stations a search shows as its rounds end: each once, with its first path within the max journey time, never
 /// the start station. The server's stream picks them the same way.
 struct Shown {
@@ -275,51 +281,49 @@ impl Shown {
         self.shown.len()
     }
 
-    fn new_in_round(&mut self, round_paths: &[(usize, PathSummary)], stations: &[Station]) -> String {
-        let mut json = String::from("[");
+    fn new_in_round(&mut self, round_paths: &[(usize, PathSummary)]) -> Vec<Found> {
+        let mut found = Vec::new();
         for &(station, path) in round_paths {
-            self.add_if_new(&mut json, stations, station, &[path]);
+            self.add_if_new(&mut found, station, &[path]);
         }
-        json.push(']');
-        json
+        found
     }
 
-    fn new_in_result(&mut self, result: &SearchResult, stations: &[Station]) -> String {
-        let mut json = String::from("[");
+    fn new_in_result(&mut self, result: &SearchResult) -> Vec<Found> {
+        let mut found = Vec::new();
         result.for_each_station(|station, paths| {
             if let Some(station) = station {
-                self.add_if_new(&mut json, stations, station, &paths);
+                self.add_if_new(&mut found, station, &paths);
             }
         });
-        json.push(']');
-        json
+        found
     }
 
-    fn add_if_new(&mut self, json: &mut String, stations: &[Station], station: usize, paths: &[PathSummary]) {
+    fn add_if_new(&mut self, found: &mut Vec<Found>, station: usize, paths: &[PathSummary]) {
         if Some(station) == self.start || self.shown.contains(&station) {
             return;
         }
         let Some(path) = fewest_transfers_within(paths, self.max_journey_minutes) else { return };
-        if json.len() > 1 {
-            json.push(',');
-        }
-        summary(json, &stations[station], path);
+        found.push((station, path));
         self.shown.insert(station);
     }
 }
 
+fn summaries(stations: &[Station], found: &[Found]) -> String {
+    let mut json = String::from("[");
+    for &(station, path) in found {
+        if json.len() > 1 {
+            json.push(',');
+        }
+        summary(&mut json, &stations[station], path);
+    }
+    json.push(']');
+    json
+}
+
 /// A station as the stream's `ReachableStationSummary`.
 fn summary(json: &mut String, station: &Station, path: PathSummary) {
-    json.push_str("{\"stopId\":");
-    text(json, Some(&station.id));
-    json.push_str(",\"stopName\":");
-    text(json, station.name.as_deref());
-    json.push_str(",\"country\":");
-    text(json, station.country.as_deref());
-    json.push_str(",\"latitude\":");
-    number(json, station.latitude);
-    json.push_str(",\"longitude\":");
-    number(json, station.longitude);
+    identity(json, station);
     let _ = write!(json, ",\"transfers\":{},\"totalDuration\":", path.transfers);
     text(json, Some(&format_duration(path.duration_minutes)));
     let _ = write!(json, ",\"totalDurationMinutes\":{}", path.duration_minutes);
@@ -330,9 +334,23 @@ fn summary(json: &mut String, station: &Station, path: PathSummary) {
     json.push('}');
 }
 
-fn send(on_round: &mut dyn FnMut(&str), json: &str) {
-    if json.len() > 2 {
-        on_round(json);
+/// What a summary says of the station whatever the search, without the closing brace.
+fn identity(json: &mut String, station: &Station) {
+    json.push_str("{\"stopId\":");
+    text(json, Some(&station.id));
+    json.push_str(",\"stopName\":");
+    text(json, station.name.as_deref());
+    json.push_str(",\"country\":");
+    text(json, station.country.as_deref());
+    json.push_str(",\"latitude\":");
+    number(json, station.latitude);
+    json.push_str(",\"longitude\":");
+    number(json, station.longitude);
+}
+
+fn send(on_round: &mut dyn FnMut(&[Station], &[Found]), stations: &[Station], found: Vec<Found>) {
+    if !found.is_empty() {
+        on_round(stations, &found);
     }
 }
 

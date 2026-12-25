@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     contentVersionOf, engineWaitMs, MAX_ENGINE_WAIT_MS, matchesServer, mayRunEngine, maxJourneyMinutesOf,
-    NO_JOURNEY_LIMIT_MINUTES, timeLimited
+    NO_JOURNEY_LIMIT_MINUTES, stationsOfRows, timeLimited
 } from '../js/engine-rules.js';
 
 function desktop(overrides = {}) {
@@ -63,4 +63,13 @@ test('an answer within the time limit comes through', async () => {
 
 test('no answer within the time limit fails with its message', async () => {
     await assert.rejects(timeLimited(new Promise(() => {}), 10, 'too slow'), { message: 'too slow' });
+});
+
+test('the rows of a round name their stations by their place in the region', () => {
+    const alpha = { stopId: 'a:1', stopName: 'Alpha', country: 'AT', latitude: 48, longitude: 16 };
+    const beta = { stopId: 'b:1', stopName: 'Beta', country: null, latitude: null, longitude: null };
+    assert.deepEqual(stationsOfRows(Uint32Array.of(1, 0, 65, 0, 0, 2, 130, 1), [alpha, beta]), [
+        { ...beta, transfers: 0, totalDurationMinutes: 65 },
+        { ...alpha, transfers: 2, totalDurationMinutes: 130, estimatedOnly: true }
+    ]);
 });

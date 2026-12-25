@@ -3,8 +3,10 @@
 // instead.
 import { countBrowserSearch, fetchBrowserData, fetchRideJourney } from './api.js';
 import {
-    ENGINE_SEARCH_TIMEOUT_MS, engineWaitMs, matchesServer, mayRunEngine, maxJourneyMinutesOf, timeLimited
+    ENGINE_SEARCH_TIMEOUT_MS, engineWaitMs, matchesServer, mayRunEngine, maxJourneyMinutesOf, stationsOfRows,
+    timeLimited
 } from './engine-rules.js';
+import { hasCoordinates } from './map.js';
 import { regionsOf, regionToLoad, staleVersionKeys, versionKey } from './region-rules.js';
 
 // The engine's names for the network and the horizon a request without them searches (#280, #274)
@@ -12,8 +14,9 @@ const LIVE_MODE = 'live';
 const FOUR_WEEKS = '4w';
 
 let worker = null;
-// What the worker searches with ({ region, version, engineVersion, today }, named like /api/browser-data, and
-// stationIds: the IDs of the region's stations); null until it is loaded, while a new one loads, and after a failure
+// What the worker searches with ({ region, version, engineVersion, today }, named like /api/browser-data, stations: the
+// region's stations in the order the engine numbers them, and stationIds: the IDs a search can start from); null until
+// it is loaded, while a new one loads, and after a failure
 let loaded = null;
 let loading = null;
 let loadStartedMs = null;
@@ -25,7 +28,7 @@ let staleVersionsForgotten = false;
 // After an engine failure this visit searches on the server only
 let failed = false;
 let nextRequestId = 1;
-// Requests sent to the worker and not answered yet: id -> { resolve, reject, onStations }
+// Requests sent to the worker and not answered yet: id -> { resolve, reject, onRound }
 const pending = new Map();
 
 /**
@@ -86,14 +89,17 @@ export async function isBrowserDataCached(station) {
 /**
  * Searches in the browser and hands each round's new stations to onStations, like the server's stream. Fails if the
  * engine doesn't hold the start's region, if the server's data of that region, engine or today changed since the
- * load (the new ones then load in the background) or the engine fails.
+ * load (the new ones then load in the background) or the engine fails. The engine searches while the server is asked,
+ * but shows nothing before the answer.
  */
 export async function searchInBrowser(params, onStations) {
     if (!holdsStation(params.stationId)) throw new Error(`The browser engine holds no region of ${params.stationId}`);
-    await checkMatchesServer();
+    const { stations } = loaded;
     const startMs = Date.now();
-    const { total } = await callEngine({ type: 'search', options: optionsOf(params) }, onStations,
-        ENGINE_SEARCH_TIMEOUT_MS);
+    const matches = checkMatchesServer();
+    const showRound = rows => matches.then(() => onStations(stationsOfRows(rows, stations)), () => {});
+    const [{ total }] = await Promise.all([
+        callEngine({ type: 'search', options: optionsOf(params) }, showRound, ENGINE_SEARCH_TIMEOUT_MS), matches]);
     countBrowserSearch(params).catch(error => console.warn('Could not count the browser search:', error));
     return { total, calculationTimeMs: Date.now() - startMs };
 }
@@ -142,8 +148,9 @@ async function loadData(place) {
         stopWorker();
         throw new Error(`The browser engine ${engineVersion} is not the server's ${server.engineVersion}`);
     }
-    const labels = await callEngine({ type: 'stationLabels' }, undefined, ENGINE_SEARCH_TIMEOUT_MS);
-    loaded = { ...candidate, stationIds: new Set(labels.map(label => label.id)) };
+    const stations = await callEngine({ type: 'stations' }, undefined, ENGINE_SEARCH_TIMEOUT_MS);
+    const startIds = stations.filter(s => hasCoordinates(s.latitude, s.longitude)).map(s => s.stopId);
+    loaded = { ...candidate, stations, stationIds: new Set(startIds) };
     rememberLoadedVersion(region.region, region.version);
     console.log('Searches now run in the browser, region', region.region, 'data version', region.version);
 }
@@ -218,12 +225,12 @@ function startWorker() {
  * to the server; a worker stopped on purpose (stopWorker) is no failure. Without timeoutMs it waits as long as it
  * takes: a load's download depends on the connection.
  */
-async function callEngine(request, onStations = () => {}, timeoutMs = null) {
+async function callEngine(request, onRound = () => {}, timeoutMs = null) {
     const caller = worker;
     if (!caller) throw new Error('The browser engine is not running');
     const id = nextRequestId++;
     const answer = new Promise((resolve, reject) => {
-        pending.set(id, { resolve, reject, onStations });
+        pending.set(id, { resolve, reject, onRound });
         caller.postMessage({ ...request, id });
     });
     try {
@@ -238,8 +245,8 @@ async function callEngine(request, onStations = () => {}, timeoutMs = null) {
 function onWorkerMessage({ data }) {
     const request = pending.get(data.id);
     if (!request) return;
-    if (data.type === 'stations') {
-        request.onStations(data.stations);
+    if (data.type === 'round') {
+        request.onRound(data.rows);
         return;
     }
     pending.delete(data.id);

@@ -1,5 +1,6 @@
 // The browser engine (#12) in a Web Worker, so a search never blocks the map. Each request is { id, type, ... };
-// it answers { id, type: 'stations' } per round of a search, then { id, type: 'done', result } or
+// it answers { id, type: 'round', rows } per round of a search (the engine's rows of numbers, handed over without a
+// copy; their stations are the ones 'stations' answers), then { id, type: 'done', result } or
 // { id, type: 'failed', message }. Between requests it runs the last search's remaining rounds one at a time (#187),
 // so a request waits at most for one round and raising the transfer count answers at once. It holds one region's
 // timetable at a time (#258): a load replaces the one before. Without a built engine
@@ -40,7 +41,7 @@ async function handle(request) {
         case 'load': return loadTimetable(request);
         case 'search': return search(request);
         case 'rides': return rides(request);
-        case 'stationLabels': return JSON.parse(engine.stationLabels());
+        case 'stations': return JSON.parse(engine.stations());
         default: throw new Error(`Unknown request ${request.type}`);
     }
 }
@@ -65,7 +66,7 @@ async function loadEngine() {
 }
 
 function search({ id, options }) {
-    const total = runSearch(options, json => postMessage({ id, type: 'stations', stations: JSON.parse(json) }));
+    const total = runSearch(options, rows => postMessage({ id, type: 'round', rows }, [rows.buffer]));
     return { total };
 }
 
@@ -77,7 +78,7 @@ function rides({ options, stationId }) {
 
 function runSearch(options, onRound) {
     lastSearchKey = null;
-    const total = engine.search(options.stationId, options.maxTransfers, options.minTransferMinutes,
+    const total = engine.searchRows(options.stationId, options.maxTransfers, options.minTransferMinutes,
         options.maxTransferMinutes, options.mode, options.horizon, options.maxJourneyMinutes, onRound);
     lastSearchKey = searchKey(options);
     return total;
