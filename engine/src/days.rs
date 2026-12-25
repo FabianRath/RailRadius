@@ -98,11 +98,6 @@ impl ServiceDays {
         trimmed(self.first_word, result)
     }
 
-    /// True if it never runs; an every-day service runs on every day.
-    pub fn is_empty(&self) -> bool {
-        !self.every_day && self.words.is_empty()
-    }
-
     /// How many days it runs; 0 for an every-day service.
     pub fn day_count(&self) -> u32 {
         self.words.iter().map(|word| word.count_ones()).sum()
@@ -213,14 +208,7 @@ impl Horizon {
     /// each 6-week period of the whole timetable.
     pub fn mask(self, days: &ServiceDays, today: i32) -> u64 {
         match self {
-            Horizon::FourWeeks => {
-                if days.every_day {
-                    return HORIZON_ALL;
-                }
-                days.epoch_days()
-                    .filter(|&day| day >= today && day < today + HORIZON_DAYS)
-                    .fold(0, |mask, day| mask | 1 << (day - today))
-            }
+            Horizon::FourWeeks => days.dates_from(today) & HORIZON_ALL,
             Horizon::WholeTimetable => {
                 if days.every_day {
                     return PERIOD_ALL;

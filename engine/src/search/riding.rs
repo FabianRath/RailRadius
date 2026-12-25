@@ -10,12 +10,13 @@
 use std::sync::atomic::{AtomicI32, Ordering::Relaxed};
 
 use super::arena::{LabelArena, NONE};
-use super::candidates::{MAX_SLOWER_MINUTES, StationCandidates};
+use super::candidates::StationCandidates;
 use super::parallel::Workers;
 use super::progress::TripProgress;
 use super::rides::RoundRides;
 use super::transfer::PartBoardings;
 use super::TripDays;
+use crate::fast::choice::MAX_SLOWER_MINUTES;
 use crate::store::{Network, RIDE_ENDS, Store};
 
 /// One boarding: its departure event and that one's trip, the days later than the arrival boarded from it leaves (0 or

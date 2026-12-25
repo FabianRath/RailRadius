@@ -206,27 +206,29 @@ impl Boarder {
     }
 
     /// Boards the departure from the arrivals that catch it: the latest starting one, then others for the days it
-    /// leaves. Changing onto the train one arrives with is staying on it, so that train boards from the others only.
-    #[inline(always)]
-    fn board(&mut self, round: &Round, departure: Departure, reached: impl FnOnce() -> At,
-             boardings: &mut Vec<Boarding>) {
-        let (table, trip) = (round.table, trip_of(departure.place));
-        if !table.may_meet_itself(trip, |other| round.last.has(other)) {
-            self.board_from_window(round, departure, reached, boardings);
+    /// leaves. Changing onto the train one arrives with is staying on it: if the window chose that, the departure is
+    /// boarded from the other trains only.
+    fn board(&mut self, round: &Round, departure: Departure, reached: impl Fn() -> At, boardings: &mut Vec<Boarding>) {
+        let before = boardings.len();
+        if self.board_from_window(round, departure, &reached, boardings) {
             return;
         }
+        boardings.truncate(before);
+        let table = round.table;
         let others = self.arrivals.iter().copied().filter(|(_, arrival)| {
-            !table.same_train(trip, trip_of(table.arrivals.place(arrival.position as usize)))
+            !table.same_train(trip_of(departure.place), trip_of(table.arrivals.place(arrival.position as usize)))
         });
         let others = others.collect();
         let windows = self.window.each_ref().map(Window::anew);
         let (all, all_windows) = (replace(&mut self.arrivals, others), replace(&mut self.window, windows));
-        self.board_from_window(round, departure, reached, boardings);
+        self.board_from_window(round, departure, &reached, boardings);
         (self.arrivals, self.window) = (all, all_windows);
     }
 
-    fn board_from_window(&mut self, round: &Round, departure: Departure, reached: impl FnOnce() -> At,
-                         boardings: &mut Vec<Boarding>) {
+    /// False if the window chose an arrival of the departure's own train.
+    #[inline(always)]
+    fn board_from_window(&mut self, round: &Round, departure: Departure, reached: impl Fn() -> At,
+                         boardings: &mut Vec<Boarding>) -> bool {
         let table = round.table;
         let position = departure.position as usize;
         let seconds = table.departures.seconds(position);
@@ -240,12 +242,14 @@ impl Boarder {
         // i32::MIN where a window is empty
         let latest = same_day.max(overnight.saturating_sub(MINUTES_PER_DAY << START_SECONDS_BITS));
         if latest == i32::MIN || start_of(latest, 0) < departure.earliest {
-            return;
+            return true;
         }
         let off = table.departure_off_clock(position);
         // Whoever boards after the latest started no later, so the days this round has from there on are taken
         let reached = reached();
         let mut wanted = reached.left(departure.open, start_of(latest, 0) + off);
+        let trip = trip_of(departure.place);
+        let returns = table.returns(trip);
         while wanted != 0 {
             let same_day = self.window[0].best_for(&mut same_day_choice, wanted);
             let overnight =
@@ -263,6 +267,9 @@ impl Boarder {
                 continue;
             }
             wanted &= !arrival.days;
+            if returns && table.same_train(trip, trip_of(table.arrivals.place(arrival.position as usize))) {
+                return false;
+            }
             boardings.push(Boarding {
                 ride: Ride {
                     departure: departure.position,
@@ -274,5 +281,6 @@ impl Boarder {
                 days: arrival.days & departure.open,
             });
         }
+        true
     }
 }

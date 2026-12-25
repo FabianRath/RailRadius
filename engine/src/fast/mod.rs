@@ -17,4 +17,6 @@ mod window;
 mod within;
 
 #[cfg(test)]
+mod oracle;
+#[cfg(test)]
 mod tests;

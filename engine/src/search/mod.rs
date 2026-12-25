@@ -7,7 +7,7 @@ mod candidates;
 mod journey_days;
 mod limits;
 #[cfg(test)]
-mod oracle;
+pub mod oracle;
 mod parallel;
 mod progress;
 #[cfg(test)]
@@ -23,7 +23,7 @@ use std::time::Instant;
 
 use arena::LabelArena;
 use candidates::StationCandidates;
-use journey_days::LabelDays;
+use journey_days::{LabelDays, choose_regular, surely_regular};
 use limits::ProductiveLimits;
 use parallel::Workers;
 use progress::TripProgress;
@@ -31,10 +31,7 @@ use rides::RoundRides;
 use riding::{RidingState, Round, RoundRiding};
 use transfer::{Parameters, RoundContext, TransferRound};
 
-pub use candidates::MAX_SLOWER_MINUTES;
-pub use journey_days::{MIN_DAY_SHARE_DIVISOR, describe};
-use journey_days::{choose_regular, surely_regular};
-pub use result::{PathSummary, Ride, START_PATH, SearchResult};
+pub use result::{PathSummary, SearchResult};
 
 use crate::days::{HORIZON_DAYS, Horizon, Mode};
 use crate::store::{Network, Store};
@@ -182,11 +179,6 @@ impl RoundSearch {
     /// Gives back the scratch for the next search.
     pub fn into_scratch(self) -> Scratch {
         self.scratch
-    }
-
-    /// Rounds run so far: the next one is for this many transfers.
-    pub fn finished_rounds(&self) -> usize {
-        self.finished_rounds
     }
 
     pub fn has_next_round(&self) -> bool {

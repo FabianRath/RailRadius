@@ -41,7 +41,7 @@ pub struct Timetable {
     pub estimated: Vec<u64>,
     // Bits: trips that end before their stop sequence does, and trains that call at a station twice
     pub ends_early: Vec<u64>,
-    pub returns: Vec<u64>,
+    pub returning: Vec<u64>,
     pub departures: EventList,
     pub arrivals: EventList,
     // Places whose running minutes are off their clock: minutes to add to the clock, for the arrival and departure
@@ -73,7 +73,7 @@ impl Timetable {
             sequence_start: Vec::new(),
             estimated: Vec::new(),
             ends_early: Vec::new(),
-            returns: Vec::new(),
+            returning: Vec::new(),
             departures: EventList::counting(station_count),
             arrivals: EventList::counting(station_count),
             off_clock: Vec::new(),
@@ -131,11 +131,17 @@ impl Timetable {
     /// a train that calls at a station twice, of which a part was ridden.
     #[inline(always)]
     pub fn may_meet_itself(&self, trip: usize, was_ridden: impl Fn(usize) -> bool) -> bool {
-        is_set(&self.returns, trip) && {
+        self.returns(trip) && {
             let before = (0..trip).rev().take_while(|&other| self.same_train(trip, other));
             let after = (trip..self.ridden_trips).take_while(|&other| self.same_train(trip, other));
             before.chain(after).any(was_ridden)
         }
+    }
+
+    /// Whether the trip's train calls at a station twice.
+    #[inline(always)]
+    pub fn returns(&self, trip: usize) -> bool {
+        is_set(&self.returning, trip)
     }
 
     /// Whether a ride has to leave the trip before the end of its stop sequence.
@@ -276,7 +282,7 @@ impl KnownRides {
         }
         let boards = table.departures.same_time(table.station(table.departures.place(departure)), departure);
         let alights = table.arrivals.same_time(table.station(table.arrivals.place(arrival)), arrival);
-        let returns = is_set(&table.returns, trip);
+        let returns = table.returns(trip);
         let mut known = KnownRide { board: boards.start as u32, alight: alights.start as u32, word: word as u32, dates: 0 };
         let slot = (known.board.wrapping_mul(31) ^ known.alight ^ known.word << 8) as usize % KNOWN_RIDES;
         let before = self.rides[slot];

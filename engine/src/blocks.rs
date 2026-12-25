@@ -33,26 +33,16 @@ impl<'a> BlockReader<'a> {
         self.take(length)
     }
 
-    pub fn ints(&mut self) -> Result<Vec<i32>, String> {
-        let length = self.block_length(4)?;
-        Ok(self.take(length * 4)?.chunks_exact(4).map(|b| i32::from_le_bytes(b.try_into().unwrap())).collect())
-    }
-
     /// The block's numbers where they are in the file.
-    pub fn raw_ints(&mut self) -> Result<Ints<'a>, String> {
+    pub fn ints(&mut self) -> Result<Ints<'a>, String> {
         let length = self.block_length(4)?;
         Ok(Ints(self.take(length * 4)?.as_chunks().0))
     }
 
     /// The block's numbers where they are in the file.
-    pub fn raw_longs(&mut self) -> Result<Longs<'a>, String> {
+    pub fn longs(&mut self) -> Result<Longs<'a>, String> {
         let length = self.block_length(8)?;
         Ok(Longs(self.take(length * 8)?.as_chunks().0))
-    }
-
-    pub fn longs(&mut self) -> Result<Vec<u64>, String> {
-        let length = self.block_length(8)?;
-        Ok(self.take(length * 8)?.chunks_exact(8).map(|b| u64::from_le_bytes(b.try_into().unwrap())).collect())
     }
 
     /// Fails if blocks are left: the reader and the writer disagree about the layout.
@@ -113,10 +103,6 @@ impl Ints<'_> {
 pub struct Longs<'a>(&'a [[u8; 8]]);
 
 impl Longs<'_> {
-    pub fn iter(&self) -> impl Iterator<Item = u64> {
-        self.0.iter().map(|&bytes| u64::from_le_bytes(bytes))
-    }
-
     /// 0 past the end.
     #[inline(always)]
     pub fn word(&self, index: usize) -> u64 {
@@ -132,7 +118,7 @@ pub struct PackedStrings<'a> {
 
 impl<'a> PackedStrings<'a> {
     pub fn read(reader: &mut BlockReader<'a>) -> Result<Self, String> {
-        Ok(PackedStrings { blob: reader.bytes()?, offsets: reader.raw_ints()? })
+        Ok(PackedStrings { blob: reader.bytes()?, offsets: reader.ints()? })
     }
 
     pub fn len(&self) -> usize {

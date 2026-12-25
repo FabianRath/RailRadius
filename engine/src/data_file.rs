@@ -71,9 +71,9 @@ pub fn read(bytes: &[u8]) -> Result<BrowserData<'_>, String> {
     let mut reader = BlockReader::new(bytes, FORMAT_VERSION)?;
     reader.bytes()?; // the notice
     let stations = Stations::read(&mut reader)?;
-    let sequence_stop_counts = reader.raw_ints()?;
-    let sequence_stations = reader.raw_ints()?;
-    let trip_sequence = reader.raw_ints()?;
+    let sequence_stop_counts = reader.ints()?;
+    let sequence_stations = reader.ints()?;
+    let trip_sequence = reader.ints()?;
     let mut sequence_start = Vec::with_capacity(sequence_stop_counts.len() + 1);
     sequence_start.push(0);
     let mut stops = 0;
@@ -86,17 +86,17 @@ pub fn read(bytes: &[u8]) -> Result<BrowserData<'_>, String> {
     let profile_start = profile_starts(profiles, differences)?;
     let trip_codes = reader.bytes()?;
     let event_count = count_events(&sequence_stop_counts, &trip_sequence, trip_codes, profile_start.len())?;
-    let no_boarding = reader.raw_longs()?;
-    let no_alighting = reader.raw_longs()?;
+    let no_boarding = reader.longs()?;
+    let no_alighting = reader.longs()?;
     let day_patterns = PackedDays {
-        first_words: reader.raw_ints()?,
-        word_start: reader.raw_ints()?,
-        words: reader.raw_longs()?,
-        every_day_patterns: reader.raw_ints()?,
+        first_words: reader.ints()?,
+        word_start: reader.ints()?,
+        words: reader.longs()?,
+        every_day_patterns: reader.ints()?,
     };
-    let trip_day_pattern = reader.raw_ints()?;
+    let trip_day_pattern = reader.ints()?;
     let trip_quality = reader.bytes()?;
-    let regular_departure = reader.raw_longs()?;
+    let regular_departure = reader.longs()?;
     reader.check_all_read()?;
     let trips = PackedTrips {
         station_count: stations.len(),
@@ -236,8 +236,8 @@ impl<'a> Stations<'a> {
             ids: PackedStrings::read(reader)?,
             names: PackedStrings::read(reader)?,
             countries: PackedStrings::read(reader)?,
-            latitude_bits: reader.raw_ints()?,
-            longitude_bits: reader.raw_ints()?,
+            latitude_bits: reader.ints()?,
+            longitude_bits: reader.ints()?,
         };
         Ok(stations)
     }

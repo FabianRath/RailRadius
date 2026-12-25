@@ -2,11 +2,10 @@
 //! search keeps a journey's days as bits of its horizon; the dates are worked out here, twin trips' days added, for
 //! the journeys a station chooses among and for the journeys shown.
 
-use std::collections::HashMap;
-
 use super::arena::{LabelArena, NONE, UNKNOWN_DAYS};
 use super::parallel::Workers;
 use crate::days::{DaysInterner, HORIZON_ALL, Horizon, ServiceDays};
+use crate::fast::choice::MIN_DAY_SHARE_DIVISOR;
 use crate::store::Store;
 
 /// The days, counted from the first train's service day, on which every ride so far runs; `day_shift` is how many
@@ -191,14 +190,11 @@ fn alight_event(label: i32, labels: &LabelArena, store: &Store) -> usize {
     store.first_event(labels.trip(label)) + labels.alight_idx(label)
 }
 
-// A journey running on fewer than this share of the most frequent candidate's days doesn't hide it
-pub const MIN_DAY_SHARE_DIVISOR: u32 = 2;
-
 /// Picks a station's journey among candidates with the same transfer count: the fastest one that runs on at least
 /// half as many days as the candidate that runs most often (B26). A journey without calendar data always runs often
 /// enough and sets no bar for the others. `candidates` is not empty.
 /// `day_count_of` is None without calendar data.
-pub fn choose_regular(candidates: &[i32], mut day_count_of: impl FnMut(i32) -> Option<u32>,
+pub fn choose_regular(candidates: &[i32], day_count_of: impl Fn(i32) -> Option<u32>,
                       minutes_of: impl Fn(i32) -> i32) -> i32 {
     if candidates.len() == 1 {
         return candidates[0];
@@ -224,31 +220,6 @@ pub fn surely_regular(candidates: &[i32], most_days: u32, days_at_least: impl Fn
     let fastest = candidates.iter().copied().min_by_key(|&candidate| minutes_of(candidate))?;
     (days_at_least(fastest) * MIN_DAY_SHARE_DIVISOR >= most_days).then_some(fastest)
 }
-
-/// The weekdays a journey runs on (Monday 1 to Sunday 7) and how many days: what the page words its days from.
-/// None without days. A weekday counts if it runs on at least half of its dates between the first and last day.
-pub fn describe(days: &ServiceDays) -> Option<(Vec<i32>, usize)> {
-    let dates: Vec<i32> = days.epoch_days().collect();
-    let (&first, &last) = (dates.first()?, dates.last()?);
-    let mut weekdays = Vec::new();
-    if dates.len() >= MIN_PATTERN_DAYS {
-        let mut runs: HashMap<i32, usize> = HashMap::new();
-        for &date in &dates {
-            *runs.entry(crate::days::weekday(date)).or_default() += 1;
-        }
-        for weekday in 0..7 {
-            let occurrences = (first..=last).filter(|&date| crate::days::weekday(date) == weekday).count();
-            let weekday_runs = runs.get(&weekday).copied().unwrap_or(0);
-            if weekday_runs > 0 && 2 * weekday_runs >= occurrences {
-                weekdays.push(weekday + 1);
-            }
-        }
-    }
-    Some((weekdays, dates.len()))
-}
-
-// Below this, a weekday pattern would read as regular service
-const MIN_PATTERN_DAYS: usize = 4;
 
 #[cfg(test)]
 mod tests {

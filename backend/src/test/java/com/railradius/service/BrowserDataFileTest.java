@@ -29,7 +29,6 @@ class BrowserDataFileTest {
     private static final double COORDINATE_TOLERANCE_DEG = 1e-5;
     // Relative to backend/, where Maven runs the tests; the browser engine's build check reads it (scripts/engine.sh)
     private static final Path ENGINE_CHECK_DIR = Path.of("target/browser-engine-check");
-    private static final String SAME_RESULT_SUFFIX = ".same-result.txt";
     // The searches the engine checks, each in a mode and over a horizon, and the infix of their files: the
     // theoretical network's (#280) are named <combination>.<region>.theoretical..., the whole timetable's (#274) .all
     private static final List<CheckedSearch> CHECKED_SEARCHES = List.of(
@@ -75,9 +74,8 @@ class BrowserDataFileTest {
      * Per region (#258), searches from each of the region's stations, live and theoretical (#280), and live over the
      * whole timetable (#274; the network reach is searched on the server only, #281). Strict: the same
      * rides at the same store positions as the server, counted within the region. Same result: what the server finds
-     * (#32). Each region's file, and per mode its strict results and its same-result results, are also left in
-     * {@link #ENGINE_CHECK_DIR}: the browser engine's build check searches the same file in WebAssembly and must find
-     * the same (#10).
+     * (#32). Each region's file and per mode its strict results are also left in {@link #ENGINE_CHECK_DIR}: the browser
+     * engine's build check searches the same file in WebAssembly and must show the same (#10).
      */
     @ParameterizedTest
     @MethodSource("feedCombinations")
@@ -114,7 +112,6 @@ class BrowserDataFileTest {
         assertThat(SearchSnapshotTest.dump(browser, SearchSnapshot.RideFormat.STATIONS_AND_TIMES, mode, horizon))
                 .as(name).isEqualTo(sameResult);
         Files.writeString(ENGINE_CHECK_DIR.resolve(name + ".txt"), strict);
-        Files.writeString(ENGINE_CHECK_DIR.resolve(name + SAME_RESULT_SUFFIX), sameResult);
     }
 
     // The mini feeds have no calendar, so no days to list: the graph gets made-up ones. Nothing of "merged" is left

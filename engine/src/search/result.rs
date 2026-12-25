@@ -59,19 +59,10 @@ impl SearchResult {
         }
     }
 
-    pub fn store(&self) -> &Store {
-        &self.store
-    }
-
     /// The labels of the chosen paths and the rides before them, each station's chosen labels, and the most
     /// transfers a path may have: what Java's `CompactResult` is made of.
     pub fn parts(&self) -> (&ResultLabels, &ByStation, i32) {
         (&self.labels, &self.chosen, self.max_transfers)
-    }
-
-    /// The paths with at most this many transfers: exactly the result of a search with that many.
-    pub fn with_max_transfers(&self, transfers: i32) -> SearchResult {
-        SearchResult { max_transfers: transfers.min(self.max_transfers), ..self.clone() }
     }
 
     /// Every station with a path and its paths: first the start (None) with its one empty path, then the others by

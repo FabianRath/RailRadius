@@ -17,8 +17,8 @@ const LONGEST_DAY_SHIFT: u32 = 11;
 const FOUR_WEEKS_DATES: u64 = (1 << (HORIZON_DAYS as u32 + LONGEST_DAY_SHIFT)) - 1;
 // More than the whole timetable's mask looks ahead
 const WHOLE_DATE_WORDS: usize = 8;
-// A stop of a sequence no ride's minutes are known for yet
-const UNKNOWN_MINUTES: u16 = u16::MAX;
+// A leg or dwell of a sequence no ride's seconds are known of yet
+const UNKNOWN: u16 = u16::MAX;
 
 /// What a timetable is built from: trips with their stops and times, handed out one trip at a time so that no array
 /// of every event's times is needed beside the finished timetable.
@@ -80,7 +80,7 @@ impl Times {
     }
 
     /// Takes the times of a trip that has few enough.
-    #[cfg(any(test, not(target_arch = "wasm32")))]
+    #[cfg(test)]
     pub fn set(&mut self, arrivals: &[i32], departures: &[i32]) {
         self.arrivals[..arrivals.len()].copy_from_slice(arrivals);
         self.departures[..departures.len()].copy_from_slice(departures);
@@ -313,7 +313,9 @@ impl<S: Source> Builder<'_, S> {
         let first_stop = table.trip_stations[first_part] as usize;
         for stop in 0..trip.stop_count {
             if stop > 0 {
-                table.shorten(first_stop + stop, &self.times, stop, stop + 1 < trip.stop_count);
+                let (arrival, departures) = (self.times.arrivals[stop], &self.times.departures);
+                let dwell = if stop + 1 < trip.stop_count { Some(departures[stop] - arrival) } else { None };
+                table.shorten(first_stop + stop, arrival - departures[stop - 1], dwell);
             }
             let station = source.station_at(trip.first_sequence_stop + stop) as usize;
             if stops.departs >> stop & 1 != 0 {
@@ -341,8 +343,10 @@ impl<S: Source> Builder<'_, S> {
             if stop > 0 && starts_part(stop) {
                 (part, part_stop) = (part + 1, stop);
             } else if stop > 0 {
+                let seconds = |from: i32, to: i32| diff_minutes(from, to).max(0) * SECONDS_PER_MINUTE;
                 let goes_on = stop + 1 < trip.stop_count && !starts_part(stop + 1);
-                table.shorten(first_stop + stop, &self.times, stop, goes_on);
+                let dwell = goes_on.then(|| seconds(arrivals[stop], departures[stop]));
+                table.shorten(first_stop + stop, seconds(departures[stop - 1], arrivals[stop]), dwell);
             }
             let place = place(part, stop - part_stop);
             let station = self.source.station_at(trip.first_sequence_stop + stop) as usize;
@@ -445,12 +449,12 @@ impl<S: Source> Builder<'_, S> {
             let end = if starts == 0 { trip.stop_count } else { starts.trailing_zeros() as usize };
             let index = table.trip_id.len();
             if index % 64 == 0 {
-                for bits in [&mut table.ends_early, &mut table.returns, &mut table.estimated] {
+                for bits in [&mut table.ends_early, &mut table.returning, &mut table.estimated] {
                     bits.push(0);
                 }
             }
             table.ends_early[index / 64] |= u64::from(starts != 0) << (index % 64);
-            table.returns[index / 64] |= u64::from(returns) << (index % 64);
+            table.returning[index / 64] |= u64::from(returns) << (index % 64);
             table.estimated[index / 64] |= u64::from(estimated) << (index % 64);
             table.stop_count.push((end - stop) as u8);
             table.trip_id.push(trip.index as u32);
@@ -478,7 +482,7 @@ impl<S: Source> Builder<'_, S> {
         table.sequence_station.extend((0..trip.stop_count).map(|stop| {
             self.source.station_at(trip.first_sequence_stop + stop) | if arrives >> stop & 1 != 0 { 0 } else { NOT_LEFT }
         }));
-        table.sequence_minutes.resize(table.sequence_station.len(), (UNKNOWN_MINUTES, UNKNOWN_MINUTES));
+        table.sequence_minutes.resize(table.sequence_station.len(), (UNKNOWN, UNKNOWN));
         let sequence = &mut self.sequences[trip.sequence];
         if sequence.first == 0 {
             let stations = &table.sequence_station[first..];
@@ -504,7 +508,7 @@ impl Timetable {
         for column in [&mut self.trip_id, &mut self.trip_event, &mut self.trip_stations] {
             column.reserve_exact(trips);
         }
-        for bits in [&mut self.ends_early, &mut self.returns, &mut self.estimated] {
+        for bits in [&mut self.ends_early, &mut self.returning, &mut self.estimated] {
             bits.reserve_exact(trips / 64 + 1);
         }
         self.sequence_station.reserve_exact(sequence_stops + sequence_stops / 8);
@@ -521,21 +525,22 @@ impl Timetable {
         }
     }
 
-    /// Lowers the sequence stop's leg minutes to a trip's, and its dwell's if a ride goes on from there.
+    /// Lowers the seconds of the leg to the sequence stop to a trip's, and those of the dwell if a ride goes on there.
     #[inline(always)]
-    fn shorten(&mut self, sequence_stop: usize, times: &Times, stop: usize, goes_on: bool) {
-        let arrival = times.arrivals[stop];
-        let minutes = |from: i32, to: i32| diff_minutes(from, to).max(0) as u16;
-        let (leg, dwell) = &mut self.sequence_minutes[sequence_stop];
-        *leg = (*leg).min(minutes(times.departures[stop - 1], arrival));
-        if goes_on {
-            *dwell = (*dwell).min(minutes(arrival, times.departures[stop]));
+    fn shorten(&mut self, sequence_stop: usize, leg: i32, dwell: Option<i32>) {
+        // Too long ones count as the longest known
+        let known = |seconds: i32| seconds.min(i32::from(UNKNOWN - 1)) as u16;
+        let shortest = &mut self.sequence_minutes[sequence_stop];
+        shortest.0 = shortest.0.min(known(leg));
+        if let Some(dwell) = dwell {
+            shortest.1 = shortest.1.min(known(dwell));
         }
     }
 
-    /// Makes the shortest legs and dwells of each sequence minutes since its first stop; None if they are too many.
+    /// Makes the shortest legs and dwells of each sequence minutes since its first stop; None if they are too many. Whole
+    /// minutes of the seconds are never more than the clock shows.
     fn add_up_minutes(&mut self) -> Option<()> {
-        let known = |minutes: u16| if minutes == UNKNOWN_MINUTES { 0 } else { u32::from(minutes) };
+        let known = |seconds: u16| if seconds == UNKNOWN { 0 } else { u32::from(seconds) / SECONDS_PER_MINUTE as u32 };
         for sequence in self.sequence_start.windows(2) {
             let mut minutes = 0;
             for (arrival, departure) in &mut self.sequence_minutes[sequence[0] as usize..sequence[1] as usize] {

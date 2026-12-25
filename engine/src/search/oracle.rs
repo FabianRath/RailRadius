@@ -14,13 +14,13 @@ use crate::days::{DayPatterns, ServiceDays};
 use crate::store::Parts;
 use crate::time::NO_LEG;
 
-const TODAY: i32 = 20_000;
+pub const TODAY: i32 = 20_000;
 const HORIZON_DAYS: i32 = 28;
 const DAY: i64 = 86_400;
 
 #[derive(Clone, Debug)]
-struct Stop {
-    station: usize,
+pub struct Stop {
+    pub station: usize,
     arrival: i32,
     departure: i32,
     /// Its departure time runs on enough days to ride on (`RareTrainFilter`)
@@ -32,9 +32,9 @@ struct Stop {
 
 /// A train with the epoch days it runs on; None for a feed without calendar, whose trains run every day.
 #[derive(Clone, Debug)]
-struct Train {
-    stops: Vec<Stop>,
-    days: Option<Vec<i32>>,
+pub struct Train {
+    pub stops: Vec<Stop>,
+    pub days: Option<Vec<i32>>,
     live: bool,
 }
 
@@ -45,16 +45,20 @@ impl Train {
 }
 
 #[derive(Clone, Debug)]
-struct Timetable {
-    stations: usize,
-    trains: Vec<Train>,
-    start: usize,
-    min_wait_minutes: i32,
-    max_wait_minutes: i32,
+pub struct Timetable {
+    pub stations: usize,
+    pub trains: Vec<Train>,
+    pub start: usize,
+    pub min_wait_minutes: i32,
+    pub max_wait_minutes: i32,
 }
 
 impl Timetable {
     fn store(&self) -> Store {
+        Store::new(self.parts()).unwrap()
+    }
+
+    pub fn parts(&self) -> Parts {
         let patterns = self.trains.iter().map(|train| match &train.days {
             None => ServiceDays::every_day(),
             Some(days) => days.iter().fold(ServiceDays::new(0, Vec::new()), |all, &day| {
@@ -73,7 +77,7 @@ impl Timetable {
             }
             words
         };
-        Store::new(Parts {
+        Parts {
             station_count: self.stations,
             trip_first_event,
             ev_station: stops().map(|stop| stop.station as i32).collect(),
@@ -85,8 +89,7 @@ impl Timetable {
             trip_day_pattern: (0..self.trains.len() as i32).collect(),
             trip_quality: self.trains.iter().map(|train| if train.live { 0 } else { 0b100 }).collect(),
             regular_departure: bits(|stop| stop.regular),
-        })
-        .unwrap()
+        }
     }
 }
 
@@ -105,16 +108,16 @@ struct Run {
 
 /// Which changes the simple search makes.
 #[derive(Clone, Copy, PartialEq, Debug)]
-struct Changes {
+pub struct Changes {
     /// Whichever train leaves within the wait, as trains run; else only trains whose service day is the earlier
     /// one's or the next, as the contract words it
-    any_day: bool,
+    pub any_day: bool,
     /// Also from a train onto itself: at a later visit of a loop, or on the next day
-    onto_itself: bool,
+    pub onto_itself: bool,
 }
 
 /// Per number of changes and station, the fastest minutes with at most that many changes.
-fn fastest(timetable: &Timetable, changes: Changes, max_changes: usize) -> Vec<Vec<Option<i64>>> {
+pub fn fastest(timetable: &Timetable, changes: Changes, max_changes: usize) -> Vec<Vec<Option<i64>>> {
     let trains = &timetable.trains;
     let mut runs: Vec<Run> = Vec::new();
     for (train, _) in trains.iter().enumerate().filter(|(_, train)| train.live) {
@@ -262,7 +265,11 @@ fn differences(timetable: &Timetable, allowed: Changes, max_changes: usize) -> V
             let mut add = |fault, engine, oracle| {
                 differences.push(Difference { fault, changes, station, engine, oracle });
             };
-            match journey(timetable, &store, &rides, station) {
+            let taken: Vec<Taken> = rides.iter().map(|ride| {
+                let stop = |event: usize| event - store.first_event(ride.trip);
+                Taken { train: ride.trip, board: stop(ride.board_event), alight: stop(ride.alight_event) }
+            }).collect();
+            match journey(timetable, &taken, station) {
                 Ok((length, days)) => {
                     if length != minutes {
                         add(Fault::BrokenPath, minutes, length);
@@ -296,20 +303,25 @@ fn differences(timetable: &Timetable, allowed: Changes, max_changes: usize) -> V
     differences
 }
 
+/// A ride as a train and the stops where it is boarded and left.
+#[derive(Clone, Copy, Debug)]
+pub struct Taken {
+    pub train: usize,
+    pub board: usize,
+    pub alight: usize,
+}
+
 /// A path's minutes and the days it runs on, worked out from the timetable alone; an error if it is no journey.
-fn journey(timetable: &Timetable, store: &Store, rides: &[Ride], station: usize) -> Result<(i64, Vec<i32>), String> {
-    let call = |event: usize| {
-        let trip = store.trip_of(event);
-        (trip, &timetable.trains[trip].stops[event - store.first_event(trip)])
-    };
+pub fn journey(timetable: &Timetable, rides: &[Taken], station: usize) -> Result<(i64, Vec<i32>), String> {
     let mut at = timetable.start;
     let mut day_shift = 0;
     let mut arrived: Option<i64> = None;
     let mut minutes = 0;
     let mut legs = Vec::new();
     for ride in rides {
-        let ((trip, board), (alight_trip, alight)) = (call(ride.board_event), call(ride.alight_event));
-        if trip != ride.trip || alight_trip != trip || ride.board_event >= ride.alight_event || board.station != at {
+        let stops = &timetable.trains[ride.train].stops;
+        let (board, alight) = (&stops[ride.board], &stops[ride.alight]);
+        if ride.board >= ride.alight || board.station != at {
             return Err(format!("{ride:?} does not follow from station {at}"));
         }
         if !board.may_board || !alight.may_alight {
@@ -361,7 +373,7 @@ fn runs(timetable: &Timetable, board: &Stop, alight: &Stop, day: i32) -> bool {
     })
 }
 
-fn random_days(random: &mut Random) -> Option<Vec<i32>> {
+pub fn random_days(random: &mut Random) -> Option<Vec<i32>> {
     let horizon = TODAY..TODAY + HORIZON_DAYS + 2;
     match random.below(8) {
         // Without calendar only in the survey: after a wait past midnight such a journey shows a day before today
@@ -390,7 +402,7 @@ fn random_access(random: &mut Random) -> (bool, bool) {
 
 /// `latest_start_hours` above 24 gives trains that leave after midnight of their service day, as GTFS writes them.
 /// Half of the timetables run on whole minutes, the others on half ones, as Czechia and Poland publish theirs.
-fn random_timetable(random: &mut Random, latest_start_hours: u64) -> Timetable {
+pub fn random_timetable(random: &mut Random, latest_start_hours: u64) -> Timetable {
     let stations = 4 + random.below(6) as usize;
     let half_minutes = 1 + random.below(2);
     let half_minute = |random: &mut Random| 30 * random.below(half_minutes) as i32;
@@ -451,7 +463,7 @@ fn random_timetable(random: &mut Random, latest_start_hours: u64) -> Timetable {
 }
 
 /// Leaves out trains, stops and days as long as the fault stays.
-fn smallest(timetable: &Timetable, still_wrong: &dyn Fn(&Timetable) -> bool) -> Timetable {
+pub fn smallest(timetable: &Timetable, still_wrong: &dyn Fn(&Timetable) -> bool) -> Timetable {
     let mut smallest = timetable.clone();
     // Half of the trains at once, then ever smaller parts: one by one takes minutes in a large timetable
     let mut part = smallest.trains.len() / 2;
@@ -509,7 +521,7 @@ fn clock(seconds: i32) -> String {
     format!("{:02}:{:02}:{:02}", seconds / 3600, seconds / 60 % 60, seconds % 60)
 }
 
-fn print(timetable: &Timetable) -> String {
+pub fn print(timetable: &Timetable) -> String {
     let mut text = format!("start {}, wait {}-{} min\n", timetable.start, timetable.min_wait_minutes,
                            timetable.max_wait_minutes);
     for train in &timetable.trains {

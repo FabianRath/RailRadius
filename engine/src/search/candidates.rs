@@ -3,9 +3,8 @@
 //! offered.
 
 use super::arena::LabelArena;
+use crate::fast::choice::MAX_SLOWER_MINUTES;
 
-/// A journey this much slower than the fastest can still be shown for a station, if it runs more often.
-pub const MAX_SLOWER_MINUTES: i32 = 30;
 const NEVER_REACHED: i32 = -1;
 pub const NONE: i32 = -1;
 
