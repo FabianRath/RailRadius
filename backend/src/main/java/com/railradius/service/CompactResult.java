@@ -11,7 +11,7 @@ import java.util.function.IntPredicate;
 
 /**
  * What a search found (S19): per station its paths by ascending transfers ({@link NativeReachabilitySearch#search}).
- * It holds the labels of the chosen paths and of the rides before them, copied out of the search's arena, and per
+ * It holds the labels of the chosen paths and of the rides before them, copied out of the engine, and per
  * station its chosen labels by ascending transfers. A path's transfers and duration are at hand; its stations,
  * connections and running days are built from the {@link TimetableStore} when it is asked for ({@link #journey}), so
  * a stored result is a few arrays. A result with fewer transfers is a view on the same arrays. It keeps the
@@ -124,8 +124,8 @@ final class CompactResult {
     }
 
     /**
-     * The paths with at most this many transfers. Rounds of the search never depend on later rounds, so that is
-     * exactly the result of a search with that many.
+     * The paths with at most this many transfers: the stations a search with that many finds, each with the same
+     * transfers. Now and then such a search shows another of several equally good trains.
      */
     CompactResult withMaxTransfers(int transfers) {
         return new CompactResult(served, graph, searchedOnEpochDay, horizon, startId, labels, chosen,

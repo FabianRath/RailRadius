@@ -61,7 +61,8 @@ class SearchLimits {
                 try {
                     engine.timetable(store, mode, horizon, todayEpochDay).close();
                 } catch (IllegalStateException e) {
-                    throw new IllegalStateException("The search can't take the new store, so it is not used", e);
+                    throw new IllegalStateException(
+                            "The search can't take the new store, so it is not used: " + e.getMessage(), e);
                 }
             }
         }

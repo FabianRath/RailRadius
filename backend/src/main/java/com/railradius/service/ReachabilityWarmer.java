@@ -17,8 +17,8 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Precomputes the configured maximum transfer count after a query. The cache answers every lower count from it,
- * so moving the transfer slider up is instant. Warming only uses a free search permit and never queues, so it never
+ * Searches the configured transfer count after a query with fewer. The cache answers every lower count from it, so
+ * raising the changes up to there is instant. Warming only uses a free search permit and never queues, so it never
  * delays a visitor's search.
  * Warm searches are free, so they are kept rare (GHSA-q6rp-7p59-mv6h): one at a time, so a permit stays free for
  * visitors; at most one per client key ({@link ClientKeys#rateLimitKey}) per interval, so a client can't set off a

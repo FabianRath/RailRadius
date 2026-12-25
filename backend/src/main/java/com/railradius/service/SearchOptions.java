@@ -5,9 +5,10 @@ import java.util.Objects;
 /**
  * What a search is: where it starts, how many changes it may make, how long it may wait at each, which trips it
  * rides ({@link NetworkMode}), how far ahead it looks ({@link SearchHorizon}) and how long a journey may take, which
- * without times has no meaning and is no limit. Options outside the API's bounds can't be built, so the result cache, the rate limit and the warmer only ever see allowed values (B41, B42). Equal
- * options are the same search: they share a stored result and a running search, so the cache and the warmer key on
- * the mode (#280), the horizon (#274) and the journey limit too.
+ * without times has no meaning and is no limit. Options outside the API's bounds can't be built, so the result cache,
+ * the rate limit and the warmer only ever see allowed values (B41, B42). Equal options are the same search: they share
+ * a stored result and a running search, so the cache and the warmer key on the mode (#280), the horizon (#274) and the
+ * journey limit too.
  */
 public record SearchOptions(String startId, int maxTransfers, int minTransferMins, int maxTransferMins,
                             NetworkMode mode, SearchHorizon horizon, int maxJourneyMins) {

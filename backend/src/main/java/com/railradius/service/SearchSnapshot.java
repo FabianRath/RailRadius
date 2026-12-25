@@ -30,9 +30,9 @@ import java.util.zip.GZIPOutputStream;
  * depend on today (B31), so the dump pins it.
  * <p>
  * The gtfs-mini dumps are checked by SearchSnapshotTest. For dev and full data, {@link #main} dumps the starts of one
- * set in {@code docs/bench-stations.txt} from a binary cache file. The browser engine has no trip IDs, so it writes
- * its rides as store positions ({@link RideFormat#STORE_POSITIONS}), which the build check compares with the JVM's
- * (#10).
+ * set in {@code docs/bench-stations.txt} from a binary cache file. The browser engine has no trip IDs, so
+ * its build check compares what it shows with a dump whose rides are store positions
+ * ({@link RideFormat#STORE_POSITIONS}, #10).
  * <p>
  * Two modes (GLOSSARY.md, "same result"): strict names the train of each ride, by trip ID or store position, so it
  * proves a change picked the very same trains. Same result ({@link RideFormat#STATIONS_AND_TIMES}) names each ride

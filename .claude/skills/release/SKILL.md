@@ -28,7 +28,7 @@ Run `status` in the checkout whose `backend/data/` holds the real data; a fresh 
 
 Tell the user:
 - the changes in plain words, grouped, with issue numbers
-- which parts to deploy: `jar`, `frontend`, `data` (map lines and names), `store` (the timetables). A data file that differs only because it was rebuilt locally stays out unless the user wants it. When the store's format changed, `jar` and `store` go in the same deploy. Otherwise `store` stays out: the server builds a newer one itself every week (HOSTING.md → Data refresh).
+- which parts to deploy: `jar`, `frontend`, `data` (map lines and names), `store` (the timetables). A data file that differs only because it was rebuilt locally stays out unless the user wants it. When the store's format changed, `jar` and `store` go in the same deploy. When the page's calls to the server or the browser file's format changed, `jar` and `frontend` do: with only one of them, no reload helps a visitor whose searches fail. Otherwise `store` stays out: the server builds a newer one itself every week (HOSTING.md → Data refresh).
 - whether the server itself changes (the third command prints something): then step 4 applies
 - whether anything changes what visitor data reaches or leaves the server (CLAUDE.md → Personal data). If so, stop until the privacy policy and the AVV are settled.
 

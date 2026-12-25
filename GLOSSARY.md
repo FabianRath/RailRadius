@@ -2,7 +2,7 @@
 
 Domain terms as the code and docs use them. Architecture words (module, interface, seam, …) are not listed here.
 
-**Search options**: what a search is: its start station, its max transfers (changes), the min and max wait at each change, its network mode and its horizon. Equal options are the same search, so they share a stored result and a running search. In code: `SearchOptions`. The journey-hours limit is not one of them: it filters a search's result.
+**Search options**: what a search is: its start station, its max transfers (changes), the min and max wait at each change, its network mode, its horizon and the longest its journeys may take, if there is a limit. Equal options are the same search, so they share a stored result and a running search. In code: `SearchOptions`.
 _Avoid_: search key, search parameters, query (the frontend's form state).
 
 **Network mode**: which trains a search rides. Live, the default, rides only current timetables: what you see is what you can book. Theoretical also rides the trains of expired feeds, on a rolling calendar that repeats the weekdays they last ran, to show where the network reaches in principle; those trains count as having estimated days. Network reach rides every trip's stops without times or days, and shows only which stations the lines reach with up to N changes, not whether a train runs. In code: `NetworkMode`.
@@ -26,7 +26,7 @@ _Avoid_: graph (alone), network (the merged network a load is still building is 
 **Admin access**: how the app tells the admin from everyone else. The admin proves itself with the token in the `X-Admin-Token` header, or with the cookie of an admin session started by dev login. Only the header opens the admin API, because a cookie would also be sent by a forged cross-site request; either one exempts a search from the rate limit. A wrong token counts against the client wherever it is sent, and a client with too many is turned away from the admin API and loses its header's exemption. In code: `AdminAccess`.
 _Avoid_: admin token (the token is only one of the two proofs), admin identity.
 
-**Path**: one way a search reaches a station: its rides in order, with the transfers between them, the minutes from the first departure to the last arrival, the stations passed and the running days. A station can have several paths, one per number of transfers, each kept only if it is better than those with fewer. In code: `CompactResult.PathSummary`, and as a journey `JourneyPath`.
+**Path**: one way a search reaches a station: its rides in order, with the transfers between them, the minutes from the first departure to the last arrival, the stations passed and the running days. A search shows one per station, the one with the fewest transfers, among journeys within the limit if there is one; the network reach can keep one per number of transfers. In code: `CompactResult.PathSummary`, and as a journey `JourneyPath`.
 _Avoid_: route (a GTFS route is a line), connection (one leg between two stops).
 
 **Running days**: the exact days, from today on and within the search's horizon, on which a whole path can be travelled: every ride runs on them and each transfer is caught. Shown with a label such as "Runs daily". In code: `ServiceDays`, worked out by `JourneyRunningDays`.

@@ -4,12 +4,13 @@
 # Usage: scripts/probe.sh            the app itself (RAILRADIUS_URL, default http://localhost:8080)
 #        scripts/probe.sh --public   the public host behind the proxy, e.g. RAILRADIUS_URL=https://<host>
 # Prints PASS/FAIL per check and exits 1 if any failed. It sends no admin token and only GETs, plus one POST whose body
-# is refused for its size before anything reads it, so it changes nothing.
+# is refused for its size before anything reads it, so it changes no data.
 # Admin paths: the app answers 403 (no token configured), 401 (wrong or missing token) or 404/400 (a path no handler
 # matches), and 429 once the failed-login throttle (B46) blocks the client: every admin call without a valid token
 # counts, so with a token configured a direct run blocks admin logins from this IP for 15 min (through the SSH tunnel
 # that is the admin's own login). The proxy answers 404 or 400 before the app sees them (HOSTING.md, Admin surface).
-# Searches: invalid parameters are rejected before the rate limit charges anything, and no check sends a valid one.
+# Searches: invalid parameters are rejected before the rate limit charges anything. One check runs a valid search without
+# changes, which costs this client 1 of its budget and counts as a search in the usage counts.
 set -euo pipefail
 BASE="${RAILRADIUS_URL:-http://localhost:8080}"
 PUBLIC=false
