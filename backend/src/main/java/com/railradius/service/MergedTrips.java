@@ -5,6 +5,7 @@ import com.railradius.model.Station;
 import com.railradius.util.StopIds;
 import lombok.extern.slf4j.Slf4j;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -172,11 +173,17 @@ record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int so
         Map<TripKey, Trip> tripsByTimes = new LinkedHashMap<>();
         int closedStops = 0;
         int uselessTrips = 0;
+        List<String> leftOut = new ArrayList<>();
         for (Trip trip : trips) {
             Optional<Trip> usable = PassengerStops.of(trip);
             closedStops += trip.stops().size() - usable.map(kept -> kept.stops().size()).orElse(0);
             if (usable.isEmpty()) {
                 uselessTrips++;
+                continue;
+            }
+            Optional<String> problem = SearchLimits.problemOf(usable.get());
+            if (problem.isPresent()) {
+                leftOut.add(described(usable.get(), network) + ": " + problem.get());
                 continue;
             }
             tripsByTimes.merge(TripKey.of(usable.get()), usable.get(), (first, same) -> {
@@ -189,7 +196,17 @@ record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int so
             log.info("Passenger stops: {} stop times where nobody can get on or off, or repeated, left out; "
                     + "{} trips gone", closedStops, uselessTrips);
         }
+        if (!leftOut.isEmpty()) {
+            log.warn("{} trips left out, as the search can't take them, such as {}", leftOut.size(),
+                    leftOut.getFirst());
+        }
+        network.setLeftOutTrips(leftOut);
         return numbered(List.copyOf(tripsByTimes.values()), sourceTripCount);
+    }
+
+    private static String described(Trip trip, RailNetwork network) {
+        return trip.tripId() + " from " + network.getStation(trip.stops().getFirst()).getName() + " to "
+                + network.getStation(trip.stops().getLast()).getName();
     }
 
     /** Whether the trip goes on under no other train's number on its way ({@link JoinedTrainInfo}). */

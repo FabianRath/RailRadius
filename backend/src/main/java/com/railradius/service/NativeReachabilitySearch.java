@@ -5,7 +5,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import java.nio.file.Path;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
@@ -37,9 +36,7 @@ public class NativeReachabilitySearch {
     @Autowired
     public NativeReachabilitySearch(
             TransitGraph graph, @Value("${railradius.search.engine-dir:../engine/target/release}") String engineDir) {
-        this(graph, NativeEngine.load(Path.of(engineDir)).orElseThrow(() -> new IllegalStateException(
-                "No search engine library in " + Path.of(engineDir).toAbsolutePath()
-                        + ": build it with scripts/engine.sh build, or set railradius.search.engine-dir")));
+        this(graph, NativeEngine.required(engineDir));
     }
 
     NativeReachabilitySearch(TransitGraph graph, NativeEngine engine) {

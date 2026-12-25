@@ -100,7 +100,7 @@ final class TimetableStore {
         return of(MergedTrips.of(new RailNetwork(), 0));
     }
 
-    private static TimetableStore of(MergedTrips merged) {
+    static TimetableStore of(MergedTrips merged) {
         TimetableStoreBuilder.Parts parts = TimetableStoreBuilder.parts(merged);
         int[] evTrip = eventTrips(parts.tripFirstEvent());
         int[] minRunningDays = merged.trips().stream().mapToInt(MergedTrips.Trip::minRunningDays).toArray();

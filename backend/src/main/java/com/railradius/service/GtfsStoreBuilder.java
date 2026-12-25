@@ -22,9 +22,14 @@ class GtfsStoreBuilder {
     private final StationDeduplicator deduplicator;
     private final NetworkRegions networkRegions;
     private final StationDisplayNames stationDisplayNames;
+    private final SearchLimits searchLimits;
     private final BinaryCacheStore binaryCacheStore;
 
-    /** Fills {@code network}, which is empty, from the zips of the directory. */
+    /**
+     * Fills {@code network}, which is empty, from the zips of the directory.
+     *
+     * @throws IllegalStateException if the search can't take the store; nothing is written then
+     */
     BinaryCacheStore.BinaryCacheData build(Path directory, RailNetwork network, GtfsLoadProgress progress,
                                            int todayEpochDay) {
         long startMs = System.currentTimeMillis();
@@ -46,6 +51,7 @@ class GtfsStoreBuilder {
 
         progress.enter(GtfsLoadProgress.Phase.SAVING);
         BinaryCacheStore.BinaryCacheData served = network.servedData(todayEpochDay);
+        searchLimits.check(served.store(), todayEpochDay);
         BinaryCacheStore.BinaryCacheData data =
                 served.withDisplayNames(stationDisplayNames.of(network, served.stations()));
         binaryCacheStore.save(data, zips);

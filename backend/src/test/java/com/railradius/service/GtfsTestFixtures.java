@@ -209,7 +209,7 @@ final class GtfsTestFixtures {
         GtfsDataService service = new GtfsDataService(graph, feedLoader,
                 new GtfsStoreBuilder(feedLoader, new StationSanity(countryLocator, binaryCacheStore(tempDir)),
                         new StationDeduplicator(countryLocator), new NetworkRegions(), new StationDisplayNames(),
-                        binaryCacheStore(tempDir)),
+                        searchLimits(), binaryCacheStore(tempDir)),
                 binaryCacheStore(tempDir), reachabilityCache, loadProgress, browserDataStore(tempDir, graph),
                 NO_TRACK_LINES,
                 new UntimedLines(UntimedLineData.EMPTY, countryLocator),
@@ -361,6 +361,10 @@ final class GtfsTestFixtures {
     static CompactResult liveResult(TransitGraph graph, String startId, int maxTransfers) {
         return search(graph).search(new SearchOptions(startId, maxTransfers, 0, 180,
                 NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS), NativeReachabilitySearch.NO_DEADLINE, roundPaths -> { });
+    }
+
+    static SearchLimits searchLimits() {
+        return new SearchLimits(EngineHolder.ENGINE);
     }
 
     // Loaded once, at the first search of the run

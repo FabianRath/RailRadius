@@ -115,6 +115,18 @@ class DataRefreshTest {
     }
 
     @Test
+    void tripsTheBuildLeftOutAreReported() throws Exception {
+        Files.createDirectories(tempDir.resolve("new"));
+        Files.writeString(tempDir.resolve("new").resolve("left-out-trips.txt"),
+                "zeta:1 from Here to There: 140 stops, at most 127\n");
+
+        refresh.check(TODAY);
+
+        assertThat(report()).contains("Trips left out, as the search can't take them: 1",
+                "zeta:1 from Here to There: 140 stops, at most 127");
+    }
+
+    @Test
     void refusedVersionCanBeAcceptedByHand() throws Exception {
         refresh.updateFeeds(List.of(), TODAY);
         served = zeta(DataRefreshTest::anHourLate);

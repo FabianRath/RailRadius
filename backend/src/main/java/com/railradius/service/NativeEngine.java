@@ -94,6 +94,13 @@ final class NativeEngine {
         return Optional.of(new NativeEngine(SymbolLookup.libraryLookup(library, Arena.global())));
     }
 
+    /** @throws IllegalStateException without the engine's library in the directory */
+    static NativeEngine required(String directory) {
+        return load(Path.of(directory)).orElseThrow(() -> new IllegalStateException(
+                "No search engine library in " + Path.of(directory).toAbsolutePath()
+                        + ": build it with scripts/engine.sh build, or set railradius.search.engine-dir"));
+    }
+
     /**
      * The timetable of the store for searches in the mode and over the horizon, as of today. The engine copies the
      * columns it is built from and lets them go. A search on it spreads its large rounds over as many threads as the JVM
