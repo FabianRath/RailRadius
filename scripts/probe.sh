@@ -31,10 +31,10 @@ check() {
 
 # A stream answers 200 and sends a bad request's rejection as an error event
 sse_error() {
-  local body ok=false
-  body=$(curl -s --path-as-is -m 10 "$BASE/api/reachability/stream?$1" || true)
+  local body ok=false path="/api/reachability/${2:-stations}?$1"
+  body=$(curl -s --path-as-is -m 10 "$BASE$path" || true)
   grep -q '^event:error' <<< "$body" && ! grep -q '^event:stations' <<< "$body" && ok=true
-  result $ok "event:error  /api/reachability/stream?$1"
+  result $ok "event:error  $path"
 }
 
 # <path> <header regex>...
@@ -80,9 +80,13 @@ for params in maxTransfers=-1 maxTransfers=11 maxTransfers=100 \
     "maxTransfers=1&maxJourneyHours=0" "maxTransfers=1&maxJourneyHours=25" "maxTransfers=1&maxJourneyHours=-1"; do
   sse_error "$s&$params"
 done
-check 400 "/api/reachability/stream?$s&maxTransfers=abc"
-check 400 "/api/reachability/stream?$s&maxTransfers=2147483648"
-check 400 "/api/reachability/stream?maxTransfers=1"
+check 400 "/api/reachability/stations?$s&maxTransfers=abc"
+check 400 "/api/reachability/stations?$s&maxTransfers=2147483648"
+check 400 "/api/reachability/stations?maxTransfers=1"
+
+# The stream's address until 2026-12, and labels no server ever had
+sse_error "$s&maxTransfers=1" stream
+check 200 "/api/reachability/stations?$s&maxTransfers=0&labels=../../x"
 check 400 "/api/reachability/journey?$s&maxTransfers=11&targetId=nope"
 check 400 "/api/reachability/journey?$s&maxTransfers=1&maxTransferMinutes=361&targetId=nope"
 

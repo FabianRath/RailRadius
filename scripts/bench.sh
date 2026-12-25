@@ -34,7 +34,7 @@ histogram_bytes() { "${JDK_BIN}jcmd" "$(app_pid)" GC.class_histogram | awk '/^To
 # search rate limit never turns a run away
 stream() {
   curl -sN -H "X-Admin-Token: ${RAILRADIUS_ADMIN_TOKEN:-dev}" \
-    "$BASE/api/reachability/stream?stationId=$1&maxTransfers=$2${BENCH_HORIZON:+&horizon=$BENCH_HORIZON}" \
+    "$BASE/api/reachability/stations?stationId=$1&maxTransfers=$2${BENCH_HORIZON:+&horizon=$BENCH_HORIZON}" \
     | grep -A1 '^event:done' | sed -nE 's/.*"(calculationTimeMs|total)":([0-9]+).*"(calculationTimeMs|total)":([0-9]+).*/\1 \2 \3 \4/p' \
     | awk '{v[$1]=$2; v[$3]=$4; print v["total"], v["calculationTimeMs"]}'
 }

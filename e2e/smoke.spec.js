@@ -10,9 +10,10 @@ const OTHER_START_NAME = 'Alpha West';
 const OTHER_START_ID = 'alpha:A4';
 // Chain Junction Hbf and Epsilon Junction, 180 km apart and as well connected
 const SHARED_NAME = 'Junction';
-const STREAM_PATH = '/api/reachability/stream';
+const STREAM_PATH = '/api/reachability/stations';
 const BROWSER_SEARCH_PATH = '/api/browser-searches';
 const JOURNEY_URL = '**/api/reachability/journey**';
+const LABELS_URL = '**/api/station-labels**';
 
 /** Records which way the page searched: the server's stream, or the browser engine, which reports each search. */
 function watchSearches(page) {
@@ -408,6 +409,29 @@ test('a new search closes the open journey and drops one still loading', async (
 
     await expect(page.locator('#resultList')).toBeVisible();
     await expect(page.locator('#stationDetailsBody')).toBeHidden();
+});
+
+test('the server streams stations whole until the page has their names, then by ID', async ({ page }) => {
+    // An engine the page doesn't have, so it searches on the server but still knows the regions
+    await page.route('**/api/browser-data', async route => {
+        const response = await route.fetch();
+        await route.fulfill({ response, json: { ...await response.json(), engineVersion: 'newer' } });
+    });
+    const sendLabels = await holdBack(page, LABELS_URL);
+    await openPage(page);
+    await searchFromStart(page);
+    await expectStationsReached(page);
+    await sendLabels();
+
+    await page.locator('#transferInput').fill('3');
+    const secondStream = page.waitForResponse(response => response.url().includes(`${STREAM_PATH}?`));
+    await page.locator('#calculateBtn').click();
+    const events = await (await secondStream).text();
+
+    expect(events).toContain('"ids":[');
+    expect(events).not.toContain(DESTINATION);
+    await expectStationsReached(page);
+    await openJourneyToDestination(page);
 });
 
 test('a visitor over the search limit reads how long to wait', async ({ page }) => {

@@ -407,16 +407,13 @@ footer { margin-top: 56px; font-size: 13px; color: var(--muted); border-top: 1px
       </div>
       <div class="card">
         <h3>A station on the map · SSE <code>stations</code></h3>
-        <p class="muted" style="font-size:14px"><code>ReachableStationSummary</code>, in batches of 30. No path, legs or running days: on full data those made the stream about 100 MB.</p>
+        <p class="muted" style="font-size:14px"><code>FoundStations</code>, up to 1,000 with the same number of changes. By ID if the page has their names and places from <code>/station-labels</code>, else whole in <code>others</code>. No path, legs or running days: on full data those made the stream about 100 MB.</p>
 <pre>{
-  "stopId": "austria:Pi-3a8",
-  "stopName": "Innsbruck Hbf",
-  "country": "AT",
-  "latitude": 47.2632,
-  "longitude": 11.4011,
   "transfers": 1,
-  "totalDuration": "4h 35m",
-  "totalDurationMinutes": 275
+  "ids": ["austria:Pi-3a8", "austria:Pi-17c"],
+  "minutes": [275, 291],
+  "estimated": [1],
+  "others": []
 }</pre>
       </div>
       <div class="card">
@@ -799,8 +796,8 @@ footer { margin-top: 56px; font-size: 13px; color: var(--muted); border-top: 1px
     ["up", "POST /api/browser-searches", "After each finished browser search, with its params: 204, counts searches per day and per start station (#268). Costs 1 token."],
     ["up", "POST /api/reachability/ride-journey", "On a station click: the rides as store positions (trip, board event, alight event)."],
     ["down", "ReachableStation · JSON", "Path, legs, running days. Built from the store without searching."],
-    ["up", "GET /api/reachability/stream (SSE)", "Fallback only. Goes through admission, rate limit and gate."],
-    ["down", "event: stations × n, then done", "30 summaries per event as each round ends; done: {total, calculationTimeMs}; or error."],
+    ["up", "GET /api/reachability/stations (SSE)", "Fallback only. Goes through admission, rate limit and gate."],
+    ["down", "event: stations × n, then done", "Up to 1,000 stations per event as each round ends; done: {total, calculationTimeMs}; or error."],
     ["up", "GET /api/reachability/journey", "Fallback station click: the journey from the stored result (searched again if it was evicted)."]
   ];
   const seq = document.getElementById("seq");

@@ -89,7 +89,6 @@ class NetworkReachSearchTest {
                         tuple("mu:M2", 1),
                         tuple("mu:M3", 2));
         assertThat(shown).allSatisfy(station -> {
-            assertThat(station.getTotalDuration()).isNull();
             assertThat(station.getTotalDurationMinutes()).isNull();
             assertThat(station.getEstimatedOnly()).isNull();
         });

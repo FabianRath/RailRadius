@@ -13,7 +13,7 @@ case "${1:-help}" in
   search)        curl -s "$BASE/api/stations/search?q=${2:?query}&limit=${3:-10}" ;;
   station)       curl -s "$BASE/api/stations/${2:?stationId}" ;;
   # reach <stationId> <maxTransfers> [minTransferMin] [maxTransferMin] -> prints the "done" event only
-  reach)         admin -N "$BASE/api/reachability/stream?stationId=${2:?stationId}&maxTransfers=${3:?maxTransfers}&minTransferMinutes=${4:-0}&maxTransferMinutes=${5:-180}" | grep -A1 '^event:done' ;;
+  reach)         admin -N "$BASE/api/reachability/stations?stationId=${2:?stationId}&maxTransfers=${3:?maxTransfers}&minTransferMinutes=${4:-0}&maxTransferMinutes=${5:-180}" | grep -A1 '^event:done' ;;
   cache-stats)   admin "$BASE/api/admin/cache-stats" ;;
   usage)         admin "$BASE/api/admin/usage" ;;
   start-counts)  admin "$BASE/api/admin/start-counts" ;;
