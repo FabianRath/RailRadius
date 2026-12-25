@@ -15,8 +15,8 @@ use crate::time::{NO_LEG, SECONDS_PER_MINUTE, diff_minutes};
 const LONGEST_DAY_SHIFT: u32 = 11;
 // Dates of the four weeks and of the later rides of their journeys
 const FOUR_WEEKS_DATES: u64 = (1 << (HORIZON_DAYS as u32 + LONGEST_DAY_SHIFT)) - 1;
-// More than the whole timetable's mask looks ahead
-const WHOLE_DATE_WORDS: usize = 8;
+// Of a trip without a calendar at least, over the whole timetable: more than its mask looks ahead
+const EVERY_DAY_WORDS: usize = 8;
 // A leg or dwell of a sequence no ride's seconds are known of yet
 const UNKNOWN: u16 = u16::MAX;
 
@@ -184,12 +184,18 @@ struct Builder<'a, S: Source> {
 /// than the lists can hold, or if there are too many.
 pub fn build(source: &impl Source, today: i32, mode: Mode, horizon: Horizon) -> Result<Timetable, String> {
     let mut table = Timetable::empty(source.station_count(), horizon);
-    table.date_words = if horizon == Horizon::FourWeeks { 1 } else { WHOLE_DATE_WORDS };
+    let words_of = |days: &ServiceDays| if days.is_every_day() { EVERY_DAY_WORDS } else { days.words_from(today) };
+    table.date_words = match horizon {
+        Horizon::FourWeeks => 1,
+        Horizon::WholeTimetable => source.day_patterns().map(|days| words_of(&days)).max().unwrap_or(0),
+    };
     for days in source.day_patterns() {
         table.pattern_days.push(horizon.mask(&days, today));
-        for word in 0..table.date_words as i32 {
-            table.pattern_dates.push(days.dates_from(today + word * DATES_PER_WORD as i32));
-        }
+        let has_all = horizon == Horizon::FourWeeks || days.is_every_day();
+        let words = if has_all { table.date_words } else { words_of(&days) };
+        let word = |word| days.dates_from(today + word as i32 * DATES_PER_WORD as i32);
+        table.pattern_dates.extend((0..words).map(word));
+        table.pattern_start.push(table.pattern_dates.len() as u32);
     }
     let mut builder = Builder {
         source,
@@ -240,8 +246,7 @@ impl<S: Source> Builder<'_, S> {
 
     /// Whether the trip runs on a day one of the search's journeys may.
     fn runs_with_journeys(&self, trip: &SourceTrip) -> bool {
-        let words = self.table.date_words;
-        let dates = &self.table.pattern_dates[trip.day_pattern * words..(trip.day_pattern + 1) * words];
+        let dates = self.table.pattern_words(trip.day_pattern);
         match self.table.horizon {
             Horizon::FourWeeks => dates[0] & FOUR_WEEKS_DATES != 0,
             Horizon::WholeTimetable => dates.iter().any(|&word| word != 0),

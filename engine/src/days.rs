@@ -123,6 +123,12 @@ impl ServiceDays {
         trimmed(self.first_word - 1, result)
     }
 
+    /// How many words of 64 days [`Self::dates_from`] the epoch day on hold a day; none known for an every-day service.
+    pub fn words_from(&self, epoch_day: i32) -> usize {
+        let end = (self.first_word + self.words.len() as i32) * DAYS_PER_WORD;
+        ((end - epoch_day).max(0) as usize).div_ceil(DAYS_PER_WORD as usize)
+    }
+
     /// The 64 days from the epoch day on, a bit per day.
     pub fn dates_from(&self, epoch_day: i32) -> u64 {
         if self.every_day {

@@ -35,16 +35,18 @@ pub struct Chooser {
     dates_before: Vec<u16>,
 }
 
-/// A word of the dates on which a journey reaches a ride, and how many days after its first train that ride runs.
+/// A word of the dates on which a journey reaches a ride, after how many words it has no more, and how many days after
+/// its first train that ride runs.
 #[derive(Clone, Copy)]
 struct KnownDates {
     ride: u32,
-    word: u8,
+    word: u16,
+    words: u16,
     day_shift: u8,
     dates: u64,
 }
 
-const NO_DATES: KnownDates = KnownDates { ride: NO_RIDE, word: 0, day_shift: 0, dates: 0 };
+const NO_DATES: KnownDates = KnownDates { ride: NO_RIDE, word: 0, words: 0, day_shift: 0, dates: 0 };
 
 impl Timetable {
     /// The most dates a journey can run on.
@@ -127,15 +129,16 @@ impl Chooser {
 
     fn count_dates(&mut self, round: &Round, arrival: &Arrival, more_than: u32) -> u32 {
         let table = round.table;
-        let words = 0..table.date_words;
+        let departure = round.rides[arrival.ride as usize].departure as usize;
+        let ride_words = table.ride_words(departure, arrival.position as usize);
+        let words = 0..usize::from(self.dates_before(round, arrival.ride, 0).words);
         let before: u32 =
             words.clone().map(|word| self.dates_before(round, arrival.ride, word).dates.count_ones()).sum();
         self.dates_before[arrival.ride as usize] = before as u16;
         if before <= more_than {
             return before;
         }
-        let departure = round.rides[arrival.ride as usize].departure as usize;
-        words.map(|word| {
+        words.take(ride_words).map(|word| {
             let KnownDates { dates, day_shift, .. } = self.dates_before(round, arrival.ride, word);
             let from_day = word as u32 * DATES_PER_WORD + u32::from(day_shift);
             (dates & self.known_rides.dates(table, departure, arrival.position as usize, from_day)).count_ones()
@@ -148,7 +151,7 @@ impl Chooser {
         let Ride { departure, previous, left_at, .. } = round.rides[ride as usize];
         if previous == NO_RIDE {
             let dates = if table.horizon == Horizon::FourWeeks { HORIZON_ALL } else { u64::MAX };
-            return KnownDates { ride, word: word as u8, day_shift: 0, dates };
+            return KnownDates { ride, word: word as u16, words: table.date_words as u16, day_shift: 0, dates };
         }
         let slot = (ride as usize * table.date_words + word) % KNOWN_DATES;
         let known = self.known_dates[slot];
@@ -161,7 +164,8 @@ impl Chooser {
         let leaves_before = table.departures.seconds(departure as usize) < table.arrivals.seconds(left_at as usize);
         let known = KnownDates {
             ride,
-            word: word as u8,
+            word: word as u16,
+            words: before.words.min(table.ride_words(boarded, left_at as usize) as u16),
             day_shift: before.day_shift + u8::from(leaves_before),
             dates: before.dates & self.known_rides.dates(table, boarded, left_at as usize, from_day),
         };

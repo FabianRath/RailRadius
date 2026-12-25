@@ -230,3 +230,30 @@ fn a_train_met_again_on_the_same_day_hides_no_later_way() {
         assert_eq!(changes_and_minutes(scratch.path(3, 2)), Some((2, 110)));
     }
 }
+
+/// Two direct trains, the slower one on more days, but only if those long after the horizon's masks count too.
+#[test]
+fn over_the_whole_timetable_every_day_of_a_long_calendar_counts() {
+    const FIRST_WORD: i32 = TODAY / 64 + 1;
+    let dates = |words: &[usize]| {
+        let mut calendar = vec![0; 20];
+        words.iter().for_each(|&word| calendar[word] = u64::MAX);
+        ServiceDays::new(FIRST_WORD, calendar)
+    };
+    let table = table(Parts {
+        station_count: 2,
+        trip_first_event: vec![0, 2, 4],
+        ev_station: vec![0, 1, 0, 1],
+        ev_dep_sec: vec![36_000, NO_LEG, 36_000, NO_LEG],
+        ev_arr_sec: vec![NO_LEG, 39_600, NO_LEG, 40_200],
+        no_boarding: vec![0],
+        no_alighting: vec![0],
+        day_patterns: DayPatterns::new(vec![dates(&[0]), dates(&[1, 12, 19])]),
+        trip_day_pattern: vec![0, 1],
+        trip_quality: vec![0; 2],
+        regular_departure: vec![u64::MAX],
+    }, Horizon::WholeTimetable);
+    let mut scratch = Scratch::new(&table, 1);
+    run(&table, &mut scratch, query(0, 0, None));
+    assert_eq!(changes_and_minutes(scratch.path(1, 0)), Some((0, 70)));
+}
