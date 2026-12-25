@@ -26,10 +26,8 @@ pub struct Timetable {
     pub trip_pattern: Vec<u16>,
     // Per day pattern the days a search compares, as the horizon's mask
     pub pattern_days: Vec<u64>,
-    // Its dates from today on: words of 64 days up to its last one, but over four weeks one word each. Where each
-    // pattern's start, one more for the end, and the most any has
+    // Its dates from today on, this many words of 64 days each: those a journey can begin on and its later rides run on
     pub pattern_dates: Vec<u64>,
-    pub pattern_start: Vec<u32>,
     pub date_words: usize,
     // Where the trip's stations are in the sequences
     pub trip_stations: Vec<u32>,
@@ -68,7 +66,6 @@ impl Timetable {
             trip_pattern: Vec::new(),
             pattern_days: Vec::new(),
             pattern_dates: Vec::new(),
-            pattern_start: vec![0],
             date_words: 0,
             trip_stations: Vec::new(),
             sequence_station: Vec::new(),
@@ -94,20 +91,12 @@ impl Timetable {
 
     /// The words of the day pattern's dates from today on.
     pub fn pattern_words(&self, pattern: usize) -> &[u64] {
-        &self.pattern_dates[self.pattern_start[pattern] as usize..self.pattern_start[pattern + 1] as usize]
+        &self.pattern_dates[pattern * self.date_words..(pattern + 1) * self.date_words]
     }
 
     /// A word of the trip's dates from today on.
     fn dates(&self, trip: usize, word: usize) -> u64 {
-        self.pattern_words(usize::from(self.trip_pattern[trip])).get(word).copied().unwrap_or(0)
-    }
-
-    /// After so many words the ride between two list positions has no more dates.
-    pub fn ride_words(&self, departure: usize, arrival: usize) -> usize {
-        if self.departures.may_have_twin(departure) && self.arrivals.may_have_twin(arrival) {
-            return self.date_words;
-        }
-        self.pattern_words(usize::from(self.trip_pattern[trip_of(self.departures.place(departure))])).len()
+        self.pattern_dates[usize::from(self.trip_pattern[trip]) * self.date_words + word]
     }
 
     /// The minute the departure leaves at, on its trip's running minutes.

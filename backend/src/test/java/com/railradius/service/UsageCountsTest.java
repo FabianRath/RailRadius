@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class UsageCountsTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 11, 24);
-    // The cost of the biggest search, the least budget a client can have
+    // What SearchRateLimiter charges over the 4 weeks for 10 transfers at the 360-min max wait
     private static final int SMALLEST_BUDGET = 36;
 
     @TempDir

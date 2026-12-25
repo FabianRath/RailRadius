@@ -511,6 +511,15 @@ Full data of 24 December, 20 `full` starts, wait 5-180 min, `-XX:ActiveProcessor
 
 The first station comes after 10 to 15 ms as before. Setting a journey limit after a search with 5 transfers: 5 h 69, 10 h 137, 24 h 274 (before 75 to 133, cut from the stored result). Peak working set 1,985 MB with up to 10 transfers, before 2,610 with up to 5. The timetable of a day is built in about 0.4 s at the first search. About 110 ms of a search with 5 transfers are Java's: JSON and gzip.
 
+The engine's processor time per search in ms, without what sending takes: mean of 6 starts from Paris to a small station in Finland, wait 0-180 min, the better of 2 runs, 4 threads. The rate limit's costs come from it (`SearchRateLimiter`).
+
+| Transfers | 4 weeks | 4 weeks, limit 6 h | 12 h | 24 h | Whole timetable |
+|---|---|---|---|---|---|
+| 1 | | 7 | 15 | 15 | 44 |
+| 3 | 122 | 114 | 161 | 190 | 354 |
+| 5 | 192 | 273 | 567 | 833 | 1,119 |
+| 10 | 473 | 411 | | 2,726 | 4,494 |
+
 ## Raising the transfer count in the browser (#187, 2026-11-29)
 The browser engine keeps its last search open up to 5 transfers and runs its remaining rounds while the worker waits, so a search that differs only in its transfer count goes on from where the last one stopped. `scripts/bench.sh browser` on the full data's browser file (`gtfs-store.bin`, data version `4317713fbe7ae0ec`, 34,747 stations; wait 0–180 min, Node 24, dev machine), against the engine of `main` before #194 built in a worktree, two runs each; p50 / p95 in ms.
 

@@ -15,8 +15,8 @@ use crate::time::{NO_LEG, SECONDS_PER_MINUTE, diff_minutes};
 const LONGEST_DAY_SHIFT: u32 = 11;
 // Dates of the four weeks and of the later rides of their journeys
 const FOUR_WEEKS_DATES: u64 = (1 << (HORIZON_DAYS as u32 + LONGEST_DAY_SHIFT)) - 1;
-// Of a trip without a calendar at least, over the whole timetable: more than its mask looks ahead
-const EVERY_DAY_WORDS: usize = 8;
+// A trip names its days in two bytes
+const MAX_DAY_PATTERNS: usize = 1 << u16::BITS;
 // A leg or dwell of a sequence no ride's seconds are known of yet
 const UNKNOWN: u16 = u16::MAX;
 
@@ -184,18 +184,14 @@ struct Builder<'a, S: Source> {
 /// than the lists can hold, or if there are too many.
 pub fn build(source: &impl Source, today: i32, mode: Mode, horizon: Horizon) -> Result<Timetable, String> {
     let mut table = Timetable::empty(source.station_count(), horizon);
-    let words_of = |days: &ServiceDays| if days.is_every_day() { EVERY_DAY_WORDS } else { days.words_from(today) };
-    table.date_words = match horizon {
-        Horizon::FourWeeks => 1,
-        Horizon::WholeTimetable => source.day_patterns().map(|days| words_of(&days)).max().unwrap_or(0),
-    };
+    table.date_words = (horizon.days_ahead() + LONGEST_DAY_SHIFT).div_ceil(DATES_PER_WORD) as usize;
     for days in source.day_patterns() {
         table.pattern_days.push(horizon.mask(&days, today));
-        let has_all = horizon == Horizon::FourWeeks || days.is_every_day();
-        let words = if has_all { table.date_words } else { words_of(&days) };
         let word = |word| days.dates_from(today + word as i32 * DATES_PER_WORD as i32);
-        table.pattern_dates.extend((0..words).map(word));
-        table.pattern_start.push(table.pattern_dates.len() as u32);
+        table.pattern_dates.extend((0..table.date_words).map(word));
+    }
+    if table.pattern_days.len() > MAX_DAY_PATTERNS {
+        return Err(format!("The timetable has more than the {MAX_DAY_PATTERNS} day patterns the search takes"));
     }
     let mut builder = Builder {
         source,
@@ -211,9 +207,6 @@ pub fn build(source: &impl Source, today: i32, mode: Mode, horizon: Horizon) -> 
 
 impl<S: Source> Builder<'_, S> {
     fn build(&mut self) -> Option<()> {
-        if self.table.pattern_days.len() > usize::from(u16::MAX) + 1 {
-            return None;
-        }
         let parts = self.count()?;
         if parts >= MAX_TRIPS {
             return None;

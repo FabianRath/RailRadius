@@ -29,17 +29,17 @@ const ALL_DAYS: u32 = HORIZON_ALL as u32;
 // In how many rounds before the last one to look whether a departure leads on: more cost more than they save
 const LIMITED_ROUNDS: usize = 2;
 // After fewer in the last round, a round takes less time than finding which departures lead on
-const MANY_TRIPS: usize = 5_000;
+const MANY_TRIPS: usize = if cfg!(test) { 3 } else { 5_000 };
 // Before it, too little is settled for looking at the clock to pay
 const FIRST_ROUND_BY_TIME: usize = 3;
 // From it on so few stations are not found yet that going back from them pays however many rides are left
 const LATE_ROUND: usize = 6;
 
 // Less than this isn't worth waking a thread for: departures and arrivals of the stations, trips with rides
-const FEW_EVENTS: usize = 40_000;
-const FEW_TRIPS: usize = 2_000;
+const FEW_EVENTS: usize = if cfg!(test) { 20 } else { 40_000 };
+const FEW_TRIPS: usize = if cfg!(test) { 3 } else { 2_000 };
 // About how many departures and arrivals the stations of a cut have
-const EVENTS_PER_CUT: usize = 1 << 15;
+const EVENTS_PER_CUT: usize = if cfg!(test) { 16 } else { 1 << 15 };
 
 pub const NOT_FOUND: u8 = u8::MAX;
 

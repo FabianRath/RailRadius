@@ -100,6 +100,13 @@ pub fn read(bytes: &[u8]) -> Result<BrowserData<'_>, String> {
     let trip_quality = reader.bytes()?;
     let regular_departure = regular_departures(reader.bytes()?, event_count);
     reader.check_all_read()?;
+    let pattern_count = VarInts::new(day_patterns.first_words).count();
+    if VarInts::new(day_patterns.word_counts).count() != pattern_count {
+        return Err("Not as many of each number as there are day patterns".to_string());
+    }
+    if trip_day_pattern.as_chunks().0.iter().any(|&pattern| usize::from(u16::from_le_bytes(pattern)) >= pattern_count) {
+        return Err("A trip names unknown days".to_string());
+    }
     if [trip_sequence, trip_profile, trip_base].iter().any(|codes| VarInts::new(codes).count() != trip_quality.len())
         || trip_day_pattern.len() != 2 * trip_quality.len()
     {

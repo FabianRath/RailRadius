@@ -446,33 +446,36 @@ enum Fault {
 struct Difference {
     fault: Fault,
     station: usize,
+    max_transfers: usize,
     limit: Option<i32>,
     detail: String,
 }
 
 /// Changes only between trains of the same or the next service day, and never from a train onto itself.
 const ALLOWED: Changes = Changes { any_day: false, onto_itself: false };
-const LIMITS: [Option<i32>; 4] = [None, Some(60), Some(180), Some(600)];
+/// The changes and minutes to search within. With few changes the last rounds only ride what still leads somewhere new.
+const SEARCHES: [(usize, Option<i32>); 7] = [(MAX_TRANSFERS, None), (1, None), (3, None), (5, None),
+                                             (MAX_TRANSFERS, Some(60)), (3, Some(180)), (MAX_TRANSFERS, Some(600))];
 
 fn differences(timetable: &Timetable, threads: usize) -> Vec<Difference> {
     let fastest = fastest(timetable, ALLOWED, MAX_TRANSFERS);
     let table = build(&ColumnsSource::new(&timetable.columns()), TODAY, Mode::Live, Horizon::FourWeeks).unwrap();
     let mut scratch = Scratch::new(&table, threads);
     let mut differences = Vec::new();
-    for limit in LIMITS {
+    for (max_transfers, limit) in SEARCHES {
         run(&table, &mut scratch, Query {
             start: timetable.start,
             min_wait_minutes: timetable.min_wait_minutes,
             max_wait_minutes: timetable.max_wait_minutes,
-            max_transfers: MAX_TRANSFERS,
+            max_transfers,
             max_journey_minutes: limit,
         });
         for station in (0..timetable.stations).filter(|&station| station != timetable.start) {
             let within = |minutes: i64| limit.is_none_or(|limit| minutes <= i64::from(limit));
-            let expected = (0..=MAX_TRANSFERS)
+            let expected = (0..=max_transfers)
                 .find_map(|changes| fastest[changes][station].filter(|&minutes| within(minutes)).map(|m| (changes, m)));
-            let mut add = |fault, detail| differences.push(Difference { fault, station, limit, detail });
-            let path = scratch.path(station, MAX_TRANSFERS);
+            let mut add = |fault, detail| differences.push(Difference { fault, station, max_transfers, limit, detail });
+            let path = scratch.path(station, max_transfers);
             let (path, (changes, shortest)) = match (path, expected) {
                 (None, None) => continue,
                 (None, Some(expected)) => {
@@ -528,8 +531,9 @@ fn example(timetable: &Timetable, threads: usize, fault: Fault) -> String {
         differences(timetable, threads).into_iter().find(|difference| difference.fault == fault)
     };
     let smallest = smallest(timetable, &|timetable| faulty(timetable).is_some());
-    let Difference { station, limit, detail, .. } = faulty(&smallest).unwrap();
-    format!("{fault:?}: station {station}, limit {limit:?}: {detail}\n{}", print(&smallest))
+    let Difference { station, max_transfers, limit, detail, .. } = faulty(&smallest).unwrap();
+    let search = format!("up to {max_transfers} changes, limit {limit:?}");
+    format!("{fault:?}: station {station}, {search}: {detail}\n{}", print(&smallest))
 }
 
 const TIMETABLES: usize = 1_000;
@@ -620,4 +624,24 @@ fn a_trains_next_run_is_caught_from_another_train_though_its_last_run_arrives_la
     ];
     let timetable = Timetable { stations: 3, trains, start: 0, min_wait_minutes: 5, max_wait_minutes: 180 };
     assert!(differences(&timetable, 1).is_empty());
+}
+
+/// Three chains of three trains each, changed between in the shortest wait: 10 + 5 + 10 + 5 + 10 minutes. The bounds of
+/// a limit leave none of it over.
+#[test]
+fn a_journey_that_takes_the_limit_to_the_minute_is_found() {
+    let trains = (0..9).map(|index| {
+        let (chain, ride) = (index % 3, index / 3);
+        let (from, to) = (if ride == 0 { 0 } else { index - 2 }, 3 * ride + chain + 1);
+        let departure = 15 * 60 * ride as i32;
+        daily(&[(from, NO_LEG, departure), (to, departure + 600, NO_LEG)])
+    }).collect();
+    let timetable = Timetable { stations: 10, trains, start: 0, min_wait_minutes: 5, max_wait_minutes: 180 };
+    let table = build(&ColumnsSource::new(&timetable.columns()), TODAY, Mode::Live, Horizon::FourWeeks).unwrap();
+    let mut scratch = Scratch::new(&table, 1);
+    for (limit, is_found) in [(39, false), (40, true)] {
+        run(&table, &mut scratch, Query { start: 0, min_wait_minutes: 5, max_wait_minutes: 180, max_transfers: 2,
+                                          max_journey_minutes: Some(limit) });
+        assert!((7..10).all(|station| scratch.path(station, 2).is_some() == is_found), "within {limit} minutes");
+    }
 }

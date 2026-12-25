@@ -9,12 +9,12 @@ use super::search::{STATIONS_AT_ONCE, Scratch, Search};
 use super::timetable::NOT_LEFT;
 
 // Boardings before they are ridden: what they reach keeps others from boarding
-const RIDDEN_AT_ONCE: usize = 1_000;
+const RIDDEN_AT_ONCE: usize = if cfg!(test) { 3 } else { 1_000 };
 // On several threads: departures and arrivals of the stations a thread takes at a time, how many times it does before
 // the boardings are ridden, and after how many rides in the last round the threads are worth waking
-const EVENTS_AT_ONCE: usize = 1 << 14;
+const EVENTS_AT_ONCE: usize = if cfg!(test) { 8 } else { 1 << 14 };
 const CUTS_PER_THREAD: usize = 4;
-const MANY_RIDES: usize = 2_000;
+const MANY_RIDES: usize = if cfg!(test) { 3 } else { 2_000 };
 
 impl Search<'_> {
     pub fn next_round_within(&mut self) -> Vec<u32> {

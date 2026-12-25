@@ -20,7 +20,7 @@ class RideListJourneysTest {
 
     private static final int MIN_WAIT_MINUTES = 0;
     private static final int MAX_WAIT_MINUTES = 180;
-    // The cheapest budget SearchRateLimiter allows: the biggest search's cost
+    // What SearchRateLimiter charges over the 4 weeks for 10 transfers at the 360-min max wait
     private static final int SMALLEST_BUDGET = 36;
 
     @TempDir

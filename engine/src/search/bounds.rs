@@ -11,7 +11,7 @@ const NEVER: i16 = -1;
 // Stands for no limit: far above every journey, and below i16's end with a day's minutes added
 const LONGEST_LIMIT: i32 = 30_000;
 // After fewer rides in the last round, a round takes less time than working out its bounds
-const MANY_RIDES: usize = 2_000;
+const MANY_RIDES: usize = if cfg!(test) { 3 } else { 2_000 };
 
 #[derive(Default)]
 pub struct Bounds {

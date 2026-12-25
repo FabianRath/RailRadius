@@ -195,7 +195,7 @@ impl EventList {
 }
 
 // Fewer events are sorted by comparing them
-const FEW_EVENTS: usize = 96;
+const FEW_EVENTS: usize = if cfg!(test) { 3 } else { 96 };
 const DIGIT_BITS: u32 = 7;
 const DIGITS: usize = 1 << DIGIT_BITS;
 // A sort key has the half minute, the rest of the second, the place and the flags from the top

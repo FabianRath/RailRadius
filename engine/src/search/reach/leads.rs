@@ -16,9 +16,9 @@ use crate::time::SECONDS_PER_DAY;
 const FAR: u8 = u8::MAX;
 // Above every trip's stops
 const NO_LEAD: u8 = u8::MAX;
-const STATIONS_AT_ONCE: usize = 256;
-const SEQUENCES_AT_ONCE: usize = 1 << 11;
-const STOPS_AT_ONCE: usize = 1 << 14;
+const STATIONS_AT_ONCE: usize = if cfg!(test) { 3 } else { 256 };
+const SEQUENCES_AT_ONCE: usize = if cfg!(test) { 3 } else { 1 << 11 };
+const STOPS_AT_ONCE: usize = if cfg!(test) { 7 } else { 1 << 14 };
 
 #[derive(Default)]
 pub struct Leading {

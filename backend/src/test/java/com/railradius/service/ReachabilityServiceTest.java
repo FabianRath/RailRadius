@@ -35,7 +35,7 @@ import static org.assertj.core.api.Assertions.tuple;
 
 class ReachabilityServiceTest {
 
-    // What SearchRateLimiter charges for the biggest search: 10 transfers at the 360-min max wait
+    // What SearchRateLimiter charges over the 4 weeks for 10 transfers at the 360-min max wait
     private static final int BIG_SEARCH_COST = 36;
     private static final int SERVICE_UNAVAILABLE = 503;
     private static final int FRIDAY = 5;

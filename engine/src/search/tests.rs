@@ -37,7 +37,8 @@ fn changes_and_minutes(path: Option<Path>) -> Option<(i32, i32)> {
 /// Trips that hop along a line of stations, either way, at random times and on random days: far stations take several
 /// changes, and rides overtake each other, tie and leave days that only slower ones run on.
 fn random_columns(seed: u64) -> Columns {
-    let mut random = Random(seed);
+    // From 0 only zeros would follow
+    let mut random = Random(seed + 1);
     let patterns: Vec<ServiceDays> =
         (0..12).map(|_| ServiceDays::new(TODAY / 64, vec![random.below(u64::MAX); 2])).collect();
     let (mut ev_station, mut ev_dep_sec, mut ev_arr_sec) = (Vec::new(), Vec::new(), Vec::new());
@@ -124,6 +125,17 @@ fn the_first_pass_leaves_out_nothing_a_search_without_it_finds() {
 }
 
 #[test]
+fn a_stations_events_are_in_the_order_of_their_seconds() {
+    let table = table(parts(0), Horizon::FourWeeks);
+    for station in 0..STATIONS {
+        for list in [&table.departures, &table.arrivals] {
+            let events = list.range(station).map(|position| (list.seconds(position), list.place(position)));
+            assert!(events.is_sorted(), "at station {station}");
+        }
+    }
+}
+
+#[test]
 fn results_do_not_depend_on_the_number_of_threads() {
     use Horizon::{FourWeeks, WholeTimetable};
     for (horizon, limit) in [(FourWeeks, None), (FourWeeks, Some(300)), (WholeTimetable, None)] {
@@ -205,9 +217,10 @@ fn a_train_met_again_on_the_same_day_hides_no_later_way() {
     }
 }
 
-/// Two direct trains, the slower one on more days, but only if those long after the horizon's masks count too.
+/// Two direct trains, the slower one on more days, but only if those count on which no journey can begin any more. A
+/// calendar of ten years would else make every other train a rare one.
 #[test]
-fn over_the_whole_timetable_every_day_of_a_long_calendar_counts() {
+fn over_the_whole_timetable_the_days_it_looks_ahead_count() {
     const FIRST_WORD: i32 = TODAY / 64 + 1;
     let dates = |words: &[usize]| {
         let mut calendar = vec![0; 20];
@@ -229,5 +242,5 @@ fn over_the_whole_timetable_every_day_of_a_long_calendar_counts() {
     }, Horizon::WholeTimetable);
     let mut scratch = Scratch::new(&table, 1);
     run(&table, &mut scratch, query(0, 0, None));
-    assert_eq!(changes_and_minutes(scratch.path(1, 0)), Some((0, 70)));
+    assert_eq!(changes_and_minutes(scratch.path(1, 0)), Some((0, 60)));
 }

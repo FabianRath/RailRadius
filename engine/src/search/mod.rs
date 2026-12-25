@@ -1,5 +1,8 @@
 //! The search for each station's path with the fewest changes, on a timetable of its own: over four weeks or the whole
 //! timetable, within a journey limit or without.
+//!
+//! Large rounds go other ways than small ones, on several threads and with bounds. In tests the sizes from which they do
+//! are tiny (`if cfg!(test)`), so that the small timetables there run that code too.
 
 mod boarding;
 mod bounds;

@@ -4,7 +4,7 @@ pub const NO_RIDE: u32 = u32::MAX;
 
 /// The trips are cut into parts of this many, so that threads can each work on the trips of some: a multiple of 64,
 /// for the words of bits per trip.
-pub const PART_TRIPS: usize = 1 << 12;
+pub const PART_TRIPS: usize = if cfg!(test) { 64 } else { 1 << 12 };
 pub const PART_WORDS: usize = PART_TRIPS / 64;
 
 /// Room for one more element at least, in small steps: doubling a large array would leave as much unused as used.

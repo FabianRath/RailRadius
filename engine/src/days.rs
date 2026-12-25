@@ -22,22 +22,12 @@ impl ServiceDays {
         ServiceDays { every_day: false, first_word, words }
     }
 
-    pub fn is_every_day(&self) -> bool {
-        self.every_day
-    }
-
     /// The epoch days, ascending; none for an every-day service.
     pub fn epoch_days(&self) -> impl Iterator<Item = i32> + '_ {
         self.words.iter().enumerate().flat_map(move |(i, &word)| {
             let base = (self.first_word + i as i32) * DAYS_PER_WORD;
             BitIter(word).map(move |bit| base + bit as i32)
         })
-    }
-
-    /// How many words of 64 days [`Self::dates_from`] the epoch day on hold a day; none known for an every-day service.
-    pub fn words_from(&self, epoch_day: i32) -> usize {
-        let end = (self.first_word + self.words.len() as i32) * DAYS_PER_WORD;
-        ((end - epoch_day).max(0) as usize).div_ceil(DAYS_PER_WORD as usize)
     }
 
     /// The 64 days from the epoch day on, a bit per day.
@@ -112,6 +102,14 @@ impl Horizon {
             "4w" => Ok(Horizon::FourWeeks),
             "all" => Ok(Horizon::WholeTimetable),
             _ => Err("The horizon must be 4w or all".to_string()),
+        }
+    }
+
+    /// On how many days from today on a journey can begin.
+    pub fn days_ahead(self) -> u32 {
+        match self {
+            Horizon::FourWeeks => HORIZON_DAYS as u32,
+            Horizon::WholeTimetable => PERIOD_HORIZON_DAYS as u32,
         }
     }
 

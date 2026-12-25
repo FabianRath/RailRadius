@@ -21,9 +21,9 @@ use crate::days::Horizon;
 use crate::time::SECONDS_PER_MINUTE;
 
 // Less than this isn't worth waking a thread for
-const FEW_CATCHES: usize = 1_000;
-const FEW_ARRIVALS: usize = 20_000;
-pub const STATIONS_AT_ONCE: usize = 32;
+const FEW_CATCHES: usize = if cfg!(test) { 2 } else { 1_000 };
+const FEW_ARRIVALS: usize = if cfg!(test) { 5 } else { 20_000 };
+pub const STATIONS_AT_ONCE: usize = if cfg!(test) { 2 } else { 32 };
 
 // WebAssembly's memory never shrinks, so what one pass is done with is worth another's use. Natively it would go back
 // to the system, and getting it again costs more than it is worth
