@@ -14,6 +14,7 @@ const STREAM_PATH = '/api/reachability/stations';
 const BROWSER_SEARCH_PATH = '/api/browser-searches';
 const JOURNEY_URL = '**/api/reachability/journey**';
 const LABELS_URL = '**/api/station-labels**';
+const NARROW_PHONE = { width: 360, height: 800 };
 
 /** Records which way the page searched: the server's stream, or the browser engine, which reports each search. */
 function watchSearches(page) {
@@ -64,6 +65,10 @@ async function searchFromStart(page) {
 async function expectStationsReached(page) {
     await expect(page.locator('#reachableCount')).toHaveText(/^[1-9]\d*$/);
     await expect(page.locator('#resultsSection')).toBeEnabled();
+}
+
+async function expectNoWiderThanTheScreen(page) {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 }
 
 async function openJourneyToDestination(page) {
@@ -282,10 +287,17 @@ test.describe('in German', () => {
         expect(countries).toContain('Österreich');
         expect(countries).toEqual([...countries].sort((a, b) => a.localeCompare(b, 'de')));
     });
+
+    test('the search bar with its longer words fits a narrow phone', async ({ page }) => {
+        await page.setViewportSize(NARROW_PHONE);
+        await openPage(page);
+
+        await expectNoWiderThanTheScreen(page);
+    });
 });
 
 test('the changes go up to 10, which a phone shows whole', async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 800 });
+    await page.setViewportSize(NARROW_PHONE);
     await openPage(page);
     const count = page.locator('#transferInput');
     for (let changes = 2; changes <= 10; changes++) await page.locator('#transferPlus').click();
@@ -293,7 +305,7 @@ test('the changes go up to 10, which a phone shows whole', async ({ page }) => {
     await expect(count).toHaveValue('10');
     await expect(page.locator('#transferPlus')).toBeDisabled();
     expect(await count.evaluate(input => input.scrollWidth <= input.clientWidth)).toBe(true);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await expectNoWiderThanTheScreen(page);
 });
 
 test('a deep link runs its search', async ({ page }) => {

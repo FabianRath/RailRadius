@@ -2447,3 +2447,20 @@ body.legal-page {
         max-height: 70%;
     }
 }
+
+/* The narrowest phones: changes, max journey and wait only fit side by side closer together, and in Firefox, whose
+   small caps are wider, only just */
+@media (width < 390px) {
+    .board-changes {
+        padding-right: 6px;
+    }
+
+    .board-maxtime {
+        padding-left: 6px;
+        padding-right: 6px;
+    }
+
+    .board-options {
+        padding-left: 6px;
+    }
+}
