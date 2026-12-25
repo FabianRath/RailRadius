@@ -79,7 +79,7 @@ public class GtfsStopLoader {
                 .orElse(stop));
     }
 
-    Set<String> applyOverrides(Map<String, GtfsStop> stops, String source,
+    Set<String> applyOverrides(Map<String, GtfsStop> stops, String source, StopNameTranslations translations,
                                List<AppliedStationOverride> applied) {
         Set<String> hidden = new HashSet<>();
         for (GtfsStop stop : List.copyOf(stops.values())) {
@@ -89,6 +89,8 @@ public class GtfsStopLoader {
                 } else if (override.action() == StationOverrides.Action.MOVE) {
                     stops.put(stop.stopId(), new GtfsStop(stop.stopId(), stop.name(), override.lat(), override.lon(),
                             stop.parentStation(), stop.timeZone(), stop.vehicleType()));
+                } else if (override.action() == StationOverrides.Action.ENGLISH) {
+                    translations.correctEnglish(stop.stopId(), override.english());
                 }
                 applied.add(applied(stop, source, override));
             });

@@ -13,6 +13,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -26,7 +27,7 @@ public class JourneyLegBuilder {
 
     static final String LEG_TRAIN = "TRAIN";
     private static final String LEG_TRANSFER = "TRANSFER";
-    // Rounding in the feeds can put a few seconds between arriving and departing on the same train
+    // Rounding in the feeds can put a few seconds between the parts of a train they cut in two
     private static final int SAME_RIDE_MAX_GAP_MINUTES = 1;
 
     /** Empty if the destination station is unknown. */
@@ -131,7 +132,8 @@ public class JourneyLegBuilder {
         int rideStart = 0;
         while (rideStart < connections.size()) {
             int rideEnd = rideStart + 1;
-            while (rideEnd < connections.size() && isSameRide(connections.get(rideEnd - 1), connections.get(rideEnd))) {
+            while (rideEnd < connections.size()
+                    && isSameRide(graph, connections.get(rideEnd - 1), connections.get(rideEnd))) {
                 rideEnd++;
             }
             Connection last = connections.get(rideEnd - 1);
@@ -206,7 +208,11 @@ public class JourneyLegBuilder {
     private static JourneyLeg.JourneyLegBuilder trainLeg(ServedGraph graph, Connection first, Connection last,
                                                          int serviceEpochDay) {
         int rideMinutes = GtfsTime.diffMinutes(first.getDepartureTimeSeconds(), last.getArrivalTimeSeconds());
+        String headsign = graph.tripInfo(first.getStoreTrip())
+                .map(info -> info.headsignUntil(last.getArrivalTimeSeconds()))
+                .orElseGet(() -> lastStationName(graph, first.getStoreTrip()));
         return lineLeg(graph, first.getStoreTrip(), first.getRouteName(), first.getFromStopId(), last.getToStopId())
+                .headsign(headsign)
                 .departureTime(clockTime(localSeconds(graph, first.getFromStopId(),
                         first.getDepartureTimeSeconds(), serviceEpochDay)))
                 .arrivalTime(clockTime(localSeconds(graph, last.getToStopId(),
@@ -223,7 +229,7 @@ public class JourneyLegBuilder {
                 .type(LEG_TRAIN)
                 .trainName(routeName)
                 .trainNumber(tripInfo.map(TripInfo::trainNumber).orElse(null))
-                .headsign(tripInfo.map(TripInfo::headsign).orElse(null))
+                .headsign(tripInfo.map(TripInfo::headsign).orElseGet(() -> lastStationName(graph, storeTrip)))
                 .operator(tripInfo.map(TripInfo::operator).orElse(null))
                 .fromStation(stationName(graph, fromStopId))
                 .toStation(stationName(graph, toStopId))
@@ -231,6 +237,11 @@ public class JourneyLegBuilder {
                 .toStopId(toStopId)
                 .fromCountry(stationCountry(graph, fromStopId))
                 .toCountry(stationCountry(graph, toStopId));
+    }
+
+    /** Where the train ends: its direction where the feed names none. */
+    private static String lastStationName(ServedGraph graph, int trip) {
+        return stationName(graph, stopId(graph, graph.lines().endEvent(trip) - 1));
     }
 
     /** A TRANSFER leg at the station, without its wait. */
@@ -251,11 +262,22 @@ public class JourneyLegBuilder {
         return graph.lines().stationId(graph.lines().station(event));
     }
 
-    private static boolean isSameRide(Connection prev, Connection next) {
+    /**
+     * Whether both connections are on one train: of one trip, or of two parts a feed cuts a train into. Those have one
+     * name and number; the name alone is also that of the next train of a line or a brand ("RER B", "Eurostar").
+     */
+    private static boolean isSameRide(ServedGraph graph, Connection prev, Connection next) {
         if (prev.getTripId().equals(next.getTripId())) return true;
-        boolean sameName = prev.getRouteName() != null && prev.getRouteName().equals(next.getRouteName());
-        return sameName && GtfsTime.diffMinutes(prev.getArrivalTimeSeconds(), next.getDepartureTimeSeconds())
+        boolean sameTrain = Objects.equals(prev.getRouteName(), next.getRouteName())
+                && isSameNumber(graph, prev, next);
+        return sameTrain && GtfsTime.diffMinutes(prev.getArrivalTimeSeconds(), next.getDepartureTimeSeconds())
                 <= SAME_RIDE_MAX_GAP_MINUTES;
+    }
+
+    private static boolean isSameNumber(ServedGraph graph, Connection prev, Connection next) {
+        Optional<String> number = graph.tripInfo(prev.getStoreTrip()).map(TripInfo::trainNumber);
+        return number.isPresent()
+                && number.equals(graph.tripInfo(next.getStoreTrip()).map(TripInfo::trainNumber));
     }
 
     /**

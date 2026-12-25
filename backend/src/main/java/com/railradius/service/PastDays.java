@@ -75,8 +75,9 @@ final class PastDays {
         }
         // Kept events keep their order, so the departures derived from them are the kept ones in the same order
         TimetableStoreBuilder.Parts kept = TimetableStoreBuilder.withDerivedDepartures(parts.stations(),
-                tripFirstEvent, evStation, evDepSec, evArrSec, upcoming.build(), tripDayPattern, tripQuality, parts.routeNames(),
-                tripRouteName, PackedStrings.of(tripIds));
+                tripFirstEvent, evStation, evDepSec, evArrSec, parts.access().renumbered(newEvent, eventCount),
+                upcoming.build(), tripDayPattern, tripQuality, parts.routeNames(), tripRouteName,
+                PackedStrings.of(tripIds));
         return TimetableStore.of(kept, keptRegularDepartures(store, newEvent, eventCount));
     }
 

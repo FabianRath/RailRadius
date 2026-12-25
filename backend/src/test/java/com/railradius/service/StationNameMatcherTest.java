@@ -92,6 +92,12 @@ class StationNameMatcherTest {
     }
 
     @Test
+    void sameNameReadsTheCzechAbbreviationOfMainStation() {
+        assertThat(matcher.sameName("Praha hl.n.", "Praha hlavní nádraží")).isTrue();
+        assertThat(matcher.sameName("Praha hl.n.", "Praha-Vršovice")).isFalse();
+    }
+
+    @Test
     void sameNameNeedsEveryWordOfBothNames() {
         assertThat(matcher.sameName("Interlaken West", "Interlaken Ost")).isFalse();
         assertThat(matcher.sameName("La Chaux-de-Fonds Les Forges", "La Chaux-de-Fonds")).isFalse();
@@ -103,5 +109,12 @@ class StationNameMatcherTest {
 
     private void assertNotSimilar(String name1, String name2) {
         assertThat(matcher.similarity(name1, name2)).as(name1 + " / " + name2).isLessThan(MIN_SIMILARITY);
+    }
+
+    @Test
+    void aFeedsHaltIsNotItsStationOfThePlaceButASpellingOfItIs() {
+        assertThat(matcher.sameStationOfOneFeed("Bělá u Staré Paky", "Bělá u Staré Paky zastávka")).isFalse();
+        assertThat(matcher.sameStationOfOneFeed("Dolni Zleb zast.", "Dolni Zleb zastavka")).isTrue();
+        assertThat(matcher.sameStationOfOneFeed("Praha hl.n.", "Praha, hlavni nadrazi")).isTrue();
     }
 }

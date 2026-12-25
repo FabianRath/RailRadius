@@ -16,4 +16,9 @@ public final class StopIds {
         int separatorIdx = stopId.indexOf(SEPARATOR);
         return separatorIdx < 0 ? stopId : stopId.substring(0, separatorIdx);
     }
+
+    /** The feed's own ID in a canonical ID, e.g. {@code 8011160} for {@code germany:8011160}. */
+    public static String rawId(String stopId) {
+        return stopId.substring(stopId.indexOf(SEPARATOR) + 1);
+    }
 }

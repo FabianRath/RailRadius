@@ -34,17 +34,18 @@ import java.util.Set;
  * it was built from, so a server's file can be traced to them.
  * <p>
  * After a string table, the blocks are: stations (ID, name, parent station, country, time zone, region as string
- * indexes; latitude, longitude), translated names (stop, then its names as CSR), the trip infos (train number, headsign, operator by
- * store trip), the feed timespans (source, first and last day as epoch days, then the early-ending operators as CSR:
- * name and last day, and the trains per day as CSR), and the store ({@link TimetableStore#writeTo}). A missing string is {@link #NO_STRING}, a
- * missing coordinate NaN.
+ * indexes; latitude, longitude), translated names (stop, then its names as CSR), the display names (station ID, name),
+ * the trip infos (train number, headsign, operator by store trip, then the earlier headsigns of joined trains), the
+ * feed timespans (source, first and last day as epoch days, then the early-ending operators as CSR: name and last day,
+ * and the trains per day as CSR), and the store ({@link TimetableStore#writeTo}). A missing string is
+ * {@link #NO_STRING}, a missing coordinate NaN.
  */
 @Component
 @Slf4j
 public class BinaryCacheStore {
 
     /** Bump on every change of the layout or of how the store is built: a file with another version is not read. */
-    static final int FORMAT_VERSION = 8;
+    static final int FORMAT_VERSION = 11;
 
     private static final int NO_STRING = -1;
     private static final long BYTES_PER_MB = 1024 * 1024;
@@ -57,9 +58,19 @@ public class BinaryCacheStore {
         this.file = Path.of(storeFile).toAbsolutePath();
     }
 
-    /** What the file holds. tripInfos.get(i) belongs to the store's trip i; feeds are sorted by source. */
-    record BinaryCacheData(List<Station> stations, Map<String, Set<String>> translatedNames, TripInfos tripInfos,
-                           List<FeedTimespan> feeds, TimetableStore store) {}
+    /**
+     * What the file holds. tripInfos.get(i) belongs to the store's trip i; feeds are sorted by source. The stations
+     * have their feeds' names, by which stops are matched; {@code displayNames} holds, by station ID, the name to show
+     * where it is another one ({@link StationDisplayNames}).
+     */
+    record BinaryCacheData(List<Station> stations, Map<String, Set<String>> translatedNames,
+                           Map<String, String> displayNames, TripInfos tripInfos, List<FeedTimespan> feeds,
+                           TimetableStore store) {
+
+        BinaryCacheData withDisplayNames(Map<String, String> names) {
+            return new BinaryCacheData(stations, translatedNames, names, tripInfos, feeds, store);
+        }
+    }
 
     /** Strings by index, each stored once. */
     private static final class StringTable {
@@ -90,6 +101,7 @@ public class BinaryCacheStore {
                     System.currentTimeMillis() - startMs, Files.size(file) / BYTES_PER_MB, HASH_ALGORITHM,
                     HexFormat.of().formatHex(in.hash()));
             BuildInfo.log(file, in.hash());
+            BuildInfo.checkTimeZones(file);
             return Optional.of(data);
         } catch (Exception e) {
             log.warn("Binary cache {} is not usable", file, e);
@@ -143,6 +155,7 @@ public class BinaryCacheStore {
         StringTable strings = new StringTable();
         int[][] stationColumns = stationColumns(data.stations(), strings);
         int[][] translatedNameColumns = translatedNameColumns(data.translatedNames(), strings);
+        int[][] displayNameColumns = displayNameColumns(data.displayNames(), strings);
         int[][] tripInfoColumns = tripInfoColumns(data.tripInfos(), strings);
         int[][] feedColumns = feedColumns(data.feeds(), strings);
         PackedStrings.of(strings.strings).writeTo(out);
@@ -152,6 +165,9 @@ public class BinaryCacheStore {
         out.longs(data.stations().stream().mapToLong(station -> coordinateBits(station.getLatitude())).toArray());
         out.longs(data.stations().stream().mapToLong(station -> coordinateBits(station.getLongitude())).toArray());
         for (int[] column : translatedNameColumns) {
+            out.ints(column);
+        }
+        for (int[] column : displayNameColumns) {
             out.ints(column);
         }
         for (int[] column : tripInfoColumns) {
@@ -173,7 +189,8 @@ public class BinaryCacheStore {
     private static BinaryCacheData read(BinaryBlocks.Reader in) throws IOException {
         String[] strings = readStrings(in);
         return new BinaryCacheData(readStations(in, strings), readTranslatedNames(in, strings),
-                readTripInfos(in, strings), readFeeds(in, strings), TimetableStore.readFrom(in));
+                readDisplayNames(in, strings), readTripInfos(in, strings), readFeeds(in, strings),
+                TimetableStore.readFrom(in));
     }
 
     private static String[] readStrings(BinaryBlocks.Reader in) throws IOException {
@@ -249,14 +266,44 @@ public class BinaryCacheStore {
         return translatedNames;
     }
 
-    /** Train number, headsign and operator of each store trip. */
+    /** Station ID and name. */
+    private static int[][] displayNameColumns(Map<String, String> displayNames, StringTable strings) {
+        int[][] columns = new int[2][displayNames.size()];
+        int row = 0;
+        for (Map.Entry<String, String> entry : displayNames.entrySet()) {
+            columns[0][row] = strings.index(entry.getKey());
+            columns[1][row++] = strings.index(entry.getValue());
+        }
+        return columns;
+    }
+
+    private static Map<String, String> readDisplayNames(BinaryBlocks.Reader in, String[] strings) throws IOException {
+        int[] ids = in.ints();
+        int[] names = in.ints();
+        Map<String, String> displayNames = new HashMap<>(ids.length * 2);
+        for (int row = 0; row < ids.length; row++) displayNames.put(strings[ids[row]], strings[names[row]]);
+        return displayNames;
+    }
+
+    /**
+     * Train number, headsign and operator of each store trip, then the earlier headsigns of joined trains: trip, end
+     * and headsign.
+     */
     private static int[][] tripInfoColumns(TripInfos tripInfos, StringTable strings) {
-        int[][] columns = new int[3][tripInfos.size()];
+        int[][] columns = new int[6][tripInfos.size()];
+        List<int[]> earlier = new ArrayList<>();
         for (int trip = 0; trip < tripInfos.size(); trip++) {
             TripInfo info = tripInfos.get(trip);
             columns[0][trip] = strings.index(info.trainNumber());
             columns[1][trip] = strings.index(info.headsign());
             columns[2][trip] = strings.index(info.operator());
+            for (TripInfo.EarlierHeadsign part : info.earlier()) {
+                earlier.add(new int[] {trip, part.endSeconds(), strings.index(part.headsign())});
+            }
+        }
+        for (int column = 0; column < 3; column++) {
+            int field = column;
+            columns[3 + column] = earlier.stream().mapToInt(row -> row[field]).toArray();
         }
         return columns;
     }
@@ -265,10 +312,18 @@ public class BinaryCacheStore {
         int[] trainNumbers = in.ints();
         int[] headsigns = in.ints();
         int[] operators = in.ints();
+        int[] earlierTrips = in.ints();
+        int[] earlierEnds = in.ints();
+        int[] earlierHeadsigns = in.ints();
+        Map<Integer, List<TripInfo.EarlierHeadsign>> earlier = new HashMap<>();
+        for (int row = 0; row < earlierTrips.length; row++) {
+            earlier.computeIfAbsent(earlierTrips[row], k -> new ArrayList<>())
+                    .add(new TripInfo.EarlierHeadsign(earlierEnds[row], strings[earlierHeadsigns[row]]));
+        }
         TripInfos tripInfos = new TripInfos(trainNumbers.length);
         for (int trip = 0; trip < trainNumbers.length; trip++) {
             tripInfos.set(trip, new TripInfo(string(strings, trainNumbers[trip]), string(strings, headsigns[trip]),
-                    string(strings, operators[trip])));
+                    string(strings, operators[trip]), earlier.getOrDefault(trip, List.of())));
         }
         return tripInfos;
     }

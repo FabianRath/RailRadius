@@ -1,0 +1,21 @@
+route_id,service_id,trip_id,trip_short_name,trip_headsign
+CE,WD,CH1,100,Chi East
+CE,ALL,CH2a,200,Chi Middle
+CE,ALL,CH2b,200,Chi East
+CE,ALL,CH3,300,Chi Middle
+CR,ALL,CH4a,400,Chi Middle
+CR,ALL,CH4b,400,Chi Middle
+CE,SA,CH6,600,Chi Middle
+CR,FEW,CH7,700,Chi Middle
+CR,ALL,CH8,800,Chi Return
+CR,ALL,CH9,900,Chi Middle
+CR,WD,CH10a,2001,Chi Middle
+CR,SA,CH10b,2001,Chi Middle
+CR,ALL,CH11,2002,Chi East
+CE,ALL,CH13,901,Chi Middle
+CE,ALL,CH14,90901,Chi East
+CE,ALL,CH15,911,Chi Middle
+CE,ALL,CH16,912,Chi Middle
+CE,ALL,CH17,912,Chi East
+CR,ALL,CH18,1000,Chi Middle
+CR,ALL,CH19,1000,Phi Gate

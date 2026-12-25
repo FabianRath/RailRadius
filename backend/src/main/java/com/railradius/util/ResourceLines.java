@@ -23,9 +23,22 @@ public final class ResourceLines {
 
     /** Like {@link #read(String)}, each line with the last {@code ## } heading above it. */
     public static List<HeadedLine> readUnderHeadings(String resource) {
+        return underHeadings(readRaw(resource));
+    }
+
+    /** Like {@link #readUnderHeadings(String)}, for a file. */
+    public static List<HeadedLine> readUnderHeadings(Path file) {
+        try (BufferedReader reader = Files.newBufferedReader(file)) {
+            return underHeadings(reader.lines().map(String::strip).toList());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static List<HeadedLine> underHeadings(List<String> rawLines) {
         List<HeadedLine> lines = new ArrayList<>();
         String heading = null;
-        for (String line : readRaw(resource)) {
+        for (String line : rawLines) {
             if (line.startsWith(HEADING_PREFIX)) {
                 heading = line.substring(HEADING_PREFIX.length()).strip();
             } else if (!isBlankOrComment(line)) {

@@ -156,6 +156,22 @@ class RideListJourneysTest {
     }
 
     @Test
+    void aRideThatBoardsOrAlightsWhereItsTrainLetsNobodyIsRejected() throws IOException {
+        Fixture fixture = fixture("nu");
+        // NT1 lets nobody off at its second stop and nobody on at its third
+        CompactResult.Ride ride = ridesTo(fixture.search("nu:NA", 0), "nu:NE", 0).getFirst();
+        CompactResult.Ride toSecond = new CompactResult.Ride(ride.trip(), ride.boardEvent(), ride.boardEvent() + 1);
+        CompactResult.Ride fromThird = new CompactResult.Ride(ride.trip(), ride.alightEvent() - 1, ride.alightEvent());
+
+        assertThat(fixture.journeys().journey(VISITOR, request(fixture.version(), List.of(ride)))).isPresent();
+        for (CompactResult.Ride forbidden : List.of(toSecond, fromThird)) {
+            assertThatThrownBy(() -> fixture.journeys().journey(VISITOR,
+                    request(fixture.version(), List.of(forbidden))))
+                    .isInstanceOf(SearchRefusal.class).hasMessageContaining("nobody on or off");
+        }
+    }
+
+    @Test
     void ridesThatDoNotMeetAtAStationAreRejected() throws IOException {
         Fixture fixture = fixture("alpha", "beta");
         List<CompactResult.Ride> rides = ridesTo(fixture.search("alpha:A1", 1), "beta:B2", 1);

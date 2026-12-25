@@ -34,6 +34,8 @@ final class TimetableStore {
     private final int[] evStation;
     private final int[] evDepSec;
     private final int[] evArrSec;
+    // Where passengers may not board or not leave
+    private final EventAccess access;
     private final DayPatterns dayPatterns;
     private final int[] tripDayPattern;
     // Per trip its DataQuality bits
@@ -66,6 +68,7 @@ final class TimetableStore {
         this.evStation = parts.evStation();
         this.evDepSec = parts.evDepSec();
         this.evArrSec = parts.evArrSec();
+        this.access = parts.access();
         this.dayPatterns = parts.dayPatterns();
         this.tripDayPattern = parts.tripDayPattern();
         this.tripQuality = parts.tripQuality();
@@ -82,9 +85,10 @@ final class TimetableStore {
         this.hasTwin = twins();
     }
 
-    static TimetableStore build(RailNetwork network) {
+    /** todayEpochDay decides which of several trips alike names the train ({@link MergedTrips}). */
+    static TimetableStore build(RailNetwork network, int todayEpochDay) {
         long startMs = System.currentTimeMillis();
-        TimetableStore store = of(MergedTrips.of(network));
+        TimetableStore store = of(MergedTrips.of(network, todayEpochDay));
         log.info("Timetable store built in {} ms: {} trips, {} stop events, {} stations, {} day patterns, {}",
                 System.currentTimeMillis() - startMs, store.tripCount(), store.eventCount(), store.stations.size(),
                 store.dayPatterns.size(), String.format("%.1f MB", store.sizeBytes() / 1e6));
@@ -93,7 +97,7 @@ final class TimetableStore {
 
     /** A store without trips or stations, what the app searches before a load. */
     static TimetableStore empty() {
-        return of(MergedTrips.of(new RailNetwork()));
+        return of(MergedTrips.of(new RailNetwork(), 0));
     }
 
     private static TimetableStore of(MergedTrips merged) {
@@ -110,15 +114,17 @@ final class TimetableStore {
 
     /** What the store was built of, as its parts. */
     TimetableStoreBuilder.Parts parts() {
-        return new TimetableStoreBuilder.Parts(stations, tripFirstEvent, evStation, evDepSec, evArrSec, dayPatterns,
-                tripDayPattern, tripQuality, routeNames, tripRouteName, tripIds, depStart, depSec, depEvent);
+        return new TimetableStoreBuilder.Parts(stations, tripFirstEvent, evStation, evDepSec, evArrSec, access,
+                dayPatterns, tripDayPattern, tripQuality, routeNames, tripRouteName, tripIds, depStart, depSec,
+                depEvent);
     }
 
     /** Reads what {@link #writeTo} wrote. Only evTrip is derived again, which is quick. */
     static TimetableStore readFrom(BinaryBlocks.Reader in) throws IOException {
         TimetableStoreBuilder.Parts parts = new TimetableStoreBuilder.Parts(StationTable.readFrom(in), in.ints(),
-                in.ints(), in.ints(), in.ints(), DayPatterns.readFrom(in), in.ints(), in.bytes(),
-                PackedStrings.readFrom(in), in.ints(), PackedStrings.readFrom(in), in.ints(), in.ints(), in.ints());
+                in.ints(), in.ints(), in.ints(), new EventAccess(in.longs(), in.longs()), DayPatterns.readFrom(in),
+                in.ints(), in.bytes(), PackedStrings.readFrom(in), in.ints(), PackedStrings.readFrom(in), in.ints(),
+                in.ints(), in.ints());
         return new TimetableStore(parts, eventTrips(parts.tripFirstEvent()), in.longs(),
                 new StationCounts(in.ints(), in.ints()));
     }
@@ -133,6 +139,8 @@ final class TimetableStore {
         out.ints(evStation);
         out.ints(evDepSec);
         out.ints(evArrSec);
+        out.longs(access.noBoarding());
+        out.longs(access.noAlighting());
         dayPatterns.writeTo(out);
         out.ints(tripDayPattern);
         out.bytes(tripQuality);
@@ -149,15 +157,15 @@ final class TimetableStore {
 
     /**
      * What the Rust engine derives its own store from (#273), not copied: the stations' count, the trips' events,
-     * the events' stations and times, the trips' day patterns and qualities, and the regular departures.
+     * the events' stations, times and access, the trips' day patterns and qualities, and the regular departures.
      */
     record SearchColumns(int stationCount, int[] tripFirstEvent, int[] evStation, int[] evDepSec, int[] evArrSec,
-                         DayPatterns.Columns dayPatterns, int[] tripDayPattern, byte[] tripQuality,
+                         EventAccess access, DayPatterns.Columns dayPatterns, int[] tripDayPattern, byte[] tripQuality,
                          long[] regularDeparture) {}
 
     SearchColumns searchColumns() {
-        return new SearchColumns(stations.size(), tripFirstEvent, evStation, evDepSec, evArrSec, dayPatterns.columns(),
-                tripDayPattern, tripQuality, regularDeparture);
+        return new SearchColumns(stations.size(), tripFirstEvent, evStation, evDepSec, evArrSec, access,
+                dayPatterns.columns(), tripDayPattern, tripQuality, regularDeparture);
     }
 
     StationTable stations() {
@@ -204,6 +212,11 @@ final class TimetableStore {
     /** Whether the trip runs on from this event to the next. */
     boolean hasLeg(int event) {
         return evDepSec[event] != NO_LEG;
+    }
+
+    /** Where passengers may board and leave, by event. */
+    EventAccess access() {
+        return access;
     }
 
     /** Minutes from leaving this event to arriving at the trip's next one, at least 0. Needs {@link #hasLeg}. */
@@ -352,8 +365,8 @@ final class TimetableStore {
     /**
      * The days of a ride boarded at boardEvent and left at alightEvent of one trip: its trip's and those of every trip
      * that leaves the board station at the same time and, at its first later stop there, reaches the alight station
-     * at the same time. Feeds publish one train as several trips with different days (NS: train 9535 as 7 trips, one
-     * stop ID apart), so they count as one for the journey's days.
+     * at the same time, if passengers may board and leave it there. Feeds publish one train as several trips with
+     * different days (NS: train 9535 as 7 trips, one stop ID apart), so they count as one for the journey's days.
      */
     ServiceDays rideDays(int boardEvent, int alightEvent) {
         ServiceDays days = dayPatterns.days(tripDayPattern[tripOf(boardEvent)]);
@@ -363,7 +376,7 @@ final class TimetableStore {
         for (int position = firstDepartureAt(boardStation, departure);
              position < depStart[boardStation + 1] && depSec[position] == departure; position++) {
             int twin = depEvent[position];
-            if (arrivesLike(twin, evStation[alightEvent], evArrSec[alightEvent])) {
+            if (access.mayBoard(twin) && arrivesLike(twin, evStation[alightEvent], evArrSec[alightEvent])) {
                 days = days.union(dayPatterns.days(tripDayPattern[tripOf(twin)]));
             }
         }
@@ -375,7 +388,7 @@ final class TimetableStore {
         long intArrays = (long) tripFirstEvent.length + evTrip.length + evStation.length + evDepSec.length
                 + evArrSec.length + tripDayPattern.length + tripRouteName.length + depStart.length + depSec.length + depEvent.length + nextStationCount.length
                 + stoppingTripCount.length + 2L * stations.size()
-                + hasTwin.length * 2L;
+                + hasTwin.length * 2L + access.noBoarding().length * 4L;
         return intArrays * Integer.BYTES + tripQuality.length
                 + (long) regularDeparture.length * Long.BYTES
                 + stations.sizeBytes()
@@ -393,7 +406,7 @@ final class TimetableStore {
     private boolean arrivesLike(int departureEvent, int station, int arrivalSeconds) {
         int end = endEvent(tripOf(departureEvent));
         for (int event = departureEvent + 1; event < end && hasLeg(event - 1); event++) {
-            if (evStation[event] == station) return evArrSec[event] == arrivalSeconds;
+            if (evStation[event] == station) return evArrSec[event] == arrivalSeconds && access.mayAlight(event);
         }
         return false;
     }

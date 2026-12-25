@@ -57,7 +57,7 @@ class DataQualityTest {
         addTrip(network, "x:T1", DataQuality.CONVERTED);
         addTrip(network, "y:T1", DataQuality.EXACT);
 
-        TimetableStore store = TimetableStore.build(network);
+        TimetableStore store = TimetableStore.build(network, 0);
 
         assertThat(store.tripCount()).isEqualTo(1);
         assertThat(store.quality(0)).isEqualTo(DataQuality.EXACT);

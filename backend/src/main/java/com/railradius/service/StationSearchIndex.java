@@ -103,7 +103,7 @@ public class StationSearchIndex {
         for (String translatedName : translatedNames.getOrDefault(station.getId(), Set.of())) {
             variants.addAll(NAME_VARIANTS.variants(translatedName));
         }
-        return String.join(VARIANT_SEPARATOR, variants);
+        return withoutHyphens(String.join(VARIANT_SEPARATOR, variants));
     }
 
     /**
@@ -120,7 +120,7 @@ public class StationSearchIndex {
             throw SearchRefusal.invalid("The query must be at most " + MAX_QUERY_LENGTH + " characters");
         }
         Index current = graph.served().searchIndex();
-        String q = StationNameVariants.fold(query);
+        String q = withoutHyphens(StationNameVariants.fold(query));
         int searchable = switch (mode) {
             case LIVE -> current.liveCount();
             case THEORETICAL -> current.timedCount();
@@ -131,6 +131,11 @@ public class StationSearchIndex {
                 .limit(limit)
                 .mapToObj(current.ranked()::get)
                 .toList();
+    }
+
+    /** "München-Pasing" and "München Pasing" are one name to who searches it. */
+    private static String withoutHyphens(String folded) {
+        return folded.replace('-', ' ');
     }
 
     /** Every name containing the query contains each of its trigrams, so the rarest trigram's list suffices. */

@@ -5,10 +5,12 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.time.DateTimeException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.BitSet;
 import java.util.HashMap;
 import java.util.List;
@@ -24,23 +26,28 @@ import static com.railradius.service.GtfsCsvReader.field;
  * all feeds are compared (#242). The reference clock is {@link #REFERENCE_ZONE}: most feeds use it, so their times
  * stay as they are, and every zone of the EU rules changes to summer time at the same instant, so a European feed's
  * times move by the same amount on every day. A zone that changes on other days or never (Turkey, China) moves by
- * different amounts before and after a change of either clock, so its services are split by the amount.
+ * different amounts before and after a change of either clock, so its trips are split by the amount. In the night of a
+ * change the first departure decides, for European feeds too.
  */
 @Slf4j
 final class FeedClock {
 
     static final ZoneId REFERENCE_ZONE = ZoneId.of("Europe/Berlin");
 
+    // GTFS counts a service day's times from noon minus 12 h
+    private static final int HOURS_BEFORE_NOON = 12;
+
     /** The clock of a feed without a usable {@code agency_timezone}: its times are taken as reference times. */
     static final FeedClock REFERENCE = new FeedClock(REFERENCE_ZONE, 0);
 
-    /** The days of a service on which its times move by {@code shiftSeconds}. */
+    /** The days, on the reference clock, of a trip whose times move by {@code shiftSeconds}. */
     record Part(int shiftSeconds, ServiceDays days) {}
 
     private final ZoneId zone;
     // The day whose amount a trip without calendar days moves by
     private final int todayEpochDay;
     private final Map<Integer, Integer> shiftByDay = new HashMap<>();
+    private final Map<Integer, Boolean> nearClockChange = new HashMap<>();
 
     FeedClock(ZoneId zone, int todayEpochDay) {
         this.zone = zone;
@@ -88,34 +95,73 @@ final class FeedClock {
     int shiftSeconds(int epochDay) {
         if (zone.equals(REFERENCE_ZONE)) return 0;
         return shiftByDay.computeIfAbsent(epochDay, day -> {
-            Instant noon = LocalDate.ofEpochDay(day).atTime(LocalTime.NOON).atZone(zone).toInstant();
+            Instant noon = noon(zone, day).toInstant();
             return REFERENCE_ZONE.getRules().getOffset(noon).getTotalSeconds()
                     - zone.getRules().getOffset(noon).getTotalSeconds();
         });
     }
 
     /**
-     * The service's days grouped by how far their times move, by ascending amount: one part for a service whose
-     * amount never changes. A service without days, or {@link ServiceDays#EVERY_DAY}, moves by today's amount.
+     * The days of a trip that first leaves at {@code firstDepartureSeconds} on the reference clock, grouped by how far
+     * its times move, by ascending amount: one part for a trip whose amount never changes. Where it would then leave
+     * before midnight it runs a day earlier, so no time is negative. A service without days, or
+     * {@link ServiceDays#EVERY_DAY}, moves by today's amount.
      */
-    List<Part> parts(ServiceDays days) {
-        if (days == ServiceDays.EVERY_DAY || days.isEmpty()) return List.of(new Part(shiftSeconds(todayEpochDay), days));
-        int firstDay = days.epochDays().findFirst().orElseThrow();
+    List<Part> parts(ServiceDays days, int firstDepartureSeconds) {
+        if (days == ServiceDays.EVERY_DAY || days.isEmpty()) {
+            Move move = move(todayEpochDay, firstDepartureSeconds);
+            return List.of(new Part(move.shiftSeconds(), days.movedBack(todayEpochDay - move.referenceDay())));
+        }
+        int dayBeforeFirst = days.epochDays().findFirst().orElseThrow() - 1;
         Map<Integer, BitSet> daysByShift = new TreeMap<>();
-        days.epochDays().forEach(day ->
-                daysByShift.computeIfAbsent(shiftSeconds(day), shift -> new BitSet()).set(day - firstDay));
-        if (daysByShift.size() == 1) return List.of(new Part(daysByShift.keySet().iterator().next(), days));
+        boolean dayEarlier = false;
+        for (int day : days.epochDays().toArray()) {
+            Move move = move(day, firstDepartureSeconds);
+            daysByShift.computeIfAbsent(move.shiftSeconds(), k -> new BitSet())
+                    .set(move.referenceDay() - dayBeforeFirst);
+            dayEarlier |= move.referenceDay() < day;
+        }
+        if (daysByShift.size() == 1 && !dayEarlier) {
+            return List.of(new Part(daysByShift.keySet().iterator().next(), days));
+        }
         return daysByShift.entrySet().stream()
-                .map(entry -> new Part(entry.getKey(), ServiceDays.of(entry.getValue(), firstDay)))
+                .map(entry -> new Part(entry.getKey(), ServiceDays.of(entry.getValue(), dayBeforeFirst)))
                 .toList();
     }
 
+    /** How far a service day's times move, and its day on the reference clock: the same or the one before. */
+    private record Move(int shiftSeconds, int referenceDay) {}
+
     /**
-     * A trip's part on the reference clock: its times move by {@code shiftSeconds}, and a trip that would then leave
-     * before midnight runs a day earlier, a day later in its times, so no time is negative.
+     * Where a clock changes around the day, the first departure decides: its time on the feed's clock is meant, and the
+     * reference clock may change before or after it.
      */
-    static Part onReferenceClock(Part part, int firstDepartureSeconds) {
-        if (firstDepartureSeconds + part.shiftSeconds() >= 0) return part;
-        return new Part(part.shiftSeconds() + GtfsTime.SECONDS_PER_DAY, part.days().movedBack(1));
+    private Move move(int epochDay, int firstDepartureSeconds) {
+        if (zone.equals(REFERENCE_ZONE)) return new Move(0, epochDay);
+        boolean clockChange = nearClockChange.computeIfAbsent(epochDay,
+                day -> changesNear(zone, day) || changesNear(REFERENCE_ZONE, day));
+        if (!clockChange) {
+            int shift = shiftSeconds(epochDay);
+            return firstDepartureSeconds + shift >= 0 ? new Move(shift, epochDay)
+                    : new Move(shift + GtfsTime.SECONDS_PER_DAY, epochDay - 1);
+        }
+        Instant departure = LocalDate.ofEpochDay(epochDay).atStartOfDay().plusSeconds(firstDepartureSeconds)
+                .atZone(zone).toInstant();
+        int referenceDay = departure.isBefore(startOfReferenceDay(epochDay)) ? epochDay - 1 : epochDay;
+        int referenceSeconds = (int) Duration.between(startOfReferenceDay(referenceDay), departure).toSeconds();
+        return new Move(referenceSeconds - firstDepartureSeconds, referenceDay);
+    }
+
+    private static Instant startOfReferenceDay(int epochDay) {
+        return noon(REFERENCE_ZONE, epochDay).minusHours(HOURS_BEFORE_NOON).toInstant();
+    }
+
+    /** Whether the zone's clocks change between the day before and the day after next, when a trip may still leave. */
+    private static boolean changesNear(ZoneId zone, int epochDay) {
+        return !noon(zone, epochDay - 1).getOffset().equals(noon(zone, epochDay + 2).getOffset());
+    }
+
+    private static ZonedDateTime noon(ZoneId zone, int epochDay) {
+        return LocalDate.ofEpochDay(epochDay).atTime(LocalTime.NOON).atZone(zone);
     }
 }

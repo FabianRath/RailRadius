@@ -10,7 +10,7 @@ use crate::time::diff_minutes;
 
 /// Departure or arrival seconds of an event without a leg there.
 pub const NO_LEG: i32 = -1;
-/// Leg and through minutes of an event a ride may not leave.
+/// Leg minutes of an event a ride may not board at, and through minutes of one it may not leave.
 pub const RIDE_ENDS: u16 = u16::MAX;
 
 /// What the store is made of, as the browser file gives it.
@@ -20,6 +20,9 @@ pub struct Parts {
     pub ev_station: Vec<i32>,
     pub ev_dep_sec: Vec<i32>,
     pub ev_arr_sec: Vec<i32>,
+    /// Bits per event: passengers may not board there, or not leave the trip there.
+    pub no_boarding: Vec<u64>,
+    pub no_alighting: Vec<u64>,
     pub day_patterns: DayPatterns,
     pub trip_day_pattern: Vec<i32>,
     pub trip_quality: Vec<u8>,
@@ -33,6 +36,8 @@ pub struct Store {
     ev_station: Vec<i32>,
     ev_dep_sec: Vec<i32>,
     ev_arr_sec: Vec<i32>,
+    no_boarding: Vec<u64>,
+    no_alighting: Vec<u64>,
     pub day_patterns: DayPatterns,
     trip_day_pattern: Vec<i32>,
     trip_quality: Vec<u8>,
@@ -62,6 +67,8 @@ impl Store {
             ev_station: parts.ev_station,
             ev_dep_sec: parts.ev_dep_sec,
             ev_arr_sec: parts.ev_arr_sec,
+            no_boarding: parts.no_boarding,
+            no_alighting: parts.no_alighting,
             day_patterns: parts.day_patterns,
             trip_day_pattern: parts.trip_day_pattern,
             trip_quality: parts.trip_quality,
@@ -119,6 +126,14 @@ impl Store {
         self.ev_arr_sec[event]
     }
 
+    pub fn may_board(&self, event: usize) -> bool {
+        !bit(&self.no_boarding, event)
+    }
+
+    pub fn may_alight(&self, event: usize) -> bool {
+        !bit(&self.no_alighting, event)
+    }
+
     fn has_leg(&self, event: usize) -> bool {
         self.ev_dep_sec[event] != NO_LEG
     }
@@ -143,7 +158,8 @@ impl Store {
         dwell + self.leg_minutes_of(leg_event)
     }
 
-    /// The leg's minutes, or [`RIDE_ENDS`] if a ride may not leave the event.
+    /// The leg's minutes, or [`RIDE_ENDS`] if no ride may start at the event: passengers may not board there, or no
+    /// ride may leave it.
     pub fn board_leg_minutes(&self, event: usize) -> u16 {
         self.leg_minutes[event]
     }
@@ -164,7 +180,9 @@ impl Store {
             let leg = self.leg_minutes_of(event);
             // A dwell needs an arrival: the first stop and a stop after a missing leg have none
             let dwell = if self.ev_arr_sec[event] == NO_LEG { 0 } else { self.dwell_minutes(event) };
-            self.leg_minutes[event] = packed_minutes(leg)?;
+            if self.may_board(event) {
+                self.leg_minutes[event] = packed_minutes(leg)?;
+            }
             self.through_minutes[event] = packed_minutes(leg + dwell)?;
         }
         Ok(())
@@ -172,7 +190,7 @@ impl Store {
 
     /// Whether the trip may be ridden away from this event: all trips leaving there at that time run often enough.
     fn is_regular_departure(&self, event: usize) -> bool {
-        self.regular_departure.get(event / 64).is_some_and(|word| word & 1 << (event % 64) != 0)
+        bit(&self.regular_departure, event)
     }
 
     pub fn day_pattern(&self, trip: usize) -> usize {
@@ -238,7 +256,7 @@ impl Store {
     }
 
     /// The day pattern of every trip that leaves the board station when the ride does and, at its first later stop
-    /// there, reaches the alight station when the ride does.
+    /// there, reaches the alight station when the ride does, if passengers may board and leave it there.
     fn twin_patterns(&self, board_event: usize, alight_event: usize) -> impl Iterator<Item = usize> + '_ {
         let departure = self.ev_dep_sec[board_event];
         let positions = if self.has_twin[board_event / 64] & 1 << (board_event % 64) == 0 {
@@ -251,7 +269,7 @@ impl Store {
         positions
             .take_while(move |&position| self.dep_sec[position] == departure)
             .map(|position| self.departure_event_at(position))
-            .filter(move |&twin| self.arrives_like(twin, alight_station, arrival))
+            .filter(move |&twin| self.may_board(twin) && self.arrives_like(twin, alight_station, arrival))
             .map(|twin| self.day_pattern(self.trip_of(twin)))
     }
 
@@ -260,7 +278,7 @@ impl Store {
         let mut event = departure_event + 1;
         while event < end && self.has_leg(event - 1) {
             if self.station(event) == station {
-                return self.ev_arr_sec[event] == arrival_seconds;
+                return self.ev_arr_sec[event] == arrival_seconds && self.may_alight(event);
             }
             event += 1;
         }
@@ -281,14 +299,15 @@ impl Store {
         twins
     }
 
-    /// Per station, how many stations its live trips run to without a stop between, each counted once.
+    /// Per station, how many stations its live trips run to without a stop between, each counted once; only over the
+    /// departures passengers may board.
     fn live_next_station_counts(&self) -> Vec<i32> {
         let mut counts = vec![0; self.station_count];
         let mut counted_by = vec![usize::MAX; self.station_count];
         for station in 0..self.station_count {
             for position in self.departures_start(station)..self.departures_end(station) {
                 let event = self.departure_event_at(position);
-                if !self.rides_in(Mode::Live, self.trip_of(event)) {
+                if !self.rides_in(Mode::Live, self.trip_of(event)) || !self.may_board(event) {
                     continue;
                 }
                 let next = self.station(event + 1);
@@ -301,6 +320,10 @@ impl Store {
         }
         counts
     }
+}
+
+fn bit(words: &[u64], index: usize) -> bool {
+    words.get(index / 64).is_some_and(|word| word & 1 << (index % 64) != 0)
 }
 
 /// A search's durations as u16 in the arrays that hold millions of them; a longer journey fails fast.
@@ -479,6 +502,8 @@ mod tests {
             ev_station: vec![0, 1, 2, 3, 1, 4],
             ev_dep_sec: vec![28_800, NO_LEG, 28_800, NO_LEG, 36_000, NO_LEG],
             ev_arr_sec: vec![NO_LEG, 32_400, NO_LEG, 32_400, NO_LEG, 39_600],
+            no_boarding: vec![0],
+            no_alighting: vec![0],
             day_patterns: DayPatterns::new(vec![ServiceDays::every_day()]),
             trip_day_pattern: vec![0; 3],
             trip_quality: vec![0; 3],

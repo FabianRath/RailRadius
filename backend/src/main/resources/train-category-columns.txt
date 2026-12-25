@@ -3,5 +3,6 @@
 # train-categories.txt rule. Only list a column whose values are categories in that feed: Estonia's trip_long_name,
 # for example, names the route ("Tallinn - Keila").
 # Format: source;column
+france;trip_id
 netherlands;trip_long_name
 poland;plk_category_code

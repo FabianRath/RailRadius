@@ -1,0 +1,4 @@
+stop_id,stop_name,stop_lat,stop_lon
+PW,Phi West,42.0000,3.0000
+PB,Phi Border,42.0000,4.0000
+PG,Phi Gate,42.0000,4.5000

@@ -1,0 +1,186 @@
+# What feeds add to their station names and passengers don't call them (StationNameRules). Each line replaces the first
+# match of a regular expression; all lines of a feed apply in order, to station names and headsigns. Only for showing:
+# stations are merged by the feeds' own names, and the search finds both.
+# Format: source[,source...];pattern;replacement
+
+# A name twice: "Köln Porz Bf Porz", "Grüna, Hp Grüna", "Erkrath Erkrath S",
+# "Offenbach (Main)-Bieber Bieber". Not "Bad Neuenahr-Ahrweiler Ahrweiler", a part of the town
+germany; (\S+) Bf \1$; $1
+germany;^(\S+?),? (?:(?:Bf|Hp) )?(?=\1(?:\P{L}|$));
+germany;(?<=\)-)(\S+) \1(?= |$);$1
+# "S Südkreuz Bhf (Berlin)", "S+U Pankow (Berlin)", "S Oranienburg Bhf"
+germany;^(?:S\+U|S|U) (.+?)(?: Bhf)? \(Berlin\)$;Berlin $1
+germany;^Berlin(?= Berlin );
+germany;^(?:S\+U|S) (?=\p{Lu}\p{Ll});
+# "Schwerin Hbf Gl. 4b"
+germany; Gl\. ?\d+\w?$;
+# "D-Benrath S", "Essen Werden S", "Alfter Impekoven (S)", "Achim(b Bremen) (Zug)", "Langhagen DB"
+germany; (?:S|S U|DB|\(S\)|\(Zug\))$;
+germany;^D-(?=\p{Lu});Düsseldorf-
+germany;^LU-(?=\p{Lu});Ludwigshafen-
+germany;^MA-(?=\p{Lu});Mannheim-
+germany;^DU-(?=\p{Lu});Duisburg-
+germany;^KA(?= \p{Lu});Karlsruhe
+germany;^MG(?= \p{Lu});Mönchengladbach
+# "Eckartshausen Bahnhof", "Walldürn, Bahnhof", but not "Auerbach, oberer Bahnhof" or "Basel Bad Bf"
+germany,austria;(?<! \p{Ll}{2,12}er| Oberer| Unterer| Äußerer| [oO]b| unt| Am|Bayerischer|Anhalter|Badischer|Berkaer|Cottbuser|Kaarster|Mühlener| Bad),? (?:Bahnhof|Bf\.?|Bhf\.?|Bahnhst|Haltepunkt|Hp)$;
+germany,austria;,? (?:Bahnhof|Bf)/ZOB$;
+germany,austria;,? Bahnhalt$;
+germany; \(Bahnhof\)$;
+# "Köln Buchforst S-Bahn", "Haste/Bahnhof"
+germany;(?: S-Bahn| S-Bf\.|(?<!ZOB|Busbf|Markt)/Bahnhof)$;
+# "Koblenz(CH)"
+germany;\((?:CH|LUX)\);
+# Towns the feed cuts short: "OB Sterkrade", "SZ-Bad", "Lüd."
+germany;^B\.S(?=-);Bad Salzuflen
+germany;^Bev\.(?=-);Beverungen
+germany;^Bi(?=-\p{Lu});Bielefeld
+germany;^Borgh(?=-);Borgholzhausen
+germany;^BOT(?=[ -]);Bottrop
+germany;^FN(?=[ -]);Friedrichshafen
+germany;^GE(?= Buer);Gelsenkirchen
+germany;^GLA(?= );Gladbeck
+germany;^Gt-Avenw/Bhf;Gütersloh Avenwedde
+germany;^H-BM-Horn$;Horn-Bad Meinberg
+germany;^HC-;
+germany;^HD(?=-);Heidelberg
+germany;^Hid(?=-);Hiddenhausen
+germany;^Hx(?=-);Höxter
+germany;^Iserl\.;Iserlohn
+germany;^K'furt$;Kirchentellinsfurt
+germany;^LU(?= );Ludwigshafen
+germany;^Le(?=-Hörstmar);Lemgo
+germany;^Lüd\.;Lüdenscheid
+germany;^ME(?=-);Mettmann
+germany;^Meinerzh\.;Meinerzhagen
+germany;^OB(?= );Oberhausen
+germany;^Oerl(?=-);Oerlinghausen
+germany;^PB-Schl\.Neuhaus$;Paderborn Schloß Neuhaus
+germany;^Pe(?=-Lahde);Petershagen
+germany;^Plett\.;Plettenberg
+germany;^PW-Hausberge,? Porta$;Porta Westfalica
+germany;^RE(?= Süd);Recklinghausen
+germany;^RW-Rheda$;Rheda-Wiedenbrück
+germany;^Schalksm\.;Schalksmühle
+germany;^Sk(?=-);Salzkotten
+germany;^SZ(?=-);Salzgitter
+germany;^VS(?=-);Villingen-Schwenningen
+germany;^War(?=-Scherfede);Warburg
+germany;^War\. Haltep\.;Warendorf
+germany;^Wasseralf\.;Wasseralfingen
+germany;^Friedrichsh\.;Friedrichshafen
+germany;^Kirchheimbol\.;Kirchheimbolanden
+germany;^Leop(?=-);Leopoldshöhe
+germany; Oerlingh\.$; Oerlinghausen
+germany;^Leutersh\.;Leutershausen
+germany;^Mönchengl(?:adb)?\.;Mönchengladbach
+germany;^Pr\.O(?=-);Preußisch Oldendorf
+germany;^S-Sw-(?=Schieder);
+# Two names from the Czech feed, and one without its accents
+germany;^Bahnhof (?=Goßdorf);
+germany;^Hainersdorf (?=Amtshainersdorf);
+germany;^Swinoujscie;Świnoujście
+# "Aachen, Eilendorf"
+germany;^([^,(]+),(?= \p{Lu});$1
+# "Dresden S-Bf. Plauen", "Schmilka Hp Hirschmühle"
+germany; (?:S-)?(?:Bf|Bhf|Hp)\.?(?= \p{Lu});
+austria; S-Bahn$;
+# "Brunico, Stazione di Brunico"
+austria;, Stazione di .*$;
+# Halts and stations with passing tracks
+romania; (?:h|hc|hcv|Hm|hm)\.$;
+romania; PO$;
+# "Sibiu h.(203)", "Ogoarele h"
+romania; (?:h|hc|hcv|Hm)[.,]*(?: ?\([^)]*\))?$;
+denmark; St\.$;
+sweden; (?:station|Järnvägsstation)$;
+sweden;^Kolmårdens$;Kolmården
+norway; (?:stasjon|station)$;
+hungary;,? vasútállomás$;
+luxembourg;,? Gare$;
+luxembourg;^(.+)-Gare$;$1
+turkey; (?:Durağı|Gar)$;
+turkey;(?<= )Yht$;YHT
+# Stops abroad: "Lamadeleine (LU)"
+belgien; \([A-Z]{2}\)$;
+# The feed names Flanders' stations in French; these are the Dutch names of its translations.txt
+belgien;^Alost$;Aalst
+belgien;^Alost Kerrebroek$;Aalst Kerrebroek
+belgien;^Anvers-Berchem$;Antwerpen-Berchem
+belgien;^Anvers-Central$;Antwerpen-Centraal
+belgien;^Anvers-Linkeroever$;Antwerpen-Linkeroever
+belgien;^Anvers-Luchtbal$;Antwerpen-Luchtbal
+belgien;^Anvers-Noorderdokken$;Antwerpen-Noorderdokken
+belgien;^Anvers-Sud$;Antwerpen-Zuid
+belgien;^Audenarde$;Oudenaarde
+belgien;^Bourg-Léopold$;Leopoldsburg
+belgien;^Bruges$;Brugge
+belgien;^Bruges-Saint-Pierre$;Brugge-Sint-Pieters
+belgien;^Courtrai$;Kortrijk
+belgien;^Coxyde$;Koksijde
+belgien;^Dixmude$;Diksmuide
+belgien;^Furnes$;Veurne
+belgien;^Gammerages$;Galmaarden
+belgien;^Gand-Dampoort$;Gent-Dampoort
+belgien;^Gand-Saint-Pierre$;Gent-Sint-Pieters
+belgien;^Grammont$;Geraardsbergen
+belgien;^Grand-Bigard$;Groot-Bijgaarden
+belgien;^Hal$;Halle
+belgien;^La Panne$;De Panne
+belgien;^Lierre$;Lier
+belgien;^Louvain$;Leuven
+belgien;^Malines$;Mechelen
+belgien;^Malines-Nekkerspoel$;Mechelen-Nekkerspoel
+belgien;^Menin$;Menen
+belgien;^Ostende$;Oostende
+belgien;^Renaix$;Ronse
+belgien;^Rhode-Saint-Genèse$;Sint-Genesius-Rode
+belgien;^Roulers$;Roeselare
+belgien;^Saint-Nicolas$;Sint-Niklaas
+belgien;^Saint-Trond$;Sint-Truiden
+belgien;^Tamise$;Temse
+belgien;^Termonde$;Dendermonde
+belgien;^Tirlemont$;Tienen
+belgien;^Tongres$;Tongeren
+belgien;^Tronchiennes$;Drongen
+belgien;^Vilvorde$;Vilvoorde
+belgien;^Ypres$;Ieper
+northern-ireland; railway station$;
+tfnsw,victoria.1,victoria.2,victoria.10,adelaide-metro; (?:Railway )?Station$;
+translink-seq; station$;
+auckland; Train Station$;
+metlink,caltrain,frontrunner,dart,rtd-denver,sounder,south-shore;(?: Caltrain)? (?:Station|STATION)$;
+west-coast-express;(?: Station)?(?: @ West Coast Express)?$;
+rail-runner; Rail Runner Station$;
+go-transit;(?<!Union Station) GO$;
+go-transit;^Union Station GO$;Toronto Union Station
+exo;^Gare ;
+costa-rica;^Estación (?:del )?;
+amtrak,gold-runner,capitol-corridor;(?:, [A-Z]{2})? Amtrak(?:/\w+)?(?: Station)?$;
+amtrak;^Ny Moynihan Train Hall.*$;New York Penn Station
+# "Paris Montparnasse Hall 1 - 2"
+france; Hall \d.*$;
+france;^Paris Bercy Bourg\. Pays d'Auv\.$;Paris Bercy Bourgogne - Pays d'Auvergne
+# The RER's stop at the Jardin du Luxembourg, not the country's capital
+france-idf;^Luxembourg$;Paris Luxembourg
+marc;^UNION STATION MARC Washington$;Washington Union Station
+marc;(?: STATION)? MARC(?: [nsew]b)?$;
+# "Inca Estació (215)"
+spain-mallorca; Estació \(\d+\)$;
+spain-mallorca;^Estació Intermodal$;Palma Estació Intermodal
+# Irun's main station is Renfe's; Euskotren's own "Irun" is the stop at Colón square
+spain-euskotren;^Belaskoenea-Irun$;Irun
+spain-euskotren;^Irun$;Irun Kolon
+# Capitals the casing of a feed without small letters takes away (StationNameCasing): "Ｊｒ難波"
+japan;Ｊｒ;ＪＲ
+japan;Ｉｒ;ＩＲ
+japan;Ｙｒｐ;ＹＲＰ
+armenia;^sp (?=\p{Lu});
+greece; Railway Station$;
+# Latin letters in Cyrillic names, which so are not romanized
+bulgaria;^T(?=ракия);Т
+bulgaria;^Бe(?=ло поле);Бе
+amtrak,capitol-corridor;^University-Santa Clara$;Santa Clara
+italy;C\.Le$;Centrale
+# The high-speed platforms ("PES") are the whole station
+italy;^NA Afragola PES$;Napoli Afragola

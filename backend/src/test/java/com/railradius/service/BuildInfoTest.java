@@ -29,7 +29,19 @@ class BuildInfoTest {
                 """);
 
         assertThat(BuildInfo.read(file)).contains(new BuildInfo(Instant.parse("2026-11-29T10:15:00Z"), "ab12",
-                List.of("planetiler-0.10.2.jar", "rail-tiles.yml", "austria.rail.osm.pbf")));
+                List.of("planetiler-0.10.2.jar", "rail-tiles.yml", "austria.rail.osm.pbf"), null));
+    }
+
+    @Test
+    void aStoreBuiltWithOtherTimeZoneDataIsNoticed() throws IOException {
+        Path store = tempDir.resolve("gtfs-store.bin");
+        BuildInfo.write(store, new byte[] {1}, List.of());
+        BuildInfo here = BuildInfo.read(BuildInfo.fileOf(store)).orElseThrow();
+
+        assertThat(here.hasOtherTimeZones()).isFalse();
+        assertThat(new BuildInfo(here.builtAt(), "01", List.of(), "2005a").hasOtherTimeZones()).isTrue();
+        // A file from before the version was recorded
+        assertThat(new BuildInfo(here.builtAt(), "01", List.of(), null).hasOtherTimeZones()).isFalse();
     }
 
     @Test

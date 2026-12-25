@@ -18,6 +18,9 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.stereotype.Component;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -63,6 +66,17 @@ class DataRefreshTest {
     @AfterEach
     void tearDown() {
         server.stop(0);
+    }
+
+    // Without one of them every step of the refresh would fail at its start
+    @Test
+    void theRefreshListsEveryBeanThatItsBeansNeed() {
+        List<Class<?>> beans = List.of(DataRefresh.BEANS);
+
+        assertThat(beans.stream().flatMap(bean -> Stream.of(bean.getDeclaredConstructors()))
+                .flatMap(constructor -> Stream.of(constructor.getParameterTypes()))
+                .filter(type -> AnnotatedElementUtils.hasAnnotation(type, Component.class)))
+                .isNotEmpty().isSubsetOf(beans);
     }
 
     @Test

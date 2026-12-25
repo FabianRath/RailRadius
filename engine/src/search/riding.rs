@@ -217,7 +217,8 @@ impl Riding<'_> {
     }
 
     /// Rides the boarding's trip on, recording each stop until an earlier ride was there no slower on all its days,
-    /// or the trip leaves a stop at a time that runs on too few days.
+    /// or the trip leaves a stop at a time that runs on too few days. A stop where passengers may not leave is recorded
+    /// but not offered.
     fn ride(&self, boarding: &Boarding, offers: &mut Vec<(usize, i32)>) -> Ridden {
         let (store, progress) = (self.store, self.progress);
         let end_event = store.end_event(boarding.trip());
@@ -238,7 +239,9 @@ impl Riding<'_> {
             }
             progress.record(slot, duration_minutes, days);
             let station = store.station(event);
-            if station != self.round.start_station && duration_minutes < self.fewer_minutes[station] {
+            if station != self.round.start_station && duration_minutes < self.fewer_minutes[station]
+                && store.may_alight(event)
+            {
                 let offered_minutes = self.offered_minutes[station].load(Relaxed);
                 if duration_minutes - MAX_SLOWER_MINUTES <= offered_minutes {
                     if duration_minutes < offered_minutes {

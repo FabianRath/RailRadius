@@ -1,0 +1,400 @@
+package com.railradius.service;
+
+import com.railradius.model.Connection;
+import com.railradius.model.Station;
+import com.railradius.service.MergedTrips.Trip;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.BitSet;
+import java.util.List;
+import java.util.stream.IntStream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+
+/**
+ * The limits of joining cut trains, to the minute and the station. Trips are of phi and chi, whose numbers join parts
+ * ({@code train-number-feeds.txt} of the tests). A trip is written "A 8:00, B 9:00/9:02, C 10:00"; a station stands on
+ * a line from west to east, at {@code KILOMETERS} from its start.
+ */
+class ThroughTrainLinksTest {
+
+    private static final String NAMES = "ABCDEFGHIJKL";
+    private static final int[] KILOMETERS = {0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 60, 45};
+    private static final double KILOMETERS_PER_DEGREE = 111.32;
+
+    private final RailNetwork network = new RailNetwork();
+    private final List<Trip> trips = new ArrayList<>();
+
+    @Test
+    void aTrainStopsUpTo45MinutesWhereItIsCut() {
+        trip("phi:1", "100", "A 8:00, B 9:00");
+        trip("chi:1", "100", "B 9:45, C 11:00");
+        trip("phi:2", "200", "A 8:00, B 9:00");
+        trip("chi:2", "200", "B 9:46, C 11:00");
+
+        assertThat(links()).containsExactly("phi:1>chi:1");
+    }
+
+    @Test
+    void departuresTenMinutesApartMeanOneTrainAndElevenTwo() {
+        trip("phi:1", "100", "A 8:00, B 9:00");
+        trip("chi:1", "100", "B 9:05, C 10:00");
+        trip("chi:2", "100", "B 9:15, C 10:10");
+        trip("phi:2", "200", "A 8:00, B 9:00");
+        trip("chi:3", "200", "B 9:05, C 10:00");
+        trip("chi:4", "200", "B 9:16, C 10:11");
+
+        assertThat(links()).containsExactlyInAnyOrder("phi:1>chi:1", "phi:1>chi:2");
+    }
+
+    @Test
+    void arrivalsTenMinutesApartMeanOneTrainAndElevenTwo() {
+        trip("phi:1", "100", "A 7:55, B 8:50");
+        trip("phi:2", "100", "A 8:05, B 9:00");
+        trip("chi:1", "100", "B 9:05, C 10:00");
+        trip("phi:3", "200", "A 7:54, B 8:49");
+        trip("phi:4", "200", "A 8:05, B 9:00");
+        trip("chi:2", "200", "B 9:05, C 10:00");
+
+        assertThat(links()).containsExactlyInAnyOrder("phi:1>chi:1", "phi:2>chi:1");
+    }
+
+    @Test
+    void aLaterTrainOfSomeDaysLeavesTheOtherDaysJoined() {
+        trip("phi:1", "100", "A 8:00, B 9:00");
+        trip("chi:1", "100", "B 9:02, C 10:00", days(0, 20));
+        trip("chi:2", "100", "B 9:32, C 10:30", days(0, 3));
+
+        assertThat(found()).extracting(link -> trips.get(link.to()).tripId(), link -> link.days().dayCount())
+                .containsExactly(tuple("chi:1", 17));
+    }
+
+    @Test
+    void anOverlappingPartMayDifferByTwoMinutesAtEitherSharedStation() {
+        trip("phi:1", "100", "A 8:00, B 9:00, C 10:00");
+        trip("chi:1", "100", "B 9:02, C 9:58, D 11:00");
+        trip("phi:2", "200", "A 8:00, B 9:00, C 10:00");
+        trip("chi:2", "200", "B 8:58, C 10:02, D 11:00");
+        trip("phi:3", "300", "A 8:00, B 9:00, C 10:00");
+        trip("chi:3", "300", "B 9:03, C 10:00, D 11:00");
+        trip("phi:4", "400", "A 8:00, B 9:00, C 10:00");
+        trip("chi:4", "400", "B 9:00, C 10:03, D 11:00");
+        trip("phi:5", "500", "A 8:00, B 9:00, C 10:00");
+        trip("chi:5", "500", "B 8:57, C 10:00, D 11:00");
+
+        assertThat(links()).containsExactlyInAnyOrder("phi:1>chi:1", "phi:2>chi:2");
+    }
+
+    @Test
+    void overlappingPartsAreOneTrainOnlyOnTheDaysBothRun() {
+        trip("phi:1", "100", "A 8:00, B 9:00, C 10:00", days(0, 20));
+        trip("chi:1", "100", "B 9:00, C 10:00, D 11:00", days(0, 17));
+
+        assertThat(found()).extracting(link -> link.days().dayCount()).containsExactly(17);
+    }
+
+    @Test
+    void aCutTrainOfFewerDaysThanItsFeedsAskIsNotJoined() {
+        trip("phi:1", "100", "A 8:00, B 9:00", days(0, 4), 8);
+        trip("chi:1", "100", "B 9:05, C 10:00", days(0, 4), 8);
+
+        assertThat(links()).isEmpty();
+    }
+
+    // Else the shorter and the longer copy of one train would make a second train of it
+    @Test
+    void aPartThatEndsWhereTheOtherDoesOrStartsWithItIsNotAnOverlap() {
+        trip("phi:1", "100", "A 8:00, B 9:00, C 10:00");
+        trip("chi:1", "100", "B 9:00, C 10:00");
+        trip("phi:2", "200", "A 8:00, B 9:00, C 10:00");
+        trip("chi:2", "200", "A 8:00, B 9:00, C 10:00, D 11:00");
+
+        assertThat(links()).isEmpty();
+    }
+
+    @Test
+    void betweenTheSharedStationsTheFeedWithMoreStopsHasTheTrain() {
+        trip("phi:1", "100", "A 8:00, B 9:00, C 9:30, D 10:00");
+        trip("chi:1", "100", "B 9:00, D 10:00, E 11:00");
+        trip("phi:2", "200", "A 8:00, B 9:00, D 10:00");
+        trip("chi:2", "200", "B 9:00, C 9:30, D 10:00, E 11:00");
+        trip("phi:3", "300", "A 8:00, B 9:00, D 10:00");
+        trip("chi:3", "300", "B 9:00, D 10:00, E 11:00");
+
+        assertThat(found()).extracting(link -> trips.get(link.from()).tripId(), ThroughTrainLinks.Link::keptStops,
+                ThroughTrainLinks.Link::joinStop)
+                .containsExactlyInAnyOrder(tuple("phi:1", 4, 1), tuple("phi:2", 2, 0), tuple("phi:3", 2, 0));
+    }
+
+    // A third of the shorter part's stations may be passed again: 2 of 6, and of 3 only 1
+    @Test
+    void aTrainMayPassAThirdOfItsShorterPartAgain() {
+        trip("phi:1", "100", "A 8:00, B 8:10, C 8:20, D 8:30, E 8:40, F 8:50, G 9:00");
+        trip("chi:1", "100", "G 9:05, F 9:15, E 9:25, K 9:35, H 9:45, I 9:55, J 10:05");
+        trip("phi:2", "200", "A 8:00, B 8:10, C 8:20, D 8:30, E 8:40, F 8:50, G 9:00");
+        trip("chi:2", "200", "G 9:05, F 9:15, E 9:25, D 9:35, H 9:45, I 9:55, J 10:05");
+        trip("phi:3", "300", "A 8:00, B 8:30, C 9:00, D 9:30");
+        trip("chi:3", "300", "D 9:35, C 9:45, B 9:55, H 10:30, I 11:00, K 11:15, J 11:30");
+
+        assertThat(links()).containsExactly("phi:1>chi:1");
+    }
+
+    @Test
+    void aNumberIsAnotherTrainsWhereOnePassesWithinTenMinutesAndCallsNowhereElseOnTheWay() {
+        trip("phi:1", "100", "A 8:00, B 9:00");
+        trip("chi:1", "100", "B 9:05, C 10:00");
+        trip("chi:2", "100", "D 8:00, B 9:14/9:15, E 10:30");
+        trip("phi:2", "200", "A 8:00, B 9:00");
+        trip("chi:3", "200", "B 9:05, C 10:00");
+        trip("chi:4", "200", "D 8:00, B 9:15/9:16, E 10:30");
+        trip("phi:3", "300", "A 8:00, B 9:00");
+        trip("chi:5", "300", "B 9:05, C 10:00");
+        trip("chi:6", "300", "A 8:00, B 9:00/9:05, E 10:30");
+
+        assertThat(links()).containsExactlyInAnyOrder("phi:2>chi:3", "phi:3>chi:5");
+    }
+
+    // K is 60 km and L 45 km from A, on the way back from B, 100 km away: 0.43 and 0.29 of the way there and back
+    @Test
+    void aTrainThatEndsNearItsStartForTheWayItWentHasTurnedRound() {
+        trip("phi:1", "100", "A 8:00, B 9:00");
+        trip("chi:1", "100", "B 9:05, K 10:00");
+        trip("phi:2", "200", "A 8:00, B 9:00");
+        trip("chi:2", "200", "B 9:05, L 10:00");
+
+        assertThat(links()).containsExactly("phi:1>chi:1");
+    }
+
+    // The same 0.43 as above
+    @Test
+    void anInSeatTransferIntoAnotherTrainMustLeadFurtherFromTheStart() {
+        Trip first = trip("phi:1", "100", "A 8:00, B 9:00");
+        Trip other = trip("chi:1", "200", "B 9:05, K 10:00");
+        Trip same = trip("chi:2", "100", "B 9:05, K 10:00");
+
+        assertThat(found(seat(first, other, other.days()), seat(first, same, same.days())))
+                .extracting(link -> trips.get(link.to()).tripId()).containsOnly("chi:2");
+    }
+
+    @Test
+    void aSeatTransferIsFollowedOnlyWhereTheSecondTripStartsWhereTheFirstEnds() {
+        Trip first = trip("phi:1", "100", "A 8:00, B 9:00");
+        Trip elsewhere = trip("chi:1", "200", "C 9:05, D 10:00");
+
+        assertThat(found(seat(first, elsewhere, ServiceDays.EVERY_DAY))).isEmpty();
+    }
+
+    @Test
+    void aSeatTransferHoldsOnTheDaysOfTheSecondTripItNames() {
+        Trip first = trip("phi:1", "100", "A 8:00, B 9:00");
+        Trip second = trip("chi:1", "200", "B 9:05, C 10:00");
+
+        assertThat(found(seat(first, second, days(0, 5)))).extracting(link -> link.days().dayCount())
+                .containsExactly(5);
+    }
+
+    // The in-seat transfer names 5 days, the numbers all 20
+    @Test
+    void aLinkThatTwoRulesFindHoldsOnTheDaysOfBoth() {
+        Trip first = trip("phi:1", "100", "A 8:00, B 9:00", days(0, 20));
+        Trip second = trip("chi:1", "100", "B 9:05, C 10:00", days(0, 20));
+
+        assertThat(found(seat(first, second, days(0, 5)))).extracting(link -> link.days().dayCount())
+                .containsExactly(20);
+    }
+
+    @Test
+    void aPartThatLeavesAfterMidnightOfTheDayAfterItIsReachedIsNotJoined() {
+        trip("phi:1", "100", "A 0:10, B 0:50");
+        trip("chi:1", "100", "B 25:00, C 26:00");
+        trip("phi:2", "200", "A 0:10, B 0:50, C 2:00");
+        trip("chi:2", "200", "B 24:50, C 26:00, D 27:00");
+
+        assertThat(links()).isEmpty();
+    }
+
+    @Test
+    void aTheoreticalPartIsNotJoinedToALiveOne() {
+        trip("phi:1", "100", "A 8:00, B 9:00");
+        theoretical(trip("chi:1", "100", "B 9:05, C 10:00"));
+        trip("phi:2", "200", "A 8:00, B 9:00, C 10:00");
+        theoretical(trip("chi:2", "200", "B 9:00, C 10:00, D 11:00"));
+
+        assertThat(links()).isEmpty();
+    }
+
+    // The same cut twice, on 4 days each: together 8, which a feed that asks for 8 gets
+    @Test
+    void aCutTrainRunsOftenEnoughByAllItsLinksTogether() {
+        trip("phi:1", "100", "A 8:00, B 9:00", days(0, 4), 8);
+        trip("chi:1", "100", "B 9:05, C 10:00", days(0, 4), 8);
+        trip("phi:2", "100", "A 8:00, B 9:00", days(4, 4), 8);
+        trip("chi:2", "100", "B 9:05, D 10:00", days(4, 4), 8);
+
+        assertThat(links()).hasSize(2);
+    }
+
+    @Test
+    void aCutTrainIsAsRareAsTheMoreLenientOfItsFeedsAllows() {
+        trip("phi:1", "100", "A 8:00, B 9:00", days(0, 5), 8);
+        trip("chi:1", "100", "B 9:05, C 10:00", days(0, 5), 4);
+
+        assertThat(links()).hasSize(1);
+    }
+
+    @Test
+    void aTrainIsJoinedFromAtMostEightPartsAndTheNinthStillRuns() {
+        for (int part = 0; part < 9; part++) {
+            trip("phi:" + part, "100", "%s %d:05, %s %d:00".formatted(NAMES.charAt(part), 8 + part,
+                    NAMES.charAt(part + 1), 9 + part));
+        }
+
+        assertThat(ThroughTrains.joined(trips, List.of(), network)).extracting(Trip::tripId)
+                .containsExactlyInAnyOrder("phi:0+phi:1+phi:2+phi:3+phi:4+phi:5+phi:6+phi:7", "phi:8");
+    }
+
+    // Three midnights: the fourth part is three days after the first left
+    @Test
+    void aTrainCutAfterSeveralMidnightsKeepsCountingItsDays() {
+        trip("phi:1", "100", "A 23:00, B 23:50", days(0, 10));
+        trip("chi:1", "100", "B 0:10, C 23:50", days(1, 10));
+        trip("phi:2", "100", "C 0:10, D 23:50", days(2, 10));
+        trip("chi:2", "100", "D 0:10, E 1:00", days(3, 10));
+
+        List<Trip> joined = ThroughTrains.joined(trips, List.of(), network);
+
+        assertThat(joined).extracting(Trip::tripId).containsExactly("phi:1+chi:1+phi:2+chi:2");
+        assertThat(joined.getFirst().days().dayCount()).isEqualTo(10);
+        assertThat(joined.getFirst().lastArrivalSeconds()).isEqualTo(73 * 3600);
+    }
+
+    @Test
+    void aLaterPartOfTwoTrainsRunsAloneOnNeithersDays() {
+        trip("phi:1", "100", "A 8:00, B 9:00", days(0, 10));
+        trip("phi:2", "100", "A 8:00, B 9:00", days(10, 10));
+        trip("chi:1", "100", "B 9:05, C 10:00", days(0, 20));
+
+        assertThat(ThroughTrains.joined(trips, List.of(), network)).extracting(Trip::tripId)
+                .containsExactly("phi:1+chi:1", "phi:2+chi:1");
+    }
+
+    @Test
+    void aLineAbroadNeedsABlockOnlyInAFeedThatGivesThemAndWhereItIsCutInItsCountry() {
+        trip("phi:1", "100", "A 8:00, B 9:00");
+        trip("phi:2", "100", "B 9:05, C 10:00");
+        trip("testlines:1", "200", "D 8:00, E 9:00");
+        trip("testlines:2", "200", "E 9:05, F 10:00");
+        trip("testlines:3", "300", "G 8:00, H 9:00");
+        trip("testlines:4", "300", "H 9:05, I 10:00");
+        network.stations().forEach(station -> station.setCountry("ABDEG".contains(station.getName()) ? "KA" : "LA"));
+
+        // 1 and 2 are cut in the country, 3 and 4 behind its border
+        assertThat(links()).containsExactlyInAnyOrder("phi:1>phi:2", "testlines:3>testlines:4");
+    }
+
+    // Only a listed country's lines need it
+    @Test
+    void partsOfOneLineElsewhereNeedNoBlock() {
+        trip("phi:1", "100", "A 8:00, B 9:00");
+        trip("chi:1", "100", "B 9:05, C 10:00");
+        network.stations().forEach(station -> station.setCountry("FR"));
+
+        assertThat(links()).containsExactly("phi:1>chi:1");
+    }
+
+    @Test
+    void aTripThatNeverRunsIsKeptAsItIs() {
+        trip("phi:1", "100", "A 8:00, B 9:00", days(0, 0));
+
+        assertThat(ThroughTrains.joined(trips, List.of(), network)).extracting(Trip::tripId)
+                .containsExactly("phi:1");
+    }
+
+    @Test
+    void whereTheTrainWasCutNobodyBoardsAPartThatLetsNobodyOn() {
+        trip("phi:1", "100", "A 8:00, B 9:00");
+        trip("chi:1", "100", "B 9:05, C 10:00");
+        Trip second = trips.getLast();
+        trips.set(1, new Trip(second.tripId(), second.stops(), second.stationIndexes(),
+                new byte[] {StopAccess.NO_BOARDING, StopAccess.OPEN}, second.legConnections(), second.days(),
+                second.ownDays(), second.quality(), false, 0));
+
+        assertThat(ThroughTrains.joined(trips, List.of(), network).getFirst().accessAt(1))
+                .isEqualTo(StopAccess.NO_BOARDING);
+    }
+
+    // Its last station is where it goes on as the other train, so the direction of whoever leaves by then
+    @Test
+    void aPartWithoutADirectionThatStaysSeatedIntoAnotherTrainIsHeadedForItsEnd() {
+        Trip first = trip("phi:1", "100", "A 8:00, B 9:00");
+        Trip second = trip("chi:1", "200", "B 9:05, C 10:00");
+
+        ThroughTrains.joined(trips, List.of(seat(first, second, ServiceDays.EVERY_DAY)), network);
+
+        assertThat(network.tripInfo("phi:1+chi:1").headsignUntil(9 * 3600)).isEqualTo("B");
+    }
+
+    private List<String> links() {
+        return found().stream().map(link -> trips.get(link.from()).tripId() + ">" + trips.get(link.to()).tripId())
+                .toList();
+    }
+
+    private List<ThroughTrainLinks.Link> found(ThroughTrainLinks.SeatPair... seatPairs) {
+        return ThroughTrainLinks.find(trips, List.of(seatPairs), network);
+    }
+
+    private static ThroughTrainLinks.SeatPair seat(Trip from, Trip to, ServiceDays toDays) {
+        return new ThroughTrainLinks.SeatPair(from, from.days(), to, toDays);
+    }
+
+    private static ServiceDays days(int first, int count) {
+        BitSet days = new BitSet();
+        days.set(first, first + count);
+        return ServiceDays.of(days, 20_000);
+    }
+
+    private Trip trip(String id, String number, String calls) {
+        return trip(id, number, calls, ServiceDays.EVERY_DAY);
+    }
+
+    private Trip trip(String id, String number, String calls, ServiceDays days) {
+        return trip(id, number, calls, days, 0);
+    }
+
+    private Trip trip(String id, String number, String calls, ServiceDays days, int minRunningDays) {
+        List<String[]> parsed = Arrays.stream(calls.split(", ")).map(call -> call.split(" ")).toList();
+        List<String> stops = parsed.stream().map(call -> station(call[0])).toList();
+        Connection[] legs = IntStream.range(0, stops.size() - 1).mapToObj(i -> Connection.builder()
+                .tripId(id).routeName("R").fromStopId(stops.get(i)).toStopId(stops.get(i + 1))
+                .departureTimeSeconds(seconds(parsed.get(i)[1], 1))
+                .arrivalTimeSeconds(seconds(parsed.get(i + 1)[1], 0))
+                .build()).toArray(Connection[]::new);
+        network.addTrip(id, stops, new TripInfo(number, null, null), null, DataQuality.EXACT);
+        Trip trip = new Trip(id, stops, stops.stream().mapToInt(stop -> NAMES.indexOf(stop.charAt(2))).toArray(),
+                new byte[0], legs, days, days, DataQuality.EXACT, false, minRunningDays);
+        trips.add(trip);
+        return trip;
+    }
+
+    private void theoretical(Trip trip) {
+        trips.set(trips.indexOf(trip), new Trip(trip.tripId(), trip.stops(), trip.stationIndexes(), trip.access(),
+                trip.legConnections(), trip.days(), trip.ownDays(), trip.quality(), true, trip.minRunningDays()));
+    }
+
+    /** "9:00/9:02" arrives (0) and leaves (1); "9:00" does both. Hours may pass 24. */
+    private static int seconds(String times, int which) {
+        String[] both = times.split("/");
+        String[] time = both[Math.min(which, both.length - 1)].split(":");
+        return Integer.parseInt(time[0]) * 3600 + Integer.parseInt(time[1]) * 60;
+    }
+
+    private String station(String name) {
+        String id = "x:" + name;
+        network.addStationIfAbsent(Station.builder().id(id).name(name).latitude(0.0)
+                .longitude(KILOMETERS[NAMES.indexOf(name)] / KILOMETERS_PER_DEGREE).build());
+        return id;
+    }
+}

@@ -1,0 +1,3 @@
+agency_id,agency_name,agency_url,agency_timezone
+TL,Test Lines,https://testlines.example,Europe/Vienna
+LA,Lines Abroad,https://testlines.example,Europe/Vienna

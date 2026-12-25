@@ -13,6 +13,7 @@ const OVERRIDE_RESULTS = {
     hide: () => 'hidden',
     checked: () => 'checked, left as it is',
     merge: override => `merged into ${override.mergedInto}`,
+    english: () => 'English name corrected',
 };
 
 const refreshButton = document.getElementById('sanityRefresh');

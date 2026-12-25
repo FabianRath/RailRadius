@@ -135,7 +135,7 @@ public class NetworkReachSearch {
                     int pattern = lines.patternAt(position);
                     if (pattern < firstPattern || pattern >= endPattern) continue;
                     int offset = lines.offsetAt(position);
-                    if (offset >= boardedOffset[pattern]) continue;
+                    if (offset >= boardedOffset[pattern] || !network.mayBoard(lines.event(pattern, offset))) continue;
                     if (boardedPass[pattern] != passes) {
                         boardedPass[pattern] = passes;
                         boarded.add(pattern);
@@ -157,7 +157,8 @@ public class NetworkReachSearch {
             int end = Math.min(earlierOffset, lines.length(pattern));
             for (int offset = boardOffset + 1; offset < end; offset++) {
                 int station = lines.station(pattern, offset);
-                if (station == start || labelOf[station] != CompactResult.NO_LABEL) continue;
+                if (station == start || labelOf[station] != CompactResult.NO_LABEL
+                        || !network.mayAlight(lines.event(pattern, offset))) continue;
                 labelOf[station] = addLabel(station, pattern, boardOffset, offset, previous, transfers);
                 reached.add(station);
                 added.put(network.stationId(station),

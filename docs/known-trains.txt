@@ -1,0 +1,641 @@
+# What is true of the real railway and stays true for years. scripts/known-trains.sh tests a store file against it.
+#
+# The facts come from public timetables and the railways' own figures, never from RailRadius' results: a limit that is
+# read off our data only proves that the data is like itself. Each has wide room, so that a timetable change rarely
+# breaks one: "at most" is about 5 to 10 % over the fastest train, "at least N a day" about two thirds of the trains.
+# After " | " stands what runs there and where to look it up.
+#
+# ## places     name = latitude longitude of the real station. Counts are of every station of ours within 400 m of it, or
+#                 "within N m" where a feed puts the station further away.
+# ## trains     A - B: conditions. A direct train, in both directions; "A > B" for one direction only.
+#                 at most H:MM        the fastest one takes no longer
+#                 at least H:MM       and no less (time zones, jumps)
+#                 at least N a day    on a middling day of the week; without it one a day
+#                 on N days a week    for trains that do not run daily
+#                 leaves H:MM to H:MM, arrives H:MM to H:MM
+#                                     only trains at these times count, by the clocks of either station. Take a train
+#                                     with no other one an hour before or after, or a feed that is an hour off goes
+#                                     unnoticed; the first train of a day at least shows a feed that is late, the
+#                                     last one a feed that is early.
+# ## stations   A: one station / A - B: two stations / A: 90 to 200 direct stations / Name: not a station
+# ## countries  XX Name: 100 to 200 stations, at least N trains a day, clock Europe/London (its stations' time zone)
+#
+# A line closed for works: add ", paused until 2027-06-30" as the last condition; the fact comes back by itself.
+
+## places
+
+Zürich HB = 47.3782 8.5392
+München Hbf = 48.1402 11.5583
+Bern = 46.9491 7.4385
+Genève = 46.2089 6.1453
+Basel SBB = 47.5471 7.5892
+Lugano = 46.0055 8.9469
+Milano Centrale = 45.4871 9.2048
+Paris Gare de Lyon = 48.8449 2.3735
+Brig = 46.3189 7.9882
+Zermatt = 46.0246 7.7481
+Chur = 46.8534 9.5285
+St. Moritz = 46.4978 9.8452
+Tirano = 46.2152 10.1668
+Wien Hbf = 48.1849 16.3759
+Salzburg Hbf = 47.8130 13.0458
+Innsbruck Hbf = 47.2633 11.4010
+Graz Hbf = 47.0725 15.4163
+Klagenfurt Hbf = 46.6155 14.3135
+Bregenz = 47.5030 9.7396
+Wien Westbf = 48.1976 16.3371
+Frankfurt (Main) Hbf = 50.1071 8.6638
+Budapest-Keleti = 47.5004 19.0851
+Praha hl.n. = 50.0831 14.4360
+Bratislava hl.st. = 48.1589 17.1065
+Warszawa Centralna = 52.2289 21.0032
+Venezia S. Lucia = 45.4414 12.3205
+Roma Tiburtina = 41.9110 12.5310
+Ljubljana = 46.0587 14.5129
+Verona Porta Nuova = 45.4287 10.9827
+Berlin Hbf = 52.5256 13.3695
+Hamburg Hbf = 53.5527 10.0069
+Köln Hbf = 50.9430 6.9587
+Dresden Hbf = 51.0406 13.7320
+Hannover Hbf = 52.3768 9.7410
+Hamburg-Altona = 53.5528 9.9352
+Westerland (Sylt) = 54.9069 8.3106
+Frankfurt Flughafen Fernbf = 50.0528 8.5700
+Stuttgart Hbf = 48.7841 9.1816
+Nürnberg Hbf = 49.4456 11.0830
+Leipzig Hbf = 51.3452 12.3820
+Freiburg Hbf = 47.9977 7.8416
+Amsterdam Centraal = 52.3792 4.8994
+Paris Est = 48.8767 2.3584
+København H = 55.6727 12.5646
+Bruxelles-Midi = 50.8354 4.3357
+Lyon Part-Dieu = 45.7606 4.8594
+Marseille St-Charles = 43.3027 5.3804
+Nice = 43.7046 7.2619
+Barcelona Sants = 41.3789 2.1404
+Paris Austerlitz = 48.8423 2.3649
+Toulouse = 43.6112 1.4536
+Paris Montparnasse = 48.8412 2.3205
+Bordeaux St-Jean = 44.8259 -0.5567
+Rennes = 48.1035 -1.6727
+Nantes = 47.2161 -1.5424
+Strasbourg = 48.5850 7.7346
+Paris Nord = 48.8802 2.3552
+Lille Flandres = 50.6366 3.0699
+London St Pancras = 51.5319 -0.1264
+Torino Porta Susa = 45.0727 7.6664
+Warszawa Zachodnia = 52.2202 20.9652
+Aéroport CDG 2 TGV = 49.0037 2.5709
+Luxembourg = 49.5997 6.1344
+London Kings Cross = 51.5308 -0.1229
+Edinburgh = 55.9524 -3.1882
+Inverness = 57.4802 -4.2232
+London Euston = 51.5283 -0.1345
+Manchester Piccadilly = 53.4767 -2.2290
+Birmingham New Street = 52.4782 -1.8984
+Glasgow Central = 55.8602 -4.2592
+Fort William = 56.8206 -5.1067
+London Paddington = 51.5160 -0.1760
+Bristol Temple Meads = 51.4491 -2.5813
+Cardiff Central = 51.4752 -3.1778
+Penzance = 50.1216 -5.5325
+Glasgow Queen Street = 55.8624 -4.2511
+Dublin Heuston = 53.3458 -6.2953
+Cork = 51.9025 -8.4537
+Galway = 53.2741 -9.0481
+Dublin Connolly = 53.3518 -6.2495
+Belfast Grand Central = 54.5948 -5.9398
+Rotterdam Centraal = 51.9251 4.4688
+Utrecht Centraal = 52.0876 5.1112
+Maastricht = 50.8498 5.7059
+Groningen = 53.2126 6.5641
+Antwerpen-Centraal = 51.2155 4.4210
+Liège-Guillemins = 50.6243 5.5667
+Oostende = 51.2285 2.9268
+Roma Termini = 41.9008 12.5019
+Bari Centrale = 41.1177 16.8702
+Genova Piazza Principe = 44.4175 8.9221
+Torino Porta Nuova = 45.0610 7.6777
+Napoli Centrale = 40.8528 14.2731
+Firenze S. M. Novella = 43.7768 11.2478
+Reggio di Calabria = 38.1041 15.6358
+Palermo Centrale = 38.1094 13.3675
+Trieste Centrale = 45.6574 13.7704
+Sorrento = 40.6255 14.3793
+Madrid Atocha = 40.4060 -3.6898
+Sevilla Santa Justa = 37.3919 -5.9753
+Málaga María Zambrano = 36.7118 -4.4321
+Madrid Chamartín = 40.4722 -3.6824
+València Joaquín Sorolla = 39.4580 -0.3818
+A Coruña = 43.3497 -8.4156
+Bilbao Abando = 43.2597 -2.9275
+València Nord = 39.4667 -0.3773
+Lisboa Oriente = 38.7678 -9.0990
+Porto Campanhã = 41.1488 -8.5849
+Faro = 37.0192 -7.9403
+Aarhus H = 56.1501 10.2050
+Odense = 55.4018 10.3860
+Aalborg = 57.0431 9.9165
+Malmö C = 55.6092 13.0013
+Stockholm C = 59.3300 18.0576
+Göteborg C = 57.7093 11.9734
+Kiruna = 67.8672 20.2003
+Oslo S = 59.9109 10.7533
+Bergen = 60.3903 5.3333
+Trondheim S = 63.4366 10.3994
+Stavanger = 58.9665 5.7325
+Bodø = 67.2864 14.3908
+Helsinki = 60.1721 24.9417
+Tampere = 61.4989 23.7734
+Turku = 60.4543 22.2524 within 700 m
+Oulu = 65.0144 25.4869
+Rovaniemi = 66.5002 25.7063
+Brno hl.n. = 49.1905 16.6128
+Ostrava hl.n. = 49.8521 18.2673
+Košice = 48.7229 21.2687
+Žilina = 49.2270 18.7460
+Budapest-Nyugati = 47.5107 19.0575
+Debrecen = 47.5196 21.6288
+Szeged = 46.2398 20.1432
+Győr = 47.6820 17.6348
+Budapest-Kelenföld = 47.4645 19.0200
+Eger = 47.8917 20.3817
+Pécs = 46.0662 18.2253
+Kraków Główny = 50.0672 19.9474
+Gdańsk Główny = 54.3555 18.6438
+Poznań Główny = 52.4019 16.9115
+Wrocław Główny = 51.0981 17.0371
+Zakopane = 49.3004 19.9634
+Przemyśl Główny = 49.7837 22.7764
+Maribor = 46.5621 15.6580
+Koper = 45.5392 13.7394
+Zagreb Glavni = 45.8044 15.9787
+Split = 43.5046 16.4428
+Rijeka = 45.3301 14.4302
+Osijek = 45.5533 18.6800
+Sarajevo = 43.8602 18.3990
+Mostar = 43.3486 17.8139
+Beograd Centar = 44.7942 20.4555
+Novi Sad = 45.2659 19.8294
+Bar = 42.0872 19.1054
+Podgorica = 42.4324 19.2697
+Skopje = 41.9907 21.4460
+Bitola = 41.0201 21.3428
+Athína = 37.9929 23.7201
+Thessaloníki = 40.6445 22.9291
+București Nord = 44.4468 26.0744
+Brașov = 45.6615 25.6137
+Cluj-Napoca = 46.7849 23.5865
+Constanța = 44.1695 28.6315
+Iași = 47.1656 27.5700
+Chişinău = 47.0122 28.8598
+Sofia = 42.7120 23.3207
+Plovdiv = 42.1345 24.7415
+Burgas = 42.4910 27.4727
+Varna = 43.1984 27.9123
+Istanbul Halkalı = 41.0184 28.7665
+Ankara = 39.9360 32.8437
+Tallinn = 59.4403 24.7369
+Tartu = 58.3738 26.7068
+Narva = 59.3685 28.1991
+Riga = 56.9463 24.1207
+Daugavpils = 55.8745 26.5270
+Vilnius = 54.6702 25.2844
+Kaunas = 54.8862 23.9308
+Klaipėda = 55.7207 21.1371
+Kyiv = 50.4404 30.4890
+Lviv = 49.8397 23.9922
+Tokyo = 35.6812 139.7671
+Shin-Osaka = 34.7336 135.5000
+Hakata = 33.5898 130.4207
+Shin-Hakodate-Hokuto = 41.9047 140.6484
+New York Penn = 40.7506 -73.9939
+Washington Union = 38.8973 -77.0063
+Boston South = 42.3519 -71.0553
+Chicago Union = 41.8786 -87.6402
+Los Angeles Union = 34.0551 -118.2350
+Toronto Union = 43.6453 -79.3806
+Montréal Central = 45.4996 -73.5668
+Ottawa = 45.4164 -75.6517
+San Francisco 4th & King = 37.7764 -122.3944
+San Jose Diridon = 37.3299 -121.9025
+Sydney Central = -33.8825 151.2067
+Newcastle Interchange = -32.9248 151.7600
+Melbourne Southern Cross = -37.8184 144.9524
+Geelong = -38.1439 144.3548
+Seoul = 37.5547 126.9708
+Busan = 35.1147 129.0419
+Shanghai Hongqiao = 31.1960 121.3161
+Beijing South = 39.8652 116.3785 within 700 m
+Bangkok Krung Thep Aphiwat = 13.8050 100.5417
+Chiang Mai = 18.7838 99.0170
+Kuala Lumpur Sentral = 3.1340 101.6860
+Butterworth = 5.3933 100.3664
+Hanoi = 21.0242 105.8408
+Saigon = 10.7822 106.6772
+Jerusalem Navon = 31.7883 35.2026
+Tel Aviv Savidor = 32.0838 34.7982
+Casablanca Voyageurs = 33.5900 -7.5911
+Tanger Ville = 35.7715 -5.7860
+Tbilisi = 41.7233 44.7978
+Batumi = 41.6600 41.6780
+Irun = 43.3394 -1.8012
+Hendaye = 43.3531 -1.7820
+Irun Ficoba = 43.3492 -1.7865
+Tolosa = 43.1354 -2.0791
+Tolosa-Centro = 43.1395 -2.0742
+Praha-Vršovice = 50.0667 14.4460
+Lille Europe = 50.6392 3.0758
+
+# Only the times of the day name these
+Machynlleth = 52.5951 -3.8545
+Pwllheli = 52.8878 -4.4167
+Swansea = 51.6252 -3.9413
+Shrewsbury = 52.7119 -2.7497
+Blackpool North = 53.8220 -3.0493
+Liverpool Lime Street = 53.4077 -2.9773
+Manchester Airport = 53.3650 -2.2730
+Cleethorpes = 53.5619 -0.0292
+London Marylebone = 51.5225 -0.1631
+Aylesbury Vale Parkway = 51.8311 -0.8601
+London Fenchurch Street = 51.5116 -0.0789
+Shoeburyness = 51.5310 0.7954
+Westport = 53.7955 -9.5089
+Vigo-Guixar = 42.2436 -8.7136 within 700 m
+Kajaani = 64.2205 27.7385
+Istanbul Söğütlüçeşme = 40.9907 29.0372
+
+## trains
+
+# Switzerland
+Zürich HB - München Hbf: at most 3:55, at least 5 a day | EC, sbb.ch
+Zürich HB - Bern: at most 1:05, at least 30 a day | IC, sbb.ch
+Zürich HB - Genève: at most 2:55, at least 12 a day | IC, sbb.ch
+Zürich HB - Basel SBB: at most 1:05, at least 30 a day | IC/IR, sbb.ch
+Zürich HB - Lugano: at most 2:25, at least 12 a day | IC/EC through the Gotthard base tunnel, sbb.ch
+Zürich HB - Milano Centrale: at most 3:50, at least 6 a day | EC, sbb.ch
+Basel SBB - Milano Centrale: at most 4:40, at least 2 a day | EC, sbb.ch
+Zürich HB - Paris Gare de Lyon: at most 4:20, at least 4 a day | TGV Lyria, tgv-lyria.com
+Genève - Paris Gare de Lyon: at most 3:35, at least 5 a day | TGV Lyria, tgv-lyria.com
+Brig - Zermatt: at most 1:50, at least 14 a day | Matterhorn Gotthard Bahn, mgbahn.ch
+Chur - St. Moritz: at most 2:15, at least 12 a day | RhB Albula line, rhb.ch
+St. Moritz - Tirano: at most 2:50, at least 6 a day | RhB Bernina line, rhb.ch
+
+# Austria
+Wien Hbf - Salzburg Hbf: at most 2:40, at least 25 a day | Railjet, oebb.at
+Wien Hbf - Innsbruck Hbf: at most 4:35, at least 10 a day | Railjet, oebb.at
+Wien Hbf - Graz Hbf: at most 2:50, at least 12 a day | Railjet, oebb.at
+Graz Hbf - Klagenfurt Hbf: at most 0:55, at least 14 a day | Koralmbahn, open since 14 Dec 2025, oebb.at
+Wien Hbf - Bregenz: at most 7:15, at least 3 a day | Railjet, oebb.at
+Wien Westbf - Salzburg Hbf: at most 2:45, at least 12 a day | WESTbahn, westbahn.at
+Wien Hbf - Zürich HB: at most 8:15, at least 4 a day | Railjet Xpress, oebb.at
+Wien Hbf - München Hbf: at most 4:20, at least 5 a day | Railjet Xpress, oebb.at
+Wien Hbf - Frankfurt (Main) Hbf: at most 6:50, at least 3 a day | ICE, bahn.de
+Wien Hbf - Budapest-Keleti: at most 2:50, at least 8 a day | Railjet, oebb.at
+Wien Hbf - Praha hl.n.: at most 4:30, at least 6 a day | Railjet, cd.cz
+Wien Hbf - Bratislava hl.st.: at most 1:15, at least 12 a day | REX, oebb.at
+Wien Hbf - Warszawa Centralna: at most 8:15, at least 2 a day | EC, oebb.at
+Wien Hbf - Venezia S. Lucia: at most 8:00, at least 2 a day | Railjet, oebb.at
+Wien Hbf - Roma Tiburtina: at most 15:00, at least 1 a day | Nightjet, nightjet.com
+Wien Hbf - Ljubljana: at most 6:45, at least 1 a day | EC, oebb.at
+Innsbruck Hbf - München Hbf: at most 1:55, at least 6 a day | EC Brenner, oebb.at
+München Hbf - Verona Porta Nuova: at most 5:50, at least 4 a day | EC Brenner, oebb.at
+
+# Germany
+Berlin Hbf - München Hbf: at most 4:35, at least 12 a day | ICE, bahn.de
+Berlin Hbf - Hamburg Hbf: at most 2:05, at least 18 a day | ICE, bahn.de
+Berlin Hbf - Köln Hbf: at most 5:45, at least 12 a day | ICE, 4:30 without the works at Lehrte (until 11 Dec 2027), bahn.de
+Berlin Hbf - Frankfurt (Main) Hbf: at most 4:35, at least 12 a day | ICE, bahn.de
+Berlin Hbf - Dresden Hbf: at most 2:15, at least 10 a day | EC/IC, bahn.de
+Hamburg Hbf - München Hbf: at most 6:40, at least 8 a day | ICE, bahn.de
+Hamburg Hbf - Hannover Hbf: at most 1:35, at least 25 a day | ICE/IC, bahn.de
+Hamburg-Altona - Westerland (Sylt): at most 3:40, at least 9 a day | RE 6, nah.sh
+Köln Hbf - Frankfurt Flughafen Fernbf: at most 1:10, at least 18 a day | ICE, bahn.de
+Frankfurt (Main) Hbf - Stuttgart Hbf: at most 1:45, at least 12 a day | ICE, bahn.de
+Nürnberg Hbf - München Hbf: at most 1:20, at least 30 a day | ICE, bahn.de
+Leipzig Hbf - Dresden Hbf: at most 1:25, at least 20 a day | ICE/IC/RE 50, bahn.de
+Freiburg Hbf - Basel SBB: at most 0:55, at least 20 a day | ICE, bahn.de
+Berlin Hbf - Praha hl.n.: at most 4:45, at least 6 a day | EC, cd.cz
+Berlin Hbf - Warszawa Centralna: at most 5:55, at least 4 a day | EC, intercity.pl
+Berlin Hbf - Amsterdam Centraal: at most 7:15, at least 4 a day | IC/ICE, 6:00 without the works at Lehrte (until 11 Dec 2027), bahn.de
+Berlin Hbf - Paris Est: at most 8:40, at least 1 a day | ICE since Dec 2024, bahn.de
+Hamburg Hbf - København H: at most 5:20, at least 4 a day | EC, dsb.dk
+Hamburg Hbf - Zürich HB: at most 9:45, at least 1 a day | ICE, bahn.de
+Köln Hbf - Bruxelles-Midi: at most 2:10, at least 8 a day | ICE and Eurostar, bahn.de
+Frankfurt (Main) Hbf - Paris Est: at most 4:15, at least 4 a day | ICE/TGV, bahn.de
+Frankfurt (Main) Hbf - Amsterdam Centraal: at most 4:30, at least 4 a day | ICE, bahn.de
+Stuttgart Hbf - Paris Est: at most 3:30, at least 4 a day | TGV/ICE, bahn.de
+München Hbf - Praha hl.n.: at most 6:15, at least 5 a day | EX 6, cd.cz
+
+# France
+Paris Gare de Lyon - Lyon Part-Dieu: at most 2:10, at least 18 a day | TGV, sncf-connect.com
+Paris Gare de Lyon - Marseille St-Charles: at most 3:25, at least 12 a day | TGV, sncf-connect.com
+Paris Gare de Lyon - Nice: at most 6:10, at least 4 a day | TGV, sncf-connect.com
+Paris Gare de Lyon - Milano Centrale: at most 7:30, at least 3 a day | TGV and Frecciarossa, line open again since 31 Mar 2025
+Paris Gare de Lyon - Barcelona Sants: at most 7:10, at least 2 a day | TGV, sncf-connect.com
+Paris Austerlitz - Nice: at most 13:30, on 4 days a week | Intercités de nuit, sncf-connect.com
+Paris Austerlitz - Toulouse: at most 7:30, at least 3 a day | Intercités, sncf-connect.com
+Paris Montparnasse - Bordeaux St-Jean: at most 2:25, at least 14 a day | TGV, sncf-connect.com
+Paris Montparnasse - Rennes: at most 1:45, at least 16 a day | TGV, sncf-connect.com
+Paris Montparnasse - Nantes: at most 2:25, at least 14 a day | TGV, sncf-connect.com
+Paris Est - Strasbourg: at most 1:55, at least 14 a day | TGV, sncf-connect.com
+Paris Nord - Lille Flandres: at most 1:10, at least 14 a day | TGV, sncf-connect.com
+Paris Nord - Bruxelles-Midi: at most 1:30, at least 14 a day | Eurostar, eurostar.com
+Paris Nord - Amsterdam Centraal: at most 3:45, at least 7 a day | Eurostar, eurostar.com
+Paris Nord - London St Pancras: at most 2:35, at least 12 a day | Eurostar, eurostar.com
+Paris Nord - Aéroport CDG 2 TGV: at most 0:50, at least 80 a day | RER B, transilien.com
+Paris Est - Luxembourg: at most 2:25, at least 4 a day | TGV, sncf-connect.com
+Marseille St-Charles - Nice: at most 2:50, at least 9 a day | TER/TGV, sncf-connect.com
+Strasbourg - Basel SBB: at most 1:35, at least 14 a day | TER 200, sncf-connect.com
+
+# Great Britain and Ireland
+London St Pancras - Bruxelles-Midi: at most 2:15, at least 6 a day | Eurostar, eurostar.com
+London St Pancras - Amsterdam Centraal: at most 4:30, at least 3 a day | Eurostar, eurostar.com
+London Kings Cross - Edinburgh: at most 4:50, at least 18 a day | LNER, nationalrail.co.uk
+London Kings Cross - Inverness: at most 8:30, at least 1 a day | LNER Highland Chieftain, nationalrail.co.uk
+London Euston - Manchester Piccadilly: at most 2:20, at least 25 a day | Avanti, nationalrail.co.uk
+London Euston - Birmingham New Street: at most 1:35, at least 30 a day | Avanti, nationalrail.co.uk
+London Euston - Glasgow Central: at most 4:55, at least 7 a day | Avanti, nationalrail.co.uk
+London Euston - Fort William: at most 13:30, on 5 days a week | Caledonian Sleeper, sleeper.scot
+London Paddington - Bristol Temple Meads: at most 1:50, at least 22 a day | GWR, nationalrail.co.uk
+London Paddington - Cardiff Central: at most 2:05, at least 18 a day | GWR, nationalrail.co.uk
+London Paddington - Penzance: at most 5:45, at least 6 a day | GWR, nationalrail.co.uk
+Edinburgh - Glasgow Queen Street: at most 0:58, at least 40 a day | ScotRail, nationalrail.co.uk
+Dublin Heuston - Cork: at most 2:45, at least 12 a day | InterCity, irishrail.ie
+Dublin Heuston - Galway: at most 2:45, at least 7 a day | InterCity, irishrail.ie
+Dublin Connolly - Belfast Grand Central: at most 2:25, at least 7 a day | Enterprise, translink.co.uk
+
+# Netherlands, Belgium
+Amsterdam Centraal - Rotterdam Centraal: at most 0:50, at least 40 a day | IC direct, ns.nl
+Utrecht Centraal - Maastricht: at most 2:10, at least 22 a day | IC, ns.nl
+Utrecht Centraal - Groningen: at most 2:10, at least 14 a day | IC, ns.nl
+Amsterdam Centraal - Bruxelles-Midi: at most 2:15, at least 12 a day | EC and Eurostar, nsinternational.com
+Bruxelles-Midi - Antwerpen-Centraal: at most 0:58, at least 40 a day | IC, belgiantrain.be
+Bruxelles-Midi - Liège-Guillemins: at most 1:10, at least 22 a day | IC, belgiantrain.be
+Bruxelles-Midi - Oostende: at most 1:25, at least 18 a day | IC, belgiantrain.be
+Bruxelles-Midi - Luxembourg: at most 3:35, at least 9 a day | IC, belgiantrain.be
+Bruxelles-Midi - Praha hl.n.: at most 17:00, on 3 days a week | European Sleeper, europeansleeper.eu
+
+# Italy
+Milano Centrale - Roma Termini: at most 3:25, at least 28 a day | Frecciarossa, trenitalia.com
+Milano Centrale - Venezia S. Lucia: at most 2:35, at least 14 a day | Frecciarossa, trenitalia.com
+Milano Centrale - Bari Centrale: at most 7:50, at least 4 a day | Frecciarossa/IC, trenitalia.com
+Milano Centrale - Genova Piazza Principe: at most 1:55, at least 12 a day | IC/RV, trenitalia.com
+Milano Centrale - Tirano: at most 2:45, at least 9 a day | Trenord RE 8, trenord.it
+Torino Porta Nuova - Milano Centrale: at most 2:00, at least 14 a day | RV and Frecciarossa, trenitalia.com
+Roma Termini - Napoli Centrale: at most 1:20, at least 28 a day | Frecciarossa, trenitalia.com
+Roma Termini - Firenze S. M. Novella: at most 1:45, at least 24 a day | Frecciarossa, trenitalia.com
+Roma Termini - Bari Centrale: at most 4:30, at least 4 a day | Frecciargento, trenitalia.com
+Roma Termini - Reggio di Calabria: at most 6:15, at least 4 a day | Frecciarossa/IC, trenitalia.com
+Roma Termini - Palermo Centrale: at most 13:30, at least 1 a day | IC over the train ferry, trenitalia.com
+Venezia S. Lucia - Trieste Centrale: at most 2:20, at least 12 a day | RV, trenitalia.com
+Napoli Centrale - Sorrento: at most 1:20, at least 20 a day | EAV Circumvesuviana, eavsrl.it
+
+# Spain, Portugal
+Madrid Atocha - Barcelona Sants: at most 3:20, at least 24 a day | AVE, renfe.com
+Madrid Atocha - Sevilla Santa Justa: at most 2:55, at least 12 a day | AVE, renfe.com
+Madrid Atocha - Málaga María Zambrano: at most 3:10, at least 8 a day | AVE, renfe.com
+Madrid Chamartín - València Joaquín Sorolla: at most 2:15, at least 10 a day | AVE, renfe.com
+Madrid Chamartín - A Coruña: at most 4:30, at least 3 a day | AVE, renfe.com
+Madrid Chamartín - Bilbao Abando: at most 5:30, at least 2 a day | Alvia, renfe.com
+Barcelona Sants - València Nord: at most 3:45, at least 6 a day | Euromed, renfe.com
+Lisboa Oriente - Porto Campanhã: at most 3:05, at least 14 a day | Alfa Pendular/IC, cp.pt
+Lisboa Oriente - Faro: at most 3:40, at least 4 a day | Alfa Pendular/IC, cp.pt
+
+# Nordic countries
+København H - Praha hl.n.: at most 12:30, at least 1 a day | EC by Berlin, since May 2026, dsb.dk
+København H - Aarhus H: at most 3:25, at least 11 a day | IC/ICL, dsb.dk
+København H - Odense: at most 1:40, at least 32 a day | IC/ICL, dsb.dk
+København H - Aalborg: at most 5:00, at least 9 a day | IC/ICL, dsb.dk
+København H - Malmö C: at most 0:45, at least 45 a day | Öresundståg, skanetrafiken.se
+Stockholm C - Göteborg C: at most 3:30, at least 16 a day | SJ/VR, sj.se
+Stockholm C - Malmö C: at most 5:00, at least 11 a day | SJ, sj.se
+Stockholm C - København H: at most 5:45, at least 3 a day, paused until 2027-01-19 | SJ, 4 a day again from 20 Jan 2027, via.tt.se/pressmeddelande/4686663
+Stockholm C - Kiruna: at most 17:30, at least 1 a day | night train, sj.se
+Stockholm C - Oslo S: at most 6:30, at least 2 a day | SJ, sj.se
+Göteborg C - Oslo S: at most 4:10, at least 4 a day | Vy, vy.no
+Oslo S - Bergen: at most 7:30, at least 4 a day | Vy, vy.no
+Oslo S - Trondheim S: at most 7:45, at least 4 a day | SJ Nord, sj.no
+Oslo S - Stavanger: at most 8:45, at least 4 a day | Go-Ahead, go-aheadnordic.no
+Trondheim S - Bodø: at most 10:45, at least 2 a day, paused until 2027-01-31 | day and night train, the night train again from 1 Feb 2027 by the feed of 23 Dec 2026, SJ Nord, sj.no
+Helsinki - Tampere: at most 1:55, at least 20 a day | VR, vr.fi
+Helsinki - Turku: at most 2:15, at least 11 a day | VR, vr.fi
+Helsinki - Oulu: at most 7:10, at least 7 a day | VR, vr.fi
+Helsinki - Rovaniemi: at most 12:30, at least 2 a day | VR, vr.fi
+
+# Czechia, Slovakia, Hungary, Poland
+Praha hl.n. - Brno hl.n.: at most 2:55, at least 25 a day | cd.cz
+Praha hl.n. - Ostrava hl.n.: at most 3:50, at least 18 a day | cd.cz
+Praha hl.n. - Bratislava hl.st.: at most 4:25, at least 6 a day | cd.cz
+Praha hl.n. - Košice: at most 9:30, at least 3 a day | cd.cz
+Praha hl.n. - Warszawa Centralna: at most 9:00, at least 2 a day | cd.cz
+Bratislava hl.st. - Žilina: at most 2:50, at least 12 a day | zssk.sk
+Bratislava hl.st. - Košice: at most 6:00, at least 7 a day | zssk.sk
+Bratislava hl.st. - Budapest-Nyugati: at most 2:50, at least 6 a day | zssk.sk
+Budapest-Nyugati - Debrecen: at most 3:00, at least 10 a day | mavcsoport.hu
+Budapest-Nyugati - Szeged: at most 2:40, at least 10 a day | mavcsoport.hu
+Budapest-Keleti - Győr: at most 1:40, at least 15 a day | mavcsoport.hu
+Budapest-Keleti - Eger: at most 2:15, at least 10 a day | hourly, MÁV timetable book of December 2026, line 80, mavcsoport.hu
+Budapest-Kelenföld - Pécs: at most 3:00, at least 6 a day | mavcsoport.hu
+Warszawa Centralna - Kraków Główny: at most 2:50, at least 16 a day | intercity.pl
+Warszawa Centralna - Gdańsk Główny: at most 3:15, at least 14 a day | intercity.pl
+Warszawa Centralna - Poznań Główny: at most 3:15, at least 12 a day | intercity.pl
+Warszawa Centralna - Wrocław Główny: at most 4:45, at least 8 a day | intercity.pl
+Kraków Główny - Zakopane: at most 3:15, at least 6 a day | intercity.pl
+Kraków Główny - Przemyśl Główny: at most 3:30, at least 10 a day | intercity.pl
+
+# South-east Europe
+Ljubljana - Maribor: at most 2:50, at least 7 a day | potniski.sz.si
+Ljubljana - Koper: at most 3:00, at least 2 a day | potniski.sz.si
+Ljubljana - Zagreb Glavni: at most 2:50, at least 2 a day | potniski.sz.si
+Zagreb Glavni - Split: at most 9:00, at least 1 a day | hzpp.hr
+Zagreb Glavni - Rijeka: at most 5:00, at least 2 a day | hzpp.hr
+Zagreb Glavni - Osijek: at most 5:30, at least 3 a day | hzpp.hr
+Sarajevo - Mostar: at most 2:30, at least 2 a day | zfbh.ba
+Beograd Centar - Novi Sad: at most 0:55, at least 20 a day | Soko, srbijavoz.rs
+Beograd Centar - Bar: at most 13:00, at least 1 a day | srbijavoz.rs
+Podgorica - Bar: at most 1:20, at least 7 a day | zpcg.me
+Skopje - Bitola: at most 4:15, at least 2 a day | mzt.mk
+Athína - Thessaloníki: at most 5:45, at least 2 a day | hellenictrain.gr
+București Nord - Brașov: at most 3:10, at least 14 a day | cfrcalatori.ro
+București Nord - Cluj-Napoca: at most 10:45, at least 3 a day | cfrcalatori.ro
+București Nord - Constanța: at most 2:50, at least 6 a day | cfrcalatori.ro
+București Nord - Iași: at most 8:00, at least 4 a day | cfrcalatori.ro
+București Nord - Budapest-Keleti: at most 16:30, at least 1 a day | cfrcalatori.ro
+București Nord - Chişinău: at most 15:00, at least 1 a day | cfm.md
+Sofia - Plovdiv: at most 3:05, at least 10 a day | bdz.bg
+Sofia - Burgas: at most 8:00, at least 3 a day | bdz.bg
+Sofia - Varna: at most 9:15, at least 4 a day | bdz.bg
+Sofia - Istanbul Halkalı: at most 14:45, at least 1 a day | bdz.bg
+Istanbul Halkalı - Ankara: at most 6:15, at least 2 a day | YHT, tcddtasimacilik.gov.tr
+
+# Baltic countries, Ukraine
+Tallinn - Tartu: at most 2:30, at least 8 a day | elron.ee
+Tallinn - Narva: at most 3:15, at least 3 a day | elron.ee
+Riga - Daugavpils: at most 3:50, at least 3 a day | vivi.lv
+Riga - Vilnius: at most 4:40, at least 1 a day | ltglink.lt
+Vilnius - Kaunas: at most 1:35, at least 10 a day | ltglink.lt
+Vilnius - Klaipėda: at most 4:50, at least 3 a day | ltglink.lt
+Kyiv - Lviv: at most 8:30, at least 6 a day | uz.gov.ua
+
+# Outside Europe
+Tokyo - Shin-Osaka: at most 2:40, at least 80 a day | Tokaido Shinkansen, global.jr-central.co.jp
+Tokyo - Hakata: at most 5:20, at least 20 a day | Tokaido-Sanyo Shinkansen, global.jr-central.co.jp
+Tokyo - Shin-Hakodate-Hokuto: at most 4:40, at least 8 a day | Hayabusa, jreast.co.jp
+New York Penn - Washington Union: at most 3:45, at least 18 a day | Amtrak, amtrak.com
+New York Penn - Boston South: at most 4:40, at least 10 a day | Amtrak, amtrak.com
+New York Penn - Chicago Union: at most 21:30, at least 1 a day | Lake Shore Limited, amtrak.com
+Chicago Union - Los Angeles Union: at most 45:00, at least 1 a day | Southwest Chief, amtrak.com
+Toronto Union - Montréal Central: at most 6:15, at least 4 a day | VIA, viarail.ca
+Toronto Union - Ottawa: at most 5:30, at least 5 a day | VIA, viarail.ca
+San Francisco 4th & King - San Jose Diridon: at most 1:35, at least 40 a day | Caltrain, caltrain.com
+Sydney Central - Newcastle Interchange: at most 3:10, at least 18 a day | NSW TrainLink, transportnsw.info
+Melbourne Southern Cross - Geelong: at most 1:20, at least 30 a day | V/Line, vline.com.au
+Seoul - Busan: at most 3:00, at least 35 a day | KTX, letskorail.com
+Shanghai Hongqiao - Beijing South: at most 6:15, at least 20 a day | CR, 12306.cn
+Bangkok Krung Thep Aphiwat - Chiang Mai: at most 15:00, at least 3 a day | SRT, dticket.railway.co.th
+Kuala Lumpur Sentral - Butterworth: at most 5:00, at least 7 a day | ETS, ktmb.com.my
+Hanoi - Saigon: at most 37:00, at least 3 a day | Reunification Express, dsvn.vn
+Jerusalem Navon - Tel Aviv Savidor: at most 0:50, at least 40 a day | rail.co.il
+Casablanca Voyageurs - Tanger Ville: at most 2:35, at least 12 a day | Al Boraq, oncf.ma
+Tbilisi - Batumi: at most 5:50, at least 2 a day | railway.ge
+
+# Times of the day, in timetables read on 2026-12-24. Most are from Britain, Ireland, Portugal, Finland, the Baltic
+# countries, Greece and Turkey: their times are moved onto Central European Time at the load
+London Euston > Edinburgh: leaves 10:20 to 10:55, arrives 16:00 to 16:35, on 5 days a week | 10:38-16:18, Avanti PDF 11-15 Jan 2027
+Edinburgh > London Euston: leaves 12:35 to 13:10, arrives 18:20 to 18:55, on 5 days a week | 12:52-18:39, Avanti PDF 11-15 Jan 2027
+London Euston > Blackpool North: leaves 17:20 to 17:55, arrives 20:20 to 20:55, on 5 days a week | 17:36-20:36, Avanti PDF 11-15 Jan 2027
+London Euston > Glasgow Central: leaves 19:10 to 19:50, arrives 23:45 to 0:30, on 5 days a week | last, 19:30-00:08, Avanti PDF 11-15 Jan 2027
+Swansea > Shrewsbury: leaves 10:20 to 11:00, arrives 14:20 to 15:00, on 5 days a week | 10:39-14:42, TfW table 3, Dec 2026
+Shrewsbury > Swansea: leaves 15:45 to 16:20, arrives 19:45 to 20:25, on 5 days a week | 16:00-20:05, TfW table 3, Dec 2026
+Machynlleth > Pwllheli: leaves 6:25 to 7:00, arrives 8:55 to 9:30, on 5 days a week | first, 06:43-09:12, TfW table 1, Dec 2026
+Pwllheli > Machynlleth: leaves 13:20 to 13:55, arrives 15:35 to 16:15, on 5 days a week | 13:38-15:55, TfW table 1, Dec 2026
+Liverpool Lime Street > Glasgow Central: leaves 15:55 to 16:30, arrives 19:30 to 20:05, on 5 days a week | 16:12-19:49, TPE Anglo-Scottish PDF, Dec 2026
+Glasgow Central > Liverpool Lime Street: leaves 11:50 to 12:25, arrives 15:30 to 16:05, on 5 days a week | 12:08-15:46, TPE Anglo-Scottish PDF, Dec 2026
+Manchester Airport > Edinburgh: leaves 9:50 to 10:25, arrives 13:15 to 13:55, on 5 days a week | 10:04-13:32, TPE Anglo-Scottish PDF, Dec 2026
+Cleethorpes > Liverpool Lime Street: leaves 4:50 to 5:20, arrives 8:45 to 9:20, on 5 days a week | first, 05:05-09:00, TPE South PDF, Dec 2026
+Cleethorpes > Liverpool Lime Street: leaves 20:10 to 20:45, arrives 23:50 to 0:25, on 5 days a week | last, 20:26-00:05, TPE South PDF, Dec 2026
+Swansea > Shrewsbury: leaves 17:25 to 18:00, arrives 21:35 to 22:15, on 5 days a week | last, 17:43-21:55, TfW table 3, Dec 2026
+Shoeburyness > London Fenchurch Street: leaves 4:00 to 4:30, arrives 5:05 to 5:35, on 5 days a week | first, 04:15-05:20, c2c PDF, Dec 2026
+London Marylebone > Aylesbury Vale Parkway: leaves 23:40 to 0:15, arrives 0:45 to 1:20, on 5 days a week | last, 23:57-01:03, Chiltern PDF, Jan 2027
+Dublin Heuston > Westport: leaves 12:30 to 13:00, arrives 15:40 to 16:15, on 5 days a week | 12:45-15:59, Irish Rail PDF 10, Dec 2026
+Westport > Dublin Heuston: leaves 12:55 to 13:25, arrives 16:10 to 16:45, on 5 days a week | 13:10-16:27, Irish Rail PDF 10, Dec 2026
+Dublin Connolly > Belfast Grand Central: leaves 20:30 to 21:05, arrives 22:40 to 23:20 | last, 20:50-22:58, Irish Rail PDF 09, Dec 2026
+Belfast Grand Central > Dublin Connolly: leaves 20:45 to 21:15, arrives 22:55 to 23:30, on 5 days a week | last, 21:00-23:13, Irish Rail PDF 09, Dec 2026
+Porto Campanhã > Vigo-Guixar: leaves 7:55 to 8:25, arrives 11:25 to 12:00 | 08:10-11:44 Spanish time, CP PDF Lisboa-Norte, Dec 2026
+Lisboa Oriente > Faro: leaves 9:45 to 10:20, arrives 13:10 to 13:50 | IC 570, 10:02-13:31, CP PDF Sul, Dec 2026
+Porto Campanhã > Faro: leaves 5:15 to 5:50, arrives 11:10 to 11:45 | AP 180, 05:31-11:27, CP PDF Sul, Dec 2026
+Faro > Porto Campanhã: leaves 6:45 to 7:15, arrives 12:40 to 13:20 | AP 182, 07:00-12:59, CP PDF Sul, Dec 2026
+Barcelona Sants > Paris Gare de Lyon: leaves 15:00 to 15:35, arrives 21:50 to 22:25 | 15:16-22:08, PKP planner, 13 Jan 2027
+Zürich HB > Paris Gare de Lyon: leaves 18:15 to 18:50, arrives 22:25 to 23:00 | last, 18:34-22:44, SBB planner, 13 Jan 2027
+Roma Termini > Palermo Centrale: leaves 11:10 to 11:45, arrives 22:35 to 23:15 | IC 723, 11:26-22:57, PKP planner, 13 Jan 2027
+Berlin Hbf > Warszawa Centralna: leaves 5:35 to 6:10, arrives 10:45 to 11:20, on 5 days a week | EC 41, 05:50-11:02, PKP planner, 13 Jan 2027
+Warszawa Centralna > Berlin Hbf: leaves 14:40 to 15:15, arrives 19:50 to 20:25 | 14:58-20:07, PKP planner, 13 Jan 2027
+Stockholm C > Kiruna: leaves 17:55 to 18:30, arrives 8:55 to 9:30 | night train 94, 18:12-09:13, PKP planner, 13 Jan 2027
+Oslo S > Trondheim S: leaves 7:35 to 8:15, arrives 14:20 to 15:00, on 5 days a week | 07:48-14:40, PKP planner, 13 Jan 2027
+Helsinki > Kajaani: leaves 10:55 to 11:30, arrives 17:15 to 17:55 | IC 65, 11:14-17:34, Fintraffic open data, 13 Jan 2027
+Turku > Helsinki: leaves 20:40 to 21:15, arrives 22:50 to 23:30 | last, IC 972, 20:57-23:10, Fintraffic open data, 13 Jan 2027
+Rovaniemi > Helsinki: leaves 9:00 to 9:40, arrives 17:20 to 17:55 | IC 24, 09:20-17:39, Fintraffic open data, 13 Jan 2027
+Helsinki > Rovaniemi: leaves 19:15 to 19:50, arrives 7:00 to 7:40 | night train 265, 19:29-07:20, Fintraffic open data, 13 Jan 2027
+Tallinn > Riga: leaves 14:25 to 15:00, arrives 20:30 to 21:05 | 14:43-20:48, Elron PDF Tallinn-Riga-Vilnius, Dec 2026
+Vilnius > Riga: leaves 7:15 to 7:50, arrives 11:15 to 11:50 | 07:30-11:34, LTG Link PDF, Dec 2026
+Riga > Vilnius: leaves 16:35 to 17:15, arrives 20:40 to 21:20 | 16:55-21:01, LTG Link PDF, Dec 2026
+Athína > Thessaloníki: leaves 6:40 to 7:15, arrives 11:50 to 12:30 | IC 50, 06:58-12:10, Hellenic Train PDF, valid from 15 Sep 2025
+Thessaloníki > Athína: leaves 16:30 to 17:10, arrives 21:40 to 22:15 | IC 57, 16:49-21:58, Hellenic Train PDF, valid from 15 Sep 2025
+Ankara > Istanbul Söğütlüçeşme: leaves 5:35 to 6:15 | first YHT 05:55, e-yasamrehberi.com after TCDD, 7 Dec 2026
+
+## stations
+
+# The big ones, each of which is one entry on the map
+Köln Hbf: one station
+Berlin Hbf: one station
+Hamburg Hbf: one station
+Frankfurt (Main) Hbf: one station
+München Hbf: one station
+Stuttgart Hbf: one station
+Leipzig Hbf: one station
+Zürich HB: one station
+Basel SBB: one station
+Wien Hbf: one station
+Paris Gare de Lyon: one station
+Paris Est: one station
+Marseille St-Charles: one station
+Milano Centrale: one station
+Roma Termini: one station
+Barcelona Sants: one station
+Amsterdam Centraal: one station
+Bruxelles-Midi: one station
+København H: one station
+Oslo S: one station
+Praha hl.n.: one station
+Budapest-Keleti: one station
+Bratislava hl.st.: one station
+Tokyo: one station
+New York Penn: one station
+
+Graz Hbf: one station
+Ostrava hl.n.: one station | its uhelné nádraží is a part of it, for the trains towards Frýdlant
+Budapest-Nyugati: one station
+
+# Where a cross-border operator's feed has the station too
+London St Pancras: one station
+Paris Nord: one station
+Lyon Part-Dieu: one station
+Torino Porta Susa: one station
+Warszawa Zachodnia: one station
+
+# Neighbours that a wrong merge would join
+Irun - Hendaye: two stations | the two sides of the border, 2 km apart
+Irun Ficoba - Hendaye: two stations | a river between them, 500 m apart
+Tolosa - Tolosa-Centro: two stations | successive stops, 600 m apart
+Praha hl.n. - Praha-Vršovice: two stations
+Lille Europe - Lille Flandres: two stations
+Paris Nord - Paris Est: two stations
+London St Pancras - London Kings Cross: two stations
+Budapest-Keleti - Budapest-Nyugati: two stations
+Wien Hbf - Wien Westbf: two stations
+
+# Junctions, tunnels and borders: trains pass, nobody gets on or off
+Gotthard-Basistunnel: not a station
+Zimmerberg-Basistunnel: not a station
+Simplontunnel: not a station
+Bahn-2000-Strecke: not a station
+Helsinki Kivihaka: not a station
+Kytömaa: not a station
+Emmerich(Gr): not a station
+Lagan Junction: not a station
+
+Helsinki: 90 to 200 direct stations | VR serves about 200 stations in all, vr.fi
+
+## countries
+
+# Trains a day are about two thirds of what the railways name, so only a hole in the data goes below
+GB Great Britain and Northern Ireland: 2450 to 2750 stations, at least 14000 trains a day, clock Europe/London | ORR: 2,585 stations, about 20,000 trains a day
+DE Germany: 5500 to 7800 stations, at least 25000 trains a day, clock Europe/Berlin | DB InfraGO: 5,400 stations, others' come on top
+FR France: 2400 to 3400 stations, at least 10000 trains a day, clock Europe/Paris | SNCF: 3,000 stations, 15,000 trains a day with Transilien
+IT Italy: 2000 to 3000 stations, at least 6000 trains a day, clock Europe/Rome | RFI: 2,200 stations, about 9,000 trains a day
+ES Spain: 1300 to 2200 stations, at least 3500 trains a day, clock Europe/Madrid | Renfe: about 5,000 trains a day with Cercanías
+CH Switzerland: 1500 to 2100 stations, at least 8000 trains a day, clock Europe/Zurich | SBB alone: about 9,000 trains a day
+AT Austria: 1000 to 1700 stations, at least 4500 trains a day, clock Europe/Vienna | ÖBB: 1,030 stations
+NL Netherlands: 380 to 420 stations, at least 4000 trains a day, clock Europe/Amsterdam | about 400 stations, ns.nl and prorail.nl
+BE Belgium: 530 to 580 stations, at least 2800 trains a day, clock Europe/Brussels | SNCB: 555 stations, about 3,800 trains a day
+LU Luxembourg: 58 to 75 stations | CFL: 68 stations
+IE Ireland: 135 to 155 stations, clock Europe/Dublin | Iarnród Éireann: 146 stations
+FI Finland: 170 to 230 stations, clock Europe/Helsinki | about 200 stations with passenger trains
+PT Portugal: 350 to 550 stations, at least 800 trains a day, clock Europe/Lisbon | cp.pt
+CZ Czechia: 2300 to 3000 stations, at least 5500 trains a day, clock Europe/Prague | about 2,600 stations, cd.cz
+PL Poland: 2300 to 3300 stations, at least 4000 trains a day, clock Europe/Warsaw | UTK: about 2,900 stations
+HU Hungary: 950 to 1700 stations, at least 2200 trains a day, clock Europe/Budapest | mavcsoport.hu
+SK Slovakia: 600 to 1000 stations, at least 1100 trains a day, clock Europe/Bratislava | zssk.sk
+RO Romania: 700 to 1700 stations, at least 800 trains a day, clock Europe/Bucharest | cfrcalatori.ro
+SE Sweden: 450 to 800 stations, clock Europe/Stockholm | trafikverket.se
+NO Norway: 280 to 380 stations, clock Europe/Oslo | banenor.no: about 335 stations
+EE Estonia: 100 to 150 stations, clock Europe/Tallinn | elron.ee
+RS Serbia: 200 to 500 stations | srbijavoz.rs
+UA Ukraine: 300 to 2000 stations, clock Europe/Kyiv | uz.gov.ua
+LV Latvia: clock Europe/Riga
+LT Lithuania: clock Europe/Vilnius
+BG Bulgaria: clock Europe/Sofia
+GR Greece: clock Europe/Athens
+MD Moldova: clock Europe/Chisinau
+TR Turkey: clock Europe/Istanbul

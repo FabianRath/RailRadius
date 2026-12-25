@@ -8,6 +8,8 @@ import com.railradius.dto.SearchError;
 import com.railradius.service.SearchRequestValidator.SearchRequest;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -449,6 +451,54 @@ class ReachabilityServiceTest {
 
         assertThat(hub.getTotalDurationMinutes()).isEqualTo(60);
         assertThat(weekdaysOf(hub)).isEqualTo(MONDAY_TO_FRIDAY);
+    }
+
+    // ZT8 leaves Z2 in the minute ZT1 arrives, both trains of the line R9
+    @Test
+    void changingToAnotherTrainOfTheSameLineIsAChange(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.loadEdited(dir, "zeta", file -> file.replace("09:50:00", "09:00:00"));
+
+        ReachableStation end = find(query(graph, "zeta:Z1", 1, 0, 180), "zeta:Z7").orElseThrow();
+
+        assertThat(end.getLegs()).extracting(JourneyLeg::getType).containsExactly("TRAIN", "TRANSFER", "TRAIN");
+    }
+
+    // The same two trips, published under one train number
+    @Test
+    void partsOfATrainWithOneNumberAreOneRide(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.loadEdited(dir, "zeta", file -> file.replace("09:50:00", "09:00:00")
+                .replace("trip_id\nZR", "trip_id,trip_short_name\nZR")
+                .replace("WD,ZT1\n", "WD,ZT1,4711\n").replace("ALL,ZT8\n", "ALL,ZT8,4711\n"));
+
+        ReachableStation end = find(query(graph, "zeta:Z1", 1, 0, 180), "zeta:Z7").orElseThrow();
+
+        assertThat(end.getLegs()).singleElement().extracting(JourneyLeg::getToStopId).isEqualTo("zeta:Z7");
+    }
+
+    // A train a feed cuts goes on within a minute; 2 min later, it is the next one of that number
+    @ParameterizedTest
+    @CsvSource({"09:01:00, TRAIN", "09:02:00, TRAIN TRANSFER TRAIN"})
+    void partsOfOneNumberAreOneRideOnlyWhereTheTrainGoesOnAtOnce(String departure, String legs, @TempDir Path dir)
+            throws Exception {
+        TransitGraph graph = GtfsTestFixtures.loadEdited(dir, "zeta", file -> file.replace("09:50:00", departure)
+                .replace("trip_id\nZR", "trip_id,trip_short_name\nZR")
+                .replace("WD,ZT1\n", "WD,ZT1,4711\n").replace("ALL,ZT8\n", "ALL,ZT8,4711\n"));
+
+        ReachableStation end = find(query(graph, "zeta:Z1", 1, 0, 180), "zeta:Z7").orElseThrow();
+
+        assertThat(end.getLegs()).extracting(JourneyLeg::getType).containsExactly(legs.split(" "));
+    }
+
+    @Test
+    void twoLinesTrainsOfOneNumberAreTwoRides(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.loadEdited(dir, "zeta", file -> file.replace("09:50:00", "09:00:00")
+                .replace("ZR,R9,Zeta Regional,2", "ZR,R9,Zeta Regional,2\nZS,R7,Zeta Other,2")
+                .replace("trip_id\nZR", "trip_id,trip_short_name\nZR")
+                .replace("WD,ZT1\n", "WD,ZT1,4711\n").replace("ZR,ALL,ZT8\n", "ZS,ALL,ZT8,4711\n"));
+
+        ReachableStation end = find(query(graph, "zeta:Z1", 1, 0, 180), "zeta:Z7").orElseThrow();
+
+        assertThat(end.getLegs()).extracting(JourneyLeg::getType).containsExactly("TRAIN", "TRANSFER", "TRAIN");
     }
 
     // B33: weekend ZT7 and daily ZT8 share a day, ZT8 and weekday ZT9 too, but all three share none. The faster

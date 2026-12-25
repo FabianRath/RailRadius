@@ -18,7 +18,7 @@ RailRadius/
     ├── pom.xml
     ├── src/main/java/com/railradius/{controller,service,dto,model,config}/
     ├── src/main/resources/application.yml (+ application-dev.yml, application-mini.yml), borders/countries.geojson (country borders),
-    │                                          #   station-aliases.txt, station-codes.txt, station-overrides.txt, not-rail.txt, feed-quality.txt, route-types.txt, two-language-names.txt, placeholder-trips.txt, train-categories.txt, train-category-columns.txt,
+    │                                          #   station-aliases.txt, station-codes.txt, station-overrides.txt, not-rail.txt, feed-quality.txt, train-number-feeds.txt, operator-short-names.txt, route-types.txt, two-language-names.txt, placeholder-trips.txt, train-categories.txt, train-name-rules.txt, station-name-rules.txt, train-category-columns.txt,
     │                                          #   feed-roots.pem (extra TLS roots)
     ├── config/application.yml                 # GITIGNORED local secrets (feed credentials), optional
     ├── config/gtfs-feeds.txt                  # GITIGNORED download URLs per feed, for the update center

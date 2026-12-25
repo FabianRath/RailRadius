@@ -1,0 +1,7 @@
+from_stop_id,to_stop_id,transfer_type,min_transfer_time,from_trip_id,to_trip_id
+PSB,PSB,4,,PS1,PS2
+PSB,PSB,4,,PS5,PS6
+PSB,PSB,4,,PS7,PS8
+PSB,PSB,2,300,PS3,PS4
+PSB,PSB,4,,PS21,PS22
+PSB,PSB,4,,PS23,PS24

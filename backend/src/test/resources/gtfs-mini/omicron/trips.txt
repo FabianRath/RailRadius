@@ -1,0 +1,3 @@
+route_id,service_id,trip_id
+OR,ALL,OT1
+OR,ALL,OT2

@@ -4,20 +4,29 @@ import com.railradius.model.Connection;
 
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 /** Lays out {@link MergedTrips} as the arrays of a {@link TimetableStore}. */
 final class TimetableStoreBuilder {
+
+    private static final String LINE_SEPARATOR = " / ";
+    // What some feeds have in place of a line: its number ("91N", "145-W") or the train's ("Os 5015", "367 HARGITA")
+    private static final Pattern NO_LINE =
+            Pattern.compile("\\d+(?:-?\\p{L})?|\\d{3,} .*|\\p{L}+(?:-\\p{L})? \\d{3,}.*");
+    private static final Pattern DIGIT = Pattern.compile("\\d");
 
     private static final int SECONDS_SHIFT = Integer.SIZE;
     private static final long EVENT_MASK = 0xFFFF_FFFFL;
 
     /** Everything a TimetableStore holds except what it derives itself; tripQuality as {@link DataQuality#bits}. */
     record Parts(StationTable stations, int[] tripFirstEvent, int[] evStation, int[] evDepSec, int[] evArrSec,
-                 DayPatterns dayPatterns, int[] tripDayPattern, byte[] tripQuality, PackedStrings routeNames,
-                 int[] tripRouteName, PackedStrings tripIds, int[] depStart, int[] depSec, int[] depEvent) {}
+                 EventAccess access, DayPatterns dayPatterns, int[] tripDayPattern, byte[] tripQuality,
+                 PackedStrings routeNames, int[] tripRouteName, PackedStrings tripIds, int[] depStart, int[] depSec,
+                 int[] depEvent) {}
 
     private record Events(int[] tripFirstEvent, int[] station, int[] depSec, int[] arrSec) {}
 
@@ -41,6 +50,7 @@ final class TimetableStoreBuilder {
         Departures departures = departures(merged.stationIndexes().size(), events.station(), events.depSec());
         StationTable stations = StationTable.of(inIndexOrder(merged.stationIndexes()));
         return new Parts(stations, events.tripFirstEvent(), events.station(), events.depSec(), events.arrSec(),
+                EventAccess.of(trips, events.tripFirstEvent()),
                 dayPatterns.build(), tripDayPattern, tripQuality,
                 PackedStrings.of(inIndexOrder(routeNameIndexes)), tripRouteName, tripIds, departures.start(),
                 departures.seconds(), departures.events());
@@ -51,21 +61,22 @@ final class TimetableStoreBuilder {
      * the departures are derived from the events.
      */
     static Parts withoutTripNames(StationTable stations, int[] tripFirstEvent, int[] evStation, int[] evDepSec,
-                                  int[] evArrSec, DayPatterns dayPatterns, int[] tripDayPattern,
+                                  int[] evArrSec, EventAccess access, DayPatterns dayPatterns, int[] tripDayPattern,
                                   byte[] tripQuality) {
         int[] tripRouteName = new int[tripDayPattern.length];
         Arrays.fill(tripRouteName, TimetableStore.NO_ROUTE_NAME);
-        return withDerivedDepartures(stations, tripFirstEvent, evStation, evDepSec, evArrSec, dayPatterns,
+        return withDerivedDepartures(stations, tripFirstEvent, evStation, evDepSec, evArrSec, access, dayPatterns,
                 tripDayPattern, tripQuality, PackedStrings.of(List.of()), tripRouteName, PackedStrings.of(List.of()));
     }
 
     /** The parts of these trips, with the departures derived from their events. */
     static Parts withDerivedDepartures(StationTable stations, int[] tripFirstEvent, int[] evStation, int[] evDepSec,
-                                       int[] evArrSec, DayPatterns dayPatterns, int[] tripDayPattern,
+                                       int[] evArrSec, EventAccess access, DayPatterns dayPatterns,
+                                       int[] tripDayPattern,
                                        byte[] tripQuality, PackedStrings routeNames, int[] tripRouteName,
                                        PackedStrings tripIds) {
         Departures departures = departures(stations.size(), evStation, evDepSec);
-        return new Parts(stations, tripFirstEvent, evStation, evDepSec, evArrSec, dayPatterns, tripDayPattern,
+        return new Parts(stations, tripFirstEvent, evStation, evDepSec, evArrSec, access, dayPatterns, tripDayPattern,
                 tripQuality, routeNames, tripRouteName, tripIds, departures.start(), departures.seconds(), departures.events());
     }
 
@@ -94,12 +105,28 @@ final class TimetableStoreBuilder {
         return new Events(tripFirstEvent, station, depSec, arrSec);
     }
 
-    // Every connection of a trip carries its route's name; a trip without connections has none
+    /** The trip's line: every connection carries its route's name. A joined train's names are {@link #lineOf}. */
     private static int routeNameIndex(MergedTrips.Trip trip, Map<String, Integer> routeNameIndexes) {
-        return Arrays.stream(trip.legConnections()).filter(Objects::nonNull).map(Connection::getRouteName)
-                .filter(Objects::nonNull).findFirst()
-                .map(name -> routeNameIndexes.computeIfAbsent(name, k -> routeNameIndexes.size()))
-                .orElse(TimetableStore.NO_ROUTE_NAME);
+        List<String> names = Arrays.stream(trip.legConnections()).filter(Objects::nonNull)
+                .map(Connection::getRouteName).filter(Objects::nonNull).distinct().toList();
+        if (names.isEmpty()) return TimetableStore.NO_ROUTE_NAME;
+        return routeNameIndexes.computeIfAbsent(lineOf(names), name -> routeNameIndexes.size());
+    }
+
+    /**
+     * The lines of a train joined from parts of several ({@link ThroughTrains}), "S2 / REX7", once each however its
+     * feeds write it ("S 2", "RE" beside "RE11"), without the numbers some feeds have in their place.
+     */
+    static String lineOf(List<String> names) {
+        List<String> lines = names.stream().filter(name -> !NO_LINE.matcher(name).matches()).toList();
+        Map<String, String> bySpelling = new LinkedHashMap<>();
+        for (String line : lines.isEmpty() ? names.subList(0, 1) : lines) {
+            String spelling = line.replace(" ", "");
+            boolean lessExact = !DIGIT.matcher(spelling).find() && names.stream().map(name -> name.replace(" ", ""))
+                    .anyMatch(other -> other.matches(Pattern.quote(spelling) + "\\d+"));
+            if (!lessExact) bySpelling.putIfAbsent(spelling, line);
+        }
+        return String.join(LINE_SEPARATOR, bySpelling.values());
     }
 
     /** Each station's events with a leg, by departure time, equal times in event order. */

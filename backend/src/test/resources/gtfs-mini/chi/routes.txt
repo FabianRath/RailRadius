@@ -1,0 +1,3 @@
+route_id,route_short_name,route_long_name,route_type
+CE,EC,Chi Express,102
+CR,R,Chi Regional,2

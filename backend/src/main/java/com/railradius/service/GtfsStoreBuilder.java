@@ -21,6 +21,7 @@ class GtfsStoreBuilder {
     private final StationSanity stationSanity;
     private final StationDeduplicator deduplicator;
     private final NetworkRegions networkRegions;
+    private final StationDisplayNames stationDisplayNames;
     private final BinaryCacheStore binaryCacheStore;
 
     /** Fills {@code network}, which is empty, from the zips of the directory. */
@@ -44,7 +45,9 @@ class GtfsStoreBuilder {
         log.info("Total edges     : {}", network.edgeCount());
 
         progress.enter(GtfsLoadProgress.Phase.SAVING);
-        BinaryCacheStore.BinaryCacheData data = network.servedData(todayEpochDay);
+        BinaryCacheStore.BinaryCacheData served = network.servedData(todayEpochDay);
+        BinaryCacheStore.BinaryCacheData data =
+                served.withDisplayNames(stationDisplayNames.of(network, served.stations()));
         binaryCacheStore.save(data, zips);
         return data;
     }

@@ -1,0 +1,144 @@
+# What passengers see instead of a feed's internal train names (TrainNameRules). Each line replaces the first match of
+# a regular expression in one field; all lines of a feed apply in order. An empty result counts as missing: a train
+# without a headsign is headed for its last station, one without a name shows its number only.
+# Fields: name (route_short_name, else route_long_name), number (trip_short_name), category (the column in
+# train-category-columns.txt), headsign (trip_headsign), operator (agency_name),
+# direction (the route's name, taken for a train without a headsign; not looked at in a feed without such a line).
+# Format: source;field;pattern;replacement
+# "0083_FR"
+italy;name;^\d+_;
+# Internal line IDs such as "10017414", on every train without a name
+japan;name;^\d{5,}$;
+# "GBSPX -> FRPNO"
+eurostar;name;.*->.*;Eurostar
+# "SŽ Z01 1636718 0 (68181)": internal numbers, the last one is the route's ID
+slovenia;name;^SŽ .*$;
+# Every route is "Paris-Gare-de-Lyon/Milano Centrale"
+trenitalia-france;name;^.*/.*$;Frecciarossa
+# The trains to Milano end at Modane in the feed, but not in their route's name. The other routes also name trains that
+# turn round earlier
+trenitalia-france;direction;^.*/(?!Milano Centrale$).*$;
+trenitalia-france;direction;^.*/;
+brightline;name;.*;Brightline
+# "TGV" and "TGV 6461", in Spain
+spain-ouigo;name;^TGV$;OUIGO
+spain-ouigo;number;^TGV ;
+# "Ø Göteborg-Halmstad-Helsingborg-Malmö-Købe", cut off
+norway;name;^Ø .*$;Öresundståg
+# "KONYA-İZMİR (BASMANE)"
+turkey;name;^.*-.*$;
+turkey;headsign;^\d+ .*-.*$;
+# Codes of lines, by their names in route_long_name
+adelaide-metro;name;^BEL$;Belair
+adelaide-metro;name;^FLNDRS$;Flinders
+adelaide-metro;name;^GAW$;Gawler
+adelaide-metro;name;^GAWC$;Gawler Central
+adelaide-metro;name;^GRNG$;Grange
+adelaide-metro;name;^NOAR$;Noarlunga
+adelaide-metro;name;^OSBORN$;Osborne
+adelaide-metro;name;^OUTHA$;Outer Harbor
+adelaide-metro;name;^PTDOCK$;Port Dock
+adelaide-metro;name;^SALIS$;Salisbury
+adelaide-metro;name;^SEAFRD$;Seaford
+go-transit;name;^BR$;Barrie
+go-transit;name;^KI$;Kitchener
+go-transit;name;^LE$;Lakeshore East
+go-transit;name;^LW$;Lakeshore West
+go-transit;name;^MI$;Milton
+go-transit;name;^RH$;Richmond Hill
+go-transit;name;^ST$;Stouffville
+exo;name;^CA$;Candiac
+exo;name;^MA$;Mascouche
+exo;name;^SH$;Mont-Saint-Hilaire
+exo;name;^SJ$;Saint-Jérôme
+exo;name;^VH$;Vaudreuil/Hudson
+italy-cotral;name;^ROMALIDO$;Metromare
+italy-cotral;name;^RV(?:URB|EXT)$;Roma-Viterbo
+capitol-corridor;name;^CC$;Capitol Corridor
+# "SHBR", from Shorncliffe to Brisbane: the direction says it
+translink-seq;name;^[A-Z]{4}$;
+# Newlines, encoded for an address; a name has up to three
+japan;name;%0a;
+japan;name;%0a(?=.);
+japan;name;(?<=.)%0a;
+ireland;name;^rail$;
+# "Lisburn - Belfast Great Central", "Zilupe - Rīga": the route in place of a name
+northern-ireland;name;^.* - .*$;NIR
+latvia;name;^.* - .*$;Vivi
+israel;name;.*<->.*;
+latvia;headsign;^.* - .*$;
+# Trip IDs "OCESN12100F1187_F:OUI:FR:Line::..." hold the brand (CTE: a coach)
+france;category;^\w+_[A-Z]:([A-Z]+):.*$;$1
+france;category;^OCE.*$;
+france;category;^CTE$;Car TER
+france;category;^OUI$;TGV INOUI
+france;category;^OGO$;OUIGO
+france;category;^IC$;Intercités
+france;category;^ICN$;Intercités de nuit
+france;category;^LYR$;TGV Lyria
+france;category;^NAV$;Navette
+# The classic trains of OUIGO, and a coach
+france;category;^TRN$;OUIGO
+france;category;^CRE$;Car
+# Line letters without the network: "B", "H". TER trains keep their name, number and headsign.
+france-idf;name;^[A-E]$;RER $0
+france-idf;name;^[H-V]$;Transilien $0
+# Mission codes ("EEVE", "EEVE01") and internal numbers ("123465", "129600-129601") of the RER and Transilien trains
+france-idf;number;^[A-Z]{4}\d+$;
+france-idf;number;^1\d{5}(-\d+)?$;
+france-idf;headsign;^[A-Z]{4}$;
+france;operator;^OCEdefault$;SNCF VOYAGEURS
+# "SUD_IV15", the region's trains between Marseille and Nice
+france-trsi;name;.*;ZOU!
+france-trsi;operator;.*;Transdev
+# "Madrid – Sevilla"
+spain-iryo;name;.*;iryo
+# Czech trains under their timetable's number, and numbers the feed makes up ("CD 030", "1800054"). Both lines or
+# none: without the second alone, ThroughTrains would take 030 for the number of a train
+germany;name;^CD 0\d\d$;
+germany;number;^\d{7}$;
+# "vlexx1", "DB-Zug  (nicht VVS)1", "NE-Zug (VVS)"
+germany;operator;(?<=[\p{L})])\d$;
+germany;operator;^(?:DB|NE)-Zug .*$;
+austria;operator;^OEBB Personenverkehr AG Kundenservice$;ÖBB-Personenverkehr AG
+# "BLS-bls (BLS AG (bls))"
+switzerland;operator;^[^()]+ \((.+)\)$;$1
+switzerland;operator; \([a-z]+\)$;
+# "K (HL 19000)"
+finland;number;^[A-Z] \(HL .*$;
+# The brand of an express, not a direction
+spain-cercanias;headsign;^CIVIS$;
+# "K22/K22 BUS": trains whose line has buses too
+poland;category;^K22/K22 BUS(?:/R)?$;K22
+# Of the trains beyond too: 97-64 goes on to New York. For the others it is the last station
+via-rail;headsign;^Niagara Falls$;
+# In Chinese and Korean, always the last station, which has an English name
+china;headsign;.*;
+south-korea;headsign;.*;
+# Two trains in place of their line, from Gödöllő
+hungary-hev;name;^HÉV H1201/H1231$;H8
+# "HÉV H7049" on the line "H7": with its H the number would look like the line's name
+hungary-hev;number;^HÉV H;
+# "V01435 Praha jih vjezd", a junction
+czechia;headsign;^V\d+ .*$;
+# "S1 - 24014", "RE_11 - 2153"
+italy-trenord;number;^.* - ;
+marc;number;^Train ;
+# Copenhagen's S-trains: a line letter, and numbers ("611215") passengers never see
+denmark;name;^(A|Bx?|C|E|F|H)$;S-tog $1
+denmark;number;^6\d{5}$;
+# "London Waterloo to Southampton Central", cut off at 40 characters
+great-britain;headsign;.*;
+# "LW - Union Station GO"
+go-transit;headsign;^[A-Z]{2} - ;
+# "Pukekohe 1 Clockwise To Newmarket 2 Via ..."
+auckland;headsign;.*;
+# "W - TRE - T&P STATION"
+dart;headsign;.*;
+# "Southbound"
+sunrail;headsign;.*;
+# Station codes ("EKW")
+brightline;headsign;.*;
+frontrunner;headsign;^To ;
+west-coast-express;headsign;.*;
+costa-rica;headsign;.*;

@@ -15,6 +15,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -81,6 +83,29 @@ class BinaryCacheStoreTest {
                 .filteredOn(station -> station.getId().equals("alpha:A1") || station.getId().equals("testamerica:AM1"))
                 .extracting(Station::getId, Station::getRegion)
                 .containsExactlyInAnyOrder(tuple("alpha:A1", "europe"), tuple("testamerica:AM1", "north-america"));
+    }
+
+    @Test
+    void theNamesToShowAreStoredBesideTheFeedsNames() throws IOException {
+        BinaryCacheStore.BinaryCacheData data = GtfsTestFixtures.network(tempDir, "alpha").servedData(0)
+                .withDisplayNames(Map.of("alpha:A1", "Alphastadt"));
+        store().save(data, List.of());
+
+        BinaryCacheStore.BinaryCacheData restored = store().load().orElseThrow();
+        assertThat(restored.displayNames()).isEqualTo(data.displayNames());
+        assertThat(restored.stations()).isEqualTo(data.stations());
+    }
+
+    @Test
+    void theDirectionsOfAJoinedTrainsPartsAreStored() throws IOException {
+        BinaryCacheStore.BinaryCacheData data = GtfsTestFixtures.network(tempDir, "psi").servedData(0);
+        store().save(data, List.of());
+
+        TripInfos restored = store().load().orElseThrow().tripInfos();
+        assertThat(IntStream.range(0, restored.size()).mapToObj(restored::get))
+                .anyMatch(info -> !info.earlier().isEmpty())
+                .containsExactlyElementsOf(
+                        IntStream.range(0, restored.size()).mapToObj(data.tripInfos()::get).toList());
     }
 
     @Test

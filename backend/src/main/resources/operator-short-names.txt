@@ -1,0 +1,29 @@
+# Short names of the operators whose trains run on as another's (JoinedTrainInfo): a joined train shows all its
+# operators in one line. An operator not listed keeps its feed's name.
+# Format: name in the feed;short name
+Ceske Drahy;ČD
+České dráhy, a.s.;ČD
+Chemins de Fer Luxembourgeois;CFL
+DB Fernverkehr AG;DB Fernverkehr
+DB Regio AG;DB Regio
+DB Regio AG Bayern;DB Regio
+DB Regio AG Mitte Region Südwest;DB Regio
+DB Regio AG Nord;DB Regio
+DB Regio AG Südost;DB Regio
+Die Länderbahn CZ s.r.o.;Die Länderbahn
+Die Länderbahn GmbH DLB;Die Länderbahn
+Dänische Staatsbahnen;DSB
+GW Train Regio a.s.;GW Train Regio
+HZPP;HŽ
+MAV;MÁV
+Nederlandse Spoorwegen;NS
+OEBB Personenverkehr AG Kundenservice;ÖBB
+PKP INTERCITY S.A.;PKP Intercity
+SBB (Schweizerische Bundesbahnen SBB);SBB
+Schweizerische Bundesbahnen SBB;SBB
+SNCF VOYAGEURS;SNCF
+TRENITALIA;Trenitalia
+vogtlandbahn - Die Länderbahn GmbH DLB;Die Länderbahn
+ÖBB-Personenverkehr AG;ÖBB
+Österreichische Bundesbahnen;ÖBB
+Železničná spoločnosť Slovensko, a.s.;ZSSK

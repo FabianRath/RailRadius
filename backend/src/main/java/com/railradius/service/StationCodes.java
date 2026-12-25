@@ -28,7 +28,7 @@ final class StationCodes {
     /** The code in a canonical stop ID, by the first rule of its source that matches. */
     Optional<String> of(String stopId) {
         String source = StopIds.source(stopId);
-        String rawId = stopId.substring(source.length() + 1);
+        String rawId = StopIds.rawId(stopId);
         for (Rule rule : rules) {
             if (!rule.source().equals(source)) continue;
             Matcher matcher = rule.stopId().matcher(rawId);

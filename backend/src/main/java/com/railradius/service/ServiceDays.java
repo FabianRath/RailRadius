@@ -79,6 +79,10 @@ public record ServiceDays(int firstWord, long[] words) {
         return trimmed(firstWord, result);
     }
 
+    boolean isSameAs(ServiceDays other) {
+        return firstWord == other.firstWord && Arrays.equals(words, other.words);
+    }
+
     /** True if this service never runs; {@link #EVERY_DAY} runs on every day. */
     boolean isEmpty() {
         return this != EVERY_DAY && words.length == 0;
@@ -110,6 +114,24 @@ public record ServiceDays(int firstWord, long[] words) {
             result[i] = wordMovedBack(firstWord - 1 + i, dayShift);
         }
         return trimmed(firstWord - 1, result);
+    }
+
+    /** Every day dayShift days later; {@link #EVERY_DAY} stays as it is. */
+    ServiceDays movedLater(int dayShift) {
+        if (dayShift == 0 || this == EVERY_DAY) return this;
+        BitSet moved = new BitSet();
+        int firstDay = firstWord * DAYS_PER_WORD;
+        epochDays().forEach(day -> moved.set(day - firstDay));
+        return of(moved, firstDay + dayShift);
+    }
+
+    /** The days of this service on which {@code other} does not run; {@link #EVERY_DAY} loses only every day. */
+    ServiceDays minus(ServiceDays other) {
+        if (other == EVERY_DAY) return new ServiceDays(0, new long[0]);
+        if (this == EVERY_DAY) return this;
+        long[] result = words.clone();
+        for (int i = 0; i < result.length; i++) result[i] &= ~other.wordAt(firstWord + i);
+        return trimmed(firstWord, result);
     }
 
     private static ServiceDays trimmed(int firstWord, long[] words) {

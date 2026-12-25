@@ -1,0 +1,13 @@
+stop_id,stop_name,stop_lat,stop_lon,parent_station
+NA,Nu Start,45.0000,60.0000,
+NB,Nu Tunnel,45.0500,60.0500,
+NC,Nu Boarding Only,45.1000,60.1000,
+ND,Nu Leaving Only,45.4000,60.4000,
+NE,Nu End,45.6000,60.6000,
+NF,Nu Branch,45.2000,60.0000,
+NG,Nu South,45.3000,60.6000,
+NH,Nu Request,45.3500,60.6500,
+NI,Nu Terminus,45.4000,60.7000,
+NM,Nu Closed,45.0000,59.9000,
+NO,Nu Yard,45.2000,59.9000,
+NP,Nu Sidings,45.4500,60.7500,
