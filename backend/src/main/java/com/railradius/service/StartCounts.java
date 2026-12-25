@@ -1,7 +1,6 @@
 package com.railradius.service;
 
 import com.railradius.model.Station;
-import com.railradius.service.SearchRequestValidator.ValidSearch;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
@@ -49,7 +48,7 @@ public class StartCounts {
         this.file = Path.of(file).toAbsolutePath();
     }
 
-    public void count(ValidSearch search) {
+    public void count(SearchOptions search) {
         add(startOf(search), 1);
     }
 
@@ -96,11 +95,10 @@ public class StartCounts {
                 start.minTransferMinutes(), start.maxTransferMinutes(), start.maxJourneyMinutes(), searches);
     }
 
-    private static Start startOf(ValidSearch search) {
-        SearchOptions options = search.options();
-        Integer maxJourneyMinutes = search.maxJourneyMinutes() == Integer.MAX_VALUE
-                ? null : search.maxJourneyMinutes();
-        return new Start(options.startId(), options.maxTransfers(), options.minTransferMins(),
-                options.maxTransferMins(), maxJourneyMinutes);
+    private static Start startOf(SearchOptions search) {
+        Integer maxJourneyMinutes = search.maxJourneyMins() == SearchOptions.NO_JOURNEY_LIMIT
+                ? null : search.maxJourneyMins();
+        return new Start(search.startId(), search.maxTransfers(), search.minTransferMins(), search.maxTransferMins(),
+                maxJourneyMinutes);
     }
 }

@@ -1,6 +1,7 @@
 //! The engine's native interface (#273), which the server calls through Java's FFM API (`NativeEngine`): the server
-//! hands over its `TimetableStore`'s columns once per load, then runs searches on them round by round and copies each
-//! result's columns into a `CompactResult`. Station, trip and event indices are the server's own.
+//! hands over its `TimetableStore`'s columns for the timetable of a mode, a horizon and a day, then runs searches on it
+//! round by round and copies each result's columns into a `CompactResult`. Station, trip and event indices are the
+//! server's own.
 //!
 //! A function that fails answers null or a negative code, with its message in the calling thread's last error
 //! ([`railradius_error`]). A panic is such a failure too: the native build unwinds (`scripts/engine.sh`), so it never
@@ -13,15 +14,20 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::days::{DayPatterns, Horizon, Mode};
-use crate::search::{RoundSearch, Scratch};
-use crate::store::{Parts, Store};
+use crate::days::{Horizon, Mode, day_patterns};
+use crate::search::build::build;
+use crate::search::columns::{Columns, ColumnsSource};
+use crate::search::lists::trip_of;
+use crate::search::search::{Query, Rounds, Scratch};
+use crate::search::timetable::Timetable;
 
 const NO_ROUND: i64 = -1;
 const STOPPED: i64 = -2;
 const FAILED: i64 = -3;
 const NO_START: i32 = -1;
 const NO_DEADLINE: i64 = i64::MAX;
+const NO_JOURNEY_LIMIT: i32 = i32::MAX;
+const NO_LABEL: i32 = -1;
 
 // What railradius_result_column hands out, in Java's CompactResult.Labels order, then the chosen paths
 const COLUMN_TRIP: i32 = 0;
@@ -37,43 +43,27 @@ thread_local! {
     static LAST_ERROR: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
-/// One load's store, and the scratches of the searches that ran on it, one per search running at once.
-pub struct ServerStore {
-    store: Arc<Store>,
+/// A timetable, and the scratches of the searches that ran on it, one per search running at once.
+pub struct ServerTimetable {
+    table: Timetable,
     idle: Mutex<Vec<Scratch>>,
-    // Per horizon, the trips' day masks as of the day they were last worked out for
-    masks: Mutex<[Option<(i32, Arc<[u64]>)>; 2]>,
-    // How many a search on the store may use
+    // How many a search on it may use
     threads: usize,
-}
-
-impl ServerStore {
-    fn masks(&self, horizon: Horizon, today: i32) -> Arc<[u64]> {
-        let mut masks = self.masks.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let known = &mut masks[horizon as usize];
-        if let Some((_, masks)) = known.as_ref().filter(|(day, _)| *day == today) {
-            return Arc::clone(masks);
-        }
-        let worked_out: Arc<[u64]> = self.store.day_patterns.horizon_masks(horizon, today).into();
-        *known = Some((today, Arc::clone(&worked_out)));
-        worked_out
-    }
-
-    fn scratch(&self) -> Scratch {
-        let idle = self.idle.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).pop();
-        idle.unwrap_or_else(|| Scratch::new(&self.store))
-    }
 }
 
 /// A search and its latest round's paths and result, which Java reads from its memory.
 pub struct ServerSearch {
-    owner: Arc<ServerStore>,
-    search: Option<RoundSearch>,
+    owner: Arc<ServerTimetable>,
+    // None without a start or once the search failed
+    running: Option<(Rounds, Scratch)>,
+    deadline: Option<Instant>,
     // Per path the round added: station, transfers, minutes, 1 if estimated
     round_paths: Vec<i32>,
-    result: Option<ResultColumns>,
+    result: ResultColumns,
 }
 
+/// The labels of the found paths' rides, and per station where its path's last one is.
+#[derive(Default)]
 struct ResultColumns {
     trip: Vec<i32>,
     previous: Vec<i32>,
@@ -83,10 +73,53 @@ struct ResultColumns {
     transfers: Vec<u8>,
     chosen_start: Vec<i32>,
     chosen_labels: Vec<i32>,
-    max_transfers: i32,
 }
 
-/// Copies the server's store columns ([`railradius_store_build`] then derives the store from them): `trip_first_event`
+impl ResultColumns {
+    fn of(table: &Timetable, scratch: &Scratch) -> ResultColumns {
+        let mut columns = ResultColumns { chosen_start: vec![0], ..ResultColumns::default() };
+        // Per ride the label of the one before it, which every path with the ride shares
+        let mut label_before = vec![NO_LABEL; scratch.rides.len()];
+        let mut chain = Vec::new();
+        for &path in &scratch.paths {
+            // From the last ride back to one whose label before is known, then on
+            chain.clear();
+            let (mut number, mut transfers) = (path.ride, path.transfers);
+            for (ride, left_at) in scratch.rides_back(path) {
+                chain.push((number, ride, left_at, transfers));
+                if label_before[number as usize] != NO_LABEL {
+                    break;
+                }
+                (number, transfers) = (ride.previous, transfers.wrapping_sub(1));
+            }
+            let mut previous = chain.last().map_or(NO_LABEL, |&(number, ..)| label_before[number as usize]);
+            for &(number, ride, left_at, transfers) in chain.iter().rev() {
+                label_before[number as usize] = previous;
+                let board = table.departures.place(ride.departure as usize);
+                let alight = table.arrivals.place(left_at as usize);
+                let trip = table.trip_id[trip_of(board)];
+                // The first part of a trip starts at its first stop
+                let first_part = (0..=trip_of(board)).rev().take_while(|&part| table.trip_id[part] == trip).last();
+                let first_event = table.trip_event[first_part.expect("the trip's own part")];
+                let index = |place: u32| (table.event(place) - first_event as usize) as i16;
+                columns.trip.push(trip as i32);
+                columns.previous.push(previous);
+                columns.duration_minutes.push(table.arrival_minute(left_at as usize) - i32::from(ride.start));
+                columns.board_idx.push(index(board));
+                columns.alight_idx.push(index(alight));
+                columns.transfers.push(transfers);
+                previous = columns.trip.len() as i32 - 1;
+            }
+            if previous != NO_LABEL {
+                columns.chosen_labels.push(previous);
+            }
+            columns.chosen_start.push(columns.chosen_labels.len() as i32);
+        }
+        columns
+    }
+}
+
+/// Copies the server's store columns ([`railradius_timetable_build`] then builds from them): `trip_first_event`
 /// has one entry more than there are trips, the event columns one per event, `pattern_word_start` one more than
 /// there are day patterns. It only copies, so Java may hand it heap arrays without letting the GC run meanwhile.
 ///
@@ -104,12 +137,12 @@ pub unsafe extern "C" fn railradius_store_columns(
     pattern_first_word: *const i32, pattern_word_start: *const i32, pattern_count: i64,
     pattern_words: *const u64, pattern_words_len: i64,
     every_day_patterns: *const i32, every_day_len: i64,
-) -> *mut Parts {
-    let copied_parts = guarded(|| {
+) -> *mut Columns {
+    let copied_columns = guarded(|| {
         let trip_count = trip_bound_count - 1;
         // SAFETY: the caller's contract
         Ok(unsafe {
-            Parts {
+            Columns {
                 station_count: station_count as usize,
                 trip_first_event: copied(trip_first_event, trip_bound_count),
                 ev_station: copied(ev_station, event_count),
@@ -117,83 +150,88 @@ pub unsafe extern "C" fn railradius_store_columns(
                 ev_arr_sec: copied(ev_arr_sec, event_count),
                 no_boarding: copied(no_boarding, access_len),
                 no_alighting: copied(no_alighting, access_len),
-                day_patterns: DayPatterns::from_columns(slice(pattern_first_word, pattern_count),
-                                                        slice(pattern_word_start, pattern_count + 1),
-                                                        slice(pattern_words, pattern_words_len),
-                                                        slice(every_day_patterns, every_day_len)),
+                day_patterns: day_patterns(slice(pattern_first_word, pattern_count),
+                                           slice(pattern_word_start, pattern_count + 1),
+                                           slice(pattern_words, pattern_words_len),
+                                           slice(every_day_patterns, every_day_len)),
                 trip_day_pattern: copied(trip_day_pattern, trip_count),
                 trip_quality: copied(trip_quality, trip_count),
                 regular_departure: copied(regular_departure, regular_departure_len),
             }
         })
     });
-    copied_parts.map_or(std::ptr::null_mut(), |parts| Box::into_raw(Box::new(parts)))
+    copied_columns.map_or(std::ptr::null_mut(), |columns| Box::into_raw(Box::new(columns)))
 }
 
-/// The store of the columns, which it takes, each search on it spread over up to `threads` threads; null if they
-/// don't make one.
+/// The timetable of the columns, which it takes, for searches in the mode and over the horizon as a request names them,
+/// today an epoch day; each search on it spreads over up to `threads` threads. Null if they don't make one.
 ///
 /// # Safety
-/// `parts` came from [`railradius_store_columns`] and is passed here once.
+/// `columns` came from [`railradius_store_columns`] and is passed here once; the texts are UTF-8 of their lengths.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn railradius_store_build(parts: *mut Parts, threads: i32) -> *const ServerStore {
+pub unsafe extern "C" fn railradius_timetable_build(
+    columns: *mut Columns, mode: *const u8, mode_len: i64, horizon: *const u8, horizon_len: i64, today: i32,
+    threads: i32,
+) -> *const ServerTimetable {
     // SAFETY: the caller's contract
-    let parts = unsafe { Box::from_raw(parts) };
+    let (columns, mode, horizon) =
+        unsafe { (Box::from_raw(columns), text(mode, mode_len), text(horizon, horizon_len)) };
     let built = guarded(|| {
-        Ok(ServerStore {
-            store: Arc::new(Store::new(*parts)?),
+        let (mode, horizon) = (Mode::parse(&mode)?, Horizon::parse(&horizon)?);
+        if mode == Mode::Network {
+            return Err("No timed search in the network mode".to_string());
+        }
+        Ok(ServerTimetable {
+            table: build(&ColumnsSource::new(&columns), today, mode, horizon)?,
             idle: Mutex::new(Vec::new()),
-            masks: Mutex::new([None, None]),
-            threads: usize::try_from(threads).map_err(|_| "Negative threads".to_string())?,
+            threads: usize::try_from(threads).map_err(|_| "Negative threads".to_string())?.max(1),
         })
     });
-    built.map_or(std::ptr::null(), |store| Arc::into_raw(Arc::new(store)))
+    built.map_or(std::ptr::null(), |timetable| Arc::into_raw(Arc::new(timetable)))
 }
 
-/// Lets go of the store; searches still running on it keep it until they are closed.
+/// Lets go of the timetable; searches still running on it keep it until they are closed.
 ///
 /// # Safety
-/// `store` came from [`railradius_store_new`] and is freed once.
+/// `timetable` came from [`railradius_timetable_build`] and is freed once.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn railradius_store_free(store: *const ServerStore) {
+pub unsafe extern "C" fn railradius_timetable_free(timetable: *const ServerTimetable) {
     // SAFETY: the caller's contract
-    drop(unsafe { Arc::from_raw(store) });
+    drop(unsafe { Arc::from_raw(timetable) });
 }
 
-/// Starts a search from the station index ([`NO_START`] for a start the store doesn't know: it finds nothing), in
-/// the mode and over the horizon as a request names them, today an epoch day. It stops once `deadline_nanos` from
-/// now have passed (`i64::MAX`: never). Null if it can't start.
+/// Starts a search from the station index ([`NO_START`] for a start the store doesn't know: it finds nothing), for
+/// journeys of at most so many minutes ([`NO_JOURNEY_LIMIT`]: any). It stops once `deadline_nanos` from now have passed
+/// (`i64::MAX`: never). Null if it can't start.
 ///
 /// # Safety
-/// `store` is live; the texts are UTF-8 of their lengths.
+/// `timetable` is live.
 #[unsafe(no_mangle)]
-#[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn railradius_search_start(
-    store: *const ServerStore, start: i32, max_transfers: i32, min_wait_minutes: i32, max_wait_minutes: i32,
-    mode: *const u8, mode_len: i64, horizon: *const u8, horizon_len: i64, today: i32, deadline_nanos: i64,
+    timetable: *const ServerTimetable, start: i32, max_transfers: i32, min_wait_minutes: i32, max_wait_minutes: i32,
+    max_journey_minutes: i32, deadline_nanos: i64,
 ) -> *mut ServerSearch {
     let started = guarded(|| {
-        // SAFETY: the caller's contract; the Arc the store's pointer holds stays with the caller
+        // SAFETY: the caller's contract; the Arc the timetable's pointer holds stays with the caller
         let owner = unsafe {
-            Arc::increment_strong_count(store);
-            Arc::from_raw(store)
+            Arc::increment_strong_count(timetable);
+            Arc::from_raw(timetable)
         };
-        // SAFETY: the caller's contract
-        let (mode, horizon) = unsafe { (text(mode, mode_len), text(horizon, horizon_len)) };
-        let (mode, horizon) = (Mode::parse(&mode)?, Horizon::parse(&horizon)?);
-        let start = if start == NO_START { None } else { Some(start as usize) };
         let max_transfers = usize::try_from(max_transfers).map_err(|_| "Negative transfers".to_string())?;
-        let mut search = RoundSearch::start(Arc::clone(&owner.store), owner.masks(horizon, today), owner.scratch(),
-                                            start, max_transfers, min_wait_minutes, max_wait_minutes, mode, horizon,
-                                            today)?;
-        search.use_threads(owner.threads);
-        if deadline_nanos != NO_DEADLINE {
-            let deadline = Instant::now().checked_add(Duration::from_nanos(deadline_nanos.max(0) as u64));
-            if let Some(deadline) = deadline {
-                search.stop_after(deadline);
-            }
-        }
-        Ok(ServerSearch { owner, search: Some(search), round_paths: Vec::new(), result: None })
+        let running = (start != NO_START).then(|| {
+            let rounds = Rounds::new(&owner.table, Query {
+                start: start as usize,
+                min_wait_minutes,
+                max_wait_minutes,
+                max_transfers,
+                max_journey_minutes: Some(max_journey_minutes).filter(|&minutes| minutes != NO_JOURNEY_LIMIT),
+            });
+            let idle = owner.idle.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).pop();
+            (rounds, idle.unwrap_or_else(|| Scratch::new(&owner.table, owner.threads)))
+        });
+        let deadline = Some(deadline_nanos).filter(|&nanos| nanos != NO_DEADLINE)
+            .and_then(|nanos| Instant::now().checked_add(Duration::from_nanos(nanos.max(0) as u64)));
+        Ok(ServerSearch { owner, running, deadline, round_paths: Vec::new(), result: ResultColumns::default() })
     });
     started.map_or(std::ptr::null_mut(), |search| Box::into_raw(Box::new(search)))
 }
@@ -206,26 +244,24 @@ pub unsafe extern "C" fn railradius_search_start(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn railradius_search_next_round(search: *mut ServerSearch) -> i64 {
     // SAFETY: the caller's contract
-    let search = unsafe { &mut *search };
+    let ServerSearch { owner, running, deadline, round_paths, .. } = unsafe { &mut *search };
+    round_paths.clear();
+    let Some((rounds, scratch)) = running else { return NO_ROUND };
+    if rounds.has_next(scratch) && deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+        return STOPPED;
+    }
     let ran = guarded(|| {
-        let running = search.search.as_mut().ok_or("The search failed")?;
-        search.round_paths.clear();
-        let round_paths = &mut search.round_paths;
-        let ran = running.next_round(|paths| {
-            for (station, path) in paths {
-                round_paths.extend([station as i32, path.transfers, path.duration_minutes, i32::from(path.estimated)]);
-            }
-        });
-        Ok(if ran {
-            (search.round_paths.len() / 4) as i64
-        } else if running.stopped() {
-            STOPPED
-        } else {
-            NO_ROUND
-        })
+        let table = &owner.table;
+        let Some(stations) = rounds.next(table, scratch) else { return Ok(NO_ROUND) };
+        for &station in &stations {
+            let path = scratch.paths[station as usize];
+            round_paths.extend([station as i32, i32::from(path.transfers), i32::from(path.minutes),
+                                i32::from(scratch.is_estimated(table, path))]);
+        }
+        Ok(stations.len() as i64)
     });
     ran.unwrap_or_else(|()| {
-        search.search = None;
+        *running = None;
         FAILED
     })
 }
@@ -241,7 +277,7 @@ pub unsafe extern "C" fn railradius_search_round_paths(search: *const ServerSear
     unsafe { (*search).round_paths.as_ptr() }
 }
 
-/// Works out the result of the rounds so far, whose columns [`railradius_result_column`] then hands out: 0, or
+/// Works out the result of the finished search, whose columns [`railradius_result_column`] then hands out: 0, or
 /// [`FAILED`].
 ///
 /// # Safety
@@ -249,36 +285,26 @@ pub unsafe extern "C" fn railradius_search_round_paths(search: *const ServerSear
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn railradius_search_result(search: *mut ServerSearch) -> i64 {
     // SAFETY: the caller's contract
-    let search = unsafe { &mut *search };
+    let ServerSearch { owner, running, result, .. } = unsafe { &mut *search };
     let worked_out = guarded(|| {
-        let result = search.search.as_mut().ok_or("The search failed")?.result();
-        let (labels, chosen, max_transfers) = result.parts();
-        Ok(ResultColumns {
-            trip: labels.trip.clone(),
-            previous: labels.previous.clone(),
-            duration_minutes: labels.duration_minutes.iter().map(|&minutes| i32::from(minutes)).collect(),
-            board_idx: labels.board_idx.clone(),
-            alight_idx: labels.alight_idx.clone(),
-            transfers: labels.transfers.clone(),
-            chosen_start: chosen.start.iter().map(|&start| start as i32).collect(),
-            chosen_labels: chosen.labels.clone(),
-            max_transfers,
-        })
+        Ok(running.as_ref().map_or_else(
+            || ResultColumns { chosen_start: vec![0; owner.table.station_count + 1], ..ResultColumns::default() },
+            |(_, scratch)| ResultColumns::of(&owner.table, scratch)))
     });
     match worked_out {
         Ok(columns) => {
-            search.result = Some(columns);
+            *result = columns;
             0
         }
         Err(()) => {
-            search.search = None;
+            *running = None;
             FAILED
         }
     }
 }
 
-/// One column of the result ([`COLUMN_TRIP`] and on) and its length; null for an unknown column or before
-/// [`railradius_search_result`].
+/// One column of the result ([`COLUMN_TRIP`] and on) and its length, after [`railradius_search_result`]; null for an
+/// unknown column.
 ///
 /// # Safety
 /// `search` is live; `len` points to an i64. The values last until the search's next call.
@@ -286,7 +312,7 @@ pub unsafe extern "C" fn railradius_search_result(search: *mut ServerSearch) -> 
 pub unsafe extern "C" fn railradius_result_column(search: *const ServerSearch, column: i32, len: *mut i64)
                                                   -> *const c_void {
     // SAFETY: the caller's contract
-    let Some(result) = (unsafe { &(*search).result }) else { return std::ptr::null() };
+    let result = unsafe { &(*search).result };
     let (ptr, count): (*const c_void, usize) = match column {
         COLUMN_TRIP => (result.trip.as_ptr().cast(), result.trip.len()),
         COLUMN_PREVIOUS => (result.previous.as_ptr().cast(), result.previous.len()),
@@ -303,17 +329,7 @@ pub unsafe extern "C" fn railradius_result_column(search: *const ServerSearch, c
     ptr
 }
 
-/// The most transfers a path of the result may have: fewer than the search's while it has rounds left.
-///
-/// # Safety
-/// `search` is live, after [`railradius_search_result`].
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn railradius_result_max_transfers(search: *const ServerSearch) -> i32 {
-    // SAFETY: the caller's contract
-    unsafe { (*search).result.as_ref().map_or(-1, |result| result.max_transfers) }
-}
-
-/// Ends the search; its scratch goes to the next search on the store, unless the search failed.
+/// Ends the search; its scratch goes to the next search on the timetable, unless the search failed.
 ///
 /// # Safety
 /// `search` came from [`railradius_search_start`] and is closed once.
@@ -321,8 +337,8 @@ pub unsafe extern "C" fn railradius_result_max_transfers(search: *const ServerSe
 pub unsafe extern "C" fn railradius_search_close(search: *mut ServerSearch) {
     // SAFETY: the caller's contract
     let search = unsafe { Box::from_raw(search) };
-    if let Some(running) = search.search {
-        search.owner.idle.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(running.into_scratch());
+    if let Some((_, scratch)) = search.running {
+        search.owner.idle.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(scratch);
     }
 }
 
@@ -382,67 +398,64 @@ unsafe fn text(ptr: *const u8, len: i64) -> String {
 mod tests {
     use super::*;
 
-    /// A store of one trip from station 0 at 08:00 to station 1 at 08:20, every day.
-    fn one_trip_store() -> *const ServerStore {
+    /// The timetable of one trip from station 0 at 08:00 to station 1 at 08:20, every day.
+    fn one_trip_timetable() -> *const ServerTimetable {
         let (trip_first_event, ev_station, ev_dep_sec, ev_arr_sec) = ([0, 2], [0, 1], [28_800, -1], [-1, 30_000]);
         let (trip_day_pattern, trip_quality, regular_departure) = ([0], [0u8], [0b11u64]);
         let (no_boarding, no_alighting) = ([0u64], [0u64]);
         let (first_words, word_start, every_day) = ([0], [0, 0], [0]);
         // SAFETY: each pointer has the length passed with it
         unsafe {
-            let parts = railradius_store_columns(2, trip_first_event.as_ptr(), 2, ev_station.as_ptr(),
-                                                 ev_dep_sec.as_ptr(), ev_arr_sec.as_ptr(), 2,
-                                                 no_boarding.as_ptr(), no_alighting.as_ptr(), 1,
-                                                 trip_day_pattern.as_ptr(), trip_quality.as_ptr(),
-                                                 regular_departure.as_ptr(), 1, first_words.as_ptr(),
-                                                 word_start.as_ptr(), 1, [0u64; 0].as_ptr(), 0, every_day.as_ptr(), 1);
-            railradius_store_build(parts, 2)
+            let columns = railradius_store_columns(2, trip_first_event.as_ptr(), 2, ev_station.as_ptr(),
+                                                   ev_dep_sec.as_ptr(), ev_arr_sec.as_ptr(), 2,
+                                                   no_boarding.as_ptr(), no_alighting.as_ptr(), 1,
+                                                   trip_day_pattern.as_ptr(), trip_quality.as_ptr(),
+                                                   regular_departure.as_ptr(), 1, first_words.as_ptr(),
+                                                   word_start.as_ptr(), 1, [0u64; 0].as_ptr(), 0, every_day.as_ptr(),
+                                                   1);
+            railradius_timetable_build(columns, b"live".as_ptr(), 4, b"4w".as_ptr(), 2, 20_000, 2)
         }
-    }
-
-    fn start(store: *const ServerStore, deadline_nanos: i64) -> *mut ServerSearch {
-        // SAFETY: the store is live, the texts have their lengths
-        unsafe { railradius_search_start(store, 0, 2, 0, 180, b"live".as_ptr(), 4, b"4w".as_ptr(), 2, 20_000,
-                                         deadline_nanos) }
     }
 
     #[test]
     fn a_search_hands_out_its_rounds_and_its_result_as_columns() {
-        let store = one_trip_store();
-        let search = start(store, NO_DEADLINE);
-        // SAFETY: store and search are live until freed at the end
+        let timetable = one_trip_timetable();
+        // SAFETY: timetable and search are live until freed at the end
         unsafe {
-            railradius_store_free(store);
+            let search = railradius_search_start(timetable, 0, 2, 0, 180, NO_JOURNEY_LIMIT, NO_DEADLINE);
+            railradius_timetable_free(timetable);
             assert_eq!(railradius_search_next_round(search), 1);
             assert_eq!(std::slice::from_raw_parts(railradius_search_round_paths(search), 4), [1, 0, 20, 0]);
-            // Round 1 boards nothing at station 1, so no round follows it
-            assert_eq!(railradius_search_next_round(search), 0);
-            assert_eq!(railradius_search_next_round(search), NO_ROUND);
+            while railradius_search_next_round(search) != NO_ROUND {
+                assert!((*search).round_paths.is_empty());
+            }
             assert_eq!(railradius_search_result(search), 0);
-            let mut len = 0;
-            let trips = railradius_result_column(search, COLUMN_TRIP, &mut len).cast::<i32>();
-            assert_eq!(std::slice::from_raw_parts(trips, len as usize), [0]);
-            let chosen = railradius_result_column(search, COLUMN_CHOSEN_START, &mut len).cast::<i32>();
-            assert_eq!(std::slice::from_raw_parts(chosen, len as usize), [0, 0, 1]);
-            assert_eq!(railradius_result_max_transfers(search), 2);
+            let column = |column| {
+                let mut len = 0;
+                let values = railradius_result_column(search, column, &mut len).cast::<i32>();
+                std::slice::from_raw_parts(values, len as usize)
+            };
+            assert_eq!((column(COLUMN_TRIP), column(COLUMN_DURATION_MINUTES)), (&[0][..], &[20][..]));
+            assert_eq!(column(COLUMN_CHOSEN_START), [0, 0, 1]);
             railradius_search_close(search);
         }
     }
 
     #[test]
-    fn a_search_past_its_deadline_stops_before_its_next_round_and_runs_none_after() {
-        let store = one_trip_store();
-        let search = start(store, 0);
-        // SAFETY: store and search are live until freed at the end
+    fn a_search_past_its_deadline_or_without_a_start_runs_no_round() {
+        let timetable = one_trip_timetable();
+        // SAFETY: timetable and searches are live until freed at the end
         unsafe {
-            assert_eq!(railradius_search_next_round(search), 1);
-            assert_eq!(railradius_search_next_round(search), STOPPED);
-            assert!(!(*search).search.as_ref().unwrap().has_next_round());
-            railradius_search_close(search);
-            let again = start(store, NO_DEADLINE);
-            assert_eq!(railradius_search_next_round(again), 1);
-            railradius_search_close(again);
-            railradius_store_free(store);
+            for (start, deadline, answer) in [(0, 0, STOPPED), (NO_START, NO_DEADLINE, NO_ROUND)] {
+                let search = railradius_search_start(timetable, start, 2, 0, 180, NO_JOURNEY_LIMIT, deadline);
+                assert_eq!(railradius_search_next_round(search), answer);
+                if answer == NO_ROUND {
+                    assert_eq!(railradius_search_result(search), 0);
+                    assert_eq!((*search).result.chosen_start, [0; 3]);
+                }
+                railradius_search_close(search);
+            }
+            railradius_timetable_free(timetable);
         }
     }
 

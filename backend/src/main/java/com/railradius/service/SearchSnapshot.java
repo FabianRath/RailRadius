@@ -30,9 +30,9 @@ import java.util.zip.GZIPOutputStream;
  * depend on today (B31), so the dump pins it.
  * <p>
  * The gtfs-mini dumps are checked by SearchSnapshotTest. For dev and full data, {@link #main} dumps the starts of one
- * set in {@code docs/bench-stations.txt} from a binary cache file. The browser engine has no trip IDs, so it writes
- * its rides as store positions ({@link RideFormat#STORE_POSITIONS}), which the build check compares with the JVM's
- * (#10).
+ * set in {@code docs/bench-stations.txt} from a binary cache file. The browser engine has no trip IDs, so
+ * its build check compares what it shows with a dump whose rides are store positions
+ * ({@link RideFormat#STORE_POSITIONS}, #10).
  * <p>
  * Two modes (GLOSSARY.md, "same result"): strict names the train of each ride, by trip ID or store position, so it
  * proves a change picked the very same trains. Same result ({@link RideFormat#STATIONS_AND_TIMES}) names each ride
@@ -42,6 +42,7 @@ import java.util.zip.GZIPOutputStream;
 @Slf4j
 final class SearchSnapshot {
 
+    // The recordings' own, below the most a search may have: more rounds would only make them longer
     private static final int MAX_TRANSFERS = 5;
     // The API's defaults for a request without a transfer window
     private static final int MIN_TRANSFER_MINUTES = 0;
@@ -102,8 +103,10 @@ final class SearchSnapshot {
             for (int maxTransfers = 0; maxTransfers <= MAX_TRANSFERS; maxTransfers++) {
                 out.write("## " + startId + " maxTransfers " + maxTransfers + "\n");
                 // No deadline: the oracle must answer every search, however slow the machine
-                CompactResult result = search.search(startId, maxTransfers, MIN_TRANSFER_MINUTES,
-                        MAX_TRANSFER_MINUTES, mode, horizon, NativeReachabilitySearch.NO_DEADLINE, roundPaths -> {});
+                SearchOptions options = new SearchOptions(startId, maxTransfers, MIN_TRANSFER_MINUTES,
+                        MAX_TRANSFER_MINUTES, mode, horizon);
+                CompactResult result =
+                        search.search(options, NativeReachabilitySearch.NO_DEADLINE, roundPaths -> {});
                 Map<String, List<CompactResult.PathSummary>> pathsByStation = new TreeMap<>();
                 result.forEachStation(pathsByStation::put);
                 for (Map.Entry<String, List<CompactResult.PathSummary>> station : pathsByStation.entrySet()) {

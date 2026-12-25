@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.dto.FoundStations;
 import com.railradius.dto.JourneyLeg;
 import com.railradius.dto.ReachableStation;
 import com.railradius.dto.ReachableStationSummary;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitter;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
@@ -33,8 +35,8 @@ import static org.assertj.core.api.Assertions.tuple;
 
 class ReachabilityServiceTest {
 
-    // What SearchRateLimiter charges for the biggest search: 5 transfers at the 360-min max wait
-    private static final int BIG_SEARCH_COST = 87;
+    // What SearchRateLimiter charges over the 4 weeks for 10 transfers at the 360-min max wait
+    private static final int BIG_SEARCH_COST = 36;
     private static final int SERVICE_UNAVAILABLE = 503;
     private static final int FRIDAY = 5;
     // More transfers than any fixture journey takes
@@ -216,7 +218,7 @@ class ReachabilityServiceTest {
         ReachabilityService service = serviceWithBudgetForOneBigSearch(cache);
         List<SearchRequest> invalid = List.of(
                 request("alpha:A1", -1, 0, 180, null),
-                request("alpha:A1", 6, 0, 180, null),
+                request("alpha:A1", 11, 0, 180, null),
                 request("alpha:A1", 1, -1, 180, null),
                 request("alpha:A1", 1, 0, 361, null),
                 request("alpha:A1", 1, 30, 20, null),
@@ -228,7 +230,7 @@ class ReachabilityServiceTest {
 
         for (SearchRequest request : invalid) {
             RecordingEmitter emitter = new RecordingEmitter();
-            service.calculateReachabilityStreaming(VISITOR, request, emitter);
+            service.calculateReachabilityStreaming(VISITOR, request, null, emitter);
 
             assertThat(emitter.texts).as("%s", request).anyMatch(text -> text.contains("event:error"));
             assertThat(emitter.completed).isTrue();
@@ -238,7 +240,7 @@ class ReachabilityServiceTest {
         assertThat(cache.contains(new SearchOptions("alpha:NOPE", 1, 0, 180, NetworkMode.LIVE,
                 SearchHorizon.FOUR_WEEKS))).isFalse();
         RecordingEmitter fullBudget = new RecordingEmitter();
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 5), fullBudget);
+        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 5), null, fullBudget);
         assertThat(fullBudget.done().get("total")).isEqualTo(fullBudget.streamedStopIds().size());
     }
 
@@ -563,17 +565,10 @@ class ReachabilityServiceTest {
         // A2 (30 min) and A3/B1 (60 min) fit into 1 h, B2 (120 min) does not
         RecordingEmitter emitter = new RecordingEmitter();
         ReachabilityService service = service(gtfs);
-        service.calculateReachabilityStreaming(VISITOR, request("alpha:A1", 1, 0, 180, 1.0), emitter);
+        service.calculateReachabilityStreaming(VISITOR, request("alpha:A1", 1, 0, 180, 1.0), null, emitter);
 
-        long streamedCount = emitter.payloads.stream()
-                .filter(List.class::isInstance)
-                .mapToLong(batch -> ((List<?>) batch).size())
-                .sum();
-        Map<?, ?> done = emitter.payloads.stream()
-                .filter(Map.class::isInstance).map(Map.class::cast)
-                .findFirst().orElseThrow();
-        assertThat(streamedCount).isEqualTo(2);
-        assertThat(done.get("total")).isEqualTo(2);
+        assertThat(emitter.streamedStations()).hasSize(2);
+        assertThat(emitter.done().get("total")).isEqualTo(2);
     }
 
     @Test
@@ -582,9 +577,9 @@ class ReachabilityServiceTest {
         SearchRequest request = request("alpha:A1", 1, 0, 180, null);
 
         RecordingEmitter first = new RecordingEmitter();
-        service.calculateReachabilityStreaming(VISITOR, request, first);
+        service.calculateReachabilityStreaming(VISITOR, request, null, first);
         RecordingEmitter repeat = new RecordingEmitter();
-        service.calculateReachabilityStreaming(VISITOR, request, repeat);
+        service.calculateReachabilityStreaming(VISITOR, request, null, repeat);
 
         assertThat(first.streamedStopIds()).doesNotHaveDuplicates().doesNotContain("alpha:A1");
         assertThat(first.streamedStopIds()).containsExactlyInAnyOrderElementsOf(repeat.streamedStopIds());
@@ -600,7 +595,7 @@ class ReachabilityServiceTest {
         SearchRequest request = request("epsilon:E1", 2, 0, SearchOptions.MAX_TRANSFER_WAIT_MINUTES, 2.0);
 
         RecordingEmitter emitter = new RecordingEmitter();
-        service.calculateReachabilityStreaming(VISITOR, request, emitter);
+        service.calculateReachabilityStreaming(VISITOR, request, null, emitter);
         List<ReachableStation> expected = graph.getAllStations().keySet().stream()
                 .flatMap(stopId -> service.journey(VISITOR, request, stopId).stream())
                 .toList();
@@ -622,11 +617,22 @@ class ReachabilityServiceTest {
         RecordingEmitter emitter = new RecordingEmitter();
 
         service(graph).calculateReachabilityStreaming(VISITOR,
-                request("epsilon:E1", 2, 0, SearchOptions.MAX_TRANSFER_WAIT_MINUTES, null), emitter);
+                request("epsilon:E1", 2, 0, SearchOptions.MAX_TRANSFER_WAIT_MINUTES, null), null, emitter);
 
         assertThat(emitter.streamedStations()).extracting(ReachableStationSummary::getTransfers)
                 .isSorted().contains(0, 1, 2);
         assertThat(emitter.texts.getLast()).contains("event:done");
+    }
+
+    @Test
+    void aPageFromBeforeTheShortFormatIsAskedToReload() {
+        RecordingEmitter emitter = new RecordingEmitter();
+
+        service(gtfs).refuseOutdatedPage(emitter);
+
+        assertThat(emitter.searchError().getReason()).isEqualTo("PAGE_OUTDATED");
+        assertThat(emitter.searchError().getMessage()).contains("reload the page", "lade die Seite neu");
+        assertThat(emitter.completed).isTrue();
     }
 
     @Test
@@ -635,7 +641,7 @@ class ReachabilityServiceTest {
         ReachabilityService service = serviceSendingOnTheSearchThread(cache, GtfsTestFixtures.gate(1, 0));
         GoneClientEmitter emitter = new GoneClientEmitter();
 
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), emitter);
+        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, emitter);
 
         assertThat(emitter.sendAttempts).isEqualTo(1);
         assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180, NetworkMode.LIVE,
@@ -657,7 +663,7 @@ class ReachabilityServiceTest {
             }
         };
 
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), emitter);
+        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, emitter);
 
         assertThat(emitter.texts).noneMatch(text -> text.contains("event:error"));
         assertThat(emitter.completed).isTrue();
@@ -674,7 +680,7 @@ class ReachabilityServiceTest {
         SseEmitter emitter = new SseEmitter();
         emitter.complete();
 
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), emitter);
+        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, emitter);
 
         assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180, NetworkMode.LIVE,
                 SearchHorizon.FOUR_WEEKS))).isFalse();
@@ -689,7 +695,7 @@ class ReachabilityServiceTest {
         StalledClientEmitter emitter = new StalledClientEmitter();
 
         Thread stream = Thread.ofVirtual().start(
-                () -> service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), emitter));
+                () -> service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, emitter));
         try {
             assertThat(emitter.firstSendWaits.await(HeldPermit.TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
             // While the first round's send still waits (GHSA-9rg5-w5wc-3q94)
@@ -702,7 +708,7 @@ class ReachabilityServiceTest {
         }
         assertThat(stream.join(HeldPermit.TIMEOUT)).isTrue();
         RecordingEmitter repeat = new RecordingEmitter();
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), repeat);
+        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, repeat);
         assertThat(emitter.streamedStations()).extracting(ReachableStationSummary::getTransfers).isSorted();
         assertThat(emitter.streamedStopIds()).containsExactlyInAnyOrderElementsOf(repeat.streamedStopIds());
         assertThat(emitter.done().get("total")).isEqualTo(emitter.streamedStopIds().size());
@@ -716,7 +722,7 @@ class ReachabilityServiceTest {
         RecordingEmitter emitter = new RecordingEmitter();
 
         try (HeldPermit ignored = new HeldPermit(gate)) {
-            service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 1), emitter);
+            service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 1), null, emitter);
         }
 
         // completeWithError would hand the exception to Spring after the response is committed and log it (B39)
@@ -730,11 +736,11 @@ class ReachabilityServiceTest {
     void streamOverTheSearchBudgetEndsWithAnErrorEventAndSearchesNothing() {
         ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(gtfs);
         ReachabilityService service = serviceWithBudgetForOneBigSearch(cache);
-        service.calculateReachabilityStreaming(VISITOR, request("alpha:A1", 5, 0, 360, null),
+        service.calculateReachabilityStreaming(VISITOR, request("alpha:A1", 10, 0, 360, null), null,
                 new RecordingEmitter());
 
         RecordingEmitter emitter = new RecordingEmitter();
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A2", 0), emitter);
+        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A2", 0), null, emitter);
 
         assertThat(emitter.searchError()).extracting(SearchError::getReason).isEqualTo("TOO_MANY_SEARCHES");
         assertThat(emitter.searchError().getWaitSeconds()).isPositive();
@@ -747,13 +753,13 @@ class ReachabilityServiceTest {
     @Test
     void storedResultsCostNoSearchBudget() {
         ReachabilityService service = serviceWithBudgetForOneBigSearch(GtfsTestFixtures.reachabilityCache(gtfs));
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 5),
+        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 5), null,
                 new RecordingEmitter());
 
         RecordingEmitter repeat = new RecordingEmitter();
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 5), repeat);
+        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 5), null, repeat);
         RecordingEmitter fewerTransfers = new RecordingEmitter();
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 1), fewerTransfers);
+        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 1), null, fewerTransfers);
 
         assertThat(repeat.done().get("total")).isEqualTo(repeat.streamedStopIds().size());
         assertThat(fewerTransfers.done().get("total")).isEqualTo(fewerTransfers.streamedStopIds().size());
@@ -764,11 +770,11 @@ class ReachabilityServiceTest {
     void adminSearchesAreNeverRateLimited() {
         ReachabilityService service = serviceWithBudgetForOneBigSearch(GtfsTestFixtures.reachabilityCache(gtfs));
         SearchAdmission.Client admin = new SearchAdmission.Client(VISITOR.ip(), true);
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 5),
+        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 5), null,
                 new RecordingEmitter());
 
         RecordingEmitter emitter = new RecordingEmitter();
-        service.calculateReachabilityStreaming(admin, streamRequest("alpha:A2", 5), emitter);
+        service.calculateReachabilityStreaming(admin, streamRequest("alpha:A2", 5), null, emitter);
 
         assertThat(emitter.done().get("total")).isEqualTo(emitter.streamedStopIds().size());
     }
@@ -781,13 +787,13 @@ class ReachabilityServiceTest {
             throw new OutOfMemoryError("Java heap space");
         });
 
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), emitter);
+        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, emitter);
 
         assertThat(emitter.texts).anyMatch(text -> text.contains("event:error"));
         assertThat(emitter.completed).isTrue();
         assertThat(emitter.error).isNull();
         RecordingEmitter next = new RecordingEmitter();
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), next);
+        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, next);
         assertThat(next.error).isNull();
         assertThat(next.done().get("total")).isEqualTo(next.streamedStopIds().size());
     }
@@ -799,7 +805,7 @@ class ReachabilityServiceTest {
         ReachabilityService service = serviceWithGate(cache, gate, Duration.ZERO);
         RecordingEmitter emitter = new RecordingEmitter();
 
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), emitter);
+        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, emitter);
 
         assertThat(emitter.searchError()).extracting(SearchError::getReason, SearchError::getWaitSeconds)
                 .containsExactly("TOO_SLOW", null);
@@ -829,7 +835,7 @@ class ReachabilityServiceTest {
             throw new IllegalArgumentException("Journey too long for the search: -36 minutes");
         });
 
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 1), emitter);
+        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 1), null, emitter);
 
         assertThat(emitter.texts).anyMatch(text -> text.contains("event:error"));
         assertThat(emitter.texts).noneMatch(text -> text.contains("-36 minutes"));
@@ -876,9 +882,8 @@ class ReachabilityServiceTest {
 
         List<ReachableStationSummary> streamedStations() {
             return payloads.stream()
-                    .filter(List.class::isInstance)
-                    .flatMap(batch -> ((List<?>) batch).stream())
-                    .map(ReachableStationSummary.class::cast)
+                    .filter(FoundStations.class::isInstance).map(FoundStations.class::cast)
+                    .flatMap(found -> found.getOthers().stream())
                     .toList();
         }
 
@@ -909,11 +914,14 @@ class ReachabilityServiceTest {
 
         @Override
         public void send(SseEventBuilder event) {
-            if (text(event.build().stream().map(DataWithMediaType::getData).toList()).contains("event:stations")) {
-                failure.run();
-            }
+            if (sendsStations(event)) failure.run();
             super.send(event);
         }
+    }
+
+    private static boolean sendsStations(SseEmitter.SseEventBuilder event) {
+        return text(event.build().stream().map(ResponseBodyEmitter.DataWithMediaType::getData).toList())
+                .contains("event:stations");
     }
 
     // The SSE framing of an event: its name, id and comment lines, without the data objects
@@ -922,24 +930,29 @@ class ReachabilityServiceTest {
                 .collect(Collectors.joining());
     }
 
-    /** A client that closed the page: every send fails. */
+    /** A client that closed the page while its search ran: sending it stations fails. */
     private static class GoneClientEmitter extends SseEmitter {
         int sendAttempts;
 
         @Override
         public void send(SseEventBuilder event) throws IOException {
+            if (!sendsStations(event)) return;
             sendAttempts++;
             throw new IOException("Broken pipe");
         }
     }
 
-    /** A client that stops reading: each send waits, as a write to its full socket would, until it reads again. */
+    /** A client that stops reading: sending it stations waits, as a write to its full socket would, until it reads. */
     private static class StalledClientEmitter extends RecordingEmitter {
         final CountDownLatch firstSendWaits = new CountDownLatch(1);
         final CountDownLatch reading = new CountDownLatch(1);
 
         @Override
         public void send(SseEventBuilder event) {
+            if (!sendsStations(event)) {
+                super.send(event);
+                return;
+            }
             firstSendWaits.countDown();
             try {
                 reading.await();

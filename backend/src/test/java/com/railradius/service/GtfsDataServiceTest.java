@@ -93,6 +93,28 @@ class GtfsDataServiceTest {
         assertThat(service.getCacheStats()).containsEntry("dataLoaded", true);
     }
 
+    @Test
+    void aStoreTheSearchCantTakeIsNeitherServedNorWritten(@TempDir Path dir) throws Exception {
+        TransitGraph graph = new TransitGraph();
+        GtfsDataService service = GtfsTestFixtures.dataService(dir, graph, "alpha");
+        service.loadFromFiles();
+        ServedGraph before = graph.served();
+        byte[] written = Files.readAllBytes(dir.resolve("gtfs-store.bin"));
+        GtfsTestFixtures.zipFeed("beta", dir.resolve("gtfs").resolve("gtfs_beta.zip"));
+        ReflectionTestUtils.setField(ReflectionTestUtils.getField(service, "storeBuilder"), "searchLimits",
+                new SearchLimits((NativeEngine) null) {
+                    @Override
+                    void check(TimetableStore store, int todayEpochDay) {
+                        throw new IllegalStateException("too much");
+                    }
+                });
+
+        assertThatThrownBy(service::loadFromFiles).hasMessage("too much");
+
+        assertThat(graph.served()).isSameAs(before);
+        assertThat(Files.readAllBytes(dir.resolve("gtfs-store.bin"))).isEqualTo(written);
+    }
+
     // #20: each reload builds a whole graph, so two at once would double the peak memory and mix their progress
     @Test
     void aReloadWhileAnotherRunsIsTurnedAwayWithoutBuilding(@TempDir Path dir) throws Exception {

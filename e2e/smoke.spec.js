@@ -10,9 +10,11 @@ const OTHER_START_NAME = 'Alpha West';
 const OTHER_START_ID = 'alpha:A4';
 // Chain Junction Hbf and Epsilon Junction, 180 km apart and as well connected
 const SHARED_NAME = 'Junction';
-const STREAM_PATH = '/api/reachability/stream';
+const STREAM_PATH = '/api/reachability/stations';
 const BROWSER_SEARCH_PATH = '/api/browser-searches';
 const JOURNEY_URL = '**/api/reachability/journey**';
+const LABELS_URL = '**/api/station-labels**';
+const NARROW_PHONE = { width: 360, height: 800 };
 
 /** Records which way the page searched: the server's stream, or the browser engine, which reports each search. */
 function watchSearches(page) {
@@ -63,6 +65,10 @@ async function searchFromStart(page) {
 async function expectStationsReached(page) {
     await expect(page.locator('#reachableCount')).toHaveText(/^[1-9]\d*$/);
     await expect(page.locator('#resultsSection')).toBeEnabled();
+}
+
+async function expectNoWiderThanTheScreen(page) {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 }
 
 async function openJourneyToDestination(page) {
@@ -281,6 +287,25 @@ test.describe('in German', () => {
         expect(countries).toContain('Österreich');
         expect(countries).toEqual([...countries].sort((a, b) => a.localeCompare(b, 'de')));
     });
+
+    test('the search bar with its longer words fits a narrow phone', async ({ page }) => {
+        await page.setViewportSize(NARROW_PHONE);
+        await openPage(page);
+
+        await expectNoWiderThanTheScreen(page);
+    });
+});
+
+test('the changes go up to 10, which a phone shows whole', async ({ page }) => {
+    await page.setViewportSize(NARROW_PHONE);
+    await openPage(page);
+    const count = page.locator('#transferInput');
+    for (let changes = 2; changes <= 10; changes++) await page.locator('#transferPlus').click();
+
+    await expect(count).toHaveValue('10');
+    await expect(page.locator('#transferPlus')).toBeDisabled();
+    expect(await count.evaluate(input => input.scrollWidth <= input.clientWidth)).toBe(true);
+    await expectNoWiderThanTheScreen(page);
 });
 
 test('a deep link runs its search', async ({ page }) => {
@@ -396,6 +421,30 @@ test('a new search closes the open journey and drops one still loading', async (
 
     await expect(page.locator('#resultList')).toBeVisible();
     await expect(page.locator('#stationDetailsBody')).toBeHidden();
+});
+
+test('the server streams stations whole until the page has their names, then by ID', async ({ page }) => {
+    // An engine the page doesn't have, so it searches on the server but still knows the regions
+    await page.route('**/api/browser-data', async route => {
+        const response = await route.fetch();
+        await route.fulfill({ response, json: { ...await response.json(), engineVersion: 'newer' } });
+    });
+    const sendLabels = await holdBack(page, LABELS_URL);
+    await openPage(page);
+    await searchFromStart(page);
+    await expectStationsReached(page);
+    await sendLabels();
+
+    await page.locator('#transferInput').fill('3');
+    const secondStream = page.waitForRequest(request => request.url().includes(`${STREAM_PATH}?`));
+    await page.locator('#calculateBtn').click();
+    // Asked for again, as WebKit keeps no body of a stream the page has closed
+    const events = await (await page.request.get((await secondStream).url())).text();
+
+    expect(events).toContain('"ids":[');
+    expect(events).not.toContain(DESTINATION);
+    await expectStationsReached(page);
+    await openJourneyToDestination(page);
 });
 
 test('a visitor over the search limit reads how long to wait', async ({ page }) => {

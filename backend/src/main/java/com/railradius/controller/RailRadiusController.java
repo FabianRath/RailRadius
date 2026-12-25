@@ -93,20 +93,22 @@ public class RailRadiusController {
      * The frontend connects once and receives station batches as each round of the search finishes.
      *
      * Events emitted:
-     *   "stations" — JSON array of ReachableStationSummary objects (batch); the journey comes from
+     *   "stations" — FoundStations: stations with the same number of changes; the journey comes from
      *                /reachability/journey when a station is clicked
      *   "done"     — {"total": N, "calculationTimeMs": M}
      *   "error"    — SearchError: {"reason": "TOO_MANY_SEARCHES", "message": "…", "waitSeconds": 12}, reason a
      *                SearchRefusal.Reason or FAILED, waitSeconds only when over the search budget (SearchRateLimiter)
      *
      * Example:
-     *   GET /api/reachability/stream?stationId=de:8011160&maxTransfers=2&minTransferMinutes=5&maxTransferMinutes=180
+     *   GET /api/reachability/stations?stationId=de:8011160&maxTransfers=2&minTransferMinutes=5&maxTransferMinutes=180
      *
      * mode is live (the default), theoretical, which also rides expired feeds' trips (#280), or network, which
      * ignores times and days and sends each station with its changes only (#281). horizon is how far ahead the
-     * trains' days count (#274): 4w (the default) the next 4 weeks, all the whole timetable.
+     * trains' days count (#274): 4w (the default) the next 4 weeks, all the whole timetable. labels is the version
+     * (the ETag's) of the start region's /station-labels the page has: with the current one, stations they list come
+     * by ID only; without it, or with another, all come whole.
      */
-    @GetMapping(value = "/reachability/stream", produces = "text/event-stream")
+    @GetMapping(value = "/reachability/stations", produces = "text/event-stream")
     public SseEmitter streamReachability(
             @RequestParam("stationId")           String stationId,
             @RequestParam("maxTransfers")         int maxTransfers,
@@ -115,6 +117,7 @@ public class RailRadiusController {
             @RequestParam(value = "maxJourneyHours", required = false) Double maxJourneyHours,
             @RequestParam(value = "mode", required = false) String mode,
             @RequestParam(value = "horizon", required = false) String horizon,
+            @RequestParam(value = "labels", required = false) String labels,
             HttpServletRequest httpRequest) {
 
         SseEmitter emitter = new SseEmitter(streamTimeoutMs);
@@ -124,9 +127,19 @@ public class RailRadiusController {
         // Read here: the servlet request is recycled before the worker runs
         SearchAdmission.Client client = client(httpRequest);
 
-        taskExecutor.execute(() ->
-                reachabilityService.calculateReachabilityStreaming(client, req, emitter));
+        String labelledRegion = servedSummaries.labelledRegion(stationId, labels).orElse(null);
 
+        taskExecutor.execute(() ->
+                reachabilityService.calculateReachabilityStreaming(client, req, labelledRegion, emitter));
+
+        return emitter;
+    }
+
+    /** The stream's address before its format changed: {@link ReachabilityService#refuseOutdatedPage}. */
+    @GetMapping(value = "/reachability/stream", produces = "text/event-stream")
+    public SseEmitter refuseOutdatedPage() {
+        SseEmitter emitter = new SseEmitter(streamTimeoutMs);
+        reachabilityService.refuseOutdatedPage(emitter);
         return emitter;
     }
 

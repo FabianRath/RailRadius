@@ -31,11 +31,12 @@ final class RefreshReport {
     private final StoreComparison comparison;
     private final List<String> newFlags;
     private final List<String> unusedOverrides;
+    private final List<String> leftOutTrips;
     private final StringBuilder text = new StringBuilder();
 
     RefreshReport(LocalDate today, String command, RefreshState state, List<String> zipSources,
                   Collection<FeedSource> registered, StoreComparison comparison, List<String> newFlags,
-                  List<String> unusedOverrides) {
+                  List<String> unusedOverrides, List<String> leftOutTrips) {
         this.today = today;
         this.command = command;
         this.state = state;
@@ -44,6 +45,7 @@ final class RefreshReport {
         this.comparison = comparison;
         this.newFlags = newFlags;
         this.unusedOverrides = unusedOverrides;
+        this.leftOutTrips = leftOutTrips;
     }
 
     boolean isHeld() {
@@ -69,6 +71,7 @@ final class RefreshReport {
         }
         feeds();
         if (comparison != null) network();
+        section("Trips left out, as the search can't take them", leftOutTrips, LINES_SHOWN);
         section("New flags of the station check (an override fixes a wrong stop)", newFlags, LINES_SHOWN);
         section("Station overrides that match no stop any more", unusedOverrides, LINES_SHOWN);
         return text.toString();

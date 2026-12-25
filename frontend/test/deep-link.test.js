@@ -60,8 +60,8 @@ test('a link with the whole wait range opens with the limit off (B56)', () => {
 });
 
 test('linked values are clamped, and ones that are no number keep the default', () => {
-    const { query } = parseLink('?from=austria:1290401&transfers=9&hours=abc&minwait=-5&maxwait=120');
-    assert.deepEqual(query, { ...defaultQuery(), maxTransfers: 5, minWaitMinutes: 0, maxWaitMinutes: 120 });
+    const { query } = parseLink('?from=austria:1290401&transfers=19&hours=abc&minwait=-5&maxwait=120');
+    assert.deepEqual(query, { ...defaultQuery(), maxTransfers: 10, minWaitMinutes: 0, maxWaitMinutes: 120 });
 });
 
 test('a query survives the round trip through a link', () => {

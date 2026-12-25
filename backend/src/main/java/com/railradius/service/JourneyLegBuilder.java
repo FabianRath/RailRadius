@@ -114,7 +114,6 @@ public class JourneyLegBuilder {
                 .untimed(path.untimed() ? Boolean.TRUE : null);
         if (!mode.hasTimes()) return Optional.of(summary.build());
         return Optional.of(summary
-                .totalDuration(GtfsTime.formatDuration(path.durationMinutes()))
                 .totalDurationMinutes(path.durationMinutes())
                 .estimatedOnly(path.estimated() ? Boolean.TRUE : null)
                 .build());

@@ -33,10 +33,16 @@ histogram_bytes() { "${JDK_BIN}jcmd" "$(app_pid)" GC.class_histogram | awk '/^To
 # Streams a search and prints "<stations> <calculationTimeMs>" from its done event. It sends the admin token, so the
 # search rate limit never turns a run away
 stream() {
-  curl -sN -H "X-Admin-Token: ${RAILRADIUS_ADMIN_TOKEN:-dev}" \
-    "$BASE/api/reachability/stream?stationId=$1&maxTransfers=$2${BENCH_HORIZON:+&horizon=$BENCH_HORIZON}" \
-    | grep -A1 '^event:done' | sed -nE 's/.*"(calculationTimeMs|total)":([0-9]+).*"(calculationTimeMs|total)":([0-9]+).*/\1 \2 \3 \4/p' \
-    | awk '{v[$1]=$2; v[$3]=$4; print v["total"], v["calculationTimeMs"]}'
+  local address answer
+  # "stream" is the address before 2026-12: perf-check.sh measures older commits too
+  for address in stations stream; do
+    answer=$(curl -sN -H "X-Admin-Token: ${RAILRADIUS_ADMIN_TOKEN:-dev}" \
+      "$BASE/api/reachability/$address?stationId=$1&maxTransfers=$2${BENCH_HORIZON:+&horizon=$BENCH_HORIZON}" \
+      | grep -A1 '^event:done' | sed -nE 's/.*"(calculationTimeMs|total)":([0-9]+).*"(calculationTimeMs|total)":([0-9]+).*/\1 \2 \3 \4/p' \
+      | awk '{v[$1]=$2; v[$3]=$4; print v["total"], v["calculationTimeMs"]}') || true
+    [[ -z "$answer" ]] || break
+  done
+  echo "$answer"
 }
 
 # Starts of one set in docs/bench-stations.txt

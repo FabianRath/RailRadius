@@ -2,6 +2,8 @@ import { API_BASE } from './config.js';
 
 const SEARCH_LIMIT = 50;
 const HTTP_NO_CONTENT = 204;
+// In an ETag, which also says how the answer was compressed
+const CONTENT_VERSION = /[0-9a-f]{16}/;
 
 // Page memory only, not localStorage, where any injected script could read it; a reload logs out
 let adminToken = null;
@@ -71,7 +73,7 @@ export function fetchStation(stationId) {
 
 /** Opens the SSE stream; the caller attaches the 'stations', 'done' and 'error' listeners. */
 export function openReachabilityStream(params) {
-    return new EventSource(`${API_BASE}/api/reachability/stream?${new URLSearchParams(params)}`);
+    return new EventSource(`${API_BASE}/api/reachability/stations?${new URLSearchParams(params)}`);
 }
 
 /** The rail-only basemap tiles as TileJSON (#93), or null while none are built (HTTP 204) or on any failure. */
@@ -91,11 +93,15 @@ export function fetchStationNames(language) {
 }
 
 /**
- * The stations the map names ({ id, name, latitude, longitude, importance }) of the region as /api/browser-data names
- * it, of every region without one (#108, #258).
+ * The stations the map names ({ id, name, country, latitude, longitude, importance }) of the region as
+ * /api/browser-data names it, of every region without one (#108, #258), and the version of that list, null if the
+ * answer names none.
  */
-export function fetchStationLabels(region = null) {
-    return requestJson(region ? `/api/station-labels?${new URLSearchParams({ region })}` : '/api/station-labels');
+export async function fetchStationLabels(region = null) {
+    const response = await request(region ? `/api/station-labels?${new URLSearchParams({ region })}`
+        : '/api/station-labels');
+    const version = response.headers.get('ETag')?.match(CONTENT_VERSION)?.[0] ?? null;
+    return { version, labels: await response.json() };
 }
 
 /** One reachable station with its journey; params are the stream's plus targetId. */

@@ -1,10 +1,10 @@
 package com.railradius.service;
 
+import com.railradius.dto.FoundStations;
 import com.railradius.dto.ReachableStation;
 import com.railradius.dto.ReachableStationSummary;
 import com.railradius.dto.SearchError;
 import com.railradius.service.SearchRequestValidator.SearchRequest;
-import com.railradius.service.SearchRequestValidator.ValidSearch;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,12 +26,14 @@ import java.util.concurrent.Executor;
 @Slf4j
 public class ReachabilityService {
 
-    private static final int STREAM_BATCH_SIZE = 30;
     private static final String OUT_OF_MEMORY_MESSAGE = "The server is too busy for this search, please try again later";
     // An unexpected exception's text is internal detail, so the client gets this instead (B43)
     private static final String INTERNAL_ERROR_MESSAGE = "Something went wrong on the server, please try again later";
     // The error event's reason for a failure that is no refusal
     private static final String FAILED_REASON = "FAILED";
+    private static final String PAGE_OUTDATED_REASON = "PAGE_OUTDATED";
+    private static final String PAGE_OUTDATED_MESSAGE = "RailRadius was updated. Please reload the page. / "
+            + "RailRadius wurde aktualisiert. Bitte lade die Seite neu.";
 
     private final ReachabilityCache cache;
     private final SearchAdmission admission;
@@ -69,11 +71,11 @@ public class ReachabilityService {
      * @throws SearchRefusal if the request is invalid or the search is refused ({@link SearchAdmission#admit})
      */
     public Optional<ReachableStation> journey(SearchAdmission.Client client, SearchRequest request, String targetId) {
-        ValidSearch search = validator.validate(request);
-        if (targetId.equals(search.options().startId())) return Optional.empty();
-        CompactResult result = admission.admit(client, search.options(), SearchAdmission.SearchListener.NONE);
-        boolean timed = search.options().mode().hasTimes();
-        return ShownStations.fewestTransfersWithin(result.paths(targetId), search.maxJourneyMinutes())
+        SearchOptions search = validator.validate(request);
+        if (targetId.equals(search.startId())) return Optional.empty();
+        CompactResult result = admission.admit(client, search, SearchAdmission.SearchListener.NONE);
+        boolean timed = search.mode().hasTimes();
+        return result.paths(targetId).stream().findFirst()
                 .flatMap(path -> timed ? legBuilder.toReachableStation(result, targetId, path.transfers())
                         : legBuilder.toNetworkStation(result, targetId, path.transfers()))
                 .map(station -> trackLines.addTo(station, result.served()::station));
@@ -87,16 +89,17 @@ public class ReachabilityService {
      * meanwhile. The search never waits for a send, so a client that stops reading can't hold its permit; once a send
      * has failed because the client is gone, it stops at the next round, which frees its permit. A refused
      * search ({@link SearchRefusal}) gets an error event with the refusal's reason instead.
+     *
+     * @param labelledRegion the region whose {@link StationLabels} the client has, so its stations go out by ID only;
+     *                       null if it has none of the start's region
      */
     public void calculateReachabilityStreaming(SearchAdmission.Client client, SearchRequest request,
-                                               SseEmitter emitter) {
+                                               String labelledRegion, SseEmitter emitter) {
         long startMs = System.currentTimeMillis();
         try {
-            ValidSearch search = validator.validate(request);
+            SearchOptions search = validator.validate(request);
             usageCounts.countServerSearch(search);
-            StreamedStations streamed = new StreamedStations(search, emitter, startMs);
-            // A station is sent once, with its first path within the time limit. Rounds add paths by ascending
-            // transfers, so that is the path its journey shows too (B4).
+            StreamedStations streamed = new StreamedStations(search, labelledRegion, emitter, startMs);
             streamed.sendNew(streamed.search(client));
             log.info("Streamed {} stations in {} ms, the first after {} ms", streamed.shown.count(),
                     System.currentTimeMillis() - startMs, streamed.firstSentMs);
@@ -104,7 +107,7 @@ public class ReachabilityService {
             emitter.complete();
 
             if (predictiveEnabled) {
-                warmer.warmHigherTransferCounts(client, search.options());
+                warmer.warmHigherTransferCounts(client, search);
             }
         } catch (CancellationException e) {
             log.info("Stream stopped after {} ms: {}", System.currentTimeMillis() - startMs, e.getMessage());
@@ -121,6 +124,14 @@ public class ReachabilityService {
                     e);
             sendError(emitter, searchError(SearchRefusal.Reason.BUSY.name(), OUT_OF_MEMORY_MESSAGE));
         }
+    }
+
+    /**
+     * For a page from before the stream's format changed, open since then: that page shows the message of an error it
+     * doesn't know. Goes one release after 2026-12.
+     */
+    public void refuseOutdatedPage(SseEmitter emitter) {
+        sendError(emitter, searchError(PAGE_OUTDATED_REASON, PAGE_OUTDATED_MESSAGE));
     }
 
     // Ends the stream normally: the error event is the client's answer and the caller has logged what it needs.
@@ -153,16 +164,17 @@ public class ReachabilityService {
 
         private final SearchOptions options;
         private final ShownStations shown;
+        private final String labelledRegion;
         private final SseEmitter emitter;
         private final long startMs;
         private long firstSentMs = -1;
         // The rounds being built and sent on roundSender, one after the other, so the search goes on meanwhile (#84)
         private CompletableFuture<Void> sending = CompletableFuture.completedFuture(null);
 
-        StreamedStations(ValidSearch search, SseEmitter emitter, long startMs) {
-            this.options = search.options();
-            this.shown = new ShownStations(search.options().startId(), search.maxJourneyMinutes(), legBuilder,
-                    search.options().mode());
+        StreamedStations(SearchOptions options, String labelledRegion, SseEmitter emitter, long startMs) {
+            this.options = options;
+            this.shown = new ShownStations(options.startId(), legBuilder, options.mode());
+            this.labelledRegion = labelledRegion;
             this.emitter = emitter;
             this.startMs = startMs;
         }
@@ -190,7 +202,7 @@ public class ReachabilityService {
             // that stops reading would hold the permit until its socket write times out (GHSA-9rg5-w5wc-3q94). The
             // rounds queue behind it in order
             if (sending.isCompletedExceptionally()) awaitSending();
-            sending = sending.thenRunAsync(() -> sendBatches(shown.newInRound(served, paths)), roundSender);
+            sending = sending.thenRunAsync(() -> sendBatches(served, shown.newInRound(served, paths)), roundSender);
         }
 
         /**
@@ -199,7 +211,7 @@ public class ReachabilityService {
          */
         void sendNew(CompactResult result) {
             awaitSending();
-            sendBatches(shown.newInResult(result));
+            sendBatches(result.served(), shown.newInResult(result));
         }
 
         void sendDone() {
@@ -208,11 +220,10 @@ public class ReachabilityService {
                     "calculationTimeMs", System.currentTimeMillis() - startMs)));
         }
 
-        private void sendBatches(List<ReachableStationSummary> stations) {
+        private void sendBatches(ServedGraph served, List<ReachableStationSummary> stations) {
             if (!stations.isEmpty() && firstSentMs < 0) firstSentMs = System.currentTimeMillis() - startMs;
-            for (int i = 0; i < stations.size(); i += STREAM_BATCH_SIZE) {
-                send(SseEmitter.event().name("stations")
-                        .data(stations.subList(i, Math.min(i + STREAM_BATCH_SIZE, stations.size()))));
+            for (FoundStations batch : StationBatches.of(served, labelledRegion, stations)) {
+                send(SseEmitter.event().name("stations").data(batch));
             }
         }
 

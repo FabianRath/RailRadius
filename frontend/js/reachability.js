@@ -1,4 +1,6 @@
 import { fetchJourney, openReachabilityStream } from './api.js';
+import { labelsWith } from './station-labels.js';
+import { stationsOfEvent } from './stream-rules.js';
 import { addReachableStations, clearReachableStations, fitToPoints, hasCoordinates, setStartStation } from './map.js';
 import { checkQuery, readQuery } from './query-form.js';
 import { hasTimes, HORIZONS, requestParamsOf } from './query.js';
@@ -170,10 +172,11 @@ async function runSearch(station, params, key, fromLink, withTimes) {
 }
 
 function streamResults(station, params, key) {
-    const stream = openReachabilityStream(params);
+    const labels = labelsWith(station.id);
+    const stream = openReachabilityStream(labels?.version ? { ...params, labels: labels.version } : params);
     activeSearch = { cancel: () => stream.close() };
 
-    stream.addEventListener('stations', e => addRoundStations(JSON.parse(e.data)));
+    stream.addEventListener('stations', e => addRoundStations(stationsOfEvent(JSON.parse(e.data), labels?.stations)));
 
     stream.addEventListener('done', e => {
         finishSearch(key, JSON.parse(e.data), false);

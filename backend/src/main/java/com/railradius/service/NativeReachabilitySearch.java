@@ -5,7 +5,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import java.nio.file.Path;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
@@ -13,9 +12,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 /**
- * The search with times (#273): the Rust engine ({@link NativeEngine}, {@code engine/}) searches a copy of the served
- * store, made at the first search on it. The server does not start without the engine's library, which
- * {@code scripts/engine.sh build} makes.
+ * The search with times (#273): the Rust engine ({@link NativeEngine}, {@code engine/}) searches a timetable it builds
+ * from the served store, one per mode and horizon, at the first search that needs it and again each day. The server does
+ * not start without the engine's library, which {@code scripts/engine.sh build} makes.
  */
 @Component
 @Slf4j
@@ -26,17 +25,18 @@ public class NativeReachabilitySearch {
 
     private final TransitGraph graph;
     private final NativeEngine engine;
-    // The copy of the store searched last; a load replaces it
-    private TimetableStore copiedFrom;
-    private NativeEngine.Store copy;
+    // The timetables of the store searched last, as of its day; a load or a new day replaces them
+    private final Map<TimetableKey, NativeEngine.Timetable> timetables = new HashMap<>();
+    private TimetableStore builtFrom;
+    private int builtForEpochDay;
+
+    private record TimetableKey(NetworkMode mode, SearchHorizon horizon) {}
 
     /** @throws IllegalStateException without the engine's library in the folder */
     @Autowired
     public NativeReachabilitySearch(
             TransitGraph graph, @Value("${railradius.search.engine-dir:../engine/target/release}") String engineDir) {
-        this(graph, NativeEngine.load(Path.of(engineDir)).orElseThrow(() -> new IllegalStateException(
-                "No search engine library in " + Path.of(engineDir).toAbsolutePath()
-                        + ": build it with scripts/engine.sh build, or set railradius.search.engine-dir")));
+        this(graph, NativeEngine.required(engineDir));
     }
 
     NativeReachabilitySearch(TransitGraph graph, NativeEngine engine) {
@@ -45,38 +45,35 @@ public class NativeReachabilitySearch {
     }
 
     /**
-     * Per station the fastest path for each transfer count that is faster than every path with fewer transfers,
-     * ordered by ascending transfers; the start station has an empty path. After each round, roundPaths gets the path
-     * that round added to each station it added one to (never the start station).
+     * Per station the path with the fewest transfers among the journeys within the options' limit; the start station has
+     * an empty path. After each round, roundPaths gets the paths that round found, by station (never the start).
      *
      * @throws SearchRefusal if the search runs past its deadline; it returns nothing then
      * @throws IllegalArgumentException for a mode without times: {@link NetworkReachSearch} searches that
      */
-    public CompactResult search(String startId, int maxTransfers, int minTransferMins, int maxTransferMins,
-                                NetworkMode mode, SearchHorizon horizon, Duration deadline,
+    public CompactResult search(SearchOptions options, Duration deadline,
                                 Consumer<Map<String, CompactResult.PathSummary>> roundPaths) {
-        if (!mode.hasTimes()) throw new IllegalArgumentException("No timed search in the mode " + mode);
+        if (!options.mode().hasTimes()) {
+            throw new IllegalArgumentException("No timed search in the mode " + options.mode());
+        }
         long startNanos = System.nanoTime();
         int todayEpochDay = graph.todayEpochDay();
         ServedGraph served = graph.served();
         TimetableStore store = served.store();
-        int startIndex = store.stations().indexOf(startId).orElse(NativeEngine.NO_START);
-        try (NativeEngine.Search search = start(store, startIndex, maxTransfers, minTransferMins, maxTransferMins,
-                mode, horizon, todayEpochDay, deadline)) {
+        try (NativeEngine.Search search = start(store, options, todayEpochDay, deadline)) {
             for (int round = 0; ; round++) {
                 int added = search.nextRound();
                 if (added == NativeEngine.NO_ROUND) break;
                 if (added == NativeEngine.STOPPED) {
-                    log.warn("  Search {} x{} (waits {}-{} min) stopped in round {} after {} ms, over its {} ms "
-                                    + "deadline", startId, maxTransfers, minTransferMins, maxTransferMins, round,
-                            millisSince(startNanos), deadline.toMillis());
+                    log.warn("  Search {} stopped in round {} after {} ms, over its {} ms deadline", options.label(),
+                            round, millisSince(startNanos), deadline.toMillis());
                     throw SearchRefusal.tooSlow();
                 }
                 if (added > 0) roundPaths.accept(paths(store, search.roundPaths(added)));
             }
             NativeEngine.Result found = search.result();
-            CompactResult result = new CompactResult(served, graph, todayEpochDay, horizon, startId, found.labels(),
-                    found.chosen(), found.maxTransfers());
+            CompactResult result = new CompactResult(served, graph, todayEpochDay, options.horizon(),
+                    options.startId(), found.labels(), found.chosen(), options.maxTransfers());
             log.info("  Search stats (native): {} stations; {} ms, result {}", result.stationCount(),
                     millisSince(startNanos), String.format("%.2f MB", result.sizeBytes() / 1e6));
             return result;
@@ -84,22 +81,26 @@ public class NativeReachabilitySearch {
     }
 
     /**
-     * Starts the search on the copy of the store, copying it first if it is not the one copied last. The copy
-     * replaced is let go of while no other search starts, and the searches running on it keep it until they end.
+     * Starts the search on its timetable, building that first if there is none yet. Those of another store or day are let
+     * go of while no other search starts; the searches running on them keep them until they end.
      */
-    private synchronized NativeEngine.Search start(TimetableStore store, int startIndex, int maxTransfers,
-                                                   int minTransferMins, int maxTransferMins, NetworkMode mode,
-                                                   SearchHorizon horizon, int todayEpochDay, Duration deadline) {
-        if (store != copiedFrom) {
-            long startNanos = System.nanoTime();
-            NativeEngine.Store replaced = copy;
-            copy = engine.store(store);
-            copiedFrom = store;
-            if (replaced != null) replaced.close();
-            log.info("Copied the timetable store to the search engine in {} ms", millisSince(startNanos));
+    private synchronized NativeEngine.Search start(TimetableStore store, SearchOptions options, int todayEpochDay,
+                                                   Duration deadline) {
+        if (store != builtFrom || todayEpochDay != builtForEpochDay) {
+            timetables.values().forEach(NativeEngine.Timetable::close);
+            timetables.clear();
+            builtFrom = store;
+            builtForEpochDay = todayEpochDay;
         }
-        return engine.start(copy, startIndex, maxTransfers, minTransferMins, maxTransferMins, mode, horizon,
-                todayEpochDay, deadline);
+        NativeEngine.Timetable timetable = timetables.computeIfAbsent(
+                new TimetableKey(options.mode(), options.horizon()), key -> {
+                    long startNanos = System.nanoTime();
+                    NativeEngine.Timetable built = engine.timetable(store, key.mode(), key.horizon(), todayEpochDay);
+                    log.info("Built the {} {} timetable in {} ms", key.mode(), key.horizon(), millisSince(startNanos));
+                    return built;
+                });
+        int startIndex = store.stations().indexOf(options.startId()).orElse(NativeEngine.NO_START);
+        return engine.start(timetable, startIndex, options, deadline);
     }
 
     /** The round's paths by station ID. */

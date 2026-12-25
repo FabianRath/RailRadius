@@ -130,7 +130,7 @@ railradius:
     save-interval: PT5M
 
   cache:
-    # When a user queries station X with N transfers, search this max in the background; N+1 and up are cut from it
+    # When a user queries station X with N transfers, search this max in the background; N+1 up to it are cut from it
     predictive-enabled: true
     predictive-max-transfers: 5
     # Seconds a client (IPv4 address or IPv6 /64) waits before its searches set off another warm search: warm searches
@@ -144,9 +144,9 @@ railradius:
 
   search:
     gate:
-      # Searches that run at once. A 5-transfer search on the full data holds about 200 MB while it runs and keeps
-      # its scratch for the next search, so this bounds the heap a burst of visitors can take. The predictive warmer only
-      # runs when a permit is free
+      # Searches that run at once. Each has a scratch off the heap, kept for the next search, and spreads its large
+      # rounds over all processors, so this bounds the memory and time a burst of visitors can take. The predictive
+      # warmer only runs when a permit is free
       permits: 2
       # Searches that wait for a permit; the next one is turned away as busy (SSE error event, 503 otherwise)
       max-queued: 6
@@ -162,10 +162,12 @@ railradius:
     engine-dir: ${RAILRADIUS_ENGINE_DIR:../engine/target/release}
     rate-limit:
       # Search budget per client (IPv4 address or IPv6 /64; an IPv6 /48 shares one 4 times as large), refilled
-      # continuously. A search costs its p50 time on the full data in units of about 100 ms of the engine before S18:
-      # 1, 1, 5, 17, 40, 65 for 0..5 transfers at a 180-min max wait at changes, scaled by (max wait + 360) / 540, so
-      # 2/3 at 0 min and 4/3 at 360 (1, 1, 7, 23, 53, 87).
-      # Must be at least the biggest search's cost (87). A stored result costs 1, like a ride-list journey; an admin
+      # continuously. A search costs its processor time on the full data in units of about 24 ms:
+      # 1, 1, 4, 8, 11, 13, 15, 19, 23, 24, 27 for 0..10 transfers at a 180-min max wait at changes, scaled by
+      # (max wait + 360) / 540, so 2/3 at 0 min and 4/3 at 360 (36 for 10 transfers).
+      # Over the whole timetable or within a journey limit 1, 2, 8, 16, 28, 51, 80, 116, 139, 173, 193, scaled the same
+      # way, and below 18 h by the limit / 18 h. A search that costs more than the capacity takes all of it.
+      # A stored result costs 1, like a ride-list journey; an admin
       # (token header or the cookie set at dev login) is free, only from a loopback address (the SSH tunnel). Over
       # budget: "try again in N s" (SSE error event, 429 otherwise)
       capacity: 200

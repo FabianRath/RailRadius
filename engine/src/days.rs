@@ -1,15 +1,12 @@
-//! Running days: a service's exact days ([`ServiceDays`]), each distinct set once ([`DayPatterns`]), and the masks a
-//! search compares them as, per horizon (#274). Their Java counterparts: `ServiceDays`, `DayPatterns`, `SearchHorizon`,
-//! `NetworkMode`.
-
-use std::collections::HashMap;
+//! Running days: a service's exact days ([`ServiceDays`]) and the masks a search compares them as, per horizon (#274).
+//! Their Java counterparts: `ServiceDays`, `DayPatterns`, `SearchHorizon`, `NetworkMode`.
 
 const DAYS_PER_WORD: i32 = 64;
 
 /// The days a GTFS service runs, as a bitset over epoch days: bit j of `words[i]` is epoch day
 /// `(first_word + i) * 64 + j`. `every_day` marks a trip whose feed has no calendar: it runs on every day, has no
-/// words, and keeps that meaning through every operation (Java's `EVERY_DAY`, compared by identity there).
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+/// words (Java's `EVERY_DAY`, compared by identity there).
+#[derive(Clone)]
 pub struct ServiceDays {
     every_day: bool,
     first_word: i32,
@@ -25,89 +22,6 @@ impl ServiceDays {
         ServiceDays { every_day: false, first_word, words }
     }
 
-    pub fn is_every_day(&self) -> bool {
-        self.every_day
-    }
-
-    /// The days of this service on which `later` runs `day_shift` days (0 to 63) later.
-    pub fn intersect(&self, later: &ServiceDays, day_shift: i32) -> ServiceDays {
-        if later.every_day {
-            return self.clone();
-        }
-        if self.every_day {
-            return later.moved_back(day_shift);
-        }
-        let result = (0..self.words.len())
-            .map(|i| self.words[i] & later.word_moved_back(self.first_word + i as i32, day_shift))
-            .collect();
-        trimmed(self.first_word, result)
-    }
-
-    /// The days on which this service or `other` runs.
-    pub fn union(&self, other: &ServiceDays) -> ServiceDays {
-        if self.every_day || other.every_day {
-            return ServiceDays::every_day();
-        }
-        if other.words.is_empty() {
-            return self.clone();
-        }
-        if self.words.is_empty() {
-            return other.clone();
-        }
-        let first = self.first_word.min(other.first_word);
-        let last = (self.first_word + self.words.len() as i32).max(other.first_word + other.words.len() as i32);
-        let words = (first..last).map(|word| self.word_at(word) | other.word_at(word)).collect();
-        ServiceDays::new(first, words)
-    }
-
-    /// The days from `epoch_day` on.
-    pub fn from(&self, epoch_day: i32) -> ServiceDays {
-        if self.every_day {
-            return self.clone();
-        }
-        let first_kept = epoch_day.div_euclid(DAYS_PER_WORD) - self.first_word;
-        if first_kept < 0 {
-            return self.clone();
-        }
-        let mut result = self.words.clone();
-        let cleared = (first_kept as usize).min(result.len());
-        result[..cleared].fill(0);
-        if (first_kept as usize) < result.len() {
-            result[first_kept as usize] &= u64::MAX << epoch_day.rem_euclid(DAYS_PER_WORD);
-        }
-        trimmed(self.first_word, result)
-    }
-
-    /// The days before `epoch_day`.
-    pub fn before(&self, epoch_day: i32) -> ServiceDays {
-        if self.every_day {
-            return self.clone();
-        }
-        let cut = epoch_day.div_euclid(DAYS_PER_WORD) - self.first_word;
-        if cut >= self.words.len() as i32 {
-            return self.clone();
-        }
-        let mut result = self.words.clone();
-        let from = (cut + 1).max(0) as usize;
-        if from < result.len() {
-            result[from..].fill(0);
-        }
-        if cut >= 0 {
-            result[cut as usize] &= (1u64 << epoch_day.rem_euclid(DAYS_PER_WORD)) - 1;
-        }
-        trimmed(self.first_word, result)
-    }
-
-    /// True if it never runs; an every-day service runs on every day.
-    pub fn is_empty(&self) -> bool {
-        !self.every_day && self.words.is_empty()
-    }
-
-    /// How many days it runs; 0 for an every-day service.
-    pub fn day_count(&self) -> u32 {
-        self.words.iter().map(|word| word.count_ones()).sum()
-    }
-
     /// The epoch days, ascending; none for an every-day service.
     pub fn epoch_days(&self) -> impl Iterator<Item = i32> + '_ {
         self.words.iter().enumerate().flat_map(move |(i, &word)| {
@@ -116,20 +30,11 @@ impl ServiceDays {
         })
     }
 
-    /// Every day `day_shift` (0 to 63) days earlier.
-    fn moved_back(&self, day_shift: i32) -> ServiceDays {
-        if day_shift == 0 || self.every_day {
-            return self.clone();
-        }
-        // Moving back can reach into the word before the first one
-        let result = (0..=self.words.len() as i32)
-            .map(|i| self.word_moved_back(self.first_word - 1 + i, day_shift))
-            .collect();
-        trimmed(self.first_word - 1, result)
-    }
-
     /// The 64 days from the epoch day on, a bit per day.
     pub fn dates_from(&self, epoch_day: i32) -> u64 {
+        if self.every_day {
+            return u64::MAX;
+        }
         self.word_moved_back(epoch_day.div_euclid(DAYS_PER_WORD), epoch_day.rem_euclid(DAYS_PER_WORD))
     }
 
@@ -143,12 +48,6 @@ impl ServiceDays {
         let i = word - self.first_word;
         if i >= 0 && (i as usize) < self.words.len() { self.words[i as usize] } else { 0 }
     }
-}
-
-fn trimmed(first_word: i32, words: Vec<u64>) -> ServiceDays {
-    let start = words.iter().position(|&word| word != 0).unwrap_or(words.len());
-    let end = words.iter().rposition(|&word| word != 0).map_or(start, |last| last + 1);
-    ServiceDays::new(first_word + start as i32, words[start..end].to_vec())
 }
 
 /// The set bits of a word, lowest first.
@@ -206,18 +105,19 @@ impl Horizon {
         }
     }
 
+    /// On how many days from today on a journey can begin.
+    pub fn days_ahead(self) -> u32 {
+        match self {
+            Horizon::FourWeeks => HORIZON_DAYS as u32,
+            Horizon::WholeTimetable => PERIOD_HORIZON_DAYS as u32,
+        }
+    }
+
     /// The search's day mask of the service's days as of today: a bit per date of the 4 weeks, or per weekday of
     /// each 6-week period of the whole timetable.
     pub fn mask(self, days: &ServiceDays, today: i32) -> u64 {
         match self {
-            Horizon::FourWeeks => {
-                if days.every_day {
-                    return HORIZON_ALL;
-                }
-                days.epoch_days()
-                    .filter(|&day| day >= today && day < today + HORIZON_DAYS)
-                    .fold(0, |mask, day| mask | 1 << (day - today))
-            }
+            Horizon::FourWeeks => days.dates_from(today) & HORIZON_ALL,
             Horizon::WholeTimetable => {
                 if days.every_day {
                     return PERIOD_ALL;
@@ -245,15 +145,6 @@ impl Horizon {
                 let sundays = mask & SUNDAYS;
                 ((mask & !SUNDAYS) << 1) | (sundays >> SUNDAY) | ((sundays << 1) & PERIOD_ALL)
             }
-        }
-    }
-
-    /// The days from today on that the horizon holds: those the search compares, and the journey shows.
-    pub fn upcoming(self, days: &ServiceDays, today: i32) -> ServiceDays {
-        let from_today = days.from(today);
-        match self {
-            Horizon::FourWeeks => from_today.before(today + HORIZON_DAYS),
-            Horizon::WholeTimetable => from_today,
         }
     }
 }
@@ -302,71 +193,19 @@ pub fn is_estimated(quality_bits: u8) -> bool {
     quality_bits & TIER_BITS != EXACT_TIER || is_theoretical(quality_bits)
 }
 
-/// The distinct running days of the trips, each once; a trip refers to its pattern by index.
-pub struct DayPatterns {
-    patterns: Vec<ServiceDays>,
-}
-
-impl DayPatterns {
-    pub fn new(patterns: Vec<ServiceDays>) -> Self {
-        DayPatterns { patterns }
+/// The distinct days of the store's trips from their columns: each pattern's first word, its words as CSR
+/// (`word_start` has one more entry than there are patterns), and the patterns that are every day, as Java's
+/// `DayPatterns.writeTo` lays them out.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn day_patterns(first_words: &[i32], word_start: &[i32], words: &[u64], every_day_patterns: &[i32])
+                    -> Vec<ServiceDays> {
+    let mut patterns: Vec<ServiceDays> = first_words.iter().zip(word_start.windows(2))
+        .map(|(&first_word, range)| ServiceDays::new(first_word, words[range[0] as usize..range[1] as usize].to_vec()))
+        .collect();
+    for &pattern in every_day_patterns {
+        patterns[pattern as usize] = ServiceDays::every_day();
     }
-
-    /// Each pattern's first word, its words as CSR (`word_start` has one more entry than there are patterns), and
-    /// the patterns that are every day: as Java's `DayPatterns.writeTo` lays them out.
-    pub fn from_columns(first_words: &[i32], word_start: &[i32], words: &[u64], every_day_patterns: &[i32]) -> Self {
-        let mut patterns: Vec<ServiceDays> = (0..first_words.len())
-            .map(|pattern| {
-                let range = word_start[pattern] as usize..word_start[pattern + 1] as usize;
-                ServiceDays::new(first_words[pattern], words[range].to_vec())
-            })
-            .collect();
-        for &pattern in every_day_patterns {
-            patterns[pattern as usize] = ServiceDays::every_day();
-        }
-        DayPatterns::new(patterns)
-    }
-
-    pub fn days(&self, pattern: usize) -> &ServiceDays {
-        &self.patterns[pattern]
-    }
-
-    /// The patterns' [`ServiceDays::dates_from`] the epoch day, by pattern index.
-    pub fn dates_from(&self, epoch_day: i32) -> Vec<u64> {
-        self.patterns.iter().map(|days| days.dates_from(epoch_day)).collect()
-    }
-
-    /// The patterns' masks of the horizon as of the epoch day, by pattern index.
-    pub fn horizon_masks(&self, horizon: Horizon, today: i32) -> Vec<u64> {
-        self.patterns.iter().map(|days| horizon.mask(days, today)).collect()
-    }
-}
-
-/// Hands out one index per distinct days, as Java's `DayPatterns.Builder`.
-#[derive(Default)]
-pub struct DaysInterner {
-    index_by_days: HashMap<ServiceDays, usize>,
-    days: Vec<ServiceDays>,
-}
-
-impl DaysInterner {
-    pub fn intern(&mut self, days: ServiceDays) -> usize {
-        if let Some(&index) = self.index_by_days.get(&days) {
-            return index;
-        }
-        self.days.push(days.clone());
-        self.index_by_days.insert(days, self.days.len() - 1);
-        self.days.len() - 1
-    }
-
-    pub fn days(&self, index: usize) -> &ServiceDays {
-        &self.days[index]
-    }
-
-    /// The distinct days, by index.
-    pub fn into_days(self) -> Vec<ServiceDays> {
-        self.days
-    }
+    patterns
 }
 
 #[cfg(test)]
@@ -374,30 +213,10 @@ mod tests {
     use super::*;
 
     fn days_of(epoch_days: &[i32]) -> ServiceDays {
-        epoch_days.iter().fold(ServiceDays::new(0, Vec::new()), |all, &day| {
-            all.union(&ServiceDays::new(day.div_euclid(64), vec![1 << day.rem_euclid(64)]))
-        })
-    }
-
-    #[test]
-    fn intersect_counts_the_later_service_a_day_back() {
-        let first = days_of(&[100, 101, 102]);
-        let later = days_of(&[102, 103]);
-        assert_eq!(first.intersect(&later, 1).epoch_days().collect::<Vec<_>>(), vec![101, 102]);
-    }
-
-    #[test]
-    fn every_day_keeps_the_other_sides_days() {
-        let some = days_of(&[200, 270]);
-        assert_eq!(ServiceDays::every_day().intersect(&some, 0), some);
-        assert!(some.union(&ServiceDays::every_day()).is_every_day());
-    }
-
-    #[test]
-    fn from_and_before_cut_at_the_day() {
-        let days = days_of(&[63, 64, 65, 130]);
-        assert_eq!(days.from(64).epoch_days().collect::<Vec<_>>(), vec![64, 65, 130]);
-        assert_eq!(days.before(65).epoch_days().collect::<Vec<_>>(), vec![63, 64]);
+        let first_word = epoch_days[0].div_euclid(64);
+        let mut words = vec![0; (epoch_days[epoch_days.len() - 1].div_euclid(64) - first_word + 1) as usize];
+        epoch_days.iter().for_each(|day| words[(day.div_euclid(64) - first_word) as usize] |= 1 << day.rem_euclid(64));
+        ServiceDays::new(first_word, words)
     }
 
     #[test]

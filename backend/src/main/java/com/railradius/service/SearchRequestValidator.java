@@ -20,23 +20,23 @@ public class SearchRequestValidator {
     public record SearchRequest(String startId, int maxTransfers, Integer minTransferMins, Integer maxTransferMins,
                                 Double maxJourneyHours, String mode, String horizon) {}
 
-    /** A request that passed the checks: what to search, and the longest journey to show. */
-    public record ValidSearch(SearchOptions options, int maxJourneyMinutes) {}
-
     private final TransitGraph graph;
 
-    /** @throws SearchRefusal if the station is unknown or a parameter is out of range */
-    public ValidSearch validate(SearchRequest request) {
+    /**
+     * What the request searches.
+     *
+     * @throws SearchRefusal if the station is unknown or a parameter is out of range
+     */
+    public SearchOptions validate(SearchRequest request) {
         String startId = request.startId();
         if (startId == null || graph.getStation(startId) == null) throw SearchRefusal.invalid("Unknown station");
-        SearchOptions options = SearchOptions.of(startId, request.maxTransfers(), request.minTransferMins(),
-                request.maxTransferMins(), request.mode(), request.horizon());
-        return new ValidSearch(options, maxJourneyMinutes(request.maxJourneyHours()));
+        return SearchOptions.of(startId, request.maxTransfers(), request.minTransferMins(), request.maxTransferMins(),
+                request.mode(), request.horizon()).withMaxJourneyMins(maxJourneyMinutes(request.maxJourneyHours()));
     }
 
     // No limit when the request has none. NaN fails both comparisons, so it is rejected too
     private static int maxJourneyMinutes(Double hours) {
-        if (hours == null) return Integer.MAX_VALUE;
+        if (hours == null) return SearchOptions.NO_JOURNEY_LIMIT;
         if (!(hours >= MIN_JOURNEY_HOURS && hours <= MAX_JOURNEY_HOURS)) {
             throw SearchRefusal.invalid("The max journey time must be between " + MIN_JOURNEY_HOURS + " and "
                     + (int) MAX_JOURNEY_HOURS + " hours");

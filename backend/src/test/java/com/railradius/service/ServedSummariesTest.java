@@ -82,6 +82,21 @@ class ServedSummariesTest {
     }
 
     @Test
+    void aStationsRegionIsLabelledOnlyForTheCurrentVersionOfItsLabels(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.load(dir, "alpha", "beta");
+        String current = summaries(graph).stationLabels(NetworkRegions.OTHER).orElseThrow().version();
+        ServedSummaries summaries = summaries(graph);
+
+        assertThat(summaries.labelledRegion("alpha:A1", current)).as("not built yet").isEmpty();
+        summaries.stationLabels();
+
+        assertThat(summaries.labelledRegion("alpha:A1", current)).contains(NetworkRegions.OTHER);
+        assertThat(summaries.labelledRegion("alpha:A1", null)).isEmpty();
+        assertThat(summaries.labelledRegion("alpha:A1", "0123456789abcdef")).isEmpty();
+        assertThat(summaries.labelledRegion("nope", current)).isEmpty();
+    }
+
+    @Test
     void stationNamesAreServedPerLanguageOfTheNameDataAndRomanizedForAnyOther(@TempDir Path dir) throws Exception {
         TransitGraph graph = GtfsTestFixtures.load(dir, "omega");
         ServedSummaries summaries = summaries(graph, new StationNameData(List.of("de", "en"),

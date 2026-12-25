@@ -4,12 +4,13 @@
 # Usage: scripts/probe.sh            the app itself (RAILRADIUS_URL, default http://localhost:8080)
 #        scripts/probe.sh --public   the public host behind the proxy, e.g. RAILRADIUS_URL=https://<host>
 # Prints PASS/FAIL per check and exits 1 if any failed. It sends no admin token and only GETs, plus one POST whose body
-# is refused for its size before anything reads it, so it changes nothing.
+# is refused for its size before anything reads it, so it changes no data.
 # Admin paths: the app answers 403 (no token configured), 401 (wrong or missing token) or 404/400 (a path no handler
 # matches), and 429 once the failed-login throttle (B46) blocks the client: every admin call without a valid token
 # counts, so with a token configured a direct run blocks admin logins from this IP for 15 min (through the SSH tunnel
 # that is the admin's own login). The proxy answers 404 or 400 before the app sees them (HOSTING.md, Admin surface).
-# Searches: invalid parameters are rejected before the rate limit charges anything, and no check sends a valid one.
+# Searches: invalid parameters are rejected before the rate limit charges anything. One check runs a valid search without
+# changes, which costs this client 1 of its budget and counts as a search in the usage counts.
 set -euo pipefail
 BASE="${RAILRADIUS_URL:-http://localhost:8080}"
 PUBLIC=false
@@ -31,10 +32,10 @@ check() {
 
 # A stream answers 200 and sends a bad request's rejection as an error event
 sse_error() {
-  local body ok=false
-  body=$(curl -s --path-as-is -m 10 "$BASE/api/reachability/stream?$1" || true)
+  local body ok=false path="/api/reachability/${2:-stations}?$1"
+  body=$(curl -s --path-as-is -m 10 "$BASE$path" || true)
   grep -q '^event:error' <<< "$body" && ! grep -q '^event:stations' <<< "$body" && ok=true
-  result $ok "event:error  /api/reachability/stream?$1"
+  result $ok "event:error  $path"
 }
 
 # <path> <header regex>...
@@ -72,18 +73,22 @@ check 404 /api/stations/nope
 sse_error "stationId=nope&maxTransfers=1"
 check 400 "/api/reachability/journey?stationId=nope&maxTransfers=1&targetId=nope"
 
-# Search bounds (B41): changes 0-5, 0 <= min wait <= max wait <= 360, max journey 0.5-24 h
-for params in maxTransfers=-1 maxTransfers=6 maxTransfers=100 \
+# Search bounds (B41): changes 0-10, 0 <= min wait <= max wait <= 360, max journey 0.5-24 h
+for params in maxTransfers=-1 maxTransfers=11 maxTransfers=100 \
     "maxTransfers=1&minTransferMinutes=-1" "maxTransfers=1&minTransferMinutes=60&maxTransferMinutes=30" \
     "maxTransfers=1&maxTransferMinutes=361" "maxTransfers=1&minTransferMinutes=-500&maxTransferMinutes=100000" \
     "maxTransfers=1&maxJourneyHours=NaN" "maxTransfers=1&maxJourneyHours=Infinity" \
     "maxTransfers=1&maxJourneyHours=0" "maxTransfers=1&maxJourneyHours=25" "maxTransfers=1&maxJourneyHours=-1"; do
   sse_error "$s&$params"
 done
-check 400 "/api/reachability/stream?$s&maxTransfers=abc"
-check 400 "/api/reachability/stream?$s&maxTransfers=2147483648"
-check 400 "/api/reachability/stream?maxTransfers=1"
-check 400 "/api/reachability/journey?$s&maxTransfers=6&targetId=nope"
+check 400 "/api/reachability/stations?$s&maxTransfers=abc"
+check 400 "/api/reachability/stations?$s&maxTransfers=2147483648"
+check 400 "/api/reachability/stations?maxTransfers=1"
+
+# The stream's address until 2026-12, and labels no server ever had
+sse_error "$s&maxTransfers=1" stream
+check 200 "/api/reachability/stations?$s&maxTransfers=0&labels=../../x"
+check 400 "/api/reachability/journey?$s&maxTransfers=11&targetId=nope"
 check 400 "/api/reachability/journey?$s&maxTransfers=1&maxTransferMinutes=361&targetId=nope"
 
 # Request bodies: the proxy refuses over 64 KB, the app over 16 KB, both with 413 before reading the body

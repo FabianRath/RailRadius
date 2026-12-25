@@ -1,19 +1,24 @@
 package com.railradius.service;
 
+import com.railradius.util.GtfsTime;
+
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
  * The times of the browser file's trips (#49), lossless. Within a trip, each event's arrival and departure is the
  * difference to the trip's previous time, the first one to the trip's base: its first time. Many trips run the same
- * times at another hour, so such a trip profile is stored once, and each trip is its profile and its base. All numbers
- * are {@link VarInts}: a difference or base zigzag coded plus one, and 0 where the store has
- * {@link TimetableStore#NO_LEG}.
+ * times at another hour, so such a trip profile is stored once, and each trip is its profile and its base. A difference
+ * is coded in whole minutes where it is some, as nearly all are.
  * <p>
- * Blocks (bytes): each profile's stop count; the profiles' differences, arrival then departure per stop; each trip's
- * profile and base (0 for a trip without any time).
+ * Blocks (bytes, of {@link VarInts}): the profiles' differences, arrival then departure per stop, each code plus one,
+ * and 0 where the store has {@link TimetableStore#NO_LEG}, a profile having the stops of its first trip; each trip's
+ * profile ({@link VarInts#newOrKnown}); each trip's base as the difference to the base before (none for a trip without
+ * any time).
  */
 final class BrowserTripTimes {
 
@@ -30,9 +35,10 @@ final class BrowserTripTimes {
     /** The times of the store's trips firstTrip up to endTrip. */
     static void write(TimetableStore store, int firstTrip, int endTrip, BinaryBlocks.Writer out) throws IOException {
         Map<IntArrayKey, Integer> profiles = new HashMap<>();
-        VarInts.Writer profileStopCounts = new VarInts.Writer();
         VarInts.Writer profileDifferences = new VarInts.Writer();
-        VarInts.Writer tripCodes = new VarInts.Writer();
+        int[] tripProfile = new int[endTrip - firstTrip];
+        VarInts.Writer baseDifferences = new VarInts.Writer();
+        int baseBefore = 0;
         for (int trip = firstTrip; trip < endTrip; trip++) {
             int firstEvent = store.firstEvent(trip);
             int stops = store.endEvent(trip) - firstEvent;
@@ -57,57 +63,64 @@ final class BrowserTripTimes {
             if (profile == null) {
                 profile = profiles.size();
                 profiles.put(key, profile);
-                profileStopCounts.add(stops);
-                for (int difference : differences) profileDifferences.add(code(difference));
+                for (int difference : differences) {
+                    profileDifferences.add(difference == NO_TIME ? NO_TIME_CODE : code(difference) + 1);
+                }
             }
-            tripCodes.add(profile);
-            tripCodes.add(code(base));
+            tripProfile[trip - firstTrip] = profile;
+            if (base == NO_TIME) base = baseBefore;
+            baseDifferences.add(code(base - baseBefore));
+            baseBefore = base;
         }
-        out.bytes(profileStopCounts.toArray());
         out.bytes(profileDifferences.toArray());
-        out.bytes(tripCodes.toArray());
+        out.bytes(VarInts.newOrKnown(tripProfile));
+        out.bytes(baseDifferences.toArray());
     }
 
     /** The times of the trips whose events start at tripFirstEvent, as {@link #write} wrote them. */
     static Times read(BinaryBlocks.Reader in, int[] tripFirstEvent) throws IOException {
-        VarInts.Reader profileStopCounts = new VarInts.Reader(in.bytes());
         VarInts.Reader profileDifferences = new VarInts.Reader(in.bytes());
-        VarInts.Reader tripCodes = new VarInts.Reader(in.bytes());
-        IntList profileStart = new IntList();
-        IntList differences = new IntList();
-        profileStart.add(0);
-        while (profileStopCounts.hasNext()) {
-            int values = 2 * (int) profileStopCounts.next();
-            for (int i = 0; i < values; i++) {
-                differences.add(value(profileDifferences.next()));
-            }
-            profileStart.add(differences.size());
-        }
-        profileDifferences.checkAllRead();
-        int tripCount = tripFirstEvent.length - 1;
-        int[] evArrSec = new int[tripFirstEvent[tripCount]];
+        int[] tripProfile = VarInts.readNewOrKnown(in.bytes());
+        VarInts.Reader baseDifferences = new VarInts.Reader(in.bytes());
+        List<int[]> profiles = new ArrayList<>();
+        int[] evArrSec = new int[tripFirstEvent[tripProfile.length]];
         int[] evDepSec = new int[evArrSec.length];
-        for (int trip = 0; trip < tripCount; trip++) {
-            int start = profileStart.get((int) tripCodes.next()) - 2 * tripFirstEvent[trip];
-            // A trip without a time has no differences either, so its base is never read
-            int previousSeconds = value(tripCodes.next());
-            for (int event = tripFirstEvent[trip]; event < tripFirstEvent[trip + 1]; event++) {
-                evArrSec[event] = seconds(differences.get(start + 2 * event), previousSeconds);
+        int base = 0;
+        for (int trip = 0; trip < tripProfile.length; trip++) {
+            int firstEvent = tripFirstEvent[trip];
+            if (tripProfile[trip] == profiles.size()) {
+                int[] differences = new int[2 * (tripFirstEvent[trip + 1] - firstEvent)];
+                for (int i = 0; i < differences.length; i++) {
+                    long code = profileDifferences.next();
+                    differences[i] = code == NO_TIME_CODE ? NO_TIME : difference(code - 1);
+                }
+                profiles.add(differences);
+            }
+            int[] differences = profiles.get(tripProfile[trip]);
+            base += difference(baseDifferences.next());
+            int previousSeconds = base;
+            for (int event = firstEvent; event < tripFirstEvent[trip + 1]; event++) {
+                int stop = event - firstEvent;
+                evArrSec[event] = seconds(differences[2 * stop], previousSeconds);
                 if (evArrSec[event] != TimetableStore.NO_LEG) previousSeconds = evArrSec[event];
-                evDepSec[event] = seconds(differences.get(start + 2 * event + 1), previousSeconds);
+                evDepSec[event] = seconds(differences[2 * stop + 1], previousSeconds);
                 if (evDepSec[event] != TimetableStore.NO_LEG) previousSeconds = evDepSec[event];
             }
         }
-        tripCodes.checkAllRead();
+        profileDifferences.checkAllRead();
+        baseDifferences.checkAllRead();
         return new Times(evArrSec, evDepSec);
     }
 
-    private static long code(int value) {
-        return value == NO_TIME ? NO_TIME_CODE : VarInts.zigzag(value) + 1;
+    /** Whole minutes as an even number, seconds as an odd one. */
+    private static long code(int seconds) {
+        return seconds % GtfsTime.SECONDS_PER_MINUTE == 0
+                ? VarInts.zigzag(seconds / GtfsTime.SECONDS_PER_MINUTE) << 1 : VarInts.zigzag(seconds) << 1 | 1;
     }
 
-    private static int value(long code) {
-        return code == NO_TIME_CODE ? NO_TIME : VarInts.unzigzag(code - 1);
+    private static int difference(long code) {
+        int value = VarInts.unzigzag(code >>> 1);
+        return (code & 1) == 0 ? value * GtfsTime.SECONDS_PER_MINUTE : value;
     }
 
     private static int seconds(int difference, int previousSeconds) {

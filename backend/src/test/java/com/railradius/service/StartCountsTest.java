@@ -1,7 +1,6 @@
 package com.railradius.service;
 
 import com.railradius.service.SearchRequestValidator.SearchRequest;
-import com.railradius.service.SearchRequestValidator.ValidSearch;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -76,12 +75,11 @@ class StartCountsTest {
     void newStartsBeyondTheLimitAreNotCountedButKnownOnesStillAre() {
         int waits = SearchOptions.MAX_TRANSFER_WAIT_MINUTES + 1;
         for (int i = 0; i < StartCounts.MAX_STARTS; i++) {
-            starts.count(new ValidSearch(new SearchOptions(ALPHA_CENTRAL, 1, i / waits, waits - 1, NetworkMode.LIVE,
-                    SearchHorizon.FOUR_WEEKS),
-                    i % waits + 1));
+            starts.count(new SearchOptions(ALPHA_CENTRAL, 1, i / waits, waits - 1, NetworkMode.LIVE,
+                    SearchHorizon.FOUR_WEEKS, i % waits + 1));
         }
-        ValidSearch known = new ValidSearch(new SearchOptions(ALPHA_CENTRAL, 1, 0, waits - 1, NetworkMode.LIVE,
-                SearchHorizon.FOUR_WEEKS), 1);
+        SearchOptions known = new SearchOptions(ALPHA_CENTRAL, 1, 0, waits - 1, NetworkMode.LIVE,
+                SearchHorizon.FOUR_WEEKS, 1);
 
         starts.count(validator.validate(request(ALPHA_WEST, 1, null)));
         starts.count(known);

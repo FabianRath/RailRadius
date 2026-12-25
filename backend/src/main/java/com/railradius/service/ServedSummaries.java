@@ -71,6 +71,20 @@ public class ServedSummaries {
     }
 
     /**
+     * The station's region if the version is that of its current {@link #stationLabels(String)}; empty for any other
+     * version, an unknown station, and until the first request for labels has built them, as a search doesn't wait
+     * for that.
+     */
+    public Optional<String> labelledRegion(String stationId, String labelsVersion) {
+        Summaries known = summaries;
+        if (known == null || known.graph() != transitGraph.served()) return Optional.empty();
+        if (!known.graph().stations().containsKey(stationId)) return Optional.empty();
+        String region = StoreRegion.regionOf(known.graph(), stationId);
+        JsonFile labels = known.regionLabels().get(region);
+        return labels != null && labels.version().equals(labelsVersion) ? Optional.of(region) : Optional.empty();
+    }
+
+    /**
      * Station ID → its name in the language, for each station whose name differs there (#205); for a language the
      * name data lacks, the names romanized only.
      */

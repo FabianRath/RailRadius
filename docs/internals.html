@@ -292,7 +292,7 @@ footer { margin-top: 56px; font-size: 13px; color: var(--muted); border-top: 1px
           <div class="flow-body"><h3>Gate: 2 permits, 6 waiting</h3><p class="muted">The permits bound the heap, since each keeps a ~170 MB scratch. A full queue refuses; with a permit, stored results are checked once more.</p>
             <div class="exits"><span class="exit no">503 BUSY</span></div></div></div>
         <div class="flow-step"><div class="flow-rail"><div class="flow-dot"></div><div class="flow-line"></div></div>
-          <div class="flow-body"><h3>Search, round by round</h3><p class="muted">The search in Rust, called through Java's FFM API (<code>NativeReachabilitySearch</code>), ported line for line from the Java search it replaced. Each round's stations stream out as it ends. Past the 30 s deadline the search stops, stores nothing and frees its permit.</p>
+          <div class="flow-body"><h3>Search, round by round</h3><p class="muted">The search in Rust, called through Java's FFM API (<code>NativeReachabilitySearch</code>). Each round's stations stream out as it ends. Past the 30 s deadline the search stops, stores nothing and frees its permit.</p>
             <div class="exits"><span class="exit ok">stored in cache</span><span class="exit no">503 TOO_SLOW</span></div></div></div>
         <div class="flow-step"><div class="flow-rail"><div class="flow-dot"></div><div class="flow-line"></div></div>
           <div class="flow-body"><h3>Warm up</h3><p class="muted">After a stream with N &lt; 5, <code>ReachabilityWarmer</code> searches 5 transfers in the background, but only when the gate is idle, one at a time, at most once per client every 200 s, and only at the default wait. Every higher count is then a cut-down.</p></div></div>
@@ -337,14 +337,14 @@ footer { margin-top: 56px; font-size: 13px; color: var(--muted); border-top: 1px
         <div class="phase-head"><span class="phase-num">STEP 4</span><h3>Ride boarded trips forward</h3>
           <p>Every stop after boarding becomes an arrival, unless pruning stops the ride.</p></div>
         <div class="phase-body">
-          <p>The trip progress (<code>progress.rs</code>) keeps, per stop of each reached trip, the shortest duration and the days of rides recorded there. A ride stops as soon as it is no faster and all its days are already reached: an earlier ride got there with no more transfers and stays ahead for the rest of the trip.</p>
+          <p>Each trip (<code>state.rs</code>) keeps, in a few steps along its stops, the days reached there and the latest start of a journey that did. A ride stops as soon as it started no later and all its days are already reached: an earlier ride got there with no more transfers and stays ahead for the rest of the trip.</p>
           <p class="muted">Arrival time is part of the state, so a slower but earlier arrival that catches a better train is kept (B2), and so is a slower ride on days the faster one does not run (B33). Riding runs in station index order, after the parallel choice.</p>
         </div>
       </div>
 
       <div class="phase">
         <div class="phase-head"><span class="phase-num">STEP 5</span><h3>Choose each station's shown path</h3>
-          <p>The chooser (<code>journey_days.rs</code>), once the round ends. Later rounds only add paths with more transfers, so this choice is final.</p></div>
+          <p>The choice (<code>choice.rs</code>), once the round ends. Later rounds only add paths with more transfers, so this choice is final.</p></div>
         <div class="phase-body">
           <p>Candidates: the fastest ride with this transfer count and every ride at most <b>30 min slower</b>. The shown path is the fastest that runs on at least <b>half as many days</b> as the most frequent candidate, so a slightly faster train that runs on a few days doesn't hide the regular one (B26).</p>
           <p class="muted">A chosen path not faster than one with fewer transfers is left out. That is why Salzburg via Linz (2 h 55, 1 transfer) never shows in the toy: the direct IC takes 2 h 30.</p>
@@ -407,16 +407,13 @@ footer { margin-top: 56px; font-size: 13px; color: var(--muted); border-top: 1px
       </div>
       <div class="card">
         <h3>A station on the map · SSE <code>stations</code></h3>
-        <p class="muted" style="font-size:14px"><code>ReachableStationSummary</code>, in batches of 30. No path, legs or running days: on full data those made the stream about 100 MB.</p>
+        <p class="muted" style="font-size:14px"><code>FoundStations</code>, up to 1,000 with the same number of changes. By ID if the page has their names and places from <code>/station-labels</code>, else whole in <code>others</code>. No path, legs or running days: on full data those made the stream about 100 MB.</p>
 <pre>{
-  "stopId": "austria:Pi-3a8",
-  "stopName": "Innsbruck Hbf",
-  "country": "AT",
-  "latitude": 47.2632,
-  "longitude": 11.4011,
   "transfers": 1,
-  "totalDuration": "4h 35m",
-  "totalDurationMinutes": 275
+  "ids": ["austria:Pi-3a8", "austria:Pi-17c"],
+  "minutes": [275, 291],
+  "estimated": [1],
+  "others": []
 }</pre>
       </div>
       <div class="card">
@@ -499,7 +496,7 @@ footer { margin-top: 56px; font-size: 13px; color: var(--muted); border-top: 1px
     <h2>How the file got to 7.8 MB</h2>
     <div class="figure">
       <div class="bars" id="bars"></div>
-      <p class="caption">gzip -9 sizes of each step, measured on the full data (docs/HOSTING.md). Brotli would save 2.7 MB more but needs a library. The engine itself, <code>search.wasm</code>, is 0.08 MB gzipped.</p>
+      <p class="caption">gzip -9 sizes of each step, measured on the full data (docs/HOSTING.md). Brotli would save 2.7 MB more but needs a library. The engine itself, <code>search.wasm</code>, is 0.12 MB gzipped.</p>
     </div>
   </div>
 </section>
@@ -793,14 +790,14 @@ footer { margin-top: 56px; font-size: 13px; color: var(--muted); border-top: 1px
   const SEQ = [
     ["up", "GET /api/browser-data", "Manifest: data version and path, engine version, the server's today."],
     ["down", "BrowserDataInfo · JSON", "If anything is missing, the page searches on the server."],
-    ["up", "GET /engine/search.wasm", "The search in Rust, compiled to WebAssembly. 0.22 MB, 0.08 MB gzipped."],
+    ["up", "GET /engine/search.wasm", "The search in Rust, compiled to WebAssembly. 0.33 MB, 0.12 MB gzipped."],
     ["up", "GET /api/browser-data/<version>.bin", "Immutable, cached for a year. The browser's fetch unzips it."],
     ["down", "timetable · 7.8 MB gzip", "Read into a TimetableStore inside a Web Worker. Departures are derived again."],
     ["up", "POST /api/browser-searches", "After each finished browser search, with its params: 204, counts searches per day and per start station (#268). Costs 1 token."],
     ["up", "POST /api/reachability/ride-journey", "On a station click: the rides as store positions (trip, board event, alight event)."],
     ["down", "ReachableStation · JSON", "Path, legs, running days. Built from the store without searching."],
-    ["up", "GET /api/reachability/stream (SSE)", "Fallback only. Goes through admission, rate limit and gate."],
-    ["down", "event: stations × n, then done", "30 summaries per event as each round ends; done: {total, calculationTimeMs}; or error."],
+    ["up", "GET /api/reachability/stations (SSE)", "Fallback only. Goes through admission, rate limit and gate."],
+    ["down", "event: stations × n, then done", "Up to 1,000 stations per event as each round ends; done: {total, calculationTimeMs}; or error."],
     ["up", "GET /api/reachability/journey", "Fallback station click: the journey from the stored result (searched again if it was evicted)."]
   ];
   const seq = document.getElementById("seq");

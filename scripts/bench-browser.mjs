@@ -1,10 +1,10 @@
 // Times the browser engine's search in Node (#33), as `bench.sh times` times the server's: it loads the engine the way
 // the browser engine check does (engine/js/check.mjs), then searches from each start at transfers
-// 0 to 5 with the API's default wait at changes and no journey limit. A fresh search follows one from another start,
-// so it runs from round 0; a raised one follows the same start's search with one transfer fewer, so it goes on from
-// there and runs one round (#187). Prints one line per search, then p50 and p95 per transfer count of both. Node 22
-// or later (Wasm GC); no other dependency. Run it through `scripts/bench.sh browser`. BENCH_HORIZON (4w or all, #274)
-// picks the horizon; without it the engine's default, 4 weeks.
+// 0 to 5 with the API's default wait at changes and no journey limit. A fresh search follows one from another start; a
+// raised one follows the same start's search with one transfer fewer, from which the engines of older commits go on
+// (#187). Prints one line per search, then p50 and p95 per transfer count of both. Node 22 or later (Wasm GC); no other
+// dependency. Run it through `scripts/bench.sh browser`. BENCH_HORIZON (4w or all, #274) picks the horizon; without it
+// the engine's default, 4 weeks.
 // Usage: node bench-browser.mjs <engine dir> <browser file, gzipped or not> <today yyyy-mm-dd> <start>...
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -83,7 +83,7 @@ for (let transfers = 0; transfers <= MAX_TRANSFERS; transfers++) {
 
 function timedSearch(kind, start, transfers) {
   const startMs = performance.now();
-  // The rounds' JSON is built as for the page, so its cost counts, as sending the stream does on the server
+  // The rounds are handed over as to the page, so that counts, as sending the stream does on the server
   const stations = engine.search(start, transfers, MIN_WAIT_MINUTES, MAX_WAIT_MINUTES, ...MODE_ARGS, NO_JOURNEY_LIMIT,
     () => {});
   const searchMs = Math.round(performance.now() - startMs);

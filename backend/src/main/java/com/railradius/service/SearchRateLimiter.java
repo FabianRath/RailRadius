@@ -24,10 +24,15 @@ import java.util.function.LongSupplier;
 @Slf4j
 public class SearchRateLimiter {
 
-    // A search's p50 time on the full data per max transfers at a 0-180 min wait at changes, in units of about 100 ms
-    // of the engine before S18, at least 1 (docs/HOSTING.md, "Baselines (S13)"). Today's engine is faster but has the
-    // same shape (S34). One entry per allowed max transfers, 0 to SearchOptions.MAX_TRANSFERS
-    private static final int[] COST_BY_MAX_TRANSFERS = {1, 1, 5, 17, 40, 65};
+    // A search's processor time on the full data per max transfers at a 0-180 min wait at changes, the engine's and what
+    // sending takes, in units of about 24 ms, at least 1 (docs/HOSTING.md, "Server since the new engine"). One entry per
+    // allowed max transfers, 0 to SearchOptions.MAX_TRANSFERS
+    private static final int[] COST_BY_MAX_TRANSFERS = {1, 1, 4, 8, 11, 13, 15, 19, 23, 24, 27};
+    // The same for a search over the whole timetable or within a journey limit, which has no first pass that tells it
+    // what to leave out (docs/architecture/search.md)
+    private static final int[] COST_WITHOUT_FIRST_PASS = {1, 2, 8, 16, 28, 51, 80, 116, 139, 173, 193};
+    // Its time grows about linearly with the journey limit, and hardly from here on
+    private static final int FULL_COST_JOURNEY_MINUTES = 18 * 60;
     // The time grows about linearly with the max wait at changes (S34): the cost scales with the max wait plus this, so
     // a 0-min max wait costs 2/3 of the table and the 360-min maximum 4/3
     private static final int WAIT_COST_OFFSET_MINUTES = 360;
@@ -54,11 +59,6 @@ public class SearchRateLimiter {
     }
 
     SearchRateLimiter(int capacity, double refillPerSecond, LongSupplier nanoTime) {
-        int biggestCost = costOf(SearchOptions.MAX_TRANSFERS, SearchOptions.MAX_TRANSFER_WAIT_MINUTES);
-        if (capacity < biggestCost) {
-            throw new IllegalArgumentException("search.rate-limit.capacity " + capacity
-                    + " is below the cost of the biggest search, " + biggestCost);
-        }
         this.capacity = capacity;
         this.refillPerSecond = refillPerSecond;
         this.nanoTime = nanoTime;
@@ -75,12 +75,13 @@ public class SearchRateLimiter {
     }
 
     /**
-     * Takes the cost of a search, by its max transfers and max wait at changes, from the client's budget.
+     * Takes the cost of a search, by its max transfers, max wait at changes, horizon and journey limit, from the
+     * client's budget. One that costs more than a whole budget takes all of it, or nobody could run it.
      *
      * @throws SearchRefusal if the budget is too low; nothing is taken then
      */
     public void charge(String clientIp, SearchOptions options) {
-        take(clientIp, costOf(options.maxTransfers(), options.maxTransferMins()));
+        take(clientIp, Math.min(capacity, costOf(options)));
     }
 
     /**
@@ -108,11 +109,15 @@ public class SearchRateLimiter {
         network.ifPresent(bucket -> bucket.deduct(cost));
     }
 
-    private static int costOf(int maxTransfers, int maxTransferMinutes) {
-        int tableCost = COST_BY_MAX_TRANSFERS[maxTransfers];
-        double waitFactor = (double) (maxTransferMinutes + WAIT_COST_OFFSET_MINUTES)
+    private static int costOf(SearchOptions options) {
+        boolean hasFirstPass = options.horizon() == SearchHorizon.FOUR_WEEKS
+                && options.maxJourneyMins() == SearchOptions.NO_JOURNEY_LIMIT;
+        // Without times the horizon changes nothing
+        int[] costs = hasFirstPass || !options.mode().hasTimes() ? COST_BY_MAX_TRANSFERS : COST_WITHOUT_FIRST_PASS;
+        double waitFactor = (double) (options.maxTransferMins() + WAIT_COST_OFFSET_MINUTES)
                 / (TABLE_WAIT_MINUTES + WAIT_COST_OFFSET_MINUTES);
-        return Math.max(1, (int) Math.round(tableCost * waitFactor));
+        double limitFactor = Math.min(1, (double) options.maxJourneyMins() / FULL_COST_JOURNEY_MINUTES);
+        return Math.max(1, (int) Math.round(costs[options.maxTransfers()] * waitFactor * limitFactor));
     }
 
     /** A budget of {@code clients} times a client's, refilled as fast; guarded by the limiter's lock. */

@@ -48,4 +48,20 @@ class VarIntsTest {
     void negativeNumbersAreRefused() {
         assertThatThrownBy(() -> new VarInts.Writer().add(-1)).isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void numbersGivenOutByFirstUseTakeAByteEachAndComeBack() {
+        int[] numbers = {0, 1, 1, 0, 2, 0};
+
+        byte[] bytes = VarInts.newOrKnown(numbers);
+
+        assertThat(bytes).containsExactly(0, 0, 1, 2, 0, 3);
+        assertThat(VarInts.readNewOrKnown(bytes)).isEqualTo(numbers);
+    }
+
+    // The file has no other sign of it: read back, they would name other trips' stops or times
+    @Test
+    void numbersNotGivenOutInOrderAreRefused() {
+        assertThatThrownBy(() -> VarInts.newOrKnown(new int[] {1})).isInstanceOf(IllegalArgumentException.class);
+    }
 }

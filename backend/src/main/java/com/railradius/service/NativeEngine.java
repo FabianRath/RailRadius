@@ -21,7 +21,8 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
 /**
  * The search in Rust (#273), called through the FFM API ({@code java.lang.foreign}): the native library that
  * {@code scripts/engine.sh build} makes of {@code engine/}, whose interface is {@code engine/src/native.rs}. A
- * {@link Store} is a copy of a {@link TimetableStore}'s columns in native memory, a {@link Search} one search on it.
+ * {@link Timetable} holds the trips of a {@link TimetableStore} that a mode's searches ride over a horizon from a day on,
+ * in native memory, a {@link Search} is one search on it.
  * Every call throws an {@link IllegalStateException} with the engine's message if the engine fails, a panic in it
  * included.
  */
@@ -50,14 +51,13 @@ final class NativeEngine {
     private static final int COLUMN_CHOSEN_LABELS = 7;
 
     private final MethodHandle storeColumns;
-    private final MethodHandle storeBuild;
-    private final MethodHandle storeFree;
+    private final MethodHandle timetableBuild;
+    private final MethodHandle timetableFree;
     private final MethodHandle searchStart;
     private final MethodHandle searchNextRound;
     private final MethodHandle searchRoundPaths;
     private final MethodHandle searchResult;
     private final MethodHandle resultColumn;
-    private final MethodHandle resultMaxTransfers;
     private final MethodHandle searchClose;
     private final MethodHandle error;
 
@@ -70,12 +70,11 @@ final class NativeEngine {
                         ADDRESS, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG,
                         ADDRESS, JAVA_LONG),
                 Linker.Option.critical(true));
-        this.storeBuild = handle(linker, library, "railradius_store_build",
-                FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT));
-        this.storeFree = handle(linker, library, "railradius_store_free", FunctionDescriptor.ofVoid(ADDRESS));
+        this.timetableBuild = handle(linker, library, "railradius_timetable_build",
+                FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG, JAVA_INT, JAVA_INT));
+        this.timetableFree = handle(linker, library, "railradius_timetable_free", FunctionDescriptor.ofVoid(ADDRESS));
         this.searchStart = handle(linker, library, "railradius_search_start",
-                FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, ADDRESS, JAVA_LONG,
-                        ADDRESS, JAVA_LONG, JAVA_INT, JAVA_LONG));
+                FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_LONG));
         this.searchNextRound = handle(linker, library, "railradius_search_next_round",
                 FunctionDescriptor.of(JAVA_LONG, ADDRESS));
         this.searchRoundPaths = handle(linker, library, "railradius_search_round_paths",
@@ -84,8 +83,6 @@ final class NativeEngine {
                 FunctionDescriptor.of(JAVA_LONG, ADDRESS));
         this.resultColumn = handle(linker, library, "railradius_result_column",
                 FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT, ADDRESS));
-        this.resultMaxTransfers = handle(linker, library, "railradius_result_max_transfers",
-                FunctionDescriptor.of(JAVA_INT, ADDRESS));
         this.searchClose = handle(linker, library, "railradius_search_close", FunctionDescriptor.ofVoid(ADDRESS));
         this.error = handle(linker, library, "railradius_error", FunctionDescriptor.of(ADDRESS, ADDRESS));
     }
@@ -97,14 +94,22 @@ final class NativeEngine {
         return Optional.of(new NativeEngine(SymbolLookup.libraryLookup(library, Arena.global())));
     }
 
+    /** @throws IllegalStateException without the engine's library in the directory */
+    static NativeEngine required(String directory) {
+        return load(Path.of(directory)).orElseThrow(() -> new IllegalStateException(
+                "No search engine library in " + Path.of(directory).toAbsolutePath()
+                        + ": build it with scripts/engine.sh build, or set railradius.search.engine-dir"));
+    }
+
     /**
-     * The store in native memory; the engine derives the rest of it again from what it copies. A search on it spreads
-     * its large rounds over as many threads as the JVM sees processors.
+     * The timetable of the store for searches in the mode and over the horizon, as of today. The engine copies the
+     * columns it is built from and lets them go. A search on it spreads its large rounds over as many threads as the JVM
+     * sees processors.
      */
-    Store store(TimetableStore store) {
+    Timetable timetable(TimetableStore store, NetworkMode mode, SearchHorizon horizon, int todayEpochDay) {
         TimetableStore.SearchColumns columns = store.searchColumns();
         DayPatterns.Columns patterns = columns.dayPatterns();
-        MemorySegment parts = (MemorySegment) invoke(storeColumns, (long) columns.stationCount(),
+        MemorySegment copied = (MemorySegment) invoke(storeColumns, (long) columns.stationCount(),
                 heap(columns.tripFirstEvent()), (long) columns.tripFirstEvent().length,
                 heap(columns.evStation()), heap(columns.evDepSec()), heap(columns.evArrSec()),
                 (long) columns.evStation().length,
@@ -115,40 +120,39 @@ final class NativeEngine {
                 heap(patterns.firstWords()), heap(patterns.wordStart()), (long) patterns.firstWords().length,
                 MemorySegment.ofArray(patterns.words()), (long) patterns.words().length,
                 heap(patterns.everyDayPatterns()), (long) patterns.everyDayPatterns().length);
-        checked(parts);
-        return new Store(checked((MemorySegment) invoke(storeBuild, parts,
-                Runtime.getRuntime().availableProcessors())));
-    }
-
-    /**
-     * Starts a search from the start index ({@link #NO_START} if the store lacks it) in the mode and over the horizon,
-     * as of today; it stops once the deadline has passed. Close it when done.
-     */
-    Search start(Store store, int startIndex, int maxTransfers, int minWaitMinutes, int maxWaitMinutes,
-                 NetworkMode mode, SearchHorizon horizon, int todayEpochDay, Duration deadline) {
+        checked(copied);
         try (Arena arena = Arena.ofConfined()) {
             byte[] modeName = mode.paramValue().getBytes(StandardCharsets.UTF_8);
             byte[] horizonName = horizon.paramValue().getBytes(StandardCharsets.UTF_8);
-            MemorySegment search = (MemorySegment) invoke(searchStart, store.pointer, startIndex, maxTransfers,
-                    minWaitMinutes, maxWaitMinutes, arena.allocateFrom(ValueLayout.JAVA_BYTE, modeName),
-                    (long) modeName.length, arena.allocateFrom(ValueLayout.JAVA_BYTE, horizonName),
-                    (long) horizonName.length, todayEpochDay, deadline.toNanos());
-            return new Search(checked(search));
+            return new Timetable(checked((MemorySegment) invoke(timetableBuild, copied,
+                    arena.allocateFrom(ValueLayout.JAVA_BYTE, modeName), (long) modeName.length,
+                    arena.allocateFrom(ValueLayout.JAVA_BYTE, horizonName), (long) horizonName.length, todayEpochDay,
+                    Runtime.getRuntime().availableProcessors())));
         }
     }
 
-    /** One load's store in native memory; searches started on it keep it until they are closed. */
-    final class Store implements AutoCloseable {
+    /**
+     * Starts a search from the start index ({@link #NO_START} if the store lacks it); it stops once the deadline has
+     * passed. Close it when done.
+     */
+    Search start(Timetable timetable, int startIndex, SearchOptions options, Duration deadline) {
+        return new Search(checked((MemorySegment) invoke(searchStart, timetable.pointer, startIndex,
+                options.maxTransfers(), options.minTransferMins(), options.maxTransferMins(),
+                options.maxJourneyMins(), deadline.toNanos())));
+    }
+
+    /** A timetable in native memory; searches started on it keep it until they are closed. */
+    final class Timetable implements AutoCloseable {
 
         private final MemorySegment pointer;
 
-        private Store(MemorySegment pointer) {
+        private Timetable(MemorySegment pointer) {
             this.pointer = pointer;
         }
 
         @Override
         public void close() {
-            invoke(storeFree, pointer);
+            invoke(timetableFree, pointer);
         }
     }
 
@@ -175,7 +179,7 @@ final class NativeEngine {
             return paths.reinterpret((long) count * VALUES_PER_ROUND_PATH * Integer.BYTES).toArray(JAVA_INT);
         }
 
-        /** The labels and chosen paths of the rounds so far, copied out, and the most transfers a path may have. */
+        /** The labels and chosen paths of the finished search, copied out. */
         Result result() {
             checked((long) invoke(searchResult, pointer));
             CompactResult.Labels labels = new CompactResult.Labels(ints(COLUMN_TRIP), ints(COLUMN_PREVIOUS),
@@ -185,7 +189,7 @@ final class NativeEngine {
                     ValueLayout.JAVA_BYTE));
             ChosenPaths.ByStation chosen = new ChosenPaths.ByStation(ints(COLUMN_CHOSEN_START),
                     ints(COLUMN_CHOSEN_LABELS));
-            return new Result(labels, chosen, (int) invoke(resultMaxTransfers, pointer));
+            return new Result(labels, chosen);
         }
 
         @Override
@@ -207,7 +211,7 @@ final class NativeEngine {
     }
 
     /** What a search found, as {@link CompactResult} is made of. */
-    record Result(CompactResult.Labels labels, ChosenPaths.ByStation chosen, int maxTransfers) {}
+    record Result(CompactResult.Labels labels, ChosenPaths.ByStation chosen) {}
 
     private static MemorySegment heap(int[] values) {
         return MemorySegment.ofArray(values);

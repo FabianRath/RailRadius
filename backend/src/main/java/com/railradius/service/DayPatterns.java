@@ -66,16 +66,17 @@ final class DayPatterns {
 
     /** Reads what {@link #writeTo} wrote; the pattern that was EVERY_DAY is that instance again. */
     static DayPatterns readFrom(BinaryBlocks.Reader in) throws IOException {
-        int[] firstWords = in.ints();
-        int[] wordStart = in.ints();
-        long[] words = in.longs();
-        int[] everyDayPatterns = in.ints();
-        ServiceDays[] patterns = new ServiceDays[firstWords.length];
+        return of(new Columns(in.ints(), in.ints(), in.longs(), in.ints()));
+    }
+
+    /** The patterns {@link #columns} gave. */
+    static DayPatterns of(Columns columns) {
+        ServiceDays[] patterns = new ServiceDays[columns.firstWords().length];
         for (int pattern = 0; pattern < patterns.length; pattern++) {
-            patterns[pattern] = new ServiceDays(firstWords[pattern],
-                    Arrays.copyOfRange(words, wordStart[pattern], wordStart[pattern + 1]));
+            patterns[pattern] = new ServiceDays(columns.firstWords()[pattern], Arrays.copyOfRange(columns.words(),
+                    columns.wordStart()[pattern], columns.wordStart()[pattern + 1]));
         }
-        for (int pattern : everyDayPatterns) {
+        for (int pattern : columns.everyDayPatterns()) {
             patterns[pattern] = ServiceDays.EVERY_DAY;
         }
         return new DayPatterns(patterns);

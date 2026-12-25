@@ -274,13 +274,14 @@ body {
 .stepper {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 4px;
 }
 
 .stepper-value {
     font: 600 21px var(--font-ui);
     color: var(--text);
-    width: 1.4ch;
+    /* WebKit keeps a pixel for the caret */
+    width: calc(2ch + 1px);
     text-align: center;
 }
 
@@ -2332,7 +2333,7 @@ body.legal-page {
     }
 
     /* With 40px buttons the stepper is wider than a third of a phone-wide bar: the cells of that row
-       keep their content width so the 1fr columns make room, and a narrower gap keeps it fitting at 360px */
+       keep their content width so the 1fr columns make room, and without a gap it fits at 360px */
     .board-changes,
     .board-maxtime,
     .board-network,
@@ -2341,7 +2342,7 @@ body.legal-page {
     }
 
     .stepper {
-        gap: 4px;
+        gap: 0;
     }
 
     .stepper-value {
@@ -2444,5 +2445,22 @@ body.legal-page {
 
     .journey {
         max-height: 70%;
+    }
+}
+
+/* The narrowest phones: changes, max journey and wait only fit side by side closer together, and in Firefox, whose
+   small caps are wider, only just */
+@media (width < 390px) {
+    .board-changes {
+        padding-right: 6px;
+    }
+
+    .board-maxtime {
+        padding-left: 6px;
+        padding-right: 6px;
+    }
+
+    .board-options {
+        padding-left: 6px;
     }
 }

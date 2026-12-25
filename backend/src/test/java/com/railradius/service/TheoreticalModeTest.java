@@ -147,8 +147,8 @@ class TheoreticalModeTest {
 
     private static Map<String, List<CompactResult.PathSummary>> paths(TransitGraph graph, NetworkMode mode) {
         Map<String, List<CompactResult.PathSummary>> paths = new TreeMap<>();
-        GtfsTestFixtures.search(graph).search(START_ID, MAX_TRANSFERS, 0, 180, mode, SearchHorizon.FOUR_WEEKS,
-                NativeReachabilitySearch.NO_DEADLINE, round -> { }).forEachStation(paths::put);
+        GtfsTestFixtures.search(graph).search(new SearchOptions(START_ID, MAX_TRANSFERS, 0, 180,
+                mode, SearchHorizon.FOUR_WEEKS), NativeReachabilitySearch.NO_DEADLINE, round -> { }).forEachStation(paths::put);
         return paths;
     }
 

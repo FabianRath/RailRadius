@@ -81,7 +81,7 @@ class NetworkReachSearchTest {
         TransitGraph graph = GtfsTestFixtures.load(tempDir, "beta", "mu");
         CompactResult result = new NetworkReachSearch(graph).search("beta:B1", MAX_TRANSFERS, round -> { });
 
-        List<ReachableStationSummary> shown = new ShownStations("beta:B1", Integer.MAX_VALUE, new JourneyLegBuilder(),
+        List<ReachableStationSummary> shown = new ShownStations("beta:B1", new JourneyLegBuilder(),
                 NetworkMode.NETWORK).newInResult(result);
 
         assertThat(shown).extracting(ReachableStationSummary::getStopId, ReachableStationSummary::getTransfers)
@@ -89,7 +89,6 @@ class NetworkReachSearchTest {
                         tuple("mu:M2", 1),
                         tuple("mu:M3", 2));
         assertThat(shown).allSatisfy(station -> {
-            assertThat(station.getTotalDuration()).isNull();
             assertThat(station.getTotalDurationMinutes()).isNull();
             assertThat(station.getEstimatedOnly()).isNull();
         });

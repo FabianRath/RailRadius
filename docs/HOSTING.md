@@ -60,7 +60,7 @@ In order, before the site goes public, on the chosen server (Ubuntu 26.04, [Size
 **Proxy (Caddy)**
 - HSTS: the site block sets `Strict-Transport-Security "max-age=31536000"`. The app sets the other security headers itself (B47) but not HSTS, since it doesn't know it is behind TLS. Caddy gets the certificate and redirects HTTP to HTTPS on its own. Add `includeSubDomains` only if every subdomain of the domain serves HTTPS.
 - [ ] Maintenance page while the app restarts (#3). The app serves the page itself, so during a restart (~3 s, ~8 s after a crash with `RestartSec=5`) a new visitor would get only Caddy's empty 502; the site block's `handle_errors 502` serves `frontend/maintenance.html` instead. It stands alone (no file of the app is reachable then) and reloads itself every 5 s, so the visitor lands on the map once the app is back. `/api/*` keeps the bare 502: an open page reads it as "updating timetables" (F28), and HTML there would only confuse its callers. Status 503, not 200, so crawlers and the uptime check don't take it for the site. A reload from the zips needs nothing here, since the app keeps serving the page during it. *Verify*: with the app stopped, `curl -i https://<host>/` must answer 503 with the page and `curl -i https://<host>/api/health` 502.
-- [ ] SSE not buffered: Caddy's `reverse_proxy` flushes `text/event-stream` responses immediately, so no `flush_interval` is needed. *Verify*: `curl -N "https://<host>/api/reachability/stream?…"` must print each round's event as it comes, not all at the end.
+- [ ] SSE not buffered: Caddy's `reverse_proxy` flushes `text/event-stream` responses immediately, so no `flush_interval` is needed. *Verify*: `curl -N "https://<host>/api/reachability/stations?…"` must print each round's event as it comes, not all at the end.
 - [ ] No proxy timeout below 6 min on a stream. Longest legitimate stream: ~2 min (90 s queued behind a full queue + a 30 s search, S36); the app ends any stream after 5 min (`STREAM_TIMEOUT`). The proxy must not end one first, so if a timeout is set anywhere (`timeouts { write }` in the global `servers` options, `read_timeout`/`write_timeout` in `transport http`, `stream_timeout`), use `6m` or more. Caddy sets none of these by default (*verify* against the installed version's docs). The longest gap between two events is under ~30 s (the `:queued` comment every second while queued, then a round's stations at least every deadline), so an idle-read timeout like nginx's `proxy_read_timeout` would need only > 30 s, but a total time limit needs > 5 min. With nginx instead: `proxy_buffering off; proxy_read_timeout 360s;`.
 - [ ] Connection caps. What already limits load: the search rate limit per IP (F26), the search gate (2 running, 6 queued, then 503), the 30 s deadline and the 5-min stream timeout. Caddy has no per-IP connection or request limit of its own; a request rate limit needs a custom build with the `caddy-ratelimit` plugin (`xcaddy`), which the app's own limit makes unnecessary for now. The script caps open connections per IP in the firewall, in `/etc/ufw/before.rules` before `COMMIT` (*verify*; the value is a guess and must leave room for many users behind one NAT):
   `-A ufw-before-input -p tcp --syn --dport 443 -m connlimit --connlimit-above 100 --connlimit-mask 32 -j REJECT --reject-with tcp-reset`
@@ -105,6 +105,7 @@ The server downloads the timetables and builds the store itself, every Tuesday a
 
 - **Undone data stays undone:** `rollback-data` also turns automatic deploys off, as the next run would build the same data again. Put the feed to blame on hold or `back`, then `auto on`.
 - **By hand:** `ssh railradius sudo railradius-refresh <command>` with `run`, `status`, `report`, `deploy`, `release`, `accept <feed>`, `back <feed>`, `auto on` or `auto off`. Until `auto on`, a run never deploys by itself.
+- **A trip the search can't take** (more than 127 stops, or longer than 5 days 16 h) is left out of the store and listed in the report; nothing is to be done unless the train is wanted. If the store as a whole is too much for the search (65,536 different sets of running days, or 2^20 trips), the build fails with "The search can't take the new store" in the log, and the served data stays: leave out a feed, or raise the limit in the engine. The full data of 2026-12-25 has 33,529 sets of days, half the limit, and about 452,000 of the trips.
 - **A refused feed** keeps its zip and blocks no other. The report says why and for how long. If the refusal is wrong: `accept <feed>`, then `run`.
 - **Feed list and holds:** the server has a copy of its own. After a change to `backend/config/gtfs-feeds.txt`: `ssh railradius sudo railradius-refresh feeds < backend/config/gtfs-feeds.txt`. Credentials of feeds are in `/etc/railradius-refresh/application.yml` (`root:railradius-refresh`, mode 640), as in `backend/config/application.yml`.
 - **Feeds without a download URL** and converted ones (Vietnam): `ssh railradius sudo railradius-refresh zip vietnam < backend/data/gtfs/gtfs_vietnam.zip`.
@@ -189,7 +190,7 @@ Rebuilding the store or the jar needs the dev machine; from the phone only roll 
 
 `scripts/bench.sh` (run from the repo root, in Git Bash on Windows; `scripts/bench.sh help` lists its commands) measures a running backend: `memory`, `times <set>`, `alloc`, `held`, `entry`. The sets are in `docs/bench-stations.txt`: `dev` (5 starts), `full` (20), and `mini` (3 starts of the offline mini profile, a smoke test only). `BENCH_HORIZON=all` (#274) makes `times` and `browser` search over the whole timetable; without it they search the default 4 weeks.
 
-`scripts/bench.sh browser <set> <file> <today>` times the browser engine instead (#33): Node loads the compiled engine from `frontend/engine/` the way the browser engine check does, loads the browser data file for that today, and searches from each start of the set at transfers 0–5 (wait 0–180 min, no journey limit, one thread, as in a browser's worker). Each count's searches run twice (#187): fresh, each after a search from another start, so it runs from round 0 (the set needs at least two starts), and raised, each after the same start's search with one transfer fewer, so it goes on from there. It prints one line per search, `kind start transfers stations searchMs` (`kind` `fresh` or `raised`, `searchMs` as in `times`), then p50 and p95 per transfer count of the fresh searches, then of the raised ones (`perf-check` reads the fresh ones). For the share of a part of the search, such as the fallback scans, use a CPU profile (`node --cpu-prof`), not a timer in the engine (#81). It needs no running app, only:
+`scripts/bench.sh browser <set> <file> <today>` times the browser engine instead (#33): Node loads the compiled engine from `frontend/engine/` the way the browser engine check does, loads the browser data file for that today, and searches from each start of the set at transfers 0–5 (wait 0–180 min, no journey limit, one thread, as in a browser's worker). Each count's searches run twice (#187): fresh, each after a search from another start, so it runs from round 0 (the set needs at least two starts), and raised, each after the same start's search with one transfer fewer, from which engines before 2026-12-25 go on. It prints one line per search, `kind start transfers stations searchMs` (`kind` `fresh` or `raised`, `searchMs` as in `times`), then p50 and p95 per transfer count of the fresh searches, then of the raised ones (`perf-check` reads the fresh ones). For the share of a part of the search, such as the fallback scans, use a CPU profile (`node --cpu-prof`), not a timer in the engine (#81). It needs no running app, only:
 - the engine: `scripts/engine.sh build` (writes `frontend/engine/`);
 - Node 22 or later on the PATH;
 - a browser data file, gzipped or not: one the app wrote after its last load, `backend/data/browser-data/browser-data-<version>.bin.gz` (full data; `browser-data-dev/` for the dev profile, `browser-data-mini/` for the mini profile). There is one per region (#258); the bench sets start in Europe, whose version is `/api/browser-data`'s top-level `version`. Use the `today` it answered (`scripts/api.sh` or the browser), since it decides which days are past.
@@ -480,6 +481,45 @@ Results (`SearchSnapshot` same result, the 20 starts at 0–5 transfers, limits 
 
 Memory: the store +21 MB (135.7 → 157.0 MB: ride minutes per event, twin bits, the networks), its load from the cache file 0.96 → 1.13 s; a search's scratch after the 20 starts 212 → 262 MB (Stockholm's search stats line: the limits, 13 MB of board limits as chars, and `RoundRiding`'s rows, ~22 bytes per boarding); the browser file is unchanged.
 
+### Browser engine since 2026-12-25
+
+The search by days first (`engine/src/search/`, decisions.md) against the one before, in Node on Europe's browser file of 24 December, 20 `full` starts, wait 5-180 min, three runs of each search, alone on the dev machine. p50 / p95 in ms:
+
+| Transfers | Before | Now | Factor |
+|---|---|---|---|
+| 0 | 1.4 / 6.4 | 0.8 / 4.1 | 1.8 / 1.6 |
+| 1 | 19 / 63 | 12 / 34 | 1.5 / 1.9 |
+| 2 | 91 / 352 | 44 / 104 | 2.1 / 3.4 |
+| 3 | 544 / 1,266 | 97 / 166 | 5.6 / 7.6 |
+| 4 | 1,120 / 1,959 | 144 / 217 | 7.8 / 9.0 |
+| 5 | 1,321 / 2,162 | 186 / 261 | 7.1 / 8.3 |
+
+Within a journey limit, 5 transfers, one run: 5 h 1,424 / 2,430 to 78 / 381, 10 h 1,342 / 2,174 to 284 / 852, 24 h 1,373 / 2,158 to 682 / 1,234. The loaded timetable takes 83 MiB instead of 170, and a search with 5 transfers adds 45 (largest start 64) instead of 267 (538). On the page in Chromium (8 starts) the last station is drawn 454 instead of 1,945 ms after Go with 5 transfers, and 330 instead of 1,212 with 3.
+
+### Server since the new engine
+
+Full data of 24 December, 20 `full` starts, wait 5-180 min, `-XX:ActiveProcessorCount=4 -Xmx2g`, no warmer, one run, times at a client on the same machine, p50 / p95 in ms. 6 to 10 transfers with a build whose limit was raised:
+
+| Transfers | Last station before | Now | 8 clients at once before | Now |
+|---|---|---|---|---|
+| 1 | 42 / 115 | 29 / 81 | | |
+| 3 | 314 / 579 | 152 / 189 | | |
+| 5 | 551 / 837 | 205 / 222 | 1,779 / 4,977 (3.2 searches/s) | 537 / 748 (14.9/s) |
+| 6 | | 221 / 241 | | 570 / 1,076 (13.3/s) |
+| 8 | | 270 / 303 | | 707 / 1,467 (9.9/s) |
+| 10 | | 291 / 318 | | 923 / 1,306 (8.9/s) |
+
+The first station comes after 10 to 15 ms as before. Setting a journey limit after a search with 5 transfers: 5 h 69, 10 h 137, 24 h 274 (before 75 to 133, cut from the stored result). Peak working set 1,985 MB with up to 10 transfers, before 2,610 with up to 5. The timetable of a day is built in about 0.4 s at the first search. About 110 ms of a search with 5 transfers are Java's: JSON and gzip.
+
+The engine's processor time per search in ms, without what sending takes: mean of 6 starts from Paris to a small station in Finland, wait 0-180 min, the better of 2 runs, 4 threads. The rate limit's costs come from it (`SearchRateLimiter`).
+
+| Transfers | 4 weeks | 4 weeks, limit 6 h | 12 h | 24 h | Whole timetable |
+|---|---|---|---|---|---|
+| 1 | | 7 | 15 | 15 | 44 |
+| 3 | 122 | 114 | 161 | 190 | 354 |
+| 5 | 192 | 273 | 567 | 833 | 1,119 |
+| 10 | 473 | 411 | | 2,726 | 4,494 |
+
 ## Raising the transfer count in the browser (#187, 2026-11-29)
 The browser engine keeps its last search open up to 5 transfers and runs its remaining rounds while the worker waits, so a search that differs only in its transfer count goes on from where the last one stopped. `scripts/bench.sh browser` on the full data's browser file (`gtfs-store.bin`, data version `4317713fbe7ae0ec`, 34,747 stations; wait 0–180 min, Node 24, dev machine), against the engine of `main` before #194 built in a worktree, two runs each; p50 / p95 in ms.
 
@@ -523,6 +563,20 @@ The timetable browsers search on (`BrowserDataFile`), built from the served grap
 - Built by `BrowserDataStore` in **16 s** after a start or reload, off the request path (the manifest answers 404 until then). It allocates the event arrays once more (~70 MB) while it writes.
 - Reading it back, departures and regular departures derived, takes **0.6 s** on one JVM thread (the store file: 0.15 s). The browser engine (Rust, #273) reads Europe's file of 2026-12-13 in **0.34 s** in Node (TeaVM's: 0.67 s).
 - Dev data: 0.3 MB gzipped (3.0 MB raw), built in 0.7 s.
+
+**Format version 8 (2026-12-25)**, full data of 24 December, the same store, before and now, gzipped by the app. Every value reads back the same in all eight regions.
+
+| Region | Raw before | Now | Gzipped before | Now |
+|---|--:|--:|--:|--:|
+| europe | 18.50 MB | 11.25 MB | 4.49 MB | 3.10 MB |
+| japan | 6.07 MB | 3.71 MB | 1.46 MB | 0.96 MB |
+| east-asia | 1.83 MB | 1.00 MB | 603 kB | 446 kB |
+| oceania | 0.84 MB | 0.57 MB | 188 kB | 128 kB |
+| north-america | 0.58 MB | 0.35 MB | 163 kB | 106 kB |
+
+- What of Europe's file is left, gzipped: times 1.06 MB, base times 0.33, stop sequences 0.29, day patterns 0.45 (the patterns 0.17, each trip's 0.27), each trip's sequence and profile 0.34, station names and IDs 0.33, coordinates 0.17, rare departures 0.05 (as bits 0.19).
+- In Node, 11 fresh processes each: loading Europe takes 325 ms (321–336) instead of 320 (319–336), unzipping 27 instead of 40, and the loaded engine 79 instead of 84 MiB.
+- Tried and no smaller: arrivals and departures apart, times against the last profile of the same stop sequence, a trip's base against the last one of its sequence or profile. Coordinates as differences of 5 decimals would save another 25 kB.
 
 ## China, the first feed outside Europe (#202, #104, 2026-11-29)
 

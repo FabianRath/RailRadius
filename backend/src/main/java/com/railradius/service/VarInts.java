@@ -1,10 +1,11 @@
 package com.railradius.service;
 
 import java.util.Arrays;
+import java.util.stream.IntStream;
 
 /**
  * Variable-length unsigned numbers, 7 bits per byte with the high bit set on all but the last, and zigzag coding for
- * signed ones (#49): small numbers of either sign take one byte. The browser file codes its times this way.
+ * signed ones (#49): small numbers of either sign take one byte. The browser file codes most of its numbers this way.
  */
 final class VarInts {
 
@@ -24,6 +25,45 @@ final class VarInts {
 
     static int unzigzag(long code) {
         return (int) (code >>> 1 ^ -(code & 1));
+    }
+
+    /** The non-negative numbers, one after the other. */
+    static byte[] bytes(IntStream numbers) {
+        Writer codes = new Writer();
+        numbers.forEach(codes::add);
+        return codes.toArray();
+    }
+
+    /** What {@link #bytes} was given. */
+    static int[] numbers(byte[] bytes) {
+        IntList numbers = new IntList();
+        for (Reader codes = new Reader(bytes); codes.hasNext(); ) numbers.add((int) codes.next());
+        return numbers.toArray();
+    }
+
+    /**
+     * Numbers given out from 0 on as each is first used: 0 stands for the next new one, else how far a known one is
+     * below that. Mostly small, as trips next to each other are alike.
+     */
+    static byte[] newOrKnown(int[] numbers) {
+        Writer codes = new Writer();
+        int next = 0;
+        for (int number : numbers) {
+            codes.add(next - number);
+            if (number == next) next++;
+        }
+        return codes.toArray();
+    }
+
+    /** What {@link #newOrKnown} was given. */
+    static int[] readNewOrKnown(byte[] bytes) {
+        int[] numbers = numbers(bytes);
+        int next = 0;
+        for (int i = 0; i < numbers.length; i++) {
+            numbers[i] = next - numbers[i];
+            if (numbers[i] == next) next++;
+        }
+        return numbers;
     }
 
     /** A growing byte array of numbers. */

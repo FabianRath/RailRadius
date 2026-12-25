@@ -65,6 +65,8 @@ final class RailNetwork {
     // What station-overrides.txt changed, and its lines that matched no stop; for the station sanity report
     private final List<AppliedStationOverride> appliedOverrides = new CopyOnWriteArrayList<>();
     private volatile List<String> unusedOverrides = List.of();
+    // The trips the search can't take, each with the reason (SearchLimits)
+    private volatile List<String> leftOutTrips = List.of();
     private final List<RemovedStation> removedStations = new CopyOnWriteArrayList<>();
     // alias stop ID -> the station it was merged into, straight to the end of its chain
     private final Map<String, String> mergedInto = new ConcurrentHashMap<>();
@@ -227,6 +229,14 @@ final class RailNetwork {
 
     List<String> unusedOverrides() {
         return unusedOverrides;
+    }
+
+    void setLeftOutTrips(List<String> leftOut) {
+        leftOutTrips = List.copyOf(leftOut);
+    }
+
+    List<String> leftOutTrips() {
+        return leftOutTrips;
     }
 
     void addRemovedStation(RemovedStation removed) {

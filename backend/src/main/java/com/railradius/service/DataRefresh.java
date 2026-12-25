@@ -52,6 +52,7 @@ class DataRefresh {
     private static final String STATE_FILE = "state.json";
     private static final String REPORT_FILE = "report.txt";
     private static final String MERGED_FILE = "merged-stations.tsv";
+    private static final String LEFT_OUT_FILE = "left-out-trips.txt";
     private static final String PUT_BACK = "Put back by hand until the publisher has a newer version";
     // With this many feeds failing, this machine's network is down rather than the publishers
     private static final double MAX_FAILED_SHARE = 0.5;
@@ -83,7 +84,7 @@ class DataRefresh {
     static final Class<?>[] BEANS = {FeedRegistry.class, FeedDownloader.class, FeedGate.class, ThinningCheck.class,
             GtfsDirectory.class, GtfsParseConfig.class, GtfsFeedLoader.class, CountryLocator.class,
             BinaryCacheStore.class, StationSanity.class, StationDeduplicator.class, NetworkRegions.class,
-            StationDisplayNames.class, GtfsStoreBuilder.class, DataRefresh.class};
+            StationDisplayNames.class, SearchLimits.class, GtfsStoreBuilder.class, DataRefresh.class};
 
     public static void main(String[] args) {
         int exitCode;
@@ -139,7 +140,8 @@ class DataRefresh {
         if (failed > MAX_FAILED_SHARE * sources.size()) return FAILED;
         byte[] zipsHash = BinaryCacheStore.hash(zips());
         if (servedBuild().filter(served -> served.isOf(zipsHash)).isEmpty()) return DONE;
-        write(new RefreshReport(today, command, state, zipSources(), registry.all(), null, List.of(), List.of())
+        write(new RefreshReport(today, command, state, zipSources(), registry.all(), null, List.of(), List.of(),
+                List.of())
                 .nothingNew());
         return NOTHING_NEW;
     }
@@ -290,6 +292,7 @@ class DataRefresh {
         RailNetwork network = new RailNetwork();
         storeBuilder.build(gtfsDirectory.path(), network, new GtfsLoadProgress(), (int) today.toEpochDay());
         MovedStations.write(storeFile.resolveSibling(MERGED_FILE), network.mergedStations());
+        Files.write(storeFile.resolveSibling(LEFT_OUT_FILE), network.leftOutTrips());
         return Files.exists(storeFile) ? DONE : FAILED;
     }
 
@@ -302,7 +305,7 @@ class DataRefresh {
             comparison = compare(feeds, today);
         }
         RefreshReport report = new RefreshReport(today, command, state, feeds, registry.all(), comparison,
-                newFlags(), stationSanity.report().getUnusedOverrides());
+                newFlags(), stationSanity.report().getUnusedOverrides(), leftOutTrips());
         write(report.text());
         return report.isHeld() ? HELD : DONE;
     }
@@ -326,6 +329,12 @@ class DataRefresh {
         log.info("Old station IDs: {} now, {} of {} gone ones found again", moved.size(),
                 before.idsNotIn(after).stream().filter(moved::containsKey).count(), before.idsNotIn(after).size());
         return StoreComparison.of(before, after, feeds, moved);
+    }
+
+    /** Of the build; empty after one by a version from before this list. */
+    private List<String> leftOutTrips() throws IOException {
+        Path file = storeFile.resolveSibling(LEFT_OUT_FILE);
+        return Files.exists(file) ? Files.readAllLines(file) : List.of();
     }
 
     private List<String> newFlags() {
