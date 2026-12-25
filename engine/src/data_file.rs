@@ -6,7 +6,7 @@ use std::ops::Range;
 
 use crate::blocks::{BlockReader, Ints, Longs, PackedStrings, VarInts, unzigzag};
 use crate::days::ServiceDays;
-use crate::fast::build::{Source, SourceTrip, StopBits, Times, window};
+use crate::search::build::{Source, SourceTrip, StopBits, Times, window};
 use crate::time::NO_LEG;
 
 /// The layout version the server writes (`BrowserDataFile.FORMAT_VERSION`).

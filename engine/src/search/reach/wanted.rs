@@ -5,10 +5,10 @@ use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
 
 use super::turn::{LeadsOn, Round, Sliding, Turn};
 use super::{Catch, Cut, FEW_TRIPS, Limits, Reach, raise};
-use crate::fast::common::{PART_TRIPS, PART_WORDS, make_room, set};
-use crate::fast::lists::{stop_of, trip_of};
-use crate::fast::pool::Pool;
-use crate::fast::timetable::Timetable;
+use crate::search::common::{PART_TRIPS, PART_WORDS, make_room, set};
+use crate::search::lists::{stop_of, trip_of};
+use crate::search::pool::Pool;
+use crate::search::timetable::Timetable;
 use crate::time::SECONDS_PER_DAY;
 
 /// A station's catches and the arrivals they wait for.

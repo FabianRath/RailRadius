@@ -80,7 +80,7 @@ impl Times {
     }
 
     /// Takes the times of a trip that has few enough.
-    #[cfg(test)]
+    #[cfg(any(test, not(target_arch = "wasm32")))]
     pub fn set(&mut self, arrivals: &[i32], departures: &[i32]) {
         self.arrivals[..arrivals.len()].copy_from_slice(arrivals);
         self.departures[..departures.len()].copy_from_slice(departures);

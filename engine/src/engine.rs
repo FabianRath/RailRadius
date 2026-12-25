@@ -5,10 +5,10 @@ use std::fmt::Write;
 
 use crate::data_file;
 use crate::days::{Horizon, Mode};
-use crate::fast::build::build;
-use crate::fast::lists::trip_of;
-use crate::fast::search::{Path, Query, Scratch, Search};
-use crate::fast::timetable::Timetable;
+use crate::search::build::build;
+use crate::search::lists::trip_of;
+use crate::search::search::{Path, Query, Rounds, Scratch};
+use crate::search::timetable::Timetable;
 use crate::stations::Stations;
 use crate::time::parse_date;
 
@@ -17,9 +17,6 @@ const MAX_TRANSFERS: i32 = 5;
 const MAX_TRANSFER_WAIT_MINUTES: i32 = 360;
 // The page's value for no journey limit
 const NO_JOURNEY_LIMIT: i32 = i32::MAX;
-// From so many changes on, a search that has to know every change before its first minutes is preceded by one without
-// any, under 1 ms, whose stations show at once
-const DIRECT_FIRST_FROM_TRANSFERS: usize = 2;
 // What a load takes beside the file, per event of the file, and what the first search does at least
 const LOADED_BYTES_PER_EVENT: usize = 14;
 const SEARCH_BYTES: usize = 16 << 20;
@@ -158,12 +155,16 @@ impl Loaded {
             grow_memory(SEARCH_BYTES);
             Scratch::new(table, THREADS)
         });
-        let mut shown_rounds = 0;
-        if query.finds_wanted_first(table) && query.max_transfers >= DIRECT_FIRST_FROM_TRANSFERS {
-            run(table, scratch, Query { max_transfers: 0, ..query }, 0, on_round);
-            shown_rounds = 1;
+        let mut rounds = Rounds::new(table, query);
+        let mut total = 0;
+        while let Some(found) = rounds.next(table, scratch) {
+            total += found.len();
+            if !found.is_empty() {
+                let found: Vec<Found> = found.iter()
+                    .map(|&station| shown(table, scratch, station, scratch.paths[station as usize])).collect();
+                on_round(&found);
+            }
         }
-        let total = run(table, scratch, query, shown_rounds, on_round);
         self.searched = Some(options);
         Ok(total)
     }
@@ -214,26 +215,6 @@ impl Loaded {
         json.push(']');
         Ok(json)
     }
-}
-
-/// Searches, and shows what the rounds after the first so many find. Answers how many stations all of them found.
-fn run(table: &Timetable, scratch: &mut Scratch, query: Query, shown_rounds: usize,
-       on_round: &mut dyn FnMut(&[Found])) -> usize {
-    let mut search = Search::start(table, scratch, query);
-    let mut total = 0;
-    while search.has_next_round() {
-        let is_shown = search.round < shown_rounds;
-        let found = search.next_round();
-        total += found.len();
-        if !is_shown && !found.is_empty() {
-            let scratch = &*search.scratch;
-            let found: Vec<Found> = found.iter()
-                .map(|&station| shown(table, scratch, station, scratch.paths[station as usize])).collect();
-            on_round(&found);
-        }
-    }
-    search.finish();
-    total
 }
 
 fn shown(table: &Timetable, scratch: &Scratch, station: u32, path: Path) -> Found {

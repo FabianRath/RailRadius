@@ -6,10 +6,10 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering::Re
 use super::turn::{Sliding, Turn, for_each_open};
 use super::trip_days::TripDays;
 use super::{Limits, NOT_FOUND, Reach, raise};
-use crate::fast::common::PART_TRIPS;
-use crate::fast::lists::{stop_of, trip_of};
-use crate::fast::pool::Pool;
-use crate::fast::timetable::{NOT_LEFT, Timetable};
+use crate::search::common::PART_TRIPS;
+use crate::search::lists::{stop_of, trip_of};
+use crate::search::pool::Pool;
+use crate::search::timetable::{NOT_LEFT, Timetable};
 use crate::time::SECONDS_PER_DAY;
 
 // Rides to a station it takes more than looked for to

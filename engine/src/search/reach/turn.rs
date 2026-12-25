@@ -5,9 +5,9 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 use super::trip_days::TripDays;
 use super::{ALL_DAYS, Catch, LastTrips, Limits, Part, Piece};
-use crate::fast::common::{PART_TRIPS, is_set};
-use crate::fast::lists::{stop_of, trip_of};
-use crate::fast::timetable::Timetable;
+use crate::search::common::{PART_TRIPS, is_set};
+use crate::search::lists::{stop_of, trip_of};
+use crate::search::timetable::Timetable;
 use crate::time::SECONDS_PER_DAY;
 
 /// What a round only reads while it looks at stations.

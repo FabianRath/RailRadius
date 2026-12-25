@@ -1,111 +1,188 @@
-//! The rides of one round, a row per boarded trip, kept until the next round has boarded from their arrivals. Ride r
-//! has records `record_start(r)` up to `record_start(r + 1)`, one per stop after its board event that it recorded.
+//! The rides of the rounds: what a path needs of each, and what the next round needs of the last one's.
 
-use super::arena::{LabelArena, NONE};
+use super::common::{NO_RIDE, PART_TRIPS, PART_WORDS, bits_of, is_set, make_room, set};
+use super::lists::{stop_of, trip_of};
+use super::state::StatesPart;
 
+/// What a path needs of a ride: where in the departures it was boarded, and the ride and place in the arrivals before.
+#[derive(Clone, Copy)]
+pub struct Ride {
+    pub departure: u32,
+    pub previous: u32,
+    pub left_at: u32,
+    // The journey's start on the trip's minutes
+    pub start: i16,
+}
+
+/// A ride to take: from which departure on which days.
+#[derive(Clone, Copy)]
+pub struct Boarding {
+    pub ride: Ride,
+    pub place: u32,
+    pub days: u64,
+}
+
+/// What a round needs of its rides: which stops of the trip each recorded, its start and days, and the ride before it
+/// on its trip; once the round ended the ride's own number instead, with LAST_OF_TRIP on the last of its trip's.
+#[derive(Clone, Copy)]
+pub struct NewRide {
+    pub days: u64,
+    link: u32,
+    pub start: i16,
+    pub first_stop: u8,
+    pub end_stop: u8,
+}
+
+const LAST_OF_TRIP: u32 = 1 << 31;
+pub const MAX_RIDES: usize = LAST_OF_TRIP as usize - 1;
+const NO_RIDES: u32 = u32::MAX;
+
+impl NewRide {
+    /// Its number, once the round ended.
+    pub fn number(&self) -> u32 {
+        self.link & !LAST_OF_TRIP
+    }
+
+    pub fn calls_at(&self, stop: usize) -> bool {
+        (usize::from(self.first_stop)..usize::from(self.end_stop)).contains(&stop)
+    }
+}
+
+/// What a round and the one before it know of the trips of one part.
 #[derive(Default)]
-pub struct RoundRides {
-    board_event: Vec<usize>,
-    previous: Vec<i32>,
-    board_minutes: Vec<i32>,
-    days: Vec<u64>,
-    // Records of the rides up to r, inclusive
-    record_end: Vec<usize>,
+pub struct RoundPart {
+    // This round's rides, and their numbers
+    fresh: Vec<NewRide>,
+    numbers: Vec<u32>,
+    // The last round's rides by trip, each trip's by falling start
+    last: Vec<NewRide>,
 }
 
-impl RoundRides {
-    pub fn clear(&mut self) {
-        self.board_event.clear();
-        self.previous.clear();
-        self.board_minutes.clear();
-        self.days.clear();
-        self.record_end.clear();
+/// The last round's rides, which a round reads.
+pub struct LastRides {
+    parts: Vec<RoundPart>,
+    // Per trip where its rides start in its part, and the latest start any has
+    first: Vec<u32>,
+    pub latest: Vec<i16>,
+    // Bits: trips with rides
+    has: Vec<u64>,
+}
+
+/// One part's last rides and what the round rides of its trips, for the thread that changes them.
+pub struct RidesPart<'a> {
+    pub rides: &'a mut RoundPart,
+    first: &'a mut [u32],
+    latest: &'a mut [i16],
+    has: &'a mut [u64],
+}
+
+impl LastRides {
+    pub fn new(trips: usize) -> LastRides {
+        let mut parts = Vec::new();
+        parts.resize_with(trips.div_ceil(PART_TRIPS), RoundPart::default);
+        LastRides { parts, first: vec![NO_RIDES; trips], latest: vec![0; trips], has: vec![0; trips.div_ceil(64)] }
     }
 
-    pub fn len(&self) -> usize {
-        self.board_event.len()
+    /// The trip's rides, from the latest started on.
+    #[inline(always)]
+    pub fn of(&self, trip: usize) -> impl Iterator<Item = &NewRide> {
+        let mut ended = false;
+        self.parts[trip / PART_TRIPS].last[self.first[trip] as usize..].iter().take_while(move |ride| {
+            let is_one = !ended;
+            ended = ride.link & LAST_OF_TRIP != 0;
+            is_one
+        })
     }
 
-    pub fn add(&mut self, board_event: usize, previous: i32, board_minutes: i32, days: u64, recorded_stops: usize) {
-        let end = self.record_count() + recorded_stops;
-        self.board_event.push(board_event);
-        self.previous.push(previous);
-        self.board_minutes.push(board_minutes);
-        self.days.push(days);
-        self.record_end.push(end);
+    #[inline(always)]
+    pub fn has(&self, trip: usize) -> bool {
+        is_set(&self.has, trip)
     }
 
-    pub fn board_event(&self, ride: usize) -> usize {
-        self.board_event[ride]
+    /// The trips with rides.
+    pub fn trips(&self) -> impl Iterator<Item = usize> {
+        self.has.iter().enumerate().flat_map(|(word, &bits)| bits_of(word, bits))
     }
 
-    pub fn previous(&self, ride: usize) -> i32 {
-        self.previous[ride]
+    pub fn count(&self) -> usize {
+        self.parts.iter().map(|part| part.last.len()).sum()
     }
 
-    /// The journey's minutes when the ride leaves its board event.
-    pub fn board_minutes(&self, ride: usize) -> i32 {
-        self.board_minutes[ride]
+    /// No trip has rides of the last round any more.
+    pub fn forget(&mut self) {
+        self.parts().for_each(|mut part| part.forget());
     }
 
-    pub fn days(&self, ride: usize) -> u64 {
-        self.days[ride]
+    /// Frees the room its rides took.
+    pub fn give_back(&mut self) {
+        self.forget();
+        self.parts.iter_mut().for_each(|part| *part = RoundPart::default());
     }
 
-    pub fn record_start(&self, ride: usize) -> usize {
-        if ride == 0 { 0 } else { self.record_end[ride - 1] }
+    pub fn parts(&mut self) -> impl ExactSizeIterator<Item = RidesPart<'_>> {
+        self.parts.iter_mut().zip(self.first.chunks_mut(PART_TRIPS)).zip(self.latest.chunks_mut(PART_TRIPS))
+            .zip(self.has.chunks_mut(PART_WORDS))
+            .map(|(((rides, first), latest), has)| RidesPart { rides, first, latest, has })
     }
 
-    pub fn record_count(&self) -> usize {
-        self.record_end.last().copied().unwrap_or(0)
-    }
-
-    /// Marks the label each ride boarded from, with the rides before it, for the arena's next trim.
-    pub fn keep_boarded_from(&self, labels: &mut LabelArena) {
-        for &previous in &self.previous {
-            if previous != NONE {
-                labels.keep_with_earlier_rides(previous);
-            }
-        }
-    }
-
-    /// After that trim: the labels boarded from by their new indexes.
-    pub fn remap_boarded_from(&mut self, labels: &LabelArena) {
-        for previous in &mut self.previous {
-            if *previous != NONE {
-                *previous = labels.trimmed_index(*previous);
-            }
-        }
+    pub fn part_of(&mut self, trip: usize) -> &mut RoundPart {
+        &mut self.parts[trip / PART_TRIPS]
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+impl RoundPart {
+    /// Rides the boarding's trip on, recording its stops while days are left that no earlier round reached, until a
+    /// ride of this round was there no later started on all of them. False if it brings nothing.
+    pub fn ride(&mut self, states: &mut StatesPart, boarding: &Boarding, stop_counts: &[u8], number: u32,
+                touched: &mut [u64]) -> bool {
+        let Boarding { ride: Ride { start, .. }, place, days } = *boarding;
+        let (trip, first_stop) = (trip_of(place), stop_of(place) + 1);
+        let Some(end_stop) = states.ride(trip, first_stop, stop_counts[trip], days, start) else { return false };
+        let link = states.link(trip, self.fresh.len() as u32);
+        make_room(&mut self.fresh);
+        make_room(&mut self.numbers);
+        self.fresh.push(NewRide { days, link, start, first_stop: first_stop as u8, end_stop: end_stop as u8 });
+        self.numbers.push(number);
+        set(touched, trip % PART_TRIPS);
+        true
+    }
+}
 
-    const EVERY_DAY: u64 = u64::MAX;
+impl RidesPart<'_> {
+    fn forget(&mut self) {
+        for (word, bits) in self.has.iter_mut().enumerate() {
+            bits_of(word, std::mem::take(bits)).for_each(|trip| self.first[trip] = NO_RIDES);
+        }
+        self.rides.last.clear();
+    }
 
-    // A search that goes on after its result (#187) trims the arena while the last round's rides wait to be boarded
-    // from: they must keep their labels and point to them where the trim moved them
-    #[test]
-    fn rides_keep_the_labels_they_boarded_from_through_a_trim() {
-        let mut labels = LabelArena::default();
-        labels.add(0, 0, 1, 10, NONE, EVERY_DAY);
-        let first = labels.add(1, 0, 1, 20, NONE, EVERY_DAY);
-        labels.add(2, 0, 1, 30, NONE, EVERY_DAY);
-        let second = labels.add(3, 1, 2, 40, first, EVERY_DAY);
-        let mut rides = RoundRides::default();
-        rides.add(0, second, 40, EVERY_DAY, 1);
-        rides.add(5, NONE, 0, EVERY_DAY, 1);
-
-        labels.start_trim();
-        rides.keep_boarded_from(&mut labels);
-        labels.trim();
-        rides.remap_boarded_from(&labels);
-
-        assert_eq!(labels.len(), 2);
-        assert_eq!(labels.trip(rides.previous(0)), 3);
-        assert_eq!(labels.trip(labels.previous(rides.previous(0))), 1);
-        assert_eq!(rides.previous(1), NONE);
+    /// Ends the round: lists its rides by trip for the stations they reach, and settles the days they reached if the
+    /// search does.
+    pub fn end_round(&mut self, states: &mut StatesPart, first_trip: usize, touched: &mut [u64], settles: bool) {
+        self.forget();
+        let RoundPart { fresh, numbers, last } = &mut *self.rides;
+        last.reserve_exact(fresh.len());
+        for (word, touched) in touched.iter_mut().enumerate() {
+            let bits = std::mem::take(touched);
+            self.has[word] = bits;
+            for trip in bits_of(word, bits) {
+                let mut next =
+                    if settles { states.settle(first_trip + trip) } else { states.keep(first_trip + trip) };
+                let from = last.len();
+                while next != NO_RIDE {
+                    let ride = fresh[next as usize];
+                    last.push(NewRide { link: numbers[next as usize], ..ride });
+                    next = ride.link;
+                }
+                if last.len() > from + 1 {
+                    last[from..].sort_unstable_by_key(|ride| (-i32::from(ride.start), ride.link));
+                }
+                last.last_mut().expect("a ride").link |= LAST_OF_TRIP;
+                self.first[trip] = from as u32;
+                self.latest[trip] = last[from].start;
+            }
+        }
+        fresh.clear();
+        numbers.clear();
     }
 }

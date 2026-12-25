@@ -129,6 +129,57 @@ pub struct Search<'a> {
     pub round: usize,
 }
 
+/// A search between its rounds, for callers that do something with each.
+pub struct Rounds {
+    query: Query,
+    next: usize,
+    // The first round is of a search without changes: the whole one has to know every change before its first minutes
+    direct_first: bool,
+}
+
+// From so many changes on, a search without any, under 1 ms, shows the first stations sooner
+const DIRECT_FIRST_FROM_TRANSFERS: usize = 2;
+
+impl Rounds {
+    pub fn new(table: &Timetable, query: Query) -> Rounds {
+        let direct_first = query.finds_wanted_first(table) && query.max_transfers >= DIRECT_FIRST_FROM_TRANSFERS;
+        Rounds { query, next: 0, direct_first }
+    }
+
+    pub fn has_next(&self, scratch: &Scratch) -> bool {
+        match self.next {
+            0 => true,
+            1 if self.direct_first => true,
+            round => round <= self.query.max_transfers && scratch.last.count() > 0,
+        }
+    }
+
+    /// Runs the next round, always on the same timetable and scratch; answers the stations it found a path to, in
+    /// order, or None if none was left.
+    pub fn next(&mut self, table: &Timetable, scratch: &mut Scratch) -> Option<Vec<u32>> {
+        let mut search = match self.next {
+            0 if self.direct_first => Search::start(table, scratch, Query { max_transfers: 0, ..self.query }),
+            0 => Search::start(table, scratch, self.query),
+            1 if self.direct_first => {
+                let mut search = Search::start(table, scratch, self.query);
+                search.next_round();
+                search
+            }
+            round => Search { table, scratch, query: self.query, round },
+        };
+        if self.next > 0 && !search.has_next_round() {
+            search.finish();
+            return None;
+        }
+        let found = search.next_round();
+        if self.next == 0 && self.direct_first {
+            search.finish();
+        }
+        self.next += 1;
+        Some(found)
+    }
+}
+
 impl<'a> Search<'a> {
     pub fn start(table: &'a Timetable, scratch: &'a mut Scratch, query: Query) -> Search<'a> {
         let max_wait = query.max_wait_minutes * SECONDS_PER_MINUTE;

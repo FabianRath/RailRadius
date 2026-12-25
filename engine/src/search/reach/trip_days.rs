@@ -3,7 +3,7 @@
 //! line; those that need more steps get days per stop.
 
 use super::{PART_TRIPS, Piece, make_room};
-use crate::fast::timetable::Timetable;
+use crate::search::timetable::Timetable;
 
 const SETTLED_STEPS: usize = 3;
 const ROUND_STEPS: usize = 2;
