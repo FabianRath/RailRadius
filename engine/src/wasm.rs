@@ -12,10 +12,14 @@ use crate::engine::Engine;
 unsafe extern "C" {
     /// Hands the page a round's newly shown stations as JSON.
     fn on_round(ptr: *const u8, len: usize);
+    /// Hands the page a round's newly shown stations as rows of [`ROW_LEN`] numbers.
+    fn on_round_rows(ptr: *const u32, len: usize);
     fn panicked(ptr: *const u8, len: usize);
 }
 
 const ERROR: i32 = -1;
+// Station (its place in `stations`), transfers, minutes, and 1 if the path is only estimated
+const ROW_LEN: usize = 4;
 static PANIC_HOOK: Once = Once::new();
 
 thread_local! {
@@ -68,6 +72,31 @@ pub extern "C" fn search(start_ptr: *mut u8, start_len: usize, max_transfers: i3
     answer(total.map(|total| (total as i32, String::new())))
 }
 
+/// [`search`] with each round's stations as rows of numbers instead of JSON.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn search_rows(start_ptr: *mut u8, start_len: usize, max_transfers: i32, min_wait_minutes: i32,
+                              max_wait_minutes: i32, mode_ptr: *mut u8, mode_len: usize, horizon_ptr: *mut u8,
+                              horizon_len: usize, max_journey_minutes: i32) -> i32 {
+    let (start, mode, horizon) =
+        (text(start_ptr, start_len), text(mode_ptr, mode_len), text(horizon_ptr, horizon_len));
+    let mut rows: Vec<u32> = Vec::new();
+    let total = ENGINE.with_borrow_mut(|engine| {
+        engine.search_found(&start, max_transfers, min_wait_minutes, max_wait_minutes, &mode, &horizon,
+                            max_journey_minutes, &mut |_, found| {
+            rows.clear();
+            rows.reserve(found.len() * ROW_LEN);
+            for &(station, path) in found {
+                rows.extend([station as u32, path.transfers as u32, path.duration_minutes as u32,
+                             u32::from(path.estimated)]);
+            }
+            // SAFETY: the page copies the rows out before this returns
+            unsafe { on_round_rows(rows.as_ptr(), rows.len()) }
+        })
+    });
+    answer(total.map(|total| (total as i32, String::new())))
+}
+
 /// 1 while the last search has rounds left, else 0.
 #[unsafe(no_mangle)]
 pub extern "C" fn continue_search() -> i32 {
@@ -81,8 +110,8 @@ pub extern "C" fn rides(station_ptr: *mut u8, station_len: usize) -> i32 {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn station_labels() -> i32 {
-    answer(ENGINE.with_borrow_mut(Engine::station_labels).map(|json| (0, json)))
+pub extern "C" fn stations() -> i32 {
+    answer(ENGINE.with_borrow_mut(Engine::stations).map(|json| (0, json)))
 }
 
 #[unsafe(no_mangle)]

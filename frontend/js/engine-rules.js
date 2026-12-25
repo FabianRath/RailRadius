@@ -6,6 +6,7 @@ export const MIN_DEVICE_MEMORY_GB = 8;
 export const NO_JOURNEY_LIMIT_MINUTES = 2147483647;
 const MINUTES_PER_HOUR = 60;
 const VERSION_BYTES = 8;
+const ROW_LENGTH = 4;
 // How long a browser search may run, like the server's search.deadline-ms: a worker that hangs or dies without an
 // error (some browsers kill one silently when it runs out of memory) must not keep a search waiting forever
 export const ENGINE_SEARCH_TIMEOUT_MS = 30000;
@@ -48,6 +49,20 @@ export function maxJourneyMinutesOf(params) {
 export function matchesServer(loaded, server) {
     return loaded != null && loaded.version === server.version && loaded.engineVersion === server.engineVersion
         && loaded.today === server.today;
+}
+
+/**
+ * A round's stations as the server's stream sends them, from the engine's rows of four numbers each: the station's
+ * place in the region's stations, its transfers, its minutes, and 1 if its path is only estimated.
+ */
+export function stationsOfRows(rows, regionStations) {
+    const stations = [];
+    for (let i = 0; i < rows.length; i += ROW_LENGTH) {
+        const station = { ...regionStations[rows[i]], transfers: rows[i + 1], totalDurationMinutes: rows[i + 2] };
+        if (rows[i + 3] === 1) station.estimatedOnly = true;
+        stations.push(station);
+    }
+    return stations;
 }
 
 /** The content version of bytes as the server names files: the first 8 bytes of their SHA-256 in hex. */

@@ -45,7 +45,6 @@ pub struct Store {
     dep_sec: Vec<i32>,
     dep_event: Vec<i32>,
     regular_departure: Vec<u64>,
-    next_station_count: Vec<i32>,
     leg_minutes: Vec<u16>,
     through_minutes: Vec<u16>,
     has_twin: Vec<u64>,
@@ -76,7 +75,6 @@ impl Store {
             dep_sec,
             dep_event,
             regular_departure: parts.regular_departure,
-            next_station_count: Vec::new(),
             leg_minutes: Vec::new(),
             through_minutes: Vec::new(),
             has_twin: Vec::new(),
@@ -84,7 +82,6 @@ impl Store {
         };
         store.fill_ride_minutes()?;
         store.has_twin = store.twins();
-        store.next_station_count = store.live_next_station_counts();
         store.networks = Networks::build(&store);
         Ok(store)
     }
@@ -205,11 +202,6 @@ impl Store {
         is_estimated(self.trip_quality[trip])
     }
 
-    /// How many stations the station's live trips run to without a stop between.
-    pub fn next_station_count(&self, station: usize) -> i32 {
-        self.next_station_count[station]
-    }
-
     pub fn departures_start(&self, station: usize) -> usize {
         self.dep_start[station] as usize
     }
@@ -297,28 +289,6 @@ impl Store {
             twins[next / 64] |= 1 << (next % 64);
         }
         twins
-    }
-
-    /// Per station, how many stations its live trips run to without a stop between, each counted once; only over the
-    /// departures passengers may board.
-    fn live_next_station_counts(&self) -> Vec<i32> {
-        let mut counts = vec![0; self.station_count];
-        let mut counted_by = vec![usize::MAX; self.station_count];
-        for station in 0..self.station_count {
-            for position in self.departures_start(station)..self.departures_end(station) {
-                let event = self.departure_event_at(position);
-                if !self.rides_in(Mode::Live, self.trip_of(event)) || !self.may_board(event) {
-                    continue;
-                }
-                let next = self.station(event + 1);
-                if counted_by[next] == station {
-                    continue;
-                }
-                counted_by[next] = station;
-                counts[station] += 1;
-            }
-        }
-        counts
     }
 }
 

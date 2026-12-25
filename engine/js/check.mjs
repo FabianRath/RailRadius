@@ -24,6 +24,8 @@ const SECTION = /^## (\S+) maxTransfers (\d+)$/;
 // The snapshot's wait at changes
 const MIN_WAIT_MINUTES = 0;
 const MAX_WAIT_MINUTES = 180;
+// The numbers per station of searchRows
+const ROW_LENGTH = 4;
 // No limit (the largest int), and one that leaves out some paths
 const MAX_JOURNEY_MINUTES = [2147483647, 60];
 // A snapshot's searches from a start raise the transfer count one by one, so each goes on from the one before
@@ -103,12 +105,30 @@ function sectionDiff(section, networkMode, horizon) {
   return diff;
 }
 
+/** The stations a search shows, from the rows of numbers the page takes them as. */
+function searchedStations(...query) {
+  const stations = JSON.parse(engine.stations());
+  const shown = [];
+  engine.searchRows(...query, rows => {
+    for (let i = 0; i < rows.length; i += ROW_LENGTH) {
+      shown.push([stations[rows[i]].stopId, rows[i + 1], rows[i + 2], rows[i + 3] === 1]);
+    }
+  });
+  return shown;
+}
+
 /** How the engine's search differs from the stations the server's stream shows; undefined if it doesn't. */
 function searchDiff({ start, maxTransfers, paths }, maxJourneyMinutes, networkMode, horizon) {
   const name = `${networkMode} ${horizon} search from ${start} x${maxTransfers} within ${maxJourneyMinutes} min`;
+  const query = [start, maxTransfers, MIN_WAIT_MINUTES, MAX_WAIT_MINUTES, networkMode, horizon, maxJourneyMinutes];
   const shown = [];
-  const total = engine.search(start, maxTransfers, MIN_WAIT_MINUTES, MAX_WAIT_MINUTES, networkMode, horizon,
-      maxJourneyMinutes, json => shown.push(...JSON.parse(json)));
+  const total = engine.search(...query, json => shown.push(...JSON.parse(json)));
+  const inJson = shown.map(station => [station.stopId, station.transfers, station.totalDurationMinutes,
+    station.estimatedOnly === true]);
+  // Searched again, a search answers from what it holds, in another order than round by round
+  if (JSON.stringify(searchedStations(...query).sort()) !== JSON.stringify(inJson.sort())) {
+    return `${name}: the rows show other stations than the JSON`;
+  }
   const want = new Map([...paths].filter(([station]) => station !== start)
       .map(([station, stationPaths]) => [station, stationPaths.find(path => path.minutes <= maxJourneyMinutes)])
       .filter(([, path]) => path));
