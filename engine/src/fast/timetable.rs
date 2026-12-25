@@ -1,6 +1,6 @@
 //! The timetable a search rides, for one mode and horizon: only the trips that run in them, and per station its
-//! departures and arrivals in time order. Nothing is kept per event but its place in those two lists: a ride never needs
-//! a time, as it is described by its journey's start.
+//! departures and arrivals in time order. Nothing is kept per event but its place in those two lists: a ride never
+//! needs a time, as it is described by its journey's start.
 //!
 //! A trip here is a part of one that a ride can stay on, all of it for most; the parts of one follow each other. Trips
 //! kept only as twins (their days count for a ride at the same times) come last and are never ridden.
@@ -283,7 +283,8 @@ impl KnownRides {
         let boards = table.departures.same_time(table.station(table.departures.place(departure)), departure);
         let alights = table.arrivals.same_time(table.station(table.arrivals.place(arrival)), arrival);
         let returns = table.returns(trip);
-        let mut known = KnownRide { board: boards.start as u32, alight: alights.start as u32, word: word as u32, dates: 0 };
+        let (board, alight, word_index) = (boards.start as u32, alights.start as u32, word as u32);
+        let mut known = KnownRide { board, alight, word: word_index, dates: 0 };
         let slot = (known.board.wrapping_mul(31) ^ known.alight ^ known.word << 8) as usize % KNOWN_RIDES;
         let before = self.rides[slot];
         if (before.board, before.alight, before.word) == (known.board, known.alight, known.word) && !returns {

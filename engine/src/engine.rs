@@ -116,8 +116,8 @@ impl Engine {
         Ok(())
     }
 
-    /// Searches as the server's stream does: `on_round` gets the stations each round shows for the first time, or all at
-    /// once if the last search found them. Answers how many it showed in all.
+    /// Searches as the server's stream does: `on_round` gets the stations each round shows for the first time, or all
+    /// at once if the last search found them. Answers how many it showed in all.
     pub fn search(&mut self, options: Options, on_round: &mut dyn FnMut(&[Found])) -> Result<usize, String> {
         self.loaded()?.search(options, on_round)
     }

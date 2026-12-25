@@ -1,8 +1,8 @@
 //! What a search within a journey limit may leave out. A station's path there is the one with the fewest changes among
 //! the journeys within the limit, so an arrival counts also where a slower one with fewer changes was before it: no day
-//! is settled. What bounds the search are the minutes a journey may have taken to still get to a station without a path.
-//! Rides count with the shortest legs of their stop sequence, waits with the shortest wait, so nothing needed is left
-//! out.
+//! is settled. What bounds the search are the minutes a journey may have taken to still get to a station without a
+//! path. Rides count with the shortest legs of their stop sequence, waits with the shortest wait, so nothing needed is
+//! left out.
 
 use super::timetable::{NOT_LEFT, Timetable};
 
@@ -104,7 +104,8 @@ impl Bounds {
             }
         }
         self.sequences.extend(all.filter(|&(from, to)| {
-            table.sequence_station[from as usize..to as usize].iter().any(|&station| within((station & !NOT_LEFT) as usize))
+            let stations = &table.sequence_station[from as usize..to as usize];
+            stations.iter().any(|&station| within((station & !NOT_LEFT) as usize))
         }));
     }
 

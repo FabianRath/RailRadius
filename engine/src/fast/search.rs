@@ -25,8 +25,8 @@ const FEW_CATCHES: usize = 1_000;
 const FEW_ARRIVALS: usize = 20_000;
 pub const STATIONS_AT_ONCE: usize = 32;
 
-// WebAssembly's memory never shrinks, so what one pass is done with is worth another's use. Natively it would go back to
-// the system, and getting it again costs more than it is worth
+// WebAssembly's memory never shrinks, so what one pass is done with is worth another's use. Natively it would go back
+// to the system, and getting it again costs more than it is worth
 const GIVES_BACK: bool = cfg!(target_arch = "wasm32");
 
 /// What to search: from which station, waiting how long at each change, with how many changes at most, and how many
@@ -179,7 +179,8 @@ impl<'a> Search<'a> {
     /// Runs the next round; answers the stations it found a path to, in order.
     pub fn next_round(&mut self) -> Vec<u32> {
         self.scratch.boardings.iter_mut().for_each(Boardings::clear);
-        let found = if self.query.finds_wanted_first(self.table) { self.next_wanted_round() } else { self.next_round_within() };
+        let found =
+            if self.query.finds_wanted_first(self.table) { self.next_wanted_round() } else { self.next_round_within() };
         self.round += 1;
         found
     }

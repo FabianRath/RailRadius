@@ -7,9 +7,9 @@ use crate::time::SECONDS_PER_MINUTE;
 // A place is its trip << STOP_BITS | its stop
 const STOP_BITS: u32 = 7;
 pub const MAX_STOPS: usize = 1 << STOP_BITS;
-// A list holds an event as its place << LOW_BITS | the low bits of its second, and its minute, the second's high bit and
-// two flags: whether another event has its station and second: none, one in the list, or maybe a shadow. OFF_CLOCK is
-// the last and says its minutes are off its trip's too
+// A list holds an event as its place << LOW_BITS | the low bits of its second, and its minute, the second's high bit
+// and two flags: whether another event has its station and second: none, one in the list, or maybe a shadow. OFF_CLOCK
+// is the last and says its minutes are off its trip's too
 const LOW_BITS: u32 = 5;
 const LOW: u32 = (1 << LOW_BITS) - 1;
 pub const MAX_TRIPS: usize = 1 << (u32::BITS - LOW_BITS - STOP_BITS);

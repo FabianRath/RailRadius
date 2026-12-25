@@ -108,9 +108,9 @@ impl Cut {
 }
 
 impl Turn {
-    /// Lists the last round's arrivals at the station that the catches may be boarded from, and wants the trips of those
-    /// that one waits for. The others stay listed: which of equally late arrivals a departure is boarded from can depend
-    /// on ones it has no day in common with.
+    /// Lists the last round's arrivals at the station that the catches may be boarded from, and wants the trips of
+    /// those that one waits for. The others stay listed: which of equally late arrivals a departure is boarded from can
+    /// depend on ones it has no day in common with.
     fn want_arrivals(&mut self, round: &Round, station: usize, catches: &[Catch], wanted: &[AtomicU8],
                      arrivals: &mut Vec<u32>) {
         let (table, limits) = (round.table, round.limits);

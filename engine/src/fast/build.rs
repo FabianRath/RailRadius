@@ -480,7 +480,8 @@ impl<S: Source> Builder<'_, S> {
         let first = table.sequence_station.len();
         table.sequence_start.push(first as u32);
         table.sequence_station.extend((0..trip.stop_count).map(|stop| {
-            self.source.station_at(trip.first_sequence_stop + stop) | if arrives >> stop & 1 != 0 { 0 } else { NOT_LEFT }
+            let not_left = if arrives >> stop & 1 != 0 { 0 } else { NOT_LEFT };
+            self.source.station_at(trip.first_sequence_stop + stop) | not_left
         }));
         table.sequence_minutes.resize(table.sequence_station.len(), (UNKNOWN, UNKNOWN));
         let sequence = &mut self.sequences[trip.sequence];
@@ -537,8 +538,8 @@ impl Timetable {
         }
     }
 
-    /// Makes the shortest legs and dwells of each sequence minutes since its first stop; None if they are too many. Whole
-    /// minutes of the seconds are never more than the clock shows.
+    /// Makes the shortest legs and dwells of each sequence minutes since its first stop; None if they are too many.
+    /// Whole minutes of the seconds are never more than the clock shows.
     fn add_up_minutes(&mut self) -> Option<()> {
         let known = |seconds: u16| if seconds == UNKNOWN { 0 } else { u32::from(seconds) / SECONDS_PER_MINUTE as u32 };
         for sequence in self.sequence_start.windows(2) {

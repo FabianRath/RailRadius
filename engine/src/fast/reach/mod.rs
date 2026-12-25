@@ -250,8 +250,9 @@ impl Reach {
     }
 
     /// Lists what the stations catch in a round after the first one; answers in how many lanes to ride it. A late round
-    /// after many trips only looks at the departures that lead on, twice: first at those that lead directly to a station
-    /// not found, which tells what the round finds, then at those that lead on to what is still not found after it.
+    /// after many trips only looks at the departures that lead on, twice: first at those that lead directly to a
+    /// station not found, which tells what the round finds, then at those that lead on to what is still not found after
+    /// it.
     fn catch_round(&mut self, table: &Timetable, pool: &mut Pool, start: usize, limits: &Limits, round: usize,
                    rides_after: usize) -> usize {
         let limited_before = self.leading.limited;

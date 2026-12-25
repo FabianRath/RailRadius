@@ -189,7 +189,7 @@ Rebuilding the store or the jar needs the dev machine; from the phone only roll 
 
 `scripts/bench.sh` (run from the repo root, in Git Bash on Windows; `scripts/bench.sh help` lists its commands) measures a running backend: `memory`, `times <set>`, `alloc`, `held`, `entry`. The sets are in `docs/bench-stations.txt`: `dev` (5 starts), `full` (20), and `mini` (3 starts of the offline mini profile, a smoke test only). `BENCH_HORIZON=all` (#274) makes `times` and `browser` search over the whole timetable; without it they search the default 4 weeks.
 
-`scripts/bench.sh browser <set> <file> <today>` times the browser engine instead (#33): Node loads the compiled engine from `frontend/engine/` the way the browser engine check does, loads the browser data file for that today, and searches from each start of the set at transfers 0–5 (wait 0–180 min, no journey limit, one thread, as in a browser's worker). Each count's searches run twice (#187): fresh, each after a search from another start, so it runs from round 0 (the set needs at least two starts), and raised, each after the same start's search with one transfer fewer, so it goes on from there. It prints one line per search, `kind start transfers stations searchMs` (`kind` `fresh` or `raised`, `searchMs` as in `times`), then p50 and p95 per transfer count of the fresh searches, then of the raised ones (`perf-check` reads the fresh ones). For the share of a part of the search, such as the fallback scans, use a CPU profile (`node --cpu-prof`), not a timer in the engine (#81). It needs no running app, only:
+`scripts/bench.sh browser <set> <file> <today>` times the browser engine instead (#33): Node loads the compiled engine from `frontend/engine/` the way the browser engine check does, loads the browser data file for that today, and searches from each start of the set at transfers 0–5 (wait 0–180 min, no journey limit, one thread, as in a browser's worker). Each count's searches run twice (#187): fresh, each after a search from another start, so it runs from round 0 (the set needs at least two starts), and raised, each after the same start's search with one transfer fewer, from which engines before 2026-12-25 go on. It prints one line per search, `kind start transfers stations searchMs` (`kind` `fresh` or `raised`, `searchMs` as in `times`), then p50 and p95 per transfer count of the fresh searches, then of the raised ones (`perf-check` reads the fresh ones). For the share of a part of the search, such as the fallback scans, use a CPU profile (`node --cpu-prof`), not a timer in the engine (#81). It needs no running app, only:
 - the engine: `scripts/engine.sh build` (writes `frontend/engine/`);
 - Node 22 or later on the PATH;
 - a browser data file, gzipped or not: one the app wrote after its last load, `backend/data/browser-data/browser-data-<version>.bin.gz` (full data; `browser-data-dev/` for the dev profile, `browser-data-mini/` for the mini profile). There is one per region (#258); the bench sets start in Europe, whose version is `/api/browser-data`'s top-level `version`. Use the `today` it answered (`scripts/api.sh` or the browser), since it decides which days are past.
@@ -479,6 +479,21 @@ Where the time went: on one thread, choosing the boardings (the transfer windows
 Results (`SearchSnapshot` same result, the 20 starts at 0–5 transfers, limits counted from 5 transfers): 2,635,430 of 2,640,320 paths identical, none lost, 13 new (a station that gained a path with more transfers), 843 faster, 1,953 as fast on other trains or days, 2,094 slower, at most 30 min (median 11); 0–2 transfers are all identical (with limits counted from each search's own maximum: 2,631,743 identical, 17 new, 1,894 faster, 3,508 as fast, 3,175 slower, all of these on more days than before, median 9 min: see decisions.md). A 5-transfer result cut to fewer transfers equals a fresh search with them: 200 (start, transfers) pairs of 40 random starts, 0 differ (32 with limits counted from each search's maximum). The fastest candidate per station and round is never slower (1,049,100 compared, 29 faster, 13 new). gtfs-mini's strict snapshots stay byte-identical.
 
 Memory: the store +21 MB (135.7 → 157.0 MB: ride minutes per event, twin bits, the networks), its load from the cache file 0.96 → 1.13 s; a search's scratch after the 20 starts 212 → 262 MB (Stockholm's search stats line: the limits, 13 MB of board limits as chars, and `RoundRiding`'s rows, ~22 bytes per boarding); the browser file is unchanged.
+
+### Browser engine since 2026-12-25
+
+The search by days first (`engine/src/fast/`, decisions.md) against the one before, in Node on Europe's browser file of 24 December, 20 `full` starts, wait 5-180 min, three runs of each search, alone on the dev machine. p50 / p95 in ms:
+
+| Transfers | Before | Now | Factor |
+|---|---|---|---|
+| 0 | 1.4 / 6.4 | 0.8 / 4.1 | 1.8 / 1.6 |
+| 1 | 19 / 63 | 12 / 34 | 1.5 / 1.9 |
+| 2 | 91 / 352 | 44 / 104 | 2.1 / 3.4 |
+| 3 | 544 / 1,266 | 97 / 166 | 5.6 / 7.6 |
+| 4 | 1,120 / 1,959 | 144 / 217 | 7.8 / 9.0 |
+| 5 | 1,321 / 2,162 | 186 / 261 | 7.1 / 8.3 |
+
+Within a journey limit, 5 transfers, one run: 5 h 1,424 / 2,430 to 78 / 381, 10 h 1,342 / 2,174 to 284 / 852, 24 h 1,373 / 2,158 to 682 / 1,234. The loaded timetable takes 83 MiB instead of 170, and a search with 5 transfers adds 45 (largest start 64) instead of 267 (538). On the page in Chromium (8 starts) the last station is drawn 454 instead of 1,945 ms after Go with 5 transfers, and 330 instead of 1,212 with 3.
 
 ## Raising the transfer count in the browser (#187, 2026-11-29)
 The browser engine keeps its last search open up to 5 transfers and runs its remaining rounds while the worker waits, so a search that differs only in its transfer count goes on from where the last one stopped. `scripts/bench.sh browser` on the full data's browser file (`gtfs-store.bin`, data version `4317713fbe7ae0ec`, 34,747 stations; wait 0–180 min, Node 24, dev machine), against the engine of `main` before #194 built in a worktree, two runs each; p50 / p95 in ms.

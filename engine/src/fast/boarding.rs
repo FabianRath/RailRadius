@@ -252,8 +252,8 @@ impl Boarder {
         let returns = table.returns(trip);
         while wanted != 0 {
             let same_day = self.window[0].best_for(&mut same_day_choice, wanted);
-            let overnight =
-                if overnight == i32::MIN { None } else { self.window[OVERNIGHT].best_for(&mut overnight_choice, wanted) };
+            let overnight = (overnight != i32::MIN)
+                .then(|| self.window[OVERNIGHT].best_for(&mut overnight_choice, wanted)).flatten();
             let same_day = same_day.map(|(start, arrival)| (start_of(start, 0), *arrival));
             let overnight = overnight.map(|(start, arrival)| (start_of(start, OVERNIGHT), *arrival));
             // Overnight only if it starts later

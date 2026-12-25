@@ -1,5 +1,5 @@
-//! The arrivals a station's departures are boarded from: among those whose wait lies in the limits, for each day the one
-//! with the latest journey start. Departures come in time order.
+//! The arrivals a station's departures are boarded from: among those whose wait lies in the limits, for each day the
+//! one with the latest journey start. Departures come in time order.
 
 use crate::days::Horizon;
 use crate::time::SECONDS_PER_DAY;
