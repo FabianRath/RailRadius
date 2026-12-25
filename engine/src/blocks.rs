@@ -33,13 +33,7 @@ impl<'a> BlockReader<'a> {
         self.take(length)
     }
 
-    /// The block's numbers where they are in the file.
-    pub fn ints(&mut self) -> Result<Ints<'a>, String> {
-        let length = self.block_length(4)?;
-        Ok(Ints(self.take(length * 4)?.as_chunks().0))
-    }
-
-    /// The block's numbers where they are in the file.
+    /// The block's words where they are in the file.
     pub fn longs(&mut self) -> Result<Longs<'a>, String> {
         let length = self.block_length(8)?;
         Ok(Longs(self.take(length * 8)?.as_chunks().0))
@@ -79,25 +73,6 @@ impl<'a> BlockReader<'a> {
     }
 }
 
-/// Little-endian numbers that need not be aligned.
-#[derive(Clone, Copy)]
-pub struct Ints<'a>(&'a [[u8; 4]]);
-
-impl Ints<'_> {
-    pub fn len(&self) -> usize {
-        self.0.len()
-    }
-
-    #[inline(always)]
-    pub fn get(&self, index: usize) -> i32 {
-        i32::from_le_bytes(self.0[index])
-    }
-
-    pub fn iter(&self) -> impl Iterator<Item = i32> {
-        self.0.iter().map(|&bytes| i32::from_le_bytes(bytes))
-    }
-}
-
 /// Little-endian words that need not be aligned.
 #[derive(Clone, Copy)]
 pub struct Longs<'a>(&'a [[u8; 8]]);
@@ -110,32 +85,38 @@ impl Longs<'_> {
     }
 }
 
-/// Strings stored as one UTF-8 blob and the offsets of each one's start, plus one for the end.
+/// Strings stored as one UTF-8 blob and each one's length, read in order.
+#[derive(Clone)]
 pub struct PackedStrings<'a> {
     blob: &'a [u8],
-    offsets: Ints<'a>,
+    lengths: VarInts<'a>,
 }
 
 impl<'a> PackedStrings<'a> {
     pub fn read(reader: &mut BlockReader<'a>) -> Result<Self, String> {
-        Ok(PackedStrings { blob: reader.bytes()?, offsets: reader.ints()? })
+        Ok(PackedStrings { blob: reader.bytes()?, lengths: VarInts::new(reader.bytes()?) })
     }
 
+    pub fn next(&mut self) -> Result<&'a str, String> {
+        let length = self.lengths.next()? as usize;
+        let (string, rest) = self.blob.split_at_checked(length).ok_or("The strings end inside one")?;
+        self.blob = rest;
+        std::str::from_utf8(string).map_err(|_| "A string is no UTF-8".to_string())
+    }
+
+    /// How many strings there are.
     pub fn len(&self) -> usize {
-        self.offsets.len().saturating_sub(1)
+        self.lengths.count()
     }
 
-    pub fn get(&self, index: usize) -> Result<&'a str, String> {
-        let bytes = &self.blob[self.offsets.get(index) as usize..self.offsets.get(index + 1) as usize];
-        std::str::from_utf8(bytes).map_err(|_| format!("String {index} is no UTF-8"))
-    }
-
+    /// How much text is left.
     pub fn bytes(&self) -> usize {
         self.blob.len()
     }
 }
 
 /// Unsigned numbers of 7 bits per byte, the high bit set on all but the last.
+#[derive(Clone)]
 pub struct VarInts<'a> {
     bytes: &'a [u8],
     position: usize,
@@ -150,7 +131,13 @@ impl<'a> VarInts<'a> {
         self.position < self.bytes.len()
     }
 
+    #[inline(always)]
     pub fn next(&mut self) -> Result<u64, String> {
+        // Most take one byte
+        if let Some(&first) = self.bytes.get(self.position).filter(|&&first| first & 0x80 == 0) {
+            self.position += 1;
+            return Ok(u64::from(first));
+        }
         let mut value = 0u64;
         let mut shift = 0;
         loop {
@@ -164,11 +151,48 @@ impl<'a> VarInts<'a> {
         }
     }
 
+    /// How many numbers there are, read or not.
+    pub fn count(&self) -> usize {
+        self.bytes.iter().filter(|&&byte| byte & 0x80 == 0).count()
+    }
+
     pub fn check_all_read(&self) -> Result<(), String> {
         if self.has_next() {
             return Err(format!("{} bytes of numbers left", self.bytes.len() - self.position));
         }
         Ok(())
+    }
+}
+
+/// Numbers given out from 0 on as each is first used: 0 stands for the next new one, else how far a known one is below
+/// that.
+pub struct NewOrKnown<'a> {
+    codes: VarInts<'a>,
+    next: u32,
+}
+
+impl<'a> NewOrKnown<'a> {
+    pub fn new(bytes: &'a [u8]) -> Self {
+        NewOrKnown { codes: VarInts::new(bytes), next: 0 }
+    }
+
+    #[inline(always)]
+    pub fn next(&mut self) -> Result<u32, String> {
+        let code = self.codes.next()? as u32;
+        if code == 0 {
+            self.next += 1;
+            return Ok(self.next - 1);
+        }
+        self.next.checked_sub(code).ok_or_else(|| "A number below 0".to_string())
+    }
+
+    pub fn has_next(&self) -> bool {
+        self.codes.has_next()
+    }
+
+    /// How many numbers were given out.
+    pub fn count(&self) -> usize {
+        self.next as usize
     }
 }
 
@@ -187,6 +211,14 @@ mod tests {
         assert_eq!(numbers.next().unwrap(), 5);
         assert_eq!(numbers.next().unwrap(), 300);
         assert!(numbers.check_all_read().is_ok());
+    }
+
+    #[test]
+    fn numbers_given_out_by_first_use_come_back() {
+        let mut numbers = NewOrKnown::new(&[0, 0, 1, 2, 0, 3]);
+        assert_eq!([0; 6].map(|_| numbers.next().unwrap()), [0, 1, 1, 0, 2, 0]);
+        assert_eq!(numbers.count(), 3);
+        assert!(NewOrKnown::new(&[1]).next().is_err());
     }
 
     #[test]

@@ -107,7 +107,7 @@ final class TimetableStore {
         return new TimetableStore(parts, evTrip, regularDepartures(parts, evTrip, minRunningDays));
     }
 
-    /** A store of the parts with the regular departures as {@link #regularDepartureWords} gave them. */
+    /** A store of the parts with {@link #isRegularDeparture} of each event e as bit e % 64 of word e / 64. */
     static TimetableStore of(TimetableStoreBuilder.Parts parts, long[] regularDeparture) {
         return new TimetableStore(parts, eventTrips(parts.tripFirstEvent()), regularDeparture);
     }
@@ -233,11 +233,6 @@ final class TimetableStore {
         int dwellMinutes = legEvent > boardEvent && evArrSec[legEvent] != NO_LEG
                 ? Math.max(0, GtfsTime.diffMinutes(evArrSec[legEvent], evDepSec[legEvent])) : 0;
         return dwellMinutes + legMinutes(legEvent);
-    }
-
-    /** {@link #isRegularDeparture} of each event as a bit, event e in bit e % 64 of word e / 64; not a copy. */
-    long[] regularDepartureWords() {
-        return regularDeparture;
     }
 
     /** Whether the trip may be ridden away from this event ({@link #regularDepartures}). */

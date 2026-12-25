@@ -555,6 +555,20 @@ The timetable browsers search on (`BrowserDataFile`), built from the served grap
 - Reading it back, departures and regular departures derived, takes **0.6 s** on one JVM thread (the store file: 0.15 s). The browser engine (Rust, #273) reads Europe's file of 2026-12-13 in **0.34 s** in Node (TeaVM's: 0.67 s).
 - Dev data: 0.3 MB gzipped (3.0 MB raw), built in 0.7 s.
 
+**Format version 8 (2026-12-25)**, full data of 24 December, the same store, before and now, gzipped by the app. Every value reads back the same in all eight regions.
+
+| Region | Raw before | Now | Gzipped before | Now |
+|---|--:|--:|--:|--:|
+| europe | 18.50 MB | 11.25 MB | 4.49 MB | 3.10 MB |
+| japan | 6.07 MB | 3.71 MB | 1.46 MB | 0.96 MB |
+| east-asia | 1.83 MB | 1.00 MB | 603 kB | 446 kB |
+| oceania | 0.84 MB | 0.57 MB | 188 kB | 128 kB |
+| north-america | 0.58 MB | 0.35 MB | 163 kB | 106 kB |
+
+- What of Europe's file is left, gzipped: times 1.06 MB, base times 0.33, stop sequences 0.29, day patterns 0.45 (the patterns 0.17, each trip's 0.27), each trip's sequence and profile 0.34, station names and IDs 0.33, coordinates 0.17, rare departures 0.05 (as bits 0.19).
+- In Node, 11 fresh processes each: loading Europe takes 325 ms (321–336) instead of 320 (319–336), unzipping 27 instead of 40, and the loaded engine 79 instead of 84 MiB.
+- Tried and no smaller: arrivals and departures apart, times against the last profile of the same stop sequence, a trip's base against the last one of its sequence or profile. Coordinates as differences of 5 decimals would save another 25 kB.
+
 ## China, the first feed outside Europe (#202, #104, 2026-11-29)
 
 Full data with and without `gtfs_china.zip` (3,250 stops, 11,569 trains), the same jar, `-Xmx1280m`, compact object headers, warmer off, on the dev machine. The store without China was built at 21:11 UTC, before 20 zips were downloaded again; the one with China at 22:43 UTC from the newer zips. So the search times and reached stations differ by those feed updates too (reached stations by ±0.3 % per European search, both ways), not by China alone.

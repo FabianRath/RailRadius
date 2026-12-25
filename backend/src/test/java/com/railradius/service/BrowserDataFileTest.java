@@ -14,6 +14,7 @@ import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -21,6 +22,7 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.offset;
 
 class BrowserDataFileTest {
@@ -199,6 +201,50 @@ class BrowserDataFileTest {
                 TripInfos.EMPTY, store, List.of(), StationSearchIndex.Index.EMPTY);
 
         assertThat(searchView(writeAndRead(served).store())).containsExactlyElementsOf(searchView(store));
+    }
+
+    // Trip 0's times are whole minutes, trip 1's are not, and it is the only one with a rare departure
+    @Test
+    void wholeMinutesSecondsAndARareDepartureReadBackExactly() throws IOException {
+        int noLeg = TimetableStore.NO_LEG;
+        DayPatterns.Builder dayPatterns = new DayPatterns.Builder();
+        int everyDay = dayPatterns.intern(ServiceDays.EVERY_DAY);
+        int oneDay = dayPatterns.intern(ServiceDays.of(BitSet.valueOf(new long[] {1}), 20_000));
+        TimetableStoreBuilder.Parts parts = TimetableStoreBuilder.withoutTripNames(
+                StationTable.of(List.of("x:A", "x:B", "x:C")), new int[] {0, 3, 6}, new int[] {0, 1, 2, 2, 1, 0},
+                new int[] {36_000, 37_800, noLeg, 35_990, 37_805, noLeg},
+                new int[] {noLeg, 37_680, 39_600, noLeg, 37_801, 39_601}, EventAccess.allOpen(6), dayPatterns.build(),
+                new int[] {oneDay, everyDay}, new byte[2]);
+        TimetableStore store = TimetableStore.of(parts, new long[] {0b001011});
+        ServedGraph served = new ServedGraph(Map.of("x:A", Station.builder().id("x:A").build(),
+                "x:B", Station.builder().id("x:B").build(), "x:C", Station.builder().id("x:C").build()), Map.of(),
+                TripInfos.EMPTY, store, List.of(), StationSearchIndex.Index.EMPTY);
+
+        assertThat(searchView(writeAndRead(served).store())).containsExactlyElementsOf(searchView(store));
+    }
+
+    // A trip names its days in two bytes
+    @Test
+    void moreDayPatternsThanTwoBytesTellApartAreRefused() {
+        int trips = (1 << 16) + 1;
+        DayPatterns.Builder dayPatterns = new DayPatterns.Builder();
+        int[] tripDayPattern = IntStream.rangeClosed(1, trips)
+                .map(days -> dayPatterns.intern(ServiceDays.of(BitSet.valueOf(new long[] {days}), 0))).toArray();
+        TimetableStoreBuilder.Parts parts = TimetableStoreBuilder.withoutTripNames(StationTable.of(List.of("x:A")),
+                IntStream.rangeClosed(0, trips).toArray(), new int[trips], filled(trips), filled(trips),
+                EventAccess.allOpen(trips), dayPatterns.build(), tripDayPattern, new byte[trips]);
+        TimetableStore store = TimetableStore.of(parts, new long[trips / Long.SIZE + 1]);
+        ServedGraph served = new ServedGraph(Map.of("x:A", Station.builder().id("x:A").build()), Map.of(),
+                TripInfos.EMPTY, store, List.of(), StationSearchIndex.Index.EMPTY);
+
+        assertThatThrownBy(() -> writeAndRead(served)).isInstanceOf(IllegalStateException.class)
+                .hasMessage("65537 day patterns, at most 65536");
+    }
+
+    private static int[] filled(int events) {
+        int[] times = new int[events];
+        Arrays.fill(times, TimetableStore.NO_LEG);
+        return times;
     }
 
     @Test
