@@ -11,7 +11,8 @@ use std::sync::Arc;
 use super::random::Random;
 use super::*;
 use crate::days::{DayPatterns, ServiceDays};
-use crate::store::{NO_LEG, Parts};
+use crate::store::Parts;
+use crate::time::NO_LEG;
 
 const TODAY: i32 = 20_000;
 const HORIZON_DAYS: i32 = 28;

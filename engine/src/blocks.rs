@@ -28,14 +28,26 @@ impl<'a> BlockReader<'a> {
         Ok(reader)
     }
 
-    pub fn bytes(&mut self) -> Result<Vec<u8>, String> {
+    pub fn bytes(&mut self) -> Result<&'a [u8], String> {
         let length = self.block_length(1)?;
-        Ok(self.take(length)?.to_vec())
+        self.take(length)
     }
 
     pub fn ints(&mut self) -> Result<Vec<i32>, String> {
         let length = self.block_length(4)?;
         Ok(self.take(length * 4)?.chunks_exact(4).map(|b| i32::from_le_bytes(b.try_into().unwrap())).collect())
+    }
+
+    /// The block's numbers where they are in the file.
+    pub fn raw_ints(&mut self) -> Result<Ints<'a>, String> {
+        let length = self.block_length(4)?;
+        Ok(Ints(self.take(length * 4)?.as_chunks().0))
+    }
+
+    /// The block's numbers where they are in the file.
+    pub fn raw_longs(&mut self) -> Result<Longs<'a>, String> {
+        let length = self.block_length(8)?;
+        Ok(Longs(self.take(length * 8)?.as_chunks().0))
     }
 
     pub fn longs(&mut self) -> Result<Vec<u64>, String> {
@@ -77,24 +89,63 @@ impl<'a> BlockReader<'a> {
     }
 }
 
-/// Strings stored as one UTF-8 blob and the offsets of each one's start, plus one for the end.
-pub struct PackedStrings {
-    blob: Vec<u8>,
-    offsets: Vec<i32>,
+/// Little-endian numbers that need not be aligned.
+#[derive(Clone, Copy)]
+pub struct Ints<'a>(&'a [[u8; 4]]);
+
+impl Ints<'_> {
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    #[inline(always)]
+    pub fn get(&self, index: usize) -> i32 {
+        i32::from_le_bytes(self.0[index])
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = i32> {
+        self.0.iter().map(|&bytes| i32::from_le_bytes(bytes))
+    }
 }
 
-impl PackedStrings {
-    pub fn read(reader: &mut BlockReader) -> Result<Self, String> {
-        Ok(PackedStrings { blob: reader.bytes()?, offsets: reader.ints()? })
+/// Little-endian words that need not be aligned.
+#[derive(Clone, Copy)]
+pub struct Longs<'a>(&'a [[u8; 8]]);
+
+impl Longs<'_> {
+    pub fn iter(&self) -> impl Iterator<Item = u64> {
+        self.0.iter().map(|&bytes| u64::from_le_bytes(bytes))
+    }
+
+    /// 0 past the end.
+    #[inline(always)]
+    pub fn word(&self, index: usize) -> u64 {
+        self.0.get(index).map_or(0, |&bytes| u64::from_le_bytes(bytes))
+    }
+}
+
+/// Strings stored as one UTF-8 blob and the offsets of each one's start, plus one for the end.
+pub struct PackedStrings<'a> {
+    blob: &'a [u8],
+    offsets: Ints<'a>,
+}
+
+impl<'a> PackedStrings<'a> {
+    pub fn read(reader: &mut BlockReader<'a>) -> Result<Self, String> {
+        Ok(PackedStrings { blob: reader.bytes()?, offsets: reader.raw_ints()? })
     }
 
     pub fn len(&self) -> usize {
         self.offsets.len().saturating_sub(1)
     }
 
-    pub fn get(&self, index: usize) -> Result<String, String> {
-        let bytes = &self.blob[self.offsets[index] as usize..self.offsets[index + 1] as usize];
-        String::from_utf8(bytes.to_vec()).map_err(|_| format!("String {index} is no UTF-8"))
+    pub fn get(&self, index: usize) -> Result<&'a str, String> {
+        let bytes = &self.blob[self.offsets.get(index) as usize..self.offsets.get(index + 1) as usize];
+        std::str::from_utf8(bytes).map_err(|_| format!("String {index} is no UTF-8"))
+    }
+
+    pub fn bytes(&self) -> usize {
+        self.blob.len()
     }
 }
 

@@ -130,6 +130,9 @@ impl ServiceDays {
 
     /// The 64 days from the epoch day on, a bit per day.
     pub fn dates_from(&self, epoch_day: i32) -> u64 {
+        if self.every_day {
+            return u64::MAX;
+        }
         self.word_moved_back(epoch_day.div_euclid(DAYS_PER_WORD), epoch_day.rem_euclid(DAYS_PER_WORD))
     }
 

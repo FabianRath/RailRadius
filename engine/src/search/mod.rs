@@ -11,7 +11,7 @@ mod oracle;
 mod parallel;
 mod progress;
 #[cfg(test)]
-mod random;
+pub mod random;
 mod result;
 mod rides;
 mod riding;
@@ -23,7 +23,7 @@ use std::time::Instant;
 
 use arena::LabelArena;
 use candidates::StationCandidates;
-use journey_days::{LabelDays, choose_regular, surely_regular};
+use journey_days::LabelDays;
 use limits::ProductiveLimits;
 use parallel::Workers;
 use progress::TripProgress;
@@ -31,7 +31,9 @@ use rides::RoundRides;
 use riding::{RidingState, Round, RoundRiding};
 use transfer::{Parameters, RoundContext, TransferRound};
 
-pub use journey_days::describe;
+pub use candidates::MAX_SLOWER_MINUTES;
+pub use journey_days::{MIN_DAY_SHARE_DIVISOR, describe};
+use journey_days::{choose_regular, surely_regular};
 pub use result::{PathSummary, Ride, START_PATH, SearchResult};
 
 use crate::days::{HORIZON_DAYS, Horizon, Mode};
@@ -389,24 +391,29 @@ fn trim_arena(labels: &mut LabelArena, chosen: &mut [(usize, i32)], keep: impl F
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::random::Random;
     use super::*;
     use crate::days::{DayPatterns, ServiceDays};
-    use crate::store::{NO_LEG, Parts};
+    use crate::store::Parts;
+    use crate::time::NO_LEG;
 
     const SEED: u64 = 341;
-    const STATIONS: usize = 300;
+    pub const STATIONS: usize = 300;
     const TRIPS: usize = 3_000;
     const STOPS_PER_TRIP: usize = 6;
     const LONGEST_HOP: u64 = 4;
-    const TODAY: i32 = 20_000;
+    pub const TODAY: i32 = 20_000;
     const STARTS: usize = 8;
 
     /// Trips that hop along a line of stations, either way, at random times and on random days: far stations take
     /// several transfers, and rides overtake each other, tie and leave days that only slower ones run on.
     fn random_store() -> Store {
-        let mut random = Random(SEED);
+        Store::new(random_parts(SEED)).unwrap()
+    }
+
+    pub fn random_parts(seed: u64) -> Parts {
+        let mut random = Random(seed);
         let patterns: Vec<ServiceDays> =
             (0..12).map(|_| ServiceDays::new(TODAY / 64, vec![random.below(u64::MAX); 2])).collect();
         let (mut ev_station, mut ev_dep_sec, mut ev_arr_sec) = (Vec::new(), Vec::new(), Vec::new());
@@ -427,7 +434,7 @@ mod tests {
             trip_day_pattern.push(random.below(patterns.len() as u64) as i32);
         }
         let event_count = ev_station.len();
-        Store::new(Parts {
+        Parts {
             station_count: STATIONS,
             trip_first_event: (0..=TRIPS).map(|trip| (trip * STOPS_PER_TRIP) as i32).collect(),
             ev_station,
@@ -440,8 +447,7 @@ mod tests {
             trip_day_pattern,
             trip_quality: vec![0; TRIPS],
             regular_departure: vec![u64::MAX; event_count.div_ceil(64)],
-        })
-        .unwrap()
+        }
     }
 
     /// A bit per event, set for about one in 16.
@@ -451,7 +457,7 @@ mod tests {
             .collect()
     }
 
-    fn search(store: &Arc<Store>, scratch: Scratch, start: usize, max_transfers: usize) -> RoundSearch {
+    pub fn search(store: &Arc<Store>, scratch: Scratch, start: usize, max_transfers: usize) -> RoundSearch {
         let masks = store.day_patterns.horizon_masks(Horizon::FourWeeks, TODAY).into();
         RoundSearch::start(Arc::clone(store), masks, scratch, Some(start), max_transfers, 0, 180, Mode::Live,
                            Horizon::FourWeeks, TODAY).unwrap()

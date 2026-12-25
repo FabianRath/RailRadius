@@ -6,10 +6,8 @@
 //! `dep_start[station + 1]`, by departure time, equal times in event order.
 
 use crate::days::{DayPatterns, Mode, ServiceDays, is_estimated};
-use crate::time::diff_minutes;
+use crate::time::{NO_LEG, diff_minutes};
 
-/// Departure or arrival seconds of an event without a leg there.
-pub const NO_LEG: i32 = -1;
 /// Leg minutes of an event a ride may not board at, and through minutes of one it may not leave.
 pub const RIDE_ENDS: u16 = u16::MAX;
 

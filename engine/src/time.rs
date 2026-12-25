@@ -4,6 +4,8 @@ pub const SECONDS_PER_MINUTE: i32 = 60;
 const MINUTES_PER_HOUR: i32 = 60;
 const MINUTES_PER_DAY: i32 = 24 * MINUTES_PER_HOUR;
 pub const SECONDS_PER_DAY: i32 = MINUTES_PER_DAY * SECONDS_PER_MINUTE;
+/// Departure or arrival seconds of an event without a leg there.
+pub const NO_LEG: i32 = -1;
 // A difference below this is a wrap past midnight
 const OVERNIGHT_WRAP_THRESHOLD_MINUTES: i32 = -60;
 /// The longest gap that [`diff_minutes`] counts as crossing midnight.

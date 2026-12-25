@@ -192,13 +192,13 @@ fn alight_event(label: i32, labels: &LabelArena, store: &Store) -> usize {
 }
 
 // A journey running on fewer than this share of the most frequent candidate's days doesn't hide it
-const MIN_DAY_SHARE_DIVISOR: u32 = 2;
+pub const MIN_DAY_SHARE_DIVISOR: u32 = 2;
 
 /// Picks a station's journey among candidates with the same transfer count: the fastest one that runs on at least
 /// half as many days as the candidate that runs most often (B26). A journey without calendar data always runs often
 /// enough and sets no bar for the others. `candidates` is not empty.
 /// `day_count_of` is None without calendar data.
-pub fn choose_regular(candidates: &[i32], day_count_of: impl Fn(i32) -> Option<u32>,
+pub fn choose_regular(candidates: &[i32], mut day_count_of: impl FnMut(i32) -> Option<u32>,
                       minutes_of: impl Fn(i32) -> i32) -> i32 {
     if candidates.len() == 1 {
         return candidates[0];

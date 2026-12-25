@@ -142,7 +142,8 @@ mod tests {
     use super::*;
     use crate::days::{DayPatterns, ServiceDays};
     use crate::search::arena::{LabelArena, NONE};
-    use crate::store::{NO_LEG, Parts};
+    use crate::store::Parts;
+    use crate::time::NO_LEG;
 
     // Far above every journey: what a limit without any threshold ahead looks like
     const NO_LIMIT: i32 = 1_000_000;
