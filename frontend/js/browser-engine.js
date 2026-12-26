@@ -141,7 +141,7 @@ async function loadData(place) {
     if (!worker) worker = startWorker();
     // The worker holds one region: searches go to the server while it replaces the one it had
     loaded = null;
-    const { engineVersion } = await callEngine({ type: 'load', path: region.path, today: server.today });
+    const { engineVersion, threads } = await callEngine({ type: 'load', path: region.path, today: server.today });
     const candidate = { region: region.region, version: region.version, engineVersion, today: server.today };
     if (!matchesServer(candidate, wanted)) {
         // The page holds another engine than the server names (a deploy since it loaded): a new worker fetches it
@@ -152,7 +152,8 @@ async function loadData(place) {
     const startIds = stations.filter(s => hasCoordinates(s.latitude, s.longitude)).map(s => s.stopId);
     loaded = { ...candidate, stations, stationIds: new Set(startIds) };
     rememberLoadedVersion(region.region, region.version);
-    console.log('Searches now run in the browser, region', region.region, 'data version', region.version);
+    console.log('Searches now run in the browser, region', region.region, 'data version', region.version, 'threads',
+        threads);
 }
 
 async function checkMatchesServer() {

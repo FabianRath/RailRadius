@@ -9,6 +9,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { startNodeHelper } from "./node-helper.mjs";
 
 const TODAY_PREFIX = "# today ";
 // The network modes and horizons as requests name them, and the infix of each one's files
@@ -28,7 +29,8 @@ const MAX_JOURNEY_MINUTES = [2147483647, 60];
 
 const [engineDir, checkDir] = process.argv.slice(2).map(dir => resolve(dir));
 const { load } = await import(pathToFileURL(join(engineDir, "engine.js")).href);
-const engine = (await load(readFileSync(join(engineDir, "search.wasm")))).exports;
+const { exports: engine } = await load(readFileSync(join(engineDir, "search.wasm")),
+    { startHelper: startNodeHelper(engineDir) });
 
 const combinations = readdirSync(checkDir).filter(name => name.endsWith(".bin"))
     .map(name => name.slice(0, -".bin".length)).sort();

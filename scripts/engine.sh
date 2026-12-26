@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# The search in Rust (#273): engine/, built to WebAssembly into the gitignored frontend/engine/ (search.wasm and its
-# loader engine.js), where the page runs it (#12), and as a native library into engine/target/release/, which the
+# The search in Rust (#273): engine/, built to WebAssembly into the gitignored frontend/engine/ (search.wasm and the
+# scripts that load it and run its threads), where the page runs it (#12), and as a native library into engine/target/release/, which the
 # server searches with through FFM (railradius.search.engine-dir). Without the WebAssembly the page searches on the
 # server; without the native library the server does not start and the backend's tests that search fail. check: the
 # engine's unit tests, then the build check (#10, engine/js/check.mjs) that the browser engine shows exactly what the
 # server shows on gtfs-mini; it reads what the backend's tests leave in backend/target/browser-engine-check/, so run
-# `mvn -q -f backend/pom.xml test` first. Needs cargo with the wasm32-unknown-unknown target (from ~/.cargo/bin when
+# `mvn -q -f backend/pom.xml test` first. Needs cargo with the wasm32-wasip1-threads target (from ~/.cargo/bin when
 # that is not on the PATH) and Node.
 # Usage: scripts/engine.sh build|check|verify   (verify: build, then check)
 set -euo pipefail
@@ -13,16 +13,19 @@ cd "$(dirname "$0")/.."
 [[ -d "$HOME/.cargo/bin" ]] && PATH="$HOME/.cargo/bin:$PATH"
 
 MANIFEST=engine/Cargo.toml
-WASM=engine/target/wasm32-unknown-unknown/release/railradius_engine.wasm
+TARGET=wasm32-wasip1-threads
+# Shared memory is made by the page (engine/js/engine.js), with this much at first and at most: 4 MiB and 2 GiB
+MEMORY_FLAGS="-C link-arg=--initial-memory=4194304 -C link-arg=--max-memory=2147483648"
 OUT=frontend/engine
 CHECK_DIR=backend/target/browser-engine-check
 
 build() {
-  cargo build --quiet --release --target wasm32-unknown-unknown --manifest-path "$MANIFEST"
+  RUSTFLAGS="$MEMORY_FLAGS" cargo build --quiet --release --lib --target "$TARGET" \
+    --manifest-path "$MANIFEST"
   rm -rf "$OUT"
   mkdir -p "$OUT"
-  cp "$WASM" "$OUT/search.wasm"
-  cp engine/js/engine.js "$OUT/engine.js"
+  cp "engine/target/$TARGET/release/railradius_engine.wasm" "$OUT/search.wasm"
+  cp engine/js/engine.js engine/js/thread-worker.js engine/js/wasi.js "$OUT/"
   # A panic in the server's engine unwinds into an error, where the browser's aborts (engine/src/native.rs)
   cargo build --quiet --release --manifest-path "$MANIFEST" --config 'profile.release.panic="unwind"'
 }

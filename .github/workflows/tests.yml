@@ -36,7 +36,7 @@ jobs:
       # the backend's tests search with
       - name: Engine build
         run: |
-          rustup target add wasm32-unknown-unknown
+          rustup target add wasm32-wasip1-threads
           bash scripts/engine.sh build
       - name: Backend tests
         run: backend/mvnw -B -q -f backend/pom.xml test

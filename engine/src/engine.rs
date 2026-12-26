@@ -20,8 +20,6 @@ const NO_JOURNEY_LIMIT: i32 = i32::MAX;
 // What a load takes beside the file, per event of the file, and what the first search does at least
 const LOADED_BYTES_PER_EVENT: usize = 14;
 const SEARCH_BYTES: usize = 16 << 20;
-// The page searches on one thread
-const THREADS: usize = 1;
 
 /// What a request asks for.
 #[derive(Clone, PartialEq)]
@@ -43,13 +41,21 @@ pub struct Found {
     pub estimated: bool,
 }
 
-#[derive(Default)]
 pub struct Engine {
     loaded: Option<Loaded>,
+    // The calling one included
+    threads: usize,
+}
+
+impl Default for Engine {
+    fn default() -> Engine {
+        Engine { loaded: None, threads: 1 }
+    }
 }
 
 /// One region's file, its timetable for the last search's mode and horizon, and that search.
 struct Loaded {
+    threads: usize,
     // For the timetable of another mode or horizon
     file: Vec<u8>,
     today: i32,
@@ -97,6 +103,11 @@ impl Options {
 }
 
 impl Engine {
+    /// Searches on this many threads from the next load on.
+    pub fn use_threads(&mut self, threads: usize) {
+        self.threads = threads;
+    }
+
     /// Loads an unzipped browser timetable file in place of the one loaded before, which it drops first, so two regions
     /// are never in memory at once; today (yyyy-mm-dd) says which days are past.
     pub fn load(&mut self, file: Vec<u8>, today: &str) -> Result<(), String> {
@@ -108,8 +119,16 @@ impl Engine {
         let table = build(&data.trips, today, Mode::Live, Horizon::FourWeeks)?;
         drop(data.trips);
         let timetable = Some((Mode::Live, table));
-        self.loaded =
-            Some(Loaded { file, today, stations, timetable, scratch: None, searched: None, shown_transfers: 0 });
+        self.loaded = Some(Loaded {
+            threads: self.threads,
+            file,
+            today,
+            stations,
+            timetable,
+            scratch: None,
+            searched: None,
+            shown_transfers: 0,
+        });
         Ok(())
     }
 
@@ -153,7 +172,7 @@ impl Loaded {
         let (_, table) = self.timetable.as_ref().expect("a timetable just prepared");
         let scratch = self.scratch.get_or_insert_with(|| {
             grow_memory(SEARCH_BYTES);
-            Scratch::new(table, THREADS)
+            Scratch::new(table, self.threads)
         });
         let mut rounds = Rounds::new(table, query);
         let mut total = 0;

@@ -1,6 +1,6 @@
 //! The threads a search works on: helpers that live as long as the pool and sleep between searches. Work is handed
-//! out in items to whichever thread is free; results never depend on the threads. In the browser there are no helpers:
-//! the calling thread does it all.
+//! out in items to whichever thread is free; results never depend on the threads. In the browser the helpers are Web
+//! Workers (`engine/js/thread-worker.js`).
 
 use std::any::Any;
 use std::cell::UnsafeCell;
