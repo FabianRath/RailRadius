@@ -4,7 +4,7 @@ use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 use super::trip_days::TripDays;
-use super::{ALL_DAYS, Catch, LastTrips, Limits, Part, Piece};
+use super::{Catch, LastTrips, Limits, Part, Piece};
 use crate::search::common::{PART_TRIPS, is_set};
 use crate::search::lists::{stop_of, trip_of};
 use crate::search::timetable::Timetable;
@@ -30,7 +30,7 @@ pub struct LeadsOn<'a> {
     // Per trip the stops from which leaving leads nowhere new any more
     pub useful_until: Option<&'a [u8]>,
     // Per trip the days on which one leads on, if known
-    pub useful_days: Option<&'a [u32]>,
+    pub useful_days: Option<&'a [u64]>,
     // Per trip the stops looked at in this round already
     pub looked_at_until: Option<&'a [u8]>,
 }
@@ -39,30 +39,30 @@ pub struct LeadsOn<'a> {
 #[derive(Default)]
 pub struct Turn {
     // Its open departures: position, place and days
-    departures: Vec<(u32, u32, u32)>,
+    departures: Vec<(u32, u32, u64)>,
     // The last round's arrivals by time, position and trip of each, and its seconds and days
     pub places: Vec<(u32, u32)>,
-    pub arrivals: Vec<(i32, u32)>,
+    pub arrivals: Vec<(i32, u64)>,
     // The departures arrivals are wanted for, by time
-    pub waiting: Vec<(i32, u32)>,
+    pub waiting: Vec<(i32, u64)>,
     pub catches: Vec<Catch>,
     // Room for two Slidings
-    pub from_each_on: [Vec<u32>; 2],
+    pub from_each_on: [Vec<u64>; 2],
 }
 
 /// The days of the events between two times that only move on: what those of the first half together have from each on,
 /// and what came since.
 pub struct Sliding<'a> {
-    events: &'a [(i32, u32)],
-    from_each_on: &'a mut [u32],
+    events: &'a [(i32, u64)],
+    from_each_on: &'a mut [u64],
     first: usize,
     next: usize,
     middle: usize,
-    since: u32,
+    since: u64,
 }
 
 impl<'a> Sliding<'a> {
-    pub fn over(events: &'a [(i32, u32)], room: &'a mut Vec<u32>) -> Sliding<'a> {
+    pub fn over(events: &'a [(i32, u64)], room: &'a mut Vec<u64>) -> Sliding<'a> {
         if room.len() < events.len() {
             room.resize(events.len(), 0);
         }
@@ -70,7 +70,7 @@ impl<'a> Sliding<'a> {
     }
 
     #[inline(always)]
-    pub fn days(&mut self, earliest: i32, latest: i32) -> u32 {
+    pub fn days(&mut self, earliest: i32, latest: i32) -> u64 {
         while self.next < self.events.len() && self.events[self.next].0 <= latest {
             self.since |= self.events[self.next].1;
             self.next += 1;
@@ -120,8 +120,8 @@ pub fn for_each_open(words: &[AtomicU64], range: Range<usize>, mut action: impl 
 
 /// The days on which other trains than the trip's arrive in time for a departure of it, given the arrivals with their
 /// places.
-fn days_of_others<'a>(round: &Round, arrivals: impl Iterator<Item = (&'a (i32, u32), &'a (u32, u32))> + Clone,
-                      trip: usize, seconds: i32) -> u32 {
+fn days_of_others<'a>(round: &Round, arrivals: impl Iterator<Item = (&'a (i32, u64), &'a (u32, u32))> + Clone,
+                      trip: usize, seconds: i32) -> u64 {
     let limits = round.limits;
     let days_since = |shift: i32| {
         let waits = seconds + shift - limits.max_wait..=seconds + shift - limits.min_wait;
@@ -129,7 +129,7 @@ fn days_of_others<'a>(round: &Round, arrivals: impl Iterator<Item = (&'a (i32, u
             waits.contains(&arrival.0) && !round.table.same_train(trip, place.1 as usize)
         }).fold(0, |all, (arrival, _)| all | arrival.1)
     };
-    days_since(0) | days_since(SECONDS_PER_DAY) << 1 & ALL_DAYS
+    days_since(0) | round.table.horizon.moved_forward(days_since(SECONDS_PER_DAY), 1)
 }
 
 impl Turn {
@@ -143,7 +143,7 @@ impl Turn {
             return;
         }
         let list = &table.departures;
-        let seconds = |departure: &(u32, u32, u32)| list.seconds(departure.0 as usize);
+        let seconds = |departure: &(u32, u32, u64)| list.seconds(departure.0 as usize);
         let (first, last) = (seconds(&self.departures[0]), seconds(&self.departures[count - 1]));
         self.find_arrivals(round, station, first, last);
         let Some(&(last_arrival, _)) = self.arrivals.last() else { return };
@@ -162,7 +162,7 @@ impl Turn {
             } else {
                 0
             };
-            let mut days = today | yesterday << 1 & ALL_DAYS;
+            let mut days = today | table.horizon.moved_forward(yesterday, 1);
             if days != 0 && table.may_meet_itself(trip_of(place), |trip| is_set(&round.last.has, trip)) {
                 let arrivals = self.arrivals.iter().zip(&self.places);
                 days = days_of_others(round, arrivals, trip_of(place), seconds);
@@ -192,7 +192,7 @@ impl Turn {
                     (word, settled) = (position as usize / 64, 0);
                 }
                 settled |= 1 << (position % 64);
-            } else if days & open & round.leads_on.useful_days.map_or(ALL_DAYS, |useful| useful[trip_of(place)]) != 0 {
+            } else if days & open & round.leads_on.useful_days.map_or(u64::MAX, |useful| useful[trip_of(place)]) != 0 {
                 catches.push(Catch { position, days: days & open });
             }
         }

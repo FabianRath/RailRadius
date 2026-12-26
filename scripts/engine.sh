@@ -13,21 +13,25 @@ cd "$(dirname "$0")/.."
 [[ -d "$HOME/.cargo/bin" ]] && PATH="$HOME/.cargo/bin:$PATH"
 
 MANIFEST=engine/Cargo.toml
-TARGET=wasm32-wasip1-threads
+WASM_TARGET=engine/target/browser
+WASM=$WASM_TARGET/wasm32-wasip1-threads/release/railradius_engine.wasm
 # Shared memory is made by the page (engine/js/engine.js), with this much at first and at most: 4 MiB and 2 GiB
 MEMORY_FLAGS="-C link-arg=--initial-memory=4194304 -C link-arg=--max-memory=2147483648"
 OUT=frontend/engine
 CHECK_DIR=backend/target/browser-engine-check
 
 build() {
-  RUSTFLAGS="$MEMORY_FLAGS" cargo build --quiet --release --lib --target "$TARGET" \
-    --manifest-path "$MANIFEST"
-  rm -rf "$OUT"
-  mkdir -p "$OUT"
-  cp "engine/target/$TARGET/release/railradius_engine.wasm" "$OUT/search.wasm"
-  cp engine/js/engine.js engine/js/thread-worker.js engine/js/wasi.js "$OUT/"
+  # Side by side, as each build uses one processor; in a target folder of its own, as cargo locks the one it builds in
+  RUSTFLAGS="$MEMORY_FLAGS" cargo build --quiet --release --lib --target wasm32-wasip1-threads \
+    --manifest-path "$MANIFEST" --target-dir "$WASM_TARGET" &
+  local wasm_build=$!
   # A panic in the server's engine unwinds into an error, where the browser's aborts (engine/src/native.rs)
   cargo build --quiet --release --manifest-path "$MANIFEST" --config 'profile.release.panic="unwind"'
+  wait "$wasm_build"
+  rm -rf "$OUT"
+  mkdir -p "$OUT"
+  cp "$WASM" "$OUT/search.wasm"
+  cp engine/js/engine.js engine/js/thread-worker.js engine/js/wasi.js "$OUT/"
 }
 
 check() {

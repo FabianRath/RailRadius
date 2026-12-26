@@ -35,6 +35,9 @@ public class GtfsDataService {
     private volatile RailNetwork loadingNetwork;
     // Each load builds a whole graph, so two at once would double the peak memory and mix their progress (#20)
     private final AtomicBoolean loading = new AtomicBoolean();
+    // A load leaves gigabytes of garbage, and G1 on its own keeps that heap for minutes after it. A field, as the tests
+    // load hundreds of tiny feeds and a full collection takes longer than such a load
+    private Runnable collectGarbage = System::gc;
 
     @PostConstruct
     public void initialize() {
@@ -80,8 +83,7 @@ public class GtfsDataService {
             throw e;
         } finally {
             loadingNetwork = null;
-            // A load leaves gigabytes of garbage, and G1 on its own keeps that heap for minutes after it
-            System.gc();
+            collectGarbage.run();
         }
         loadProgress.enter(GtfsLoadProgress.Phase.DONE);
     }

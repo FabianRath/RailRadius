@@ -16,3 +16,7 @@ opt-level = 3
 lto = true
 codegen-units = 1
 panic = "abort"
+
+# The tests search 1,000 random timetables, which takes 20 s without optimisation; overflow checks stay on
+[profile.test]
+opt-level = 1

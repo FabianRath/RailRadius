@@ -7,7 +7,7 @@ use super::common::PART_TRIPS;
 use super::lists::{stop_of, trip_of};
 use super::reach::{Catch, Limits, Wanted};
 use super::rides::{Boarding, LastRides, Ride};
-use super::state::{At, NOTHING_REACHED, TripStates};
+use super::state::{At, TripStates};
 use super::timetable::Timetable;
 use super::window::{Arrival, Waits, Window};
 use crate::days::Horizon;
@@ -89,7 +89,7 @@ struct Departure {
 #[derive(Default)]
 pub struct Boarder {
     window: [Window; 2],
-    departures: Vec<(Departure, At)>,
+    departures: Vec<(Departure, Option<At>)>,
     // The last round's rides that arrive, by time and in the order they were boarded, each with its start to compare
     arrivals: Vec<(i32, Arrival)>,
 }
@@ -108,15 +108,15 @@ impl Boarder {
         // What they reached is read for all at once: the reads are far apart
         departures.extend(wanted.catches.iter().map(|&Catch { position, days }| {
             let place = table.departures.place(position as usize);
-            let reached = round.reached.map_or(NOTHING_REACHED, |states| states.at(trip_of(place), stop_of(place) + 1));
-            (Departure { position, place, open: u64::from(days), earliest: i32::MIN }, reached)
+            let at = round.reached.map(|states| states.at(trip_of(place), stop_of(place) + 1));
+            (Departure { position, place, open: days, earliest: i32::MIN }, at)
         }));
         self.arrivals.clear();
         self.find_arrivals(round, wanted.arrivals.iter().map(|&position| position as usize), i32::MAX);
         if !self.arrivals.is_empty() {
             self.window.iter_mut().for_each(Window::restart);
-            for &(departure, reached) in &departures {
-                self.board(round, departure, || reached, boardings);
+            for &(departure, at) in &departures {
+                self.board(round, departure, || at, boardings);
             }
         }
         self.departures = departures;
@@ -147,9 +147,8 @@ impl Boarder {
                 open: table.days(trip_of(place)),
                 earliest: table.departures.minute(position) - most_minutes,
             };
-            let reached =
-                || round.reached.map_or(NOTHING_REACHED, |states| states.at(trip_of(place), stop_of(place) + 1));
-            self.board(round, departure, reached, boardings);
+            let at = || round.reached.map(|states| states.at(trip_of(place), stop_of(place) + 1));
+            self.board(round, departure, at, boardings);
         }
     }
 
@@ -208,9 +207,10 @@ impl Boarder {
     /// Boards the departure from the arrivals that catch it: the latest starting one, then others for the days it
     /// leaves. Changing onto the train one arrives with is staying on it: if the window chose that, the departure is
     /// boarded from the other trains only.
-    fn board(&mut self, round: &Round, departure: Departure, reached: impl Fn() -> At, boardings: &mut Vec<Boarding>) {
+    fn board(&mut self, round: &Round, departure: Departure, at: impl Fn() -> Option<At>,
+             boardings: &mut Vec<Boarding>) {
         let before = boardings.len();
-        if self.board_from_window(round, departure, &reached, boardings) {
+        if self.board_from_window(round, departure, &at, boardings) {
             return;
         }
         boardings.truncate(before);
@@ -221,13 +221,13 @@ impl Boarder {
         let others = others.collect();
         let windows = self.window.each_ref().map(Window::anew);
         let (all, all_windows) = (replace(&mut self.arrivals, others), replace(&mut self.window, windows));
-        self.board_from_window(round, departure, &reached, boardings);
+        self.board_from_window(round, departure, &at, boardings);
         (self.arrivals, self.window) = (all, all_windows);
     }
 
     /// False if the window chose an arrival of the departure's own train.
     #[inline(always)]
-    fn board_from_window(&mut self, round: &Round, departure: Departure, reached: impl Fn() -> At,
+    fn board_from_window(&mut self, round: &Round, departure: Departure, at: impl Fn() -> Option<At>,
                          boardings: &mut Vec<Boarding>) -> bool {
         let table = round.table;
         let position = departure.position as usize;
@@ -246,8 +246,12 @@ impl Boarder {
         }
         let off = table.departure_off_clock(position);
         // Whoever boards after the latest started no later, so the days this round has from there on are taken
-        let reached = reached();
-        let mut wanted = reached.left(departure.open, start_of(latest, 0) + off);
+        let at = at();
+        let left = |days: u64, start: i32| match (round.reached, at) {
+            (Some(states), Some(at)) => states.left(at, days, start),
+            _ => days,
+        };
+        let mut wanted = left(departure.open, start_of(latest, 0) + off);
         let trip = trip_of(departure.place);
         let returns = table.returns(trip);
         while wanted != 0 {
@@ -262,7 +266,7 @@ impl Boarder {
                 (same_day, overnight) => same_day.or(overnight),
             };
             let Some((start, arrival)) = best.filter(|&(start, _)| start >= departure.earliest) else { break };
-            wanted = reached.left(wanted, start + off);
+            wanted = left(wanted, start + off);
             if arrival.days & wanted == 0 {
                 continue;
             }
