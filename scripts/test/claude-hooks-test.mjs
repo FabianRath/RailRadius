@@ -76,7 +76,7 @@ test("passing frontend tests stay silent", () => {
 
 test("an edit outside the frontend's modules runs no tests", () => {
   withFrontend("throw new Error('broken rule')", root => {
-    for (const path of ["frontend/css/app.css", "frontend/vendor/v1/maplibre-gl.js", "backend/pom.xml"]) {
+    for (const path of ["frontend/css/app.css", "frontend/vendor/v2/maplibre-gl.js", "backend/pom.xml"]) {
       assert.equal(runHook("frontend-tests.mjs", { file_path: join(root, path) }).status, 0);
     }
   });

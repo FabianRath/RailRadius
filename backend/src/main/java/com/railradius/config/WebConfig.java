@@ -14,6 +14,11 @@ import java.time.Duration;
 @RequiredArgsConstructor
 public class WebConfig implements WebMvcConfigurer {
 
+    // Browsers keep these files for a year without asking again, and with them the headers they came with. So a new vN
+    // is due when a file changes, and also when a header does that they are checked for (SecurityHeadersFilter): the
+    // map's worker kept from before the embedder policy is refused, and the page then shows nothing
+    private static final String VENDOR_PATH = "vendor/v2/";
+
     private final AdminAccessInterceptor adminAccessInterceptor;
     @Value("${spring.web.resources.static-locations:file:../frontend/}")
     private String[] staticLocations;
@@ -29,9 +34,9 @@ public class WebConfig implements WebMvcConfigurer {
         String[] vendorLocations = new String[staticLocations.length];
         for (int i = 0; i < staticLocations.length; i++) {
             String location = staticLocations[i];
-            vendorLocations[i] = location.endsWith("/") ? location + "vendor/v1/" : location + "/vendor/v1/";
+            vendorLocations[i] = location.endsWith("/") ? location + VENDOR_PATH : location + "/" + VENDOR_PATH;
         }
-        registry.addResourceHandler("/vendor/v1/**")
+        registry.addResourceHandler("/" + VENDOR_PATH + "**")
                 .addResourceLocations(vendorLocations)
                 .setCacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable());
     }
