@@ -85,15 +85,16 @@ const PERIOD_HORIZON_DAYS: i32 = PERIODS * DAYS_PER_PERIOD;
 const EPOCH_WEEKDAY: i32 = 3;
 const SUNDAY: i32 = 6;
 const PERIOD_ALL: u64 = (1 << (PERIODS * DAYS_PER_WEEK)) - 1;
-const SUNDAYS: u64 = {
+const MONDAYS: u64 = {
     let mut mask = 0;
     let mut period = 0;
     while period < PERIODS {
-        mask |= 1 << (period * DAYS_PER_WEEK + SUNDAY);
+        mask |= 1 << (period * DAYS_PER_WEEK);
         period += 1;
     }
     mask
 };
+const SUNDAYS: u64 = MONDAYS << SUNDAY;
 
 impl Horizon {
     /// The horizon a request names as `4w` or `all`; four weeks when it names none.
@@ -145,6 +146,14 @@ impl Horizon {
                 let sundays = mask & SUNDAYS;
                 ((mask & !SUNDAYS) << 1) | (sundays >> SUNDAY) | ((sundays << 1) & PERIOD_ALL)
             }
+        }
+    }
+
+    /// The days of which one moved a day forward is in the mask.
+    pub fn moved_back(self, mask: u64) -> u64 {
+        match self {
+            Horizon::FourWeeks => mask >> 1,
+            Horizon::WholeTimetable => mask >> 1 | (mask & MONDAYS) << SUNDAY,
         }
     }
 }
@@ -237,6 +246,16 @@ mod tests {
     fn whole_timetable_sunday_moves_to_both_mondays() {
         let sunday = 1 << SUNDAY;
         assert_eq!(Horizon::WholeTimetable.moved_forward(sunday, 1), 1 | 1 << DAYS_PER_WEEK);
+    }
+
+    #[test]
+    fn moved_back_are_the_days_that_move_forward_into_the_mask() {
+        for (horizon, days) in [(Horizon::FourWeeks, HORIZON_DAYS), (Horizon::WholeTimetable, PERIODS * DAYS_PER_WEEK)] {
+            for into in 0..days {
+                let expected = (0..days).filter(|&day| horizon.moved_forward(1 << day, 1) & 1 << into != 0);
+                assert_eq!(horizon.moved_back(1 << into), expected.fold(0, |mask, day| mask | 1 << day), "{into}");
+            }
+        }
     }
 
     // 2026-01-01, a Thursday: the periods start on Monday 2025-12-29

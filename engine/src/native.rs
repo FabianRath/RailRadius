@@ -219,7 +219,7 @@ pub unsafe extern "C" fn railradius_search_start(
         };
         let max_transfers = usize::try_from(max_transfers).map_err(|_| "Negative transfers".to_string())?;
         let running = (start != NO_START).then(|| {
-            let rounds = Rounds::new(&owner.table, Query {
+            let rounds = Rounds::new(Query {
                 start: start as usize,
                 min_wait_minutes,
                 max_wait_minutes,

@@ -538,30 +538,16 @@ fn example(timetable: &Timetable, threads: usize, fault: Fault) -> String {
 
 const TIMETABLES: usize = 1_000;
 const SEED: u64 = 11;
-/// Allowed where a ride is dropped as others together cover its days, one of them slower (search.md): then a faster
-/// journey can be missed, and within a limit one that keeps to it. Raise it only if every example shows that case
-const MAX_SLOWER_TIMETABLES: usize = 4;
 
 #[test]
 fn random_timetables_give_what_a_search_without_shortcuts_finds() {
     let mut numbers = Random(SEED);
-    let mut slower = Vec::new();
     for index in 0..TIMETABLES {
         let (timetable, threads) = (random(&mut numbers), 1 + index % 4);
-        let found = differences(&timetable, threads);
-        let known = |difference: &Difference| {
-            difference.fault == Fault::TooSlow
-                || difference.limit.is_some() && matches!(difference.fault, Fault::Lost | Fault::MoreChanges)
-        };
-        if let Some(wrong) = found.iter().find(|difference| !known(difference)) {
+        if let Some(wrong) = differences(&timetable, threads).first() {
             panic!("{}", example(&timetable, threads, wrong.fault));
         }
-        if let Some(difference) = found.first() {
-            slower.push(example(&timetable, threads, difference.fault));
-        }
     }
-    assert!(slower.len() <= MAX_SLOWER_TIMETABLES, "{} timetables with a journey missed, such as:\n{}", slower.len(),
-            slower.join("\n"));
 }
 
 /// Explores rather than checks: how often each fault turns up, with the smallest timetable of the first ones.
@@ -643,5 +629,30 @@ fn a_journey_that_takes_the_limit_to_the_minute_is_found() {
         run(&table, &mut scratch, Query { start: 0, min_wait_minutes: 5, max_wait_minutes: 180, max_transfers: 2,
                                           max_journey_minutes: Some(limit) });
         assert!((7..10).all(|station| scratch.path(station, 2).is_some() == is_found), "within {limit} minutes");
+    }
+}
+
+/// The last train runs on even days only. On those the 08:00 is the faster way to it than the 06:00; the 09:00, faster
+/// still, runs on odd days. Before, the two together took the middle train's days from the 08:00.
+#[test]
+fn a_faster_train_on_other_days_does_not_cut_off_the_fastest_of_the_day() {
+    let on = |train: Train, odd: i32| {
+        Train { days: Some((TODAY..TODAY + HORIZON_DAYS).filter(|day| day % 2 == odd).collect()), ..train }
+    };
+    let hour = 3_600;
+    let trains = vec![
+        on(daily(&[(0, NO_LEG, 6 * hour), (1, 10 * hour, NO_LEG)]), 0),
+        on(daily(&[(0, NO_LEG, 9 * hour), (1, 11 * hour, NO_LEG)]), 1),
+        on(daily(&[(0, NO_LEG, 8 * hour), (2, 12 * hour, NO_LEG)]), 0),
+        daily(&[(1, NO_LEG, 12 * hour), (2, 13 * hour, 13 * hour), (3, 14 * hour, NO_LEG)]),
+        on(daily(&[(3, NO_LEG, 15 * hour), (4, 16 * hour, NO_LEG)]), 0),
+    ];
+    let timetable = Timetable { stations: 5, trains, start: 0, min_wait_minutes: 5, max_wait_minutes: 180 };
+    let table = build(&ColumnsSource::new(&timetable.columns()), TODAY, Mode::Live, Horizon::FourWeeks).unwrap();
+    let mut scratch = Scratch::new(&table, 1);
+    for limit in [None, Some(9 * 60)] {
+        run(&table, &mut scratch, Query { start: 0, min_wait_minutes: 5, max_wait_minutes: 180, max_transfers: 2,
+                                          max_journey_minutes: limit });
+        assert_eq!(scratch.path(4, 2).map(|path| path.minutes), Some(8 * 60), "within {limit:?}");
     }
 }

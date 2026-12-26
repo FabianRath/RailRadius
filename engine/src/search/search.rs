@@ -1,9 +1,9 @@
 //! Each station's path with the fewest changes, round by round, one per change. A ride is its board position, its
 //! journey's start and its days; arrivals are read back from the rides of the last round when a station needs them.
 //!
-//! Over four weeks without a journey limit, [`Reach`] first finds which departures such paths need, by days alone. The
-//! rounds here then look at those only: a day a stop was reached on in an earlier round is settled there, as whatever
-//! follows depends only on the stop and the day. Other searches go without that pass ([`super::within`]).
+//! Without a journey limit, [`Reach`] first finds which departures such paths need, by days alone. The rounds here then
+//! look at those only: a day a stop was reached on in an earlier round is settled there, as whatever follows depends
+//! only on the stop and the day. Within a limit a search goes without that pass ([`super::within`]).
 
 use std::sync::Mutex;
 
@@ -17,7 +17,6 @@ use super::reach::{Limits, Reach};
 use super::rides::{Boarding, LastRides, MAX_RIDES, Ride};
 use super::state::TripStates;
 use super::timetable::Timetable;
-use crate::days::Horizon;
 use crate::time::SECONDS_PER_MINUTE;
 
 // Less than this isn't worth waking a thread for
@@ -141,8 +140,8 @@ pub struct Rounds {
 const DIRECT_FIRST_FROM_TRANSFERS: usize = 2;
 
 impl Rounds {
-    pub fn new(table: &Timetable, query: Query) -> Rounds {
-        let direct_first = query.finds_wanted_first(table) && query.max_transfers >= DIRECT_FIRST_FROM_TRANSFERS;
+    pub fn new(query: Query) -> Rounds {
+        let direct_first = query.finds_wanted_first() && query.max_transfers >= DIRECT_FIRST_FROM_TRANSFERS;
         Rounds { query, next: 0, direct_first }
     }
 
@@ -191,11 +190,10 @@ impl<'a> Search<'a> {
         }
         scratch.rides.clear();
         let mut search = Search { table, scratch, query, round: 0 };
-        if query.finds_wanted_first(table) {
-            search.find_wanted(&limits);
-        } else {
-            search.scratch.bounds.start(table, query.start, query.min_wait_minutes, query.max_journey_minutes,
-                                        query.max_transfers);
+        match query.max_journey_minutes {
+            Some(limit) => search.scratch.bounds.start(table, query.start, query.min_wait_minutes, limit,
+                                                       query.max_transfers),
+            None => search.find_wanted(&limits),
         }
         let scratch = &mut *search.scratch;
         scratch.states.start_search();
@@ -229,7 +227,7 @@ impl<'a> Search<'a> {
     pub fn next_round(&mut self) -> Vec<u32> {
         self.scratch.boardings.iter_mut().for_each(Boardings::clear);
         let found =
-            if self.query.finds_wanted_first(self.table) { self.next_wanted_round() } else { self.next_round_within() };
+            if self.query.finds_wanted_first() { self.next_wanted_round() } else { self.next_round_within() };
         self.round += 1;
         found
     }
@@ -316,7 +314,7 @@ impl<'a> Search<'a> {
 
     /// Rides the lists' boardings, in order, some trips on each thread; then ends the round if there are no more.
     pub fn ride_lists(&mut self, few: bool, ends: bool) {
-        let (table, settles) = (self.table, self.query.finds_wanted_first(self.table));
+        let (table, settles) = (self.table, self.query.finds_wanted_first());
         let Scratch { pool, states, rides, last, touched, boardings, .. } = &mut *self.scratch;
         let mut numbers = Vec::new();
         for boardings in &*boardings {
@@ -398,8 +396,8 @@ impl<'a> Search<'a> {
 
 impl Query {
     /// Whether a search first finds what its rounds need, by days alone: its first minutes come after all of that.
-    pub fn finds_wanted_first(&self, table: &Timetable) -> bool {
-        table.horizon == Horizon::FourWeeks && self.max_journey_minutes.is_none()
+    pub fn finds_wanted_first(&self) -> bool {
+        self.max_journey_minutes.is_none()
     }
 
     /// What a round reads while it looks at stations.

@@ -1,7 +1,6 @@
 //! The first pass of a search, days only: in which round each stop of each trip is reached first on each day. Whatever
 //! follows from there depends on the stop and the day alone, so every station's path with the fewest changes lies in
-//! these layers, and the passes after this one look at nothing else. For the days of four weeks and without a journey
-//! limit.
+//! these layers, and the passes after this one look at nothing else. For searches without a journey limit.
 //!
 //! A round has two steps, each spread over the search's threads: stations look only at what the rounds before settled
 //! and list the departures they catch; then the trips take those, in order, and settle what the round reached.
@@ -18,14 +17,11 @@ use super::common::{PART_TRIPS, PART_WORDS, bits_of, make_room, set};
 use super::lists::{stop_of, trip_of};
 use super::pool::{LANES_PER_THREAD, Pool};
 use super::timetable::{NOT_LEFT, Timetable};
-use crate::days::HORIZON_ALL;
 use leads::Leading;
 use trip_days::{DaysPart, TripDays};
 use turn::{LeadsOn, Round, Turn};
 pub use wanted::Wanted;
 
-// Four weeks fit
-const ALL_DAYS: u32 = HORIZON_ALL as u32;
 // In how many rounds before the last one to look whether a departure leads on: more cost more than they save
 const LIMITED_ROUNDS: usize = 2;
 // After fewer in the last round, a round takes less time than finding which departures lead on
@@ -46,7 +42,7 @@ pub const NOT_FOUND: u8 = u8::MAX;
 /// Days a trip was first reached on in a round, over the stops from `from` up to before `to`.
 #[derive(Clone, Copy)]
 struct Piece {
-    days: u32,
+    days: u64,
     from: u8,
     to: u8,
     last_of_trip: bool,
@@ -67,7 +63,7 @@ struct Row {
 #[derive(Clone, Copy)]
 pub struct Catch {
     pub position: u32,
-    pub days: u32,
+    pub days: u64,
 }
 
 /// How long the search may wait at each change, in seconds.
@@ -88,7 +84,7 @@ pub struct Cut {
 /// end.
 #[derive(Default)]
 struct ByLane {
-    rides: Vec<(u32, u32)>,
+    rides: Vec<(u32, u64)>,
     start: Vec<usize>,
 }
 
@@ -234,7 +230,7 @@ impl Reach {
             let lanes = if round == 0 {
                 let cut = self.add_cuts(1);
                 self.cuts[cut].catches.extend(table.departures.range(start).map(|position| {
-                    let days = table.days(trip_of(table.departures.place(position))) as u32;
+                    let days = table.days(trip_of(table.departures.place(position)));
                     Catch { position: position as u32, days }
                 }));
                 1
@@ -385,7 +381,7 @@ impl Reach {
         self.arrived.iter_mut().for_each(|arrived| arrived.fill(0));
         let lanes = lanes(count, parts).into_iter().zip(&mut self.arrived).enumerate();
         pool.for_each(caught < FEW_TRIPS, lanes, |_, (lane, (mut parts, arrived))| {
-            let mut ride = |place: u32, days: u32| {
+            let mut ride = |place: u32, days: u64| {
                 let trip = trip_of(place);
                 let part = &mut parts[trip / PART_TRIPS / count];
                 if part.days.ride(trip, stop_of(place) + 1, days) {

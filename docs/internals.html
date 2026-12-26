@@ -337,7 +337,7 @@ footer { margin-top: 56px; font-size: 13px; color: var(--muted); border-top: 1px
         <div class="phase-head"><span class="phase-num">STEP 4</span><h3>Ride boarded trips forward</h3>
           <p>Every stop after boarding becomes an arrival, unless pruning stops the ride.</p></div>
         <div class="phase-body">
-          <p>Each trip (<code>state.rs</code>) keeps, in a few steps along its stops, the days reached there and the latest start of a journey that did. A ride stops as soon as it started no later and all its days are already reached: an earlier ride got there with no more transfers and stays ahead for the rest of the trip.</p>
+          <p>Each trip (<code>state.rs</code>) keeps its rides, each with the stop it was boarded at, its journey's start and its days. A ride stops as soon as each of its days has another ride there that started no earlier: that one got there with no more transfers and stays ahead for the rest of the trip.</p>
           <p class="muted">Arrival time is part of the state, so a slower but earlier arrival that catches a better train is kept (B2), and so is a slower ride on days the faster one does not run (B33). Riding runs in station index order, after the parallel choice.</p>
         </div>
       </div>
