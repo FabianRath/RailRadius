@@ -10,6 +10,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { pathToFileURL } from "node:url";
+import { startNodeHelper } from "../engine/js/node-helper.mjs";
 import { gunzipSync } from "node:zlib";
 
 const MAX_TRANSFERS = 5;
@@ -105,7 +106,7 @@ async function loadEngine(dir) {
   const wasm = join(dir, "search.wasm");
   if (existsSync(join(dir, "engine.js"))) {
     const { load } = await import(pathToFileURL(join(dir, "engine.js")).href);
-    return (await load(readFileSync(wasm))).exports;
+    return (await load(readFileSync(wasm), { startHelper: startNodeHelper(dir) })).exports;
   }
   const { load } = await import(pathToFileURL(join(dir, "wasm-gc-module-runtime.js")).href);
   return (await load(wasm)).exports;

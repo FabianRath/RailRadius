@@ -48,6 +48,12 @@ pub extern "C" fn output_len() -> usize {
     OUTPUT.with_borrow(String::len)
 }
 
+/// Searches on this many threads, the calling one included, from the next load on: as many as the page can run.
+#[unsafe(no_mangle)]
+pub extern "C" fn use_threads(threads: usize) {
+    ENGINE.with_borrow_mut(|engine| engine.use_threads(threads));
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn load(file_ptr: *mut u8, file_len: usize, today_ptr: *mut u8, today_len: usize) -> i32 {
     let file = taken(file_ptr, file_len).into_vec();

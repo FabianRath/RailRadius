@@ -122,7 +122,8 @@ check "400|404" "/tiles/rail/4/%2e%2e/metadata.json.pbf"
 for path in / /api/health; do
   headers "$path" "Content-Security-Policy: default-src 'self'" "X-Content-Type-Options: nosniff" \
     "X-Frame-Options: DENY" "Referrer-Policy: no-referrer" "Cross-Origin-Resource-Policy: same-origin" \
-    "Cross-Origin-Opener-Policy: same-origin" "Permissions-Policy: camera=()"
+    "Cross-Origin-Opener-Policy: same-origin" "Cross-Origin-Embedder-Policy: require-corp" \
+    "Permissions-Policy: camera=()"
 done
 if $PUBLIC; then headers / "Strict-Transport-Security: max-age="; fi
 

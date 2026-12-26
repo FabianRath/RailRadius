@@ -11,6 +11,7 @@ const ENGINE_URL = new URL('../engine/search.wasm', import.meta.url).href;
 let engine = null;
 // The content version of the engine's bytes, so the page can check it is the one the server names
 let engineVersion = null;
+let threads = 1;
 // The search whose result the engine holds, for its stations' rides
 let lastSearchKey = null;
 
@@ -40,7 +41,7 @@ async function loadTimetable({ path, today }) {
     if (!engine) await loadEngine();
     lastSearchKey = null;
     engine.load(file, today);
-    return { engineVersion };
+    return { engineVersion, threads };
 }
 
 async function loadEngine() {
@@ -48,7 +49,7 @@ async function loadEngine() {
     if (!response.ok) throw new Error(`HTTP ${response.status} for ${ENGINE_URL}`);
     const bytes = await response.arrayBuffer();
     engineVersion = await contentVersionOf(bytes);
-    engine = (await load(bytes)).exports;
+    ({ exports: engine, threads } = await load(bytes));
 }
 
 function search({ id, options }) {

@@ -39,7 +39,7 @@ jobs:
           # the backend's tests search with
           - name: Engine build
             run: |
-              rustup target add wasm32-unknown-unknown
+              rustup target add wasm32-wasip1-threads
               bash scripts/engine.sh build
           - name: Compile the backend
             run: backend/mvnw -B -q -f backend/pom.xml test-compile
@@ -89,7 +89,7 @@ jobs:
       - parallel:
           - name: Engine build
             run: |
-              rustup target add wasm32-unknown-unknown
+              rustup target add wasm32-wasip1-threads
               bash scripts/engine.sh build
           - name: Compile the backend and zip the mini feeds
             run: |

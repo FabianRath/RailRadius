@@ -11,7 +11,7 @@ class SecurityHeadersFilterTest {
 
     @Test
     void staticFileAndApiResponsesBothGetEverySecurityHeader() throws Exception {
-        for (String path : new String[] {"/", "/js/main.js", "/api/health"}) {
+        for (String path : new String[] {"/", "/js/main.js", "/js/engine-worker.js", "/api/health"}) {
             MockHttpServletResponse response = filter(path);
 
             assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
@@ -20,6 +20,7 @@ class SecurityHeadersFilterTest {
             assertThat(response.getHeader("Content-Security-Policy")).isNotBlank();
             assertThat(response.getHeader("Cross-Origin-Resource-Policy")).isEqualTo("same-origin");
             assertThat(response.getHeader("Cross-Origin-Opener-Policy")).isEqualTo("same-origin");
+            assertThat(response.getHeader("Cross-Origin-Embedder-Policy")).isEqualTo("require-corp");
             assertThat(response.getHeader("Permissions-Policy")).contains("camera=()", "geolocation=()");
         }
     }
@@ -46,11 +47,11 @@ class SecurityHeadersFilterTest {
     }
 
     @Test
-    void onlyTheEngineWorkerMayCompileWebAssemblyAndNoScriptMayEval() throws Exception {
-        String csp = filter("/js/engine-worker.js").getHeader("Content-Security-Policy");
-
-        assertThat(csp.split("; ")).contains("script-src 'self' 'wasm-unsafe-eval'",
-                "default-src 'self'", "frame-ancestors 'none'");
+    void onlyTheEnginesWorkersMayCompileWebAssemblyAndNoScriptMayEval() throws Exception {
+        for (String path : new String[] {"/js/engine-worker.js", "/engine/thread-worker.js"}) {
+            assertThat(filter(path).getHeader("Content-Security-Policy").split("; ")).contains(
+                    "script-src 'self' 'wasm-unsafe-eval'", "default-src 'self'", "frame-ancestors 'none'");
+        }
     }
 
     @Test

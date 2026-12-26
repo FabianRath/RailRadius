@@ -258,6 +258,14 @@ test('a search in the browser engine lists its stations and opens a journey', as
     expect(seen.stream).toBe(0);
 });
 
+test('the browser engine searches on several threads, on a page isolated from others', async ({ page }) => {
+    const engineLoaded = page.waitForEvent('console', message => message.text().startsWith('Searches now run'));
+    await openPage(page);
+
+    expect((await engineLoaded).text()).toMatch(/threads [2-4]$/);
+    expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
+});
+
 test('the theme and the language switch, and the search survives the reload', async ({ page }) => {
     await openPage(page);
     await searchFromStart(page);
@@ -320,13 +328,17 @@ test('a deep link runs its search', async ({ page }) => {
 test('a search the browser engine has outdated data for goes to the server', async ({ page }) => {
     const engineLoaded = page.waitForEvent('console', message => message.text().startsWith('Searches now run'));
     const seen = watchSearches(page);
+    let isOutdated = false;
+    // Set up before the page opens: later it would wait for the engine's helpers, which sleep between searches
+    await page.route('**/api/browser-data', async route => {
+        const response = await route.fetch();
+        const server = await response.json();
+        await route.fulfill({ response, json: isOutdated ? { ...server, today: '2000-01-01' } : server });
+    });
     await openPage(page);
     await engineLoaded;
     // The engine is ready, but the server has loaded new data since: its search fails
-    await page.route('**/api/browser-data', async route => {
-        const response = await route.fetch();
-        await route.fulfill({ response, json: { ...await response.json(), today: '2000-01-01' } });
-    });
+    isOutdated = true;
 
     await searchFromStart(page);
     await expectStationsReached(page);

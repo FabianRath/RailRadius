@@ -13,7 +13,7 @@ RailRadius/
 ├── e2e/                              # the Playwright smoke test of the page on the mini profile (#308): package.json,
 │                                     #   playwright.config.js (starts the backend), smoke.spec.js; dev only
 ├── engine/                           # the search in Rust (#273), built to WebAssembly for the browser: src/, js/ (the loader
-│                                     #   engine.js and the build check check.mjs, #10), see ARCHITECTURE.md → Tech stack
+│                                     #   engine.js with its helper threads, and the build check check.mjs, #10), see ARCHITECTURE.md → Tech stack
 └── backend/
     ├── pom.xml
     ├── src/main/java/com/railradius/{controller,service,dto,model,config}/
