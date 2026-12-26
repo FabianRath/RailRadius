@@ -13,18 +13,23 @@ cd "$(dirname "$0")/.."
 [[ -d "$HOME/.cargo/bin" ]] && PATH="$HOME/.cargo/bin:$PATH"
 
 MANIFEST=engine/Cargo.toml
-WASM=engine/target/wasm32-unknown-unknown/release/railradius_engine.wasm
+WASM_TARGET=engine/target/browser
+WASM=$WASM_TARGET/wasm32-unknown-unknown/release/railradius_engine.wasm
 OUT=frontend/engine
 CHECK_DIR=backend/target/browser-engine-check
 
 build() {
-  cargo build --quiet --release --target wasm32-unknown-unknown --manifest-path "$MANIFEST"
+  # Side by side, as each build uses one processor; in a target folder of its own, as cargo locks the one it builds in
+  cargo build --quiet --release --target wasm32-unknown-unknown --manifest-path "$MANIFEST" \
+    --target-dir "$WASM_TARGET" &
+  local wasm_build=$!
+  # A panic in the server's engine unwinds into an error, where the browser's aborts (engine/src/native.rs)
+  cargo build --quiet --release --manifest-path "$MANIFEST" --config 'profile.release.panic="unwind"'
+  wait "$wasm_build"
   rm -rf "$OUT"
   mkdir -p "$OUT"
   cp "$WASM" "$OUT/search.wasm"
   cp engine/js/engine.js "$OUT/engine.js"
-  # A panic in the server's engine unwinds into an error, where the browser's aborts (engine/src/native.rs)
-  cargo build --quiet --release --manifest-path "$MANIFEST" --config 'profile.release.panic="unwind"'
 }
 
 check() {

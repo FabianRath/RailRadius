@@ -10,13 +10,17 @@ export default defineConfig({
     testDir: '.',
     timeout: 60_000,
     forbidOnly: !!process.env.CI,
-    retries: 0,
+    // A failed test runs again only to record its trace, which slows every test down; the run fails all the same
+    retries: 1,
+    failOnFlakyTests: true,
+    // One worker: drawing the map takes all processors. Each test stands alone, so that CI can split them (--shard)
+    fullyParallel: true,
     workers: 1,
     reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
     use: {
         baseURL: `http://localhost:${PORT}`,
         locale: 'en-GB',
-        trace: 'retain-on-failure'
+        trace: 'on-first-retry'
     },
     projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
     webServer: {

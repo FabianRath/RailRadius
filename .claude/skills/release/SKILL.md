@@ -40,7 +40,7 @@ Run `dev` once from a checkout of `origin/dev` with `/run-dev`. When the store o
 
 `gh pr create --base main --head dev`, with the list from step 1 as its description. **Ask for the yes to merge.** After it, `gh pr merge <n> --merge --auto` merges once `test` is green.
 
-The merge starts a second `test` run, on `main`. `deploy.sh jar` downloads the engine's Linux library from that run, so wait until it has passed too. Don't poll: check once, and if it still runs, tell the user you continue when it is done.
+The merge starts a second run of the tests, on `main` (its last check is named `test-branch`). `deploy.sh jar` downloads the engine's Linux library from that run, so wait until it has passed too. Don't poll: check once, and if it still runs, tell the user you continue when it is done.
 
 ## 4. Only when the server itself changes
 

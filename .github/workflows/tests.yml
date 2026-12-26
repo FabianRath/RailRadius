@@ -17,8 +17,10 @@ concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Three jobs side by side, each on its own machine, and `test`, which the branch rules require: it passes only when all
+# three did. backend and smoke both build the engine, as waiting for a job that hands it on takes longer than that
 jobs:
-  test:
+  backend:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -32,57 +34,117 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
-      # The runner's Rust builds the engine (#273): the browser's WebAssembly and the server's native library, which
-      # the backend's tests search with
-      - name: Engine build
-        run: |
-          rustup target add wasm32-unknown-unknown
-          bash scripts/engine.sh build
+      - parallel:
+          # The runner's Rust builds the engine (#273): the browser's WebAssembly and the server's native library, which
+          # the backend's tests search with
+          - name: Engine build
+            run: |
+              rustup target add wasm32-unknown-unknown
+              bash scripts/engine.sh build
+          - name: Compile the backend
+            run: backend/mvnw -B -q -f backend/pom.xml test-compile
       - name: Backend tests
         run: backend/mvnw -B -q -f backend/pom.xml test
-      # Reads the files the backend's tests leave in backend/target
-      - name: Browser engine check
-        run: bash scripts/engine.sh check
-      # scripts/deploy.sh jar takes the server's library from the run of the commit it deploys: no Rust on the server
-      - name: Keep the server's engine library
-        uses: actions/upload-artifact@v7
+      - parallel:
+          # Reads the files the backend's tests leave in backend/target
+          - name: Browser engine check
+            run: bash scripts/engine.sh check
+          - name: Guideline checks
+            run: bash scripts/check-guidelines.sh
+          # scripts/deploy.sh jar takes the server's library from the run of the commit it deploys: no Rust on the
+          # server
+          - name: Keep the server's engine library
+            uses: actions/upload-artifact@v7
+            with:
+              name: engine-linux-x86_64
+              path: engine/target/release/librailradius_engine.so
+              if-no-files-found: error
+              retention-days: 90
+
+  # Drives the page in Chromium against the mini profile, which Playwright starts on the engine built here (#308)
+  # Two machines, as one's four processors are busy drawing a single map
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      # The other part's results are wanted too when one fails
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
-          name: engine-linux-x86_64
-          path: engine/target/release/librailradius_engine.so
-          if-no-files-found: error
-          retention-days: 90
-      - name: Frontend tests
-        run: node --test "frontend/test/*.test.js"
-      # Drives the page in Chromium against the mini profile, which Playwright starts on the engine built above (#308)
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+          # Named with its own files, so that it gets a cache of its own: the first job to end saves a cache, and the
+          # backend job has not downloaded the plugin that starts the app
+          cache-dependency-path: |
+            backend/pom.xml
+            e2e/playwright.config.js
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - parallel:
+          - name: Engine build
+            run: |
+              rustup target add wasm32-unknown-unknown
+              bash scripts/engine.sh build
+          - name: Compile the backend and zip the mini feeds
+            run: |
+              bash scripts/mini-data.sh
+              backend/mvnw -B -q -f backend/pom.xml test-compile
+          # Only the headless Chromium the tests run in; the runner has the libraries it needs
+          - name: Install Playwright
+            working-directory: e2e
+            run: |
+              npm ci --no-fund --no-audit
+              npx playwright install --only-shell chromium
       - name: Browser smoke test
         working-directory: e2e
-        run: |
-          bash ../scripts/mini-data.sh
-          npm ci --no-fund --no-audit
-          npx playwright install --with-deps chromium
-          npx playwright test
+        run: npx playwright test --shard=${{ matrix.part }}/2
       - name: Keep the smoke test's report
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.part }}
           path: e2e/playwright-report
           if-no-files-found: ignore
           retention-days: 14
+
+  scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Frontend tests
+        run: node --test "frontend/test/*.test.js"
       - name: Install shell test dependencies
         run: sudo apt-get update -qq && sudo apt-get install -y osmium-tool unzip
       - name: Shell script tests
+        run: bash scripts/test/all.sh
+
+  # always(): a job skipped because one it needs failed counts as passed for the branch rules. Another name outside pull
+  # requests: GitHub shows this check only once the jobs above are done, and until then a pull request from dev into main
+  # would count as tested by dev's own run of the same commit, without main's changes
+  test:
+    name: ${{ github.event_name == 'pull_request' && 'test' || 'test-branch' }}
+    needs: [backend, smoke, scripts]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: All jobs passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
-          bash scripts/test/deploy-test.sh
-          bash scripts/test/deploy-swap-test.sh
-          bash scripts/test/provision-test.sh
-          bash scripts/test/data-refresh-test.sh
-          bash scripts/test/server-refresh-test.sh
-          bash scripts/test/crash-mail-test.sh
-          bash scripts/test/rail-extract-test.sh
-          bash scripts/test/convert-timetable-test.sh
-          bash scripts/test/not-rail-stops-test.sh
-          node --test scripts/test/http-test.mjs
-          node --test scripts/test/claude-hooks-test.mjs
-      - name: Guideline checks
-        run: bash scripts/check-guidelines.sh
+          echo "backend, smoke, scripts: $RESULTS"
+          [[ "$RESULTS" == "success success success" ]]
