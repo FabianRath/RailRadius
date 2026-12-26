@@ -103,7 +103,8 @@ fn table(parts: Columns, horizon: Horizon) -> Timetable {
 fn the_first_pass_leaves_out_nothing_a_search_without_it_finds() {
     let (mut paths, mut differ) = (0, 0);
     for seed in 0..SEEDS {
-        let table = table(parts(seed), Horizon::FourWeeks);
+        let horizon = if seed % 2 == 0 { Horizon::FourWeeks } else { Horizon::WholeTimetable };
+        let table = table(parts(seed), horizon);
         let (mut scratch, mut other) = (Scratch::new(&table, 1 + seed as usize % 4), Scratch::new(&table, 1));
         for start in (0..STARTS).step_by(3) {
             for max_transfers in [1, 2, 5, MAX_TRANSFERS] {
@@ -115,13 +116,13 @@ fn the_first_pass_leaves_out_nothing_a_search_without_it_finds() {
                     assert_eq!(found.map(|(changes, _)| changes), expected.map(|(changes, _)| changes),
                                "seed {seed}, {start} to {station} with {max_transfers} changes");
                     paths += 1;
-                    // The two drop other rides that are no use on most days
+                    // The search without it also sees rides on days settled before, and may find another one regular
                     differ += usize::from(found != expected);
                 }
             }
         }
     }
-    assert!(differ * 200 < paths, "{differ} of {paths} differ");
+    assert!(differ * 20_000 < paths, "{differ} of {paths} differ");
 }
 
 #[test]

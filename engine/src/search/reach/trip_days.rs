@@ -11,12 +11,12 @@ const ROUND_STEPS: usize = 2;
 const UNUSED: u8 = u8::MAX;
 
 #[derive(Clone, Copy)]
-#[repr(C, align(32))]
+#[repr(C, align(64))]
 struct Days {
     // The days the trip runs on
-    runs: u32,
-    settled_days: [u32; SETTLED_STEPS],
-    round_days: [u32; ROUND_STEPS],
+    runs: u64,
+    settled_days: [u64; SETTLED_STEPS],
+    round_days: [u64; ROUND_STEPS],
     settled_stop: [u8; SETTLED_STEPS],
     round_stop: [u8; ROUND_STEPS],
     stop_count: u8,
@@ -28,8 +28,8 @@ struct Days {
 
 #[derive(Clone, Copy)]
 struct StopDays {
-    settled: u32,
-    round: u32,
+    settled: u64,
+    round: u64,
 }
 
 pub struct TripDays {
@@ -47,7 +47,7 @@ pub struct DaysPart<'a> {
     stops: &'a mut Vec<StopDays>,
 }
 
-fn last_step<const N: usize>(stops: &[u8; N], days: &[u32; N], stop: usize) -> u32 {
+fn last_step<const N: usize>(stops: &[u8; N], days: &[u64; N], stop: usize) -> u64 {
     let mut found = 0;
     for i in 0..N {
         if usize::from(stops[i]) <= stop {
@@ -58,19 +58,19 @@ fn last_step<const N: usize>(stops: &[u8; N], days: &[u32; N], stop: usize) -> u
 }
 
 impl Days {
-    fn settled_at(&self, stop: usize) -> u32 {
+    fn settled_at(&self, stop: usize) -> u64 {
         last_step(&self.settled_stop, &self.settled_days, stop)
     }
 
-    fn round_at(&self, stop: usize) -> u32 {
+    fn round_at(&self, stop: usize) -> u64 {
         last_step(&self.round_stop, &self.round_days, stop)
     }
 
     /// Adds days from the stop on to the round's; false if that takes more steps than there are.
-    fn add(&mut self, stop: usize, days: u32) -> bool {
-        let mut steps = [(UNUSED, 0u32); ROUND_STEPS + 1];
+    fn add(&mut self, stop: usize, days: u64) -> bool {
+        let mut steps = [(UNUSED, 0u64); ROUND_STEPS + 1];
         let (mut kept, mut before, mut last, mut i) = (0, 0, 0, 0);
-        let mut push = |begins: u8, days: u32| {
+        let mut push = |begins: u8, days: u64| {
             if days != last {
                 steps[kept] = (begins, days);
                 last = days;
@@ -101,7 +101,7 @@ impl Days {
     /// Settles the round's days and adds where they are new; false, with nothing changed, if there are too many steps.
     fn settle(&mut self, pieces: &mut Vec<Piece>) -> bool {
         let first = pieces.len();
-        let mut steps = [(UNUSED, 0u32); SETTLED_STEPS];
+        let mut steps = [(UNUSED, 0u64); SETTLED_STEPS];
         let (mut i, mut j, mut count) = (0, 0, 0);
         let (mut settled, mut round, mut last) = (0, 0, 0);
         loop {
@@ -139,7 +139,7 @@ impl Days {
     }
 }
 
-fn add_piece(pieces: &mut Vec<Piece>, first: usize, days: u32, from: u8) {
+fn add_piece(pieces: &mut Vec<Piece>, first: usize, days: u64, from: u8) {
     if pieces.len() > first {
         let last = pieces.last_mut().expect("a piece");
         if last.days == days && last.to == UNUSED {
@@ -165,7 +165,7 @@ impl TripDays {
     pub fn new(table: &Timetable) -> TripDays {
         let trips = (0..table.ridden_trips)
             .map(|trip| Days {
-                runs: table.days(trip) as u32,
+                runs: table.days(trip),
                 settled_days: [0; SETTLED_STEPS],
                 round_days: [0; ROUND_STEPS],
                 settled_stop: [UNUSED; SETTLED_STEPS],
@@ -190,7 +190,7 @@ impl TripDays {
 
     /// The days the trip runs on that are not settled at the stop.
     #[inline(always)]
-    pub fn open(&self, trip: usize, stop: usize) -> u32 {
+    pub fn open(&self, trip: usize, stop: usize) -> u64 {
         let days = &self.trips[trip];
         if days.search != self.search {
             return days.runs;
@@ -211,7 +211,7 @@ impl TripDays {
 
 impl DaysPart<'_> {
     /// Reaches the trip's stops from this one on with days open there; false if this round had them all.
-    pub fn ride(&mut self, trip: usize, stop: usize, new: u32) -> bool {
+    pub fn ride(&mut self, trip: usize, stop: usize, new: u64) -> bool {
         let trip = trip - self.first_trip;
         let days = &mut self.trips[trip];
         if days.search != self.search {
@@ -250,7 +250,7 @@ impl DaysPart<'_> {
             self.stops.push(StopDays { settled: days.settled_at(stop), round: days.round_at(stop) });
         }
         days.per_stop = true;
-        days.settled_days[0] = first as u32;
+        days.settled_days[0] = first as u64;
     }
 
     /// Settles the days the round reached, and adds where they are new.

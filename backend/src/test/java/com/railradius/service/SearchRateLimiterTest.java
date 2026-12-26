@@ -131,11 +131,11 @@ class SearchRateLimiterTest {
     void searchesOverTheWholeTimetableOrWithinAJourneyLimitCostMore() {
         SearchOptions fourWeeks = options(3, TABLE_WAIT_MINUTES);
         assertCosts(8, fourWeeks);
-        assertCosts(16, wholeTimetable(3));
-        assertCosts(16, fourWeeks.withMaxJourneyMins(24 * 60));
-        assertCosts(16, wholeTimetable(3).withMaxJourneyMins(24 * 60));
+        assertCosts(13, wholeTimetable(3));
+        assertCosts(12, fourWeeks.withMaxJourneyMins(24 * 60));
+        assertCosts(12, wholeTimetable(3).withMaxJourneyMins(24 * 60));
         // The shorter the limit, the less there is to search
-        assertCosts(8, fourWeeks.withMaxJourneyMins(9 * 60));
+        assertCosts(6, fourWeeks.withMaxJourneyMins(9 * 60));
         assertCosts(1, fourWeeks.withMaxJourneyMins(30));
     }
 
@@ -150,7 +150,7 @@ class SearchRateLimiterTest {
     @Test
     void aSearchThatCostsMoreThanTheBudgetTakesAllOfIt() {
         SearchRateLimiter limiter = new SearchRateLimiter(100, 1, nowNanos::get);
-        limiter.charge(IP, wholeTimetable(SearchOptions.MAX_TRANSFERS));
+        limiter.charge(IP, BIG_SEARCH.withMaxJourneyMins(24 * 60));
 
         assertThatThrownBy(() -> limiter.chargeLookup(IP)).hasMessageContaining("try again in 1 s");
     }

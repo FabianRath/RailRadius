@@ -1,51 +1,56 @@
-//! What a search knows of a trip: from which stop on which days are settled, and what this round's rides reached so
-//! far. Both only grow along the trip, as a ride stays on it, so each is a few steps: the stop a step begins at, the
-//! days up to there, and for the round the latest start. The few trips that need more steps get a state per stop. Only
-//! trips a search rides have a state at all.
+//! What a search knows of a trip: from which stop on which days are settled, and this round's rides on it. A ride ends
+//! where on each of its days left an earlier one got there no later started: the rule is per day, so a slower ride on
+//! other days never cuts off a faster one. Settled days only grow along the trip, as a ride stays on it, so they are a
+//! few steps: the stop a step begins at and the days from there on. The few trips that need more have days per stop,
+//! those with many rides a list of them. Only trips a search rides have a state at all.
 //!
 //! A search within a journey limit settles nothing: there "this round" is all rounds so far.
 
 use super::common::{NO_RIDE, PART_TRIPS};
 
 const SETTLED_STEPS: usize = 3;
-const ROUND_STEPS: usize = 5;
+const OWN_RIDES: usize = 4;
 // A step not in use begins after every stop
 const UNUSED: u8 = u8::MAX;
-pub const UNREACHED: i16 = i16::MIN;
+// The count of a trip whose rides are in a list; the days of its first own one say in which
+const LISTED: u8 = u8::MAX;
+
+/// A ride of this round: from which stop on, its journey's start, and the days on which no other one is as good from
+/// there on.
+#[derive(Clone, Copy)]
+struct Ridden {
+    days: u64,
+    start: i16,
+    from: u8,
+}
+
+const NOT_RIDDEN: Ridden = Ridden { days: 0, start: 0, from: UNUSED };
 
 #[derive(Clone, Copy)]
 struct State {
-    // The last ride on it in this round
-    ride: u32,
+    // By falling start, as in a list
+    rides: [Ridden; OWN_RIDES],
     settled_days: [u64; SETTLED_STEPS],
-    round_days: [u64; ROUND_STEPS],
-    round_start: [i16; ROUND_STEPS],
     settled_stop: [u8; SETTLED_STEPS],
-    round_stop: [u8; ROUND_STEPS],
+    ride_count: u8,
+    // The last ride on it in this round
+    last_ride: u32,
     stop_count: u8,
-    // Whether its stops have a state each, from settled_days[0] on
+    // Whether its stops have settled days each, from settled_days[0] on
     per_stop: bool,
 }
 
 const NEW_STATE: State = State {
-    ride: NO_RIDE,
+    rides: [NOT_RIDDEN; OWN_RIDES],
     settled_days: [0; SETTLED_STEPS],
-    round_days: [0; ROUND_STEPS],
-    round_start: [0; ROUND_STEPS],
     settled_stop: [UNUSED; SETTLED_STEPS],
-    round_stop: [UNUSED; ROUND_STEPS],
+    ride_count: 0,
+    last_ride: NO_RIDE,
     stop_count: 0,
     per_stop: false,
 };
 // A part's states grow by at least this many
 const MORE_STATES: usize = 128;
-
-#[derive(Clone, Copy)]
-struct Stop {
-    settled: u64,
-    days: u64,
-    start: i16,
-}
 
 pub struct TripStates {
     // Per trip the place of its state in its part, plus one
@@ -56,36 +61,32 @@ pub struct TripStates {
 #[derive(Default)]
 struct States {
     states: Vec<State>,
-    // The states per stop of the trips that need them
-    stops: Vec<Stop>,
+    // The settled days per stop of the trips that need them, and the rides of those with many
+    stops: Vec<u64>,
+    lists: Vec<Vec<Ridden>>,
 }
 
 /// The states of one part's trips, for the thread that changes them.
 pub struct StatesPart<'a> {
     first_trip: usize,
     place: &'a mut [u16],
-    states: &'a mut Vec<State>,
-    stops: &'a mut Vec<Stop>,
+    states: &'a mut States,
 }
 
-/// What a stop has: the days this round reached, and the latest start of a journey that did.
+/// A stop of a trip, to ask what this round reached there.
 #[derive(Clone, Copy)]
 pub struct At {
-    days: u64,
-    start: i16,
-}
-
-pub const NOTHING_REACHED: At = At { days: 0, start: UNREACHED };
-
-impl At {
-    /// Of the days those on which a ride started then or earlier brings something this round has not.
-    pub fn left(&self, days: u64, start: i32) -> u64 {
-        if i32::from(self.start) >= start { days & !self.days } else { days }
-    }
+    part: u32,
+    // Of a trip nobody rode there is none
+    state: Option<u16>,
+    stop: u8,
 }
 
 impl State {
-    fn settled_at(&self, stop: usize) -> u64 {
+    fn settled_at(&self, stops: &[u64], stop: usize) -> u64 {
+        if self.per_stop {
+            return stops[self.settled_days[0] as usize + stop];
+        }
         let mut settled = 0;
         for i in 0..SETTLED_STEPS {
             if usize::from(self.settled_stop[i]) <= stop {
@@ -95,103 +96,95 @@ impl State {
         settled
     }
 
-    fn round_at(&self, stop: usize) -> (u64, i16) {
-        let mut last = usize::MAX;
-        for i in 0..ROUND_STEPS {
-            if usize::from(self.round_stop[i]) <= stop {
-                last = i;
-            }
+    #[inline(always)]
+    fn rides<'a>(&'a self, lists: &'a [Vec<Ridden>]) -> &'a [Ridden] {
+        if self.ride_count == LISTED {
+            &lists[self.rides[0].days as usize]
+        } else {
+            &self.rides[..usize::from(self.ride_count)]
         }
-        if last < ROUND_STEPS { (self.round_days[last], self.round_start[last]) } else { (0, UNREACHED) }
     }
 
-    /// The first stop after this one, where nothing has the ride yet, at which its days are settled or this round
-    /// has them no later started; the stop count if none.
-    fn end_of(&self, stop: usize, days: u64, start: i16) -> usize {
-        let mut end = usize::from(self.stop_count);
-        for i in 0..SETTLED_STEPS {
-            let begins = usize::from(self.settled_stop[i]);
-            if begins > stop && begins < end && days & !self.settled_days[i] == 0 {
-                end = begins;
-            }
-        }
-        for i in 0..ROUND_STEPS {
-            let begins = usize::from(self.round_stop[i]);
-            if begins >= end {
-                break;
-            }
-            let next = self.round_stop.get(i + 1).map_or(end, |&next| usize::from(next).min(end));
-            if next <= stop || self.round_start[i] < start {
-                continue;
-            }
-            let covered = self.round_days[i];
-            if begins > stop && days & !covered == 0 {
-                return begins;
-            }
-            // Or from where the days it lacks are settled, before the next step
-            for j in 0..SETTLED_STEPS {
-                let settles = usize::from(self.settled_stop[j]).max(begins);
-                if settles > stop && settles < next && days & !(covered | self.settled_days[j]) == 0 {
-                    return settles;
+    /// The first stop after this one, where nothing has the ride yet, at which each of its days is settled or has one of
+    /// these rides; the stop count if none.
+    fn end_of(&self, stops: &[u64], rides: &[Ridden], stop: usize, days: u64) -> usize {
+        let stop_count = usize::from(self.stop_count);
+        let (mut end, mut left) = (stop, days);
+        loop {
+            // On to the next stop where something begins
+            let mut next = if self.per_stop { end + 1 } else { stop_count };
+            for &begins in self.settled_stop.iter().filter(|_| !self.per_stop) {
+                if usize::from(begins) > end {
+                    next = next.min(usize::from(begins));
                 }
             }
+            for ride in rides {
+                if usize::from(ride.from) > end {
+                    next = next.min(usize::from(ride.from));
+                }
+            }
+            if next >= stop_count {
+                return stop_count;
+            }
+            left &= !self.settled_at(stops, next);
+            for ride in rides {
+                if usize::from(ride.from) == next {
+                    left &= !ride.days;
+                }
+            }
+            if left == 0 {
+                return next;
+            }
+            end = next;
         }
-        end
     }
 
-    /// Adds the ride to the round's steps; false if they are full.
-    fn add(&mut self, stop: usize, days: u64, start: i16) -> bool {
-        let mut stops = [UNUSED; ROUND_STEPS + 1];
-        let mut all_days = [0u64; ROUND_STEPS + 1];
-        let mut starts = [0i16; ROUND_STEPS + 1];
-        let mut kept = 0;
-        let mut last = (0, UNREACHED);
-        let mut push = |begins: usize, state: (u64, i16)| {
-            if state != last {
-                (stops[kept], all_days[kept], starts[kept]) = (begins as u8, state.0, state.1);
-                last = state;
-                kept += 1;
+    /// Adds the ride to the round's, whose days it takes where it is no worse; those left without any go.
+    fn add(&mut self, lists: &mut Vec<Vec<Ridden>>, ride: Ridden) {
+        let stays = |other: &mut Ridden| {
+            if other.from >= ride.from && other.start <= ride.start {
+                other.days &= !ride.days;
             }
+            other.days != 0
         };
-        let mut plain = (0, UNREACHED);
-        let mut i = 0;
-        while i < ROUND_STEPS && usize::from(self.round_stop[i]) <= stop {
-            plain = (self.round_days[i], self.round_start[i]);
-            if usize::from(self.round_stop[i]) < stop {
-                push(usize::from(self.round_stop[i]), plain);
-            }
-            i += 1;
+        if self.ride_count == LISTED {
+            let list = &mut lists[self.rides[0].days as usize];
+            list.retain_mut(stays);
+            list.insert(started_by(list, ride.start), ride);
+            return;
         }
-        push(stop, (plain.0 | days, plain.1.max(start)));
-        while i < ROUND_STEPS && self.round_stop[i] != UNUSED {
-            push(usize::from(self.round_stop[i]), (self.round_days[i] | days, self.round_start[i].max(start)));
-            i += 1;
+        let mut kept = 0;
+        for i in 0..usize::from(self.ride_count) {
+            let mut other = self.rides[i];
+            let keeps = stays(&mut other);
+            self.rides[kept] = other;
+            kept += usize::from(keeps);
         }
-        if kept > ROUND_STEPS {
-            return false;
+        let at = started_by(&self.rides[..kept], ride.start);
+        if kept < OWN_RIDES {
+            self.rides.copy_within(at..kept, at + 1);
+            self.rides[at] = ride;
+            self.ride_count = kept as u8 + 1;
+        } else {
+            let mut list = self.rides.to_vec();
+            list.insert(at, ride);
+            self.rides[0].days = lists.len() as u64;
+            self.ride_count = LISTED;
+            lists.push(list);
         }
-        self.round_stop.copy_from_slice(&stops[..ROUND_STEPS]);
-        self.round_days.copy_from_slice(&all_days[..ROUND_STEPS]);
-        self.round_start.copy_from_slice(&starts[..ROUND_STEPS]);
-        true
     }
 
-    /// Settles the round's days; false if that takes more steps than there are.
-    fn settle(&mut self) -> bool {
+    /// Settles the days of the round's rides; false if that takes more steps than there are.
+    fn settle(&mut self, rides: &[Ridden]) -> bool {
         let mut stops = [UNUSED; SETTLED_STEPS];
         let mut all_days = [0; SETTLED_STEPS];
-        let (mut i, mut j, mut count, mut last) = (0, 0, 0, 0);
+        let (mut count, mut last, mut next) = (0, 0, 0);
         loop {
-            let a = self.settled_stop.get(i).copied().unwrap_or(UNUSED);
-            let b = self.round_stop.get(j).copied().unwrap_or(UNUSED);
-            let begins = a.min(b);
-            if begins == UNUSED {
-                break;
-            }
-            i += usize::from(a == begins);
-            j += usize::from(b == begins);
-            let days = if i > 0 { self.settled_days[i - 1] } else { 0 }
-                | if j > 0 { self.round_days[j - 1] } else { 0 };
+            let begins = rides.iter().map(|ride| ride.from).chain(self.settled_stop).filter(|&from| from >= next).min();
+            let Some(begins) = begins.filter(|&begins| begins != UNUSED) else { break };
+            let ridden = rides.iter().filter(|ride| ride.from <= begins).fold(0, |all, ride| all | ride.days);
+            let days = self.settled_at(&[], usize::from(begins)) | ridden;
+            next = begins + 1;
             if days != last {
                 if count == SETTLED_STEPS {
                     return false;
@@ -202,98 +195,98 @@ impl State {
             }
         }
         (self.settled_stop, self.settled_days) = (stops, all_days);
-        self.round_stop = [UNUSED; ROUND_STEPS];
         true
+    }
+
+    /// Gives each stop its settled days.
+    fn spread(&mut self, stops: &mut Vec<u64>) {
+        let first = stops.len();
+        stops.extend((0..usize::from(self.stop_count)).map(|stop| self.settled_at(&[], stop)));
+        self.per_stop = true;
+        self.settled_days[0] = first as u64;
     }
 }
 
+/// How many of the rides started then or later.
+#[inline(always)]
+fn started_by(rides: &[Ridden], start: i16) -> usize {
+    rides.iter().take_while(|ride| ride.start >= start).count()
+}
+
+/// Of the days those on which none of the rides is there by the stop.
+#[inline(always)]
+fn left_of(rides: &[Ridden], stop: usize, days: u64) -> u64 {
+    let mut left = days;
+    for ride in rides.iter().filter(|ride| usize::from(ride.from) <= stop) {
+        left &= !ride.days;
+        if left == 0 {
+            break;
+        }
+    }
+    left
+}
+
 impl StatesPart<'_> {
-    /// Records a ride that arrives at the stop with these days, open there, up to the first stop where its days are
-    /// settled or a ride of this round has them no later started. Answers that stop, the stop count if it rides to
-    /// the end; None if it brings nothing.
+    /// Records a ride that arrives at the stop with these days, open there, up to the first stop where each of them is
+    /// settled or has a ride of this round no later started. Answers that stop, the stop count if it rides to the end;
+    /// None if it brings nothing.
     #[inline]
     pub fn ride(&mut self, trip: usize, stop: usize, stop_count: u8, days: u64, start: i16) -> Option<usize> {
         let place = &mut self.place[trip - self.first_trip];
+        let States { states, stops, lists } = &mut *self.states;
         if *place == 0 {
-            if self.states.len() == self.states.capacity() {
-                self.states.reserve_exact((self.states.len() / 2).max(MORE_STATES));
+            if states.len() == states.capacity() {
+                states.reserve_exact((states.len() / 2).max(MORE_STATES));
             }
-            self.states.push(State { stop_count, ..NEW_STATE });
-            *place = self.states.len() as u16;
+            states.push(State { stop_count, ..NEW_STATE });
+            *place = states.len() as u16;
         }
-        let state = &mut self.states[usize::from(*place) - 1];
-        if !state.per_stop {
-            let (reached, latest) = state.round_at(stop);
-            if latest >= start && days & !reached == 0 {
-                return None;
-            }
-            let end = state.end_of(stop, days, start);
-            if state.add(stop, days, start) {
-                return Some(end);
-            }
-            spread(state, self.stops);
+        let state = &mut states[usize::from(*place) - 1];
+        let rides = state.rides(lists);
+        let rides = &rides[..started_by(rides, start)];
+        let left = left_of(rides, stop, days);
+        if left == 0 {
+            return None;
         }
-        ride_stops(state, self.stops, stop, days, start)
+        let end = state.end_of(stops, rides, stop, left);
+        state.add(lists, Ridden { days: left, start, from: stop as u8 });
+        Some(end)
     }
 
     /// Puts the ride on the trip in this round; answers the one before it.
     pub fn link(&mut self, trip: usize, ride: u32) -> u32 {
-        std::mem::replace(&mut self.state(trip).ride, ride)
+        std::mem::replace(&mut self.state(trip).last_ride, ride)
     }
 
     fn state(&mut self, trip: usize) -> &mut State {
-        &mut self.states[usize::from(self.place[trip - self.first_trip]) - 1]
+        &mut self.states.states[usize::from(self.place[trip - self.first_trip]) - 1]
     }
 
-    /// Ends the round with nothing settled: what it reached stays, for the rounds after it to compare with. Answers its
-    /// last ride.
+    /// Ends the round with nothing settled: its rides stay, for the rounds after it to compare with. Answers its last
+    /// one.
     pub fn keep(&mut self, trip: usize) -> u32 {
-        std::mem::replace(&mut self.state(trip).ride, NO_RIDE)
+        std::mem::replace(&mut self.state(trip).last_ride, NO_RIDE)
     }
 
     /// Ends the round and settles the days it reached. Answers its last ride.
     pub fn settle(&mut self, trip: usize) -> u32 {
-        let state = &mut self.states[usize::from(self.place[trip - self.first_trip]) - 1];
-        let ride = std::mem::replace(&mut state.ride, NO_RIDE);
-        if !state.per_stop {
-            if state.settle() {
-                return ride;
+        let States { states, stops, lists } = &mut *self.states;
+        let state = &mut states[usize::from(self.place[trip - self.first_trip]) - 1];
+        let ridden = *state;
+        let rides = ridden.rides(lists);
+        if !state.per_stop && !state.settle(rides) {
+            state.spread(stops);
+        }
+        if state.per_stop {
+            let first = state.settled_days[0] as usize;
+            for ride in rides {
+                stops[first + usize::from(ride.from)..first + usize::from(state.stop_count)].iter_mut()
+                    .for_each(|settled| *settled |= ride.days);
             }
-            spread(state, self.stops);
         }
-        let first = state.settled_days[0] as usize;
-        for stop in &mut self.stops[first..first + usize::from(state.stop_count)] {
-            *stop = Stop { settled: stop.settled | stop.days, days: 0, start: UNREACHED };
-        }
-        ride
+        state.ride_count = 0;
+        std::mem::replace(&mut state.last_ride, NO_RIDE)
     }
-}
-
-/// Gives each stop of the trip a state.
-fn spread(state: &mut State, stops: &mut Vec<Stop>) {
-    let first = stops.len();
-    for stop in 0..usize::from(state.stop_count) {
-        let (days, start) = state.round_at(stop);
-        stops.push(Stop { settled: state.settled_at(stop), days, start });
-    }
-    state.per_stop = true;
-    state.settled_days[0] = first as u64;
-}
-
-fn ride_stops(state: &State, stops: &mut [Stop], stop: usize, days: u64, start: i16) -> Option<usize> {
-    let first = state.settled_days[0] as usize;
-    let mut end = stop;
-    while end < usize::from(state.stop_count) {
-        let state = &mut stops[first + end];
-        let left = days & !state.settled;
-        if left == 0 || (state.start >= start && left & !state.days == 0) {
-            break;
-        }
-        state.days |= left;
-        state.start = state.start.max(start);
-        end += 1;
-    }
-    (end > stop).then_some(end)
 }
 
 impl TripStates {
@@ -314,29 +307,29 @@ impl TripStates {
         for part in &mut self.parts {
             part.states.clear();
             part.stops.clear();
+            part.lists.clear();
         }
     }
 
     #[inline(always)]
     pub fn at(&self, trip: usize, stop: usize) -> At {
-        let place = self.place[trip];
-        if place == 0 {
-            return NOTHING_REACHED;
-        }
-        let part = &self.parts[trip / PART_TRIPS];
-        let state = &part.states[usize::from(place) - 1];
-        if state.per_stop {
-            let Stop { days, start, .. } = part.stops[state.settled_days[0] as usize + stop];
-            return At { days, start };
-        }
-        let (days, start) = state.round_at(stop);
-        At { days, start }
+        At { part: (trip / PART_TRIPS) as u32, state: self.place[trip].checked_sub(1), stop: stop as u8 }
+    }
+
+    /// Of the days those on which a ride started then or earlier brings something at the stop that this round has not.
+    #[inline(always)]
+    pub fn left(&self, at: At, days: u64, start: i32) -> u64 {
+        let Some(state) = at.state else { return days };
+        let part = &self.parts[at.part as usize];
+        let rides = part.states[usize::from(state)].rides(&part.lists);
+        let started = rides.iter().take_while(|ride| i32::from(ride.start) >= start).count();
+        left_of(&rides[..started], usize::from(at.stop), days)
     }
 
     /// Every part's states, in order.
     pub fn parts(&mut self) -> impl ExactSizeIterator<Item = StatesPart<'_>> {
         self.place.chunks_mut(PART_TRIPS).zip(&mut self.parts).enumerate().map(|(part, (place, states))| {
-            StatesPart { first_trip: part * PART_TRIPS, place, states: &mut states.states, stops: &mut states.stops }
+            StatesPart { first_trip: part * PART_TRIPS, place, states }
         })
     }
 
@@ -346,7 +339,6 @@ impl TripStates {
         let part = trip / PART_TRIPS;
         let first_trip = part * PART_TRIPS;
         let end = self.place.len().min(first_trip + PART_TRIPS);
-        let States { states, stops } = &mut self.parts[part];
-        StatesPart { first_trip, place: &mut self.place[first_trip..end], states, stops }
+        StatesPart { first_trip, place: &mut self.place[first_trip..end], states: &mut self.parts[part] }
     }
 }

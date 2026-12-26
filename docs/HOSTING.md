@@ -515,10 +515,12 @@ The engine's processor time per search in ms, without what sending takes: mean o
 
 | Transfers | 4 weeks | 4 weeks, limit 6 h | 12 h | 24 h | Whole timetable |
 |---|---|---|---|---|---|
-| 1 | | 7 | 15 | 15 | 44 |
-| 3 | 122 | 114 | 161 | 190 | 354 |
-| 5 | 192 | 273 | 567 | 833 | 1,119 |
-| 10 | 473 | 411 | | 2,726 | 4,494 |
+| 1 | 26 | 15 | 10 | 13 | 78 |
+| 3 | 111 | 138 | 208 | 255 | 250 |
+| 5 | 179 | 304 | 809 | 1,197 | 369 |
+| 10 | 492 | 583 | | 5,888 | 708 |
+
+Before rides were pruned per day and the whole timetable got the first pass (`docs/decisions.md`, 26 December): 192 with 5 transfers over the 4 weeks, 833 within 24 h, 1,119 over the whole timetable, 4,494 with 10. Memory in the browser after 6 searches, with the timetable's 79 MiB: 168 MiB with 5 transfers over the 4 weeks (before 146), 230 over the whole timetable with 10 (496), 193 with 10 within 8 h (153), and 647 with 10 within 24 h (343), the most a search takes.
 
 ## Raising the transfer count in the browser (#187, 2026-11-29)
 The browser engine keeps its last search open up to 5 transfers and runs its remaining rounds while the worker waits, so a search that differs only in its transfer count goes on from where the last one stopped. `scripts/bench.sh browser` on the full data's browser file (`gtfs-store.bin`, data version `4317713fbe7ae0ec`, 34,747 stations; wait 0–180 min, Node 24, dev machine), against the engine of `main` before #194 built in a worktree, two runs each; p50 / p95 in ms.

@@ -155,7 +155,7 @@ impl Loaded {
             grow_memory(SEARCH_BYTES);
             Scratch::new(table, THREADS)
         });
-        let mut rounds = Rounds::new(table, query);
+        let mut rounds = Rounds::new(query);
         let mut total = 0;
         while let Some(found) = rounds.next(table, scratch) {
             total += found.len();

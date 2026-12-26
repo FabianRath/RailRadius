@@ -108,9 +108,7 @@ impl Cut {
 }
 
 impl Turn {
-    /// Lists the last round's arrivals at the station that the catches may be boarded from, and wants the trips of
-    /// those that one waits for. The others stay listed: which of equally late arrivals a departure is boarded from can
-    /// depend on ones it has no day in common with.
+    /// Lists the last round's arrivals at the station that one of the catches waits for, and wants their trips.
     fn want_arrivals(&mut self, round: &Round, station: usize, catches: &[Catch], wanted: &[AtomicU8],
                      arrivals: &mut Vec<u32>) {
         let (table, limits) = (round.table, round.limits);
@@ -126,13 +124,14 @@ impl Turn {
             let mut waited = same_day.days(seconds + limits.min_wait, seconds + limits.max_wait);
             let day_before = seconds - SECONDS_PER_DAY;
             if day_before + limits.max_wait >= first {
-                waited |= overnight.days(day_before + limits.min_wait, day_before + limits.max_wait) >> 1;
+                let next_day = overnight.days(day_before + limits.min_wait, day_before + limits.max_wait);
+                waited |= table.horizon.moved_back(next_day);
             }
             if days & waited != 0 {
                 raise(&wanted[trip as usize], stop_of(table.arrivals.place(position as usize)) as u8);
+                make_room(arrivals);
+                arrivals.push(position);
             }
-            make_room(arrivals);
-            arrivals.push(position);
         }
     }
 }

@@ -1,6 +1,6 @@
-//! The rounds of a search within a journey limit or over the whole timetable. No first pass tells what they need: they
-//! board whatever may still lead to a station without a path ([`super::bounds`]), and compare a ride with all those of
-//! the rounds before it, as a slower journey with fewer changes may have been too long.
+//! The rounds of a search within a journey limit. No first pass tells what they need: they board whatever may still lead
+//! to a station without a path ([`super::bounds`]), and compare a ride with all those of the rounds before it, as a
+//! slower journey with fewer changes may have been too long.
 
 use super::boarding::Boardings;
 use super::common::{bits_of, set};

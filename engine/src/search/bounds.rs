@@ -8,7 +8,7 @@ use super::timetable::{NOT_LEFT, Timetable};
 
 // Leads nowhere, however short the journey was
 const NEVER: i16 = -1;
-// Stands for no limit: far above every journey, and below i16's end with a day's minutes added
+// Far above every journey, and below i16's end with a day's minutes added
 const LONGEST_LIMIT: i32 = 30_000;
 // After fewer rides in the last round, a round takes less time than working out its bounds
 const MANY_RIDES: usize = if cfg!(test) { 3 } else { 2_000 };
@@ -33,11 +33,10 @@ pub struct Bounds {
 }
 
 impl Bounds {
-    /// For a search from the station, without a limit if there is none.
-    pub fn start(&mut self, table: &Timetable, start: usize, min_wait_minutes: i32, limit: Option<i32>,
-                 max_transfers: usize) {
+    /// For a search from the station whose journeys take at most these minutes.
+    pub fn start(&mut self, table: &Timetable, start: usize, min_wait_minutes: i32, limit: i32, max_transfers: usize) {
         (self.start, self.min_wait_minutes, self.max_transfers) = (start, min_wait_minutes, max_transfers);
-        self.limit = limit.map_or(LONGEST_LIMIT, |limit| limit.min(LONGEST_LIMIT));
+        self.limit = limit.min(LONGEST_LIMIT);
         self.active = false;
         self.path.clear();
         self.path.resize(table.station_count, self.limit as i16);
@@ -92,10 +91,6 @@ impl Bounds {
         self.board.resize(table.sequence_station.len(), NEVER);
         self.sequences.clear();
         let all = table.sequence_start.windows(2).map(|sequence| (sequence[0], sequence[1]));
-        if self.limit == LONGEST_LIMIT {
-            self.sequences.extend(all);
-            return;
-        }
         let shortest = self.shortest_journeys(table);
         let within = |station: usize| i32::from(shortest[station]) <= self.limit;
         for (station, path) in self.path.iter_mut().enumerate() {

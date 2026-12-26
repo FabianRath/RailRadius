@@ -1,7 +1,7 @@
 //! Which departures of a late round lead on: to a station not found yet, within the rides that are left. By then most
 //! stations are found, so few do, and finding them out first takes less time than riding the others.
 
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering::Relaxed};
 
 use super::turn::{Sliding, Turn, for_each_open};
 use super::trip_days::TripDays;
@@ -31,8 +31,8 @@ pub struct Leading {
     pub next_direct_until: Vec<u8>,
     next_useful_until: Vec<AtomicU8>,
     // The days on which it does, and up to where the trip's departures have had their turn with them
-    pub useful_days: Vec<u32>,
-    next_useful_days: Vec<AtomicU32>,
+    pub useful_days: Vec<u64>,
+    next_useful_days: Vec<AtomicU64>,
     fed_until: Vec<u8>,
     // Per station how many rides more it takes from there to a station not found, and whether arriving there leads on
     pub rides_to: Vec<AtomicU8>,
@@ -51,11 +51,11 @@ struct Leads<'a> {
     departure_open: &'a [AtomicU64],
     // Per trip up to which stop and on which days its departures lead on, and up to where they had their turn before
     useful_until: &'a [u8],
-    useful_days: &'a [u32],
+    useful_days: &'a [u64],
     fed_until: &'a [u8],
     // The same for the ride before
     next_until: &'a [AtomicU8],
-    next_days: &'a [AtomicU32],
+    next_days: &'a [AtomicU64],
 }
 
 impl Reach {
@@ -209,7 +209,7 @@ impl Leading {
         self.next_useful_until.extend(self.useful_until.iter().map(|&until| AtomicU8::new(until)));
         self.next_useful_days.clear();
         self.next_useful_days.extend(self.useful_until.iter().enumerate().map(|(trip, &until)| {
-            AtomicU32::new(if until == 0 { 0 } else { table.days(trip) as u32 })
+            AtomicU64::new(if until == 0 { 0 } else { table.days(trip) })
         }));
         self.useful_days.clear();
         self.useful_days.resize(table.ridden_trips, 0);
@@ -256,13 +256,13 @@ impl Turn {
                 }
                 let place = table.arrivals.place(position);
                 let (trip, stop) = (trip_of(place), stop_of(place));
-                let (trip_days, known_days) = (table.days(trip) as u32, leads.next_days[trip].load(Relaxed));
+                let (trip_days, known_days) = (table.days(trip), leads.next_days[trip].load(Relaxed));
                 let is_within = usize::from(leads.next_until[trip].load(Relaxed)) >= stop;
                 if is_within && known_days == trip_days {
                     continue;
                 }
                 let waiting = departures.days(seconds + limits.min_wait, seconds + limits.max_wait);
-                let days = trip_days & if shift == 0 { waiting } else { waiting >> 1 };
+                let days = trip_days & if shift == 0 { waiting } else { table.horizon.moved_back(waiting) };
                 if is_within && days & !known_days == 0 {
                     continue;
                 }
