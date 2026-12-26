@@ -132,11 +132,11 @@ jobs:
       - name: Shell script tests
         run: bash scripts/test/all.sh
 
-  # always(): a job skipped because one it needs failed counts as passed for the branch rules. Another name on pushes:
-  # GitHub shows this check only once the jobs above are done, and until then a pull request from dev into main would
-  # count as tested by the push run of the same commit, without main's own changes
+  # always(): a job skipped because one it needs failed counts as passed for the branch rules. Another name outside pull
+  # requests: GitHub shows this check only once the jobs above are done, and until then a pull request from dev into main
+  # would count as tested by dev's own run of the same commit, without main's changes
   test:
-    name: ${{ github.event_name == 'push' && 'test-push' || 'test' }}
+    name: ${{ github.event_name == 'pull_request' && 'test' || 'test-branch' }}
     needs: [backend, smoke, scripts]
     if: always()
     runs-on: ubuntu-latest

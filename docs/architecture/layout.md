@@ -23,6 +23,7 @@ RailRadius/
     ├── config/application.yml                 # GITIGNORED local secrets (feed credentials), optional
     ├── config/gtfs-feeds.txt                  # GITIGNORED download URLs per feed, for the update center
     ├── src/test/java/com/railradius/           # service/ (GtfsDataService, Reachability*, GtfsTestFixtures), util/, config/ tests
+    ├── src/test/resources/junit-platform.properties # test classes run side by side
     ├── src/test/resources/gtfs-mini/          # hand-written fixture feeds (see its README)
     ├── src/test/resources/search-snapshots/   # search oracle recordings of gtfs-mini, one per feed combination (strict; same-result/ for same result; theoretical/ for the theoretical mode, #280)
     └── data/                                  # GITIGNORED
