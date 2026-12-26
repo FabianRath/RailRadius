@@ -3,17 +3,12 @@ package com.railradius.service;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.zip.ZipFile;
-
-import static com.railradius.service.GtfsCsvReader.field;
 
 /** Reads the days each service of one feed runs from calendar.txt and calendar_dates.txt. */
 @Slf4j
@@ -24,6 +19,8 @@ final class ServiceCalendarReader {
     private static final String RUNS_ON_WEEKDAY = "1";
     private static final String SERVICE_ADDED = "1";
     private static final String SERVICE_REMOVED = "2";
+    // 5 January 1970, as an epoch day
+    private static final int FIRST_MONDAY = 4;
 
     private ServiceCalendarReader() {}
 
@@ -55,37 +52,56 @@ final class ServiceCalendarReader {
         }
     }
 
+    /** The services of both files by raw ID, and by the bytes of the ID, as most rows repeat one. */
+    private static final class Services {
+        private final Map<String, DayBits> byId = new HashMap<>();
+        private final GtfsCsvReader.SharedTexts ids = new GtfsCsvReader.SharedTexts();
+        private final List<DayBits> byNumber = new ArrayList<>();
+
+        /** {@code number} is one of {@link #ids}. */
+        DayBits of(int number) {
+            while (byNumber.size() <= number) byNumber.add(null);
+            DayBits days = byNumber.get(number);
+            if (days == null) {
+                days = byId.computeIfAbsent(ids.get(number), k -> new DayBits());
+                byNumber.set(number, days);
+            }
+            return days;
+        }
+    }
+
     /** raw service ID -> its days. Empty if the feed has neither file. */
     static Map<String, ServiceDays> load(ZipFile zipFile) throws IOException {
-        Map<String, DayBits> services = new HashMap<>();
+        Services services = new Services();
         int malformedRows = readWeeklyPatterns(zipFile, services) + readExceptions(zipFile, services);
         if (malformedRows > 0) log.warn("  Calendar: {} rows with a malformed date skipped", malformedRows);
-        Map<String, ServiceDays> result = new HashMap<>(services.size() * 2);
-        services.forEach((id, days) -> result.put(id, ServiceDays.of(days.bits, days.baseDay)));
+        Map<String, ServiceDays> result = new HashMap<>(services.byId.size() * 2);
+        services.byId.forEach((id, days) -> result.put(id, ServiceDays.of(days.bits, days.baseDay)));
         log.info("  Calendar: {} services", result.size());
         return result;
     }
 
     /** Returns the number of malformed rows. */
-    private static int readWeeklyPatterns(ZipFile zipFile, Map<String, DayBits> services) throws IOException {
+    private static int readWeeklyPatterns(ZipFile zipFile, Services services) throws IOException {
         int malformedRows = 0;
         try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "calendar.txt")) {
             int idCol = csv.column("service_id");
             int startCol = csv.column("start_date");
             int endCol = csv.column("end_date");
             int[] weekdayCols = WEEKDAY_COLUMNS.stream().mapToInt(csv::column).toArray();
-            for (String[] row = csv.next(); row != null; row = csv.next()) {
-                String id = field(row, idCol);
-                Optional<LocalDate> start = date(field(row, startCol));
-                Optional<LocalDate> end = date(field(row, endCol));
-                if (id == null || start.isEmpty() || end.isEmpty()) {
+            boolean[] runs = new boolean[weekdayCols.length];
+            while (csv.next()) {
+                int id = csv.numberIn(idCol, services.ids);
+                int start = csv.epochDay(startCol);
+                int end = csv.epochDay(endCol);
+                if (id < 0 || start == GtfsCsvReader.NO_DAY || end == GtfsCsvReader.NO_DAY) {
                     malformedRows++;
                     continue;
                 }
-                DayBits days = services.computeIfAbsent(id, k -> new DayBits());
-                for (LocalDate day = start.get(); !day.isAfter(end.get()); day = day.plusDays(1)) {
-                    int weekdayCol = weekdayCols[day.getDayOfWeek().getValue() - 1];
-                    if (RUNS_ON_WEEKDAY.equals(field(row, weekdayCol))) days.set((int) day.toEpochDay(), true);
+                DayBits days = services.of(id);
+                for (int i = 0; i < runs.length; i++) runs[i] = csv.isText(weekdayCols[i], RUNS_ON_WEEKDAY);
+                for (int day = start; day <= end; day++) {
+                    if (runs[Math.floorMod(day - FIRST_MONDAY, runs.length)]) days.set(day, true);
                 }
             }
         }
@@ -93,34 +109,23 @@ final class ServiceCalendarReader {
     }
 
     /** Returns the number of malformed rows. */
-    private static int readExceptions(ZipFile zipFile, Map<String, DayBits> services) throws IOException {
+    private static int readExceptions(ZipFile zipFile, Services services) throws IOException {
         int malformedRows = 0;
         try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "calendar_dates.txt")) {
             int idCol = csv.column("service_id");
             int dateCol = csv.column("date");
             int typeCol = csv.column("exception_type");
-            for (String[] row = csv.next(); row != null; row = csv.next()) {
-                String id = field(row, idCol);
-                Optional<LocalDate> date = date(field(row, dateCol));
-                String type = field(row, typeCol);
-                if (id == null || date.isEmpty() || !(SERVICE_ADDED.equals(type) || SERVICE_REMOVED.equals(type))) {
+            while (csv.next()) {
+                int id = csv.numberIn(idCol, services.ids);
+                int day = csv.epochDay(dateCol);
+                boolean added = csv.isText(typeCol, SERVICE_ADDED);
+                if (id < 0 || day == GtfsCsvReader.NO_DAY || !added && !csv.isText(typeCol, SERVICE_REMOVED)) {
                     malformedRows++;
                     continue;
                 }
-                services.computeIfAbsent(id, k -> new DayBits())
-                        .set((int) date.get().toEpochDay(), SERVICE_ADDED.equals(type));
+                services.of(id).set(day, added);
             }
         }
         return malformedRows;
-    }
-
-    /** Parses a GTFS date ({@code YYYYMMDD}). */
-    private static Optional<LocalDate> date(String text) {
-        if (text == null) return Optional.empty();
-        try {
-            return Optional.of(LocalDate.parse(text, DateTimeFormatter.BASIC_ISO_DATE));
-        } catch (DateTimeParseException e) {
-            return Optional.empty();
-        }
     }
 }

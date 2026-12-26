@@ -2,50 +2,49 @@ package com.railradius.service;
 
 import lombok.extern.slf4j.Slf4j;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.ToIntFunction;
 
 /**
- * Buffers stop_times rows per trip and hands whole trips to {@code flush} in batches, so big feeds don't hold all
- * stop_times in memory. A batch is only cut where a new trip starts, which keeps every trip whole as long as the
- * file is grouped by trip_id. GTFS doesn't require that order: once a trip turns up again after another one
- * started, batching is switched off for the rest of the file. Rows of a trip that was already flushed by then are
- * dropped, because the graph can't extend a trip it has already built.
+ * Collects the stop_times rows of each trip and hands whole trips to {@code flush} in batches. A batch is only cut
+ * where a new trip starts, which keeps every trip whole as long as the file is grouped by trip_id. GTFS doesn't require
+ * that order: once a trip turns up again after another one started, batching is switched off for the rest of the file.
+ * Rows of a trip that was already flushed by then are dropped, because the graph can't extend a trip it has already
+ * built.
  */
 @Slf4j
-final class TripRowBatcher<T> {
+final class TripRowBatcher {
 
     private final int batchSize;
     // Builds the graph part of a batch and returns the number of connections added
-    private final ToIntFunction<Map<String, List<T>>> flush;
-    private final Map<String, List<T>> rowsByTrip = new HashMap<>();
+    private final ToIntFunction<Map<String, TripRows>> flush;
+    private final Map<String, TripRows> rowsByTrip = new HashMap<>();
     private final Set<String> flushedTripIds = new HashSet<>();
     private String currentTripId;
     private boolean batching = true;
     private int connectionsAdded;
     private int droppedRows;
 
-    TripRowBatcher(int batchSize, ToIntFunction<Map<String, List<T>>> flush) {
+    TripRowBatcher(int batchSize, ToIntFunction<Map<String, TripRows>> flush) {
         this.batchSize = batchSize;
         this.flush = flush;
     }
 
-    void add(String tripId, T row) {
+    /** Adds rows of a trip that follow each other. */
+    void add(String tripId, int firstRow, int endRow) {
         if (!tripId.equals(currentTripId)) startTrip(tripId);
         if (flushedTripIds.contains(tripId)) {
-            droppedRows++;
+            droppedRows += endRow - firstRow;
             return;
         }
-        rowsByTrip.computeIfAbsent(tripId, k -> new ArrayList<>()).add(row);
-    }
-
-    int bufferedTripCount() {
-        return rowsByTrip.size();
+        TripRows trip = rowsByTrip.computeIfAbsent(tripId, k -> new TripRows());
+        trip.add(firstRow, endRow);
+        // The store keeps traces of the order in which the trips come out of the map. It is the one of a call for
+        // each row: a full map grows at the next call, also at one for a trip it has.
+        if (endRow - firstRow > 1) rowsByTrip.computeIfAbsent(tripId, k -> trip);
     }
 
     /** Flushes the remaining trips. Returns the number of connections added over all batches. */

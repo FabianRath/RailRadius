@@ -24,8 +24,11 @@ class PastDaysTest {
     @TempDir
     Path tempDir;
 
+    // Without testamerica: its trips have no calendar, so they move by the clock difference of the day they are loaded
+    // on (FeedClock), which is an hour less while only America has summer time
     static List<List<String>> feedCombinations() {
-        return SearchSnapshotTest.feedCombinations();
+        return SearchSnapshotTest.feedCombinations().stream()
+                .map(feeds -> feeds.stream().filter(feed -> !feed.equals("testamerica")).toList()).toList();
     }
 
     /**

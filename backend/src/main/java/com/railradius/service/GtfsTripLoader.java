@@ -4,7 +4,6 @@ import com.railradius.dto.RemovedStation;
 import com.railradius.model.Station;
 import com.railradius.service.RailTripReader.RailRoute;
 import com.railradius.service.RailTripReader.RailTrip;
-import com.railradius.util.GtfsTime;
 import com.railradius.util.StopIds;
 import lombok.extern.slf4j.Slf4j;
 
@@ -17,14 +16,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.zip.ZipFile;
 
-import static com.railradius.service.GtfsCsvReader.field;
-import static com.railradius.service.GtfsCsvReader.intField;
-
-/** Loads rail trips and stop times, applies trip rules, and has {@link FeedTripBuilder} build a feed's trips. */
+/** Loads rail trips, applies trip rules, and has {@link FeedTripBuilder} build a feed's trips. */
 @Slf4j
 public class GtfsTripLoader {
-
-    private static final int STOP_TIMES_PROGRESS_LOG_INTERVAL = 500_000;
 
     private final TrainCategories trainCategories = new TrainCategories();
     private final FeedQualities feedQualities = new FeedQualities();
@@ -33,8 +27,6 @@ public class GtfsTripLoader {
     private final PlaceholderTrips placeholderTrips = new PlaceholderTrips();
     private final NotRailRules notRailRules = new NotRailRules();
     private final TrainNumberFeeds trainNumberFeeds = new TrainNumberFeeds();
-
-    record GtfsStopTime(String stopId, int sequence, int arrivalSeconds, int departureSeconds, byte access) {}
 
     /** theoretical: only the theoretical mode rides the feed's trips, as it is expired (#280). */
     record FeedTables(String source, FeedClock clock, Map<String, RailRoute> routes,
@@ -50,10 +42,15 @@ public class GtfsTripLoader {
         return RailTripReader.loadRailRoutes(zipFile, source, trainCategories, routeTypes, twoLanguageNames);
     }
 
-    Map<String, RailTrip> loadTrips(ZipFile zipFile, Map<String, RailRoute> routes, String source)
-            throws IOException {
+    Map<String, RailTrip> loadTrips(ZipFile zipFile, Map<String, RailRoute> routes, String source,
+                                    RailServices.Counter counter) throws IOException {
         return RailTripReader.loadRailTrips(zipFile, routes, trainCategories.columnOf(source).orElse(null),
-                feedQualities.of(source), source, twoLanguageNames);
+                feedQualities.of(source), source, twoLanguageNames, counter);
+    }
+
+    RailServices.Counter serviceCounter(Map<String, RailRoute> routes, String source, TripFrequencies frequencies) {
+        return new RailServices.Counter(RailServices.withoutDropped(routes, source, notRailRules, placeholderTrips),
+                placeholderTrips.tripsOf(source), frequencies);
     }
 
     void dropPlaceholderTrips(Map<String, RailTrip> trips, Map<String, RailRoute> routes, String source) {
@@ -69,12 +66,15 @@ public class GtfsTripLoader {
 
     Map<String, NotRailRules.Rule> dropNotRailTrips(Map<String, RailTrip> trips,
                                                      Map<String, RailRoute> routes, String source) {
+        Map<String, NotRailRules.Rule> ruleByRoute = new HashMap<>();
+        routes.forEach((routeId, route) ->
+                notRailRules.of(source, route).ifPresent(rule -> ruleByRoute.put(routeId, rule)));
         Map<String, NotRailRules.Rule> dropped = new HashMap<>();
+        if (ruleByRoute.isEmpty()) return dropped;
         trips.entrySet().removeIf(entry -> {
-            RailRoute route = routes.get(entry.getValue().routeId());
-            Optional<NotRailRules.Rule> rule = notRailRules.of(source, route);
-            rule.ifPresent(r -> dropped.put(entry.getKey(), r));
-            return rule.isPresent();
+            NotRailRules.Rule rule = ruleByRoute.get(entry.getValue().routeId());
+            if (rule != null) dropped.put(entry.getKey(), rule);
+            return rule != null;
         });
         return dropped;
     }
@@ -142,55 +142,18 @@ public class GtfsTripLoader {
         return rawToCanonical;
     }
 
-    FeedTrips loadStopTimes(ZipFile zipFile, FeedTables tables, int tripBatchSize)
-            throws IOException {
-        if (GtfsCsvReader.findEntry(zipFile, "stop_times.txt").isEmpty()) {
-            log.warn("  No stop_times.txt found");
-            return FeedTrips.NONE;
-        }
+    /** Builds the feed's trips from its rail rows, in batches of tripBatchSize trips. */
+    FeedTrips loadStopTimes(RailStopTimes stopTimes, FeedTables tables, int tripBatchSize,
+                            List<SeatTransfers.Pair> seatTransfers) {
         FeedTripBuilder feedTrips =
-                new FeedTripBuilder(tables, notRailRules, trainNumberFeeds.needsBlocks(tables.source()));
-        TripRowBatcher<GtfsStopTime> batcher = new TripRowBatcher<>(tripBatchSize, feedTrips::add);
-        int railRowsRead = 0;
-        int nonRailRowsSkipped = 0;
-        try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "stop_times.txt")) {
-            int tripCol = csv.column("trip_id");
-            int arrivalCol = csv.column("arrival_time");
-            int departureCol = csv.column("departure_time");
-            int stopCol = csv.column("stop_id");
-            int sequenceCol = csv.column("stop_sequence");
-            int pickupCol = csv.column("pickup_type");
-            int dropOffCol = csv.column("drop_off_type");
-            for (String[] row = csv.next(); row != null; row = csv.next()) {
-                String tripId = field(row, tripCol);
-                String stopId = field(row, stopCol);
-                if (tripId == null || stopId == null) continue;
-                NotRailRules.Rule notRail = tables.notRailTrips().get(tripId);
-                if (notRail != null) {
-                    tables.notRailStops().putIfAbsent(stopId, notRail);
-                    continue;
-                }
-                if (!tables.trips().containsKey(tripId)) {
-                    nonRailRowsSkipped++;
-                    continue;
-                }
-                batcher.add(tripId, new GtfsStopTime(stopId, intField(row, sequenceCol),
-                        timeOrNone(field(row, arrivalCol)), timeOrNone(field(row, departureCol)),
-                        StopAccess.of(intField(row, pickupCol), intField(row, dropOffCol))));
-                if (++railRowsRead % STOP_TIMES_PROGRESS_LOG_INTERVAL == 0) {
-                    log.info("  ... {} rail stop_times read ({} non-rail skipped), {} trips buffered",
-                            railRowsRead, nonRailRowsSkipped, batcher.bufferedTripCount());
-                }
-            }
-        }
+                new FeedTripBuilder(tables, stopTimes, notRailRules, trainNumberFeeds.needsBlocks(tables.source()));
+        TripRowBatcher batcher = new TripRowBatcher(tripBatchSize, feedTrips::add);
+        stopTimes.replay(tables.trips()::containsKey, batcher, (tripId, stopId) ->
+                tables.notRailStops().putIfAbsent(stopId, tables.notRailTrips().get(tripId)));
         int edgesAdded = batcher.finish();
         log.info("  Trips: {}, edges: {}", batcher.tripCount(), edgesAdded);
         logCoachTrips(feedTrips.coachTrips(), tables.source());
-        return feedTrips.finish(SeatTransfers.load(zipFile, tables.source(), tables.trips().keySet()));
-    }
-
-    private static int timeOrNone(String time) {
-        return time == null ? UntimedStops.NO_TIME : GtfsTime.parseSeconds(time);
+        return feedTrips.finish(seatTransfers);
     }
 
     static FeedTables feedTables(String source, FeedClock clock, Map<String, RailRoute> routes,

@@ -10,8 +10,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.zip.ZipFile;
 
-import static com.railradius.service.GtfsCsvReader.field;
-
 /** The pairs of a feed's rail trips between which passengers stay seated ({@code transfer_type} 4 in transfers.txt). */
 final class SeatTransfers {
 
@@ -29,10 +27,10 @@ final class SeatTransfers {
             int typeCol = csv.column("transfer_type");
             int fromCol = csv.column("from_trip_id");
             int toCol = csv.column("to_trip_id");
-            for (String[] row = csv.next(); row != null; row = csv.next()) {
-                if (!STAY_SEATED.equals(field(row, typeCol))) continue;
-                String from = field(row, fromCol);
-                String to = field(row, toCol);
+            while (csv.next()) {
+                if (!csv.isText(typeCol, STAY_SEATED)) continue;
+                String from = csv.text(fromCol);
+                String to = csv.text(toCol);
                 if (railTripIds.contains(from) && railTripIds.contains(to)) {
                     pairs.add(new Pair(StopIds.of(source, from), StopIds.of(source, to)));
                 }

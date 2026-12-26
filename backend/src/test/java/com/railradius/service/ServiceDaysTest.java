@@ -2,7 +2,10 @@ package com.railradius.service;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.BitSet;
+import java.util.List;
+import java.util.Random;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -91,5 +94,21 @@ class ServiceDaysTest {
             bits.set(day - baseDay);
         }
         return ServiceDays.of(bits, baseDay);
+    }
+
+    @Test
+    void theDaysOneAfterTheOtherAreItsEpochDays() {
+        Random random = new Random(1);
+        for (int i = 0; i < 1000; i++) {
+            BitSet bits = new BitSet();
+            for (int k = random.nextInt(1, 20); k > 0; k--) bits.set(random.nextInt(300));
+            ServiceDays days = ServiceDays.of(bits, random.nextInt(-200, 20_000));
+            List<Integer> found = new ArrayList<>();
+            for (int day = days.firstEpochDay(); day != ServiceDays.NO_DAY; day = days.nextEpochDay(day + 1)) {
+                found.add(day);
+            }
+            assertThat(found).isEqualTo(days.epochDays().boxed().toList()).hasSize(days.dayCount());
+        }
+        assertThat(ServiceDays.EVERY_DAY.nextEpochDay(0)).isEqualTo(ServiceDays.NO_DAY);
     }
 }

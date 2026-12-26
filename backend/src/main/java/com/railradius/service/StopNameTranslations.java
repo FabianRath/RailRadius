@@ -9,8 +9,6 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.zip.ZipFile;
 
-import static com.railradius.service.GtfsCsvReader.field;
-
 /**
  * The translated stop names of one feed's {@code translations.txt}. A translation names its stop by ID
  * ({@code record_id}) or by the untranslated name ({@code field_value}, or {@code trans_id} in the pre-2019 format,
@@ -36,19 +34,19 @@ record StopNameTranslations(Map<String, Set<String>> byStopId, Map<String, Set<S
             int legacyIdCol = csv.column("trans_id");
             int languageCol = legacyIdCol >= 0 ? csv.column("lang") : csv.column("language");
             int translationCol = csv.column("translation");
-            for (String[] row = csv.next(); row != null; row = csv.next()) {
-                String translation = field(row, translationCol);
+            while (csv.next()) {
+                String translation = csv.text(translationCol);
                 if (translation == null) continue;
-                boolean english = isEnglish(field(row, languageCol));
+                boolean english = isEnglish(csv.text(languageCol));
                 if (legacyIdCol >= 0) {
-                    translations.addByName(field(row, legacyIdCol), translation, english);
-                } else if (STOPS_TABLE.equals(field(row, tableCol)) && STOP_NAME_FIELD.equals(field(row, fieldCol))) {
-                    String recordId = field(row, recordCol);
+                    translations.addByName(csv.text(legacyIdCol), translation, english);
+                } else if (STOPS_TABLE.equals(csv.text(tableCol)) && STOP_NAME_FIELD.equals(csv.text(fieldCol))) {
+                    String recordId = csv.text(recordCol);
                     if (recordId != null) {
                         add(translations.byStopId, recordId, translation);
                         if (english) translations.englishByStopId.putIfAbsent(recordId, translation);
                     } else {
-                        translations.addByName(field(row, valueCol), translation, english);
+                        translations.addByName(csv.text(valueCol), translation, english);
                     }
                 }
             }

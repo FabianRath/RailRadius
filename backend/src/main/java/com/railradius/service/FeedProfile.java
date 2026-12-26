@@ -15,8 +15,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.zip.ZipFile;
 
-import static com.railradius.service.GtfsCsvReader.field;
-
 /**
  * What a feed's rail trips serve in the next 4 weeks, or in the last 4 weeks of a feed that has ended: enough to tell
  * whether a new version of the feed lost trains, stations or its clock ({@link FeedGate}).
@@ -29,6 +27,9 @@ import static com.railradius.service.GtfsCsvReader.field;
 record FeedProfile(FeedTimespan timespan, Collection<ServedPlace> stations, Map<Long, Integer> departures,
                    double brokenTripsShare) {
 
+    /** A row of trips.txt by its raw IDs; serviceId is null if missing. */
+    private record RailTrip(String id, String serviceId) {}
+
     static final int DAYS = 28;
     static final int MINUTES_PER_DAY = 24 * 60;
     // Areas of ~2 km, so a departure is found again although its stop has another ID or moved a little
@@ -38,13 +39,16 @@ record FeedProfile(FeedTimespan timespan, Collection<ServedPlace> stations, Map<
     /** Empty if no service of the feed runs on any day. */
     static Optional<FeedProfile> read(ZipFile zipFile, String source, LocalDate today) throws IOException {
         Map<String, ServiceDays> calendar = ServiceCalendarReader.load(zipFile);
-        Optional<FeedTimespan> timespan = FeedTimespan.read(zipFile, source, calendar);
-        if (timespan.isEmpty()) return Optional.empty();
+        if (FeedValidity.of(calendar).isEmpty()) return Optional.empty();
+        List<RailTrip> railTrips = new ArrayList<>();
+        RailServices services = RailServices.read(zipFile, source,
+                (tripId, serviceId) -> railTrips.add(new RailTrip(tripId, serviceId)));
+        Optional<FeedTimespan> timespan = FeedTimespan.of(source, calendar, services);
         LocalDate lastStart = timespan.get().validity().lastDay().minusDays(DAYS - 1);
         boolean ended = timespan.get().trains(today, DAYS) == 0;
         int firstDay = (int) (ended && lastStart.isBefore(today) ? lastStart : today).toEpochDay();
         Set<String> undatedTrips = new HashSet<>();
-        Map<String, Integer> daysByTrip = daysByTrip(zipFile, source, calendar, firstDay, undatedTrips);
+        Map<String, Integer> daysByTrip = daysByTrip(railTrips, calendar, firstDay, undatedTrips);
 
         GtfsStopLoader stopLoader = new GtfsStopLoader();
         Map<String, GtfsStopLoader.GtfsStop> stops = stopLoader.load(zipFile);
@@ -53,25 +57,28 @@ record FeedProfile(FeedTimespan timespan, Collection<ServedPlace> stations, Map<
         Map<String, ServedPlace> stations = new HashMap<>();
         Map<Long, Integer> departures = new HashMap<>();
         Set<String> tripsWithStops = new HashSet<>();
+        KnownIds tripIds = new KnownIds(daysByTrip.keySet());
+        GtfsCsvReader.SharedTexts stopIds = new GtfsCsvReader.SharedTexts();
         try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "stop_times.txt")) {
             int tripCol = csv.column("trip_id");
             int stopCol = csv.column("stop_id");
             int departureCol = csv.column("departure_time");
-            for (String[] row = csv.next(); row != null; row = csv.next()) {
-                String tripId = field(row, tripCol);
-                Integer days = daysByTrip.get(tripId);
-                GtfsStopLoader.GtfsStop stop = days == null ? null : stops.get(field(row, stopCol));
+            while (csv.next()) {
+                int trip = csv.indexIn(tripCol, tripIds);
+                if (trip == KnownIds.UNKNOWN) continue;
+                GtfsStopLoader.GtfsStop stop = stops.get(csv.sharedText(stopCol, stopIds));
                 if (stop == null) continue;
+                String tripId = tripIds.id(trip);
                 tripsWithStops.add(tripId);
                 GtfsStopLoader.GtfsStop station = stops.getOrDefault(stop.parentStation(), stop);
                 // The loader leaves out stops without a position too
                 if (station.lat() == 0 && station.lon() == 0) continue;
                 stations.computeIfAbsent(station.stopId(), id ->
                         new ServedPlace(id, station.name(), station.lat(), station.lon()));
-                String departure = field(row, departureCol);
-                if (departure == null) continue;
-                int minute = GtfsTime.minuteOfDay(GtfsTime.parseSeconds(departure)) + shiftMinutes;
-                departures.merge(departureKey(station.lat(), station.lon(), minute), days, Integer::sum);
+                if (csv.isBlank(departureCol)) continue;
+                int minute = GtfsTime.minuteOfDay(csv.seconds(departureCol)) + shiftMinutes;
+                departures.merge(departureKey(station.lat(), station.lon(), minute), daysByTrip.get(tripId),
+                        Integer::sum);
             }
         }
         Set<String> undated = undatedTrips.stream().filter(tripsWithStops::contains).collect(Collectors.toSet());
@@ -84,25 +91,14 @@ record FeedProfile(FeedTimespan timespan, Collection<ServedPlace> stations, Map<
      * Raw trip ID -> days it runs from firstDay on, for the feed's rail trips that run then. Adds the trips whose
      * service is not in the calendar to undatedTrips.
      */
-    private static Map<String, Integer> daysByTrip(ZipFile zipFile, String source, Map<String, ServiceDays> calendar,
-                                                   int firstDay, Set<String> undatedTrips) throws IOException {
-        Set<String> routes = RailServices.railRoutes(zipFile, source).keySet();
-        Set<String> placeholderTrips = new PlaceholderTrips().tripsOf(source);
+    private static Map<String, Integer> daysByTrip(List<RailTrip> railTrips, Map<String, ServiceDays> calendar,
+                                                   int firstDay, Set<String> undatedTrips) {
         Map<String, Integer> daysByTrip = new HashMap<>();
-        try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "trips.txt")) {
-            int routeCol = csv.column("route_id");
-            int serviceCol = csv.column("service_id");
-            int tripCol = csv.column("trip_id");
-            for (String[] row = csv.next(); row != null; row = csv.next()) {
-                String tripId = field(row, tripCol);
-                if (tripId == null || !routes.contains(field(row, routeCol)) || placeholderTrips.contains(tripId)) {
-                    continue;
-                }
-                ServiceDays service = calendar.get(field(row, serviceCol));
-                int days = service == null ? DAYS : service.from(firstDay).before(firstDay + DAYS).dayCount();
-                if (service == null) undatedTrips.add(tripId);
-                if (days > 0) daysByTrip.put(tripId, days);
-            }
+        for (RailTrip trip : railTrips) {
+            ServiceDays service = calendar.get(trip.serviceId());
+            int days = service == null ? DAYS : service.from(firstDay).before(firstDay + DAYS).dayCount();
+            if (service == null) undatedTrips.add(trip.id());
+            if (days > 0) daysByTrip.put(trip.id(), days);
         }
         return daysByTrip;
     }

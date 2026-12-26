@@ -173,30 +173,41 @@ public class FeedDownloader {
 
     /** The download itself, or a bundle's parts with rail routes, unpacked next to their zips. */
     private List<Candidate> candidates(String source, Path download, Path target) throws IOException {
+        List<Candidate> railParts = new ArrayList<>();
         try (ZipFile zipFile = new ZipFile(download.toFile())) {
             List<FeedBundle.Part> parts = FeedBundle.parts(zipFile);
             if (parts.isEmpty()) return List.of(new Candidate(source, download, target));
-            List<Candidate> railParts = new ArrayList<>();
             for (FeedBundle.Part part : parts) {
                 String partSource = FeedFiles.partSource(source, part.name());
                 Path partTarget = target.resolveSibling(FeedFiles.zipName(partSource));
                 Path file = partTarget.resolveSibling(partTarget.getFileName() + PART_SUFFIX);
-                FeedBundle.extract(zipFile, part, file);
-                if (hasRailRoutes(file, partSource)) {
-                    railParts.add(new Candidate(partSource, file, partTarget));
-                } else {
-                    Files.delete(file);
+                boolean isRail = false;
+                try {
+                    FeedBundle.extract(zipFile, part, file);
+                    isRail = hasRailRoutes(file, partSource);
+                    if (isRail) railParts.add(new Candidate(partSource, file, partTarget));
+                } finally {
+                    if (!isRail) Files.deleteIfExists(file);
                 }
             }
             return railParts;
+        } catch (IOException e) {
+            // Whoever calls this can't know of them
+            for (Candidate railPart : railParts) Files.deleteIfExists(railPart.file());
+            throw e;
         }
     }
 
+    /** False also for what is no zip at all; a zip that is damaged throws, as its routes can't be known. */
     private boolean hasRailRoutes(Path zip, String source) throws IOException {
-        try (ZipFile zipFile = new ZipFile(zip.toFile())) {
-            return RailTripReader.hasRailRoutes(zipFile, source, routeTypes);
+        ZipFile opened;
+        try {
+            opened = new ZipFile(zip.toFile());
         } catch (ZipException e) {
             return false;
+        }
+        try (ZipFile zipFile = opened) {
+            return RailTripReader.hasRailRoutes(zipFile, source, routeTypes);
         }
     }
 

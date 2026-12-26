@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 /**
@@ -51,6 +50,9 @@ final class NotRailRules {
     }
 
     private final List<Rule> rules;
+    // source -> agency name or route name -> the first rule that names it
+    private final Map<String, Map<String, Rule>> agencyRules = new HashMap<>();
+    private final Map<String, Map<String, Rule>> routeRules = new HashMap<>();
     // source -> raw stop ID -> rule: a feed may have a thousand, looked up for every stop_times row
     private final Map<String, Map<String, Rule>> stopRules = new HashMap<>();
     // source -> "from|to" in both orders -> rule
@@ -60,7 +62,11 @@ final class NotRailRules {
         rules = ResourceLines.readUnderHeadings(RULES_RESOURCE).stream()
                 .map(line -> parse(line.line(), line.heading())).toList();
         for (Rule rule : rules) {
-            if (rule.kind == Kind.STOP) {
+            if (rule.kind == Kind.AGENCY) {
+                agencyRules.computeIfAbsent(rule.source, k -> new HashMap<>()).putIfAbsent(rule.value, rule);
+            } else if (rule.kind == Kind.ROUTE) {
+                routeRules.computeIfAbsent(rule.source, k -> new HashMap<>()).putIfAbsent(rule.value, rule);
+            } else if (rule.kind == Kind.STOP) {
                 stopRules.computeIfAbsent(rule.source, k -> new HashMap<>()).put(rule.value, rule);
             } else if (rule.kind == Kind.EDGE) {
                 String[] stops = rule.value.split(Pattern.quote(EDGE_SEPARATOR));
@@ -77,12 +83,13 @@ final class NotRailRules {
 
     /** The rule that makes every route of the agency not rail. */
     Optional<Rule> ofAgency(String source, String agencyName) {
-        return find(source, Kind.AGENCY, rule -> rule.value.equals(agencyName));
+        return Optional.ofNullable(agencyRules.getOrDefault(source, Map.of()).get(agencyName));
     }
 
     /** The rule that makes every route of that name not rail: its short name, or its long name if it has none. */
     Optional<Rule> ofRoute(String source, String routeName) {
-        return find(source, Kind.ROUTE, rule -> rule.value.equals(routeName));
+        return routeName == null ? Optional.empty()
+                : Optional.ofNullable(routeRules.getOrDefault(source, Map.of()).get(routeName));
     }
 
     /** The rule that makes every trip of the route not rail, by its agency or its name. */
@@ -120,17 +127,19 @@ final class NotRailRules {
                 : Optional.ofNullable(sourceEdges.get(edgeKey(fromStopId, toStopId)));
     }
 
+    /** The raw stop IDs at which one of the feed's {@link #cutBetween} rules ends. */
+    Set<String> cutEdgeStops(String source) {
+        Set<String> stops = new HashSet<>();
+        edgeRules.getOrDefault(source, Map.of()).keySet()
+                .forEach(key -> stops.addAll(List.of(key.split(Pattern.quote(EDGE_SEPARATOR)))));
+        return stops;
+    }
+
     /** The raw stop IDs the feed's stop and edge rules name, which the feed must have. */
     Set<String> namedStops(String source) {
         Set<String> named = new HashSet<>(cutStops(source).keySet());
-        edgeRules.getOrDefault(source, Map.of()).keySet()
-                .forEach(key -> named.addAll(List.of(key.split(Pattern.quote(EDGE_SEPARATOR)))));
+        named.addAll(cutEdgeStops(source));
         return named;
-    }
-
-    private Optional<Rule> find(String source, Kind kind, Predicate<Rule> matches) {
-        return rules.stream().filter(rule -> rule.source.equals(source) && rule.kind == kind).filter(matches)
-                .findFirst();
     }
 
     // Format: source;agency;agency_name, source;route;route name, source;stop-prefix;raw stop ID prefix,

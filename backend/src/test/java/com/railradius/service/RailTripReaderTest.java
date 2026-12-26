@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.Set;
 import java.util.zip.ZipFile;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -42,7 +43,8 @@ class RailTripReaderTest {
         RailTripReader.RailRoute route = new RailTripReader.RailRoute("R", null, null, null, null);
         try (ZipFile zipFile = new ZipFile(zip.toFile())) {
             return RailTripReader.loadRailTrips(zipFile, Map.of("R", route), categoryColumn, DataQuality.EXACT,
-                    source, new TwoLanguageNames()).get(tripId);
+                    source, new TwoLanguageNames(),
+                    new RailServices.Counter(Map.of(), Set.of(), TripFrequencies.NONE)).get(tripId);
         }
     }
 }

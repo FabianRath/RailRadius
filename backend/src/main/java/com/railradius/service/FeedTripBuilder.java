@@ -2,7 +2,6 @@ package com.railradius.service;
 
 import com.railradius.model.Station;
 import com.railradius.service.GtfsTripLoader.FeedTables;
-import com.railradius.service.GtfsTripLoader.GtfsStopTime;
 import com.railradius.service.RailTripReader.RailTrip;
 import com.railradius.util.Coordinates;
 import com.railradius.util.GtfsTime;
@@ -16,6 +15,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -35,17 +35,24 @@ final class FeedTripBuilder {
     // Two stops this near are less than 19 km apart, too short a hop to be too fast (StationSanity)
     private static final double SHORT_HOP_DEG = 0.12;
 
-    /** A raw stop as the feed's trips need it; station is null for one without a place. */
-    private record Stop(String rawId, Station station, int number, NotRailRules.Rule cutRule) {}
+    /**
+     * A raw stop as the feed's trips need it; station is null for one without a place. A coach rule drops the trips
+     * that call there, a cut rule cuts them, and at the end of a cut edge the next stop decides.
+     */
+    private record Stop(String rawId, Station station, int number, boolean hidden, NotRailRules.Rule coachRule,
+                        NotRailRules.Rule cutRule, boolean endsCutEdge) {}
 
     private record ClockMove(ServiceDays days, int earliestSeconds) {}
 
     private final FeedTables tables;
+    private final RailStopTimes rows;
     private final NotRailRules notRailRules;
     private final boolean keepsVehicleRuns;
     private final Map<String, NotRailRules.Rule> cutStops;
+    private final Set<String> cutEdgeStops;
     private final boolean movesTimes;
-    private final Map<String, Stop> stops = new HashMap<>();
+    // By their numbers in the rows
+    private final Stop[] stops;
     private final Map<String, Integer> stationNumbers = new HashMap<>();
     private final List<Station> stations = new ArrayList<>();
     private final Map<ClockMove, List<FeedClock.Part>> clockParts = new HashMap<>();
@@ -55,6 +62,7 @@ final class FeedTripBuilder {
     // The trip in hand: its first `count` stops
     private int count;
     private Stop[] stop = new Stop[0];
+    private int[] sequences;
     private int[] arrivals;
     private int[] departures;
     private byte[] access;
@@ -63,20 +71,23 @@ final class FeedTripBuilder {
     private int skippedNoStation;
     private int droppedTooFast;
 
-    FeedTripBuilder(FeedTables tables, NotRailRules notRailRules, boolean keepsVehicleRuns) {
+    FeedTripBuilder(FeedTables tables, RailStopTimes rows, NotRailRules notRailRules, boolean keepsVehicleRuns) {
         this.tables = tables;
+        this.rows = rows;
+        this.stops = new Stop[rows.stopCount()];
         this.notRailRules = notRailRules;
         this.keepsVehicleRuns = keepsVehicleRuns;
         this.cutStops = notRailRules.cutStops(tables.source());
+        this.cutEdgeStops = notRailRules.cutEdgeStops(tables.source());
         this.movesTimes = !tables.clock().zone().equals(FeedClock.REFERENCE_ZONE);
     }
 
     /** Adds a batch of trips by their raw IDs, in the order of the map; returns how many legs they have. */
-    int add(Map<String, List<GtfsStopTime>> stopTimesByTrip) {
+    int add(Map<String, TripRows> rowsByTrip) {
         int legsBefore = legsAdded;
         skippedNoStation = 0;
         droppedTooFast = 0;
-        stopTimesByTrip.forEach(this::addTrip);
+        rowsByTrip.forEach(this::addTrip);
         if (droppedTooFast > 0) {
             log.warn("  Batch: {} trips dropped for placeholder times (hops faster than any train)", droppedTooFast);
         }
@@ -92,13 +103,10 @@ final class FeedTripBuilder {
         return coachTrips;
     }
 
-    private void addTrip(String rawTripId, List<GtfsStopTime> stopTimes) {
-        if (!tables.hiddenRawStops().isEmpty()) {
-            stopTimes.removeIf(stopTime -> tables.hiddenRawStops().contains(stopTime.stopId()));
-        }
-        if (isCoach(stopTimes)) return;
-        stopTimes.sort(Comparator.comparingInt(GtfsStopTime::sequence));
-        take(stopTimes);
+    private void addTrip(String rawTripId, TripRows tripRows) {
+        take(tripRows);
+        if (isCoach()) return;
+        sortBySequence();
         fillUntimedStops();
         takeDayOffLateArrivals();
         if (hasPlaceholderTimes()) {
@@ -124,33 +132,71 @@ final class FeedTripBuilder {
         }
     }
 
-    private boolean isCoach(List<GtfsStopTime> stopTimes) {
-        if (tables.coachStops().isEmpty()) return false;
-        for (GtfsStopTime stopTime : stopTimes) {
-            NotRailRules.Rule rule = tables.coachStops().get(stopTime.stopId());
+    private boolean isCoach() {
+        for (int i = 0; i < count; i++) {
+            NotRailRules.Rule rule = stop[i].coachRule();
             if (rule == null) continue;
             coachTrips.merge(rule, 1, Integer::sum);
-            stopTimes.forEach(st -> tables.notRailStops().putIfAbsent(st.stopId(), rule));
+            for (int k = 0; k < count; k++) tables.notRailStops().putIfAbsent(stop[k].rawId(), rule);
             return true;
         }
         return false;
     }
 
-    private void take(List<GtfsStopTime> stopTimes) {
-        count = stopTimes.size();
-        if (stop.length < count) {
-            stop = new Stop[2 * count];
-            arrivals = new int[2 * count];
-            departures = new int[2 * count];
-            access = new byte[2 * count];
+    /** Takes the trip's stop times in hand, without those at hidden stops, in the order of the file. */
+    private void take(TripRows tripRows) {
+        count = 0;
+        for (int range = 0; range < tripRows.rangeCount(); range++) {
+            int rowCount = tripRows.endRow(range) - tripRows.firstRow(range);
+            if (stop.length < count + rowCount) growTo(2 * (count + rowCount));
+            for (int row = tripRows.firstRow(range); row < tripRows.endRow(range); row++) {
+                Stop at = stopOf(rows.stop(row));
+                if (at.hidden()) continue;
+                stop[count] = at;
+                sequences[count] = rows.sequence(row);
+                arrivals[count] = rows.arrivalSeconds(row);
+                departures[count] = rows.departureSeconds(row);
+                access[count++] = rows.access(row);
+            }
         }
-        for (int i = 0; i < count; i++) {
-            GtfsStopTime stopTime = stopTimes.get(i);
-            stop[i] = stops.computeIfAbsent(stopTime.stopId(), this::stopOf);
-            arrivals[i] = stopTime.arrivalSeconds();
-            departures[i] = stopTime.departureSeconds();
-            access[i] = stopTime.access();
+    }
+
+    private void growTo(int capacity) {
+        stop = Arrays.copyOf(stop, capacity);
+        sequences = sequences == null ? new int[capacity] : Arrays.copyOf(sequences, capacity);
+        arrivals = arrivals == null ? new int[capacity] : Arrays.copyOf(arrivals, capacity);
+        departures = departures == null ? new int[capacity] : Arrays.copyOf(departures, capacity);
+        access = access == null ? new byte[capacity] : Arrays.copyOf(access, capacity);
+    }
+
+    /** By insertion, as nearly every trip is in order; stops with one sequence number stay in the order of the file. */
+    private void sortBySequence() {
+        for (int i = 1; i < count; i++) {
+            int sequence = sequences[i];
+            if (sequences[i - 1] <= sequence) continue;
+            Stop moved = stop[i];
+            int arrival = arrivals[i];
+            int departure = departures[i];
+            byte stopAccess = access[i];
+            int to = i;
+            for (; to > 0 && sequences[to - 1] > sequence; to--) {
+                stop[to] = stop[to - 1];
+                sequences[to] = sequences[to - 1];
+                arrivals[to] = arrivals[to - 1];
+                departures[to] = departures[to - 1];
+                access[to] = access[to - 1];
+            }
+            stop[to] = moved;
+            sequences[to] = sequence;
+            arrivals[to] = arrival;
+            departures[to] = departure;
+            access[to] = stopAccess;
         }
+    }
+
+    private Stop stopOf(int number) {
+        if (stops[number] == null) stops[number] = stopOf(rows.stopId(number));
+        return stops[number];
     }
 
     private Stop stopOf(String rawId) {
@@ -160,7 +206,8 @@ final class FeedTripBuilder {
             stations.add(station);
             return stations.size() - 1;
         });
-        return new Stop(rawId, station, number, cutStops.get(rawId));
+        return new Stop(rawId, station, number, tables.hiddenRawStops().contains(rawId),
+                tables.coachStops().get(rawId), cutStops.get(rawId), cutEdgeStops.contains(rawId));
     }
 
     private void fillUntimedStops() {
@@ -236,7 +283,8 @@ final class FeedTripBuilder {
                 first = i + 1;
                 continue;
             }
-            NotRailRules.Rule edgeRule = i == first ? null : notRailRules
+            boolean mayBeCut = i > first && stop[i - 1].endsCutEdge() && stop[i].endsCutEdge();
+            NotRailRules.Rule edgeRule = !mayBeCut ? null : notRailRules
                     .cutBetween(tables.source(), stop[i - 1].rawId(), stop[i].rawId()).orElse(null);
             if (edgeRule != null) {
                 tables.notRailStops().putIfAbsent(stop[i - 1].rawId(), edgeRule);

@@ -14,6 +14,9 @@ public record ServiceDays(int firstWord, long[] words) {
     /** For trips whose feed has no calendar or whose service is not in it. Compared by identity. */
     static final ServiceDays EVERY_DAY = new ServiceDays(0, new long[0]);
 
+    /** After every day. */
+    static final int NO_DAY = Integer.MAX_VALUE;
+
     private static final int DAYS_PER_WORD = Long.SIZE;
 
     /** The days of {@code bits}, where bit i is epoch day {@code baseDay + i}. */
@@ -90,7 +93,27 @@ public record ServiceDays(int firstWord, long[] words) {
 
     /** The number of days it runs; 0 for {@link #EVERY_DAY}. */
     int dayCount() {
-        return Arrays.stream(words).mapToInt(Long::bitCount).sum();
+        int count = 0;
+        for (long word : words) count += Long.bitCount(word);
+        return count;
+    }
+
+    /** The first day it runs; not defined for an empty service or {@link #EVERY_DAY}. */
+    int firstEpochDay() {
+        return firstWord * DAYS_PER_WORD + Long.numberOfTrailingZeros(words[0]);
+    }
+
+    /** The first day it runs from {@code epochDay} on; {@link #NO_DAY} if there is none, as for {@link #EVERY_DAY}. */
+    int nextEpochDay(int epochDay) {
+        int day = Math.max(epochDay, firstWord * DAYS_PER_WORD);
+        int word = Math.floorDiv(day, DAYS_PER_WORD) - firstWord;
+        if (word >= words.length) return NO_DAY;
+        long rest = words[word] & -1L << Math.floorMod(day, DAYS_PER_WORD);
+        while (rest == 0) {
+            if (++word == words.length) return NO_DAY;
+            rest = words[word];
+        }
+        return (firstWord + word) * DAYS_PER_WORD + Long.numberOfTrailingZeros(rest);
     }
 
     /** The last day it runs; not defined for an empty service or {@link #EVERY_DAY}. */
