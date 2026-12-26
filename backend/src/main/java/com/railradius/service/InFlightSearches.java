@@ -46,8 +46,6 @@ final class InFlightSearches {
             log.info("  Search: {} x{} waits for an equal search", key.startId(), key.maxTransfers());
             Optional<CompactResult> result = await(other, whileWaiting).filter(isCurrent);
             if (result.isPresent()) return result.get();
-            // Dropped here too, so the next try need not wait for its finally
-            running.remove(key, other);
         }
     }
 
@@ -59,11 +57,17 @@ final class InFlightSearches {
     }
 
     // A search that stopped without a result for others (its client is gone, or nothing was searched) is cancelled,
-    // so its waiters search themselves
+    // so its waiters search themselves. It is taken out before they hear of its end: who searches again at once must
+    // not join it once more
     private Optional<CompactResult> lead(SearchOptions key, CompletableFuture<CompactResult> mine,
                                          Supplier<Optional<CompactResult>> search) {
         try {
-            Optional<CompactResult> result = search.get();
+            Optional<CompactResult> result;
+            try {
+                result = search.get();
+            } finally {
+                running.remove(key, mine);
+            }
             result.ifPresentOrElse(mine::complete, () -> mine.cancel(false));
             return result;
         } catch (CancellationException e) {
@@ -72,8 +76,6 @@ final class InFlightSearches {
         } catch (RuntimeException | Error e) {
             mine.completeExceptionally(e);
             throw e;
-        } finally {
-            running.remove(key, mine);
         }
     }
 
