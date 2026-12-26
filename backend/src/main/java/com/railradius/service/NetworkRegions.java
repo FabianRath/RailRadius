@@ -48,47 +48,36 @@ public class NetworkRegions {
     /** Sets the region of every station of the merged network. */
     void assign(RailNetwork network) {
         List<Station> stations = List.copyOf(network.stations());
-        Map<String, Integer> indexes = new HashMap<>(stations.size() * 2);
-        for (int i = 0; i < stations.size(); i++) {
-            indexes.put(stations.get(i).getId(), i);
-        }
-        int[] parent = connectedByTrips(network, indexes);
+        int[] parent = connectedByTrips(network);
         // Per network (its root station), how many of its stations lie in each region's countries
         Map<Integer, Map<String, Integer>> counts = new HashMap<>();
-        for (int i = 0; i < stations.size(); i++) {
-            Map<String, Integer> networkCounts = counts.computeIfAbsent(root(parent, i), k -> new TreeMap<>());
-            String country = stations.get(i).getCountry();
+        for (Station station : stations) {
+            int root = root(parent, network.stationNumber(station.getId()));
+            Map<String, Integer> networkCounts = counts.computeIfAbsent(root, k -> new TreeMap<>());
+            String country = station.getCountry();
             String region = country == null ? null : regionByCountry.get(country);
             if (region != null) networkCounts.merge(region, 1, Integer::sum);
         }
         Map<Integer, String> networkRegion = new HashMap<>(counts.size() * 2);
         counts.forEach((root, regionCounts) -> networkRegion.put(root, regionOf(regionCounts)));
         Map<String, Integer> stationsPerRegion = new TreeMap<>();
-        for (int i = 0; i < stations.size(); i++) {
-            String region = networkRegion.get(root(parent, i));
-            stations.get(i).setRegion(region);
+        for (Station station : stations) {
+            String region = networkRegion.get(root(parent, network.stationNumber(station.getId())));
+            station.setRegion(region);
             stationsPerRegion.merge(region, 1, Integer::sum);
         }
         log.info("Regions: {} stations each, in {} networks", stationsPerRegion, counts.size());
     }
 
-    /** Union-find parents: the stations each trip calls at are one set. */
-    private static int[] connectedByTrips(RailNetwork network, Map<String, Integer> indexes) {
-        int[] parent = new int[indexes.size()];
+    /** Union-find parents by station number: the stations each trip calls at are one set. */
+    private static int[] connectedByTrips(RailNetwork network) {
+        int[] parent = new int[network.numberedStationCount()];
         for (int i = 0; i < parent.length; i++) {
             parent[i] = i;
         }
-        for (String tripId : network.tripIds()) {
-            Integer first = null;
-            for (String stopId : network.getStopsOnTrip(tripId)) {
-                Integer station = indexes.get(stopId);
-                if (station == null) continue;
-                if (first == null) {
-                    first = station;
-                } else {
-                    parent[root(parent, station)] = root(parent, first);
-                }
-            }
+        StationEdges edges = network.neighbors();
+        for (int edge = 0; edge < edges.size(); edge++) {
+            parent[root(parent, edges.to(edge))] = root(parent, edges.from(edge));
         }
         return parent;
     }

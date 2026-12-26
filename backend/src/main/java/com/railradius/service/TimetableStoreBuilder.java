@@ -1,14 +1,13 @@
 package com.railradius.service;
 
-import com.railradius.model.Connection;
 
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 
 /** Lays out {@link MergedTrips} as the arrays of a {@link TimetableStore}. */
 final class TimetableStoreBuilder {
@@ -37,18 +36,18 @@ final class TimetableStoreBuilder {
 
     static Parts parts(MergedTrips merged) {
         List<MergedTrips.Trip> trips = merged.trips();
-        Events events = events(trips);
+        Events events = events(merged);
         DayPatterns.Builder dayPatterns = new DayPatterns.Builder();
         int[] tripDayPattern = trips.stream().mapToInt(trip -> dayPatterns.intern(trip.days())).toArray();
         byte[] tripQuality = new byte[trips.size()];
         for (int trip = 0; trip < tripQuality.length; trip++) {
-            tripQuality[trip] = trips.get(trip).quality().bits(trips.get(trip).theoretical());
+            tripQuality[trip] = trips.get(trip).quality().bits(trips.get(trip).isTheoretical());
         }
         Map<String, Integer> routeNameIndexes = new HashMap<>();
         int[] tripRouteName = trips.stream().mapToInt(trip -> routeNameIndex(trip, routeNameIndexes)).toArray();
         PackedStrings tripIds = PackedStrings.of(trips.stream().map(MergedTrips.Trip::tripId).toList());
-        Departures departures = departures(merged.stationIndexes().size(), events.station(), events.depSec());
-        StationTable stations = StationTable.of(inIndexOrder(merged.stationIndexes()));
+        Departures departures = departures(merged.stationIds().size(), events.station(), events.depSec());
+        StationTable stations = StationTable.of(merged.stationIds());
         return new Parts(stations, events.tripFirstEvent(), events.station(), events.depSec(), events.arrSec(),
                 EventAccess.of(trips, events.tripFirstEvent()),
                 dayPatterns.build(), tripDayPattern, tripQuality,
@@ -80,37 +79,36 @@ final class TimetableStoreBuilder {
                 tripQuality, routeNames, tripRouteName, tripIds, departures.start(), departures.seconds(), departures.events());
     }
 
-    private static Events events(List<MergedTrips.Trip> trips) {
+    private static Events events(MergedTrips merged) {
+        List<MergedTrips.Trip> trips = merged.trips();
         int[] tripFirstEvent = new int[trips.size() + 1];
         for (int trip = 0; trip < trips.size(); trip++) {
-            tripFirstEvent[trip + 1] = tripFirstEvent[trip] + trips.get(trip).stops().size();
+            tripFirstEvent[trip + 1] = tripFirstEvent[trip] + trips.get(trip).stopCount();
         }
         int eventCount = tripFirstEvent[trips.size()];
         int[] station = new int[eventCount];
         int[] depSec = new int[eventCount];
         int[] arrSec = new int[eventCount];
-        Arrays.fill(depSec, TimetableStore.NO_LEG);
-        Arrays.fill(arrSec, TimetableStore.NO_LEG);
-        for (int trip = 0; trip < trips.size(); trip++) {
-            MergedTrips.Trip merged = trips.get(trip);
+        IntStream.range(0, trips.size()).parallel().forEach(trip -> {
+            MergedTrips.Trip stops = trips.get(trip);
             int first = tripFirstEvent[trip];
-            System.arraycopy(merged.stationIndexes(), 0, station, first, merged.stationIndexes().length);
-            Connection[] legs = merged.legConnections();
-            for (int leg = 0; leg < legs.length; leg++) {
-                if (legs[leg] == null) continue;
-                depSec[first + leg] = legs[leg].getDepartureTimeSeconds();
-                arrSec[first + leg + 1] = legs[leg].getArrivalTimeSeconds();
+            stops.columns().copyTimes(stops.index(), depSec, arrSec, first);
+            for (int stop = 0; stop < stops.stopCount(); stop++) {
+                station[first + stop] = merged.stationIndexes()[stops.station(stop)];
             }
-        }
+        });
         return new Events(tripFirstEvent, station, depSec, arrSec);
     }
 
-    /** The trip's line: every connection carries its route's name. A joined train's names are {@link #lineOf}. */
+    /** The trip's line. A joined train's names are {@link #lineOf}. */
     private static int routeNameIndex(MergedTrips.Trip trip, Map<String, Integer> routeNameIndexes) {
-        List<String> names = Arrays.stream(trip.legConnections()).filter(Objects::nonNull)
-                .map(Connection::getRouteName).filter(Objects::nonNull).distinct().toList();
-        if (names.isEmpty()) return TimetableStore.NO_ROUTE_NAME;
-        return routeNameIndexes.computeIfAbsent(lineOf(names), name -> routeNameIndexes.size());
+        String line = trip.routeName();
+        if (trip.columns().hasSeveralLines(trip.index())) {
+            List<String> names = trip.columns().lines(trip.index());
+            line = names.isEmpty() ? null : lineOf(names);
+        }
+        if (line == null) return TimetableStore.NO_ROUTE_NAME;
+        return routeNameIndexes.computeIfAbsent(line, name -> routeNameIndexes.size());
     }
 
     /**
@@ -146,9 +144,8 @@ final class TimetableStoreBuilder {
         }
         int[] seconds = new int[keys.length];
         int[] departureEvents = new int[keys.length];
-        for (int station = 0; station < stationCount; station++) {
-            Arrays.sort(keys, start[station], start[station + 1]);
-        }
+        IntStream.range(0, stationCount).parallel()
+                .forEach(station -> Arrays.sort(keys, start[station], start[station + 1]));
         for (int position = 0; position < keys.length; position++) {
             seconds[position] = (int) (keys[position] >>> SECONDS_SHIFT);
             departureEvents[position] = (int) (keys[position] & EVENT_MASK);

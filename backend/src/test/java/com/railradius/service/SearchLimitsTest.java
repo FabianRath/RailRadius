@@ -7,11 +7,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.railradius.model.Connection;
 import com.railradius.model.Station;
 import com.railradius.service.MergedTrips.Trip;
-import java.util.ArrayList;
 import java.util.BitSet;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -60,15 +57,16 @@ class SearchLimitsTest {
 
     @Test
     void aTripTheEngineCantTakeIsLeftOutAndTheOthersAreSearched() {
-        RailNetwork network = new RailNetwork();
+        TestNetwork network = new TestNetwork();
         add(network, "x:long", everyMinute(SearchLimits.MAX_STOPS + 1));
         add(network, "x:short", everyMinute(3));
 
-        TimetableStore store = TimetableStore.build(network, TODAY);
+        TimetableStore store = network.store(TODAY);
 
         assertThat(store.tripCount()).isEqualTo(1);
         assertThat(store.tripId(0)).isEqualTo("x:short");
-        assertThat(network.leftOutTrips()).containsExactly("x:long from Stop 0 to Stop 127: 128 stops, at most 127");
+        assertThat(network.built().leftOutTrips())
+                .containsExactly("x:long from Stop 0 to Stop 127: 128 stops, at most 127");
         assertThatCode(() -> limits.check(store, TODAY)).doesNotThrowAnyException();
     }
 
@@ -76,9 +74,7 @@ class SearchLimitsTest {
     void aStoreWithTooManyDifferentDaysIsRefused() {
         List<Trip> trips = IntStream.range(1, TOO_MANY_DAY_PATTERNS).mapToObj(pattern -> {
             BitSet days = BitSet.valueOf(new long[] {pattern});
-            Trip trip = everyMinute(2);
-            return new Trip("x:" + pattern, trip.stops(), trip.stationIndexes(), trip.access(), trip.legConnections(),
-                    ServiceDays.of(days, TODAY), ServiceDays.of(days, TODAY), DataQuality.EXACT, false, 0);
+            return everyMinute(2).withDays(ServiceDays.of(days, TODAY), ServiceDays.of(days, TODAY));
         }).toList();
 
         assertThatThrownBy(() -> limits.check(store(trips), TODAY)).isInstanceOf(IllegalStateException.class);
@@ -86,23 +82,22 @@ class SearchLimitsTest {
 
     /** Past every rule for single trips, as the store would be without them. */
     private static TimetableStore store(List<Trip> trips) {
-        Map<String, Integer> stationIndexes = new HashMap<>();
-        trips.forEach(trip -> {
-            for (int stop = 0; stop < trip.stops().size(); stop++) {
-                stationIndexes.put(trip.stops().get(stop), trip.stationIndexes()[stop]);
-            }
-        });
-        return TimetableStore.of(new MergedTrips(trips, stationIndexes, trips.size()));
+        int stationCount = trips.stream().mapToInt(Trip::stopCount).max().orElseThrow();
+        return TimetableStore.of(new MergedTrips(trips, IntStream.range(0, stationCount).toArray(),
+                IntStream.range(0, stationCount).mapToObj(station -> "x:" + station).toList()));
     }
 
-    private static void add(RailNetwork network, String tripId, Trip trip) {
-        trip.stops().forEach(id -> network.addStationIfAbsent(Station.builder().id(id)
-                .name("Stop " + id.substring(2)).latitude(0.0).longitude(Double.parseDouble(id.substring(2)) / 10)
-                .build()));
-        network.addTrip(tripId, trip.stops(), new TripInfo(null, null, null), null, DataQuality.EXACT);
-        for (Connection leg : trip.legConnections()) {
-            leg.setTripId(tripId);
-            network.addConnection(leg);
+    private static void add(TestNetwork network, String tripId, Trip trip) {
+        List<String> stops = IntStream.range(0, trip.stopCount()).mapToObj(stop -> "x:" + stop).toList();
+        for (int stop = 0; stop < stops.size(); stop++) {
+            network.addStationIfAbsent(Station.builder().id(stops.get(stop)).name("Stop " + stop).latitude(0.0)
+                    .longitude(stop / 10.0).build());
+        }
+        network.addTrip(tripId, stops, new TripInfo(null, null, null), null, DataQuality.EXACT);
+        for (int leg = 0; leg + 1 < stops.size(); leg++) {
+            network.addConnection(Connection.builder().tripId(tripId).routeName("R").fromStopId(stops.get(leg))
+                    .toStopId(stops.get(leg + 1)).departureTimeSeconds(trip.departureSeconds(leg))
+                    .arrivalTimeSeconds(trip.arrivalSeconds(leg + 1)).build());
         }
     }
 
@@ -113,15 +108,13 @@ class SearchLimitsTest {
 
     /** A trip that leaves its stops 0, 1, 2, … at these seconds, as soon as it has come there. */
     private static Trip trip(int... seconds) {
-        List<String> stops = IntStream.range(0, seconds.length).mapToObj(stop -> "x:" + stop).toList();
-        List<Connection> legs = new ArrayList<>();
-        for (int leg = 0; leg + 1 < seconds.length; leg++) {
-            legs.add(Connection.builder().tripId("x:trip").routeName("R").fromStopId(stops.get(leg))
-                    .toStopId(stops.get(leg + 1)).departureTimeSeconds(seconds[leg])
-                    .arrivalTimeSeconds(seconds[leg + 1]).build());
+        TripColumns columns = new TripColumns();
+        columns.add("x:trip", new TripInfo(null, null, null), "R", null, DataQuality.EXACT.bits(false),
+                ServiceDays.EVERY_DAY);
+        for (int stop = 0; stop < seconds.length; stop++) {
+            columns.addStop(stop, stop == 0 ? TimetableStore.NO_LEG : seconds[stop],
+                    stop == seconds.length - 1 ? TimetableStore.NO_LEG : seconds[stop], StopAccess.OPEN);
         }
-        return new Trip("x:trip", stops, IntStream.range(0, seconds.length).toArray(), StopAccess.ALL_OPEN,
-                legs.toArray(Connection[]::new), ServiceDays.EVERY_DAY, ServiceDays.EVERY_DAY, DataQuality.EXACT,
-                false, 0);
+        return new Trip(columns, 0, 0);
     }
 }

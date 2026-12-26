@@ -169,8 +169,8 @@ class GtfsDataServiceTest {
     @Test
     void feedFilesStartingWithAByteOrderMarkAreParsed() {
         // every beta file starts with a UTF-8 BOM
-        assertThat(network.getNeighbors("beta:B1")).containsExactly("beta:B2");
-        assertThat(network.getStopsOnTrip("beta:U1")).containsExactly("beta:B1", "beta:B2");
+        assertThat(TestNetwork.neighbors(network, "beta:B1")).containsExactly("beta:B2");
+        assertThat(TestNetwork.stopsOnTrip(network, "beta:U1")).containsExactly("beta:B1", "beta:B2");
     }
 
     // B35: the ÖBB zip keeps its files in a folder GTFS_Fahrplan_2026/
@@ -215,7 +215,7 @@ class GtfsDataServiceTest {
     void suburbanRailwayTripsAreLoaded(@TempDir Path dir) throws Exception {
         RailNetwork epsilon = GtfsTestFixtures.network(dir, "epsilon");
 
-        assertThat(epsilon.getStopsOnTrip("epsilon:S1")).containsExactly("epsilon:E4", "epsilon:E7");
+        assertThat(TestNetwork.stopsOnTrip(epsilon, "epsilon:S1")).containsExactly("epsilon:E4", "epsilon:E7");
         assertThat(epsilon.getStation("epsilon:E7")).isNotNull();
     }
 
@@ -223,24 +223,24 @@ class GtfsDataServiceTest {
     void trainsThatRunOnFewerThanEightDaysAreNotLoaded(@TempDir Path dir) throws Exception {
         RailNetwork eta = GtfsTestFixtures.network(dir, "eta");
 
-        assertThat(eta.tripIds()).doesNotContain("eta:HT5");
+        assertThat(TestNetwork.tripIds(eta)).doesNotContain("eta:HT5");
         assertThat(eta.getStation("eta:H4")).isNull();
-        assertThat(eta.tripIds()).contains("eta:HT2");
+        assertThat(TestNetwork.tripIds(eta)).contains("eta:HT2");
     }
 
     @Test
     void daysOfATrainSplitIntoSeveralTripsAreCountedTogether(@TempDir Path dir) throws Exception {
         RailNetwork eta = GtfsTestFixtures.network(dir, "eta");
 
-        assertThat(eta.tripIds()).contains("eta:HT6");
-        assertThat(eta.tripIds()).contains("eta:HT7");
+        assertThat(TestNetwork.tripIds(eta)).contains("eta:HT6");
+        assertThat(TestNetwork.tripIds(eta)).contains("eta:HT7");
     }
 
     @Test
     void trainsWithoutNumberThatRunOnFewerThanEightDaysAreNotLoaded(@TempDir Path dir) throws Exception {
         RailNetwork eta = GtfsTestFixtures.network(dir, "eta");
 
-        assertThat(eta.tripIds()).doesNotContain("eta:HT8");
+        assertThat(TestNetwork.tripIds(eta)).doesNotContain("eta:HT8");
         assertThat(eta.getStation("eta:H6")).isNull();
     }
 
@@ -249,8 +249,8 @@ class GtfsDataServiceTest {
     void rareTimingVariantOfARegularTrainIsNotLoaded(@TempDir Path dir) throws Exception {
         RailNetwork eta = GtfsTestFixtures.network(dir, "eta");
 
-        assertThat(eta.tripIds()).doesNotContain("eta:HT11");
-        assertThat(eta.tripIds()).contains("eta:HT1");
+        assertThat(TestNetwork.tripIds(eta)).doesNotContain("eta:HT11");
+        assertThat(TestNetwork.tripIds(eta)).contains("eta:HT1");
     }
 
     // B32: without a number, trips of one route leaving the same stop at the same time are one train
@@ -258,15 +258,15 @@ class GtfsDataServiceTest {
     void tripsWithoutNumberLeavingTogetherAreCountedAsOneTrain(@TempDir Path dir) throws Exception {
         RailNetwork eta = GtfsTestFixtures.network(dir, "eta");
 
-        assertThat(eta.tripIds()).contains("eta:HT9");
-        assertThat(eta.tripIds()).contains("eta:HT10");
+        assertThat(TestNetwork.tripIds(eta)).contains("eta:HT9");
+        assertThat(TestNetwork.tripIds(eta)).contains("eta:HT10");
     }
 
     @Test
     void tripsStayWholeWhenStopTimesAreReadInSmallBatches(@TempDir Path dir) throws Exception {
         RailNetwork alpha = GtfsTestFixtures.network(dir, 1, "alpha");
 
-        assertThat(alpha.getStopsOnTrip("alpha:T1")).containsExactly("alpha:A1", "alpha:A2", "alpha:A3");
+        assertThat(TestNetwork.stopsOnTrip(alpha, "alpha:T1")).containsExactly("alpha:A1", "alpha:A2", "alpha:A3");
         assertThat(connection(alpha, "alpha:A2", "alpha:A3", "alpha:T1")).isPresent();
     }
 
@@ -274,9 +274,9 @@ class GtfsDataServiceTest {
     void interleavedStopTimesRowsSwitchOffBatching(@TempDir Path dir) throws Exception {
         RailNetwork beta = GtfsTestFixtures.network(dir, 2, "beta");
 
-        assertThat(beta.getStopsOnTrip("beta:U1")).containsExactly("beta:B1", "beta:B2");
-        assertThat(beta.getStopsOnTrip("beta:U2")).containsExactly("beta:B1", "beta:B2");
-        assertThat(beta.getConnections("beta:B1", "beta:B2")).hasSize(3);
+        assertThat(TestNetwork.stopsOnTrip(beta, "beta:U1")).containsExactly("beta:B1", "beta:B2");
+        assertThat(TestNetwork.stopsOnTrip(beta, "beta:U2")).containsExactly("beta:B1", "beta:B2");
+        assertThat(TestNetwork.connections(beta, "beta:B1", "beta:B2")).hasSize(3);
     }
 
     @Test
@@ -284,15 +284,15 @@ class GtfsDataServiceTest {
         // U1 is flushed with one stop before its second row turns up, so it never becomes a trip
         RailNetwork beta = GtfsTestFixtures.network(dir, 1, "beta");
 
-        assertThat(beta.getStopsOnTrip("beta:U1")).isEmpty();
-        assertThat(beta.getStopsOnTrip("beta:U2")).containsExactly("beta:B1", "beta:B2");
+        assertThat(TestNetwork.stopsOnTrip(beta, "beta:U1")).isEmpty();
+        assertThat(TestNetwork.stopsOnTrip(beta, "beta:U2")).containsExactly("beta:B1", "beta:B2");
         assertThat(connection(beta, "beta:B1", "beta:B2", "beta:U1")).isEmpty();
     }
 
     @Test
     void nonRailRoutesProduceNoEdges() {
-        assertThat(network.getNeighbors("alpha:A1")).doesNotContain("alpha:A9");
-        assertThat(network.getNeighbors("alpha:A9")).isEmpty();
+        assertThat(TestNetwork.neighbors(network, "alpha:A1")).doesNotContain("alpha:A9");
+        assertThat(TestNetwork.neighbors(network, "alpha:A9")).isEmpty();
     }
 
     @Test
@@ -306,7 +306,7 @@ class GtfsDataServiceTest {
     @Test
     void sameNameNearbyStopsWithinFeedAreMerged() {
         // T1 serves A2b, which is merged into A2 (same name, ~50 m apart)
-        assertThat(network.getNeighbors("alpha:A1")).contains("alpha:A2");
+        assertThat(TestNetwork.neighbors(network, "alpha:A1")).contains("alpha:A2");
         assertThat(gtfs.getStation("alpha:A2b")).isNull();
     }
 
@@ -314,16 +314,16 @@ class GtfsDataServiceTest {
     void platformFarFromItsParentStationIsMergedIntoIt() {
         // T1 departs from platform A5, ~390 m from its parent_station A1: beyond every distance-based merge
         assertThat(gtfs.getStation("alpha:A5")).isNull();
-        assertThat(network.getNeighbors("alpha:A1")).contains("alpha:A2");
+        assertThat(TestNetwork.neighbors(network, "alpha:A1")).contains("alpha:A2");
     }
 
     @Test
     void similarNearbyStationsAcrossFeedsAreMerged() {
         // "Border Town" (alpha, no outgoing edges) merges into "Border Town Station" (beta)
         assertThat(gtfs.getStation("alpha:A3")).isNull();
-        assertThat(network.getNeighbors("alpha:A2")).containsExactly("beta:B1");
-        assertThat(network.getNeighbors("beta:B1")).containsExactly("beta:B2");
-        assertThat(network.getStopsOnTrip("alpha:T1"))
+        assertThat(TestNetwork.neighbors(network, "alpha:A2")).containsExactly("beta:B1");
+        assertThat(TestNetwork.neighbors(network, "beta:B1")).containsExactly("beta:B2");
+        assertThat(TestNetwork.stopsOnTrip(network, "alpha:T1"))
                 .containsExactly("alpha:A1", "alpha:A2", "beta:B1");
     }
 
@@ -361,11 +361,12 @@ class GtfsDataServiceTest {
 
         assertThat(merged.getStation("gamma:GX")).isNull();
         assertThat(merged.getStation("gamma:G2")).isNull();
-        assertThat(merged.getTripsAtStop("gamma:GX")).isEmpty();
-        assertThat(merged.getStopsOnTrip("gamma:V1")).containsExactly("gamma:G3", "delta:D1", "gamma:G4");
-        assertThat(merged.getStopsOnTrip("gamma:V2")).containsExactly("gamma:G3", "delta:D1");
+        assertThat(TestNetwork.tripIds(merged)).allSatisfy(tripId ->
+                assertThat(TestNetwork.stopsOnTrip(merged, tripId)).doesNotContain("gamma:GX"));
+        assertThat(TestNetwork.stopsOnTrip(merged, "gamma:V1")).containsExactly("gamma:G3", "delta:D1", "gamma:G4");
+        assertThat(TestNetwork.stopsOnTrip(merged, "gamma:V2")).containsExactly("gamma:G3", "delta:D1");
         assertThat(connection(merged, "gamma:G3", "delta:D1", "gamma:V2")).isPresent();
-        assertThat(merged.getNeighbors("gamma:G3")).containsExactly("delta:D1");
+        assertThat(TestNetwork.neighbors(merged, "gamma:G3")).containsExactly("delta:D1");
     }
 
     // B22
@@ -375,8 +376,8 @@ class GtfsDataServiceTest {
         RailNetwork merged = GtfsTestFixtures.network(dir, "gamma", "delta");
 
         assertThat(Stream.of("gamma:G5", "delta:D4").filter(id -> merged.getStation(id) != null)).hasSize(1);
-        assertThat(merged.getStopsOnTrip("gamma:V3").getFirst())
-                .isEqualTo(merged.getStopsOnTrip("delta:W3").getFirst());
+        assertThat(TestNetwork.stopsOnTrip(merged, "gamma:V3").getFirst())
+                .isEqualTo(TestNetwork.stopsOnTrip(merged, "delta:W3").getFirst());
     }
 
     @Test
@@ -396,7 +397,7 @@ class GtfsDataServiceTest {
         RailNetwork merged = GtfsTestFixtures.network(dir, "kappa", "lambda");
 
         assertThat(merged.getStation("kappa:K3")).isNull();
-        assertThat(merged.getStopsOnTrip("kappa:KT1")).containsExactly("kappa:K1", "kappa:K2", "lambda:L1");
+        assertThat(TestNetwork.stopsOnTrip(merged, "kappa:KT1")).containsExactly("kappa:K1", "kappa:K2", "lambda:L1");
     }
 
     @Test
@@ -417,9 +418,9 @@ class GtfsDataServiceTest {
         // have no parent station
         RailNetwork merged = GtfsTestFixtures.network(dir, "kappa", "lambda");
 
-        String arrival = merged.getStopsOnTrip("lambda:LT4").getLast();
-        assertThat(merged.getStopsOnTrip("lambda:LT5").getFirst()).isEqualTo(arrival);
-        assertThat(merged.getStopsOnTrip("lambda:LT6").getFirst()).isEqualTo(arrival);
+        String arrival = TestNetwork.stopsOnTrip(merged, "lambda:LT4").getLast();
+        assertThat(TestNetwork.stopsOnTrip(merged, "lambda:LT5").getFirst()).isEqualTo(arrival);
+        assertThat(TestNetwork.stopsOnTrip(merged, "lambda:LT6").getFirst()).isEqualTo(arrival);
         assertThat(merged.getStation(arrival).getName()).isEqualTo("Lambdaheim Station");
     }
 
@@ -432,7 +433,7 @@ class GtfsDataServiceTest {
 
         assertThat(merged.getStation("kappa:K8")).isNotNull();
         assertThat(merged.getStation("lambda:L5")).isNull();
-        assertThat(merged.getStopsOnTrip("lambda:LT3")).containsExactly("kappa:K8", "lambda:L6");
+        assertThat(TestNetwork.stopsOnTrip(merged, "lambda:LT3")).containsExactly("kappa:K8", "lambda:L6");
     }
 
     // B30
@@ -442,7 +443,7 @@ class GtfsDataServiceTest {
         RailNetwork merged = GtfsTestFixtures.network(dir, "kappa", "lambda");
 
         assertThat(merged.getStation("kappa:K6")).isNull();
-        assertThat(merged.getStopsOnTrip("kappa:KT3")).containsExactly("kappa:K7", "lambda:L3");
+        assertThat(TestNetwork.stopsOnTrip(merged, "kappa:KT3")).containsExactly("kappa:K7", "lambda:L3");
     }
 
     // B30
@@ -452,7 +453,7 @@ class GtfsDataServiceTest {
         RailNetwork merged = GtfsTestFixtures.network(dir, "france", "switzerland");
 
         assertThat(merged.getStation("switzerland:8714621")).isNull();
-        assertThat(merged.getStopsOnTrip("switzerland:ST1"))
+        assertThat(TestNetwork.stopsOnTrip(merged, "switzerland:ST1"))
                 .containsExactly("switzerland:8500010", "france:StopArea:OCE87146217");
     }
 
@@ -529,8 +530,8 @@ class GtfsDataServiceTest {
 
     @Test
     void parsedTripsShareTheStationsIdStrings() {
-        for (String tripId : network.tripIds()) {
-            for (String stopId : network.getStopsOnTrip(tripId)) {
+        for (String tripId : TestNetwork.tripIds(network)) {
+            for (String stopId : TestNetwork.stopsOnTrip(network, tripId)) {
                 assertThat(stopId).isSameAs(network.getStation(stopId).getId());
             }
         }
@@ -538,7 +539,7 @@ class GtfsDataServiceTest {
 
     @Test
     void tripsOfAFeedWithoutCalendarRunEveryDay() {
-        assertThat(network.getServiceDays("alpha:T1")).isSameAs(ServiceDays.EVERY_DAY);
+        assertThat(TestNetwork.serviceDays(network, "alpha:T1")).isSameAs(ServiceDays.EVERY_DAY);
     }
 
     private static long fullCollections() {
@@ -560,6 +561,7 @@ class GtfsDataServiceTest {
     }
 
     private static Optional<Connection> connection(RailNetwork network, String fromId, String toId, String tripId) {
-        return network.getConnections(fromId, toId).stream().filter(c -> c.getTripId().equals(tripId)).findFirst();
+        return TestNetwork.connections(network, fromId, toId).stream()
+                .filter(c -> c.getTripId().equals(tripId)).findFirst();
     }
 }

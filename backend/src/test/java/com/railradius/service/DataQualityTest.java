@@ -52,11 +52,11 @@ class DataQualityTest {
 
     @Test
     void theSameTrainInAnEstimatedAndADatedSourceIsExact() {
-        RailNetwork network = new RailNetwork();
+        TestNetwork network = new TestNetwork();
         addTrip(network, "x:T1", DataQuality.CONVERTED);
         addTrip(network, "y:T1", DataQuality.EXACT);
 
-        TimetableStore store = TimetableStore.build(network, 0);
+        TimetableStore store = network.store(0);
 
         assertThat(store.tripCount()).isEqualTo(1);
         assertThat(store.quality(0)).isEqualTo(DataQuality.EXACT);
@@ -88,7 +88,7 @@ class DataQualityTest {
         return GtfsTestFixtures.liveResult(graph, "testamerica:AM1", 1);
     }
 
-    private static void addTrip(RailNetwork network, String tripId, DataQuality quality) {
+    private static void addTrip(TestNetwork network, String tripId, DataQuality quality) {
         network.addTrip(tripId, List.of("x:A", "x:B"), NO_INFO, null, quality);
         network.addConnection(Connection.builder().tripId(tripId).routeName("R").fromStopId("x:A").toStopId("x:B")
                 .departureTimeSeconds(100).arrivalTimeSeconds(200).build());

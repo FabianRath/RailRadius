@@ -35,7 +35,7 @@ class RareTrainFilterTest {
 
     @Test
     void aTrainInTwoFeedsMayBeRiddenOnIfItRunsOftenEnoughForTheShorterOne() {
-        RailNetwork network = networkOfTwoFeeds();
+        TestNetwork network = networkOfTwoFeeds();
         addTrip(network, "long:T", List.of("x:A", "x:B", "x:C"), 0);
         addTrip(network, "short:T", List.of("x:A", "x:B", "x:C"), 0);
 
@@ -44,27 +44,27 @@ class RareTrainFilterTest {
 
     @Test
     void aTrainCutBetweenTwoFeedsIsJoinedIfItRunsOftenEnoughForTheShorterOne() {
-        RailNetwork network = networkOfTwoFeeds();
+        TestNetwork network = networkOfTwoFeeds();
         addTrip(network, "long:T1", List.of("x:A", "x:B"), 0);
         addTrip(network, "short:T2", List.of("x:B", "x:C"), 1000);
-        network.addSeatTransfers(List.of(new SeatTransfers.Pair("long:T1", "short:T2")));
+        network.built().addSeatTransfers(List.of(new SeatTransfers.Pair("long:T1", "short:T2")));
 
         assertThatOneTrainRunsThroughB(network, "long:T1+short:T2");
     }
 
-    private static void assertThatOneTrainRunsThroughB(RailNetwork network, String tripId) {
-        TimetableStore store = TimetableStore.build(network, 0);
+    private static void assertThatOneTrainRunsThroughB(TestNetwork network, String tripId) {
+        TimetableStore store = network.store(0);
 
         assertThat(store.tripCount()).isEqualTo(1);
         assertThat(store.tripId(0)).isEqualTo(tripId);
         assertThat(store.isRegularDeparture(1)).as("at B").isTrue();
     }
 
-    private static RailNetwork networkOfTwoFeeds() {
-        RailNetwork network = new RailNetwork();
+    private static TestNetwork networkOfTwoFeeds() {
+        TestNetwork network = new TestNetwork();
         FeedValidity validity = new FeedValidity(LocalDate.ofEpochDay(FIRST_DAY), LocalDate.ofEpochDay(FIRST_DAY));
-        network.addFeedTimespan(new FeedTimespan("long", validity, List.of(), List.of()), 8);
-        network.addFeedTimespan(new FeedTimespan("short", validity, List.of(), List.of()), 4);
+        network.built().addFeedTimespan(new FeedTimespan("long", validity, List.of(), List.of()), 8);
+        network.built().addFeedTimespan(new FeedTimespan("short", validity, List.of(), List.of()), 4);
         BitSet days = new BitSet();
         days.set(0, DAY_COUNT);
         network.addServices(Map.of("S", ServiceDays.of(days, FIRST_DAY)));
@@ -77,7 +77,7 @@ class RareTrainFilterTest {
     }
 
     /** Leaves its first stop at firstSeconds and each next one 1000 s later, after a stop of 400 s. */
-    private static void addTrip(RailNetwork network, String tripId, List<String> stops, int firstSeconds) {
+    private static void addTrip(TestNetwork network, String tripId, List<String> stops, int firstSeconds) {
         network.addTrip(tripId, stops, NO_INFO, "S", DataQuality.EXACT);
         for (int leg = 0; leg + 1 < stops.size(); leg++) {
             int departureSeconds = firstSeconds + 1000 * leg;

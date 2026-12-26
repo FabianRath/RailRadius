@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** Trips of the same stations and times: phi's and chi's numbers join the parts of a cut train, psi's do not. */
 class MergedTripsTest {
 
-    private final RailNetwork network = new RailNetwork();
+    private final TestNetwork network = new TestNetwork();
 
     // psi's number is its own, so its copy of the train must not stay behind beside the joined one
     @Test
@@ -39,13 +39,13 @@ class MergedTripsTest {
         trip("phi:1", "100", "x:A", "x:B", 3600);
         trip("phi:2", "200", "x:A", "x:B", 3600);
         trip("chi:1", "300", "x:B", "x:C", 7200);
-        network.addSeatTransfers(List.of(new SeatTransfers.Pair("phi:2", "chi:1")));
+        network.built().addSeatTransfers(List.of(new SeatTransfers.Pair("phi:2", "chi:1")));
 
         assertThat(merged()).containsExactlyInAnyOrder("phi:1", "phi:2+chi:1");
     }
 
     private List<String> merged() {
-        return MergedTrips.of(network, 0).trips().stream().map(Trip::tripId).toList();
+        return MergedTrips.of(network.built(), 0).trips().stream().map(Trip::tripId).toList();
     }
 
     /** One leg of 1,800 s between two of the stations A, B and C, west to east. */

@@ -155,16 +155,16 @@ class StationMergeRulesTest {
         Station second = stop("c:2", "Halle Bahnhof", 170);
         Station next = stop("a:2", "Next", 9000);
         Station nextAfter = stop("a:3", "Next After", 18000);
-        RailNetwork network = networkOf(other, first, second, next, nextAfter);
+        TestNetwork network = networkOf(other, first, second, next, nextAfter);
         // More trains leave the other feed's stop, so it stands for the station
-        addTrain(network, "a:T1", 480, StopAccess.ALL_OPEN, other, next);
-        addTrain(network, "a:T2", 540, StopAccess.ALL_OPEN, other, nextAfter);
-        addTrain(network, "c:T", 480, StopAccess.ALL_OPEN, first, second);
+        addTrain(network, "a:T1", 480, TestNetwork.ALL_OPEN, other, next);
+        addTrain(network, "a:T2", 540, TestNetwork.ALL_OPEN, other, nextAfter);
+        addTrain(network, "c:T", 480, TestNetwork.ALL_OPEN, first, second);
 
         deduplicate(network);
 
-        assertThat(network.stationOf("c:1")).isEqualTo("a:1");
-        assertThat(network.stationOf("c:2")).isEqualTo("c:2");
+        assertThat(network.built().stationOf("c:1")).isEqualTo("a:1");
+        assertThat(network.built().stationOf("c:2")).isEqualTo("c:2");
     }
 
     @Test
@@ -174,17 +174,17 @@ class StationMergeRulesTest {
         Station translated = stop("lu:1", "Conz", 100);
         Station next = stop("de:9", "Trier", 9000);
         Station nextAbroad = stop("lu:9", "Trier", 9000);
-        RailNetwork network = networkOf(konz, konzMitte, translated, next, nextAbroad);
+        TestNetwork network = networkOf(konz, konzMitte, translated, next, nextAbroad);
         for (int train = 0; train < 2 * SharedTrainMatcher.MIN_SHARED_TRAINS; train++) {
             Station platform = train < SharedTrainMatcher.MIN_SHARED_TRAINS ? konz : konzMitte;
-            addTrain(network, "de:T" + train, 480 + train, StopAccess.ALL_OPEN, platform, next);
-            addTrain(network, "lu:T" + train, 480 + train, StopAccess.ALL_OPEN, translated, nextAbroad);
+            addTrain(network, "de:T" + train, 480 + train, TestNetwork.ALL_OPEN, platform, next);
+            addTrain(network, "lu:T" + train, 480 + train, TestNetwork.ALL_OPEN, translated, nextAbroad);
         }
 
         deduplicate(network);
 
-        assertThat(network.stationOf("lu:1")).isEqualTo(network.stationOf("de:1"));
-        assertThat(network.stationOf("de:2")).isEqualTo("de:2");
+        assertThat(network.built().stationOf("lu:1")).isEqualTo(network.built().stationOf("de:1"));
+        assertThat(network.built().stationOf("de:2")).isEqualTo("de:2");
     }
 
     @Test
@@ -192,14 +192,14 @@ class StationMergeRulesTest {
         Station passed = stop("a:1", "Halle", 0);
         Station station = stop("a:2", "Halle", 100);
         Station next = stop("a:3", "Next", 9000);
-        RailNetwork network = networkOf(passed, station, next);
+        TestNetwork network = networkOf(passed, station, next);
         addTrain(network, "a:T1", 480, new byte[] {StopAccess.CLOSED, StopAccess.OPEN}, passed, next);
-        addTrain(network, "a:T2", 540, StopAccess.ALL_OPEN, station, next);
+        addTrain(network, "a:T2", 540, TestNetwork.ALL_OPEN, station, next);
 
         deduplicate(network);
 
-        assertThat(network.stationOf("a:1")).isEqualTo("a:2");
-        assertThat(network.stationOf("a:2")).isEqualTo("a:2");
+        assertThat(network.built().stationOf("a:1")).isEqualTo("a:2");
+        assertThat(network.built().stationOf("a:2")).isEqualTo("a:2");
     }
 
     // The feed "ka" is at home in KA of borders.geojson, "la" in LA
@@ -212,14 +212,14 @@ class StationMergeRulesTest {
         Station home = at("ka:3", "Home", 50.5, 30.2);
         Station home2 = at("ka:4", "Home East", 50.5, 30.4);
         Station home3 = at("ka:5", "Home North", 50.8, 30.4);
-        RailNetwork network = networkOf(local, localNext, near, farther, home, home2, home3);
-        addTrain(network, "la:T", 480, StopAccess.ALL_OPEN, local, localNext);
-        addTrain(network, "ka:T", 480, StopAccess.ALL_OPEN, home, home2, home3, near, farther);
+        TestNetwork network = networkOf(local, localNext, near, farther, home, home2, home3);
+        addTrain(network, "la:T", 480, TestNetwork.ALL_OPEN, local, localNext);
+        addTrain(network, "ka:T", 480, TestNetwork.ALL_OPEN, home, home2, home3, near, farther);
 
         deduplicate(network);
 
-        assertThat(network.stationOf("ka:1")).isEqualTo("la:1");
-        assertThat(network.stationOf("ka:2")).isEqualTo("ka:2");
+        assertThat(network.built().stationOf("ka:1")).isEqualTo("la:1");
+        assertThat(network.built().stationOf("ka:2")).isEqualTo("ka:2");
     }
 
     @Test
@@ -230,25 +230,25 @@ class StationMergeRulesTest {
         Station abroad = at("ka:1", "Gate", 50.501, 31.5);
         Station home = at("ka:2", "Home", 50.5, 30.2);
         Station home2 = at("ka:3", "Home East", 50.5, 30.4);
-        RailNetwork network = networkOf(junction, local, localNext, abroad, home, home2);
+        TestNetwork network = networkOf(junction, local, localNext, abroad, home, home2);
         addTrain(network, "la:T", 480, new byte[] {StopAccess.OPEN, StopAccess.CLOSED, StopAccess.OPEN}, local,
                 junction, localNext);
-        addTrain(network, "ka:T", 480, StopAccess.ALL_OPEN, home, home2, abroad);
+        addTrain(network, "ka:T", 480, TestNetwork.ALL_OPEN, home, home2, abroad);
 
         deduplicate(network);
 
-        assertThat(network.stationOf("ka:1")).isEqualTo("la:2");
+        assertThat(network.built().stationOf("ka:1")).isEqualTo("la:2");
     }
 
     // London: the Eurostar's stop goes to the feed's "St Pancras International", which goes to "St Pancras" by hand
     @Test
     void aMergeByHandBringsAlongWhatTheRulesMergedIntoTheStop() {
-        RailNetwork network = new RailNetwork();
+        TestNetwork network = new TestNetwork();
         Station main = stop("gb:1", "St Pancras", 0);
         Station international = stop("gb:2", "St Pancras International", 1);
         Station eurostar = stop("es:1", "St-Pancras-International", 150);
         List.of(main, international, eurostar).forEach(network::addStationIfAbsent);
-        StationMerges merges = new StationMerges(network);
+        StationMerges merges = new StationMerges(network.built(), new StationCalls(network.built()));
         merges.mergeInto(international, eurostar);
 
         merges.mergeByHand(international, main);
@@ -258,12 +258,12 @@ class StationMergeRulesTest {
 
     @Test
     void stationThatAMergeByHandNamesStandsForAllThatTheRulesMerged() {
-        RailNetwork network = new RailNetwork();
+        TestNetwork network = new TestNetwork();
         Station rail = stop("a:1", "Halle", 0);
         Station named = stop("b:1", "Halle", 50);
         Station tunnel = stop("a:2", "Halle tief", 250);
         List.of(rail, named, tunnel).forEach(network::addStationIfAbsent);
-        StationMerges merges = new StationMerges(network);
+        StationMerges merges = new StationMerges(network.built(), new StationCalls(network.built()));
         merges.mergeInto(named, rail);
 
         merges.mergeByHand(tunnel, named);
@@ -277,14 +277,14 @@ class StationMergeRulesTest {
         Station lastBefore = stop("de:1", "Neisse", 0);
         Station borderPoint = stop("de:2", "Zgorzelec(Gr)", 1400);
         Station firstBehind = stop("pl:1", "Zgorzelec", 1450);
-        RailNetwork network = networkOf(lastBefore, borderPoint, firstBehind);
+        TestNetwork network = networkOf(lastBefore, borderPoint, firstBehind);
         byte closed = StopAccess.NO_BOARDING | StopAccess.NO_ALIGHTING;
         byte[] onlyPassesTheBorder = {StopAccess.OPEN, closed, StopAccess.OPEN};
         addTrain(network, "de:T1", 60, onlyPassesTheBorder, lastBefore, borderPoint, firstBehind);
         addTrain(network, "de:T2", 120, onlyPassesTheBorder, firstBehind, borderPoint, lastBefore);
-        network.mergeStations(Map.of("de:2", "pl:1"));
+        network.built().mergeStations(Map.of("de:2", "pl:1"));
 
-        TimetableStore store = TimetableStore.build(network, 0);
+        TimetableStore store = network.store(0);
 
         assertThat(store.arrivalSeconds(store.firstEvent(0) + 1)).isEqualTo(80 * 60);
         assertThat(store.departureSeconds(store.firstEvent(1))).isEqualTo(120 * 60);
@@ -309,14 +309,12 @@ class StationMergeRulesTest {
         return Station.builder().id(id).name(name).latitude(latitude).longitude(longitude).build();
     }
 
-    private static RailNetwork networkOf(Station... stations) {
-        RailNetwork network = new RailNetwork();
-        for (Station station : stations) network.addStationIfAbsent(station);
-        return network;
+    private static TestNetwork networkOf(Station... stations) {
+        return TestNetwork.of(stations);
     }
 
     /** A train that leaves the first of the stops at this minute and takes 10 minutes to each next one. */
-    private static void addTrain(RailNetwork network, String tripId, int minute, byte[] access, Station... stops) {
+    private static void addTrain(TestNetwork network, String tripId, int minute, byte[] access, Station... stops) {
         network.addTrip(tripId, Stream.of(stops).map(Station::getId).collect(Collectors.toList()), access,
                 new TripInfo(null, null, null), null, DataQuality.EXACT);
         for (int leg = 0; leg < stops.length - 1; leg++) {
@@ -327,24 +325,24 @@ class StationMergeRulesTest {
         }
     }
 
-    private static void deduplicate(RailNetwork network) throws IOException {
-        new StationDeduplicator(GtfsTestFixtures.countryLocator()).deduplicate(network);
+    private static void deduplicate(TestNetwork network) throws IOException {
+        new StationDeduplicator(GtfsTestFixtures.countryLocator()).deduplicate(network.built());
     }
 
     /** The stations the stops become, each as the names of its stops, sorted. */
     private static List<String> merged(List<Station> stops) throws IOException {
-        RailNetwork network = new RailNetwork();
+        TestNetwork network = new TestNetwork();
         for (Station stop : stops) {
             network.addStationIfAbsent(withId(stop.getId(), stop));
             // Each has a train of its own, to a place far from all others
             String next = stop.getId() + "-next";
             network.addStationIfAbsent(Station.builder().id(next).name(next).latitude(stop.getLatitude() + 1)
-                    .longitude(80.0 + network.stationCount()).build());
+                    .longitude(80.0 + network.built().stationCount()).build());
             network.addTrip(stop.getId() + "-trip", new ArrayList<>(List.of(stop.getId(), next)),
                     new TripInfo(null, null, null), null, DataQuality.EXACT);
         }
         deduplicate(network);
-        return stops.stream().collect(Collectors.groupingBy(stop -> network.stationOf(stop.getId())))
+        return stops.stream().collect(Collectors.groupingBy(stop -> network.built().stationOf(stop.getId())))
                 .values().stream()
                 .map(together -> together.stream().map(Station::getName).sorted().collect(Collectors.joining("+")))
                 .sorted().toList();

@@ -4,14 +4,13 @@ import com.railradius.model.Station;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * The station merges decided so far, before {@link RailNetwork#mergeStations} applies them: each alias with the station
@@ -28,14 +27,19 @@ final class StationMerges {
             Pattern.CASE_INSENSITIVE);
 
     private final RailNetwork network;
+    private final StationCalls calls;
     private final Map<String, String> aliasToCanonical = new HashMap<>();
+    // The same by station number, itself for a station that is no alias
+    private final int[] mergedInto;
     // Station -> the stops merged into it, itself included, for the stations something was merged into
     private final Map<String, List<Station>> members = new HashMap<>();
-    // Station -> the trips that let passengers on or off at one of its stops, for the stations asked for
-    private final Map<String, Set<String>> trips = new HashMap<>();
+    // Station -> the trips that let passengers on or off at one of its stops, ascending, for the stations asked for
+    private final Map<String, int[]> trips = new HashMap<>();
 
-    StationMerges(RailNetwork network) {
+    StationMerges(RailNetwork network, StationCalls calls) {
         this.network = network;
+        this.calls = calls;
+        this.mergedInto = IntStream.range(0, network.numberedStationCount()).toArray();
     }
 
     /** The name without the platform, track or side it names. */
@@ -67,12 +71,23 @@ final class StationMerges {
 
     /** Merges a stop into this station, whichever is better connected. */
     void mergeInto(Station alias, Station canonical) {
-        tripsAt(canonical).addAll(tripsAt(alias));
+        trips.put(canonical.getId(),
+                IntStream.concat(Arrays.stream(tripsAt(canonical)), Arrays.stream(tripsAt(alias)))
+                        .sorted().distinct().toArray());
         trips.remove(alias.getId());
         List<Station> together = members.computeIfAbsent(canonical.getId(), id -> new ArrayList<>(List.of(canonical)));
         together.addAll(members(alias));
         members.remove(alias.getId());
+        putAlias(alias, canonical);
+    }
+
+    private void putAlias(Station alias, Station canonical) {
         aliasToCanonical.put(alias.getId(), canonical.getId());
+        mergedInto[number(alias)] = number(canonical);
+    }
+
+    private int number(Station station) {
+        return network.stationNumber(station.getId());
     }
 
     /**
@@ -83,13 +98,21 @@ final class StationMerges {
         Station station = stationOf(canonical);
         Station other = stationOf(stop);
         aliasToCanonical.remove(canonical.getId());
-        if (station != canonical) aliasToCanonical.put(station.getId(), canonical.getId());
-        if (other != station) aliasToCanonical.put(other.getId(), canonical.getId());
+        mergedInto[number(canonical)] = number(canonical);
+        if (station != canonical) putAlias(station, canonical);
+        if (other != station) putAlias(other, canonical);
     }
 
     /** The station the stop is part of by now, itself if none. */
     Station stationOf(Station stop) {
         return network.getStation(RailNetwork.canonicalOf(stop.getId(), aliasToCanonical));
+    }
+
+    /** The number of the station that the station with this number is part of by now. */
+    int stationOf(int number) {
+        int station = number;
+        while (mergedInto[station] != station) station = mergedInto[station];
+        return station;
     }
 
     boolean isAlias(Station stop) {
@@ -103,7 +126,14 @@ final class StationMerges {
 
     /** Whether a trip lets passengers on or off at both stations. */
     boolean shareTrip(Station station, Station other) {
-        return !Collections.disjoint(tripsAt(station), tripsAt(other));
+        int[] trips = tripsAt(station);
+        int[] others = tripsAt(other);
+        for (int i = 0, j = 0; i < trips.length && j < others.length; ) {
+            if (trips[i] == others[j]) return true;
+            if (trips[i] < others[j]) i++;
+            else j++;
+        }
+        return false;
     }
 
     /** Alias -> the station it goes into, itself perhaps an alias. */
@@ -111,17 +141,16 @@ final class StationMerges {
         return Collections.unmodifiableMap(aliasToCanonical);
     }
 
-    private Set<String> tripsAt(Station station) {
-        return trips.computeIfAbsent(station.getId(),
-                id -> network.passengerTripsAtStop(id).collect(Collectors.toCollection(HashSet::new)));
+    private int[] tripsAt(Station station) {
+        return trips.computeIfAbsent(station.getId(), id -> calls.passengerTrips(number(station)));
     }
 
     /** The station with more outgoing edges, but never a place trains only pass if the other is a stop; s1 on a tie. */
     private Station betterConnected(StationPair pair) {
-        String id1 = pair.s1().getId();
-        String id2 = pair.s2().getId();
-        boolean isStop1 = network.isPassengerStop(id1);
-        if (isStop1 != network.isPassengerStop(id2)) return isStop1 ? pair.s1() : pair.s2();
-        return network.getNeighbors(id1).size() >= network.getNeighbors(id2).size() ? pair.s1() : pair.s2();
+        int station1 = number(pair.s1());
+        int station2 = number(pair.s2());
+        boolean isStop1 = calls.isPassengerStop(station1);
+        if (isStop1 != calls.isPassengerStop(station2)) return isStop1 ? pair.s1() : pair.s2();
+        return calls.neighborCount(station1) >= calls.neighborCount(station2) ? pair.s1() : pair.s2();
     }
 }

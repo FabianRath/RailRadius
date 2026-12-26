@@ -1,22 +1,21 @@
 package com.railradius.service;
 
-import com.railradius.model.Connection;
-import com.railradius.model.Station;
 import com.railradius.util.StopIds;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
+import java.util.BitSet;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.function.Supplier;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
+import java.util.OptionalInt;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.IntStream;
 
 /**
  * The network's trips as the search sees them, the input of {@link TimetableStore}. Trips are numbered by the region of
@@ -32,29 +31,39 @@ import java.util.stream.Stream;
  * are dropped: nothing reads them. Trains of two numbers are merged only after the parts of cut trains
  * are joined ({@link ThroughTrains}). A theoretical trip (#280) is never merged with one of the live network, whose
  * days the live mode must keep apart.
+ *
+ * @param stationIndexes by the network's number of a station, the one it has here
+ * @param stationIds     the stations' IDs by their number here
  */
 @Slf4j
-record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int sourceTripCount) {
+record MergedTrips(List<Trip> trips, int[] stationIndexes, List<String> stationIds) {
+
+    /** Of a station of the network that no trip stops at. */
+    private static final int NOT_SERVED = -1;
 
     /**
-     * One merged trip. tripId is that of one of the trips it stands for, ownDays are that trip's. access: its stops'
-     * {@link StopAccess}. legConnections[i] is leg i's connection, null where the trip has none. quality is the most
-     * exact of its trips' (#259): the same train in an estimated source and a dated feed is the dated one.
-     * theoretical: only the theoretical mode rides it ({@link NetworkMode}). minRunningDays: the fewest its trips'
-     * feeds ask of a train ({@link RareTrainFilter}).
+     * One merged trip: the stops, times and names of one of the trips it stands for, by its columns and its index
+     * there. ownDays are that trip's days. quality is the most exact of its trips' (#259): the same train in an
+     * estimated source and a dated feed is the dated one. minRunningDays: the fewest its trips' feeds ask of a train
+     * ({@link RareTrainFilter}). A stop is counted from 0, and its station is a number of the {@link RailNetwork}.
      */
-    record Trip(String tripId, List<String> stops, int[] stationIndexes, byte[] access, Connection[] legConnections,
-                ServiceDays days, ServiceDays ownDays, DataQuality quality, boolean theoretical, int minRunningDays) {
+    record Trip(TripColumns columns, int index, ServiceDays days, ServiceDays ownDays, DataQuality quality,
+                int minRunningDays) {
+
+        /** A trip that stands for itself only. */
+        Trip(TripColumns columns, int index, int minRunningDays) {
+            this(columns, index, columns.days(index), columns.days(index),
+                    DataQuality.ofBits(columns.qualityBits(index)), minRunningDays);
+        }
 
         private Trip withMember(Trip same) {
-            return new Trip(tripId, stops, stationIndexes, access, legConnections, days.union(same.days()),
-                    ownDays, DataQuality.moreExact(quality, same.quality()), theoretical,
-                    Math.min(minRunningDays, same.minRunningDays()));
+            return new Trip(columns, index, days.union(same.days()), ownDays,
+                    DataQuality.moreExact(quality, same.quality()), Math.min(minRunningDays, same.minRunningDays()));
         }
 
         /** Merges two trips alike under the one the class comment says stands for both. */
         private Trip mergedWith(Trip same, int todayEpochDay) {
-            boolean sameFeed = StopIds.source(tripId).equals(StopIds.source(same.tripId));
+            boolean sameFeed = source().equals(same.source());
             return sameFeed && same.ownDaysLeft(todayEpochDay) > ownDaysLeft(todayEpochDay)
                     ? same.withMember(this) : withMember(same);
         }
@@ -63,86 +72,153 @@ record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int so
             return ownDays == ServiceDays.EVERY_DAY ? Integer.MAX_VALUE : ownDays.from(todayEpochDay).dayCount();
         }
 
-        byte accessAt(int stop) {
-            return access.length == 0 ? StopAccess.OPEN : access[stop];
+        Trip withDays(ServiceDays newDays, ServiceDays newOwnDays) {
+            return new Trip(columns, index, newDays, newOwnDays, quality, minRunningDays);
+        }
+
+        /** The trip with other stops. */
+        Trip withStopsOf(TripColumns newColumns, int newIndex) {
+            return new Trip(newColumns, newIndex, days, ownDays, quality, minRunningDays);
+        }
+
+        String tripId() {
+            return columns.id(index);
+        }
+
+        String source() {
+            return StopIds.source(tripId());
+        }
+
+        TripInfo info() {
+            return columns.info(index);
+        }
+
+        /** The name of its line, null if it has none; of a joined train the first part's. */
+        String routeName() {
+            return columns.routeName(index);
+        }
+
+        /** The vehicle's run it belongs to in its feed; null if it has none or its feed's are not kept. */
+        String vehicleRun() {
+            return columns.vehicleRun(index);
+        }
+
+        /** Whether only the theoretical mode rides it ({@link NetworkMode}). */
+        boolean isTheoretical() {
+            return DataQuality.isTheoretical(columns.qualityBits(index));
+        }
+
+        int stopCount() {
+            return columns.stopCount(index);
+        }
+
+        int station(int stop) {
+            return columns.station(columns.firstStop(index) + stop);
+        }
+
+        int lastStation() {
+            return station(stopCount() - 1);
         }
 
         /** {@link TimetableStore#NO_LEG} where the trip has no leg to the stop. */
         int arrivalSeconds(int stop) {
-            Connection leg = stop > 0 ? legConnections[stop - 1] : null;
-            return leg == null ? TimetableStore.NO_LEG : leg.getArrivalTimeSeconds();
+            return columns.arrivalSeconds(columns.firstStop(index) + stop);
         }
 
         /** {@link TimetableStore#NO_LEG} where the trip has no leg from the stop. */
         int departureSeconds(int stop) {
-            Connection leg = stop < legConnections.length ? legConnections[stop] : null;
-            return leg == null ? TimetableStore.NO_LEG : leg.getDepartureTimeSeconds();
+            return columns.departureSeconds(columns.firstStop(index) + stop);
         }
 
         int lastArrivalSeconds() {
-            return arrivalSeconds(stops.size() - 1);
+            return arrivalSeconds(stopCount() - 1);
+        }
+
+        /** Its {@link StopAccess} at the stop. */
+        byte access(int stop) {
+            return columns.access(columns.firstStop(index) + stop);
         }
     }
 
-    /** The stations, their access and the leg times of a trip, and whether it is theoretical, compared by content. */
-    private record TripKey(int[] stationIndexes, byte[] access, int[] legSeconds, boolean theoretical) {
-
-        static TripKey of(Trip trip) {
-            Connection[] legs = trip.legConnections();
-            int[] legSeconds = new int[legs.length * 2];
-            for (int leg = 0; leg < legs.length; leg++) {
-                legSeconds[2 * leg] = legs[leg] != null ? legs[leg].getDepartureTimeSeconds() : TimetableStore.NO_LEG;
-                legSeconds[2 * leg + 1] = legs[leg] != null ? legs[leg].getArrivalTimeSeconds() : TimetableStore.NO_LEG;
-            }
-            return new TripKey(trip.stationIndexes(), trip.access(), legSeconds, trip.theoretical());
-        }
-
-        @Override
-        public boolean equals(Object other) {
-            return other instanceof TripKey key && Arrays.equals(stationIndexes, key.stationIndexes)
-                    && Arrays.equals(legSeconds, key.legSeconds) && Arrays.equals(access, key.access)
-                    && theoretical == key.theoretical;
-        }
-
-        @Override
-        public int hashCode() {
-            return 31 * (31 * Arrays.hashCode(stationIndexes) + Arrays.hashCode(legSeconds))
-                    + Boolean.hashCode(theoretical);
-        }
-    }
+    /** What became of the trips from one place in the list to another ({@link #usable}). */
+    private record UsableTrips(List<Trip> trips, List<String> leftOut, int closedStops, int uselessTrips) {}
 
     private static final String NO_NUMBER = "";
+    // Enough for every thread to have several, whatever the trips in them take
+    private static final int USABLE_CHUNK_TRIPS = 10_000;
 
     static MergedTrips of(RailNetwork network, int todayEpochDay) {
-        Map<String, List<Connection>> connectionsByTrip = network.connectionsByTrip();
-        List<String> tripIds = inRegionOrder(network);
-        Map<String, Integer> stationIndexes = new HashMap<>();
-        // Insertion order keeps the trips numbered in the order of their first trip ID
-        Map<TripKey, Map<String, Trip>> tripsByTimes = new LinkedHashMap<>();
-        Set<String> seatedTrips = network.seatTransfers().stream()
-                .flatMap(pair -> Stream.of(pair.fromTripId(), pair.toTripId())).collect(Collectors.toSet());
-        Map<String, Supplier<Trip>> mergedOfSeated = new HashMap<>();
-        for (String tripId : tripIds) {
-            List<String> stops = network.getStopsOnTrip(tripId);
-            Trip trip = new Trip(tripId, stops, indexesOf(stops, stationIndexes), network.getStopAccess(tripId),
-                    legConnections(stops, connectionsByTrip.getOrDefault(tripId, List.of())),
-                    network.getServiceDays(tripId), network.getServiceDays(tripId), network.getQuality(tripId),
-                    network.isTheoretical(tripId), network.minRunningDays(tripId));
-            Map<String, Trip> byNumber = tripsByTimes.computeIfAbsent(TripKey.of(trip), key -> new LinkedHashMap<>());
-            String number = addByNumber(trip, byNumber, network, todayEpochDay);
-            if (seatedTrips.contains(tripId)) {
-                mergedOfSeated.put(tripId, () -> byNumber.getOrDefault(number, byNumber.values().iterator().next()));
-            }
+        network.settleRepeatedLegs();
+        FeedTripOrder order = new FeedTripOrder(network);
+        int[] hashes = new int[order.size()];
+        Arrays.parallelSetAll(hashes, place -> order.columns(place).alikeHash(order.index(place)));
+        TripGroups groups = new TripGroups(hashes, (place, other) -> order.columns(place)
+                .isAlike(order.index(place), order.columns(other), order.index(other)));
+        // Place of a trip that passengers stay seated from or to -> the merged trip it is part of
+        Map<Integer, Trip> mergedOfSeated = new ConcurrentHashMap<>();
+        BitSet seated = seatedPlaces(network, order);
+        List<Trip> trips = IntStream.range(0, groups.size()).parallel().boxed()
+                .<Trip>mapMulti((group, merged) -> {
+                    if (groups.hasOneTrip(group)) {
+                        Trip trip = trip(order, groups.firstTrip(group));
+                        if (seated.get(groups.firstTrip(group))) mergedOfSeated.put(groups.firstTrip(group), trip);
+                        merged.accept(trip);
+                    } else {
+                        merge(groups.trips(group).toArray(), order, todayEpochDay, seated, mergedOfSeated)
+                                .forEach(merged);
+                    }
+                }).toList();
+        List<Trip> joined = ThroughTrains.joined(trips, seatPairs(trips, network, order, mergedOfSeated), network);
+        return usable(joined, network, todayEpochDay);
+    }
+
+    private static Trip trip(FeedTripOrder order, int place) {
+        return new Trip(order.columns(place), order.index(place), order.minRunningDays(place));
+    }
+
+    /** Merges the trips alike at these places, those of one train number under each other. */
+    private static Collection<Trip> merge(int[] places, FeedTripOrder order, int todayEpochDay,
+                                          BitSet seated, Map<Integer, Trip> mergedOfSeated) {
+        Map<String, Trip> byNumber = new LinkedHashMap<>();
+        Map<Integer, String> numberOfSeated = new HashMap<>();
+        for (int place : places) {
+            String number = addByNumber(trip(order, place), byNumber, todayEpochDay);
+            if (seated.get(place)) numberOfSeated.put(place, number);
         }
-        List<ThroughTrainLinks.SeatPair> seatPairs = network.seatTransfers().stream()
-                .filter(pair -> mergedOfSeated.containsKey(pair.fromTripId())
-                        && mergedOfSeated.containsKey(pair.toTripId()))
-                .map(pair -> new ThroughTrainLinks.SeatPair(mergedOfSeated.get(pair.fromTripId()).get(),
-                        network.getServiceDays(pair.fromTripId()), mergedOfSeated.get(pair.toTripId()).get(),
-                        network.getServiceDays(pair.toTripId())))
-                .toList();
-        List<Trip> trips = tripsByTimes.values().stream().flatMap(byNumber -> byNumber.values().stream()).toList();
-        return usable(ThroughTrains.joined(trips, seatPairs, network), network, tripIds.size(), todayEpochDay);
+        numberOfSeated.forEach((place, number) ->
+                mergedOfSeated.put(place, byNumber.getOrDefault(number, byNumber.values().iterator().next())));
+        return byNumber.values();
+    }
+
+    private static BitSet seatedPlaces(RailNetwork network, FeedTripOrder order) {
+        BitSet seated = new BitSet();
+        for (SeatTransfers.Pair pair : network.seatTransfers()) {
+            order.placeOf(pair.fromTripId()).ifPresent(seated::set);
+            order.placeOf(pair.toTripId()).ifPresent(seated::set);
+        }
+        return seated;
+    }
+
+    /** The network's seat transfers between the merged trips, by their places in the list. */
+    private static List<ThroughTrainLinks.SeatPair> seatPairs(List<Trip> trips, RailNetwork network,
+                                                              FeedTripOrder order,
+                                                              Map<Integer, Trip> mergedOfSeated) {
+        Map<Trip, Integer> placeInList = new IdentityHashMap<>();
+        mergedOfSeated.values().forEach(trip -> placeInList.put(trip, null));
+        if (placeInList.isEmpty()) return List.of();
+        for (int i = 0; i < trips.size(); i++) {
+            if (placeInList.containsKey(trips.get(i))) placeInList.put(trips.get(i), i);
+        }
+        List<ThroughTrainLinks.SeatPair> pairs = new ArrayList<>();
+        for (SeatTransfers.Pair pair : network.seatTransfers()) {
+            OptionalInt from = order.placeOf(pair.fromTripId());
+            OptionalInt to = order.placeOf(pair.toTripId());
+            if (from.isEmpty() || to.isEmpty()) continue;
+            pairs.add(new ThroughTrainLinks.SeatPair(placeInList.get(mergedOfSeated.get(from.getAsInt())),
+                    order.days(from.getAsInt()), placeInList.get(mergedOfSeated.get(to.getAsInt())),
+                    order.days(to.getAsInt())));
+        }
+        return pairs;
     }
 
     /**
@@ -150,9 +226,8 @@ record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int so
      * Two trains coupled up to a junction stay two until the parts of cut trains are joined, as each runs on to its
      * own end. A trip whose number names no train goes with the first train there is.
      */
-    private static String addByNumber(Trip trip, Map<String, Trip> byNumber, RailNetwork network,
-                                      int todayEpochDay) {
-        String joiningNumber = ThroughTrainLinks.joiningNumber(trip, network);
+    private static String addByNumber(Trip trip, Map<String, Trip> byNumber, int todayEpochDay) {
+        String joiningNumber = ThroughTrainLinks.joiningNumber(trip);
         String number = joiningNumber;
         if (number == null) number = byNumber.isEmpty() ? NO_NUMBER : byNumber.keySet().iterator().next();
         // The trip with the number stands for the train: its parts are found by it
@@ -168,15 +243,40 @@ record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int so
      * whole in another, and trips can differ only in places closed to passengers. Of two alike, one that is the same
      * train from end to end stands for both: feeds keep passengers of two coupled trains seated in the one going on.
      */
-    private static MergedTrips usable(List<Trip> trips, RailNetwork network, int sourceTripCount,
-                                      int todayEpochDay) {
-        Map<TripKey, Trip> tripsByTimes = new LinkedHashMap<>();
+    private static MergedTrips usable(List<Trip> trips, RailNetwork network, int todayEpochDay) {
+        List<UsableTrips> parts = IntStream.range(0, Math.ceilDiv(trips.size(), USABLE_CHUNK_TRIPS)).parallel()
+                .mapToObj(chunk -> usablePart(trips.subList(chunk * USABLE_CHUNK_TRIPS,
+                        Math.min((chunk + 1) * USABLE_CHUNK_TRIPS, trips.size())), network)).toList();
+        int closedStops = parts.stream().mapToInt(UsableTrips::closedStops).sum();
+        if (closedStops > 0) {
+            log.info("Passenger stops: {} stop times where nobody can get on or off, or repeated, left out; "
+                    + "{} trips gone", closedStops, parts.stream().mapToInt(UsableTrips::uselessTrips).sum());
+        }
+        List<String> leftOut = parts.stream().flatMap(part -> part.leftOut().stream()).toList();
+        if (!leftOut.isEmpty()) {
+            log.warn("{} trips left out, as the search can't take them, such as {}", leftOut.size(),
+                    leftOut.getFirst());
+        }
+        network.setLeftOutTrips(leftOut);
+        List<Trip> usable = parts.stream().flatMap(part -> part.trips().stream()).toList();
+        int[] hashes = new int[usable.size()];
+        Arrays.parallelSetAll(hashes, i -> usable.get(i).columns().alikeHash(usable.get(i).index()));
+        TripGroups groups = new TripGroups(hashes, (i, j) -> usable.get(i).columns()
+                .isAlike(usable.get(i).index(), usable.get(j).columns(), usable.get(j).index()));
+        return numbered(IntStream.range(0, groups.size()).parallel().mapToObj(group -> groups.trips(group)
+                .mapToObj(usable::get).reduce((first, same) -> mergedUsable(first, same, todayEpochDay))
+                .orElseThrow()).toList(), network);
+    }
+
+    private static UsableTrips usablePart(List<Trip> trips, RailNetwork network) {
+        PassengerStops passengerStops = new PassengerStops();
+        List<Trip> kept = new ArrayList<>(trips.size());
+        List<String> leftOut = new ArrayList<>();
         int closedStops = 0;
         int uselessTrips = 0;
-        List<String> leftOut = new ArrayList<>();
         for (Trip trip : trips) {
-            Optional<Trip> usable = PassengerStops.of(trip);
-            closedStops += trip.stops().size() - usable.map(kept -> kept.stops().size()).orElse(0);
+            Optional<Trip> usable = passengerStops.of(trip);
+            closedStops += trip.stopCount() - usable.map(Trip::stopCount).orElse(0);
             if (usable.isEmpty()) {
                 uselessTrips++;
                 continue;
@@ -184,80 +284,37 @@ record MergedTrips(List<Trip> trips, Map<String, Integer> stationIndexes, int so
             Optional<String> problem = SearchLimits.problemOf(usable.get());
             if (problem.isPresent()) {
                 leftOut.add(described(usable.get(), network) + ": " + problem.get());
-                continue;
+            } else {
+                kept.add(usable.get());
             }
-            tripsByTimes.merge(TripKey.of(usable.get()), usable.get(), (first, same) -> {
-                boolean firstIsOne = isOneTrain(first, network);
-                if (firstIsOne == isOneTrain(same, network)) return first.mergedWith(same, todayEpochDay);
-                return firstIsOne ? first.withMember(same) : same.withMember(first);
-            });
         }
-        if (closedStops > 0) {
-            log.info("Passenger stops: {} stop times where nobody can get on or off, or repeated, left out; "
-                    + "{} trips gone", closedStops, uselessTrips);
-        }
-        if (!leftOut.isEmpty()) {
-            log.warn("{} trips left out, as the search can't take them, such as {}", leftOut.size(),
-                    leftOut.getFirst());
-        }
-        network.setLeftOutTrips(leftOut);
-        return numbered(List.copyOf(tripsByTimes.values()), sourceTripCount);
+        return new UsableTrips(kept, leftOut, closedStops, uselessTrips);
+    }
+
+    private static Trip mergedUsable(Trip first, Trip same, int todayEpochDay) {
+        boolean firstIsOne = first.columns().isOneTrain(first.index());
+        if (firstIsOne == same.columns().isOneTrain(same.index())) return first.mergedWith(same, todayEpochDay);
+        return firstIsOne ? first.withMember(same) : same.withMember(first);
     }
 
     private static String described(Trip trip, RailNetwork network) {
-        return trip.tripId() + " from " + network.getStation(trip.stops().getFirst()).getName() + " to "
-                + network.getStation(trip.stops().getLast()).getName();
-    }
-
-    /** Whether the trip goes on under no other train's number on its way ({@link JoinedTrainInfo}). */
-    private static boolean isOneTrain(Trip trip, RailNetwork network) {
-        TripInfo info = network.tripInfo(trip.tripId());
-        return info == null || info.earlier().isEmpty();
+        return trip.tripId() + " from " + network.station(trip.station(0)).getName() + " to "
+                + network.station(trip.lastStation()).getName();
     }
 
     /** The trips with the stations they still stop at numbered in order of first appearance. */
-    private static MergedTrips numbered(List<Trip> trips, int sourceTripCount) {
-        Map<String, Integer> stationIndexes = new HashMap<>();
-        List<Trip> numbered = trips.stream()
-                .map(trip -> new Trip(trip.tripId(), trip.stops(), indexesOf(trip.stops(), stationIndexes),
-                        trip.access(), trip.legConnections(), trip.days(), trip.ownDays(), trip.quality(),
-                        trip.theoretical(), trip.minRunningDays()))
-                .toList();
-        return new MergedTrips(numbered, stationIndexes, sourceTripCount);
-    }
-
-    /** By region, then trip ID; a network whose regions are not assigned yet counts as one region. */
-    private static List<String> inRegionOrder(RailNetwork network) {
-        Map<String, String> regionByTrip = new HashMap<>();
-        for (String tripId : network.tripIds()) {
-            List<String> stops = network.getStopsOnTrip(tripId);
-            Station first = stops.isEmpty() ? null : network.getStation(stops.getFirst());
-            regionByTrip.put(tripId, first == null || first.getRegion() == null ? "" : first.getRegion());
-        }
-        return network.tripIds().stream()
-                .sorted(Comparator.comparing((String tripId) -> regionByTrip.get(tripId)).thenComparing(tripId -> tripId))
-                .toList();
-    }
-
-    private static int[] indexesOf(List<String> stops, Map<String, Integer> stationIndexes) {
-        int[] indexes = new int[stops.size()];
-        for (int i = 0; i < indexes.length; i++) {
-            indexes[i] = stationIndexes.computeIfAbsent(stops.get(i), id -> stationIndexes.size());
-        }
-        return indexes;
-    }
-
-    // A trip can run the same edge twice (loops); like the per-edge lookup this replaces, each such leg gets the
-    // trip's last connection on that edge
-    private static Connection[] legConnections(List<String> stops, List<Connection> tripConnections) {
-        Connection[] legs = new Connection[Math.max(stops.size() - 1, 0)];
-        for (Connection c : tripConnections) {
-            for (int leg = 0; leg < legs.length; leg++) {
-                if (stops.get(leg).equals(c.getFromStopId()) && stops.get(leg + 1).equals(c.getToStopId())) {
-                    legs[leg] = c;
-                }
+    private static MergedTrips numbered(List<Trip> trips, RailNetwork network) {
+        int[] stationIndexes = new int[network.numberedStationCount()];
+        Arrays.fill(stationIndexes, NOT_SERVED);
+        List<String> stationIds = new ArrayList<>();
+        for (Trip trip : trips) {
+            for (int stop = 0; stop < trip.stopCount(); stop++) {
+                int station = trip.station(stop);
+                if (stationIndexes[station] != NOT_SERVED) continue;
+                stationIndexes[station] = stationIds.size();
+                stationIds.add(network.station(station).getId());
             }
         }
-        return legs;
+        return new MergedTrips(trips, stationIndexes, stationIds);
     }
 }

@@ -112,12 +112,12 @@ class JourneyRunningDaysTest {
     // not one of its own twins (B37)
     @Test
     void aRideToALoopTripsSecondVisitRunsOnTheDaysOfEveryTripMergedIntoIt() {
-        RailNetwork network = new RailNetwork();
+        TestNetwork network = new TestNetwork();
         network.addServices(Map.of("x:S1", days(DAY_ONE, DAY_ONE, date -> true),
                 "x:S2", days(DAY_ONE.plusDays(1), DAY_ONE.plusDays(1), date -> true)));
         addLoopTrip(network, "x:T1", "x:S1");
         addLoopTrip(network, "x:T2", "x:S2");
-        TimetableStore store = TimetableStore.build(network, 0);
+        TimetableStore store = network.store(0);
 
         ServiceDays days = JourneyRunningDays.withRide(JourneyRunningDays.SoFar.START, store, store.firstEvent(0),
                 store.firstEvent(0) + 3, TransitGraph.withToday(DAY_ONE), SearchHorizon.FOUR_WEEKS).days();
@@ -126,7 +126,7 @@ class JourneyRunningDaysTest {
     }
 
     /** A → B → C → B. */
-    private static void addLoopTrip(RailNetwork network, String tripId, String serviceId) {
+    private static void addLoopTrip(TestNetwork network, String tripId, String serviceId) {
         List<String> stops = List.of("x:A", "x:B", "x:C", "x:B");
         network.addTrip(tripId, stops, NO_INFO, serviceId, DataQuality.EXACT);
         for (int leg = 0; leg < stops.size() - 1; leg++) {

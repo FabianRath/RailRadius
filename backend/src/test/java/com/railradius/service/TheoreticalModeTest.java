@@ -39,7 +39,7 @@ class TheoreticalModeTest {
     void onlyAnExpiredFeedsTripsAreTheoretical() throws IOException {
         RailNetwork network = GtfsTestFixtures.network(tempDir, "beta", "mu");
 
-        assertThat(network.tripIds().stream().filter(network::isTheoretical))
+        assertThat(TestNetwork.tripIds(network).stream().filter(tripId -> TestNetwork.isTheoretical(network, tripId)))
                 .containsExactlyInAnyOrder("mu:MT1", "mu:MT2");
     }
 

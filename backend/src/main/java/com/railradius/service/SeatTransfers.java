@@ -46,8 +46,9 @@ final class SeatTransfers {
      * share a day shows when they are joined.
      */
     static List<Pair> ofParts(List<Pair> pairs, Set<String> tripIds) {
-        Map<String, List<String>> parts = tripIds.stream().filter(id -> id.contains(GtfsTripLoader.PART_SEPARATOR))
-                .collect(Collectors.groupingBy(id -> id.substring(0, id.lastIndexOf(GtfsTripLoader.PART_SEPARATOR))));
+        if (pairs.isEmpty()) return pairs;
+        Map<String, List<String>> parts = tripIds.stream().filter(id -> id.contains(FeedTripBuilder.PART_SEPARATOR))
+                .collect(Collectors.groupingBy(id -> id.substring(0, id.lastIndexOf(FeedTripBuilder.PART_SEPARATOR))));
         return pairs.stream().flatMap(pair -> partsOf(pair.fromTripId(), tripIds, parts).stream()
                 .flatMap(from -> partsOf(pair.toTripId(), tripIds, parts).stream().map(to -> new Pair(from, to))))
                 .toList();

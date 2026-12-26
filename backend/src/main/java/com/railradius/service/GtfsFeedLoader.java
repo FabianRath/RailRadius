@@ -5,7 +5,6 @@ import com.railradius.model.Station;
 import com.railradius.service.RailTripReader.RailRoute;
 import com.railradius.service.RailTripReader.RailTrip;
 import com.railradius.util.FeedFiles;
-import com.railradius.util.StopIds;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -28,7 +27,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
-import java.util.stream.Collectors;
 import java.util.zip.ZipFile;
 
 /** Parses the rail part of every {@code gtfs_<source>.zip} in a directory into a {@link RailNetwork}. */
@@ -42,7 +40,6 @@ public class GtfsFeedLoader {
     private final Executor feedParser;
     private final GtfsStopLoader stopLoader = new GtfsStopLoader();
     private final GtfsTripLoader tripLoader = new GtfsTripLoader();
-    private final TrainNumberFeeds trainNumberFeeds = new TrainNumberFeeds();
 
     GtfsFeedLoader(@Qualifier("gtfsParseExecutor") Executor feedParser) {
         this.feedParser = feedParser;
@@ -180,25 +177,12 @@ public class GtfsFeedLoader {
             GtfsTripLoader.FeedTables tables = GtfsTripLoader.feedTables(
                     source, clock, routes, trips, canonicalServices, rawToCanonicalService,
                     rawToCanonical, stations, hiddenRawStops, notRailTrips, coachStops, new ConcurrentHashMap<>(),
-                    TripFrequencies.load(zipFile, trips::containsKey));
-            List<ParsedFeed.Trip> parsedTrips = tripLoader.loadStopTimes(zipFile, tables, tripBatchSize);
-            return new ParsedFeed(appliedOverrides, timespan, minRunningDays, canonicalServices, stations, parsedTrips,
-                    GtfsTripLoader.removedStations(tables), translatedNames,
-                    SeatTransfers.ofParts(SeatTransfers.load(zipFile, source, trips.keySet()),
-                            parsedTrips.stream().map(ParsedFeed.Trip::tripId).collect(Collectors.toSet())),
-                    blocks(trips, source),
-                    expired);
+                    TripFrequencies.load(zipFile, trips::containsKey), expired);
+            FeedTrips feedTrips = tripLoader.loadStopTimes(zipFile, tables, tripBatchSize);
+            return new ParsedFeed(appliedOverrides, timespan, minRunningDays, feedTrips,
+                    GtfsTripLoader.removedStations(tables),
+                    ParsedFeed.namesOf(feedTrips.stations(), translatedNames));
         }
-    }
-
-    /** Canonical trip ID -> block, for a feed whose trains are joined only with one ({@link TrainNumberFeeds}). */
-    private Map<String, String> blocks(Map<String, RailTrip> trips, String source) {
-        Map<String, String> blocks = new HashMap<>();
-        if (!trainNumberFeeds.needsBlocks(source)) return blocks;
-        trips.forEach((tripId, trip) -> {
-            if (trip.blockId() != null) blocks.put(StopIds.of(source, tripId), trip.blockId());
-        });
-        return blocks;
     }
 
     /**

@@ -30,8 +30,8 @@ class StationSanityTest {
         assertThat(border).hasSize(1);
         assertThat(border.getFirst().getLatitude()).isCloseTo(55.0, within(0.001));
         String borderId = border.getFirst().getId();
-        assertThat(network.getNeighbors("sigma:SG1")).contains(borderId);
-        assertThat(network.getNeighbors(borderId)).contains("sigma:SG3", "sigma:SG6");
+        assertThat(TestNetwork.neighbors(network, "sigma:SG1")).contains(borderId);
+        assertThat(TestNetwork.neighbors(network, borderId)).contains("sigma:SG3", "sigma:SG6");
     }
 
     @Test
@@ -42,7 +42,7 @@ class StationSanityTest {
         Station far = network.getStation("sigma:SG6");
         assertThat(far.getName()).isEqualTo("Sigma Far");
         assertThat(far.getLatitude()).isEqualTo(55.0);
-        assertThat(network.getStopsOnTrip("tau:TT1")).endsWith("sigma:SG6");
+        assertThat(TestNetwork.stopsOnTrip(network, "tau:TT1")).endsWith("sigma:SG6");
     }
 
     @Test
@@ -64,8 +64,8 @@ class StationSanityTest {
         RailNetwork network = GtfsTestFixtures.network(tempDir, "sigma");
 
         assertThat(network.getStation("sigma:SG4")).isNull();
-        assertThat(network.getStopsOnTrip("sigma:SGT2")).containsExactly("sigma:SG1", "sigma:SG3");
-        assertThat(network.getNeighbors("sigma:SG1")).contains("sigma:SG3");
+        assertThat(TestNetwork.stopsOnTrip(network, "sigma:SGT2")).containsExactly("sigma:SG1", "sigma:SG3");
+        assertThat(TestNetwork.neighbors(network, "sigma:SG1")).contains("sigma:SG3");
     }
 
     @Test

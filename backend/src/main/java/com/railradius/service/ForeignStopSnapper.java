@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
 import java.util.function.ToDoubleFunction;
 
 /**
@@ -39,7 +40,8 @@ final class ForeignStopSnapper {
      * Merges every foreign stop with a local station in reach into it, the nearest first; returns how many. The
      * stations come in ID order.
      */
-    static int snap(List<Station> stations, RailNetwork network, StationNameMatcher nameMatcher, StationMerges merges) {
+    static int snap(List<Station> stations, Predicate<Station> isPassengerStop, StationNameMatcher nameMatcher,
+                    StationMerges merges) {
         Map<String, String> homeBySource = HomeCountries.bySource(stations);
         PointGrid<Station> grid = new PointGrid<>(stations, SNAP_CELL_SIZE_DEG, Station::getLatitude,
                 Station::getLongitude);
@@ -54,7 +56,7 @@ final class ForeignStopSnapper {
                     .anyMatch(member -> country.equals(homeBySource.get(StopIds.source(member.getId()))))) {
                 continue;
             }
-            localStation(stop, country, network, grid, homeBySource, merges, nameMatcher)
+            localStation(stop, country, isPassengerStop, grid, homeBySource, merges, nameMatcher)
                     .ifPresent(local -> snaps.add(new Snap(stop, local, distanceMeters(stop, local))));
         }
         snaps.sort(Comparator.comparingDouble(Snap::distanceMeters));
@@ -76,7 +78,7 @@ final class ForeignStopSnapper {
     }
 
     /** The nearest local station of the same name, else the nearest one within the snap distance. */
-    private static Optional<Station> localStation(Station stop, String country, RailNetwork network,
+    private static Optional<Station> localStation(Station stop, String country, Predicate<Station> isPassengerStop,
                                                   PointGrid<Station> grid,
                                                   Map<String, String> homeBySource, StationMerges merges,
                                                   StationNameMatcher nameMatcher) {
@@ -85,7 +87,7 @@ final class ForeignStopSnapper {
                 .filter(candidate -> country.equals(homeBySource.get(StopIds.source(candidate.getId()))))
                 .filter(candidate -> !merges.isAlias(candidate))
                 .filter(candidate -> distance.applyAsDouble(candidate) <= MAX_SAME_NAME_SNAP_DISTANCE_METERS)
-                .filter(candidate -> network.isPassengerStop(candidate.getId()))
+                .filter(isPassengerStop)
                 .sorted(Comparator.comparingDouble(distance))
                 .toList();
         return local.stream()
