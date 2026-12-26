@@ -19,7 +19,7 @@ TimeoutStartSec=6h
 TimeoutStopSec=10min
 
 # Searches come first: the build takes the processor time they leave, and is killed rather than the app when memory runs
-# out. A build needs about 3.3 GB (docs/HOSTING.md)
+# out. A build needs up to 2.5 GB (docs/HOSTING.md)
 Nice=19
 CPUWeight=10
 CPUQuota=200%

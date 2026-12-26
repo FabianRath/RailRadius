@@ -51,6 +51,9 @@ STORE=first run 0
 [[ $(cat "$dir/outgoing/gtfs-store.bin") == first && $(cat "$dir/outgoing/moved-stations.tsv") == 'old new' ]] \
     || fail "store not staged"
 (cd "$dir/outgoing" && sha256sum --quiet -c SHA256SUMS) || fail "wrong checksums"
+# Out of memory ends Java with exit code 3, which would pass for "nothing new" from the feeds step
+mapfile -t ending < <(tail -n 3 "$CALLS.all" | grep -c -- ExitOnOutOfMemoryError; tail -n 3 "$CALLS.all" | grep ' feeds ' | grep -c ExitOnOutOfMemoryError)
+[[ ${ending[*]} == "2 0" ]] || fail "steps that end when out of memory: ${ending[*]} instead of build and check"
 sleep 1
 
 # A held store is compared with the released one, stays out of outgoing/, and can be released after a look

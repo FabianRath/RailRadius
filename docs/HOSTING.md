@@ -264,9 +264,25 @@ Full data (49 zips), `-Xmx8g`, compact object headers, port 8081, no other big p
 | Whole load, start to store written | **504 s (8.4 min)** | **293 s (4.9 min)** |
 | Peak working set | 4.2 GB | 4.8 GB (end of parsing) |
 
-The parse is bounded by `gtfs_great-britain.zip`, so more threads gain little: with 4, the three next biggest feeds and all small ones finish while it runs. Each parsing feed holds its raw tables, so more threads raise the peak; 8 GB heap (`perf-check`'s `PARSE_HEAP`) leaves room.
+The parse is bounded by `gtfs_great-britain.zip`, so more threads gain little: with 4, the three next biggest feeds and all small ones finish while it runs. Each parsing feed holds its raw tables, so more threads raise the peak; 8 GB heap (`perf-check`'s `PARSE_HEAP`) leaves room. (With the loader of 2026-12-26 a whole load takes about 35 s, see below.)
+
+## A store build in about 35 s (2026-12-26)
+
+The 100 zips of 24 December (4.4 GB), each build in a process of its own, zips in the disk cache unless noted, Ryzen 5 3600XT (6 cores, 12 threads), 16 GB, zips on a hard disk, compact object headers. Every build gave the same store, sanity report and browser files, byte for byte.
+
+| | Before | Now |
+|---|---|---|
+| App, `-Xmx5g`, until the browser files are written | 477, 482, 506 s (2 parse threads) | **32.1, 34.4, 35.4, 35.5, 41.3 s** (4 parse threads) |
+| The same with nothing in the disk cache | not measured | 55 s (one run) |
+| Refresh's `build` step on 2 processors | 726 s, `-Xmx3g`, 1 parse thread, 3.5 GB | **45.5, 46.2 s**, `-Xmx2g`, 2 parse threads, 2.4 GB |
+| Largest heap in use after a collection (refresh's form) | 3.1 GB while the store is built | 1.2 to 1.4 GB while parsing |
+
+What did it, by step: hash, check and browser files beside the other work 20 s; trips as columns 130 s; each file read once and on its bytes the rest. The app also builds the store with `-Xmx3g`. On Linux (WSL2, Ubuntu 26.04, Java 25.0.5.1) the refresh's `build` with `-Xmx2g` took at most 2.5 GB and gives the store that Windows gives with the same clock data (`tzdb.dat` 2026f): a Java with other clock data gives another store. Its time was not measured, as it read the zips through Windows. Not measured on the live server.
 
 ## Memory of a reload (2026-12-21)
+
+_Measured before the loader of 2026-12-26 (above); a reload beside the served data was not measured since._
+
 
 `reload-gtfs` on the full data (96 zips, 48,813 stations) in an app already serving it, compact object headers, port 8081, dev machine with 16 GB and the usual programs open, working set sampled every 5 s. The old graph is served until the new one is built, so both are in memory.
 
@@ -277,7 +293,7 @@ The parse is bounded by `gtfs_great-britain.zip`, so more threads gain little: w
 | `-Xmx5g`, 2, `-XX:G1PeriodicGCInterval=60000` | 492 s, no full GC | 1.4 / 5.4 GB | 5.4 GB, unchanged for 5 min |
 | `-Xmx5g`, 2, full GC at the end of the load | 517 s | 1.8 / 5.4 GB | **3.3 GB** within seconds (the GC: 0.12 s, 4,704 → 901 MB live, heap 3,080 MB) |
 
-A reload at `-Xmx3g` ran out of heap on 2026-12-18. `start.bat` therefore runs `-Xmx5g` with 2 parse threads. G1 shrinks the heap only when over 70 % of it is free (`MaxHeapFreeRatio`) at the end of a marking or full collection, which the periodic collections did not reach in 5 min.
+A reload at `-Xmx3g` ran out of heap on 2026-12-18. `start.bat` therefore runs `-Xmx5g`, then with 2 parse threads, since 2026-12-26 with the default 4. G1 shrinks the heap only when over 70 % of it is free (`MaxHeapFreeRatio`) at the end of a marking or full collection, which the periodic collections did not reach in 5 min.
 
 ## Server size (S25, 2026-10-13)
 Full data (fresh-parse store), compact object headers, port 8081, set up like the server: `gtfs.directory` an empty folder (no zips), admin token unset, warmer on unless noted. Each line a fresh app. "Burst" = 8 large 5-transfer streams at once (Stockholm, Bruxelles-Midi, København, Roma, München, Basel, Wien, Paris), then "load" = S15's 5 clients × 6 searches over the 20 full starts, 4 and 5 transfers alternating. Full GCs exclude the ones `bench.sh memory` forces.

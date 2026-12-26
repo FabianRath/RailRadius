@@ -28,9 +28,8 @@ config=${RAILRADIUS_REFRESH_CONFIG:-$repo/backend/config}
 jar=${RAILRADIUS_JAR:-$repo/backend/target/railradius-backend-0.0.1-SNAPSHOT.jar}
 engine=${RAILRADIUS_ENGINE_DIR:-$repo/engine/target/release}
 stores_kept=3
-# A build of all feeds needs just over 3 GB with one parse thread (docs/HOSTING.md); the other steps far less
-build_heap=3g
-step_heap=2g
+# Enough for a build of all feeds with two parse threads (docs/HOSTING.md); the other steps need less
+heap=2g
 
 done_code=0 failed=1 held=2 nothing_new=3
 
@@ -41,17 +40,19 @@ usage() { die "usage: $0 [feeds | build | accept <feed> | back <feed> | release 
 # Java on Windows does not know Git Bash's paths
 native() { if command -v cygpath > /dev/null; then cygpath -m "$1"; else echo "$1"; fi; }
 
-step() { # step <heap> <command> [argument]...
-    local heap=$1 home
-    shift
+step() { # step <command> [argument]...
+    local home out_of_memory=()
     home=$(native "$dir")
-    java "-Xmx$heap" -XX:+UseCompactObjectHeaders --enable-native-access=ALL-UNNAMED \
+    # Ends the step instead of letting threads wait for one that memory ran out for. Not for feeds: Java exits with 3
+    # then, which means "nothing new" there
+    [[ $1 == feeds ]] || out_of_memory=(-XX:+ExitOnOutOfMemoryError)
+    java "-Xmx$heap" "${out_of_memory[@]}" -XX:+UseCompactObjectHeaders --enable-native-access=ALL-UNNAMED \
         -Dloader.main=com.railradius.service.DataRefresh -cp "$(native "$jar")" \
         org.springframework.boot.loader.launch.PropertiesLauncher "$@" \
         "--spring.config.additional-location=optional:file:$(native "$config")/" \
         "--railradius.feeds.registry-file=$(native "$config")/gtfs-feeds.txt" \
         "--railradius.refresh.directory=$home" "--railradius.gtfs.directory=$home/gtfs" \
-        "--railradius.gtfs.store-file=$home/new/gtfs-store.bin" --railradius.gtfs.parse-threads=1 \
+        "--railradius.gtfs.store-file=$home/new/gtfs-store.bin" --railradius.gtfs.parse-threads=2 \
         "--railradius.refresh.served-store=$(native "$served")" \
         "--railradius.refresh.command=${RAILRADIUS_REFRESH_COMMAND:-scripts/data-refresh.sh}" \
         "--railradius.search.engine-dir=$(native "$engine")" >> "$dir/refresh.log" 2>&1
@@ -69,7 +70,7 @@ lock_holder_runs() {
 feeds() {
     local code=0
     say "checking the feeds for new versions"
-    step $step_heap feeds "$@" || code=$?
+    step feeds "$@" || code=$?
     return $code
 }
 
@@ -78,9 +79,9 @@ build() {
     rm -rf "$dir/new"
     mkdir "$dir/new"
     say "building the store"
-    step $build_heap build || die "the build failed, see $dir/refresh.log"
+    step build || die "the build failed, see $dir/refresh.log"
     say "comparing it with the served one"
-    step $step_heap check || code=$?
+    step check || code=$?
     (( code == done_code || code == held )) || die "the comparison failed, see $dir/refresh.log"
     cp "$dir/report.txt" "$dir/reports/$(date +%F).txt"
     if (( code == held )); then
@@ -136,12 +137,12 @@ case "${1:-run}" in
         ;;
     accept|back)
         [[ $# == 2 ]] || usage
-        step $step_heap "$1" "$2" || die "$1 $2 failed: $(grep -oE 'Data refresh failed: .*|can.t be used: .*' \
+        step "$1" "$2" || die "$1 $2 failed: $(grep -oE 'Data refresh failed: .*|can.t be used: .*' \
             "$dir/refresh.log" | tail -n 1 || echo "see $dir/refresh.log")"
         say "$1 $2 done; the next run builds with it"
         ;;
     release) release ;;
-    list) step $step_heap list || die "$(grep -oE 'Invalid [a-z ]* of [a-z0-9.-]*|Hold for a feed .*' "$dir/refresh.log" | tail -n 1 \
+    list) step list || die "$(grep -oE 'Invalid [a-z ]* of [a-z0-9.-]*|Hold for a feed .*' "$dir/refresh.log" | tail -n 1 \
         || echo "the list can't be read, see $dir/refresh.log")" ;;
     *) usage ;;
 esac
