@@ -23,12 +23,15 @@ record FeedTimespan(String source, FeedValidity validity, List<OperatorEnd> earl
     /** {@code calendar} as read by {@link ServiceCalendarReader#load}; empty if no service runs on any day. */
     static Optional<FeedTimespan> read(ZipFile zipFile, String source, Map<String, ServiceDays> calendar)
             throws IOException {
-        Optional<FeedValidity> validity = FeedValidity.of(calendar);
-        if (validity.isEmpty()) return Optional.empty();
-        RailServices services = RailServices.read(zipFile, source);
-        return Optional.of(new FeedTimespan(source, validity.get(),
-                EarlyEndingOperators.of(services, calendar, validity.get().lastDay()),
-                services.trainsPerDay(calendar, validity.get())));
+        if (FeedValidity.of(calendar).isEmpty()) return Optional.empty();
+        return of(source, calendar, RailServices.read(zipFile, source));
+    }
+
+    /** Like {@link #read}, with the trains already counted. */
+    static Optional<FeedTimespan> of(String source, Map<String, ServiceDays> calendar, RailServices services) {
+        return FeedValidity.of(calendar).map(validity -> new FeedTimespan(source, validity,
+                EarlyEndingOperators.of(services, calendar, validity.lastDay()),
+                services.trainsPerDay(calendar, validity)));
     }
 
     /** The last day all of its main operators still run trains. */

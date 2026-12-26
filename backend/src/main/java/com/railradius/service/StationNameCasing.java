@@ -6,8 +6,6 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.zip.ZipFile;
 
-import static com.railradius.service.GtfsCsvReader.field;
-
 /**
  * Turns the station names of a feed that writes them in capitals ("MILANO PORTA GARIBALDI", Trenitalia, TCDD, Ouigo)
  * into title case ("Milano Porta Garibaldi"). Only such feeds: in the others a name in capitals is an acronym
@@ -86,8 +84,8 @@ final class StationNameCasing {
     private static Locale agencyLocale(ZipFile zipFile) throws IOException {
         try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "agency.txt")) {
             int langCol = csv.column("agency_lang");
-            for (String[] row = csv.next(); row != null; row = csv.next()) {
-                String lang = field(row, langCol);
+            while (csv.next()) {
+                String lang = csv.text(langCol);
                 if (lang != null) return Locale.forLanguageTag(lang);
             }
         }

@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.LocalDate;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -414,6 +415,41 @@ class FeedUpdateCenterTest {
         assertThat(result.getMessage()).startsWith("Part zeta.1: ").contains("trains a day in the next 4 weeks");
         assertThat(Files.readAllBytes(currentPart)).isEqualTo(original);
         assertNoPartFileLeft();
+    }
+
+    /** Else the damaged part would count as one without trains, and its zip in use would go. */
+    @Test
+    void bundleWithADamagedPartIsRejectedAndThePartsKept() throws IOException {
+        byte[] original = Files.readAllBytes(zipZeta(gtfsDir.resolve("gtfs_zeta.2.zip"), text -> text));
+        Path bundle = zipBundle(Map.of(
+                "1/google_transit.zip", zipZetaEndingIn2027(tempDir.resolve("rail.zip")),
+                "2/google_transit.zip", zipWithDamagedRoutes(tempDir.resolve("damaged.zip"))));
+        serve(HTTP_OK, Files.readAllBytes(bundle), false);
+
+        FeedDownloadResult result = center.download(feed(), DURING_ZETA);
+
+        assertThat(result.getOutcome()).isEqualTo(Outcome.REJECTED);
+        assertThat(result.getMessage()).isEqualTo("Not a zip file, or a damaged one");
+        assertThat(Files.readAllBytes(gtfsDir.resolve("gtfs_zeta.2.zip"))).isEqualTo(original);
+        assertThat(gtfsDir.resolve("gtfs_zeta.1.zip")).doesNotExist();
+        assertNoPartFileLeft();
+    }
+
+    /** Its routes.txt starts with a rail route and is damaged behind the first 40,000 packed bytes. */
+    private static Path zipWithDamagedRoutes(Path file) throws IOException {
+        StringBuilder routes = new StringBuilder("route_id,route_short_name,route_type\nR,R1,2\n");
+        Random random = new Random(1);
+        for (int i = 0; i < 20_000; i++) routes.append(Long.toHexString(random.nextLong())).append(",x,2\n");
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(file))) {
+            zip.putNextEntry(new ZipEntry("routes.txt"));
+            zip.write(routes.toString().getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+        byte[] bytes = Files.readAllBytes(file);
+        byte[] noise = new byte[40_000];
+        random.nextBytes(noise);
+        System.arraycopy(noise, 0, bytes, 40_000, noise.length);
+        return Files.write(file, bytes);
     }
 
     @Test

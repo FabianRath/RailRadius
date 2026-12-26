@@ -20,9 +20,6 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.zip.ZipFile;
 
-import static com.railradius.service.GtfsCsvReader.doubleField;
-import static com.railradius.service.GtfsCsvReader.field;
-
 /** Loads and canonicalises a feed's stops, names and station overrides. */
 @Slf4j
 public class GtfsStopLoader {
@@ -49,6 +46,9 @@ public class GtfsStopLoader {
 
     Map<String, GtfsStop> load(ZipFile zipFile) throws IOException {
         Map<String, GtfsStop> stops = new HashMap<>();
+        GtfsCsvReader.SharedTexts parents = new GtfsCsvReader.SharedTexts();
+        GtfsCsvReader.SharedTexts timeZones = new GtfsCsvReader.SharedTexts();
+        GtfsCsvReader.SharedTexts vehicleTypes = new GtfsCsvReader.SharedTexts();
         try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "stops.txt")) {
             int idCol = csv.column("stop_id");
             int nameCol = csv.column("stop_name");
@@ -57,12 +57,12 @@ public class GtfsStopLoader {
             int parentCol = csv.column("parent_station");
             int timeZoneCol = csv.column("stop_timezone");
             int vehicleTypeCol = csv.column("vehicle_type");
-            for (String[] row = csv.next(); row != null; row = csv.next()) {
-                String stopId = field(row, idCol);
+            while (csv.next()) {
+                String stopId = csv.text(idCol);
                 if (stopId == null) continue;
-                stops.put(stopId, new GtfsStop(stopId, field(row, nameCol), doubleField(row, latCol),
-                        doubleField(row, lonCol), field(row, parentCol), field(row, timeZoneCol),
-                        field(row, vehicleTypeCol)));
+                stops.put(stopId, new GtfsStop(stopId, csv.text(nameCol), csv.decimal(latCol),
+                        csv.decimal(lonCol), csv.sharedText(parentCol, parents),
+                        csv.sharedText(timeZoneCol, timeZones), csv.sharedText(vehicleTypeCol, vehicleTypes)));
             }
         }
         return stops;
@@ -228,7 +228,8 @@ public class GtfsStopLoader {
 
     static String canonicaliseStopId(String rawId, String source) {
         String id = rawId.trim();
-        boolean changed = true;
+        // Every pattern has one, and hardly any of a feed's stops
+        boolean changed = id.indexOf('_') >= 0;
         while (changed) {
             changed = false;
             for (Pattern p : ARRIVAL_DEPARTURE_PATTERNS) {

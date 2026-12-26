@@ -5,6 +5,7 @@ import com.railradius.model.Station;
 import com.railradius.service.RailTripReader.RailRoute;
 import com.railradius.service.RailTripReader.RailTrip;
 import com.railradius.util.FeedFiles;
+import com.railradius.util.Step;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,8 +24,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.zip.ZipFile;
@@ -75,7 +74,7 @@ public class GtfsFeedLoader {
         for (File f : zipFiles) log.info("  - {}", f.getName());
         progress.feedsFound(zipFiles);
 
-        List<CompletableFuture<ParsedFeed>> parsed = parseAll(zipFiles, todayEpochDay);
+        List<Step<ParsedFeed>> parsed = parseAll(zipFiles, todayEpochDay);
         // In file-name order, as each feed was once read straight into the network: same calls, same result (#137)
         for (int i = 0; i < zipFiles.length; i++) {
             File zipFile = zipFiles[i];
@@ -85,7 +84,8 @@ public class GtfsFeedLoader {
                     log.warn("{} added no rail connections to the graph; see the messages above", zipFile.getName());
                 }
             } catch (Exception e) {
-                log.error("Failed to load {}", zipFile.getName(), parseFailure(e));
+                throwErrorBehind(e);
+                log.error("Failed to load {}", zipFile.getName(), e);
             }
             parsed.set(i, null);
             progress.feedFinished(zipFile);
@@ -95,22 +95,27 @@ public class GtfsFeedLoader {
         return Arrays.stream(zipFiles).map(File::toPath).toList();
     }
 
-    /** Starts parsing every zip on the parse threads; the futures are in the order of the zips. */
-    private List<CompletableFuture<ParsedFeed>> parseAll(File[] zipFiles, int todayEpochDay) {
-        List<CompletableFuture<ParsedFeed>> parsed = new ArrayList<>();
+    /**
+     * A damaged feed is left out, but running out of memory fails the whole load, so that no store lacks a feed for it.
+     * Java can hide the error: closing a stream that fails with the very same one makes an exception of it.
+     */
+    static void throwErrorBehind(Exception failure) {
+        for (Throwable cause = failure.getCause(); cause != null; cause = cause.getCause()) {
+            if (cause instanceof Error error) throw error;
+        }
+    }
+
+    /** Starts parsing every zip on the parse threads; the steps are in the order of the zips. */
+    private List<Step<ParsedFeed>> parseAll(File[] zipFiles, int todayEpochDay) {
+        List<Step<ParsedFeed>> parsed = new ArrayList<>();
         for (int i = 0; i < zipFiles.length; i++) {
             File zipFile = zipFiles[i];
             String counter = (i + 1) + "/" + zipFiles.length;
-            parsed.add(CompletableFuture.supplyAsync(() -> parseFeed(zipFile, counter, todayEpochDay), feedParser));
+            Step<ParsedFeed> parse = new Step<>(() -> parseFeed(zipFile, counter, todayEpochDay));
+            parsed.add(parse);
+            feedParser.execute(parse);
         }
         return parsed;
-    }
-
-    /** What made a feed fail; an error such as running out of memory fails the whole load, as it always did. */
-    private static Exception parseFailure(Exception e) {
-        if (!(e instanceof CompletionException) || e.getCause() == null) return e;
-        if (e.getCause() instanceof Error error) throw error;
-        return (Exception) e.getCause();
     }
 
     /** Reads the feed from its zip without touching the network; counter is "i/n" for the log. */
@@ -127,18 +132,20 @@ public class GtfsFeedLoader {
         }
     }
 
-    private ParsedFeed readFeed(File file, String source, int todayEpochDay) throws IOException {
+    ParsedFeed readFeed(File file, String source, int todayEpochDay) throws IOException {
         try (ZipFile zipFile = new ZipFile(file)) {
             Map<String, RailRoute> routes = tripLoader.loadRoutes(zipFile, source);
-            FeedClock clock = FeedClock.read(zipFile, (int) LocalDate.now(FeedClock.REFERENCE_ZONE).toEpochDay());
+            FeedClock clock = FeedClock.read(zipFile, todayEpochDay);
             Map<String, GtfsStopLoader.GtfsStop> stops = stopLoader.load(zipFile);
             StopNameTranslations translations = StopNameTranslations.load(zipFile);
+            TripFrequencies frequencies = TripFrequencies.load(zipFile);
+            RailServices.Counter serviceCounter = tripLoader.serviceCounter(routes, source, frequencies);
+            Map<String, RailTrip> trips = tripLoader.loadTrips(zipFile, routes, source, serviceCounter);
+            tripLoader.dropPlaceholderTrips(trips, routes, source);
+            Map<String, NotRailRules.Rule> notRailTrips = tripLoader.dropNotRailTrips(trips, routes, source);
             stopLoader.splitTwoLanguageNames(stops, source, translations);
             tripLoader.warnOfUnknownCutStops(stops, source);
             Map<String, NotRailRules.Rule> coachStops = tripLoader.coachStops(stops, source);
-            Map<String, RailTrip> trips = tripLoader.loadTrips(zipFile, routes, source);
-            tripLoader.dropPlaceholderTrips(trips, routes, source);
-            Map<String, NotRailRules.Rule> notRailTrips = tripLoader.dropNotRailTrips(trips, routes, source);
             log.info("  Loaded {} rail routes, {} stops, {} rail trips ({} of not-rail agencies and routes dropped)",
                     routes.size(), stops.size(), trips.size(), notRailTrips.size());
             if (stops.isEmpty()) {
@@ -163,10 +170,13 @@ public class GtfsFeedLoader {
             Map<String, Set<String>> translatedNames =
                     GtfsStopLoader.translatedNames(translations, stops, rawToCanonical, stations);
             Map<String, ServiceDays> calendar = ServiceCalendarReader.load(zipFile);
-            Optional<FeedTimespan> timespan = FeedTimespan.read(zipFile, source, calendar);
+            Optional<FeedTimespan> timespan = FeedTimespan.of(source, calendar, serviceCounter.services());
             int minRunningDays = timespan.map(FeedTimespan::validity).map(RareTrainFilter::minRunningDays)
                     .orElse(RareTrainFilter.MIN_RUNNING_DAYS);
-            RareTrainFilter.dropRareTrains(zipFile, trips, calendar, rawToCanonical, minRunningDays);
+            RailStopTimes stopTimes = RailStopTimes.read(zipFile, trips.keySet(), notRailTrips.keySet());
+            RareTrainFilter.dropRareTrains(
+                    stopTimes.firstDepartures(), trips, calendar, rawToCanonical, minRunningDays);
+            List<SeatTransfers.Pair> seatTransfers = SeatTransfers.load(zipFile, source, trips.keySet());
             boolean expired = timespan.isPresent()
                     && timespan.get().validity().lastDay().toEpochDay() < todayEpochDay;
             Map<String, ServiceDays> services =
@@ -177,12 +187,19 @@ public class GtfsFeedLoader {
             GtfsTripLoader.FeedTables tables = GtfsTripLoader.feedTables(
                     source, clock, routes, trips, canonicalServices, rawToCanonicalService,
                     rawToCanonical, stations, hiddenRawStops, notRailTrips, coachStops, new ConcurrentHashMap<>(),
-                    TripFrequencies.load(zipFile, trips::containsKey), expired);
-            FeedTrips feedTrips = tripLoader.loadStopTimes(zipFile, tables, tripBatchSize);
+                    frequencies, expired);
+            FeedTrips feedTrips = hasStopTimes(zipFile)
+                    ? tripLoader.loadStopTimes(stopTimes, tables, tripBatchSize, seatTransfers) : FeedTrips.NONE;
             return new ParsedFeed(appliedOverrides, timespan, minRunningDays, feedTrips,
                     GtfsTripLoader.removedStations(tables),
                     ParsedFeed.namesOf(feedTrips.stations(), translatedNames));
         }
+    }
+
+    private static boolean hasStopTimes(ZipFile zipFile) {
+        boolean present = GtfsCsvReader.findEntry(zipFile, "stop_times.txt").isPresent();
+        if (!present) log.warn("  No stop_times.txt found");
+        return present;
     }
 
     /**

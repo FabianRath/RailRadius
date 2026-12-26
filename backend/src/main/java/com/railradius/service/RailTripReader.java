@@ -9,8 +9,6 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 import java.util.zip.ZipFile;
 
-import static com.railradius.service.GtfsCsvReader.field;
-
 /** Reads the rail routes and rail trips of one feed from routes.txt, agency.txt and trips.txt. */
 @Slf4j
 final class RailTripReader {
@@ -64,20 +62,20 @@ final class RailTripReader {
             int shortNameCol = csv.column("route_short_name");
             int longNameCol = csv.column("route_long_name");
             int typeCol = csv.column("route_type");
-            for (String[] row = csv.next(); row != null; row = csv.next()) {
+            while (csv.next()) {
                 totalRoutes++;
-                String routeType = field(row, typeCol);
-                String agencyId = field(row, agencyCol);
+                String routeType = csv.text(typeCol);
+                String agencyId = csv.text(agencyCol);
                 Integer type = routeType != null
                         ? routeTypes.of(source, agencyId, GtfsCsvReader.parseInt(routeType)) : null;
                 if (type != null) {
                     routeTypeCounts.merge(type, 1, Integer::sum);
                     if (!isRail(type)) continue;
                 }
-                String id = field(row, idCol);
+                String id = csv.text(idCol);
                 if (id == null) continue;
-                String shortName = field(row, shortNameCol);
-                String feedName = shortName != null ? shortName : field(row, longNameCol);
+                String shortName = csv.text(shortNameCol);
+                String feedName = shortName != null ? shortName : csv.text(longNameCol);
                 String operator = names.english(source,
                         agencyId != null ? agencyNames.get(agencyId) : singleAgencyName);
                 String category = type != null
@@ -99,10 +97,10 @@ final class RailTripReader {
         try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "routes.txt")) {
             int agencyCol = csv.column("agency_id");
             int typeCol = csv.column("route_type");
-            for (String[] row = csv.next(); row != null; row = csv.next()) {
-                String routeType = field(row, typeCol);
+            while (csv.next()) {
+                String routeType = csv.text(typeCol);
                 if (routeType == null) return true;
-                if (isRail(routeTypes.of(source, field(row, agencyCol), GtfsCsvReader.parseInt(routeType)))) {
+                if (isRail(routeTypes.of(source, csv.text(agencyCol), GtfsCsvReader.parseInt(routeType)))) {
                     return true;
                 }
             }
@@ -113,12 +111,19 @@ final class RailTripReader {
     /**
      * trip ID -> trip, for trips on the given rail routes only. {@code categoryColumn} is the trips.txt column with
      * the train category, null if the feed has none. A trip's quality is its {@link #QUALITY_COLUMN}, else
-     * feedQuality.
+     * feedQuality. The counter counts the trips in the same pass.
      */
     static Map<String, RailTrip> loadRailTrips(ZipFile zipFile, Map<String, RailRoute> railRoutes,
                                                String categoryColumn, DataQuality feedQuality,
-                                               String source, TwoLanguageNames names) throws IOException {
+                                               String source, TwoLanguageNames names, RailServices.Counter counter)
+            throws IOException {
         Map<String, RailTrip> trips = new HashMap<>();
+        KnownIds routeIds = new KnownIds(railRoutes.keySet());
+        GtfsCsvReader.SharedTexts services = new GtfsCsvReader.SharedTexts();
+        GtfsCsvReader.SharedTexts headsigns = new GtfsCsvReader.SharedTexts();
+        // Thousands of trips share a headsign, and a feed may have dozens of rules for them
+        Map<String, String> shownHeadsigns = new HashMap<>();
+        GtfsCsvReader.SharedTexts blocks = new GtfsCsvReader.SharedTexts();
         try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "trips.txt")) {
             int routeCol = csv.column("route_id");
             int serviceCol = csv.column("service_id");
@@ -128,19 +133,26 @@ final class RailTripReader {
             int categoryCol = categoryColumn != null ? csv.column(categoryColumn) : -1;
             int qualityCol = csv.column(QUALITY_COLUMN);
             int blockCol = csv.column("block_id");
-            for (String[] row = csv.next(); row != null; row = csv.next()) {
-                String tripId = field(row, tripCol);
-                String routeId = field(row, routeCol);
-                RailRoute route = routeId != null ? railRoutes.get(routeId) : null;
-                if (tripId == null || route == null) continue;
-                String shortName = field(row, shortNameCol);
-                String category = field(row, categoryCol);
-                TripInfo info = tripInfo(source, shortName, NAME_RULES.category(source, category),
-                        names.english(source, field(row, headsignCol)), route);
-                String quality = field(row, qualityCol);
-                trips.put(tripId, new RailTrip(routeId, field(row, serviceCol), info,
+            while (csv.next()) {
+                int routeIndex = csv.indexIn(routeCol, routeIds);
+                if (routeIndex == KnownIds.UNKNOWN) continue;
+                String tripId = csv.text(tripCol);
+                if (tripId == null) continue;
+                String routeId = routeIds.id(routeIndex);
+                RailRoute route = railRoutes.get(routeId);
+                String shortName = csv.text(shortNameCol);
+                String category = csv.text(categoryCol);
+                String headsign = csv.sharedText(headsignCol, headsigns);
+                String shownHeadsign = headsign == null ? null : shownHeadsigns.computeIfAbsent(headsign,
+                        text -> shownHeadsign(source, names.english(source, text)));
+                TripInfo info = tripInfoOf(source, shortName, NAME_RULES.category(source, category), shownHeadsign,
+                        route);
+                String quality = csv.text(qualityCol);
+                String serviceId = csv.sharedText(serviceCol, services);
+                counter.count(routeId, tripId, serviceId);
+                trips.put(tripId, new RailTrip(routeId, serviceId, info,
                         trainNumber(shortName, category, route.category()),
-                        quality == null ? feedQuality : DataQuality.parse(quality), field(row, blockCol)));
+                        quality == null ? feedQuality : DataQuality.parse(quality), csv.sharedText(blockCol, blocks)));
             }
         }
         return trips;
@@ -151,10 +163,10 @@ final class RailTripReader {
         try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "agency.txt")) {
             int idCol = csv.column("agency_id");
             int nameCol = csv.column("agency_name");
-            for (String[] row = csv.next(); row != null; row = csv.next()) {
-                String name = field(row, nameCol);
+            while (csv.next()) {
+                String name = csv.text(nameCol);
                 // agency_id is optional in a feed with a single agency
-                if (name != null) names.put(Objects.requireNonNullElse(field(row, idCol), ""), name);
+                if (name != null) names.put(Objects.requireNonNullElse(csv.text(idCol), ""), name);
             }
         }
         return names;
@@ -168,9 +180,17 @@ final class RailTripReader {
      */
     static TripInfo tripInfo(String source, String tripShortName, String tripCategory, String tripHeadsign,
                              RailRoute route) {
+        return tripInfoOf(source, tripShortName, tripCategory, shownHeadsign(source, tripHeadsign), route);
+    }
+
+    private static String shownHeadsign(String source, String tripHeadsign) {
+        return STATION_NAME_RULES.apply(source, NAME_RULES.headsign(source, tripHeadsign));
+    }
+
+    private static TripInfo tripInfoOf(String source, String tripShortName, String tripCategory, String headsign,
+                                       RailRoute route) {
         String shortName = NAME_RULES.number(source, tripShortName);
         if (shortName != null && !HAS_DIGIT.matcher(shortName).find()) shortName = null;
-        String headsign = STATION_NAME_RULES.apply(source, NAME_RULES.headsign(source, tripHeadsign));
         if (headsign != null && DIGITS.matcher(headsign).matches()) {
             if (shortName == null) shortName = headsign;
             headsign = null;

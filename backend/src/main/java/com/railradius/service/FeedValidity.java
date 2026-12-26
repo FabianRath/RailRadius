@@ -1,7 +1,6 @@
 package com.railradius.service;
 
 import java.time.LocalDate;
-import java.util.IntSummaryStatistics;
 import java.util.Map;
 import java.util.Optional;
 
@@ -16,10 +15,14 @@ record FeedValidity(LocalDate firstDay, LocalDate lastDay) {
      * any day.
      */
     static Optional<FeedValidity> of(Map<String, ServiceDays> calendar) {
-        IntSummaryStatistics days = calendar.values().stream()
-                .flatMapToInt(ServiceDays::epochDays)
-                .summaryStatistics();
-        if (days.getCount() == 0) return Optional.empty();
-        return Optional.of(new FeedValidity(LocalDate.ofEpochDay(days.getMin()), LocalDate.ofEpochDay(days.getMax())));
+        int firstDay = Integer.MAX_VALUE;
+        int lastDay = Integer.MIN_VALUE;
+        for (ServiceDays days : calendar.values()) {
+            if (days.dayCount() == 0) continue;
+            firstDay = Math.min(firstDay, days.firstEpochDay());
+            lastDay = Math.max(lastDay, days.lastEpochDay());
+        }
+        if (lastDay < firstDay) return Optional.empty();
+        return Optional.of(new FeedValidity(LocalDate.ofEpochDay(firstDay), LocalDate.ofEpochDay(lastDay)));
     }
 }

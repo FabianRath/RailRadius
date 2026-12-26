@@ -2,7 +2,10 @@ package com.railradius.service;
 
 import com.railradius.util.ResourceLines;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -18,20 +21,22 @@ final class StationNameRules {
 
     private record Rule(Set<String> sources, Pattern pattern, String replacement) {}
 
-    private final List<Rule> rules;
+    private final Map<String, List<Rule>> rulesBySource = new HashMap<>();
 
     StationNameRules() {
-        rules = ResourceLines.read(RESOURCE).stream().map(StationNameRules::parse).toList();
+        for (String line : ResourceLines.read(RESOURCE)) {
+            Rule rule = parse(line);
+            rule.sources().forEach(source -> rulesBySource.computeIfAbsent(source, k -> new ArrayList<>()).add(rule));
+        }
     }
 
     /** The name after every rule of the feed in order; the name itself if none has letters left. */
     String apply(String source, String name) {
-        if (name == null) return null;
+        List<Rule> rules = rulesBySource.get(source);
+        if (name == null || rules == null) return name;
         String result = name;
         for (Rule rule : rules) {
-            if (rule.sources().contains(source)) {
-                result = rule.pattern().matcher(result).replaceFirst(rule.replacement()).strip();
-            }
+            result = rule.pattern().matcher(result).replaceFirst(rule.replacement()).strip();
         }
         return LETTERS.matcher(result).find() ? result : name;
     }

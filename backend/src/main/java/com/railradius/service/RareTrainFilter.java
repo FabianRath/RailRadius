@@ -1,19 +1,13 @@
 package com.railradius.service;
 
 import com.railradius.service.RailTripReader.RailTrip;
-import com.railradius.util.GtfsTime;
 import lombok.extern.slf4j.Slf4j;
 
-import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
-import java.util.zip.ZipFile;
-
-import static com.railradius.service.GtfsCsvReader.field;
-import static com.railradius.service.GtfsCsvReader.intField;
 
 /**
  * Drops trains that run on only a few days of their feed: one-off specials and leftovers of a timetable change, like
@@ -36,14 +30,15 @@ final class RareTrainFilter {
      */
     private record Train(String routeId, String number, String firstStopId, int departureSeconds) {
 
-        static Optional<Train> of(RailTrip trip, FirstDeparture firstDeparture) {
-            if (firstDeparture == null) return Optional.empty();
-            return Optional.of(new Train(trip.routeId(), trip.feedNumber(), firstDeparture.stopId(),
-                    firstDeparture.departureSeconds()));
+        static Optional<Train> of(RailTrip trip, FirstDeparture first, Map<String, String> rawToCanonicalStop) {
+            if (first == null) return Optional.empty();
+            return Optional.of(new Train(trip.routeId(), trip.feedNumber(),
+                    rawToCanonicalStop.getOrDefault(first.stopId(), first.stopId()), first.departureSeconds()));
         }
     }
 
-    private record FirstDeparture(String stopId, int departureSeconds, int sequence) {}
+    /** Where and when a trip leaves; the stop is a raw ID. */
+    record FirstDeparture(String stopId, int departureSeconds) {}
 
     private RareTrainFilter() {}
 
@@ -61,14 +56,15 @@ final class RareTrainFilter {
     /**
      * Removes the trips of every train that runs on fewer than {@code minRunningDays} days. A train with a trip that
      * has no calendar entry is kept, and so is a trip without stop_times. {@code servicesByRawId} is the feed's
-     * calendar.
+     * calendar. A first stop is canonical where known, so trips leaving from different platforms of one station match.
      */
-    static void dropRareTrains(ZipFile zipFile, Map<String, RailTrip> trips, Map<String, ServiceDays> servicesByRawId,
-                               Map<String, String> rawToCanonicalStop, int minRunningDays) throws IOException {
-        Map<String, FirstDeparture> firstDepartures = firstDepartures(zipFile, trips, rawToCanonicalStop);
+    static void dropRareTrains(Map<String, FirstDeparture> firstDepartures, Map<String, RailTrip> trips,
+                               Map<String, ServiceDays> servicesByRawId, Map<String, String> rawToCanonicalStop,
+                               int minRunningDays) {
         Map<String, Train> trainByTripId = new HashMap<>();
         Map<Train, ServiceDays> daysByTrain = new HashMap<>();
-        trips.forEach((tripId, trip) -> Train.of(trip, firstDepartures.get(tripId)).ifPresent(train -> {
+        trips.forEach((tripId, trip) -> Train.of(trip, firstDepartures.get(tripId), rawToCanonicalStop)
+                .ifPresent(train -> {
             trainByTripId.put(tripId, train);
             ServiceDays days = trip.serviceId() != null ? servicesByRawId.get(trip.serviceId()) : null;
             daysByTrain.merge(train, days != null ? days : ServiceDays.EVERY_DAY, ServiceDays::union);
@@ -86,32 +82,5 @@ final class RareTrainFilter {
 
     static boolean runsOftenEnough(ServiceDays days, int minRunningDays) {
         return days == ServiceDays.EVERY_DAY || days.dayCount() >= minRunningDays;
-    }
-
-    /**
-     * trip ID -> first stop and departure of each trip. The stop is canonical where known, so trips leaving from
-     * different platforms of one station match.
-     */
-    private static Map<String, FirstDeparture> firstDepartures(ZipFile zipFile, Map<String, RailTrip> trips,
-                                                               Map<String, String> rawToCanonicalStop)
-            throws IOException {
-        Map<String, FirstDeparture> firstDepartures = new HashMap<>();
-        try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "stop_times.txt")) {
-            int tripCol = csv.column("trip_id");
-            int stopCol = csv.column("stop_id");
-            int sequenceCol = csv.column("stop_sequence");
-            int departureCol = csv.column("departure_time");
-            for (String[] row = csv.next(); row != null; row = csv.next()) {
-                String tripId = field(row, tripCol);
-                String stopId = field(row, stopCol);
-                if (tripId == null || stopId == null || !trips.containsKey(tripId)) continue;
-                int sequence = intField(row, sequenceCol);
-                FirstDeparture known = firstDepartures.get(tripId);
-                if (known != null && known.sequence() <= sequence) continue;
-                firstDepartures.put(tripId, new FirstDeparture(rawToCanonicalStop.getOrDefault(stopId, stopId),
-                        GtfsTime.parseSeconds(field(row, departureCol)), sequence));
-            }
-        }
-        return firstDepartures;
     }
 }

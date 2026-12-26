@@ -12,14 +12,11 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.BitSet;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.zip.ZipFile;
-
-import static com.railradius.service.GtfsCsvReader.field;
 
 /**
  * Moves a feed's times from its own clock, its {@code agency_timezone}, onto the reference clock on which the times of
@@ -36,6 +33,8 @@ final class FeedClock {
 
     // GTFS counts a service day's times from noon minus 12 h
     private static final int HOURS_BEFORE_NOON = 12;
+    // A power of two with room for the days of any feed
+    private static final int DAYS_KEPT = 1 << 12;
 
     /** The clock of a feed without a usable {@code agency_timezone}: its times are taken as reference times. */
     static final FeedClock REFERENCE = new FeedClock(REFERENCE_ZONE, 0);
@@ -46,8 +45,11 @@ final class FeedClock {
     private final ZoneId zone;
     // The day whose amount a trip without calendar days moves by
     private final int todayEpochDay;
-    private final Map<Integer, Integer> shiftByDay = new HashMap<>();
-    private final Map<Integer, Boolean> nearClockChange = new HashMap<>();
+    // What shiftSeconds and isNearClockChange found for a day, in the slot of its lowest bits
+    private final int[] keptDay = new int[DAYS_KEPT];
+    private final boolean[] isKept = new boolean[DAYS_KEPT];
+    private final int[] keptShift = new int[DAYS_KEPT];
+    private final boolean[] keptNearClockChange = new boolean[DAYS_KEPT];
 
     FeedClock(ZoneId zone, int todayEpochDay) {
         this.zone = zone;
@@ -61,8 +63,8 @@ final class FeedClock {
     static FeedClock read(ZipFile zipFile, int todayEpochDay) throws IOException {
         try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "agency.txt")) {
             int zoneCol = csv.column("agency_timezone");
-            for (String[] row = csv.next(); row != null; row = csv.next()) {
-                String zoneId = field(row, zoneCol);
+            while (csv.next()) {
+                String zoneId = csv.text(zoneCol);
                 if (zoneId == null) continue;
                 Optional<ZoneId> zone = zoneOf(zoneId);
                 if (zone.isEmpty()) break;
@@ -94,11 +96,20 @@ final class FeedClock {
      */
     int shiftSeconds(int epochDay) {
         if (zone.equals(REFERENCE_ZONE)) return 0;
-        return shiftByDay.computeIfAbsent(epochDay, day -> {
-            Instant noon = noon(zone, day).toInstant();
-            return REFERENCE_ZONE.getRules().getOffset(noon).getTotalSeconds()
-                    - zone.getRules().getOffset(noon).getTotalSeconds();
-        });
+        return keptShift[slotOf(epochDay)];
+    }
+
+    /** The slot of the day in the kept columns, filled if it is not there. */
+    private int slotOf(int epochDay) {
+        int slot = epochDay & DAYS_KEPT - 1;
+        if (keptDay[slot] == epochDay && isKept[slot]) return slot;
+        Instant noon = noon(zone, epochDay).toInstant();
+        keptShift[slot] = REFERENCE_ZONE.getRules().getOffset(noon).getTotalSeconds()
+                - zone.getRules().getOffset(noon).getTotalSeconds();
+        keptNearClockChange[slot] = changesNear(zone, epochDay) || changesNear(REFERENCE_ZONE, epochDay);
+        keptDay[slot] = epochDay;
+        isKept[slot] = true;
+        return slot;
     }
 
     /**
@@ -112,10 +123,10 @@ final class FeedClock {
             Move move = move(todayEpochDay, firstDepartureSeconds);
             return List.of(new Part(move.shiftSeconds(), days.movedBack(todayEpochDay - move.referenceDay())));
         }
-        int dayBeforeFirst = days.epochDays().findFirst().orElseThrow() - 1;
+        int dayBeforeFirst = days.firstEpochDay() - 1;
         Map<Integer, BitSet> daysByShift = new TreeMap<>();
         boolean dayEarlier = false;
-        for (int day : days.epochDays().toArray()) {
+        for (int day = days.firstEpochDay(); day != ServiceDays.NO_DAY; day = days.nextEpochDay(day + 1)) {
             Move move = move(day, firstDepartureSeconds);
             daysByShift.computeIfAbsent(move.shiftSeconds(), k -> new BitSet())
                     .set(move.referenceDay() - dayBeforeFirst);
@@ -129,6 +140,10 @@ final class FeedClock {
                 .toList();
     }
 
+    private boolean isNearClockChange(int epochDay) {
+        return keptNearClockChange[slotOf(epochDay)];
+    }
+
     /** How far a service day's times move, and its day on the reference clock: the same or the one before. */
     private record Move(int shiftSeconds, int referenceDay) {}
 
@@ -138,9 +153,7 @@ final class FeedClock {
      */
     private Move move(int epochDay, int firstDepartureSeconds) {
         if (zone.equals(REFERENCE_ZONE)) return new Move(0, epochDay);
-        boolean clockChange = nearClockChange.computeIfAbsent(epochDay,
-                day -> changesNear(zone, day) || changesNear(REFERENCE_ZONE, day));
-        if (!clockChange) {
+        if (!isNearClockChange(epochDay)) {
             int shift = shiftSeconds(epochDay);
             return firstDepartureSeconds + shift >= 0 ? new Move(shift, epochDay)
                     : new Move(shift + GtfsTime.SECONDS_PER_DAY, epochDay - 1);
