@@ -52,7 +52,7 @@ spring:
 railradius:
   gtfs:
     directory: ${GTFS_DIRECTORY:./data/gtfs}
-    # Whether a start without the binary cache parses the ZIP files (minutes on the full data) or starts empty
+    # Whether a start without the binary cache parses the ZIP files (about 35 s on the full data) or starts empty
     auto-load-from-files: false
     # What the app serves, as primitive arrays (S20): read in well under a second. Written after each load of the
     # zips; a server needs only this file
