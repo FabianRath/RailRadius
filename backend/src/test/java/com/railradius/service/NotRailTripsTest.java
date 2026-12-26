@@ -28,7 +28,7 @@ class NotRailTripsTest {
         RailNetwork network = GtfsTestFixtures.network(tempDir, "germany");
 
         assertThat(network.getStation("germany:GB")).isNull();
-        assertThat(network.getNeighbors("germany:GK")).doesNotContain("germany:GB");
+        assertThat(TestNetwork.neighbors(network, "germany:GK")).doesNotContain("germany:GB");
         assertThat(network.removedStations())
                 .extracting(RemovedStation::getStopId, RemovedStation::getRule, RemovedStation::getGroup)
                 .contains(tuple("germany:GB", "germany;agency;Germany Bus", "Bus lines published as rail"));
@@ -39,7 +39,7 @@ class NotRailTripsTest {
         RailNetwork network = GtfsTestFixtures.network(tempDir, "germany");
 
         assertThat(network.getStation("germany:GE")).isNull();
-        assertThat(network.getNeighbors("germany:GK")).doesNotContain("germany:GE").contains("germany:GH");
+        assertThat(TestNetwork.neighbors(network, "germany:GK")).doesNotContain("germany:GE").contains("germany:GH");
         assertThat(network.removedStations())
                 .extracting(RemovedStation::getStopId, RemovedStation::getRule, RemovedStation::getGroup)
                 .contains(tuple("germany:GE", "germany;route;SEV", "Replacement buses filed under a train type"));
@@ -50,7 +50,7 @@ class NotRailTripsTest {
         RailNetwork network = GtfsTestFixtures.network(tempDir, "germany");
 
         assertThat(network.getStation("germany:GV")).isNull();
-        assertThat(network.getNeighbors("germany:GK")).doesNotContain("germany:GV").contains("germany:GH");
+        assertThat(TestNetwork.neighbors(network, "germany:GK")).doesNotContain("germany:GV").contains("germany:GH");
         assertThat(network.removedStations())
                 .extracting(RemovedStation::getStopId, RemovedStation::getRule, RemovedStation::getGroup)
                 .contains(tuple("germany:GV", "germany;stop-type;700", "Replacement buses that only their stops mark"));
@@ -87,7 +87,7 @@ class NotRailTripsTest {
 
         assertThat(network.getStation("france:StopArea:OCE87146100")).isNotNull();
         assertThat(network.getStation("france:StopArea:OCE87146999")).isNull();
-        assertThat(network.getNeighbors("france:StopArea:OCE87146100"))
+        assertThat(TestNetwork.neighbors(network, "france:StopArea:OCE87146100"))
                 .doesNotContain("france:StopArea:OCE87146999");
         assertThat(network.removedStations()).extracting(RemovedStation::getStopId, RemovedStation::getName)
                 .containsExactly(tuple("france:StopArea:OCE87146999", "Coach Village"));
@@ -99,9 +99,9 @@ class NotRailTripsTest {
 
         assertThat(network.getStation("testjapan:JM1")).isNull();
         assertThat(network.getStation("testjapan:JM2")).isNull();
-        assertThat(network.getNeighbors("testjapan:JC")).containsExactly("testjapan:JA");
-        assertThat(network.getNeighbors("testjapan:JA")).isEmpty();
-        assertThat(network.getNeighbors("testjapan:JB")).containsExactly("testjapan:JD");
+        assertThat(TestNetwork.neighbors(network, "testjapan:JC")).containsExactly("testjapan:JA");
+        assertThat(TestNetwork.neighbors(network, "testjapan:JA")).isEmpty();
+        assertThat(TestNetwork.neighbors(network, "testjapan:JB")).containsExactly("testjapan:JD");
         assertThat(network.removedStations())
                 .extracting(RemovedStation::getStopId, RemovedStation::getRule, RemovedStation::getGroup)
                 .contains(
@@ -113,8 +113,8 @@ class NotRailTripsTest {
     void metroHopBetweenTwoRailStationsIsCutButTheRestOfTheTripStays() throws IOException {
         RailNetwork network = GtfsTestFixtures.network(tempDir, "testjapan");
 
-        assertThat(network.getNeighbors("testjapan:JB")).containsExactly("testjapan:JD");
-        assertThat(network.getNeighbors("testjapan:JD")).isEmpty();
+        assertThat(TestNetwork.neighbors(network, "testjapan:JB")).containsExactly("testjapan:JD");
+        assertThat(TestNetwork.neighbors(network, "testjapan:JD")).isEmpty();
         assertThat(network.getStation("testjapan:JE")).isNull();
         assertThat(network.removedStations()).extracting(RemovedStation::getStopId, RemovedStation::getRule)
                 .contains(tuple("testjapan:JE", "testjapan;edge;JE|JD"));

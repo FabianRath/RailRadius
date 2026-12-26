@@ -3,7 +3,6 @@ package com.railradius.service;
 import com.railradius.dto.AppliedStationOverride;
 import com.railradius.dto.FlaggedStation;
 import com.railradius.dto.StationSanityReport;
-import com.railradius.model.Connection;
 import com.railradius.model.Station;
 import com.railradius.util.Coordinates;
 import lombok.extern.slf4j.Slf4j;
@@ -16,8 +15,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -120,17 +122,30 @@ public class StationSanity {
 
     private List<FlaggedStation> speedFlags(RailNetwork network) {
         Map<String, Integer> edgeCounts = new HashMap<>();
+        // station number -> the numbers of the stations its trips run to, in the order they first do
+        Map<Integer, IntList> neighbors = new HashMap<>();
+        StationEdges allEdges = network.neighbors();
+        for (int i = 0; i < allEdges.size(); i++) {
+            edgeCounts.merge(network.station(allEdges.from(i)).getId(), 1, Integer::sum);
+            edgeCounts.merge(network.station(allEdges.to(i)).getId(), 1, Integer::sum);
+            neighbors.computeIfAbsent(allEdges.from(i), k -> new IntList()).add(allEdges.to(i));
+        }
+        Map<Integer, Edge> fast = fastEdges(network);
+        BitSet leftFast = new BitSet();
+        fast.keySet().forEach(edge -> leftFast.set(allEdges.from(edge)));
         Map<String, List<Edge>> fastEdges = new HashMap<>();
+        // In the network's order of its stations, each with its neighbours in that of a set of their IDs: of equally
+        // fast edges the report names the first
         for (Station from : network.stations()) {
-            for (String toId : network.getNeighbors(from.getId())) {
-                Station to = network.getStation(toId);
-                if (to == null) continue;
-                edgeCounts.merge(from.getId(), 1, Integer::sum);
-                edgeCounts.merge(toId, 1, Integer::sum);
-                edge(from, to, network.getConnections(from.getId(), toId)).ifPresent(edge -> {
-                    fastEdges.computeIfAbsent(from.getId(), k -> new ArrayList<>()).add(edge);
-                    fastEdges.computeIfAbsent(toId, k -> new ArrayList<>()).add(edge);
-                });
+            int fromNumber = network.stationNumber(from.getId());
+            if (!leftFast.get(fromNumber)) continue;
+            Set<String> neighborIds = new HashSet<>();
+            for (int to : neighbors.get(fromNumber).toArray()) neighborIds.add(network.station(to).getId());
+            for (String toId : neighborIds) {
+                Edge edge = fast.get(allEdges.numberOf(fromNumber, network.stationNumber(toId)));
+                if (edge == null) continue;
+                fastEdges.computeIfAbsent(from.getId(), k -> new ArrayList<>()).add(edge);
+                fastEdges.computeIfAbsent(toId, k -> new ArrayList<>()).add(edge);
             }
         }
         List<FlaggedStation> flagged = new ArrayList<>();
@@ -147,20 +162,43 @@ public class StationSanity {
         return flagged;
     }
 
-    /** The edge if its trains would run faster than any train; empty for short edges and plausible speeds. */
-    private static Optional<Edge> edge(Station from, Station to, List<Connection> connections) {
-        if (connections.isEmpty()) return Optional.empty();
-        double distanceMeters = Coordinates.distanceMeters(from.getLatitude(), from.getLongitude(),
-                to.getLatitude(), to.getLongitude());
-        if (distanceMeters < MIN_SPEED_CHECK_DISTANCE_METERS) return Optional.empty();
-        int[] durations = connections.stream()
-                .mapToInt(c -> c.getArrivalTimeSeconds() - c.getDepartureTimeSeconds())
-                .sorted()
-                .toArray();
-        int medianSeconds = durations[durations.length / 2];
-        if (medianSeconds < 0) return Optional.empty();
-        double speedKmh = speedKmh(distanceMeters, medianSeconds);
-        return speedKmh > MAX_SPEED_KMH ? Optional.of(new Edge(from, to, distanceMeters, speedKmh)) : Optional.empty();
+    /** By their number those edges on which trains would run faster than any train; not short ones. */
+    private static Map<Integer, Edge> fastEdges(RailNetwork network) {
+        StationEdges edges = network.neighbors();
+        double[] distanceMeters = new double[edges.size()];
+        BitSet leftByLongEdge = new BitSet();
+        for (int i = 0; i < edges.size(); i++) {
+            Station from = network.station(edges.from(i));
+            Station to = network.station(edges.to(i));
+            distanceMeters[i] = Coordinates.distanceMeters(from.getLatitude(), from.getLongitude(), to.getLatitude(),
+                    to.getLongitude());
+            if (distanceMeters[i] >= MIN_SPEED_CHECK_DISTANCE_METERS) leftByLongEdge.set(edges.from(i));
+        }
+        Map<Integer, IntList> runSeconds = new HashMap<>();
+        for (TripColumns trips : network.trips()) {
+            for (int trip = 0; trip < trips.tripCount(); trip++) {
+                for (int stop = trips.firstStop(trip) + 1; stop < trips.endStop(trip); stop++) {
+                    if (!leftByLongEdge.get(trips.station(stop - 1))) continue;
+                    int edge = edges.numberOf(trips.station(stop - 1), trips.station(stop));
+                    if (edge == StationEdges.UNKNOWN) continue;
+                    if (distanceMeters[edge] < MIN_SPEED_CHECK_DISTANCE_METERS) continue;
+                    runSeconds.computeIfAbsent(edge, k -> new IntList())
+                            .add(trips.arrivalSeconds(stop) - trips.departureSeconds(stop - 1));
+                }
+            }
+        }
+        Map<Integer, Edge> fast = new HashMap<>();
+        runSeconds.forEach((edge, seconds) -> {
+            int[] sorted = seconds.toArray();
+            Arrays.sort(sorted);
+            int medianSeconds = sorted[sorted.length / 2];
+            if (medianSeconds < 0) return;
+            double speedKmh = speedKmh(distanceMeters[edge], medianSeconds);
+            if (speedKmh <= MAX_SPEED_KMH) return;
+            fast.put(edge, new Edge(network.station(edges.from(edge)), network.station(edges.to(edge)),
+                    distanceMeters[edge], speedKmh));
+        });
+        return fast;
     }
 
     /**
@@ -190,21 +228,21 @@ public class StationSanity {
     }
 
     private List<FlaggedStation> positionFlags(RailNetwork network) {
-        List<FlaggedStation> flagged = new ArrayList<>();
-        for (Station station : network.stations()) {
-            double lat = station.getLatitude();
-            double lon = station.getLongitude();
-            if (Math.abs(lat) > MAX_LATITUDE_DEG || Math.abs(lon) > MAX_LONGITUDE_DEG) {
-                flagged.add(flag(station, "range", "coordinates out of range"));
-            } else if (countryLocator.countryAt(lat, lon).isEmpty()) {
-                Optional<String> swapped = Math.abs(lon) <= MAX_LATITUDE_DEG
-                        ? countryLocator.countryAt(lon, lat) : Optional.empty();
-                flagged.add(swapped
-                        .map(iso -> flag(station, "range", "in " + iso + " only with lat and lon swapped"))
-                        .orElseGet(() -> flag(station, "country", "more than 5 km outside every covered country")));
-            }
+        return network.stations().parallelStream().flatMap(station -> positionFlag(station).stream()).toList();
+    }
+
+    private Optional<FlaggedStation> positionFlag(Station station) {
+        double lat = station.getLatitude();
+        double lon = station.getLongitude();
+        if (Math.abs(lat) > MAX_LATITUDE_DEG || Math.abs(lon) > MAX_LONGITUDE_DEG) {
+            return Optional.of(flag(station, "range", "coordinates out of range"));
         }
-        return flagged;
+        if (countryLocator.countryAt(lat, lon).isPresent()) return Optional.empty();
+        Optional<String> swapped = Math.abs(lon) <= MAX_LATITUDE_DEG
+                ? countryLocator.countryAt(lon, lat) : Optional.empty();
+        return Optional.of(swapped
+                .map(iso -> flag(station, "range", "in " + iso + " only with lat and lon swapped"))
+                .orElseGet(() -> flag(station, "country", "more than 5 km outside every covered country")));
     }
 
     private static FlaggedStation flag(Station station, String rule, String evidence) {

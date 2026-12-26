@@ -1,6 +1,6 @@
 package com.railradius.service;
 
-import com.railradius.model.Connection;
+import com.railradius.service.MergedTrips.Trip;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -22,78 +22,66 @@ final class PassengerStops {
         }
     }
 
-    private PassengerStops() {
-    }
+    // The trips that lose stops or join them
+    private final TripColumns shortened = new TripColumns();
 
     /**
      * The trip without the stops closed to passengers, from the first where one may board to the last where one may
      * leave (before and after those nobody is on the train), and with stops that follow each other at one station
      * joined, as no leg runs from a station to itself and the train would end there. Empty if nobody can ride it.
      */
-    static Optional<MergedTrips.Trip> of(MergedTrips.Trip trip) {
-        if (trip.access().length == 0 && !callsTwiceInARow(trip.stationIndexes())) return Optional.of(trip);
+    Optional<Trip> of(Trip trip) {
+        if (isOpen(trip) && !callsTwiceInARow(trip)) return Optional.of(trip);
         List<Call> calls = calls(trip);
         if (calls.size() < 2) return Optional.empty();
         // Nobody leaves at the first stop or boards at the last anyway: said or not, the trips are alike
         calls.set(0, calls.getFirst().withAccess(StopAccess.OPEN));
         calls.set(calls.size() - 1, calls.getLast().withAccess(StopAccess.OPEN));
-        List<String> stops = new ArrayList<>(calls.size());
-        int[] stationIndexes = new int[calls.size()];
-        byte[] access = new byte[calls.size()];
-        Connection[] legs = new Connection[calls.size() - 1];
-        boolean allOpen = true;
+        int index = shortened.add(trip.tripId(), trip.info(), trip.columns().legRouteName(trip.index(),
+                calls.getFirst().to()), trip.vehicleRun(), trip.quality().bits(trip.isTheoretical()), trip.days());
+        List<String> legRouteNames = new ArrayList<>(calls.size() - 1);
         for (int i = 0; i < calls.size(); i++) {
             Call call = calls.get(i);
-            stops.add(trip.stops().get(call.from()));
-            stationIndexes[i] = trip.stationIndexes()[call.from()];
-            access[i] = call.access();
-            allOpen &= call.access() == StopAccess.OPEN;
-            if (i > 0) legs[i - 1] = leg(trip.legConnections(), calls.get(i - 1).to(), call.from());
+            // A leg runs over the closed stops between, on the line it leaves on
+            shortened.addStop(trip.station(call.from()),
+                    i == 0 ? TimetableStore.NO_LEG : trip.arrivalSeconds(call.from()),
+                    i == calls.size() - 1 ? TimetableStore.NO_LEG : trip.departureSeconds(call.to()), call.access());
+            if (i < calls.size() - 1) legRouteNames.add(trip.columns().legRouteName(trip.index(), call.to()));
         }
-        return Optional.of(new MergedTrips.Trip(trip.tripId(), stops, stationIndexes,
-                allOpen ? StopAccess.ALL_OPEN : access, legs, trip.days(), trip.ownDays(), trip.quality(),
-                trip.theoretical(), trip.minRunningDays()));
+        if (trip.columns().hasSeveralLines(trip.index())) shortened.setLegRouteNames(index, legRouteNames);
+        return Optional.of(trip.withStopsOf(shortened, index));
     }
 
-    private static boolean callsTwiceInARow(int[] stationIndexes) {
-        for (int stop = 1; stop < stationIndexes.length; stop++) {
-            if (stationIndexes[stop] == stationIndexes[stop - 1]) return true;
+    private static boolean isOpen(Trip trip) {
+        for (int stop = 0; stop < trip.stopCount(); stop++) {
+            if (trip.access(stop) != StopAccess.OPEN) return false;
+        }
+        return true;
+    }
+
+    private static boolean callsTwiceInARow(Trip trip) {
+        for (int stop = 1; stop < trip.stopCount(); stop++) {
+            if (trip.station(stop) == trip.station(stop - 1)) return true;
         }
         return false;
     }
 
-    private static List<Call> calls(MergedTrips.Trip trip) {
-        byte[] access = trip.access();
+    private static List<Call> calls(Trip trip) {
         int first = 0;
-        int end = trip.stops().size();
-        while (first < end && !StopAccess.mayBoard(access, first)) first++;
-        while (end > first && !StopAccess.mayAlight(access, end - 1)) end--;
+        int end = trip.stopCount();
+        while (first < end && !StopAccess.mayBoard(trip.access(first))) first++;
+        while (end > first && !StopAccess.mayAlight(trip.access(end - 1))) end--;
         List<Call> calls = new ArrayList<>();
         for (int stop = first; stop < end; stop++) {
-            if (StopAccess.isClosed(access, stop)) continue;
-            byte stopAccess = trip.accessAt(stop);
-            if (!calls.isEmpty() && trip.stationIndexes()[calls.getLast().from()] == trip.stationIndexes()[stop]) {
+            byte access = trip.access(stop);
+            if (access == StopAccess.CLOSED) continue;
+            if (!calls.isEmpty() && trip.station(calls.getLast().from()) == trip.station(stop)) {
                 Call before = calls.removeLast();
-                calls.add(new Call(before.from(), stop, (byte) (before.access() & stopAccess)));
+                calls.add(new Call(before.from(), stop, (byte) (before.access() & access)));
             } else {
-                calls.add(new Call(stop, stop, stopAccess));
+                calls.add(new Call(stop, stop, access));
             }
         }
         return calls;
-    }
-
-    /** The leg from one stop to a later one, over the closed ones between; null where the trip has none at an end. */
-    private static Connection leg(Connection[] legs, int from, int to) {
-        Connection leaving = legs[from];
-        Connection arriving = legs[to - 1];
-        if (leaving == null || arriving == null || leaving == arriving) return leaving == arriving ? leaving : null;
-        return Connection.builder()
-                .tripId(leaving.getTripId())
-                .routeName(leaving.getRouteName())
-                .fromStopId(leaving.getFromStopId())
-                .toStopId(arriving.getToStopId())
-                .departureTimeSeconds(leaving.getDepartureTimeSeconds())
-                .arrivalTimeSeconds(arriving.getArrivalTimeSeconds())
-                .build();
     }
 }

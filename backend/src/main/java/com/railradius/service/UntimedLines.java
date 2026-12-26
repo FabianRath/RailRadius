@@ -110,6 +110,7 @@ public class UntimedLines {
 
         private final TimetableStore store;
         private final PointGrid<Station> served;
+        private final StationNameMatcher nameMatcher = new StationNameMatcher();
         private final Map<String, List<StopGroup>> groupsByName = new HashMap<>();
         private final List<Station> added = new ArrayList<>();
         private int joinedStops;
@@ -138,8 +139,8 @@ public class UntimedLines {
 
         private OptionalInt servedStation(UntimedLineData.Stop stop) {
             Optional<Station> nearest = served.near(stop.latitude(), stop.longitude()).stream()
-                    .filter(station -> StationDeduplicator.sameStationReason(stop.name(), stop.latitude(),
-                            stop.longitude(), station).isPresent())
+                    .filter(station -> StationDeduplicator.sameStationReason(nameMatcher, stop.name(),
+                            stop.latitude(), stop.longitude(), station).isPresent())
                     .min(Comparator.comparingDouble(station -> Coordinates.distanceMeters(stop.latitude(),
                             stop.longitude(), station.getLatitude(), station.getLongitude())));
             return nearest.isEmpty() ? OptionalInt.empty() : store.stations().indexOf(nearest.get().getId());

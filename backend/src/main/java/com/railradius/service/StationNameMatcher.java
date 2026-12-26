@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -11,7 +12,7 @@ import java.util.stream.Collectors;
  * Compares the names of two nearby stations of different feeds, which spell the same station differently: in
  * Cyrillic or Latin ("Пловдив" / "PLOVDIV"), with or without words like "station" ("Split željeznički kolodvor"),
  * abbreviated ("BOLOGNA C.LE") or translated ("Padua" / "PADOVA"). Names are compared as sets of words; two words
- * match when they are equal or differ by a typo-sized edit.
+ * match when they are equal or differ by a typo-sized edit. Remembers the words of every name it was asked about.
  */
 final class StationNameMatcher {
 
@@ -45,6 +46,8 @@ final class StationNameMatcher {
     private static final int MIN_LENGTH_FOR_TWO_EDITS = 8;
 
     private final StationNameVariants nameVariants = new StationNameVariants();
+    // By name: a rule compares a station with every one near it
+    private final Map<String, List<Set<String>>> wordSets = new ConcurrentHashMap<>();
 
     /**
      * Jaccard similarity of the two names' word sets (0 to 1), with matching words counted as shared. The best
@@ -100,7 +103,8 @@ final class StationNameMatcher {
 
     private List<Set<String>> wordSets(String name) {
         if (name == null) return List.of();
-        return nameVariants.variants(name).stream().map(StationNameMatcher::words).toList();
+        return wordSets.computeIfAbsent(name,
+                key -> nameVariants.variants(key).stream().map(StationNameMatcher::words).toList());
     }
 
     private static Set<String> words(String foldedName) {

@@ -3,6 +3,7 @@ package com.railradius.service;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.IntStream;
 
 /**
  * Drops the days before today from a built store (#45): the search never rides them, a journey's days start with its
@@ -19,6 +20,12 @@ final class PastDays {
     private static final int BITS_PER_WORD = Long.SIZE;
 
     private PastDays() {
+    }
+
+    /** The trips of the store that {@link #dropped} keeps, ascending. */
+    static int[] keptTrips(TimetableStore store, int todayEpochDay) {
+        return IntStream.range(0, store.tripCount()).filter(trip ->
+                !store.dayPatterns().days(store.dayPattern(trip)).from(todayEpochDay).isEmpty()).toArray();
     }
 
     /** The store without the days before todayEpochDay and without the trips that run on none after. */

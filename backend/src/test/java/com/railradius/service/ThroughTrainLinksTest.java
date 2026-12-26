@@ -1,6 +1,5 @@
 package com.railradius.service;
 
-import com.railradius.model.Connection;
 import com.railradius.model.Station;
 import com.railradius.service.MergedTrips.Trip;
 import org.junit.jupiter.api.Test;
@@ -9,7 +8,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.List;
-import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -26,6 +24,7 @@ class ThroughTrainLinksTest {
     private static final double KILOMETERS_PER_DEGREE = 111.32;
 
     private final RailNetwork network = new RailNetwork();
+    private final TripColumns columns = new TripColumns();
     private final List<Trip> trips = new ArrayList<>();
 
     @Test
@@ -219,9 +218,9 @@ class ThroughTrainLinksTest {
     @Test
     void aTheoreticalPartIsNotJoinedToALiveOne() {
         trip("phi:1", "100", "A 8:00, B 9:00");
-        theoretical(trip("chi:1", "100", "B 9:05, C 10:00"));
+        theoretical("chi:1", "100", "B 9:05, C 10:00");
         trip("phi:2", "200", "A 8:00, B 9:00, C 10:00");
-        theoretical(trip("chi:2", "200", "B 9:00, C 10:00, D 11:00"));
+        theoretical("chi:2", "200", "B 9:00, C 10:00, D 11:00");
 
         assertThat(links()).isEmpty();
     }
@@ -316,13 +315,9 @@ class ThroughTrainLinksTest {
     @Test
     void whereTheTrainWasCutNobodyBoardsAPartThatLetsNobodyOn() {
         trip("phi:1", "100", "A 8:00, B 9:00");
-        trip("chi:1", "100", "B 9:05, C 10:00");
-        Trip second = trips.getLast();
-        trips.set(1, new Trip(second.tripId(), second.stops(), second.stationIndexes(),
-                new byte[] {StopAccess.NO_BOARDING, StopAccess.OPEN}, second.legConnections(), second.days(),
-                second.ownDays(), second.quality(), false, 0));
+        trip("chi:1", "100", "B 9:05, C 10:00", ServiceDays.EVERY_DAY, 0, StopAccess.NO_BOARDING, false);
 
-        assertThat(ThroughTrains.joined(trips, List.of(), network).getFirst().accessAt(1))
+        assertThat(ThroughTrains.joined(trips, List.of(), network).getFirst().access(1))
                 .isEqualTo(StopAccess.NO_BOARDING);
     }
 
@@ -332,9 +327,11 @@ class ThroughTrainLinksTest {
         Trip first = trip("phi:1", "100", "A 8:00, B 9:00");
         Trip second = trip("chi:1", "200", "B 9:05, C 10:00");
 
-        ThroughTrains.joined(trips, List.of(seat(first, second, ServiceDays.EVERY_DAY)), network);
+        List<Trip> joined =
+                ThroughTrains.joined(trips, List.of(seat(first, second, ServiceDays.EVERY_DAY)), network);
 
-        assertThat(network.tripInfo("phi:1+chi:1").headsignUntil(9 * 3600)).isEqualTo("B");
+        assertThat(joined).extracting(Trip::tripId).containsExactly("phi:1+chi:1");
+        assertThat(joined.getFirst().info().headsignUntil(9 * 3600)).isEqualTo("B");
     }
 
     private List<String> links() {
@@ -346,8 +343,8 @@ class ThroughTrainLinksTest {
         return ThroughTrainLinks.find(trips, List.of(seatPairs), network);
     }
 
-    private static ThroughTrainLinks.SeatPair seat(Trip from, Trip to, ServiceDays toDays) {
-        return new ThroughTrainLinks.SeatPair(from, from.days(), to, toDays);
+    private ThroughTrainLinks.SeatPair seat(Trip from, Trip to, ServiceDays toDays) {
+        return new ThroughTrainLinks.SeatPair(trips.indexOf(from), from.days(), trips.indexOf(to), toDays);
     }
 
     private static ServiceDays days(int first, int count) {
@@ -365,23 +362,27 @@ class ThroughTrainLinksTest {
     }
 
     private Trip trip(String id, String number, String calls, ServiceDays days, int minRunningDays) {
-        List<String[]> parsed = Arrays.stream(calls.split(", ")).map(call -> call.split(" ")).toList();
-        List<String> stops = parsed.stream().map(call -> station(call[0])).toList();
-        Connection[] legs = IntStream.range(0, stops.size() - 1).mapToObj(i -> Connection.builder()
-                .tripId(id).routeName("R").fromStopId(stops.get(i)).toStopId(stops.get(i + 1))
-                .departureTimeSeconds(seconds(parsed.get(i)[1], 1))
-                .arrivalTimeSeconds(seconds(parsed.get(i + 1)[1], 0))
-                .build()).toArray(Connection[]::new);
-        network.addTrip(id, stops, new TripInfo(number, null, null), null, DataQuality.EXACT);
-        Trip trip = new Trip(id, stops, stops.stream().mapToInt(stop -> NAMES.indexOf(stop.charAt(2))).toArray(),
-                new byte[0], legs, days, days, DataQuality.EXACT, false, minRunningDays);
-        trips.add(trip);
-        return trip;
+        return trip(id, number, calls, days, minRunningDays, StopAccess.OPEN, false);
     }
 
-    private void theoretical(Trip trip) {
-        trips.set(trips.indexOf(trip), new Trip(trip.tripId(), trip.stops(), trip.stationIndexes(), trip.access(),
-                trip.legConnections(), trip.days(), trip.ownDays(), trip.quality(), true, trip.minRunningDays()));
+    private void theoretical(String id, String number, String calls) {
+        trip(id, number, calls, ServiceDays.EVERY_DAY, 0, StopAccess.OPEN, true);
+    }
+
+    private Trip trip(String id, String number, String calls, ServiceDays days, int minRunningDays, byte firstAccess,
+                      boolean theoretical) {
+        List<String[]> parsed = Arrays.stream(calls.split(", ")).map(call -> call.split(" ")).toList();
+        int index = columns.add(id, new TripInfo(number, null, null), "R", null, DataQuality.EXACT.bits(theoretical),
+                days);
+        for (int i = 0; i < parsed.size(); i++) {
+            columns.addStop(station(parsed.get(i)[0]),
+                    i == 0 ? TimetableStore.NO_LEG : seconds(parsed.get(i)[1], 0),
+                    i == parsed.size() - 1 ? TimetableStore.NO_LEG : seconds(parsed.get(i)[1], 1),
+                    i == 0 ? firstAccess : StopAccess.OPEN);
+        }
+        Trip trip = new Trip(columns, index, minRunningDays);
+        trips.add(trip);
+        return trip;
     }
 
     /** "9:00/9:02" arrives (0) and leaves (1); "9:00" does both. Hours may pass 24. */
@@ -391,10 +392,8 @@ class ThroughTrainLinksTest {
         return Integer.parseInt(time[0]) * 3600 + Integer.parseInt(time[1]) * 60;
     }
 
-    private String station(String name) {
-        String id = "x:" + name;
-        network.addStationIfAbsent(Station.builder().id(id).name(name).latitude(0.0)
+    private int station(String name) {
+        return network.addStationIfAbsent(Station.builder().id("x:" + name).name(name).latitude(0.0)
                 .longitude(KILOMETERS[NAMES.indexOf(name)] / KILOMETERS_PER_DEGREE).build());
-        return id;
     }
 }

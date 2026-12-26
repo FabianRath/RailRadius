@@ -33,39 +33,40 @@ class NetworkRegionsTest {
                 "testamerica");
 
         // alpha's A3 was merged into beta's B1, and pi's St Pancras with rho's, so those trips cross sources
-        assertThat(network.tripIds()).allSatisfy(tripId -> assertThat(network.getStopsOnTrip(tripId).stream()
+        assertThat(TestNetwork.tripIds(network)).allSatisfy(tripId -> assertThat(
+                TestNetwork.stopsOnTrip(network, tripId).stream()
                 .map(stopId -> network.getStation(stopId).getRegion()).distinct()).hasSize(1));
     }
 
     @Test
     void aNetworkAcrossTwoRegionsTakesTheRegionOfMostOfItsStations() {
-        RailNetwork network = new RailNetwork();
+        TestNetwork network = new TestNetwork();
         addStation(network, "x:A", "KA");
         addStation(network, "x:B", "KA");
         addStation(network, "x:C", "LA");
         network.addTrip("x:T1", List.of("x:A", "x:B"), NO_INFO, null, DataQuality.EXACT);
         network.addTrip("x:T2", List.of("x:B", "x:C"), NO_INFO, null, DataQuality.EXACT);
 
-        new NetworkRegions(REGIONS).assign(network);
+        new NetworkRegions(REGIONS).assign(network.built());
 
-        assertThat(network.stations()).extracting(Station::getRegion).containsOnly("kappa-region");
+        assertThat(network.built().stations()).extracting(Station::getRegion).containsOnly("kappa-region");
     }
 
     @Test
     void stationsOutsideTheListedCountriesTakeTheRegionOfTheirNetwork() {
-        RailNetwork network = new RailNetwork();
+        TestNetwork network = new TestNetwork();
         addStation(network, "x:D", "LA");
         addStation(network, "x:E", null);
         addStation(network, "x:F", "ZZ");
         network.addTrip("x:T3", List.of("x:D", "x:E"), NO_INFO, null, DataQuality.EXACT);
 
-        new NetworkRegions(REGIONS).assign(network);
+        new NetworkRegions(REGIONS).assign(network.built());
 
-        assertThat(network.getStation("x:E").getRegion()).isEqualTo("lambda-region");
-        assertThat(network.getStation("x:F").getRegion()).isEqualTo(NetworkRegions.OTHER);
+        assertThat(network.built().getStation("x:E").getRegion()).isEqualTo("lambda-region");
+        assertThat(network.built().getStation("x:F").getRegion()).isEqualTo(NetworkRegions.OTHER);
     }
 
-    private static void addStation(RailNetwork network, String id, String country) {
+    private static void addStation(TestNetwork network, String id, String country) {
         network.addStationIfAbsent(Station.builder().id(id).name(id).country(country).build());
     }
 

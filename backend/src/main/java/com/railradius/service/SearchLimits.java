@@ -38,7 +38,7 @@ class SearchLimits {
 
     /** Why the engine can't take the trip; empty if it can. */
     static Optional<String> problemOf(MergedTrips.Trip trip) {
-        int stops = trip.stops().size();
+        int stops = trip.stopCount();
         if (stops > MAX_STOPS) return Optional.of(stops + " stops, at most " + MAX_STOPS);
         int previous = 0;
         // The clock's minute, plus what the clock was set back on the way: feeds may restart it at midnight

@@ -24,7 +24,7 @@ class WorldFeedFixesTest {
         RailNetwork network = GtfsTestFixtures.network(tempDir, "testthai");
 
         assertThat(network.getStation("testthai:TN")).isNotNull();
-        assertThat(network.getNeighbors("testthai:TB")).contains("testthai:TN");
+        assertThat(TestNetwork.neighbors(network, "testthai:TB")).contains("testthai:TN");
         assertThat(network.getStation("testthai:TS")).isNull();
     }
 
@@ -33,11 +33,11 @@ class WorldFeedFixesTest {
         RailNetwork network = GtfsTestFixtures.network(tempDir, "testthai");
 
         // Bangkok's 06:00 is the reference clock's 00:00 (#242), so the runs leave 0, 20, 40, 60 and 90 min after it
-        assertThat(network.getConnections("testthai:TB", "testthai:TN"))
+        assertThat(TestNetwork.connections(network, "testthai:TB", "testthai:TN"))
                 .filteredOn(connection -> connection.getTripId().startsWith("testthai:TT2"))
                 .extracting(connection -> connection.getDepartureTimeSeconds() / 60)
                 .containsExactlyInAnyOrder(0, 20, 40, 60, 90);
-        assertThat(network.getConnections("testthai:TB", "testthai:TN"))
+        assertThat(TestNetwork.connections(network, "testthai:TB", "testthai:TN"))
                 .filteredOn(connection -> connection.getTripId().startsWith("testthai:TT2"))
                 .allSatisfy(connection -> assertThat(connection.getArrivalTimeSeconds()
                         - connection.getDepartureTimeSeconds()).isEqualTo(30 * 60));
@@ -49,11 +49,11 @@ class WorldFeedFixesTest {
 
         // TT7 leaves Bangkok at 16:00 (600 min on the reference clock) and reaches Ayutthaya at 17:30; Rangsit, with
         // blank times, lies 29 of the 70 km between them. Siam, untimed after the last timed stop, is left out
-        assertThat(network.getConnections("testthai:TB", "testthai:TN"))
+        assertThat(TestNetwork.connections(network, "testthai:TB", "testthai:TN"))
                 .filteredOn(connection -> connection.getTripId().equals("testthai:TT7"))
                 .extracting(connection -> connection.getArrivalTimeSeconds() / 60)
                 .containsExactly(638);
-        assertThat(network.getConnections("testthai:TN", "testthai:TA"))
+        assertThat(TestNetwork.connections(network, "testthai:TN", "testthai:TA"))
                 .extracting(connection -> connection.getDepartureTimeSeconds() / 60,
                         connection -> connection.getArrivalTimeSeconds() / 60)
                 .containsExactly(tuple(638, 690));
@@ -79,7 +79,7 @@ class WorldFeedFixesTest {
     void tripWithPlaceholderTimesFasterThanAnyTrainIsDropped() throws IOException {
         RailNetwork network = GtfsTestFixtures.network(tempDir, "testthai");
 
-        assertThat(network.tripIds()).contains("testthai:TT1").doesNotContain("testthai:TT4");
+        assertThat(TestNetwork.tripIds(network)).contains("testthai:TT1").doesNotContain("testthai:TT4");
         assertThat(network.getStation("testthai:TC")).isNull();
     }
 
@@ -87,14 +87,14 @@ class WorldFeedFixesTest {
     void tripListedAsPlaceholderIsDroppedThoughNoSpeedRuleFindsIt() throws IOException {
         RailNetwork network = GtfsTestFixtures.network(tempDir, "testthai");
 
-        assertThat(network.tripIds()).contains("testthai:TT1").doesNotContain("testthai:TT5");
+        assertThat(TestNetwork.tripIds(network)).contains("testthai:TT1").doesNotContain("testthai:TT5");
     }
 
     @Test
     void agencyListedAsPlaceholderLosesAllItsTrips() throws IOException {
         RailNetwork network = GtfsTestFixtures.network(tempDir, "testthai");
 
-        assertThat(network.tripIds()).doesNotContain("testthai:TT6");
+        assertThat(TestNetwork.tripIds(network)).doesNotContain("testthai:TT6");
         assertThat(network.getStation("testthai:TG")).isNull();
     }
 
@@ -153,14 +153,14 @@ class WorldFeedFixesTest {
     void trainOfAFewDaysFasterThanAnyWhereOthersAreNotHasAWrongTimeAndIsDropped() throws IOException {
         RailNetwork network = GtfsTestFixtures.network(tempDir, "testkorea");
 
-        assertThat(network.tripIds()).noneMatch(tripId -> tripId.startsWith("testkorea:KT3"))
+        assertThat(TestNetwork.tripIds(network)).noneMatch(tripId -> tripId.startsWith("testkorea:KT3"))
                 .anyMatch(tripId -> tripId.startsWith("testkorea:KT4"))
                 .anyMatch(tripId -> tripId.startsWith("testkorea:KT7"))
                 .anyMatch(tripId -> tripId.startsWith("testkorea:KT8"));
     }
 
     private static List<String> firstAndLastDay(RailNetwork network, String tripId) {
-        ServiceDays days = network.getServiceDays(tripId);
+        ServiceDays days = TestNetwork.serviceDays(network, tripId);
         return IntStream.of(days.epochDays().findFirst().orElseThrow(), days.lastEpochDay())
                 .mapToObj(day -> LocalDate.ofEpochDay(day).toString()).toList();
     }
@@ -175,7 +175,7 @@ class WorldFeedFixesTest {
 
     /** Departure and arrival of the trip's connections between the two stations, in minutes since midnight. */
     private static List<Tuple> minutesOf(RailNetwork network, String tripId, String fromStopId, String toStopId) {
-        return network.getConnections(fromStopId, toStopId).stream()
+        return TestNetwork.connections(network, fromStopId, toStopId).stream()
                 .filter(connection -> connection.getTripId().equals(tripId))
                 .map(connection -> tuple(connection.getDepartureTimeSeconds() / 60,
                         connection.getArrivalTimeSeconds() / 60))

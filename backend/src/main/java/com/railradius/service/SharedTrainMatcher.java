@@ -1,13 +1,9 @@
 package com.railradius.service;
 
-import com.railradius.model.Connection;
-import com.railradius.util.GtfsTime;
-
+import java.util.Arrays;
 import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.function.IntUnaryOperator;
 
 /**
  * Tells whether two stops of different feeds are the same station because the same trains serve them: a cross-border
@@ -19,58 +15,31 @@ final class SharedTrainMatcher {
     // One shared minute could be chance; several trains with the same minute and neighbour are not
     static final int MIN_SHARED_TRAINS = 3;
 
-    private SharedTrainMatcher() {}
+    private final StationCalls calls;
+    // By station, for those asked for
+    private final Map<Integer, StationCalls.Trains> trains = new HashMap<>();
 
-    /** Neighbours are compared after the merges in aliasToCanonical, so stations merged by name already count as one. */
-    static boolean shareTrains(RailNetwork network, String stopId1, String stopId2,
-                               Map<String, String> aliasToCanonical) {
-        Set<String> signatures2 = new HashSet<>();
-        trainSignatures(network, stopId2, aliasToCanonical).values().forEach(signatures2::addAll);
-        if (signatures2.isEmpty()) return false;
-        long sharedTrains = trainSignatures(network, stopId1, aliasToCanonical).values().stream()
-                .filter(signatures -> signatures.stream().anyMatch(signatures2::contains))
-                .limit(MIN_SHARED_TRAINS)
-                .count();
-        return sharedTrains >= MIN_SHARED_TRAINS;
+    SharedTrainMatcher(StationCalls calls) {
+        this.calls = calls;
     }
 
-    /**
-     * Trip ID → "dep|minute|next station" and "arr|minute|previous station" of its visits to the stop. Walks each
-     * edge's connections once, so hubs with thousands of trips stay cheap.
-     */
-    private static Map<String, Set<String>> trainSignatures(RailNetwork network, String stopId,
-                                                            Map<String, String> aliasToCanonical) {
-        Map<String, Set<String>> signaturesByTrip = new HashMap<>();
-        for (String nextId : network.getNeighbors(stopId)) {
-            for (Connection c : network.getConnections(stopId, nextId)) {
-                signaturesByTrip.computeIfAbsent(c.getTripId(), k -> new HashSet<>())
-                        .add(signature("dep", c.getDepartureTimeSeconds(), nextId, aliasToCanonical));
-            }
+    /** Neighbours are compared as the stations they are merged into by now, so those merged by name count as one. */
+    boolean shareTrains(int station1, int station2, IntUnaryOperator mergedInto) {
+        StationCalls.Trains trains2 = trains.computeIfAbsent(station2, calls::trains);
+        if (trains2.trips().length == 0) return false;
+        long[] signatures2 = new long[trains2.trips().length];
+        Arrays.setAll(signatures2, i -> trains2.signature(i, mergedInto));
+        Arrays.sort(signatures2);
+        StationCalls.Trains trains1 = trains.computeIfAbsent(station1, calls::trains);
+        int shared = 0;
+        int lastShared = -1;
+        // A trip's calls follow each other
+        for (int i = 0; i < trains1.trips().length && shared < MIN_SHARED_TRAINS; i++) {
+            if (trains1.trips()[i] == lastShared) continue;
+            if (Arrays.binarySearch(signatures2, trains1.signature(i, mergedInto)) < 0) continue;
+            lastShared = trains1.trips()[i];
+            shared++;
         }
-        for (String previousId : previousStops(network, stopId)) {
-            for (Connection c : network.getConnections(previousId, stopId)) {
-                signaturesByTrip.computeIfAbsent(c.getTripId(), k -> new HashSet<>())
-                        .add(signature("arr", c.getArrivalTimeSeconds(), previousId, aliasToCanonical));
-            }
-        }
-        return signaturesByTrip;
-    }
-
-    /** The network keeps outgoing edges only, so incoming ones are found through the trips that serve the stop. */
-    private static Set<String> previousStops(RailNetwork network, String stopId) {
-        Set<String> previous = new HashSet<>();
-        for (String tripId : network.getTripsAtStop(stopId)) {
-            List<String> stops = network.getStopsOnTrip(tripId);
-            for (int i = 1; i < stops.size(); i++) {
-                if (stops.get(i).equals(stopId)) previous.add(stops.get(i - 1));
-            }
-        }
-        return previous;
-    }
-
-    private static String signature(String direction, int timeSeconds, String neighbourId,
-                                    Map<String, String> aliasToCanonical) {
-        return direction + "|" + GtfsTime.minuteOfDay(timeSeconds) + "|"
-                + RailNetwork.canonicalOf(neighbourId, aliasToCanonical);
+        return shared >= MIN_SHARED_TRAINS;
     }
 }

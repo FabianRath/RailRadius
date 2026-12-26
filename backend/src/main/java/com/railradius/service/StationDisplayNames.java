@@ -14,6 +14,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -38,11 +39,9 @@ class StationDisplayNames {
     Map<String, String> of(RailNetwork network, List<Station> stations) {
         Map<String, String> homeBySource = HomeCountries.bySource(stations.stream()
                 .flatMap(station -> withMerged(network, station)).toList());
-        Map<String, String> shown = new HashMap<>();
-        for (Station station : stations) {
-            if (station.getName() == null) continue;
-            shown.put(station.getId(), displayName(network, station, homeBySource));
-        }
+        Map<String, String> shown = stations.parallelStream().filter(station -> station.getName() != null)
+                .collect(Collectors.toConcurrentMap(Station::getId,
+                        station -> displayName(network, station, homeBySource)));
         keepApart(stations, shown);
         Map<String, String> changed = new HashMap<>();
         for (Station station : stations) {

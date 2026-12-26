@@ -96,7 +96,7 @@ class StationChangesTest {
 
     @Test
     void entriesHalfAKilometreApartOrOfOneTrainsTwoStopsAreNotSideBySide() {
-        RailNetwork network = new RailNetwork();
+        TestNetwork network = new TestNetwork();
         for (Station station : List.of(stop("a:1", "Halle", 0), stop("a:2", "Halle Nord", 500),
                 stop("a:3", "Werk", 9000), stop("a:4", "Werk Tor", 9150))) {
             network.addStationIfAbsent(station);
@@ -130,7 +130,7 @@ class StationChangesTest {
      * entry, B loses 1 train of 3, C 2 of 5 and D 3 of 7.
      */
     private static StationTrains halls(Map<String, String> secondEntries) {
-        RailNetwork network = new RailNetwork();
+        TestNetwork network = new TestNetwork();
         network.addStationIfAbsent(stop("x:west", "West", -90_000));
         List<String> names = List.of("A", "B", "C", "D");
         for (int hall = 0; hall < names.size(); hall++) {
@@ -152,7 +152,7 @@ class StationChangesTest {
     }
 
     private static StationTrains trains(Map<String, String> ids, int laterSeconds) {
-        RailNetwork network = new RailNetwork();
+        TestNetwork network = new TestNetwork();
         network.addStationIfAbsent(stop("x:west", "West", -90_000));
         network.addStationIfAbsent(stop("x:east", "East", 90_000));
         network.addStationIfAbsent(stop(ids.get("main"), "Halle", 0));
@@ -165,15 +165,15 @@ class StationChangesTest {
     }
 
     /** A trip through these stations, 1800 s from each departure to the next. */
-    private static void ride(RailNetwork network, String tripId, int departureSeconds, String... stops) {
+    private static void ride(TestNetwork network, String tripId, int departureSeconds, String... stops) {
         network.addTrip(tripId, List.of(stops), new TripInfo(null, null, null), null, DataQuality.EXACT);
         for (int leg = 0; leg + 1 < stops.length; leg++) {
             network.addConnection(leg(tripId, stops[leg], stops[leg + 1], departureSeconds + 1800 * leg));
         }
     }
 
-    private static StationTrains stations(RailNetwork network) {
-        return new StoreFacts(network.servedData((int) TODAY.toEpochDay()), TODAY).stationTrains();
+    private static StationTrains stations(TestNetwork network) {
+        return new StoreFacts(network.built().servedData((int) TODAY.toEpochDay()), TODAY).stationTrains();
     }
 
     private static Connection leg(String tripId, String from, String to, int departureSeconds) {

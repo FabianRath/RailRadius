@@ -73,8 +73,8 @@ class PassengerStopsTest {
     void placeTrainsOnlyPassNeverStandsForAStation() throws IOException {
         RailNetwork network = GtfsTestFixtures.network(tempDir, "nu");
 
-        assertThat(network.isPassengerStop("nu:NB")).isFalse();
-        assertThat(network.isPassengerStop("nu:NC")).isTrue();
+        assertThat(TestNetwork.isPassengerStop(network, "nu:NB")).isFalse();
+        assertThat(TestNetwork.isPassengerStop(network, "nu:NC")).isTrue();
     }
 
     @Test
@@ -135,14 +135,14 @@ class PassengerStopsTest {
     }
 
     private static TimetableStore storeOfTwins(byte[] accessOfSecond) {
-        RailNetwork network = new RailNetwork();
+        TestNetwork network = new TestNetwork();
         network.addServices(Map.of("x:S1", days(100), "x:S2", days(101)));
-        addTrip(network, "x:T1", "x:S1", StopAccess.ALL_OPEN);
+        addTrip(network, "x:T1", "x:S1", TestNetwork.ALL_OPEN);
         addTrip(network, "x:T2", "x:S2", accessOfSecond);
-        return TimetableStore.build(network, 0);
+        return network.store(0);
     }
 
-    private static void addTrip(RailNetwork network, String tripId, String serviceId, byte[] access) {
+    private static void addTrip(TestNetwork network, String tripId, String serviceId, byte[] access) {
         List<String> stops = List.of("x:A", "x:B", "x:C");
         network.addTrip(tripId, stops, access, NO_INFO, serviceId, DataQuality.EXACT);
         IntStream.range(0, stops.size() - 1).forEach(leg -> network.addConnection(Connection.builder().tripId(tripId)

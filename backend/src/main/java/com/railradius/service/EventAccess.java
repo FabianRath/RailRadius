@@ -16,10 +16,10 @@ record EventAccess(long[] noBoarding, long[] noAlighting) {
     static EventAccess of(List<MergedTrips.Trip> trips, int[] tripFirstEvent) {
         EventAccess access = allOpen(tripFirstEvent[trips.size()]);
         for (int trip = 0; trip < trips.size(); trip++) {
-            byte[] tripAccess = trips.get(trip).access();
-            for (int stop = 0; stop < tripAccess.length; stop++) {
-                access.set(tripFirstEvent[trip] + stop, !StopAccess.mayBoard(tripAccess, stop),
-                        !StopAccess.mayAlight(tripAccess, stop));
+            for (int stop = 0; stop < trips.get(trip).stopCount(); stop++) {
+                byte stopAccess = trips.get(trip).access(stop);
+                access.set(tripFirstEvent[trip] + stop, !StopAccess.mayBoard(stopAccess),
+                        !StopAccess.mayAlight(stopAccess));
             }
         }
         return access;

@@ -1,16 +1,14 @@
 package com.railradius.service;
 
-import com.railradius.model.Connection;
 import com.railradius.model.Station;
 import com.railradius.util.Coordinates;
 import lombok.extern.slf4j.Slf4j;
 
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
+import java.util.function.Consumer;
 
 /**
  * Trips of a few days with a wrong time in their feed: faster than any train on a hop that others of the feed cover in
@@ -22,65 +20,82 @@ import java.util.stream.Stream;
 @Slf4j
 final class WrongTimes {
 
-    private record Hop(String fromStopId, String toStopId) {
+    private record Ride(int edge, int seconds) {}
 
-        private static Hop of(Connection connection) {
-            return new Hop(connection.getFromStopId(), connection.getToStopId());
+    private final TripColumns trips;
+    private final StationEdges edges;
+    private final double[] metersByEdge;
+    // Edges some trips cover too fast and others in a possible time
+    private final BitSet doubtful;
+
+    private WrongTimes(TripColumns trips, List<Station> stations, StationEdges edges) {
+        this.trips = trips;
+        this.edges = edges;
+        metersByEdge = new double[edges.size()];
+        for (int edge = 0; edge < metersByEdge.length; edge++) {
+            Station from = stations.get(edges.from(edge));
+            Station to = stations.get(edges.to(edge));
+            metersByEdge[edge] = Coordinates.distanceMeters(from.getLatitude(), from.getLongitude(), to.getLatitude(),
+                    to.getLongitude());
         }
+        BitSet tooFast = new BitSet();
+        doubtful = new BitSet();
+        for (int trip = 0; trip < trips.tripCount(); trip++) {
+            forEachLeg(trip, (edge, seconds) -> (isTooFast(edge, seconds) ? tooFast : doubtful).set(edge));
+        }
+        doubtful.and(tooFast);
     }
 
-    private record Ride(Hop hop, int seconds) {}
+    private interface LegConsumer {
+        void accept(int edge, int seconds);
+    }
 
-    private WrongTimes() {}
+    /** The feed's trips with such a time; stations by their number in the trips. */
+    static BitSet trips(TripColumns trips, List<Station> stations, StationEdges edges) {
+        BitSet wrong = new WrongTimes(trips, stations, edges).wrongTrips();
+        if (!wrong.isEmpty()) {
+            log.warn("  Dropped {} trips with a wrong time: faster than any train where others are not",
+                    wrong.cardinality());
+        }
+        return wrong;
+    }
 
-    /** Removes such trips from the feed's trips; stations and services by their canonical IDs. */
-    static void dropTrips(List<ParsedFeed.Trip> trips, Map<String, Station> stations,
-                          Map<String, ServiceDays> services) {
-        Set<Hop> tooFast = connections(trips).filter(connection -> isTooFast(connection, stations))
-                .map(Hop::of).collect(Collectors.toSet());
-        if (tooFast.isEmpty()) return;
-        Set<Hop> possible = connections(trips)
-                .filter(connection -> tooFast.contains(Hop.of(connection)) && !isTooFast(connection, stations))
-                .map(Hop::of).collect(Collectors.toSet());
-        int before = trips.size();
+    private BitSet wrongTrips() {
+        BitSet wrong = new BitSet();
+        if (doubtful.isEmpty()) return wrong;
         // A daily train can be several trips, by period or by a clock change, all with the same wrong time
         Map<Ride, ServiceDays> daysByRide = new HashMap<>();
-        trips.forEach(trip -> wrongRides(trip, possible, stations).forEach(ride ->
-                daysByRide.merge(ride, daysOf(trip, services), ServiceDays::union)));
-        trips.removeIf(trip -> wrongRides(trip, possible, stations).anyMatch(ride -> isRare(daysByRide.get(ride))));
-        if (trips.size() < before) {
-            log.warn("  Dropped {} trips with a wrong time: faster than any train where others are not",
-                    before - trips.size());
+        for (int trip = 0; trip < trips.tripCount(); trip++) {
+            ServiceDays days = trips.days(trip);
+            forEachWrongRide(trip, ride -> daysByRide.merge(ride, days, ServiceDays::union));
+        }
+        for (int trip = 0; trip < trips.tripCount(); trip++) {
+            int current = trip;
+            forEachWrongRide(trip, ride -> {
+                if (isRare(daysByRide.get(ride))) wrong.set(current);
+            });
+        }
+        return wrong;
+    }
+
+    private void forEachWrongRide(int trip, Consumer<Ride> action) {
+        forEachLeg(trip, (edge, seconds) -> {
+            if (doubtful.get(edge) && isTooFast(edge, seconds)) action.accept(new Ride(edge, seconds));
+        });
+    }
+
+    private void forEachLeg(int trip, LegConsumer action) {
+        for (int stop = trips.firstStop(trip) + 1; stop < trips.endStop(trip); stop++) {
+            action.accept(edges.numberOf(trips.station(stop - 1), trips.station(stop)),
+                    trips.arrivalSeconds(stop) - trips.departureSeconds(stop - 1));
         }
     }
 
-    /** The trip's hops with a wrong time. */
-    private static Stream<Ride> wrongRides(ParsedFeed.Trip trip, Set<Hop> possible, Map<String, Station> stations) {
-        return trip.connections().stream()
-                .filter(connection -> possible.contains(Hop.of(connection)) && isTooFast(connection, stations))
-                .map(connection -> new Ride(Hop.of(connection),
-                        connection.getArrivalTimeSeconds() - connection.getDepartureTimeSeconds()));
-    }
-
-    private static ServiceDays daysOf(ParsedFeed.Trip trip, Map<String, ServiceDays> services) {
-        return trip.serviceId() == null ? ServiceDays.EVERY_DAY
-                : services.getOrDefault(trip.serviceId(), ServiceDays.EVERY_DAY);
+    private boolean isTooFast(int edge, int seconds) {
+        return StationSanity.fasterThanAnyTrain(metersByEdge[edge], seconds);
     }
 
     private static boolean isRare(ServiceDays days) {
         return days != ServiceDays.EVERY_DAY && days.dayCount() < RareTrainFilter.MIN_RUNNING_DAYS;
-    }
-
-    private static Stream<Connection> connections(List<ParsedFeed.Trip> trips) {
-        return trips.stream().flatMap(trip -> trip.connections().stream());
-    }
-
-    private static boolean isTooFast(Connection connection, Map<String, Station> stations) {
-        Station from = stations.get(connection.getFromStopId());
-        Station to = stations.get(connection.getToStopId());
-        return from != null && to != null && StationSanity.fasterThanAnyTrain(
-                Coordinates.distanceMeters(from.getLatitude(), from.getLongitude(), to.getLatitude(),
-                        to.getLongitude()),
-                connection.getArrivalTimeSeconds() - connection.getDepartureTimeSeconds());
     }
 }

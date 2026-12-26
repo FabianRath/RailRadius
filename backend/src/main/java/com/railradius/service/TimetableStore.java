@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Optional;
+import java.util.stream.IntStream;
 
 /**
  * The search's static data in flat arrays (S17), built from {@link MergedTrips}. It does without an object per trip,
@@ -85,14 +86,10 @@ final class TimetableStore {
         this.hasTwin = twins();
     }
 
-    /** todayEpochDay decides which of several trips alike names the train ({@link MergedTrips}). */
-    static TimetableStore build(RailNetwork network, int todayEpochDay) {
-        long startMs = System.currentTimeMillis();
-        TimetableStore store = of(MergedTrips.of(network, todayEpochDay));
-        log.info("Timetable store built in {} ms: {} trips, {} stop events, {} stations, {} day patterns, {}",
-                System.currentTimeMillis() - startMs, store.tripCount(), store.eventCount(), store.stations.size(),
-                store.dayPatterns.size(), String.format("%.1f MB", store.sizeBytes() / 1e6));
-        return store;
+    /** Its size in words and numbers, for the log. */
+    String summary() {
+        return String.format("%d trips, %d stop events, %d stations, %d day patterns, %.1f MB", tripCount(),
+                eventCount(), stations.size(), dayPatterns.size(), sizeBytes() / 1e6);
     }
 
     /** A store without trips or stations, what the app searches before a load. */
@@ -417,8 +414,8 @@ final class TimetableStore {
         int[] depStart = parts.depStart();
         int[] depSec = parts.depSec();
         int[] depEvent = parts.depEvent();
-        long[] regular = new long[(evTrip.length + BITS_PER_WORD - 1) / BITS_PER_WORD];
-        for (int station = 0; station < parts.stations().size(); station++) {
+        boolean[] regularAt = new boolean[depEvent.length];
+        IntStream.range(0, parts.stations().size()).parallel().forEach(station -> {
             int groupStart = depStart[station];
             while (groupStart < depStart[station + 1]) {
                 int groupEnd = groupStart;
@@ -428,13 +425,15 @@ final class TimetableStore {
                     days = days == null ? twinDays : days.union(twinDays);
                 }
                 for (int position = groupStart; position < groupEnd; position++) {
-                    int event = depEvent[position];
-                    if (RareTrainFilter.runsOftenEnough(days, minRunningDays[evTrip[event]])) {
-                        regular[event / BITS_PER_WORD] |= 1L << event;
-                    }
+                    regularAt[position] =
+                            RareTrainFilter.runsOftenEnough(days, minRunningDays[evTrip[depEvent[position]]]);
                 }
                 groupStart = groupEnd;
             }
+        });
+        long[] regular = new long[(evTrip.length + BITS_PER_WORD - 1) / BITS_PER_WORD];
+        for (int position = 0; position < depEvent.length; position++) {
+            if (regularAt[position]) regular[depEvent[position] / BITS_PER_WORD] |= 1L << depEvent[position];
         }
         return regular;
     }
