@@ -2,6 +2,7 @@ package com.railradius.service;
 
 import com.railradius.util.BestGzipOutputStream;
 import com.railradius.util.ContentVersion;
+import com.railradius.util.Step;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
@@ -10,6 +11,7 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,6 +20,7 @@ import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -69,10 +72,7 @@ public class BrowserDataStore {
         long startMs = System.currentTimeMillis();
         List<BuiltRegion> regions = new ArrayList<>();
         try {
-            List<StoreRegion> storeRegions = StoreRegion.of(served);
-            for (StoreRegion region : storeRegions) {
-                regions.add(new BuiltRegion(region, write(served, region, storeRegions)));
-            }
+            writeAll(served, regions);
             if (graph.served() != served) {
                 log.info("Browser data of {} regions not published: another graph is served by now", regions.size());
                 deleteFiles(regions);
@@ -112,12 +112,35 @@ public class BrowserDataStore {
         return now != null && now.source() == graph.served() ? Optional.of(now) : Optional.empty();
     }
 
-    private Published write(ServedGraph served, StoreRegion region, List<StoreRegion> regions) throws IOException {
+    /** Writes the regions' files side by side; adds those written in store order, also if another one failed. */
+    private void writeAll(ServedGraph served, List<BuiltRegion> written) throws IOException {
         Files.createDirectories(directory);
+        List<StoreRegion> regions = StoreRegion.of(served);
+        Map<StoreRegion, List<FeedTimespan>> feeds = StoreRegion.feedsByRegion(served, regions);
+        List<Step<BuiltRegion>> writing = regions.stream()
+                .map(region -> Step.start("browser-data-" + region.name(), () -> {
+                    try {
+                        return new BuiltRegion(region, write(served, region, feeds.get(region)));
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                })).toList();
+        RuntimeException failure = null;
+        for (Step<BuiltRegion> region : writing) {
+            try {
+                written.add(region.join());
+            } catch (RuntimeException e) {
+                failure = e;
+            }
+        }
+        if (failure != null) throw failure;
+    }
+
+    private Published write(ServedGraph served, StoreRegion region, List<FeedTimespan> feeds) throws IOException {
         Path raw = Files.createTempFile(directory, FILE_PREFIX, PART_SUFFIX);
         Path gzipped = Files.createTempFile(directory, FILE_PREFIX, FILE_SUFFIX + PART_SUFFIX);
         try {
-            BrowserDataFile.write(served, region, region.feeds(served, regions), raw);
+            BrowserDataFile.write(served, region, feeds, raw);
             String version = gzip(raw, gzipped);
             Path file = directory.resolve(FILE_PREFIX + version + FILE_SUFFIX);
             Files.move(gzipped, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);

@@ -55,7 +55,14 @@ public class GtfsFeedLoader {
 
     private static File[] zipFiles(File dir) {
         File[] zipFiles = dir.listFiles((d, name) -> FeedFiles.isZip(name));
-        return zipFiles == null ? new File[0] : zipFiles;
+        if (zipFiles == null) return new File[0];
+        Arrays.sort(zipFiles, Comparator.comparing(File::getName));
+        return zipFiles;
+    }
+
+    /** The zips {@link #loadDirectory} reads, in the order it applies them. */
+    static List<Path> zips(Path directory) {
+        return Arrays.stream(zipFiles(directory.toFile())).map(File::toPath).toList();
     }
 
     /**
@@ -67,7 +74,6 @@ public class GtfsFeedLoader {
         if (!dir.isDirectory()) throw new IllegalStateException("GTFS directory not found: " + directory);
         File[] zipFiles = zipFiles(dir);
         if (zipFiles.length == 0) throw new IllegalStateException("No .zip files found in: " + directory);
-        Arrays.sort(zipFiles, Comparator.comparing(File::getName));
         log.info("Found {} GTFS file(s):", zipFiles.length);
         for (File f : zipFiles) log.info("  - {}", f.getName());
         progress.feedsFound(zipFiles);

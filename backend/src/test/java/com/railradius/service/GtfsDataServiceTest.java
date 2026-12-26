@@ -113,6 +113,7 @@ class GtfsDataServiceTest {
 
         assertThat(graph.served()).isSameAs(before);
         assertThat(Files.readAllBytes(dir.resolve("gtfs-store.bin"))).isEqualTo(written);
+        assertThat(dir.resolve("gtfs-store.bin.part")).doesNotExist();
     }
 
     // #20: each reload builds a whole graph, so two at once would double the peak memory and mix their progress

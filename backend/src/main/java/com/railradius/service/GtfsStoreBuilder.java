@@ -1,6 +1,7 @@
 package com.railradius.service;
 
 import com.railradius.dto.FlaggedStation;
+import com.railradius.util.Step;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -32,6 +33,7 @@ class GtfsStoreBuilder {
      */
     BinaryCacheStore.BinaryCacheData build(Path directory, RailNetwork network, GtfsLoadProgress progress,
                                            int todayEpochDay) {
+        ZipsHash zipsHash = ZipsHash.start(GtfsFeedLoader.zips(directory));
         long startMs = System.currentTimeMillis();
         List<Path> zips = feedLoader.loadDirectory(directory.toString(), network, progress, todayEpochDay);
         long durationMs = System.currentTimeMillis() - startMs;
@@ -51,10 +53,13 @@ class GtfsStoreBuilder {
 
         progress.enter(GtfsLoadProgress.Phase.SAVING);
         BinaryCacheStore.BinaryCacheData served = network.servedData(todayEpochDay);
-        searchLimits.check(served.store(), todayEpochDay);
+        Step<Void> check = Step.start("store-check", () -> {
+            searchLimits.check(served.store(), todayEpochDay);
+            return null;
+        });
         BinaryCacheStore.BinaryCacheData data =
                 served.withDisplayNames(stationDisplayNames.of(network, served.stations()));
-        binaryCacheStore.save(data, zips);
+        binaryCacheStore.save(data, zips, zipsHash, check::join);
         return data;
     }
 }

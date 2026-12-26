@@ -9,6 +9,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.channels.FileChannel;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
@@ -17,8 +18,10 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 
@@ -77,7 +80,8 @@ class BinaryCacheStoreTest {
     @Test
     void eachStationKeepsTheRegionOfItsNetwork() throws IOException {
         RailNetwork network = GtfsTestFixtures.networkWithWorldBorders(tempDir, "alpha", "testamerica");
-        store().save(network.servedData(Math.toIntExact(GtfsTestFixtures.TODAY.toEpochDay())), List.of());
+        store().save(network.servedData(Math.toIntExact(GtfsTestFixtures.TODAY.toEpochDay())), List.of(),
+                ZipsHash.start(List.of()), () -> {});
 
         assertThat(store().load().orElseThrow().stations())
                 .filteredOn(station -> station.getId().equals("alpha:A1") || station.getId().equals("testamerica:AM1"))
@@ -89,7 +93,7 @@ class BinaryCacheStoreTest {
     void theNamesToShowAreStoredBesideTheFeedsNames() throws IOException {
         BinaryCacheStore.BinaryCacheData data = GtfsTestFixtures.network(tempDir, "alpha").servedData(0)
                 .withDisplayNames(Map.of("alpha:A1", "Alphastadt"));
-        store().save(data, List.of());
+        store().save(data, List.of(), ZipsHash.start(List.of()), () -> {});
 
         BinaryCacheStore.BinaryCacheData restored = store().load().orElseThrow();
         assertThat(restored.displayNames()).isEqualTo(data.displayNames());
@@ -97,9 +101,22 @@ class BinaryCacheStoreTest {
     }
 
     @Test
+    void nothingStaysBehindWhenTheCheckRunsOutOfMemory() throws IOException {
+        BinaryCacheStore.BinaryCacheData data = GtfsTestFixtures.network(tempDir, "alpha").servedData(0);
+
+        assertThatThrownBy(() -> store().save(data, List.of(), ZipsHash.start(List.of()), () -> {
+            throw new OutOfMemoryError("too much");
+        })).isInstanceOf(OutOfMemoryError.class);
+
+        try (Stream<Path> files = Files.walk(tempDir)) {
+            assertThat(files.map(Path::toString)).noneMatch(name -> name.endsWith(".part"));
+        }
+    }
+
+    @Test
     void theDirectionsOfAJoinedTrainsPartsAreStored() throws IOException {
         BinaryCacheStore.BinaryCacheData data = GtfsTestFixtures.network(tempDir, "psi").servedData(0);
-        store().save(data, List.of());
+        store().save(data, List.of(), ZipsHash.start(List.of()), () -> {});
 
         TripInfos restored = store().load().orElseThrow().tripInfos();
         assertThat(IntStream.range(0, restored.size()).mapToObj(restored::get))

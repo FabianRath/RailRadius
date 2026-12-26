@@ -42,7 +42,7 @@ Binding for every change. Existing code does not always follow them yet. New and
 - Collections: `List.of`/`Map.of`, `stream().toList()` (not `Collectors.toList()`) unless the result is mutated. Return empty collections, never `null`. New lookup methods return `Optional`.
 - Errors: throw `IllegalArgumentException`/`IllegalStateException` (or a specific exception), not bare `RuntimeException`. Catch `Exception` only at boundaries (per-feed load loop, SSE worker) and always log it with the exception as the last argument.
 - Logging: `{}` placeholders only. Wrap non-trivial formatting in `String.format` inside the argument. INFO for lifecycle and summaries, DEBUG for per-item detail, nothing at INFO inside BFS loops. No `System.out`, no `printStackTrace`.
-- Concurrency: shared state in singletons uses concurrent collections. Don't create ad-hoc `Executors.*` in new code; use a Spring-managed executor bean.
+- Concurrency: shared state in singletons uses concurrent collections. Don't create ad-hoc `Executors.*` in new code; use a Spring-managed executor bean. Work beside a load of the timetable runs as a `Step` (`com.railradius.util`), on a thread that ends with it.
 - Don't call `@Async`/`@Cacheable` methods from inside the same class (the proxy is bypassed).
 
 ## 5. API and layering
