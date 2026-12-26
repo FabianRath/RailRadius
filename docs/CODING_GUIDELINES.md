@@ -57,6 +57,7 @@ Binding for every change. Existing code does not always follow them yet. New and
 ## 7. Tests
 - Every behaviour change or bug fix ships with a test. For known bugs, enable the `@Disabled` test first.
 - Plain objects on `GtfsTestFixtures.load(tempDir, ...)`, with AssertJ assertions. Test names are behaviour sentences: `oneTransferReachesStationBehindTheBorder`.
+- Test classes run side by side (`junit-platform.properties`). Mark a class `@Isolated` when it reads or changes something all classes share, such as a logger.
 - Need new data? Extend `gtfs-mini` and document it in its README. Don't create a parallel fixture.
 
 ## 8. Frontend (`frontend/`)

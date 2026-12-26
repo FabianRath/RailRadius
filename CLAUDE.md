@@ -28,10 +28,11 @@ Details: `docs/ARCHITECTURE.md`, an index of topic files in `docs/architecture/`
 
 ## Commands (run from repo root)
 - Compile: `mvn -q -f backend/pom.xml compile`
-- Test: `mvn -q -f backend/pom.xml test` (~10 s; prints nothing on success). Its searches run on the engine's native library, so build that first (`scripts/engine.sh build`, see Engine checks); without it they fail
+- Test: `mvn -q -f backend/pom.xml test` (~20 s; prints next to nothing on success). Its searches run on the engine's native library, so build that first (`scripts/engine.sh build`, see Engine checks); without it they fail
 - One test class: `mvn -q -f backend/pom.xml test -Dtest=ReachabilityServiceTest`
 - Frontend tests: `node --test "frontend/test/*.test.js"` (Node's built-in runner, no dependency; < 1 s)
 - Browser smoke test (#308): `scripts/mini-data.sh`, then in `e2e/` once `npm ci` and `npx playwright install chromium`, then `npx playwright test` (~30 s). It starts the backend on the `mini` profile itself, or uses one already running on port 8080 (stop a `dev` one first: the test needs the mini stations)
+- Script tests: `scripts/test/all.sh` (all suites side by side, over a minute on Windows)
 - Engine checks (cargo plus Node): `scripts/engine.sh build` before the backend's `test`, whose `SearchSnapshotTest` holds the native library to the gtfs-mini recordings, then `scripts/engine.sh check` for the Rust unit tests and the browser engine. Rebuild after every change in `engine/`, and run the check when the search, `BrowserDataFile` or `SearchSnapshot` changes. On Windows a running backend holds the library open, so stop it before `build`.
 - "Unresolved compilation problem", `ClassFormatError` or a bean that fails to resolve while the source is fine: stale classes, because VS Code's Java compiler also writes into `backend/target/classes`. Run `mvn -q -f backend/pom.xml clean test` before debugging.
 - `target/` folders are build output (classes, reports, the jar): don't read or search them unless the task needs a file there, such as the packaged jar for a deploy or a surefire report of a failing test. Then name the file, don't list or grep the whole folder.

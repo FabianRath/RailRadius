@@ -7,6 +7,7 @@ import ch.qos.logback.core.read.ListAppender;
 import com.railradius.dto.RemovedStation;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
@@ -15,6 +16,8 @@ import java.nio.file.Path;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+// Reads the log of GtfsTripLoader, which every class that loads feeds writes to
+@Isolated
 class NotRailTripsTest {
 
     @TempDir
