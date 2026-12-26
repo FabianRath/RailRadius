@@ -138,9 +138,9 @@ class BrowserDataFileTest {
             assertThat(read.store().tripCount()).isEqualTo(region.tripCount());
             assertThat(read.notice()).contains("region " + region.name());
         }
-        assertThat(regions.getFirst().feeds(served, regions)).extracting(FeedTimespan::source)
+        assertThat(StoreRegion.feedsByRegion(served, regions).get(regions.getFirst())).extracting(FeedTimespan::source)
                 .containsExactly("alpha", "beta", "merged");
-        assertThat(regions.getLast().feeds(served, regions)).extracting(FeedTimespan::source)
+        assertThat(StoreRegion.feedsByRegion(served, regions).get(regions.getLast())).extracting(FeedTimespan::source)
                 .containsExactly("merged", "testamerica");
         assertThat(BrowserDataFile.read(tempDir.resolve("north-america.bin")).notice())
                 .contains("testamerica 2026-01-01").doesNotContain("alpha", "beta");
@@ -270,7 +270,8 @@ class BrowserDataFileTest {
 
     /** Writes the region's file with the region's feeds, as the browser data store does. */
     static void write(ServedGraph served, StoreRegion region, Path file) throws IOException {
-        BrowserDataFile.write(served, region, region.feeds(served, StoreRegion.of(served)), file);
+        BrowserDataFile.write(served, region,
+                StoreRegion.feedsByRegion(served, StoreRegion.of(served)).get(region), file);
     }
 
     /** Writes the file of the graph's only region. */

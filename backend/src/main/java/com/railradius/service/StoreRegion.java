@@ -4,13 +4,15 @@ import com.railradius.model.Station;
 import com.railradius.util.StopIds;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.function.IntFunction;
+import java.util.stream.Collectors;
 
 /**
  * One region's part of the served store (#258): its trips, events and stations, each a contiguous range, as
@@ -57,19 +59,23 @@ record StoreRegion(String name, int firstTrip, int endTrip, int firstEvent, int 
     }
 
     /**
-     * The feeds of the region's stations and trips, by their IDs' source. A feed none of whose IDs is left in any
+     * The feeds of each region's stations and trips, by their IDs' source. A feed none of whose IDs is left in any
      * region (each of its stations and trips merged into another feed's) counts for every region, so a notice never
      * leaves out a feed its data may come from.
      */
-    List<FeedTimespan> feeds(ServedGraph served, List<StoreRegion> regions) {
+    static Map<StoreRegion, List<FeedTimespan>> feedsByRegion(ServedGraph served, List<StoreRegion> regions) {
+        Map<StoreRegion, List<FeedTimespan>> feeds = new HashMap<>();
         // A graph without feeds may have a store without trip IDs, as a browser's has
-        if (served.feeds().isEmpty()) return List.of();
-        Set<String> sources = sources(served.store());
-        Set<String> anywhere = new TreeSet<>();
-        regions.forEach(region -> anywhere.addAll(region.sources(served.store())));
-        return served.feeds().stream()
-                .filter(feed -> sources.contains(feed.source()) || !anywhere.contains(feed.source()))
-                .toList();
+        if (served.feeds().isEmpty()) {
+            regions.forEach(region -> feeds.put(region, List.of()));
+            return feeds;
+        }
+        Map<StoreRegion, Set<String>> sources = new HashMap<>();
+        regions.forEach(region -> sources.put(region, region.sources(served.store())));
+        Set<String> anywhere = sources.values().stream().flatMap(Set::stream).collect(Collectors.toSet());
+        sources.forEach((region, own) -> feeds.put(region, served.feeds().stream()
+                .filter(feed -> own.contains(feed.source()) || !anywhere.contains(feed.source())).toList()));
+        return feeds;
     }
 
     /** West, south, east and north of the region's stations with coordinates; null if none has any. */
@@ -93,7 +99,7 @@ record StoreRegion(String name, int firstTrip, int endTrip, int firstEvent, int 
     }
 
     private Set<String> sources(TimetableStore store) {
-        Set<String> sources = new TreeSet<>();
+        Set<String> sources = new HashSet<>();
         for (int station = firstStation; station < endStation; station++) {
             sources.add(StopIds.source(store.stations().id(station)));
         }

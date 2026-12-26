@@ -9,11 +9,9 @@ import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -50,6 +48,8 @@ public class BinaryCacheStore {
     private static final int NO_STRING = -1;
     private static final long BYTES_PER_MB = 1024 * 1024;
     private static final String PART_SUFFIX = ".part";
+    // Large, so a hard disk that also feeds the parsing seeks less
+    private static final int HASH_CHUNK_BYTES = 1 << 20;
     private static final String HASH_ALGORITHM = "SHA-256";
 
     private final Path file;
@@ -109,19 +109,25 @@ public class BinaryCacheStore {
         }
     }
 
-    /** Writes the data, hashed with inputFiles, the zips it comes from (in this order). Logs a failure. */
-    void save(BinaryCacheData data, List<Path> inputFiles) {
+    /**
+     * Writes the data with the hash of inputFiles, the zips it comes from (in this order). Logs a failure. The file
+     * takes the place of the one before only after {@code check}, which throws if the data must not be used.
+     */
+    void save(BinaryCacheData data, List<Path> inputFiles, ZipsHash zipsHash, Runnable check) {
         Path part = file.resolveSibling(file.getFileName() + PART_SUFFIX);
         long startMs = System.currentTimeMillis();
+        Optional<byte[]> hash = writePart(data, inputFiles, zipsHash, part);
         try {
-            Files.createDirectories(file.getParent());
-            byte[] hash = hash(inputFiles);
-            try (BinaryBlocks.Writer out = new BinaryBlocks.Writer(part, FORMAT_VERSION, hash)) {
-                write(data, out);
-            }
+            check.run();
+        } catch (RuntimeException | Error e) {
+            delete(part);
+            throw e;
+        }
+        if (hash.isEmpty()) return;
+        try {
             // A server never sees a half-written file
             Files.move(part, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            BuildInfo.write(file, hash, inputFiles);
+            BuildInfo.write(file, hash.get(), inputFiles);
             log.info("Binary cache saved to {} in {} ms ({} MB)", file, System.currentTimeMillis() - startMs,
                     Files.size(file) / BYTES_PER_MB);
         } catch (Exception e) {
@@ -129,12 +135,32 @@ public class BinaryCacheStore {
         }
     }
 
-    void delete() {
+    /** Returns the hash in the file's header; empty if the file could not be written, which is logged. */
+    private Optional<byte[]> writePart(BinaryCacheData data, List<Path> inputFiles, ZipsHash zipsHash, Path part) {
         try {
-            if (Files.deleteIfExists(file)) log.info("Binary cache deleted");
-            Files.deleteIfExists(BuildInfo.fileOf(file));
+            Files.createDirectories(file.getParent());
+            byte[] hash = zipsHash.of(inputFiles);
+            try (BinaryBlocks.Writer out = new BinaryBlocks.Writer(part, FORMAT_VERSION, hash)) {
+                write(data, out);
+            }
+            return Optional.of(hash);
+        } catch (Exception e) {
+            log.error("Failed to write the binary cache {}", part, e);
+            return Optional.empty();
+        }
+    }
+
+    void delete() {
+        if (delete(file)) log.info("Binary cache deleted");
+        delete(BuildInfo.fileOf(file));
+    }
+
+    private static boolean delete(Path path) {
+        try {
+            return Files.deleteIfExists(path);
         } catch (IOException e) {
-            log.error("Failed to delete the binary cache {}", file, e);
+            log.error("Failed to delete {}", path, e);
+            return false;
         }
     }
 
@@ -398,9 +424,10 @@ public class BinaryCacheStore {
     /** What a store's header names the zips by that it was built from; they are in file name order. */
     static byte[] hash(List<Path> inputFiles) throws IOException {
         MessageDigest digest = ContentVersion.digest();
+        byte[] chunk = new byte[HASH_CHUNK_BYTES];
         for (Path inputFile : inputFiles) {
-            try (InputStream in = new DigestInputStream(Files.newInputStream(inputFile), digest)) {
-                in.transferTo(OutputStream.nullOutputStream());
+            try (InputStream in = Files.newInputStream(inputFile)) {
+                for (int read = in.read(chunk); read > 0; read = in.read(chunk)) digest.update(chunk, 0, read);
             }
         }
         return digest.digest();
