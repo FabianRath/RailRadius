@@ -32,7 +32,8 @@ public class SecurityHeadersFilter extends OncePerRequestFilter {
     // No other site may load our files or keep a handle on our window (GHSA-3vrx-845j-5xjp); the page needs neither
     private static final String SAME_ORIGIN = "same-origin";
     // With the opener policy it isolates the page from others, which browsers ask for before threads may share memory,
-    // as the browser engine's do. Whatever the page loads from elsewhere has to agree: OpenFreeMap's CORS header does
+    // as the browser engine's do. Whatever the page loads from elsewhere has to agree: OpenFreeMap's CORS header does.
+    // A worker's script needs it too, also one from the browser's cache (WebConfig, VENDOR_PATH)
     private static final String REQUIRE_CORP = "require-corp";
     // The page uses no device feature, so none may be asked for, also not by a script that got in somehow
     private static final String PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), "

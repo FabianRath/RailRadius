@@ -46,7 +46,7 @@ async function measure(label, reload = false) {
                 durationMs: Math.round(entry.duration),
                 transferBytes: entry.transferSize,
                 encodedBytes: entry.encodedBodySize,
-                cache: entry.name.includes('/vendor/v1/') ? 'immutable' : 'revalidated'
+                cache: entry.name.includes('/vendor/v2/') ? 'immutable' : 'revalidated'
             }))
             .sort((a, b) => b.durationMs - a.durationMs))`,
         returnByValue: true,
