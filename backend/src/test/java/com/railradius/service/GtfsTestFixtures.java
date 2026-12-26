@@ -205,8 +205,26 @@ final class GtfsTestFixtures {
                                                GtfsFeedLoader feedLoader, GtfsLoadProgress loadProgress,
                                                CountryLocator countryLocator, String... feedFolders)
             throws IOException {
+        GtfsDataService service = collectingDataService(tempDir, graph, reachabilityCache, feedLoader, loadProgress,
+                countryLocator, feedFolders);
+        ReflectionTestUtils.setField(service, "collectGarbage", (Runnable) () -> { });
+        return service;
+    }
+
+    /** Like {@link #dataService(Path, TransitGraph, String...)}, but its loads end as in the app. */
+    static GtfsDataService collectingDataService(Path tempDir, TransitGraph graph, String... feedFolders)
+            throws IOException {
+        return collectingDataService(tempDir, graph, reachabilityCache(graph), feedLoader(TRIP_BATCH_SIZE),
+                new GtfsLoadProgress(), countryLocator(), feedFolders);
+    }
+
+    private static GtfsDataService collectingDataService(Path tempDir, TransitGraph graph,
+                                                         ReachabilityCache reachabilityCache,
+                                                         GtfsFeedLoader feedLoader, GtfsLoadProgress loadProgress,
+                                                         CountryLocator countryLocator, String... feedFolders)
+            throws IOException {
         Path gtfsDir = zipFeeds(tempDir, feedFolders);
-        GtfsDataService service = new GtfsDataService(graph, feedLoader,
+        return new GtfsDataService(graph, feedLoader,
                 new GtfsStoreBuilder(feedLoader, new StationSanity(countryLocator, binaryCacheStore(tempDir)),
                         new StationDeduplicator(countryLocator), new NetworkRegions(), new StationDisplayNames(),
                         searchLimits(), binaryCacheStore(tempDir)),
@@ -214,13 +232,6 @@ final class GtfsTestFixtures {
                 NO_TRACK_LINES,
                 new UntimedLines(UntimedLineData.EMPTY, countryLocator),
                 new GtfsDirectory(gtfsDir.toString()));
-        ReflectionTestUtils.setField(service, "collectGarbage", (Runnable) () -> { });
-        return service;
-    }
-
-    /** Ends each load of the service with a full collection, as in the app. */
-    static void collectGarbageAfterLoads(GtfsDataService service) {
-        ReflectionTestUtils.setField(service, "collectGarbage", (Runnable) System::gc);
     }
 
     /** Zips the feed folders into tempDir/gtfs and returns that directory. */

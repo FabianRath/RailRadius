@@ -518,8 +518,7 @@ class GtfsDataServiceTest {
 
     @Test
     void aLoadFromTheZipsEndsWithAFullCollection(@TempDir Path dir) throws Exception {
-        GtfsDataService service = GtfsTestFixtures.dataService(dir, new TransitGraph(), "alpha");
-        GtfsTestFixtures.collectGarbageAfterLoads(service);
+        GtfsDataService service = GtfsTestFixtures.collectingDataService(dir, new TransitGraph(), "alpha");
         long before = fullCollections();
 
         service.loadFromFiles();
