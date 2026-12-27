@@ -37,6 +37,12 @@ class ServiceDaysTest {
     }
 
     @Test
+    void intersectWithANegativeShiftKeepsTheDaysAfterTheOtherServices() {
+        assertThat(days(0, 5, 64, 129).intersect(days(4, 63, 128), -1).epochDays()).containsExactly(5, 64, 129);
+        assertThat(ServiceDays.EVERY_DAY.intersect(days(63, 100), -2).epochDays()).containsExactly(65, 102);
+    }
+
+    @Test
     void intersectWithEveryDayKeepsTheOtherSidesDays() {
         assertThat(ServiceDays.EVERY_DAY.intersect(days(128), 1).epochDays()).containsExactly(127);
         assertThat(days(5).intersect(ServiceDays.EVERY_DAY, 1).epochDays()).containsExactly(5);

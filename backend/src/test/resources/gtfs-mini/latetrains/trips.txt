@@ -1,0 +1,6 @@
+route_id,service_id,trip_id
+YR,ALL,YT1
+YR,FRI,YT2
+YR,ALL,YT3
+YR,ALL,YT4
+YR,ALL,YT5

@@ -1,6 +1,7 @@
 package com.railradius.service;
 
 import com.railradius.dto.RunningDays;
+import com.railradius.util.GtfsTime;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -23,7 +24,8 @@ final class JourneyRunningDays {
 
     /**
      * The days, counted from the first train's service day, on which every ride so far runs; dayShift is how many
-     * days after the first train the last ride runs, arrivalSeconds when it arrives.
+     * days after the first train the last ride runs, below 0 if it left on an earlier service day; arrivalSeconds when
+     * it arrives.
      */
     record SoFar(ServiceDays days, int dayShift, int arrivalSeconds) {
 
@@ -33,25 +35,28 @@ final class JourneyRunningDays {
     /**
      * The days of one ride, from today on: those of its trip and its twins, counted on its service day.
      * breaksCommonDay is true for the ride that runs on none of the days on which all rides before it run, so the
-     * journey has no common day from it on.
+     * journey has no common day from it on. dayShift is how many days after the first train it runs, legs how many
+     * stops it rides on.
      */
-    record RideDays(ServiceDays days, boolean breaksCommonDay) {}
+    record RideDays(ServiceDays days, boolean breaksCommonDay, int dayShift, int legs) {}
 
     private JourneyRunningDays() {
     }
 
     /**
-     * The journey's days after one more ride, from boardEvent to alightEvent of a trip. A ride boarded at an earlier
-     * clock time than the previous one arrived runs a day later: that is the search's overnight transfer. The ride's
-     * days are {@link TimetableStore#rideDays}: those of its trip and its twins, within the search's horizon.
+     * The journey's days after one more ride, from boardEvent to alightEvent of a trip, which runs on the service day
+     * its wait leads to ({@link GtfsTime#daysToDeparture}). The ride's days are {@link TimetableStore#rideDays}: those
+     * of its trip and its twins, within the search's horizon.
      */
     static SoFar withRide(SoFar before, TimetableStore store, int boardEvent, int alightEvent, TransitGraph graph,
                           SearchHorizon horizon) {
-        int dayShift = store.departureSeconds(boardEvent) < before.arrivalSeconds()
-                ? before.dayShift() + 1 : before.dayShift();
+        int dayShift = before == SoFar.START ? 0 : before.dayShift()
+                + GtfsTime.daysToDeparture(before.arrivalSeconds(), store.departureSeconds(boardEvent));
         ServiceDays rideDays = store.rideDays(boardEvent, alightEvent);
-        // The first train's days from today on set the journey's dates (B31)
-        ServiceDays days = before == SoFar.START ? graph.upcomingDays(rideDays, horizon) : rideDays;
+        // The first train's days from today on set the journey's dates (B31). A later train's past days don't count
+        // either: a store loaded today doesn't hold them ({@link PastDays})
+        ServiceDays days = before == SoFar.START ? graph.upcomingDays(rideDays, horizon)
+                : rideDays.from(graph.todayEpochDay());
         return new SoFar(before.days().intersect(days, dayShift), dayShift, store.arrivalSeconds(alightEvent));
     }
 
@@ -59,7 +64,8 @@ final class JourneyRunningDays {
     static RideDays rideDays(SoFar before, SoFar after, TimetableStore store, int boardEvent, int alightEvent,
                              TransitGraph graph, SearchHorizon horizon) {
         boolean breaksCommonDay = !before.days().isEmpty() && after.days().isEmpty();
-        return new RideDays(graph.upcomingDays(store.rideDays(boardEvent, alightEvent), horizon), breaksCommonDay);
+        return new RideDays(graph.upcomingDays(store.rideDays(boardEvent, alightEvent), horizon), breaksCommonDay,
+                after.dayShift(), alightEvent - boardEvent);
     }
 
     /**

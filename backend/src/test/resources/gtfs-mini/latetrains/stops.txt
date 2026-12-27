@@ -1,0 +1,8 @@
+stop_id,stop_name,stop_lat,stop_lon,parent_station
+Y1,Late Start,57.0000,28.0000,
+Y2,Late Hub,57.1000,28.1000,
+Y3,Evening Origin,57.2000,28.2000,
+Y4,Morning End,57.3000,28.3000,
+Y5,Two Days Away,57.4000,28.4000,
+Y6,Late Loop,57.5000,28.5000,
+Y7,Early Halt,57.6000,28.6000,

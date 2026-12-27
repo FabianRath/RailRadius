@@ -267,17 +267,16 @@ impl KnownRides {
     }
 
     /// The dates of the ride between two list positions, one word's worth from this many days after today on: its
-    /// trip's and those of every trip with a ride at the same times.
-    pub fn dates(&mut self, table: &Timetable, departure: usize, arrival: usize, from_day: u32) -> u64 {
-        let (word, shift) = ((from_day / DATES_PER_WORD) as usize, from_day % DATES_PER_WORD);
-        let mut dates = 0;
-        if word < table.date_words {
-            dates = self.word(table, departure, arrival, word) >> shift;
-        }
-        if shift > 0 && word + 1 < table.date_words {
-            dates |= self.word(table, departure, arrival, word + 1) << (DATES_PER_WORD - shift);
-        }
-        dates
+    /// trip's and those of every trip with a ride at the same times. Days before today have none.
+    pub fn dates(&mut self, table: &Timetable, departure: usize, arrival: usize, from_day: i32) -> u64 {
+        let per_word = DATES_PER_WORD as i32;
+        let (word, shift) = (from_day.div_euclid(per_word), from_day.rem_euclid(per_word) as u32);
+        let mut known = |word: i32| {
+            let word = usize::try_from(word).ok().filter(|&word| word < table.date_words);
+            word.map_or(0, |word| self.word(table, departure, arrival, word))
+        };
+        let dates = known(word) >> shift;
+        if shift == 0 { dates } else { dates | known(word + 1) << (DATES_PER_WORD - shift) }
     }
 
     fn word(&mut self, table: &Timetable, departure: usize, arrival: usize, word: usize) -> u64 {

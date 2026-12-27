@@ -16,6 +16,12 @@ pub fn diff_minutes(from_seconds: i32, to_seconds: i32) -> i32 {
     if minutes < OVERNIGHT_WRAP_THRESHOLD_MINUTES { minutes + MINUTES_PER_DAY } else { minutes }
 }
 
+/// How many service days after the arriving train's a train with this departure runs, if it is the first to leave after
+/// the arrival: 1 after a wait past midnight, less than 0 if it left on an earlier service day.
+pub fn days_to_departure(arrival_seconds: i32, departure_seconds: i32) -> i32 {
+    -(departure_seconds - arrival_seconds).div_euclid(SECONDS_PER_DAY)
+}
+
 /// The epoch day of a `yyyy-mm-dd` date.
 pub fn parse_date(text: &str) -> Result<i32, String> {
     let invalid = || format!("Not a date: {text}");

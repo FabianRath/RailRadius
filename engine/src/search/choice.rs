@@ -12,6 +12,7 @@ use super::rides::Ride;
 use super::timetable::{DATES_PER_WORD, KnownRides, Timetable};
 use super::window::Arrival;
 use crate::days::Horizon;
+use crate::time::days_to_departure;
 
 /// A journey this much slower than the fastest can still be shown for a station, if it runs more often.
 pub const MAX_SLOWER_MINUTES: i32 = 30;
@@ -36,12 +37,13 @@ pub struct Chooser {
     dates_before: Vec<u16>,
 }
 
-/// A word of the dates on which a journey reaches a ride, and how many days after its first train that ride runs.
+/// A word of the dates on which a journey reaches a ride, and how many days after its first train that ride runs, below
+/// 0 if it left on an earlier service day.
 #[derive(Clone, Copy)]
 struct KnownDates {
     ride: u32,
     word: u8,
-    day_shift: u8,
+    day_shift: i8,
     dates: u64,
 }
 
@@ -139,7 +141,7 @@ impl Chooser {
         }
         words.map(|word| {
             let KnownDates { dates, day_shift, .. } = self.dates_before(round, arrival.ride, word);
-            let from_day = word as u32 * DATES_PER_WORD + u32::from(day_shift);
+            let from_day = (word as u32 * DATES_PER_WORD) as i32 + i32::from(day_shift);
             (dates & self.known_rides.dates(table, departure, arrival.position as usize, from_day)).count_ones()
         }).sum()
     }
@@ -157,13 +159,14 @@ impl Chooser {
             return known;
         }
         let before = self.dates_before(round, previous, word);
-        let from_day = word as u32 * DATES_PER_WORD + u32::from(before.day_shift);
+        let from_day = (word as u32 * DATES_PER_WORD) as i32 + i32::from(before.day_shift);
         let boarded = round.rides[previous as usize].departure as usize;
-        let leaves_before = table.departures.seconds(departure as usize) < table.arrivals.seconds(left_at as usize);
+        let waits_days = days_to_departure(table.arrivals.seconds(left_at as usize),
+                                           table.departures.seconds(departure as usize));
         let known = KnownDates {
             ride,
             word: word as u8,
-            day_shift: before.day_shift + u8::from(leaves_before),
+            day_shift: before.day_shift + waits_days as i8,
             dates: before.dates & self.known_rides.dates(table, boarded, left_at as usize, from_day),
         };
         self.known_dates[slot] = known;

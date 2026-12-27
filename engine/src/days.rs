@@ -67,8 +67,9 @@ impl Iterator for BitIter {
 }
 
 /// How far ahead a search looks for the days its trains run (#274).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Horizon {
+    #[default]
     FourWeeks,
     WholeTimetable,
 }
@@ -134,26 +135,24 @@ impl Horizon {
         }
     }
 
-    /// The mask as if every day ran `day_shift` (0 or 1) days later: a wait past midnight.
-    pub fn moved_forward(self, mask: u64, day_shift: u32) -> u64 {
+    /// The mask as if every day ran `day_shift` days later, such as 1 for a wait past midnight, or earlier if it is
+    /// negative. Days that leave the horizon are lost. The days of which one so moved is in a mask are the mask moved by
+    /// `-day_shift`.
+    #[inline(always)]
+    pub fn moved(self, mask: u64, day_shift: i32) -> u64 {
         match self {
+            Horizon::FourWeeks if day_shift < 0 => mask >> -day_shift,
             Horizon::FourWeeks => (mask << day_shift) & HORIZON_ALL,
-            Horizon::WholeTimetable => {
-                if day_shift == 0 {
-                    return mask;
+            Horizon::WholeTimetable => (0..day_shift.abs()).fold(mask, |mask, _| {
+                if day_shift < 0 {
+                    // A Monday becomes the Sunday of its own period and of the one before
+                    mask >> 1 | (mask & MONDAYS) << SUNDAY
+                } else {
+                    // A Sunday becomes the Monday of its own period and of the next one
+                    let sundays = mask & SUNDAYS;
+                    ((mask & !SUNDAYS) << 1) | (sundays >> SUNDAY) | ((sundays << 1) & PERIOD_ALL)
                 }
-                // A Sunday becomes the Monday of its own period and of the next one
-                let sundays = mask & SUNDAYS;
-                ((mask & !SUNDAYS) << 1) | (sundays >> SUNDAY) | ((sundays << 1) & PERIOD_ALL)
-            }
-        }
-    }
-
-    /// The days of which one moved a day forward is in the mask.
-    pub fn moved_back(self, mask: u64) -> u64 {
-        match self {
-            Horizon::FourWeeks => mask >> 1,
-            Horizon::WholeTimetable => mask >> 1 | (mask & MONDAYS) << SUNDAY,
+            }),
         }
     }
 }
@@ -239,21 +238,26 @@ mod tests {
     fn four_weeks_mask_has_a_bit_per_date_from_today() {
         let days = days_of(&[999, 1000, 1027, 1028]);
         assert_eq!(Horizon::FourWeeks.mask(&days, 1000), 1 | 1 << 27);
-        assert_eq!(Horizon::FourWeeks.moved_forward(1 << 27 | 1, 1), 2);
+        assert_eq!(Horizon::FourWeeks.moved(1 << 27 | 1, 1), 2);
+        assert_eq!(Horizon::FourWeeks.moved(1 | 1 << 5, -2), 1 << 3);
     }
 
     #[test]
-    fn whole_timetable_sunday_moves_to_both_mondays() {
-        let sunday = 1 << SUNDAY;
-        assert_eq!(Horizon::WholeTimetable.moved_forward(sunday, 1), 1 | 1 << DAYS_PER_WEEK);
+    fn whole_timetable_sunday_moves_to_both_mondays_and_back() {
+        let (sunday, monday) = (1 << SUNDAY, 1 << DAYS_PER_WEEK);
+        assert_eq!(Horizon::WholeTimetable.moved(sunday, 1), 1 | monday);
+        // The day before a period's first Monday is its own Sunday or the one of the period before
+        assert_eq!(Horizon::WholeTimetable.moved(monday, -1), sunday | sunday << DAYS_PER_WEEK);
+        assert_eq!(Horizon::WholeTimetable.moved(1 << 2, -2), 1);
     }
 
     #[test]
-    fn moved_back_are_the_days_that_move_forward_into_the_mask() {
+    fn the_days_that_move_into_a_mask_are_the_mask_moved_back() {
         for (horizon, days) in [(Horizon::FourWeeks, HORIZON_DAYS), (Horizon::WholeTimetable, PERIODS * DAYS_PER_WEEK)] {
-            for into in 0..days {
-                let expected = (0..days).filter(|&day| horizon.moved_forward(1 << day, 1) & 1 << into != 0);
-                assert_eq!(horizon.moved_back(1 << into), expected.fold(0, |mask, day| mask | 1 << day), "{into}");
+            for (day_shift, into) in (-3..=3).flat_map(|shift| (0..days).map(move |into| (shift, into))) {
+                let expected = (0..days).filter(|&day| horizon.moved(1 << day, day_shift) & 1 << into != 0);
+                let expected = expected.fold(0, |mask, day| mask | 1 << day);
+                assert_eq!(horizon.moved(1 << into, -day_shift), expected, "{day_shift} into {into}");
             }
         }
     }
@@ -281,8 +285,8 @@ mod tests {
     #[test]
     fn the_last_periods_sunday_moves_only_to_its_own_monday_and_no_shift_keeps_the_mask() {
         let last_sunday = 1 << ((PERIODS - 1) * DAYS_PER_WEEK + SUNDAY);
-        assert_eq!(Horizon::WholeTimetable.moved_forward(last_sunday, 1), 1 << ((PERIODS - 1) * DAYS_PER_WEEK));
-        assert_eq!(Horizon::WholeTimetable.moved_forward(1 << SUNDAY, 0), 1 << SUNDAY);
-        assert_eq!(Horizon::FourWeeks.moved_forward(1 << 6, 0), 1 << 6);
+        assert_eq!(Horizon::WholeTimetable.moved(last_sunday, 1), 1 << ((PERIODS - 1) * DAYS_PER_WEEK));
+        assert_eq!(Horizon::WholeTimetable.moved(1 << SUNDAY, 0), 1 << SUNDAY);
+        assert_eq!(Horizon::FourWeeks.moved(1 << 6, 0), 1 << 6);
     }
 }

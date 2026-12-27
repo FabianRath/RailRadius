@@ -105,7 +105,7 @@ public class RideListJourneys {
                 if (!catches(arrivalSeconds, departureSeconds, options)) {
                     throw SearchRefusal.invalid("A wait at a change is outside the allowed wait");
                 }
-                minutes += GtfsTime.diffMinutes(arrivalSeconds, departureSeconds);
+                minutes += GtfsTime.waitMinutes(arrivalSeconds, departureSeconds);
             }
             for (int legEvent = ride.boardEvent(); legEvent < ride.alightEvent(); legEvent++) {
                 minutes += store.rideLegMinutes(ride.boardEvent(), legEvent);
@@ -115,16 +115,10 @@ public class RideListJourneys {
         return minutes;
     }
 
-    /** Whether the search boards the departure from the arrival: within the wait the same day or past midnight. */
+    /** Whether the search boards the departure from the arrival: within the wait, whatever its service day. */
     private static boolean catches(int arrivalSeconds, int departureSeconds, SearchOptions options) {
-        int minWaitSeconds = options.minTransferMins() * GtfsTime.SECONDS_PER_MINUTE;
-        int maxWaitSeconds = options.maxTransferMins() * GtfsTime.SECONDS_PER_MINUTE;
-        int sameDayWaitSeconds = departureSeconds - arrivalSeconds;
-        int overnightWaitSeconds = sameDayWaitSeconds + GtfsTime.SECONDS_PER_DAY;
-        // Past midnight at most as long as diffMinutes counts as crossing it, so a journey's minutes count the wait
-        int overnightMaxWaitSeconds = Math.min(maxWaitSeconds, GtfsTime.MAX_OVERNIGHT_GAP_SECONDS);
-        return sameDayWaitSeconds >= minWaitSeconds && sameDayWaitSeconds <= maxWaitSeconds
-                || overnightWaitSeconds >= minWaitSeconds
-                && overnightWaitSeconds <= overnightMaxWaitSeconds;
+        int waitSeconds = GtfsTime.waitSeconds(arrivalSeconds, departureSeconds);
+        return waitSeconds >= options.minTransferMins() * GtfsTime.SECONDS_PER_MINUTE
+                && waitSeconds <= options.maxTransferMins() * GtfsTime.SECONDS_PER_MINUTE;
     }
 }

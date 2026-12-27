@@ -49,6 +49,23 @@ class GtfsTimeTest {
     }
 
     @Test
+    void theNextDepartureAfterAnArrivalSetsTheWaitAndTheServiceDay() {
+        int halfPastMidnight = GtfsTime.parseSeconds("00:30:00");
+        int halfPastTwentyFour = GtfsTime.parseSeconds("24:30:00");
+        int lateEvening = GtfsTime.parseSeconds("23:30:00");
+        int twoDaysOn = GtfsTime.parseSeconds("47:30:00");
+
+        assertThat(GtfsTime.waitMinutes(lateEvening, halfPastTwentyFour)).isEqualTo(60);
+        assertThat(GtfsTime.daysToDeparture(lateEvening, halfPastTwentyFour)).isZero();
+        assertThat(GtfsTime.waitMinutes(lateEvening, halfPastMidnight)).isEqualTo(60);
+        assertThat(GtfsTime.daysToDeparture(lateEvening, halfPastMidnight)).isEqualTo(1);
+        assertThat(GtfsTime.waitMinutes(twoDaysOn, halfPastMidnight)).isEqualTo(60);
+        assertThat(GtfsTime.daysToDeparture(twoDaysOn, halfPastMidnight)).isEqualTo(2);
+        assertThat(GtfsTime.waitSeconds(halfPastMidnight, halfPastTwentyFour)).isZero();
+        assertThat(GtfsTime.daysToDeparture(halfPastMidnight, halfPastTwentyFour)).isEqualTo(-1);
+    }
+
+    @Test
     void formatsDurationsWithHoursOnlyWhenNeeded() {
         assertThat(GtfsTime.formatDuration(125)).isEqualTo("2h 5m");
         assertThat(GtfsTime.formatDuration(45)).isEqualTo("45m");

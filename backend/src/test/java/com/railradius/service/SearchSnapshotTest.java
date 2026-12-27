@@ -51,6 +51,7 @@ class SearchSnapshotTest {
                 List.of("germany"),
                 List.of("iota"),
                 List.of("kappa", "lambda"),
+                List.of("latetrains"),
                 List.of("netherlands", "poland"),
                 List.of("nu"),
                 List.of("xi", "omicron"),

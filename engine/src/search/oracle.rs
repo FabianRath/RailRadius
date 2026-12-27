@@ -106,18 +106,9 @@ struct Run {
     started: Vec<Option<i64>>,
 }
 
-/// Which changes the simple search makes.
-#[derive(Clone, Copy, PartialEq, Debug)]
-struct Changes {
-    /// Whichever train leaves within the wait, as trains run; else only trains whose service day is the earlier
-    /// one's or the next, as the contract words it
-    any_day: bool,
-    /// Also from a train onto itself: at a later visit of a loop, or on the next day
-    onto_itself: bool,
-}
-
-/// Per number of changes and station, the fastest minutes with at most that many changes.
-fn fastest(timetable: &Timetable, changes: Changes, max_changes: usize) -> Vec<Vec<Option<i64>>> {
+/// Per number of changes and station, the fastest minutes with at most that many changes. A change is made to whichever
+/// train leaves within the wait, whatever service days the trains run on, but never to the run one is on.
+fn fastest(timetable: &Timetable, max_changes: usize) -> Vec<Vec<Option<i64>>> {
     let trains = &timetable.trains;
     let mut runs: Vec<Run> = Vec::new();
     for (train, _) in trains.iter().enumerate().filter(|(_, train)| train.live) {
@@ -137,7 +128,7 @@ fn fastest(timetable: &Timetable, changes: Changes, max_changes: usize) -> Vec<V
     }
     let mut found = Vec::new();
     for round in 0..=max_changes {
-        // The journeys that reach each station so far: arrival, latest start, service day
+        // The journeys that reach each station so far: arrival, latest start, and the run it arrives with
         let mut arrivals: Vec<Vec<(i64, i64, i32, usize)>> = vec![Vec::new(); timetable.stations];
         for run in &runs {
             for (stop, call) in trains[run.train].stops.iter().enumerate().skip(1) {
@@ -161,10 +152,7 @@ fn fastest(timetable: &Timetable, changes: Changes, max_changes: usize) -> Vec<V
                     arrivals[station][first..]
                         .iter()
                         .take_while(|&&(arrival, ..)| arrival <= to)
-                        .filter(|&&(_, _, arrival_day, from_train)| {
-                            (changes.any_day || (0..=1).contains(&(day - arrival_day)))
-                                && (changes.onto_itself || from_train != runs[index].train)
-                        })
+                        .filter(|&&(_, _, from_day, from_train)| (from_train, from_day) != (runs[index].train, day))
                         .map(|&(_, started, _, _)| started)
                         .max()
                 };
@@ -225,7 +213,7 @@ fn journey(timetable: &Timetable, rides: &[Taken], station: usize) -> Result<(i6
                 waits(*shift) >= i64::from(timetable.min_wait_minutes) * 60
                     && waits(*shift) <= i64::from(timetable.max_wait_minutes) * 60
             };
-            day_shift = (day_shift - 3..=day_shift + 3).find(fits).ok_or("No wait within the limits")?;
+            day_shift = (day_shift - 9..=day_shift + 9).find(fits).ok_or("No wait within the limits")?;
             minutes += clock_minutes(arrived, departure + i64::from(day_shift) * DAY);
         }
         minutes += clock_minutes(i64::from(board.departure), i64::from(alight.arrival));
@@ -289,9 +277,10 @@ fn random_access(random: &mut Random) -> (bool, bool) {
     }
 }
 
-/// `latest_start_hours` above 24 gives trains that leave after midnight of their service day, as GTFS writes them.
-/// Half of the timetables run on whole minutes, the others on half ones, as Czechia and Poland publish theirs.
-fn random_timetable(random: &mut Random, latest_start_hours: u64) -> Timetable {
+/// One train in four leaves its first stop one or two days after its service day, as American evening trains do on the
+/// reference clock. Half of the timetables run on whole minutes, the others on half ones, as Czechia and Poland publish
+/// theirs.
+fn random_timetable(random: &mut Random) -> Timetable {
     let stations = 4 + random.below(6) as usize;
     let half_minutes = 1 + random.below(2);
     let half_minute = |random: &mut Random| 30 * random.below(half_minutes) as i32;
@@ -318,7 +307,8 @@ fn random_timetable(random: &mut Random, latest_start_hours: u64) -> Timetable {
             continue;
         }
         let stop_count = 2 + random.below(most_stops - 1) as usize;
-        let mut seconds = 60 * random.below(latest_start_hours * 60) as i32 + half_minute(random);
+        let days_later = [0, 0, 0, 0, 0, 0, 1, 2][random.below(8) as usize];
+        let mut seconds = days_later * DAY as i32 + 60 * random.below(24 * 60) as i32 + half_minute(random);
         let slowest_hop = if !along_a_line && random.below(4) == 0 { 500 } else { 90 };
         let mut stops: Vec<Stop> = Vec::new();
         while stops.len() < stop_count {
@@ -451,14 +441,12 @@ struct Difference {
     detail: String,
 }
 
-/// Changes only between trains of the same or the next service day, and never from a train onto itself.
-const ALLOWED: Changes = Changes { any_day: false, onto_itself: false };
 /// The changes and minutes to search within. With few changes the last rounds only ride what still leads somewhere new.
 const SEARCHES: [(usize, Option<i32>); 7] = [(MAX_TRANSFERS, None), (1, None), (3, None), (5, None),
                                              (MAX_TRANSFERS, Some(60)), (3, Some(180)), (MAX_TRANSFERS, Some(600))];
 
 fn differences(timetable: &Timetable, threads: usize) -> Vec<Difference> {
-    let fastest = fastest(timetable, ALLOWED, MAX_TRANSFERS);
+    let fastest = fastest(timetable, MAX_TRANSFERS);
     let table = build(&ColumnsSource::new(&timetable.columns()), TODAY, Mode::Live, Horizon::FourWeeks).unwrap();
     let mut scratch = Scratch::new(&table, threads);
     let mut differences = Vec::new();
@@ -516,7 +504,7 @@ fn differences(timetable: &Timetable, threads: usize) -> Vec<Difference> {
 
 /// Some trains have no calendar: they run every day.
 fn random(random: &mut Random) -> Timetable {
-    let mut timetable = random_timetable(random, 24);
+    let mut timetable = random_timetable(random);
     for train in &mut timetable.trains {
         if random.below(16) == 0 {
             train.days = None;
@@ -579,25 +567,35 @@ fn daily(stops: &[(usize, i32, i32)]) -> Train {
     Train { stops: stops.collect(), days: Some((TODAY..TODAY + HORIZON_DAYS).collect()), live: true }
 }
 
-/// The changes the rounds don't make, by the wording of docs/architecture/search.md: they know the service days of a
-/// change only as the same or the next one.
+/// A train that left the evening before and calls at 25:10, reached at 01:00 of the next service day.
 #[test]
-#[ignore = "known fault: a change onto a train of the previous service day is not found"]
 fn a_night_train_that_left_the_evening_before_is_caught_after_midnight() {
-    // It calls at 25:10 of its day, reached at 01:00 of the next
     let trains = vec![
         daily(&[(0, NO_LEG, 1_800), (1, 3_600, NO_LEG)]),
         daily(&[(2, NO_LEG, 79_200), (1, 90_000, 90_600), (3, 97_200, NO_LEG)]),
     ];
     let timetable = Timetable { stations: 4, trains, start: 0, min_wait_minutes: 5, max_wait_minutes: 180 };
-    let changes = Changes { any_day: true, onto_itself: false };
-    assert!(fastest(&timetable, changes, 1)[1][3].is_some());
-    assert!(!differences(&timetable, 1).iter().any(|difference| difference.fault == Fault::Phantom));
-    let table = build(&ColumnsSource::new(&timetable.columns()), TODAY, Mode::Live, Horizon::FourWeeks).unwrap();
-    let mut scratch = Scratch::new(&table, 1);
-    run(&table, &mut scratch, Query { start: 0, min_wait_minutes: 5, max_wait_minutes: 180, max_transfers: 1,
-                                      max_journey_minutes: None });
-    assert!(scratch.path(3, 1).is_some());
+    assert!(differences(&timetable, 1).is_empty());
+    for horizon in [Horizon::FourWeeks, Horizon::WholeTimetable] {
+        let table = build(&ColumnsSource::new(&timetable.columns()), TODAY, Mode::Live, horizon).unwrap();
+        let mut scratch = Scratch::new(&table, 1);
+        run(&table, &mut scratch, Query { start: 0, min_wait_minutes: 5, max_wait_minutes: 180, max_transfers: 1,
+                                          max_journey_minutes: None });
+        assert_eq!(scratch.path(3, 1).map(|path| path.minutes), Some(150), "{horizon:?}");
+    }
+}
+
+/// Train 0 leaves its start at 56:00, two days after its service day, and reaches station 1 at 58:00: 10:00 of the day
+/// two on, when train 1 of that day leaves it at 11:00.
+#[test]
+fn an_arrival_past_fifty_hours_catches_a_train_two_service_days_on() {
+    let trains = vec![
+        daily(&[(0, NO_LEG, 201_600), (1, 208_800, NO_LEG)]),
+        daily(&[(1, NO_LEG, 39_600), (2, 43_200, NO_LEG)]),
+    ];
+    let timetable = Timetable { stations: 3, trains, start: 0, min_wait_minutes: 5, max_wait_minutes: 180 };
+    assert!(differences(&timetable, 1).is_empty());
+    assert!(fastest(&timetable, 1)[1][2].is_some());
 }
 
 /// Train 0 (20:00 to 22:00) catches train 1's next run at 01:00, though train 1's own run of the evening, on board
@@ -609,6 +607,26 @@ fn a_trains_next_run_is_caught_from_another_train_though_its_last_run_arrives_la
         daily(&[(1, NO_LEG, 3_600), (2, 10_800, 10_800), (0, 75_000, 75_600), (1, 82_800, NO_LEG)]),
     ];
     let timetable = Timetable { stations: 3, trains, start: 0, min_wait_minutes: 5, max_wait_minutes: 180 };
+    assert!(differences(&timetable, 1).is_empty());
+}
+
+/// Train 2 calls at station 2 three times, and a ride from station 1 ends at the first, as the train leaves there
+/// rarely. At the second call its own arrival from then is the latest started; its run of the day before, boarded at
+/// station 4 and there at 24:30, is another train, the only one to change from.
+#[test]
+fn a_trains_next_run_is_boarded_where_its_own_arrival_is_the_later_started() {
+    let mut twice = daily(&[(1, NO_LEG, 1_200), (2, 1_800, 1_860), (3, 2_400, 2_460), (2, 3_000, 3_600),
+                            (4, 36_000, 36_000), (2, 88_200, NO_LEG)]);
+    twice.stops[1].regular = false;
+    // The call at station 5 comes after the second one at station 2
+    twice.stops.insert(4, Stop { station: 5, arrival: 7_200, departure: 7_200, ..twice.stops[0].clone() });
+    let trains = vec![
+        daily(&[(0, NO_LEG, 0), (4, 35_400, NO_LEG)]),
+        daily(&[(0, NO_LEG, 0), (1, 600, NO_LEG)]),
+        twice,
+    ];
+    let timetable = Timetable { stations: 6, trains, start: 0, min_wait_minutes: 5, max_wait_minutes: 180 };
+    assert_eq!(fastest(&timetable, 2)[2][5], Some(1_560));
     assert!(differences(&timetable, 1).is_empty());
 }
 

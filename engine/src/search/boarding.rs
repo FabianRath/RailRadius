@@ -9,16 +9,9 @@ use super::reach::{Catch, Limits, Wanted};
 use super::rides::{Boarding, LastRides, Ride};
 use super::state::{At, TripStates};
 use super::timetable::Timetable;
-use super::window::{Arrival, Waits, Window};
+use super::window::{Arrival, Choice, START_SECONDS_BITS, Waits, Window, day_shifts, preferred};
 use crate::days::Horizon;
-use crate::time::{SECONDS_PER_DAY, SECONDS_PER_MINUTE};
-
-const MINUTES_PER_DAY: i32 = SECONDS_PER_DAY / SECONDS_PER_MINUTE;
-// The window for waits past midnight; the other is for the same day
-const OVERNIGHT: usize = 1;
-// Arrivals' starts are compared as minute << 6 | the seconds of the arrival's time: of journeys with equal minutes the
-// one with the later arrival first
-const START_SECONDS_BITS: u32 = 6;
+use crate::time::{SECONDS_PER_MINUTE, days_to_departure};
 
 /// What a round only reads while it looks at stations, so that several threads can.
 #[derive(Clone, Copy)]
@@ -88,7 +81,13 @@ struct Departure {
 /// One thread's room for a station's turn.
 #[derive(Default)]
 pub struct Boarder {
-    window: [Window; 2],
+    // One per number of service days between the trains, the station's first `used`, and where each one's choice for a
+    // departure stands
+    windows: Vec<Window>,
+    used: usize,
+    choices: Vec<Choice>,
+    // The search's waits, for each window to take with its number of days
+    waits: Waits,
     departures: Vec<(Departure, Option<At>)>,
     // The last round's rides that arrive, by time and in the order they were boarded, each with its start to compare
     arrivals: Vec<(i32, Arrival)>,
@@ -96,8 +95,22 @@ pub struct Boarder {
 
 impl Boarder {
     pub fn start_search(&mut self, limits: &Limits, horizon: Horizon) {
-        self.window[0].waits = Waits { max_seconds: limits.max_wait, overnight: None };
-        self.window[OVERNIGHT].waits = Waits { max_seconds: limits.max_wait, overnight: Some(horizon) };
+        self.waits = Waits { max_seconds: limits.max_wait, day_shift: 0, horizon };
+    }
+
+    /// Empties a window per number of service days with which a departure, between these seconds, can be caught.
+    fn open_windows(&mut self, round: &Round, departures: (i32, i32)) {
+        let arrivals = (self.arrivals[0].1.seconds, self.arrivals[self.arrivals.len() - 1].1.seconds);
+        self.used = 0;
+        for day_shift in preferred(day_shifts(departures, arrivals, round.min_wait, self.waits.max_seconds)) {
+            if self.used == self.windows.len() {
+                self.windows.push(Window::default());
+            }
+            let window = &mut self.windows[self.used];
+            window.restart();
+            window.waits = Waits { day_shift, ..self.waits };
+            self.used += 1;
+        }
     }
 
     /// Boards the wanted departures from the wanted arrivals.
@@ -113,8 +126,9 @@ impl Boarder {
         }));
         self.arrivals.clear();
         self.find_arrivals(round, wanted.arrivals.iter().map(|&position| position as usize), i32::MAX);
-        if !self.arrivals.is_empty() {
-            self.window.iter_mut().for_each(Window::restart);
+        if !self.arrivals.is_empty() && !departures.is_empty() {
+            let seconds = |of: &(Departure, Option<At>)| table.departures.seconds(of.0.position as usize);
+            self.open_windows(round, (seconds(&departures[0]), seconds(&departures[departures.len() - 1])));
             for &(departure, at) in &departures {
                 self.board(round, departure, || at, boardings);
             }
@@ -131,11 +145,13 @@ impl Boarder {
         }
         self.arrivals.clear();
         self.find_arrivals(round, table.arrivals.range(station), feed_minutes);
-        if self.arrivals.is_empty() {
+        let range = table.departures.range(station);
+        if self.arrivals.is_empty() || range.is_empty() {
             return;
         }
-        self.window.iter_mut().for_each(Window::restart);
-        for position in table.departures.range(station) {
+        let ends = (table.departures.seconds(range.start), table.departures.seconds(range.end - 1));
+        self.open_windows(round, ends);
+        for position in range {
             let place = table.departures.place(position);
             let most_minutes = bounds.board_minutes(table.sequence_stop(place));
             if most_minutes < 0 {
@@ -215,14 +231,17 @@ impl Boarder {
         }
         boardings.truncate(before);
         let table = round.table;
+        let seconds = table.departures.seconds(departure.position as usize);
         let others = self.arrivals.iter().copied().filter(|(_, arrival)| {
-            !table.same_train(trip_of(departure.place), trip_of(table.arrivals.place(arrival.position as usize)))
+            let other = trip_of(table.arrivals.place(arrival.position as usize));
+            // Its run of another service day is another train
+            !table.same_train(trip_of(departure.place), other) || days_to_departure(arrival.seconds, seconds) != 0
         });
         let others = others.collect();
-        let windows = self.window.each_ref().map(Window::anew);
-        let (all, all_windows) = (replace(&mut self.arrivals, others), replace(&mut self.window, windows));
+        let windows = self.windows.iter().map(Window::anew).collect();
+        let (all, all_windows) = (replace(&mut self.arrivals, others), replace(&mut self.windows, windows));
         self.board_from_window(round, departure, &at, boardings);
-        (self.arrivals, self.window) = (all, all_windows);
+        (self.arrivals, self.windows) = (all, all_windows);
     }
 
     /// False if the window chose an arrival of the departure's own train.
@@ -232,16 +251,19 @@ impl Boarder {
         let table = round.table;
         let position = departure.position as usize;
         let seconds = table.departures.seconds(position);
-        for window in &mut self.window {
+        let windows = &mut self.windows[..self.used];
+        self.choices.clear();
+        // The latest start of any window, on the clock of the departure; i32::MIN if all are empty
+        let mut latest = i32::MIN;
+        for window in windows.iter_mut() {
             window.move_to(&self.arrivals, seconds - round.min_wait, seconds);
+            let (start, choice) = window.choose();
+            self.choices.push(choice);
+            if start != i32::MIN {
+                latest = latest.max(window.minute_on_departures_clock(start));
+            }
         }
-        // A start on the clock of the departure
-        let start_of = |start: i32, window: usize| (start >> START_SECONDS_BITS) - window as i32 * MINUTES_PER_DAY;
-        let [(same_day, mut same_day_choice), (overnight, mut overnight_choice)] =
-            [0, OVERNIGHT].map(|window| self.window[window].choose());
-        // i32::MIN where a window is empty
-        let latest = same_day.max(overnight.saturating_sub(MINUTES_PER_DAY << START_SECONDS_BITS));
-        if latest == i32::MIN || start_of(latest, 0) < departure.earliest {
+        if latest == i32::MIN || latest < departure.earliest {
             return true;
         }
         let off = table.departure_off_clock(position);
@@ -251,27 +273,28 @@ impl Boarder {
             (Some(states), Some(at)) => states.left(at, days, start),
             _ => days,
         };
-        let mut wanted = left(departure.open, start_of(latest, 0) + off);
+        let mut wanted = left(departure.open, latest + off);
         let trip = trip_of(departure.place);
         let returns = table.returns(trip);
         while wanted != 0 {
-            let same_day = self.window[0].best_for(&mut same_day_choice, wanted);
-            let overnight = (overnight != i32::MIN)
-                .then(|| self.window[OVERNIGHT].best_for(&mut overnight_choice, wanted)).flatten();
-            let same_day = same_day.map(|(start, arrival)| (start_of(start, 0), *arrival));
-            let overnight = overnight.map(|(start, arrival)| (start_of(start, OVERNIGHT), *arrival));
-            // Overnight only if it starts later
-            let best = match (same_day, overnight) {
-                (Some(same_day), Some(overnight)) if overnight.0 > same_day.0 => Some(overnight),
-                (same_day, overnight) => same_day.or(overnight),
-            };
+            // Of equal starts the first window's: a later one's only if it starts later
+            let mut best: Option<(i32, Arrival)> = None;
+            for (window, choice) in windows.iter().zip(&mut self.choices) {
+                if let Some((start, arrival)) = window.best_for(choice, wanted) {
+                    let start = window.minute_on_departures_clock(start);
+                    if best.is_none_or(|(known, _)| start > known) {
+                        best = Some((start, *arrival));
+                    }
+                }
+            }
             let Some((start, arrival)) = best.filter(|&(start, _)| start >= departure.earliest) else { break };
             wanted = left(wanted, start + off);
             if arrival.days & wanted == 0 {
                 continue;
             }
             wanted &= !arrival.days;
-            if returns && table.same_train(trip, trip_of(table.arrivals.place(arrival.position as usize))) {
+            let arrived = trip_of(table.arrivals.place(arrival.position as usize));
+            if returns && table.same_train(trip, arrived) && days_to_departure(arrival.seconds, seconds) == 0 {
                 return false;
             }
             boardings.push(Boarding {

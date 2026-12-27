@@ -70,7 +70,8 @@ class RideListJourneysTest {
 
     @Test
     void everyJourneyBuiltFromItsRidesEqualsTheOneBuiltFromTheSearchResult() throws IOException {
-        for (String[] feeds : List.of(new String[] {"alpha", "beta"}, new String[] {"zeta"})) {
+        for (String[] feeds : List.of(new String[] {"alpha", "beta"}, new String[] {"latetrains"},
+                new String[] {"zeta"})) {
             Fixture fixture = fixture(feeds);
             JourneyLegBuilder legBuilder = new JourneyLegBuilder();
             List<String> checked = new ArrayList<>();

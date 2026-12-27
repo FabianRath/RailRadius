@@ -33,8 +33,8 @@ public record ServiceDays(int firstWord, long[] words) {
     }
 
     /**
-     * The days of this service on which {@code later} runs {@code dayShift} days (0 to 63) later. {@link #EVERY_DAY}
-     * on either side keeps the other side's days.
+     * The days of this service on which {@code later} runs {@code dayShift} days later, or earlier if it is negative.
+     * {@link #EVERY_DAY} on either side keeps the other side's days.
      */
     ServiceDays intersect(ServiceDays later, int dayShift) {
         if (later == EVERY_DAY) return this;
@@ -128,24 +128,21 @@ public record ServiceDays(int firstWord, long[] words) {
                 .map(j -> (firstWord + i) * DAYS_PER_WORD + j));
     }
 
-    /** Every day dayShift (0 to 63) days earlier; {@link #EVERY_DAY} stays as it is. */
+    /** Every day dayShift days earlier, or later if it is negative; {@link #EVERY_DAY} stays as it is. */
     ServiceDays movedBack(int dayShift) {
         if (dayShift == 0 || this == EVERY_DAY) return this;
-        // Moving back can reach into the word before the first one
+        // The moved days can reach into one word more
         long[] result = new long[words.length + 1];
+        int first = firstWord + Math.floorDiv(-dayShift, DAYS_PER_WORD);
         for (int i = 0; i < result.length; i++) {
-            result[i] = wordMovedBack(firstWord - 1 + i, dayShift);
+            result[i] = wordMovedBack(first + i, dayShift);
         }
-        return trimmed(firstWord - 1, result);
+        return trimmed(first, result);
     }
 
     /** Every day dayShift days later; {@link #EVERY_DAY} stays as it is. */
     ServiceDays movedLater(int dayShift) {
-        if (dayShift == 0 || this == EVERY_DAY) return this;
-        BitSet moved = new BitSet();
-        int firstDay = firstWord * DAYS_PER_WORD;
-        epochDays().forEach(day -> moved.set(day - firstDay));
-        return of(moved, firstDay + dayShift);
+        return movedBack(-dayShift);
     }
 
     /** The days of this service on which {@code other} does not run; {@link #EVERY_DAY} loses only every day. */
@@ -167,8 +164,10 @@ public record ServiceDays(int firstWord, long[] words) {
 
     /** Word {@code word} as if every day ran dayShift days earlier: bit j is day {@code word * 64 + j + dayShift}. */
     private long wordMovedBack(int word, int dayShift) {
-        long low = wordAt(word) >>> dayShift;
-        return dayShift == 0 ? low : low | wordAt(word + 1) << (DAYS_PER_WORD - dayShift);
+        int from = word + Math.floorDiv(dayShift, DAYS_PER_WORD);
+        int bits = Math.floorMod(dayShift, DAYS_PER_WORD);
+        long low = wordAt(from) >>> bits;
+        return bits == 0 ? low : low | wordAt(from + 1) << (DAYS_PER_WORD - bits);
     }
 
     private long wordAt(int word) {

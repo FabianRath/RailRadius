@@ -10,6 +10,7 @@ use crate::search::common::PART_TRIPS;
 use crate::search::lists::{stop_of, trip_of};
 use crate::search::pool::Pool;
 use crate::search::timetable::{NOT_LEFT, Timetable};
+use crate::search::window::day_shifts;
 use crate::time::SECONDS_PER_DAY;
 
 // Rides to a station it takes more than looked for to
@@ -246,8 +247,14 @@ impl Turn {
             }
         });
         let (Some(&(first, _)), Some(&(last, _))) = (self.waiting.first(), self.waiting.last()) else { return };
-        for shift in [0, SECONDS_PER_DAY] {
-            let mut departures = Sliding::over(&self.waiting, &mut self.from_each_on[0]);
+        let range = table.arrivals.range(station);
+        if range.is_empty() {
+            return;
+        }
+        let ends = (table.arrivals.seconds(range.start), table.arrivals.seconds(range.end - 1));
+        for day_shift in day_shifts((first, last), ends, limits.min_wait, limits.max_wait) {
+            let shift = day_shift * SECONDS_PER_DAY;
+            let mut departures = Sliding::over(&self.waiting, &mut self.from_each_on);
             let from = table.arrivals.first_at(station, (first + shift - limits.max_wait).max(0));
             for position in from..table.arrivals.range(station).end {
                 let seconds = table.arrivals.seconds(position) - shift;
@@ -262,7 +269,7 @@ impl Turn {
                     continue;
                 }
                 let waiting = departures.days(seconds + limits.min_wait, seconds + limits.max_wait);
-                let days = trip_days & if shift == 0 { waiting } else { table.horizon.moved_back(waiting) };
+                let days = trip_days & table.horizon.moved(waiting, -day_shift);
                 if is_within && days & !known_days == 0 {
                     continue;
                 }
