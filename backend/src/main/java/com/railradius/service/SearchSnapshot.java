@@ -1,8 +1,6 @@
 package com.railradius.service;
 
 import com.railradius.dto.RunningDays;
-import com.railradius.model.Connection;
-import com.railradius.model.JourneyPath;
 import com.railradius.util.ResourceLines;
 import lombok.extern.slf4j.Slf4j;
 
@@ -130,25 +128,16 @@ final class SearchSnapshot {
 
     private String pathFields(CompactResult result, String startId, String stationId,
                               CompactResult.PathSummary summary) {
+        CompactResult.RideList rideList = result.rideList(stationId, summary.transfers());
+        List<CompactResult.Ride> rides = rideList.rides();
         if (rideFormat == RideFormat.STORE_POSITIONS) {
-            CompactResult.RideList rideList = result.rideList(stationId, summary.transfers());
             return String.join(FIELD_SEPARATOR, stationId, String.valueOf(summary.transfers()),
-                    String.valueOf(summary.durationMinutes()), positions(rideList.rides()),
-                    days(rideList.runningDays()));
+                    String.valueOf(summary.durationMinutes()), positions(rides), days(rideList.runningDays()));
         }
-        if (rideFormat == RideFormat.STATIONS_AND_TIMES) {
-            TimetableStore store = result.served().store();
-            CompactResult.RideList rideList = result.rideList(stationId, summary.transfers());
-            return String.join(FIELD_SEPARATOR, stationId, String.valueOf(summary.transfers()),
-                    String.valueOf(summary.durationMinutes()),
-                    String.join(" ", CompactResult.stationIds(result.served().lines(), startId, rideList.rides())),
-                    stationsAndTimes(store, rideList.rides()), days(rideList.runningDays()));
-        }
-        CompactResult.Journey journey = result.journey(stationId, summary.transfers());
-        JourneyPath path = journey.path();
-        return String.join(FIELD_SEPARATOR, stationId, String.valueOf(path.getTransfers()),
-                String.valueOf(path.getTotalDurationMinutes()), String.join(" ", path.getStationIds()),
-                rides(path.getConnections()), days(journey.runningDays()));
+        return String.join(FIELD_SEPARATOR, stationId, String.valueOf(summary.transfers()),
+                String.valueOf(summary.durationMinutes()),
+                String.join(" ", CompactResult.stationIds(result.served().lines(), startId, rides)),
+                stationsAndTimes(result.served().store(), rides), days(rideList.runningDays()));
     }
 
     /** Each ride as trip, board event and alight event. */
@@ -160,14 +149,19 @@ final class SearchSnapshot {
         return positions.toString();
     }
 
-    /** Each ride as board station and departure, alight station and arrival: what it is, not which train. */
-    private static String stationsAndTimes(TimetableStore store, List<CompactResult.Ride> rides) {
+    /**
+     * Each ride as board station and departure, alight station and arrival: what it is, not which train, which the
+     * strict recordings name first.
+     */
+    private String stationsAndTimes(TimetableStore store, List<CompactResult.Ride> rides) {
         StringJoiner stationsAndTimes = new StringJoiner(RIDE_SEPARATOR);
         for (CompactResult.Ride ride : rides) {
-            stationsAndTimes.add(String.join(" ", store.stations().id(store.station(ride.boardEvent())),
+            String rideText = String.join(" ", store.stations().id(store.station(ride.boardEvent())),
                     String.valueOf(store.departureSeconds(ride.boardEvent())),
                     store.stations().id(store.station(ride.alightEvent())),
-                    String.valueOf(store.arrivalSeconds(ride.alightEvent()))));
+                    String.valueOf(store.arrivalSeconds(ride.alightEvent())));
+            stationsAndTimes.add(rideFormat == RideFormat.TRIP_IDS
+                    ? store.tripId(ride.trip()) + " " + rideText : rideText);
         }
         return stationsAndTimes.toString();
     }
@@ -184,26 +178,6 @@ final class SearchSnapshot {
         runningDays.getWeekdays().forEach(weekday -> weekdays.add(String.valueOf(weekday)));
         String pattern = runningDays.getWeekdays().isEmpty() ? NO_DAYS : weekdays.toString();
         return "weekdays " + pattern + " of " + runningDays.getDayCount() + " days";
-    }
-
-    /** Each ride as trip, board stop and departure, alight stop and arrival: consecutive connections on one trip. */
-    private static String rides(List<Connection> connections) {
-        StringJoiner rides = new StringJoiner(RIDE_SEPARATOR);
-        int rideStart = 0;
-        while (rideStart < connections.size()) {
-            Connection board = connections.get(rideStart);
-            int rideEnd = rideStart;
-            while (rideEnd + 1 < connections.size()
-                    && connections.get(rideEnd + 1).getTripId().equals(board.getTripId())) {
-                rideEnd++;
-            }
-            Connection alight = connections.get(rideEnd);
-            rides.add(String.join(" ", board.getTripId(), board.getFromStopId(),
-                    String.valueOf(board.getDepartureTimeSeconds()), alight.getToStopId(),
-                    String.valueOf(alight.getArrivalTimeSeconds())));
-            rideStart = rideEnd + 1;
-        }
-        return rides.toString();
     }
 
     /** The epoch days as ranges, such as "20458-20470,20475". */

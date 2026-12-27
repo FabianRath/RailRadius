@@ -118,6 +118,12 @@ Tiny feeds. `GtfsTestFixtures` zips each folder to `gtfs_<name>.zip`, where the 
 - **halfminute** (loaded alone, by the clock minutes tests): U1 Half Start, U2 Half First Halt, U3 Half Second Halt, U4 Half Hub, U5 Half End, U6 Half Too Soon. Times on the half minute, as Czechia and Poland publish them
   - UT1 RE5: U1 08:00:00 → U2 08:14:30/08:15:00 → U3 08:29:30/08:30:00 → U4 08:44:30, 44 clock minutes whatever the stops between
   - UT2 RE5: U4 08:50:00 → U5 09:20:30 (a wait of 5:30, 6 by the clock); UT3 RE5: U4 08:49:00 → U6 09:10:00 (4:30, though 5 by the clock, so not caught with a 5 minute minimum)
+- **latetrains** (loaded alone, by the night train tests; calendar 2026-01-01 to 2026-03-29, ALL daily, FRI on Fridays): Y1 Late Start, Y2 Late Hub, Y3 Evening Origin, Y4 Morning End, Y5 Two Days Away, Y6 Late Loop, Y7 Early Halt
+  - YT1 ALL: Y1 00:30 → Y2 01:00
+  - YT2 FRI: Y3 22:00 → Y2 25:00/25:10 → Y4 27:00, caught at Y2 by YT1 on Saturdays, the day after its service day
+  - YT3 ALL: Y5 08:00 → Y2 48:40, two days on: on Thursdays it catches YT2, which leaves on the Friday
+  - YT4 ALL: Y1 20:00 → Y6 22:00
+  - YT5 ALL: Y6 01:00 → Y7 03:00/03:05 → Y1 21:00 → Y6 23:00, back where it started two hours before its next run leaves. From Y1 the next run is caught from YT5 itself (6 h to Y7) and, with a longer wait, from YT4 (7 h)
 - **theta** (loaded alone, by the same-result tests of #32; `calendar.txt`: ALL every day 2026-01-05 – 2026-03-29): Q1 Theta Start, Q2 Theta Hub, Q3 Theta North, Q4 Theta South
   - QT1 RE3: Q1 08:00 → Q2 08:30 → Q3 09:00; QT2 RE3: Q1 08:00 → Q2 08:30 → Q4 09:10. Two trains, equally good from Q1 to Q2, so not merged into one trip; the search rides the one first in trip ID order there
 - **testkorea** (loaded alone, by `WorldFeedFixesTest`; Asia/Seoul, service ALL 2026-10-10 to 2026-11-10, over the night Berlin's clocks change): KT1 KA Korea North 05:00 → KB Korea South 06:30, the evening before in Berlin all year; KT2 07:30 → 09:00, the evening before in winter only; KT3 FEW (5 days), the number of KT1: KA 05:00 → KB 05:06 (120 km, a wrong time, as KT1 and KT2 take 90 min; dropped); KT7 KA 13:00 → KB 13:05 (as wrong, but every day; kept); KT8 and KT9 KA 15:00 → KB 15:05, 5 days each (one train of 10 days; kept); KT4 KA 11:00 → KC Korea Island 11:05 (all trains on this hop are as fast, so the place may be wrong; kept); KT5 KB 06:40 → KC 08:40 with an in-seat transfer from KT1; KT6 KA 12:00 → KX 12:40, which stops.txt lacks → KB 13:30

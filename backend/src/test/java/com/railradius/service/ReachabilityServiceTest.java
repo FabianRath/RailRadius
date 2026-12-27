@@ -551,6 +551,45 @@ class ReachabilityServiceTest {
         assertThat(find(query(halves, "halfminute:U1", 1, 4, 180), "halfminute:U6")).isPresent();
     }
 
+    // YT2 leaves on Friday evenings and calls at the hub at 25:10, which YT1 reaches at 01:00 of the next day
+    @Test
+    void aTrainThatLeftTheEveningBeforeIsCaughtAfterMidnight(@TempDir Path dir) throws Exception {
+        TransitGraph nights = GtfsTestFixtures.load(dir, "latetrains");
+
+        ReachableStation end = find(query(nights, "latetrains:Y1", 1, 5, 180), "latetrains:Y4").orElseThrow();
+
+        assertThat(end.getTotalDurationMinutes()).isEqualTo(150);
+        assertThat(end.getLegs()).extracting(JourneyLeg::getDurationMinutes).containsExactly(30, 10, 110);
+        // It departs on Saturdays, and so does the night train from the hub
+        assertThat(end.getRunningDays().getWeekdays()).containsExactly(6);
+        assertThat(end.getRunningDays().getDates()).startsWith("2026-01-03", "2026-01-10");
+        assertThat(end.getLegs().getLast().getRunningDays().getDates()).startsWith("2026-01-03", "2026-01-10");
+    }
+
+    // YT3 reaches the hub at 48:40, two days after its service day: at 00:40 of the day YT2 calls there
+    @Test
+    void anArrivalPastFortyEightHoursCatchesTheTrainOfTheDayBefore(@TempDir Path dir) throws Exception {
+        TransitGraph nights = GtfsTestFixtures.load(dir, "latetrains");
+
+        ReachableStation end = find(query(nights, "latetrains:Y5", 1, 5, 180), "latetrains:Y4").orElseThrow();
+
+        assertThat(end.getLegs()).extracting(JourneyLeg::getDurationMinutes).containsExactly(2440, 30, 110);
+        // On Thursdays: YT2 leaves on the Friday
+        assertThat(end.getRunningDays().getDates()).startsWith("2026-01-01", "2026-01-08");
+    }
+
+    // YT5 ends where it started, at 23:00, and leaves again at 01:00: its next run is another train to change to
+    @Test
+    void aChangeToTheSameTrainsNextRunIsAChange(@TempDir Path dir) throws Exception {
+        TransitGraph nights = GtfsTestFixtures.load(dir, "latetrains");
+
+        ReachableStation halt = find(query(nights, "latetrains:Y1", 1, 5, 120), "latetrains:Y7").orElseThrow();
+
+        assertThat(halt.getTotalDurationMinutes()).isEqualTo(360);
+        assertThat(halt.getLegs()).extracting(JourneyLeg::getType).containsExactly("TRAIN", "TRANSFER", "TRAIN");
+        assertThat(halt.getLegs()).extracting(JourneyLeg::getDurationMinutes).containsExactly(120, 120, 120);
+    }
+
     @Test
     void journeyThatPassesEveryStationOnceHasNoRoundTrip(@TempDir Path dir) throws Exception {
         ReachableStation end = find(query(GtfsTestFixtures.load(dir, "iota"), "iota:I1", 3, 0, 180), "iota:I4")

@@ -11,7 +11,7 @@ use super::timetable::{DATES_PER_WORD, NOT_LEFT, Timetable};
 use crate::days::{HORIZON_DAYS, Horizon, Mode, ServiceDays, is_estimated};
 use crate::time::{NO_LEG, SECONDS_PER_MINUTE, diff_minutes};
 
-// A journey's later rides run at most this many days after its first
+// Dates are kept this many days beyond those a journey can begin on, for its later rides
 const LONGEST_DAY_SHIFT: u32 = 11;
 // Dates of the four weeks and of the later rides of their journeys
 const FOUR_WEEKS_DATES: u64 = (1 << (HORIZON_DAYS as u32 + LONGEST_DAY_SHIFT)) - 1;

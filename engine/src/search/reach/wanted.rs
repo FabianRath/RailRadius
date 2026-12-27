@@ -9,6 +9,7 @@ use crate::search::common::{PART_TRIPS, PART_WORDS, make_room, set};
 use crate::search::lists::{stop_of, trip_of};
 use crate::search::pool::Pool;
 use crate::search::timetable::Timetable;
+use crate::search::window::day_shifts;
 use crate::time::SECONDS_PER_DAY;
 
 /// A station's catches and the arrivals they wait for.
@@ -117,16 +118,24 @@ impl Turn {
         self.find_arrivals(round, station, first, last);
         self.waiting.clear();
         self.waiting.extend(catches.iter().map(|caught| (seconds(caught), caught.days)));
-        let [room, overnight_room] = &mut self.from_each_on;
-        let mut same_day = Sliding::over(&self.waiting, room);
-        let mut overnight = Sliding::over(&self.waiting, overnight_room);
-        for (&(position, trip), &(seconds, days)) in self.places.iter().zip(&self.arrivals) {
-            let mut waited = same_day.days(seconds + limits.min_wait, seconds + limits.max_wait);
-            let day_before = seconds - SECONDS_PER_DAY;
-            if day_before + limits.max_wait >= first {
-                let next_day = overnight.days(day_before + limits.min_wait, day_before + limits.max_wait);
-                waited |= table.horizon.moved_back(next_day);
+        // Per arrival the days of its trip with which one of the catches waits for it
+        self.waited.clear();
+        self.waited.resize(self.arrivals.len(), 0);
+        let ends = |arrivals: &[(i32, u64)]| Some((arrivals.first()?.0, arrivals.last()?.0));
+        let Some(ends) = ends(&self.arrivals) else { return };
+        for day_shift in day_shifts((first, last), ends, limits.min_wait, limits.max_wait) {
+            let shifted = day_shift * SECONDS_PER_DAY;
+            let mut departures = Sliding::over(&self.waiting, &mut self.from_each_on);
+            for (&(seconds, _), waited) in self.arrivals.iter().zip(&mut self.waited) {
+                let arrival = seconds - shifted;
+                if arrival + limits.min_wait > last {
+                    break;
+                }
+                let days = departures.days(arrival + limits.min_wait, arrival + limits.max_wait);
+                *waited |= table.horizon.moved(days, -day_shift);
             }
+        }
+        for ((&(position, trip), &(_, days)), &waited) in self.places.iter().zip(&self.arrivals).zip(&self.waited) {
             if days & waited != 0 {
                 raise(&wanted[trip as usize], stop_of(table.arrivals.place(position as usize)) as u8);
                 make_room(arrivals);

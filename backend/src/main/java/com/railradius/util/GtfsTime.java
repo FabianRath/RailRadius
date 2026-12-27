@@ -10,9 +10,6 @@ public final class GtfsTime {
     public static final int SECONDS_PER_DAY = MINUTES_PER_DAY * SECONDS_PER_MINUTE;
     /** A diff more negative than this is an overnight wrap, not a slightly earlier time in the data. */
     private static final int OVERNIGHT_WRAP_THRESHOLD_MINUTES = -60;
-    /** Longest time {@link #diffMinutes} can return across midnight, i.e. from a clock time 61 min later. */
-    public static final int MAX_OVERNIGHT_GAP_SECONDS =
-            SECONDS_PER_DAY + (OVERNIGHT_WRAP_THRESHOLD_MINUTES - 1) * SECONDS_PER_MINUTE;
 
     private GtfsTime() {}
 
@@ -51,6 +48,24 @@ public final class GtfsTime {
     public static int diffMinutes(int fromSeconds, int toSeconds) {
         int minutes = Math.floorDiv(toSeconds, SECONDS_PER_MINUTE) - Math.floorDiv(fromSeconds, SECONDS_PER_MINUTE);
         return minutes < OVERNIGHT_WRAP_THRESHOLD_MINUTES ? minutes + MINUTES_PER_DAY : minutes;
+    }
+
+    /**
+     * How many service days after the arriving train's a train with this departure runs, if it is the first to leave
+     * after the arrival: 1 after a wait past midnight, less than 0 if it left on an earlier service day.
+     */
+    public static int daysToDeparture(int arrivalSeconds, int departureSeconds) {
+        return -Math.floorDiv(departureSeconds - arrivalSeconds, SECONDS_PER_DAY);
+    }
+
+    /** Seconds from the arrival until a train with this departure leaves next, on whichever service day it runs. */
+    public static int waitSeconds(int arrivalSeconds, int departureSeconds) {
+        return Math.floorMod(departureSeconds - arrivalSeconds, SECONDS_PER_DAY);
+    }
+
+    /** {@link #waitSeconds} in minutes as {@link #diffMinutes} counts them. */
+    public static int waitMinutes(int arrivalSeconds, int departureSeconds) {
+        return diffMinutes(arrivalSeconds, arrivalSeconds + waitSeconds(arrivalSeconds, departureSeconds));
     }
 
     /** Formats a duration as {@code 2h 5m} or {@code 45m}; negative input gives {@code 0m}. */

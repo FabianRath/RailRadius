@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * Turns a search's journey into the API's {@link ReachableStation}, with the rides and transfers as legs, or a path's
@@ -120,34 +121,36 @@ public class JourneyLegBuilder {
     }
 
     /**
-     * One TRAIN leg per ride and a TRANSFER leg between rides. Consecutive connections are one ride if they
-     * share the trip, or the route name with no gap (the same train split across trip_id variants). rideDays has one
-     * entry per ride of the journey, in order.
+     * One TRAIN leg per ride and a TRANSFER leg between rides; rides of one route name with no gap between are one leg
+     * (the same train split across trip_id variants). rideDays has one entry per ride of the journey, in order.
      */
     private static List<JourneyLeg> buildLegs(ServedGraph graph, List<Connection> connections,
                                               List<JourneyRunningDays.RideDays> rideDays) {
         List<JourneyLeg> legs = new ArrayList<>();
-        int[] rideOf = rideIndexes(connections);
+        int[] rideOf = rideIndexes(rideDays);
         int rideStart = 0;
         while (rideStart < connections.size()) {
             int rideEnd = rideStart + 1;
-            while (rideEnd < connections.size()
-                    && isSameRide(graph, connections.get(rideEnd - 1), connections.get(rideEnd))) {
+            while (rideEnd < connections.size() && (rideOf[rideEnd] == rideOf[rideEnd - 1]
+                    || isSameTrain(graph, connections.get(rideEnd - 1), connections.get(rideEnd)))) {
                 rideEnd++;
             }
             Connection last = connections.get(rideEnd - 1);
             Connection first = connections.get(rideStart);
             // A leg joining several rides of one train runs on the first ride's days
-            ServiceDays days = rideDays.get(rideOf[rideStart]).days();
-            legs.add(trainLeg(graph, first, last, serviceEpochDay(days))
+            JourneyRunningDays.RideDays firstRide = rideDays.get(rideOf[rideStart]);
+            ServiceDays days = firstRide.days();
+            int rideMinutes = GtfsTime.diffMinutes(first.getDepartureTimeSeconds(), last.getArrivalTimeSeconds()
+                    + (rideDays.get(rideOf[rideEnd - 1]).dayShift() - firstRide.dayShift()) * GtfsTime.SECONDS_PER_DAY);
+            legs.add(trainLeg(graph, first, last, serviceEpochDay(days), rideMinutes)
                     .runningDays(JourneyRunningDays.describe(days, departureDayOffset(graph, first, days)).orElse(null))
                     .breaksCommonDay(breaksCommonDay(rideDays, rideOf[rideStart], rideOf[rideEnd - 1]))
                     .daysEstimated(daysEstimated(graph, connections.subList(rideStart, rideEnd)))
                     .build());
 
             if (rideEnd < connections.size()) {
-                int transferMinutes = Math.max(0, GtfsTime.diffMinutes(
-                        last.getArrivalTimeSeconds(), connections.get(rideEnd).getDepartureTimeSeconds()));
+                int transferMinutes = GtfsTime.waitMinutes(
+                        last.getArrivalTimeSeconds(), connections.get(rideEnd).getDepartureTimeSeconds());
                 legs.add(changeLeg(graph, last.getToStopId())
                         .duration(GtfsTime.formatDuration(transferMinutes))
                         .durationMinutes(transferMinutes)
@@ -159,13 +162,10 @@ public class JourneyLegBuilder {
     }
 
     /** Per connection the index of its ride: a ride is one trip from boarding to alighting. */
-    private static int[] rideIndexes(List<Connection> connections) {
-        int[] rideOf = new int[connections.size()];
-        for (int i = 1; i < connections.size(); i++) {
-            boolean sameTrip = connections.get(i).getStoreTrip() == connections.get(i - 1).getStoreTrip();
-            rideOf[i] = sameTrip ? rideOf[i - 1] : rideOf[i - 1] + 1;
-        }
-        return rideOf;
+    private static int[] rideIndexes(List<JourneyRunningDays.RideDays> rideDays) {
+        return IntStream.range(0, rideDays.size())
+                .flatMap(ride -> IntStream.range(0, rideDays.get(ride).legs()).map(leg -> ride))
+                .toArray();
     }
 
     /** The service day whose clocks set a ride's local times (#242): its first day from today on, else today. */
@@ -205,8 +205,7 @@ public class JourneyLegBuilder {
     }
 
     private static JourneyLeg.JourneyLegBuilder trainLeg(ServedGraph graph, Connection first, Connection last,
-                                                         int serviceEpochDay) {
-        int rideMinutes = GtfsTime.diffMinutes(first.getDepartureTimeSeconds(), last.getArrivalTimeSeconds());
+                                                         int serviceEpochDay, int rideMinutes) {
         String headsign = graph.tripInfo(first.getStoreTrip())
                 .map(info -> info.headsignUntil(last.getArrivalTimeSeconds()))
                 .orElseGet(() -> lastStationName(graph, first.getStoreTrip()));
@@ -262,14 +261,13 @@ public class JourneyLegBuilder {
     }
 
     /**
-     * Whether both connections are on one train: of one trip, or of two parts a feed cuts a train into. Those have one
-     * name and number; the name alone is also that of the next train of a line or a brand ("RER B", "Eurostar").
+     * Whether the connections of two rides are on one train, of two parts a feed cuts it into. Those have one name and
+     * number; the name alone is also that of the next train of a line or a brand ("RER B", "Eurostar").
      */
-    private static boolean isSameRide(ServedGraph graph, Connection prev, Connection next) {
-        if (prev.getTripId().equals(next.getTripId())) return true;
+    private static boolean isSameTrain(ServedGraph graph, Connection prev, Connection next) {
         boolean sameTrain = Objects.equals(prev.getRouteName(), next.getRouteName())
                 && isSameNumber(graph, prev, next);
-        return sameTrain && GtfsTime.diffMinutes(prev.getArrivalTimeSeconds(), next.getDepartureTimeSeconds())
+        return sameTrain && GtfsTime.waitMinutes(prev.getArrivalTimeSeconds(), next.getDepartureTimeSeconds())
                 <= SAME_RIDE_MAX_GAP_MINUTES;
     }
 
