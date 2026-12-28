@@ -25,6 +25,10 @@ record PmTiles(byte[] header, int minZoom, int maxZoom, List<Double> boundsDeg, 
                long tileDataOffset, long[] tileIds, List<Entry> entries) {
 
     static final int HEADER_BYTES = 127;
+    // Where the header holds the offset and length of the root directory, then of the metadata, the leaf directories
+    // and the tiles, then the counts of tiles, entries and tile contents
+    static final int ROOT_OFFSET = 8;
+    static final int METADATA_OFFSET = 24;
     private static final byte[] MAGIC = {'P', 'M', 'T', 'i', 'l', 'e', 's', 3};
     private static final int COMPRESSION_NONE = 1;
     private static final int COMPRESSION_GZIP = 2;
@@ -41,7 +45,7 @@ record PmTiles(byte[] header, int minZoom, int maxZoom, List<Double> boundsDeg, 
         ByteBuffer h = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN);
         boolean internalGzipped = isGzip(h.get(97), "directory");
         List<Entry> entries = new ArrayList<>();
-        readDirectory(channel, internalGzipped, h.getLong(8), h.getLong(16), h.getLong(40), entries);
+        readDirectory(channel, internalGzipped, h.getLong(ROOT_OFFSET), h.getLong(16), h.getLong(40), entries);
         List<Double> bounds = List.of(h.getInt(102) / E7, h.getInt(106) / E7, h.getInt(110) / E7, h.getInt(114) / E7);
         return new PmTiles(header, h.get(100), h.get(101), bounds, isGzip(h.get(98), "tile"), h.getLong(56),
                 entries.stream().mapToLong(Entry::tileId).toArray(), List.copyOf(entries));
@@ -63,7 +67,12 @@ record PmTiles(byte[] header, int minZoom, int maxZoom, List<Double> boundsDeg, 
         if (i < 0) return Optional.empty();
         Entry entry = entries.get(i);
         if (tileId >= entry.tileId() + entry.runLength()) return Optional.empty();
-        return Optional.of(readBytes(channel, tileDataOffset + entry.offset(), entry.length()));
+        return Optional.of(bytes(channel, entry));
+    }
+
+    /** The bytes of the entry's tiles as stored. */
+    byte[] bytes(FileChannel channel, Entry entry) throws IOException {
+        return readBytes(channel, tileDataOffset + entry.offset(), entry.length());
     }
 
     /** The tile's position on the Hilbert curve of its zoom, after all tiles of the lower zooms (spec, "Tile IDs"). */

@@ -6,7 +6,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -67,6 +70,40 @@ class StationNameSourcesTest {
 
         assertThat(StationNameSources.read(List.of(one, other))).extracting(NamedNode::name)
                 .containsExactly("Milano", "Monza");
+    }
+
+    @Test
+    void theDataIsBuiltAgainForAnotherLanguageOrATitleCacheThatChangedButNotFromTheSame() throws Exception {
+        // Without a Wikidata item, so no title is fetched
+        String extract = extract("italy", new long[] {1}, NAME, MONZA, PLACE, TOWN, 0).toString();
+        Path titles = tempDir.resolve("titles.json"), data = tempDir.resolve("station-names.json");
+        StationNameSources.main(new String[] {titles.toString(), data.toString(), "de,en", extract});
+        FileTime built = FileTime.from(Instant.EPOCH);
+        Files.setLastModifiedTime(data, built);
+
+        StationNameSources.main(new String[] {titles.toString(), data.toString(), "de,en", extract});
+        assertThat(Files.getLastModifiedTime(data)).isEqualTo(built);
+
+        StationNameSources.main(new String[] {titles.toString(), data.toString(), "de,en,fr", extract});
+        assertThat(Files.getLastModifiedTime(data)).isNotEqualTo(built);
+
+        Files.setLastModifiedTime(data, built);
+        Files.writeString(titles, "{\"entries\":{}}");
+        StationNameSources.main(new String[] {titles.toString(), data.toString(), "de,en,fr", extract});
+        assertThat(Files.getLastModifiedTime(data)).isNotEqualTo(built);
+    }
+
+    @Test
+    void theTitlesAreFreshUntilTheOldestOfThemIsDue() {
+        WikipediaTitles titles = new WikipediaTitles();
+        LocalDate first = LocalDate.of(2026, 12, 2), second = LocalDate.of(2026, 12, 9);
+        titles.put("Q42", first, LANGUAGES, Map.of());
+        titles.put("Q490", second, LANGUAGES, Map.of());
+
+        LocalDate freshUntil = titles.freshUntil(List.of("Q42", "Q490"));
+
+        assertThat(titles.due(List.of("Q42", "Q490"), LANGUAGES, freshUntil)).isEmpty();
+        assertThat(titles.due(List.of("Q42", "Q490"), LANGUAGES, freshUntil.plusDays(1))).containsExactly("Q42");
     }
 
     @Test

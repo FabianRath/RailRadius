@@ -103,6 +103,9 @@ run data > /dev/null || fail "refused the world's rail tiles"
 
 data_set austria.rail.osm.pbf europe.rail.osm.pbf
 ! run data > /dev/null 2>&1 || fail "deployed rail tiles of the dev area"
+# The tiles' inputs name Planetiler's jar too, which is no planet
+data_set 'planetiler-0.10.2.jar", "austria.rail.osm.pbf' europe.rail.osm.pbf
+! run data > /dev/null 2>&1 || fail "deployed rail tiles of the dev area, taking Planetiler for the planet"
 data_set europe.rail.osm.pbf austria.rail.osm.pbf
 ! run data > /dev/null 2>&1 || fail "deployed a track network of the dev area"
 data_set europe.rail.osm.pbf europe.rail.osm.pbf austria.names.osm.pbf

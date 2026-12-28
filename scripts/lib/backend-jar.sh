@@ -1,0 +1,45 @@
+# Sourced by the scripts that run a build tool of the backend, from the repo root.
+source "$(dirname "${BASH_SOURCE[0]}")/work-lock.sh"
+
+# The path as Java reads it: with its drive letter on Windows
+native_path() { cygpath -m "$1" 2> /dev/null || echo "$1"; }
+
+# A file's size and time, which stand for its content where hashing it would take too long
+file_state() { stat -L -c '%s %.9Y' "$1"; }
+
+# Prints the backend's jar, packaged first unless it is the one that the last packaging here finished and no source is
+# newer than that packaging's start: one saved while Maven runs may be missing in the jar. A deleted source makes its
+# folder newer. The marker file holds the jar's state and has the time of the start. One packaging at a time, as two
+# write the same files: the function's body is a subshell, which gives up the lock as it returns. Every step has its
+# own way out, as set -e does not work inside $(backend_jar).
+backend_jar() (
+  hold_lock backend/target/.packaging.lock
+  marker=backend/target/railradius-backend.packaged started=backend/target/railradius-backend.packaging
+  jar=$(ls backend/target/railradius-backend-*.jar 2> /dev/null || true)
+  if [[ -f "$jar" && "$(cat "$marker" 2> /dev/null)" == "$(file_state "$jar")" && -z "$(newer_source "$marker")" ]]
+  then
+    echo "$jar"
+    return
+  fi
+  mkdir -p backend/target || return 1
+  # Left by a packaging that was cut off, or during which a source was saved: the class of that source may be as new as
+  # the source but not of it, and Maven would keep it
+  [[ ! -f "$started" ]] || rm -rf backend/target/classes || return 1
+  touch "$started" || return 1
+  mvn -q -f backend/pom.xml package -DskipTests >&2 || return 1
+  newer=$(newer_source "$started")
+  if [[ -n "$newer" ]]; then
+    # Once: a time in the future stays newer than every packaging
+    [[ -z "${1:-}" ]] || { echo "$newer is newer than the packaging again: is its time in the future?" >&2; return 1; }
+    echo "A source was saved while the backend was packaged: packaging it again" >&2
+    backend_jar again
+    return
+  fi
+  jar=$(ls backend/target/railradius-backend-*.jar) || return 1
+  file_state "$jar" > "$marker.part" && touch -r "$started" "$marker.part" && mv "$marker.part" "$marker" \
+    && rm "$started" || return 1
+  echo "$jar"
+)
+
+# The first of the backend's sources that is newer than this file, if any
+newer_source() { find backend/pom.xml backend/src/main -newer "$1" -print -quit; }

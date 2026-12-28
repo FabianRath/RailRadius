@@ -18,6 +18,8 @@ public final class PmTilesFixture {
     public record Tile(long tileId, int runLength, byte[] bytes) {
     }
 
+    private static final byte[] METADATA = gzip("{\"vector_layers\":[{\"id\":\"rail\"}]}".getBytes());
+
     private PmTilesFixture() {
     }
 
@@ -42,7 +44,7 @@ public final class PmTilesFixture {
         ByteBuffer header = ByteBuffer.allocate(PmTiles.HEADER_BYTES).order(ByteOrder.LITTLE_ENDIAN);
         header.put("PMTiles".getBytes()).put((byte) 3);
         header.putLong(rootOffset).putLong(root.length);
-        header.putLong(dataOffset).putLong(0);
+        header.putLong(dataOffset + data.size()).putLong(METADATA.length);
         header.putLong(leavesOffset).putLong(leaves.length);
         header.putLong(dataOffset).putLong(data.size());
         header.putLong(tiles.size()).putLong(tiles.size()).putLong(tiles.size());
@@ -54,6 +56,7 @@ public final class PmTilesFixture {
         file.writeBytes(root);
         file.writeBytes(leaves);
         file.writeBytes(data.toByteArray());
+        file.writeBytes(METADATA);
         return file.toByteArray();
     }
 

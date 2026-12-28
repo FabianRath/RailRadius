@@ -189,7 +189,7 @@ class TrackRoutesTest {
     @Test
     void aWrittenNetworkKeepsItsLightRail() throws IOException {
         Path file = tempDir.resolve("tracks.bin");
-        TrackTestNetworks.bendWithLightRailChord().write(file, new byte[BinaryBlocks.HASH_BYTES]);
+        TrackTestNetworks.bendWithLightRailChordTrack().write(file, new byte[BinaryBlocks.HASH_BYTES]);
 
         TrackNetwork read = TrackNetwork.read(file);
 
@@ -201,7 +201,7 @@ class TrackRoutesTest {
     @Test
     void aWrittenNetworkReadsBackWithItsPointsAndChains() throws IOException {
         Path file = tempDir.resolve("tracks.bin");
-        TrackTestNetworks.bend().write(file, new byte[BinaryBlocks.HASH_BYTES]);
+        TrackTestNetworks.bendTrack().write(file, new byte[BinaryBlocks.HASH_BYTES]);
 
         TrackNetwork read = TrackNetwork.read(file);
 

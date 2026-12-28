@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.Period;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -66,6 +67,12 @@ final class WikipediaTitles {
             return entry == null || !entry.languages().containsAll(languages)
                     || entry.fetchedOn().isBefore(fetchedBefore);
         }).sorted().toList();
+    }
+
+    /** The last day on which none of these IDs is due again for its age; all of them have an entry. */
+    LocalDate freshUntil(Collection<String> wikidataIds) {
+        return wikidataIds.stream().map(id -> entries.get(id).fetchedOn().plus(REFRESH_AFTER))
+                .min(Comparator.naturalOrder()).orElse(LocalDate.MAX);
     }
 
     void put(String wikidataId, LocalDate fetchedOn, List<String> languages, Map<String, String> titles) {

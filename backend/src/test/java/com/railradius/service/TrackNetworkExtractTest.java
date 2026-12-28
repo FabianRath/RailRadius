@@ -4,7 +4,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.IntStream;
 
@@ -34,7 +39,7 @@ class TrackNetworkExtractTest {
 
     @Test
     void onlyTheRunningTrackBecomesTheNetwork() throws IOException {
-        TrackNetwork network = TrackNetworkExtract.extract(List.of(extract("a.osm.pbf")));
+        TrackNetwork network = network(extract("a.osm.pbf"));
 
         assertThat(network.pointCount())
                 .as("nodes 1, 2 and 3 of the rail way, 6 of the light rail way, not 7 of its siding").isEqualTo(4);
@@ -46,7 +51,7 @@ class TrackNetworkExtractTest {
 
     @Test
     void lightRailCarriesTheRouteOnFromTheRail() throws IOException {
-        TrackNetwork network = TrackNetworkExtract.extract(List.of(extract("a.osm.pbf")));
+        TrackNetwork network = network(extract("a.osm.pbf"));
 
         assertThat(positions(network, TrackRoutes.route(network, 48.0, 16.0, 48.0, 16.2)))
                 .containsExactly(at(48.0, 16.0), at(48.03, 16.05), at(48.0, 16.1), at(48.0, 16.2));
@@ -54,7 +59,7 @@ class TrackNetworkExtractTest {
 
     @Test
     void tramSubwayAndAMainLineUnderConstructionAreRunningTrackOfTheirKind() throws IOException {
-        TrackNetwork network = TrackNetworkExtract.extract(List.of(otherKindsExtract()));
+        TrackNetwork network = network(otherKindsExtract());
 
         assertThat(network.pointCount())
                 .as("nodes 1 to 4, not 5 of the construction without usage nor 6 and 7 of the tram siding")
@@ -66,10 +71,24 @@ class TrackNetworkExtractTest {
 
     @Test
     void trackInTwoExtractsIsOneTrack() throws IOException {
-        TrackNetwork network = TrackNetworkExtract.extract(List.of(extract("a.osm.pbf"), extract("b.osm.pbf")));
+        TrackNetwork network = network(extract("a.osm.pbf"), extract("b.osm.pbf"));
 
         assertThat(network.pointCount()).isEqualTo(4);
         assertThat(network.chainCount()).isEqualTo(2);
+    }
+
+    @Test
+    void ofAnExtractWithRegionsOnlyTheWaysThatTouchOneAreTakenButWhole() throws IOException {
+        // The box holds nodes 1 and 2 of the bent rail way 1-2-3 but not its end 3, where the light rail way starts
+        Path regions = Files.writeString(tempDir.resolve("regions.txt"),
+                "# comment\nbend 15.9,47.9,16.05,48.5\nfar 100,10,101,11\n");
+        Path extract = extract("planet.osm.pbf");
+
+        TrackNetwork network = new TrackNetwork(TrackNetworkExtract.extract(
+                List.of(TrackNetworkExtract.Source.of(extract + "@" + regions))));
+
+        assertThat(network.chainCount()).as("not the light rail way").isEqualTo(1);
+        assertThat(network.pointCount()).as("nodes 1, 2 and 3").isEqualTo(3);
     }
 
     @Test
@@ -85,6 +104,27 @@ class TrackNetworkExtractTest {
         try (BinaryBlocks.Reader in = new BinaryBlocks.Reader(file, TrackNetwork.FORMAT_VERSION)) {
             assertThat(info.isOf(in.hash())).isTrue();
         }
+    }
+
+    @Test
+    void theNetworkIsBuiltAgainOnlyFromOtherExtracts() throws IOException {
+        Path file = tempDir.resolve("rail-tracks.bin");
+        Path extract = extract("a.osm.pbf");
+        TrackNetworkExtract.main(new String[] {file.toString(), extract.toString()});
+        FileTime built = FileTime.from(Instant.EPOCH);
+        Files.setLastModifiedTime(file, built);
+
+        TrackNetworkExtract.main(new String[] {file.toString(), extract("a.osm.pbf").toString()});
+        assertThat(Files.getLastModifiedTime(file)).isEqualTo(built);
+
+        Files.move(otherKindsExtract(), extract, StandardCopyOption.REPLACE_EXISTING);
+        TrackNetworkExtract.main(new String[] {file.toString(), extract.toString()});
+        assertThat(TrackNetwork.read(file).chainCount()).isEqualTo(3);
+    }
+
+    private static TrackNetwork network(Path... extracts) throws IOException {
+        return new TrackNetwork(TrackNetworkExtract.extract(Arrays.stream(extracts)
+                .map(extract -> TrackNetworkExtract.Source.of(extract.toString())).toList()));
     }
 
     /**

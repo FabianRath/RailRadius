@@ -29,6 +29,11 @@ final class OsmPbfTestFiles {
         return path;
     }
 
+    /** The content of a header blob that says the file is sorted: nodes, then ways, then relations. */
+    static byte[] sortedHeader() {
+        return bytesField(5, "Sort.Type_then_ID".getBytes(StandardCharsets.UTF_8));
+    }
+
     /** A primitive block; strings[0] is empty by the format's convention, groups as {@link #dense}/{@link #way}/{@link #relation}. */
     static byte[] block(List<String> strings, byte[]... groups) {
         byte[] table = concat(strings.stream().map(s -> bytesField(1, s.getBytes(StandardCharsets.UTF_8)))

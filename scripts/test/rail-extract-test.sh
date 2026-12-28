@@ -6,7 +6,8 @@
 # Usage: scripts/test/rail-extract-test.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-dir=$(mktemp -d)
+# As bash writes it, for PATH: a drive letter has a colon
+dir=$(cd "$(mktemp -d)" && pwd)
 trap 'rm -rf "$dir"' EXIT
 osmium cat scripts/test/rail-extract.osm --output="$dir/test.osm.pbf" --no-progress \
   --output-header=osmosis_replication_timestamp=2026-11-27T21:21:42Z \
@@ -39,20 +40,47 @@ actual=$(opl "$dir/test.names.osm.pbf")
 [[ "$actual" == "$names" ]] || fail "names copy differs:"$'\n'"$actual"
 
 # Up to date: not written again
-touch -d '2000-01-01' "$dir/test.osm.pbf"
 [[ -z "$(scripts/rail-extract.sh "$dir/test.osm.pbf")" ]] || fail "rewritten although up to date"
 # Only the names copy missing: only it is written, the rail-only copy stays as it is
 rm "$dir/test.names.osm.pbf"
-touch -d '2001-01-01' "$dir/test.rail.osm.pbf"
+written=$(stat -c %.9Y "$dir/test.rail.osm.pbf")
 [[ "$(scripts/rail-extract.sh "$dir/test.osm.pbf")" == "Writing $dir/test.names.osm.pbf" ]] || fail "not only names"
 [[ "$(opl "$dir/test.names.osm.pbf")" == "$names" ]] || fail "names copy differs when written alone"
-[[ "$(date -r "$dir/test.rail.osm.pbf" +%Y)" == 2001 ]] || fail "rail-only copy rewritten"
+[[ "$(stat -c %.9Y "$dir/test.rail.osm.pbf")" == "$written" ]] || fail "rail-only copy rewritten"
 # Rail filter changed: only the rail-only copy written again
-echo w/railway > "$dir/test.rail.osm.pbf.filter"
+sed -i '1s/.*/w\/railway/' "$dir/test.rail.osm.pbf.filter"
 [[ "$(scripts/rail-extract.sh "$dir/test.osm.pbf")" == "Writing $dir/test.rail.osm.pbf" ]] || fail "not only rail"
 [[ "$(opl "$dir/test.rail.osm.pbf")" == "$rail" ]] || fail "rail-only copy differs after its filter changed"
-# Source newer: both written again
-touch "$dir/test.osm.pbf"
+# A copy replaced by something else while its record stays: written again
+cp "$dir/test.names.osm.pbf" "$dir/test.rail.osm.pbf"
+[[ "$(scripts/rail-extract.sh "$dir/test.osm.pbf")" == "Writing $dir/test.rail.osm.pbf" ]] || fail "replaced copy kept"
+[[ "$(opl "$dir/test.rail.osm.pbf")" == "$rail" ]] || fail "rail-only copy differs after it was replaced"
+# Another source, though its time is older than the copies': both written again
+touch -d '2000-01-01' "$dir/test.osm.pbf"
 [[ "$(scripts/rail-extract.sh "$dir/test.osm.pbf")" == "Writing $dir/test.rail.osm.pbf and $dir/test.names.osm.pbf" ]] \
   || fail "not both rewritten after the source changed"
+# A source put in place while the old one is read: an error, and the next run takes the new one
+mkdir "$dir/bin"
+cat > "$dir/bin/osmium" <<EOF
+#!/usr/bin/env bash
+"$(command -v osmium)" "\$@"
+[[ ! -f "$dir/next.osm.pbf" ]] || mv "$dir/next.osm.pbf" "$dir/test.osm.pbf"
+EOF
+chmod +x "$dir/bin/osmium"
+osmium tags-filter "$dir/test.osm.pbf" w/railway n/place=town -o "$dir/next.osm.pbf" --no-progress
+touch -d '2001-01-01' "$dir/next.osm.pbf"
+rm "$dir/test.names.osm.pbf"
+if PATH="$dir/bin:$PATH" scripts/rail-extract.sh "$dir/test.osm.pbf" > /dev/null 2>&1; then
+  fail "a source replaced during the pass was not noticed"
+fi
+scripts/rail-extract.sh "$dir/test.osm.pbf" > /dev/null
+[[ "$(opl "$dir/test.names.osm.pbf")" == "${names#*$'\n'}" ]] || fail "names copy is not of the new source"
+[[ -z "$(opl "$dir/test.rail.osm.pbf" | grep route=train)" ]] || fail "rail-only copy is not of the new source"
+[[ -z "$(scripts/rail-extract.sh "$dir/test.osm.pbf")" ]] || fail "rewritten although up to date"
+# Two runs for the same copies at once
+rm "$dir/test.rail.osm.pbf" "$dir/test.names.osm.pbf"
+scripts/rail-extract.sh "$dir/test.osm.pbf" > "$dir/one.log" 2>&1 & one=$!
+scripts/rail-extract.sh "$dir/test.osm.pbf" > "$dir/two.log" 2>&1 || fail "second run: $(cat "$dir/two.log")"
+wait "$one" || fail "first run: $(cat "$dir/one.log")"
+[[ "$(cat "$dir/one.log" "$dir/two.log" | grep -c Writing)" == 1 ]] || fail "both runs wrote the copies"
 echo "rail-extract: OK"

@@ -36,7 +36,7 @@ import java.util.Set;
  * the trip infos (train number, headsign, operator by store trip, then the earlier headsigns of joined trains), the
  * feed timespans (source, first and last day as epoch days, then the early-ending operators as CSR: name and last day,
  * and the trains per day as CSR), and the store ({@link TimetableStore#writeTo}). A missing string is
- * {@link #NO_STRING}, a missing coordinate NaN.
+ * {@link StringTable#NONE}, a missing coordinate NaN.
  */
 @Component
 @Slf4j
@@ -45,7 +45,6 @@ public class BinaryCacheStore {
     /** Bump on every change of the layout or of how the store is built: a file with another version is not read. */
     static final int FORMAT_VERSION = 11;
 
-    private static final int NO_STRING = -1;
     private static final long BYTES_PER_MB = 1024 * 1024;
     private static final String PART_SUFFIX = ".part";
     // Large, so a hard disk that also feeds the parsing seeks less
@@ -69,21 +68,6 @@ public class BinaryCacheStore {
 
         BinaryCacheData withDisplayNames(Map<String, String> names) {
             return new BinaryCacheData(stations, translatedNames, names, tripInfos, feeds, store);
-        }
-    }
-
-    /** Strings by index, each stored once. */
-    private static final class StringTable {
-
-        private final Map<String, Integer> indexes = new HashMap<>();
-        private final List<String> strings = new ArrayList<>();
-
-        int index(String value) {
-            if (value == null) return NO_STRING;
-            return indexes.computeIfAbsent(value, k -> {
-                strings.add(k);
-                return strings.size() - 1;
-            });
         }
     }
 
@@ -184,7 +168,7 @@ public class BinaryCacheStore {
         int[][] displayNameColumns = displayNameColumns(data.displayNames(), strings);
         int[][] tripInfoColumns = tripInfoColumns(data.tripInfos(), strings);
         int[][] feedColumns = feedColumns(data.feeds(), strings);
-        PackedStrings.of(strings.strings).writeTo(out);
+        strings.writeTo(out);
         for (int[] column : stationColumns) {
             out.ints(column);
         }
@@ -208,25 +192,15 @@ public class BinaryCacheStore {
     /** Only the stations of a store file, for a build tool that needs no timetable (#247). */
     static List<Station> readStations(Path file) throws IOException {
         try (BinaryBlocks.Reader in = new BinaryBlocks.Reader(file, FORMAT_VERSION)) {
-            return readStations(in, readStrings(in));
+            return readStations(in, StringTable.readFrom(in));
         }
     }
 
     private static BinaryCacheData read(BinaryBlocks.Reader in) throws IOException {
-        String[] strings = readStrings(in);
+        String[] strings = StringTable.readFrom(in);
         return new BinaryCacheData(readStations(in, strings), readTranslatedNames(in, strings),
                 readDisplayNames(in, strings), readTripInfos(in, strings), readFeeds(in, strings),
                 TimetableStore.readFrom(in));
-    }
-
-    private static String[] readStrings(BinaryBlocks.Reader in) throws IOException {
-        PackedStrings packed = PackedStrings.readFrom(in);
-        // Decoded once, so equal strings share one instance, like the graph's station IDs (S16)
-        String[] strings = new String[packed.size()];
-        for (int i = 0; i < strings.length; i++) {
-            strings[i] = packed.get(i);
-        }
-        return strings;
     }
 
     /** ID, name, parent station, country, time zone and region of each station. */
@@ -255,9 +229,9 @@ public class BinaryCacheStore {
         long[] longitudes = in.longs();
         List<Station> stations = new ArrayList<>(ids.length);
         for (int i = 0; i < ids.length; i++) {
-            stations.add(new Station(string(strings, ids[i]), string(strings, names[i]), coordinate(latitudes[i]),
-                    coordinate(longitudes[i]), string(strings, parents[i]), string(strings, countries[i]),
-                    string(strings, timeZones[i]), string(strings, regions[i])));
+            stations.add(new Station(StringTable.at(strings, ids[i]), StringTable.at(strings, names[i]), coordinate(latitudes[i]),
+                    coordinate(longitudes[i]), StringTable.at(strings, parents[i]), StringTable.at(strings, countries[i]),
+                    StringTable.at(strings, timeZones[i]), StringTable.at(strings, regions[i])));
         }
         return stations;
     }
@@ -348,8 +322,8 @@ public class BinaryCacheStore {
         }
         TripInfos tripInfos = new TripInfos(trainNumbers.length);
         for (int trip = 0; trip < trainNumbers.length; trip++) {
-            tripInfos.set(trip, new TripInfo(string(strings, trainNumbers[trip]), string(strings, headsigns[trip]),
-                    string(strings, operators[trip]), earlier.getOrDefault(trip, List.of())));
+            tripInfos.set(trip, new TripInfo(StringTable.at(strings, trainNumbers[trip]), StringTable.at(strings, headsigns[trip]),
+                    StringTable.at(strings, operators[trip]), earlier.getOrDefault(trip, List.of())));
         }
         return tripInfos;
     }
@@ -406,10 +380,6 @@ public class BinaryCacheStore {
             feeds.add(new FeedTimespan(strings[sources[feed]], validity, List.copyOf(earlyEnding), trains));
         }
         return feeds;
-    }
-
-    private static String string(String[] strings, int index) {
-        return index == NO_STRING ? null : strings[index];
     }
 
     private static long coordinateBits(Double degrees) {

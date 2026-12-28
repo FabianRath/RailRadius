@@ -9,6 +9,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.stream.LongStream;
 
 import static com.railradius.service.OsmPbfTestFiles.DATA_BLOB;
@@ -18,6 +20,7 @@ import static com.railradius.service.OsmPbfTestFiles.concat;
 import static com.railradius.service.OsmPbfTestFiles.dense;
 import static com.railradius.service.OsmPbfTestFiles.rawBlob;
 import static com.railradius.service.OsmPbfTestFiles.relation;
+import static com.railradius.service.OsmPbfTestFiles.sortedHeader;
 import static com.railradius.service.OsmPbfTestFiles.way;
 import static com.railradius.service.OsmPbfTestFiles.zlibBlob;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -40,16 +43,47 @@ class OsmPbfReaderTest {
     Path tempDir;
 
     @Test
-    void nodesArriveInFileOrderAcrossManyBlocks() throws IOException {
-        List<Node> nodes = new ArrayList<>();
-
-        OsmPbfReader.readNodes(manyBlocks(), (id, lat, lon) -> nodes.add(new Node(id, lat, lon)));
-
+    void everyWantedNodeOfManyBlocksIsFoundAndNoOther() throws IOException {
         List<Node> expected = new ArrayList<>();
         for (int b = 0; b < BLOCK_COUNT; b++) {
-            for (long id : nodeIds(b)) expected.add(new Node(id, latE7(id), lonE7(id)));
+            // Not every node, and a block without a wanted one
+            for (long id : nodeIds(b)) if (b != 5 && id % 3 == 0) expected.add(new Node(id, latE7(id), lonE7(id)));
         }
-        assertThat(nodes).isEqualTo(expected);
+        long missing = BLOCK_COUNT * IDS_PER_BLOCK;
+        long[] wanted = LongStream.concat(expected.stream().mapToLong(Node::id), LongStream.of(missing)).toArray();
+        Queue<Node> found = new ConcurrentLinkedQueue<>();
+
+        OsmPbfReader.readPositions(manyBlocks(), wanted,
+                (index, lat, lon) -> found.add(new Node(wanted[index], lat, lon)));
+
+        assertThat(found).containsExactlyInAnyOrderElementsOf(expected);
+    }
+
+    @Test
+    void inAFileSortedByTypeOnlyTheBlocksOfTheTypeAreRead() throws IOException {
+        List<String> strings = List.of("", "railway", "rail", "route", "train");
+        byte[] nodes = block(strings, dense(new long[] {1, 2}, new long[] {470_000_000, 471_000_000},
+                new long[] {160_000_000, 161_000_000}));
+        // A block at the border between two types holds both
+        byte[] nodesAndWays = block(strings, dense(new long[] {3}, new long[] {472_000_000}, new long[] {162_000_000}),
+                way(10, 1, 2, 1, 2));
+        byte[] ways = block(strings, way(11, 1, 2, 2, 3));
+        byte[] relations = block(strings, relation(20, new int[] {3}, new int[] {4}, new int[] {0}, new long[] {10},
+                new int[] {1}));
+        Path file = OsmPbfTestFiles.write(tempDir.resolve("sorted.osm.pbf"),
+                zlibBlob(HEADER_BLOB, sortedHeader()), zlibBlob(DATA_BLOB, nodes), zlibBlob(DATA_BLOB, nodesAndWays),
+                zlibBlob(DATA_BLOB, ways), zlibBlob(DATA_BLOB, relations));
+        Queue<Integer> positions = new ConcurrentLinkedQueue<>();
+        List<Long> wayIds = new ArrayList<>();
+        List<Map<String, String>> relationTags = new ArrayList<>();
+
+        OsmPbfReader.readPositions(file, new long[] {1, 2, 3}, (index, lat, lon) -> positions.add(index));
+        OsmPbfReader.readWays(file, "railway", (id, nodeIds, tags) -> wayIds.add(id));
+        OsmPbfReader.readRelations(file, "route", "train", (members, tags) -> relationTags.add(tags));
+
+        assertThat(positions).containsExactlyInAnyOrder(0, 1, 2);
+        assertThat(wayIds).containsExactly(10L, 11L);
+        assertThat(relationTags).containsExactly(Map.of("route", "train"));
     }
 
     @Test
@@ -121,7 +155,7 @@ class OsmPbfReaderTest {
         Path file = OsmPbfTestFiles.write(tempDir.resolve("broken.osm.pbf"), zlibBlob(HEADER_BLOB, new byte[0]),
                 blockBlob(1), broken, blockBlob(2));
 
-        assertThatThrownBy(() -> OsmPbfReader.readNodes(file, (id, lat, lon) -> { }))
+        assertThatThrownBy(() -> OsmPbfReader.readPositions(file, new long[] {1}, (index, lat, lon) -> { }))
                 .isInstanceOf(IOException.class);
     }
 

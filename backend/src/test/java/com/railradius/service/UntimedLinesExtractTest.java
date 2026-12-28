@@ -1,14 +1,12 @@
 package com.railradius.service;
 
 import com.railradius.model.Station;
-import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
 
 import static com.railradius.service.OsmPbfTestFiles.DATA_BLOB;
 import static com.railradius.service.OsmPbfTestFiles.HEADER_BLOB;
@@ -40,6 +38,60 @@ class UntimedLinesExtractTest {
 
     @Test
     void onlyARouteWithoutServedStopsIsUntimedAndNotDrawnWhereACoveredRouteRunsToo() throws IOException {
+        Path file = extract();
+
+        UntimedLinesExtract.UntimedRoutes untimed = UntimedLinesExtract.untimed(TrainRoutes.of(file), STATIONS);
+
+        assertThat(untimed.track()).hasSize(1);
+        assertThat(untimed.track().getFirst()).as("way 12")
+                .isDeepEqualTo(new double[][] {{LONGITUDE, 47.2}, {LONGITUDE, 47.3}});
+        assertThat(untimed.lines()).isEqualTo(new UntimedLineData(
+                List.of(new UntimedLineData.Stop(3, "Upper", 47.2, LONGITUDE),
+                        new UntimedLineData.Stop(4, "Lower", 47.3, LONGITUDE)),
+                List.of(new UntimedLineData.Line("S7", null, null, null, List.of(0, 1)))));
+    }
+
+    @Test
+    void aNewStoreTakesTheRoutesKeptNextToTheExtractAndWritesTheSame() throws IOException {
+        Path extract = extract();
+        TrainRoutes fromExtract = TrainRoutes.extract(extract);
+
+        assertThat(TrainRoutes.of(extract)).usingRecursiveComparison().isEqualTo(fromExtract);
+        assertThat(tempDir.resolve("routes.osm.pbf.routes")).exists();
+        assertThat(TrainRoutes.of(extract)).as("read back").usingRecursiveComparison().isEqualTo(fromExtract);
+    }
+
+    @Test
+    void theRoutesAreReadAgainFromAnotherExtract() throws IOException {
+        TrainRoutes.of(extract());
+        Path empty = OsmPbfTestFiles.write(tempDir.resolve("routes.osm.pbf"), zlibBlob(HEADER_BLOB, new byte[0]));
+
+        assertThat(TrainRoutes.of(empty).routes()).isEmpty();
+    }
+
+    @Test
+    void aStopCountsAsServedWithinAFewHundredMetresOfAStation() {
+        TrainRoutes.Route near = new TrainRoutes.Route(null, null, null, null, new long[] {1},
+                List.of(new UntimedLineData.Stop(1, null, 47.0 + NEAR_DEG, LONGITUDE)));
+        TrainRoutes.Route far = new TrainRoutes.Route(null, null, null, null, new long[] {2},
+                List.of(new UntimedLineData.Stop(2, null, 47.0 + FAR_DEG, LONGITUDE)));
+
+        assertThat(UntimedLinesExtract.untimedWayIds(
+                UntimedLinesExtract.byCovered(List.of(near, far), STATIONS))).containsExactly(2L);
+    }
+
+    @Test
+    void theLinesAreGeoJsonLineStringsInLongitudeLatitudeOrder() {
+        double[][] line = {{LONGITUDE, 47.2}, {LONGITUDE, 47.3}};
+
+        // The whole text: its key order must not change from run to run
+        assertThat(UntimedLinesExtract.geoJson(List.<double[][]>of(line))).isEqualTo(
+                "{\"type\":\"FeatureCollection\",\"features\":[{\"type\":\"Feature\",\"properties\":{},"
+                + "\"geometry\":{\"type\":\"LineString\",\"coordinates\":[[16.0,47.2],[16.0,47.3]]}}]}");
+    }
+
+    /** Way 12 alone is untimed; route S7 rides nodes 3 and 4, which have names. */
+    private Path extract() throws IOException {
         long[] ids = {1, 2, 3, 4, 5};
         long[] lats = {470_000_000, 471_000_000, 472_000_000, 473_000_000, 474_000_000};
         long[] lons = {160_000_000, 160_000_000, 160_000_000, 160_000_000, 160_000_000};
@@ -56,43 +108,8 @@ class UntimedLinesExtractTest {
                         new int[] {NODE, NODE, NODE, WAY, WAY, WAY}),
                 // No stops: nothing tells whether a feed runs it
                 route(new int[] {0}, new long[] {14}, new int[] {WAY}));
-        Path file = OsmPbfTestFiles.write(tempDir.resolve("routes.osm.pbf"), zlibBlob(HEADER_BLOB, new byte[0]),
+        return OsmPbfTestFiles.write(tempDir.resolve("routes.osm.pbf"), zlibBlob(HEADER_BLOB, new byte[0]),
                 zlibBlob(DATA_BLOB, block(STRINGS, dense(ids, lats, lons, nodeTags), ways, relations)));
-
-        UntimedLinesExtract.UntimedRoutes untimed = UntimedLinesExtract.extract(file, STATIONS);
-        Map<Long, List<UntimedLinesExtract.Position>> lines = untimed.track();
-
-        assertThat(lines).containsOnlyKeys(12L);
-        assertThat(lines.get(12L)).containsExactly(new UntimedLinesExtract.Position(47.2, LONGITUDE),
-                new UntimedLinesExtract.Position(47.3, LONGITUDE));
-        assertThat(untimed.lines()).isEqualTo(new UntimedLineData(
-                List.of(new UntimedLineData.Stop(3, "Upper", 47.2, LONGITUDE),
-                        new UntimedLineData.Stop(4, "Lower", 47.3, LONGITUDE)),
-                List.of(new UntimedLineData.Line("S7", null, null, null, List.of(0, 1)))));
-    }
-
-    @Test
-    void aStopCountsAsServedWithinAFewHundredMetresOfAStation() {
-        UntimedLinesExtract.TrainRoute near = new UntimedLinesExtract.TrainRoute(Map.of(), new long[] {1},
-                List.of(new UntimedLineData.Stop(1, null, 47.0 + NEAR_DEG, LONGITUDE)));
-        UntimedLinesExtract.TrainRoute far = new UntimedLinesExtract.TrainRoute(Map.of(), new long[] {2},
-                List.of(new UntimedLineData.Stop(2, null, 47.0 + FAR_DEG, LONGITUDE)));
-
-        assertThat(UntimedLinesExtract.untimedWayIds(
-                UntimedLinesExtract.byCovered(List.of(near, far), STATIONS))).containsExactly(2L);
-    }
-
-    @Test
-    void theLinesAreGeoJsonLineStringsInLongitudeLatitudeOrder() {
-        List<UntimedLinesExtract.Position> line = List.of(new UntimedLinesExtract.Position(47.2, LONGITUDE),
-                new UntimedLinesExtract.Position(47.3, LONGITUDE));
-
-        Map<String, Object> collection = UntimedLinesExtract.featureCollection(List.of(line));
-
-        assertThat(collection).containsEntry("type", "FeatureCollection");
-        assertThat(collection.get("features")).asInstanceOf(InstanceOfAssertFactories.LIST).singleElement()
-                .extracting("geometry").extracting("coordinates")
-                .isEqualTo(new double[][] {{LONGITUDE, 47.2}, {LONGITUDE, 47.3}});
     }
 
     private static byte[] route(int[] roles, long[] memberIds, int[] memberTypes) {
