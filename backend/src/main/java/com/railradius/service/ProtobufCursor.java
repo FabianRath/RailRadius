@@ -1,8 +1,11 @@
 package com.railradius.service;
 
+import java.util.Arrays;
+
 /**
- * Reads the fields of one protobuf message in a byte array, in file order, for the OSM extract reader (#110). Only
- * the wire types an .osm.pbf file uses: varints, 64- and 32-bit values and length-delimited fields.
+ * Reads the fields of one protobuf message, or the values of one packed list, in a byte array, in order, for the OSM
+ * extract reader (#110). Only the wire types an .osm.pbf file uses: varints, 64- and 32-bit values and
+ * length-delimited fields. One cursor is opened on message after message, as a planet's extract holds billions.
  */
 final class ProtobufCursor {
 
@@ -12,20 +15,39 @@ final class ProtobufCursor {
     private static final int FIXED32 = 5;
     private static final int WIRE_TYPE_BITS = 3;
     private static final int WIRE_TYPE_MASK = 7;
+    private static final byte[] NOTHING = {};
 
-    private final byte[] buffer;
-    private final int end;
+    private byte[] buffer = NOTHING;
+    private int start;
     private int position;
+    private int end;
     private int tag;
 
-    ProtobufCursor(byte[] buffer) {
-        this(buffer, 0, buffer.length);
+    /** A closed cursor, which holds nothing until it is opened. */
+    ProtobufCursor() {
     }
 
-    private ProtobufCursor(byte[] buffer, int offset, int length) {
-        this.buffer = buffer;
-        this.position = offset;
-        this.end = offset + length;
+    ProtobufCursor(byte[] buffer) {
+        at(buffer, 0, buffer.length);
+    }
+
+    /** Opens the bytes from start up to end. */
+    ProtobufCursor at(byte[] bytes, int from, int to) {
+        buffer = bytes;
+        start = from;
+        position = from;
+        end = to;
+        return this;
+    }
+
+    /** Empties the cursor, for an object that lacks the field. */
+    void close() {
+        at(NOTHING, 0, 0);
+    }
+
+    /** Goes back to the start of the message or list. */
+    void rewind() {
+        position = start;
     }
 
     /** Moves to the next field; false at the end of the message. */
@@ -44,9 +66,12 @@ final class ProtobufCursor {
     }
 
     long varint() {
-        long value = 0;
-        for (int shift = 0; ; shift += 7) {
-            byte b = buffer[position++];
+        byte b = buffer[position++];
+        // Most values are deltas and string numbers of one byte
+        if (b >= 0) return b;
+        long value = b & 0x7f;
+        for (int shift = 7; ; shift += 7) {
+            b = buffer[position++];
             value |= (long) (b & 0x7f) << shift;
             if (b >= 0) return value;
         }
@@ -58,20 +83,28 @@ final class ProtobufCursor {
         return (raw >>> 1) ^ -(raw & 1);
     }
 
-    /** The current length-delimited field as a cursor of its own: a nested message or a packed list. */
-    ProtobufCursor message() {
+    /** Opens the current length-delimited field, a nested message or a packed list, in another cursor. */
+    ProtobufCursor open(ProtobufCursor nested) {
         int length = (int) varint();
-        ProtobufCursor nested = new ProtobufCursor(buffer, position, length);
+        nested.at(buffer, position, position + length);
         position += length;
         return nested;
     }
 
     byte[] bytes() {
         int length = (int) varint();
-        byte[] value = new byte[length];
-        System.arraycopy(buffer, position, value, 0, length);
+        byte[] value = Arrays.copyOfRange(buffer, position, position + length);
         position += length;
         return value;
+    }
+
+    /** Where the opened bytes begin and end in their array, for what is read from there again later. */
+    int start() {
+        return start;
+    }
+
+    int end() {
+        return end;
     }
 
     void skip() {

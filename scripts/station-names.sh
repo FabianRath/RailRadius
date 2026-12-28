@@ -4,7 +4,7 @@
 # their names copies (scripts/rail-extract.sh), brings the Wikipedia titles of their cities and towns up to date in
 # backend/data/station-names/wikipedia-titles.json, asking Wikidata only for places that file lacks or holds for too
 # long, and writes backend/data/station-names.json with its build info, which the backend reads at start. The
-# languages are those of the interface's catalogues (frontend/js/i18n/). Needs Java 25, Maven, osmium-tool and access
+# languages are those of the interface's catalogues (frontend/js/i18n/). Needs Java 25, Maven and access
 # to query.wikidata.org.
 # world: the planet's names copy, which covers every feed.
 # Usage: scripts/station-names.sh [europe|world]

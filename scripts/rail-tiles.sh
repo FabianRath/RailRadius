@@ -10,7 +10,8 @@
 # store too. That one holds the rail lines without timetable (#247): the track of the OSM train routes that no station
 # of the store covers, whose stops go into backend/data/untimed-lines.json, which the network reach rides (#297). The
 # dev area is checked against the dev store, Europe and the world against the full one, so build that store first. The
-# layers and what they are made from are kept in the work dir. Needs Java 25, Maven and osmium-tool.
+# layers and what they are made from are kept in the work dir. Needs Java 25, Maven and osmium-tool (for the merge and
+# the bounds).
 # With extracts, only the extracts and their copies are brought up to date, for scripts/map-files.sh.
 # Usage: scripts/rail-tiles.sh [europe|world] [extracts]
 set -euo pipefail

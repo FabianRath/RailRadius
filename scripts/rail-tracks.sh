@@ -2,7 +2,7 @@
 # Builds the track network (#110) into backend/data/rail-tracks.bin, which the backend routes journeys on so their
 # lines follow the tracks. Reads the OSM extracts that scripts/rail-tiles.sh downloads (run that first), from the
 # same work dir (RAIL_TILES_WORK), so the lines follow the tracks the rail tiles draw; like it, their rail-only copies
-# (#142, scripts/rail-extract.sh). Needs Java 25, Maven and osmium-tool.
+# (#142, scripts/rail-extract.sh). Needs Java 25 and Maven.
 # A running backend reads the file at its next start.
 # world: Europe and the regions beyond it that have feeds (#202, scripts/track-regions.txt), taken from the planet's
 # rail-only copy that scripts/rail-tiles.sh world writes; not the whole planet, whose network would take ~3x Europe's

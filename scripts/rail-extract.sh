@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Writes two small copies next to an OSM extract <name>.osm.pbf, each rebuilt only when it was not made from the extract
-# as it is now. Needs osmium-tool (docs/decisions.md, #139).
+# as it is now. Needs Java 25 and Maven.
 # - <name>.rail.osm.pbf (#140), the input of scripts/rail-tiles.sh and scripts/rail-tracks.sh, about 1 % of the
 #   extract: every way with a railway tag, all its tags, and the nodes it references; and the train routes
 #   (route=train relations) with their members, for the lines without timetable (#247, UntimedLinesExtract). The
@@ -9,13 +9,16 @@
 # - <name>.names.osm.pbf (#205), the input of scripts/station-names.sh: the place nodes (city, town, village) and the
 #   station and halt nodes, with all their tags. Only nodes: places and stations mapped as areas are rare, and
 #   reading an area's position would need its nodes too.
-# osmium keeps the header (bounding box, osmosis_replication_*), which Planetiler reads for the bounds and copies into
-# metadata.json. When both copies are due, one pass over the extract writes what both need and each is cut from that:
-# reading the extract is the slow part (the planet: 20 min). The .part files keep an interrupted run from passing for
-# a finished one; each run has its own, as the osmium of a killed one may still write. Next to each copy its record
-# (<copy>.filter) holds its filter, the extract's size and time from before the pass and the copy's own: a changed
-# filter writes it again, and so does a copy that was replaced, another extract, also one with an older time (a download
-# can keep the server's), or one put in place while the old one was read, which is an error besides.
+# The copies hold what "osmium tags-filter" would write, but OsmExtractFilter reads the extract once for both, where
+# osmium reads it four times for the relations alone (#416): reading is the slow part (the planet: 96 GB from a hard
+# disk). The extract must be sorted (nodes, ways, relations, each by ID) and say so in its header, as Geofabrik's and
+# the planet do; any other is refused ("osmium sort" makes it one). The copies keep the header (bounding box,
+# osmosis_replication_*), which Planetiler reads for the bounds and copies into metadata.json. The .part files keep an
+# interrupted run from passing for a finished one; each run has its own, as the Java of a killed one may still write.
+# Next to each copy its record (<copy>.filter) holds its filter, the filter program's version, the extract's size and
+# time from before the read and the copy's own: a changed filter or version writes it again, and so does a copy that was
+# replaced, another extract, also one with an older time (a download can keep the server's), or one put in place while
+# the old one was read, which is an error besides.
 # Usage: scripts/rail-extract.sh <work dir>/<name>.osm.pbf
 set -euo pipefail
 # From where the caller stands, as this script goes to the repo root
@@ -28,6 +31,8 @@ rail=$base.rail.osm.pbf
 names=$base.names.osm.pbf
 RAIL_FILTER=(w/railway r/route=train)
 NAMES_FILTER=(n/place=city,town,village n/railway=station,halt)
+# Raised by hand when a change to OsmExtractFilter changes what the copies hold: the existing ones are written again
+FILTER_VERSION=1
 
 # Two scripts of one run may ask for the same copies at the same time
 hold_lock "$base.lock"
@@ -36,38 +41,34 @@ state=$(file_state "$src")
 rm -f "$base".*.osm.pbf.*.part 2> /dev/null || true
 
 # origin <copy> <filter>...: what the copy's .filter file says when it is up to date
-origin() { printf '%s\n' "${*:2}" "$state" "$(file_state "$1")"; }
+origin() { printf '%s\n' "${*:2}" "version $FILTER_VERSION" "$state" "$(file_state "$1")"; }
 # stale <copy> <filter>...
 stale() { [[ ! -f "$1" || "$(cat "$1.filter" 2> /dev/null)" != "$(origin "$@")" ]]; }
 # finish <copy> <filter>...: moves the copy in place, then records what it was made of. Before that the old record goes,
 # so a run that is killed in between leaves a copy without one
 finish() {
-  [[ "$(file_state "$src")" == "$state" ]] || { echo "$src was replaced while it was read: run this again" >&2; exit 1; }
+  [[ "$(file_state "$src")" == "$state" ]] || { echo "$src was replaced while it was read: run again" >&2; exit 1; }
   rm -f "$1.filter"
   mv "$1.$$.part" "$1"
   origin "$@" > "$1.filter"
 }
-# filter <input> <output> <expression>...; writes <output>.<process>.part
-filter() {
-  osmium tags-filter "$1" "${@:3}" --input-format=pbf --overwrite --output-format=pbf --output="$2.$$.part" \
-    --no-progress
+due=()
+options=()
+# want <copy> <filter>...: the copy is written by this run, into <copy>.<process>.part
+want() {
+  stale "$@" || return 0
+  due+=("$1")
+  options+=("--output=$(native_path "$1.$$.part")" "${@:2}")
 }
 
-if stale "$rail" "${RAIL_FILTER[@]}" && stale "$names" "${NAMES_FILTER[@]}"; then
-  echo "Writing $rail and $names"
-  both=$base.rail-names.osm.pbf
-  filter "$src" "$both" "${RAIL_FILTER[@]}" "${NAMES_FILTER[@]}"
-  filter "$both.$$.part" "$rail" "${RAIL_FILTER[@]}"
-  filter "$both.$$.part" "$names" "${NAMES_FILTER[@]}"
-  rm "$both.$$.part"
-  finish "$rail" "${RAIL_FILTER[@]}"
-  finish "$names" "${NAMES_FILTER[@]}"
-elif stale "$rail" "${RAIL_FILTER[@]}"; then
-  echo "Writing $rail"
-  filter "$src" "$rail" "${RAIL_FILTER[@]}"
-  finish "$rail" "${RAIL_FILTER[@]}"
-elif stale "$names" "${NAMES_FILTER[@]}"; then
-  echo "Writing $names"
-  filter "$src" "$names" "${NAMES_FILTER[@]}"
-  finish "$names" "${NAMES_FILTER[@]}"
-fi
+want "$rail" "${RAIL_FILTER[@]}"
+want "$names" "${NAMES_FILTER[@]}"
+(( ${#due[@]} )) || exit 0
+echo "Writing ${due[0]}${due[1]:+ and ${due[1]}}"
+jar=$(backend_jar)
+# Its log to stderr, so that stdout says only what is written
+java -Xmx3g -cp "$(native_path "$jar")" -Dloader.main=com.railradius.service.OsmExtractFilter \
+  org.springframework.boot.loader.launch.PropertiesLauncher "$(native_path "$src")" "${options[@]}" >&2
+for copy in "${due[@]}"; do
+  if [[ "$copy" == "$rail" ]]; then finish "$rail" "${RAIL_FILTER[@]}"; else finish "$names" "${NAMES_FILTER[@]}"; fi
+done
