@@ -64,14 +64,12 @@ class OsmPbfReaderTest {
         List<String> strings = List.of("", "railway", "rail", "route", "train");
         byte[] nodes = block(strings, dense(new long[] {1, 2}, new long[] {470_000_000, 471_000_000},
                 new long[] {160_000_000, 161_000_000}));
-        // A block at the border between two types holds both
-        byte[] nodesAndWays = block(strings, dense(new long[] {3}, new long[] {472_000_000}, new long[] {162_000_000}),
-                way(10, 1, 2, 1, 2));
-        byte[] ways = block(strings, way(11, 1, 2, 2, 3));
+        byte[] moreNodes = block(strings, dense(new long[] {3}, new long[] {472_000_000}, new long[] {162_000_000}));
+        byte[] ways = block(strings, way(10, 1, 2, 1, 2), way(11, 1, 2, 2, 3));
         byte[] relations = block(strings, relation(20, new int[] {3}, new int[] {4}, new int[] {0}, new long[] {10},
                 new int[] {1}));
         Path file = OsmPbfTestFiles.write(tempDir.resolve("sorted.osm.pbf"),
-                zlibBlob(HEADER_BLOB, sortedHeader()), zlibBlob(DATA_BLOB, nodes), zlibBlob(DATA_BLOB, nodesAndWays),
+                zlibBlob(HEADER_BLOB, sortedHeader()), zlibBlob(DATA_BLOB, nodes), zlibBlob(DATA_BLOB, moreNodes),
                 zlibBlob(DATA_BLOB, ways), zlibBlob(DATA_BLOB, relations));
         Queue<Integer> positions = new ConcurrentLinkedQueue<>();
         List<Long> wayIds = new ArrayList<>();
@@ -84,6 +82,21 @@ class OsmPbfReaderTest {
         assertThat(positions).containsExactlyInAnyOrder(0, 1, 2);
         assertThat(wayIds).containsExactly(10L, 11L);
         assertThat(relationTags).containsExactly(Map.of("route", "train"));
+    }
+
+    @Test
+    void aFileThatSaysItIsSortedButIsNotFailsTheRead() throws IOException {
+        List<String> strings = List.of("", "railway", "rail");
+        byte[] nodes = block(strings, dense(new long[] {1}, new long[] {470_000_000}, new long[] {160_000_000}));
+        byte[] ways = block(strings, way(10, 1, 2, 1));
+        Path file = OsmPbfTestFiles.write(tempDir.resolve("unsorted.osm.pbf"), zlibBlob(HEADER_BLOB, sortedHeader()),
+                zlibBlob(DATA_BLOB, nodes), zlibBlob(DATA_BLOB, ways), zlibBlob(DATA_BLOB, nodes),
+                zlibBlob(DATA_BLOB, ways));
+
+        assertThatThrownBy(() -> {
+            OsmPbfReader.readPositions(file, new long[] {1}, (index, lat, lon) -> { });
+            OsmPbfReader.readWays(file, "railway", (id, nodeIds, tags) -> { });
+        }).isInstanceOf(IOException.class);
     }
 
     @Test

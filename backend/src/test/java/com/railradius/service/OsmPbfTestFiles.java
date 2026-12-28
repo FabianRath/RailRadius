@@ -128,11 +128,11 @@ final class OsmPbfTestFiles {
         return out.toByteArray();
     }
 
-    private static byte[] bytesField(int field, byte[] content) {
+    static byte[] bytesField(int field, byte[] content) {
         return concat(varint((long) field << 3 | 2), varint(content.length), content);
     }
 
-    private static byte[] varintField(int field, long value) {
+    static byte[] varintField(int field, long value) {
         return concat(varint((long) field << 3), varint(value));
     }
 

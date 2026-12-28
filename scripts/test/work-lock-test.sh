@@ -36,8 +36,14 @@ for pid in "${pids[@]}"; do wait "$pid" || fail "a run failed"; done
 mkdir "$dir/work/.lock"
 echo $$ > "$dir/work/.lock/pid"
 for script in map-files rail-tracks station-names; do
-  RAIL_TILES_WORK="$dir/work" timeout 3 "scripts/$script.sh" world > "$dir/$script.log" 2>&1 && fail "$script ran"
-  grep -q "Waiting for another run" "$dir/$script.log" || fail "$script did not wait: $(cat "$dir/$script.log")"
+  RAIL_TILES_WORK="$dir/work" timeout 60 "scripts/$script.sh" world > "$dir/$script.log" 2>&1 & run=$!
+  # Until it says so, however busy the machine is, or ends without
+  until grep -q "Waiting for another run" "$dir/$script.log"; do
+    kill -0 "$run" 2> /dev/null || fail "$script did not wait: $(cat "$dir/$script.log")"
+    sleep 0.1
+  done
+  kill "$run"
+  ! wait "$run" 2> /dev/null || fail "$script ran"
 done
 grep -q 'hold_lock "$WORK/.lock"' scripts/rail-tiles.sh || fail "rail-tiles takes no lock"
 touch "$dir/file"
