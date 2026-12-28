@@ -105,7 +105,8 @@ trap 'rm -rf "$out"' EXIT
 not_dev_area() {
     local info=$data/$1.build.json
     [[ -f "$info" ]] || die "$data/$1 has no build info, so it can't be told from the dev area's; build it again"
-    grep -qE '"(europe|planet)' "$info" \
+    # With the dot, as Planetiler's jar is among the tiles' inputs too
+    grep -qE '"(europe|planet)\.' "$info" \
         || die "$data/$1 is built for the dev area, not the world: RAIL_TILES_WORK=... scripts/${2}.sh world"
 }
 

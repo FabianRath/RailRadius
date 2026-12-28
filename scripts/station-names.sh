@@ -10,6 +10,8 @@
 # Usage: scripts/station-names.sh [europe|world]
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/lib/backend-jar.sh
+source scripts/lib/work-lock.sh
 WORK=${RAIL_TILES_WORK:-backend/data/osm-rail}
 TITLES=backend/data/station-names/wikipedia-titles.json
 DATA=backend/data/station-names.json
@@ -20,8 +22,8 @@ elif [[ "${1:-}" == world ]]; then
 else
   NAMES="austria hungary slovakia"
 fi
-native_path() { cygpath -m "$1" 2> /dev/null || echo "$1"; }
 
+hold_lock "$WORK/.lock"
 extracts=()
 for name in $NAMES; do
   extract="$WORK/$name.osm.pbf"
@@ -36,7 +38,6 @@ for name in $NAMES; do
 done
 languages=$(ls frontend/js/i18n/*.js | xargs -n 1 basename | sed 's/\.js$//' | paste -sd, -)
 mkdir -p "$(dirname "$TITLES")"
-mvn -q -f backend/pom.xml package -DskipTests
-jar=$(ls backend/target/railradius-backend-*.jar)
-java -cp "$(native_path "$jar")" -Dloader.main=com.railradius.service.StationNameSources \
+jar=$(backend_jar)
+java -Xmx2g -cp "$(native_path "$jar")" -Dloader.main=com.railradius.service.StationNameSources \
   org.springframework.boot.loader.launch.PropertiesLauncher "$(native_path "$TITLES")" "$(native_path "$DATA")"   "$languages" "${extracts[@]}"

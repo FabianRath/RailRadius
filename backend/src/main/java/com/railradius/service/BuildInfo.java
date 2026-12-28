@@ -19,8 +19,8 @@ import java.util.Optional;
  * the input names, which the header lacks. The hash ties the two together, so build info left over from another
  * build (a file rolled back without it) is noticed at startup without hashing the data file.
  *
- * @param sourceHash hex, as the data file's header holds it; for the rail tiles, of what scripts/rail-tiles.sh built
- *                   them from
+ * @param sourceHash hex, as the data file's header holds it; for a file without one (the rail tiles, the untimed lines,
+ *                   the station names), of the file itself
  * @param inputs     the files it was built from, by name
  * @param timeZones  the version of the time zone data it was built with ("2026f"); null where scripts wrote the info
  */

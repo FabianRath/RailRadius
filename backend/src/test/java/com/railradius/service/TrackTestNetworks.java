@@ -21,7 +21,11 @@ final class TrackTestNetworks {
 
     /** A - M - C */
     static TrackNetwork bend() {
-        return network(new double[][] {{A_LAT, A_LON}, {M_LAT, M_LON}, {C_LAT, C_LON}}, 0, 1, 1, 2);
+        return new TrackNetwork(bendTrack());
+    }
+
+    static TrackNetwork.Track bendTrack() {
+        return track(new double[][] {{A_LAT, A_LON}, {M_LAT, M_LON}, {C_LAT, C_LON}}, new int[] {0, 1, 1, 2});
     }
 
     /** A - FAR - C */
@@ -31,7 +35,11 @@ final class TrackTestNetworks {
 
     /** A - M - C as rail, and a light rail line straight from A to C */
     static TrackNetwork bendWithLightRailChord() {
-        return network(new double[][] {{A_LAT, A_LON}, {M_LAT, M_LON}, {C_LAT, C_LON}}, new int[] {0, 1, 1, 2},
+        return new TrackNetwork(bendWithLightRailChordTrack());
+    }
+
+    static TrackNetwork.Track bendWithLightRailChordTrack() {
+        return track(new double[][] {{A_LAT, A_LON}, {M_LAT, M_LON}, {C_LAT, C_LON}}, new int[] {0, 1, 1, 2},
                 new int[] {0, 2});
     }
 
@@ -58,6 +66,10 @@ final class TrackTestNetworks {
 
     /** Nodes as {lat, lon}, then the pieces of each kind in TrackNetwork.Kind's order, each as pairs of node indices. */
     static TrackNetwork network(double[][] vertices, int[]... edgeEndsByKind) {
+        return new TrackNetwork(track(vertices, edgeEndsByKind));
+    }
+
+    private static TrackNetwork.Track track(double[][] vertices, int[]... edgeEndsByKind) {
         int[] latE7 = new int[vertices.length];
         int[] lonE7 = new int[vertices.length];
         for (int v = 0; v < vertices.length; v++) {

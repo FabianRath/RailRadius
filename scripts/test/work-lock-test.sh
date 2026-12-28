@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Checks scripts/lib/work-lock.sh: runs at the same moment go one after the other, a lock whose holder was killed is
+# taken over, what a run starts passes, and every map script waits for the lock of the work folder.
+# Usage: scripts/test/work-lock-test.sh
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+fail() { echo "FAIL: $1" >&2; exit 1; }
+
+cat > "$dir/count.sh" <<'RUN'
+set -euo pipefail
+source scripts/lib/work-lock.sh
+hold_lock "$1/work/.lock"
+n=$(cat "$1/count" 2> /dev/null || echo 0)
+sleep 0.05
+echo $((n + 1)) > "$1/count"
+RUN
+# The first find a lock whose holder is gone: exactly one of them may take it away
+mkdir -p "$dir/work/.lock"
+bash -c 'echo $$' > "$dir/work/.lock/pid"
+pids=()
+for _ in {1..12}; do bash "$dir/count.sh" "$dir" 2> /dev/null & pids+=($!); done
+for pid in "${pids[@]}"; do wait "$pid" || fail "a run failed"; done
+[[ "$(cat "$dir/count")" == 12 ]] || fail "$(cat "$dir/count") of 12 runs counted: two ran at once"
+[[ ! -e "$dir/work/.lock" ]] || fail "lock left behind"
+
+(
+  source scripts/lib/work-lock.sh
+  hold_lock "$dir/work/.lock"
+  bash "$dir/count.sh" "$dir"
+)
+[[ "$(cat "$dir/count")" == 13 ]] || fail "a script started by the holder did not pass"
+
+# While this test holds the work folder, no script gets past the lock: with nothing in the folder they would fail
+mkdir "$dir/work/.lock"
+echo $$ > "$dir/work/.lock/pid"
+for script in map-files rail-tracks station-names; do
+  RAIL_TILES_WORK="$dir/work" timeout 3 "scripts/$script.sh" world > "$dir/$script.log" 2>&1 && fail "$script ran"
+  grep -q "Waiting for another run" "$dir/$script.log" || fail "$script did not wait: $(cat "$dir/$script.log")"
+done
+grep -q 'hold_lock "$WORK/.lock"' scripts/rail-tiles.sh || fail "rail-tiles takes no lock"
+touch "$dir/file"
+if timeout 20 bash -c 'source scripts/lib/work-lock.sh; hold_lock "$1/file/sub/.lock"' _ "$dir" 2> /dev/null; then
+  fail "a lock that can't be made was held"
+elif [[ $? == 124 ]]; then
+  fail "waited for a lock that can't be made"
+fi
+echo "work-lock: OK"

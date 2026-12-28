@@ -9,18 +9,21 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.LongStream;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /**
  * Builds the {@link TrackNetwork} file from OSM extracts (#110), run by scripts/rail-tracks.sh. Two passes over each
  * extract: the running track's ways, then the positions of their nodes. OSM node IDs are the same in every extract,
- * so extracts of neighbouring countries join at the border.
+ * so extracts of neighbouring countries join at the border. Of the planet only the ways that touch a region we have
+ * feeds of are taken ({@link TrackRegions}), each whole, as a cut of the planet by the regions' boxes would hold them.
  */
 @Slf4j
 public final class TrackNetworkExtract {
@@ -42,75 +45,123 @@ public final class TrackNetworkExtract {
     private static final Set<String> CONSTRUCTION_USAGE = Set.of("main", "branch");
     private static final String USAGE = "usage";
     private static final String SERVICE = "service";
+    // Below every edge, so it sorts first
+    private static final long NO_EDGE = -1;
     private static final String PART_SUFFIX = ".part";
 
     private TrackNetworkExtract() {
     }
 
-    /** Arguments: the network file to write, then one or more .osm.pbf extracts. */
+    /** An extract to take the track from, only that of the regions if there are any. */
+    record Source(Path extract, Optional<Path> regions) {
+
+        private static final String REGIONS_SEPARATOR = "@";
+
+        static Source of(String argument) {
+            int at = argument.lastIndexOf(REGIONS_SEPARATOR);
+            return at < 0 ? new Source(Path.of(argument), Optional.empty())
+                    : new Source(Path.of(argument.substring(0, at)), Optional.of(Path.of(argument.substring(at + 1))));
+        }
+
+        Stream<Path> files() {
+            return Stream.concat(Stream.of(extract), regions.stream());
+        }
+    }
+
+    /**
+     * Arguments: the network file to write, then one or more .osm.pbf extracts, each followed by @ and a region file if
+     * only its track in those regions counts. Does nothing when the network was built from the same.
+     */
     public static void main(String[] args) throws IOException {
         if (args.length < 2) {
-            throw new IllegalArgumentException("Usage: TrackNetworkExtract <network file> <extract.osm.pbf>...");
+            throw new IllegalArgumentException(
+                    "Usage: TrackNetworkExtract <network file> <extract.osm.pbf>[@<regions.txt>]...");
         }
-        List<Path> extracts = Arrays.stream(args, 1, args.length).map(Path::of).toList();
-        long startMs = System.currentTimeMillis();
-        TrackNetwork network = extract(extracts);
+        List<Source> sources = Arrays.stream(args, 1, args.length).map(Source::of).toList();
         Path file = Path.of(args[0]);
+        try (var _ = BuildLock.hold(file)) {
+            build(file, sources);
+        }
+    }
+
+    private static void build(Path file, List<Source> sources) throws IOException {
+        List<Path> inputs = sources.stream().flatMap(Source::files).toList();
+        BuildStamp stamp = BuildStamp.of(TrackNetworkExtract.class).files(inputs);
+        List<Path> files = List.of(file, BuildInfo.fileOf(file));
+        if (stamp.isOf(files, LocalDate.now())) {
+            log.info("Track network in {} is up to date", file);
+            return;
+        }
+        long startMs = System.currentTimeMillis();
+        TrackNetwork.Track track = extract(sources);
         Path part = file.resolveSibling(file.getFileName() + PART_SUFFIX);
-        byte[] hash = hash(extracts);
-        network.write(part, hash);
+        byte[] hash = hash(inputs);
+        track.write(part, hash);
         // A start never reads half a network
         Files.move(part, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        BuildInfo.write(file, hash, extracts);
-        log.info("Track network: {} points, {} junctions, {} chains from {} extracts in {} s", network.pointCount(),
-                network.junctionCount(), network.chainCount(), extracts.size(),
+        BuildInfo.write(file, hash, inputs);
+        stamp.write(files, LocalDate.MAX);
+        log.info("Track network: {} points, {} junctions, {} chains from {} extracts in {} s", track.latE7().length,
+                track.junctionCount(), track.chainFrom().length, sources.size(),
                 (System.currentTimeMillis() - startMs) / 1000);
     }
 
-    static TrackNetwork extract(List<Path> extracts) throws IOException {
+    static TrackNetwork.Track extract(List<Source> sources) throws IOException {
         TrackNetwork.Kind[] kinds = TrackNetwork.Kind.values();
-        List<List<long[]>> waysByKind = Arrays.stream(kinds).<List<long[]>>map(kind -> new ArrayList<>()).toList();
-        for (Path extract : extracts) {
-            OsmPbfReader.readWays(extract, RAILWAY, (id, nodeIds, tags) ->
-                    kindOf(tags).ifPresent(kind -> waysByKind.get(kind.ordinal()).add(nodeIds)));
-        }
-        long[] nodeIds = waysByKind.stream().flatMap(List::stream).flatMapToLong(Arrays::stream)
-                .sorted().distinct().toArray();
-        int[] latE7 = new int[nodeIds.length];
-        int[] lonE7 = new int[nodeIds.length];
-        boolean[] found = new boolean[nodeIds.length];
-        for (Path extract : extracts) {
-            OsmPbfReader.readNodes(extract, (id, lat, lon) -> {
-                int node = Arrays.binarySearch(nodeIds, id);
-                if (node < 0) return;
-                latE7[node] = lat;
-                lonE7[node] = lon;
-                found[node] = true;
-            });
-        }
+        List<List<long[]>> waysByKind = emptyLists();
+        List<NodePositions> positions = new ArrayList<>();
+        for (Source source : sources) positions.add(read(source, waysByKind));
+        NodePositions nodes = NodePositions.of(positions.stream().map(NodePositions::nodeIds).toList());
+        // An extract's position of a node counts before those of the extracts in front of it: they may be of another day
+        positions.forEach(nodes::fillFrom);
         // A way can name a node its extract lacks; such nodes are left out with their edges
-        int[] vertexOf = new int[nodeIds.length];
+        int nodeCount = nodes.nodeIds().length;
+        int[] vertexOf = new int[nodeCount];
+        int[] latE7 = new int[nodeCount];
+        int[] lonE7 = new int[nodeCount];
         int vertexCount = 0;
-        for (int node = 0; node < nodeIds.length; node++) {
-            vertexOf[node] = found[node] ? vertexCount++ : -1;
-            if (found[node]) {
-                latE7[vertexOf[node]] = latE7[node];
-                lonE7[vertexOf[node]] = lonE7[node];
-            }
+        for (int node = 0; node < nodeCount; node++) {
+            if (!nodes.found()[node]) continue;
+            latE7[vertexCount] = nodes.latE7()[node];
+            lonE7[vertexCount] = nodes.lonE7()[node];
+            vertexOf[node] = vertexCount++;
         }
         // A piece of two kinds is of the cheaper one
-        long[][] edgesByKind = new long[kinds.length][];
-        long[] cheaperEdges = new long[0];
-        for (int k = 0; k < kinds.length; k++) {
-            long[] cheaper = cheaperEdges;
-            edgesByKind[k] = edges(waysByKind.get(k), nodeIds, vertexOf)
-                    .filter(edge -> Arrays.binarySearch(cheaper, edge) < 0).toArray();
-            cheaperEdges = LongStream.concat(Arrays.stream(cheaper), Arrays.stream(edgesByKind[k])).sorted().toArray();
+        List<long[]> edgesByKind = new ArrayList<>();
+        for (List<long[]> ways : waysByKind) {
+            edgesByKind.add(Arrays.stream(edges(ways, nodes, vertexOf)).parallel().filter(edge ->
+                    edgesByKind.stream().noneMatch(cheaper -> Arrays.binarySearch(cheaper, edge) >= 0)).toArray());
         }
         log.info("Ways by kind {}, {} nodes, {} not in the extracts",
                 Arrays.stream(kinds).map(kind -> kind + " " + waysByKind.get(kind.ordinal()).size()).toList(),
-                nodeIds.length, nodeIds.length - vertexCount);
-        return TrackNetwork.of(Arrays.copyOf(latE7, vertexCount), Arrays.copyOf(lonE7, vertexCount), edgesByKind);
+                nodeCount, nodeCount - vertexCount);
+        return TrackNetwork.of(Arrays.copyOf(latE7, vertexCount), Arrays.copyOf(lonE7, vertexCount),
+                edgesByKind.toArray(long[][]::new));
+    }
+
+    /** Adds the nodes of each way of the source's running track to its kind's list and returns their positions. */
+    private static NodePositions read(Source source, List<List<long[]>> waysByKind) throws IOException {
+        List<List<long[]>> ways = emptyLists();
+        OsmPbfReader.readWays(source.extract, RAILWAY, (id, nodeIds, tags) ->
+                kindOf(tags).ifPresent(kind -> ways.get(kind.ordinal()).add(nodeIds)));
+        NodePositions nodes = NodePositions.of(ways.stream().flatMap(List::stream).toList());
+        nodes.read(source.extract);
+        if (source.regions.isPresent()) {
+            TrackRegions regions = TrackRegions.read(source.regions.get());
+            ways.replaceAll(ofKind -> ofKind.parallelStream().filter(way -> touches(way, nodes, regions)).toList());
+        }
+        for (int k = 0; k < ways.size(); k++) waysByKind.get(k).addAll(ways.get(k));
+        return source.regions.isEmpty() ? nodes : nodes.only(ways.stream().flatMap(List::stream).toList());
+    }
+
+    private static boolean touches(long[] way, NodePositions nodes, TrackRegions regions) {
+        return Arrays.stream(way).map(nodes::indexOf)
+                .anyMatch(node -> node >= 0 && regions.contain(nodes.latE7()[(int) node], nodes.lonE7()[(int) node]));
+    }
+
+    private static List<List<long[]>> emptyLists() {
+        return new ArrayList<>(Arrays.stream(TrackNetwork.Kind.values())
+                .<List<long[]>>map(kind -> new ArrayList<>()).toList());
     }
 
     private static Optional<TrackNetwork.Kind> kindOf(Map<String, String> tags) {
@@ -125,29 +176,35 @@ public final class TrackNetworkExtract {
         return Optional.ofNullable(RUNNING_ONLY.get(railway));
     }
 
-    /** The ways' track pieces, each once and in ascending order. */
-    private static LongStream edges(List<long[]> ways, long[] nodeIds, int[] vertexOf) {
-        return ways.stream().flatMapToLong(way -> edges(way, nodeIds, vertexOf)).sorted().distinct();
+    /**
+     * The ways' track pieces, each once and in ascending order, as (a << 32 | b) with a < b, so the same piece from
+     * two extracts is one edge.
+     */
+    private static long[] edges(List<long[]> ways, NodePositions nodes, int[] vertexOf) {
+        int[] start = new int[ways.size() + 1];
+        for (int w = 0; w < ways.size(); w++) start[w + 1] = start[w] + Math.max(0, ways.get(w).length - 1);
+        long[] edges = new long[start[ways.size()]];
+        IntStream.range(0, ways.size()).parallel().forEach(w -> {
+            long[] way = ways.get(w);
+            int from = way.length == 0 ? -1 : nodes.indexOf(way[0]);
+            for (int i = 1; i < way.length; i++) {
+                int to = nodes.indexOf(way[i]);
+                edges[start[w] + i - 1] = from < 0 || to < 0 || from == to ? NO_EDGE
+                        : (long) vertexOf[Math.min(from, to)] << Integer.SIZE | vertexOf[Math.max(from, to)];
+                from = to;
+            }
+        });
+        long[] distinct = NodePositions.distinctSorted(edges);
+        return distinct.length > 0 && distinct[0] == NO_EDGE ? Arrays.copyOfRange(distinct, 1, distinct.length)
+                : distinct;
     }
 
-    /** The way's track pieces as (a << 32 | b) with a < b, so the same piece from two extracts is one edge. */
-    private static LongStream edges(long[] way, long[] nodeIds, int[] vertexOf) {
-        LongStream.Builder edges = LongStream.builder();
-        for (int i = 1; i < way.length; i++) {
-            int a = vertexOf[Arrays.binarySearch(nodeIds, way[i - 1])];
-            int b = vertexOf[Arrays.binarySearch(nodeIds, way[i])];
-            if (a < 0 || b < 0 || a == b) continue;
-            edges.add((long) Math.min(a, b) << Integer.SIZE | Math.max(a, b));
-        }
-        return edges.build();
-    }
-
-    /** Names the extracts by file name and size, so a network shows which downloads it was built from. */
-    private static byte[] hash(List<Path> extracts) throws IOException {
+    /** Names the inputs by file name and size, so a network shows which downloads it was built from. */
+    private static byte[] hash(List<Path> inputs) throws IOException {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            for (Path extract : extracts) {
-                String line = extract.getFileName() + ":" + Files.size(extract) + "\n";
+            for (Path input : inputs) {
+                String line = input.getFileName() + ":" + Files.size(input) + "\n";
                 digest.update(line.getBytes(StandardCharsets.UTF_8));
             }
             return digest.digest();

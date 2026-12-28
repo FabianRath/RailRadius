@@ -70,14 +70,35 @@ final class TrackNetwork {
     // The long pieces: one that starts at an inner point by that point, a chain's first by pointCount() + chain
     private final CellGrid longPieceGrid;
 
-    private TrackNetwork(int[] latE7, int[] lonE7, int[] chainFrom, int[] chainTo, int[] chainPointStart,
-                         byte[] chainKind) {
-        this.latE7 = latE7;
-        this.lonE7 = lonE7;
-        this.chainFrom = chainFrom;
-        this.chainTo = chainTo;
-        this.chainPointStart = chainPointStart;
-        this.chainKind = chainKind;
+    /** The network as its file holds it, without what is looked up in it: building the network needs no more. */
+    record Track(int[] latE7, int[] lonE7, int[] chainFrom, int[] chainTo, int[] chainPointStart,
+                 byte[] chainKind) {
+
+        /** The junctions are the first points, the chains' inner points follow. */
+        int junctionCount() {
+            return chainPointStart[0];
+        }
+
+        /** The hash names what the network was built from. */
+        void write(Path file, byte[] hash) throws IOException {
+            try (BinaryBlocks.Writer writer = new BinaryBlocks.Writer(file, FORMAT_VERSION, hash)) {
+                writer.ints(latE7);
+                writer.ints(lonE7);
+                writer.ints(chainFrom);
+                writer.ints(chainTo);
+                writer.ints(chainPointStart);
+                writer.bytes(chainKind);
+            }
+        }
+    }
+
+    TrackNetwork(Track track) {
+        latE7 = track.latE7;
+        lonE7 = track.lonE7;
+        chainFrom = track.chainFrom;
+        chainTo = track.chainTo;
+        chainPointStart = track.chainPointStart;
+        chainKind = track.chainKind;
         chainMeters = new double[chainFrom.length];
         for (int c = 0; c < chainFrom.length; c++) {
             for (int pos = 1; pos <= lastPosition(c); pos++) {
@@ -142,7 +163,7 @@ final class TrackNetwork {
      * pieces of each {@link Kind} in its order, a piece in one kind only. Nodes with other than two neighbours become
      * junctions, so do nodes between pieces of two kinds, and one node of each ring of track without any.
      */
-    static TrackNetwork of(int[] nodeLatE7, int[] nodeLonE7, long[]... edgesByKind) {
+    static Track of(int[] nodeLatE7, int[] nodeLonE7, long[]... edgesByKind) {
         if (edgesByKind.length > Kind.ALL.length) throw new IllegalArgumentException("More edge kinds than kinds");
         int nodeCount = nodeLatE7.length;
         Neighbours graph = neighbours(nodeCount, edgesByKind);
@@ -215,7 +236,7 @@ final class TrackNetwork {
     }
 
     /** Numbers the junctions first, in node order, then each chain's inner nodes. */
-    private static TrackNetwork fromChains(int[] nodeLatE7, int[] nodeLonE7, boolean[] junction, List<Chain> chains) {
+    private static Track fromChains(int[] nodeLatE7, int[] nodeLonE7, boolean[] junction, List<Chain> chains) {
         int[] pointOf = new int[junction.length];
         int points = 0;
         for (int n = 0; n < junction.length; n++) {
@@ -240,28 +261,16 @@ final class TrackNetwork {
             latE7[pointOf[n]] = nodeLatE7[n];
             lonE7[pointOf[n]] = nodeLonE7[n];
         }
-        return new TrackNetwork(latE7, lonE7, chainFrom, chainTo, chainPointStart, chainKind);
+        return new Track(latE7, lonE7, chainFrom, chainTo, chainPointStart, chainKind);
     }
 
     static TrackNetwork read(Path file) throws IOException {
         try (BinaryBlocks.Reader reader = new BinaryBlocks.Reader(file, FORMAT_VERSION)) {
-            TrackNetwork network = new TrackNetwork(reader.ints(), reader.ints(), reader.ints(), reader.ints(),
-                    reader.ints(), reader.bytes());
+            TrackNetwork network = new TrackNetwork(new Track(reader.ints(), reader.ints(), reader.ints(),
+                    reader.ints(), reader.ints(), reader.bytes()));
             reader.checkAllRead();
             BuildInfo.log(file, reader.hash());
             return network;
-        }
-    }
-
-    /** The hash names what the network was built from. */
-    void write(Path file, byte[] hash) throws IOException {
-        try (BinaryBlocks.Writer writer = new BinaryBlocks.Writer(file, FORMAT_VERSION, hash)) {
-            writer.ints(latE7);
-            writer.ints(lonE7);
-            writer.ints(chainFrom);
-            writer.ints(chainTo);
-            writer.ints(chainPointStart);
-            writer.bytes(chainKind);
         }
     }
 

@@ -1,0 +1,26 @@
+# Planetiler custom-map schema for the untimed layer of the basemap tiles (#247), which scripts/rail-tiles.sh adds to the
+# rail layer of rail-tiles.yml: the rail lines without timetable, the track of the OSM train routes that no served feed
+# covers, which UntimedLinesExtract writes; js/map.js draws them dashed over the rail. A schema of its own, as these lines
+# change with every store and the rail only with the OSM extract. Its zooms are those of rail-tiles.yml.
+schema_name: RailRadius untimed lines
+args:
+  minzoom: 3
+  maxzoom: 12
+sources:
+  untimed:
+    type: geojson
+    local_path: untimed-lines.geojson
+layers:
+  # From z3 like the main lines: a train route is a line with passenger trains, and in a country without a feed it is the
+  # whole network
+  - id: untimed
+    tile_post_process:
+      merge_line_strings:
+        min_length: 1
+        tolerance: 0.5
+        buffer: 4
+    features:
+      - source: untimed
+        geometry: line
+        min_size: 0
+        min_zoom: 3

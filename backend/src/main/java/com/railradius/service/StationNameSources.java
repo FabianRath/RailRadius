@@ -59,7 +59,7 @@ public final class StationNameSources {
 
     /**
      * Arguments: the Wikipedia title cache, the station name data to write, the languages comma-separated, then one
-     * or more names copies.
+     * or more names copies. Does nothing when the data was built from the same and no title is due for a refresh.
      */
     public static void main(String[] args) throws IOException, InterruptedException {
         if (args.length < 4) {
@@ -70,12 +70,26 @@ public final class StationNameSources {
         Path dataFile = Path.of(args[1]);
         List<String> languages = List.of(args[2].split(","));
         List<Path> extracts = Arrays.stream(args, 3, args.length).map(Path::of).toList();
+        try (var _ = BuildLock.hold(dataFile)) {
+            build(cacheFile, dataFile, languages, extracts);
+        }
+    }
+
+    private static void build(Path cacheFile, Path dataFile, List<String> languages, List<Path> extracts)
+            throws IOException, InterruptedException {
+        LocalDate today = LocalDate.now();
+        BuildStamp stamp = BuildStamp.of(StationNameSources.class).value("languages", languages).files(extracts);
+        // The title cache is read and written: the titles as the last run left them
+        List<Path> files = List.of(dataFile, BuildInfo.fileOf(dataFile), cacheFile);
+        if (stamp.isOf(files, today)) {
+            log.info("Station name data in {} is up to date", dataFile);
+            return;
+        }
         long startMs = System.currentTimeMillis();
         List<NamedNode> nodes = read(extracts);
         long readMs = System.currentTimeMillis() - startMs;
         List<String> wikidataIds = titledWikidataIds(nodes);
         WikipediaTitles titles = WikipediaTitles.read(cacheFile);
-        LocalDate today = LocalDate.now();
         List<String> due = titles.due(wikidataIds, languages, today);
         try {
             new WikidataSitelinks().fetch(due, languages,
@@ -95,6 +109,7 @@ public final class StationNameSources {
         StationNameData data = data(nodes, titles, languages);
         data.write(dataFile);
         BuildInfo.write(dataFile, JsonFiles.contentHash(dataFile), extracts);
+        stamp.write(files, titles.freshUntil(wikidataIds));
         log.info("Station name data: {} places named otherwise, {} stations with a Latin name, in {}",
                 data.places().size(), data.stations().size(), dataFile);
     }

@@ -1,13 +1,13 @@
 package com.railradius.service;
 
-import java.io.BufferedInputStream;
-import java.io.DataInputStream;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -18,15 +18,17 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ForkJoinPool;
-import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.zip.DataFormatException;
 import java.util.zip.Inflater;
 
 /**
  * Reads the ways, nodes and relations of an OpenStreetMap .osm.pbf file for the track network (#110), the station
- * names (#205) and the rail lines without timetable (#247): the file's blocks, raw or zlib-compressed, inflated on
- * several threads and visited in file order (#143).
+ * names (#205) and the rail lines without timetable (#247): the file's blocks, raw or zlib-compressed, inflated and
+ * decoded on several threads and visited in file order (#143). In a file sorted by type, as osmium's output is, a read
+ * takes only the blocks of the type it asks for, so the few with ways or relations cost no pass over all the nodes.
  * Nodes only in the dense form, which is all Geofabrik's extracts and osmium's output hold.
  */
 final class OsmPbfReader {
@@ -45,9 +47,9 @@ final class OsmPbfReader {
 
     record Member(MemberType type, long id, String role) {}
 
-    /** Sees a node's ID and position in 1e-7 degrees, OSM's own precision. */
-    interface NodeVisitor {
-        void node(long id, int latE7, int lonE7);
+    /** Sees the place of a node in the list of wanted IDs and its position in 1e-7 degrees, OSM's own precision. */
+    interface PositionVisitor {
+        void position(int index, int latE7, int lonE7);
     }
 
     /** Sees a node that has tags, with its ID, its position in 1e-7 degrees and all its tags. */
@@ -55,20 +57,24 @@ final class OsmPbfReader {
         void node(long id, int latE7, int lonE7, Map<String, String> tags);
     }
 
-    private static final String DATA_BLOCK = "OSMData";
+    private record Way(long id, long[] nodeIds, Map<String, String> tags) {}
+
+    private record Relation(List<Member> members, Map<String, String> tags) {}
+
+    private record TaggedNode(long id, int latE7, int lonE7, Map<String, String> tags) {}
+
+    private static final String HEADER_BLOCK = "OSMHeader", DATA_BLOCK = "OSMData";
+    private static final String SORTED = "Sort.Type_then_ID";
     // Header and block fields of the OSM PBF format (fileformat.proto, osmformat.proto)
     private static final int HEADER_TYPE = 1, HEADER_DATA_SIZE = 3;
+    private static final int HEADER_OPTIONAL_FEATURES = 5;
+    // More than the header of a blob takes: its type, its size and a few bytes of index data
+    private static final int BLOB_HEADER_READ_BYTES = 256;
     private static final int BLOB_RAW = 1, BLOB_RAW_SIZE = 2, BLOB_ZLIB = 3;
-    private static final int BLOCK_STRINGS = 1, BLOCK_GROUP = 2, BLOCK_GRANULARITY = 17;
-    private static final int BLOCK_LAT_OFFSET = 19, BLOCK_LON_OFFSET = 20;
-    private static final int STRING = 1;
-    private static final int GROUP_DENSE = 2, GROUP_WAY = 3, GROUP_RELATION = 4;
     private static final int DENSE_ID = 1, DENSE_LAT = 8, DENSE_LON = 9, DENSE_KEYS_VALS = 10;
     private static final int WAY_ID = 1, WAY_KEYS = 2, WAY_VALUES = 3, WAY_REFS = 8;
     private static final int RELATION_KEYS = 2, RELATION_VALUES = 3;
     private static final int RELATION_ROLES = 8, RELATION_MEMBER_IDS = 9, RELATION_MEMBER_TYPES = 10;
-    private static final int DEFAULT_GRANULARITY_NANODEG = 100;
-    private static final int NANODEG_PER_E7 = 100;
     // Inflating dominates the read (#135). A few blocks per pool thread, so one slow block doesn't leave the others
     // idle, and few in all, so the heap stays flat however large the file: Geofabrik's blocks inflate to about 1 MB,
     // and the format caps one at 32 MiB
@@ -79,19 +85,12 @@ final class OsmPbfReader {
 
     static void readWays(Path file, String requiredKey, WayVisitor visitor) throws IOException {
         byte[] key = requiredKey.getBytes(StandardCharsets.UTF_8);
-        eachBlock(file, block -> {
+        eachBlock(file, OsmPbfBlock.Entity.WAY, block -> {
+            List<Way> ways = new ArrayList<>();
             int keyIndex = block.indexOf(key);
-            if (keyIndex < 0) return;
-            for (ProtobufCursor group : block.groups()) {
-                while (group.next()) {
-                    if (group.field() == GROUP_WAY) {
-                        way(block, group.message(), keyIndex, visitor);
-                    } else {
-                        group.skip();
-                    }
-                }
-            }
-        });
+            if (keyIndex >= 0) block.each(OsmPbfBlock.GROUP_WAY, way -> way(block, way, keyIndex, ways));
+            return ways;
+        }, ways -> ways.forEach(way -> visitor.way(way.id, way.nodeIds, way.tags)));
     }
 
     /** Relations whose tag requiredKey has requiredValue. */
@@ -99,64 +98,57 @@ final class OsmPbfReader {
             throws IOException {
         byte[] key = requiredKey.getBytes(StandardCharsets.UTF_8);
         byte[] value = requiredValue.getBytes(StandardCharsets.UTF_8);
-        eachBlock(file, block -> {
+        eachBlock(file, OsmPbfBlock.Entity.RELATION, block -> {
+            List<Relation> relations = new ArrayList<>();
             int keyIndex = block.indexOf(key);
             int valueIndex = block.indexOf(value);
-            if (keyIndex < 0 || valueIndex < 0) return;
-            for (ProtobufCursor group : block.groups()) {
-                while (group.next()) {
-                    if (group.field() == GROUP_RELATION) {
-                        relation(block, group.message(), keyIndex, valueIndex, visitor);
-                    } else {
-                        group.skip();
-                    }
-                }
+            if (keyIndex >= 0 && valueIndex >= 0) {
+                block.each(OsmPbfBlock.GROUP_RELATION,
+                        relation -> relation(block, relation, keyIndex, valueIndex, relations));
             }
-        });
+            return relations;
+        }, relations -> relations.forEach(relation -> visitor.relation(relation.members, relation.tags)));
     }
 
-    static void readNodes(Path file, NodeVisitor visitor) throws IOException {
-        eachDenseGroup(file, (block, dense) -> denseNodes(block, dense, visitor));
+    /**
+     * The positions of the wanted nodes, whose IDs ascend, each by its place among them. Called on several threads in
+     * no order, as nearly every node of a rail-only extract is wanted: one thread would take longer to see them than
+     * all the others to decode them.
+     */
+    static void readPositions(Path file, long[] wantedIds, PositionVisitor visitor) throws IOException {
+        eachBlock(file, OsmPbfBlock.Entity.NODE, block -> {
+            block.each(OsmPbfBlock.GROUP_DENSE, dense -> densePositions(block, dense, wantedIds, visitor));
+            return block;
+        }, block -> { });
     }
 
     static void readTaggedNodes(Path file, TaggedNodeVisitor visitor) throws IOException {
-        eachDenseGroup(file, (block, dense) -> taggedDenseNodes(block, dense, visitor));
+        eachBlock(file, OsmPbfBlock.Entity.NODE, block -> {
+            List<TaggedNode> nodes = new ArrayList<>();
+            block.each(OsmPbfBlock.GROUP_DENSE, dense -> taggedDenseNodes(block, dense, nodes));
+            return nodes;
+        }, nodes -> nodes.forEach(node -> visitor.node(node.id, node.latE7, node.lonE7, node.tags)));
     }
 
-    private static void eachDenseGroup(Path file, BiConsumer<Block, ProtobufCursor> action) throws IOException {
-        eachBlock(file, block -> {
-            for (ProtobufCursor group : block.groups()) {
-                while (group.next()) {
-                    if (group.field() == GROUP_DENSE) {
-                        action.accept(block, group.message());
-                    } else {
-                        group.skip();
-                    }
-                }
-            }
-        });
-    }
-
-    private static void way(Block block, ProtobufCursor way, int keyIndex, WayVisitor visitor) {
+    private static void way(OsmPbfBlock block, ProtobufCursor way, int keyIndex, List<Way> into) {
         long id = 0;
-        long[] keys = {}, values = {}, refs = {};
+        long[] keys = {}, values = {};
+        ProtobufCursor refs = null;
         while (way.next()) {
             switch (way.field()) {
                 case WAY_ID -> id = way.varint();
                 case WAY_KEYS -> keys = varints(way.message(), false);
                 case WAY_VALUES -> values = varints(way.message(), false);
-                case WAY_REFS -> refs = varints(way.message(), true);
+                case WAY_REFS -> refs = way.message();
                 default -> way.skip();
             }
         }
         if (Arrays.stream(keys).noneMatch(k -> k == keyIndex)) return;
-        Map<String, String> tags = new HashMap<>();
-        for (int i = 0; i < keys.length; i++) tags.put(block.string(keys[i]), block.string(values[i]));
-        visitor.way(id, refs, tags);
+        into.add(new Way(id, refs == null ? new long[0] : varints(refs, true), block.tags(keys, values)));
     }
 
-    private static void relation(Block block, ProtobufCursor relation, int keyIndex, int valueIndex,
-                                 RelationVisitor visitor) {
+    private static void relation(OsmPbfBlock block, ProtobufCursor relation, int keyIndex, int valueIndex,
+                                 List<Relation> into) {
         long[] keys = {}, values = {}, roles = {}, memberIds = {}, memberTypes = {};
         while (relation.next()) {
             switch (relation.field()) {
@@ -171,17 +163,16 @@ final class OsmPbfReader {
         boolean wanted = false;
         for (int i = 0; i < keys.length; i++) wanted |= keys[i] == keyIndex && values[i] == valueIndex;
         if (!wanted) return;
-        Map<String, String> tags = new HashMap<>();
-        for (int i = 0; i < keys.length; i++) tags.put(block.string(keys[i]), block.string(values[i]));
         MemberType[] types = MemberType.values();
         List<Member> members = new ArrayList<>(memberIds.length);
         for (int i = 0; i < memberIds.length; i++) {
             members.add(new Member(types[(int) memberTypes[i]], memberIds[i], block.string(roles[i])));
         }
-        visitor.relation(members, tags);
+        into.add(new Relation(members, block.tags(keys, values)));
     }
 
-    private static void denseNodes(Block block, ProtobufCursor dense, NodeVisitor visitor) {
+    private static void densePositions(OsmPbfBlock block, ProtobufCursor dense, long[] wantedIds,
+                                       PositionVisitor visitor) {
         ProtobufCursor ids = null, lats = null, lons = null;
         while (dense.next()) {
             switch (dense.field()) {
@@ -193,16 +184,28 @@ final class OsmPbfReader {
         }
         if (ids == null || lats == null || lons == null) return;
         long id = 0, lat = 0, lon = 0;
+        // The first wanted ID that is not below the last node's: both lists ascend, so they are walked side by side
+        int next = 0;
+        long previous = Long.MAX_VALUE;
         while (ids.hasMore()) {
             id += ids.signedVarint();
             lat += lats.signedVarint();
             lon += lons.signedVarint();
-            visitor.node(id, block.e7(lat, block.latOffsetNanodeg), block.e7(lon, block.lonOffsetNanodeg));
+            if (id < previous) next = firstAtLeast(wantedIds, id);
+            while (next < wantedIds.length && wantedIds[next] < id) next++;
+            previous = id;
+            if (next == wantedIds.length || wantedIds[next] != id) continue;
+            visitor.position(next, block.e7(lat, block.latOffsetNanodeg()), block.e7(lon, block.lonOffsetNanodeg()));
         }
     }
 
+    private static int firstAtLeast(long[] ascending, long value) {
+        int index = Arrays.binarySearch(ascending, value);
+        return index >= 0 ? index : -index - 1;
+    }
+
     /** Dense nodes' tags are one list of string indices for all nodes: each node's keys and values, then a 0. */
-    private static void taggedDenseNodes(Block block, ProtobufCursor dense, TaggedNodeVisitor visitor) {
+    private static void taggedDenseNodes(OsmPbfBlock block, ProtobufCursor dense, List<TaggedNode> into) {
         ProtobufCursor ids = null, lats = null, lons = null, keysVals = null;
         while (dense.next()) {
             switch (dense.field()) {
@@ -219,13 +222,12 @@ final class OsmPbfReader {
             id += ids.signedVarint();
             lat += lats.signedVarint();
             lon += lons.signedVarint();
+            long key = keysVals.varint();
+            if (key == 0) continue;
             Map<String, String> tags = new HashMap<>();
-            for (long key = keysVals.varint(); key != 0; key = keysVals.varint()) {
-                tags.put(block.string(key), block.string(keysVals.varint()));
-            }
-            if (!tags.isEmpty()) {
-                visitor.node(id, block.e7(lat, block.latOffsetNanodeg), block.e7(lon, block.lonOffsetNanodeg), tags);
-            }
+            for (; key != 0; key = keysVals.varint()) tags.put(block.string(key), block.string(keysVals.varint()));
+            into.add(new TaggedNode(id, block.e7(lat, block.latOffsetNanodeg()),
+                    block.e7(lon, block.lonOffsetNanodeg()), tags));
         }
     }
 
@@ -244,22 +246,24 @@ final class OsmPbfReader {
     }
 
     /**
-     * Reads the blobs in order on this thread and inflates and parses them on the common pool, at most
-     * {@link #BLOCKS_IN_FLIGHT} at once; the action sees each block on this thread, in file order.
+     * Reads the blobs that can hold the entity in order on this thread and has them inflated and decoded on the common
+     * pool, at most {@link #BLOCKS_IN_FLIGHT} at once; the action sees what was decoded of each on this thread, in
+     * file order.
      */
-    private static void eachBlock(Path file, Consumer<Block> action) throws IOException {
-        Deque<CompletableFuture<Block>> inFlight = new ArrayDeque<>();
-        try (DataInputStream in = new DataInputStream(new BufferedInputStream(Files.newInputStream(file)))) {
-            for (byte[] blob = nextDataBlob(in); blob != null; blob = nextDataBlob(in)) {
+    private static <T> void eachBlock(Path file, OsmPbfBlock.Entity entity, Function<OsmPbfBlock, T> decode,
+                                      Consumer<T> action) throws IOException {
+        Deque<CompletableFuture<T>> inFlight = new ArrayDeque<>();
+        try (FileChannel channel = FileChannel.open(file, StandardOpenOption.READ)) {
+            for (Blob blob : BlobIndex.read(channel).holding(entity)) {
                 if (inFlight.size() == BLOCKS_IN_FLIGHT) action.accept(join(inFlight.removeFirst()));
-                byte[] data = blob;
-                inFlight.addLast(CompletableFuture.supplyAsync(() -> Block.parse(blobData(data))));
+                byte[] data = blob.read(channel);
+                inFlight.addLast(CompletableFuture.supplyAsync(() -> decode.apply(OsmPbfBlock.parse(blobData(data)))));
             }
         }
         while (!inFlight.isEmpty()) action.accept(join(inFlight.removeFirst()));
     }
 
-    private static Block join(CompletableFuture<Block> block) throws IOException {
+    private static <T> T join(CompletableFuture<T> block) throws IOException {
         try {
             return block.join();
         } catch (CompletionException e) {
@@ -268,28 +272,88 @@ final class OsmPbfReader {
         }
     }
 
-    /** The next data block's blob, skipping the header and other blob types; null at the end of the file. */
-    private static byte[] nextDataBlob(DataInputStream in) throws IOException {
-        while (true) {
-            int headerLength;
-            try {
-                headerLength = in.readInt();
-            } catch (EOFException end) {
-                return null;
+    /** A data blob's place in the file, without its header. */
+    private record Blob(long offset, int size) {
+
+        byte[] read(FileChannel channel) throws IOException {
+            return bytes(channel, offset, size);
+        }
+    }
+
+    /** The file's data blobs in order, and whether nodes come first, then ways, then relations. */
+    private record BlobIndex(FileChannel channel, List<Blob> blobs, boolean sorted) {
+
+        static BlobIndex read(FileChannel channel) throws IOException {
+            List<Blob> blobs = new ArrayList<>();
+            boolean sorted = false;
+            long offset = 0;
+            while (offset < channel.size()) {
+                int length = (int) Math.min(BLOB_HEADER_READ_BYTES, channel.size() - offset);
+                byte[] start = bytes(channel, offset, length);
+                int headerLength = ByteBuffer.wrap(start).getInt();
+                if (headerLength > start.length - Integer.BYTES) {
+                    start = bytes(channel, offset, Integer.BYTES + headerLength);
+                }
+                ProtobufCursor header = new ProtobufCursor(Arrays.copyOfRange(start, Integer.BYTES,
+                        Integer.BYTES + headerLength));
+                String type = "";
+                int dataSize = 0;
+                while (header.next()) {
+                    switch (header.field()) {
+                        case HEADER_TYPE -> type = new String(header.bytes(), StandardCharsets.UTF_8);
+                        case HEADER_DATA_SIZE -> dataSize = (int) header.varint();
+                        default -> header.skip();
+                    }
+                }
+                Blob blob = new Blob(offset + Integer.BYTES + headerLength, dataSize);
+                if (DATA_BLOCK.equals(type)) blobs.add(blob);
+                if (HEADER_BLOCK.equals(type)) sorted = isSorted(inflate(blob.read(channel)));
+                offset = blob.offset + dataSize;
             }
-            ProtobufCursor header = new ProtobufCursor(in.readNBytes(headerLength));
-            String type = "";
-            int dataSize = 0;
+            return new BlobIndex(channel, blobs, sorted);
+        }
+
+        private static boolean isSorted(byte[] headerBlock) {
+            ProtobufCursor header = new ProtobufCursor(headerBlock);
+            boolean sorted = false;
             while (header.next()) {
-                switch (header.field()) {
-                    case HEADER_TYPE -> type = new String(header.bytes(), StandardCharsets.UTF_8);
-                    case HEADER_DATA_SIZE -> dataSize = (int) header.varint();
-                    default -> header.skip();
+                if (header.field() == HEADER_OPTIONAL_FEATURES) {
+                    sorted |= SORTED.equals(new String(header.bytes(), StandardCharsets.UTF_8));
+                } else {
+                    header.skip();
                 }
             }
-            byte[] blob = in.readNBytes(dataSize);
-            if (DATA_BLOCK.equals(type)) return blob;
+            return sorted;
         }
+
+        /** The blobs that can hold the entity: all, unless the file is sorted by type. */
+        List<Blob> holding(OsmPbfBlock.Entity entity) throws IOException {
+            if (!sorted) return blobs;
+            int from = firstWhere(entities -> entities.getLast().compareTo(entity) >= 0);
+            int to = firstWhere(entities -> entities.getFirst().compareTo(entity) > 0);
+            return blobs.subList(from, to);
+        }
+
+        /** The first blob whose entities pass the test, which all blobs after it pass too. */
+        private int firstWhere(Predicate<List<OsmPbfBlock.Entity>> test) throws IOException {
+            int low = 0, high = blobs.size();
+            while (low < high) {
+                int middle = (low + high) >>> 1;
+                List<OsmPbfBlock.Entity> entities =
+                        OsmPbfBlock.parse(inflate(blobs.get(middle).read(channel))).entities();
+                if (entities.isEmpty()) throw new IOException("A block of a sorted file holds no entity");
+                if (test.test(entities)) high = middle; else low = middle + 1;
+            }
+            return low;
+        }
+    }
+
+    private static byte[] bytes(FileChannel channel, long offset, int length) throws IOException {
+        ByteBuffer buffer = ByteBuffer.allocate(length);
+        while (buffer.hasRemaining()) {
+            if (channel.read(buffer, offset + buffer.position()) < 0) throw new EOFException("The file ends early");
+        }
+        return buffer.array();
     }
 
     /** Throws unchecked, so it can run as a pool task; {@link #join} turns it back into the IOException. */
@@ -327,49 +391,6 @@ final class OsmPbfReader {
             throw new IOException("A block is no valid zlib data", e);
         } finally {
             inflater.end();
-        }
-    }
-
-    /** One primitive block: its string table, position offsets and groups, read before the groups are visited. */
-    private record Block(byte[][] strings, List<ProtobufCursor> groups, long granularityNanodeg,
-                         long latOffsetNanodeg, long lonOffsetNanodeg) {
-
-        static Block parse(byte[] data) {
-            ProtobufCursor cursor = new ProtobufCursor(data);
-            List<byte[]> strings = new ArrayList<>();
-            List<ProtobufCursor> groups = new ArrayList<>();
-            long granularity = DEFAULT_GRANULARITY_NANODEG, latOffset = 0, lonOffset = 0;
-            while (cursor.next()) {
-                switch (cursor.field()) {
-                    case BLOCK_STRINGS -> {
-                        ProtobufCursor table = cursor.message();
-                        while (table.next()) {
-                            if (table.field() == STRING) strings.add(table.bytes()); else table.skip();
-                        }
-                    }
-                    case BLOCK_GROUP -> groups.add(cursor.message());
-                    case BLOCK_GRANULARITY -> granularity = cursor.varint();
-                    case BLOCK_LAT_OFFSET -> latOffset = cursor.varint();
-                    case BLOCK_LON_OFFSET -> lonOffset = cursor.varint();
-                    default -> cursor.skip();
-                }
-            }
-            return new Block(strings.toArray(byte[][]::new), groups, granularity, latOffset, lonOffset);
-        }
-
-        int indexOf(byte[] string) {
-            for (int i = 0; i < strings.length; i++) {
-                if (Arrays.equals(strings[i], string)) return i;
-            }
-            return -1;
-        }
-
-        String string(long index) {
-            return new String(strings[(int) index], StandardCharsets.UTF_8);
-        }
-
-        int e7(long coded, long offsetNanodeg) {
-            return (int) ((offsetNanodeg + granularityNanodeg * coded) / NANODEG_PER_E7);
         }
     }
 }
