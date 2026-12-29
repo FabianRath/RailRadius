@@ -14,6 +14,15 @@ async function logIn(page, token) {
     await page.locator('#devToken').press('Enter');
 }
 
+test('a login the server refuses for another reason than the token shows its status', async ({ page }) => {
+    await page.route('**/api/admin/debug/status', route => route.fulfill({ status: 429 }));
+    await openPage(page);
+
+    await logIn(page, TOKEN);
+
+    await expect(page.locator('#devError')).toContainText('HTTP 429');
+});
+
 test('the dev login opens the admin panel, whose every tab loads', async ({ page }) => {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
