@@ -185,4 +185,10 @@ class KnownFactsCheckTest {
     private KnownFacts facts(String file) throws IOException {
         return KnownFacts.read(Files.writeString(tempDir.resolve("facts.txt"), file));
     }
+
+    @Test
+    void aCutTrainIsFoundAlsoForAFactWithoutATimeLimit() throws IOException {
+        assertThat(check("## trains\nAlpha > Beta City: at least 0:01"))
+                .extracting(KnownFactsCheck.Finding::cause).containsExactly(KnownFactsCheck.Cause.CHANGE);
+    }
 }

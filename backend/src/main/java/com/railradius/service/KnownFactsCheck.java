@@ -221,7 +221,7 @@ final class KnownFactsCheck {
             }
         }
         Optional<StoreFacts.CutTrain> cut = store.cutTrain(from, to)
-                .filter(found -> found.minutes() <= train.maxMinutes() * (1 + OFF_SHARE));
+                .filter(found -> !train.limitsTime() || found.minutes() <= train.maxMinutes() * (1 + OFF_SHARE));
         if (cut.isPresent() && (cut.get().number() != null || !direct.any())) {
             String parts = "in parts at " + String.join(", ", cut.get().cutAt()) + ", " + time(cut.get().minutes())
                     + (cut.get().number() == null ? "" : ", train " + cut.get().number());
