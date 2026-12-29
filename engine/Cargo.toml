@@ -16,6 +16,8 @@ opt-level = 3
 lto = true
 codegen-units = 1
 panic = "abort"
+# The symbol names are a tenth of the download and only a debugger reads them; panics still name file and line
+strip = true
 
 # The tests search 1,000 random timetables, which takes 20 s without optimisation; overflow checks stay on
 [profile.test]
