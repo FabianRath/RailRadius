@@ -39,7 +39,7 @@ class RailTileControllerTest {
 
     @Test
     void builtTilesAreDescribedAsTileJsonFromTheFilesHeader() throws IOException {
-        build(PmTilesFixture.write(1, 12, BOUNDS, false, List.of(new Tile(Z1_X0_Y0, 1, TILE))));
+        build(oneTile());
 
         RailTileJson tileJson = controller().tileJson().getBody();
 
@@ -52,7 +52,7 @@ class RailTileControllerTest {
 
     @Test
     void aBuiltTileIsServedGzippedAsStored() throws IOException {
-        build(PmTilesFixture.write(1, 12, BOUNDS, false, List.of(new Tile(Z1_X0_Y0, 1, TILE))));
+        build(oneTile());
 
         ResponseEntity<byte[]> response = controller().tile(1, 0, 0);
 
@@ -64,7 +64,7 @@ class RailTileControllerTest {
 
     @Test
     void aTileWithoutTrackInABuiltTilesetIsEmptyNotMissing() throws IOException {
-        build(PmTilesFixture.write(1, 12, BOUNDS, false, List.of(new Tile(Z1_X0_Y0, 1, TILE))));
+        build(oneTile());
 
         RailTileController controller = controller();
 
@@ -88,7 +88,7 @@ class RailTileControllerTest {
 
     @Test
     void aRebuildMovedOverTheFileIsServedWithoutARestart() throws IOException {
-        build(PmTilesFixture.write(1, 12, BOUNDS, false, List.of(new Tile(Z1_X0_Y0, 1, TILE))));
+        build(oneTile());
         RailTileController controller = controller();
         assertThat(controller.tile(1, 0, 0).getBody()).isEqualTo(TILE);
 
@@ -104,6 +104,11 @@ class RailTileControllerTest {
         build(new byte[200]);
 
         assertThat(controller().tileJson().getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    }
+
+    /** Zooms 1 to 12 with {@code TILE} at z1 (0,0). */
+    private static byte[] oneTile() {
+        return PmTilesFixture.write(1, 12, BOUNDS, false, List.of(new Tile(Z1_X0_Y0, 1, TILE)));
     }
 
     /** As scripts/rail-tiles.sh does: written next to the file, then moved over it. */
