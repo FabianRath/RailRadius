@@ -4,7 +4,7 @@
 
 use std::ops::Range;
 
-use crate::blocks::{BlockReader, Longs, NewOrKnown, PackedStrings, VarInts, unzigzag};
+use crate::blocks::{BlockReader, FrontCoded, Longs, NewOrKnown, PackedStrings, VarInts, unzigzag};
 use crate::days::ServiceDays;
 use crate::search::build::{Source, SourceTrip, StopBits, Times, window, window_of};
 use crate::time::{NO_LEG, SECONDS_PER_MINUTE};
@@ -17,7 +17,7 @@ const NO_TIME_CODE: u32 = 0;
 const COORDINATE_BYTES: usize = 4;
 
 pub struct Station<'a> {
-    pub id: &'a str,
+    pub id: String,
     pub name: Option<&'a str>,
     pub country: Option<&'a str>,
     pub latitude: Option<f64>,
@@ -26,7 +26,7 @@ pub struct Station<'a> {
 
 /// The file's stations, read as they are asked for.
 pub struct Stations<'a> {
-    ids: PackedStrings<'a>,
+    ids: FrontCoded<'a>,
     names: PackedStrings<'a>,
     countries: PackedStrings<'a>,
     count: usize,
@@ -266,7 +266,7 @@ impl PackedTrips<'_> {
 impl<'a> Stations<'a> {
     fn read(reader: &mut BlockReader<'a>) -> Result<Stations<'a>, String> {
         let stations = Stations {
-            ids: PackedStrings::read(reader)?,
+            ids: FrontCoded::read(reader)?,
             names: PackedStrings::read(reader)?,
             countries: PackedStrings::read(reader)?,
             latitudes: reader.bytes()?,
@@ -274,7 +274,8 @@ impl<'a> Stations<'a> {
             count: 0,
         };
         let count = stations.latitudes.len() / COORDINATE_BYTES;
-        if [&stations.ids, &stations.names, &stations.countries].iter().any(|texts| texts.len() != count)
+        let texts = [stations.ids.len(), stations.ids.rests.len(), stations.names.len(), stations.countries.len()];
+        if texts.iter().any(|&length| length != count)
             || stations.longitudes.len() != stations.latitudes.len()
         {
             return Err("Not a name and place for each station".to_string());
@@ -289,7 +290,7 @@ impl<'a> Stations<'a> {
     /// The number of the first station with the ID.
     pub fn index_of(&self, id: &str) -> Option<usize> {
         let mut ids = self.ids.clone();
-        (0..self.count).position(|_| ids.next() == Ok(id))
+        (0..self.count).position(|_| ids.next().is_ok_and(|next| next == id))
     }
 
     /// How much text the stations have.
@@ -301,7 +302,7 @@ impl<'a> Stations<'a> {
         let (mut ids, mut names, mut countries) = (self.ids.clone(), self.names.clone(), self.countries.clone());
         (0..self.count).map(move |index| {
             Ok(Station {
-                id: ids.next()?,
+                id: ids.next()?.to_string(),
                 name: Some(names.next()?).filter(|name| !name.is_empty()),
                 country: Some(countries.next()?).filter(|country| !country.is_empty()),
                 latitude: self.coordinate(self.latitudes, index),

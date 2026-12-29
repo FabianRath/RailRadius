@@ -59,7 +59,7 @@ final class BrowserDataReader {
     }
 
     private static List<Station> readStations(BinaryBlocks.Reader in) throws IOException {
-        List<String> ids = readTexts(in);
+        List<String> ids = readFrontCoded(in);
         List<String> names = readTexts(in);
         List<String> countries = readTexts(in);
         int[] latitudeBits = readLowestBytesFirst(in.bytes());
@@ -75,6 +75,18 @@ final class BrowserDataReader {
                     .build());
         }
         return stations;
+    }
+
+    private static List<String> readFrontCoded(BinaryBlocks.Reader in) throws IOException {
+        int[] shared = VarIntReader.numbers(in.bytes());
+        List<String> texts = readTexts(in);
+        byte[] before = {};
+        for (int i = 0; i < shared.length; i++) {
+            String text = new String(before, 0, shared[i], StandardCharsets.UTF_8) + texts.get(i);
+            texts.set(i, text);
+            before = text.getBytes(StandardCharsets.UTF_8);
+        }
+        return texts;
     }
 
     private static List<String> readTexts(BinaryBlocks.Reader in) throws IOException {

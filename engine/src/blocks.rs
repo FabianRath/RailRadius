@@ -115,6 +115,43 @@ impl<'a> PackedStrings<'a> {
     }
 }
 
+/// Strings stored as how many bytes each shares with the one before and, packed, the rest of each; read in order.
+#[derive(Clone)]
+pub struct FrontCoded<'a> {
+    shared: VarInts<'a>,
+    pub rests: PackedStrings<'a>,
+    // The one read last
+    string: String,
+}
+
+impl<'a> FrontCoded<'a> {
+    pub fn read(reader: &mut BlockReader<'a>) -> Result<Self, String> {
+        let shared = VarInts::new(reader.bytes()?);
+        Ok(FrontCoded { shared, rests: PackedStrings::read(reader)?, string: String::new() })
+    }
+
+    pub fn next(&mut self) -> Result<&str, String> {
+        let shared = self.shared.next()? as usize;
+        if !self.string.is_char_boundary(shared) {
+            return Err("A string shares more than the one before has".to_string());
+        }
+        self.string.truncate(shared);
+        self.string.push_str(self.rests.next()?);
+        Ok(&self.string)
+    }
+
+    /// How many strings there are.
+    pub fn len(&self) -> usize {
+        self.shared.count()
+    }
+
+    /// How much text is left.
+    pub fn bytes(&self) -> usize {
+        let mut shared = self.shared.clone();
+        std::iter::from_fn(|| shared.next().ok()).map(|shared| shared as usize).sum::<usize>() + self.rests.bytes()
+    }
+}
+
 /// Unsigned numbers of 7 bits per byte, the high bit set on all but the last.
 #[derive(Clone)]
 pub struct VarInts<'a> {
@@ -213,6 +250,14 @@ mod tests {
         let mut numbers = NewOrKnown::new(&[0, 0, 1, 2, 0, 3]);
         assert_eq!([0; 6].map(|_| numbers.next().unwrap()), [0, 1, 1, 0, 2, 0]);
         assert!(NewOrKnown::new(&[1]).next().is_err());
+    }
+
+    #[test]
+    fn front_coded_strings_take_the_start_of_the_one_before() {
+        let shared = VarInts::new(&[0, 2, 3]);
+        let rests = PackedStrings { blob: b"abcd", lengths: VarInts::new(&[3, 1, 0]) };
+        let mut strings = FrontCoded { shared, rests, string: String::new() };
+        assert_eq!([(); 3].map(|_| strings.next().unwrap().to_string()), ["abc", "abd", "abd"]);
     }
 
     #[test]

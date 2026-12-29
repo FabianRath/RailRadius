@@ -21,8 +21,9 @@ import java.util.stream.IntStream;
  * crosses two regions, so a search on it finds what the server's finds from the region's stations.
  * <p>
  * Blocks, nearly all of {@link VarInts}, as small numbers next to each other gzip best: the notice (UTF-8 text: the
- * region, ODbL and the feeds it comes from); the station IDs, names and countries, each as all their text and each
- * one's length (0 for a missing name or country); latitudes and longitudes as float bits (NaN if missing), the lowest
+ * region, ODbL and the feeds it comes from); how many bytes each station ID shares with the one before, then the rest
+ * of each ID, the names and the countries, each as all their text and each one's length (0 for a missing name or
+ * country); latitudes and longitudes as float bits (NaN if missing), the lowest
  * bytes of all first; the distinct stop sequences, as each one's stop count and their stations, mostly by their place
  * among the neighbours of the one before ({@link #stationCodes}), and each trip's sequence (#48: many trips stop at the same stations, so each sequence is stored
  * once); the trips' times ({@link BrowserTripTimes}); where nobody may board and leave ({@link EventAccess}); the day
@@ -107,11 +108,30 @@ final class BrowserDataFile {
             latitudeBits[index] = coordinateBits(station.getLatitude());
             longitudeBits[index] = coordinateBits(station.getLongitude());
         }
-        writeTexts(ids, out);
+        writeFrontCoded(ids, out);
         writeTexts(names, out);
         writeTexts(countries, out);
         out.bytes(lowestBytesFirst(latitudeBits));
         out.bytes(lowestBytesFirst(longitudeBits));
+    }
+
+    /** Each text as how many bytes it shares with the one before, then as the rest: IDs share their feed and more. */
+    private static void writeFrontCoded(List<String> texts, BinaryBlocks.Writer out) throws IOException {
+        VarInts.Writer shared = new VarInts.Writer();
+        List<String> rests = new ArrayList<>(texts.size());
+        byte[] before = {};
+        for (String text : texts) {
+            byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+            int mismatch = Arrays.mismatch(before, bytes);
+            int length = mismatch < 0 ? bytes.length : mismatch;
+            // Not up to inside a character
+            while (length > 0 && length < bytes.length && (bytes[length] & 0xC0) == 0x80) length--;
+            shared.add(length);
+            rests.add(new String(bytes, length, bytes.length - length, StandardCharsets.UTF_8));
+            before = bytes;
+        }
+        out.bytes(shared.toArray());
+        writeTexts(rests, out);
     }
 
     /** All the texts' UTF-8 bytes, then each one's length. */

@@ -33,7 +33,7 @@ fn array<'a>(bytes: usize, stations: impl Iterator<Item = Result<Station<'a>, St
 #[inline(never)]
 fn station_json(json: &mut String, station: &Station) {
     json.push_str("{\"stopId\":");
-    text(json, Some(station.id));
+    text(json, Some(&station.id));
     json.push_str(NAME);
     text(json, station.name);
     json.push_str(COUNTRY);
@@ -80,7 +80,7 @@ mod tests {
     use super::*;
 
     fn station<'a>(id: &'a str, name: Option<&'a str>, latitude: Option<f64>) -> Result<Station<'a>, String> {
-        Ok(Station { id, name, country: name.map(|_| "AT"), latitude, longitude: latitude.map(|_| 16.0) })
+        Ok(Station { id: id.to_string(), name, country: name.map(|_| "AT"), latitude, longitude: latitude.map(|_| 16.0) })
     }
 
     #[test]
