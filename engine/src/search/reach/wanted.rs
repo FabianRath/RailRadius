@@ -115,14 +115,12 @@ impl Turn {
         let (table, limits) = (round.table, round.limits);
         let seconds = |caught: &Catch| table.departures.seconds(caught.position as usize);
         let (first, last) = (seconds(&catches[0]), seconds(&catches[catches.len() - 1]));
-        self.find_arrivals(round, station, first, last);
         self.waiting.clear();
         self.waiting.extend(catches.iter().map(|caught| (seconds(caught), caught.days)));
         // Per arrival the days of its trip with which one of the catches waits for it
+        let Some(ends) = self.find_arrivals(round, station, first, last) else { return };
         self.waited.clear();
         self.waited.resize(self.arrivals.len(), 0);
-        let ends = |arrivals: &[(i32, u64)]| Some((arrivals.first()?.0, arrivals.last()?.0));
-        let Some(ends) = ends(&self.arrivals) else { return };
         for day_shift in day_shifts((first, last), ends, limits.min_wait, limits.max_wait) {
             let shifted = day_shift * SECONDS_PER_DAY;
             let mut departures = Sliding::over(&self.waiting, &mut self.from_each_on);

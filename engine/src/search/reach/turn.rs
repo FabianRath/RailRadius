@@ -144,11 +144,8 @@ impl Turn {
         let list = &table.departures;
         let seconds = |departure: &(u32, u32, u64)| list.seconds(departure.0 as usize);
         let (first, last) = (seconds(&self.departures[0]), seconds(&self.departures[count - 1]));
-        self.find_arrivals(round, station, first, last);
-        let (Some(&(first_arrival, _)), Some(&(last_arrival, _))) = (self.arrivals.first(), self.arrivals.last())
-        else { return };
-        let ends = (first_arrival, last_arrival);
-        let shifts = day_shifts((first, last), ends, limits.min_wait, limits.max_wait);
+        let Some((first_arrival, last_arrival)) = self.find_arrivals(round, station, first, last) else { return };
+        let shifts = day_shifts((first, last), (first_arrival, last_arrival), limits.min_wait, limits.max_wait);
         for day_shift in shifts.clone() {
             // Few departures are early or late enough to be waited for across service days
             let shifted = day_shift * SECONDS_PER_DAY;
@@ -219,13 +216,14 @@ impl Turn {
     }
 
     /// The last round's arrivals at the station while one of the departures between the times can be waited for.
-    pub fn find_arrivals(&mut self, round: &Round, station: usize, first: i32, last: i32) {
+    /// Answers the seconds of the first and the last of them, or None if there is none.
+    pub fn find_arrivals(&mut self, round: &Round, station: usize, first: i32, last: i32) -> Option<(i32, i32)> {
         let (list, limits, last_trips) = (&round.table.arrivals, round.limits, round.last);
         self.places.clear();
         self.arrivals.clear();
         let range = list.range(station);
         if range.is_empty() {
-            return;
+            return None;
         }
         let ends = (list.seconds(range.start), list.seconds(range.end - 1));
         let mut from = 0;
@@ -265,5 +263,6 @@ impl Turn {
             kept += 1;
         }
         self.places.truncate(kept);
+        Some((self.arrivals.first()?.0, self.arrivals.last()?.0))
     }
 }
