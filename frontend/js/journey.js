@@ -10,11 +10,11 @@
 export function journeyRoute(station, coordinatesOf) {
     const path = station.path;
     const trainLegs = station.legs.filter(leg => leg.type === 'TRAIN');
-    // A train can pass a station twice, so each leg is looked up after the previous one
+    // A train can pass a station twice, so each leg is looked up after the previous one, and says where it is left
     let searchFrom = 0;
     const lines = trainLegs.flatMap((leg, level) => {
         const fromIndex = path.indexOf(leg.fromStopId, searchFrom);
-        const toIndex = path.indexOf(leg.toStopId, fromIndex + 1);
+        const toIndex = leg.toPathIndex ?? path.indexOf(leg.toStopId, fromIndex + 1);
         searchFrom = toIndex;
         const stops = path.slice(fromIndex, toIndex + 1).map(coordinatesOf);
         const dashed = leg.daysEstimated === true || leg.untimed === true;

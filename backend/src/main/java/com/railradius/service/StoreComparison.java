@@ -95,6 +95,12 @@ record StoreComparison(List<String> problems, List<ServedPlace> lostStations, Li
                 slower, faster);
     }
 
+    /** A comparison that could not be made, which holds the new store like any other problem. */
+    static StoreComparison notCompared(String problem) {
+        return new StoreComparison(List.of(problem), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(),
+                List.of(), List.of());
+    }
+
     private static List<FeedChange> feedChanges(StoreSummary before, StoreSummary after, Collection<String> feeds,
                                                 List<String> problems) {
         List<FeedChange> changes = new ArrayList<>();

@@ -247,4 +247,12 @@ class RideListJourneysTest {
         fixture.assertRefused(valid, "Too many searches");
         assertThat(fixture.journeys().journey(new SearchAdmission.Client(VISITOR.ip(), true), valid)).isPresent();
     }
+
+    @Test
+    void aRideThatIsNullIsRefused() {
+        RideListJourneyRequest request = request(border.version(), List.of());
+        request.setRides(Collections.singletonList(null));
+
+        border.assertRefused(request, "rides");
+    }
 }

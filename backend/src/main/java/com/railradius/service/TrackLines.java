@@ -101,27 +101,19 @@ public class TrackLines {
     public ReachableStation addTo(ReachableStation station, Function<String, Station> stations) {
         if (loading.join() == null) return station;
         List<String> path = station.getPath();
-        // A train can pass a station twice, so each leg is looked up after the previous one, as the map does
-        int searchFrom = 0;
+        // A train can pass a station twice, so each leg starts where the previous one ends, as on the map
+        int from = 0;
         for (JourneyLeg leg : station.getLegs()) {
             if (!JourneyLegBuilder.LEG_TRAIN.equals(leg.getType())) continue;
-            int from = indexOf(path, leg.getFromStopId(), searchFrom);
-            int to = indexOf(path, leg.getToStopId(), from + 1);
-            if (from < 0 || to < 0) continue;
+            int to = leg.getToPathIndex();
             List<float[][]> track = new ArrayList<>();
             for (int i = from; i < to; i++) {
                 track.add(line(stations.apply(path.get(i)), stations.apply(path.get(i + 1))));
             }
             leg.setTrack(track);
-            searchFrom = to;
+            from = to;
         }
         return station;
-    }
-
-    private static int indexOf(List<String> path, String stopId, int fromIndex) {
-        if (fromIndex < 0) return -1;
-        int index = path.subList(fromIndex, path.size()).indexOf(stopId);
-        return index < 0 ? -1 : fromIndex + index;
     }
 
     private float[][] line(Station from, Station to) {

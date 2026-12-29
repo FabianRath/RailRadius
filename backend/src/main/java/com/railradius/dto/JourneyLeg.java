@@ -40,6 +40,10 @@ public class JourneyLeg {
     // TRAIN legs of the network reach: true for a line without timetable (#297); left out otherwise
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private Boolean untimed;
+    // TRAIN legs: where in ReachableStation.path the train is left, as it can pass that station before; left out on
+    // TRANSFER legs
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Integer toPathIndex;
     // TRAIN legs, when the server has a track network (#110): per pair of consecutive stops its line along the
     // tracks as [lon, lat] points, null for a pair the tracks don't join. Null without a network
     private List<float[][]> track;

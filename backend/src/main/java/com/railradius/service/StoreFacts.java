@@ -193,10 +193,10 @@ final class StoreFacts {
 
     /**
      * The fastest way from from to to on trains that each start where the one before has ended, up to
-     * {@link #MAX_CUT_PAUSE_MINUTES} later: what is left of a direct train that its feeds publish in parts. Parts of
-     * one number come before others.
+     * {@link #MAX_CUT_PAUSE_MINUTES} later: what is left of a direct train that its feeds publish in parts. Of those
+     * that take at most maxMinutes, parts of one number come before others.
      */
-    Optional<CutTrain> cutTrain(Collection<Integer> from, Collection<Integer> to) {
+    Optional<CutTrain> cutTrain(Collection<Integer> from, Collection<Integer> to, double maxMinutes) {
         Set<Integer> targets = new HashSet<>(to);
         List<CutTrain> found = new ArrayList<>();
         List<Part> parts = new ArrayList<>();
@@ -211,7 +211,8 @@ final class StoreFacts {
             for (Part part : parts) addNext(part, targets, longer, found);
             parts = longer;
         }
-        return found.stream().min(Comparator.comparing((CutTrain train) -> train.number() == null)
+        return found.stream().filter(train -> train.minutes() <= maxMinutes)
+                .min(Comparator.comparing((CutTrain train) -> train.number() == null)
                 .thenComparingInt(CutTrain::minutes));
     }
 

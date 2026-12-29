@@ -11,7 +11,6 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -25,8 +24,6 @@ public class JourneyLegBuilder {
 
     static final String LEG_TRAIN = "TRAIN";
     private static final String LEG_TRANSFER = "TRANSFER";
-    // Rounding in the feeds can put a few seconds between the parts of a train they cut in two
-    private static final int SAME_RIDE_MAX_GAP_MINUTES = 1;
 
     /** Empty if the destination station is unknown. */
     public Optional<ReachableStation> toReachableStation(CompactResult result, String stopId) {
@@ -79,10 +76,13 @@ public class JourneyLegBuilder {
         List<CompactResult.Ride> rides = result.rides(stopId);
         List<String> path = CompactResult.stationIds(graph.lines(), result.startId(), rides);
         List<JourneyLeg> legs = new ArrayList<>();
+        int pathIndex = 0;
         for (CompactResult.Ride ride : rides) {
+            pathIndex += stopsRidden(ride);
             if (!legs.isEmpty()) legs.add(changeLeg(graph, stopId(graph, ride.boardEvent())).build());
             legs.add(lineLeg(graph, ride.trip(), stopId(graph, ride.boardEvent()), stopId(graph, ride.alightEvent()))
                     .untimed(graph.lines().isUntimed(ride.trip()) ? Boolean.TRUE : null)
+                    .toPathIndex(pathIndex)
                     .build());
         }
         return Optional.of(stationBuilder(station, stopId)
@@ -113,44 +113,42 @@ public class JourneyLegBuilder {
     }
 
     /**
-     * One TRAIN leg per ride and a TRANSFER leg between rides; rides of one route name with no gap between are one leg
-     * (the same train split across trip_id variants). rideDays has one entry per ride of the journey, in order.
+     * One TRAIN leg per ride and a TRANSFER leg between rides, so the legs show the changes the search counted: the
+     * load alone joins the parts of a train a feed cuts ({@link ThroughTrains}). rideDays has one entry per ride.
      */
     private static List<JourneyLeg> buildLegs(ServedGraph graph, List<CompactResult.Ride> rides,
                                               List<JourneyRunningDays.RideDays> rideDays) {
         TimetableStore store = graph.store();
         List<JourneyLeg> legs = new ArrayList<>();
-        int legStart = 0;
-        while (legStart < rides.size()) {
-            int legEnd = legStart + 1;
-            while (legEnd < rides.size() && isSameTrain(graph, rides.get(legEnd - 1), rides.get(legEnd))) {
-                legEnd++;
-            }
-            CompactResult.Ride first = rides.get(legStart);
-            CompactResult.Ride last = rides.get(legEnd - 1);
-            // A leg joining several rides of one train runs on the first ride's days
-            JourneyRunningDays.RideDays firstRide = rideDays.get(legStart);
-            ServiceDays days = firstRide.days();
-            int arrivalSeconds = store.arrivalSeconds(last.alightEvent());
-            int rideMinutes = GtfsTime.diffMinutes(store.departureSeconds(first.boardEvent()), arrivalSeconds
-                    + (rideDays.get(legEnd - 1).dayShift() - firstRide.dayShift()) * GtfsTime.SECONDS_PER_DAY);
-            legs.add(trainLeg(graph, first, last, serviceEpochDay(days), rideMinutes)
-                    .runningDays(JourneyRunningDays.describe(days, departureDayOffset(graph, first, days)).orElse(null))
-                    .breaksCommonDay(breaksCommonDay(rideDays.subList(legStart, legEnd)))
-                    .daysEstimated(daysEstimated(store, rides.subList(legStart, legEnd)))
+        int pathIndex = 0;
+        for (int i = 0; i < rides.size(); i++) {
+            pathIndex += stopsRidden(rides.get(i));
+            CompactResult.Ride ride = rides.get(i);
+            ServiceDays days = rideDays.get(i).days();
+            int arrivalSeconds = store.arrivalSeconds(ride.alightEvent());
+            int rideMinutes = GtfsTime.diffMinutes(store.departureSeconds(ride.boardEvent()), arrivalSeconds);
+            legs.add(trainLeg(graph, ride, serviceEpochDay(days), rideMinutes)
+                    .runningDays(JourneyRunningDays.describe(days, departureDayOffset(graph, ride, days)).orElse(null))
+                    .breaksCommonDay(rideDays.get(i).breaksCommonDay())
+                    .daysEstimated(store.isEstimated(ride.trip()) ? Boolean.TRUE : null)
+                    .toPathIndex(pathIndex)
                     .build());
 
-            if (legEnd < rides.size()) {
+            if (i + 1 < rides.size()) {
                 int transferMinutes = GtfsTime.waitMinutes(
-                        arrivalSeconds, store.departureSeconds(rides.get(legEnd).boardEvent()));
-                legs.add(changeLeg(graph, stopId(graph, last.alightEvent()))
+                        arrivalSeconds, store.departureSeconds(rides.get(i + 1).boardEvent()));
+                legs.add(changeLeg(graph, stopId(graph, ride.alightEvent()))
                         .duration(GtfsTime.formatDuration(transferMinutes))
                         .durationMinutes(transferMinutes)
                         .build());
             }
-            legStart = legEnd;
         }
         return legs;
+    }
+
+    /** How many places a ride adds to the path: one per stop after the one where it is boarded. */
+    private static int stopsRidden(CompactResult.Ride ride) {
+        return ride.alightEvent() - ride.boardEvent();
     }
 
     /** The service day whose clocks set a ride's local times (#242): its first day from today on, else today. */
@@ -177,29 +175,17 @@ public class JourneyLegBuilder {
         return GtfsTime.format(localSeconds < 0 ? localSeconds + GtfsTime.SECONDS_PER_DAY : localSeconds);
     }
 
-    private static boolean breaksCommonDay(List<JourneyRunningDays.RideDays> legRideDays) {
-        return legRideDays.stream()
-                .anyMatch(JourneyRunningDays.RideDays::breaksCommonDay);
-    }
-
-    /** True if a train of the leg has estimated days ({@link DataQuality}, #259); null, left out, if none has. */
-    private static Boolean daysEstimated(TimetableStore store, List<CompactResult.Ride> legRides) {
-        boolean estimated = legRides.stream().anyMatch(ride -> store.isEstimated(ride.trip()));
-        return estimated ? Boolean.TRUE : null;
-    }
-
-    private static JourneyLeg.JourneyLegBuilder trainLeg(ServedGraph graph, CompactResult.Ride first,
-                                                         CompactResult.Ride last, int serviceEpochDay,
-                                                         int rideMinutes) {
+    private static JourneyLeg.JourneyLegBuilder trainLeg(ServedGraph graph, CompactResult.Ride ride,
+                                                         int serviceEpochDay, int rideMinutes) {
         TimetableStore store = graph.store();
-        int departureSeconds = store.departureSeconds(first.boardEvent());
-        int arrivalSeconds = store.arrivalSeconds(last.alightEvent());
-        String fromStopId = stopId(graph, first.boardEvent());
-        String toStopId = stopId(graph, last.alightEvent());
-        String headsign = graph.tripInfo(last.trip())
+        int departureSeconds = store.departureSeconds(ride.boardEvent());
+        int arrivalSeconds = store.arrivalSeconds(ride.alightEvent());
+        String fromStopId = stopId(graph, ride.boardEvent());
+        String toStopId = stopId(graph, ride.alightEvent());
+        String headsign = graph.tripInfo(ride.trip())
                 .map(info -> info.headsignUntil(arrivalSeconds))
-                .orElseGet(() -> lastStationName(graph, last.trip()));
-        return lineLeg(graph, first.trip(), fromStopId, toStopId)
+                .orElseGet(() -> lastStationName(graph, ride.trip()));
+        return lineLeg(graph, ride.trip(), fromStopId, toStopId)
                 .headsign(headsign)
                 .departureTime(clockTime(localSeconds(graph, fromStopId, departureSeconds, serviceEpochDay)))
                 .arrivalTime(clockTime(localSeconds(graph, toStopId, arrivalSeconds, serviceEpochDay)))
@@ -246,23 +232,6 @@ public class JourneyLegBuilder {
 
     private static String stopId(ServedGraph graph, int event) {
         return graph.lines().stationId(graph.lines().station(event));
-    }
-
-    /**
-     * Whether two rides are on one train, of two parts a feed cuts it into. Those have one name and number; the name
-     * alone is also that of the next train of a line or a brand ("RER B", "Eurostar").
-     */
-    private static boolean isSameTrain(ServedGraph graph, CompactResult.Ride prev, CompactResult.Ride next) {
-        TimetableStore store = graph.store();
-        boolean sameTrain = Objects.equals(store.routeName(prev.trip()), store.routeName(next.trip()))
-                && isSameNumber(graph, prev.trip(), next.trip());
-        return sameTrain && GtfsTime.waitMinutes(store.arrivalSeconds(prev.alightEvent()),
-                store.departureSeconds(next.boardEvent())) <= SAME_RIDE_MAX_GAP_MINUTES;
-    }
-
-    private static boolean isSameNumber(ServedGraph graph, int prevTrip, int nextTrip) {
-        Optional<String> number = graph.tripInfo(prevTrip).map(TripInfo::trainNumber);
-        return number.isPresent() && number.equals(graph.tripInfo(nextTrip).map(TripInfo::trainNumber));
     }
 
     /**

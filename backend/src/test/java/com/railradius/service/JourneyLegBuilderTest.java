@@ -33,8 +33,9 @@ class JourneyLegBuilderTest {
     Path tempDir;
 
     @Test
-    void aLegOfTwoPartsOfOneTrainIsHeadedForItsLastStation() throws IOException {
-        assertThat(legs()).singleElement().extracting(JourneyLeg::getHeadsign).isEqualTo("Three");
+    void eachPartOfACutTrainIsALegHeadedForItsOwnLastStation() throws IOException {
+        assertThat(legs()).filteredOn(leg -> JourneyLegBuilder.LEG_TRAIN.equals(leg.getType()))
+                .extracting(JourneyLeg::getHeadsign).containsExactly("Two", "Three");
     }
 
     private List<JourneyLeg> legs() throws IOException {
