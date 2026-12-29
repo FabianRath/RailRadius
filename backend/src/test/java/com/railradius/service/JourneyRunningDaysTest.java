@@ -40,16 +40,6 @@ class JourneyRunningDaysTest {
     }
 
     @Test
-    void dailyTrainsRunOnEveryWeekday() {
-        ServiceDays daily = days(LocalDate.of(2026, 1, 5), LocalDate.of(2026, 1, 31), date -> true);
-
-        RunningDays described = JourneyRunningDays.describe(daily, 0).orElseThrow();
-
-        assertThat(described.getWeekdays()).isEqualTo(List.of(1, 2, 3, 4, 5, 6, 7));
-        assertThat(described.getDayCount()).isEqualTo(27);
-    }
-
-    @Test
     void aFewDaysAreIrregular() {
         ServiceDays twoDays = days(LocalDate.of(2026, 1, 6), LocalDate.of(2026, 1, 9),
                 date -> date.getDayOfMonth() % 3 == 0);
@@ -79,11 +69,12 @@ class JourneyRunningDaysTest {
     }
 
     @Test
-    void theNextFiveDatesAreListedWithTheDayCountAndTheLastDay() {
+    void dailyTrainsRunOnEveryWeekdayAndListTheNextFiveDates() {
         ServiceDays daily = days(LocalDate.of(2026, 1, 5), LocalDate.of(2026, 1, 31), date -> true);
 
         RunningDays described = JourneyRunningDays.describe(daily, 0).orElseThrow();
 
+        assertThat(described.getWeekdays()).isEqualTo(List.of(1, 2, 3, 4, 5, 6, 7));
         assertThat(described.getDates())
                 .containsExactly("2026-01-05", "2026-01-06", "2026-01-07", "2026-01-08", "2026-01-09");
         assertThat(described.getDayCount()).isEqualTo(27);
