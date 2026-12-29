@@ -1,9 +1,9 @@
 // The controls around a search: the form's options, the map, the list and the journey column, and what the page does
 // when the server or the engine fails.
-import { expect } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import {
     DESTINATION, expectStationsReached, openJourneyToDestination, openPage, pickStart, searchFromStart,
-    searchOnServer, START_ID, START_NAME, STREAM_PATH, test, watchSearches
+    searchOnServer, START_ID, START_NAME, STREAM_PATH, watchSearches
 } from './helpers.js';
 
 const DEEP_LINK = `/?from=${START_ID}&transfers=2`;

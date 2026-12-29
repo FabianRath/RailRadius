@@ -1,10 +1,10 @@
 // Smoke test of the page on the mini profile's made-up stations (#308): what the DOM-free unit tests in
 // frontend/test/ can't reach, i.e. the modules that touch the page, the stream over HTTP, the engine's worker and
 // MapLibre. Alpha Central reaches Beta City with one change (backend/src/test/resources/gtfs-mini/README.md).
-import { expect } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import {
     DESTINATION, engineLoaded, expectStationsReached, holdBack, JOURNEY_URL, openJourneyToDestination, openPage,
-    searchFromStart, searchOnServer, START_ID, START_NAME, STREAM_PATH, test, watchSearches
+    searchFromStart, searchOnServer, START_ID, START_NAME, STREAM_PATH, watchSearches
 } from './helpers.js';
 
 const OTHER_START_NAME = 'Alpha West';

@@ -1,7 +1,7 @@
 // The dev login and the admin panel, whose modules load only then; the buttons that change the server's data, its
 // settings or send mail stay untouched.
-import { expect } from '@playwright/test';
-import { openPage, START_NAME, test } from './helpers.js';
+import { expect, test } from '@playwright/test';
+import { openPage, START_NAME } from './helpers.js';
 
 // The mini profile's default (application-mini.yml)
 const TOKEN = process.env.RAILRADIUS_ADMIN_TOKEN ?? 'dev';
