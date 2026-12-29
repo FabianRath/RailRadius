@@ -143,8 +143,8 @@ public class GtfsStopLoader {
         Map<String, String> rawToRepresentative = mergeStops(validStops);
         Map<String, String> rawToCanonical = new HashMap<>();
         for (GtfsStop stop : validStops.values()) {
-            String representativeId = rawToRepresentative.getOrDefault(stop.stopId(), stop.stopId());
-            GtfsStop representative = validStops.getOrDefault(representativeId, stop);
+            String representativeId = rawToRepresentative.get(stop.stopId());
+            GtfsStop representative = validStops.get(representativeId);
             String canonical = canonicaliseStopId(representativeId, source);
             Station station = stations.computeIfAbsent(canonical, id ->
                     Station.builder()
@@ -167,29 +167,28 @@ public class GtfsStopLoader {
         return rawToCanonical;
     }
 
+    /** The ID of the stop that stands for each stop's station: its parent's, else the one of its name group. */
     private Map<String, String> mergeStops(Map<String, GtfsStop> validStops) {
-        Map<String, String> rawToParent = new HashMap<>();
-        Map<String, GtfsStop> topLevelStops = new LinkedHashMap<>();
-        for (GtfsStop stop : validStops.values()) {
-            if (stop.parentStation() != null && validStops.containsKey(stop.parentStation())) {
-                rawToParent.put(stop.stopId(), stop.parentStation());
-            } else {
-                topLevelStops.put(stop.stopId(), stop);
-            }
-        }
-        Map<String, String> topLevelToRepresentative = mergeSameNameStops(topLevelStops);
+        Map<String, String> topLevelToRepresentative = mergeSameNameStops(validStops);
         Map<String, String> rawToRepresentative = new HashMap<>();
-        for (String stopId : validStops.keySet()) {
-            String topLevelId = rawToParent.getOrDefault(stopId, stopId);
-            rawToRepresentative.put(stopId, topLevelToRepresentative.getOrDefault(topLevelId, topLevelId));
+        for (GtfsStop stop : validStops.values()) {
+            String topLevelId = hasParent(stop, validStops) ? stop.parentStation() : stop.stopId();
+            rawToRepresentative.put(stop.stopId(),
+                    topLevelToRepresentative.getOrDefault(topLevelId, topLevelId));
         }
         return rawToRepresentative;
     }
 
+    private static boolean hasParent(GtfsStop stop, Map<String, GtfsStop> validStops) {
+        return stop.parentStation() != null && validStops.containsKey(stop.parentStation());
+    }
+
+    /** Of the stops without a parent. */
     private Map<String, String> mergeSameNameStops(Map<String, GtfsStop> validStops) {
         Map<String, List<GtfsStop>> byName = new HashMap<>();
         for (GtfsStop stop : validStops.values()) {
-            if (stop.name() != null) byName.computeIfAbsent(stop.name().trim(), k -> new ArrayList<>()).add(stop);
+            if (stop.name() == null || hasParent(stop, validStops)) continue;
+            byName.computeIfAbsent(stop.name().trim(), k -> new ArrayList<>()).add(stop);
         }
         Map<String, String> rawToRepresentative = new HashMap<>();
         for (List<GtfsStop> group : byName.values()) {
