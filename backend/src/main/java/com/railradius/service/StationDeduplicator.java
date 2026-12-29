@@ -230,7 +230,7 @@ public class StationDeduplicator {
         int merged = 0;
         for (SimilarPair similar : bySimilarity) {
             StationPair pair = similar.pair();
-            // Its similarity still holds: a merge only takes a platform off a name, which plainName does too
+            // Its similarity still holds: a merge only takes a platform off a name, as plainName does (a second aside)
             Optional<String> reason = reasonNear(nameMatcher, similar.similarity(), plainName(pair.s1()),
                     pair.s1().getLatitude(), pair.s1().getLongitude(), pair.s2());
             if (reason.isEmpty() || joinsTwoOfOneFeed(pair, nameMatcher, merges)) continue;

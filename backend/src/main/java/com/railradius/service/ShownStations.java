@@ -32,7 +32,7 @@ public final class ShownStations {
         this.mode = mode;
     }
 
-    /** A round's stations not shown yet, described by the graph the search runs on. */
+    /** A round's stations not shown yet, described by {@code served}. */
     List<Found> newInRound(ServedGraph served, Map<String, CompactResult.PathSummary> roundPaths) {
         List<Found> stations = new ArrayList<>();
         roundPaths.forEach((stopId, path) -> addIfNew(served, stations, stopId, path));

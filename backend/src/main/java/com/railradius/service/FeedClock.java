@@ -106,7 +106,7 @@ final class FeedClock {
     }
 
     /**
-     * The days of a trip that first leaves at {@code firstDepartureSeconds} on the reference clock, grouped by how far
+     * The days of a trip whose earliest time is {@code firstDepartureSeconds} on the feed's clock, grouped by how far
      * its times move, by ascending amount: one part for a trip whose amount never changes. Where it would then leave
      * before midnight it runs a day earlier, so no time is negative. A service without days, or
      * {@link ServiceDays#EVERY_DAY}, moves by today's amount.

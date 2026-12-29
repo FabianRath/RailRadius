@@ -18,7 +18,7 @@ import java.util.Map;
  * Blocks (bytes, of {@link VarInts}): the profiles' differences, arrival then departure per stop, each code plus one,
  * and 0 where the store has {@link TimetableStore#NO_LEG}, a profile having the stops of its first trip; each trip's
  * profile, mostly one of those its stop sequence's trips ran last ({@link #profileCodes}); each trip's base as the
- * difference to the base before (none for a trip without any time).
+ * difference to the base before (0 for a trip without any time).
  */
 final class BrowserTripTimes {
 

@@ -32,7 +32,7 @@ final class StationNameRules {
         }
     }
 
-    /** The name after every rule of the feed in order; the name itself if none has letters left. */
+    /** The name after every rule of the feed in order; the name itself if no two letters in a row are left. */
     String apply(String source, String name) {
         List<Rule> rules = rulesBySource.get(source);
         if (name == null || rules == null) return name;

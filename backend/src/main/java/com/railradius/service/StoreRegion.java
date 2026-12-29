@@ -60,8 +60,8 @@ record StoreRegion(String name, int firstTrip, int endTrip, int firstEvent, int 
 
     /**
      * The feeds of each region's stations and trips, by their IDs' source. A feed none of whose IDs is left in any
-     * region (each of its stations and trips merged into another feed's) counts for every region, so a notice never
-     * leaves out a feed its data may come from.
+     * region (each of its stations and trips merged into another feed's) counts for every region, as its data may be
+     * in any of them.
      */
     static Map<StoreRegion, List<FeedTimespan>> feedsByRegion(ServedGraph served, List<StoreRegion> regions) {
         Map<StoreRegion, List<FeedTimespan>> feeds = new HashMap<>();

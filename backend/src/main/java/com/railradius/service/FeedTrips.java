@@ -12,10 +12,10 @@ import java.util.stream.IntStream;
 /**
  * The kept trips of a feed and what they use, on its own: nothing in it depends on another feed or on the network.
  *
- * @param stations the stations the trips stop at, in the order the trips first use them; its place is a station's
- *                 number in the columns and the edges
+ * @param stations the stations the trips stop at, in the order the trips first use them as read, before they are
+ *                 sorted by ID; its place is a station's number in the columns and the edges
  * @param columns  the trips in ID order
- * @param edges    the edges the trips run, in the order they first use them
+ * @param edges    the edges the trips run, in the order they first use them as read
  * @param seatTransfers trip pairs a passenger stays seated between
  */
 record FeedTrips(List<Station> stations, TripColumns columns, StationEdges edges,

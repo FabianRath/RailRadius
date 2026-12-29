@@ -166,7 +166,7 @@ function setHoveredStation(feature) {
     hoveredStopId = stopId;
     if (stopId === null) return;
     setStationState(stopId, { hover: true });
-    // None for a dot of the search before, still drawn while the new one starts
+    // None for an untranslated dot of the search before, still drawn while the new one starts
     const name = nameOfStation(stopId);
     if (name !== undefined) hoverLabel = addHoverLabel(map, feature.geometry.coordinates, name);
 }

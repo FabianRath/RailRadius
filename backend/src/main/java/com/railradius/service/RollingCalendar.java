@@ -18,7 +18,7 @@ final class RollingCalendar {
     private static final int PATTERN_DAYS = 4 * DAYS_PER_WEEK;
     /**
      * How long the rolled days last: the whole timetable's look-ahead ({@link SearchHorizon#WHOLE_TIMETABLE}), so a
-     * store, built once and served until the next load, also holds the 4 weeks ahead of any later day.
+     * store, built once and served until the next load, also holds the 4 weeks ahead of a day up to 50 weeks later.
      */
     static final int ROLLED_DAYS = SearchHorizon.WHOLE_TIMETABLE_DAYS;
 
