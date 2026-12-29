@@ -174,7 +174,7 @@ class TimetableStoreTest {
         int alight = IntStream.range(store.firstEvent(trip), store.endEvent(trip))
                 .filter(event -> store.stations().id(store.station(event)).equals("zeta:Z9")).findFirst().orElseThrow();
 
-        ServiceDays days = store.rideDays(store.firstEvent(trip), alight);
+        ServiceDays days = store.rideDays(store.firstEvent(trip), alight, NetworkMode.LIVE);
 
         assertThat(JourneyRunningDays.describe(days, 0)).get().extracting(RunningDays::getWeekdays)
                 .isEqualTo(List.of(1, 2, 3, 4, 5, 6, 7));

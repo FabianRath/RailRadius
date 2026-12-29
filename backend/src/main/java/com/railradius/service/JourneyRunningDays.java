@@ -47,13 +47,13 @@ final class JourneyRunningDays {
     /**
      * The days after one more ride, from boardEvent to alightEvent of a trip, which runs on the service day its wait
      * leads to ({@link GtfsTime#daysToDeparture}). The ride's days are {@link TimetableStore#rideDays}: those of its
-     * trip and its twins, within the search's horizon.
+     * trip and its twins the mode rides, within the search's horizon.
      */
     static Added withRide(SoFar before, TimetableStore store, int boardEvent, int alightEvent, TransitGraph graph,
-                          SearchHorizon horizon) {
+                          SearchHorizon horizon, NetworkMode mode) {
         int dayShift = before == SoFar.START ? 0 : before.dayShift()
                 + GtfsTime.daysToDeparture(before.arrivalSeconds(), store.departureSeconds(boardEvent));
-        ServiceDays rideDays = store.rideDays(boardEvent, alightEvent);
+        ServiceDays rideDays = store.rideDays(boardEvent, alightEvent, mode);
         ServiceDays upcoming = horizon.upcoming(rideDays, graph.todayEpochDay());
         // The first train's days from today on set the journey's dates (B31). A later train's past days don't count
         // either: a store loaded today doesn't hold them ({@link PastDays})

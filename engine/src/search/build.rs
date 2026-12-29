@@ -396,7 +396,9 @@ impl<S: Source> Builder<'_, S> {
                 let ids = &self.table.trip_id[next_ridden..self.table.ridden_trips];
                 next_ridden += ids.partition_point(|&id| (id as usize) < trip.index);
                 self.add_shadows(&trip, Some(next_ridden), &mut departures, &mut arrivals)?;
-            } else if trip.stop_count > 0 && self.runs_with_journeys(&trip) && !self.is_ridden(&trip) {
+            } else if trip.stop_count > 0 && self.mode.rides(trip.quality) && self.runs_with_journeys(&trip)
+                && !self.is_ridden(&trip)
+            {
                 self.add_shadows(&trip, None, &mut departures, &mut arrivals)?;
             }
         }

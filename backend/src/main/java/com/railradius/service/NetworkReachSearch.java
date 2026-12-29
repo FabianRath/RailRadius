@@ -170,8 +170,8 @@ public class NetworkReachSearch {
             CompactResult.Labels labels = new CompactResult.Labels(labelTrip.toArray(), labelPrevious.toArray(),
                     new int[count], boardIdx, alightIdx, transfers);
             // Its paths have no days, so the horizon changes nothing
-            return new CompactResult(served, graph, graph.todayEpochDay(), SearchHorizon.FOUR_WEEKS, startId, labels,
-                    labelOf, maxTransfers);
+            return new CompactResult(served, graph, graph.todayEpochDay(), SearchHorizon.FOUR_WEEKS,
+                    NetworkMode.NETWORK, startId, labels, labelOf, maxTransfers);
         }
     }
 }

@@ -55,7 +55,8 @@ public class RideListJourneys {
         int durationMinutes = durationMinutes(store, rides, options);
         if (!client.admin()) rateLimiter.chargeLookup(client.ip());
 
-        CompactResult.RideList rideList = CompactResult.rideList(store, rides, graph, options.horizon());
+        CompactResult.RideList rideList = CompactResult.rideList(store, rides, graph, options.horizon(),
+                options.mode());
         String targetId = store.stations().id(store.station(rides.getLast().alightEvent()));
         return legBuilder.toReachableStation(served, targetId,
                 new CompactResult.Journey(startId, rideList, durationMinutes))

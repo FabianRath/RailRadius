@@ -108,7 +108,8 @@ class JourneyRunningDaysTest {
         TimetableStore store = network.store(0);
 
         ServiceDays days = JourneyRunningDays.withRide(JourneyRunningDays.SoFar.START, store, store.firstEvent(0),
-                store.firstEvent(0) + 3, TransitGraph.withToday(DAY_ONE), SearchHorizon.FOUR_WEEKS).soFar().days();
+                store.firstEvent(0) + 3, TransitGraph.withToday(DAY_ONE), SearchHorizon.FOUR_WEEKS,
+                NetworkMode.LIVE).soFar().days();
 
         assertThat(days.epochDays()).containsExactly((int) DAY_ONE.toEpochDay(), (int) DAY_ONE.toEpochDay() + 1);
     }
@@ -122,7 +123,8 @@ class JourneyRunningDaysTest {
                 .map(tripId -> GtfsTestFixtures.tripsOf(store, tripId).findFirst().orElseThrow())
                 .map(trip -> new CompactResult.Ride(trip, store.firstEvent(trip), store.firstEvent(trip) + 1))
                 .toList();
-        CompactResult.RideList rideList = CompactResult.rideList(store, rides, graph, SearchHorizon.WHOLE_TIMETABLE);
+        CompactResult.RideList rideList = CompactResult.rideList(store, rides, graph, SearchHorizon.WHOLE_TIMETABLE,
+                NetworkMode.LIVE);
 
         ReachableStation end = new JourneyLegBuilder().toReachableStation(graph.served(), "zeta:Z8",
                 new CompactResult.Journey("zeta:Z1", rideList, 160)).orElseThrow();
