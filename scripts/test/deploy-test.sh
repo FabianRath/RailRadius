@@ -42,9 +42,10 @@ data_set() { # data_set <tiles input> <tracks input> [<station names input> [<un
 echo page > "$repo/frontend/index.html"
 echo main > "$repo/frontend/js/main.js"
 echo test > "$repo/frontend/test/a.test.js"
-echo stray > "$repo/frontend/untracked.txt"
+echo pom > "$repo/backend/pom.xml"
+echo frontend/engine/ > "$repo/.gitignore"
 (cd "$repo" && git init -q && git config core.autocrlf false \
-  && git add frontend/index.html frontend/js frontend/test scripts \
+  && git add .gitignore backend/pom.xml frontend/index.html frontend/js frontend/test scripts \
   && git -c user.name=t -c user.email=t@t commit -qm init && git branch -qM main \
   && git init -q --bare "$dir/origin.git" && git remote add origin "$dir/origin.git" && git push -q origin main)
 
@@ -121,6 +122,12 @@ echo changed >> "$repo/frontend/index.html"
 ! run frontend > /dev/null 2>&1 || fail "deployed uncommitted code"
 (cd "$repo" && git checkout -q frontend/index.html)
 [[ -z "$(uploaded)" ]] || fail "refused code reached the server"
+echo changed >> "$repo/backend/pom.xml"
+! run jar > /dev/null 2>&1 || fail "deployed a jar built with an edited pom.xml"
+(cd "$repo" && git checkout -q backend/pom.xml)
+echo stray > "$repo/frontend/untracked.txt"
+! run frontend > /dev/null 2>&1 || fail "deployed an untracked file"
+rm "$repo/frontend/untracked.txt"
 
 ! MVN_FAIL=1 run jar > /dev/null 2>&1 || fail "went on after the build failed"
 [[ -z "$(uploaded)" ]] && ! swapped || fail "a failed build reached the server"
@@ -143,6 +150,9 @@ installed scripts/deploy-swap.sh /usr/local/sbin/railradius-deploy-swap
 installed scripts/server-refresh.sh /usr/local/sbin/railradius-refresh
 for f in data-refresh.sh send-mail.sh crash-mail.sh; do installed "scripts/$f" "/opt/railradius/$f"; done
 for f in railradius-refresh.service railradius-refresh.timer; do installed "deploy/$f" "/etc/systemd/system/$f"; done
+installed deploy/journald.conf /etc/systemd/journald.conf.d/railradius.conf
+installed deploy/sshd.conf /etc/ssh/sshd_config.d/10-railradius.conf
+echo old > "$fs/etc/systemd/journald.conf.d/railradius.conf"
 echo old > "$fs/usr/local/sbin/railradius-refresh"
 rm "$fs/opt/railradius/crash-mail.sh"
 report=$(run status) || fail "status failed"
@@ -153,7 +163,9 @@ grep -qx '  inputs only here: planet.rail.osm.pbf' <<< "$report" || fail "status
 grep -qx '  inputs only on the server: europe.rail.osm.pbf' <<< "$report" || fail "status missed the server's input"
 grep -qx '  server: missing' <<< "$report" || fail "status missed station names missing on the server: $report"
 outdated=$(grep 'rerun provision.sh' <<< "$report" | cut -d' ' -f2 | tr '\n' ' ')
-[[ $outdated == "/usr/local/sbin/railradius-refresh: /opt/railradius/crash-mail.sh: " ]] \
+expected="/usr/local/sbin/railradius-refresh: /opt/railradius/crash-mail.sh: "
+expected+="/etc/systemd/journald.conf.d/railradius.conf: "
+[[ $outdated == "$expected" ]] \
   || fail "status: wrong server scripts named: $report"
 [[ -z "$(uploaded)" ]] && ! swapped || fail "status deployed something"
 # The data of another folder, as from a release worktree, whose own backend/data is empty

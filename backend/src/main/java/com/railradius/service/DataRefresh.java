@@ -41,6 +41,8 @@ class DataRefresh {
     static final int NOTHING_NEW = 3;
 
     private static final String STATE_FILE = "state.json";
+    // scripts/data-refresh.sh keeps each released store's sanity report under this store's name
+    private static final String RELEASED_STORE = "released-store.bin";
     private static final String REPORT_FILE = "report.txt";
     private static final String MERGED_FILE = "merged-stations.tsv";
     private static final String LEFT_OUT_FILE = "left-out-trips.txt";
@@ -211,15 +213,16 @@ class DataRefresh {
     }
 
     private StoreComparison compare(List<String> feeds, LocalDate today) throws IOException {
-        List<String> starts = new RefreshStarts().stationIds();
+        Map<String, String> earlier = MovedStations.read(servedStore.resolveSibling(MovedStations.FILE_NAME));
+        // A start that the served store already has under a new ID is searched under that one
+        List<String> starts = new RefreshStarts().stationIds().stream()
+                .map(start -> earlier.getOrDefault(start, start)).toList();
         StoreSummary before = servedSummary(starts, today);
-        Path movedBefore = servedStore.resolveSibling(MovedStations.FILE_NAME);
         // The moved IDs need the new stations, and the journeys the starts' new IDs: old and new ones are asked for
         Map<String, String> merged = MovedStations.read(storeFile.resolveSibling(MERGED_FILE));
         TransitGraph built = StoreSummary.load(storeFile, today);
         StoreSummary stationsAfter = StoreSummary.of(built);
-        Map<String, String> moved =
-                MovedStations.between(before, stationsAfter, merged, MovedStations.read(movedBefore));
+        Map<String, String> moved = MovedStations.between(before, stationsAfter, merged, earlier);
         // Before the searches: a store released although they failed keeps its old IDs working
         MovedStations.write(storeFile.resolveSibling(MovedStations.FILE_NAME), moved);
         StoreSummary after = stationsAfter.withJourneys(built,
@@ -243,7 +246,9 @@ class DataRefresh {
     }
 
     private List<String> newFlags() {
-        StationSanityReport before = SanityReportFile.beside(servedStore).load();
+        // A server's deploy takes no report along: there the released one stands for the served store's
+        SanityReportFile released = SanityReportFile.beside(directory.resolve(RELEASED_STORE));
+        StationSanityReport before = (released.exists() ? released : SanityReportFile.beside(servedStore)).load();
         Set<String> known = new HashSet<>();
         before.getFlagged().forEach(flag -> known.add(flag.getStopId() + flag.getRule()));
         return stationSanity.report().getFlagged().stream()

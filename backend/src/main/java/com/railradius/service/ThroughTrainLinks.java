@@ -310,7 +310,7 @@ final class ThroughTrainLinks {
     private void addOverlaps(int from, Consumer<Link> links) {
         for (int stop = 1; stop < trips.get(from).stopCount() - 1; stop++) {
             for (int to : starting.get(numberAt(from, trips.get(from).station(stop)))) {
-                overlap(from, stop, to).ifPresent(links);
+                if (to != from) overlap(from, stop, to).ifPresent(links);
             }
         }
     }

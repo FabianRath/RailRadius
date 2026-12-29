@@ -25,6 +25,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
@@ -77,7 +78,8 @@ public class FeedAlerts {
         Path file = settingsPath();
         if (!Files.exists(file)) return;
         try {
-            settings = JSON.readValue(file.toFile(), Settings.class);
+            // A file that holds only "null" reads as no settings at all
+            settings = Objects.requireNonNullElse(JSON.readValue(file.toFile(), Settings.class), Settings.OFF);
         } catch (JacksonException e) {
             log.warn("Feed alert settings {} not readable; alerts are off", file, e);
         }

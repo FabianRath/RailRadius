@@ -122,7 +122,8 @@ final class GtfsTestFixtures {
                 new GtfsLoadProgress(), (int) TODAY.toEpochDay());
         StationSanity stationSanity = new StationSanity(countryLocator, binaryCacheStore(tempDir));
         StationDeduplicator deduplicator = new StationDeduplicator(countryLocator);
-        GtfsStoreBuilder.mergeStations(network, deduplicator, stationSanity, new NetworkRegions());
+        stationSanity.publish(network,
+                GtfsStoreBuilder.mergeStations(network, deduplicator, stationSanity, new NetworkRegions()));
         return network;
     }
 

@@ -49,6 +49,8 @@ async function loadCountries(mode) {
         countriesMode = mode;
     } catch (e) {
         console.error('Coverage request failed:', e);
+        // No mode's list is shown any more, so each opening asks again
+        countriesMode = null;
         countryList.replaceChildren(listItem(t('about.countriesUnavailable')));
     }
 }

@@ -55,17 +55,22 @@ async function refreshLandscape() {
             terrain = null;
             return;
         }
-        drawTerrain();
         const { stations, stretches } = terrain;
         const straight = stretches.filter(stretch => !stretch.onTrack).length;
         status.textContent = `${stations.length.toLocaleString()} stations, ${stretches.length.toLocaleString()} `
             + `stretches of track, ${straight.toLocaleString()} of them drawn straight for lack of track data`;
+        // Last, as a map that cannot be made replaces the text
+        drawTerrain();
     } catch (error) {
-        clearLandscape();
-        status.textContent = `Landscape failed to load: ${error.message}`;
+        showFailure(error);
     } finally {
         refreshButton.disabled = false;
     }
+}
+
+function showFailure(error) {
+    clearLandscape();
+    status.textContent = `Landscape failed to load: ${error.message}`;
 }
 
 function clearLandscape() {
@@ -110,6 +115,15 @@ function receiveTile({ tile, heights }) {
 
 function drawTerrain() {
     if (map || !terrain || stage.clientWidth === 0) return;
+    // Also called by the pane's ResizeObserver, long after the load
+    try {
+        createMap();
+    } catch (error) {
+        showFailure(error);
+    }
+}
+
+function createMap() {
     const { stations, stretches, bounds, relief } = terrain;
     const canvas = document.createElement('canvas');
     canvas.width = relief.width;

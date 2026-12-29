@@ -100,7 +100,8 @@ final class TrackRoutes {
             if (entry.estimateMeters >= bestMeters) break;
             if (entry.costMeters > costs.get(entry.junction)) continue;
             Access end = ends.get(entry.junction);
-            if (end != null && entry.costMeters + end.costMeters < bestMeters) {
+            if (end != null && entry.costMeters + end.costMeters < bestMeters
+                    && entry.costMeters + end.costMeters <= maxCostMeters) {
                 bestMeters = entry.costMeters + end.costMeters;
                 bestJunction = entry.junction;
             }

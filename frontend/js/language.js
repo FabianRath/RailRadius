@@ -17,6 +17,8 @@ export function applyInitialLanguage() {
     setLanguage(pickLanguage(readStored(STORAGE_KEY), navigator.languages));
     document.documentElement.lang = getLanguage();
     translatePage();
+    // early.js hid the page until now
+    document.documentElement.classList.remove('is-untranslated');
 }
 
 /** Adds the picker to the map controls; call after the map has loaded. */

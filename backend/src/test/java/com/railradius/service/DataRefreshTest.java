@@ -1,5 +1,7 @@
 package com.railradius.service;
 
+import com.railradius.dto.FlaggedStation;
+import com.railradius.dto.StationSanityReport;
 import com.railradius.util.ContentVersion;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
@@ -9,6 +11,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
@@ -29,6 +32,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.stereotype.Component;
 
@@ -130,6 +135,21 @@ class DataRefreshTest {
         refresh.check(TODAY.plusDays(4));
         assertThat(report()).contains("Refused", "take it anyway: refresh accept <feed>",
                 "departures look moved by +60 min", "(for 3 days)");
+    }
+
+    // On the server the served store has no sanity report beside it
+    @Test
+    void aFlagOfTheReleasedStoreIsNotNewAlthoughTheServedStoreHasNoReport() throws Exception {
+        FlaggedStation flag = FlaggedStation.builder().stopId("zeta:Z1").name("Zeta Hub").rule("speed").build();
+        StationSanityReport report = StationSanityReport.builder().overrides(List.of()).unusedOverrides(List.of())
+                .flagged(List.of(flag)).removed(List.of()).build();
+        // As the build step leaves it, and as the script keeps it at a release
+        SanityReportFile.beside(tempDir.resolve("gtfs-store.bin")).save(report);
+        SanityReportFile.beside(tempDir.resolve("released-store.bin")).save(report);
+
+        refresh.check(TODAY);
+
+        assertThat(report()).doesNotContain("New flags of the station check");
     }
 
     @Test
@@ -287,6 +307,23 @@ class DataRefreshTest {
         assertThat(state().feed("zeta").problem()).isNull();
     }
 
+    // A bundle's zips are its parts', so the one downloaded equals none of them
+    @Test
+    void anUnchangedBundleFromAServerWithoutValidatorsIsNoNewVersion() throws Exception {
+        etag = null;
+        ByteArrayOutputStream bundle = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(bundle)) {
+            zip.putNextEntry(new ZipEntry("1/google_transit.zip"));
+            zip.write(served);
+        }
+        served = bundle.toByteArray();
+
+        refresh.updateFeeds(List.of(), TODAY);
+        refresh.updateFeeds(List.of(), TODAY);
+
+        assertThat(state().feed("zeta").changes()).hasSize(1);
+    }
+
     @Test
     void downloadThatStallsEndsAndLeavesTheOtherFeedsAlone() throws Exception {
         CountDownLatch testOver = new CountDownLatch(1);
@@ -349,6 +386,22 @@ class DataRefreshTest {
     }
 
     @Test
+    void aRefusedVersionStaysHeldWhenTheNextUrlFails() throws Exception {
+        server.createContext("/mirror.zip", exchange -> {
+            exchange.sendResponseHeaders(404, -1);
+            exchange.close();
+        });
+        refresh.updateFeeds(List.of(), TODAY);
+        lateVersion();
+        refresh = refresh(feedLine() + "\nzeta;http://localhost:" + server.getAddress().getPort() + "/mirror.zip");
+
+        refresh.updateFeeds(List.of(), TODAY);
+
+        assertThat(state().feed("zeta").held()).isTrue();
+        assertThat(state().feed("zeta").problem()).contains("moved by +60 min", "HTTP 404");
+    }
+
+    @Test
     void networkOfThisMachineBeingDownIsAFailure() throws Exception {
         server.stop(0);
 
@@ -372,6 +425,23 @@ class DataRefreshTest {
         // Under its new ID the station is neither gone nor new, and as many are reached from the start
         assertThat(report()).contains("Stations reached with 2 changes: 1", "Swiss Start: 3 -> 3")
                 .doesNotContain("Stations gone", "New stations");
+    }
+
+    // The served store already has the start under a new ID, which the build before noted beside it
+    @Test
+    void aStartThatWasRenamedBeforeTheServedStoreIsStillCompared() throws Exception {
+        Path served = Files.createDirectories(tempDir.resolve("served"));
+        GtfsTestFixtures.loadEdited(served, "switzerland", text -> text.replaceAll("\\b8500010\\b", "8500010N"));
+        Files.writeString(served.resolve("moved-stations.tsv"),
+                "switzerland:8500010\tswitzerland:8500010N\n");
+        Path built = Files.createDirectories(tempDir.resolve("new"));
+        GtfsTestFixtures.loadEdited(built, "switzerland", text -> text.replaceAll("\\b8500010\\b", "8500010N"));
+        ReflectionTestUtils.setField(refresh, "servedStore", served.resolve("gtfs-store.bin"));
+        ReflectionTestUtils.setField(refresh, "engineDirectory", "../engine/target/release");
+
+        assertThat(refresh.check(TODAY)).isEqualTo(DataRefresh.DONE);
+
+        assertThat(report()).contains("Stations reached with 2 changes: 1", "Swiss Start: 3 -> 3");
     }
 
     // state.json outlives the jar that wrote it

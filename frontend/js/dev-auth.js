@@ -43,21 +43,24 @@ async function onToggleClick() {
 async function onSubmit(event) {
     event.preventDefault();
     setAdminToken(tokenInput.value.trim());
-    if (await tokenIsValid()) {
+    const failure = await loginFailure();
+    if (!failure) {
         await enterDevMode();
         return;
     }
     setAdminToken(null);
-    error.textContent = 'Invalid token';
+    error.textContent = failure;
     error.hidden = false;
 }
 
-async function tokenIsValid() {
+/** Why the server refuses the token or could not be asked, null if it accepts it. */
+async function loginFailure() {
     try {
         await fetchDebugStatus();
-        return true;
-    } catch {
-        return false;
+        return null;
+    } catch (e) {
+        // 401 is the one answer that says the token is wrong: 429 locks out the right one too
+        return e.message.startsWith('HTTP 401 ') ? 'Invalid token' : `Login failed: ${e.message}`;
     }
 }
 

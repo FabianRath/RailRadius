@@ -25,6 +25,10 @@ cd "$dir/repo"
 echo one > backend/src/main/A.java
 touch backend/pom.xml
 
+# The world's tracks need the Europe extract, which the world's tiles don't download: the hint names the call that does
+hint=$(bash -c 'cd "$1" && source scripts/lib/backend-jar.sh && WORK="$2" && current_copy europe rail world' _ "$root" \
+  "$dir/work" 2>&1) && fail "a copy without its extract"
+grep -q 'run scripts/rail-tiles.sh europe extracts first' <<< "$hint" || fail "the hint does not fetch Europe: $hint"
 # As the scripts call it: prints what the jar holds
 call() { bash -c 'set -euo pipefail; source "$1/scripts/lib/backend-jar.sh"; jar=$(backend_jar); cat "$jar"' _ "$root"; }
 expect() { # expect <content> <Maven runs since the last time> <what is tested>
@@ -88,4 +92,12 @@ call > ../two.log 2>&1 || fail "second of two packagings: $(cat ../two.log)"
 wait "$one" || fail "first of two packagings: $(cat ../one.log)"
 [[ "$(wc -l < ../runs)" == 1 ]] || fail "two calls at once: Maven ran $(wc -l < ../runs) times, not once"
 rm ../hook
+
+# A mistyped area is refused before anything is touched: it would build the dev area over the files of the others
+printf '#!/bin/bash\nexit 1\n' > "$dir/bin/curl"
+chmod +x "$dir/bin/curl"
+for script in map-files rail-tiles rail-tracks station-names; do
+  ! out=$(RAIL_TILES_WORK="$dir/work" "$root/scripts/$script.sh" wolrd 2>&1) || fail "$script took the area 'wolrd'"
+  grep -q "Unknown area 'wolrd'" <<< "$out" || fail "$script did not refuse the area 'wolrd': $out"
+done
 echo "backend-jar: OK"

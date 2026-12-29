@@ -36,14 +36,14 @@ connlimit6_rule="-A ufw6-before-input -p tcp --syn --dport 443 -m connlimit --co
 say() { echo "provision: $*"; }
 die() { echo "provision: $*" >&2; exit 1; }
 
-# put <source> <target> <mode>: installs the file as root:root when its content differs; true if it did
+# put <source> <target> <mode>: installs the file as root:root when its content differs; true if it did. A step that
+# fails ends the run here: set -e is off in the callers' "put ... || true" and "if put ..."
 put() {
     if [ -f "$root$2" ] && cmp -s "$1" "$root$2"; then
         return 1
     fi
-    mkdir -p "$(dirname "$root$2")"
-    install -m "$3" "$1" "$root$2"
-    chown root:root "$root$2"
+    mkdir -p "$(dirname "$root$2")" && install -m "$3" "$1" "$root$2" && chown root:root "$root$2" \
+        || die "could not install $2"
     say "wrote $2"
 }
 
@@ -65,7 +65,9 @@ if [ ! -f "$root$caddy_keyring" ]; then
     say "added Caddy's signing key"
 fi
 curl -1sSLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt > "$work/caddy.list"
-put "$work/caddy.list" "$caddy_list" 644 && apt-get update -q
+put "$work/caddy.list" "$caddy_list" 644 || true
+# Every run: one that stopped right after writing the list left it in place, without its packages
+apt-get update -q
 # No questions, so the script runs unattended. msmtp's AppArmor profile can refuse the crash mail's msmtp -C on its
 # temporary config file, so that profile stays off.
 echo "msmtp msmtp/apparmor boolean false" | debconf-set-selections
@@ -179,11 +181,13 @@ ufw limit 22/tcp
 ufw allow 80/tcp
 ufw allow 443/tcp
 ufw allow 443/udp
-# <rules file under /etc/ufw> <rule>: the connection cap, once, before the file's first COMMIT
+# <rules file under /etc/ufw> <rule>: the connection cap, once, before the file's first COMMIT, in place of one that the
+# script wrote with another rule
 add_connlimit() {
-    if ! grep -qF "$connlimit_mark" "$root/etc/ufw/$1"; then
-        awk -v mark="$connlimit_mark" -v rule="$2" \
-            '!done && /^COMMIT$/ { print mark; print rule; done = 1 } { print }' "$root/etc/ufw/$1" > "$work/$1"
+    if ! grep -qxF -- "$2" "$root/etc/ufw/$1"; then
+        awk -v mark="$connlimit_mark" -v rule="$2" '$0 == mark { old = 1; next }
+            old { old = 0; if (/connlimit-above/) next }
+            !done && /^COMMIT$/ { print mark; print rule; done = 1 } { print }' "$root/etc/ufw/$1" > "$work/$1"
         put "$work/$1" "/etc/ufw/$1" 640
     fi
 }

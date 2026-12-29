@@ -32,6 +32,8 @@ import java.util.regex.Pattern;
 @Slf4j
 public class StationNameLocalizer {
 
+    static final String FILE_SETTING = "${railradius.station-names.file:data/station-names.json}";
+
     private static final double OSM_STATION_RADIUS_METERS = 300;
     // A city's stations lie farther from its centre node than a town's
     private static final double CITY_RADIUS_METERS = 20_000;

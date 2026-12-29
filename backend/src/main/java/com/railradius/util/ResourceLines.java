@@ -16,6 +16,8 @@ import java.util.List;
 public final class ResourceLines {
 
     private static final String HEADING_PREFIX = "## ";
+    // Some editors put one in front of a file
+    private static final String BYTE_ORDER_MARK = "\uFEFF";
 
     /** A line with the heading above it; heading is null for a line above the first heading. */
     public record HeadedLine(String heading, String line) {}
@@ -73,7 +75,7 @@ public final class ResourceLines {
     /** Like {@link #readRaw(String)}, for a file. */
     private static List<String> readRaw(Path file) {
         try {
-            return Files.readAllLines(file).stream().map(String::strip).toList();
+            return Files.readAllLines(file).stream().map(line -> line.replace(BYTE_ORDER_MARK, "").strip()).toList();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

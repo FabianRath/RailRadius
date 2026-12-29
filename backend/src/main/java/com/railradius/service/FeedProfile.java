@@ -83,9 +83,10 @@ record FeedProfile(FeedTimespan timespan, Collection<ServedPlace> stations, Map<
                 if (stop == null) continue;
                 String tripId = tripIds.id(trip);
                 tripsWithStops.add(tripId);
-                GtfsStopLoader.GtfsStop station = stops.getOrDefault(stop.parentStation(), stop);
-                // The loader leaves out stops without a position too
-                if (station.lat() == 0 && station.lon() == 0) continue;
+                GtfsStopLoader.GtfsStop parent = stops.getOrDefault(stop.parentStation(), stop);
+                // As the loader does: without the parent's position the stop counts, without its own it is left out
+                GtfsStopLoader.GtfsStop station = GtfsStopLoader.hasCoordinates(parent) ? parent : stop;
+                if (!GtfsStopLoader.hasCoordinates(station)) continue;
                 stations.computeIfAbsent(station.stopId(), id ->
                         new ServedPlace(id, station.name(), station.lat(), station.lon()));
                 if (csv.isBlank(departureCol)) continue;

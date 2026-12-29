@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HexFormat;
@@ -60,7 +61,13 @@ final class BuildStamp {
             if (!Files.isRegularFile(file)) return false;
         }
         List<String> stamped = Files.readAllLines(stampFile);
-        LocalDate validUntil = LocalDate.parse(stamped.getFirst());
+        LocalDate validUntil;
+        try {
+            validUntil = LocalDate.parse(stamped.isEmpty() ? "" : stamped.getFirst());
+        } catch (DateTimeParseException e) {
+            log.info("{} is built again: its stamp is damaged", files.getFirst());
+            return false;
+        }
         for (String line : stamped) {
             int hash = line.lastIndexOf(SEPARATOR);
             if (hash >= 0) hashes.put(line.substring(0, hash), line.substring(hash + 1));

@@ -24,9 +24,12 @@ const COUNTRY_BY_TIME_ZONE = {
     'Asia/Bangkok': 'TH',
     'Asia/Chongqing': 'CN',
     'Asia/Harbin': 'CN',
+    'Asia/Ho_Chi_Minh': 'VN',
     'Asia/Jakarta': 'ID',
     'Asia/Jerusalem': 'IL',
     'Asia/Kuala_Lumpur': 'MY',
+    // Browsers report the zone under either name
+    'Asia/Saigon': 'VN',
     'Asia/Seoul': 'KR',
     'Asia/Shanghai': 'CN',
     'Asia/Tbilisi': 'GE',
@@ -163,6 +166,7 @@ const EXAMPLE_STATION_NAMES = {
     TR: 'Eskişehir',
     UA: 'Ковель',
     US: 'Galesburg',
+    VN: 'Đà Nẵng',
     XK: 'Prishtinë',
 };
 
@@ -174,7 +178,8 @@ const DEFAULT_EXAMPLE_COUNTRY = 'AT';
  */
 export function guessHomeCountry(timeZone, languages) {
     if (Object.hasOwn(COUNTRY_BY_TIME_ZONE, timeZone)) return COUNTRY_BY_TIME_ZONE[timeZone];
-    const region = languages.map(language => new Intl.Locale(language).region).find(Boolean);
+    // Headless browsers on Linux name a language "en-US@posix", which Intl.Locale refuses
+    const region = languages.map(language => new Intl.Locale(language.split('@')[0]).region).find(Boolean);
     return region ?? null;
 }
 

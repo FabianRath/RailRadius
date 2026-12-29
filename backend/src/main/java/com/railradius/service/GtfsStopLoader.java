@@ -86,6 +86,8 @@ public class GtfsStopLoader {
                             stop.parentStation(), stop.timeZone(), stop.vehicleType()));
                 } else if (override.action() == StationOverrides.Action.ENGLISH) {
                     translations.correctEnglish(stop.stopId(), override.english());
+                    stops.values().stream().filter(child -> stop.stopId().equals(child.parentStation()))
+                            .forEach(child -> translations.correctEnglish(child.stopId(), override.english()));
                 }
                 applied.add(applied(stop, source, override));
             });

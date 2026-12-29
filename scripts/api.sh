@@ -10,7 +10,10 @@ admin() { curl -s -H "X-Admin-Token: ${RAILRADIUS_ADMIN_TOKEN:-dev}" "$@"; }
 case "${1:-help}" in
   health)        curl -s "$BASE/api/health" ;;
   stats)         curl -s "$BASE/api/stats" ;;
-  search)        curl -s "$BASE/api/stations/search?q=${2:?query}&limit=${3:-10}" ;;
+  # The text goes to curl as its input: as an argument, Git Bash hands it to curl with umlauts that are not UTF-8
+  search)        query=${2:?query}
+                 printf %s "$query" | curl -sG "$BASE/api/stations/search" --data-urlencode q@- \
+                   --data-urlencode "limit=${3:-10}" ;;
   station)       curl -s "$BASE/api/stations/${2:?stationId}" ;;
   # reach <stationId> <maxTransfers> [minTransferMin] [maxTransferMin] -> prints the "done" event only
   reach)         admin -N "$BASE/api/reachability/stations?stationId=${2:?stationId}&maxTransfers=${3:?maxTransfers}${4:+&minTransferMinutes=$4}${5:+&maxTransferMinutes=$5}" | grep -A1 '^event:done' ;;

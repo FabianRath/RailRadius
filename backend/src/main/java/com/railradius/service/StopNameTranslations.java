@@ -15,7 +15,8 @@ import java.util.zip.ZipFile;
  * where the feed's own name is in another script (#202), as the map draws Latin labels only.
  */
 record StopNameTranslations(Map<String, Set<String>> byStopId, Map<String, Set<String>> byName,
-                            Map<String, String> englishByStopId, Map<String, String> englishByName) {
+                            Map<String, String> englishByStopId, Map<String, String> englishByName,
+                            Set<String> correctedStopIds) {
 
     private static final String STOPS_TABLE = "stops";
     private static final String STOP_NAME_FIELD = "stop_name";
@@ -23,7 +24,7 @@ record StopNameTranslations(Map<String, Set<String>> byStopId, Map<String, Set<S
 
     static StopNameTranslations load(ZipFile zipFile) throws IOException {
         StopNameTranslations translations = new StopNameTranslations(
-                new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
+                new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashSet<>());
         try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "translations.txt")) {
             int tableCol = csv.column("table_name");
             int fieldCol = csv.column("field_name");
@@ -62,12 +63,15 @@ record StopNameTranslations(Map<String, Set<String>> byStopId, Map<String, Set<S
     void correctEnglish(String rawStopId, String english) {
         byStopId.put(rawStopId, new HashSet<>(Set.of(english)));
         englishByStopId.put(rawStopId, english);
+        correctedStopIds.add(rawStopId);
     }
 
     /** The stop's translated names, by its raw ID and by its name. */
     Set<String> of(String rawStopId, String stopName) {
         Set<String> names = new HashSet<>(byStopId.getOrDefault(rawStopId, Set.of()));
-        if (stopName != null) names.addAll(byName.getOrDefault(stopName, Set.of()));
+        if (stopName != null && !correctedStopIds.contains(rawStopId)) {
+            names.addAll(byName.getOrDefault(stopName, Set.of()));
+        }
         return names;
     }
 

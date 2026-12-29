@@ -182,7 +182,9 @@ function streamResults(station, params, key) {
         console.error('SSE error:', e, e.data);
         endSearch();
         showPartialCount();
-        if (await isUpdatingTimetables()) return;
+        const asked = shown;
+        // Another search may have started while the server's health was asked
+        if (await isUpdatingTimetables() || shown !== asked) return;
         showStatus('error', e.data
             ? t('status.searchFailed', { reason: refusalText(JSON.parse(e.data)) })
             : t('status.backendUnreachable'));

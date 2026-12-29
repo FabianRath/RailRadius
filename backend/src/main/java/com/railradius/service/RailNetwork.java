@@ -108,7 +108,11 @@ final class RailNetwork {
 
     int connectedStationCount() {
         BitSet connected = new BitSet();
-        for (int edge = 0; edge < neighbors.size(); edge++) connected.set(neighbors.from(edge));
+        for (int edge = 0; edge < neighbors.size(); edge++) {
+            connected.set(neighbors.from(edge));
+            // Trains may only arrive there
+            connected.set(neighbors.to(edge));
+        }
         return connected.cardinality();
     }
 

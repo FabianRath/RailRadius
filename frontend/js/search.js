@@ -7,10 +7,9 @@ import { pickExampleStation } from './home-country.js';
 import { stationName } from './station-names.js';
 import { readQuery } from './query-form.js';
 import { requestModeOf } from './query.js';
-import { bestMatch, nextMarked } from './search-rules.js';
+import { bestMatch, isSearchable, nextMarked } from './search-rules.js';
 
 const SEARCH_DEBOUNCE_MS = 300;
-const MIN_QUERY_LENGTH = 2;
 // The keyCode of a key an input method took
 const INPUT_METHOD_KEY = 229;
 
@@ -97,7 +96,7 @@ export async function settleStation() {
     if (station) {
         closeResults();
         setStation(station);
-    } else if (text.length < MIN_QUERY_LENGTH) {
+    } else if (!isSearchable(text)) {
         searchInput.focus();
     } else if (stations?.length > 0 && searchInput.value === text) {
         askToPick();
@@ -192,7 +191,7 @@ export function setStation(station) {
 /** Lists the stations matching the text and answers them, best first; null if that failed or came too late. */
 async function runSearch(query) {
     const search = ++latestSearch;
-    if (!query || query.length < MIN_QUERY_LENGTH) {
+    if (!isSearchable(query)) {
         closeResults();
         return [];
     }

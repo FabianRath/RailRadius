@@ -92,9 +92,16 @@ final class TripStopTimes {
         int[] filledArrivals = Arrays.copyOf(arrivals, count);
         int[] filledDepartures = Arrays.copyOf(departures, count);
         double[] gapMeters = new double[count];
-        for (int i = 1; i < count; i++) {
-            if (stop[i - 1].station() != null && stop[i].station() != null) {
-                gapMeters[i] = stop[i - 1].station().metersTo(stop[i].station());
+        Station placed = null;
+        for (int i = 0; i < count; i++) {
+            Station here = stop[i].station();
+            if (here != null) {
+                if (i > 0) gapMeters[i] = placed == null ? Double.NaN : placed.metersTo(here);
+                placed = here;
+            } else if (arrivals[i] != UntimedStops.NO_TIME || departures[i] != UntimedStops.NO_TIME) {
+                // No distance to or from a timed stop without a place: that stretch is shared out by count
+                gapMeters[i] = Double.NaN;
+                placed = null;
             }
         }
         UntimedStops.fill(filledArrivals, filledDepartures, gapMeters);

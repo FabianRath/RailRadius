@@ -65,9 +65,12 @@ public class BrowserDataStore {
         this.directory = Path.of(directory).toAbsolutePath();
     }
 
-    /** Builds the files of the graph served now and publishes them, unless another graph is served by then. */
+    /**
+     * Builds the files of the graph served now and publishes them, unless another graph is served by then. One build at
+     * a time: the end of an earlier one would delete the files of a later one and take over what is published.
+     */
     @Async
-    public void buildServed() {
+    public synchronized void buildServed() {
         ServedGraph served = graph.served();
         long startMs = System.currentTimeMillis();
         try {
@@ -77,7 +80,9 @@ public class BrowserDataStore {
                 return;
             }
             built = new Built(new WeakReference<>(served), regions);
-            deleteOthers(regions.stream().map(region -> region.published().file()).collect(Collectors.toSet()));
+            // Those of earlier graphs. A file a client is still downloading may stay until the next build
+            deleteFiles(FILE_PREFIX + "*" + FILE_SUFFIX,
+                    regions.stream().map(region -> region.published().file()).collect(Collectors.toSet()));
             log.info("Browser data built in {} ms: {}", System.currentTimeMillis() - startMs, regions.stream()
                     .map(region -> String.format("%s %s (%.1f MB gzipped)", region.published().region(),
                             region.published().version(), region.published().sizeBytes() / 1e6))
@@ -115,6 +120,8 @@ public class BrowserDataStore {
     /** Writes the regions' files side by side; returns them in store order, once all have ended. */
     private List<BuiltRegion> writeAll(ServedGraph served) throws IOException {
         Files.createDirectories(directory);
+        // Of a build whose process was killed
+        deleteFiles(FILE_PREFIX + "*" + PartFiles.SUFFIX, Set.of());
         List<StoreRegion> regions = StoreRegion.of(served);
         Map<StoreRegion, List<FeedTimespan>> feeds = StoreRegion.feedsByRegion(served, regions);
         List<Step<BuiltRegion>> writing = regions.stream()
@@ -159,9 +166,9 @@ public class BrowserDataStore {
         return ContentVersion.of(digest);
     }
 
-    /** Deletes the files of earlier graphs. A file a client is still downloading may stay until the next build. */
-    private void deleteOthers(Set<Path> keep) {
-        try (DirectoryStream<Path> files = Files.newDirectoryStream(directory, FILE_PREFIX + "*" + FILE_SUFFIX)) {
+    /** Deletes the files of the directory that match the glob, but not those to keep. */
+    private void deleteFiles(String glob, Set<Path> keep) {
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(directory, glob)) {
             for (Path file : files) {
                 if (keep.contains(file)) continue;
                 try {

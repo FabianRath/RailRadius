@@ -81,13 +81,18 @@ restore() {
     ! grep -qE '(^| )gtfs-store\.bin$' "$last" || rm -rf "$data_releases"
     name_changes
     put_back "$last" prev_of
-    rm -f "$last" "$unproven"
+    rm -f "$last"
+    drop_mark restore
     systemctl restart railradius
     healthy || die "rolled back, but still not healthy: journalctl -u railradius"
     say "rolled back, healthy again"
 }
 
 prev_of() { echo "$(target "$1").prev"; }
+
+# drop_mark restore|restore_data: removes the mark of a cut off deploy that this undo is for. After a cut, an undo of
+# the other kind by hand must leave it, so that the next deploy still undoes that first
+drop_mark() { ! grep -q "^$1 " "$unproven" 2> /dev/null || rm -f "$unproven"; }
 
 # A record from before 2026-12-24 holds only the names, which would say nothing any more once a file is back
 name_changes() {
@@ -142,7 +147,8 @@ restore_data() {
     systemctl restart railradius
     healthy || well=no
     # Only now: run again after a cut, it must not go one deploy further back
-    rm -rf "$release" "$unproven"
+    rm -rf "$release"
+    drop_mark restore_data
     [[ $well == yes ]] || die "data rolled back, but still not healthy: journalctl -u railradius"
     say "data rolled back, healthy again"
 }
@@ -204,9 +210,8 @@ install_one() {
         chmod 644 "$new"
     fi
     rm -rf "$old"
-    if [[ ! -e "$to" ]]; then
-        echo "new $name" >> "$record"
-    else
+    local entry="new $name"
+    if [[ -e "$to" ]]; then
         # A file gets its second name first, then the new one takes its place in one step, so the app never lacks it.
         # A folder can't have two
         if [[ ! -d "$to" ]] && ! ln "$to" "$old" 2> /dev/null; then
@@ -214,8 +219,14 @@ install_one() {
             [[ $4 == in_release ]] || die "could not keep the old $name"
             cp -pP "$to" "$old"
         fi
-        echo "replaced $name" >> "$record"
+        entry="replaced $name"
     fi
+    # The first file of a deploy starts its record: one that fails before keeps the way back of the deploy before
+    if [[ -z "${halfway:-}" ]]; then
+        : > "$record"
+        echo "$3 $record" > "$unproven"
+    fi
+    echo "$entry" >> "$record"
     # Not earlier: without a record of this deploy, the undo would take back the one before
     halfway=$3
     [[ ! -d "$to" ]] || mv -T "$to" "$old"
@@ -304,14 +315,11 @@ if only_data $names; then
     undo=rollback-data
     release=$data_releases/$(date -u +%Y-%m-%dT%H%M%SZ)
     (umask 077 && mkdir -p "$release")
-    echo "restore_data $release/NAMES" > "$unproven"
     for name in $names; do install_one "$name" "$release/NAMES" restore_data in_release; done
     data_release_folders | sed "1,${data_releases_kept}d" | while read -r folder; do rm -rf "$folder"; done
 else
-    case " $names " in *" gtfs-store.bin "*) rm -rf "$data_releases" ;; esac
-    : > "$last"
-    echo "restore $last" > "$unproven"
     for name in $names; do install_one "$name" "$last" restore prev_of; done
+    case " $names " in *" gtfs-store.bin "*) rm -rf "$data_releases" ;; esac
 fi
 rm -rf "$stage"
 # The refresh's folder is its user's, who could have made it a link by now: left as it is

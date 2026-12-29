@@ -78,10 +78,14 @@ function timedTrips(source, timetable, stations) {
   const skipped = [];
   const trips = [];
   for (const train of timetable.trains) {
-    const times = tripTimes(train, stations, feedOffset, timetable.sourceDate);
+    const { error, times, startsDayBefore } = tripTimes(train, stations, feedOffset, timetable.sourceDate);
     const id = train.id ?? train.number;
-    if (times.error) skipped.push({ id, reason: times.error });
-    else trips.push({ train, id, days: train.days ?? EVERY_DAY, times });
+    if (error) {
+      skipped.push({ id, reason: error });
+      continue;
+    }
+    const days = train.days ?? EVERY_DAY;
+    trips.push({ train, id, times, days: startsDayBefore ? days.map((_, i) => days[(i + 1) % days.length]) : days });
   }
   return { trips, skipped };
 }
@@ -140,14 +144,22 @@ export function distanceErrors(timetable, stations) {
   return [...errors];
 }
 
-// Each stop's arrival and departure in seconds on the feed's clock from the trip's first day, or { error }
+// { times, startsDayBefore }: each stop's arrival and departure in seconds on the feed's clock from the trip's first
+// day, or { error }
 function tripTimes(train, stations, feedOffset, date) {
   const times = [];
-  let previous = 0;
+  let previous = null;
+  let startsDayBefore = false;
   const onClock = (clock, stop) => {
     const zone = stations.get(stop.name).zone;
     const shift = zone ? (feedOffset - offsetMinutes(zone, date)) * SECONDS_PER_MINUTE : 0;
     let seconds = clockSeconds(clock) + shift;
+    if (previous === null) {
+      // GTFS has no time before its service day's start: such a trip starts on the day before
+      startsDayBefore = seconds < 0;
+      if (startsDayBefore) seconds += SECONDS_PER_DAY;
+      previous = seconds;
+    }
     while (seconds < previous - OVERNIGHT_MIN_SECONDS) seconds += SECONDS_PER_DAY;
     if (seconds < previous) return null;
     previous = seconds;
@@ -159,7 +171,7 @@ function tripTimes(train, stations, feedOffset, date) {
     if (departure === null) return { error: `its times run backwards at ${stop.name}` };
     times.push({ arrival, departure });
   }
-  return times;
+  return { times, startsDayBefore };
 }
 
 function clockSeconds(clock) {

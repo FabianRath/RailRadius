@@ -86,8 +86,10 @@ record StoreComparison(List<String> problems, List<ServedPlace> lostStations, Li
                     .sorted(Comparator.comparingInt(journey -> journey.minutesBefore() - journey.minutesAfter()))
                     .toList();
             if (journeys.isEmpty()) return;
-            addIfMuch(journeys.getFirst(), slower);
-            addIfMuch(journeys.getLast(), faster);
+            JourneyChange most = journeys.getFirst();
+            if (most.minutesAfter() - most.minutesBefore() > MUCH_SLOWER_MINUTES) slower.add(most);
+            JourneyChange least = journeys.getLast();
+            if (least.minutesBefore() - least.minutesAfter() > MUCH_SLOWER_MINUTES) faster.add(least);
         });
         return new StoreComparison(problems, lost, gained, splits, crowded(after, before), feedChanges, starts,
                 slower, faster);
@@ -98,6 +100,8 @@ record StoreComparison(List<String> problems, List<ServedPlace> lostStations, Li
         List<FeedChange> changes = new ArrayList<>();
         Set<String> sources = new TreeSet<>(before.trainsByFeed().keySet());
         sources.addAll(after.trainsByFeed().keySet());
+        // Also a new feed that did not load, which neither store has a train of
+        sources.addAll(feeds);
         for (String source : sources) {
             int trainsBefore = before.trainsByFeed().getOrDefault(source, 0);
             int trainsAfter = after.trainsByFeed().getOrDefault(source, 0);
@@ -161,9 +165,5 @@ record StoreComparison(List<String> problems, List<ServedPlace> lostStations, Li
             problems.add("from " + start.name() + " " + Math.round(start.muchSlowerShare() * PERCENT)
                     + "% of the stations take over an hour longer");
         }
-    }
-
-    private static void addIfMuch(JourneyChange journey, List<JourneyChange> list) {
-        if (Math.abs(journey.minutesAfter() - journey.minutesBefore()) > MUCH_SLOWER_MINUTES) list.add(journey);
     }
 }

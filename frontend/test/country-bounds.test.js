@@ -17,3 +17,7 @@ test('without a European country the first view shows the others', () => {
 test('unknown codes give no first view', () => {
     assert.equal(boundsOfCountries(['ZZ']), null);
 });
+
+test('Vietnam, which has a timetable, gets a first view', () => {
+    assert.deepEqual(boundsOfCountries(['VN']), [[103.9, 10.7], [109.3, 22.5]]);
+});
