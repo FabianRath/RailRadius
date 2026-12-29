@@ -1,10 +1,10 @@
 // Smoke test of the page on the mini profile's made-up stations (#308): what the DOM-free unit tests in
 // frontend/test/ can't reach, i.e. the modules that touch the page, the stream over HTTP, the engine's worker and
 // MapLibre. Alpha Central reaches Beta City with one change (backend/src/test/resources/gtfs-mini/README.md).
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import {
-    DESTINATION, expectStationsReached, holdBack, JOURNEY_URL, openJourneyToDestination, openPage, searchFromStart,
-    searchOnServer, START_ID, START_NAME, STREAM_PATH, watchSearches
+    DESTINATION, engineLoaded, expectStationsReached, holdBack, JOURNEY_URL, openJourneyToDestination, openPage,
+    searchFromStart, searchOnServer, START_ID, START_NAME, STREAM_PATH, test, watchSearches
 } from './helpers.js';
 
 const OTHER_START_NAME = 'Alpha West';
@@ -174,14 +174,22 @@ test('a repeated search is answered from the page\'s memory only on the same day
     const searches = () => seen.stream + seen.browser;
     // Half an hour before and after midnight on the timetables' clock
     await page.clock.setFixedTime('2026-01-31T22:30:00Z');
+    const loaded = engineLoaded(page);
     await openPage(page);
+    await loaded;
     await searchFromStart(page);
-    await expect(page.locator('#resultsSection')).toBeEnabled();
+    await expectStationsReached(page);
     await expect.poll(searches).toBe(1);
+    const go = page.locator('#calculateBtn');
+    const count = page.locator('#reachableCount');
+    const found = await count.textContent();
 
-    await page.locator('#calculateBtn').click();
-    await expect(page.locator('#resultsSection')).toBeEnabled();
+    await go.click();
+    // A search that ran again would mark Go at once and report itself before unmarking it
+    await expect(go).not.toHaveClass(/btn-loading/);
     expect(searches()).toBe(1);
+    await expect(count).toHaveText(found);
+    await openJourneyToDestination(page);
 
     await page.clock.setFixedTime('2026-01-31T23:30:00Z');
     await page.locator('#calculateBtn').click();
@@ -201,10 +209,10 @@ test('a search in the browser engine lists its stations and opens a journey', as
 });
 
 test('the browser engine searches on several threads, on a page isolated from others', async ({ page }) => {
-    const engineLoaded = page.waitForEvent('console', message => message.text().startsWith('Searches now run'));
+    const loaded = engineLoaded(page);
     await openPage(page);
 
-    expect((await engineLoaded).text()).toMatch(/threads [2-4]$/);
+    expect((await loaded).text()).toMatch(/threads [2-4]$/);
     expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
 });
 
@@ -217,6 +225,7 @@ test('the theme and the language switch, and the search survives the reload', as
     const theme = await html.getAttribute('data-theme');
     await page.locator('#themeToggle').click();
     await expect(html).not.toHaveAttribute('data-theme', theme);
+    const toggled = await html.getAttribute('data-theme');
 
     await page.locator('#languageToggle').click();
     await page.locator('#languageOptions .language-option[lang="de"]').click();
@@ -224,6 +233,9 @@ test('the theme and the language switch, and the search survives the reload', as
     await expect(page.locator('#calculateBtn .btn-go')).toHaveText('Los');
     await expect(page).toHaveURL(new RegExp(`from=${START_ID}`));
     await expectStationsReached(page);
+    // Both kept by the browser through the reload
+    await expect(html).toHaveAttribute('data-theme', toggled);
+    await expect(page.locator('#introHint')).toBeHidden();
 });
 
 test.describe('in German', () => {
@@ -258,17 +270,8 @@ test('the changes go up to 10, which a phone shows whole', async ({ page }) => {
     await expectNoWiderThanTheScreen(page);
 });
 
-test('a deep link runs its search', async ({ page }) => {
-    await openPage(page, `/?from=${START_ID}&transfers=2`);
-
-    await expect(page.locator('#searchInput')).toHaveValue(new RegExp(START_NAME));
-    await expect(page.locator('#transferInput')).toHaveValue('2');
-    await expectStationsReached(page);
-    await openJourneyToDestination(page);
-});
-
 test('a search the browser engine has outdated data for goes to the server', async ({ page }) => {
-    const engineLoaded = page.waitForEvent('console', message => message.text().startsWith('Searches now run'));
+    const loaded = engineLoaded(page);
     const seen = watchSearches(page);
     let isOutdated = false;
     // Set up before the page opens: later it would wait for the engine's helpers, which sleep between searches
@@ -278,7 +281,7 @@ test('a search the browser engine has outdated data for goes to the server', asy
         await route.fulfill({ response, json: isOutdated ? { ...server, today: '2000-01-01' } : server });
     });
     await openPage(page);
-    await engineLoaded;
+    await loaded;
     // The engine is ready, but the server has loaded new data since: its search fails
     isOutdated = true;
 
@@ -288,6 +291,24 @@ test('a search the browser engine has outdated data for goes to the server', asy
 
     expect(seen.stream).toBeGreaterThan(0);
     expect(seen.browser).toBe(0);
+});
+
+test('a journey the server can\'t build from the browser\'s rides is asked of it by station', async ({ page }) => {
+    await page.route('**/api/reachability/ride-journey', route => route.fulfill({ status: 500 }));
+    const seen = watchSearches(page);
+    const loaded = engineLoaded(page);
+    await openPage(page);
+    await loaded;
+    await searchFromStart(page);
+    await expectStationsReached(page);
+
+    const fallback = page.waitForRequest(JOURNEY_URL);
+    await openJourneyToDestination(page);
+
+    const params = new URL((await fallback).url()).searchParams;
+    expect(params.get('stationId')).toBe(START_ID);
+    expect(params.get('targetId')).not.toBeNull();
+    expect(seen.stream).toBe(0);
 });
 
 test('a journey warns of missing common days, estimated trains and round trips', async ({ page }) => {
