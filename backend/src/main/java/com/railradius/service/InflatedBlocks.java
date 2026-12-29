@@ -15,7 +15,6 @@ final class InflatedBlocks implements AutoCloseable {
     private final InputStream in;
     private final int headroom;
     private final byte[] buffer;
-    private boolean finished;
 
     InflatedBlocks(InputStream in) {
         this(in, HEADROOM, DATA_BYTES);
@@ -40,10 +39,8 @@ final class InflatedBlocks implements AutoCloseable {
 
     /** Reads the next block; where its data ends, or -1 at the end of the file. */
     int next() throws IOException {
-        if (finished) return -1;
         int end = headroom + in.readNBytes(buffer, headroom, buffer.length - headroom - 1);
-        finished = end == headroom;
-        return finished ? -1 : end;
+        return end == headroom ? -1 : end;
     }
 
     @Override

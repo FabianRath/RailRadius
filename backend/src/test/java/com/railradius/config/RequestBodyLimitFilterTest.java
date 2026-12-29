@@ -6,7 +6,6 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -22,11 +21,8 @@ class RequestBodyLimitFilterTest {
         byte[] body = "{\"version\":\"v\",\"rides\":[]}".getBytes();
         AtomicReference<byte[]> read = new AtomicReference<>();
 
-        MockHttpServletResponse response = run(post(body, true), (req, res) -> {
-            try (InputStream in = req.getInputStream()) {
-                read.set(in.readAllBytes());
-            }
-        });
+        MockHttpServletResponse response = run(post(body, true),
+                (req, res) -> read.set(req.getInputStream().readAllBytes()));
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(read.get()).isEqualTo(body);
@@ -47,11 +43,8 @@ class RequestBodyLimitFilterTest {
     void undeclaredOversizedBodyFailsOnceTheLimitIsRead() {
         MockHttpServletRequest request = post(new byte[RequestBodyLimitFilter.MAX_BODY_BYTES * 4], false);
 
-        assertThatThrownBy(() -> run(request, (req, res) -> {
-            try (InputStream in = req.getInputStream()) {
-                in.readAllBytes();
-            }
-        })).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> run(request, (req, res) -> req.getInputStream().readAllBytes()))
+                .isInstanceOf(IOException.class);
     }
 
     @Test

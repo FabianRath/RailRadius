@@ -2,6 +2,8 @@ package com.railradius.service;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.api.function.ThrowingConsumer;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.api.io.TempDir;
@@ -81,19 +83,11 @@ class BuildLockTest {
             "0,0,1,1", "1g", tiles, missing("lines.json")});
     }
 
-    private interface Tool {
-        void run(String result) throws Exception;
-    }
-
-    private interface Work {
-        void run() throws Exception;
-    }
-
     /** With missing inputs the tool fails at once, unless it waits for the lock first. */
-    private void assertWaits(String locked, Tool tool) throws Exception {
+    private void assertWaits(String locked, ThrowingConsumer<String> tool) throws Exception {
         Path result = tempDir.resolve(locked);
         holdInAnotherProcess(result);
-        CompletableFuture<Void> build = inBackground(() -> tool.run(result.toString()));
+        CompletableFuture<Void> build = inBackground(() -> tool.accept(result.toString()));
 
         assertThat(build).as("while another process holds " + locked).failsWithin(LONG_ENOUGH_TO_FAIL)
                 .withThrowableOfType(TimeoutException.class);
@@ -106,11 +100,11 @@ class BuildLockTest {
         return tempDir.resolve(file).toString();
     }
 
-    private static CompletableFuture<Void> inBackground(Work work) {
+    private static CompletableFuture<Void> inBackground(Executable work) {
         CompletableFuture<Void> done = new CompletableFuture<>();
         Thread.ofPlatform().daemon().start(() -> {
             try {
-                work.run();
+                work.execute();
                 done.complete(null);
             } catch (Throwable e) {
                 done.completeExceptionally(e);

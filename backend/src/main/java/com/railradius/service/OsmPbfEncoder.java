@@ -15,8 +15,7 @@ import com.railradius.service.OsmPbfFormat.InfoField;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.zip.Deflater;
@@ -34,12 +33,8 @@ final class OsmPbfEncoder {
     private static final int MAX_BLOCK_BYTES = 30 << 20;
     private static final int DEFLATE_MARGIN_BYTES = 1024;
 
-    private final Map<Text, Integer> stringIndices = new HashMap<>();
-    private final List<Text> strings = new ArrayList<>();
-
-    private OsmPbfEncoder() {
-        strings.add(new Text(new byte[0]));
-    }
+    // In the table's order, after the empty entry the format reserves at index 0
+    private final Map<Text, Integer> stringIndices = new LinkedHashMap<>();
 
     static byte[] nodes(List<Node> nodes) {
         OsmPbfEncoder encoder = new OsmPbfEncoder();
@@ -172,15 +167,13 @@ final class OsmPbfEncoder {
 
     /** An empty string gets an entry of its own next to the reserved one at 0, as in libosmium. */
     private int index(Text string) {
-        Integer known = stringIndices.putIfAbsent(string, strings.size());
-        if (known != null) return known;
-        strings.add(string);
-        return strings.size() - 1;
+        return stringIndices.computeIfAbsent(string, _ -> stringIndices.size() + 1);
     }
 
     private byte[] dataBlob(ProtobufWriter group) {
         ProtobufWriter table = new ProtobufWriter();
-        for (Text string : strings) table.bytesField(Block.STRING, string.bytes());
+        table.bytesField(Block.STRING, new byte[0]);
+        for (Text string : stringIndices.keySet()) table.bytesField(Block.STRING, string.bytes());
         ProtobufWriter block = new ProtobufWriter();
         block.messageField(Block.STRINGS, table);
         block.messageField(Block.GROUP, group);

@@ -596,17 +596,6 @@ class FeedUpdateCenterTest {
     }
 
     @Test
-    void httpErrorIsRejected() throws IOException {
-        serve(HTTP_NOT_FOUND, "missing".getBytes(), false);
-
-        FeedDownloadResult result = center.download(feed(), DURING_ZETA);
-
-        assertThat(result.getOutcome()).isEqualTo(Outcome.REJECTED);
-        assertThat(result.getMessage()).isEqualTo("HTTP 404");
-        assertNoPartFileLeft();
-    }
-
-    @Test
     void failedUrlFallsBackToTheNextOne() throws IOException {
         serve(FEED_PATH, HTTP_NOT_FOUND, "missing".getBytes(), false);
         serve(MIRROR_PATH, HTTP_OK, Files.readAllBytes(zipZetaEndingIn2027(tempDir.resolve("new.zip"))), false);

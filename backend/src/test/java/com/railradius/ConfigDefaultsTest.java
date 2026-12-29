@@ -30,12 +30,11 @@ class ConfigDefaultsTest {
         // Of the main resources: no test file of this name hides it
         yaml.setResources(new ClassPathResource("application.yml"));
         Properties configured = yaml.getObject();
-        List<String> annotated;
+        List<MatchResult> defaults;
         try (Stream<Path> files = Files.walk(Path.of("src/main/java"))) {
-            annotated = files.filter(file -> file.toString().endsWith(".java")).map(ConfigDefaultsTest::read).toList();
+            defaults = files.filter(file -> file.toString().endsWith(".java"))
+                    .flatMap(file -> VALUE.matcher(read(file)).results()).toList();
         }
-
-        List<MatchResult> defaults = annotated.stream().flatMap(source -> VALUE.matcher(source).results()).toList();
 
         assertThat(defaults).isNotEmpty().allSatisfy(value -> assertThat(
                 fallback(String.valueOf(configured.get(value.group(1)))))

@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.stream.IntStream;
 
 /**
  * Gives every station the region of its network (#257): the stations a chain of trips connects form one network, and
@@ -71,10 +72,7 @@ public class NetworkRegions {
 
     /** Union-find parents by station number: the stations each trip calls at are one set. */
     private static int[] connectedByTrips(RailNetwork network) {
-        int[] parent = new int[network.numberedStationCount()];
-        for (int i = 0; i < parent.length; i++) {
-            parent[i] = i;
-        }
+        int[] parent = IntStream.range(0, network.numberedStationCount()).toArray();
         StationEdges edges = network.neighbors();
         for (int edge = 0; edge < edges.size(); edge++) {
             parent[root(parent, edges.to(edge))] = root(parent, edges.from(edge));

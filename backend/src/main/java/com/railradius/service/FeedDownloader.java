@@ -181,14 +181,10 @@ public class FeedDownloader {
                 String partSource = FeedFiles.partSource(source, part.name());
                 Path partTarget = target.resolveSibling(FeedFiles.zipName(partSource));
                 Path file = PartFiles.partOf(partTarget);
-                boolean isRail = false;
-                try {
-                    FeedBundle.extract(zipFile, part, file);
-                    isRail = hasRailRoutes(file, partSource);
-                    if (isRail) candidates.add(new Candidate(partSource, file, partTarget));
-                } finally {
-                    if (!isRail) Files.deleteIfExists(file);
-                }
+                // Listed before it is unpacked, so install's cleanup deletes it even if unpacking or reading it fails
+                candidates.add(new Candidate(partSource, file, partTarget));
+                FeedBundle.extract(zipFile, part, file);
+                if (!hasRailRoutes(file, partSource)) Files.delete(candidates.removeLast().file());
             }
         }
     }

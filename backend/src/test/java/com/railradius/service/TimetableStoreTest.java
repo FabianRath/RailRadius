@@ -170,8 +170,7 @@ class TimetableStoreTest {
     @Test
     void rideDaysCountTheTwinTripsThatArriveAtTheSameTime(@TempDir Path dir) throws IOException {
         TimetableStore store = TestNetwork.store(GtfsTestFixtures.network(dir, "zeta"), 0);
-        int trip = IntStream.range(0, store.tripCount()).filter(t -> store.tripId(t).equals("zeta:ZT10"))
-                .findFirst().orElseThrow();
+        int trip = GtfsTestFixtures.tripsOf(store, "zeta:ZT10").findFirst().orElseThrow();
         int alight = IntStream.range(store.firstEvent(trip), store.endEvent(trip))
                 .filter(event -> store.stations().id(store.station(event)).equals("zeta:Z9")).findFirst().orElseThrow();
 

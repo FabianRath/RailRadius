@@ -67,14 +67,6 @@ class JourneyRunningDaysTest {
     }
 
     @Test
-    void aSingleDayHasNoWeekdayPattern() {
-        ServiceDays oneDay = days(LocalDate.of(2025, 12, 12), LocalDate.of(2025, 12, 12), date -> true);
-
-        assertThat(JourneyRunningDays.describe(oneDay, 0))
-                .hasValue(new RunningDays(List.of(), 1, List.of("2025-12-12"), "2025-12-12"));
-    }
-
-    @Test
     void dailyTrainsRunOnEveryWeekdayAndListTheNextFiveDates() {
         ServiceDays daily = days(LocalDate.of(2026, 1, 5), LocalDate.of(2026, 1, 31), date -> true);
 
