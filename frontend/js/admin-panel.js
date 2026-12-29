@@ -12,7 +12,7 @@ import { initFeedAlerts, refreshFeedAlerts } from './feed-alerts.js';
 import { initStationSanity, refreshStationSanity } from './station-sanity.js';
 import { initNetworkGraph, showNetworkGraph } from './network-graph.js';
 import { initNetworkLandscape, showNetworkLandscape } from './network-landscape.js';
-import { closeOnBackdropClick, fmtSeconds, selectTab } from './util.js';
+import { closeOnBackdropClick, fmtSeconds, initTabs } from './util.js';
 
 const JSON_INDENT = 2;
 const PROGRESS_POLL_INTERVAL_MS = 1000;
@@ -43,8 +43,6 @@ const ACTIONS = {
 const openButton = document.getElementById('adminOpen');
 const dialog = document.getElementById('adminPanel');
 const actionButtons = dialog.querySelectorAll('[data-action]');
-const tabs = dialog.querySelectorAll('[data-tab]');
-const views = dialog.querySelectorAll('[data-view]');
 const networkButtons = dialog.querySelectorAll('[data-network-view]');
 const networkPanes = dialog.querySelectorAll('[data-network-pane]');
 const output = document.getElementById('adminOutput');
@@ -62,7 +60,7 @@ export function initAdminPanel() {
     document.getElementById('adminClose').addEventListener('click', () => dialog.close());
     closeOnBackdropClick(dialog);
     actionButtons.forEach(button => button.addEventListener('click', () => runAction(button)));
-    tabs.forEach(tab => tab.addEventListener('click', () => showTab(tab.dataset.tab)));
+    initTabs(dialog, loadTab);
     initDebugOverlay();
     initFeeds();
     initFeedAlerts();
@@ -84,8 +82,7 @@ export function hideAdminPanel() {
     stopDebugPolling();
 }
 
-function showTab(name) {
-    selectTab(tabs, views, name);
+function loadTab(name) {
     if (name === 'feeds') refreshFeeds();
     if (name === 'alerts') refreshFeedAlerts();
     if (name === 'stations') refreshStationSanity();

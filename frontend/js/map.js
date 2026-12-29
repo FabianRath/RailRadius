@@ -44,7 +44,7 @@ export function addMapButton(button) {
  * railTiles: a promise of the rail tiles' TileJSON, or of null to keep OpenFreeMap's rail layers. stationLabel(stopId)
  * gives the name to show for a reachable station's dot.
  */
-export function initMap(containerId, railTiles, stationLabel) {
+export async function initMap(containerId, railTiles, stationLabel) {
     // The licences require the credit; spelled out, its own (i) toggle can't be mistaken for the about button
     map = new Map({
         container: containerId, center: MAP_CENTER, zoom: MAP_ZOOM,
@@ -58,15 +58,13 @@ export function initMap(containerId, railTiles, stationLabel) {
     // Rewritten before the first render, which already fetches the fonts its labels need
     map.setStyle(MAP_STYLE_URL, { transformStyle: (previous, next) => boardStyle(next) });
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
-    return new Promise(resolve => map.on('load', async () => {
-        const tileJson = await railTiles;
-        if (tileJson) addRailTiles(map, tileJson);
-        else emphasizeRailway(map);
-        applyBoardColors(map);
-        addStationLayers(map, stationLabel, addStationLabelLayers);
-        applyDataColors();
-        resolve();
-    }));
+    await map.once('load');
+    const tileJson = await railTiles;
+    if (tileJson) addRailTiles(map, tileJson);
+    else emphasizeRailway(map);
+    applyBoardColors(map);
+    addStationLayers(map, stationLabel, addStationLabelLayers);
+    applyDataColors();
 }
 
 /** Re-reads every map colour from the CSS variables; call after the theme changed. */
