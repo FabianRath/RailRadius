@@ -4,7 +4,6 @@ import com.railradius.model.Station;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
 import java.util.stream.IntStream;
 
 /**
@@ -46,9 +45,10 @@ final class TrackTestNetworks {
                 new int[] {0, 2});
     }
 
-    /** The route's points as "lat,lon", since the network numbers its points by itself (junctions first). */
-    static List<String> positions(TrackNetwork network, Optional<int[]> route) {
-        return route.map(points -> Arrays.stream(points).mapToObj(p -> at(network.lat(p), network.lon(p))).toList())
+    /** The route {@link TrackRoutes} finds, as "lat,lon" since the network numbers points by itself. */
+    static List<String> routed(TrackNetwork network, double fromLat, double fromLon, double toLat, double toLon) {
+        return TrackRoutes.route(network, fromLat, fromLon, toLat, toLon)
+                .map(points -> Arrays.stream(points).mapToObj(p -> at(network.lat(p), network.lon(p))).toList())
                 .orElse(List.of());
     }
 
