@@ -792,7 +792,7 @@ fn a_faster_train_on_other_days_does_not_cut_off_the_fastest_of_the_day() {
 }
 
 /// The searches of [`digest`]: a list of its own, so that its output stays comparable.
-const DIGEST_SEARCHES: [(usize, Option<i32>); 10] = [(MAX_TRANSFERS, None), (0, None), (1, None), (2, None), (3, None),
+pub(super) const DIGEST_SEARCHES: [(usize, Option<i32>); 10] = [(MAX_TRANSFERS, None), (0, None), (1, None), (2, None), (3, None),
                                                      (5, None), (MAX_TRANSFERS, Some(60)), (3, Some(180)),
                                                      (MAX_TRANSFERS, Some(600)), (0, Some(90))];
 const TIMETABLES_PER_HASH: u64 = 1_000;
@@ -846,9 +846,16 @@ fn answers(columns: &Columns, table: &Table, scratch: &mut Scratch, query: Query
 /// Feeds the answers of every query, in both modes and horizons, into the two hashes: by rides and by calls.
 /// If asked for, four threads must answer as one does.
 fn feed(columns: &Columns, today: i32, queries: &[Query], several: bool, hashes: &mut [DefaultHasher; 2]) {
+    let table = |mode, horizon| build(&ColumnsSource::new(columns), today, mode, horizon).unwrap();
+    feed_built(columns, table, queries, several, hashes);
+}
+
+/// As [`feed`], with the timetables built by the caller.
+pub(super) fn feed_built(columns: &Columns, build_table: impl Fn(Mode, Horizon) -> Table, queries: &[Query],
+                         several: bool, hashes: &mut [DefaultHasher; 2]) {
     for mode in [Mode::Live, Mode::Theoretical] {
         for horizon in [Horizon::FourWeeks, Horizon::WholeTimetable] {
-            let table = build(&ColumnsSource::new(columns), today, mode, horizon).unwrap();
+            let table = build_table(mode, horizon);
             let mut one = Scratch::new(&table, 1);
             let mut four = several.then(|| Scratch::new(&table, 4));
             for &query in queries {
