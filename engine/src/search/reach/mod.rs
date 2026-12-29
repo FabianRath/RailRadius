@@ -13,7 +13,7 @@ mod wanted;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU8, AtomicU64, Ordering::Relaxed};
 
-use super::common::{PART_TRIPS, PART_WORDS, bits_of, make_room, set};
+use super::common::{PART_TRIPS, PART_WORDS, bits_of, make_room, set, unset};
 use super::lists::{stop_of, trip_of};
 use super::pool::{Pool, into_lanes, lock};
 use super::timetable::{NOT_LEFT, Timetable};
@@ -57,6 +57,17 @@ struct Row {
     // In its part
     trip: u16,
     target: u8,
+}
+
+/// Which catches of a round to list.
+#[derive(Clone, Copy)]
+enum Pass {
+    All,
+    // Those that lead directly to a station not found, of the stations one ride from one only if they are told apart by
+    // now; `only` if no second pass follows
+    Direct { near_only: bool, only: bool },
+    // Those the first pass left out that lead on
+    Rest,
 }
 
 /// A departure that arrivals of the round before catch on these days, new at its next stop.
@@ -164,6 +175,9 @@ fn merge(catches: &mut Vec<Catch>, more: &[Catch]) {
     let (mut own, mut others) = (catches.len(), more.len());
     catches.reserve_exact(others);
     catches.extend_from_slice(more);
+    if own == 0 {
+        return;
+    }
     // From the end on, so that nothing is overwritten that is still to move
     while own > 0 && others > 0 {
         let takes_own = catches[own - 1].position > more[others - 1].position;
@@ -206,7 +220,6 @@ impl Reach {
     pub fn run(&mut self, table: &Timetable, pool: &mut Pool, start: usize, limits: &Limits, max_transfers: usize) {
         self.days.start_search();
         self.leading.limited = false;
-        self.last.has.fill(0);
         for part in &mut self.parts {
             part.pieces.clear();
             part.rows.clear();
@@ -226,9 +239,13 @@ impl Reach {
                 }));
                 1
             } else {
-                self.catch_round(table, pool, start, limits, round, max_transfers - round)
+                self.catch_round(table, pool, limits, round, max_transfers - round)
             };
             self.ride_and_settle(table, pool, start, round, lanes);
+            // Nothing can be caught from nothing
+            if self.parts.iter().all(|part| part.rows_of_last().is_empty()) {
+                break;
+            }
         }
         for part in &mut self.parts {
             part.row_start.push(part.rows.len());
@@ -239,26 +256,27 @@ impl Reach {
     /// after many trips only looks at the departures that lead on, twice: first at those that lead directly to a
     /// station not found, which tells what the round finds, then at those that lead on to what is still not found after
     /// it.
-    fn catch_round(&mut self, table: &Timetable, pool: &mut Pool, start: usize, limits: &Limits, round: usize,
-                   rides_after: usize) -> usize {
+    fn catch_round(&mut self, table: &Timetable, pool: &mut Pool, limits: &Limits, round: usize, rides_after: usize)
+                   -> usize {
         let limited_before = self.leading.limited;
         if !limited_before {
             let trips: usize = self.parts.iter().map(|part| part.rows_of_last().len()).sum();
             self.leading.limited = (rides_after <= LIMITED_ROUNDS || round >= LATE_ROUND) && trips >= MANY_TRIPS;
             if !self.leading.limited {
-                return self.board_stations(table, pool, limits, round, false, None);
+                return self.board_stations(table, pool, limits, round, Pass::All);
             }
-            self.count_rides_to(table, pool, start, 0);
+            self.count_rides_to(table, pool, 0);
             self.find_useful(table, pool, 0);
             std::mem::swap(&mut self.leading.useful_until, &mut self.leading.direct_until);
         }
         // A ride more from the stations that are not found or lead to one, as counted in the round before
-        let lanes = self.board_stations(table, pool, limits, round, false, limited_before.then_some(1));
+        let direct = Pass::Direct { near_only: limited_before, only: rides_after == 0 };
+        let lanes = self.board_stations(table, pool, limits, round, direct);
         if rides_after == 0 {
             return lanes;
         }
         self.find_stations(table, pool, round);
-        self.count_rides_to(table, pool, start, rides_after);
+        self.count_rides_to(table, pool, rides_after);
         if round >= FIRST_ROUND_BY_TIME {
             self.find_useful_by_time(table, pool, limits, rides_after);
         } else {
@@ -266,7 +284,7 @@ impl Reach {
             self.leading.next_direct_until.clone_from(&self.leading.useful_until);
             self.find_useful(table, pool, rides_after);
         }
-        let lanes = self.board_stations(table, pool, limits, round, true, None);
+        let lanes = self.board_stations(table, pool, limits, round, Pass::Rest);
         std::mem::swap(&mut self.leading.direct_until, &mut self.leading.next_direct_until);
         lanes
     }
@@ -297,9 +315,13 @@ impl Reach {
     }
 
     /// Lets every station the last round arrived at list its catches, or add those it left out the first time; answers
-    /// in how many lanes to ride them. Stations it takes more than the most rides from to one not found are left out.
-    fn board_stations(&mut self, table: &Timetable, pool: &mut Pool, limits: &Limits, round: usize, again: bool,
-                      most_rides: Option<usize>) -> usize {
+    /// in how many lanes to ride them.
+    fn board_stations(&mut self, table: &Timetable, pool: &mut Pool, limits: &Limits, round: usize, pass: Pass)
+                      -> usize {
+        let again = matches!(pass, Pass::Rest);
+        // The catches of a first of two passes are not ridden before the second adds to them
+        let sorts = !matches!(pass, Pass::Direct { only: false, .. });
+        let most_rides = matches!(pass, Pass::Direct { near_only: true, .. }).then_some(1);
         let (all, others) = self.arrived.split_first_mut().expect("a lane");
         for lane in others {
             all.iter_mut().zip(lane).for_each(|(all, arrived)| *all |= *arrived);
@@ -351,7 +373,7 @@ impl Reach {
             merge(&mut cut.catches, &catches);
             catches.clear();
             turn.catches = catches;
-            if lanes > 1 {
+            if sorts && lanes > 1 {
                 by_lane.sort(&cut.catches, table, lanes);
             }
         });
@@ -394,7 +416,7 @@ impl Reach {
             }
         });
         // The start is never changed at
-        self.arrived.iter_mut().for_each(|arrived| arrived[start / 64] &= !(1 << (start % 64)));
+        self.arrived.iter_mut().for_each(|arrived| unset(arrived, start));
     }
 
     /// After [`Self::keep_wanted`]: frees what the rounds' minutes don't read.
@@ -406,7 +428,9 @@ impl Reach {
         for part in &mut self.parts {
             (part.pieces, part.rows) = (Vec::new(), Vec::new());
         }
-        self.last.has.fill(0);
+        self.by_lane = Vec::new();
+        self.leading = Leading::default();
+        self.days.give_back();
     }
 }
 

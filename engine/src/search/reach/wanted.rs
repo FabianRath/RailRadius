@@ -135,9 +135,9 @@ impl Turn {
                 *waited |= table.horizon.moved(days, -day_shift);
             }
         }
-        for ((&(position, trip), &(_, days)), &waited) in self.places.iter().zip(&self.arrivals).zip(&self.waited) {
+        for ((&(position, place), &(_, days)), &waited) in self.places.iter().zip(&self.arrivals).zip(&self.waited) {
             if days & waited != 0 {
-                raise(&wanted[trip as usize], stop_of(table.arrivals.place(position as usize)) as u8);
+                raise(&wanted[trip_of(place)], stop_of(place) as u8);
                 make_room(arrivals);
                 arrivals.push(position);
             }

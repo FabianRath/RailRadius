@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 use super::trip_days::TripDays;
 use super::{Catch, LastTrips, Limits, Part, Piece};
-use crate::search::common::{PART_TRIPS, is_set};
+use crate::search::common::{PART_TRIPS, bits_of, is_set};
 use crate::search::lists::{stop_of, trip_of};
 use crate::search::timetable::Timetable;
 use crate::search::window::day_shifts;
@@ -41,7 +41,7 @@ pub struct LeadsOn<'a> {
 pub struct Turn {
     // Its open departures: position, place and days
     departures: Vec<(u32, u32, u64)>,
-    // The last round's arrivals by time, position and trip of each, and its seconds and days
+    // The last round's arrivals by time, position and place of each, and its seconds and days
     pub places: Vec<(u32, u32)>,
     pub arrivals: Vec<(i32, u64)>,
     // The departures arrivals are wanted for, by time
@@ -113,10 +113,7 @@ pub fn for_each_open(words: &[AtomicU64], range: Range<usize>, mut action: impl 
         if range.end < word * 64 + 64 {
             bits &= (1 << (range.end % 64)) - 1;
         }
-        while bits != 0 {
-            action(word * 64 + bits.trailing_zeros() as usize);
-            bits &= bits - 1;
-        }
+        bits_of(word, bits).for_each(&mut action);
     }
 }
 
@@ -130,7 +127,7 @@ fn days_of_others<'a>(round: &Round, arrivals: impl Iterator<Item = (&'a (i32, u
         let waits = departure - limits.max_wait..=departure - limits.min_wait;
         let days = arrivals.clone().filter(|(arrival, place)| {
             // The trip's run of another service day is another train
-            waits.contains(&arrival.0) && !(day_shift == 0 && round.table.same_train(trip, place.1 as usize))
+            waits.contains(&arrival.0) && !(day_shift == 0 && round.table.same_train(trip, trip_of(place.1)))
         }).fold(0, |all, (arrival, _)| all | arrival.1);
         round.table.horizon.moved(days, day_shift)
     };
@@ -235,30 +232,27 @@ impl Turn {
             return;
         }
         let ends = (list.seconds(range.start), list.seconds(range.end - 1));
-        let end = range.end;
         let mut from = 0;
         // By rising number of days, so by rising time
         for day_shift in day_shifts((first, last), ends, limits.min_wait, limits.max_wait) {
             let shifted = day_shift * SECONDS_PER_DAY;
             let latest = last - limits.min_wait + shifted;
             from = list.first_at(station, (first - limits.max_wait + shifted).max(0)).max(from);
-            let to = if latest < 0 { from } else { list.first_at(station, latest + 1).max(from).min(end) };
+            let to = if latest < 0 { from } else { list.first_at(station, latest + 1).max(from) };
             // Without a branch: which of them have rides of the last round is hard to foresee
             let mut kept = self.places.len();
             self.places.resize(kept + to - from, (0, 0));
             for (position, place) in (from..).zip(list.places(from..to)) {
-                let trip = trip_of(place);
-                self.places[kept] = (position as u32, trip as u32);
-                kept += usize::from(is_set(&last_trips.has, trip));
+                self.places[kept] = (position as u32, place);
+                kept += usize::from(is_set(&last_trips.has, trip_of(place)));
             }
             self.places.truncate(kept);
             from = to;
         }
         let mut kept = 0;
         for i in 0..self.places.len() {
-            let (position, trip) = self.places[i];
-            let stop = stop_of(list.place(position as usize)) as u8;
-            let trip = trip as usize;
+            let (position, place) = self.places[i];
+            let (trip, stop) = (trip_of(place), stop_of(place) as u8);
             let reaches = |piece: &Piece| piece.from <= stop && stop < piece.to;
             let mut piece = last_trips.first[trip];
             if !reaches(&piece) {
@@ -271,7 +265,7 @@ impl Turn {
                 piece = other;
             }
             self.arrivals.push((list.seconds(position as usize), piece.days));
-            self.places[kept] = (position, trip as u32);
+            self.places[kept] = (position, place);
             kept += 1;
         }
         self.places.truncate(kept);

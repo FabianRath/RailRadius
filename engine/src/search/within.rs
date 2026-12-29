@@ -3,7 +3,7 @@
 //! slower journey with fewer changes may have been too long.
 
 use super::boarding::Boardings;
-use super::common::{bits_of, set};
+use super::common::{bits_of, set, unset};
 use super::pool::unpoisoned;
 use super::search::{Scratch, Search, board_cuts};
 use super::timetable::NOT_LEFT;
@@ -99,7 +99,7 @@ impl Search<'_> {
             }
         }
         let start = self.query.start;
-        arrived[start / 64] &= !(1 << (start % 64));
+        unset(arrived, start);
     }
 
     /// Gives the stations the round's rides reach within the limit, and that have no path, theirs.

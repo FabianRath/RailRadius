@@ -6,12 +6,9 @@
 //!
 //! A search within a journey limit settles nothing: there "this round" is all rounds so far.
 
-use super::common::{NO_RIDE, PART_TRIPS};
+use super::common::{NO_RIDE, PART_TRIPS, SETTLED_STEPS, UNUSED, last_step};
 
-const SETTLED_STEPS: usize = 3;
 const OWN_RIDES: usize = 4;
-// A step not in use begins after every stop
-const UNUSED: u8 = u8::MAX;
 // The count of a trip whose rides are in a list; the days of its first own one say in which
 const LISTED: u8 = u8::MAX;
 
@@ -87,13 +84,7 @@ impl State {
         if self.per_stop {
             return stops[self.settled_days[0] as usize + stop];
         }
-        let mut settled = 0;
-        for i in 0..SETTLED_STEPS {
-            if usize::from(self.settled_stop[i]) <= stop {
-                settled = self.settled_days[i];
-            }
-        }
-        settled
+        last_step(&self.settled_stop, &self.settled_days, stop)
     }
 
     #[inline(always)]
