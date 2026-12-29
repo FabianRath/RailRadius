@@ -25,7 +25,6 @@ import { initStationLabels } from './station-labels.js';
 import { coveredHomeCountry, exampleStation, guessHomeCountry } from './home-country.js';
 import { centreOf } from './region-rules.js';
 
-let selectedStation = null;
 // The admin panel's module, loaded and set up at the first dev login
 let adminPanel;
 
@@ -98,19 +97,15 @@ function showReached(stations) {
     refreshResultList(stations);
 }
 
-function selectStation(station) {
-    selectedStation = station;
-}
-
 initIntroHint();
-initSearch(selectStation);
+initSearch();
 initQueryForm(setAreasVisible);
-initReachability(async () => (await settleStation(selectStation) ? selectedStation : null), showReached);
+initReachability(settleStation, showReached);
 
 const deepLink = readDeepLink();
 const linkedStation = deepLink ? fillFormFromLink(deepLink) : Promise.resolve(null);
 Promise.all([linkedStation, homeCountry]).then(([station, home]) => {
-    if (!station) prefillStation(exampleStation(home), selectStation);
+    if (!station) prefillStation(exampleStation(home));
 });
 // The form may be invalid (B52), so the link's search may not run
 const searchedFromLink = linkedStation.then(station => station != null && calculate(station, true));
@@ -139,7 +134,7 @@ async function fillFormFromLink({ stationId, query }) {
     }
     if (isStationTyped()) return null;
     applyQuery(query);
-    setStation(station, selectStation);
+    setStation(station);
     return station;
 }
 
