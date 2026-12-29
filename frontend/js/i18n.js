@@ -64,20 +64,22 @@ export function regionName(code) {
 
 /** A weekday's short name, e.g. "Mon" for 1 (ISO numbering, 1 = Monday). */
 export function weekdayName(isoDay) {
-    const date = new Date(A_MONDAY_UTC_MS + (isoDay - 1) * DAY_MS);
-    return new Intl.DateTimeFormat(language, { weekday: 'short', timeZone: 'UTC' }).format(date);
+    return formatUtc(new Date(A_MONDAY_UTC_MS + (isoDay - 1) * DAY_MS), { weekday: 'short' });
 }
 
 /** A date's short name with its weekday, e.g. "Fri, Dec 4" for "2026-12-04". */
 export function dateName(isoDate) {
-    return new Intl.DateTimeFormat(language, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
-        .format(new Date(`${isoDate}T00:00:00Z`));
+    return formatUtc(new Date(isoDate), { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
 /** A date's day and month, e.g. "Dec 4" for "2026-12-04". */
 export function dayMonthName(isoDate) {
-    return new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short', timeZone: 'UTC' })
-        .format(new Date(`${isoDate}T00:00:00Z`));
+    return formatUtc(new Date(isoDate), { day: 'numeric', month: 'short' });
+}
+
+// A date-only ISO string is midnight UTC, so formatted in UTC it keeps its day
+function formatUtc(date, options) {
+    return new Intl.DateTimeFormat(language, { ...options, timeZone: 'UTC' }).format(date);
 }
 
 function pluralForm(forms, count) {
