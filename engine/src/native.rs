@@ -16,10 +16,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::days::{Horizon, Mode, day_patterns};
+use crate::engine::journey_limit;
 use crate::result::{NO_LABEL, ResultColumns};
 use crate::search::build::build;
 use crate::search::columns::{Columns, ColumnsSource};
-use crate::search::search::{Query, Rounds, Scratch, journey_limit};
+use crate::search::search::{Query, Rounds, Scratch};
 use crate::search::timetable::Timetable;
 
 const NO_ROUND: i64 = -1;
@@ -381,7 +382,7 @@ unsafe fn text(ptr: *const u8, len: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::search::search::NO_JOURNEY_LIMIT;
+    use crate::engine::NO_JOURNEY_LIMIT;
 
     /// The timetable of one trip from station 0 at 08:00 to station 1 at 08:20, every day.
     fn one_trip_timetable() -> *const ServerTimetable {

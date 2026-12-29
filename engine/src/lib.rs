@@ -3,16 +3,13 @@
 //! through Java's FFM API (`native`). `scripts/engine.sh` builds both and checks that the browser engine shows what the
 //! server shows (#10).
 
-// The browser's side, which the unit tests run natively
-#[cfg(any(test, target_arch = "wasm32"))]
 mod blocks;
-#[cfg(any(test, target_arch = "wasm32"))]
 mod data_file;
 mod days;
-#[cfg(any(test, target_arch = "wasm32"))]
+// The server takes only the journey limit from it; the rest is the browser's
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 mod engine;
 mod search;
-#[cfg(any(test, target_arch = "wasm32"))]
 mod stations;
 mod time;
 

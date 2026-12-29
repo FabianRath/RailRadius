@@ -39,14 +39,6 @@ pub struct Query {
     pub max_journey_minutes: Option<i32>,
 }
 
-// The page's and the server's value for no journey limit
-pub const NO_JOURNEY_LIMIT: i32 = i32::MAX;
-
-/// The journey limit a request names in minutes: none for [`NO_JOURNEY_LIMIT`].
-pub fn journey_limit(minutes: i32) -> Option<i32> {
-    Some(minutes).filter(|&minutes| minutes != NO_JOURNEY_LIMIT)
-}
-
 /// A station's path: its last ride, where it is left, and its minutes.
 #[derive(Clone, Copy)]
 pub struct Path {
