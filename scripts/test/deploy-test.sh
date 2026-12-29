@@ -42,9 +42,10 @@ data_set() { # data_set <tiles input> <tracks input> [<station names input> [<un
 echo page > "$repo/frontend/index.html"
 echo main > "$repo/frontend/js/main.js"
 echo test > "$repo/frontend/test/a.test.js"
-echo stray > "$repo/frontend/untracked.txt"
+echo pom > "$repo/backend/pom.xml"
+echo frontend/engine/ > "$repo/.gitignore"
 (cd "$repo" && git init -q && git config core.autocrlf false \
-  && git add frontend/index.html frontend/js frontend/test scripts \
+  && git add .gitignore backend/pom.xml frontend/index.html frontend/js frontend/test scripts \
   && git -c user.name=t -c user.email=t@t commit -qm init && git branch -qM main \
   && git init -q --bare "$dir/origin.git" && git remote add origin "$dir/origin.git" && git push -q origin main)
 
@@ -121,6 +122,12 @@ echo changed >> "$repo/frontend/index.html"
 ! run frontend > /dev/null 2>&1 || fail "deployed uncommitted code"
 (cd "$repo" && git checkout -q frontend/index.html)
 [[ -z "$(uploaded)" ]] || fail "refused code reached the server"
+echo changed >> "$repo/backend/pom.xml"
+! run jar > /dev/null 2>&1 || fail "deployed a jar built with an edited pom.xml"
+(cd "$repo" && git checkout -q backend/pom.xml)
+echo stray > "$repo/frontend/untracked.txt"
+! run frontend > /dev/null 2>&1 || fail "deployed an untracked file"
+rm "$repo/frontend/untracked.txt"
 
 ! MVN_FAIL=1 run jar > /dev/null 2>&1 || fail "went on after the build failed"
 [[ -z "$(uploaded)" ]] && ! swapped || fail "a failed build reached the server"

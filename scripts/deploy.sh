@@ -107,7 +107,10 @@ for what in "$@"; do
     esac
 done
 
-code_clean() { [[ -z "$(git status --porcelain --untracked-files=no -- backend/src frontend engine/src engine/js)" ]]; }
+# Everything a build reads; also untracked files, which would be built in
+code_clean() {
+    [[ -z "$(git status --porcelain -- backend/src backend/pom.xml frontend engine scripts/engine.sh)" ]]
+}
 
 if $jar || $frontend; then
     git fetch -q origin main || die "could not fetch origin/main"
