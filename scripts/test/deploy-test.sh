@@ -150,6 +150,9 @@ installed scripts/deploy-swap.sh /usr/local/sbin/railradius-deploy-swap
 installed scripts/server-refresh.sh /usr/local/sbin/railradius-refresh
 for f in data-refresh.sh send-mail.sh crash-mail.sh; do installed "scripts/$f" "/opt/railradius/$f"; done
 for f in railradius-refresh.service railradius-refresh.timer; do installed "deploy/$f" "/etc/systemd/system/$f"; done
+installed deploy/journald.conf /etc/systemd/journald.conf.d/railradius.conf
+installed deploy/sshd.conf /etc/ssh/sshd_config.d/10-railradius.conf
+echo old > "$fs/etc/systemd/journald.conf.d/railradius.conf"
 echo old > "$fs/usr/local/sbin/railradius-refresh"
 rm "$fs/opt/railradius/crash-mail.sh"
 report=$(run status) || fail "status failed"
@@ -160,7 +163,9 @@ grep -qx '  inputs only here: planet.rail.osm.pbf' <<< "$report" || fail "status
 grep -qx '  inputs only on the server: europe.rail.osm.pbf' <<< "$report" || fail "status missed the server's input"
 grep -qx '  server: missing' <<< "$report" || fail "status missed station names missing on the server: $report"
 outdated=$(grep 'rerun provision.sh' <<< "$report" | cut -d' ' -f2 | tr '\n' ' ')
-[[ $outdated == "/usr/local/sbin/railradius-refresh: /opt/railradius/crash-mail.sh: " ]] \
+expected="/usr/local/sbin/railradius-refresh: /opt/railradius/crash-mail.sh: "
+expected+="/etc/systemd/journald.conf.d/railradius.conf: "
+[[ $outdated == "$expected" ]] \
   || fail "status: wrong server scripts named: $report"
 [[ -z "$(uploaded)" ]] && ! swapped || fail "status deployed something"
 # The data of another folder, as from a release worktree, whose own backend/data is empty

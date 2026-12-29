@@ -38,7 +38,9 @@ installed="scripts/deploy-swap.sh:$swap
     scripts/send-mail.sh:/opt/railradius/send-mail.sh
     scripts/crash-mail.sh:/opt/railradius/crash-mail.sh
     deploy/railradius-refresh.service:/etc/systemd/system/railradius-refresh.service
-    deploy/railradius-refresh.timer:/etc/systemd/system/railradius-refresh.timer"
+    deploy/railradius-refresh.timer:/etc/systemd/system/railradius-refresh.timer
+    deploy/journald.conf:/etc/systemd/journald.conf.d/railradius.conf
+    deploy/sshd.conf:/etc/ssh/sshd_config.d/10-railradius.conf"
 
 say() { echo "deploy: $*"; }
 die() { echo "deploy: $*" >&2; exit 1; }
