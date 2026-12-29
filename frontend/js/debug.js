@@ -1,7 +1,7 @@
 // Debug overlay: `scripts/api.sh debug-on` sets a flag in the backend; a browser logged in as dev polls it and then
 // shows every station. Loaded with the admin panel, so only after the dev login.
 import { clearDebugTrigger, fetchDebugStations, fetchDebugStatus } from './api.js';
-import { bindPopup, fitToPoints, LAYERS, setDebugStations } from './map.js';
+import { fitToPoints, onDebugStationPopup, setDebugStations } from './map.js';
 import { cssVar, escapeHtml, hasCoordinates, lerpColor } from './util.js';
 import { icon } from './icons.js';
 
@@ -17,7 +17,7 @@ let pollTimer = null;
 
 export function initDebugOverlay() {
     document.getElementById('debugClear').addEventListener('click', clearDebugOverlay);
-    bindPopup(LAYERS.debug, s =>
+    onDebugStationPopup(s =>
         `<div class="popup-station">${escapeHtml(s.name)}</div>`
         + `<div class="popup-meta popup-mono">ID: ${escapeHtml(s.id)}<br>Edges: ${s.edges}</div>`);
 }

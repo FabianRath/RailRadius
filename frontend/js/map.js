@@ -11,7 +11,8 @@ import { stationName } from './station-names.js';
 // The reachable stations have a source and a dot layer per transfer level: a round of the search reaches one level, so
 // only that round's stations are copied to MapLibre's workers and laid out, not all found so far
 const LEVELS = Array.from({ length: MAX_TRANSFER_LEVEL + 1 }, (_, level) => level);
-export const LAYERS = { reachable: LEVELS.map(level => `reachable-stations-${level}`), debug: 'debug-stations' };
+const REACHABLE_LAYERS = LEVELS.map(level => `reachable-stations-${level}`);
+const DEBUG_LAYER = 'debug-stations';
 
 const FIT_MAX_ZOOM = 12;
 const RAILWAY_MIN_ZOOM = 8;
@@ -137,6 +138,7 @@ export function initMap(containerId, railTiles) {
     return new Promise(resolve => map.on('load', async () => {
         const tileJson = await railTiles;
         if (tileJson) addRailTiles(tileJson);
+        else emphasizeRailway();
         applyBoardColors();
         addDataLayers();
         resolve();
@@ -183,7 +185,6 @@ function applyBoardColors() {
     setPaint(BOUNDARY_LAYERS, 'line-color', cssVar('--map-boundary'));
     setPaint(LABEL_LAYERS, 'text-color', cssVar('--map-label'));
     setPaint(LABEL_LAYERS, 'text-halo-color', cssVar('--map-label-halo'));
-    emphasizeRailway();
 }
 
 /** Skips ids the style doesn't have, so a changed base style only loses its recolouring. */
@@ -216,7 +217,7 @@ function addDataLayers() {
     addAreaLayers();
 
     map.addSource('debug', { type: 'geojson', data: EMPTY_COLLECTION });
-    map.addLayer({ id: LAYERS.debug, type: 'circle', source: 'debug',
+    map.addLayer({ id: DEBUG_LAYER, type: 'circle', source: 'debug',
         paint: { 'circle-color': ['get', 'color'], 'circle-radius': ['get', 'radius'], 'circle-opacity': 0.75 } });
 
     // Below the stations, so the stops of the journey stay clickable on top of its lines
@@ -245,7 +246,7 @@ function addDataLayers() {
 
     // Direct connections (level 0) are drawn on top
     for (const level of LEVELS.toReversed()) {
-        map.addLayer({ id: LAYERS.reachable[level], type: 'circle', source: reachableSourceId(level),
+        map.addLayer({ id: REACHABLE_LAYERS[level], type: 'circle', source: reachableSourceId(level),
             paint: {
                 'circle-radius': dotRadiusExpression(level, 1),
                 'circle-stroke-width': dotStrokeWidthExpression(DOT_STROKE_WIDTH_PX)
@@ -259,8 +260,7 @@ function addDataLayers() {
             } });
     }
     applyDataColors();
-    // A tap opens the station at once, and the mouse events a tap fakes would leave its name standing
-    if (!isTouchScreen()) bindStationHover();
+    bindPointer();
 }
 
 function isTouchScreen() {
@@ -278,9 +278,22 @@ function dotRadiusExpression(level, scale) {
     return ['*', hoverScale, DOT_RADIUS_BY_LEVEL_PX[level] * scale];
 }
 
-function bindStationHover() {
-    map.on('mousemove', REACHABLE_HIT_LAYERS, e => setHoveredStation(nearestFeature(e)));
-    map.on('mouseleave', REACHABLE_HIT_LAYERS, () => setHoveredStation(null));
+// One hit test per mouse move for cursor and hover: each delegated listener of MapLibre would test the dots again
+function bindPointer() {
+    // A tap opens the station at once, and the mouse events a tap fakes would leave its name standing
+    const hovers = !isTouchScreen();
+    function point(hits, at) {
+        map.getCanvas().style.cursor = hits.length > 0 ? 'pointer' : '';
+        const stations = hovers ? hits.filter(hit => hit.layer.id !== DEBUG_LAYER) : [];
+        setHoveredStation(stations.length > 0 ? nearestFeature(stations, at) : null);
+    }
+    map.on('mousemove', e => point(pointsAt(e.point), e.point));
+    map.on('mouseout', () => point([]));
+}
+
+/** The dots and debug dots at the screen position. */
+function pointsAt(position) {
+    return map.queryRenderedFeatures(position, { layers: [...REACHABLE_HIT_LAYERS, DEBUG_LAYER] });
 }
 
 /** Enlarges the feature's dot and names its station above it; null ends the hover. */
@@ -312,9 +325,9 @@ function addHoverLabel(targetMap, lngLat, text, maxWidth = HOVER_LABEL_MAX_WIDTH
 }
 
 /** Of the features under the mouse or finger, the one whose centre is closest to it. */
-function nearestFeature(e) {
-    const squaredDistance = feature => map.project(feature.geometry.coordinates).distSqr(e.point);
-    return e.features.reduce((nearest, feature) =>
+function nearestFeature(features, position) {
+    const squaredDistance = feature => map.project(feature.geometry.coordinates).distSqr(position);
+    return features.reduce((nearest, feature) =>
         squaredDistance(feature) < squaredDistance(nearest) ? feature : nearest);
 }
 
@@ -333,9 +346,9 @@ function applyDataColors() {
     setPaint(STATION_LABEL_LAYERS, 'text-halo-color', cssVar('--map-label-halo'));
     for (const level of LEVELS) {
         const color = cssVar(`--transfer-${level}`);
-        setPaint([LAYERS.reachable[level]], 'circle-color',
+        setPaint([REACHABLE_LAYERS[level]], 'circle-color',
             ['case', IS_ESTIMATED_ONLY, cssVar('--map-land'), color]);
-        setPaint([LAYERS.reachable[level]], 'circle-stroke-color', ['case', IS_ESTIMATED_ONLY, color, stroke]);
+        setPaint([REACHABLE_LAYERS[level]], 'circle-stroke-color', ['case', IS_ESTIMATED_ONLY, color, stroke]);
         setPaint([areaLayerId(level)], 'heatmap-color',
             ['step', ['heatmap-density'], 'transparent', AREA_DENSITY_THRESHOLD, color]);
     }
@@ -420,9 +433,9 @@ export function setAreasVisible(visible) {
     const strokeWidth = dotStrokeWidthExpression(visible ? AREA_DOT_STROKE_WIDTH_PX : DOT_STROKE_WIDTH_PX);
     for (const level of LEVELS) {
         map.setLayoutProperty(areaLayerId(level), 'visibility', visible ? 'visible' : 'none');
-        map.setPaintProperty(LAYERS.reachable[level], 'circle-radius',
+        map.setPaintProperty(REACHABLE_LAYERS[level], 'circle-radius',
             dotRadiusExpression(level, visible ? AREA_DOT_SCALE : 1));
-        map.setPaintProperty(LAYERS.reachable[level], 'circle-stroke-width', strokeWidth);
+        map.setPaintProperty(REACHABLE_LAYERS[level], 'circle-stroke-width', strokeWidth);
     }
 }
 
@@ -516,7 +529,7 @@ function showOnlyStations(stopIds) {
     if (stopIds === null && shownStopIds === null) return;
     shownStopIds = stopIds;
     const filter = stopIds && ['in', ['get', 'stopId'], ['literal', stopIds]];
-    [...LAYERS.reachable, ...REACHABLE_HIT_LAYERS].forEach(layerId => map.setFilter(layerId, filter));
+    [...REACHABLE_LAYERS, ...REACHABLE_HIT_LAYERS].forEach(layerId => map.setFilter(layerId, filter));
 }
 
 /** Each station needs lat, lon, color, radius; all its fields become feature properties for the popup. */
@@ -546,42 +559,36 @@ function mapSize() {
 export function showPlace(lat, lon, html) {
     placePopup?.remove();
     map.flyTo({ center: [lon, lat], zoom: PLACE_ZOOM });
-    placePopup = new Popup({ maxWidth: POPUP_MAX_WIDTH, className: 'station-popup' })
-        .setLngLat([lon, lat])
+    placePopup = openPopup([lon, lat], html);
+}
+
+function openPopup(lngLat, html) {
+    const popup = new Popup({ maxWidth: POPUP_MAX_WIDTH, className: 'station-popup' })
+        .setLngLat(lngLat)
         .setHTML(html)
         .addTo(map);
-    snapToWholePixels(placePopup.getElement());
+    snapToWholePixels(popup.getElement());
+    return popup;
 }
 
-/** Shows a popup with buildHtml(featureProperties) when a point of the layer is clicked. */
-export function bindPopup(layerId, buildHtml) {
-    bindClick(layerId, feature => {
-        const popup = new Popup({ maxWidth: POPUP_MAX_WIDTH, className: 'station-popup' })
-            .setLngLat(feature.geometry.coordinates)
-            .setHTML(buildHtml(feature.properties))
-            .addTo(map);
-        snapToWholePixels(popup.getElement());
+/** Calls callback(featureProperties) when a station's dot is clicked. */
+export function onStationClick(callback) {
+    map.on('click', REACHABLE_HIT_LAYERS, e => callback(nearestFeature(e.features, e.point).properties));
+}
+
+/** Shows a popup with buildHtml(featureProperties) when a debug dot is clicked. */
+export function onDebugStationPopup(buildHtml) {
+    map.on('click', DEBUG_LAYER, e => {
+        const feature = nearestFeature(e.features, e.point);
+        openPopup(feature.geometry.coordinates, buildHtml(feature.properties));
     });
-}
-
-/** Calls callback(featureProperties) when a point of the layer is clicked. */
-export function onPointClick(layerId, callback) {
-    bindClick(layerId, feature => callback(feature.properties));
 }
 
 /** Calls callback when the map is clicked anywhere but on a point. */
 export function onEmptyMapClick(callback) {
     map.on('click', e => {
-        const hits = map.queryRenderedFeatures(e.point, { layers: [...REACHABLE_HIT_LAYERS, LAYERS.debug] });
-        if (hits.length === 0) callback();
+        if (pointsAt(e.point).length === 0) callback();
     });
-}
-
-function bindClick(layerId, onClick) {
-    const hitLayers = layerId === LAYERS.reachable ? REACHABLE_HIT_LAYERS : layerId;
-    map.on('click', hitLayers, e => onClick(nearestFeature(e)));
-    map.on('mouseenter', hitLayers, () => { map.getCanvas().style.cursor = 'pointer'; });
-    map.on('mouseleave', hitLayers, () => { map.getCanvas().style.cursor = ''; });
 }
 
 /**

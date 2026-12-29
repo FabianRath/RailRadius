@@ -1,5 +1,7 @@
 import { isUpdatingTimetables } from './server-status.js';
-import { initMap, jumpToBounds, LAYERS, onEmptyMapClick, onPointClick, setAreasVisible } from './map.js';
+import {
+    initMap, jumpToBounds, onEmptyMapClick, onStationClick, onUntimedLinesShown, setAreasVisible
+} from './map.js';
 import { closeStationDetails, endJourney, initStationDetails, openStationDetails } from './station-details.js';
 import { initResultList, refreshResultList, renderIfStale } from './result-list.js';
 import { initSearch, isStationTyped, prefillStation, setStation, settleStation } from './search.js';
@@ -20,7 +22,6 @@ import { applyInitialLanguage, initLanguagePicker } from './language.js';
 import { getLanguage, t } from './i18n.js';
 import { setStationNames } from './station-names.js';
 import { initStationLabels } from './station-labels.js';
-import { initMapKey } from './map-key.js';
 import { coveredHomeCountry, exampleStation, guessHomeCountry } from './home-country.js';
 import { centreOf } from './region-rules.js';
 
@@ -62,13 +63,14 @@ applyInitialTheme();
 await initMap('map', fetchRailTiles());
 // After the map, so the first view keeps the bandwidth
 initStationLabels(stationNamesLoaded);
-initMapKey();
+// The map's key (#247): the dashed line of the rail lines without timetable, shown only while one is in view
+onUntimedLinesShown(shown => { document.getElementById('mapKey').hidden = !shown; });
 initAbout();
 initThemeToggle();
 initLanguagePicker();
 initStationDetails(renderIfStale);
 initClickHint();
-onPointClick(LAYERS.reachable, ({ stopId }) => openStation(stopId));
+onStationClick(({ stopId }) => openStation(stopId));
 onEmptyMapClick(closeStationDetails);
 // Picked from the list, the station may be anywhere: the map moves to its journey
 initResultList(stopId => openStation(stopId, true));
