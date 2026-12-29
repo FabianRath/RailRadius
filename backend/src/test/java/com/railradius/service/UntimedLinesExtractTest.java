@@ -14,6 +14,7 @@ import static com.railradius.service.OsmPbfTestFiles.block;
 import static com.railradius.service.OsmPbfTestFiles.concat;
 import static com.railradius.service.OsmPbfTestFiles.dense;
 import static com.railradius.service.OsmPbfTestFiles.relation;
+import static com.railradius.service.OsmPbfTestFiles.sortedHeader;
 import static com.railradius.service.OsmPbfTestFiles.way;
 import static com.railradius.service.OsmPbfTestFiles.zlibBlob;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -64,7 +65,7 @@ class UntimedLinesExtractTest {
     @Test
     void theRoutesAreReadAgainFromAnotherExtract() throws IOException {
         TrainRoutes.of(extract());
-        Path empty = OsmPbfTestFiles.write(tempDir.resolve("routes.osm.pbf"), zlibBlob(HEADER_BLOB, new byte[0]));
+        Path empty = OsmPbfTestFiles.write(tempDir.resolve("routes.osm.pbf"), zlibBlob(HEADER_BLOB, sortedHeader()));
 
         assertThat(TrainRoutes.of(empty).routes()).isEmpty();
     }
@@ -108,8 +109,9 @@ class UntimedLinesExtractTest {
                         new int[] {NODE, NODE, NODE, WAY, WAY, WAY}),
                 // No stops: nothing tells whether a feed runs it
                 route(new int[] {0}, new long[] {14}, new int[] {WAY}));
-        return OsmPbfTestFiles.write(tempDir.resolve("routes.osm.pbf"), zlibBlob(HEADER_BLOB, new byte[0]),
-                zlibBlob(DATA_BLOB, block(STRINGS, dense(ids, lats, lons, nodeTags), ways, relations)));
+        return OsmPbfTestFiles.write(tempDir.resolve("routes.osm.pbf"), zlibBlob(HEADER_BLOB, sortedHeader()),
+                zlibBlob(DATA_BLOB, block(STRINGS, dense(ids, lats, lons, nodeTags))),
+                zlibBlob(DATA_BLOB, block(STRINGS, ways)), zlibBlob(DATA_BLOB, block(STRINGS, relations)));
     }
 
     private static byte[] route(int[] roles, long[] memberIds, int[] memberTypes) {

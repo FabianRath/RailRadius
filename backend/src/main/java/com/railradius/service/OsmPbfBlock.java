@@ -109,17 +109,6 @@ final class OsmPbfBlock {
         }
     }
 
-    /** Like {@link #each}, but steps over messages of other kinds: for a file whose blocks may mix them. */
-    void eachAmongOthers(int groupField, Consumer<ProtobufCursor> action) {
-        ProtobufCursor group = new ProtobufCursor(), message = new ProtobufCursor();
-        for (int g = 0; g < groupCount; g++) {
-            group(g, group);
-            while (group.next()) {
-                if (group.field() == groupField) action.accept(group.open(message)); else group.skip();
-            }
-        }
-    }
-
     long latE7(long coded) {
         return (latOffset + granularity * coded) / NANODEG_PER_E7;
     }

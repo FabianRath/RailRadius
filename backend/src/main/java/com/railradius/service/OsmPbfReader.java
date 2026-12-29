@@ -19,8 +19,8 @@ import java.util.function.Consumer;
 /**
  * Reads the ways, nodes and relations of an OpenStreetMap .osm.pbf file for the track network (#110), the station
  * names (#205) and the rail lines without timetable (#247): the file's blocks, inflated and decoded on several threads
- * and visited in file order (#143). In a file sorted by type a read takes only the blocks of the type it asks for
- * ({@link OsmPbfSections}), so the few with ways or relations cost no pass over all the nodes.
+ * and visited in file order (#143). The file is sorted by type, so a read takes only the blocks of the type it asks
+ * for ({@link OsmPbfSections}), and the few with ways or relations cost no pass over all the nodes.
  * Nodes only in the dense form, which is all Geofabrik's extracts, osmium's and our own output hold.
  */
 final class OsmPbfReader {
@@ -95,7 +95,7 @@ final class OsmPbfReader {
      */
     static void readPositions(Path file, long[] wantedIds, PositionVisitor visitor) throws IOException {
         each(file, Type.NODE, block -> {
-            block.eachAmongOthers(Group.DENSE, dense -> densePositions(block, dense, wantedIds, visitor));
+            block.each(Group.DENSE, dense -> densePositions(block, dense, wantedIds, visitor));
             return true;
         }, done -> { });
     }
@@ -103,14 +103,14 @@ final class OsmPbfReader {
     static void readTaggedNodes(Path file, TaggedNodeVisitor visitor) throws IOException {
         each(file, Type.NODE, block -> {
             List<TaggedNode> nodes = new ArrayList<>();
-            block.eachAmongOthers(Group.DENSE, dense -> taggedDenseNodes(block, dense, nodes));
+            block.each(Group.DENSE, dense -> taggedDenseNodes(block, dense, nodes));
             return nodes;
         }, nodes -> nodes.forEach(node -> visitor.node(node.id, node.latE7, node.lonE7, node.tags)));
     }
 
     private static <T> void each(Path file, Type type, OsmPbfSections.Decoder<T> decoder, Consumer<T> action)
             throws IOException {
-        try (OsmPbfSections sections = new OsmPbfSections(file, CHUNK_BYTES, true)) {
+        try (OsmPbfSections sections = new OsmPbfSections(file, CHUNK_BYTES)) {
             sections.each(type, decoder, action);
         }
     }
@@ -121,7 +121,7 @@ final class OsmPbfReader {
         OsmTagRules.InBlock blockRules = rules.new InBlock(block);
         if (blockRules.possible() == 0) return;
         OsmTaggedObject object = new OsmTaggedObject(block);
-        block.eachAmongOthers(groupField, message -> {
+        block.each(groupField, message -> {
             object.open(message);
             if (object.matching(blockRules) != 0) action.accept(object);
         });

@@ -26,8 +26,7 @@ import java.util.function.Consumer;
 /**
  * Reads the nodes, ways or relations of a sorted .osm.pbf file without reading the rest of it. The format has no
  * index, but its blocks are independent and sorted by type, so where each type begins is found by bisection: from a
- * guessed place, the next block header is searched for. A file that is not sorted fails the read, unless any order is
- * allowed: then one that does not say it is sorted, as "osmium merge" leaves it, is read whole for every type.
+ * guessed place, the next block header is searched for. A file that is not sorted fails the read.
  * Blocks are decoded on the JDK's common pool, as the reads run in plain mains without a Spring context (#143).
  */
 @Slf4j
@@ -62,8 +61,6 @@ final class OsmPbfSections implements Closeable {
     // Where each type begins, and the end of the file
     private final long[] borders = new long[Type.values().length + 1];
     private final byte[] headerBlob;
-    // Every type anywhere in the file
-    private final boolean mixed;
 
     /** A chunk of the file on its way: its buffer is reused once its blocks' results are handed over. */
     private record Chunk<T>(byte[] buffer, CompletableFuture<List<T>> results) {}
@@ -79,27 +76,25 @@ final class OsmPbfSections implements Closeable {
         }
     }
 
-    /** For a file that has to be sorted. */
     OsmPbfSections(Path file) throws IOException {
-        this(file, CHUNK_BYTES, false);
+        this(file, CHUNK_BYTES);
     }
 
     /** With chunks of another size: smaller ones when much is kept of every block, or for a test's small files. */
-    OsmPbfSections(Path file, int chunkBytes, boolean anyOrder) throws IOException {
+    OsmPbfSections(Path file, int chunkBytes) throws IOException {
         this.chunkBytes = chunkBytes;
         this.channel = FileChannel.open(file);
         try {
             this.fileSize = channel.size();
             Blob header = blobAt(0, OsmPbfFormat.HEADER_BLOB);
             this.headerBlob = read(header.dataStart(), header.dataBytes());
-            this.mixed = !isSorted(headerBlob);
             // Not every read passes over the whole file, so an unsorted one would not always be noticed later
-            if (mixed && !anyOrder) {
+            if (!isSorted(headerBlob)) {
                 throw new IOException("The file is not marked as sorted: run osmium sort on it first");
             }
             borders[Type.NODE.ordinal()] = header.end();
             borders[Type.values().length] = fileSize;
-            if (!mixed) findBorders(header.end());
+            findBorders(header.end());
         } catch (IOException | RuntimeException e) {
             channel.close();
             throw e;
@@ -116,8 +111,8 @@ final class OsmPbfSections implements Closeable {
      * file order on this thread.
      */
     <T> void each(Type type, Decoder<T> decoder, Consumer<T> action) throws IOException {
-        long position = mixed ? borders[0] : borders[type.ordinal()];
-        long end = mixed ? fileSize : borders[type.ordinal() + 1];
+        long position = borders[type.ordinal()];
+        long end = borders[type.ordinal() + 1];
         Deque<Chunk<T>> inFlight = new ArrayDeque<>();
         while (position < end) {
             byte[] chunk = spareBuffers.isEmpty() ? new byte[chunkBytes] : spareBuffers.removeFirst();
@@ -181,7 +176,7 @@ final class OsmPbfSections implements Closeable {
         try {
             for (Blob blob : blobs) {
                 block.read(buffer, (int) (blob.dataStart() - chunkStart), blob.dataBytes());
-                if (!mixed && typeOf(block) != type) {
+                if (typeOf(block) != type) {
                     throw new IOException("A block of type " + typeOf(block) + " among the " + type + " blocks at "
                             + blob.start() + ": the file is not sorted by type");
                 }
