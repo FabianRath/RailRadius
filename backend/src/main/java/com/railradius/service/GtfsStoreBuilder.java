@@ -37,7 +37,7 @@ class GtfsStoreBuilder {
         ZipsHash zipsHash = ZipsHash.start(FeedFiles.zips(directory));
         long startMs = System.currentTimeMillis();
         List<Path> zips = feedLoader.loadDirectory(directory.toString(), network, progress, todayEpochDay);
-        long durationMs = System.currentTimeMillis() - startMs;
+        log.info("Parsed the feeds in {} ms", System.currentTimeMillis() - startMs);
         progress.enter(GtfsLoadProgress.Phase.MERGING);
         deduplicator.assignCountries(network);
         // Before the merge, so each flagged stop is reported as its feed has it
@@ -47,7 +47,6 @@ class GtfsStoreBuilder {
         networkRegions.assign(network);
 
         long connected = network.connectedStationCount();
-        log.info("=== Loading complete in {}ms ===", durationMs);
         log.info("Total stations  : {} ({} connected, {} isolated)",
                 network.stationCount(), connected, network.stationCount() - connected);
         log.info("Total edges     : {}", network.edgeCount());
