@@ -8,7 +8,6 @@ import com.railradius.util.FeedFiles;
 import com.railradius.util.Step;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.io.File;
@@ -32,9 +31,6 @@ import java.util.zip.ZipFile;
 @Component
 @Slf4j
 public class GtfsFeedLoader {
-
-    @Value("${railradius.gtfs.trip-batch-size:100000}")
-    private int tripBatchSize;
 
     private final Executor feedParser;
     private final GtfsStopLoader stopLoader = new GtfsStopLoader();
@@ -175,7 +171,7 @@ public class GtfsFeedLoader {
             GtfsTripLoader.FeedTables tables = new GtfsTripLoader.FeedTables(
                     source, clock, routes, trips, services, rawToCanonical, stations, hiddenRawStops, notRailTrips,
                     coachStops, new ConcurrentHashMap<>(), frequencies, expired);
-            FeedTrips feedTrips = tripLoader.loadStopTimes(stopTimes, tables, tripBatchSize, seatTransfers);
+            FeedTrips feedTrips = tripLoader.loadStopTimes(stopTimes, tables, seatTransfers);
             translatedNames.keySet()
                     .retainAll(feedTrips.stations().stream().map(Station::getId).collect(Collectors.toSet()));
             return new ParsedFeed(appliedOverrides, timespan, minRunningDays, feedTrips,

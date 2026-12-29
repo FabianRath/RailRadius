@@ -66,6 +66,7 @@ final class FeedTripBuilder {
     private int[] departures;
     private byte[] access;
 
+    private int tripCount;
     private int legsAdded;
     private int skippedNoStation;
     private int droppedTooFast;
@@ -81,29 +82,15 @@ final class FeedTripBuilder {
         this.movesTimes = !tables.clock().zone().equals(FeedClock.REFERENCE_ZONE);
     }
 
-    /** Adds a batch of trips by their raw IDs, in the order of the map; returns how many legs they have. */
-    int add(Map<String, TripRows> rowsByTrip) {
-        int legsBefore = legsAdded;
-        skippedNoStation = 0;
-        droppedTooFast = 0;
-        rowsByTrip.forEach(this::addTrip);
-        if (droppedTooFast > 0) {
-            log.warn("  Batch: {} trips dropped for placeholder times (hops faster than any train)", droppedTooFast);
-        }
-        if (skippedNoStation > 0) {
-            log.warn("  Batch: {} edges added, {} stop times without a station left out", legsAdded - legsBefore,
-                    skippedNoStation);
-        }
-        return legsAdded - legsBefore;
-    }
-
     /** How many trips each rule on coach stops dropped, by the rule. */
     Map<NotRailRules.Rule, Integer> coachTrips() {
         return coachTrips;
     }
 
-    private void addTrip(String rawTripId, TripRows tripRows) {
-        take(tripRows);
+    /** Adds a trip by its raw ID and the first run of its rows. */
+    void addTrip(String rawTripId, int firstRun) {
+        tripCount++;
+        take(firstRun);
         if (isCoach()) return;
         sortBySequence();
         fillUntimedStops();
@@ -143,12 +130,12 @@ final class FeedTripBuilder {
     }
 
     /** Takes the trip's stop times in hand, without those at hidden stops, in the order of the file. */
-    private void take(TripRows tripRows) {
+    private void take(int firstRun) {
         count = 0;
-        for (int range = 0; range < tripRows.rangeCount(); range++) {
-            int rowCount = tripRows.endRow(range) - tripRows.firstRow(range);
+        for (int run = firstRun; run != RailStopTimes.NO_RUN; run = rows.nextRun(run)) {
+            int rowCount = rows.runEnd(run) - rows.runStart(run);
             if (stop.length < count + rowCount) growTo(2 * (count + rowCount));
-            for (int row = tripRows.firstRow(range); row < tripRows.endRow(range); row++) {
+            for (int row = rows.runStart(run); row < rows.runEnd(run); row++) {
                 Stop at = stopOf(rows.stop(row));
                 if (at.hidden()) continue;
                 stop[count] = at;
@@ -341,6 +328,11 @@ final class FeedTripBuilder {
 
     /** The feed's trips without those {@link WrongTimes} finds; seatTransfers name them without their parts. */
     FeedTrips finish(List<SeatTransfers.Pair> seatTransfers) {
+        log.info("  Trips: {}, edges: {}", tripCount, legsAdded);
+        if (droppedTooFast > 0) {
+            log.warn("  {} trips dropped for placeholder times (hops faster than any train)", droppedTooFast);
+        }
+        if (skippedNoStation > 0) log.warn("  {} stop times without a station left out", skippedNoStation);
         StationEdges edges = edges(columns, IntStream.range(0, columns.tripCount()).toArray());
         BitSet dropped = WrongTimes.trips(columns, stations, edges);
         int[] kept = IntStream.range(0, columns.tripCount()).filter(trip -> !dropped.get(trip)).toArray();

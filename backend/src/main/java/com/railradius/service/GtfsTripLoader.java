@@ -126,16 +126,12 @@ public class GtfsTripLoader {
         }
     }
 
-    /** Builds the feed's trips from its rail rows, in batches of tripBatchSize trips. */
-    FeedTrips loadStopTimes(RailStopTimes stopTimes, FeedTables tables, int tripBatchSize,
-                            List<SeatTransfers.Pair> seatTransfers) {
+    /** Builds the feed's trips from its rail rows. */
+    FeedTrips loadStopTimes(RailStopTimes stopTimes, FeedTables tables, List<SeatTransfers.Pair> seatTransfers) {
         FeedTripBuilder feedTrips =
                 new FeedTripBuilder(tables, stopTimes, notRailRules, trainNumberFeeds.needsBlocks(tables.source()));
-        TripRowBatcher batcher = new TripRowBatcher(tripBatchSize, feedTrips::add);
-        stopTimes.replay(tables.trips()::containsKey, batcher, (tripId, stopId) ->
+        stopTimes.forEachTrip(tables.trips()::containsKey, feedTrips::addTrip, (tripId, stopId) ->
                 tables.notRailStops().putIfAbsent(stopId, tables.notRailTrips().get(tripId)));
-        int edgesAdded = batcher.finish();
-        log.info("  Trips: {}, edges: {}", batcher.tripCount(), edgesAdded);
         logCoachTrips(feedTrips.coachTrips(), tables.source());
         return feedTrips.finish(seatTransfers);
     }

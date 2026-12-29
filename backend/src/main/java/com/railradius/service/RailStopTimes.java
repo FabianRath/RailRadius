@@ -12,19 +12,24 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
+import java.util.function.ObjIntConsumer;
 import java.util.function.Predicate;
 import java.util.zip.ZipFile;
 
 /**
  * The rows of stop_times.txt that belong to a feed's rail trips, in the order of the file and as numbers in arrays, so
  * the file is read once although {@link RareTrainFilter} needs every trip's first departure before the trips are built.
- * Rows without a stop are left out. Of the trips that a not-rail rule dropped it has each stop once, where it first
- * turned up.
+ * The rows of a trip that follow each other are a run; the runs of a trip that the file scatters are chained. Rows
+ * without a stop are left out. Of the trips that a not-rail rule dropped it has each stop once, where it first turned
+ * up.
  */
 @Slf4j
 final class RailStopTimes {
 
     private static final int ROWS_PER_CHUNK = 1 << 14;
+    static final int NO_RUN = -1;
+    // The store keeps traces of the order in which the trips are built: a hash map's, of this many trips at a time
+    private static final int TRIPS_PER_MAP = 100_000;
 
     /** Consecutive rows, a fixed number of them, by column. */
     private static final class Chunk {
@@ -45,6 +50,8 @@ final class RailStopTimes {
     private int[] runTrips = new int[ROWS_PER_CHUNK];
     private int[] runStarts = new int[ROWS_PER_CHUNK];
     private int runCount;
+    // The next run of the same trip, set by forEachTrip
+    private int[] nextRuns;
     private long otherRowCount;
 
     private RailStopTimes(Collection<String> railTrips, Collection<String> notRailTrips) {
@@ -108,8 +115,17 @@ final class RailStopTimes {
         chunk.access[at] = access;
     }
 
-    private int runEnd(int run) {
+    int runStart(int run) {
+        return runStarts[run];
+    }
+
+    int runEnd(int run) {
         return run + 1 < runCount ? runStarts[run + 1] : rowCount;
+    }
+
+    /** The trip's next run of rows, or {@link #NO_RUN}. */
+    int nextRun(int run) {
+        return nextRuns[run];
     }
 
     /**
@@ -137,20 +153,46 @@ final class RailStopTimes {
     }
 
     /**
-     * Hands on the rows in the order of the file: those of rail trips that pass {@code isKept} to the batcher, and the
-     * stops of not-rail trips, with the raw trip ID first, to {@code notRailStop}.
+     * Hands each rail trip that passes {@code isKept} to {@code trip}, with its raw ID and its first run, and each
+     * stop of a not-rail trip, with the raw trip ID first, to {@code notRailStop}.
      */
-    void replay(Predicate<String> isKept, TripRowBatcher batcher, BiConsumer<String, String> notRailStop) {
+    void forEachTrip(Predicate<String> isKept, ObjIntConsumer<String> trip,
+                     BiConsumer<String, String> notRailStop) {
+        int[] firstRuns = new int[railTripCount];
+        Arrays.fill(firstRuns, NO_RUN);
+        nextRuns = new int[runCount];
+        for (int run = runCount - 1; run >= 0; run--) {
+            if (runTrips[run] >= railTripCount) continue;
+            nextRuns[run] = firstRuns[runTrips[run]];
+            firstRuns[runTrips[run]] = run;
+        }
+        Map<String, Integer> batch = new HashMap<>();
+        String lastId = null;
         for (int run = 0; run < runCount; run++) {
-            String tripId = trips.id(runTrips[run]);
-            if (runTrips[run] >= railTripCount) {
+            int index = runTrips[run];
+            String tripId = trips.id(index);
+            if (index >= railTripCount) {
                 for (int row = runStarts[run]; row < runEnd(run); row++) {
                     notRailStop.accept(tripId, stopId(stop(row)));
                 }
-            } else if (isKept.test(tripId)) {
-                batcher.add(tripId, runStarts[run], runEnd(run));
+            } else if (firstRuns[index] == run && isKept.test(tripId)) {
+                if (batch.size() == TRIPS_PER_MAP) {
+                    handOn(batch, lastId, trip);
+                    batch.clear();
+                }
+                int firstRun = run;
+                // computeIfAbsent, not put: it places a trip within its bucket as the store has always had it
+                batch.computeIfAbsent(tripId, k -> firstRun);
+                lastId = tripId;
             }
         }
+        if (lastId != null) handOn(batch, lastId, trip);
+    }
+
+    private static void handOn(Map<String, Integer> batch, String anyId, ObjIntConsumer<String> trip) {
+        // A full map grows at the next call, also at one for a trip it has, and growing is part of its order
+        batch.computeIfAbsent(anyId, k -> null);
+        batch.forEach(trip::accept);
     }
 
     /** The number of the row's stop, below {@link #stopCount}; two numbers may be of one stop. */
