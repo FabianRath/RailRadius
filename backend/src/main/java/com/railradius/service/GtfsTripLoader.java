@@ -46,8 +46,7 @@ public class GtfsTripLoader {
     }
 
     RailServices.Counter serviceCounter(Map<String, RailRoute> routes, String source, TripFrequencies frequencies) {
-        return new RailServices.Counter(RailServices.withoutDropped(routes, source, notRailRules, placeholderTrips),
-                placeholderTrips.tripsOf(source), frequencies);
+        return RailServices.Counter.of(routes, source, notRailRules, placeholderTrips, frequencies);
     }
 
     void dropPlaceholderTrips(Map<String, RailTrip> trips, Map<String, RailRoute> routes, String source) {
