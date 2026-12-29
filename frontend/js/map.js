@@ -12,7 +12,11 @@ import { stationName } from './station-names.js';
 // The reachable stations have a source and a dot layer per transfer level: a round of the search reaches one level, so
 // only that round's stations are copied to MapLibre's workers and laid out, not all found so far
 const LEVELS = Array.from({ length: MAX_TRANSFER_LEVEL + 1 }, (_, level) => level);
-const REACHABLE_LAYERS = LEVELS.map(level => `reachable-stations-${level}`);
+// A shown journey's stops are drawn from a second, small set of the same sources and layers while the set of all
+// stations is see-through: a filter would have MapLibre lay out every station again, on opening and on closing
+const REACHABLE = 'reachable';
+const JOURNEY_STOPS = 'journey-stops';
+const STATION_SETS = [REACHABLE, JOURNEY_STOPS];
 const DEBUG_LAYER = 'debug-stations';
 
 const FIT_MAX_ZOOM = 12;
@@ -36,8 +40,6 @@ const DOT_STROKE_WIDTH_PX = 1;
 const HOVER_DOT_SCALE = 1.6;
 // A tap is less precise than a mouse, so on touch screens a dot answers a tap this far from its centre (#251)
 const TOUCH_HIT_RADIUS_PX = 16;
-// Invisible circles over the dots that clicks and hovers are tested against: wider than the dots on touch screens
-const REACHABLE_HIT_LAYERS = LEVELS.map(level => `reachable-stations-hit-${level}`);
 const AREA_DOT_STROKE_WIDTH_PX = 0.5;
 // A station reached only through estimated days (#259) is a ring in its level's colour around the land's colour, wide
 // enough to read as one; a train with estimated days and a line without timetable (#297) are dashed lines
@@ -63,6 +65,7 @@ let map;
 const reachableFeatures = LEVELS.map(() => []);
 // The levels whose source doesn't show their features yet; they go to the map in its next frame
 const levelsToRender = new Set();
+// The stops of the shown journey as a Set, or null without one
 let shownStopIds = null;
 let startMarker = null;
 let placePopup = null;
@@ -118,8 +121,10 @@ function colorByLevelExpression() {
 
 function addDataLayers() {
     // Ids by stop id, so a hovered station's feature state survives the source's redraws
-    for (const level of LEVELS) {
-        map.addSource(reachableSourceId(level), { type: 'geojson', data: EMPTY_COLLECTION, promoteId: 'stopId' });
+    for (const set of STATION_SETS) {
+        for (const level of LEVELS) {
+            map.addSource(sourceId(set, level), { type: 'geojson', data: EMPTY_COLLECTION, promoteId: 'stopId' });
+        }
     }
     addAreaLayers();
 
@@ -134,7 +139,7 @@ function addDataLayers() {
     map.addSource('station-labels', { type: 'geojson', data: EMPTY_COLLECTION });
     for (let index = STATION_LABEL_TIERS.length - 1; index >= 0; index--) addStationLabelTier(index);
 
-    addReachableDotLayers();
+    addDotLayers();
     applyDataColors();
     bindPointer();
 }
@@ -160,21 +165,28 @@ function addJourneyLayers() {
         paint: { 'line-width': JOURNEY_UNMATCHED_WIDTH_PX, 'line-dasharray': JOURNEY_UNMATCHED_DASH } });
 }
 
-function addReachableDotLayers() {
+function addDotLayers() {
     // Direct connections (level 0) are drawn on top
-    for (const level of LEVELS.toReversed()) {
-        map.addLayer({ id: REACHABLE_LAYERS[level], type: 'circle', source: reachableSourceId(level),
-            paint: {
-                'circle-radius': dotRadiusExpression(level, 1),
-                'circle-stroke-width': dotStrokeWidthExpression(DOT_STROKE_WIDTH_PX)
-            } });
+    for (const set of STATION_SETS) {
+        for (const level of LEVELS.toReversed()) {
+            map.addLayer({ id: dotLayerId(set, level), type: 'circle', source: sourceId(set, level),
+                paint: {
+                    'circle-radius': dotRadiusExpression(level, 1),
+                    'circle-stroke-width': dotStrokeWidthExpression(DOT_STROKE_WIDTH_PX),
+                    // Hidden and shown at once, not faded, while a journey opens and closes
+                    'circle-opacity-transition': { duration: 0 },
+                    'circle-stroke-opacity-transition': { duration: 0 }
+                } });
+        }
     }
-    for (const level of LEVELS) {
-        map.addLayer({ id: REACHABLE_HIT_LAYERS[level], type: 'circle', source: reachableSourceId(level),
-            paint: {
-                'circle-radius': isTouchScreen() ? TOUCH_HIT_RADIUS_PX : DOT_RADIUS_BY_LEVEL_PX[level],
-                'circle-opacity': 0
-            } });
+    for (const set of STATION_SETS) {
+        for (const level of LEVELS) {
+            map.addLayer({ id: hitLayerId(set, level), type: 'circle', source: sourceId(set, level),
+                paint: {
+                    'circle-radius': isTouchScreen() ? TOUCH_HIT_RADIUS_PX : DOT_RADIUS_BY_LEVEL_PX[level],
+                    'circle-opacity': 0
+                } });
+        }
     }
 }
 
@@ -182,8 +194,23 @@ function isTouchScreen() {
     return matchMedia('(pointer: coarse)').matches;
 }
 
-function reachableSourceId(level) {
-    return `reachable-${level}`;
+function sourceId(set, level) {
+    return `${set}-${level}`;
+}
+
+function dotLayerId(set, level) {
+    return `${set}-stations-${level}`;
+}
+
+/** Invisible circles over the dots that clicks and hovers are tested against: wider than the dots on touch screens. */
+function hitLayerId(set, level) {
+    return `${set}-stations-hit-${level}`;
+}
+
+/** The hit circles of the stations drawn: the others can't be clicked or hovered. */
+function stationHitLayers() {
+    const set = shownStopIds === null ? REACHABLE : JOURNEY_STOPS;
+    return LEVELS.map(level => hitLayerId(set, level));
 }
 
 /** The radius of a level's dot, larger while the mouse is over it or its station is marked. */
@@ -208,7 +235,7 @@ function bindPointer() {
 
 /** The dots and debug dots at the screen position. */
 function pointsAt(position) {
-    return map.queryRenderedFeatures(position, { layers: [...REACHABLE_HIT_LAYERS, DEBUG_LAYER] });
+    return map.queryRenderedFeatures(position, { layers: [...stationHitLayers(), DEBUG_LAYER] });
 }
 
 /** Enlarges the feature's dot and names its station above it; null ends the hover. */
@@ -226,9 +253,11 @@ function setHoveredStation(feature) {
     if (name !== undefined) hoverLabel = addHoverLabel(map, feature.geometry.coordinates, name);
 }
 
-/** Sets the state in every level's source, as only the source knows which stations it has. */
+/** Sets the state in every station source, as only the source knows which stations it has. */
 function setStationState(stopId, state) {
-    for (const level of LEVELS) map.setFeatureState({ source: reachableSourceId(level), id: stopId }, state);
+    for (const set of STATION_SETS) {
+        for (const level of LEVELS) map.setFeatureState({ source: sourceId(set, level), id: stopId }, state);
+    }
 }
 
 /** Of the features under the mouse or finger, the one whose centre is closest to it. */
@@ -253,9 +282,9 @@ function applyDataColors() {
     setPaint(map, STATION_LABEL_LAYERS, 'text-halo-color', cssVar('--map-label-halo'));
     for (const level of LEVELS) {
         const color = cssVar(`--transfer-${level}`);
-        setPaint(map, [REACHABLE_LAYERS[level]], 'circle-color',
-            ['case', IS_ESTIMATED_ONLY, cssVar('--map-land'), color]);
-        setPaint(map, [REACHABLE_LAYERS[level]], 'circle-stroke-color', ['case', IS_ESTIMATED_ONLY, color, stroke]);
+        const dotLayers = STATION_SETS.map(set => dotLayerId(set, level));
+        setPaint(map, dotLayers, 'circle-color', ['case', IS_ESTIMATED_ONLY, cssVar('--map-land'), color]);
+        setPaint(map, dotLayers, 'circle-stroke-color', ['case', IS_ESTIMATED_ONLY, color, stroke]);
         setPaint(map, [areaLayerId(level)], 'heatmap-color',
             ['step', ['heatmap-density'], 'transparent', AREA_DENSITY_THRESHOLD, color]);
     }
@@ -329,7 +358,7 @@ export function setStationLabels(labels) {
  */
 function addAreaLayers() {
     for (const level of LEVELS.toReversed()) {
-        map.addLayer({ id: areaLayerId(level), type: 'heatmap', source: reachableSourceId(level),
+        map.addLayer({ id: areaLayerId(level), type: 'heatmap', source: sourceId(REACHABLE, level),
             layout: { visibility: 'none' },
             paint: {
                 'heatmap-radius': AREA_RADIUS_PX,
@@ -347,9 +376,11 @@ export function setAreasVisible(visible) {
     const strokeWidth = dotStrokeWidthExpression(visible ? AREA_DOT_STROKE_WIDTH_PX : DOT_STROKE_WIDTH_PX);
     for (const level of LEVELS) {
         map.setLayoutProperty(areaLayerId(level), 'visibility', visible ? 'visible' : 'none');
-        map.setPaintProperty(REACHABLE_LAYERS[level], 'circle-radius',
-            dotRadiusExpression(level, visible ? AREA_DOT_SCALE : 1));
-        map.setPaintProperty(REACHABLE_LAYERS[level], 'circle-stroke-width', strokeWidth);
+        for (const set of STATION_SETS) {
+            map.setPaintProperty(dotLayerId(set, level), 'circle-radius',
+                dotRadiusExpression(level, visible ? AREA_DOT_SCALE : 1));
+            map.setPaintProperty(dotLayerId(set, level), 'circle-stroke-width', strokeWidth);
+        }
     }
 }
 
@@ -405,10 +436,20 @@ function scheduleReachableRender(level) {
 
 function renderReachable() {
     for (const level of levelsToRender) {
-        map.getSource(reachableSourceId(level))
+        map.getSource(sourceId(REACHABLE, level))
             .setData({ type: 'FeatureCollection', features: reachableFeatures[level] });
     }
     levelsToRender.clear();
+    // A stop of the shown journey may arrive with a later batch of the search
+    if (shownStopIds !== null) renderJourneyStops();
+}
+
+function renderJourneyStops() {
+    for (const level of LEVELS) {
+        const features = shownStopIds === null ? []
+            : reachableFeatures[level].filter(feature => shownStopIds.has(feature.properties.stopId));
+        map.getSource(sourceId(JOURNEY_STOPS, level)).setData({ type: 'FeatureCollection', features });
+    }
 }
 
 /**
@@ -436,13 +477,16 @@ export function markStation(stopId) {
     if (stopId !== null) setStationState(stopId, { marked: true });
 }
 
-/** Null shows all again. The hit circles of hidden stations go too, so they can't be clicked or hovered. */
+/** Draws only the stations in stopIds; null shows all again. */
 function showOnlyStations(stopIds) {
-    // MapLibre lays out every station again on a new filter, even null for none: every search would wait for that
     if (stopIds === null && shownStopIds === null) return;
-    shownStopIds = stopIds;
-    const filter = stopIds && ['in', ['get', 'stopId'], ['literal', stopIds]];
-    [...REACHABLE_LAYERS, ...REACHABLE_HIT_LAYERS].forEach(layerId => map.setFilter(layerId, filter));
+    shownStopIds = stopIds && new Set(stopIds);
+    renderJourneyStops();
+    const opacity = shownStopIds === null ? 1 : 0;
+    for (const level of LEVELS) {
+        map.setPaintProperty(dotLayerId(REACHABLE, level), 'circle-opacity', opacity);
+        map.setPaintProperty(dotLayerId(REACHABLE, level), 'circle-stroke-opacity', opacity);
+    }
 }
 
 /** Each station needs lat, lon, color, radius; all its fields become feature properties for the popup. */
@@ -477,7 +521,10 @@ export function showPlace(lat, lon, html) {
 
 /** Calls callback(featureProperties) when a station's dot is clicked. */
 export function onStationClick(callback) {
-    map.on('click', REACHABLE_HIT_LAYERS, e => callback(nearestFeature(e.features, e.point).properties));
+    map.on('click', e => {
+        const stations = map.queryRenderedFeatures(e.point, { layers: stationHitLayers() });
+        if (stations.length > 0) callback(nearestFeature(stations, e.point).properties);
+    });
 }
 
 /** Shows a popup with buildHtml(featureProperties) when a debug dot is clicked. */
