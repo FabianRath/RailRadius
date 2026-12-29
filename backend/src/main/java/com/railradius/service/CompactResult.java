@@ -105,31 +105,30 @@ final class CompactResult {
     }
 
     /**
-     * The station's path with this many transfers, as {@link #path} names it.
+     * The station's path, as {@link #path} names it.
      *
-     * @throws IllegalArgumentException if the station has no such path
+     * @throws IllegalArgumentException if the station has none
      */
-    Journey journey(String stationId, int transfers) {
-        return journey(label(stationId, transfers));
+    Journey journey(String stationId) {
+        return journey(label(stationId));
     }
 
     /**
-     * The rides of the station's path with this many transfers, as {@link #path} names it.
+     * The rides of the station's path.
      *
-     * @throws IllegalArgumentException if the station has no such path
+     * @throws IllegalArgumentException if the station has none
      */
-    RideList rideList(String stationId, int transfers) {
-        return rideList(label(stationId, transfers));
+    RideList rideList(String stationId) {
+        return rideList(label(stationId));
     }
 
     /**
-     * The rides of the station's path with this many transfers, as {@link #path} names it, without their days: a
-     * network reach journey's lines (#281).
+     * The rides of the station's path without their days: a network reach journey's lines (#281).
      *
-     * @throws IllegalArgumentException if the station has no such path
+     * @throws IllegalArgumentException if the station has none
      */
-    List<Ride> rides(String stationId, int transfers) {
-        return rides(label(stationId, transfers));
+    List<Ride> rides(String stationId) {
+        return rides(label(stationId));
     }
 
     /**
@@ -194,14 +193,11 @@ final class CompactResult {
     }
 
     /** The label of the station's path's last ride, or {@link #NO_LABEL} for the start's empty path. */
-    private int label(String stationId, int transfers) {
-        if (stationId.equals(startId) && transfers == 0) return NO_LABEL;
+    private int label(String stationId) {
+        if (stationId.equals(startId)) return NO_LABEL;
         OptionalInt station = chosenIndex(stationId);
-        if (station.isPresent() && hasPathWithin(station.getAsInt())) {
-            int label = labelOfStation[station.getAsInt()];
-            if (labels.transfers()[label] == transfers) return label;
-        }
-        throw new IllegalArgumentException("No path with " + transfers + " transfers to " + stationId);
+        if (station.isPresent() && hasPathWithin(station.getAsInt())) return labelOfStation[station.getAsInt()];
+        throw new IllegalArgumentException("No path to " + stationId);
     }
 
     /** The rides up to and including the one of label with their days; none for {@link #NO_LABEL}. */

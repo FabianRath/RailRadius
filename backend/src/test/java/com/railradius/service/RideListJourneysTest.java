@@ -74,8 +74,8 @@ class RideListJourneysTest {
                 .map(ride -> new RidePosition(ride.trip(), ride.boardEvent(), ride.alightEvent())).toList());
     }
 
-    private static List<CompactResult.Ride> ridesTo(CompactResult result, String stationId, int transfers) {
-        return result.rideList(stationId, transfers).rides();
+    private static List<CompactResult.Ride> ridesTo(CompactResult result, String stationId) {
+        return result.rideList(stationId).rides();
     }
 
     @Test
@@ -90,9 +90,9 @@ class RideListJourneysTest {
                 result.forEachStation((stationId, path) -> {
                     if (stationId.equals(startId)) return;
                     ReachableStation fromRides = fixture.journeys().journey(VISITOR,
-                            request(fixture.version(), ridesTo(result, stationId, path.transfers()))).orElseThrow();
+                            request(fixture.version(), ridesTo(result, stationId))).orElseThrow();
                     assertThat(fromRides).isEqualTo(
-                            legBuilder.toReachableStation(result, stationId, path.transfers()).orElseThrow());
+                            legBuilder.toReachableStation(result, stationId).orElseThrow());
                     checked.add(startId + " " + stationId + " " + path.transfers());
                 });
             }
@@ -109,15 +109,15 @@ class RideListJourneysTest {
         TransitGraph browser = TransitGraph.withToday(GtfsTestFixtures.TODAY);
         BrowserDataReader.serve(browser, BrowserDataStoreTest.read(america));
         CompactResult inBrowser = GtfsTestFixtures.liveResult(browser, "testamerica:AM1", 1);
-        List<CompactResult.Ride> rides = ridesTo(inBrowser, "testamerica:AM3", 0);
+        List<CompactResult.Ride> rides = ridesTo(inBrowser, "testamerica:AM3");
         CompactResult onServer = fixture.search("testamerica:AM1", 1);
-        assertThat(ridesTo(onServer, "testamerica:AM3", 0).getFirst().trip()).isGreaterThan(rides.getFirst().trip());
+        assertThat(ridesTo(onServer, "testamerica:AM3").getFirst().trip()).isGreaterThan(rides.getFirst().trip());
 
         ReachableStation journey = fixture.journeys().journey(VISITOR, request(america.version(), rides))
                 .orElseThrow();
 
         assertThat(journey).isEqualTo(
-                new JourneyLegBuilder().toReachableStation(onServer, "testamerica:AM3", 0).orElseThrow());
+                new JourneyLegBuilder().toReachableStation(onServer, "testamerica:AM3").orElseThrow());
     }
 
     // America has 3 trips: trip 3 of its file would be a European trip of the server's store
@@ -135,7 +135,7 @@ class RideListJourneysTest {
     @Test
     void ridesOfAnotherDataVersionAreRejected() throws IOException {
         Fixture fixture = border;
-        List<CompactResult.Ride> rides = ridesTo(fixture.search("alpha:A1", 1), "beta:B2", 1);
+        List<CompactResult.Ride> rides = ridesTo(fixture.search("alpha:A1", 1), "beta:B2");
 
         assertThatThrownBy(() -> fixture.journeys().journey(VISITOR, request("0123456789abcdef", rides)))
                 .isInstanceOf(SearchRefusal.class).hasMessageContaining("timetable has changed");
@@ -144,7 +144,7 @@ class RideListJourneysTest {
     @Test
     void aRideWhoseStopsAreNotOnItsTripIsRejected() throws IOException {
         Fixture fixture = border;
-        List<CompactResult.Ride> rides = ridesTo(fixture.search("alpha:A1", 1), "beta:B2", 1);
+        List<CompactResult.Ride> rides = ridesTo(fixture.search("alpha:A1", 1), "beta:B2");
         CompactResult.Ride second = rides.get(1);
         CompactResult.Ride onFirstTrip = new CompactResult.Ride(rides.getFirst().trip(), second.boardEvent(),
                 second.alightEvent());
@@ -157,7 +157,7 @@ class RideListJourneysTest {
     @Test
     void aRideThatAlightsBeforeItBoardsIsRejected() throws IOException {
         Fixture fixture = border;
-        CompactResult.Ride ride = ridesTo(fixture.search("alpha:A1", 0), "alpha:A2", 0).getFirst();
+        CompactResult.Ride ride = ridesTo(fixture.search("alpha:A1", 0), "alpha:A2").getFirst();
         CompactResult.Ride backwards = new CompactResult.Ride(ride.trip(), ride.alightEvent(), ride.boardEvent());
 
         assertThatThrownBy(() -> fixture.journeys().journey(VISITOR, request(fixture.version(), List.of(backwards))))
@@ -168,7 +168,7 @@ class RideListJourneysTest {
     void aRideThatBoardsOrAlightsWhereItsTrainLetsNobodyIsRejected() throws IOException {
         Fixture fixture = fixture("nu");
         // NT1 lets nobody off at its second stop and nobody on at its third
-        CompactResult.Ride ride = ridesTo(fixture.search("nu:NA", 0), "nu:NE", 0).getFirst();
+        CompactResult.Ride ride = ridesTo(fixture.search("nu:NA", 0), "nu:NE").getFirst();
         CompactResult.Ride toSecond = new CompactResult.Ride(ride.trip(), ride.boardEvent(), ride.boardEvent() + 1);
         CompactResult.Ride fromThird = new CompactResult.Ride(ride.trip(), ride.alightEvent() - 1, ride.alightEvent());
 
@@ -183,7 +183,7 @@ class RideListJourneysTest {
     @Test
     void ridesThatDoNotMeetAtAStationAreRejected() throws IOException {
         Fixture fixture = border;
-        List<CompactResult.Ride> rides = ridesTo(fixture.search("alpha:A1", 1), "beta:B2", 1);
+        List<CompactResult.Ride> rides = ridesTo(fixture.search("alpha:A1", 1), "beta:B2");
 
         assertThatThrownBy(() -> fixture.journeys().journey(VISITOR,
                 request(fixture.version(), List.of(rides.get(1), rides.getFirst()))))
@@ -195,7 +195,7 @@ class RideListJourneysTest {
         Fixture fixture = border;
         // The change at Border Town takes 20 min
         RideListJourneyRequest request = request(fixture.version(),
-                ridesTo(fixture.search("alpha:A1", 1), "beta:B2", 1));
+                ridesTo(fixture.search("alpha:A1", 1), "beta:B2"));
         request.setMinTransferMinutes(30);
 
         assertThatThrownBy(() -> fixture.journeys().journey(VISITOR, request))
@@ -205,7 +205,7 @@ class RideListJourneysTest {
     @Test
     void moreRidesThanTheMostTransfersAllowAreRejected() throws IOException {
         Fixture fixture = border;
-        CompactResult.Ride ride = ridesTo(fixture.search("alpha:A1", 0), "alpha:A2", 0).getFirst();
+        CompactResult.Ride ride = ridesTo(fixture.search("alpha:A1", 0), "alpha:A2").getFirst();
 
         assertThatThrownBy(() -> fixture.journeys().journey(VISITOR,
                 request(fixture.version(), Collections.nCopies(SearchOptions.MAX_TRANSFERS + 2, ride))))
@@ -221,7 +221,7 @@ class RideListJourneysTest {
         CompactResult theoretical = GtfsTestFixtures.search(fixture.graph()).search(
                 new SearchOptions("beta:B1", 2, MIN_WAIT_MINUTES, MAX_WAIT_MINUTES, NetworkMode.THEORETICAL,
                         SearchHorizon.FOUR_WEEKS), NativeReachabilitySearch.NO_DEADLINE, paths -> {});
-        List<CompactResult.Ride> rides = ridesTo(theoretical, "mu:M3", 2);
+        List<CompactResult.Ride> rides = ridesTo(theoretical, "mu:M3");
 
         assertThat(fixture.journeys().journey(VISITOR, request(fixture.version(), "theoretical", rides)))
                 .hasValueSatisfying(journey -> assertThat(journey.getStopId()).isEqualTo("mu:M3"));
@@ -233,7 +233,7 @@ class RideListJourneysTest {
     void eachJourneyIsChargedToTheClientButInvalidRidesAreNot() throws IOException {
         Fixture fixture = new Fixture(border.graph(), border.browserData(), journeys(border.browserData(),
                 new SearchRateLimiter(SMALLEST_BUDGET, 1, () -> 0L), border.graph()));
-        List<CompactResult.Ride> rides = ridesTo(fixture.search("alpha:A1", 1), "beta:B2", 1);
+        List<CompactResult.Ride> rides = ridesTo(fixture.search("alpha:A1", 1), "beta:B2");
         RideListJourneyRequest valid = request(fixture.version(), rides);
         RideListJourneyRequest invalid = request(fixture.version(), rides.reversed());
 

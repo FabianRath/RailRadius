@@ -147,7 +147,7 @@ final class GtfsTestFixtures {
     static Map<String, JourneyValue> journeys(CompactResult result) {
         Map<String, JourneyValue> journeys = new HashMap<>();
         result.forEachStation((stationId, path) -> {
-            CompactResult.Journey journey = result.journey(stationId, path.transfers());
+            CompactResult.Journey journey = result.journey(stationId);
             ServiceDays days = journey.rideList().runningDays();
             journeys.put(stationId, new JourneyValue(journey.startId(), journey.rideList().rides(),
                     journey.durationMinutes(), days == ServiceDays.EVERY_DAY, days.epochDays().boxed().toList()));

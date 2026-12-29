@@ -113,7 +113,7 @@ final class SearchSnapshot {
     }
 
     private String line(CompactResult result, String startId, String stationId, CompactResult.PathSummary path) {
-        CompactResult.RideList rideList = result.rideList(stationId, path.transfers());
+        CompactResult.RideList rideList = result.rideList(stationId);
         List<CompactResult.Ride> rides = rideList.rides();
         String rideText = rideFormat == RideFormat.STORE_POSITIONS ? positions(rides)
                 : String.join(" ", CompactResult.stationIds(result.served().lines(), startId, rides))

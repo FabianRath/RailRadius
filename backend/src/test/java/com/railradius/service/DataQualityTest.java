@@ -45,9 +45,9 @@ class DataQualityTest {
         CompactResult result = searchFromNewYork();
         JourneyLegBuilder legs = new JourneyLegBuilder();
 
-        assertThat(legs.toReachableStation(result, "testamerica:AM4", 0).orElseThrow().getLegs())
+        assertThat(legs.toReachableStation(result, "testamerica:AM4").orElseThrow().getLegs())
                 .extracting(JourneyLeg::getDaysEstimated).containsExactly(true);
-        assertThat(legs.toReachableStation(result, "testamerica:AM3", 0).orElseThrow().getLegs())
+        assertThat(legs.toReachableStation(result, "testamerica:AM3").orElseThrow().getLegs())
                 .extracting(JourneyLeg::getDaysEstimated).containsOnlyNulls();
     }
 

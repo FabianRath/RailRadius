@@ -69,8 +69,8 @@ public class ReachabilityService {
         CompactResult result = admission.admit(client, search, SearchAdmission.SearchListener.NONE);
         boolean timed = search.mode().hasTimes();
         return result.path(targetId)
-                .flatMap(path -> timed ? legBuilder.toReachableStation(result, targetId, path.transfers())
-                        : legBuilder.toNetworkStation(result, targetId, path.transfers()))
+                .flatMap(path -> timed ? legBuilder.toReachableStation(result, targetId)
+                        : legBuilder.toNetworkStation(result, targetId))
                 .map(station -> trackLines.addTo(station, result.served()::station));
     }
 

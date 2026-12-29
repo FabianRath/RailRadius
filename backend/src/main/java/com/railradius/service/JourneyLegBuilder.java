@@ -29,9 +29,9 @@ public class JourneyLegBuilder {
     private static final int SAME_RIDE_MAX_GAP_MINUTES = 1;
 
     /** Empty if the destination station is unknown. */
-    public Optional<ReachableStation> toReachableStation(CompactResult result, String stopId, int transfers) {
+    public Optional<ReachableStation> toReachableStation(CompactResult result, String stopId) {
         if (result.served().station(stopId) == null) return Optional.empty();
-        return toReachableStation(result.served(), stopId, result.journey(stopId, transfers));
+        return toReachableStation(result.served(), stopId, result.journey(stopId));
     }
 
     /** The journey to stopId on the graph whose store it was built from; empty if the station is unknown. */
@@ -72,11 +72,11 @@ public class JourneyLegBuilder {
      * The network reach journey to stopId (#281): its lines as TRAIN legs and the stations where it changes as TRANSFER
      * legs, without times or days. Empty if the destination station is unknown.
      */
-    public Optional<ReachableStation> toNetworkStation(CompactResult result, String stopId, int transfers) {
+    public Optional<ReachableStation> toNetworkStation(CompactResult result, String stopId) {
         ServedGraph graph = result.served();
         Station station = graph.station(stopId);
         if (station == null) return Optional.empty();
-        List<CompactResult.Ride> rides = result.rides(stopId, transfers);
+        List<CompactResult.Ride> rides = result.rides(stopId);
         List<String> path = CompactResult.stationIds(graph.lines(), result.startId(), rides);
         List<JourneyLeg> legs = new ArrayList<>();
         for (CompactResult.Ride ride : rides) {
@@ -87,7 +87,7 @@ public class JourneyLegBuilder {
                     .build());
         }
         return Optional.of(stationBuilder(station, stopId)
-                .transfers(transfers)
+                .transfers(Math.max(0, rides.size() - 1))
                 .path(path)
                 .pathNames(path.stream().map(id -> stationName(graph, id)).toList())
                 .legs(legs)
