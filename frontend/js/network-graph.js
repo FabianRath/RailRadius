@@ -1,13 +1,12 @@
 import { fetchAdminNetworkGraph } from './api.js';
-import { icon } from './icons.js';
 import { adjacencyOf, degreesOf } from './network-embedding.js';
 import {
-    anchoredView, boundsOf, feedColours, findStations, fitView, linksByColour, neighbourhood, sourceOf, subgraphEdges,
-    zoomAt,
+    anchoredView, feedColours, findStations, fittedView, linksByColour, neighbourhood, subgraphEdges, zoomAt,
 } from './network-graph-rules.js';
+import { legendHtml, stationDescriptionHtml, stationItemHtml } from './network-graph-html.js';
 import { FEED_COLOURS, drawPart, drawProgress, nodeAt, screenX, screenY } from './network-graph-canvas.js';
 import { normalized } from './result-list-rules.js';
-import { escapeHtml, selectForMouse } from './util.js';
+import { selectForMouse } from './util.js';
 
 const NEIGHBOURHOOD_START_ALPHA = 1;
 const WHOLE_NETWORK_START_ALPHA = 0.05;
@@ -18,14 +17,9 @@ const STATION_SUGGESTIONS = 20;
 const ZOOM_FACTOR = 1.2;
 const MIN_SCALE = 0.005;
 const MAX_SCALE = 20;
-// Fitting a few stations stops at this scale instead of spreading them over the whole canvas.
-const MAX_FIT_SCALE = 4;
-const FIT_PADDING_PX = 40;
 // A press that moves less than this is a click, which shows the station's neighbourhood.
 const CLICK_DISTANCE_PX = 4;
 const HOVER_HINT = 'Hover over a station for details.';
-// The admin panel stays English, whatever the page's language
-const COUNTRY_NAMES = new Intl.DisplayNames(['en'], { type: 'region' });
 
 const canvas = document.getElementById('networkGraphCanvas');
 const context = canvas.getContext('2d');
@@ -67,7 +61,7 @@ export function initNetworkGraph() {
     document.getElementById('networkGraphWhole').addEventListener('click', showWholeNetwork);
     document.getElementById('networkGraphFit').addEventListener('click', () => {
         if (!shown) return;
-        shown.view = fittedView(shown.positions);
+        shown.view = fittedView(shown.positions, canvasSize);
         requestDraw();
     });
     fullscreenButton.addEventListener('click', toggleFullscreen);
@@ -167,17 +161,11 @@ function showResults() {
     }
     const nodes = findStations(network.foldedNames, network.degrees, stationInput.value, STATION_SUGGESTIONS);
     results.innerHTML = nodes.length === 0 ? '<div class="no-results">No station matches</div>'
-        : `<div class="station-list">${nodes.map(stationItemHtml).join('')}</div>`;
+        : `<div class="station-list">${nodes.map(suggestionHtml).join('')}</div>`;
 }
 
-function stationItemHtml(node) {
-    const { name, id } = network.stations[node];
-    const degree = network.degrees[node];
-    return `<div class="station-item" data-node="${node}">`
-        + `<div class="station-name">${escapeHtml(name)}`
-        + ` <span class="country-badge">${escapeHtml(sourceOf(id))}</span></div>`
-        + `<div class="station-id">${degree} linked ${degree === 1 ? 'station' : 'stations'} · ${escapeHtml(id)}</div>`
-        + '</div>';
+function suggestionHtml(node) {
+    return stationItemHtml(node, network.stations[node], network.degrees[node]);
 }
 
 /** Enter or Show: the typed station's neighbourhood, or the shown one's again with the new number of links away. */
@@ -293,17 +281,11 @@ function show(part) {
 
 /** The whole part in view, or for a clicked station that station where it was, at that zoom or closer in. */
 function startView(part) {
-    const fitted = fittedView(part.positions);
+    const fitted = fittedView(part.positions, canvasSize);
     if (!part.anchor) return fitted;
     const { x, y, scale } = part.anchor;
     const centre = { x: part.positions[2 * part.centre], y: part.positions[2 * part.centre + 1] };
     return anchoredView(fitted, scale, centre, { x, y });
-}
-
-function fittedView(positions) {
-    const fitted = fitView(boundsOf(positions), canvasSize.width, canvasSize.height, FIT_PADDING_PX);
-    return fitted.scale <= MAX_FIT_SCALE ? fitted
-        : zoomAt(fitted, canvasSize.width / 2, canvasSize.height / 2, MAX_FIT_SCALE / fitted.scale, 0, Infinity);
 }
 
 function showProgress() {
@@ -313,17 +295,7 @@ function showProgress() {
 }
 
 function showLegend() {
-    legend.innerHTML = (shown?.legend ?? []).map(({ source, count, colour, others }) => {
-        const countHtml = `<span class="legend-count">${count.toLocaleString()}</span>`;
-        const swatch = `<span class="graph-swatch graph-swatch-${colour}"></span>`;
-        if (!others) return `<li>${swatch}${escapeHtml(source)}${countHtml}</li>`;
-        const row = `<li class="legend-others${legendOpen ? ' is-open' : ''}" title="${legendOpen ? 'Hide' : 'Show'} `
-            + `these feeds">${swatch}${others.length} other ${others.length === 1 ? 'feed' : 'feeds'}`
-            + `${icon('chevron-right')}${countHtml}</li>`;
-        if (!legendOpen) return row;
-        return row + others.map(feed => `<li class="legend-other-feed">${escapeHtml(feed.source)}`
-            + `<span class="legend-count">${feed.count.toLocaleString()}</span></li>`).join('');
-    }).join('');
+    legend.innerHTML = legendHtml(shown?.legend ?? [], legendOpen);
 }
 
 function showGraphStatus() {
@@ -409,18 +381,11 @@ function setHoveredNode(node) {
     hoveredNode = node;
     canvas.classList.toggle('is-hovering', node >= 0);
     if (node < 0) hoverStatus.textContent = HOVER_HINT;
-    else hoverStatus.innerHTML = stationDescriptionHtml(node);
+    else {
+        const degree = network.degrees[shown.nodes[node]];
+        hoverStatus.innerHTML = stationDescriptionHtml(stationOf(node), degree, node === shown.centre);
+    }
     requestDraw();
-}
-
-/** The station's name, then its country, feed, links and ID. */
-function stationDescriptionHtml(node) {
-    const { name, id, country } = stationOf(node);
-    const degree = network.degrees[shown.nodes[node]];
-    const details = [country ? COUNTRY_NAMES.of(country) : 'country unknown', `${sourceOf(id)} feed`,
-        `${degree} linked ${degree === 1 ? 'station' : 'stations'}`, id];
-    if (node !== shown.centre) details.push('click for its neighbourhood');
-    return `<strong>${escapeHtml(name)}</strong><br>${details.map(escapeHtml).join(' · ')}`;
 }
 
 function zoomAtPointer(event) {

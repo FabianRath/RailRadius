@@ -18,6 +18,9 @@ export function boundsOf(positions) {
 // Turning the layout a quarter only pays when it fits at least this much larger, so a fit that follows the layout
 // as it moves doesn't flip back and forth.
 const TURN_GAIN = 1.15;
+// Fitting a few stations stops at this scale instead of spreading them over the whole canvas.
+const MAX_FIT_SCALE = 4;
+const FIT_PADDING_PX = 40;
 
 /** Fits the layout into the canvas, turned a quarter (`turned`: x and y swapped) when that shows it larger. */
 export function fitView(bounds, width, height, padding) {
@@ -30,6 +33,13 @@ export function fitView(bounds, width, height, padding) {
     const centreX = turned ? (bounds.minY + bounds.maxY) / 2 : (bounds.minX + bounds.maxX) / 2;
     const centreY = turned ? (bounds.minX + bounds.maxX) / 2 : (bounds.minY + bounds.maxY) / 2;
     return { scale, turned, offsetX: width / 2 - centreX * scale, offsetY: height / 2 - centreY * scale };
+}
+
+/** The view of a canvas of that size that shows all the positions. */
+export function fittedView(positions, { width, height }) {
+    const fitted = fitView(boundsOf(positions), width, height, FIT_PADDING_PX);
+    return fitted.scale <= MAX_FIT_SCALE ? fitted
+        : zoomAt(fitted, width / 2, height / 2, MAX_FIT_SCALE / fitted.scale, 0, Infinity);
 }
 
 /**
