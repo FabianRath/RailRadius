@@ -77,8 +77,15 @@ impl Bounds {
             self.go_back_a_ride(table);
             self.feed[self.start] = NEVER;
             if rides_after > 0 {
+                let mut changed = false;
                 for ((arrive, &feed), &path) in self.arrive.iter_mut().zip(&self.feed).zip(&self.path) {
-                    *arrive = feed.max(path);
+                    let next = feed.max(path);
+                    changed |= next != *arrive;
+                    *arrive = next;
+                }
+                // Every further ride back would find the same
+                if !changed {
+                    break;
                 }
             }
         }

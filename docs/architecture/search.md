@@ -121,7 +121,7 @@ A trip without a calendar runs on every date of the horizon.
 | File | Role |
 |---|---|
 | `timetable.rs`, `lists.rs`, `build.rs`, `columns.rs` | The timetable of one mode and horizon: only trips that run in them, and per station its departures and arrivals in time order, six bytes each. Built in one go from the browser file (`data_file.rs`) or the server's store (`columns.rs`); `engine.rs` builds it again for another mode or horizon, the server keeps one of each. Refuses a file with more than 2^20 trip parts or 65,536 day patterns, a trip of 128 or more stops, or a time after 136 h: the page then searches on the server, whose own searches fail |
-| `reach/` | The first two passes. `mod.rs` the rounds, `turn.rs` a station's turn, `trip_days.rs` which days are settled along a trip, `leads.rs`, `wanted.rs` |
+| `reach/` | The first two passes. `mod.rs` the rounds, `turn.rs` a station's turn, `ride.rs` the trips', `trip_days.rs` which days are settled along a trip, `leads.rs`, `wanted.rs` |
 | `search.rs`, `within.rs` | The rounds with minutes: with the first pass, and without it. `Scratch` is everything a search writes, kept for the next one |
 | `boarding.rs`, `window.rs` | Which arrival a departure is boarded from: the latest starting one within the wait, then others for the days it leaves. Never the run one is on: if the window chose that, the departure is boarded from the other trains only, its own runs of other days among them |
 | `state.rs`, `rides.rs` | Where on a trip which days are settled, its rides of the round, and the rides themselves, by start and days |
