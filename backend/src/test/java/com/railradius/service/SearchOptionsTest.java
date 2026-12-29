@@ -23,7 +23,7 @@ class SearchOptionsTest {
     }
 
     @Test
-    void aMissingModeIsLiveAndANamedOneIsKept() {
+    void aNamedModeIsKept() {
         assertThat(SearchOptions.of(START_ID, 2, null, null, "live", null).mode()).isEqualTo(NetworkMode.LIVE);
         assertThat(SearchOptions.of(START_ID, 2, null, null, "theoretical", null).mode())
                 .isEqualTo(NetworkMode.THEORETICAL);
@@ -31,7 +31,7 @@ class SearchOptionsTest {
 
     // #274
     @Test
-    void aMissingHorizonIsFourWeeksAndANamedOneIsKept() {
+    void aNamedHorizonIsKept() {
         assertThat(SearchOptions.of(START_ID, 2, null, null, null, "4w").horizon()).isEqualTo(SearchHorizon.FOUR_WEEKS);
         assertThat(SearchOptions.of(START_ID, 2, null, null, null, "all").horizon())
                 .isEqualTo(SearchHorizon.WHOLE_TIMETABLE);
@@ -45,7 +45,7 @@ class SearchOptionsTest {
 
     // The label names the search in the logs
     @Test
-    void theHorizonTellsSearchesApart() {
+    void theLabelTellsHorizonsApart() {
         assertThat(SearchOptions.of(START_ID, 2, null, null, null, "4w").label())
                 .isNotEqualTo(SearchOptions.of(START_ID, 2, null, null, null, "all").label());
     }

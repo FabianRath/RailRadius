@@ -80,6 +80,14 @@ class SearchSnapshotTest {
         assertMatches(differs ? own : RECORDING_DIR.resolve(file), wholeTimetable);
     }
 
+    // The other test derives the same-result text, so the format itself is held to it once
+    @Test
+    void theSameResultFormatIsTheStrictOneWithoutTripIds() throws IOException {
+        TransitGraph loaded = GtfsTestFixtures.load(tempDir, "alpha", "beta");
+
+        assertThat(dump(loaded, SearchSnapshot.RideFormat.STATIONS_AND_TIMES)).isEqualTo(withoutTripIds(dump(loaded)));
+    }
+
     // Only a combination with an expired feed (mu) has theoretical searches that differ from the live ones
     @Test
     void theoreticalSearchesFromEveryStationMatchTheRecordings() throws IOException {
