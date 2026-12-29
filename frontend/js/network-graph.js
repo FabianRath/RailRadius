@@ -160,12 +160,9 @@ function showResults() {
         return;
     }
     const nodes = findStations(network.foldedNames, network.degrees, stationInput.value, STATION_SUGGESTIONS);
+    const items = nodes.map(node => stationItemHtml(node, network.stations[node], network.degrees[node]));
     results.innerHTML = nodes.length === 0 ? '<div class="no-results">No station matches</div>'
-        : `<div class="station-list">${nodes.map(suggestionHtml).join('')}</div>`;
-}
-
-function suggestionHtml(node) {
-    return stationItemHtml(node, network.stations[node], network.degrees[node]);
+        : `<div class="station-list">${items.join('')}</div>`;
 }
 
 /** Enter or Show: the typed station's neighbourhood, or the shown one's again with the new number of links away. */
@@ -274,7 +271,7 @@ function show(part) {
     showLegend();
     if (part) {
         part.view ??= startView(part);
-        showGraphStatus();
+        status.textContent = `${part.title} · ${(part.edges.length / 2).toLocaleString()} links`;
     }
     requestDraw();
 }
@@ -296,10 +293,6 @@ function showProgress() {
 
 function showLegend() {
     legend.innerHTML = legendHtml(shown?.legend ?? [], legendOpen);
-}
-
-function showGraphStatus() {
-    status.textContent = `${shown.title} · ${(shown.edges.length / 2).toLocaleString()} links`;
 }
 
 function resizeCanvas() {
