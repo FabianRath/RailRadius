@@ -342,22 +342,20 @@ fn sequence_stations(codes: &[u8], count: usize, station_count: usize) -> Result
                 if !(0..station_count as i32).contains(&station) {
                     return Err("A stop sequence names an unknown station".to_string());
                 }
+                // Neighbours from now on, both ways
+                neighbours[before as usize].push(station as u32);
+                let back = &mut neighbours[station as usize];
+                if !back.contains(&before) {
+                    back.push(before);
+                }
                 station as u32
             }
         };
-        meet(&mut neighbours[before as usize], station);
-        meet(&mut neighbours[station as usize], before);
         before = station;
         stations.push(station);
     }
     codes.check_all_read()?;
     Ok(stations)
-}
-
-fn meet(neighbours: &mut Vec<u32>, station: u32) {
-    if !neighbours.contains(&station) {
-        neighbours.push(station);
-    }
 }
 
 /// Every event's bit but those of the rare departures, each given as the distance to the one before.
@@ -388,7 +386,8 @@ struct Profiles {
 fn profiles(sequence_start: &[u32], trip_sequence: &[u8], codes: &[u8], differences: &[u8])
             -> Result<Profiles, String> {
     let mut sequences = NewOrKnown::new(trip_sequence);
-    let mut recent = vec![[0; RECENT_PROFILES]; sequence_start.len() - 1];
+    // An empty place names no profile
+    let mut recent = vec![[u32::MAX; RECENT_PROFILES]; sequence_start.len() - 1];
     // Each new profile is a 0
     let mut starts = Vec::with_capacity(codes.iter().filter(|&&byte| byte == 0).count());
     let mut codes = VarInts::new(codes);

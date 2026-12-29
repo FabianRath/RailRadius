@@ -23,12 +23,12 @@ import java.util.stream.IntStream;
  * Blocks, nearly all of {@link VarInts}, as small numbers next to each other gzip best: the notice (UTF-8 text: the
  * region, ODbL and the feeds it comes from); how many bytes each station ID shares with the one before, then the rest
  * of each ID, the names and the countries, each as all their text, each one ended by a zero byte (and empty for a
- * missing name or country); latitudes and longitudes as float bits (NaN if missing), the lowest
- * bytes of all first; the distinct stop sequences, as each one's stop count and their stations, mostly by their place
- * among the neighbours of the one before ({@link #stationCodes}), and each trip's sequence (#48: many trips stop at the same stations, so each sequence is stored
- * once); the trips' times ({@link BrowserTripTimes}); where nobody may board and leave ({@link EventAccess}); the day
- * patterns ({@link DayPatterns.Columns}, with lengths in place of offsets); each trip's day pattern in two bytes; each
- * trip's {@link DataQuality#bits} (#259); the departures that are not regular
+ * missing name or country); latitudes and longitudes as float bits (NaN if missing), the lowest bytes of all first;
+ * the distinct stop sequences, as each one's stop count and their stations, mostly by their place among the neighbours
+ * of the one before ({@link #stationCodes}), and each trip's sequence (#48: many trips stop at the same stations, so
+ * each sequence is stored once); the trips' times ({@link BrowserTripTimes}); where nobody may board and leave
+ * ({@link EventAccess}); the day patterns ({@link DayPatterns.Columns}, with lengths in place of offsets); each trip's
+ * day pattern in two bytes; each trip's {@link DataQuality#bits} (#259); the departures that are not regular
  * ({@link TimetableStore#isRegularDeparture}), each as the distance to the one before.
  * <p>
  * The rare departures are shipped, not derived again, because they count days the file may leave out (#47): the server
@@ -102,9 +102,9 @@ final class BrowserDataFile {
         for (int index = 0; index < region.stationCount(); index++) {
             String id = table.id(region.firstStation() + index);
             Station station = Objects.requireNonNull(served.station(id), id);
-            ids.add(station.getId());
-            names.add(Objects.requireNonNullElse(station.getName(), ""));
-            countries.add(Objects.requireNonNullElse(station.getCountry(), ""));
+            ids.add(withoutZeroBytes(station.getId()));
+            names.add(withoutZeroBytes(station.getName()));
+            countries.add(withoutZeroBytes(station.getCountry()));
             latitudeBits[index] = coordinateBits(station.getLatitude());
             longitudeBits[index] = coordinateBits(station.getLongitude());
         }
@@ -134,13 +134,15 @@ final class BrowserDataFile {
         writeTexts(rests, out);
     }
 
-    /** All the texts' UTF-8 bytes, each one ended by a zero byte, which therefore none may hold. */
+    /** The text, empty if missing. A zero byte would end it early in the file and shows nowhere: it is left out. */
+    private static String withoutZeroBytes(String text) {
+        return Objects.requireNonNullElse(text, "").replace("\0", "");
+    }
+
+    /** All the texts' UTF-8 bytes, each one ended by a zero byte. */
     private static void writeTexts(List<String> texts, BinaryBlocks.Writer out) throws IOException {
         StringBuilder all = new StringBuilder();
-        for (String text : texts) {
-            if (text.indexOf(0) >= 0) throw new IllegalStateException("A zero byte in the station text " + text);
-            all.append(text).append('\0');
-        }
+        for (String text : texts) all.append(text).append('\0');
         out.bytes(all.toString().getBytes(StandardCharsets.UTF_8));
     }
 

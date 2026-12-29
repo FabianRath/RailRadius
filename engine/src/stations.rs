@@ -91,7 +91,8 @@ mod tests {
         ];
         assert_eq!(array(0, stations.into_iter()).unwrap(),
                    "[{\"stopId\":\"austria:1\",\"stopName\":\"Wien \\\"Hbf\\\"\\\\\\u0001\",\
-                    \"country\":\"AT\",\"latitude\":48.18518412345,\"longitude\":16},\
+                    \"country\":\"AT\",\"latitude\":48.18518412345,\
+                    \"longitude\":16},\
                     {\"stopId\":\"x:2\",\"stopName\":null,\"country\":null,\"latitude\":null,\
                     \"longitude\":null}]");
     }

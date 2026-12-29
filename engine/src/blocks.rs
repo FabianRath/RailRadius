@@ -4,6 +4,8 @@
 
 const MAGIC: &[u8] = b"RRST";
 const HASH_BYTES: usize = 32;
+// About what a front-coded string shares with the one before
+const SHARED_BYTES: usize = 16;
 
 pub struct BlockReader<'a> {
     bytes: &'a [u8],
@@ -144,10 +146,9 @@ impl<'a> FrontCoded<'a> {
         self.shared.count()
     }
 
-    /// How much text is left.
+    /// About how much text is left. A guess at the shared bytes: a damaged file's numbers are only checked as read.
     pub fn bytes(&self) -> usize {
-        let mut shared = self.shared.clone();
-        std::iter::from_fn(|| shared.next().ok()).map(|shared| shared as usize).sum::<usize>() + self.rests.bytes()
+        self.rests.bytes() + self.len() * SHARED_BYTES
     }
 }
 
