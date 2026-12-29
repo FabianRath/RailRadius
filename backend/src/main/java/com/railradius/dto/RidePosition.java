@@ -5,7 +5,10 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-/** One ride of a browser's journey as positions in the timetable store: its trip, board and alight stop event. */
+/**
+ * One ride of a browser's journey: its trip, board and alight stop event, each as a position within the region's browser
+ * data file (#258).
+ */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
