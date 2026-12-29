@@ -78,4 +78,4 @@ Package `com.railradius.<sub>` lives in `backend/src/main/java/com/railradius/<s
 | `DayPatterns` | service | The trips' distinct exact `ServiceDays`, each once (`EVERY_DAY` stays apart from a service that never runs) |
 | `ContentVersion` | util | A version named by content: the first 8 bytes of the SHA-256 in hex. Names the browser data file and the browser engine; the frontend's `contentVersionOf` names the engine it loaded the same way. `sha256` hashes files, for the headers, stamps and build infos that name their inputs |
 | `PartFiles` | util | A file is written to `.part` next to its place and moved over it when complete, so nobody reads half a file |
-| `BestGzipOutputStream` | util | Gzip at level 9, for content built once per served graph and sent to every browser: the browser data file and the station labels |
+| `BestGzipOutputStream` | util | Gzip at level 9, for content built once per served graph and sent to every browser: the browser data file, the station labels and the station names |

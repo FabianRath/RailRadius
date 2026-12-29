@@ -21,7 +21,7 @@ RailRadius/
 │                                     #   playwright.config.js (starts the backend), smoke.spec.js (searches, journeys), controls.spec.js (map, form,
 │                                     #   list), admin.spec.js (dev login, admin tabs), helpers.js; dev only
 ├── engine/                           # the search in Rust (#273), built to WebAssembly for the browser: src/, js/ (the loader
-│                                     #   engine.js with its helper threads, and the build check check.mjs, #10), see ARCHITECTURE.md → Tech stack
+│                                     #   engine.js with its helper threads, and the build check check.mjs, #10), see architecture/search.md → Engine modules
 └── backend/
     ├── pom.xml
     ├── src/main/java/com/railradius/{controller,service,dto,model,config}/

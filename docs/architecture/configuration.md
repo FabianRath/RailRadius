@@ -3,7 +3,7 @@
 _Part of the architecture docs ([index](../ARCHITECTURE.md)). Last reviewed: 2026-12-18._
 _Describes the code as it is now. Update it in the same commit as any change it covers (see CLAUDE.md → Workflow). After a full check of this file against the code, bump its date._
 
-- `gtfs.directory` (`./data/gtfs`, env `GTFS_DIRECTORY`), `gtfs.auto-load-from-files` (false: a start without the binary cache starts empty), `gtfs.store-file` (`data/gtfs-store.bin`; the binary cache, S20), `gtfs.parse-threads` (4: zips parsed at once; more raise the peak heap, the result is the same), `gtfs.trip-batch-size` (100000: the trips of `stop_times.txt` handed to the graph at once)
+- `gtfs.directory` (`./data/gtfs`, env `GTFS_DIRECTORY`), `gtfs.auto-load-from-files` (false: a start without the binary cache starts empty), `gtfs.store-file` (`data/gtfs-store.bin`; the binary cache, S20), `gtfs.parse-threads` (4: zips parsed at once; more raise the peak heap, the result is the same)
 - `browser-data.directory` (`data/browser-data`): where `BrowserDataStore` writes the browser files, one per region
 - `rail-tiles.file` (`data/rail-tiles.pmtiles`): the rail-only basemap tiles `scripts/rail-tiles.sh` builds (#93, #173); without it the map keeps OpenFreeMap's rail
 - `station-names.file` (`data/station-names.json`): what station names in the interface languages are made from, built by `scripts/station-names.sh` (#205), read at start by `StationNameLocalizer`; without it `/station-names` only romanizes

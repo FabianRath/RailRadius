@@ -23,8 +23,6 @@ public class AdminSessions {
     public static final String COOKIE = "railradius_admin";
     // All of /api, so that logout (DELETE /api/admin/session) can name the session it ends
     private static final String COOKIE_PATH = "/api";
-    // Dev runs on plain-HTTP localhost, where curl and some browsers (Safari) drop a Secure cookie
-
     private static final Duration SESSION_LIFETIME = Duration.ofHours(12);
     // Only the few admins log in; past this, Caffeine evicts sessions to bound the memory
     private static final int MAX_SESSIONS = 100;
