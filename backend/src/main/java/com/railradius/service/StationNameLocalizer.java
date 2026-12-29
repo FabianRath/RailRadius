@@ -113,11 +113,12 @@ public class StationNameLocalizer {
         for (StationNameData.Place place : places.near(station.getLatitude(), station.getLongitude())) {
             String translated = place.names().get(language);
             if (translated == null) continue;
-            String local = Romanization.romanize(place.name(), country);
             double meters = distanceMeters(station, place.latitude(), place.longitude());
+            if (meters > radiusMeters(place)) continue;
+            String local = Romanization.romanize(place.name(), country);
             boolean better = local.length() > bestLocal.length()
                     || local.length() == bestLocal.length() && meters < bestMeters;
-            if (!better || local.equals(translated) || meters > radiusMeters(place)) continue;
+            if (!better || local.equals(translated)) continue;
             if (!lowerName.contains(local.toLowerCase(Locale.ROOT)) || !word(local).matcher(name).find()) continue;
             best = place;
             bestLocal = local;
