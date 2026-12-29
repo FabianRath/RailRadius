@@ -11,10 +11,13 @@
 #                                format: the server builds a newer store every week (docs/HOSTING.md, Data refresh)
 #   scripts/deploy.sh all        all four; several can be named, e.g. jar frontend
 #   scripts/deploy.sh status     deploys nothing: compares each data file here with the server's (checksum, build
-#                                info), as the code's version says nothing about the data the server runs on
+#                                info), as the code's version says nothing about the data the server runs on, and
+#                                names the server's scripts and units that differ, which no deploy brings
 # Code (jar, frontend) is deployed only from a clean checkout of origin/main, the released state: run it from a
 # detached worktree of origin/main (docs/HOSTING.md, Releasing). Data comes from backend/data/ and has no such check.
 # Undo the last deploy: ssh <host> sudo railradius-deploy-swap rollback
+# RAILRADIUS_DATA_DIR: an absolute path to take the data from in place of backend/data, e.g. the main checkout's
+# for status and data from that worktree.
 # RAILRADIUS_DEPLOY_HOST: the SSH host (default: railradius, an alias in ~/.ssh/config). The server needs the swap
 # script and its sudo rule from scripts/provision.sh.
 set -euo pipefail
@@ -24,9 +27,17 @@ host=${RAILRADIUS_DEPLOY_HOST:-railradius}
 incoming=/var/lib/railradius-deploy/incoming
 swap=/usr/local/sbin/railradius-deploy-swap
 served=/opt/railradius/data
-data=backend/data
+data=${RAILRADIUS_DATA_DIR:-backend/data}
 map_files="rail-tracks.bin rail-tiles.pmtiles untimed-lines.json station-names.json"
 data_files="gtfs-store.bin $map_files"
+# What provision.sh installs from the repo as it is and every user can read, as <file here>:<file on the server>
+installed="scripts/deploy-swap.sh:$swap
+    scripts/server-refresh.sh:/usr/local/sbin/railradius-refresh
+    scripts/data-refresh.sh:/opt/railradius/data-refresh.sh
+    scripts/send-mail.sh:/opt/railradius/send-mail.sh
+    scripts/crash-mail.sh:/opt/railradius/crash-mail.sh
+    deploy/railradius-refresh.service:/etc/systemd/system/railradius-refresh.service
+    deploy/railradius-refresh.timer:/etc/systemd/system/railradius-refresh.timer"
 
 say() { echo "deploy: $*"; }
 die() { echo "deploy: $*" >&2; exit 1; }
@@ -47,13 +58,15 @@ inputs_only() {
 }
 
 data_status() {
-    local here there name sum info server_sum server_info
+    local here there name sum info server_sum server_info pair file files=()
+    for pair in $installed; do files+=("${pair#*:}"); done
     # shellcheck disable=SC2086
     here=$(bash -c "$describe" _ "$data" $data_files)
     # One connection, as the firewall limits how many it takes in a row; one string, which Git Bash leaves alone where
     # it would turn a lone /opt/... argument into a Windows path
     # shellcheck disable=SC2086
-    there=$(ssh "$host" "bash -s -- $served $data_files" <<< "$describe") || die "could not read the data on $host"
+    there=$(ssh "$host" "bash -s -- $served $data_files ${files[*]}" <<< "$describe") \
+        || die "could not read the files on $host"
     while IFS=$'\t' read -r name sum info; do
         IFS=$'\t' read -r _ server_sum server_info < <(grep -F "$name"$'\t' <<< "$there")
         if [[ $sum == "$server_sum" && $sum != missing ]]; then
@@ -67,6 +80,11 @@ data_status() {
         inputs_only here "$info" "$server_info"
         inputs_only "on the server" "$server_info" "$info"
     done <<< "$here"
+    for pair in $installed; do
+        name=${pair%:*} file=${pair#*:}
+        grep -qF "$file"$'\t'"$(sha256sum < "$name" | cut -c1-64)"$'\t' <<< "$there" \
+            || say "$file: DIFFERS from $name here; rerun provision.sh (docs/HOSTING.md, Releasing 4)"
+    done
 }
 
 if [[ "${1:-}" == status ]]; then
