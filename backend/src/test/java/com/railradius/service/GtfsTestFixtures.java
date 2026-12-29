@@ -1,6 +1,5 @@
 package com.railradius.service;
 
-import com.railradius.dto.FlaggedStation;
 import com.railradius.model.Station;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -121,11 +120,7 @@ final class GtfsTestFixtures {
                 new GtfsLoadProgress(), (int) TODAY.toEpochDay());
         StationSanity stationSanity = new StationSanity(countryLocator, binaryCacheStore(tempDir));
         StationDeduplicator deduplicator = new StationDeduplicator(countryLocator);
-        deduplicator.assignCountries(network);
-        List<FlaggedStation> flagged = stationSanity.flag(network);
-        deduplicator.deduplicate(network);
-        stationSanity.publish(network, flagged);
-        new NetworkRegions().assign(network);
+        GtfsStoreBuilder.mergeStations(network, deduplicator, stationSanity, new NetworkRegions());
         return network;
     }
 
