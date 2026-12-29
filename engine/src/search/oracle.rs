@@ -433,6 +433,8 @@ enum Fault {
     NoDay,
     /// Its path is too long: beyond the limit, or half an hour slower than the fastest
     TooSlow,
+    /// Its rounds don't report each station once, with rising changes, as its path ends
+    Streamed,
 }
 
 struct Difference {
@@ -443,9 +445,39 @@ struct Difference {
     detail: String,
 }
 
-/// The changes and minutes to search within. With few changes the last rounds only ride what still leads somewhere new.
-const SEARCHES: [(usize, Option<i32>); 7] = [(MAX_TRANSFERS, None), (1, None), (3, None), (5, None),
-                                             (MAX_TRANSFERS, Some(60)), (3, Some(180)), (MAX_TRANSFERS, Some(600))];
+/// The changes and minutes to search within. With few changes the last rounds only ride what still leads somewhere new;
+/// from two changes on the first stations come from a search without any.
+const SEARCHES: [(usize, Option<i32>); 9] = [(MAX_TRANSFERS, None), (0, None), (1, None), (2, None), (3, None),
+                                             (5, None), (MAX_TRANSFERS, Some(60)), (3, Some(180)),
+                                             (MAX_TRANSFERS, Some(600))];
+
+/// Runs a search round by round, as the server and the browser do, and answers the stations it reports wrongly.
+fn misreported(table: &Table, scratch: &mut Scratch, query: Query) -> Vec<(usize, String)> {
+    let path = |scratch: &Scratch, station| {
+        scratch.path(station, query.max_transfers).map(|path| (path.transfers, path.minutes))
+    };
+    let mut rounds = Rounds::new(query);
+    let mut reported = vec![None; table.station_count];
+    let (mut fewest, mut wrong) = (0, Vec::new());
+    while let Some(found) = rounds.next(table, scratch) {
+        let mut most = fewest;
+        for station in found.into_iter().map(|station| station as usize) {
+            let found = path(scratch, station);
+            match found {
+                Some((transfers, _)) if reported[station].is_none() && transfers >= fewest => most = most.max(transfers),
+                _ => wrong.push((station, format!("reports {found:?} after {:?}", reported[station]))),
+            }
+            reported[station] = found;
+        }
+        fewest = most;
+    }
+    for (station, &reported) in reported.iter().enumerate() {
+        if reported != path(scratch, station) {
+            wrong.push((station, format!("reported {reported:?}, ends with {:?}", path(scratch, station))));
+        }
+    }
+    wrong
+}
 
 fn differences(timetable: &Timetable, threads: usize) -> Vec<Difference> {
     let fastest = fastest(timetable, MAX_TRANSFERS);
@@ -453,13 +485,16 @@ fn differences(timetable: &Timetable, threads: usize) -> Vec<Difference> {
     let mut scratch = Scratch::new(&table, threads);
     let mut differences = Vec::new();
     for (max_transfers, limit) in SEARCHES {
-        run(&table, &mut scratch, Query {
+        let query = Query {
             start: timetable.start,
             min_wait_minutes: timetable.min_wait_minutes,
             max_wait_minutes: timetable.max_wait_minutes,
             max_transfers,
             max_journey_minutes: limit,
-        });
+        };
+        for (station, detail) in misreported(&table, &mut scratch, query) {
+            differences.push(Difference { fault: Fault::Streamed, station, max_transfers, limit, detail });
+        }
         for station in (0..timetable.stations).filter(|&station| station != timetable.start) {
             let within = |minutes: i64| limit.is_none_or(|limit| minutes <= i64::from(limit));
             let expected = (0..=max_transfers)
