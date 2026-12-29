@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';
-import { overpass, postForm } from '../lib/http.mjs';
+import { overpass } from '../lib/http.mjs';
 
 const originalFetch = globalThis.fetch;
 let requests;
@@ -37,11 +37,11 @@ afterEach(() => {
   mock.restoreAll();
 });
 
-test('postForm sends form-encoded fields and returns JSON', async () => {
+test('overpass posts the query form-encoded to the public Overpass server and returns JSON', async () => {
   answerWith(200);
-  assert.deepEqual(await postForm('https://example.test', { data: 'a b&c' }, 'application/json'), { elements: [] });
+  assert.deepEqual(await overpass('a b&c'), { elements: [] });
   const [request] = requests;
-  assert.equal(request.url, 'https://example.test');
+  assert.equal(request.url, 'https://overpass-api.de/api/interpreter');
   assert.equal(request.options.method, 'POST');
   assert.equal(request.options.headers.Accept, 'application/json');
   assert.equal(request.options.headers['Content-Type'], 'application/x-www-form-urlencoded');
@@ -49,28 +49,21 @@ test('postForm sends form-encoded fields and returns JSON', async () => {
   assert.equal(request.options.body.toString(), 'data=a+b%26c');
 });
 
-test('postForm retries while the server is busy', async () => {
+test('overpass retries while the server is busy', async () => {
   answerWith(429, 504, 200);
-  assert.deepEqual(await settle(postForm('https://example.test', { data: 'q' }, 'application/json')), { elements: [] });
+  assert.deepEqual(await settle(overpass('q')), { elements: [] });
   assert.equal(requests.length, 3);
 });
 
-test('postForm gives up after six busy answers', async () => {
+test('overpass gives up after six busy answers', async () => {
   answerWith(503);
-  await assert.rejects(settle(postForm('https://example.test', { data: 'q' }, 'application/json')),
-    /HTTP 503 for https:\/\/example\.test after 6 attempts/);
+  await assert.rejects(settle(overpass('q')),
+    /HTTP 503 for https:\/\/overpass-api\.de\/api\/interpreter after 6 attempts/);
   assert.equal(requests.length, 6);
 });
 
-test('postForm does not repeat a rejected query', async () => {
+test('overpass does not repeat a rejected query', async () => {
   answerWith(400);
-  await assert.rejects(postForm('https://example.test', { data: 'q' }, 'application/json'), /HTTP 400 .* after 1 attempts/);
+  await assert.rejects(overpass('q'), /HTTP 400 .* after 1 attempts/);
   assert.equal(requests.length, 1);
-});
-
-test('overpass posts the query to the public Overpass server', async () => {
-  answerWith(200);
-  await overpass('[out:json];node(1);out;');
-  assert.equal(requests[0].url, 'https://overpass-api.de/api/interpreter');
-  assert.equal(requests[0].options.body.get('data'), '[out:json];node(1);out;');
 });

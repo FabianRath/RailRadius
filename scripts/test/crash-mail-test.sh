@@ -2,10 +2,7 @@
 # Checks scripts/crash-mail.sh (#159) with stand-ins for msmtp and journalctl: no mail after a clean stop, one mail
 # with the reason and the log tail after a crash, none within the throttle window, one again after it.
 # Usage: scripts/test/crash-mail-test.sh
-set -euo pipefail
-cd "$(dirname "$0")/../.."
-dir=$(mktemp -d)
-trap 'rm -rf "$dir"' EXIT
+source "$(dirname "$0")/lib.sh"
 
 cat > "$dir/env" <<'EOF'
 RAILRADIUS_ADMIN_TOKEN=abc
@@ -15,11 +12,11 @@ SPRING_MAIL_PASSWORD=app pass word
 RAILRADIUS_ALERTS_TO=owner@example.com
 EOF
 cat > "$dir/msmtp" <<EOF
-#!/usr/bin/env bash
+#!/bin/bash
 cp "\$2" "$dir/config.\$\$"; cat > "$dir/mail.\$\$"
 EOF
 cat > "$dir/journalctl" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 echo "journal line for $*"
 echo "Nov 29 12:34:56 Failed admin login from 203.0.113.7, 2001:db8::1, ::ffff:198.51.100.2, 2001:db8:0:0:0:0:0:5"
 EOF
@@ -30,7 +27,6 @@ run() {
     CRASH_MAIL_JOURNALCTL="$dir/journalctl" CRASH_MAIL_THROTTLE=1800 CRASH_MAIL_NOW="$1" \
     SERVICE_RESULT="$2" EXIT_CODE=killed EXIT_STATUS=KILL scripts/crash-mail.sh 2>/dev/null
 }
-fail() { echo "FAIL: $1" >&2; exit 1; }
 mails() { find "$dir" -maxdepth 1 -name 'mail.*' | wc -l | tr -d ' '; }
 
 run 1000000 success

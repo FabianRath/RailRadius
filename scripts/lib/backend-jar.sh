@@ -7,6 +7,19 @@ native_path() { cygpath -m "$1" 2> /dev/null || echo "$1"; }
 # A file's size and time, which stand for its content where hashing it would take too long
 file_state() { stat -L -c '%s %.9Y' "$1"; }
 
+# current_copy <name> rail|names <area>: brings the small copy of $WORK/<name>.osm.pbf up to date and sets copy to its
+# path. Without the extract the copy that is there will do; the area is what to download the extract with.
+current_copy() {
+  local extract=$WORK/$1.osm.pbf
+  copy=$WORK/$1.$2.osm.pbf
+  if [[ -f "$extract" ]]; then
+    scripts/rail-extract.sh "$extract"
+  elif [[ ! -f "$copy" ]]; then
+    echo "Missing $extract: run scripts/rail-tiles.sh $3 first" >&2
+    exit 1
+  fi
+}
+
 # Prints the backend's jar, packaged first unless it is the one that the last packaging here finished and no source is
 # newer than that packaging's start: one saved while Maven runs may be missing in the jar. A deleted source makes its
 # folder newer. The marker file holds the jar's state and has the time of the start. One packaging at a time, as two

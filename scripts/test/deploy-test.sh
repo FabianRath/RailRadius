@@ -4,10 +4,7 @@
 # area are refused, code is deployed only from a clean origin/main, a failed build uploads nothing, and status tells
 # which data files differ from the server's without deploying. The server side is scripts/test/deploy-swap-test.sh.
 # Usage: scripts/test/deploy-test.sh
-set -euo pipefail
-cd "$(dirname "$0")/../.."
-dir=$(mktemp -d)
-trap 'rm -rf "$dir"' EXIT
+source "$(dirname "$0")/lib.sh"
 repo=$dir/repo
 bin=$dir/bin
 calls=$dir/calls
@@ -16,17 +13,11 @@ served=$dir/served
 mkdir -p "$repo/scripts" "$repo/backend/data" "$repo/frontend/js" "$repo/frontend/test" "$bin" "$server" "$served"
 cp scripts/deploy.sh "$repo/scripts/"
 
-stub() {
-  printf '#!/usr/bin/env bash\necho "%s $*" >> "%s"\n%s\n' "$1" "$calls" "${2:-}" > "$bin/$1"
-  chmod +x "$bin/$1"
-}
 # mvn builds the jar; MVN_FAIL makes the build fail
 stub mvn '[[ -z "${MVN_FAIL:-}" ]] || exit 1
 mkdir -p backend/target; echo jar > backend/target/railradius-backend-0.0.1-SNAPSHOT.jar'
 # scripts/engine.sh builds the browser engine
-printf '#!/usr/bin/env bash\necho "engine.sh $*" >> "%s"\nmkdir -p frontend/engine; echo wasm > frontend/engine/search.wasm\n' \
-  "$calls" > "$repo/scripts/engine.sh"
-chmod +x "$repo/scripts/engine.sh"
+stub "$repo/scripts/engine.sh" 'mkdir -p frontend/engine; echo wasm > frontend/engine/search.wasm'
 # gh finds the tests run of the released commit and downloads its engine library; GH_NO_RUN: none passed
 stub gh 'if [[ "$1 $2" == "run list" ]]; then [[ -n "${GH_NO_RUN:-}" ]] || echo 42; fi
 if [[ "$1 $2" == "run download" ]]; then echo so > "${@: -1}/librailradius_engine.so"; fi'
@@ -56,7 +47,6 @@ run() {
   : > "$calls"; rm -f "$server"/*
   (cd "$repo" && PATH="$bin:$PATH" scripts/deploy.sh "$@")
 }
-fail() { echo "FAIL: $1" >&2; exit 1; }
 uploaded() { (cd "$server" && ls | tr '\n' ' '); }
 sums_match() { (cd "$server" && sha256sum --quiet -c SHA256SUMS) || fail "SHA256SUMS does not match the upload"; }
 swapped() { grep -qx 'ssh railradius sudo -n /usr/local/sbin/railradius-deploy-swap' "$calls"; }

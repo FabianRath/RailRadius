@@ -3,18 +3,13 @@
 # a source is newer and only then, never passes on the jar of a packaging that failed, was cut off or ran while a source
 # was saved.
 # Usage: scripts/test/backend-jar-test.sh
-set -euo pipefail
-cd "$(dirname "$0")/../.."
+source "$(dirname "$0")/lib.sh"
 root=$PWD
-# As bash writes it, for PATH: a drive letter has a colon
-dir=$(cd "$(mktemp -d)" && pwd)
-trap 'rm -rf "$dir"' EXIT
-fail() { echo "FAIL: $1" >&2; exit 1; }
 mkdir -p "$dir/bin" "$dir/repo/backend/src/main"
 # "Compiles" the source into a class file and packs that; keeps a class that is as new as its source, as Maven does.
 # hook: a script to run between the two
 cat > "$dir/bin/mvn" <<'MVN'
-#!/usr/bin/env bash
+#!/bin/bash
 set -e
 echo run >> ../runs
 [[ ! -f ../broken ]] || exit 1

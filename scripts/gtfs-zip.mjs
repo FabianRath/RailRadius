@@ -1,4 +1,5 @@
-// Reads GTFS zips for the Node scripts (borders.mjs, not-rail-stops), with unzip, as the backend's loader would.
+// Reads GTFS zips for the Node scripts (borders.mjs, not-rail-stops), with unzip, as the backend's loader would, and
+// writes CSV fields as GTFS files take them.
 import { execFileSync, spawn } from 'node:child_process';
 import readline from 'node:readline';
 
@@ -10,13 +11,13 @@ const EXTENDED_RAIL_TYPE_MIN = 100;
 const EXTENDED_RAIL_TYPE_MAX = 106;
 const SUBURBAN_RAILWAY_TYPE = 109;
 
-export function isRail(routeType) {
+function isRail(routeType) {
   return routeType === GTFS_ROUTE_TYPE_RAIL || routeType === SUBURBAN_RAILWAY_TYPE
     || (routeType >= EXTENDED_RAIL_TYPE_MIN && routeType <= EXTENDED_RAIL_TYPE_MAX);
 }
 
 /** The feed's rail routes, by ID; a route without route_type counts as rail, as in the loader. */
-export function railRoutes(zip) {
+function railRoutes(zip) {
   return new Map(rowsOf(readEntry(zip, 'routes.txt'))
     .filter(route => route.route_type === undefined || route.route_type === '' || isRail(Number(route.route_type)))
     .map(route => [route.route_id, route]));
@@ -48,7 +49,7 @@ export async function streamRows(zip, fileName, onRow) {
     if (line.trim() === '') continue;
     const fields = (line.includes('"') ? csvFields(line) : line.split(',')).map(field => field.trim());
     if (column === null) {
-      const header = fields.map(field => field.replace(/^﻿/, ''));
+      const header = fields.map(field => field.replace(/^\uFEFF/, ''));
       column = name => header.indexOf(name);
       continue;
     }
@@ -65,12 +66,6 @@ function entryOf(zip, fileName) {
   return entry;
 }
 
-/** Whether the zip has the GTFS file. */
-export function hasEntry(zip, fileName) {
-  return execFileSync('unzip', ['-Z1', zip], { encoding: 'utf8' }).split(/\r?\n/)
-    .some(name => name === fileName || name.endsWith('/' + fileName));
-}
-
 function readEntry(zip, fileName) {
   return execFileSync('unzip', ['-p', zip, entryOf(zip, fileName)], { encoding: 'utf8', maxBuffer: MAX_FILE_BYTES });
 }
@@ -78,8 +73,12 @@ function readEntry(zip, fileName) {
 // The rows of a CSV file as objects keyed by its header
 function rowsOf(text) {
   const lines = text.replace(/\r/g, '').split('\n').filter(line => line.trim() !== '').map(csvFields);
-  const header = lines.shift().map(field => field.replace(/^﻿/, ''));
+  const header = lines.shift().map(field => field.replace(/^\uFEFF/, ''));
   return lines.map(fields => Object.fromEntries(header.map((name, i) => [name, fields[i]])));
+}
+
+export function csvField(value) {
+  return /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
 
 function csvFields(line) {

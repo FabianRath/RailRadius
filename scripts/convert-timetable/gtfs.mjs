@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { csvField } from '../gtfs-zip.mjs';
 import { distanceMeters, slugOf } from './stations.mjs';
 
 const SECONDS_PER_MINUTE = 60;
@@ -184,8 +185,4 @@ function addDays(date, days) {
 
 function gtfsDate(date) {
   return date.replace(/-/g, '');
-}
-
-function csvField(value) {
-  return /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }

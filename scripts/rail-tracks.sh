@@ -11,37 +11,25 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/lib/backend-jar.sh
-source scripts/lib/work-lock.sh
 WORK=${RAIL_TILES_WORK:-backend/data/osm-rail}
 OUT=backend/data/rail-tracks.bin
 if [[ "${1:-}" == europe ]]; then
   NAMES="europe"
-  HEAP=3g
 elif [[ "${1:-}" == world ]]; then
   NAMES="europe planet"
-  # 2.2 GB are live at the peak
-  HEAP=3g
 else
   NAMES="austria hungary slovakia"
-  HEAP=3g
 fi
 hold_lock "$WORK/.lock"
 extracts=()
 for name in $NAMES; do
-  extract="$WORK/$name.osm.pbf"
-  rail="$WORK/$name.rail.osm.pbf"
-  if [[ -f "$extract" ]]; then
-    scripts/rail-extract.sh "$extract"
-  elif [[ ! -f "$rail" ]]; then
-    echo "Missing $extract: run scripts/rail-tiles.sh ${1:-} first" >&2
-    exit 1
-  fi
+  current_copy "$name" rail "${1:-}"
   # Of the planet only the regions beyond Europe
-  [[ "$name" != planet ]] || rail+=@scripts/track-regions.txt
-  extracts+=("$(native_path "$rail")")
+  [[ "$name" != planet ]] || copy+=@scripts/track-regions.txt
+  extracts+=("$(native_path "$copy")")
 done
 jar=$(backend_jar)
-# Writes the network next to the file and swaps it in, then its build info (#156)
-java -Xmx$HEAP -cp "$(native_path "$jar")" -Dloader.main=com.railradius.service.TrackNetworkExtract \
+# Writes the network next to the file and swaps it in, then its build info (#156). 2.2 GB are live at the world's peak
+java -Xmx3g -cp "$(native_path "$jar")" -Dloader.main=com.railradius.service.TrackNetworkExtract \
   org.springframework.boot.loader.launch.PropertiesLauncher "$(native_path "$OUT")" "${extracts[@]}"
 echo "Track network in $OUT: $(du -sh "$OUT" | cut -f1)"

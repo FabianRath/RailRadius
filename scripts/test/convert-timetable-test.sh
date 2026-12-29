@@ -8,10 +8,7 @@
 # station without a match, or matched far from where the timetable's distances put it, stops the run. Needs Node,
 # unzip and the JDK's jar.
 # Usage: scripts/test/convert-timetable-test.sh
-set -euo pipefail
-cd "$(dirname "$0")/../.."
-dir=$(mktemp -d)
-trap 'rm -rf "$dir"' EXIT
+source "$(dirname "$0")/lib.sh"
 fixture=scripts/test/convert-timetable
 convert() {
   node scripts/convert-timetable/convert.mjs vietnam --input "$fixture/timetables" --osm "$fixture/osm.json" \
