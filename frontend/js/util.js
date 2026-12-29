@@ -110,6 +110,12 @@ export function closeOnBackdropClick(dialog) {
     });
 }
 
+/** Selects the whole text on a mouse press, whose mouseup would clear the selection again. */
+export function selectForMouse(input) {
+    input.select();
+    input.addEventListener('mouseup', e => e.preventDefault(), { once: true });
+}
+
 /** Shows the [data-view] panel named like the clicked [data-tab] button and hides the others. */
 export function selectTab(tabs, views, name) {
     tabs.forEach(tab => {

@@ -1,5 +1,5 @@
 import { searchStations } from './api.js';
-import { countryBadgeHtml, escapeHtml } from './util.js';
+import { countryBadgeHtml, escapeHtml, selectForMouse } from './util.js';
 import { icon } from './icons.js';
 import { isUpdatingTimetables } from './server-status.js';
 import { t } from './i18n.js';
@@ -40,11 +40,11 @@ export function initSearch(onSelect) {
         debounceTimer = setTimeout(() => runSearch(searchInput.value), SEARCH_DEBOUNCE_MS);
     });
     // Selected on focus, so typing replaces the chosen station
-    searchInput.addEventListener('focus', selectForMouse);
+    searchInput.addEventListener('focus', () => selectForMouse(searchInput));
     searchInput.addEventListener('mousedown', e => {
         if (keepsSelection && document.activeElement === searchInput) {
             e.preventDefault();
-            selectForMouse();
+            selectForMouse(searchInput);
         }
         keepsSelection = false;
     });
@@ -109,12 +109,6 @@ export async function settleStation(onSelect) {
 function askToPick() {
     stationResults.insertAdjacentHTML('afterbegin',
         `<div class="no-results" role="status">${escapeHtml(t('board.pickStationFirst'))}</div>`);
-}
-
-/** Selects the whole text on a mouse press, whose mouseup would clear the selection again. */
-function selectForMouse() {
-    searchInput.select();
-    searchInput.addEventListener('mouseup', e => e.preventDefault(), { once: true });
 }
 
 /** Shows the chosen station's country and full name beside its name, and neither beside another text. */
