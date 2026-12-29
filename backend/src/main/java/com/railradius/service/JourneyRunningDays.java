@@ -34,9 +34,9 @@ final class JourneyRunningDays {
     /**
      * The days of one ride, from today on: those of its trip and its twins, counted on its service day.
      * breaksCommonDay is true for the ride that runs on none of the days on which all rides before it run, so the
-     * journey has no common day from it on. dayShift is how many days after the first train it runs.
+     * journey has no common day from it on.
      */
-    record RideDays(ServiceDays days, boolean breaksCommonDay, int dayShift) {}
+    record RideDays(ServiceDays days, boolean breaksCommonDay) {}
 
     /** What {@link #withRide} adds: the journey's days after the ride, and the ride's own. */
     record Added(SoFar soFar, RideDays ride) {}
@@ -60,7 +60,7 @@ final class JourneyRunningDays {
         ServiceDays days = before == SoFar.START ? upcoming : rideDays.from(graph.todayEpochDay());
         SoFar after = new SoFar(before.days().intersect(days, dayShift), dayShift, store.arrivalSeconds(alightEvent));
         boolean breaksCommonDay = !before.days().isEmpty() && after.days().isEmpty();
-        return new Added(after, new RideDays(upcoming, breaksCommonDay, dayShift));
+        return new Added(after, new RideDays(upcoming, breaksCommonDay));
     }
 
     /**

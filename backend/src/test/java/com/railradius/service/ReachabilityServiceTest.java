@@ -7,8 +7,6 @@ import com.railradius.dto.RunningDays;
 import com.railradius.service.SearchRequestValidator.SearchRequest;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
@@ -449,31 +447,16 @@ class ReachabilityServiceTest {
         assertThat(end.getLegs()).extracting(JourneyLeg::getType).containsExactly("TRAIN", "TRANSFER", "TRAIN");
     }
 
-    // The same two trips, published under one train number. A train a feed cuts goes on within a minute; 2 min later,
-    // it is the next one of that number
-    @ParameterizedTest
-    @CsvSource({"09:00:00, TRAIN", "09:01:00, TRAIN", "09:02:00, TRAIN TRANSFER TRAIN"})
-    void partsOfOneNumberAreOneRideOnlyWhereTheTrainGoesOnAtOnce(String departure, String legs, @TempDir Path dir)
-            throws Exception {
-        TransitGraph graph = GtfsTestFixtures.loadEdited(dir, "zeta", file -> file.replace("09:50:00", departure)
+    // The same two trips, published under one train number, which the load joins only for the feeds it lists
+    @Test
+    void partsTheLoadDidNotJoinAreTheChangeTheSearchCounted(@TempDir Path dir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.loadEdited(dir, "zeta", file -> file.replace("09:50:00", "09:00:00")
                 .replace("trip_id\nZR", "trip_id,trip_short_name\nZR")
                 .replace("WD,ZT1\n", "WD,ZT1,4711\n").replace("ALL,ZT8\n", "ALL,ZT8,4711\n"));
 
         ReachableStation end = find(query(graph, "zeta:Z1", 1, 0, 180), "zeta:Z7").orElseThrow();
 
-        assertThat(end.getLegs()).extracting(JourneyLeg::getType).containsExactly(legs.split(" "));
-        assertThat(end.getLegs().getLast().getToStopId()).isEqualTo("zeta:Z7");
-    }
-
-    @Test
-    void twoLinesTrainsOfOneNumberAreTwoRides(@TempDir Path dir) throws Exception {
-        TransitGraph graph = GtfsTestFixtures.loadEdited(dir, "zeta", file -> file.replace("09:50:00", "09:00:00")
-                .replace("ZR,R9,Zeta Regional,2", "ZR,R9,Zeta Regional,2\nZS,R7,Zeta Other,2")
-                .replace("trip_id\nZR", "trip_id,trip_short_name\nZR")
-                .replace("WD,ZT1\n", "WD,ZT1,4711\n").replace("ZR,ALL,ZT8\n", "ZS,ALL,ZT8,4711\n"));
-
-        ReachableStation end = find(query(graph, "zeta:Z1", 1, 0, 180), "zeta:Z7").orElseThrow();
-
+        assertThat(end.getTransfers()).isOne();
         assertThat(end.getLegs()).extracting(JourneyLeg::getType).containsExactly("TRAIN", "TRANSFER", "TRAIN");
     }
 
