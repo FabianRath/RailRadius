@@ -333,9 +333,13 @@ final class GtfsTestFixtures {
     /** Sends each round's stations on roundSender; the app sends them on another thread. */
     static ReachabilityService reachabilityService(TransitGraph graph, ReachabilityCache cache,
                                                    SearchAdmission admission, Executor roundSender) {
-        return new ReachabilityService(admission, new ReachabilityWarmer(cache, admission, false, 0,
-                        WARM_CLIENT_INTERVAL_SECONDS, new SimpleMeterRegistry()),
-                new JourneyLegBuilder(), NO_TRACK_LINES, new SearchRequestValidator(graph), graph,
+        return reachabilityService(graph, admission, new ReachabilityWarmer(cache, admission, false, 0,
+                WARM_CLIENT_INTERVAL_SECONDS, new SimpleMeterRegistry()), roundSender);
+    }
+
+    static ReachabilityService reachabilityService(TransitGraph graph, SearchAdmission admission,
+                                                   ReachabilityWarmer warmer, Executor roundSender) {
+        return new ReachabilityService(admission, warmer, new JourneyLegBuilder(), NO_TRACK_LINES, new SearchRequestValidator(graph), graph,
                 usageCounts(graph, unlimitedRateLimiter(), UNSAVED_USAGE_FILE), roundSender);
     }
 

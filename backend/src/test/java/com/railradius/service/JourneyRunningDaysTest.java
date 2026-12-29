@@ -1,15 +1,22 @@
 package com.railradius.service;
 
+import com.railradius.dto.JourneyLeg;
+import com.railradius.dto.ReachableStation;
 import com.railradius.dto.RunningDays;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 class JourneyRunningDaysTest {
 
@@ -113,6 +120,27 @@ class JourneyRunningDaysTest {
                 store.firstEvent(0) + 3, TransitGraph.withToday(DAY_ONE), SearchHorizon.FOUR_WEEKS).soFar().days();
 
         assertThat(days.epochDays()).containsExactly((int) DAY_ONE.toEpochDay(), (int) DAY_ONE.toEpochDay() + 1);
+    }
+
+    // Weekend ZT7, daily ZT8 and weekday ZT9 (B33): the search passes such a journey over, a ride list can name it
+    @Test
+    void aJourneyWhoseTrainsShareNoDaySaysFromWhichTrainOn(@TempDir Path dir) throws IOException {
+        TransitGraph graph = GtfsTestFixtures.load(dir, "zeta");
+        TimetableStore store = graph.served().store();
+        List<CompactResult.Ride> rides = Stream.of("zeta:ZT7", "zeta:ZT8", "zeta:ZT9")
+                .map(tripId -> GtfsTestFixtures.tripsOf(store, tripId).findFirst().orElseThrow())
+                .map(trip -> new CompactResult.Ride(trip, store.firstEvent(trip), store.firstEvent(trip) + 1))
+                .toList();
+        CompactResult.RideList rideList = CompactResult.rideList(store, rides, graph, SearchHorizon.WHOLE_TIMETABLE);
+
+        ReachableStation end = new JourneyLegBuilder().toReachableStation(graph.served(), "zeta:Z8",
+                new CompactResult.Journey("zeta:Z1", rideList, 160)).orElseThrow();
+
+        assertThat(end.getHasCommonDay()).isFalse();
+        assertThat(end.getRunningDays()).isNull();
+        assertThat(end.getLegs()).filteredOn(leg -> leg.getRunningDays() != null)
+                .extracting(JourneyLeg::getBreaksCommonDay)
+                .containsExactly(false, false, true);
     }
 
     /** A → B → C → B. */
