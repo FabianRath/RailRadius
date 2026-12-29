@@ -6,11 +6,7 @@ import com.railradius.dto.StationSanityReport;
 import com.railradius.model.Station;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
 
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -53,20 +49,14 @@ public class StationSanity {
     private static final double SECONDS_PER_HOUR = 3600;
     private static final double MAX_LATITUDE_DEG = 90;
     private static final double MAX_LONGITUDE_DEG = 180;
-    private static final String STORE_SUFFIX = ".bin";
-    private static final String REPORT_SUFFIX = "-sanity.json";
-    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final CountryLocator countryLocator;
-    private final Path reportFile;
+    private final SanityReportFile reportFile;
     private volatile StationSanityReport report;
 
     StationSanity(CountryLocator countryLocator, BinaryCacheStore binaryCacheStore) {
         this.countryLocator = countryLocator;
-        Path store = Path.of(binaryCacheStore.path());
-        String name = store.getFileName().toString();
-        String base = name.endsWith(STORE_SUFFIX) ? name.substring(0, name.length() - STORE_SUFFIX.length()) : name;
-        this.reportFile = store.resolveSibling(base + REPORT_SUFFIX);
+        this.reportFile = SanityReportFile.beside(Path.of(binaryCacheStore.path()));
     }
 
     /** Edge between two stops, with the median scheduled run time of the trains on it. */
@@ -105,15 +95,14 @@ public class StationSanity {
                 .build();
         logSummary(checked);
         report = checked;
-        save(checked);
+        reportFile.save(checked);
     }
 
     /** The last load's report; an empty one if no load from the zips has written one. */
     public StationSanityReport report() {
         StationSanityReport current = report;
         if (current == null) {
-            current = load().orElseGet(() -> StationSanityReport.builder()
-                    .overrides(List.of()).unusedOverrides(List.of()).flagged(List.of()).removed(List.of()).build());
+            current = reportFile.load();
             report = current;
         }
         return current;
@@ -121,17 +110,20 @@ public class StationSanity {
 
     private List<FlaggedStation> speedFlags(RailNetwork network) {
         Map<String, Integer> edgeCounts = new HashMap<>();
-        // station number -> the numbers of the stations its trips run to, in the order they first do
-        Map<Integer, IntList> neighbors = new HashMap<>();
         StationEdges allEdges = network.neighbors();
         for (int i = 0; i < allEdges.size(); i++) {
             edgeCounts.merge(network.station(allEdges.from(i)).getId(), 1, Integer::sum);
             edgeCounts.merge(network.station(allEdges.to(i)).getId(), 1, Integer::sum);
-            neighbors.computeIfAbsent(allEdges.from(i), k -> new IntList()).add(allEdges.to(i));
         }
         Map<Integer, Edge> fast = fastEdges(network);
         BitSet leftFast = new BitSet();
         fast.keySet().forEach(edge -> leftFast.set(allEdges.from(edge)));
+        // station number -> the numbers of the stations its trips run to, in the order they first do
+        Map<Integer, IntList> neighbors = new HashMap<>();
+        for (int i = 0; i < allEdges.size(); i++) {
+            if (!leftFast.get(allEdges.from(i))) continue;
+            neighbors.computeIfAbsent(allEdges.from(i), k -> new IntList()).add(allEdges.to(i));
+        }
         Map<String, List<Edge>> fastEdges = new HashMap<>();
         // In the network's order of its stations, each with its neighbours in that of a set of their IDs: of equally
         // fast edges the report names the first
@@ -235,7 +227,8 @@ public class StationSanity {
         if (Math.abs(lat) > MAX_LATITUDE_DEG || Math.abs(lon) > MAX_LONGITUDE_DEG) {
             return Optional.of(flag(station, "range", "coordinates out of range"));
         }
-        if (countryLocator.countryAt(lat, lon).isPresent()) return Optional.empty();
+        // A station has a country exactly if the borders have one for it
+        if (station.getCountry() != null || countryLocator.countryAt(lat, lon).isPresent()) return Optional.empty();
         Optional<String> swapped = Math.abs(lon) <= MAX_LATITUDE_DEG
                 ? countryLocator.countryAt(lon, lat) : Optional.empty();
         return Optional.of(swapped
@@ -263,24 +256,5 @@ public class StationSanity {
                 byAction, checked.getUnusedOverrides().size(), byRule);
         checked.getFlagged().forEach(f -> log.debug("  {} {} ({}): {}", f.getRule(), f.getStopId(), f.getName(),
                 f.getEvidence()));
-    }
-
-    private void save(StationSanityReport checked) {
-        try {
-            Files.createDirectories(reportFile.getParent());
-            JSON.writeValue(reportFile.toFile(), checked);
-        } catch (IOException | JacksonException e) {
-            log.warn("Station sanity report not written to {}", reportFile, e);
-        }
-    }
-
-    private Optional<StationSanityReport> load() {
-        if (!Files.exists(reportFile)) return Optional.empty();
-        try {
-            return Optional.of(JSON.readValue(reportFile.toFile(), StationSanityReport.class));
-        } catch (JacksonException e) {
-            log.warn("Station sanity report {} not readable", reportFile, e);
-            return Optional.empty();
-        }
     }
 }

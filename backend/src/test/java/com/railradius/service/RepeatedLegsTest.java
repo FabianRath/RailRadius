@@ -27,6 +27,7 @@ class RepeatedLegsTest {
         TestNetwork network = new TestNetwork();
         List<Connection> legs = addTrip(network, "x:T", List.of("x:A", "x:B", "x:A", "x:B"));
 
+        network.built().mergeStations(Map.of());
         network.store(0);
 
         assertThat(departures(network.built(), "x:T")).containsExactly(legs.get(2).getDepartureTimeSeconds(),

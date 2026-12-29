@@ -57,7 +57,6 @@ final class StationNameMatcher {
         double best = 0.0;
         for (Set<String> words1 : wordSets(name1)) {
             for (Set<String> words2 : wordSets(name2)) {
-                if (words1.isEmpty() || words2.isEmpty()) continue;
                 int matched = sharedWords(words1, words2);
                 best = Math.max(best, (double) matched / (words1.size() + words2.size() - matched));
             }
@@ -69,10 +68,9 @@ final class StationNameMatcher {
     boolean oneContainsTheOther(String name1, String name2) {
         for (Set<String> words1 : wordSets(name1)) {
             for (Set<String> words2 : wordSets(name2)) {
-                if (words1.isEmpty() || words2.isEmpty()) continue;
                 Set<String> fewer = words1.size() <= words2.size() ? words1 : words2;
                 Set<String> more = fewer == words1 ? words2 : words1;
-                if (wordsWithMatch(fewer, more) == fewer.size()) return true;
+                if (allMatched(fewer, more)) return true;
             }
         }
         return false;
@@ -81,11 +79,11 @@ final class StationNameMatcher {
     /** Whether every word of each name matches a word of the other, ignoring a country in brackets at the end. */
     boolean sameName(String name1, String name2) {
         if (name1 == null || name2 == null) return false;
-        for (Set<String> words1 : wordSets(COUNTRY_SUFFIX.matcher(name1).replaceFirst(""))) {
-            for (Set<String> words2 : wordSets(COUNTRY_SUFFIX.matcher(name2).replaceFirst(""))) {
-                if (words1.isEmpty() || words2.isEmpty()) continue;
-                boolean allMatch1 = wordsWithMatch(words1, words2) == words1.size();
-                if (allMatch1 && wordsWithMatch(words2, words1) == words2.size()) return true;
+        List<Set<String>> sets1 = wordSets(COUNTRY_SUFFIX.matcher(name1).replaceFirst(""));
+        List<Set<String>> sets2 = wordSets(COUNTRY_SUFFIX.matcher(name2).replaceFirst(""));
+        for (Set<String> words1 : sets1) {
+            for (Set<String> words2 : sets2) {
+                if (allMatched(words1, words2) && allMatched(words2, words1)) return true;
             }
         }
         return false;
@@ -103,8 +101,8 @@ final class StationNameMatcher {
 
     private List<Set<String>> wordSets(String name) {
         if (name == null) return List.of();
-        return wordSets.computeIfAbsent(name,
-                key -> nameVariants.variants(key).stream().map(StationNameMatcher::words).toList());
+        return wordSets.computeIfAbsent(name, key -> nameVariants.variants(key).stream()
+                .map(StationNameMatcher::words).filter(words -> !words.isEmpty()).toList());
     }
 
     private static Set<String> words(String foldedName) {
@@ -133,7 +131,15 @@ final class StationNameMatcher {
     }
 
     private static int wordsWithMatch(Set<String> words, Set<String> others) {
-        return (int) words.stream().filter(word -> others.stream().anyMatch(other -> wordsMatch(word, other))).count();
+        return (int) words.stream().filter(word -> hasMatch(word, others)).count();
+    }
+
+    private static boolean allMatched(Set<String> words, Set<String> others) {
+        return words.stream().allMatch(word -> hasMatch(word, others));
+    }
+
+    private static boolean hasMatch(String word, Set<String> others) {
+        return others.stream().anyMatch(other -> wordsMatch(word, other));
     }
 
     // Typos and transliterations differ inside a word; a different first letter is a different word
@@ -143,7 +149,9 @@ final class StationNameMatcher {
         if (word1.charAt(0) != word2.charAt(0)) return false;
         int shorter = Math.min(word1.length(), word2.length());
         int maxEdits = shorter >= MIN_LENGTH_FOR_TWO_EDITS ? 2 : shorter >= MIN_LENGTH_FOR_ONE_EDIT ? 1 : 0;
-        return maxEdits > 0 && editDistance(word1, word2) <= maxEdits;
+        // The distance is at least the difference of the lengths
+        return maxEdits > 0 && Math.abs(word1.length() - word2.length()) <= maxEdits
+                && editDistance(word1, word2) <= maxEdits;
     }
 
     /** Levenshtein distance. */

@@ -57,7 +57,7 @@ class StationDisplayNames {
         boolean anyFeed = isOnlyAStationWord(own);
         return withMerged(network, station)
                 .filter(stop -> stop.getName() != null && (anyFeed || isAtHome(stop, station, homeBySource)))
-                .map(this::cleaned).filter(home -> isFuller(home, own)).findFirst().orElse(own);
+                .map(this::cleaned).filter(home -> !home.equals(own) && isFuller(home, own)).findFirst().orElse(own);
     }
 
     /** Whether a name says no place, as Stuttgart's in the German feed: "Hauptbahnhof". */
@@ -85,7 +85,7 @@ class StationDisplayNames {
 
     /** Whether the stop is of a feed at home in the station's country. */
     private static boolean isAtHome(Station stop, Station station, Map<String, String> homeBySource) {
-        return stop.getName() != null && station.getCountry() != null
+        return station.getCountry() != null
                 && station.getCountry().equals(homeBySource.get(StopIds.source(stop.getId())));
     }
 

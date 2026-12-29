@@ -97,23 +97,24 @@ final class TimetableStore {
         return of(MergedTrips.of(new RailNetwork(), 0));
     }
 
-    static TimetableStore of(MergedTrips merged) {
+    /** What a store is built of; {@link PastDays} cuts it before the store derives anything from it. */
+    record LaidOut(TimetableStoreBuilder.Parts parts, long[] regularDeparture) {}
+
+    static LaidOut laidOut(MergedTrips merged) {
         TimetableStoreBuilder.Parts parts = TimetableStoreBuilder.parts(merged);
-        int[] evTrip = eventTrips(parts.tripFirstEvent());
         int[] minRunningDays = merged.trips().stream().mapToInt(MergedTrips.Trip::minRunningDays).toArray();
-        return new TimetableStore(parts, evTrip, regularDepartures(parts, evTrip, minRunningDays));
+        return new LaidOut(parts, regularDepartures(parts, eventTrips(parts.tripFirstEvent()), minRunningDays));
+    }
+
+    /** The store of all the trips' days, past ones too. */
+    static TimetableStore of(MergedTrips merged) {
+        LaidOut laidOut = laidOut(merged);
+        return of(laidOut.parts(), laidOut.regularDeparture());
     }
 
     /** A store of the parts with {@link #isRegularDeparture} of each event e as bit e % 64 of word e / 64. */
     static TimetableStore of(TimetableStoreBuilder.Parts parts, long[] regularDeparture) {
         return new TimetableStore(parts, eventTrips(parts.tripFirstEvent()), regularDeparture);
-    }
-
-    /** What the store was built of, as its parts. */
-    TimetableStoreBuilder.Parts parts() {
-        return new TimetableStoreBuilder.Parts(stations, tripFirstEvent, evStation, evDepSec, evArrSec, access,
-                dayPatterns, tripDayPattern, tripQuality, routeNames, tripRouteName, tripIds, depStart, depSec,
-                depEvent);
     }
 
     /** Reads what {@link #writeTo} wrote. Only evTrip is derived again, which is quick. */

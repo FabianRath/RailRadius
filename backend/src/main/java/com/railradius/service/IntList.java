@@ -2,7 +2,7 @@ package com.railradius.service;
 
 import java.util.Arrays;
 
-/** A growable list of ints without boxing, for the compact search's per-round lists. */
+/** A growable list of ints without boxing. */
 final class IntList {
 
     private static final int INITIAL_CAPACITY = 16;
@@ -19,23 +19,11 @@ final class IntList {
         return values[index];
     }
 
-    void set(int index, int value) {
-        values[index] = value;
-    }
-
     int size() {
         return size;
     }
 
-    void clear() {
-        size = 0;
-    }
-
     int[] toArray() {
         return Arrays.copyOf(values, size);
-    }
-
-    long sizeBytes() {
-        return (long) values.length * Integer.BYTES;
     }
 }
