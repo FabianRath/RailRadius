@@ -216,8 +216,8 @@ function startWorker() {
 
 /**
  * An engine failure (out of memory, an error in the search, no answer within timeoutMs) gives the rest of the visit
- * to the server; a worker stopped on purpose (stopWorker) is no failure. Without timeoutMs it waits as long as it
- * takes: a load's download depends on the connection.
+ * to the server; a worker stopped on purpose (stopWorker) is no failure, nor is a download that failed. Without
+ * timeoutMs it waits as long as it takes: a load's download depends on the connection.
  */
 async function callEngine(request, onRound = () => {}, timeoutMs = null) {
     const caller = worker;
@@ -231,7 +231,7 @@ async function callEngine(request, onRound = () => {}, timeoutMs = null) {
         return await (timeoutMs === null ? answer
             : timeLimited(answer, timeoutMs, `The browser engine did not answer within ${timeoutMs} ms`));
     } catch (error) {
-        if (worker === caller) giveUp(error);
+        if (worker === caller && !error.download) giveUp(error);
         throw error;
     }
 }
@@ -247,7 +247,7 @@ function onWorkerMessage({ data }) {
     if (data.type === 'done') {
         request.resolve(data.result);
     } else {
-        request.reject(new Error(data.message));
+        request.reject(Object.assign(new Error(data.message), { download: data.download }));
     }
 }
 
