@@ -7,9 +7,10 @@ use crate::time::SECONDS_PER_MINUTE;
 // A place is its trip << STOP_BITS | its stop
 const STOP_BITS: u32 = 7;
 pub const MAX_STOPS: usize = 1 << STOP_BITS;
-// A list holds an event as its place << LOW_BITS | the low bits of its second, and its minute, the second's high bit
-// and two flags: whether another event has its station and second: none, one in the list, or maybe a shadow. OFF_CLOCK
-// is the last and says its minutes are off its trip's too
+// A list holds an event in six bytes: in `packed` its place and the low 5 bits of its second, in `time` its minute,
+// the second's 6th bit and a mark of two bits. The mark says whether another event has its station and second: 0 none,
+// IN_LIST one in the list, SHADOWED maybe one that is not; OFF_CLOCK stands for that too and also says that the event's
+// minutes are off its trip's
 const LOW_BITS: u32 = 5;
 const LOW: u32 = (1 << LOW_BITS) - 1;
 pub const MAX_TRIPS: usize = 1 << (u32::BITS - LOW_BITS - STOP_BITS);
@@ -38,7 +39,7 @@ pub fn place(trip: usize, stop: usize) -> u32 {
     (trip as u32) << STOP_BITS | stop as u32
 }
 
-/// A station-wise list of events by (second, place).
+/// A station-wise list of events by second; in the ridden lists, those of a second are by place.
 #[derive(Default)]
 pub struct EventList {
     pub start: Vec<u32>,
@@ -59,7 +60,7 @@ impl EventList {
         EventList { start: vec![0; station_count + 1], ..EventList::default() }
     }
 
-    /// The events by station, second and place; None if a time does not fit.
+    /// The events by station and second, equal ones in no particular order; None if a time does not fit.
     pub fn of(station_count: usize, events: Vec<Shadow>) -> Option<EventList> {
         let mut list = EventList::counting(station_count);
         events.iter().for_each(|event| list.start[event.station as usize + 1] += 1);
@@ -183,7 +184,8 @@ impl EventList {
         Some(())
     }
 
-    /// Each station's events by second; they are in the order of their places already, which equal ones keep.
+    /// Each station's events by second. Those of the ridden lists, put in the order of their places, keep it where
+    /// their seconds are equal.
     pub fn sort(&mut self) {
         let longest = self.start.windows(2).map(|range| (range[1] - range[0]) as usize).max().unwrap_or(0);
         let mut room = (vec![0u64; longest], vec![0u64; longest]);

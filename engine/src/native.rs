@@ -82,7 +82,7 @@ pub struct ServerSearch {
     // None without a start or once the search failed
     running: Option<(Rounds, Scratch)>,
     deadline: Option<Instant>,
-    // A row (`Scratch::row`) per path the round added
+    // The rows (`Scratch::rows`) of the round's paths
     round_paths: Vec<u32>,
     result: ResultColumns,
 }
@@ -226,7 +226,7 @@ pub unsafe extern "C" fn railradius_search_next_round(search: *mut ServerSearch)
     let ran = guarded(|| {
         let table = &owner.table;
         let Some(stations) = rounds.next(table, scratch) else { return Ok(NO_ROUND) };
-        round_paths.extend(stations.iter().flat_map(|&station| scratch.row(table, station)));
+        *round_paths = scratch.rows(table, &stations);
         Ok(stations.len() as i64)
     });
     ran.unwrap_or_else(|()| {

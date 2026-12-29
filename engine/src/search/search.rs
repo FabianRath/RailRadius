@@ -114,11 +114,21 @@ impl Scratch {
         })
     }
 
-    /// A round's row for the station, as the server's and the browser's interfaces hand it out: station, transfers,
-    /// minutes, and 1 if its path is only estimated.
-    pub fn row(&self, table: &Timetable, station: u32) -> [u32; 4] {
-        let path = self.paths[station as usize];
-        [station, u32::from(path.transfers), u32::from(path.minutes), u32::from(self.is_estimated(table, path))]
+    /// The stations' rows, as the server's and the browser's interfaces hand them out, four numbers each: station,
+    /// transfers, minutes, and 1 if its path is only estimated.
+    pub fn rows(&self, table: &Timetable, stations: &[u32]) -> Vec<u32> {
+        stations.iter().flat_map(|&station| {
+            let path = self.paths[station as usize];
+            [station, u32::from(path.transfers), u32::from(path.minutes), u32::from(self.is_estimated(table, path))]
+        }).collect()
+    }
+
+    /// After the last round: gives back what only the rounds needed, for the next search to find its way in.
+    pub fn finish(&mut self) {
+        if GIVES_BACK {
+            self.last.give_back();
+            self.states.give_back();
+        }
     }
 
     pub fn is_estimated(&self, table: &Timetable, path: Path) -> bool {
@@ -164,22 +174,23 @@ impl Rounds {
     /// order, or None if none was left.
     pub fn next(&mut self, table: &Timetable, scratch: &mut Scratch) -> Option<Vec<u32>> {
         if !self.has_next(scratch) {
-            Search { table, scratch, query: self.query, round: self.next }.finish();
+            scratch.finish();
             return None;
         }
-        let mut search = match self.next {
-            0 if self.direct_first => Search::start(table, scratch, Query { max_transfers: 0, ..self.query }),
-            0 => Search::start(table, scratch, self.query),
-            1 if self.direct_first => {
-                let mut search = Search::start(table, scratch, self.query);
-                search.next_round();
-                search
-            }
-            round => Search { table, scratch, query: self.query, round },
+        let direct = self.direct_first && self.next == 0;
+        let mut search = if self.next == 0 || self.direct_first && self.next == 1 {
+            let query = if direct { Query { max_transfers: 0, ..self.query } } else { self.query };
+            Search::start(table, scratch, query)
+        } else {
+            Search { table, scratch, query: self.query, round: self.next }
         };
+        // The whole search goes over the direct one's round again
+        while search.round < self.next {
+            search.next_round();
+        }
         let found = if search.has_next_round() { search.next_round() } else { Vec::new() };
-        if self.next == 0 && self.direct_first {
-            search.finish();
+        if direct {
+            search.scratch.finish();
         }
         self.next += 1;
         Some(found)
@@ -380,14 +391,6 @@ impl<'a> Search<'a> {
             found.push(station);
         }
         found
-    }
-
-    /// After the last round: gives back what only the rounds needed, for the next search to find its way in.
-    pub fn finish(self) {
-        if GIVES_BACK {
-            self.scratch.last.give_back();
-            self.scratch.states.give_back();
-        }
     }
 }
 

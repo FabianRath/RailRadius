@@ -120,10 +120,10 @@ impl Reach {
         });
     }
 
-    /// As [`Self::find_useful`], but a trip leads on only where a departure that does is caught by the clock, on a day
-    /// both run and that is not settled there: back from the stations not found, a ride at a time.
-    pub fn find_useful_by_time(&mut self, table: &Timetable, pool: &mut Pool, limits: &Limits, rides: usize) {
-        self.find_useful(table, pool, 0);
+    /// After [`Self::find_useful`] of no rides, for this many: a trip leads on only where a departure that does is
+    /// caught by the clock, on a day both run and that is not settled there, back from the stations not found, a ride
+    /// at a time.
+    pub fn go_back_by_time(&mut self, table: &Timetable, pool: &mut Pool, limits: &Limits, rides: usize) {
         self.leading.start_going_back(table);
         for ride in 1..=rides {
             if !self.leading.take_next() {
@@ -194,12 +194,11 @@ impl Reach {
 
 /// The stops of every stop sequence, some sequences at a time on each thread.
 fn for_each_sequence(table: &Timetable, pool: &mut Pool, action: impl Fn(Range<usize>) + Sync) {
-    pool.for_each(false, table.sequence_start.chunks(SEQUENCES_AT_ONCE).enumerate(), |_, (chunk, starts)| {
-        let next_chunk = table.sequence_start.get((chunk + 1) * SEQUENCES_AT_ONCE);
-        let mut from = starts[0] as usize;
-        for &to in starts[1..].iter().chain(next_chunk) {
-            action(from..to as usize);
-            from = to as usize;
+    let starts = &table.sequence_start;
+    let sequences = starts.len() - 1;
+    pool.for_each(false, (0..sequences).step_by(SEQUENCES_AT_ONCE), |_, first| {
+        for ends in starts[first..=(first + SEQUENCES_AT_ONCE).min(sequences)].windows(2) {
+            action(ends[0] as usize..ends[1] as usize);
         }
     });
 }
@@ -207,7 +206,6 @@ fn for_each_sequence(table: &Timetable, pool: &mut Pool, action: impl Fn(Range<u
 impl Leading {
     /// Starts from the trips that lead directly to a station not found, on all their days.
     fn start_going_back(&mut self, table: &Timetable) {
-        self.next_direct_until.clone_from(&self.useful_until);
         self.next_useful_until.clear();
         self.next_useful_until.extend(self.useful_until.iter().map(|&until| AtomicU8::new(until)));
         self.next_useful_days.clear();

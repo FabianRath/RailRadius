@@ -1,8 +1,6 @@
 //! The browser engine (#7, #12): the search on the browser's timetable file of one region (#258), and the last search's
 //! paths for its stations' rides.
 
-use std::fmt::Write;
-
 use crate::data_file;
 use crate::days::{Horizon, Mode};
 use crate::search::build::build;
@@ -118,8 +116,8 @@ impl Engine {
         Ok(())
     }
 
-    /// Searches as the server's stream does: `on_round` gets the rows ([`Scratch::row`], a station by its number in the
-    /// region) of the stations each round shows for the first time, or of all at once if the last search found them.
+    /// Searches as the server's stream does: `on_round` gets the rows ([`Scratch::rows`], a station by its number in
+    /// the region) of the stations each round shows for the first time, or of all at once if the last search found them.
     /// Answers how many it showed in all.
     pub fn search(&mut self, options: Options, on_round: &mut dyn FnMut(&[u32])) -> Result<usize, String> {
         self.loaded()?.search(options, on_round)
@@ -166,8 +164,7 @@ impl Loaded {
         while let Some(found) = rounds.next(table, scratch) {
             total += found.len();
             if !found.is_empty() {
-                let rows: Vec<[u32; 4]> = found.iter().map(|&station| scratch.row(table, station)).collect();
-                on_round(rows.as_flattened());
+                on_round(&scratch.rows(table, &found));
             }
         }
         self.searched = Some(options);
@@ -188,13 +185,13 @@ impl Loaded {
 
     fn show_known(&self, on_round: &mut dyn FnMut(&[u32])) -> usize {
         let Some(((_, table), scratch)) = self.timetable.as_ref().zip(self.scratch.as_ref()) else { return 0 };
-        let rows: Vec<[u32; 4]> = (0..table.station_count)
+        let shown: Vec<u32> = (0..table.station_count)
             .filter(|&station| scratch.path(station, self.shown_transfers).is_some())
-            .map(|station| scratch.row(table, station as u32)).collect();
-        if !rows.is_empty() {
-            on_round(rows.as_flattened());
+            .map(|station| station as u32).collect();
+        if !shown.is_empty() {
+            on_round(&scratch.rows(table, &shown));
         }
-        rows.len()
+        shown.len()
     }
 
     fn rides(&self, station_id: &str) -> Result<String, String> {
@@ -206,20 +203,14 @@ impl Loaded {
         let station = data_file::stations(&self.file)?.index_of(station_id);
         let path = station.and_then(|station| scratch.path(station, self.shown_transfers))
             .ok_or_else(|| format!("Not shown: {station_id}"))?;
-        let mut rides: Vec<(u32, u32)> = scratch.rides_back(path).map(|(ride, left_at)| {
-            (table.departures.place(ride.departure as usize), table.arrivals.place(left_at as usize))
+        let mut rides: Vec<String> = scratch.rides_back(path).map(|(ride, left_at)| {
+            let board = table.departures.place(ride.departure as usize);
+            let alight = table.arrivals.place(left_at as usize);
+            format!("{{\"trip\":{},\"boardEvent\":{},\"alightEvent\":{}}}", table.trip_id[trip_of(board)],
+                    table.event(board), table.event(alight))
         }).collect();
         rides.reverse();
-        let mut json = String::from("[");
-        for (board, alight) in rides {
-            if json.len() > 1 {
-                json.push(',');
-            }
-            let _ = write!(json, "{{\"trip\":{},\"boardEvent\":{},\"alightEvent\":{}}}", table.trip_id[trip_of(board)],
-                           table.event(board), table.event(alight));
-        }
-        json.push(']');
-        Ok(json)
+        Ok(format!("[{}]", rides.join(",")))
     }
 }
 

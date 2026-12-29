@@ -39,13 +39,9 @@ impl ServiceDays {
         if self.every_day {
             return u64::MAX;
         }
-        self.word_moved_back(epoch_day.div_euclid(WORD_DAYS), epoch_day.rem_euclid(WORD_DAYS))
-    }
-
-    /// Word `word` as if every day ran `day_shift` days earlier.
-    fn word_moved_back(&self, word: i32, day_shift: i32) -> u64 {
-        let low = self.word_at(word) >> day_shift;
-        if day_shift == 0 { low } else { low | self.word_at(word + 1) << (WORD_DAYS - day_shift) }
+        let (word, bit) = (epoch_day.div_euclid(WORD_DAYS), epoch_day.rem_euclid(WORD_DAYS));
+        let low = self.word_at(word) >> bit;
+        if bit == 0 { low } else { low | self.word_at(word + 1) << (WORD_DAYS - bit) }
     }
 
     fn word_at(&self, word: i32) -> u64 {

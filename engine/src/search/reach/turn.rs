@@ -80,14 +80,11 @@ impl<'a> Sliding<'a> {
         while self.first < self.next && self.events[self.first].0 < earliest {
             self.first += 1;
         }
-        if self.first < self.middle {
-            return self.from_each_on[self.first] | self.since;
-        }
-        if self.middle < self.next {
+        // The first half is used up: what came since takes its place
+        if self.first >= self.middle {
             self.turn_over();
-            return if self.first < self.middle { self.from_each_on[self.first] } else { 0 };
         }
-        self.since
+        if self.first < self.middle { self.from_each_on[self.first] | self.since } else { 0 }
     }
 
     /// What came since becomes the first half.
@@ -117,18 +114,18 @@ pub fn for_each_open(words: &[AtomicU64], range: Range<usize>, mut action: impl 
     }
 }
 
-/// The days on which other trains than the trip's run arrive in time for a departure of it, given the arrivals with
+/// The days on which other trains than the trip's run arrive in time for a departure of it, given the arrivals and
 /// their places.
-fn days_of_others<'a>(round: &Round, arrivals: impl Iterator<Item = (&'a (i32, u64), &'a (u32, u32))> + Clone,
-                      trip: usize, seconds: i32, shifts: RangeInclusive<i32>) -> u64 {
+fn days_of_others(round: &Round, arrivals: &[(i32, u64)], places: &[(u32, u32)], trip: usize, seconds: i32,
+                  shifts: RangeInclusive<i32>) -> u64 {
     let limits = round.limits;
     let days_of_shift = |day_shift: i32| {
         let departure = seconds + day_shift * SECONDS_PER_DAY;
         let waits = departure - limits.max_wait..=departure - limits.min_wait;
-        let days = arrivals.clone().filter(|(arrival, place)| {
+        let days = arrivals.iter().zip(places).filter(|&(&(arrived, _), &(_, place))| {
             // The trip's run of another service day is another train
-            waits.contains(&arrival.0) && !(day_shift == 0 && round.table.same_train(trip, trip_of(place.1)))
-        }).fold(0, |all, (arrival, _)| all | arrival.1);
+            waits.contains(&arrived) && !(day_shift == 0 && round.table.same_train(trip, trip_of(place)))
+        }).fold(0, |all, (&(_, days), _)| all | days);
         round.table.horizon.moved(days, day_shift)
     };
     shifts.fold(0, |all, day_shift| all | days_of_shift(day_shift))
@@ -147,11 +144,8 @@ impl Turn {
         let list = &table.departures;
         let seconds = |departure: &(u32, u32, u64)| list.seconds(departure.0 as usize);
         let (first, last) = (seconds(&self.departures[0]), seconds(&self.departures[count - 1]));
-        self.find_arrivals(round, station, first, last);
-        let (Some(&(first_arrival, _)), Some(&(last_arrival, _))) = (self.arrivals.first(), self.arrivals.last())
-        else { return };
-        let ends = (first_arrival, last_arrival);
-        let shifts = day_shifts((first, last), ends, limits.min_wait, limits.max_wait);
+        let Some((first_arrival, last_arrival)) = self.find_arrivals(round, station, first, last) else { return };
+        let shifts = day_shifts((first, last), (first_arrival, last_arrival), limits.min_wait, limits.max_wait);
         for day_shift in shifts.clone() {
             // Few departures are early or late enough to be waited for across service days
             let shifted = day_shift * SECONDS_PER_DAY;
@@ -172,9 +166,8 @@ impl Turn {
         for i in 0..count {
             let (position, place, mut days) = self.departures[i];
             if days != 0 && table.may_meet_itself(trip_of(place), |trip| is_set(&round.last.has, trip)) {
-                let arrivals = self.arrivals.iter().zip(&self.places);
                 let seconds = list.seconds(position as usize);
-                days = days_of_others(round, arrivals, trip_of(place), seconds, shifts.clone());
+                days = days_of_others(round, &self.arrivals, &self.places, trip_of(place), seconds, shifts.clone());
             }
             self.departures[kept] = (position, place, days);
             kept += usize::from(days != 0);
@@ -223,13 +216,14 @@ impl Turn {
     }
 
     /// The last round's arrivals at the station while one of the departures between the times can be waited for.
-    pub fn find_arrivals(&mut self, round: &Round, station: usize, first: i32, last: i32) {
+    /// Answers the seconds of the first and the last of them, or None if there is none.
+    pub fn find_arrivals(&mut self, round: &Round, station: usize, first: i32, last: i32) -> Option<(i32, i32)> {
         let (list, limits, last_trips) = (&round.table.arrivals, round.limits, round.last);
         self.places.clear();
         self.arrivals.clear();
         let range = list.range(station);
         if range.is_empty() {
-            return;
+            return None;
         }
         let ends = (list.seconds(range.start), list.seconds(range.end - 1));
         let mut from = 0;
@@ -269,5 +263,6 @@ impl Turn {
             kept += 1;
         }
         self.places.truncate(kept);
+        Some((self.arrivals.first()?.0, self.arrivals.last()?.0))
     }
 }

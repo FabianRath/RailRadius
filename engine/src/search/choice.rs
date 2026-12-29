@@ -34,7 +34,7 @@ pub struct Chooser {
     known_dates: Vec<KnownDates>,
     known_rides: KnownRides,
     // Per ride on how many dates it is boarded; UNKNOWN until worked out
-    dates_before: Vec<u16>,
+    date_counts: Vec<u16>,
 }
 
 /// A word of the dates on which a journey reaches a ride, and how many days after its first train that ride runs, below
@@ -68,7 +68,7 @@ impl Timetable {
 impl Chooser {
     pub fn start_search(&mut self) {
         self.known_dates.clear();
-        self.dates_before.clear();
+        self.date_counts.clear();
     }
 
     /// Fills the caches, for the first station of a search that needs them: most threads of a small round never do.
@@ -103,7 +103,7 @@ impl Chooser {
         if self.known_dates.is_empty() {
             self.fill_caches(table);
         }
-        self.dates_before.resize(round.rides.len(), UNKNOWN);
+        self.date_counts.resize(round.rides.len(), UNKNOWN);
         let hidden_above = self.count_dates(round, &first.1, 0) * MIN_DAY_SHARE_DIVISOR;
         let most_minutes = (first.0 + MAX_SLOWER_MINUTES).min(round.most_minutes);
         if hidden_above >= table.horizon.days_ahead() || self.none_runs_on_more(round, most_minutes, hidden_above) {
@@ -129,20 +129,22 @@ impl Chooser {
     /// On how many dates the journey runs; if the ride before its last one shows that they are not more than these, a
     /// number up to them instead.
     fn dates_if_more(&mut self, round: &Round, arrival: &Arrival, than: u32) -> u32 {
-        let before = self.dates_before[arrival.ride as usize];
+        let before = self.date_counts[arrival.ride as usize];
         if before != UNKNOWN && u32::from(before) <= than {
             return u32::from(before);
         }
         self.count_dates(round, arrival, than)
     }
 
+    /// On how many dates the ride is boarded, which it keeps; if those are more than `more_than`, on how many dates the
+    /// journey runs, which its last train can only lessen.
     fn count_dates(&mut self, round: &Round, arrival: &Arrival, more_than: u32) -> u32 {
         let table = round.table;
         let departure = round.rides[arrival.ride as usize].departure as usize;
         let words = 0..table.horizon.days_ahead().div_ceil(DAYS_PER_WORD) as usize;
         let before: u32 =
             words.clone().map(|word| self.dates_before(round, arrival.ride, word).dates.count_ones()).sum();
-        self.dates_before[arrival.ride as usize] = before as u16;
+        self.date_counts[arrival.ride as usize] = before as u16;
         if before <= more_than {
             return before;
         }
