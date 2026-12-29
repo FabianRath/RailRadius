@@ -15,20 +15,18 @@ import java.util.Set;
  * ({@link TransitGraph#serve}), so a reader that holds one never sees it change. All IDs are canonical stop/trip IDs.
  *
  * @param stations the stations of the store; those only lines without timetable serve are in lines (#297)
- * @param tripInfos train number, headsign and operator of each store trip; none on a browser's graph
+ * @param tripInfos train number, headsign and operator of each store trip
  * @param feeds how long each feed runs, sorted by source
  * @param lines what the network reach rides: the store's trips and the lines without timetable (#297)
  */
 record ServedGraph(Map<String, Station> stations, TripInfos tripInfos, TimetableStore store, List<FeedTimespan> feeds,
                    StationSearchIndex.Index searchIndex, LineNetwork lines) {
 
-    static final ServedGraph EMPTY = new ServedGraph(Map.of(), TripInfos.EMPTY, TimetableStore.empty(),
-            List.of(), StationSearchIndex.Index.EMPTY);
+    static final ServedGraph EMPTY = empty(TimetableStore.empty());
 
-    /** Without lines that have no timetable. */
-    ServedGraph(Map<String, Station> stations, TripInfos tripInfos, TimetableStore store, List<FeedTimespan> feeds,
-                StationSearchIndex.Index searchIndex) {
-        this(stations, tripInfos, store, feeds, searchIndex, LineNetwork.timetabled(store));
+    private static ServedGraph empty(TimetableStore store) {
+        return new ServedGraph(Map.of(), TripInfos.EMPTY, store, List.of(), StationSearchIndex.Index.EMPTY,
+                LineNetwork.timetabled(store));
     }
 
     /** @param lines on the store of data */

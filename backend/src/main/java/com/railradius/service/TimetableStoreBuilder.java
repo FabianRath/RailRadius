@@ -30,12 +30,6 @@ final class TimetableStoreBuilder {
     private TimetableStoreBuilder() {
     }
 
-    /** The store of all the trips' days, past ones too. */
-    static TimetableStore build(MergedTrips merged) {
-        LaidOut laidOut = laidOut(merged);
-        return TimetableStore.of(laidOut.parts(), laidOut.regularDeparture());
-    }
-
     static LaidOut laidOut(MergedTrips merged) {
         TimetableStore.Parts parts = parts(merged);
         int[] minRunningDays = merged.trips().stream().mapToInt(MergedTrips.Trip::minRunningDays).toArray();
