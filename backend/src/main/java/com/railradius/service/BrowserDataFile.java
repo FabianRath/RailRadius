@@ -22,8 +22,8 @@ import java.util.stream.IntStream;
  * <p>
  * Blocks, nearly all of {@link VarInts}, as small numbers next to each other gzip best: the notice (UTF-8 text: the
  * region, ODbL and the feeds it comes from); how many bytes each station ID shares with the one before, then the rest
- * of each ID, the names and the countries, each as all their text and each one's length (0 for a missing name or
- * country); latitudes and longitudes as float bits (NaN if missing), the lowest
+ * of each ID, the names and the countries, each as all their text, each one ended by a zero byte (and empty for a
+ * missing name or country); latitudes and longitudes as float bits (NaN if missing), the lowest
  * bytes of all first; the distinct stop sequences, as each one's stop count and their stations, mostly by their place
  * among the neighbours of the one before ({@link #stationCodes}), and each trip's sequence (#48: many trips stop at the same stations, so each sequence is stored
  * once); the trips' times ({@link BrowserTripTimes}); where nobody may board and leave ({@link EventAccess}); the day
@@ -134,10 +134,14 @@ final class BrowserDataFile {
         writeTexts(rests, out);
     }
 
-    /** All the texts' UTF-8 bytes, then each one's length. */
+    /** All the texts' UTF-8 bytes, each one ended by a zero byte, which therefore none may hold. */
     private static void writeTexts(List<String> texts, BinaryBlocks.Writer out) throws IOException {
-        out.bytes(String.join("", texts).getBytes(StandardCharsets.UTF_8));
-        out.bytes(VarInts.bytes(texts.stream().mapToInt(text -> text.getBytes(StandardCharsets.UTF_8).length)));
+        StringBuilder all = new StringBuilder();
+        for (String text : texts) {
+            if (text.indexOf(0) >= 0) throw new IllegalStateException("A zero byte in the station text " + text);
+            all.append(text).append('\0');
+        }
+        out.bytes(all.toString().getBytes(StandardCharsets.UTF_8));
     }
 
     /** The lowest byte of every number, then every next one: neighbours' high bytes are alike. */

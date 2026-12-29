@@ -211,6 +211,18 @@ class BrowserDataFileTest {
         assertThat(searchView(writeAndReadHandBuilt(store).store())).containsExactlyElementsOf(searchView(store));
     }
 
+    // A zero byte ends each of the file's texts
+    @Test
+    void stationTextsWithAZeroByteAreRefused() {
+        TimetableStore.Parts parts = BrowserDataReader.withoutTripNames(StationTable.of(List.of("x:\0")),
+                new int[] {0}, new int[0], new int[0], new int[0], EventAccess.allOpen(0),
+                new DayPatterns.Builder().build(), new int[0], new byte[0]);
+        TimetableStore store = TimetableStore.of(parts, new long[0]);
+
+        assertThatThrownBy(() -> writeAndReadHandBuilt(store)).isInstanceOf(IllegalStateException.class)
+                .hasMessageStartingWith("A zero byte");
+    }
+
     // A trip names its days in two bytes
     @Test
     void moreDayPatternsThanTwoBytesTellApartAreRefused() {

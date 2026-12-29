@@ -85,28 +85,27 @@ impl Longs<'_> {
     }
 }
 
-/// Strings stored as one UTF-8 blob and each one's length, read in order.
+/// Strings stored as one UTF-8 blob, each ended by a zero byte, read in order.
 #[derive(Clone)]
 pub struct PackedStrings<'a> {
     blob: &'a [u8],
-    lengths: VarInts<'a>,
 }
 
 impl<'a> PackedStrings<'a> {
     pub fn read(reader: &mut BlockReader<'a>) -> Result<Self, String> {
-        Ok(PackedStrings { blob: reader.bytes()?, lengths: VarInts::new(reader.bytes()?) })
+        Ok(PackedStrings { blob: reader.bytes()? })
     }
 
     pub fn next(&mut self) -> Result<&'a str, String> {
-        let length = self.lengths.next()? as usize;
-        let (string, rest) = self.blob.split_at_checked(length).ok_or("The strings end inside one")?;
-        self.blob = rest;
+        let end = self.blob.iter().position(|&byte| byte == 0).ok_or("The strings end inside one")?;
+        let string = &self.blob[..end];
+        self.blob = &self.blob[end + 1..];
         std::str::from_utf8(string).map_err(|_| "A string is no UTF-8".to_string())
     }
 
-    /// How many strings there are.
+    /// How many strings are left.
     pub fn len(&self) -> usize {
-        self.lengths.count()
+        self.blob.iter().filter(|&&byte| byte == 0).count()
     }
 
     /// How much text is left.
@@ -255,7 +254,7 @@ mod tests {
     #[test]
     fn front_coded_strings_take_the_start_of_the_one_before() {
         let shared = VarInts::new(&[0, 2, 3]);
-        let rests = PackedStrings { blob: b"abcd", lengths: VarInts::new(&[3, 1, 0]) };
+        let rests = PackedStrings { blob: b"abc\0d\0\0" };
         let mut strings = FrontCoded { shared, rests, string: String::new() };
         assert_eq!([(); 3].map(|_| strings.next().unwrap().to_string()), ["abc", "abd", "abd"]);
     }

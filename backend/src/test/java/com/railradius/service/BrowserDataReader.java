@@ -90,13 +90,9 @@ final class BrowserDataReader {
     }
 
     private static List<String> readTexts(BinaryBlocks.Reader in) throws IOException {
-        byte[] all = in.bytes();
-        List<String> texts = new ArrayList<>();
-        int start = 0;
-        for (int length : VarIntReader.numbers(in.bytes())) {
-            texts.add(new String(all, start, length, StandardCharsets.UTF_8));
-            start += length;
-        }
+        List<String> texts = new ArrayList<>(List.of(new String(in.bytes(), StandardCharsets.UTF_8).split("\0", -1)));
+        // After the last text's zero byte
+        texts.removeLast();
         return texts;
     }
 
