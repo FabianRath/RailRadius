@@ -3,7 +3,6 @@ package com.railradius.service;
 import com.railradius.util.GtfsTime;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.nio.ByteOrder;
@@ -42,9 +41,8 @@ final class GtfsCsvReader implements AutoCloseable {
 
     private final InflatedBlocks blocks;
     private String[] headers = {};
-    // The data, in the block's array or, where a cut-off row is longer than its headroom, in an own one
+    // The data, in the blocks' buffer or, where a cut-off row is longer than its headroom, in an own array
     private byte[] bytes;
-    private byte[] block;
     // Where the data in bytes ends, and the end of its whole rows: a line end before it, or the start of the data
     private int dataEnd;
     private int rowsEnd;
@@ -63,15 +61,7 @@ final class GtfsCsvReader implements AutoCloseable {
     static GtfsCsvReader open(ZipFile zipFile, String fileName) throws IOException {
         Optional<ZipEntry> entry = findEntry(zipFile, fileName);
         if (entry.isEmpty()) return new GtfsCsvReader(null);
-        InputStream in = zipFile.getInputStream(entry.get());
-        InflatedBlocks blocks;
-        try {
-            blocks = new InflatedBlocks(in);
-        } catch (Throwable e) {
-            in.close();
-            throw e;
-        }
-        return open(blocks);
+        return open(new InflatedBlocks(zipFile.getInputStream(entry.get())));
     }
 
     /** Closes the blocks if this fails, also with an Error. */
@@ -401,17 +391,15 @@ final class GtfsCsvReader implements AutoCloseable {
     private boolean readBlock() throws IOException {
         do {
             byte[] rest = bytes == null ? new byte[0] : Arrays.copyOfRange(bytes, rowsEnd, dataEnd);
-            if (block != null) blocks.recycle(block);
-            InflatedBlocks.Block next = blocks.next();
-            if (next == null) return readLastRow(rest);
-            block = next.bytes();
-            bytes = block;
-            dataEnd = next.end();
+            int end = blocks.next();
+            if (end < 0) return readLastRow(rest);
+            bytes = blocks.buffer();
+            dataEnd = end;
             rowStart = blocks.headroom() - rest.length;
             if (rowStart < 0) {
                 int blockBytes = dataEnd - blocks.headroom();
                 bytes = Arrays.copyOf(rest, rest.length + blockBytes);
-                System.arraycopy(block, blocks.headroom(), bytes, rest.length, blockBytes);
+                System.arraycopy(blocks.buffer(), blocks.headroom(), bytes, rest.length, blockBytes);
                 dataEnd = bytes.length;
                 rowStart = 0;
             } else {
@@ -430,7 +418,6 @@ final class GtfsCsvReader implements AutoCloseable {
     }
 
     private boolean readLastRow(byte[] rest) {
-        block = null;
         if (rest.length == 0) {
             bytes = null;
             return false;
