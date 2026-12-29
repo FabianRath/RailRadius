@@ -1,6 +1,6 @@
 // What the specs share: the mini profile's stations (backend/src/test/resources/gtfs-mini/README.md) and the steps
 // of a visit.
-import { expect } from '@playwright/test';
+import { expect, test as base } from '@playwright/test';
 
 export const START_NAME = 'Alpha Central';
 export const START_ID = 'alpha:A1';
@@ -8,6 +8,32 @@ export const DESTINATION = 'Beta City';
 export const STREAM_PATH = '/api/reachability/stations';
 export const JOURNEY_URL = '**/api/reachability/journey**';
 const BROWSER_SEARCH_PATH = '/api/browser-searches';
+const BASEMAP_URL = 'https://tiles.openfreemap.org/**';
+// On a busy machine the map needs longer than expect's 5 s, and a retried test still fails the run
+const MAP_LOAD_TIMEOUT_MS = 15_000;
+
+/** Playwright's test, with each basemap file fetched once per run instead of by every test's fresh context. */
+export const test = base.extend({
+    basemapFiles: [async ({}, use) => use(new Map()), { scope: 'worker' }],
+    context: async ({ context, basemapFiles }, use) => {
+        await context.route(BASEMAP_URL, async route => {
+            const url = route.request().url();
+            try {
+                let file = basemapFiles.get(url);
+                if (!file) {
+                    const response = await route.fetch();
+                    file = { status: response.status(), headers: response.headers(), body: await response.body() };
+                    if (response.ok()) basemapFiles.set(url, file);
+                }
+                await route.fulfill(file);
+            } catch {
+                // The test ended with the file on its way, or the tile host failed: the page does without it
+                await route.abort().catch(() => {});
+            }
+        });
+        await use(context);
+    }
+});
 
 /** Records which way the page searched: the server's stream, or the browser engine, which reports each search. */
 export function watchSearches(page) {
@@ -23,7 +49,7 @@ export function watchSearches(page) {
 /** Opens the page and waits until it listens: main.js wires the form once the map has loaded and shows its buttons. */
 export async function openPage(page, path = '/') {
     await page.goto(path);
-    await expect(page.locator('#themeToggle')).toBeVisible();
+    await expect(page.locator('#themeToggle')).toBeVisible({ timeout: MAP_LOAD_TIMEOUT_MS });
 }
 
 /** Without the engine's data the page searches on the server. */
@@ -47,6 +73,11 @@ export async function holdBack(page, url, options) {
         release();
         await (await answered).finished();
     };
+}
+
+/** Resolves once the engine holds a region, so that the searches from then on run in the browser. Ask before opening. */
+export function engineLoaded(page) {
+    return page.waitForEvent('console', message => message.text().startsWith('Searches now run'));
 }
 
 export async function pickStart(page) {
