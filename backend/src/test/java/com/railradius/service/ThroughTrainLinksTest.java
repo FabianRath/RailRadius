@@ -333,6 +333,13 @@ class ThroughTrainLinksTest {
         assertThat(joined.getFirst().info().headsignUntil(9 * 3600)).isEqualTo("B");
     }
 
+    @Test
+    void aTripThatStopsTwiceAtItsFirstAndLastStationIsNotJoinedToItself() {
+        trip("phi:1", "100", "A 8:00, A 8:01, B 9:00, C 10:00, C 10:01");
+
+        assertThat(links()).isEmpty();
+    }
+
     private List<String> links() {
         return found().stream().map(link -> trips.get(link.from()).tripId() + ">" + trips.get(link.to()).tripId())
                 .toList();
