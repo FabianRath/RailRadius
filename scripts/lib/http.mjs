@@ -28,13 +28,15 @@ export async function overpass(query) {
         'User-Agent': USER_AGENT,
       },
       body: new URLSearchParams({ data: query }),
-    });
+    // Without an answer, e.g. after the 300 s that Node waits for one, the server counts as busy
+    }).catch(error => ({ status: 0, reason: error.cause?.message ?? error.message }));
     if (response.ok) return complete(await response.json());
-    const busy = response.status === TOO_MANY_REQUESTS || response.status >= SERVER_ERRORS;
+    const busy = !response.status || response.status === TOO_MANY_REQUESTS || response.status >= SERVER_ERRORS;
+    const failure = response.status ? `HTTP ${response.status}` : response.reason;
     if (!busy || attempt >= TRIES) {
-      throw new Error(`HTTP ${response.status} for ${OVERPASS_URL} after ${attempt} attempts`);
+      throw new Error(`${failure} for ${OVERPASS_URL} after ${attempt} attempts`);
     }
-    console.error(`  HTTP ${response.status} for ${OVERPASS_URL}, retry ${attempt} in ${pauseMs / 1000} s`);
+    console.error(`  ${failure} for ${OVERPASS_URL}, retry ${attempt} in ${pauseMs / 1000} s`);
     await new Promise(resolve => setTimeout(resolve, pauseMs));
   }
 }
