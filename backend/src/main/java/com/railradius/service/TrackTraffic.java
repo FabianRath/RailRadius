@@ -53,8 +53,7 @@ final class TrackTraffic {
      */
     static List<TrackStretch> of(List<Station> stations, Map<IndexPair, Double> trainsPerDay, TrackLines trackLines) {
         // Sorted, as the first line over a stretch gives it its shape: the same data has the same answer
-        List<IndexPair> pairs = trainsPerDay.keySet().stream()
-                .sorted(Comparator.comparingInt(IndexPair::first).thenComparingInt(IndexPair::second)).toList();
+        List<IndexPair> pairs = trainsPerDay.keySet().stream().sorted().toList();
         List<Optional<float[][]>> lines = pairs.parallelStream()
                 .map(pair -> trackLines.lineBetween(stations.get(pair.first()), stations.get(pair.second())))
                 .toList();
