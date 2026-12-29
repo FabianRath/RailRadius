@@ -133,10 +133,7 @@ impl Window {
 
     /// Takes in an arrival no earlier than those before: arrivals that started before it lose its days.
     fn enter(&mut self, start: i32, arrival: Arrival) {
-        let mut at = 0;
-        while at < self.start.len() && self.start[at] >= start {
-            at += 1;
-        }
+        let at = self.start.partition_point(|&other| other >= start);
         for days in &mut self.best_days[at..] {
             *days &= !arrival.days;
         }
