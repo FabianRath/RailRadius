@@ -25,6 +25,10 @@ cd "$dir/repo"
 echo one > backend/src/main/A.java
 touch backend/pom.xml
 
+# The world's tracks need the Europe extract, which the world's tiles don't download: the hint names the call that does
+hint=$(bash -c 'cd "$1" && source scripts/lib/backend-jar.sh && WORK="$2" && current_copy europe rail world' _ "$root" \
+  "$dir/work" 2>&1) && fail "a copy without its extract"
+grep -q 'run scripts/rail-tiles.sh europe extracts first' <<< "$hint" || fail "the hint does not fetch Europe: $hint"
 # As the scripts call it: prints what the jar holds
 call() { bash -c 'set -euo pipefail; source "$1/scripts/lib/backend-jar.sh"; jar=$(backend_jar); cat "$jar"' _ "$root"; }
 expect() { # expect <content> <Maven runs since the last time> <what is tested>
