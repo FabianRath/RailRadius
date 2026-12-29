@@ -63,7 +63,7 @@ final class StationMerges {
         Station canonical = betterConnected(StationPair.of(s1, s2));
         Station alias = canonical == s1 ? s2 : s1;
         mergeInto(alias, canonical);
-        log.info("  MERGED: '{}' ({}) -> '{}' ({}) [{}]",
+        log.debug("  MERGED: '{}' ({}) -> '{}' ({}) [{}]",
                 alias.getId(), alias.getName(), canonical.getId(), canonical.getName(), reason);
         canonical.setName(withoutPlatform(canonical.getName()));
         return true;
