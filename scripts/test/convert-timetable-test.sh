@@ -75,6 +75,15 @@ days-1010000,1,0,1,0,0,0,0,20260922,20261221'
 [[ "$(file calendar.txt)" == "$expected" ]] || fail "calendar with days differs:"$'\n'"$(file calendar.txt)"
 [[ "$(file routes.txt | wc -l)" == 2 ]] || fail "a part got a route of its own"
 grep -q '^T1~beta,23:50:00,24:10:00,beta,2$' <(file stop_times.txt) || fail "the part's stop times differ"
+# A train without days of its own runs daily, so its part would double it; two parts must not share a day either
+printf 'vietnam;T1;Mo,We;Bêta\n' > "$dir/days.txt"
+convert > /dev/null 2> "$dir/err.txt" && fail "a part of a daily train did not fail"
+grep -q 'T1~beta runs on a day T1 runs too' "$dir/err.txt" \
+  || fail "the daily overlap was not named: $(cat "$dir/err.txt")"
+printf 'vietnam;T1;Tu\nvietnam;T1;Mo;Bêta\nvietnam;T1;Mo;Gamma\n' > "$dir/days.txt"
+convert > /dev/null 2> "$dir/err.txt" && fail "two parts on the same day did not fail"
+grep -q 'T1~gamma runs on a day T1 runs too' "$dir/err.txt" \
+  || fail "the parts' overlap was not named: $(cat "$dir/err.txt")"
 printf 'other;T2;Mo\n' > "$dir/days.txt"
 
 rm "$dir/gtfs_vietnam.zip"
