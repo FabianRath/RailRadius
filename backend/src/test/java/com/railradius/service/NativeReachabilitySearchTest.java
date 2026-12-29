@@ -90,7 +90,7 @@ class NativeReachabilitySearchTest {
 
         assertThat(rounds).noneMatch(round -> round.containsKey("omega:O1"));
         assertThat(result.path("omega:O1")).contains(new CompactResult.PathSummary(0, 0, false, false));
-        assertThat(result.journey("omega:O1", 0).path().getConnections()).isEmpty();
+        assertThat(result.journey("omega:O1", 0).rideList().rides()).isEmpty();
     }
 
     // germany:GK is not in the first store, so a search on its stale copy would find nothing

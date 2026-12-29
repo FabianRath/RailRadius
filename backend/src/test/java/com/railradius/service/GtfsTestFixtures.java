@@ -1,7 +1,6 @@
 package com.railradius.service;
 
 import com.railradius.dto.FlaggedStation;
-import com.railradius.model.JourneyPath;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -35,7 +34,8 @@ final class GtfsTestFixtures {
     private GtfsTestFixtures() {}
 
     /** A journey by value: {@link ServiceDays} compares its words by identity. */
-    record JourneyValue(JourneyPath path, boolean everyDay, List<Integer> epochDays) {}
+    record JourneyValue(String startId, List<CompactResult.Ride> rides, int durationMinutes, boolean everyDay,
+                        List<Integer> epochDays) {}
 
     static final int RAW_CACHE_MAX_ENTRIES = 100;
     private static final int SEARCH_PERMITS = 2;
@@ -154,8 +154,9 @@ final class GtfsTestFixtures {
         Map<String, JourneyValue> journeys = new HashMap<>();
         result.forEachStation((stationId, path) -> {
             CompactResult.Journey journey = result.journey(stationId, path.transfers());
-            journeys.put(stationId, new JourneyValue(journey.path(), journey.runningDays() == ServiceDays.EVERY_DAY,
-                    journey.runningDays().epochDays().boxed().toList()));
+            ServiceDays days = journey.rideList().runningDays();
+            journeys.put(stationId, new JourneyValue(journey.startId(), journey.rideList().rides(),
+                    journey.durationMinutes(), days == ServiceDays.EVERY_DAY, days.epochDays().boxed().toList()));
         });
         return journeys;
     }

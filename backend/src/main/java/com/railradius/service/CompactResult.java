@@ -1,8 +1,5 @@
 package com.railradius.service;
 
-import com.railradius.model.Connection;
-import com.railradius.model.JourneyPath;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -33,8 +30,8 @@ final class CompactResult {
      */
     record PathSummary(int transfers, int durationMinutes, boolean estimated, boolean untimed) {}
 
-    /** A path's stations and connections, the exact days on which the whole journey runs, and each ride's days. */
-    record Journey(JourneyPath path, ServiceDays runningDays, List<JourneyRunningDays.RideDays> rideDays) {}
+    /** A path from startId: its rides with their days, and its duration. */
+    record Journey(String startId, RideList rideList, int durationMinutes) {}
 
     /**
      * A ride as positions in the {@link LineNetwork}, for a timetabled train the store's: its trip and the events it is
@@ -226,8 +223,7 @@ final class CompactResult {
 
     /** The journey ending with the ride of label, or the start's empty one for {@link #NO_LABEL}. */
     private Journey journey(int last) {
-        boolean start = last == NO_LABEL;
-        return journey(lines, startId, rideList(last), start ? 0 : labels.durationMinutes()[last]);
+        return new Journey(startId, rideList(last), last == NO_LABEL ? 0 : labels.durationMinutes()[last]);
     }
 
     /**
@@ -238,30 +234,12 @@ final class CompactResult {
         JourneyRunningDays.SoFar days = JourneyRunningDays.SoFar.START;
         List<JourneyRunningDays.RideDays> rideDays = new ArrayList<>();
         for (Ride ride : rides) {
-            JourneyRunningDays.SoFar after =
+            JourneyRunningDays.Added added =
                     JourneyRunningDays.withRide(days, store, ride.boardEvent(), ride.alightEvent(), graph, horizon);
-            rideDays.add(JourneyRunningDays.rideDays(days, after, store, ride.boardEvent(), ride.alightEvent(), graph,
-                    horizon));
-            days = after;
+            rideDays.add(added.ride());
+            days = added.soFar();
         }
         return new RideList(rides, days.days(), rideDays);
-    }
-
-    /** The journey of the rides from startId, which the first ride boards at; one transfer between two rides. */
-    static Journey journey(LineNetwork lines, String startId, RideList rideList, int durationMinutes) {
-        List<Connection> connections = new ArrayList<>();
-        for (Ride ride : rideList.rides()) {
-            for (int event = ride.boardEvent(); event < ride.alightEvent(); event++) {
-                connections.add(lines.store().legConnection(event));
-            }
-        }
-        JourneyPath path = JourneyPath.builder()
-                .stationIds(stationIds(lines, startId, rideList.rides()))
-                .connections(connections)
-                .transfers(Math.max(0, rideList.rides().size() - 1))
-                .totalDurationMinutes(durationMinutes)
-                .build();
-        return new Journey(path, rideList.runningDays(), rideList.rideDays());
     }
 
     /** The stations the rides pass from startId on, each stop once: the journey's path. */
