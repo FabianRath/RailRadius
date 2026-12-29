@@ -36,7 +36,11 @@ async function loadAdminPanel() {
 }
 
 function openAdminPanel() {
-    adminPanel ??= loadAdminPanel();
+    // A failed load is forgotten, so the next login tries again
+    adminPanel ??= loadAdminPanel().catch(error => {
+        adminPanel = undefined;
+        throw error;
+    });
     adminPanel.then(admin => admin.showAdminEntry());
 }
 
