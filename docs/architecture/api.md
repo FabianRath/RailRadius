@@ -75,7 +75,10 @@ Package `com.railradius.<sub>` lives in `backend/src/main/java/com/railradius/<s
 |---|---|---|
 | `RailRadiusController` | controller | Public API under `/api` |
 | `RailTileController` | controller | The rail-only basemap tiles under `/tiles/rail` (#93), outside the public API; gzipped tiles go out as stored, with `Content-Encoding: gzip` |
-| `AdminController` | controller | Admin/debug API under `/api/admin`, including `/debug/network` for the network graph (#325) |
+| `AdminController` | controller | Admin API under `/api/admin`: session, cache and usage statistics, timetable loads |
+| `AdminFeedController` | controller | `/api/admin/feeds`: feed downloads and alerts |
+| `AdminDebugController` | controller | `/api/admin/debug`: the debug overlay, the network graph (#325) and the landscape |
+| `DebugStations` | service | The debug overlay's stations (`DebugStation`): those with coordinates and an edge, the most connected first |
 | `AdminNetworkGraphView` | service | Builds the admin network graph (#325) from one served graph: every station a trip runs to or from, and each pair of stations a trip runs between without stopping once, whichever direction and however many trips |
 | `AdminLandscapeView` | service | Builds the admin landscape (#349) from one served graph and keeps it until another is served, holding that graph only weakly: the stations with a live train inside a box around Europe (36 to 72° N, 11° W to 40° E), with `DailyTrains`' counts, and `TrackTraffic`'s stretches of the connections between them |
 | `StationSearchIndex` | service | Station name search over the name variants of each station's name and translated names: trigram → station positions, in degree order: first the stations with a live train, then those only an expired feed's trains leave (#280), which `search` finds only in a mode other than live, then those only lines without timetable serve, found only in the network reach (#297). The index (`StationSearchIndex.Index`) is part of the `ServedGraph`, built by `StationSearchIndex.build` with it; `search` reads the one served now |
