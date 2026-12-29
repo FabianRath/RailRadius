@@ -51,7 +51,8 @@ record FeedProfile(FeedTimespan timespan, Collection<ServedPlace> stations, Map<
 
         GtfsStopLoader stopLoader = new GtfsStopLoader();
         Map<String, GtfsStopLoader.GtfsStop> stops = stopLoader.load(zipFile);
-        stopLoader.applyOverrides(stops, source, StopNameTranslations.empty(), new ArrayList<>());
+        // Read although no name is compared: the load drops a feed with a damaged translations.txt, so refuse it here
+        stopLoader.applyOverrides(stops, source, StopNameTranslations.load(zipFile), new ArrayList<>());
         int shiftMinutes = FeedClock.read(zipFile, firstDay).shiftSeconds(firstDay) / GtfsTime.SECONDS_PER_MINUTE;
         Map<String, ServedPlace> stations = new HashMap<>();
         Map<Long, Integer> departures = new HashMap<>();

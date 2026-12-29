@@ -21,12 +21,9 @@ record StopNameTranslations(Map<String, Set<String>> byStopId, Map<String, Set<S
     private static final String STOP_NAME_FIELD = "stop_name";
     private static final String ENGLISH = "en";
 
-    static StopNameTranslations empty() {
-        return new StopNameTranslations(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
-    }
-
     static StopNameTranslations load(ZipFile zipFile) throws IOException {
-        StopNameTranslations translations = empty();
+        StopNameTranslations translations = new StopNameTranslations(
+                new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
         try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "translations.txt")) {
             int tableCol = csv.column("table_name");
             int fieldCol = csv.column("field_name");
