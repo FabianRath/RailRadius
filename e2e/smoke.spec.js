@@ -2,36 +2,17 @@
 // frontend/test/ can't reach, i.e. the modules that touch the page, the stream over HTTP, the engine's worker and
 // MapLibre. Alpha Central reaches Beta City with one change (backend/src/test/resources/gtfs-mini/README.md).
 import { expect, test } from '@playwright/test';
+import {
+    DESTINATION, expectStationsReached, holdBack, JOURNEY_URL, openJourneyToDestination, openPage, searchFromStart,
+    searchOnServer, START_ID, START_NAME, STREAM_PATH, watchSearches
+} from './helpers.js';
 
-const START_NAME = 'Alpha Central';
-const START_ID = 'alpha:A1';
-const DESTINATION = 'Beta City';
 const OTHER_START_NAME = 'Alpha West';
 const OTHER_START_ID = 'alpha:A4';
 // Chain Junction Hbf and Epsilon Junction, 180 km apart and as well connected
 const SHARED_NAME = 'Junction';
-const STREAM_PATH = '/api/reachability/stations';
-const BROWSER_SEARCH_PATH = '/api/browser-searches';
-const JOURNEY_URL = '**/api/reachability/journey**';
 const LABELS_URL = '**/api/station-labels**';
 const NARROW_PHONE = { width: 360, height: 800 };
-
-/** Records which way the page searched: the server's stream, or the browser engine, which reports each search. */
-function watchSearches(page) {
-    const seen = { stream: 0, browser: 0 };
-    page.on('request', request => {
-        const path = new URL(request.url()).pathname;
-        if (path === STREAM_PATH) seen.stream++;
-        if (path === BROWSER_SEARCH_PATH) seen.browser++;
-    });
-    return seen;
-}
-
-/** Opens the page and waits until it listens: main.js wires the form once the map has loaded and shows its buttons. */
-async function openPage(page, path = '/') {
-    await page.goto(path);
-    await expect(page.locator('#themeToggle')).toBeVisible();
-}
 
 /** The mini profile has no Krems Bahnhof, Austria's example, so its lookup gets Alpha Central. */
 async function answerExampleLookup(page) {
@@ -40,42 +21,8 @@ async function answerExampleLookup(page) {
     }));
 }
 
-/** Holds the matching request back; the answered function sends it on and waits until the page has its answer. */
-async function holdBack(page, url) {
-    let release;
-    const released = new Promise(resolve => { release = resolve; });
-    await page.route(url, async route => {
-        await released;
-        await route.continue();
-    });
-    return async () => {
-        const answered = page.waitForResponse(url);
-        release();
-        await answered;
-    };
-}
-
-async function searchFromStart(page) {
-    await page.locator('#searchInput').fill(START_NAME);
-    await page.locator(`#stationResults .station-item[data-id="${START_ID}"]`).click();
-    await page.locator('#transferInput').fill('2');
-    await page.locator('#calculateBtn').click();
-}
-
-async function expectStationsReached(page) {
-    await expect(page.locator('#reachableCount')).toHaveText(/^[1-9]\d*$/);
-    await expect(page.locator('#resultsSection')).toBeEnabled();
-}
-
 async function expectNoWiderThanTheScreen(page) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-}
-
-async function openJourneyToDestination(page) {
-    await page.locator('#resultsSection').click();
-    await page.locator('#resultListRows .result-row', { hasText: DESTINATION }).click();
-    await expect(page.locator('#stationDetailsBody .journey-dest')).toContainText(DESTINATION);
-    await expect(page.locator('#stationDetailsBody .train-badge').first()).toBeVisible();
 }
 
 test.describe('in Austria', () => {
@@ -208,11 +155,6 @@ test('a single station reached is counted in the singular', async ({ page }) => 
     await expect(page.locator('#reachableCount')).toHaveText('1');
     await expect(page.locator('#reachableUnit')).toHaveText('station');
 });
-
-/** Without the engine's data the page searches on the server. */
-async function searchOnServer(page) {
-    await page.route('**/api/browser-data**', route => route.abort());
-}
 
 test('a search streamed by the server lists its stations and opens a journey', async ({ page }) => {
     await searchOnServer(page);
@@ -375,25 +317,13 @@ test('a journey warns of missing common days, estimated trains and round trips',
     await expect(details.locator('.journey-train-days.is-breaking')).toHaveCount(1);
 });
 
-/** Holds back the next journey answer until release() is called. */
-async function holdNextJourney(page) {
-    let release;
-    const released = new Promise(resolve => { release = resolve; });
-    await page.route(JOURNEY_URL, async route => {
-        const response = await route.fetch();
-        await released;
-        await route.fulfill({ response });
-    }, { times: 1 });
-    return release;
-}
-
 test('a journey that loads late does not replace the one picked after it', async ({ page }) => {
     await searchOnServer(page);
     await openPage(page);
     await searchFromStart(page);
     await expectStationsReached(page);
     await page.locator('#resultsSection').click();
-    const release = await holdNextJourney(page);
+    const release = await holdBack(page, JOURNEY_URL, { times: 1 });
     const lateRequest = page.waitForRequest(JOURNEY_URL);
     await page.locator('#resultListRows .result-row').filter({ hasNotText: DESTINATION }).first().click();
     await lateRequest;
@@ -401,9 +331,7 @@ test('a journey that loads late does not replace the one picked after it', async
     const destination = page.locator('#stationDetailsBody .journey-dest');
     await expect(destination).toContainText(DESTINATION);
 
-    const lateAnswer = page.waitForResponse(JOURNEY_URL);
-    release();
-    await (await lateAnswer).finished();
+    await release();
 
     await expect(destination).toContainText(DESTINATION);
 });
@@ -421,15 +349,13 @@ test('a new search closes the open journey and drops one still loading', async (
     await expectStationsReached(page);
 
     await page.locator('#resultsSection').click();
-    const release = await holdNextJourney(page);
+    const release = await holdBack(page, JOURNEY_URL, { times: 1 });
     const lateRequest = page.waitForRequest(JOURNEY_URL);
     await page.locator('#resultListRows .result-row').first().click();
     await lateRequest;
     await page.locator('#transferInput').fill('0');
     await page.locator('#calculateBtn').click();
-    const lateAnswer = page.waitForResponse(JOURNEY_URL);
-    release();
-    await (await lateAnswer).finished();
+    await release();
 
     await expect(page.locator('#resultList')).toBeVisible();
     await expect(page.locator('#stationDetailsBody')).toBeHidden();
