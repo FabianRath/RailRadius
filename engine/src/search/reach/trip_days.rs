@@ -56,31 +56,23 @@ impl Days {
 
     /// Adds days from the stop on to the round's; false if that takes more steps than there are.
     fn add(&mut self, stop: usize, days: u64) -> bool {
-        let mut steps = [(UNUSED, 0u64); ROUND_STEPS + 1];
-        let (mut kept, mut before, mut last, mut i) = (0, 0, 0, 0);
-        let mut push = |begins: u8, days: u64| {
-            if days != last {
-                steps[kept] = (begins, days);
-                last = days;
-                kept += 1;
+        let stop = stop as u8;
+        let mut steps = [(UNUSED, 0u64); ROUND_STEPS];
+        let (mut count, mut last, mut next) = (0, 0, 0);
+        while let Some(begins) =
+            self.round_stop.into_iter().chain([stop]).filter(|&at| at >= next && at != UNUSED).min()
+        {
+            let there = self.round_at(usize::from(begins)) | if begins >= stop { days } else { 0 };
+            if there != last {
+                if count == ROUND_STEPS {
+                    return false;
+                }
+                steps[count] = (begins, there);
+                (last, count) = (there, count + 1);
             }
-        };
-        while i < ROUND_STEPS && usize::from(self.round_stop[i]) <= stop {
-            before = self.round_days[i];
-            if usize::from(self.round_stop[i]) < stop {
-                push(self.round_stop[i], before);
-            }
-            i += 1;
+            next = begins + 1;
         }
-        push(stop as u8, before | days);
-        while i < ROUND_STEPS && self.round_stop[i] != UNUSED {
-            push(self.round_stop[i], self.round_days[i] | days);
-            i += 1;
-        }
-        if kept > ROUND_STEPS {
-            return false;
-        }
-        for (i, &(begins, days)) in steps[..ROUND_STEPS].iter().enumerate() {
+        for (i, &(begins, days)) in steps.iter().enumerate() {
             (self.round_stop[i], self.round_days[i]) = (begins, days);
         }
         true
