@@ -146,7 +146,7 @@ class UntimedLinesTest {
 
         Files.writeString(file, "{");
         for (Path unusable : List.of(file, tempDir.resolve("missing.json"))) {
-            LineNetwork network = new UntimedLines(unusable.toString(), new CountryLocator())
+            LineNetwork network = new UntimedLines(unusable.toString(), GtfsTestFixtures.worldCountryLocator())
                     .joinedTo(List.copyOf(graph.getAllStations().values()), graph.timetableStore());
             assertThat(network.addedStations()).isEmpty();
             assertThat(network.tripCount()).isEqualTo(graph.timetableStore().tripCount());

@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
+import java.util.function.BinaryOperator;
 import java.util.function.UnaryOperator;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -38,6 +39,7 @@ final class GtfsTestFixtures {
     record JourneyValue(JourneyPath path, boolean everyDay, List<Integer> epochDays) {}
 
     static final int RAW_CACHE_MAX_ENTRIES = 100;
+    private static final double THINNED_OUT_SHARE = 0.35;
     private static final int SEARCH_PERMITS = 2;
     private static final int MAX_QUEUED_SEARCHES = 6;
     private static final int TRIP_BATCH_SIZE = 100_000;
@@ -63,24 +65,13 @@ final class GtfsTestFixtures {
     private static final Duration WAIT_CHECK = Duration.ofMillis(50);
 
     static TransitGraph load(Path tempDir, String... feedFolders) throws IOException {
-        return load(tempDir, TRIP_BATCH_SIZE, TODAY, feedFolders);
-    }
-
-    /** Like {@link #load(Path, String...)}, with stop_times handed to the loader in batches of this many trips. */
-    static TransitGraph load(Path tempDir, int tripBatchSize, String... feedFolders) throws IOException {
-        return load(tempDir, tripBatchSize, TODAY, feedFolders);
+        return load(tempDir, TODAY, feedFolders);
     }
 
     /** Like {@link #load(Path, String...)}, with the given day as today. */
     static TransitGraph load(Path tempDir, LocalDate today, String... feedFolders) throws IOException {
-        return load(tempDir, TRIP_BATCH_SIZE, today, feedFolders);
-    }
-
-    private static TransitGraph load(Path tempDir, int tripBatchSize, LocalDate today, String... feedFolders)
-            throws IOException {
         TransitGraph graph = TransitGraph.withToday(today);
-        dataService(tempDir, graph, reachabilityCache(graph), tripBatchSize,
-                feedFolders).loadFromFiles();
+        dataService(tempDir, graph, feedFolders).loadFromFiles();
         return graph;
     }
 
@@ -135,7 +126,6 @@ final class GtfsTestFixtures {
         return network;
     }
 
-    /** Per station of the result, the journey of each of its paths in order. */
     /** The info of the store trip with this ID; the served graph finds infos by trip index only (#35). */
     static Optional<TripInfo> tripInfo(ServedGraph served, String tripId) {
         TimetableStore store = served.store();
@@ -150,6 +140,7 @@ final class GtfsTestFixtures {
         return IntStream.range(0, store.tripCount()).filter(trip -> store.tripId(trip).equals(tripId));
     }
 
+    /** Per station of the result, the journey of each of its paths in order. */
     static Map<String, List<JourneyValue>> journeys(CompactResult result) {
         Map<String, List<JourneyValue>> journeys = new HashMap<>();
         result.forEachStation((stationId, paths) -> journeys.put(stationId, paths.stream()
@@ -163,7 +154,8 @@ final class GtfsTestFixtures {
     /** A GtfsDataService that loads the given feeds into the graph; nothing is loaded yet. */
     static GtfsDataService dataService(Path tempDir, TransitGraph graph, ReachabilityCache reachabilityCache,
                                        String... feedFolders) throws IOException {
-        return dataService(tempDir, graph, reachabilityCache, TRIP_BATCH_SIZE, feedFolders);
+        return dataService(tempDir, graph, reachabilityCache, feedLoader(TRIP_BATCH_SIZE), new GtfsLoadProgress(),
+                feedFolders);
     }
 
     /** Like {@link #dataService(Path, TransitGraph, ReachabilityCache, String...)}. */
@@ -174,7 +166,8 @@ final class GtfsTestFixtures {
     /** Like {@link #dataService(Path, TransitGraph, String...)}, reporting its loads to the given progress. */
     static GtfsDataService dataService(Path tempDir, TransitGraph graph, GtfsLoadProgress loadProgress,
                                        String... feedFolders) throws IOException {
-        return dataService(tempDir, graph, reachabilityCache(graph), TRIP_BATCH_SIZE, loadProgress, feedFolders);
+        return dataService(tempDir, graph, reachabilityCache(graph), feedLoader(TRIP_BATCH_SIZE), loadProgress,
+                feedFolders);
     }
 
     /** Like {@link #dataService(Path, TransitGraph, String...)}, parsing the feeds on feedParser. */
@@ -182,17 +175,6 @@ final class GtfsTestFixtures {
                                        String... feedFolders) throws IOException {
         return dataService(tempDir, graph, reachabilityCache(graph), feedLoader(TRIP_BATCH_SIZE, feedParser),
                 new GtfsLoadProgress(), feedFolders);
-    }
-
-    private static GtfsDataService dataService(Path tempDir, TransitGraph graph, ReachabilityCache reachabilityCache,
-                                               int tripBatchSize, String... feedFolders) throws IOException {
-        return dataService(tempDir, graph, reachabilityCache, tripBatchSize, new GtfsLoadProgress(), feedFolders);
-    }
-
-    private static GtfsDataService dataService(Path tempDir, TransitGraph graph, ReachabilityCache reachabilityCache,
-                                               int tripBatchSize, GtfsLoadProgress loadProgress,
-                                               String... feedFolders) throws IOException {
-        return dataService(tempDir, graph, reachabilityCache, feedLoader(tripBatchSize), loadProgress, feedFolders);
     }
 
     private static GtfsDataService dataService(Path tempDir, TransitGraph graph, ReachabilityCache reachabilityCache,
@@ -253,15 +235,33 @@ final class GtfsTestFixtures {
      * tests that compare a feed with a slightly different version of itself.
      */
     static TransitGraph loadEdited(Path tempDir, String feedFolder, UnaryOperator<String> edit) throws IOException {
-        Path edited = Files.createDirectories(tempDir.resolve("edited"));
-        try (Stream<Path> files = Files.list(resource("gtfs-mini/" + feedFolder))) {
-            for (Path file : files.toList()) {
-                Files.writeString(edited.resolve(file.getFileName()), edit.apply(Files.readString(file)));
-            }
-        }
+        Path edited = editedFolder(tempDir, feedFolder, (name, text) -> edit.apply(text));
         zipFolder(edited, Files.createDirectories(tempDir.resolve("gtfs")).resolve(zipName(feedFolder)));
         // No folders: the data service loads the zip already in tempDir/gtfs
         return load(tempDir);
+    }
+
+    /** A copy of the feed folder's files in a new folder under tempDir, each passed through edit (file name, text). */
+    static Path editedFolder(Path tempDir, String feedFolder, BinaryOperator<String> edit) throws IOException {
+        Path edited = Files.createTempDirectory(Files.createDirectories(tempDir), feedFolder);
+        try (Stream<Path> files = Files.list(resource("gtfs-mini/" + feedFolder))) {
+            for (Path file : files.toList()) {
+                String name = file.getFileName().toString();
+                Files.writeString(edited.resolve(name), edit.apply(name, Files.readString(file)));
+            }
+        }
+        return edited;
+    }
+
+    /** A zip of a feed written inline, as file name and text of each of its files. */
+    static Path zipOf(Path tempDir, Map<String, String> files) throws IOException {
+        Path folder = Files.createDirectory(tempDir.resolve("feed"));
+        for (Map.Entry<String, String> file : files.entrySet()) {
+            Files.writeString(folder.resolve(file.getKey()), file.getValue());
+        }
+        Path zip = tempDir.resolve("feed.zip");
+        zipFolder(folder, zip);
+        return zip;
     }
 
     private static GtfsFeedLoader feedLoader(int tripBatchSize) {
@@ -281,6 +281,20 @@ final class GtfsTestFixtures {
 
     static CountryLocator countryLocator() throws IOException {
         return new CountryLocator(Files.newInputStream(resource(BORDERS_FILE)));
+    }
+
+    /** The app's borders of the whole world, not the made-up test ones. */
+    static CountryLocator worldCountryLocator() {
+        return WorldBorders.LOCATOR;
+    }
+
+    /** The thinned-out rule with the app's default share. */
+    static ThinningCheck thinningCheck() {
+        return new ThinningCheck(THINNED_OUT_SHARE);
+    }
+
+    static FeedGate feedGate() throws IOException {
+        return new FeedGate(thinningCheck(), countryLocator());
     }
 
     /** The binary cache store that a {@link #dataService} in tempDir writes to. */
