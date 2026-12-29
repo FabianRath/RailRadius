@@ -94,19 +94,6 @@ class StationNameSourcesTest {
     }
 
     @Test
-    void theTitlesAreFreshUntilTheOldestOfThemIsDue() {
-        WikipediaTitles titles = new WikipediaTitles();
-        LocalDate first = LocalDate.of(2026, 12, 2), second = LocalDate.of(2026, 12, 9);
-        titles.put("Q42", first, LANGUAGES, Map.of());
-        titles.put("Q490", second, LANGUAGES, Map.of());
-
-        LocalDate freshUntil = titles.freshUntil(List.of("Q42", "Q490"));
-
-        assertThat(titles.due(List.of("Q42", "Q490"), LANGUAGES, freshUntil)).isEmpty();
-        assertThat(titles.due(List.of("Q42", "Q490"), LANGUAGES, freshUntil.plusDays(1))).containsExactly("Q42");
-    }
-
-    @Test
     void onlyCitiesAndTownsAskForWikipediaTitles() throws IOException {
         Path extract = extract("italy", new long[] {1, 2, 3, 4, 5},
                 NAME, MONZA, PLACE, TOWN, WIKIDATA, Q42, 0,

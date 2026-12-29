@@ -32,6 +32,19 @@ class WikipediaTitlesTest {
     }
 
     @Test
+    void theTitlesAreFreshUntilTheOldestOfThemIsDue() {
+        WikipediaTitles titles = new WikipediaTitles();
+        LocalDate first = LocalDate.of(2026, 12, 2), second = LocalDate.of(2026, 12, 9);
+        titles.put("Q42", first, EN_DE, Map.of());
+        titles.put("Q490", second, EN_DE, Map.of());
+
+        LocalDate freshUntil = titles.freshUntil(List.of("Q42", "Q490"));
+
+        assertThat(titles.due(List.of("Q42", "Q490"), EN_DE, freshUntil)).isEmpty();
+        assertThat(titles.due(List.of("Q42", "Q490"), EN_DE, freshUntil.plusDays(1))).containsExactly("Q42");
+    }
+
+    @Test
     void titlesSurviveTheCacheFile() throws IOException {
         Path file = tempDir.resolve("titles.json");
         WikipediaTitles titles = new WikipediaTitles();

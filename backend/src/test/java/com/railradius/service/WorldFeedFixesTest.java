@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.model.Connection;
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -33,12 +34,13 @@ class WorldFeedFixesTest {
         RailNetwork network = GtfsTestFixtures.network(tempDir, "testthai");
 
         // Bangkok's 06:00 is the reference clock's 00:00 (#242), so the runs leave 0, 20, 40, 60 and 90 min after it
-        assertThat(TestNetwork.connections(network, "testthai:TB", "testthai:TN"))
-                .filteredOn(connection -> connection.getTripId().startsWith("testthai:TT2"))
+        List<Connection> headways = TestNetwork.connections(network, "testthai:TB", "testthai:TN").stream()
+                .filter(connection -> connection.getTripId().startsWith("testthai:TT2"))
+                .toList();
+        assertThat(headways)
                 .extracting(connection -> connection.getDepartureTimeSeconds() / 60)
                 .containsExactlyInAnyOrder(0, 20, 40, 60, 90);
-        assertThat(TestNetwork.connections(network, "testthai:TB", "testthai:TN"))
-                .filteredOn(connection -> connection.getTripId().startsWith("testthai:TT2"))
+        assertThat(headways)
                 .allSatisfy(connection -> assertThat(connection.getArrivalTimeSeconds()
                         - connection.getDepartureTimeSeconds()).isEqualTo(30 * 60));
     }
@@ -67,10 +69,7 @@ class WorldFeedFixesTest {
         assertThat(graph.getStation("testthai:TB").getName()).isEqualTo("Bangkok");
         assertThat(graph.getStation("testthai:TN").getName()).isEqualTo("Rangsit");
         assertThat(graph.served().translatedNamesOf("testthai:TB")).contains("กรุงเทพ");
-        TimetableStore store = graph.served().store();
-        int trip = IntStream.range(0, store.tripCount())
-                .filter(t -> store.tripId(t).equals("testthai:TT1")).findFirst().orElseThrow();
-        TripInfo info = graph.served().tripInfo(trip).orElseThrow();
+        TripInfo info = GtfsTestFixtures.tripInfo(graph.served(), "testthai:TT1").orElseThrow();
         assertThat(info.operator()).isEqualTo("Thai Rail");
         assertThat(info.headsign()).isEqualTo("Ayutthaya");
     }

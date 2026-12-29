@@ -120,8 +120,7 @@ class FeedGateTest {
     }
 
     private FeedGate.Verdict verdict(Path download, LocalDate today) throws IOException {
-        FeedGate gate = new FeedGate(new ThinningCheck(0.35), GtfsTestFixtures.countryLocator());
-        return gate.judge(profile(download, today).orElseThrow(),
+        return GtfsTestFixtures.feedGate().judge(profile(download, today).orElseThrow(),
                 profile(zeta(name -> false, UnaryOperator.identity()), today), today);
     }
 
@@ -136,14 +135,8 @@ class FeedGateTest {
     }
 
     private Path zeta(Predicate<String> edited, UnaryOperator<String> edit) throws IOException {
-        Path folder = Files.createTempDirectory(tempDir, "zeta");
-        try (var files = Files.list(GtfsTestFixtures.resource("gtfs-mini/zeta"))) {
-            for (Path file : files.toList()) {
-                String text = Files.readString(file);
-                String name = file.getFileName().toString();
-                Files.writeString(folder.resolve(name), edited.test(name) ? edit.apply(text) : text);
-            }
-        }
+        Path folder = GtfsTestFixtures.editedFolder(tempDir, "zeta",
+                (name, text) -> edited.test(name) ? edit.apply(text) : text);
         Path zip = Files.createTempFile(tempDir, "zeta", ".zip");
         GtfsTestFixtures.zipFolder(folder, zip);
         return zip;
