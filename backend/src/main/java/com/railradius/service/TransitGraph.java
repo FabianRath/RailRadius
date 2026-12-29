@@ -2,12 +2,16 @@ package com.railradius.service;
 
 import com.railradius.util.GtfsTime;
 import com.railradius.model.Station;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.nio.file.Path;
 import java.time.InstantSource;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import java.util.stream.IntStream;
 
 /**
@@ -21,14 +25,27 @@ public class TransitGraph {
 
     private volatile ServedGraph served = ServedGraph.EMPTY;
     private final InstantSource clock;
+    // Asked at each load, not kept, as the name data takes 20 MB of heap
+    private final Supplier<StationNameLocalizer> nameLocalizer;
 
+    @Autowired
+    public TransitGraph(@Value(StationNameLocalizer.FILE_SETTING) String namesFile) {
+        this(InstantSource.system(), () -> StationNameLocalizer.read(Path.of(namesFile)));
+    }
+
+    /** Without name data. */
     public TransitGraph() {
         this(InstantSource.system());
     }
 
     /** {@code clock} says which days are past (B31). */
     TransitGraph(InstantSource clock) {
+        this(clock, () -> new StationNameLocalizer(StationNameData.EMPTY));
+    }
+
+    TransitGraph(InstantSource clock, Supplier<StationNameLocalizer> nameLocalizer) {
         this.clock = clock;
+        this.nameLocalizer = nameLocalizer;
     }
 
     /** A graph whose today is fixed, so a search gives the same result on every day it runs. */
@@ -48,7 +65,7 @@ public class TransitGraph {
 
     /** Like {@link #serve(BinaryCacheStore.BinaryCacheData)}, with lines without timetable for the network reach. */
     void serve(BinaryCacheStore.BinaryCacheData data, LineNetwork lines) {
-        served = ServedGraph.of(data, lines);
+        served = ServedGraph.of(data, lines, nameLocalizer.get());
     }
 
     public Station getStation(String stopId) {

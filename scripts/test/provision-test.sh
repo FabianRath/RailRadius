@@ -14,7 +14,7 @@ printf '*filter\n:ufw-before-input - [0:0]\n-A ufw-before-input -i lo -j ACCEPT\
 printf '*filter\n:ufw6-before-input - [0:0]\n-A ufw6-before-input -i lo -j ACCEPT\nCOMMIT\n' > "$root/etc/ufw/before6.rules"
 echo 'ssh-ed25519 AAAA admin@laptop' > "$root/home/admin/.ssh/authorized_keys"
 
-stub apt-get 'echo "apt-get frontend=${DEBIAN_FRONTEND:-}" >> "'"$calls"'"'
+stub apt-get 'echo "apt-get frontend=${DEBIAN_FRONTEND:-}" >> "'"$calls"'"; [[ $1 != update || -z "${UPDATE_FAIL:-}" ]]'
 stub debconf-set-selections 'echo "debconf $(cat)" >> "'"$calls"'"'
 stub chown
 stub systemctl "case \"\$*\" in is-enabled*) [[ ! -f '$dir/rsyslog-off' ]];; disable*rsyslog*) touch '$dir/rsyslog-off';; esac"
@@ -102,12 +102,24 @@ called "chown root:railradius-refresh $root/etc/railradius-refresh" || fail "fee
 
 out=$(run)
 ! grep -q 'wrote' <<< "$out" || fail "second run wrote files: $(grep wrote <<< "$out")"
-for c in useradd "apt-get update" "restart caddy" "restart systemd-journald" "disable --now rsyslog" \
+for c in useradd "restart caddy" "restart systemd-journald" "disable --now rsyslog" \
   "try-reload-or-restart ssh"; do
   ! grep -q "$c" "$calls" || fail "second run ran $c"
 done
 [[ $(grep -c 'connlimit-above' "$root/etc/ufw/before.rules") == 1 ]] || fail "connection cap added twice"
 [[ $(grep -c 'connlimit-above' "$root/etc/ufw/before6.rules") == 1 ]] || fail "IPv6 connection cap added twice"
+
+# A cap changed in the script replaces the one in the rules file, which the older script's mark does not keep
+sed -i 's/connlimit-above 100 /connlimit-above 50 /' "$root/etc/ufw/before.rules"
+run > /dev/null
+grep -q 'connlimit-above 100 ' "$root/etc/ufw/before.rules" || fail "changed connection cap not written"
+[[ $(grep -c 'connlimit' "$root/etc/ufw/before.rules") == $(grep -c 'connlimit' "$root/etc/ufw/before6.rules") ]] \
+  || fail "old connection cap or a second mark left"
+[[ $(tail -n 1 "$root/etc/ufw/before.rules") == COMMIT ]] || fail "COMMIT lost with the old cap"
+sed -i '/connlimit-above/d' "$root/etc/ufw/before.rules"
+run > /dev/null
+grep -q 'connlimit-above 100 ' "$root/etc/ufw/before.rules" || fail "removed connection cap not written again"
+[[ $(tail -n 1 "$root/etc/ufw/before.rules") == COMMIT ]] || fail "COMMIT lost with a mark without its rule"
 
 echo 'zeta;https://example.net/zeta.zip' > "$root/etc/railradius-refresh/gtfs-feeds.txt"
 # A .prev frontend from a deploy before GHSA-x7ww-3jj4-m2gh, the app user's, becomes root's too
@@ -131,6 +143,14 @@ out=$(run)
 called "systemctl restart railradius" || fail "not restarted after the unit changed"
 grep -q 'lacks SERVER_ADDRESS' <<< "$out" || fail "no warning without SERVER_ADDRESS"
 
+# A file that can't be installed stops the run: nothing is reported written, nothing restarted on the old file
+echo '# old' > "$root/etc/caddy/Caddyfile"
+stub install '[[ ${*: -1} != */etc/caddy/Caddyfile ]] || exit 1; exec '"'$(command -v install)'"' "$@"'
+! out=$(run 2> /dev/null) || fail "went on after install failed"
+! grep -q 'wrote /etc/caddy/Caddyfile' <<< "$out" || fail "reported the Caddyfile written although install failed"
+! called "systemctl restart caddy" || fail "Caddy restarted on the old Caddyfile"
+rm "$bin/install"
+
 # SSH guard: no key or refused settings leave SSH as it is
 rm "$root/etc/ssh/sshd_config.d/10-railradius.conf"
 rm "$root/home/admin/.ssh/authorized_keys"
@@ -148,6 +168,12 @@ out=$(SUDO_USER=root run)
 grep -q 'SSH left as it is' <<< "$out" || fail "no warning when run as root"
 grep -q 'no deploy access' <<< "$out" || fail "no warning about deploy access when run as root"
 [[ ! -f "$root/etc/sudoers.d/railradius-deploy" ]] || fail "sudo rule written for root"
+
+# An update that failed is made up for by the next run, although Caddy's repository is in place then
+rm "$root/etc/apt/sources.list.d/caddy-stable.list"
+! UPDATE_FAIL=1 run > /dev/null 2>&1 || fail "went on after apt-get update failed"
+run > /dev/null
+called "apt-get update -q" || fail "no apt update after one that failed"
 
 for bad in "" "rr.example.net; rm -rf /" "-x" ".rr.example.net"; do
   ! run "$bad" > /dev/null 2>&1 || fail "accepted the domain '$bad'"

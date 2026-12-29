@@ -3,7 +3,8 @@
 // beyond the day the compiler last updated them, no positions. The Hanoi–Beijing train's Chinese stations are in
 // China's time, as China Railway publishes them (they match the China feed's Z6 within a minute).
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync,
+  writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
 const ARCHIVE_URL = 'https://codeload.github.com/elpwc/VietnamRailwayData/zip/refs/heads/main';
@@ -29,11 +30,15 @@ export const vietnam = {
     console.log('Downloading elpwc/VietnamRailwayData');
     const response = await fetch(ARCHIVE_URL);
     if (!response.ok) throw new Error(`${ARCHIVE_URL}: HTTP ${response.status}`);
+    // Unpacked aside and then renamed: an unzip that was cut off must not be taken for the source next time
+    const part = `${dir}.part`;
     rmSync(dir, { recursive: true, force: true });
-    mkdirSync(dir, { recursive: true });
-    const archive = join(dir, 'archive.zip');
+    rmSync(part, { recursive: true, force: true });
+    mkdirSync(part, { recursive: true });
+    const archive = join(part, 'archive.zip');
     writeFileSync(archive, Buffer.from(await response.arrayBuffer()));
-    execFileSync('unzip', ['-q', '-o', archive, '-d', dir]);
+    execFileSync('unzip', ['-q', '-o', archive, '-d', part]);
+    renameSync(part, dir);
     return timetables;
   },
 

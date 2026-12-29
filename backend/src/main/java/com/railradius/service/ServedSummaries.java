@@ -2,6 +2,7 @@ package com.railradius.service;
 
 import com.railradius.dto.Coverage;
 import com.railradius.dto.StationLabel;
+import com.railradius.model.Station;
 import com.railradius.util.BestGzipOutputStream;
 import com.railradius.util.ContentVersion;
 import lombok.extern.slf4j.Slf4j;
@@ -24,6 +25,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * The public answers that go over every station: built once per served graph, as they change only with it, and not
@@ -47,7 +49,7 @@ public class ServedSummaries {
 
     @Autowired
     public ServedSummaries(TransitGraph transitGraph, JsonMapper jsonMapper,
-                           @Value("${railradius.station-names.file:data/station-names.json}") String namesFile) {
+                           @Value(StationNameLocalizer.FILE_SETTING) String namesFile) {
         this(transitGraph, jsonMapper, () -> StationNameLocalizer.read(Path.of(namesFile)));
     }
 
@@ -168,7 +170,10 @@ public class ServedSummaries {
     }
 
     private JsonFile stationNamesFile(ServedGraph graph, StationNameLocalizer localizer, String language) {
-        return jsonFile(jsonMapper.writeValueAsBytes(localizer.names(graph.stations().values(), language)));
+        // Also the stations only lines without timetable serve (#297), which the network reach shows
+        List<Station> stations = Stream.concat(graph.stations().values().stream(),
+                graph.lines().addedStations().stream()).toList();
+        return jsonFile(jsonMapper.writeValueAsBytes(localizer.names(stations, language)));
     }
 
     private static JsonFile jsonFile(byte[] json) {

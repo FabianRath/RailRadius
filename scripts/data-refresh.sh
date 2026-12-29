@@ -81,6 +81,8 @@ build() {
     say "comparing it with the served one"
     step check || code=$?
     (( code == done_code || code == held )) || die "the comparison failed, see $dir/refresh.log"
+    # A store whose comparison did not end, as when it ran out of memory, must not be released by hand
+    touch "$dir/new/compared"
     cp "$dir/report.txt" "$dir/reports/$(date +%F).txt"
     if (( code == held )); then
         say "HELD, see $dir/report.txt"
@@ -91,7 +93,7 @@ build() {
 
 release() {
     local release out=$dir/outgoing
-    [[ -s "$dir/new/gtfs-store.bin" ]] || die "no built store to release"
+    [[ -s "$dir/new/gtfs-store.bin" && -f "$dir/new/compared" ]] || die "no built and compared store to release"
     # Copied aside first: outgoing/ never holds half an upload
     rm -rf "$out.part"
     mkdir "$out.part"
@@ -101,6 +103,9 @@ release() {
     (cd "$out.part" && sha256sum -- * > "$dir/SHA256SUMS" && mv "$dir/SHA256SUMS" .)
     rm -rf "$out"
     mv "$out.part" "$out"
+    # For the next report's new flags: the served store has no report beside it on the server
+    [[ ! -f "$dir/new/gtfs-store-sanity.json" ]] \
+        || cp "$dir/new/gtfs-store-sanity.json" "$dir/released-store-sanity.json"
     release=$dir/stores/$(date +%Y-%m-%dT%H%M%S)
     mv "$dir/new" "$release"
     find "$dir/stores" -mindepth 1 -maxdepth 1 -type d | sort -r | tail -n +$(( stores_kept + 1 )) \

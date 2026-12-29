@@ -2,6 +2,7 @@ import { API_BASE } from './config.js';
 
 const SEARCH_LIMIT = 50;
 const HTTP_NO_CONTENT = 204;
+const HTTP_CONFLICT = 409;
 // In an ETag, which also says how the answer was compressed
 const CONTENT_VERSION = /[0-9a-f]{16}/;
 
@@ -9,9 +10,10 @@ const CONTENT_VERSION = /[0-9a-f]{16}/;
 let adminToken = null;
 let pendingBrowserData = null;
 
-async function request(path, init = {}) {
+/** alsoAccepted: a status outside 2xx whose answer the caller reads. */
+async function request(path, init = {}, alsoAccepted = null) {
     const response = await fetch(API_BASE + path, init);
-    if (!response.ok) throw new Error(`HTTP ${response.status} for ${path}`);
+    if (!response.ok && response.status !== alsoAccepted) throw new Error(`HTTP ${response.status} for ${path}`);
     return response;
 }
 
@@ -227,6 +229,8 @@ export function resumeFeedAlert(source) {
     return adminJson(`/api/admin/feeds/${encodeURIComponent(source)}/alert-pause`, 'DELETE');
 }
 
-export function downloadFeed(source) {
-    return adminJson(`/api/admin/feeds/${encodeURIComponent(source)}/download`, 'POST');
+/** The result also when nothing was downloaded as a load or another download runs (HTTP 409), which says why. */
+export async function downloadFeed(source) {
+    const path = `/api/admin/feeds/${encodeURIComponent(source)}/download`;
+    return (await request(path, adminInit('POST'), HTTP_CONFLICT)).json();
 }

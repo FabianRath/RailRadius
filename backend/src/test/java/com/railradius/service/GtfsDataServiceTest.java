@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
@@ -57,6 +58,18 @@ class GtfsDataServiceTest {
         omega = GtfsTestFixtures.load(tempDir.resolve("omega"), "omega");
     }
 
+    @Test
+    void aLoadThatEndsWithAnErrorIsNotLeftRunning(@TempDir Path dir) throws Exception {
+        Executor outOfMemory = task -> {
+            throw new OutOfMemoryError("test");
+        };
+        GtfsDataService service = GtfsTestFixtures.dataService(dir, new TransitGraph(), outOfMemory, "zeta");
+
+        assertThatThrownBy(service::loadFromFiles).isInstanceOf(OutOfMemoryError.class);
+
+        assertThat(service.getLoadStatus().getPhase()).isEqualTo("FAILED");
+    }
+
     // F25: a fresh checkout starts without zips, so the feeds can be downloaded in the running app
     @Test
     void startupWithoutZipsLoadsNothingInsteadOfFailing(@TempDir Path dir) throws Exception {
@@ -69,6 +82,24 @@ class GtfsDataServiceTest {
 
         assertThat(graph.stationCount()).isZero();
         assertThat(service.getCacheStats()).containsEntry("dataLoaded", false);
+    }
+
+    @Test
+    void aLoadThatTheSearchCannotTakeKeepsTheSanityReportOfTheOneBefore(@TempDir Path dir) throws Exception {
+        TransitGraph graph = new TransitGraph();
+        GtfsDataService service = GtfsTestFixtures.dataService(dir, graph, "zeta");
+        GtfsStoreBuilder builder = (GtfsStoreBuilder) ReflectionTestUtils.getField(service, "storeBuilder");
+        StationSanity sanity = (StationSanity) ReflectionTestUtils.getField(builder, "stationSanity");
+        ReflectionTestUtils.setField(builder, "engineLimits", new EngineLimits((NativeEngine) null) {
+            @Override
+            void check(TimetableStore store, int todayEpochDay) {
+                throw new IllegalStateException("too many trips");
+            }
+        });
+
+        assertThatThrownBy(service::loadFromFiles).isInstanceOf(IllegalStateException.class);
+
+        assertThat(sanity.report().getLoadedAt()).isNull();
     }
 
     // S21: the binary cache is all a start needs; with it, the zips are not read

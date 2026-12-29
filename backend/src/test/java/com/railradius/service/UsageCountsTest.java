@@ -86,4 +86,14 @@ class UsageCountsTest {
     private Path usageFile() {
         return tempDir.resolve("usage-counts.json");
     }
+
+    @Test
+    void aFileWithADateThatIsNoneIsKeptAsideInsteadOfStoppingTheStart() throws IOException {
+        Files.writeString(usageFile(),
+                "[{\"date\":\"x\",\"pageViews\":1,\"serverSearches\":0,\"browserSearches\":0}]");
+
+        countsWithBudget(SMALLEST_BUDGET).load();
+
+        assertThat(tempDir.resolve("usage-counts.json.unreadable")).exists();
+    }
 }

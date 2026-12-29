@@ -105,6 +105,8 @@ public class BinaryCacheStore {
             return Optional.of(hash);
         } catch (Exception e) {
             log.error("Failed to write the binary cache {}", part, e);
+            // On a full disk it would keep the space it filled
+            delete(part);
             return Optional.empty();
         }
     }

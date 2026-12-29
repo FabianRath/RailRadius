@@ -1,6 +1,6 @@
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bestMatch, nextMarked } from '../js/search-rules.js';
+import { bestMatch, isSearchable, nextMarked } from '../js/search-rules.js';
 import { setStationNames } from '../js/station-names.js';
 
 // Stations as the search answers them, best connected first, with the full data's names, places and connections
@@ -123,4 +123,8 @@ test('the arrow keys walk the results and go around the ends', () => {
     assert.equal(nextMarked(0, 1, 3), 1);
     assert.equal(nextMarked(2, 1, 3), 0);
     assert.equal(nextMarked(0, -1, 3), 2);
+});
+
+test('one character is enough to search where one can be a whole name', () => {
+    assert.deepEqual(['津', '堺', 'a', 'ab', ''].map(isSearchable), [true, true, false, true, false]);
 });

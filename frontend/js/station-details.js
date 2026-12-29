@@ -38,7 +38,7 @@ export function initStationDetails(onListShowing) {
     backButton.addEventListener('click', showStationList);
     closeButton.addEventListener('click', closeStationDetails);
     document.addEventListener('keydown', e => {
-        if (e.key === 'Escape') closeStationDetails();
+        if (e.key === 'Escape' && !document.querySelector('dialog[open]')) closeStationDetails();
     });
 }
 
@@ -128,6 +128,7 @@ function panelCover() {
 /** Ends the shown or awaited journey, whose results are gone; an open list stays and shows the next search's. */
 export function endJourney() {
     awaitedJourney = null;
+    listScrollTop = 0;
     if (!isListShown()) closeStationDetails();
 }
 
@@ -197,7 +198,9 @@ function estimatedHtml(station) {
  */
 function roundTripHtml(station) {
     if (!station.roundTripStation) return '';
-    return noteHtml('triangle-alert', t('journey.roundTrip', { station: station.roundTripStation }));
+    // The server names it as the timetables do: its ID, for the name shown, is in the path at the same place
+    const id = station.path[station.pathNames.indexOf(station.roundTripStation)];
+    return noteHtml('triangle-alert', t('journey.roundTrip', { station: stationName(id, station.roundTripStation) }));
 }
 
 function noteHtml(iconName, text) {

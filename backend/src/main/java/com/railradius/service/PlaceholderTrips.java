@@ -49,7 +49,11 @@ final class PlaceholderTrips {
         if (namedTrips.isEmpty() && agencies.isEmpty()) return;
         int before = trips.size();
         List<String> unknown = namedTrips.stream().filter(tripId -> trips.remove(tripId) == null).sorted().toList();
-        trips.values().removeIf(trip -> agencies.contains(routes.get(trip.routeId()).agencyId()));
+        trips.values().removeIf(trip -> {
+            String agencyId = routes.get(trip.routeId()).agencyId();
+            // routes.txt may leave it out, and the set takes no null
+            return agencyId != null && agencies.contains(agencyId);
+        });
         log.info("  Dropped {} trips with placeholder times (placeholder-trips.txt)", before - trips.size());
         if (!unknown.isEmpty()) log.warn("  placeholder-trips.txt names trips the feed lacks: {}", unknown);
     }

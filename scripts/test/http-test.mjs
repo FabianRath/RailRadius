@@ -62,6 +62,23 @@ test('overpass gives up after six busy answers', async () => {
   assert.equal(requests.length, 6);
 });
 
+test('overpass refuses an answer that its own time or memory limit cut short', async () => {
+  const remark = 'runtime error: Query timed out in "query" at line 1 after 181 seconds.';
+  globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ elements: [{ id: 1 }], remark }) });
+  await assert.rejects(overpass('q'), /partial answer: runtime error: Query timed out/);
+});
+
+test('overpass retries a request that got no answer at all', async () => {
+  globalThis.fetch = async (url, options) => {
+    requests.push({ url, options });
+    // What Node throws when the server has not answered within 300 s
+    if (requests.length === 1) throw new TypeError('fetch failed');
+    return { ok: true, status: 200, json: async () => ({ elements: [] }) };
+  };
+  assert.deepEqual(await settle(overpass('q')), { elements: [] });
+  assert.equal(requests.length, 2);
+});
+
 test('overpass does not repeat a rejected query', async () => {
   answerWith(400);
   await assert.rejects(overpass('q'), /HTTP 400 .* after 1 attempts/);

@@ -24,7 +24,8 @@ export function readRunningDays(file, source) {
 /**
  * The timetable with the rules applied: a train's days set, and for a rule with a last station a trip of the train
  * up to there added after it, with the ID <train>~<station's stop ID>. A rule naming a train or station the
- * timetable lacks fails, and so does a part that runs on a day its whole train runs too, which would run it twice.
+ * timetable lacks fails, and so does a part that runs on a day its whole train (daily without a rule) or another of
+ * its parts runs too, which would run it twice.
  */
 export function applyRunningDays(timetable, rules) {
   const trains = timetable.trains.map(train => ({ ...train }));
@@ -42,9 +43,9 @@ export function applyRunningDays(timetable, rules) {
     parts.push({ ...train, id: `${train.number}~${slugOf(rule.lastStop)}`, days: rule.days,
       stops: train.stops.slice(0, end + 1) });
   }
-  for (const part of parts) {
-    const whole = byNumber.get(part.number).days;
-    if (whole && part.days.some((runs, day) => runs && whole[day])) {
+  for (const [i, part] of parts.entries()) {
+    const others = [byNumber.get(part.number), ...parts.slice(0, i).filter(other => other.number === part.number)];
+    if (part.days.some((runs, day) => runs && others.some(other => other.days?.[day] ?? true))) {
       throw new Error(`running-days.txt: ${part.id} runs on a day ${part.number} runs too`);
     }
   }

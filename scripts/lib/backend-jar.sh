@@ -6,6 +6,15 @@ DEV_AREA="austria hungary slovakia"
 # Where the map scripts keep the extracts and what is made of them
 WORK=${RAIL_TILES_WORK:-backend/data/osm-rail}
 
+# check_area <area>: refuses an unknown one, which the map scripts would take for the dev area and build that over the
+# files of Europe or the world
+check_area() {
+  case "$1" in
+    "" | europe | world) ;;
+    *) echo "Unknown area '$1': europe, world, or none for the dev area" >&2; exit 2 ;;
+  esac
+}
+
 # The path as Java reads it: with its drive letter on Windows
 native_path() { cygpath -m "$1" 2> /dev/null || echo "$1"; }
 
@@ -23,12 +32,14 @@ file_state() { stat -L -c '%s %.9Y' "$1"; }
 # current_copy <name> rail|names <area>: brings the small copy of $WORK/<name>.osm.pbf up to date and sets copy to its
 # path. Without the extract the copy that is there will do; the area is what to download the extract with.
 current_copy() {
-  local extract=$WORK/$1.osm.pbf
+  local extract=$WORK/$1.osm.pbf area=$3
+  # The world's track also needs the Europe extract, which the world's tiles, made of the planet, don't download
+  [[ $1 != europe ]] || area="europe extracts"
   copy=$WORK/$1.$2.osm.pbf
   if [[ -f "$extract" ]]; then
     scripts/rail-extract.sh "$extract"
   elif [[ ! -f "$copy" ]]; then
-    echo "Missing $extract: run scripts/rail-tiles.sh $3 first" >&2
+    echo "Missing $extract: run scripts/rail-tiles.sh $area first" >&2
     exit 1
   fi
 }

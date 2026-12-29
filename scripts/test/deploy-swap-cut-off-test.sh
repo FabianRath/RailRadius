@@ -105,4 +105,30 @@ run rollback > /dev/null
 ! run rollback-data > /dev/null 2>&1 || fail "the older code got a store of the newer one"
 [[ $(store) == 'other store' ]] || fail "wrong store after undoing a release: $(store)"
 
+# The wrong undo by hand after a power cut keeps the mark of what was cut off, so the next deploy still undoes that
+# first
+cut_off() { # cut_off <name> <content>: a deploy that is killed while the app starts
+  upload "$1" "$2"
+  stub systemctl '[[ $1 != restart ]] || kill -KILL $PPID'
+  ! run > /dev/null 2>&1 || fail "a deploy that was killed reported success"
+  stub systemctl
+}
+upload gtfs-store.bin 'good data'
+run > /dev/null
+good=$(cat "$app/railradius.jar")
+cut_off railradius.jar 'broken jar'
+run rollback-data > /dev/null
+upload railradius.jar 'broken jar'
+stub curl '! grep -q broken "'"$app"'/railradius.jar"'
+! run > /dev/null 2>&1 || fail "a broken jar reported as healthy"
+stub curl '[[ ! -f "'"$dir"'/unhealthy" ]]'
+[[ $(cat "$app/railradius.jar") == "$good" ]] || fail "rollback-data lost the good jar: $(cat "$app/railradius.jar")"
+upload railradius.jar 'jar E'
+run > /dev/null
+cut_off gtfs-store.bin 'broken data'
+run rollback > /dev/null
+upload railradius.jar 'jar F'
+run > /dev/null
+[[ $(store) != 'broken data' ]] || fail "rollback dropped the mark of the cut off data deploy"
+
 echo "deploy-swap-cut-off: all checks passed"

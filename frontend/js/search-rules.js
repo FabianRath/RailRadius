@@ -6,11 +6,19 @@ import { normalized } from './util.js';
 // Stations of one name this close are taken as one town's (Oslo's airport is 36 km out, Bruck an der Mur and Bruck an
 // der Leitha are 130 km apart)
 const SAME_TOWN_KM = 50;
+const MIN_QUERY_LENGTH = 2;
+// A name in one of these scripts can be a single character (津)
+const ONE_CHARACTER_NAMES = /[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/u;
 // Measured by connections, Newport in Wales is 3.3 times the one in Australia; Neustadt twice the next Neustadt
 const CLEARLY_BIGGER = 3;
 // What a typed text is in a result's names, worst first. otherName: not in them, so the search knows the station by a
 // name the page doesn't (a translation)
 const FITS = { insideWord: 0, wordStart: 1, otherName: 2, words: 3, name: 4 };
+
+/** Whether the text is long enough to search for. */
+export function isSearchable(text) {
+    return text.length >= MIN_QUERY_LENGTH || ONE_CHARACTER_NAMES.test(text);
+}
 
 /**
  * The station a typed text stands for, of its search's results ({ id, name, latitude, longitude, connections }, the

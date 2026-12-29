@@ -11,6 +11,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/lib/backend-jar.sh
+check_area "${1:-}"
 TITLES=backend/data/station-names/wikipedia-titles.json
 DATA=backend/data/station-names.json
 if [[ "${1:-}" == europe ]]; then

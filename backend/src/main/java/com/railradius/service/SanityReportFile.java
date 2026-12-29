@@ -37,6 +37,10 @@ final class SanityReportFile {
         }
     }
 
+    boolean exists() {
+        return Files.exists(file);
+    }
+
     /** The report written last; an empty one if there is none or it can't be read. */
     StationSanityReport load() {
         if (Files.exists(file)) {

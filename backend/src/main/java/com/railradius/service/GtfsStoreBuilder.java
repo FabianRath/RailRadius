@@ -39,7 +39,7 @@ class GtfsStoreBuilder {
         List<Path> zips = feedLoader.loadDirectory(directory, network, progress, todayEpochDay);
         log.info("Parsed the feeds in {} ms", System.currentTimeMillis() - startMs);
         progress.enter(GtfsLoadProgress.Phase.MERGING);
-        mergeStations(network, deduplicator, stationSanity, networkRegions);
+        List<FlaggedStation> flagged = mergeStations(network, deduplicator, stationSanity, networkRegions);
 
         long connected = network.connectedStationCount();
         log.info("Total stations  : {} ({} connected, {} isolated)",
@@ -55,17 +55,23 @@ class GtfsStoreBuilder {
         BinaryCacheStore.BinaryCacheData data =
                 served.withDisplayNames(stationDisplayNames.of(network, served.stations()));
         binaryCacheStore.save(data, zips, zipsHash, check::join);
+        // Only now is it known that this load's data is used, so the report of the one before stays until then
+        stationSanity.publish(network, flagged);
         return data;
     }
 
-    /** Countries, sanity report, station merge and regions of the loaded feeds, in the order they depend on. */
-    static void mergeStations(RailNetwork network, StationDeduplicator deduplicator, StationSanity stationSanity,
+    /**
+     * Countries, sanity flags, station merge and regions of the loaded feeds, in the order they depend on. Returns the
+     * flags, to publish once the load's data is used.
+     */
+    static List<FlaggedStation> mergeStations(RailNetwork network, StationDeduplicator deduplicator,
+                              StationSanity stationSanity,
                               NetworkRegions networkRegions) {
         deduplicator.assignCountries(network);
         // Before the merge, so each flagged stop is reported as its feed has it
         List<FlaggedStation> flagged = stationSanity.flag(network);
         deduplicator.deduplicate(network);
-        stationSanity.publish(network, flagged);
         networkRegions.assign(network);
+        return flagged;
     }
 }

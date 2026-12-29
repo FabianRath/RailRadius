@@ -24,4 +24,14 @@ grep -q '^other;agency;Kept$' "$dir/not-rail.txt" || fail "the other rules were 
 before=$(cat "$dir/not-rail.txt")
 generate
 [[ "$(cat "$dir/not-rail.txt")" == "$before" ]] || fail "a second run changed the file"
+
+# The rail trips are the loader's: route-types.txt makes Malaysia's KTMB trams (type 0) commuter trains, which the
+# scripts read the zips with (scripts/gtfs-zip.mjs)
+mkdir "$dir/types"
+printf 'route_id,agency_id,route_type\nK,ktmb,0\nT,other,0\n' > "$dir/types/routes.txt"
+printf 'route_id,service_id,trip_id\nK,s,komuter\nT,s,tram\n' > "$dir/types/trips.txt"
+"${JAVA_HOME:+$JAVA_HOME/bin/}jar" --create --no-manifest --file "$dir/gtfs_malaysia.zip" -C "$dir/types" .
+trips=$(node --input-type=module -e "import { railTrips } from './scripts/gtfs-zip.mjs';
+console.log([...railTrips(process.argv[1]).keys()].join())" "$dir/gtfs_malaysia.zip")
+[[ "$trips" == komuter ]] || fail "rail trips of a feed with a route type rule: '$trips', not 'komuter'"
 echo "not-rail-stops: OK"

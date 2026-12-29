@@ -52,7 +52,8 @@ import static java.nio.file.StandardOpenOption.WRITE;
 
 /**
  * Downloads a new version of a feed zip, checks it and swaps it in. The old zip is kept in {@code previous/}, which
- * the loader does not read. The download goes to a {@code .part} file first, so a reload never sees half a zip.
+ * the loader does not read; a download equal to the zip in use changes neither. The download
+ * goes to a {@code .part} file first, so a reload never sees half a zip.
  */
 @Component
 @Slf4j
@@ -168,6 +169,8 @@ public class FeedDownloader {
             if (candidates.isEmpty()) return new Installation("No part of the zip has rail routes", judged);
             for (Candidate candidate : candidates) {
                 FeedGate.Verdict verdict = verdict(candidate, today);
+                // No new version to report, as of a bundle's parts from a server that can't say whether they changed
+                if (verdict.problem() == null && isInUse(candidate)) continue;
                 judged.add(new Judged(candidate.source(), verdict));
                 if (verdict.problem() == null || force && verdict.comparison() != null) continue;
                 return new Installation(candidate.source().equals(source) ? verdict.problem()
@@ -188,7 +191,7 @@ public class FeedDownloader {
     /** A checked zip, {@code file}, that replaces {@code target}; {@code source} is the target's. */
     private record Candidate(String source, Path file, Path target) {}
 
-    /** Adds the download itself, or a bundle's parts with rail routes, unpacked next to their zips. */
+    /** Adds the download, or a bundle's parts with rail routes or a zip in use, unpacked next to their zips. */
     private void addCandidates(String source, Path download, Path target, List<Candidate> candidates)
             throws IOException {
         try (ZipFile zipFile = new ZipFile(download.toFile())) {
@@ -201,12 +204,15 @@ public class FeedDownloader {
                 // Listed before it is unpacked, so install's cleanup deletes it even if unpacking or reading it fails
                 candidates.add(new Candidate(partSource, file, partTarget));
                 FeedBundle.extract(zipFile, part, file);
-                if (!hasRailRoutes(file, partSource)) Files.delete(candidates.removeLast().file());
+                // A part whose zip is in use is judged whatever it holds: left out here, that zip would go unchecked
+                if (!hasRailRoutes(file, partSource) && !Files.exists(partTarget)) {
+                    Files.delete(candidates.removeLast().file());
+                }
             }
         }
     }
 
-    /** False also for what is no zip at all; a zip that is damaged throws, as its routes can't be known. */
+    /** False also for what can't be opened as a zip; one damaged behind its start throws. */
     private boolean hasRailRoutes(Path zip, String source) throws IOException {
         ZipFile opened;
         try {
@@ -226,15 +232,22 @@ public class FeedDownloader {
         List<Path> zips = zipsIn(candidates.getFirst().target().getParent());
         Set<Path> targets = new HashSet<>();
         for (Candidate candidate : candidates) {
+            targets.add(candidate.target());
+            // The same version again, as a bundle's for its second part: previous/ keeps the one from before
+            if (isInUse(candidate)) continue;
             if (Files.exists(candidate.target()) && keepReplaced.test(candidate.target())) retire(candidate.target());
             Files.move(candidate.file(), candidate.target(), StandardCopyOption.ATOMIC_MOVE);
             // In use since now: a refused one can have been downloaded long before
             Files.setLastModifiedTime(candidate.target(), FileTime.from(Instant.now()));
-            targets.add(candidate.target());
         }
         for (Path zip : zips) {
             if (FeedFiles.isOfFeed(zip, feed) && !targets.contains(zip)) retire(zip);
         }
+    }
+
+    /** Whether the zip it would replace holds the same bytes. */
+    private static boolean isInUse(Candidate candidate) throws IOException {
+        return Files.exists(candidate.target()) && Files.mismatch(candidate.file(), candidate.target()) < 0;
     }
 
     /** {@link FeedFiles#zips} failing like any other I/O of a download. */

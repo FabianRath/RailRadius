@@ -333,6 +333,13 @@ class ThroughTrainLinksTest {
         assertThat(joined.getFirst().info().headsignUntil(9 * 3600)).isEqualTo("B");
     }
 
+    @Test
+    void aTripThatStopsTwiceAtItsFirstAndLastStationIsNotJoinedToItself() {
+        trip("phi:1", "100", "A 8:00, A 8:01, B 9:00, C 10:00, C 10:01");
+
+        assertThat(links()).isEmpty();
+    }
+
     private List<String> links() {
         return found().stream().map(link -> trips.get(link.from()).tripId() + ">" + trips.get(link.to()).tripId())
                 .toList();
@@ -398,5 +405,20 @@ class ThroughTrainLinksTest {
     private int station(String name) {
         return network.addStationIfAbsent(Station.builder().id("x:" + name).name(name).latitude(0.0)
                 .longitude(KILOMETERS[NAMES.indexOf(name)] / KILOMETERS_PER_DEGREE).build());
+    }
+
+    // The first trip leads into three that run on as one another: each call and departure of those is at 8:00
+    @Test
+    void tripsThatTakeNoTimeAndAreLinkedInARingEnd() {
+        Trip into = trip("phi:0", "100", "D 7:00, A 8:00");
+        Trip first = trip("phi:1", "100", "A 8:00, B 8:00");
+        Trip second = trip("phi:2", "100", "B 8:00, C 8:00");
+        Trip third = trip("phi:3", "100", "C 8:00, A 8:00");
+
+        List<Trip> trains = ThroughTrains.joined(trips, List.of(seat(into, first, first.days()),
+                seat(first, second, second.days()), seat(second, third, third.days()),
+                seat(third, first, first.days())), network);
+
+        assertThat(trains).extracting(Trip::tripId).containsExactly("phi:0+phi:1+phi:2+phi:3");
     }
 }

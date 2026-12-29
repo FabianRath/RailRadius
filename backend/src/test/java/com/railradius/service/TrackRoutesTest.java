@@ -193,4 +193,15 @@ class TrackRoutesTest {
         assertThat(routed(read, A_LAT, A_LON, C_LAT, C_LON))
                 .containsExactly(at(A_LAT, A_LON), at(M_LAT, M_LON), at(C_LAT, C_LON));
     }
+
+    // Both stations lie inside a chain that runs 33 km north to one junction, where a short spur leaves them
+    @Test
+    void aLoopThroughAJunctionFarAwayIsNoRouteEither() {
+        TrackNetwork loop = TrackTestNetworks.network(new double[][] {
+                {47.999, 16.00}, {48.0, 16.00}, {48.30, 16.00}, {48.30, 16.05}, {48.30, 16.10}, {48.0, 16.10},
+                {47.999, 16.10}, {48.31, 16.05}},
+                0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 3, 7);
+
+        assertThat(TrackRoutes.route(loop, A_LAT, A_LON, C_LAT, C_LON)).isEmpty();
+    }
 }

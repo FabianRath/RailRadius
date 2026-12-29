@@ -196,9 +196,9 @@ public class JourneyLegBuilder {
         int arrivalSeconds = store.arrivalSeconds(last.alightEvent());
         String fromStopId = stopId(graph, first.boardEvent());
         String toStopId = stopId(graph, last.alightEvent());
-        String headsign = graph.tripInfo(first.trip())
+        String headsign = graph.tripInfo(last.trip())
                 .map(info -> info.headsignUntil(arrivalSeconds))
-                .orElseGet(() -> lastStationName(graph, first.trip()));
+                .orElseGet(() -> lastStationName(graph, last.trip()));
         return lineLeg(graph, first.trip(), fromStopId, toStopId)
                 .headsign(headsign)
                 .departureTime(clockTime(localSeconds(graph, fromStopId, departureSeconds, serviceEpochDay)))

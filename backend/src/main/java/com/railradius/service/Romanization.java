@@ -1,6 +1,7 @@
 package com.railradius.service;
 
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -152,7 +153,7 @@ final class Romanization {
 
     /** "Zh" before a lower-case letter, "ZH" in a word in capitals. */
     private static String upper(String letters, boolean wordInCapitals) {
-        if (letters.isEmpty() || wordInCapitals) return letters.toUpperCase();
+        if (letters.isEmpty() || wordInCapitals) return letters.toUpperCase(Locale.ROOT);
         return Character.toUpperCase(letters.charAt(0)) + letters.substring(1);
     }
 

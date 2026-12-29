@@ -1,7 +1,8 @@
 // The browser engine (#12) in a Web Worker, so a search never blocks the map. Each request is { id, type, ... };
 // it answers { id, type: 'round', rows } per round of a search (the engine's rows of numbers, handed over without a
 // copy; their stations are the ones a load answers, as JSON), then { id, type: 'done', result } or
-// { id, type: 'failed', message }. It holds one region's timetable at a time (#258): a load replaces the one before.
+// { id, type: 'failed', message, download }. It holds one region's timetable at a time (#258): a load replaces the one
+// before.
 // Without a built engine (frontend/engine/, scripts/engine.sh) the import fails and the page searches on the server.
 import { load } from '../engine/engine.js';
 import { contentVersionOf } from './engine-rules.js';
@@ -12,12 +13,14 @@ let engine = null;
 // The content version of the engine's bytes, so the page can check it is the one the server names
 let engineVersion = null;
 let threads = 1;
+// The load of the engine under way: a second one must not start beside it
+let engineLoading = null;
 
 self.onmessage = async ({ data }) => {
     try {
         postMessage({ id: data.id, type: 'done', result: await handle(data) });
     } catch (error) {
-        postMessage({ id: data.id, type: 'failed', message: String(error) });
+        postMessage({ id: data.id, type: 'failed', message: String(error), download: error.download === true });
     }
 };
 
@@ -32,7 +35,8 @@ async function handle(request) {
 
 async function loadTimetable({ path, today }) {
     // Side by side: the first load fetches both. A region file comes gzipped with Content-Encoding, so fetch unzips it
-    const [file] = await Promise.all([fetchBytes(path), engine ? null : loadEngine()]);
+    const [file] = await Promise.all([fetchBytes(path),
+        engine ? null : (engineLoading ??= loadEngine().finally(() => { engineLoading = null; }))]);
     engine.load(new Int8Array(file), today);
     return { engineVersion, threads, stations: engine.stations() };
 }
@@ -43,10 +47,15 @@ async function loadEngine() {
     ({ exports: engine, threads } = await load(bytes));
 }
 
+/** A failure is marked as the download's: the engine is fine, and a later load asks again. */
 async function fetchBytes(url) {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
-    return response.arrayBuffer();
+    try {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
+        return await response.arrayBuffer();
+    } catch (error) {
+        throw Object.assign(error, { download: true });
+    }
 }
 
 function search({ id, options }) {

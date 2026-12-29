@@ -58,7 +58,9 @@ final class StationNameVariants {
         String folded = fold(name);
         Set<String> variants = new LinkedHashSet<>();
         variants.add(folded);
-        variants.add(fold(replaceAll(name.toLowerCase(Locale.ROOT), GERMAN_UMLAUTS)));
+        // Composed first: a feed may write an umlaut as a letter and a mark
+        String composed = Normalizer.normalize(name, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
+        variants.add(fold(replaceAll(composed, GERMAN_UMLAUTS)));
         for (CityAlias alias : cityAliases) {
             if (!folded.contains(alias.localName())) continue;
             Matcher matcher = alias.localWord().matcher(folded);

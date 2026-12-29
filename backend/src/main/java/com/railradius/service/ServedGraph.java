@@ -2,6 +2,7 @@ package com.railradius.service;
 
 import com.railradius.model.Station;
 
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -9,6 +10,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * The served graph: one snapshot of the merged rail network that the app answers from. A load replaces it whole
@@ -29,8 +32,11 @@ record ServedGraph(Map<String, Station> stations, TripInfos tripInfos, Timetable
                 LineNetwork.timetabled(store));
     }
 
-    /** @param lines on the store of data */
-    static ServedGraph of(BinaryCacheStore.BinaryCacheData data, LineNetwork lines) {
+    /**
+     * @param lines on the store of data
+     * @param localizer gives the names the page shows (#205), which find their station too
+     */
+    static ServedGraph of(BinaryCacheStore.BinaryCacheData data, LineNetwork lines, StationNameLocalizer localizer) {
         Map<String, Station> stations = new HashMap<>();
         data.stations().forEach(station -> stations.put(station.getId(), station));
         TimetableStore store = data.store();
@@ -43,8 +49,18 @@ record ServedGraph(Map<String, Station> stations, TripInfos tripInfos, Timetable
             searchNames.add(station.getName());
             translatedNames.put(stopId, searchNames);
         });
+        addShownNames(translatedNames, stations.values(), lines, localizer);
         return new ServedGraph(Collections.unmodifiableMap(stations), data.tripInfos(), store, data.feeds(),
                 StationSearchIndex.build(stations.values(), translatedNames, lines), lines);
+    }
+
+    private static void addShownNames(Map<String, Set<String>> searchNames, Collection<Station> stations,
+                                      LineNetwork lines, StationNameLocalizer localizer) {
+        List<Station> named = Stream.concat(stations.stream(), lines.addedStations().stream()).toList();
+        for (String language : localizer.languages()) {
+            localizer.names(named, language).forEach((stopId, name) -> searchNames.merge(stopId, Set.of(name),
+                    (known, added) -> Stream.concat(known.stream(), added.stream()).collect(Collectors.toSet())));
+        }
     }
 
     /** The station, also one only lines without timetable serve; null for an unknown one. */

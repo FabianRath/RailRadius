@@ -63,6 +63,15 @@ test('the filter matches the name in the interface language and the station\'s o
     assert.deepEqual(ids(listedStations(STATIONS, SORT_ORDERS.time, 'wien')), ['at:2']);
 });
 
+test('the filter matches letters that carry no separate accent', () => {
+    const stations = ['Łódź', 'Tromsø', 'Đà Nẵng', 'Næstved', 'Gießen']
+        .map(name => station(name, name, 'PL', 0, 1));
+
+    for (const typed of ['lodz', 'tromso', 'da nang', 'naestved', 'giessen']) {
+        assert.equal(listedStations(stations, SORT_ORDERS.time, typed).length, 1, typed);
+    }
+});
+
 test('the filter matches a whole country code and the country\'s name in the interface language', () => {
     assert.deepEqual(ids(listedStations(STATIONS, SORT_ORDERS.time, 'sk')), ['sk:1']);
     assert.deepEqual(ids(listedStations(STATIONS, SORT_ORDERS.time, 'hungar')), ['hu:1']);

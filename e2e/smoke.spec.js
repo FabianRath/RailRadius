@@ -238,6 +238,16 @@ test('the theme and the language switch, and the search survives the reload', as
     await expect(page.locator('#introHint')).toBeHidden();
 });
 
+test('the zoom buttons\' icons are inverted in the dark theme only', async ({ page }) => {
+    await openPage(page);
+    const icon = page.locator('.maplibregl-ctrl-zoom-in .maplibregl-ctrl-icon');
+    await expect(icon).toHaveCSS('filter', 'none');
+
+    await page.locator('#themeToggle').click();
+
+    await expect(icon).toHaveCSS('filter', /invert/);
+});
+
 test.describe('in German', () => {
     test.use({ locale: 'de-DE' });
 
@@ -256,6 +266,28 @@ test.describe('in German', () => {
 
         await expectNoWiderThanTheScreen(page);
     });
+});
+
+test('the About list of countries loads again after a failed request, also back in its first mode', async ({ page }) => {
+    await page.route('**/api/coverage?mode=network', route => route.abort());
+    await openPage(page);
+    const countries = page.locator('#aboutCountries li');
+    const openAbout = async mode => {
+        await page.locator('#networkToggle').click();
+        await page.locator(`input[name="networkMode"][value="${mode}"]`).check();
+        await page.locator('#networkToggle').click();
+        await page.locator('#aboutOpen').click();
+    };
+    await openAbout('live');
+    await expect(countries).toContainText(['Austria']);
+    await page.locator('#aboutClose').click();
+    await openAbout('network');
+    await expect(countries).toHaveText(['Country list unavailable']);
+    await page.locator('#aboutClose').click();
+
+    await openAbout('live');
+
+    await expect(countries).toContainText(['Austria']);
 });
 
 test('the changes go up to 10, which a phone shows whole', async ({ page }) => {
@@ -404,6 +436,20 @@ test('the server streams stations whole until the page has their names, then by 
     expect(events).not.toContain(DESTINATION);
     await expectStationsReached(page);
     await openJourneyToDestination(page);
+});
+
+test('station names that failed to load at the start are asked for again once the map moves', async ({ page }) => {
+    // No region list, so one request for the names of every region
+    await page.route('**/api/browser-data**', route => route.abort());
+    let asked = 0;
+    await page.route(LABELS_URL, route => ++asked === 1 ? route.abort() : route.continue());
+    await openPage(page);
+    await expect.poll(() => asked).toBe(1);
+
+    await expect.poll(async () => {
+        await page.locator('.maplibregl-ctrl-zoom-in').click();
+        return asked;
+    }).toBeGreaterThan(1);
 });
 
 test('a visitor over the search limit reads how long to wait', async ({ page }) => {

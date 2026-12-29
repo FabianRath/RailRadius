@@ -28,16 +28,20 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.LocalDate;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.CountDownLatch;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 import java.util.zip.GZIPOutputStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
+import static com.railradius.service.Eventually.awaitQuietly;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 class FeedUpdateCenterTest {
@@ -331,6 +335,17 @@ class FeedUpdateCenterTest {
     }
 
     @Test
+    void downloadingTheSameVersionAgainKeepsTheOneFromBeforeInPrevious() throws IOException {
+        byte[] first = Files.readAllBytes(currentZeta());
+        serveZip(zipZetaEndingIn2027(tempDir.resolve("new.zip")));
+
+        center.download(feed(), DURING_ZETA);
+        center.download(feed(), DURING_ZETA);
+
+        assertThat(gtfsDir.resolve(FeedDownloader.PREVIOUS_DIRECTORY).resolve("gtfs_zeta.zip")).hasBinaryContent(first);
+    }
+
+    @Test
     void feedOnHoldKeepsItsZipUntilTheHoldEnds() throws IOException {
         currentZeta();
         serveZip(zipZetaEndingIn2027(tempDir.resolve("new.zip")));
@@ -424,6 +439,36 @@ class FeedUpdateCenterTest {
 
         assertThat(result.getOutcome()).isEqualTo(Outcome.REJECTED);
         assertThat(result.getMessage()).isEqualTo("Not a zip file, or a damaged one");
+        assertThat(Files.readAllBytes(gtfsDir.resolve("gtfs_zeta.2.zip"))).isEqualTo(original);
+        assertThat(gtfsDir.resolve("gtfs_zeta.1.zip")).doesNotExist();
+        assertNoPartFileLeft();
+    }
+
+    @Test
+    void bundleWithAPartCutShortIsRejectedAndThePartsKept() throws IOException {
+        byte[] whole = Files.readAllBytes(zipZeta(tempDir.resolve("whole.zip"), text -> text));
+        Path cut = Files.write(tempDir.resolve("cut.zip"), Arrays.copyOf(whole, whole.length / 2));
+
+        assertBundleWithSecondPartIsRejected(cut);
+    }
+
+    @Test
+    void bundleWhosePartInUseNoLongerHasRailRoutesIsRejected() throws IOException {
+        Path noRoutes = zipZeta(tempDir.resolve("empty.zip"),
+                text -> text.replace("ZR,R9,Zeta Regional,2", "ZR,R9,Zeta Regional,3"));
+
+        assertBundleWithSecondPartIsRejected(noRoutes);
+    }
+
+    private void assertBundleWithSecondPartIsRejected(Path secondPart) throws IOException {
+        byte[] original = Files.readAllBytes(zipZeta(gtfsDir.resolve("gtfs_zeta.2.zip"), text -> text));
+        serveZip(zipBundle(Map.of(
+                "1/google_transit.zip", zipZetaEndingIn2027(tempDir.resolve("rail.zip")),
+                "2/google_transit.zip", secondPart)));
+
+        FeedDownloadResult result = center.download(feed(), DURING_ZETA);
+
+        assertThat(result.getOutcome()).isEqualTo(Outcome.REJECTED);
         assertThat(Files.readAllBytes(gtfsDir.resolve("gtfs_zeta.2.zip"))).isEqualTo(original);
         assertThat(gtfsDir.resolve("gtfs_zeta.1.zip")).doesNotExist();
         assertNoPartFileLeft();
@@ -660,6 +705,30 @@ class FeedUpdateCenterTest {
 
         assertThat(result.getOutcome()).isEqualTo(Outcome.REJECTED);
         assertThat(result.getMessage()).contains(AUTH_SETTING);
+    }
+
+    @Test
+    void aReloadDuringAFeedDownloadIsRefused(@TempDir Path loadDir) throws Exception {
+        CountDownLatch asked = new CountDownLatch(1);
+        CountDownLatch answer = new CountDownLatch(1);
+        server.createContext(FEED_PATH, exchange -> {
+            asked.countDown();
+            awaitQuietly(answer);
+            exchange.sendResponseHeaders(HTTP_NOT_FOUND, -1);
+            exchange.close();
+        });
+        GtfsDataService loader = GtfsTestFixtures.dataService(loadDir, new TransitGraph(), "zeta");
+        ReflectionTestUtils.setField(loader, "gtfsDirectory",
+                ReflectionTestUtils.getField(center, "gtfsDirectory"));
+        Thread download = Thread.ofVirtual().start(() -> center.download(feed(), DURING_ZETA));
+        awaitQuietly(asked);
+
+        try {
+            assertThatThrownBy(loader::loadFromFiles).isInstanceOf(GtfsLoadRunning.class);
+        } finally {
+            answer.countDown();
+            download.join();
+        }
     }
 
     @Test

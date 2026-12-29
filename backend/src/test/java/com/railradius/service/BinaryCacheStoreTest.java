@@ -196,4 +196,16 @@ class BinaryCacheStoreTest {
     private Path binaryFile() {
         return tempDir.resolve("gtfs-store.bin");
     }
+
+    @Test
+    void nothingStaysBehindWhenTheFileCannotBeWritten() throws IOException {
+        BinaryCacheStore.BinaryCacheData data = new BinaryCacheStore.BinaryCacheData(null, null, null, null, null,
+                null);
+
+        store().save(data, List.of(), ZipsHash.start(List.of()), () -> {});
+
+        try (Stream<Path> files = Files.list(tempDir)) {
+            assertThat(files.filter(file -> file.toString().endsWith(".part"))).isEmpty();
+        }
+    }
 }

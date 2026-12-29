@@ -6,11 +6,12 @@
 # A running backend reads the file at its next start.
 # world: Europe and the regions beyond it that have feeds (#202, scripts/track-regions.txt), taken from the planet's
 # rail-only copy that scripts/rail-tiles.sh world writes; not the whole planet, whose network would take ~3x Europe's
-# heap on the server.
+# heap on the server. The Europe extract is downloaded by: scripts/rail-tiles.sh europe extracts.
 # Usage: scripts/rail-tracks.sh [europe|world]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/lib/backend-jar.sh
+check_area "${1:-}"
 OUT=backend/data/rail-tracks.bin
 if [[ "${1:-}" == europe ]]; then
   NAMES="europe"

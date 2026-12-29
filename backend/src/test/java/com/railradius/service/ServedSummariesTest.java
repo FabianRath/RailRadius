@@ -126,6 +126,19 @@ class ServedSummariesTest {
         assertThat(reads).hasValue(1);
     }
 
+    @Test
+    void stationsOfLinesWithoutTimetableAreNamedToo(@TempDir Path dir) throws Exception {
+        UntimedLineData lines = new UntimedLineData(List.of(
+                new UntimedLineData.Stop(1, "Alpha Central", 48.2010, 16.2010),
+                new UntimedLineData.Stop(2, "Мост", 48.2100, 16.1000)),
+                List.of(new UntimedLineData.Line("S7", null, null, null, List.of(0, 1))));
+        TransitGraph graph = GtfsTestFixtures.loadWithUntimedLines(dir, lines, "alpha");
+
+        Map<?, ?> names = JSON.readValue(summaries(graph).stationNames("en").json(), Map.class);
+
+        assertThat(names.get("osm:2")).isEqualTo("Most");
+    }
+
     private static List<StationLabel> parse(byte[] json) {
         return JSON.readValue(json, new TypeReference<>() {
         });

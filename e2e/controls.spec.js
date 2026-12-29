@@ -2,7 +2,7 @@
 // when the server or the engine fails.
 import { expect, test } from '@playwright/test';
 import {
-    DESTINATION, expectStationsReached, openJourneyToDestination, openPage, pickStart, searchFromStart,
+    DESTINATION, expectStationsReached, holdBack, openJourneyToDestination, openPage, pickStart, searchFromStart,
     searchOnServer, START_ID, START_NAME, STREAM_PATH, watchSearches
 } from './helpers.js';
 
@@ -298,6 +298,21 @@ test('the list is sorted by journey time, or by changes', async ({ page }) => {
     await expect(page.locator('.result-sort-btn[data-sort="changes"]')).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('the round-trip note names the station as the rest of the journey does', async ({ page }) => {
+    await searchOnServer(page);
+    await page.route('**/api/station-names?*', route => route.fulfill({ json: { 'alpha:A1': 'Alpha Translated' } }));
+    await page.route('**/api/reachability/journey**', async route => {
+        const response = await route.fetch();
+        await route.fulfill({ response, json: { ...await response.json(), roundTripStation: START_NAME } });
+    });
+    await openPage(page, DEEP_LINK);
+    await expectStationsReached(page);
+    await openJourneyToDestination(page);
+
+    const note = page.locator('#stationDetailsBody .journey-note', { hasText: 'Alpha' });
+    await expect(note).toContainText('Alpha Translated');
+});
+
 test('Go stops a running search', async ({ page }) => {
     await searchOnServer(page);
     // Never answered
@@ -314,6 +329,28 @@ test('Go stops a running search', async ({ page }) => {
     await expect(page.locator('#statusMessage')).toHaveText('Cancelled');
     await expect(go).not.toHaveClass(/btn-loading/);
     await expect(page.locator('#reachableCount')).toHaveText('—');
+});
+
+test('a refused search\'s message does not appear over the search started after it', async ({ page }) => {
+    await searchOnServer(page);
+    let streams = 0;
+    const refusal = { reason: 'BUSY', message: 'Busy' };
+    await page.route(`**${STREAM_PATH}**`, route => ++streams > 1 ? undefined : route.fulfill({
+        contentType: 'text/event-stream', body: `event:error\ndata:${JSON.stringify(refusal)}\n\n`
+    }));
+    await openPage(page);
+    // The page asks for the server's health before it says why a search failed
+    const answerHealth = await holdBack(page, '**/api/health');
+    const asked = page.waitForRequest('**/api/health');
+    await searchFromStart(page);
+    await asked;
+    await page.locator('#calculateBtn').click();
+    await expect.poll(() => streams).toBe(2);
+
+    await answerHealth();
+
+    await expect(page.locator('#calculateBtn')).toHaveClass(/btn-loading/);
+    await expect(page.locator('#statusMessage')).toBeHidden();
 });
 
 test('a lost server shows the updating notice until it is back', async ({ page }) => {
@@ -343,4 +380,37 @@ test('a search goes to the server when the browser engine fails to load', async 
 
     expect(seen.stream).toBeGreaterThan(0);
     expect(seen.browser).toBe(0);
+});
+
+test('Escape closes a dialog and leaves the journey behind it', async ({ page }) => {
+    await openPage(page, DEEP_LINK);
+    await expectStationsReached(page);
+    await openJourneyToDestination(page);
+    await page.locator('#aboutOpen').click();
+    await expect(page.locator('#aboutPanel')).toBeVisible();
+
+    await page.keyboard.press('Escape');
+
+    await expect(page.locator('#aboutPanel')).toBeHidden();
+    await expect(page.locator('#stationDetails')).toBeVisible();
+});
+
+test('the list of a new search opens at its top', async ({ page }) => {
+    const stations = Array.from({ length: 100 }, (_, i) =>
+        ({ stopId: `x:${i}`, stopName: `Stop ${i}`, transfers: 0, totalDurationMinutes: i + 1 }));
+    await streamStations(page, stations);
+    await page.route('**/api/reachability/journey**', route => route.fulfill({ json: { ...stations[60], legs: [] } }));
+    await openPage(page);
+    await searchFromStart(page);
+    await expect(page.locator('#reachableCount')).toHaveText('100');
+    await page.locator('#resultsSection').click();
+    await page.locator('#resultListRows .result-row').nth(60).click();
+    await expect(page.locator('#stationDetailsBody')).toBeVisible();
+
+    await page.locator('#transferInput').fill('3');
+    await page.locator('#calculateBtn').click();
+    await expect(page.locator('#stationDetails')).toBeHidden();
+    await page.locator('#resultsSection').click();
+
+    await expect(page.locator('#resultListRows .result-row').first()).toBeInViewport();
 });
