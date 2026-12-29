@@ -9,7 +9,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.json.JsonMapper;
@@ -18,10 +18,11 @@ class StationBatchesTest {
 
     private static final String REGION = NetworkRegions.OTHER;
 
-    private ServedGraph served;
+    // Loaded once: the tests only read it
+    private static ServedGraph served;
 
-    @BeforeEach
-    void load(@TempDir Path dir) throws Exception {
+    @BeforeAll
+    static void load(@TempDir Path dir) throws Exception {
         served = GtfsTestFixtures.load(dir, "alpha", "beta").served();
     }
 

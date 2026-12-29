@@ -2,6 +2,7 @@ package com.railradius.service;
 
 import com.railradius.model.Connection;
 import com.railradius.model.Station;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -22,11 +23,19 @@ class PassengerStopsTest {
     private static final TripInfo NO_INFO = new TripInfo(null, null, null);
 
     @TempDir
-    Path tempDir;
+    static Path tempDir;
+
+    // Loaded once: the tests only read it
+    private static TransitGraph graph;
+
+    @BeforeAll
+    static void loadFixture() throws IOException {
+        graph = GtfsTestFixtures.load(tempDir.resolve("graph"), "nu");
+    }
 
     @Test
-    void trainRunsThroughAStopClosedToPassengersAndNoStationIsLeftThere() throws IOException {
-        ServedGraph served = GtfsTestFixtures.load(tempDir, "nu").served();
+    void trainRunsThroughAStopClosedToPassengersAndNoStationIsLeftThere() {
+        ServedGraph served = graph.served();
 
         assertThat(calls(served.store(), "nu:NT1")).containsExactly("nu:NA -28800", "nu:NC 30000-30000",
                 "nu:ND 32400-32700", "nu:NE 34200-");
@@ -34,16 +43,16 @@ class PassengerStopsTest {
     }
 
     @Test
-    void tripWithOneStopLeftForPassengersIsDropped() throws IOException {
-        ServedGraph served = GtfsTestFixtures.load(tempDir, "nu").served();
+    void tripWithOneStopLeftForPassengersIsDropped() {
+        ServedGraph served = graph.served();
 
         assertThat(calls(served.store(), "nu:NT5")).isEmpty();
         assertThat(served.station("nu:NM")).isNull();
     }
 
     @Test
-    void tripStartsWhereTheFirstPassengerMayBoardAndEndsWhereTheLastMayLeave() throws IOException {
-        ServedGraph served = GtfsTestFixtures.load(tempDir, "nu").served();
+    void tripStartsWhereTheFirstPassengerMayBoardAndEndsWhereTheLastMayLeave() {
+        ServedGraph served = graph.served();
 
         assertThat(calls(served.store(), "nu:NT6")).containsExactly("nu:NF -61800", "nu:NI 63600-");
         assertThat(served.stations().values()).extracting(Station::getId).containsExactlyInAnyOrder("nu:NA", "nu:NC",
@@ -51,8 +60,8 @@ class PassengerStopsTest {
     }
 
     @Test
-    void trainThatStopsTwiceInARowAtAStationRunsOnFromIt() throws IOException {
-        ServedGraph served = GtfsTestFixtures.load(tempDir, "nu").served();
+    void trainThatStopsTwiceInARowAtAStationRunsOnFromIt() {
+        ServedGraph served = graph.served();
 
         // NT7 calls at NH, passes NB, which is closed, and calls at NH again
         assertThat(calls(served.store(), "nu:NT7")).containsExactly("nu:NG -64800", "nu:NH 65400-65700",
@@ -60,8 +69,8 @@ class PassengerStopsTest {
     }
 
     @Test
-    void trainThatLetsPassengersOffAndThenOnAtAStationIsOpenThere() throws IOException {
-        TimetableStore store = GtfsTestFixtures.load(tempDir, "nu").served().store();
+    void trainThatLetsPassengersOffAndThenOnAtAStationIsOpenThere() {
+        TimetableStore store = graph.served().store();
 
         // NT7 at NH: its first call there is for leaving only, its second for boarding only
         int secondStop = store.firstEvent(GtfsTestFixtures.tripsOf(store, "nu:NT7").findFirst().orElseThrow()) + 1;
@@ -71,32 +80,26 @@ class PassengerStopsTest {
 
     @Test
     void placeTrainsOnlyPassNeverStandsForAStation() throws IOException {
-        RailNetwork network = GtfsTestFixtures.network(tempDir, "nu");
+        RailNetwork network = GtfsTestFixtures.network(tempDir.resolve("network"), "nu");
 
         assertThat(TestNetwork.isPassengerStop(network, "nu:NB")).isFalse();
         assertThat(TestNetwork.isPassengerStop(network, "nu:NC")).isTrue();
     }
 
     @Test
-    void stationWhereTheTrainOnlyLetsPassengersOnIsNotReachedButIsAStart() throws IOException {
-        TransitGraph graph = GtfsTestFixtures.load(tempDir, "nu");
-
+    void stationWhereTheTrainOnlyLetsPassengersOnIsNotReachedButIsAStart() {
         assertThat(reached(graph, "nu:NA", 0)).containsExactlyInAnyOrder("nu:ND", "nu:NE");
         assertThat(reached(graph, "nu:NC", 0)).containsExactlyInAnyOrder("nu:ND", "nu:NE", "nu:NF");
     }
 
     @Test
-    void noChangeIsMadeWhereTheTrainMayNotBeLeft() throws IOException {
-        TransitGraph graph = GtfsTestFixtures.load(tempDir, "nu");
-
+    void noChangeIsMadeWhereTheTrainMayNotBeLeft() {
         // NT2 leaves NC 20 min after NT1 calls there
         assertThat(reached(graph, "nu:NA", 5)).doesNotContain("nu:NC", "nu:NF");
     }
 
     @Test
-    void noTrainIsBoardedWhereItOnlyLetsPassengersOff() throws IOException {
-        TransitGraph graph = GtfsTestFixtures.load(tempDir, "nu");
-
+    void noTrainIsBoardedWhereItOnlyLetsPassengersOff() {
         // NT1 leaves ND 35 min after NT3 arrives there
         assertThat(reached(graph, "nu:NG", 5)).contains("nu:ND").doesNotContain("nu:NE");
         assertThat(reached(graph, "nu:ND", 5)).isEmpty();
@@ -104,16 +107,13 @@ class PassengerStopsTest {
     }
 
     @Test
-    void stopByArrangementIsAStop() throws IOException {
-        TransitGraph graph = GtfsTestFixtures.load(tempDir, "nu");
-
+    void stopByArrangementIsAStop() {
         assertThat(reached(graph, "nu:NG", 0)).contains("nu:NH", "nu:NI");
         assertThat(reached(graph, "nu:NH", 0)).containsExactly("nu:NI");
     }
 
     @Test
-    void networkReachKeepsToTheSameStops() throws IOException {
-        TransitGraph graph = GtfsTestFixtures.load(tempDir, "nu");
+    void networkReachKeepsToTheSameStops() {
         NetworkReachSearch search = new NetworkReachSearch(graph);
 
         assertThat(stations(search.search("nu:NA", 5, paths -> { }), "nu:NA"))
