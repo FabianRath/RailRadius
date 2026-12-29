@@ -2,8 +2,8 @@
 //! along a trip, so each is a few steps: the stop a step begins at and the days up to there. A trip's state is one cache
 //! line; those that need more steps get days per stop.
 
-use super::{PART_TRIPS, Piece, make_room};
-use crate::search::common::{SETTLED_STEPS, UNUSED, last_step};
+use super::{PART_TRIPS, Piece};
+use crate::search::common::{SETTLED_STEPS, UNUSED, last_step, make_room};
 use crate::search::timetable::Timetable;
 
 const ROUND_STEPS: usize = 2;
