@@ -138,7 +138,7 @@ class BinaryCacheStoreTest {
         GtfsTestFixtures.load(tempDir, "alpha", "beta");
         try (RandomAccessFile file = new RandomAccessFile(binaryFile().toFile(), "rw")) {
             file.seek(FORMAT_VERSION_OFFSET);
-            file.write(BinaryCacheStore.FORMAT_VERSION + 1);
+            file.write(StoreLayout.FORMAT_VERSION + 1);
         }
 
         assertThat(store().load()).isEmpty();
@@ -187,7 +187,7 @@ class BinaryCacheStoreTest {
     }
 
     private byte[] headerHash() throws IOException {
-        try (BinaryBlocks.Reader in = new BinaryBlocks.Reader(binaryFile(), BinaryCacheStore.FORMAT_VERSION)) {
+        try (BinaryBlocks.Reader in = new BinaryBlocks.Reader(binaryFile(), StoreLayout.FORMAT_VERSION)) {
             return in.hash();
         }
     }

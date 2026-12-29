@@ -36,7 +36,7 @@ public class RailTileStore {
 
     public RailTileStore(@Value("${railradius.rail-tiles.file:data/rail-tiles.pmtiles}") String file) {
         this.file = Path.of(file);
-        if (Files.isRegularFile(this.file)) BuildInfo.log(this.file, BuildInfo.fileOf(this.file));
+        if (Files.isRegularFile(this.file)) BuildInfo.logUnchecked(this.file);
     }
 
     /** A tile's bytes as the file stores them. */
