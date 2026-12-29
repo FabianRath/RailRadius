@@ -67,7 +67,8 @@ record StoreSummary(Map<String, ServedPlace> stations, Map<String, Integer> trai
         for (String startId : startIds) {
             if (graph.getStation(startId) == null) continue;
             Map<String, Integer> minutes = new HashMap<>();
-            SearchOptions options = new SearchOptions(startId, MAX_TRANSFERS, SearchOptions.DEFAULT_MIN_TRANSFER_MINUTES,
+            SearchOptions options = new SearchOptions(startId, MAX_TRANSFERS,
+                    SearchOptions.DEFAULT_MIN_TRANSFER_MINUTES,
                     SearchOptions.DEFAULT_MAX_TRANSFER_MINUTES, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS);
             search.search(options, NativeReachabilitySearch.NO_DEADLINE, roundPaths -> {})
                     .forEachStation((stationId, paths) -> minutes.put(stationId, paths.getFirst().durationMinutes()));

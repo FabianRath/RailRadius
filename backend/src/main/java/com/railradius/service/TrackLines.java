@@ -179,7 +179,8 @@ public class TrackLines {
             int farthest = -1;
             double farthestDeg = SIMPLIFY_TOLERANCE_DEG;
             for (int i = span[0] + 1; i < span[1]; i++) {
-                double deg = Coordinates.distanceToSegment(xs[i], ys[i], xs[span[0]], ys[span[0]], xs[span[1]], ys[span[1]]);
+                double deg = Coordinates.distanceToSegment(xs[i], ys[i],
+                        xs[span[0]], ys[span[0]], xs[span[1]], ys[span[1]]);
                 if (deg > farthestDeg) {
                     farthestDeg = deg;
                     farthest = i;

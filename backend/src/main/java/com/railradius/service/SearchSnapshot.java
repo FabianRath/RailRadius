@@ -99,7 +99,8 @@ final class SearchSnapshot {
             for (int maxTransfers = 0; maxTransfers <= MAX_TRANSFERS; maxTransfers++) {
                 out.write("## " + startId + " maxTransfers " + maxTransfers + "\n");
                 // No deadline: the oracle must answer every search, however slow the machine
-                SearchOptions options = new SearchOptions(startId, maxTransfers, SearchOptions.DEFAULT_MIN_TRANSFER_MINUTES,
+                SearchOptions options = new SearchOptions(startId, maxTransfers,
+                        SearchOptions.DEFAULT_MIN_TRANSFER_MINUTES,
                         SearchOptions.DEFAULT_MAX_TRANSFER_MINUTES, mode, horizon);
                 CompactResult result =
                         search.search(options, NativeReachabilitySearch.NO_DEADLINE, roundPaths -> {});
