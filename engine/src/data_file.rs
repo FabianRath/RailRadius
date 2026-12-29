@@ -322,21 +322,41 @@ fn numbers(bytes: &[u8]) -> impl Iterator<Item = u64> {
     std::iter::from_fn(move || numbers.next().ok())
 }
 
-/// The sequences' stations, each given as the difference to the one before.
+/// The sequences' stations, each given as its place among the neighbours of the one before: those it was next to so
+/// far, in the order met. Else as their count plus the difference to the one before. The sequences run on, the first
+/// stop after station 0.
 #[inline(never)]
 fn sequence_stations(codes: &[u8], count: usize, station_count: usize) -> Result<Vec<u32>, String> {
     let mut codes = VarInts::new(codes);
     let mut stations = Vec::with_capacity(count);
-    let mut station = 0;
+    let mut neighbours = vec![Vec::new(); station_count];
+    let mut before = 0;
     for _ in 0..count {
-        station += unzigzag(codes.next()?);
-        if !(0..station_count as i32).contains(&station) {
-            return Err("A stop sequence names an unknown station".to_string());
-        }
-        stations.push(station as u32);
+        let code = codes.next()? as usize;
+        let known: &[u32] = neighbours.get(before as usize).ok_or("A stop sequence in a file without stations")?;
+        let station = match known.get(code) {
+            Some(&station) => station,
+            None => {
+                let station = before as i32 + unzigzag((code - known.len()) as u64);
+                if !(0..station_count as i32).contains(&station) {
+                    return Err("A stop sequence names an unknown station".to_string());
+                }
+                station as u32
+            }
+        };
+        meet(&mut neighbours[before as usize], station);
+        meet(&mut neighbours[station as usize], before);
+        before = station;
+        stations.push(station);
     }
     codes.check_all_read()?;
     Ok(stations)
+}
+
+fn meet(neighbours: &mut Vec<u32>, station: u32) {
+    if !neighbours.contains(&station) {
+        neighbours.push(station);
+    }
 }
 
 /// Every event's bit but those of the rare departures, each given as the distance to the one before.

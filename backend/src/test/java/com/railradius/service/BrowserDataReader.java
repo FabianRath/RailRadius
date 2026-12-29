@@ -40,7 +40,7 @@ final class BrowserDataReader {
         String notice = new String(in.bytes(), StandardCharsets.UTF_8);
         List<Station> stations = readStations(in);
         int[] sequenceStopCounts = VarIntReader.numbers(in.bytes());
-        int[] sequenceStations = readDifferences(in.bytes());
+        int[] sequenceStations = readStationCodes(in.bytes());
         int[] tripSequence = VarIntReader.readNewOrKnown(in.bytes());
         int[] tripFirstEvent = tripFirstEvents(sequenceStopCounts, tripSequence);
         int[] evStation = eventStations(sequenceStopCounts, sequenceStations, tripSequence, tripFirstEvent);
@@ -96,12 +96,19 @@ final class BrowserDataReader {
         return numbers;
     }
 
-    private static int[] readDifferences(byte[] bytes) {
+    private static int[] readStationCodes(byte[] bytes) {
         int[] numbers = VarIntReader.numbers(bytes);
+        Map<Integer, List<Integer>> neighbours = new HashMap<>();
         int before = 0;
         for (int i = 0; i < numbers.length; i++) {
-            before += VarIntReader.unzigzag(numbers[i]);
-            numbers[i] = before;
+            List<Integer> known = neighbours.computeIfAbsent(before, first -> new ArrayList<>());
+            int code = numbers[i];
+            int station = code < known.size() ? known.get(code) : before + VarIntReader.unzigzag(code - known.size());
+            if (!known.contains(station)) known.add(station);
+            List<Integer> back = neighbours.computeIfAbsent(station, first -> new ArrayList<>());
+            if (!back.contains(before)) back.add(before);
+            before = station;
+            numbers[i] = station;
         }
         return numbers;
     }

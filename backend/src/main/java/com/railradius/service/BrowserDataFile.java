@@ -23,8 +23,8 @@ import java.util.stream.IntStream;
  * Blocks, nearly all of {@link VarInts}, as small numbers next to each other gzip best: the notice (UTF-8 text: the
  * region, ODbL and the feeds it comes from); the station IDs, names and countries, each as all their text and each
  * one's length (0 for a missing name or country); latitudes and longitudes as float bits (NaN if missing), the lowest
- * bytes of all first; the distinct stop sequences, as each one's stop count and their stations, each the difference to
- * the one before, and each trip's sequence (#48: many trips stop at the same stations, so each sequence is stored
+ * bytes of all first; the distinct stop sequences, as each one's stop count and their stations, mostly by their place
+ * among the neighbours of the one before ({@link #stationCodes}), and each trip's sequence (#48: many trips stop at the same stations, so each sequence is stored
  * once); the trips' times ({@link BrowserTripTimes}); where nobody may board and leave ({@link EventAccess}); the day
  * patterns ({@link DayPatterns.Columns}, with lengths in place of offsets); each trip's day pattern in two bytes; each
  * trip's {@link DataQuality#bits} (#259); the departures that are not regular
@@ -129,13 +129,27 @@ final class BrowserDataFile {
         return bytes;
     }
 
-    /** Each number as the difference to the one before. */
-    private static byte[] differences(int[] numbers) {
+    /**
+     * Each stop's station by its place among the neighbours of the one before, which most are: those it was next to so
+     * far, in the order met. Else their count plus the zigzag difference to the one before. The sequences run on, the
+     * first stop after station 0.
+     */
+    private static byte[] stationCodes(int[] stations) {
         VarInts.Writer codes = new VarInts.Writer();
+        Map<Integer, List<Integer>> neighbours = new HashMap<>();
         int before = 0;
-        for (int number : numbers) {
-            codes.add(VarInts.zigzag(number - before));
-            before = number;
+        for (int station : stations) {
+            List<Integer> known = neighbours.computeIfAbsent(before, first -> new ArrayList<>());
+            int place = known.indexOf(station);
+            if (place >= 0) {
+                codes.add(place);
+            } else {
+                codes.add(known.size() + VarInts.zigzag(station - before));
+                known.add(station);
+                List<Integer> back = neighbours.computeIfAbsent(station, first -> new ArrayList<>());
+                if (!back.contains(before)) back.add(before);
+            }
+            before = station;
         }
         return codes.toArray();
     }
@@ -209,7 +223,7 @@ final class BrowserDataFile {
             });
         }
         out.bytes(VarInts.bytes(Arrays.stream(stopCounts.toArray())));
-        out.bytes(differences(stations.toArray()));
+        out.bytes(stationCodes(stations.toArray()));
         out.bytes(VarInts.newOrKnown(tripSequence));
         return tripSequence;
     }
