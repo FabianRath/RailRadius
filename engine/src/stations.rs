@@ -80,7 +80,8 @@ mod tests {
     use super::*;
 
     fn station<'a>(id: &'a str, name: Option<&'a str>, latitude: Option<f64>) -> Result<Station<'a>, String> {
-        Ok(Station { id: id.to_string(), name, country: name.map(|_| "AT"), latitude, longitude: latitude.map(|_| 16.0) })
+        let (id, country) = (id.to_string(), name.map(|_| "AT"));
+        Ok(Station { id, name, country, latitude, longitude: latitude.map(|_| 16.0) })
     }
 
     #[test]
