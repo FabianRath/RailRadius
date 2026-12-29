@@ -95,8 +95,7 @@ class StationDisplayNamesTest {
     void aStopMergedIntoAStopThatWasMergedStillNamesTheStation() {
         RailNetwork network = network(station("home:1", "Langenfelde", "DE"), station("home:2", "Langenfelde", "DE"),
                 station("home:3", "Hamburg-Langenfelde", "DE"));
-        network.mergeStations(Map.of("home:3", "home:2"));
-        network.mergeStations(Map.of("home:2", "home:1"));
+        network.mergeStations(Map.of("home:3", "home:2", "home:2", "home:1"));
 
         assertThat(shown(network)).containsExactly(Map.entry("home:1", "Hamburg-Langenfelde"));
     }
@@ -106,8 +105,7 @@ class StationDisplayNamesTest {
     void ofTwoStopsThatNameTheTownTheFirstByIdNamesTheStation() {
         RailNetwork network = network(station("home:1", "Langenfelde", "DE"),
                 station("home:2", "Hamburg Langenfelde", "DE"), station("home:3", "Altona Langenfelde", "DE"));
-        network.mergeStations(Map.of("home:3", "home:1"));
-        network.mergeStations(Map.of("home:2", "home:1"));
+        network.mergeStations(Map.of("home:3", "home:1", "home:2", "home:1"));
 
         assertThat(shown(network)).containsExactly(Map.entry("home:1", "Hamburg Langenfelde"));
     }

@@ -148,7 +148,6 @@ record MergedTrips(List<Trip> trips, int[] stationIndexes, List<String> stationI
     private static final int USABLE_CHUNK_TRIPS = 10_000;
 
     static MergedTrips of(RailNetwork network, int todayEpochDay) {
-        network.settleRepeatedLegs();
         FeedTripOrder order = new FeedTripOrder(network);
         int[] hashes = new int[order.size()];
         Arrays.parallelSetAll(hashes, place -> order.columns(place).alikeHash(order.index(place)));

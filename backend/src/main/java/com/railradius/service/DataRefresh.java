@@ -287,7 +287,7 @@ class DataRefresh {
         Files.deleteIfExists(storeFile);
         RailNetwork network = new RailNetwork();
         storeBuilder.build(gtfsDirectory.path(), network, new GtfsLoadProgress(), (int) today.toEpochDay());
-        MovedStations.write(storeFile.resolveSibling(MERGED_FILE), network.mergedStations());
+        MovedStations.write(storeFile.resolveSibling(MERGED_FILE), network.mergedStopIds());
         Files.write(storeFile.resolveSibling(LEFT_OUT_FILE), network.leftOutTrips());
         return Files.exists(storeFile) ? DONE : FAILED;
     }

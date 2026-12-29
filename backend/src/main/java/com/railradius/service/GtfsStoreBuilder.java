@@ -49,7 +49,6 @@ class GtfsStoreBuilder {
         log.info("=== Loading complete in {}ms ===", durationMs);
         log.info("Total stations  : {} ({} connected, {} isolated)",
                 network.stationCount(), connected, network.stationCount() - connected);
-        log.info("Graph nodes     : {}", network.nodeCount());
         log.info("Total edges     : {}", network.edgeCount());
 
         progress.enter(GtfsLoadProgress.Phase.SAVING);

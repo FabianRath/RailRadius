@@ -94,7 +94,7 @@ public class StationDeduplicator {
                 station -> calls.isPassengerStop(network.stationNumber(station.getId())), nameMatcher, merges);
         log.info("  Foreign stops merged into the local station: {}", snapped);
         mergeByOverride(network, merges);
-        if (!merges.aliasToCanonical().isEmpty()) network.mergeStations(merges.aliasToCanonical());
+        network.mergeStations(merges.aliasToCanonical());
         log.info("  Deduplication complete: {} total stations merged", merges.aliasToCanonical().size());
     }
 
