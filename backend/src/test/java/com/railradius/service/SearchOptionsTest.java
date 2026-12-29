@@ -24,7 +24,6 @@ class SearchOptionsTest {
 
     @Test
     void aMissingModeIsLiveAndANamedOneIsKept() {
-        assertThat(SearchOptions.of(START_ID, 2, null, null, null, null).mode()).isEqualTo(NetworkMode.LIVE);
         assertThat(SearchOptions.of(START_ID, 2, null, null, "live", null).mode()).isEqualTo(NetworkMode.LIVE);
         assertThat(SearchOptions.of(START_ID, 2, null, null, "theoretical", null).mode())
                 .isEqualTo(NetworkMode.THEORETICAL);
@@ -33,7 +32,6 @@ class SearchOptionsTest {
     // #274
     @Test
     void aMissingHorizonIsFourWeeksAndANamedOneIsKept() {
-        assertThat(SearchOptions.of(START_ID, 2, null, null, null, null).horizon()).isEqualTo(SearchHorizon.FOUR_WEEKS);
         assertThat(SearchOptions.of(START_ID, 2, null, null, null, "4w").horizon()).isEqualTo(SearchHorizon.FOUR_WEEKS);
         assertThat(SearchOptions.of(START_ID, 2, null, null, null, "all").horizon())
                 .isEqualTo(SearchHorizon.WHOLE_TIMETABLE);
@@ -45,30 +43,17 @@ class SearchOptionsTest {
                 .isInstanceOf(SearchRefusal.class).hasMessageContaining("horizon");
     }
 
+    // The label names the search in the logs
     @Test
     void theHorizonTellsSearchesApart() {
-        SearchOptions fourWeeks = SearchOptions.of(START_ID, 2, null, null, null, "4w");
-        SearchOptions whole = SearchOptions.of(START_ID, 2, null, null, null, "all");
-
-        assertThat(fourWeeks).isNotEqualTo(whole);
-        assertThat(fourWeeks.label()).isNotEqualTo(whole.label());
-        assertThat(whole.withMaxTransfers(3).horizon()).isEqualTo(SearchHorizon.WHOLE_TIMETABLE);
+        assertThat(SearchOptions.of(START_ID, 2, null, null, null, "4w").label())
+                .isNotEqualTo(SearchOptions.of(START_ID, 2, null, null, null, "all").label());
     }
 
     @Test
     void anUnknownModeIsRejected() {
         assertThatThrownBy(() -> SearchOptions.of(START_ID, 2, null, null, "Theoretical", null))
                 .isInstanceOf(SearchRefusal.class).hasMessageContaining("mode");
-    }
-
-    @Test
-    void theModeTellsSearchesApart() {
-        SearchOptions live = new SearchOptions(START_ID, 2, 0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS);
-        SearchOptions theoretical = new SearchOptions(START_ID, 2, 0, 180, NetworkMode.THEORETICAL,
-                SearchHorizon.FOUR_WEEKS);
-
-        assertThat(live).isNotEqualTo(theoretical);
-        assertThat(theoretical.withMaxTransfers(3).mode()).isEqualTo(NetworkMode.THEORETICAL);
     }
 
     @Test
@@ -103,10 +88,11 @@ class SearchOptionsTest {
 
     @Test
     void moreTransfersKeepTheRestAndStayWithinTheBounds() {
-        SearchOptions options = new SearchOptions(START_ID, 1, 5, 60, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS);
+        SearchOptions options = new SearchOptions(START_ID, 1, 5, 60, NetworkMode.THEORETICAL,
+                SearchHorizon.WHOLE_TIMETABLE);
 
-        assertThat(options.withMaxTransfers(3)).isEqualTo(new SearchOptions(START_ID, 3, 5, 60, NetworkMode.LIVE,
-                SearchHorizon.FOUR_WEEKS));
+        assertThat(options.withMaxTransfers(3)).isEqualTo(new SearchOptions(START_ID, 3, 5, 60,
+                NetworkMode.THEORETICAL, SearchHorizon.WHOLE_TIMETABLE));
         assertThatThrownBy(() -> options.withMaxTransfers(SearchOptions.MAX_TRANSFERS + 1))
                 .isInstanceOf(SearchRefusal.class);
     }

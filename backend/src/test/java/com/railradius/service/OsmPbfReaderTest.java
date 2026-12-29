@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import java.util.Comparator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -56,11 +57,12 @@ class OsmPbfReaderTest {
         OsmPbfReader.readPositions(manyBlocks(), wanted,
                 (index, lat, lon) -> found.add(new Node(wanted[index], lat, lon)));
 
-        assertThat(found).containsExactlyInAnyOrderElementsOf(expected);
+        // Sorted: containsExactlyInAnyOrder is quadratic, which takes seconds for this many nodes
+        assertThat(found.stream().sorted(Comparator.comparingLong(Node::id)).toList()).isEqualTo(expected);
     }
 
     @Test
-    void inAFileSortedByTypeOnlyTheBlocksOfTheTypeAreRead() throws IOException {
+    void eachReaderFindsItsElementsInASortedFileOfSeveralBlocks() throws IOException {
         List<String> strings = List.of("", "railway", "rail", "route", "train");
         byte[] nodes = block(strings, dense(new long[] {1, 2}, new long[] {470_000_000, 471_000_000},
                 new long[] {160_000_000, 161_000_000}));

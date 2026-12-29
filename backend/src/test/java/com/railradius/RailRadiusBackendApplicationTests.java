@@ -13,7 +13,8 @@ import org.springframework.test.context.ActiveProfiles;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest
+// The environment of the other Spring tests, so that they all share one context
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 class RailRadiusBackendApplicationTests {
 
@@ -28,10 +29,6 @@ class RailRadiusBackendApplicationTests {
 
 	@Autowired
 	MeterRegistry meters;
-
-	@Test
-	void contextLoads() {
-	}
 
 	@Test
 	void warmingIsCalledThroughTheAsyncProxy() {

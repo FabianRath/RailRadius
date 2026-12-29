@@ -1,6 +1,5 @@
 package com.railradius.service;
 
-import com.railradius.model.Connection;
 import com.railradius.util.GtfsTime;
 import lombok.extern.slf4j.Slf4j;
 
@@ -271,23 +270,6 @@ final class TimetableStore {
     Optional<String> routeName(int trip) {
         int name = tripRouteName[trip];
         return name == NO_ROUTE_NAME ? Optional.empty() : Optional.of(routeNames.get(name));
-    }
-
-    /**
-     * The connection from event to the next one, which has a leg there: the same as the graph's connection of the
-     * kept trip, built on demand so that a stored search result needs none.
-     */
-    Connection legConnection(int event) {
-        int trip = tripOf(event);
-        return Connection.builder()
-                .tripId(tripId(trip))
-                .storeTrip(trip)
-                .routeName(routeName(trip).orElse(null))
-                .fromStopId(stations.id(evStation[event]))
-                .toStopId(stations.id(evStation[event + 1]))
-                .departureTimeSeconds(evDepSec[event])
-                .arrivalTimeSeconds(evArrSec[event + 1])
-                .build();
     }
 
     /** How many stations the station's trips run to without a stop between; 0 if no trip leaves it. */

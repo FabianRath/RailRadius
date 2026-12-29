@@ -2,7 +2,6 @@ package com.railradius.service;
 
 import com.railradius.dto.JourneyLeg;
 import com.railradius.dto.ReachableStationSummary;
-import com.railradius.model.Connection;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -31,7 +30,9 @@ class DataQualityTest {
     void onlyAStationWhosePathRidesAnEstimatedTrainIsEstimatedOnly() throws IOException {
         CompactResult result = searchFromNewYork();
 
-        Map<String, Boolean> estimatedOnly = new ShownStations("testamerica:AM1", new JourneyLegBuilder(), NetworkMode.LIVE).newInResult(result).stream()
+        List<ReachableStationSummary> shown =
+                new ShownStations("testamerica:AM1", new JourneyLegBuilder(), NetworkMode.LIVE).newInResult(result);
+        Map<String, Boolean> estimatedOnly = shown.stream()
                 .collect(Collectors.toMap(ReachableStationSummary::getStopId,
                         station -> Boolean.TRUE.equals(station.getEstimatedOnly())));
 
@@ -90,7 +91,6 @@ class DataQualityTest {
 
     private static void addTrip(TestNetwork network, String tripId, DataQuality quality) {
         network.addTrip(tripId, List.of("x:A", "x:B"), NO_INFO, null, quality);
-        network.addConnection(Connection.builder().tripId(tripId).routeName("R").fromStopId("x:A").toStopId("x:B")
-                .departureTimeSeconds(100).arrivalTimeSeconds(200).build());
+        network.addLeg(tripId, "x:A", "x:B", 100, 200);
     }
 }
