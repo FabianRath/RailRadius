@@ -238,6 +238,16 @@ test('the theme and the language switch, and the search survives the reload', as
     await expect(page.locator('#introHint')).toBeHidden();
 });
 
+test('the zoom buttons\' icons are inverted in the dark theme only', async ({ page }) => {
+    await openPage(page);
+    const icon = page.locator('.maplibregl-ctrl-zoom-in .maplibregl-ctrl-icon');
+    await expect(icon).toHaveCSS('filter', 'none');
+
+    await page.locator('#themeToggle').click();
+
+    await expect(icon).toHaveCSS('filter', /invert/);
+});
+
 test.describe('in German', () => {
     test.use({ locale: 'de-DE' });
 

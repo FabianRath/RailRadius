@@ -1202,8 +1202,8 @@ input[type="number"]::-webkit-inner-spin-button {
     }
 }
 
-/* MapLibre draws these icons as dark SVG backgrounds */
-.maplibregl-ctrl-icon {
+/* MapLibre draws these icons as dark SVG backgrounds: inverted for the dark theme only */
+:root[data-theme="dark"] .maplibregl-ctrl-icon {
     filter: invert(1) brightness(0.9);
 }
 
