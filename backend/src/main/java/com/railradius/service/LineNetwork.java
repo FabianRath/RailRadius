@@ -1,6 +1,7 @@
 package com.railradius.service;
 
 import com.railradius.model.Station;
+import lombok.extern.slf4j.Slf4j;
 
 import java.util.Arrays;
 import java.util.HashMap;
@@ -15,6 +16,7 @@ import java.util.OptionalInt;
  * stations only such lines serve from the store's station count on, so a search and its result name a ride the same
  * way whichever it is. The store itself never holds them, so the modes with times can't ride them.
  */
+@Slf4j
 final class LineNetwork {
 
     /** A line without timetable as one direction rides it: its stations by index in this network, in order. */
@@ -29,6 +31,8 @@ final class LineNetwork {
     private final int[] lineStart;
     private final int[] stopStation;
     private final Map<Integer, Integer> stoppingLines = new HashMap<>();
+    // Built by the first network search; kept here, so it goes with its store
+    private StopPatterns stopPatterns;
 
     /** The store's trips only. */
     static LineNetwork timetabled(TimetableStore store) {
@@ -55,6 +59,17 @@ final class LineNetwork {
 
     TimetableStore store() {
         return store;
+    }
+
+    synchronized StopPatterns stopPatterns() {
+        if (stopPatterns == null) {
+            long startMs = System.currentTimeMillis();
+            stopPatterns = StopPatterns.of(this);
+            log.info("Network reach lines built in {} ms: {} stop patterns, {}",
+                    System.currentTimeMillis() - startMs, stopPatterns.patternCount(),
+                    String.format("%.1f MB", stopPatterns.sizeBytes() / 1e6));
+        }
+        return stopPatterns;
     }
 
     /** The stations only lines without timetable serve. */

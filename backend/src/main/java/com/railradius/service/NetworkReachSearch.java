@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -22,15 +23,10 @@ import java.util.function.Consumer;
  */
 @Component
 @Slf4j
+@RequiredArgsConstructor
 public class NetworkReachSearch {
 
     private final TransitGraph graph;
-    // Of the store served when the last search ran; built by the first search on a store
-    private volatile StopPatterns patterns;
-
-    public NetworkReachSearch(TransitGraph graph) {
-        this.graph = graph;
-    }
 
     /**
      * Per station the path with the fewest changes, the start station's empty path included. After each round,
@@ -40,7 +36,7 @@ public class NetworkReachSearch {
                          Consumer<Map<String, CompactResult.PathSummary>> roundPaths) {
         long startNanos = System.nanoTime();
         ServedGraph served = graph.served();
-        Reach reach = new Reach(patternsOf(served.lines()));
+        Reach reach = new Reach(served.lines().stopPatterns());
         served.lines().stationIndex(startId).ifPresent(start -> {
             reach.start = start;
             reach.timedFrontier.add(start);
@@ -52,21 +48,6 @@ public class NetworkReachSearch {
         log.info("  Search stats (network): {} stations on {} boarded lines in {} ms", reach.labelTrip.size() + 1,
                 reach.boardings, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos));
         return reach.result(served, startId, maxTransfers);
-    }
-
-    private StopPatterns patternsOf(LineNetwork network) {
-        StopPatterns current = patterns;
-        if (current != null && current.network() == network) return current;
-        synchronized (this) {
-            if (patterns == null || patterns.network() != network) {
-                long startMs = System.currentTimeMillis();
-                patterns = StopPatterns.of(network);
-                log.info("Network reach lines built in {} ms: {} stop patterns, {}",
-                        System.currentTimeMillis() - startMs, patterns.patternCount(),
-                        String.format("%.1f MB", patterns.sizeBytes() / 1e6));
-            }
-            return patterns;
-        }
     }
 
     /** One search's state: per station its label, per pattern the earliest stop it was boarded at. */
