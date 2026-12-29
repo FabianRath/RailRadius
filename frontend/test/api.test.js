@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-    askBrowserData, fetchBrowserData, fetchCoverage, fetchRailTiles, fetchStationLabels, searchStations,
+    askBrowserData, downloadFeed, fetchBrowserData, fetchCoverage, fetchRailTiles, fetchStationLabels,
+    searchStations,
 } from '../js/api.js';
 
 function answerWith(context, response) {
@@ -24,6 +25,14 @@ test('the station labels\' version is read from the ETag, however the answer was
     fetch.mock.mockImplementation(async () => Response.json([]));
     assert.deepEqual(await fetchStationLabels('europe'), { version: null, labels: [] });
     assert.equal(fetch.mock.calls[1].arguments[0], '/api/station-labels?region=europe');
+});
+
+test('a download refused as busy gives the reason, any other failure is an error', async context => {
+    const busy = { outcome: 'BUSY', message: 'A GTFS reload is running' };
+    const fetch = answerWith(context, Response.json(busy, { status: 409 }));
+    assert.deepEqual(await downloadFeed('alpha'), busy);
+    fetch.mock.mockImplementation(async () => new Response(null, { status: 500 }));
+    await assert.rejects(downloadFeed('alpha'), /HTTP 500/);
 });
 
 test('the live network names no mode in its requests', async context => {
