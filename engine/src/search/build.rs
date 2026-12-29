@@ -1,5 +1,6 @@
 //! Building a [`Timetable`] in one go: the source's trips are read in order, three times (count, ride, twins), and
-//! every array gets its final size at once, as WebAssembly's memory never shrinks. What concerns a trip's stops is held in one number, a bit per stop.
+//! every array gets its final size at once, as WebAssembly's memory never shrinks. What concerns a trip's stops is held
+//! in one number, a bit per stop.
 //!
 //! The work per trip and per station sits in functions of its own that are not inlined: the browser compiles a function
 //! well only once it is called again and again, and a call that is running stays on the slow code.

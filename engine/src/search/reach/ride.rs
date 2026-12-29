@@ -67,7 +67,9 @@ impl Part {
 
 impl Reach {
     /// The trips take what the stations caught, in order, then settle what the round reached and list it by trip.
-    pub(super) fn ride_and_settle(&mut self, table: &Timetable, pool: &mut Pool, start: usize, round: usize, count: usize) {
+    pub(super) fn ride_and_settle(
+        &mut self, table: &Timetable, pool: &mut Pool, start: usize, round: usize, count: usize,
+    ) {
         let cuts = &self.cuts[self.round_cuts[round]..self.round_cuts[round + 1]];
         let by_lane = &self.by_lane;
         let caught: usize = cuts.iter().map(|cut| cut.catches.len()).sum();

@@ -54,7 +54,6 @@ impl ServiceDays {
     }
 }
 
-
 /// How far ahead a search looks for the days its trains run (#274).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Horizon {
