@@ -12,7 +12,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 
 /**
  * What {@link StoreComparison} compares of a store: small enough to hold two of them, where two stores would need
@@ -28,15 +27,16 @@ record StoreSummary(Map<String, ServedPlace> stations, Map<String, Integer> trai
 
     private static final int MAX_TRANSFERS = 2;
 
-    /**
-     * @param startIds gets the summary still without journeys and names the starts to search from; those that are no
-     *                 station of the store are left out
-     */
-    static StoreSummary read(Path storeFile, LocalDate today, String engineDirectory,
-                             Function<StoreSummary, List<String>> startIds) throws IOException {
+    /** A store read from its file, so that its stations and its journeys can be asked for one after the other. */
+    static TransitGraph load(Path storeFile, LocalDate today) throws IOException {
         TransitGraph graph = TransitGraph.withToday(today);
         graph.serve(new BinaryCacheStore(storeFile.toString()).load()
                 .orElseThrow(() -> new IOException("No usable store " + storeFile)));
+        return graph;
+    }
+
+    /** Without journeys: {@link #withJourneys} adds them. */
+    static StoreSummary of(TransitGraph graph) {
         TimetableStore store = graph.served().store();
         Map<String, ServedPlace> stations = new HashMap<>();
         Map<String, Integer> trainsAtStation = new HashMap<>();
@@ -48,10 +48,13 @@ record StoreSummary(Map<String, ServedPlace> stations, Map<String, Integer> trai
                     station.getLongitude()));
             trainsAtStation.put(station.getId(), trains);
         }
-        Map<String, Integer> trainsByFeed = trainsByFeed(store, (int) today.toEpochDay());
-        StoreSummary summary = new StoreSummary(stations, trainsAtStation, trainsByFeed, Map.of());
+        return new StoreSummary(stations, trainsAtStation, trainsByFeed(store, graph.todayEpochDay()), Map.of());
+    }
+
+    /** With the journeys from those of the starts that are stations of {@code graph}, this summary's store. */
+    StoreSummary withJourneys(TransitGraph graph, List<String> startIds, String engineDirectory) {
         return new StoreSummary(stations, trainsAtStation, trainsByFeed,
-                minutesByStart(graph, startIds.apply(summary), engineDirectory));
+                minutesByStart(graph, startIds, engineDirectory));
     }
 
     private static Map<String, Integer> trainsByFeed(TimetableStore store, int today) {

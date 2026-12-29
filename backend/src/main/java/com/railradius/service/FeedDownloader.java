@@ -4,6 +4,7 @@ import com.railradius.service.FeedRegistry.FeedSource;
 import com.railradius.service.FeedRegistry.FeedUrl;
 import com.railradius.util.FeedFiles;
 import com.railradius.util.PartFiles;
+import com.railradius.util.Step;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -30,9 +31,12 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -71,6 +75,8 @@ public class FeedDownloader {
     @Value("${railradius.feeds.download-timeout:PT30M}")
     private Duration downloadTimeout = Duration.ofMinutes(30);
     private final RouteTypes routeTypes = FeedRules.APP.routeTypes();
+    // A publisher's server is asked for one zip at a time, also when a feed falls back to a server that others use
+    private final Map<String, Object> serverTurns = new ConcurrentHashMap<>();
     private final HttpClient httpClient = HttpClient.newBuilder()
             .followRedirects(HttpClient.Redirect.NORMAL)
             .connectTimeout(CONNECT_TIMEOUT)
@@ -123,12 +129,23 @@ public class FeedDownloader {
     /** Downloads one URL into {@code file}, unless its server says that the version of {@code known} is current. */
     Fetched fetch(String source, FeedUrl url, Path file, Validators known) throws InterruptedException {
         try {
-            return download(source, url, file, known);
+            synchronized (serverTurns.computeIfAbsent(server(url), server -> new Object())) {
+                return download(source, url, file, known);
+            }
         } catch (IOException | IllegalArgumentException e) {
             // Also a header that names a setting that isn't configured on this machine, e.g. the feed's credentials
             String problem = "Download failed: " + e.getClass().getSimpleName() + " " + withoutUrls(e.getMessage());
             log.warn("Feed {}: {}", source, problem);
             return new Fetched(problem, false, Validators.NONE);
+        }
+    }
+
+    /** The server downloads take turns at. An address that names none stands for itself; {@link #fetch} says why. */
+    static String server(FeedUrl url) {
+        try {
+            return Objects.requireNonNullElse(URI.create(url.url()).getAuthority(), url.url());
+        } catch (IllegalArgumentException e) {
+            return url.url();
         }
     }
 
@@ -301,11 +318,21 @@ public class FeedDownloader {
             if (!RailTripReader.hasRailRoutes(zipFile, candidate.source(), routeTypes)) {
                 return FeedGate.refused("No rail routes in routes.txt");
             }
-            Optional<FeedProfile> download = FeedProfile.read(zipFile, candidate.source(), today);
+            // Beside the download's, as each takes seconds for a big feed
+            Step<Optional<FeedProfile>> inUse = Step.start("profile-in-use", () -> currentProfile(candidate, today));
+            Optional<FeedProfile> download;
+            try {
+                download = FeedProfile.read(zipFile, candidate.source(), today);
+            } finally {
+                // Windows can't move the zip in use while it is read
+                inUse.await();
+            }
             if (download.isEmpty()) {
                 return FeedGate.refused("No service days in calendar.txt or calendar_dates.txt");
             }
-            return gate.judge(download.get(), currentProfile(candidate, today), today);
+            // As it is, not wrapped: what is thrown decides what is said about the download
+            if (inUse.failure() instanceof IOException e) throw e;
+            return gate.judge(download.get(), inUse.join(), today);
         }
     }
 

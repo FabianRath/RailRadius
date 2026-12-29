@@ -74,14 +74,20 @@ public final class Step<T> implements Runnable {
         if (interrupted) Thread.currentThread().interrupt();
     }
 
-    /** Waits for the step and returns its result, or throws what it threw. */
-    public synchronized T join() {
+    /** What the step ended with, null if it went well; waits for it. */
+    public synchronized Throwable failure() {
         await();
         // An Error, as only one can have ended it, most likely for want of memory
-        if (!done) throw new InternalError("A thread ended without finishing its step");
-        if (failure instanceof RuntimeException e) throw e;
-        if (failure instanceof Error e) throw e;
-        if (failure != null) throw new IllegalStateException(failure);
+        if (!done) return new InternalError("A thread ended without finishing its step");
+        return failure;
+    }
+
+    /** Waits for the step and returns its result, or throws what it threw. */
+    public synchronized T join() {
+        Throwable thrown = failure();
+        if (thrown instanceof RuntimeException e) throw e;
+        if (thrown instanceof Error e) throw e;
+        if (thrown != null) throw new IllegalStateException(thrown);
         return result;
     }
 }

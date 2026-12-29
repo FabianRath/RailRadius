@@ -12,9 +12,24 @@ n=$(cat "$1/count" 2> /dev/null || echo 0)
 sleep 0.05
 echo $((n + 1)) > "$1/count"
 RUN
+# Three that find no lock at the same moment, again and again: only one at a time may be inside
+cat > "$dir/alone.sh" <<'RUN'
+source scripts/lib/work-lock.sh
+hold_lock "$1/fresh.lock"
+[[ ! -e "$1/busy" ]] || echo overlap >> "$1/overlaps"
+echo > "$1/busy"
+sleep 0.02
+rm "$1/busy"
+RUN
+for _ in {1..12}; do
+  for _ in 1 2 3; do bash "$dir/alone.sh" "$dir" & done
+  wait
+done
+[[ ! -e "$dir/overlaps" ]] || fail "two runs held the lock at once, $(wc -l < "$dir/overlaps") times"
+
 # The first find a lock whose holder is gone: exactly one of them may take it away
-mkdir -p "$dir/work/.lock"
-bash -c 'echo $$' > "$dir/work/.lock/pid"
+mkdir -p "$dir/work"
+bash -c 'echo $$' > "$dir/work/.lock"
 pids=()
 for _ in {1..12}; do bash "$dir/count.sh" "$dir" 2> /dev/null & pids+=($!); done
 for pid in "${pids[@]}"; do wait "$pid" || fail "a run failed"; done
@@ -29,13 +44,12 @@ for pid in "${pids[@]}"; do wait "$pid" || fail "a run failed"; done
 [[ "$(cat "$dir/count")" == 13 ]] || fail "a script started by the holder did not pass"
 
 # While this test holds the work folder, no script gets past the lock: with nothing in the folder they would fail
-mkdir "$dir/work/.lock"
-echo $$ > "$dir/work/.lock/pid"
+echo $$ > "$dir/work/.lock"
 scripts=(map-files rail-tracks station-names) runs=()
 for script in "${scripts[@]}"; do
   RAIL_TILES_WORK="$dir/work" timeout 60 "scripts/$script.sh" world > "$dir/$script.log" 2>&1 & runs+=($!)
 done
-# The others would go on waiting for a folder that the end of this test removes
+# The others would go on waiting for a lock that the end of this test removes
 stop_all() { kill "${runs[@]}" 2> /dev/null || true; fail "$1"; }
 for i in "${!scripts[@]}"; do
   script=${scripts[i]} run=${runs[i]}
