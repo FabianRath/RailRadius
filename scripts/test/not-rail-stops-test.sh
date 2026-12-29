@@ -14,7 +14,6 @@ generate() {
     --rules "$dir/not-rail.txt" > /dev/null
 }
 
-fail() { echo "FAIL: $1" >&2; exit 1; }
 generate
 rules=$(grep '^testjapan;' "$dir/not-rail.txt")
 expected='testjapan;stop;JM1
