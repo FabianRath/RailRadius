@@ -179,11 +179,13 @@ ufw limit 22/tcp
 ufw allow 80/tcp
 ufw allow 443/tcp
 ufw allow 443/udp
-# <rules file under /etc/ufw> <rule>: the connection cap, once, before the file's first COMMIT
+# <rules file under /etc/ufw> <rule>: the connection cap, once, before the file's first COMMIT, in place of one that the
+# script wrote with another rule
 add_connlimit() {
-    if ! grep -qF "$connlimit_mark" "$root/etc/ufw/$1"; then
-        awk -v mark="$connlimit_mark" -v rule="$2" \
-            '!done && /^COMMIT$/ { print mark; print rule; done = 1 } { print }' "$root/etc/ufw/$1" > "$work/$1"
+    if ! grep -qxF -- "$2" "$root/etc/ufw/$1"; then
+        awk -v mark="$connlimit_mark" -v rule="$2" '$0 == mark { old = 1; next }
+            old { old = 0; if (/connlimit-above/) next }
+            !done && /^COMMIT$/ { print mark; print rule; done = 1 } { print }' "$root/etc/ufw/$1" > "$work/$1"
         put "$work/$1" "/etc/ufw/$1" 640
     fi
 }

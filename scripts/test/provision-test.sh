@@ -109,6 +109,18 @@ done
 [[ $(grep -c 'connlimit-above' "$root/etc/ufw/before.rules") == 1 ]] || fail "connection cap added twice"
 [[ $(grep -c 'connlimit-above' "$root/etc/ufw/before6.rules") == 1 ]] || fail "IPv6 connection cap added twice"
 
+# A cap changed in the script replaces the one in the rules file, which the older script's mark does not keep
+sed -i 's/connlimit-above 100 /connlimit-above 50 /' "$root/etc/ufw/before.rules"
+run > /dev/null
+grep -q 'connlimit-above 100 ' "$root/etc/ufw/before.rules" || fail "changed connection cap not written"
+[[ $(grep -c 'connlimit' "$root/etc/ufw/before.rules") == $(grep -c 'connlimit' "$root/etc/ufw/before6.rules") ]] \
+  || fail "old connection cap or a second mark left"
+[[ $(tail -n 1 "$root/etc/ufw/before.rules") == COMMIT ]] || fail "COMMIT lost with the old cap"
+sed -i '/connlimit-above/d' "$root/etc/ufw/before.rules"
+run > /dev/null
+grep -q 'connlimit-above 100 ' "$root/etc/ufw/before.rules" || fail "removed connection cap not written again"
+[[ $(tail -n 1 "$root/etc/ufw/before.rules") == COMMIT ]] || fail "COMMIT lost with a mark without its rule"
+
 echo 'zeta;https://example.net/zeta.zip' > "$root/etc/railradius-refresh/gtfs-feeds.txt"
 # A .prev frontend from a deploy before GHSA-x7ww-3jj4-m2gh, the app user's, becomes root's too
 mkdir -p "$root/opt/railradius/frontend.prev"
