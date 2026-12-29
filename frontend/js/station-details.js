@@ -6,7 +6,8 @@ import {
     untimedBadgeHtml
 } from './util.js';
 import { icon } from './icons.js';
-import { clearJourney, fitToPoints, markStation, showJourney } from './map.js';
+import { fitToPoints } from './map.js';
+import { clearJourney, markStation, showJourney } from './map-stations.js';
 import { journeyRoute } from './journey.js';
 import { getStation, shownHorizon, shownWithTimes } from './reachability.js';
 import {

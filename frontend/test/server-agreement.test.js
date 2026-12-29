@@ -76,7 +76,7 @@ test('the page has words for every reason the server refuses or fails a search w
 
 test('every change level has a dot size and a colour in both themes, every landscape level a colour', async () => {
     const [map, tokens, css] = await Promise.all(
-        ['js/map.js', 'css/tokens.css', 'css/app.css'].map(file => read(`frontend/${file}`)));
+        ['js/map-stations.js', 'css/tokens.css', 'css/app.css'].map(file => read(`frontend/${file}`)));
     const levels = upTo(MAX_TRANSFER_LEVEL + 1);
 
     assert.equal(declared([map], /const DOT_RADIUS_BY_LEVEL_PX = \[([^\]]+)\]/).split(',').length, levels.length);

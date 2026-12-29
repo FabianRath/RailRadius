@@ -1,7 +1,8 @@
 import { fetchJourney, openReachabilityStream } from './api.js';
 import { labelsWith } from './station-labels.js';
 import { stationsOfEvent } from './stream-rules.js';
-import { addReachableStations, clearReachableStations, fitToPoints, setStartStation } from './map.js';
+import { fitToPoints, setStartStation } from './map.js';
+import { addReachableStations, clearReachableStations } from './map-stations.js';
 import { checkQuery, readQuery } from './query-form.js';
 import { hasTimes, HORIZONS, requestParamsOf } from './query.js';
 import { timetableToday } from './running-days.js';

@@ -1,7 +1,6 @@
 import { isUpdatingTimetables } from './server-status.js';
-import {
-    initMap, jumpToBounds, onEmptyMapClick, onStationClick, onUntimedLinesShown, setAreasVisible
-} from './map.js';
+import { initMap, jumpToBounds, onUntimedLinesShown } from './map.js';
+import { onEmptyMapClick, onStationClick, setAreasVisible } from './map-stations.js';
 import { closeStationDetails, endJourney, initStationDetails, openStationDetails } from './station-details.js';
 import { initResultList, refreshResultList, renderIfStale } from './result-list.js';
 import { initSearch, isStationTyped, prefillStation, setStation, settleStation } from './search.js';
