@@ -51,6 +51,8 @@ class DataRefresh {
     static final int NOTHING_NEW = 3;
 
     private static final String STATE_FILE = "state.json";
+    // scripts/data-refresh.sh keeps each released store's sanity report under this store's name
+    private static final String RELEASED_STORE = "released-store.bin";
     private static final String REPORT_FILE = "report.txt";
     private static final String MERGED_FILE = "merged-stations.tsv";
     private static final String LEFT_OUT_FILE = "left-out-trips.txt";
@@ -338,7 +340,9 @@ class DataRefresh {
     }
 
     private List<String> newFlags() {
-        StationSanityReport before = SanityReportFile.beside(servedStore).load();
+        // A server's deploy takes no report along: there the released one stands for the served store's
+        SanityReportFile released = SanityReportFile.beside(directory.resolve(RELEASED_STORE));
+        StationSanityReport before = (released.exists() ? released : SanityReportFile.beside(servedStore)).load();
         Set<String> known = new HashSet<>();
         before.getFlagged().forEach(flag -> known.add(flag.getStopId() + flag.getRule()));
         return stationSanity.report().getFlagged().stream()

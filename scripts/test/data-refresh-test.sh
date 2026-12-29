@@ -19,7 +19,8 @@ new=$RAILRADIUS_REFRESH_DIR/new
 case $2 in
     feeds) exit "${FEEDS:-0}" ;;
     build) [[ -z "${BUILD_FAILS:-}" ]] || exit 1
-           echo "${STORE:-store}" > "$new/gtfs-store.bin"; echo '{}' > "$new/gtfs-store.bin.build.json" ;;
+           echo "${STORE:-store}" > "$new/gtfs-store.bin"; echo '{}' > "$new/gtfs-store.bin.build.json"
+           echo "flags of ${STORE:-store}" > "$new/gtfs-store-sanity.json" ;;
     check) echo report > "$RAILRADIUS_REFRESH_DIR/report.txt"; echo 'old new' > "$new/moved-stations.tsv"
            exit "${CHECK:-0}" ;;
 esac
@@ -60,6 +61,7 @@ last=$(tail -n 3 "$CALLS.all")
 CHECK=2 STORE=second run 2 build
 grep -q "served-store=.*stores/.*gtfs-store.bin" "$CALLS.all" || fail "not compared with the released store"
 [[ $(cat "$dir/outgoing/gtfs-store.bin") == first && $(stores) == 1 ]] || fail "a held store was released"
+[[ $(cat "$dir/released-store-sanity.json") == "flags of first" ]] || fail "no report of the released store kept"
 touch -d '1 day ago' "$dir/new/gtfs-store.bin"
 run 0 release
 [[ $(cat "$dir/outgoing/gtfs-store.bin") == second && $(stores) == 2 ]] || fail "held store not released by hand"

@@ -101,6 +101,9 @@ release() {
     (cd "$out.part" && sha256sum -- * > "$dir/SHA256SUMS" && mv "$dir/SHA256SUMS" .)
     rm -rf "$out"
     mv "$out.part" "$out"
+    # For the next report's new flags: the served store has no report beside it on the server
+    [[ ! -f "$dir/new/gtfs-store-sanity.json" ]] \
+        || cp "$dir/new/gtfs-store-sanity.json" "$dir/released-store-sanity.json"
     release=$dir/stores/$(date +%Y-%m-%dT%H%M%S)
     mv "$dir/new" "$release"
     find "$dir/stores" -mindepth 1 -maxdepth 1 -type d | sort -r | tail -n +$(( stores_kept + 1 )) \

@@ -1,5 +1,7 @@
 package com.railradius.service;
 
+import com.railradius.dto.FlaggedStation;
+import com.railradius.dto.StationSanityReport;
 import com.railradius.util.ContentVersion;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
@@ -113,6 +115,21 @@ class DataRefreshTest {
         refresh.check(TODAY.plusDays(4));
         assertThat(report()).contains("Refused", "take it anyway: refresh accept <feed>",
                 "departures look moved by +60 min", "(for 3 days)");
+    }
+
+    // On the server the served store has no sanity report beside it
+    @Test
+    void aFlagOfTheReleasedStoreIsNotNewAlthoughTheServedStoreHasNoReport() throws Exception {
+        FlaggedStation flag = FlaggedStation.builder().stopId("zeta:Z1").name("Zeta Hub").rule("speed").build();
+        StationSanityReport report = StationSanityReport.builder().overrides(List.of()).unusedOverrides(List.of())
+                .flagged(List.of(flag)).removed(List.of()).build();
+        // As the build step leaves it, and as the script keeps it at a release
+        SanityReportFile.beside(tempDir.resolve("gtfs-store.bin")).save(report);
+        SanityReportFile.beside(tempDir.resolve("released-store.bin")).save(report);
+
+        refresh.check(TODAY);
+
+        assertThat(report()).doesNotContain("New flags of the station check");
     }
 
     @Test
