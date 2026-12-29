@@ -10,7 +10,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/lib/backend-jar.sh
 jar=${JAR:-$(backend_jar)}
-[[ $# -gt 0 ]] || set -- backend/data/gtfs-store.bin
+# Without a store, also when only the day is given
+[[ $# -gt 0 && ! "$1" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || set -- backend/data/gtfs-store.bin "$@"
 files=()
 for arg in "$@"; do [[ -f "$arg" ]] && files+=("$(native_path "$arg")") || files+=("$arg"); done
 java_tool "$jar" KnownFactsCheck "-Xmx1500m -XX:+UseCompactObjectHeaders -Dstdout.encoding=UTF-8" \
