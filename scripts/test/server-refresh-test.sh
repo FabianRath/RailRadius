@@ -93,4 +93,13 @@ run zip vietnam < "$dir/zip"
 [[ $(cat "$state/gtfs/gtfs_vietnam.zip") == zipped ]] || fail "an empty upload replaced the zip"
 echo newer | run zip vietnam
 [[ $(cat "$state/gtfs/previous/gtfs_vietnam.zip") == zipped ]] || fail "the zip from before is not kept"
+# A second upload before a build: the served store still holds the first zip
+echo "RAILRADIUS_SERVED_STORE=$dir/served.bin" >> "$config/paths.env"
+touch -d '2026-01-02' "$dir/served.bin.build.json"
+touch -d '2026-01-01' "$state/gtfs/gtfs_vietnam.zip"
+echo second | run zip vietnam
+[[ $(cat "$state/gtfs/previous/gtfs_vietnam.zip") == newer ]] || fail "the zip the served store holds is not kept"
+echo third | run zip vietnam
+[[ $(cat "$state/gtfs/previous/gtfs_vietnam.zip") == newer ]] \
+  || fail "a zip that was never served replaced the served one"
 echo "server-refresh: all checks passed"
