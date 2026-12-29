@@ -44,12 +44,9 @@ final class TimetableStore {
     private final StationCounts theoreticalCounts;
 
     private TimetableStore(Parts data, long[] regularDeparture) {
-        this(data, regularDeparture, StationCounts.of(data));
-    }
-
-    private TimetableStore(Parts data, long[] regularDeparture, StationCounts counts) {
         this.data = data;
         this.regularDeparture = regularDeparture;
+        StationCounts counts = StationCounts.of(data);
         this.nextStationCount = counts.nextStationCount();
         this.stoppingTripCount = counts.stoppingTripCount();
         this.theoreticalCounts = StationCounts.ofTheoretical(data);
@@ -81,12 +78,12 @@ final class TimetableStore {
         Parts parts = new Parts(StationTable.readFrom(in), in.ints(), in.ints(), in.ints(), in.ints(),
                 new EventAccess(in.longs(), in.longs()), DayPatterns.readFrom(in), in.ints(), in.bytes(),
                 PackedStrings.readFrom(in), in.ints(), PackedStrings.readFrom(in), in.ints(), in.ints());
-        return new TimetableStore(parts, in.longs(), new StationCounts(in.ints(), in.ints()));
+        return new TimetableStore(parts, in.longs());
     }
 
     /**
-     * The parts in {@link Parts} order, then the regular departures and the station counts,
-     * which a store without past days can't derive ({@link PastDays}).
+     * The parts in {@link Parts} order, then the regular departures, which a store without past days can't derive
+     * ({@link PastDays}).
      */
     void writeTo(BinaryBlocks.Writer out) throws IOException {
         data.stations().writeTo(out);
@@ -105,8 +102,6 @@ final class TimetableStore {
         out.ints(data.depStart());
         out.ints(data.depEvent());
         out.longs(regularDeparture);
-        out.ints(nextStationCount);
-        out.ints(stoppingTripCount);
     }
 
     /**
