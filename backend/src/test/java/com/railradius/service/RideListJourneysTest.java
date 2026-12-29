@@ -46,6 +46,11 @@ class RideListJourneysTest {
         CompactResult search(String startId, int maxTransfers) {
             return GtfsTestFixtures.liveResult(graph, startId, maxTransfers);
         }
+
+        void assertRefused(RideListJourneyRequest request, String reason) {
+            assertThatThrownBy(() -> journeys.journey(VISITOR, request))
+                    .isInstanceOf(SearchRefusal.class).hasMessageContaining(reason);
+        }
     }
 
     private static Fixture fixture(Path dir, SearchRateLimiter rateLimiter, String... feeds) throws IOException {
@@ -128,40 +133,32 @@ class RideListJourneysTest {
         RideListJourneyRequest request = new RideListJourneyRequest(america.version(), MIN_WAIT_MINUTES,
                 MAX_WAIT_MINUTES, null, null, List.of(new RidePosition(3, 0, 1)));
 
-        assertThatThrownBy(() -> fixture.journeys().journey(VISITOR, request))
-                .isInstanceOf(SearchRefusal.class).hasMessageContaining("trip does not exist");
+        fixture.assertRefused(request, "trip does not exist");
     }
 
     @Test
     void ridesOfAnotherDataVersionAreRejected() throws IOException {
-        Fixture fixture = border;
-        List<CompactResult.Ride> rides = ridesTo(fixture.search("alpha:A1", 1), "beta:B2");
+        List<CompactResult.Ride> rides = ridesTo(border.search("alpha:A1", 1), "beta:B2");
 
-        assertThatThrownBy(() -> fixture.journeys().journey(VISITOR, request("0123456789abcdef", rides)))
-                .isInstanceOf(SearchRefusal.class).hasMessageContaining("timetable has changed");
+        border.assertRefused(request("0123456789abcdef", rides), "timetable has changed");
     }
 
     @Test
     void aRideWhoseStopsAreNotOnItsTripIsRejected() throws IOException {
-        Fixture fixture = border;
-        List<CompactResult.Ride> rides = ridesTo(fixture.search("alpha:A1", 1), "beta:B2");
+        List<CompactResult.Ride> rides = ridesTo(border.search("alpha:A1", 1), "beta:B2");
         CompactResult.Ride second = rides.get(1);
         CompactResult.Ride onFirstTrip = new CompactResult.Ride(rides.getFirst().trip(), second.boardEvent(),
                 second.alightEvent());
 
-        assertThatThrownBy(() -> fixture.journeys().journey(VISITOR,
-                request(fixture.version(), List.of(rides.getFirst(), onFirstTrip))))
-                .isInstanceOf(SearchRefusal.class).hasMessageContaining("not on its trip");
+        border.assertRefused(request(border.version(), List.of(rides.getFirst(), onFirstTrip)), "not on its trip");
     }
 
     @Test
     void aRideThatAlightsBeforeItBoardsIsRejected() throws IOException {
-        Fixture fixture = border;
-        CompactResult.Ride ride = ridesTo(fixture.search("alpha:A1", 0), "alpha:A2").getFirst();
+        CompactResult.Ride ride = ridesTo(border.search("alpha:A1", 0), "alpha:A2").getFirst();
         CompactResult.Ride backwards = new CompactResult.Ride(ride.trip(), ride.alightEvent(), ride.boardEvent());
 
-        assertThatThrownBy(() -> fixture.journeys().journey(VISITOR, request(fixture.version(), List.of(backwards))))
-                .isInstanceOf(SearchRefusal.class).hasMessageContaining("alight after it boards");
+        border.assertRefused(request(border.version(), List.of(backwards)), "alight after it boards");
     }
 
     @Test
@@ -174,44 +171,35 @@ class RideListJourneysTest {
 
         assertThat(fixture.journeys().journey(VISITOR, request(fixture.version(), List.of(ride)))).isPresent();
         for (CompactResult.Ride forbidden : List.of(toSecond, fromThird)) {
-            assertThatThrownBy(() -> fixture.journeys().journey(VISITOR,
-                    request(fixture.version(), List.of(forbidden))))
-                    .isInstanceOf(SearchRefusal.class).hasMessageContaining("nobody on or off");
+            fixture.assertRefused(request(fixture.version(), List.of(forbidden)), "nobody on or off");
         }
     }
 
     @Test
     void ridesThatDoNotMeetAtAStationAreRejected() throws IOException {
-        Fixture fixture = border;
-        List<CompactResult.Ride> rides = ridesTo(fixture.search("alpha:A1", 1), "beta:B2");
+        List<CompactResult.Ride> rides = ridesTo(border.search("alpha:A1", 1), "beta:B2");
 
-        assertThatThrownBy(() -> fixture.journeys().journey(VISITOR,
-                request(fixture.version(), List.of(rides.get(1), rides.getFirst()))))
-                .isInstanceOf(SearchRefusal.class).hasMessageContaining("board where the one before it alights");
+        border.assertRefused(request(border.version(), List.of(rides.get(1), rides.getFirst())),
+                "board where the one before it alights");
     }
 
     @Test
     void aChangeShorterThanTheMinimumWaitIsRejected() throws IOException {
-        Fixture fixture = border;
         // The change at Border Town takes 20 min
-        RideListJourneyRequest request = request(fixture.version(),
-                ridesTo(fixture.search("alpha:A1", 1), "beta:B2"));
+        RideListJourneyRequest request = request(border.version(),
+                ridesTo(border.search("alpha:A1", 1), "beta:B2"));
         request.setMinTransferMinutes(30);
 
-        assertThatThrownBy(() -> fixture.journeys().journey(VISITOR, request))
-                .isInstanceOf(SearchRefusal.class).hasMessageContaining("outside the allowed wait");
+        border.assertRefused(request, "outside the allowed wait");
     }
 
     @Test
     void moreRidesThanTheMostTransfersAllowAreRejected() throws IOException {
-        Fixture fixture = border;
-        CompactResult.Ride ride = ridesTo(fixture.search("alpha:A1", 0), "alpha:A2").getFirst();
+        CompactResult.Ride ride = ridesTo(border.search("alpha:A1", 0), "alpha:A2").getFirst();
 
-        assertThatThrownBy(() -> fixture.journeys().journey(VISITOR,
-                request(fixture.version(), Collections.nCopies(SearchOptions.MAX_TRANSFERS + 2, ride))))
-                .isInstanceOf(SearchRefusal.class).hasMessageContaining("1 to 11 rides");
-        assertThatThrownBy(() -> fixture.journeys().journey(VISITOR, request(fixture.version(), List.of())))
-                .isInstanceOf(SearchRefusal.class).hasMessageContaining("1 to 11 rides");
+        border.assertRefused(request(border.version(), Collections.nCopies(SearchOptions.MAX_TRANSFERS + 2, ride)),
+                "1 to 11 rides");
+        border.assertRefused(request(border.version(), List.of()), "1 to 11 rides");
     }
 
     // mu expired, so only the theoretical mode rides its trains (#280)
@@ -225,8 +213,7 @@ class RideListJourneysTest {
 
         assertThat(fixture.journeys().journey(VISITOR, request(fixture.version(), "theoretical", rides)))
                 .hasValueSatisfying(journey -> assertThat(journey.getStopId()).isEqualTo("mu:M3"));
-        assertThatThrownBy(() -> fixture.journeys().journey(VISITOR, request(fixture.version(), rides)))
-                .isInstanceOf(SearchRefusal.class).hasMessageContaining("theoretical");
+        fixture.assertRefused(request(fixture.version(), rides), "theoretical");
     }
 
     @Test
@@ -239,12 +226,10 @@ class RideListJourneysTest {
 
         for (int i = 0; i < SMALLEST_BUDGET; i++) {
             assertThat(fixture.journeys().journey(VISITOR, valid)).isPresent();
-            assertThatThrownBy(() -> fixture.journeys().journey(VISITOR, invalid))
-                    .isInstanceOf(SearchRefusal.class).hasMessageContaining("board where");
+            fixture.assertRefused(invalid, "board where");
         }
 
-        assertThatThrownBy(() -> fixture.journeys().journey(VISITOR, valid))
-                .isInstanceOf(SearchRefusal.class).hasMessageContaining("Too many searches");
+        fixture.assertRefused(valid, "Too many searches");
         assertThat(fixture.journeys().journey(new SearchAdmission.Client(VISITOR.ip(), true), valid)).isPresent();
     }
 }
