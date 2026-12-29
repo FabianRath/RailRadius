@@ -45,8 +45,8 @@ test('the dev login opens the admin panel, whose every tab loads', async ({ page
     for (let visit = 0; visit < 2; visit++) {
         await station.fill(START_NAME);
         await station.press('Enter');
-        await expect(graphStatus).toContainText(`${START_NAME} and the`);
-        await expect(graphStatus).toContainText('links');
+        // Ends in the link count once it is drawn; while laid out, in the progress
+        await expect(graphStatus).toHaveText(new RegExp(`^${START_NAME} and the .* links$`));
         await page.locator('#networkGraphClear').click();
         await expect(graphStatus).toContainText('Whole network');
     }
