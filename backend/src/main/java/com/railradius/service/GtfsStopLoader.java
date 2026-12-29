@@ -162,7 +162,8 @@ public class GtfsStopLoader {
                     Station.builder()
                             .id(id)
                             .name(representative.name() != null
-                                    ? casing.apply(translations.displayName(representative.stopId(), representative.name()))
+                                    ? casing.apply(translations.displayName(
+                                            representative.stopId(), representative.name()))
                                     : id)
                             .latitude(representative.lat())
                             .longitude(representative.lon())

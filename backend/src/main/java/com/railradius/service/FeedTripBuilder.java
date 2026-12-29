@@ -11,8 +11,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Makes a feed's {@link FeedTrips} of its stop times, trip by trip: drops coaches and trips with placeholder times,
@@ -64,7 +64,8 @@ final class FeedTripBuilder {
     private int skippedNoStation;
     private int droppedTooFast;
 
-    private FeedTripBuilder(FeedTables tables, RailStopTimes rows, NotRailRules notRailRules, boolean keepsVehicleRuns) {
+    private FeedTripBuilder(FeedTables tables, RailStopTimes rows, NotRailRules notRailRules,
+                            boolean keepsVehicleRuns) {
         this.tables = tables;
         this.rows = rows;
         this.stops = new TripStopTimes.Stop[rows.stopCount()];
