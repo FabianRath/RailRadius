@@ -1,4 +1,4 @@
-//! Reading the server's binary block files (Java's `BinaryBlocks.Reader`, `VarInts.Reader`, `PackedStrings`): the
+//! Reading the server's binary block files (Java's `BinaryBlocks.Reader`, `VarInts`, `PackedStrings`): the
 //! magic `RRST`, a format version, a 32-byte hash, the block count, then each block as its element size (1, 4 or 8
 //! bytes), its length in elements and the elements, little-endian.
 

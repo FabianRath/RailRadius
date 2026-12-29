@@ -80,7 +80,7 @@ final class FeedReader {
     private ParsedFeed build(ZipFile zipFile, String source, FeedClock clock, Stops stops, Trips trips,
                              int todayEpochDay) throws IOException {
         Map<String, ServiceDays> calendar = ServiceCalendarReader.load(zipFile);
-        Optional<FeedTimespan> timespan = FeedTimespan.of(source, calendar, trips.counter().services());
+        Optional<FeedTimespan> timespan = FeedTimespans.of(source, calendar, trips.counter().services());
         int minRunningDays = timespan.map(FeedTimespan::validity).map(RareTrainFilter::minRunningDays)
                 .orElse(RareTrainFilter.MIN_RUNNING_DAYS);
         if (GtfsCsvReader.findEntry(zipFile, "stop_times.txt").isEmpty()) log.warn("  No stop_times.txt found");

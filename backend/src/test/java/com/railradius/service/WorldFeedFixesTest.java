@@ -68,7 +68,7 @@ class WorldFeedFixesTest {
 
         assertThat(graph.getStation("testthai:TB").getName()).isEqualTo("Bangkok");
         assertThat(graph.getStation("testthai:TN").getName()).isEqualTo("Rangsit");
-        assertThat(graph.served().translatedNamesOf("testthai:TB")).contains("กรุงเทพ");
+        assertThat(GtfsTestFixtures.found(graph, "กรุงเทพ")).containsExactly("testthai:TB");
         TripInfo info = GtfsTestFixtures.tripInfo(graph.served(), "testthai:TT1").orElseThrow();
         assertThat(info.operator()).isEqualTo("Thai Rail");
         assertThat(info.headsign()).isEqualTo("Ayutthaya");
@@ -169,7 +169,7 @@ class WorldFeedFixesTest {
         TransitGraph graph = GtfsTestFixtures.load(tempDir, "testchina");
 
         assertThat(graph.getStation("testchina:CB").getName()).isEqualTo("Xuzhoudong");
-        assertThat(graph.getTranslatedNames("testchina:CB")).containsExactly("徐州东");
+        assertThat(GtfsTestFixtures.found(graph, "徐州东")).containsExactly("testchina:CB");
     }
 
     /** Departure and arrival of the trip's connections between the two stations, in minutes since midnight. */

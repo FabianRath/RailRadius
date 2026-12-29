@@ -15,19 +15,19 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /** Holds the data build's limits for a trip to what the engine really takes. */
-class SearchLimitsTest {
+class EngineLimitsTest {
 
     private static final int TODAY = (int) GtfsTestFixtures.TODAY.toEpochDay();
     private static final int MINUTE = 60;
     private static final int DAY = 24 * 60 * MINUTE;
-    private static final int LAST_MINUTE = SearchLimits.MAX_MINUTE * MINUTE + MINUTE - 1;
+    private static final int LAST_MINUTE = TripLimits.MAX_MINUTE * MINUTE + MINUTE - 1;
     // Twice as many as the engine's lists can number
     private static final int TOO_MANY_DAY_PATTERNS = 1 << 17;
 
-    private final SearchLimits limits = GtfsTestFixtures.searchLimits();
+    private final EngineLimits limits = GtfsTestFixtures.engineLimits();
 
     static Stream<Trip> tripsAtTheLimit() {
-        return Stream.of(everyMinute(SearchLimits.MAX_STOPS), trip(0, LAST_MINUTE),
+        return Stream.of(everyMinute(TripLimits.MAX_STOPS), trip(0, LAST_MINUTE),
                 // Back to midnight each night, five times
                 trip(DAY - MINUTE, 0, DAY - MINUTE, 0, DAY - MINUTE, 0, DAY - MINUTE, 0, DAY - MINUTE, 0));
     }
@@ -35,21 +35,21 @@ class SearchLimitsTest {
     static Stream<Trip> tripsBeyondIt() {
         // 32,767 minutes are the engine's own limit for the clock set back again and again
         int[] nights = IntStream.range(0, 50).map(time -> time % 2 == 0 ? DAY - MINUTE : 0).toArray();
-        return Stream.of(everyMinute(SearchLimits.MAX_STOPS + 1), trip(0, LAST_MINUTE + 1), trip(-DAY, 0),
+        return Stream.of(everyMinute(TripLimits.MAX_STOPS + 1), trip(0, LAST_MINUTE + 1), trip(-DAY, 0),
                 trip(nights));
     }
 
     @ParameterizedTest
     @MethodSource("tripsAtTheLimit")
     void theEngineTakesATripAtTheLimit(Trip trip) {
-        assertThat(SearchLimits.problemOf(trip)).isEmpty();
+        assertThat(TripLimits.problemOf(trip)).isEmpty();
         assertThatCode(() -> limits.check(store(List.of(trip)), TODAY)).doesNotThrowAnyException();
     }
 
     @ParameterizedTest
     @MethodSource("tripsBeyondIt")
     void aTripBeyondItWouldStopEverySearch(Trip trip) {
-        assertThat(SearchLimits.problemOf(trip)).isPresent();
+        assertThat(TripLimits.problemOf(trip)).isPresent();
         assertThatThrownBy(() -> limits.check(store(List.of(everyMinute(2), trip)), TODAY))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("can't take the new store");
     }
@@ -57,7 +57,7 @@ class SearchLimitsTest {
     @Test
     void aTripTheEngineCantTakeIsLeftOutAndTheOthersAreSearched() {
         TestNetwork network = new TestNetwork();
-        add(network, "x:long", everyMinute(SearchLimits.MAX_STOPS + 1));
+        add(network, "x:long", everyMinute(TripLimits.MAX_STOPS + 1));
         add(network, "x:short", everyMinute(3));
 
         TimetableStore store = network.store(TODAY);
@@ -83,7 +83,7 @@ class SearchLimitsTest {
     /** Past every rule for single trips, as the store would be without them. */
     private static TimetableStore store(List<Trip> trips) {
         int stationCount = trips.stream().mapToInt(Trip::stopCount).max().orElseThrow();
-        return TimetableStore.of(new MergedTrips(trips, IntStream.range(0, stationCount).toArray(),
+        return TimetableStoreBuilder.build(new MergedTrips(trips, IntStream.range(0, stationCount).toArray(),
                 IntStream.range(0, stationCount).mapToObj(station -> "x:" + station).toList()));
     }
 

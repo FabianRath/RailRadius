@@ -1,5 +1,6 @@
-//! Reading the browser's timetable file of one region (Java's `BrowserDataFile.read`, `BrowserTripTimes.read`,
-//! `DayPatterns.readFrom`). Its trips, events and stations are numbered from 0 within the region.
+//! Reading the browser's timetable file of one region, as Java's `BrowserDataFile` and `BrowserTripTimes` write it
+//! (the tests' `BrowserDataReader` reads it in Java). Its trips, events and stations are numbered from 0
+//! within the region.
 
 use std::ops::Range;
 

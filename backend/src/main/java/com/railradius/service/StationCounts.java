@@ -14,17 +14,17 @@ record StationCounts(int[] nextStationCount, int[] stoppingTripCount) {
     private static final int NOT_SEEN = -1;
 
     /** The counts of the parts' live trips. */
-    static StationCounts of(TimetableStoreBuilder.Parts parts) {
+    static StationCounts of(TimetableStore.Parts parts) {
         return of(parts, bits -> NetworkMode.LIVE.rides((byte) bits));
     }
 
     /** The counts of the parts' theoretical trips only, which the live counts leave out (#280). */
-    static StationCounts ofTheoretical(TimetableStoreBuilder.Parts parts) {
+    static StationCounts ofTheoretical(TimetableStore.Parts parts) {
         return of(parts, bits -> DataQuality.isTheoretical((byte) bits));
     }
 
     /** The counts of the trips whose {@link DataQuality#bits} counted accepts. */
-    private static StationCounts of(TimetableStoreBuilder.Parts parts, IntPredicate counted) {
+    private static StationCounts of(TimetableStore.Parts parts, IntPredicate counted) {
         int stationCount = parts.stations().size();
         boolean[] countedEvent = countedEvents(parts.tripFirstEvent(), parts.tripQuality(), counted);
         return new StationCounts(
@@ -43,7 +43,7 @@ record StationCounts(int[] nextStationCount, int[] stoppingTripCount) {
     }
 
     /** Only over the departures passengers may board: a station they can only leave at is no start. */
-    private static int[] nextStationCounts(int stationCount, TimetableStoreBuilder.Parts parts,
+    private static int[] nextStationCounts(int stationCount, TimetableStore.Parts parts,
                                            boolean[] countedEvent) {
         int[] depStart = parts.depStart();
         int[] depEvent = parts.depEvent();

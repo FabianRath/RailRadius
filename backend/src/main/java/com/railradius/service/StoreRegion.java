@@ -65,11 +65,6 @@ record StoreRegion(String name, int firstTrip, int endTrip, int firstEvent, int 
      */
     static Map<StoreRegion, List<FeedTimespan>> feedsByRegion(ServedGraph served, List<StoreRegion> regions) {
         Map<StoreRegion, List<FeedTimespan>> feeds = new HashMap<>();
-        // A graph without feeds may have a store without trip IDs, as a browser's has
-        if (served.feeds().isEmpty()) {
-            regions.forEach(region -> feeds.put(region, List.of()));
-            return feeds;
-        }
         Map<StoreRegion, Set<String>> sources = new HashMap<>();
         regions.forEach(region -> sources.put(region, region.sources(served.store())));
         Set<String> anywhere = sources.values().stream().flatMap(Set::stream).collect(Collectors.toSet());
@@ -111,7 +106,10 @@ record StoreRegion(String name, int firstTrip, int endTrip, int firstEvent, int 
 
     /** A station without a region (a graph built without {@link NetworkRegions}) is in {@link NetworkRegions#OTHER}. */
     static String regionOf(ServedGraph served, String stationId) {
-        Station station = Objects.requireNonNull(served.station(stationId), stationId);
+        return regionOf(Objects.requireNonNull(served.station(stationId), stationId));
+    }
+
+    static String regionOf(Station station) {
         return Objects.requireNonNullElse(station.getRegion(), NetworkRegions.OTHER);
     }
 

@@ -4,6 +4,7 @@ import com.railradius.dto.RemovedStation;
 import com.railradius.model.Station;
 import com.railradius.service.RailTripReader.RailRoute;
 import com.railradius.service.RailTripReader.RailTrip;
+import com.railradius.util.GtfsTime;
 import com.railradius.util.StopIds;
 import lombok.extern.slf4j.Slf4j;
 
@@ -22,8 +23,6 @@ import java.util.concurrent.ConcurrentHashMap;
 @Slf4j
 final class FeedTripBuilder {
 
-    /** Between a trip's ID and the seconds its times moved, where a clock change splits it. */
-    static final String PART_SEPARATOR = "@";
     private static final String CUT_SEPARATOR = "~";
     private static final String HEADWAY_SEPARATOR = "~h";
 
@@ -73,7 +72,7 @@ final class FeedTripBuilder {
         this.keepsVehicleRuns = keepsVehicleRuns;
         this.cutStops = notRailRules.cutStops(tables.source());
         this.cutEdgeStops = notRailRules.cutEdgeStops(tables.source());
-        this.movesTimes = !tables.clock().zone().equals(FeedClock.REFERENCE_ZONE);
+        this.movesTimes = !tables.clock().zone().equals(GtfsTime.REFERENCE_ZONE);
     }
 
     /** Makes the trips of the rows' rail trips that the tables have, and finds the stops of the dropped ones. */
@@ -198,7 +197,8 @@ final class FeedTripBuilder {
                 move -> tables.clock().parts(move.days(), move.earliestSeconds()));
         for (FeedClock.Part part : parts) {
             boolean isMoved = part.shiftSeconds() != 0 || part.days() != days;
-            String partId = isMoved && parts.size() > 1 ? tripId + PART_SEPARATOR + part.shiftSeconds() : tripId;
+            String partId = isMoved && parts.size() > 1
+                    ? tripId + SeatTransfers.PART_SEPARATOR + part.shiftSeconds() : tripId;
             addToColumns(trip, partId, partId.equals(tripId) ? vehicleRun : null, part.days(), first, end,
                     shiftSeconds + part.shiftSeconds());
         }

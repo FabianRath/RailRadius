@@ -248,7 +248,7 @@ public class FeedUpdateCenter {
         if (known != null && known.lastModifiedMs() == lastModifiedMs && known.sizeBytes() == sizeBytes) return known;
         try (ZipFile zipFile = new ZipFile(zip.toFile())) {
             String source = FeedFiles.source(zip.getFileName().toString());
-            FeedTimespan timespan = FeedTimespan.read(zipFile, source).orElse(null);
+            FeedTimespan timespan = FeedTimespans.read(zipFile, source).orElse(null);
             ReadTimespan read = new ReadTimespan(lastModifiedMs, sizeBytes, timespan);
             timespanByZip.put(zip, read);
             return read;

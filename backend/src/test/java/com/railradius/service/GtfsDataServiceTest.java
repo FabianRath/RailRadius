@@ -45,6 +45,7 @@ class GtfsDataServiceTest {
     static RailNetwork mergedKappaLambda;
     static RailNetwork eta;
     static TransitGraph omega;
+    static RailNetwork omegaNetwork;
 
     @BeforeAll
     static void loadFixture() throws Exception {
@@ -56,6 +57,7 @@ class GtfsDataServiceTest {
         mergedKappaLambda = GtfsTestFixtures.network(tempDir.resolve("kappa-lambda-network"), "kappa", "lambda");
         eta = GtfsTestFixtures.network(tempDir.resolve("eta"), "eta");
         omega = GtfsTestFixtures.load(tempDir.resolve("omega"), "omega");
+        omegaNetwork = GtfsTestFixtures.network(tempDir.resolve("omega-network"), "omega");
     }
 
     // F25: a fresh checkout starts without zips, so the feeds can be downloaded in the running app
@@ -112,8 +114,8 @@ class GtfsDataServiceTest {
         ServedGraph before = graph.served();
         byte[] written = Files.readAllBytes(dir.resolve("gtfs-store.bin"));
         GtfsTestFixtures.zipFeed("beta", dir.resolve("gtfs").resolve("gtfs_beta.zip"));
-        ReflectionTestUtils.setField(ReflectionTestUtils.getField(service, "storeBuilder"), "searchLimits",
-                new SearchLimits((NativeEngine) null) {
+        ReflectionTestUtils.setField(ReflectionTestUtils.getField(service, "storeBuilder"), "engineLimits",
+                new EngineLimits((NativeEngine) null) {
                     @Override
                     void check(TimetableStore store, int todayEpochDay) {
                         throw new IllegalStateException("too much");
@@ -469,26 +471,26 @@ class GtfsDataServiceTest {
     @Test
     void translatedNamesOfAMergedStationMoveToTheSurvivingStation() {
         // alpha's A3 "Border Town", merged into B1, adds its own name (#78)
-        assertThat(gtfs.getTranslatedNames("beta:B1")).containsExactlyInAnyOrder("Grenzstadt", "Border Town");
-        assertThat(gtfs.getTranslatedNames("alpha:A3")).isEmpty();
+        assertThat(network.translatedNames("beta:B1")).containsExactlyInAnyOrder("Grenzstadt", "Border Town");
+        assertThat(network.translatedNames("alpha:A3")).isEmpty();
     }
 
     @Test
     void translationsEqualToTheStationNameAreDropped() {
-        assertThat(omega.getTranslatedNames("omega:O1"))
+        assertThat(omegaNetwork.translatedNames("omega:O1"))
                 .containsExactly("Cologne Main Station");
     }
 
     @Test
     void aNonLatinStopShowsItsEnglishNameAndKeepsItsOwnAsATranslation() {
         assertThat(omega.getStation("omega:O4").getName()).isEqualTo("Skopje");
-        assertThat(omega.getTranslatedNames("omega:O4")).containsExactly("Скопје");
+        assertThat(GtfsTestFixtures.found(omega, "Скопје")).containsExactly("omega:O4");
     }
 
     @Test
     void aNonLatinStopWithoutAnEnglishNameKeepsItsOwn() {
         assertThat(omega.getStation("omega:O5").getName()).isEqualTo("北京南");
-        assertThat(omega.getTranslatedNames("omega:O5")).containsExactly("Beijingnan");
+        assertThat(GtfsTestFixtures.found(omega, "Beijingnan")).containsExactly("omega:O5");
     }
 
     @Test

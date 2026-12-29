@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.util.GtfsTime;
 import com.railradius.model.Station;
 import org.springframework.stereotype.Component;
 
@@ -7,11 +8,10 @@ import java.time.InstantSource;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.IntStream;
 
 /**
- * Holds the {@link ServedGraph}: stations, their translated names, the {@link TimetableStore} the search runs on, the
+ * Holds the {@link ServedGraph}: stations, the {@link TimetableStore} the search runs on, the
  * {@link TripInfo} of each store trip, how long each feed runs and the station search index. Filled from the binary
  * cache or from a load of the zips ({@link RailNetwork#servedData}). Each getter reads the served graph of that
  * moment; a reader that needs several values from one graph takes {@link #served} once.
@@ -33,7 +33,7 @@ public class TransitGraph {
 
     /** A graph whose today is fixed, so a search gives the same result on every day it runs. */
     static TransitGraph withToday(LocalDate today) {
-        return new TransitGraph(InstantSource.fixed(today.atStartOfDay(FeedClock.REFERENCE_ZONE).toInstant()));
+        return new TransitGraph(InstantSource.fixed(today.atStartOfDay(GtfsTime.REFERENCE_ZONE).toInstant()));
     }
 
     /** The served graph now; empty before a load. */
@@ -51,21 +51,12 @@ public class TransitGraph {
         served = ServedGraph.of(data, lines);
     }
 
-    /** Serves what a browser reads from its timetable file (#10): the same search, no journeys by trip ID. */
-    void serve(BrowserDataFile.BrowserData data) {
-        served = ServedGraph.of(data);
-    }
-
     public Station getStation(String stopId) {
         return served.station(stopId);
     }
 
     public Map<String, Station> getAllStations() {
         return served.stations();
-    }
-
-    Set<String> getTranslatedNames(String stopId) {
-        return served.translatedNamesOf(stopId);
     }
 
     /**
@@ -82,7 +73,7 @@ public class TransitGraph {
      * the page keeps its results by this day too.
      */
     int todayEpochDay() {
-        return (int) LocalDate.ofInstant(clock.instant(), FeedClock.REFERENCE_ZONE).toEpochDay();
+        return (int) LocalDate.ofInstant(clock.instant(), GtfsTime.REFERENCE_ZONE).toEpochDay();
     }
 
     /** The trips in flat arrays for the search; empty before a load. */
@@ -109,7 +100,10 @@ public class TransitGraph {
     }
 
     public Map<String, Object> getStats() {
-        ServedGraph graph = served;
+        return statsOf(served);
+    }
+
+    static Map<String, Object> statsOf(ServedGraph graph) {
         return Map.of(
                 "stations", graph.stations().size(),
                 "graphNodes", nodeCount(graph.store()),

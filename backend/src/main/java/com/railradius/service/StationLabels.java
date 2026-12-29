@@ -12,11 +12,12 @@ public final class StationLabels {
     }
 
     /** Every station with coordinates; its importance is its number of edges, so hubs win where names collide. */
-    public static List<StationLabel> of(TransitGraph graph) {
-        return graph.getAllStations().values().stream()
+    static List<StationLabel> of(ServedGraph served) {
+        return served.stations().values().stream()
                 .filter(Station::hasCoordinates)
                 .map(station -> new StationLabel(station.getId(), station.getName(), station.getCountry(),
-                        station.getLatitude(), station.getLongitude(), graph.nextStationCount(station.getId())))
+                        station.getLatitude(), station.getLongitude(),
+                        served.store().nextStationCount(station.getId())))
                 .toList();
     }
 }

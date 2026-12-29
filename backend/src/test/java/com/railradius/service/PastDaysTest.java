@@ -57,7 +57,7 @@ class PastDaysTest {
                 Path browserFile = dir.resolve(region.name() + ".bin");
                 BrowserDataFileTest.write(loaded.served(), region, browserFile);
                 TransitGraph browser = TransitGraph.withToday(today);
-                browser.serve(BrowserDataFile.read(browserFile));
+                BrowserDataReader.serve(browser, BrowserDataReader.read(browserFile));
 
                 // A region that holds every station starts the searches that expected holds already
                 List<String> starts = BrowserDataFileTest.startIds(loaded.served(), region);

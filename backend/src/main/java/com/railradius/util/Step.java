@@ -40,7 +40,7 @@ public final class Step<T> implements Runnable {
     }
 
     /** Names the thread that does nothing but this step. */
-    public void setRunner(Thread runner) {
+    void setRunner(Thread runner) {
         this.runner = runner;
     }
 
@@ -61,10 +61,6 @@ public final class Step<T> implements Runnable {
         }
     }
 
-    public synchronized boolean isDone() {
-        return done;
-    }
-
     /** Waits until the step is done, well or not, however often this thread is interrupted, which it stays. */
     public synchronized void await() {
         boolean interrupted = false;
@@ -79,7 +75,7 @@ public final class Step<T> implements Runnable {
     }
 
     /** What the step ended with, null if it went well; waits for it. */
-    public synchronized Throwable failure() {
+    private synchronized Throwable failure() {
         await();
         // An Error, as only one can have ended it, most likely for want of memory
         if (!done) return new InternalError("A thread ended without finishing its step");

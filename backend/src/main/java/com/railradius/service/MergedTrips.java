@@ -280,7 +280,7 @@ record MergedTrips(List<Trip> trips, int[] stationIndexes, List<String> stationI
                 uselessTrips++;
                 continue;
             }
-            Optional<String> problem = SearchLimits.problemOf(usable.get());
+            Optional<String> problem = TripLimits.problemOf(usable.get());
             if (problem.isPresent()) {
                 leftOut.add(described(usable.get(), network) + ": " + problem.get());
             } else {

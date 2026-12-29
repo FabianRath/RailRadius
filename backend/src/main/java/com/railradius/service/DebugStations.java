@@ -13,7 +13,7 @@ public final class DebugStations {
     }
 
     public static List<DebugStation> of(TransitGraph graph) {
-        return StationLabels.of(graph).stream()
+        return StationLabels.of(graph.served()).stream()
                 .filter(label -> label.getImportance() > 0)
                 .sorted(Comparator.comparingInt(StationLabel::getImportance).reversed())
                 .map(label -> new DebugStation(label.getId(),

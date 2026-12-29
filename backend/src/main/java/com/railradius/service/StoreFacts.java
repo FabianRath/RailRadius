@@ -77,8 +77,10 @@ final class StoreFacts {
         tripDays = IntStream.range(0, store.tripCount())
                 .map(trip -> store.ridesIn(NetworkMode.LIVE, trip) ? patternDays[store.dayPattern(trip)] : 0).toArray();
         stationDays = new int[stations.length];
-        for (int event = 0; event < store.eventCount(); event++) {
-            stationDays[store.station(event)] |= tripDays[store.tripOf(event)];
+        for (int trip = 0; trip < store.tripCount(); trip++) {
+            for (int event = store.firstEvent(trip); event < store.endEvent(trip); event++) {
+                stationDays[store.station(event)] |= tripDays[trip];
+            }
         }
     }
 

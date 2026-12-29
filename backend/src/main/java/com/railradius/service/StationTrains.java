@@ -4,16 +4,15 @@ import com.railradius.model.Station;
 import com.railradius.util.GtfsTime;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.IntStream;
 
 /**
  * The stations of one store with their trains of the coming 4 weeks, for {@link StationChanges} to compare with those
@@ -45,31 +44,28 @@ final class StationTrains {
     /** {@code stations} by the store's index; {@code tripDays} are the days of each trip as bits. */
     StationTrains(TimetableStore store, Station[] stations, int[] tripDays) {
         this.stations = stations;
-        int count = 0;
-        int[] trips = new int[store.eventCount()];
-        int[] station = new int[store.eventCount()];
-        int[] legIn = new int[store.eventCount()];
-        int[] legOut = new int[store.eventCount()];
-        byte[] days = new byte[store.eventCount()];
+        int count = IntStream.range(0, store.tripCount()).filter(trip -> tripDays[trip] != 0)
+                .map(trip -> store.endEvent(trip) - store.firstEvent(trip)).sum();
+        eventTrip = new int[count];
+        eventStation = new int[count];
+        eventLegIn = new int[count];
+        eventLegOut = new int[count];
+        eventDays = new byte[count];
         trainsPerDay = new double[stations.length];
+        int next = 0;
         for (int trip = 0; trip < store.tripCount(); trip++) {
             if (tripDays[trip] == 0) continue;
             for (int event = store.firstEvent(trip); event < store.endEvent(trip); event++) {
-                trips[count] = trip;
-                station[count] = store.station(event);
-                legIn[count] = event > store.firstEvent(trip) ? leg(store, event - 1) : 0;
+                eventTrip[next] = trip;
+                eventStation[next] = store.station(event);
+                eventLegIn[next] = event > store.firstEvent(trip) ? leg(store, event - 1) : 0;
                 // Another number than the same leg has where it arrives
-                legOut[count] = event + 1 < store.endEvent(trip) ? -leg(store, event) : 0;
-                days[count] = (byte) Integer.bitCount(tripDays[trip]);
-                trainsPerDay[station[count]] += (double) days[count] / StoreFacts.DAYS;
-                count++;
+                eventLegOut[next] = event + 1 < store.endEvent(trip) ? -leg(store, event) : 0;
+                eventDays[next] = (byte) Integer.bitCount(tripDays[trip]);
+                trainsPerDay[eventStation[next]] += (double) eventDays[next] / StoreFacts.DAYS;
+                next++;
             }
         }
-        eventTrip = Arrays.copyOf(trips, count);
-        eventStation = Arrays.copyOf(station, count);
-        eventLegIn = Arrays.copyOf(legIn, count);
-        eventLegOut = Arrays.copyOf(legOut, count);
-        eventDays = Arrays.copyOf(days, count);
         for (int i = 0; i < stations.length; i++) {
             if (trainsPerDay[i] > 0 && stations[i] != null && stations[i].getLatitude() != null) {
                 indexById.put(stations[i].getId(), i);
@@ -158,17 +154,18 @@ final class StationTrains {
                 }
             }
         }
-        BitSet paired = new BitSet();
+        Set<Integer> paired = new HashSet<>();
         pairs.forEach(pair -> {
-            paired.set(pair.station());
-            paired.set(pair.other());
+            paired.add(pair.station());
+            paired.add(pair.other());
         });
-        Map<Integer, BitSet> trips = new HashMap<>();
+        // Sets, not bits by trip: a bit set is as long as the highest trip number at its station
+        Map<Integer, Set<Integer>> trips = new HashMap<>();
         for (int event = 0; event < eventStation.length; event++) {
-            if (!paired.get(eventStation[event])) continue;
-            trips.computeIfAbsent(eventStation[event], station -> new BitSet()).set(eventTrip[event]);
+            if (!paired.contains(eventStation[event])) continue;
+            trips.computeIfAbsent(eventStation[event], station -> new HashSet<>()).add(eventTrip[event]);
         }
-        pairs.removeIf(pair -> trips.get(pair.station()).intersects(trips.get(pair.other())));
+        pairs.removeIf(pair -> !Collections.disjoint(trips.get(pair.station()), trips.get(pair.other())));
         return pairs;
     }
 

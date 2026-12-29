@@ -125,7 +125,7 @@ final class RailTripReader {
         Map<String, String> shownHeadsigns = new HashMap<>();
         Map<String, Boolean> stationWords = new HashMap<>();
         Predicate<String> isStationWord =
-                text -> stationWords.computeIfAbsent(text, StationDisplayNames::isOnlyAStationWord);
+                text -> stationWords.computeIfAbsent(text, StationNameVariants::isOnlyAStationWord);
         GtfsCsvReader.SharedTexts categories = new GtfsCsvReader.SharedTexts();
         GtfsCsvReader.SharedTexts blocks = new GtfsCsvReader.SharedTexts();
         try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "trips.txt")) {

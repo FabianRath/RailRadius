@@ -85,7 +85,7 @@ class DataRefresh {
     static final Class<?>[] BEANS = {FeedRegistry.class, FeedDownloader.class, FeedGate.class, ThinningCheck.class,
             GtfsDirectory.class, GtfsParseConfig.class, GtfsFeedLoader.class, CountryLocator.class,
             BinaryCacheStore.class, StationSanity.class, StationDeduplicator.class, NetworkRegions.class,
-            StationDisplayNames.class, SearchLimits.class, GtfsStoreBuilder.class, DataRefresh.class};
+            StationDisplayNames.class, EngineLimits.class, GtfsStoreBuilder.class, DataRefresh.class};
 
     public static void main(String[] args) {
         int exitCode;

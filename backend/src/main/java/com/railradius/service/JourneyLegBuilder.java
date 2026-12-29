@@ -161,7 +161,7 @@ public class JourneyLegBuilder {
     /** The service day whose clocks set a ride's local times (#242): its first day from today on, else today. */
     private static int serviceEpochDay(ServiceDays days) {
         int first = days.nextEpochDay(0);
-        return first != ServiceDays.NO_DAY ? first : (int) LocalDate.now(FeedClock.REFERENCE_ZONE).toEpochDay();
+        return first != ServiceDays.NO_DAY ? first : (int) LocalDate.now(GtfsTime.REFERENCE_ZONE).toEpochDay();
     }
 
     /** How many days after its service day a ride leaves, by the clocks where it leaves. */

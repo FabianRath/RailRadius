@@ -29,8 +29,6 @@ class StationDisplayNames {
 
     // Two stations this near with one name could not be told apart
     private static final double SAME_NAME_RADIUS_DEG = 0.2;
-    private static final Pattern STATION_WORD =
-            Pattern.compile("(?:(?:haupt|nord|sud|ost|west)?bahnhof|hbf)(?: \\(?tief\\)?)?");
     private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+");
 
 
@@ -53,15 +51,10 @@ class StationDisplayNames {
 
     private String displayName(RailNetwork network, Station station, Map<String, String> homeBySource) {
         String own = cleaned(station);
-        boolean anyFeed = isOnlyAStationWord(own);
+        boolean anyFeed = StationNameVariants.isOnlyAStationWord(own);
         return withMerged(network, station)
                 .filter(stop -> stop.getName() != null && (anyFeed || isAtHome(stop, station, homeBySource)))
                 .map(this::cleaned).filter(home -> !home.equals(own) && isFuller(home, own)).findFirst().orElse(own);
-    }
-
-    /** Whether a name says no place, as Stuttgart's in the German feed: "Hauptbahnhof". */
-    static boolean isOnlyAStationWord(String name) {
-        return STATION_WORD.matcher(StationNameVariants.fold(name)).matches();
     }
 
     /**

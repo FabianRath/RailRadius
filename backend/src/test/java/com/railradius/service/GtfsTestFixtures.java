@@ -1,6 +1,7 @@
 package com.railradius.service;
 
 import com.railradius.dto.FlaggedStation;
+import com.railradius.model.Station;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -65,6 +66,12 @@ final class GtfsTestFixtures {
 
     static TransitGraph load(Path tempDir, String... feedFolders) throws IOException {
         return load(tempDir, TODAY, feedFolders);
+    }
+
+    /** The IDs of the stations the graph's station search finds for the query. */
+    static List<String> found(TransitGraph graph, String query) {
+        return new StationSearchIndex(graph).search(query, StationSearchIndex.MAX_LIMIT, NetworkMode.LIVE).stream()
+                .map(Station::getId).toList();
     }
 
     /** Like {@link #load(Path, String...)}, with the given day as today. */
@@ -206,7 +213,7 @@ final class GtfsTestFixtures {
         return new GtfsDataService(graph, feedLoader,
                 new GtfsStoreBuilder(feedLoader, new StationSanity(countryLocator, binaryCacheStore(tempDir)),
                         new StationDeduplicator(countryLocator), new NetworkRegions(), new StationDisplayNames(),
-                        searchLimits(), binaryCacheStore(tempDir)),
+                        engineLimits(), binaryCacheStore(tempDir)),
                 binaryCacheStore(tempDir), reachabilityCache, loadProgress, browserDataStore(tempDir, graph),
                 NO_TRACK_LINES,
                 new UntimedLines(UntimedLineData.EMPTY, countryLocator),
@@ -394,8 +401,8 @@ final class GtfsTestFixtures {
         return new SearchOptions(startId, maxTransfers, 0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS);
     }
 
-    static SearchLimits searchLimits() {
-        return new SearchLimits(EngineHolder.ENGINE);
+    static EngineLimits engineLimits() {
+        return new EngineLimits(EngineHolder.ENGINE);
     }
 
     // Parsed once, as the file is large

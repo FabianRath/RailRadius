@@ -24,7 +24,7 @@ class GtfsStoreBuilder {
     private final StationDeduplicator deduplicator;
     private final NetworkRegions networkRegions;
     private final StationDisplayNames stationDisplayNames;
-    private final SearchLimits searchLimits;
+    private final EngineLimits engineLimits;
     private final BinaryCacheStore binaryCacheStore;
 
     /**
@@ -54,7 +54,7 @@ class GtfsStoreBuilder {
         progress.enter(GtfsLoadProgress.Phase.SAVING);
         BinaryCacheStore.BinaryCacheData served = network.servedData(todayEpochDay);
         Step<Void> check = Step.start("store-check", () -> {
-            searchLimits.check(served.store(), todayEpochDay);
+            engineLimits.check(served.store(), todayEpochDay);
             return null;
         });
         BinaryCacheStore.BinaryCacheData data =

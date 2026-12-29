@@ -110,7 +110,7 @@ final class TestNetwork {
     }
 
     static TimetableStore store(RailNetwork network, int todayEpochDay) {
-        return TimetableStore.of(MergedTrips.of(network, todayEpochDay));
+        return TimetableStoreBuilder.build(MergedTrips.of(network, todayEpochDay));
     }
 
     /** Every trip of the network's feeds. */

@@ -52,8 +52,9 @@ class BinaryCacheStoreTest {
 
         assertThat(SearchSnapshotTest.dump(restored)).isEqualTo(SearchSnapshotTest.dump(parsed));
         assertThat(restored.getAllStations()).isEqualTo(parsed.getAllStations());
+        // The translated names are part of what the index finds a station by
+        assertThat(restored.served().searchIndex().names()).isEqualTo(parsed.served().searchIndex().names());
         for (String stopId : parsed.getAllStations().keySet()) {
-            assertThat(restored.getTranslatedNames(stopId)).as(stopId).isEqualTo(parsed.getTranslatedNames(stopId));
             assertThat(restored.nextStationCount(stopId)).as(stopId).isEqualTo(parsed.nextStationCount(stopId));
         }
         TimetableStore parsedStore = parsed.timetableStore();
@@ -138,7 +139,7 @@ class BinaryCacheStoreTest {
         GtfsTestFixtures.load(tempDir, "alpha", "beta");
         try (RandomAccessFile file = new RandomAccessFile(binaryFile().toFile(), "rw")) {
             file.seek(FORMAT_VERSION_OFFSET);
-            file.write(BinaryCacheStore.FORMAT_VERSION + 1);
+            file.write(StoreLayout.FORMAT_VERSION + 1);
         }
 
         assertThat(store().load()).isEmpty();
@@ -187,7 +188,7 @@ class BinaryCacheStoreTest {
     }
 
     private byte[] headerHash() throws IOException {
-        try (BinaryBlocks.Reader in = new BinaryBlocks.Reader(binaryFile(), BinaryCacheStore.FORMAT_VERSION)) {
+        try (BinaryBlocks.Reader in = new BinaryBlocks.Reader(binaryFile(), StoreLayout.FORMAT_VERSION)) {
             return in.hash();
         }
     }

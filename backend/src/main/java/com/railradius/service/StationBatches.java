@@ -3,6 +3,9 @@ package com.railradius.service;
 import com.railradius.dto.FoundStations;
 import com.railradius.dto.ReachableStationSummary;
 import com.railradius.model.Station;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -12,13 +15,11 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 /** Puts the stations a search shows into the stream's events: by number of changes, each event of a bounded size. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class StationBatches {
 
     // Every event is flushed on its own through gzip, so many small ones cost time and bytes
     static final int MAX_STATIONS = 1_000;
-
-    private StationBatches() {
-    }
 
     /**
      * The events of the stations a search on the graph found.
@@ -47,21 +48,17 @@ final class StationBatches {
         return FoundStations.builder()
                 .transfers(transfers)
                 .ids(labelled.stream().map(ReachableStationSummary::getStopId).toList())
-                .minutes(timed ? minutes(labelled) : null)
+                .minutes(timed ? labelled.stream().map(ReachableStationSummary::getTotalDurationMinutes).toList() : null)
                 .estimated(places(labelled, station -> station.getEstimatedOnly() != null))
                 .untimed(places(labelled, station -> station.getUntimed() != null))
                 .others(byLabel.get(false))
                 .build();
     }
 
-    private static List<Integer> minutes(List<ReachableStationSummary> stations) {
-        return stations.stream().map(ReachableStationSummary::getTotalDurationMinutes).toList();
-    }
-
     private static boolean hasLabel(ServedGraph served, String labelledRegion, ReachableStationSummary found) {
         Station station = served.stations().get(found.getStopId());
         return station != null && station.hasCoordinates()
-                && StoreRegion.regionOf(served, station.getId()).equals(labelledRegion);
+                && StoreRegion.regionOf(station).equals(labelledRegion);
     }
 
     private static List<Integer> places(List<ReachableStationSummary> stations,

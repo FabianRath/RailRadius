@@ -49,7 +49,7 @@ final class RailNetwork {
     // What station-overrides.txt changed, and its lines that matched no stop; for the station sanity report
     private final List<AppliedStationOverride> appliedOverrides = new ArrayList<>();
     private List<String> unusedOverrides = List.of();
-    // The trips the search can't take, each with the reason (SearchLimits)
+    // The trips the search can't take, each with the reason (TripLimits)
     private List<String> leftOutTrips = List.of();
     private final List<RemovedStation> removedStations = new ArrayList<>();
     // alias stop ID -> the station it was merged into, straight to the end of its chain
@@ -119,7 +119,7 @@ final class RailNetwork {
     BinaryCacheStore.BinaryCacheData servedData(int todayEpochDay) {
         long startMs = System.currentTimeMillis();
         MergedTrips merged = MergedTrips.of(this, todayEpochDay);
-        TimetableStore.LaidOut built = TimetableStore.laidOut(merged);
+        TimetableStoreBuilder.LaidOut built = TimetableStoreBuilder.laidOut(merged);
         PastDays.Pruned pruned = PastDays.dropped(built, todayEpochDay);
         TimetableStore store = pruned.store();
         log.info("Timetable store built in {} ms: {}", System.currentTimeMillis() - startMs, store.summary());

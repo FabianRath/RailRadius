@@ -183,7 +183,7 @@ class StationDisplayNamesTest {
         return RailTripReader.tripInfo("germany", "280", null,
                 RailTripReader.shownHeadsign("germany", feedsHeadsign),
                 new RailTripReader.RailRoute("IC", null, null, null, null),
-                StationDisplayNames::isOnlyAStationWord).headsign();
+                StationNameVariants::isOnlyAStationWord).headsign();
     }
 
     private static Map<String, String> shown(RailNetwork network) {

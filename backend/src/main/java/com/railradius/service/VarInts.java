@@ -23,22 +23,11 @@ final class VarInts {
         return wide << 1 ^ wide >> (Long.SIZE - 1);
     }
 
-    static int unzigzag(long code) {
-        return (int) (code >>> 1 ^ -(code & 1));
-    }
-
     /** The non-negative numbers, one after the other. */
     static byte[] bytes(IntStream numbers) {
         Writer codes = new Writer();
         numbers.forEach(codes::add);
         return codes.toArray();
-    }
-
-    /** What {@link #bytes} was given. */
-    static int[] numbers(byte[] bytes) {
-        IntList numbers = new IntList();
-        for (Reader codes = new Reader(bytes); codes.hasNext(); ) numbers.add((int) codes.next());
-        return numbers.toArray();
     }
 
     /**
@@ -53,17 +42,6 @@ final class VarInts {
             if (number == next) next++;
         }
         return codes.toArray();
-    }
-
-    /** What {@link #newOrKnown} was given. */
-    static int[] readNewOrKnown(byte[] bytes) {
-        int[] numbers = numbers(bytes);
-        int next = 0;
-        for (int i = 0; i < numbers.length; i++) {
-            numbers[i] = next - numbers[i];
-            if (numbers[i] == next) next++;
-        }
-        return numbers;
     }
 
     /** A growing byte array of numbers. */
@@ -93,7 +71,7 @@ final class VarInts {
         }
     }
 
-    /** Reads what a {@link Writer} wrote, in order. */
+    /** Reads what a {@link Writer} wrote, in order; the browser file's numbers only the engine and the tests read. */
     static final class Reader {
 
         private final byte[] bytes;
@@ -118,11 +96,6 @@ final class VarInts {
                 shift += PAYLOAD_BITS;
             } while ((current & MORE) != 0);
             return value;
-        }
-
-        /** Throws unless every number was read. */
-        void checkAllRead() {
-            if (position != bytes.length) throw new IllegalStateException((bytes.length - position) + " bytes left");
         }
     }
 }

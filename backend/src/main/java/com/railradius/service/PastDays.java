@@ -21,14 +21,14 @@ final class PastDays {
     /** The store without the past days, and the trips it keeps as indices of those it was cut from, ascending. */
     record Pruned(TimetableStore store, int[] keptTrips) {}
 
-    private record Departures(int[] start, int[] seconds, int[] events) {}
+    private record Departures(int[] start, int[] events) {}
 
     private PastDays() {
     }
 
     /** The store without the days before todayEpochDay and without the trips that run on none after. */
-    static Pruned dropped(TimetableStore.LaidOut built, int todayEpochDay) {
-        TimetableStoreBuilder.Parts parts = built.parts();
+    static Pruned dropped(TimetableStoreBuilder.LaidOut built, int todayEpochDay) {
+        TimetableStore.Parts parts = built.parts();
         DayPatterns.Builder upcoming = new DayPatterns.Builder();
         int[] newPattern = upcomingPatterns(parts.dayPatterns(), todayEpochDay, upcoming);
         int tripCount = parts.tripDayPattern().length;
@@ -47,7 +47,7 @@ final class PastDays {
         }
         tripFirstEvent[keptTrips.size()] = events;
         int[] kept = keptTrips.toArray();
-        TimetableStoreBuilder.Parts cut = cut(parts, Arrays.copyOf(tripFirstEvent, kept.length + 1), kept, newEvent,
+        TimetableStore.Parts cut = cut(parts, Arrays.copyOf(tripFirstEvent, kept.length + 1), kept, newEvent,
                 newPattern, upcoming);
         long[] regular = keptRegularDepartures(built.regularDeparture(), newEvent, events);
         return new Pruned(TimetableStore.of(cut, regular), kept);
@@ -63,7 +63,7 @@ final class PastDays {
         return newPattern;
     }
 
-    private static TimetableStoreBuilder.Parts cut(TimetableStoreBuilder.Parts parts, int[] tripFirstEvent,
+    private static TimetableStore.Parts cut(TimetableStore.Parts parts, int[] tripFirstEvent,
                                                    int[] keptTrips, int[] newEvent, int[] newPattern,
                                                    DayPatterns.Builder upcoming) {
         int eventCount = tripFirstEvent[keptTrips.length];
@@ -79,12 +79,12 @@ final class PastDays {
             tripIds.add(parts.tripIds().get(trip));
         }
         Departures departures = keptDepartures(parts, newEvent);
-        return new TimetableStoreBuilder.Parts(parts.stations(), tripFirstEvent,
+        return new TimetableStore.Parts(parts.stations(), tripFirstEvent,
                 keptEvents(parts.evStation(), newEvent, eventCount),
                 keptEvents(parts.evDepSec(), newEvent, eventCount),
                 keptEvents(parts.evArrSec(), newEvent, eventCount), parts.access().renumbered(newEvent, eventCount),
                 upcoming.build(), tripDayPattern, tripQuality, parts.routeNames(), tripRouteName,
-                PackedStrings.of(tripIds), departures.start(), departures.seconds(), departures.events());
+                PackedStrings.of(tripIds), departures.start(), departures.events());
     }
 
     private static int[] keptEvents(int[] values, int[] newEvent, int eventCount) {
@@ -96,22 +96,20 @@ final class PastDays {
     }
 
     // Kept events keep their order, so each station's kept departures are still in theirs
-    private static Departures keptDepartures(TimetableStoreBuilder.Parts parts, int[] newEvent) {
+    private static Departures keptDepartures(TimetableStore.Parts parts, int[] newEvent) {
         int[] depStart = parts.depStart();
         int[] start = new int[depStart.length];
-        int[] seconds = new int[parts.depEvent().length];
-        int[] events = new int[seconds.length];
+        int[] events = new int[parts.depEvent().length];
         int kept = 0;
         for (int station = 0; station + 1 < depStart.length; station++) {
             for (int position = depStart[station]; position < depStart[station + 1]; position++) {
                 int event = newEvent[parts.depEvent()[position]];
                 if (event == DROPPED) continue;
-                seconds[kept] = parts.depSec()[position];
                 events[kept++] = event;
             }
             start[station + 1] = kept;
         }
-        return new Departures(start, Arrays.copyOf(seconds, kept), Arrays.copyOf(events, kept));
+        return new Departures(start, Arrays.copyOf(events, kept));
     }
 
     private static long[] keptRegularDepartures(long[] regularDeparture, int[] newEvent, int eventCount) {
