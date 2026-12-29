@@ -3,7 +3,7 @@ import { MAP_STYLE_URL, MAP_CENTER, MAP_ZOOM } from './config.js';
 import { cssVar, escapeHtml, hasCoordinates } from './util.js';
 import { t } from './i18n.js';
 import {
-    addRailTiles, applyBoardColors, boardStyle, EMPTY_COLLECTION, emphasizeRailway, pointFeature, RAIL_TILES_LAYER,
+    addRailTiles, applyBoardColors, boardStyle, emphasizeRailway, pointFeature, pointSource, RAIL_TILES_LAYER,
     setPaint, UNTIMED_LAYER
 } from './map-base.js';
 import { openPopup } from './map-popups.js';
@@ -82,7 +82,7 @@ function applyDataColors() {
 // Under the dots and beside them, so a name never hides a dot. The hubs' tier last: the layer on top is placed first,
 // so its names win collisions with the tiers below
 function addStationLabelLayers() {
-    map.addSource('station-labels', { type: 'geojson', data: EMPTY_COLLECTION });
+    map.addSource('station-labels', pointSource());
     for (let index = STATION_LABEL_TIERS.length - 1; index >= 0; index--) addStationLabelTier(index);
 }
 
