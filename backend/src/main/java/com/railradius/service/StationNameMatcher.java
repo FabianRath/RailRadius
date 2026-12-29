@@ -45,7 +45,6 @@ final class StationNameMatcher {
     private static final int MIN_LENGTH_FOR_ONE_EDIT = 5;
     private static final int MIN_LENGTH_FOR_TWO_EDITS = 8;
 
-    private final StationNameVariants nameVariants = new StationNameVariants();
     // By name: a rule compares a station with every one near it
     private final Map<String, List<Set<String>>> wordSets = new ConcurrentHashMap<>();
 
@@ -101,7 +100,7 @@ final class StationNameMatcher {
 
     private List<Set<String>> wordSets(String name) {
         if (name == null) return List.of();
-        return wordSets.computeIfAbsent(name, key -> nameVariants.variants(key).stream()
+        return wordSets.computeIfAbsent(name, key -> StationNameVariants.APP.variants(key).stream()
                 .map(StationNameMatcher::words).filter(words -> !words.isEmpty()).toList());
     }
 

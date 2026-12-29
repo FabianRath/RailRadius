@@ -27,7 +27,6 @@ final class RailTripReader {
     private static final Pattern DIGITS = Pattern.compile("\\d+");
     private static final Pattern HAS_DIGIT = Pattern.compile("\\d");
     private static final TrainNameRules NAME_RULES = new TrainNameRules();
-    private static final StationNameRules STATION_NAME_RULES = new StationNameRules();
     // trips.txt column a converter writes where only some of a feed's trips are estimated (#259); GTFS readers
     // ignore unknown columns, so the zip stays valid GTFS
     private static final String QUALITY_COLUMN = "railradius_quality";
@@ -180,7 +179,7 @@ final class RailTripReader {
     }
 
     static String shownHeadsign(String source, String tripHeadsign) {
-        return STATION_NAME_RULES.apply(source, NAME_RULES.headsign(source, tripHeadsign));
+        return StationNameRules.APP.apply(source, NAME_RULES.headsign(source, tripHeadsign));
     }
 
     /**
