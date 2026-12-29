@@ -174,6 +174,18 @@ class OsmPbfReaderTest {
                 .isInstanceOf(IOException.class);
     }
 
+    // The number the file is cut off in must not go on in what a larger block before left in memory
+    @Test
+    void aBlockCutOffInANumberFailsTheRead() throws IOException {
+        byte[] ways = block(STRINGS, way(1, RAILWAY, RAIL, 1, 2), way(2, RAILWAY, RAIL, 1, 2),
+                way(3, RAILWAY, RAIL, 1, 2));
+        byte[] cutOff = concat(block(STRINGS, way(4, RAILWAY, RAIL, 1, 2)), new byte[] {(byte) 0x80});
+        Path file = OsmPbfTestFiles.write(tempDir.resolve("cut-off.osm.pbf"), zlibBlob(HEADER_BLOB, sortedHeader()),
+                rawBlob(DATA_BLOB, ways), rawBlob(DATA_BLOB, cutOff));
+
+        assertThatThrownBy(() -> OsmPbfReader.readWays(file, "railway", (id, nodeIds, tags) -> { })).isNotNull();
+    }
+
     /**
      * A header, then {@link #BLOCK_COUNT} blocks of nodes and as many of ways. Node block b holds dense nodes
      * b * 100000 onward; way block b a railway over its first three nodes, a road, and a road that is also a railway;

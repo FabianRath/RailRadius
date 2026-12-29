@@ -56,8 +56,6 @@ final class OsmPbfSections implements Closeable {
     // Reused, as their arrays take megabytes: chunks of the file, and the blocks inflated from them
     private final Deque<byte[]> spareBuffers = new ArrayDeque<>();
     private final Queue<OsmPbfBlock> spareBlocks = new ConcurrentLinkedQueue<>();
-    // For the search for the borders, on the constructor's thread
-    private final OsmPbfBlock probe = new OsmPbfBlock();
     // Where each type begins, and the end of the file
     private final long[] borders = new long[Type.values().length + 1];
     private final byte[] headerBlob;
@@ -232,8 +230,10 @@ final class OsmPbfSections implements Closeable {
 
     private boolean isBefore(long blobStart, Type type) throws IOException {
         Blob blob = blobAt(blobStart);
-        probe.read(read(blob.dataStart(), blob.dataBytes()), 0, blob.dataBytes());
-        return typeOf(probe).compareTo(type) < 0;
+        // A block of its own: in a reused one, a cut-off block would read on in what the last one left
+        OsmPbfBlock block = new OsmPbfBlock();
+        block.read(read(blob.dataStart(), blob.dataBytes()), 0, blob.dataBytes());
+        return typeOf(block).compareTo(type) < 0;
     }
 
     /** The first block that starts at or after a place in the file, or the limit when none starts before it. */
