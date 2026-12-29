@@ -80,14 +80,11 @@ impl<'a> Sliding<'a> {
         while self.first < self.next && self.events[self.first].0 < earliest {
             self.first += 1;
         }
-        if self.first < self.middle {
-            return self.from_each_on[self.first] | self.since;
-        }
-        if self.middle < self.next {
+        // The first half is used up: what came since takes its place
+        if self.first >= self.middle {
             self.turn_over();
-            return if self.first < self.middle { self.from_each_on[self.first] } else { 0 };
         }
-        self.since
+        if self.first < self.middle { self.from_each_on[self.first] | self.since } else { 0 }
     }
 
     /// What came since becomes the first half.
