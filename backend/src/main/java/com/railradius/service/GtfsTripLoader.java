@@ -1,13 +1,10 @@
 package com.railradius.service;
 
-import com.railradius.dto.RemovedStation;
-import com.railradius.model.Station;
 import com.railradius.service.RailTripReader.RailRoute;
 import com.railradius.service.RailTripReader.RailTrip;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,15 +22,6 @@ public class GtfsTripLoader {
     private final PlaceholderTrips placeholderTrips = new PlaceholderTrips();
     private final NotRailRules notRailRules = new NotRailRules();
     private final TrainNumberFeeds trainNumberFeeds = new TrainNumberFeeds();
-
-    /** theoretical: only the theoretical mode rides the feed's trips, as it is expired (#280). */
-    record FeedTables(String source, FeedClock clock, Map<String, RailRoute> routes,
-                      Map<String, RailTrip> trips, Map<String, ServiceDays> services,
-                      Map<String, String> rawToCanonicalStop, Map<String, Station> stations,
-                      Set<String> hiddenRawStops, Map<String, NotRailRules.Rule> notRailTrips,
-                      Map<String, NotRailRules.Rule> coachStops,
-                      Map<String, NotRailRules.Rule> notRailStops, TripFrequencies frequencies,
-                      boolean theoretical) {}
 
     Map<String, RailRoute> loadRoutes(ZipFile zipFile, String source) throws IOException {
         return RailTripReader.loadRailRoutes(zipFile, source, trainCategories, routeTypes, twoLanguageNames);
@@ -83,38 +71,8 @@ public class GtfsTripLoader {
         }
     }
 
-    /** How many trips each rule on coach stops dropped; none may mean that the feed marks its buses another way now. */
-    private void logCoachTrips(Map<NotRailRules.Rule, Integer> coachTrips, String source) {
-        for (NotRailRules.Rule rule : notRailRules.coachStopRules(source)) {
-            Integer dropped = coachTrips.get(rule);
-            if (dropped == null) {
-                log.warn("  not-rail rule {} dropped no trip", rule.text());
-            } else {
-                log.info("  not-rail rule {} dropped {} trips", rule.text(), dropped);
-            }
-        }
-    }
-
     Map<String, NotRailRules.Rule> coachStops(Map<String, GtfsStopLoader.GtfsStop> stops, String source) {
         return notRailRules.coachStops(source, stops.values());
-    }
-
-    static List<RemovedStation> removedStations(FeedTables tables) {
-        List<RemovedStation> removed = new ArrayList<>();
-        tables.notRailStops().forEach((rawStopId, rule) -> {
-            String canonical = tables.rawToCanonicalStop().get(rawStopId);
-            if (canonical == null) return;
-            Station station = tables.stations().get(canonical);
-            removed.add(RemovedStation.builder()
-                    .stopId(canonical)
-                    .name(station.getName())
-                    .latitude(station.getLatitude())
-                    .longitude(station.getLongitude())
-                    .rule(rule.text())
-                    .group(rule.group())
-                    .build());
-        });
-        return removed;
     }
 
     static void warnOfUnknownServices(Map<String, ServiceDays> services, Map<String, RailTrip> trips) {
@@ -126,13 +84,10 @@ public class GtfsTripLoader {
         }
     }
 
-    /** Builds the feed's trips from its rail rows. */
-    FeedTrips loadStopTimes(RailStopTimes stopTimes, FeedTables tables, List<SeatTransfers.Pair> seatTransfers) {
-        FeedTripBuilder feedTrips =
-                new FeedTripBuilder(tables, stopTimes, notRailRules, trainNumberFeeds.needsBlocks(tables.source()));
-        stopTimes.forEachTrip(tables.trips()::containsKey, feedTrips::addTrip, (tripId, stopId) ->
-                tables.notRailStops().putIfAbsent(stopId, tables.notRailTrips().get(tripId)));
-        logCoachTrips(feedTrips.coachTrips(), tables.source());
-        return feedTrips.finish(seatTransfers);
+    /** Builds the feed's trips from the rows of its rail trips. */
+    FeedTripBuilder.Result buildTrips(RailStopTimes stopTimes, FeedTripBuilder.FeedTables tables,
+                                      List<SeatTransfers.Pair> seatTransfers) {
+        return FeedTripBuilder.build(tables, stopTimes, notRailRules,
+                trainNumberFeeds.needsBlocks(tables.source()), seatTransfers);
     }
 }

@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.zip.ZipFile;
 
@@ -99,14 +98,14 @@ final class FeedReader {
                 && timespan.get().validity().lastDay().toEpochDay() < todayEpochDay;
         Map<String, ServiceDays> services = expired ? rolling(calendar, timespan.get(), todayEpochDay) : calendar;
         GtfsTripLoader.warnOfUnknownServices(services, trips.byId());
-        GtfsTripLoader.FeedTables tables = new GtfsTripLoader.FeedTables(source, clock, trips.routes(), trips.byId(),
-                services, rawToCanonical, stations, stops.hidden(), trips.notRail(), stops.coach(),
-                new ConcurrentHashMap<>(), trips.frequencies(), expired);
-        FeedTrips feedTrips = tripLoader.loadStopTimes(stopTimes, tables, seatTransfers);
+        FeedTripBuilder.FeedTables tables = new FeedTripBuilder.FeedTables(source, clock, trips.routes(),
+                trips.byId(), services, rawToCanonical, stations, stops.hidden(), trips.notRail(), stops.coach(),
+                trips.frequencies(), expired);
+        FeedTripBuilder.Result built = tripLoader.buildTrips(stopTimes, tables, seatTransfers);
         translatedNames.keySet()
-                .retainAll(feedTrips.stations().stream().map(Station::getId).collect(Collectors.toSet()));
-        return new ParsedFeed(stops.appliedOverrides(), timespan, minRunningDays, feedTrips,
-                GtfsTripLoader.removedStations(tables), translatedNames);
+                .retainAll(built.trips().stations().stream().map(Station::getId).collect(Collectors.toSet()));
+        return new ParsedFeed(stops.appliedOverrides(), timespan, minRunningDays, built.trips(), built.removed(),
+                translatedNames);
     }
 
     /**
