@@ -61,16 +61,11 @@ final class FeedClock {
      * one. {@link #REFERENCE} if it names none or no known zone.
      */
     static FeedClock read(ZipFile zipFile, int todayEpochDay) throws IOException {
-        try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "agency.txt")) {
-            int zoneCol = csv.column("agency_timezone");
-            while (csv.next()) {
-                String zoneId = csv.text(zoneCol);
-                if (zoneId == null) continue;
-                Optional<ZoneId> zone = zoneOf(zoneId);
-                if (zone.isEmpty()) break;
-                log.info("  Time zone: {}", zone.get());
-                return new FeedClock(zone.get(), todayEpochDay);
-            }
+        Optional<ZoneId> zone = GtfsCsvReader.firstValue(zipFile, "agency.txt", "agency_timezone")
+                .flatMap(FeedClock::zoneOf);
+        if (zone.isPresent()) {
+            log.info("  Time zone: {}", zone.get());
+            return new FeedClock(zone.get(), todayEpochDay);
         }
         log.warn("  No known agency_timezone: times are taken as {} times", REFERENCE_ZONE);
         return REFERENCE;

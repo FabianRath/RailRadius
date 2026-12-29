@@ -42,7 +42,6 @@ public class StationNameLocalizer {
     // The 3×3 cells around a station cover the radius up to about 60° north
     private static final double PLACE_CELL_SIZE_DEG = 0.4;
     private static final double OSM_STATION_CELL_SIZE_DEG = 0.01;
-    private static final String LETTER_OR_DIGIT = "[\\p{L}\\p{N}]";
 
     private final StationNameData data;
     private final PointGrid<StationNameData.Place> places;
@@ -137,8 +136,8 @@ public class StationNameLocalizer {
 
     /** The text as a whole word run, in any case: "Wien" in "Wien Hbf", not in "Wiener Neustadt". */
     static Pattern word(String text) {
-        return Pattern.compile("(?<!" + LETTER_OR_DIGIT + ")" + Pattern.quote(text)
-                + "(?!" + LETTER_OR_DIGIT + ")", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+        return Pattern.compile(StationNameVariants.wholeWordRegex(text),
+                Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     }
 
     private static double distanceMeters(Station station, double latitude, double longitude) {

@@ -31,7 +31,6 @@ record FeedProfile(FeedTimespan timespan, Collection<ServedPlace> stations, Map<
     private record RailTrip(String id, String serviceId) {}
 
     static final int DAYS = 28;
-    static final int MINUTES_PER_DAY = 24 * 60;
     // Areas of ~2 km, so a departure is found again although its stop has another ID or moved a little
     private static final double AREAS_PER_DEGREE = 50;
     private static final int AREAS_PER_CIRCLE = 20_000;
@@ -96,7 +95,7 @@ record FeedProfile(FeedTimespan timespan, Collection<ServedPlace> stations, Map<
         Map<String, Integer> daysByTrip = new HashMap<>();
         for (RailTrip trip : railTrips) {
             ServiceDays service = calendar.get(trip.serviceId());
-            int days = service == null ? DAYS : service.from(firstDay).before(firstDay + DAYS).dayCount();
+            int days = service == null ? DAYS : service.dayCountWithin(firstDay, DAYS);
             if (service == null) undatedTrips.add(trip.id());
             if (days > 0) daysByTrip.put(trip.id(), days);
         }
@@ -106,7 +105,7 @@ record FeedProfile(FeedTimespan timespan, Collection<ServedPlace> stations, Map<
     private static long departureKey(double latitude, double longitude, int minute) {
         long area = Math.round(latitude * AREAS_PER_DEGREE) * AREAS_PER_CIRCLE
                 + Math.round(longitude * AREAS_PER_DEGREE);
-        return area * MINUTES_PER_DAY + Math.floorMod(minute, MINUTES_PER_DAY);
+        return area * GtfsTime.MINUTES_PER_DAY + Math.floorMod(minute, GtfsTime.MINUTES_PER_DAY);
     }
 
     /** By train days. */
@@ -128,9 +127,9 @@ record FeedProfile(FeedTimespan timespan, Collection<ServedPlace> stations, Map<
     static long movedTrainDays(Map<Long, Integer> gone, Map<Long, Integer> added, int minutes) {
         long moved = 0;
         for (Map.Entry<Long, Integer> departure : gone.entrySet()) {
-            long area = Math.floorDiv(departure.getKey(), (long) MINUTES_PER_DAY);
-            int minute = Math.floorMod(departure.getKey(), MINUTES_PER_DAY);
-            long key = area * MINUTES_PER_DAY + Math.floorMod(minute + minutes, MINUTES_PER_DAY);
+            long area = Math.floorDiv(departure.getKey(), (long) GtfsTime.MINUTES_PER_DAY);
+            int minute = Math.floorMod(departure.getKey(), GtfsTime.MINUTES_PER_DAY);
+            long key = area * GtfsTime.MINUTES_PER_DAY + Math.floorMod(minute + minutes, GtfsTime.MINUTES_PER_DAY);
             moved += Math.min(departure.getValue(), added.getOrDefault(key, 0));
         }
         return moved;

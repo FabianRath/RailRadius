@@ -43,8 +43,6 @@ final class SearchSnapshot {
     // The recordings' own, below the most a search may have: more rounds would only make them longer
     private static final int MAX_TRANSFERS = 5;
     // The API's defaults for a request without a transfer window
-    private static final int MIN_TRANSFER_MINUTES = 0;
-    private static final int MAX_TRANSFER_MINUTES = 180;
     // Relative to backend/, where Maven runs the main
     private static final Path BENCH_FILE = Path.of("../docs/bench-stations.txt");
     private static final String DEFAULT_ENGINE_DIR = "../engine/target/release";
@@ -101,8 +99,8 @@ final class SearchSnapshot {
             for (int maxTransfers = 0; maxTransfers <= MAX_TRANSFERS; maxTransfers++) {
                 out.write("## " + startId + " maxTransfers " + maxTransfers + "\n");
                 // No deadline: the oracle must answer every search, however slow the machine
-                SearchOptions options = new SearchOptions(startId, maxTransfers, MIN_TRANSFER_MINUTES,
-                        MAX_TRANSFER_MINUTES, mode, horizon);
+                SearchOptions options = new SearchOptions(startId, maxTransfers, SearchOptions.DEFAULT_MIN_TRANSFER_MINUTES,
+                        SearchOptions.DEFAULT_MAX_TRANSFER_MINUTES, mode, horizon);
                 CompactResult result =
                         search.search(options, NativeReachabilitySearch.NO_DEADLINE, roundPaths -> {});
                 Map<String, List<CompactResult.PathSummary>> pathsByStation = new TreeMap<>();

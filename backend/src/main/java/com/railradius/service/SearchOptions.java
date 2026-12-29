@@ -17,8 +17,8 @@ public record SearchOptions(String startId, int maxTransfers, int minTransferMin
     public static final int NO_JOURNEY_LIMIT = Integer.MAX_VALUE;
     // The longest wait at a change: longer windows make a search many times slower than the rate limit charges for
     public static final int MAX_TRANSFER_WAIT_MINUTES = 360;
-    private static final int DEFAULT_MIN_TRANSFER_MINUTES = 0;
-    private static final int DEFAULT_MAX_TRANSFER_MINUTES = 180;
+    static final int DEFAULT_MIN_TRANSFER_MINUTES = 0;
+    static final int DEFAULT_MAX_TRANSFER_MINUTES = 180;
 
     /** @throws SearchRefusal if the changes or the waits are out of range */
     public SearchOptions {

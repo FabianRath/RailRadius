@@ -65,12 +65,17 @@ final class StationNameVariants {
         return result;
     }
 
+    /** A regex for the text where no letter or digit touches it. */
+    static String wholeWordRegex(String text) {
+        return "(?<![\\p{L}\\p{N}])" + Pattern.quote(text) + "(?![\\p{L}\\p{N}])";
+    }
+
     // Format: local;translation[;translation...]. A whole-word match keeps "wien" out of "wiener neustadt".
     private static CityAlias parseCityAlias(String line) {
         List<String> names = ResourceLines.fields(line).stream().map(StationNameVariants::fold).toList();
         if (names.size() < 2) throw new IllegalStateException("City alias without translation: " + line);
         String localName = names.getFirst();
-        Pattern localWord = Pattern.compile("(?<![\\p{L}\\p{N}])" + Pattern.quote(localName) + "(?![\\p{L}\\p{N}])");
+        Pattern localWord = Pattern.compile(wholeWordRegex(localName));
         return new CityAlias(localName, localWord, names.subList(1, names.size()));
     }
 }

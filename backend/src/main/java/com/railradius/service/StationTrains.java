@@ -26,7 +26,6 @@ final class StationTrains {
     // Reaches as far as the farthest merge of two feeds' stations (StationDeduplicator, ForeignStopSnapper)
     private static final double SAME_PLACE_METERS = 5000;
     private static final double GRID_CELL_DEG = 0.1;
-    private static final int MINUTES_PER_DAY = 24 * 60;
     private static final StationNameMatcher NAME_MATCHER = new StationNameMatcher();
 
     /** Two stations of one store. */
@@ -81,7 +80,7 @@ final class StationTrains {
     /** The minutes of the day at which the leg from the event leaves and arrives, as one number; 0 without a leg. */
     private static int leg(TimetableStore store, int event) {
         if (!store.hasLeg(event)) return 0;
-        return 1 + GtfsTime.minuteOfDay(store.departureSeconds(event)) * MINUTES_PER_DAY
+        return 1 + GtfsTime.minuteOfDay(store.departureSeconds(event)) * GtfsTime.MINUTES_PER_DAY
                 + GtfsTime.minuteOfDay(store.arrivalSeconds(event + 1));
     }
 

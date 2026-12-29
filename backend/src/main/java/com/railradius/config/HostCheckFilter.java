@@ -29,7 +29,7 @@ public class HostCheckFilter extends OncePerRequestFilter {
 
     // Not in HttpServletResponse
     static final int MISDIRECTED_REQUEST = 421;
-    private static final Set<String> LOOPBACK_HOSTS = Set.of("localhost", "127.0.0.1", "[::1]", "::1");
+    static final Set<String> LOOPBACK_HOSTS = Set.of("localhost", "127.0.0.1", "[::1]", "::1");
 
     private final Set<String> allowedHosts;
 

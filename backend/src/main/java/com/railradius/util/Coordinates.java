@@ -21,6 +21,12 @@ public final class Coordinates {
         return lengthSquared == 0 ? 0 : Math.clamp(((x - ax) * dx + (y - ay) * dy) / lengthSquared, 0, 1);
     }
 
+    /** How far the point is from the segment from a to b, in the same flat unit. */
+    public static double distanceToSegment(double x, double y, double ax, double ay, double bx, double by) {
+        double share = shareAlongSegment(x, y, ax, ay, bx, by);
+        return Math.hypot(x - (ax + share * (bx - ax)), y - (ay + share * (by - ay)));
+    }
+
     /** Cheap proximity check: both the latitude and the longitude differ by less than {@code thresholdDeg}. */
     public static boolean areNear(double lat1, double lon1, double lat2, double lon2, double thresholdDeg) {
         return Math.abs(lat1 - lat2) < thresholdDeg && Math.abs(lon1 - lon2) < thresholdDeg;
