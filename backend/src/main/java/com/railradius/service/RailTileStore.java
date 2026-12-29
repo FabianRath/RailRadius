@@ -36,11 +36,7 @@ public class RailTileStore {
 
     public RailTileStore(@Value("${railradius.rail-tiles.file:data/rail-tiles.pmtiles}") String file) {
         this.file = Path.of(file);
-        if (Files.isRegularFile(this.file)) BuildInfo.log(this.file, BuildInfo.fileOf(this.file));
-    }
-
-    /** A tile's bytes as the file stores them. */
-    public record RailTile(byte[] bytes, boolean gzipped) {
+        if (Files.isRegularFile(this.file)) BuildInfo.logUnchecked(this.file);
     }
 
     /** Empty while no tiles are built, or the file is unreadable. */
@@ -53,10 +49,12 @@ public class RailTileStore {
         return withArchive((archive, channel) -> Optional.of(archive)).isPresent();
     }
 
-    /** Empty where the tile has no track, as Planetiler writes no empty tiles, or no tiles are built. */
-    public Optional<RailTile> tile(int zoom, int x, int y) {
-        return withArchive((archive, channel) -> archive.tile(channel, zoom, x, y)
-                .map(bytes -> new RailTile(bytes, archive.tileGzipped())));
+    /**
+     * The tile's gzipped bytes as the file stores them. Empty where the tile has no track, as Planetiler writes no
+     * empty tiles, or no tiles are built.
+     */
+    public Optional<byte[]> tile(int zoom, int x, int y) {
+        return withArchive((archive, channel) -> archive.tile(channel, zoom, x, y));
     }
 
     private interface ArchiveRead<T> {
@@ -82,7 +80,7 @@ public class RailTileStore {
         try {
             PmTiles read = PmTiles.read(channel);
             log.info("Rail tiles {}: z{}-z{}, {} tile entries", file, read.minZoom(), read.maxZoom(),
-                    read.entries().size());
+                    read.entryCount());
             archive = read;
             return Optional.of(read);
         } catch (IOException | RuntimeException e) {

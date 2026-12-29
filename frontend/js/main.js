@@ -1,12 +1,12 @@
 import { isUpdatingTimetables } from './server-status.js';
-import { initMap, jumpToBounds, LAYERS, onEmptyMapClick, onPointClick, setAreasVisible } from './map.js';
+import { initMap, jumpToBounds, onUntimedLinesShown } from './map.js';
+import { onEmptyMapClick, onStationClick, setAreasVisible } from './map-stations.js';
 import { closeStationDetails, endJourney, initStationDetails, openStationDetails } from './station-details.js';
 import { initResultList, refreshResultList, renderIfStale } from './result-list.js';
 import { initSearch, isStationTyped, prefillStation, setStation, settleStation } from './search.js';
 import { applyQuery, initQueryForm } from './query-form.js';
-import { calculate, getJourney, initReachability } from './reachability.js';
+import { calculate, getJourney, getStation, initReachability } from './reachability.js';
 import { startBrowserEngine } from './browser-engine.js';
-import { initDebugOverlay, startDebugPolling, stopDebugPolling } from './debug.js';
 import { initDevAuth } from './dev-auth.js';
 import { showStatus } from './util.js';
 import { renderStaticIcons } from './icons.js';
@@ -19,25 +19,32 @@ import { boundsOfCountries } from './country-bounds.js';
 import { readDeepLink } from './deep-link.js';
 import { applyInitialLanguage, initLanguagePicker } from './language.js';
 import { getLanguage, t } from './i18n.js';
-import { setStationNames } from './station-names.js';
+import { setStationNames, stationName } from './station-names.js';
 import { initStationLabels } from './station-labels.js';
-import { initMapKey } from './map-key.js';
 import { coveredHomeCountry, exampleStation, guessHomeCountry } from './home-country.js';
 import { centreOf } from './region-rules.js';
 
-let selectedStation = null;
-let adminPanelModule;
+// The admin panel's module, loaded and set up at the first dev login
+let adminPanel;
 
-async function openAdminPanel() {
-    if (!adminPanelModule) {
-        adminPanelModule = await import('./admin-panel.js');
-        adminPanelModule.initAdminPanel();
-    }
-    adminPanelModule.showAdminEntry();
+async function loadAdminPanel() {
+    const admin = await import('./admin-panel.js');
+    admin.initAdminPanel();
+    return admin;
 }
 
+function openAdminPanel() {
+    // A failed load is forgotten, so the next login tries again
+    adminPanel ??= loadAdminPanel().catch(error => {
+        adminPanel = undefined;
+        throw error;
+    });
+    adminPanel.then(admin => admin.showAdminEntry());
+}
+
+// Chained on the same load, so a logout during it still ends the login
 function closeAdminPanel() {
-    if (adminPanelModule) adminPanelModule.hideAdminPanel();
+    adminPanel?.then(admin => admin.hideAdminPanel());
 }
 
 applyInitialLanguage();
@@ -58,16 +65,17 @@ const coveredCountries = fetchCoverage()
 const homeCountry = coveredCountries.then(countries => coveredHomeCountry(countries,
     guessHomeCountry(Intl.DateTimeFormat().resolvedOptions().timeZone, navigator.languages)));
 applyInitialTheme();
-await initMap('map', fetchRailTiles());
+await initMap('map', fetchRailTiles(), stopId => stationName(stopId, getStation(stopId)?.stopName));
 // After the map, so the first view keeps the bandwidth
 initStationLabels(stationNamesLoaded);
-initMapKey();
+// The map's key (#247): the dashed line of the rail lines without timetable, shown only while one is in view
+onUntimedLinesShown(shown => { document.getElementById('mapKey').hidden = !shown; });
 initAbout();
 initThemeToggle();
 initLanguagePicker();
 initStationDetails(renderIfStale);
 initClickHint();
-onPointClick(LAYERS.reachable, ({ stopId }) => openStation(stopId));
+onStationClick(({ stopId }) => openStation(stopId));
 onEmptyMapClick(closeStationDetails);
 // Picked from the list, the station may be anywhere: the map moves to its journey
 initResultList(stopId => openStation(stopId, true));
@@ -88,19 +96,15 @@ function showReached(stations) {
     refreshResultList(stations);
 }
 
-function selectStation(station) {
-    selectedStation = station;
-}
-
 initIntroHint();
-initSearch(selectStation);
+initSearch();
 initQueryForm(setAreasVisible);
-initReachability(async () => (await settleStation(selectStation) ? selectedStation : null), showReached);
+initReachability(settleStation, showReached);
 
 const deepLink = readDeepLink();
 const linkedStation = deepLink ? fillFormFromLink(deepLink) : Promise.resolve(null);
 Promise.all([linkedStation, homeCountry]).then(([station, home]) => {
-    if (!station) prefillStation(exampleStation(home), selectStation);
+    if (!station) prefillStation(exampleStation(home));
 });
 // The form may be invalid (B52), so the link's search may not run
 const searchedFromLink = linkedStation.then(station => station != null && calculate(station, true));
@@ -129,17 +133,8 @@ async function fillFormFromLink({ stationId, query }) {
     }
     if (isStationTyped()) return null;
     applyQuery(query);
-    setStation(station, selectStation);
+    setStation(station);
     return station;
 }
 
-initDebugOverlay();
-initDevAuth(
-    () => {
-        startDebugPolling();
-        openAdminPanel();
-    },
-    () => {
-        stopDebugPolling();
-        closeAdminPanel();
-    });
+initDevAuth(openAdminPanel, closeAdminPanel);

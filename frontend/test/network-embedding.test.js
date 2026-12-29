@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { adjacencyOf, startPositions } from '../js/network-embedding.js';
-import { degreesOf } from '../js/network-layout.js';
+import { adjacencyOf, boxOf, degreesOf, startPositions } from '../js/network-embedding.js';
 
 function positionsOf(nodeCount, links) {
     const edges = Int32Array.from(links.flat());
@@ -11,6 +10,10 @@ function positionsOf(nodeCount, links) {
 function distance({ x, y }, a, b) {
     return Math.hypot(x[a] - x[b], y[a] - y[b]);
 }
+
+test('degrees count each link at both ends', () => {
+    assert.deepEqual([...degreesOf(3, new Int32Array([0, 1, 1, 2]))], [1, 2, 1]);
+});
 
 test('adjacency lists every link at both of its nodes', () => {
     const { offsets, neighbours } = adjacencyOf(new Uint32Array([2, 1, 1]), new Int32Array([0, 1, 2, 0]));
@@ -35,14 +38,8 @@ test('a line of stations starts in order along a line', () => {
 test('separate parts of the network start without overlapping', () => {
     const ring = Array.from({ length: 12 }, (_, node) => [node, (node + 1) % 12]);
     const positions = positionsOf(16, [...ring, [12, 13], [13, 14], [14, 15]]);
-    const box = nodes => ({
-        minX: Math.min(...nodes.map(node => positions.x[node])),
-        maxX: Math.max(...nodes.map(node => positions.x[node])),
-        minY: Math.min(...nodes.map(node => positions.y[node])),
-        maxY: Math.max(...nodes.map(node => positions.y[node])),
-    });
-    const ringBox = box([...Array(12).keys()]);
-    const lineBox = box([12, 13, 14, 15]);
+    const ringBox = boxOf([...Array(12).keys()], positions.x, positions.y);
+    const lineBox = boxOf([12, 13, 14, 15], positions.x, positions.y);
 
     assert.ok(ringBox.maxX < lineBox.minX || lineBox.maxX < ringBox.minX
         || ringBox.maxY < lineBox.minY || lineBox.maxY < ringBox.minY);

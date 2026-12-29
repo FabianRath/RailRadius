@@ -1,52 +1,40 @@
 package com.railradius.service;
 
-import com.railradius.model.Connection;
 import com.railradius.util.GtfsTime;
-import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
-import java.util.stream.IntStream;
 
 /**
- * The search's static data in flat arrays (S17), built from {@link MergedTrips}. It does without an object per trip,
- * stop or departure, and without strings except in packed tables.
+ * The search's static data in flat arrays (S17), built by {@link TimetableStoreBuilder}. It does without an object
+ * per trip, stop or departure, and without strings except in packed tables.
  * <p>
  * A trip's stops are events {@code tripFirstEvent[trip]} up to {@code tripFirstEvent[trip + 1]}, numbered across all
  * trips. Event e leaves its station at {@code evDepSec[e]} towards event e + 1, or has no leg there
  * ({@link #NO_LEG}, also on a trip's last stop); it arrives at {@code evArrSec[e]}, {@link #NO_LEG} on the first stop
  * and after a missing leg. A station's departures are positions {@code depStart[station]} up to
- * {@code depStart[station + 1]} of {@code depSec}/{@code depEvent}, by departure time, equal times in event order
+ * {@code depStart[station + 1]} of {@code depEvent}, by departure time, equal times in event order
  * (trip order, then stop order).
  */
-@Slf4j
 final class TimetableStore {
 
     private static final int BITS_PER_WORD = Long.SIZE;
-    static final int NO_ROUTE_NAME = -1;
+    static final int NO_ROUTE_NAME = StringTable.NONE;
     /** Departure or arrival seconds of an event without a leg there. */
     static final int NO_LEG = -1;
 
-    private final StationTable stations;
-    private final int[] tripFirstEvent;
-    // Derived from tripFirstEvent: the search looks up the trip of every departure it scans
-    private final int[] evTrip;
-    private final int[] evStation;
-    private final int[] evDepSec;
-    private final int[] evArrSec;
-    // Where passengers may not board or not leave
-    private final EventAccess access;
-    private final DayPatterns dayPatterns;
-    private final int[] tripDayPattern;
-    // Per trip its DataQuality bits
-    private final byte[] tripQuality;
-    private final PackedStrings routeNames;
-    private final int[] tripRouteName;
-    private final PackedStrings tripIds;
-    private final int[] depStart;
-    private final int[] depSec;
-    private final int[] depEvent;
+    /**
+     * What a store is built of and keeps ({@link TimetableStoreBuilder}), except what it derives itself;
+     * tripQuality as {@link DataQuality#bits}.
+     */
+    record Parts(StationTable stations, int[] tripFirstEvent, int[] evStation, int[] evDepSec, int[] evArrSec,
+                 EventAccess access, DayPatterns dayPatterns, int[] tripDayPattern, byte[] tripQuality,
+                 PackedStrings routeNames, int[] tripRouteName, PackedStrings tripIds, int[] depStart,
+                 int[] depEvent) {}
+
+    private final Parts data;
     private final long[] regularDeparture;
     // Derived: per station, how many stations its trips run to without a stop between
     private final int[] nextStationCount;
@@ -54,102 +42,66 @@ final class TimetableStore {
     private final int[] stoppingTripCount;
     // Derived: the same two counts over the theoretical trips only, which those leave out (#280)
     private final StationCounts theoreticalCounts;
-    // Derived: per event, a bit whether another trip leaves its station at the same second (a twin, rideDays)
-    private final long[] hasTwin;
 
-    private TimetableStore(TimetableStoreBuilder.Parts parts, int[] evTrip, long[] regularDeparture) {
-        this(parts, evTrip, regularDeparture, StationCounts.of(parts));
-    }
-
-    private TimetableStore(TimetableStoreBuilder.Parts parts, int[] evTrip, long[] regularDeparture,
-                           StationCounts counts) {
-        this.stations = parts.stations();
-        this.tripFirstEvent = parts.tripFirstEvent();
-        this.evTrip = evTrip;
-        this.evStation = parts.evStation();
-        this.evDepSec = parts.evDepSec();
-        this.evArrSec = parts.evArrSec();
-        this.access = parts.access();
-        this.dayPatterns = parts.dayPatterns();
-        this.tripDayPattern = parts.tripDayPattern();
-        this.tripQuality = parts.tripQuality();
-        this.routeNames = parts.routeNames();
-        this.tripRouteName = parts.tripRouteName();
-        this.tripIds = parts.tripIds();
-        this.depStart = parts.depStart();
-        this.depSec = parts.depSec();
-        this.depEvent = parts.depEvent();
+    private TimetableStore(Parts data, long[] regularDeparture) {
+        this.data = data;
         this.regularDeparture = regularDeparture;
+        StationCounts counts = StationCounts.of(data);
         this.nextStationCount = counts.nextStationCount();
         this.stoppingTripCount = counts.stoppingTripCount();
-        this.theoreticalCounts = StationCounts.ofTheoretical(parts);
-        this.hasTwin = twins();
+        this.theoreticalCounts = StationCounts.ofTheoretical(data);
     }
 
     /** Its size in words and numbers, for the log. */
     String summary() {
         return String.format("%d trips, %d stop events, %d stations, %d day patterns, %.1f MB", tripCount(),
-                eventCount(), stations.size(), dayPatterns.size(), sizeBytes() / 1e6);
+                eventCount(), data.stations().size(), data.dayPatterns().size(), sizeBytes() / 1e6);
     }
 
     /** A store without trips or stations, what the app searches before a load. */
     static TimetableStore empty() {
-        return of(MergedTrips.of(new RailNetwork(), 0));
-    }
-
-    static TimetableStore of(MergedTrips merged) {
-        TimetableStoreBuilder.Parts parts = TimetableStoreBuilder.parts(merged);
-        int[] evTrip = eventTrips(parts.tripFirstEvent());
-        int[] minRunningDays = merged.trips().stream().mapToInt(MergedTrips.Trip::minRunningDays).toArray();
-        return new TimetableStore(parts, evTrip, regularDepartures(parts, evTrip, minRunningDays));
+        int[] none = {};
+        int[] zero = {0};
+        PackedStrings noStrings = PackedStrings.of(List.of());
+        return of(new Parts(StationTable.of(List.of()), zero, none, none, none, EventAccess.allOpen(0),
+                new DayPatterns.Builder().build(), none, new byte[0], noStrings, none, noStrings, zero, none),
+                new long[0]);
     }
 
     /** A store of the parts with {@link #isRegularDeparture} of each event e as bit e % 64 of word e / 64. */
-    static TimetableStore of(TimetableStoreBuilder.Parts parts, long[] regularDeparture) {
-        return new TimetableStore(parts, eventTrips(parts.tripFirstEvent()), regularDeparture);
+    static TimetableStore of(Parts parts, long[] regularDeparture) {
+        return new TimetableStore(parts, regularDeparture);
     }
 
-    /** What the store was built of, as its parts. */
-    TimetableStoreBuilder.Parts parts() {
-        return new TimetableStoreBuilder.Parts(stations, tripFirstEvent, evStation, evDepSec, evArrSec, access,
-                dayPatterns, tripDayPattern, tripQuality, routeNames, tripRouteName, tripIds, depStart, depSec,
-                depEvent);
-    }
-
-    /** Reads what {@link #writeTo} wrote. Only evTrip is derived again, which is quick. */
+    /** Reads what {@link #writeTo} wrote. */
     static TimetableStore readFrom(BinaryBlocks.Reader in) throws IOException {
-        TimetableStoreBuilder.Parts parts = new TimetableStoreBuilder.Parts(StationTable.readFrom(in), in.ints(),
-                in.ints(), in.ints(), in.ints(), new EventAccess(in.longs(), in.longs()), DayPatterns.readFrom(in),
-                in.ints(), in.bytes(), PackedStrings.readFrom(in), in.ints(), PackedStrings.readFrom(in), in.ints(),
-                in.ints(), in.ints());
-        return new TimetableStore(parts, eventTrips(parts.tripFirstEvent()), in.longs(),
-                new StationCounts(in.ints(), in.ints()));
+        Parts parts = new Parts(StationTable.readFrom(in), in.ints(), in.ints(), in.ints(), in.ints(),
+                new EventAccess(in.longs(), in.longs()), DayPatterns.readFrom(in), in.ints(), in.bytes(),
+                PackedStrings.readFrom(in), in.ints(), PackedStrings.readFrom(in), in.ints(), in.ints());
+        return new TimetableStore(parts, in.longs());
     }
 
     /**
-     * The parts in {@link TimetableStoreBuilder.Parts} order, then the regular departures and the station counts,
-     * which a store without past days can't derive ({@link PastDays}).
+     * The parts in {@link Parts} order, then the regular departures, which a store without past days can't derive
+     * ({@link PastDays}).
      */
     void writeTo(BinaryBlocks.Writer out) throws IOException {
-        stations.writeTo(out);
-        out.ints(tripFirstEvent);
-        out.ints(evStation);
-        out.ints(evDepSec);
-        out.ints(evArrSec);
-        out.longs(access.noBoarding());
-        out.longs(access.noAlighting());
-        dayPatterns.writeTo(out);
-        out.ints(tripDayPattern);
-        out.bytes(tripQuality);
-        routeNames.writeTo(out);
-        out.ints(tripRouteName);
-        tripIds.writeTo(out);
-        out.ints(depStart);
-        out.ints(depSec);
-        out.ints(depEvent);
+        data.stations().writeTo(out);
+        out.ints(data.tripFirstEvent());
+        out.ints(data.evStation());
+        out.ints(data.evDepSec());
+        out.ints(data.evArrSec());
+        out.longs(data.access().noBoarding());
+        out.longs(data.access().noAlighting());
+        data.dayPatterns().writeTo(out);
+        out.ints(data.tripDayPattern());
+        out.bytes(data.tripQuality());
+        data.routeNames().writeTo(out);
+        out.ints(data.tripRouteName());
+        data.tripIds().writeTo(out);
+        out.ints(data.depStart());
+        out.ints(data.depEvent());
         out.longs(regularDeparture);
-        out.ints(nextStationCount);
-        out.ints(stoppingTripCount);
     }
 
     /**
@@ -161,64 +113,70 @@ final class TimetableStore {
                          long[] regularDeparture) {}
 
     SearchColumns searchColumns() {
-        return new SearchColumns(stations.size(), tripFirstEvent, evStation, evDepSec, evArrSec, access,
-                dayPatterns.columns(), tripDayPattern, tripQuality, regularDeparture);
+        return new SearchColumns(data.stations().size(), data.tripFirstEvent(), data.evStation(), data.evDepSec(),
+                data.evArrSec(), data.access(), data.dayPatterns().columns(), data.tripDayPattern(),
+                data.tripQuality(), regularDeparture);
     }
 
     StationTable stations() {
-        return stations;
+        return data.stations();
     }
 
     DayPatterns dayPatterns() {
-        return dayPatterns;
+        return data.dayPatterns();
     }
 
     int tripCount() {
-        return tripFirstEvent.length - 1;
+        return data.tripFirstEvent().length - 1;
     }
 
     int eventCount() {
-        return evStation.length;
+        return data.evStation().length;
     }
 
     int firstEvent(int trip) {
-        return tripFirstEvent[trip];
+        return data.tripFirstEvent()[trip];
     }
 
     /** One past the trip's last event. */
     int endEvent(int trip) {
-        return tripFirstEvent[trip + 1];
+        return data.tripFirstEvent()[trip + 1];
     }
 
+    /**
+     * The trip of the event. Searched, not stored: an int per event would take about 26 MB on the full data. Every
+     * trip has events, so no two entries of tripFirstEvent are equal.
+     */
     int tripOf(int event) {
-        return evTrip[event];
+        int found = Arrays.binarySearch(data.tripFirstEvent(), event);
+        return found >= 0 ? found : -found - 2;
     }
 
     int station(int event) {
-        return evStation[event];
+        return data.evStation()[event];
     }
 
     int departureSeconds(int event) {
-        return evDepSec[event];
+        return data.evDepSec()[event];
     }
 
     int arrivalSeconds(int event) {
-        return evArrSec[event];
+        return data.evArrSec()[event];
     }
 
     /** Whether the trip runs on from this event to the next. */
     boolean hasLeg(int event) {
-        return evDepSec[event] != NO_LEG;
+        return data.evDepSec()[event] != NO_LEG;
     }
 
     /** Where passengers may board and leave, by event. */
     EventAccess access() {
-        return access;
+        return data.access();
     }
 
     /** Minutes from leaving this event to arriving at the trip's next one, at least 0. Needs {@link #hasLeg}. */
-    int legMinutes(int event) {
-        return Math.max(0, GtfsTime.diffMinutes(evDepSec[event], evArrSec[event + 1]));
+    private int legMinutes(int event) {
+        return Math.max(0, GtfsTime.diffMinutes(data.evDepSec()[event], data.evArrSec()[event + 1]));
     }
 
     /**
@@ -227,32 +185,32 @@ final class TimetableStore {
      */
     int rideLegMinutes(int boardEvent, int legEvent) {
         // A dwell needs an arrival: the first stop and a stop after a missing leg have none
-        int dwellMinutes = legEvent > boardEvent && evArrSec[legEvent] != NO_LEG
-                ? Math.max(0, GtfsTime.diffMinutes(evArrSec[legEvent], evDepSec[legEvent])) : 0;
+        int dwellMinutes = legEvent > boardEvent && data.evArrSec()[legEvent] != NO_LEG
+                ? Math.max(0, GtfsTime.diffMinutes(data.evArrSec()[legEvent], data.evDepSec()[legEvent])) : 0;
         return dwellMinutes + legMinutes(legEvent);
     }
 
-    /** Whether the trip may be ridden away from this event ({@link #regularDepartures}). */
+    /** Whether the trip may be ridden away from this event ({@link TimetableStoreBuilder}). */
     boolean isRegularDeparture(int event) {
         return (regularDeparture[event / BITS_PER_WORD] & 1L << event) != 0;
     }
 
     int dayPattern(int trip) {
-        return tripDayPattern[trip];
+        return data.tripDayPattern()[trip];
     }
 
     DataQuality quality(int trip) {
-        return DataQuality.ofBits(tripQuality[trip]);
+        return DataQuality.ofBits(data.tripQuality()[trip]);
     }
 
     /** The trip's byte: its {@link DataQuality} tier and whether it is theoretical. */
     byte qualityBits(int trip) {
-        return tripQuality[trip];
+        return data.tripQuality()[trip];
     }
 
     /** Whether a search in this mode rides the trip ({@link NetworkMode#rides}). */
     boolean ridesIn(NetworkMode mode, int trip) {
-        return mode.rides(tripQuality[trip]);
+        return mode.rides(data.tripQuality()[trip]);
     }
 
     /**
@@ -260,34 +218,17 @@ final class TimetableStore {
      * DataQuality#isEstimated}), or as a theoretical trip, whose rolling calendar's dates are made up (#280).
      */
     boolean isEstimated(int trip) {
-        return quality(trip).isEstimated() || DataQuality.isTheoretical(tripQuality[trip]);
+        return quality(trip).isEstimated() || DataQuality.isTheoretical(data.tripQuality()[trip]);
     }
 
     /** The kept trip's ID ({@link MergedTrips}); the IDs of the trips merged into it are not kept. */
     String tripId(int trip) {
-        return tripIds.get(trip);
+        return data.tripIds().get(trip);
     }
 
     Optional<String> routeName(int trip) {
-        int name = tripRouteName[trip];
-        return name == NO_ROUTE_NAME ? Optional.empty() : Optional.of(routeNames.get(name));
-    }
-
-    /**
-     * The connection from event to the next one, which has a leg there: the same as the graph's connection of the
-     * kept trip, built on demand so that a stored search result needs none.
-     */
-    Connection legConnection(int event) {
-        int trip = tripOf(event);
-        return Connection.builder()
-                .tripId(tripId(trip))
-                .storeTrip(trip)
-                .routeName(routeName(trip).orElse(null))
-                .fromStopId(stations.id(evStation[event]))
-                .toStopId(stations.id(evStation[event + 1]))
-                .departureTimeSeconds(evDepSec[event])
-                .arrivalTimeSeconds(evArrSec[event + 1])
-                .build();
+        int name = data.tripRouteName()[trip];
+        return name == NO_ROUTE_NAME ? Optional.empty() : Optional.of(data.routeNames().get(name));
     }
 
     /** How many stations the station's trips run to without a stop between; 0 if no trip leaves it. */
@@ -297,7 +238,7 @@ final class TimetableStore {
 
     /** {@link #nextStationCount(int)} of the station with this ID; 0 for an unknown one. */
     int nextStationCount(String stopId) {
-        return stations.indexOf(stopId).stream().map(this::nextStationCount).findFirst().orElse(0);
+        return data.stations().indexOf(stopId).stream().map(this::nextStationCount).findFirst().orElse(0);
     }
 
     /**
@@ -316,39 +257,29 @@ final class TimetableStore {
 
     /** First position of the station's departures. */
     int departuresStart(int station) {
-        return depStart[station];
+        return data.depStart()[station];
     }
 
     /** One past the last position of the station's departures. */
     int departuresEnd(int station) {
-        return depStart[station + 1];
+        return data.depStart()[station + 1];
     }
 
     int departureEventAt(int position) {
-        return depEvent[position];
+        return data.depEvent()[position];
     }
 
-    /** Events whose station has another departure at the same second, so they may have twins. */
-    private long[] twins() {
-        long[] twins = new long[(evStation.length + BITS_PER_WORD - 1) / BITS_PER_WORD];
-        for (int position = 0; position + 1 < depEvent.length; position++) {
-            int event = depEvent[position];
-            int next = depEvent[position + 1];
-            if (depSec[position] != depSec[position + 1] || evStation[event] != evStation[next]) continue;
-            twins[event / BITS_PER_WORD] |= 1L << event;
-            twins[next / BITS_PER_WORD] |= 1L << next;
-        }
-        return twins;
+    private int departureSecondsAt(int position) {
+        return data.evDepSec()[data.depEvent()[position]];
     }
-
 
     /** The position of the station's first departure at or after departureSeconds. */
     private int firstDepartureAt(int station, int departureSeconds) {
-        int low = depStart[station];
-        int high = depStart[station + 1];
+        int low = data.depStart()[station];
+        int high = data.depStart()[station + 1];
         while (low < high) {
             int mid = (low + high) >>> 1;
-            if (depSec[mid] < departureSeconds) low = mid + 1;
+            if (departureSecondsAt(mid) < departureSeconds) low = mid + 1;
             else high = mid;
         }
         return low;
@@ -361,80 +292,39 @@ final class TimetableStore {
      * different days (NS: train 9535 as 7 trips, one stop ID apart), so they count as one for the journey's days.
      */
     ServiceDays rideDays(int boardEvent, int alightEvent) {
-        ServiceDays days = dayPatterns.days(tripDayPattern[tripOf(boardEvent)]);
-        if ((hasTwin[boardEvent / BITS_PER_WORD] & 1L << boardEvent) == 0) return days;
-        int boardStation = evStation[boardEvent];
-        int departure = evDepSec[boardEvent];
+        ServiceDays days = data.dayPatterns().days(data.tripDayPattern()[tripOf(boardEvent)]);
+        int boardStation = data.evStation()[boardEvent];
+        int departure = data.evDepSec()[boardEvent];
         for (int position = firstDepartureAt(boardStation, departure);
-             position < depStart[boardStation + 1] && depSec[position] == departure; position++) {
-            int twin = depEvent[position];
-            if (access.mayBoard(twin) && arrivesLike(twin, evStation[alightEvent], evArrSec[alightEvent])) {
-                days = days.union(dayPatterns.days(tripDayPattern[tripOf(twin)]));
+             position < data.depStart()[boardStation + 1] && departureSecondsAt(position) == departure; position++) {
+            int twin = data.depEvent()[position];
+            if (data.access().mayBoard(twin)
+                    && arrivesLike(twin, data.evStation()[alightEvent], data.evArrSec()[alightEvent])) {
+                days = days.union(data.dayPatterns().days(data.tripDayPattern()[tripOf(twin)]));
             }
         }
         return days;
     }
 
     /** Estimated bytes of the store's arrays and strings. */
-    long sizeBytes() {
-        long intArrays = (long) tripFirstEvent.length + evTrip.length + evStation.length + evDepSec.length
-                + evArrSec.length + tripDayPattern.length + tripRouteName.length + depStart.length + depSec.length + depEvent.length + nextStationCount.length
-                + stoppingTripCount.length + 2L * stations.size()
-                + hasTwin.length * 2L + access.noBoarding().length * 4L;
-        return intArrays * Integer.BYTES + tripQuality.length
+    private long sizeBytes() {
+        long intArrays = (long) data.tripFirstEvent().length + data.evStation().length + data.evDepSec().length
+                + data.evArrSec().length + data.tripDayPattern().length + data.tripRouteName().length
+                + data.depStart().length + data.depEvent().length + nextStationCount.length
+                + stoppingTripCount.length + 2L * data.stations().size() + data.access().noBoarding().length * 4L;
+        return intArrays * Integer.BYTES + data.tripQuality().length
                 + (long) regularDeparture.length * Long.BYTES
-                + stations.sizeBytes()
-                + dayPatterns.sizeBytes() + routeNames.sizeBytes() + tripIds.sizeBytes();
-    }
-
-    private static int[] eventTrips(int[] tripFirstEvent) {
-        int[] trips = new int[tripFirstEvent[tripFirstEvent.length - 1]];
-        for (int trip = 0; trip + 1 < tripFirstEvent.length; trip++) {
-            Arrays.fill(trips, tripFirstEvent[trip], tripFirstEvent[trip + 1], trip);
-        }
-        return trips;
+                + data.stations().sizeBytes()
+                + data.dayPatterns().sizeBytes() + data.routeNames().sizeBytes() + data.tripIds().sizeBytes();
     }
 
     private boolean arrivesLike(int departureEvent, int station, int arrivalSeconds) {
         int end = endEvent(tripOf(departureEvent));
         for (int event = departureEvent + 1; event < end && hasLeg(event - 1); event++) {
-            if (evStation[event] == station) return evArrSec[event] == arrivalSeconds && access.mayAlight(event);
+            if (data.evStation()[event] == station) {
+                return data.evArrSec()[event] == arrivalSeconds && data.access().mayAlight(event);
+            }
         }
         return false;
-    }
-
-    /**
-     * Per event: whether all trips leaving its station at its time together run on enough days for its trip's feed
-     * ({@link RareTrainFilter#runsOftenEnough}). A variant can match its regular train at the first stop and leave a
-     * later one at another time on a few days only (B33: Snälltåget NT from Berlin at 21:07 on 4 days, the regular
-     * ones at 20:53, 21:06 and 21:09); a ride must not continue from such a stop. Equal times are next to each other
-     * in a station's departures, so each such group is checked once.
-     */
-    private static long[] regularDepartures(TimetableStoreBuilder.Parts parts, int[] evTrip, int[] minRunningDays) {
-        int[] depStart = parts.depStart();
-        int[] depSec = parts.depSec();
-        int[] depEvent = parts.depEvent();
-        boolean[] regularAt = new boolean[depEvent.length];
-        IntStream.range(0, parts.stations().size()).parallel().forEach(station -> {
-            int groupStart = depStart[station];
-            while (groupStart < depStart[station + 1]) {
-                int groupEnd = groupStart;
-                ServiceDays days = null;
-                for (; groupEnd < depStart[station + 1] && depSec[groupEnd] == depSec[groupStart]; groupEnd++) {
-                    ServiceDays twinDays = parts.dayPatterns().days(parts.tripDayPattern()[evTrip[depEvent[groupEnd]]]);
-                    days = days == null ? twinDays : days.union(twinDays);
-                }
-                for (int position = groupStart; position < groupEnd; position++) {
-                    regularAt[position] =
-                            RareTrainFilter.runsOftenEnough(days, minRunningDays[evTrip[depEvent[position]]]);
-                }
-                groupStart = groupEnd;
-            }
-        });
-        long[] regular = new long[(evTrip.length + BITS_PER_WORD - 1) / BITS_PER_WORD];
-        for (int position = 0; position < depEvent.length; position++) {
-            if (regularAt[position]) regular[depEvent[position] / BITS_PER_WORD] |= 1L << depEvent[position];
-        }
-        return regular;
     }
 }

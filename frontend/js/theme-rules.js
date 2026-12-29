@@ -1,4 +1,4 @@
-export const THEMES = ['light', 'dark'];
+const THEMES = ['light', 'dark'];
 
 /** The visitor's stored choice wins; without one (or with a stale value) the map starts light. */
 export function resolveTheme(storedTheme) {

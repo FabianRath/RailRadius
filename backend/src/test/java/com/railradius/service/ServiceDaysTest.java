@@ -34,6 +34,7 @@ class ServiceDaysTest {
     void intersectKeepsTheDaysOnWhichTheLaterServiceRunsShiftedDaysLater() {
         assertThat(days(100, 101, 102).intersect(days(101, 103), 1).epochDays()).containsExactly(100, 102);
         assertThat(days(127, 128).intersect(days(128), 0).epochDays()).containsExactly(128);
+        assertThat(days(100).intersect(days(102), 1).isEmpty()).isTrue();
     }
 
     @Test
@@ -47,6 +48,7 @@ class ServiceDaysTest {
         assertThat(ServiceDays.EVERY_DAY.intersect(days(128), 1).epochDays()).containsExactly(127);
         assertThat(days(5).intersect(ServiceDays.EVERY_DAY, 1).epochDays()).containsExactly(5);
         assertThat(ServiceDays.EVERY_DAY.intersect(ServiceDays.EVERY_DAY, 0)).isSameAs(ServiceDays.EVERY_DAY);
+        assertThat(ServiceDays.EVERY_DAY.isEmpty()).isFalse();
     }
 
     @Test
@@ -75,12 +77,6 @@ class ServiceDaysTest {
     }
 
     @Test
-    void servicesWithoutACommonDayIntersectToNoDays() {
-        assertThat(days(100).intersect(days(102), 1).isEmpty()).isTrue();
-        assertThat(ServiceDays.EVERY_DAY.isEmpty()).isFalse();
-    }
-
-    @Test
     void movedLaterKeepsEveryDayAsItIs() {
         assertThat(days(5, 130).movedLater(1).epochDays()).containsExactly(6, 131);
         assertThat(ServiceDays.EVERY_DAY.movedLater(1)).isSameAs(ServiceDays.EVERY_DAY);
@@ -103,7 +99,7 @@ class ServiceDaysTest {
     }
 
     @Test
-    void theDaysOneAfterTheOtherAreItsEpochDays() {
+    void steppingThroughAndCountingFromADayAgreeWithTheEpochDays() {
         Random random = new Random(1);
         for (int i = 0; i < 1000; i++) {
             BitSet bits = new BitSet();
@@ -114,6 +110,8 @@ class ServiceDaysTest {
                 found.add(day);
             }
             assertThat(found).isEqualTo(days.epochDays().boxed().toList()).hasSize(days.dayCount());
+            int from = days.firstEpochDay() + random.nextInt(-70, 370);
+            assertThat(days.dayCountFrom(from)).isEqualTo(days.from(from).dayCount());
         }
         assertThat(ServiceDays.EVERY_DAY.nextEpochDay(0)).isEqualTo(ServiceDays.NO_DAY);
     }

@@ -6,12 +6,9 @@
 //!
 //! A search within a journey limit settles nothing: there "this round" is all rounds so far.
 
-use super::common::{NO_RIDE, PART_TRIPS};
+use super::common::{NO_RIDE, PART_TRIPS, SETTLED_STEPS, UNUSED, last_step};
 
-const SETTLED_STEPS: usize = 3;
 const OWN_RIDES: usize = 4;
-// A step not in use begins after every stop
-const UNUSED: u8 = u8::MAX;
 // The count of a trip whose rides are in a list; the days of its first own one say in which
 const LISTED: u8 = u8::MAX;
 
@@ -87,13 +84,7 @@ impl State {
         if self.per_stop {
             return stops[self.settled_days[0] as usize + stop];
         }
-        let mut settled = 0;
-        for i in 0..SETTLED_STEPS {
-            if usize::from(self.settled_stop[i]) <= stop {
-                settled = self.settled_days[i];
-            }
-        }
-        settled
+        last_step(&self.settled_stop, &self.settled_days, stop)
     }
 
     #[inline(always)]
@@ -228,10 +219,11 @@ fn left_of(rides: &[Ridden], stop: usize, days: u64) -> u64 {
 
 impl StatesPart<'_> {
     /// Records a ride that arrives at the stop with these days, open there, up to the first stop where each of them is
-    /// settled or has a ride of this round no later started. Answers that stop, the stop count if it rides to the end;
-    /// None if it brings nothing.
+    /// settled or has a ride of this round no later started. None if it brings nothing; else that stop, the stop count
+    /// if it rides to the end, and the trip's last ride of this round, in whose place `number` now stands.
     #[inline]
-    pub fn ride(&mut self, trip: usize, stop: usize, stop_count: u8, days: u64, start: i16) -> Option<usize> {
+    pub fn ride(&mut self, trip: usize, stop: usize, stop_count: u8, days: u64, start: i16, number: u32)
+                -> Option<(usize, u32)> {
         let place = &mut self.place[trip - self.first_trip];
         let States { states, stops, lists } = &mut *self.states;
         if *place == 0 {
@@ -250,12 +242,7 @@ impl StatesPart<'_> {
         }
         let end = state.end_of(stops, rides, stop, left);
         state.add(lists, Ridden { days: left, start, from: stop as u8 });
-        Some(end)
-    }
-
-    /// Puts the ride on the trip in this round; answers the one before it.
-    pub fn link(&mut self, trip: usize, ride: u32) -> u32 {
-        std::mem::replace(&mut self.state(trip).last_ride, ride)
+        Some((end, std::mem::replace(&mut state.last_ride, number)))
     }
 
     fn state(&mut self, trip: usize) -> &mut State {
@@ -340,5 +327,31 @@ impl TripStates {
         let first_trip = part * PART_TRIPS;
         let end = self.place.len().min(first_trip + PART_TRIPS);
         StatesPart { first_trip, place: &mut self.place[first_trip..end], states: &mut self.parts[part] }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_trip_keeps_more_rides_and_steps_than_it_has_room_of_its_own_for() {
+        let mut states = TripStates::new(1);
+        // Boarded a stop later each, started later, on a day of its own: none takes the place of another
+        for ride in 0..6u8 {
+            let (stop, start) = (usize::from(ride) + 1, i16::from(ride) * 10);
+            let last = if ride == 0 { NO_RIDE } else { u32::from(ride) - 1 };
+            assert_eq!(states.part_of(0).ride(0, stop, 10, 1 << ride, start, u32::from(ride)), Some((10, last)));
+        }
+        for ride in 0..6u8 {
+            let (at, start) = (states.at(0, usize::from(ride) + 1), i32::from(ride) * 10);
+            assert_eq!(states.left(at, 1 << ride, start), 0);
+            assert_eq!(states.left(at, 1 << ride, start + 1), 1 << ride);
+        }
+        assert_eq!(states.left(states.at(0, 3), 0b11_1111, 0), 0b11_1000);
+        assert_eq!(states.part_of(0).settle(0), 5);
+        // Every day is settled from the last one's stop on, and the rides are gone
+        assert_eq!(states.left(states.at(0, 6), 0b11_1111, 0), 0b11_1111);
+        assert_eq!(states.part_of(0).ride(0, 1, 10, 1 << 5, 0, 7), Some((6, NO_RIDE)));
     }
 }

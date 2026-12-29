@@ -1,11 +1,37 @@
 # Sourced by the scripts that run a build tool of the backend, from the repo root.
 source "$(dirname "${BASH_SOURCE[0]}")/work-lock.sh"
 
+# The countries the map files of the dev area cover (Geofabrik's names)
+DEV_AREA="austria hungary slovakia"
+# Where the map scripts keep the extracts and what is made of them
+WORK=${RAIL_TILES_WORK:-backend/data/osm-rail}
+
 # The path as Java reads it: with its drive letter on Windows
 native_path() { cygpath -m "$1" 2> /dev/null || echo "$1"; }
 
+# java_tool <jar> <class of com.railradius.service> "<JVM options>" <arguments>...: runs a tool of the backend
+java_tool() {
+  local jar=$1 class=$2 options=$3
+  shift 3
+  java $options -cp "$(native_path "$jar")" -Dloader.main="com.railradius.service.$class" \
+    org.springframework.boot.loader.launch.PropertiesLauncher "$@"
+}
+
 # A file's size and time, which stand for its content where hashing it would take too long
 file_state() { stat -L -c '%s %.9Y' "$1"; }
+
+# current_copy <name> rail|names <area>: brings the small copy of $WORK/<name>.osm.pbf up to date and sets copy to its
+# path. Without the extract the copy that is there will do; the area is what to download the extract with.
+current_copy() {
+  local extract=$WORK/$1.osm.pbf
+  copy=$WORK/$1.$2.osm.pbf
+  if [[ -f "$extract" ]]; then
+    scripts/rail-extract.sh "$extract"
+  elif [[ ! -f "$copy" ]]; then
+    echo "Missing $extract: run scripts/rail-tiles.sh $3 first" >&2
+    exit 1
+  fi
+}
 
 # Prints the backend's jar, packaged first unless it is the one that the last packaging here finished and no source is
 # newer than that packaging's start: one saved while Maven runs may be missing in the jar. A deleted source makes its
@@ -26,7 +52,7 @@ backend_jar() (
   # the source but not of it, and Maven would keep it
   [[ ! -f "$started" ]] || rm -rf backend/target/classes || return 1
   touch "$started" || return 1
-  mvn -q -f backend/pom.xml package -DskipTests >&2 || return 1
+  mvn -q -f backend/pom.xml package -Dmaven.test.skip=true >&2 || return 1
   newer=$(newer_source "$started")
   if [[ -n "$newer" ]]; then
     # Once: a time in the future stays newer than every packaging

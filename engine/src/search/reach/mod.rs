@@ -6,6 +6,7 @@
 //! and list the departures they catch; then the trips take those, in order, and settle what the round reached.
 
 mod leads;
+mod ride;
 mod trip_days;
 mod turn;
 mod wanted;
@@ -13,14 +14,14 @@ mod wanted;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU8, AtomicU64, Ordering::Relaxed};
 
-use super::common::{PART_TRIPS, PART_WORDS, bits_of, make_room, set};
-use super::lists::{stop_of, trip_of};
-use super::pool::{LANES_PER_THREAD, Pool};
-use super::timetable::{NOT_LEFT, Timetable};
+use super::common::{PART_TRIPS, bits_of};
+use super::lists::trip_of;
+use super::pool::{Pool, lock};
+use super::timetable::Timetable;
 use leads::Leading;
-use trip_days::{DaysPart, TripDays};
+use ride::{ByLane, NO_PIECE, Part, Piece};
+use trip_days::TripDays;
 use turn::{LeadsOn, Round, Turn};
-pub use wanted::Wanted;
 
 // In how many rounds before the last one to look whether a departure leads on: more cost more than they save
 const LIMITED_ROUNDS: usize = 2;
@@ -39,28 +40,21 @@ const EVENTS_PER_CUT: usize = if cfg!(test) { 16 } else { 1 << 15 };
 
 pub const NOT_FOUND: u8 = u8::MAX;
 
-/// Days a trip was first reached on in a round, over the stops from `from` up to before `to`.
+/// Which catches of a round to list.
 #[derive(Clone, Copy)]
-struct Piece {
-    days: u64,
-    from: u8,
-    to: u8,
-    last_of_trip: bool,
-}
-
-const NO_PIECE: Piece = Piece { days: 0, from: 0, to: 0, last_of_trip: true };
-
-/// A trip that a round reached: its pieces, and the last stop at a station the round found (0 if none).
-#[derive(Clone, Copy)]
-struct Row {
-    first_piece: u32,
-    // In its part
-    trip: u16,
-    target: u8,
+enum Pass {
+    All,
+    // Those that lead directly to a station not found, of the stations one ride from one only if they are told apart by
+    // now; `only` if no second pass follows
+    Direct { near_only: bool, only: bool },
+    // Those the first pass left out that lead on
+    Rest,
 }
 
 /// A departure that arrivals of the round before catch on these days, new at its next stop.
+// Packed: 12 bytes instead of 16, which saves some MB of the browser's memory
 #[derive(Clone, Copy)]
+#[repr(C, packed(4))]
 pub struct Catch {
     pub position: u32,
     pub days: u64,
@@ -78,41 +72,6 @@ pub struct Cut {
     pub catches: Vec<Catch>,
     // Where the arrivals are they are boarded from, after [`Reach::keep_wanted`]
     arrivals: Vec<u32>,
-}
-
-/// A cut's catches by the lane of their trip, in order: place and days, and where each lane's start, one more for the
-/// end.
-#[derive(Default)]
-struct ByLane {
-    rides: Vec<(u32, u64)>,
-    start: Vec<usize>,
-}
-
-/// What the rounds reached of the trips of one part, by round and trip.
-#[derive(Default)]
-struct Part {
-    pieces: Vec<Piece>,
-    rows: Vec<Row>,
-    // Where each round's rows start, one more for the end
-    row_start: Vec<usize>,
-}
-
-impl Part {
-    fn rows_of_last(&self) -> &[Row] {
-        &self.rows[self.row_start.last().copied().unwrap_or(0)..]
-    }
-
-    /// The pieces the round gave a trip of the part, and those after them.
-    fn pieces_of(&self, round: usize, trip: usize) -> &[Piece] {
-        let end = self.row_start.get(round + 1).copied().unwrap_or(self.rows.len());
-        let rows = &self.rows[self.row_start[round]..end];
-        let row = rows.binary_search_by_key(&trip, |row| usize::from(row.trip)).expect("a trip of the round");
-        &self.pieces[rows[row].first_piece as usize..]
-    }
-
-    fn rows_of(&self, round: usize) -> &[Row] {
-        &self.rows[self.row_start[round]..self.row_start[round + 1]]
-    }
 }
 
 /// The last round's trips.
@@ -164,6 +123,9 @@ fn merge(catches: &mut Vec<Catch>, more: &[Catch]) {
     let (mut own, mut others) = (catches.len(), more.len());
     catches.reserve_exact(others);
     catches.extend_from_slice(more);
+    if own == 0 {
+        return;
+    }
     // From the end on, so that nothing is overwritten that is still to move
     while own > 0 && others > 0 {
         let takes_own = catches[own - 1].position > more[others - 1].position;
@@ -174,23 +136,14 @@ fn merge(catches: &mut Vec<Catch>, more: &[Catch]) {
     catches[..others].copy_from_slice(&more[..others]);
 }
 
-/// One lane's trips: every so many parts one, as trips with many rides lie together.
-fn lanes<T>(count: usize, parts: impl Iterator<Item = T>) -> Vec<Vec<T>> {
-    let mut lanes = Vec::new();
-    lanes.resize_with(count, Vec::new);
-    for (part, item) in parts.enumerate() {
-        lanes[part % count].push(item);
-    }
-    lanes
-}
-
 impl Reach {
-    pub fn new(table: &Timetable, threads: usize) -> Reach {
+    pub fn new(table: &Timetable, pool: &Pool) -> Reach {
+        let threads = pool.threads();
         let trips = table.ridden_trips;
         let mut reach = Reach {
             days: TripDays::new(table),
             parts: Vec::new(),
-            last: LastTrips { first: vec![NO_PIECE; trips], has: vec![0; trips.div_ceil(64)] },
+            last: LastTrips { first: Vec::new(), has: vec![0; trips.div_ceil(64)] },
             touched: vec![0; trips.div_ceil(64)],
             cuts: Vec::new(),
             by_lane: Vec::new(),
@@ -205,7 +158,7 @@ impl Reach {
             first_departures: Vec::new(),
         };
         reach.parts.resize_with(trips.div_ceil(PART_TRIPS), Part::default);
-        reach.arrived.resize_with(if threads == 1 { 1 } else { threads * LANES_PER_THREAD }, || {
+        reach.arrived.resize_with(if threads == 1 { 1 } else { pool.lanes() }, || {
             vec![0; table.station_count.div_ceil(64)]
         });
         reach.turns.resize_with(threads, Mutex::default);
@@ -213,9 +166,9 @@ impl Reach {
     }
 
     pub fn run(&mut self, table: &Timetable, pool: &mut Pool, start: usize, limits: &Limits, max_transfers: usize) {
-        self.days.start_search();
+        self.days.start_search(table);
+        self.last.first.resize(table.ridden_trips, NO_PIECE);
         self.leading.limited = false;
-        self.last.has.fill(0);
         for part in &mut self.parts {
             part.pieces.clear();
             part.rows.clear();
@@ -238,9 +191,10 @@ impl Reach {
                 self.catch_round(table, pool, start, limits, round, max_transfers - round)
             };
             self.ride_and_settle(table, pool, start, round, lanes);
-        }
-        for part in &mut self.parts {
-            part.row_start.push(part.rows.len());
+            // Nothing can be caught from nothing
+            if self.parts.iter().all(|part| part.rows_of_last().is_empty()) {
+                break;
+            }
         }
     }
 
@@ -255,27 +209,28 @@ impl Reach {
             let trips: usize = self.parts.iter().map(|part| part.rows_of_last().len()).sum();
             self.leading.limited = (rides_after <= LIMITED_ROUNDS || round >= LATE_ROUND) && trips >= MANY_TRIPS;
             if !self.leading.limited {
-                return self.board_stations(table, pool, limits, round, false, None);
+                return self.board_stations(table, pool, limits, round, Pass::All);
             }
             self.count_rides_to(table, pool, start, 0);
             self.find_useful(table, pool, 0);
             std::mem::swap(&mut self.leading.useful_until, &mut self.leading.direct_until);
         }
         // A ride more from the stations that are not found or lead to one, as counted in the round before
-        let lanes = self.board_stations(table, pool, limits, round, false, limited_before.then_some(1));
+        let direct = Pass::Direct { near_only: limited_before, only: rides_after == 0 };
+        let lanes = self.board_stations(table, pool, limits, round, direct);
         if rides_after == 0 {
             return lanes;
         }
         self.find_stations(table, pool, round);
         self.count_rides_to(table, pool, start, rides_after);
+        self.find_useful(table, pool, 0);
+        self.leading.next_direct_until.clone_from(&self.leading.useful_until);
         if round >= FIRST_ROUND_BY_TIME {
-            self.find_useful_by_time(table, pool, limits, rides_after);
+            self.go_back_by_time(table, pool, limits, rides_after);
         } else {
-            self.find_useful(table, pool, 0);
-            self.leading.next_direct_until.clone_from(&self.leading.useful_until);
             self.find_useful(table, pool, rides_after);
         }
-        let lanes = self.board_stations(table, pool, limits, round, true, None);
+        let lanes = self.board_stations(table, pool, limits, round, Pass::Rest);
         std::mem::swap(&mut self.leading.direct_until, &mut self.leading.next_direct_until);
         lanes
     }
@@ -306,9 +261,13 @@ impl Reach {
     }
 
     /// Lets every station the last round arrived at list its catches, or add those it left out the first time; answers
-    /// in how many lanes to ride them. Stations it takes more than the most rides from to one not found are left out.
-    fn board_stations(&mut self, table: &Timetable, pool: &mut Pool, limits: &Limits, round: usize, again: bool,
-                      most_rides: Option<usize>) -> usize {
+    /// in how many lanes to ride them.
+    fn board_stations(&mut self, table: &Timetable, pool: &mut Pool, limits: &Limits, round: usize, pass: Pass)
+                      -> usize {
+        let again = matches!(pass, Pass::Rest);
+        // The catches of a first of two passes are not ridden before the second adds to them
+        let sorts = !matches!(pass, Pass::Direct { only: false, .. });
+        let most_rides = matches!(pass, Pass::Direct { near_only: true, .. }).then_some(1);
         let (all, others) = self.arrived.split_first_mut().expect("a lane");
         for lane in others {
             all.iter_mut().zip(lane).for_each(|(all, arrived)| *all |= *arrived);
@@ -350,7 +309,7 @@ impl Reach {
         };
         let items = self.cuts[first..first + cuts].iter_mut().zip(&mut self.by_lane).enumerate();
         pool.for_each(few, items, |thread, (index, (cut, by_lane))| {
-            let mut turn = turns[thread].lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut turn = lock(&turns[thread]);
             let end = if index + 1 == cuts { stations.len() } else { start_of(index + 1) };
             // Gathered in room that stays, so that a cut's own memory is no larger than its catches
             let mut catches = std::mem::take(&mut turn.catches);
@@ -360,50 +319,11 @@ impl Reach {
             merge(&mut cut.catches, &catches);
             catches.clear();
             turn.catches = catches;
-            if lanes > 1 {
+            if sorts && lanes > 1 {
                 by_lane.sort(&cut.catches, table, lanes);
             }
         });
         lanes
-    }
-
-    /// The trips take what the stations caught, in order, then settle what the round reached and list it by trip.
-    fn ride_and_settle(&mut self, table: &Timetable, pool: &mut Pool, start: usize, round: usize, count: usize) {
-        let cuts = &self.cuts[self.round_cuts[round]..self.round_cuts[round + 1]];
-        let by_lane = &self.by_lane;
-        let caught: usize = cuts.iter().map(|cut| cut.catches.len()).sum();
-        let found_in = &self.found_in;
-        let parts = self.days.parts().zip(&mut self.parts).zip(self.last.first.chunks_mut(PART_TRIPS))
-            .zip(self.last.has.chunks_mut(PART_WORDS)).zip(self.touched.chunks_mut(PART_WORDS)).enumerate()
-            .map(|(part, ((((days, reached), last_first), last_has), touched))| {
-                PartRound { first_trip: part * PART_TRIPS, days, reached, last_first, last_has, touched }
-            });
-        self.arrived.iter_mut().for_each(|arrived| arrived.fill(0));
-        let lanes = lanes(count, parts).into_iter().zip(&mut self.arrived).enumerate();
-        pool.for_each(caught < FEW_TRIPS, lanes, |_, (lane, (mut parts, arrived))| {
-            let mut ride = |place: u32, days: u64| {
-                let trip = trip_of(place);
-                let part = &mut parts[trip / PART_TRIPS / count];
-                if part.days.ride(trip, stop_of(place) + 1, days) {
-                    set(part.touched, trip % PART_TRIPS);
-                }
-            };
-            for (index, cut) in cuts.iter().enumerate() {
-                if count == 1 {
-                    for caught in &cut.catches {
-                        ride(table.departures.place(caught.position as usize), caught.days);
-                    }
-                } else {
-                    let ByLane { rides, start } = &by_lane[index];
-                    rides[start[lane]..start[lane + 1]].iter().for_each(|&(place, days)| ride(place, days));
-                }
-            }
-            for part in &mut parts {
-                part.settle(table, found_in, start, round as u8, arrived);
-            }
-        });
-        // The start is never changed at
-        self.arrived.iter_mut().for_each(|arrived| arrived[start / 64] &= !(1 << (start % 64)));
     }
 
     /// After [`Self::keep_wanted`]: frees what the rounds' minutes don't read.
@@ -415,75 +335,9 @@ impl Reach {
         for part in &mut self.parts {
             (part.pieces, part.rows) = (Vec::new(), Vec::new());
         }
-        self.last.has.fill(0);
-    }
-}
-
-impl ByLane {
-    fn sort(&mut self, catches: &[Catch], table: &Timetable, lanes: usize) {
-        let place = |caught: &Catch| table.departures.place(caught.position as usize);
-        let lane = |place: u32| trip_of(place) / PART_TRIPS % lanes;
-        // A lane's start stands one place on until its catches are put there
-        self.start.clear();
-        self.start.resize(lanes + 2, 0);
-        for caught in catches {
-            self.start[lane(place(caught)) + 2] += 1;
-        }
-        for lane in 1..self.start.len() {
-            self.start[lane] += self.start[lane - 1];
-        }
-        self.rides.clear();
-        self.rides.resize(catches.len(), (0, 0));
-        for caught in catches {
-            let place = place(caught);
-            let next = &mut self.start[lane(place) + 1];
-            self.rides[*next] = (place, caught.days);
-            *next += 1;
-        }
-    }
-}
-
-/// One part's trips in a round, for the thread that changes them.
-struct PartRound<'a> {
-    first_trip: usize,
-    days: DaysPart<'a>,
-    reached: &'a mut Part,
-    last_first: &'a mut [Piece],
-    last_has: &'a mut [u64],
-    touched: &'a mut [u64],
-}
-
-impl PartRound<'_> {
-    /// Settles what the round reached, and lists it by trip.
-    fn settle(&mut self, table: &Timetable, found_in: &[AtomicU8], start: usize, round: u8, arrived: &mut [u64]) {
-        let Part { pieces, rows, row_start } = &mut *self.reached;
-        row_start.push(rows.len());
-        for (word, touched) in self.touched.iter_mut().enumerate() {
-            let bits = std::mem::take(touched);
-            self.last_has[word] = bits;
-            for index in bits_of(word, bits) {
-                let trip = self.first_trip + index;
-                let first_piece = pieces.len();
-                self.days.settle(trip, pieces);
-                self.last_first[index] = pieces[first_piece];
-                let stations = &table.sequence_station[table.trip_stations[trip] as usize..];
-                let mut target = 0;
-                for piece in &pieces[first_piece..] {
-                    for stop in piece.from..piece.to {
-                        let station = stations[usize::from(stop)] as usize;
-                        if station >= NOT_LEFT as usize {
-                            continue;
-                        }
-                        set(arrived, station);
-                        if found_in[station].load(Relaxed) >= round && station != start {
-                            found_in[station].store(round, Relaxed);
-                            target = stop;
-                        }
-                    }
-                }
-                make_room(rows);
-                rows.push(Row { first_piece: first_piece as u32, trip: index as u16, target });
-            }
-        }
+        self.by_lane = Vec::new();
+        self.leading = Leading::default();
+        self.last.first = Vec::new();
+        self.days.give_back();
     }
 }

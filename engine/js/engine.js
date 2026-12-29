@@ -56,21 +56,14 @@ async function startWorker(data) {
 }
 
 /**
- * Instantiates the engine's bytes to search on up to this many threads; answers `{ exports, threads }`: the engine's
- * calls, and on how many it searches.
- * startHelper starts one of thread-worker.js with the data it needs, and fails if that doesn't run.
+ * The helpers that run the engine's threads, for `count` threads with the calling one: `start` starts them, and `spawn`
+ * is what the engine asks for a thread with.
  */
-export async function load(bytes, { threads = sensibleThreads(), startHelper = startWorker } = {}) {
-  let onRound = () => {};
-  let panicMessage = null;
-  let broken = null;
-  const module = await WebAssembly.compile(bytes);
-  const memory = sharedMemory();
-  // Text in shared memory can't be decoded there
-  const textAt = (ptr, len) => decoder.decode(new Uint8Array(memory.buffer, ptr, len).slice());
-  const slots = new Int32Array(new SharedArrayBuffer(threads * SLOT_INTS * Int32Array.BYTES_PER_ELEMENT));
+function helperThreads(count) {
+  const slots = new Int32Array(new SharedArrayBuffer(count * SLOT_INTS * Int32Array.BYTES_PER_ELEMENT));
   const helpers = [];
   let lastThread = 0;
+
   /** Hands the thread to a helper that has none: the engine asks for no more than there are. */
   function spawn(argument) {
     if (helpers.length === 0) return ERROR;
@@ -84,27 +77,45 @@ export async function load(bytes, { threads = sensibleThreads(), startHelper = s
       return lastThread;
     }
   }
-  // Before the helpers: the first instance on the memory sets up its data
-  const { exports: wasm } = await WebAssembly.instantiate(module, {
+
+  /** Starts the helpers on the module and its memory; answers on how many threads the engine can then search. */
+  async function start(module, memory, startHelper) {
+    await Promise.all(Array.from({ length: count - 1 }, async (_, slot) => {
+      try {
+        await startHelper({ module, memory, slots: slots.subarray(slot * SLOT_INTS, (slot + 1) * SLOT_INTS) });
+        helpers.push(slot);
+      } catch (error) {
+        console.warn('The browser engine searches without a helper:', error);
+      }
+    }));
+    return helpers.length + 1;
+  }
+
+  return { spawn, start };
+}
+
+// Text in shared memory can't be decoded there
+function textAt(memory, ptr, len) {
+  return decoder.decode(new Uint8Array(memory.buffer, ptr, len).slice());
+}
+
+/** What the engine imports; its rounds and a panic's message go to host. */
+function importsOf(module, memory, spawn, host) {
+  return {
     env: { memory },
     wasi_snapshot_preview1: wasi(module, memory),
     wasi: { 'thread-spawn': spawn },
     engine: {
-      on_round: (ptr, len) => onRound(new Uint32Array(memory.buffer, ptr, len).slice()),
-      panicked: (ptr, len) => { panicMessage = textAt(ptr, len); }
+      on_round: (ptr, len) => host.onRound(new Uint32Array(memory.buffer, ptr, len).slice()),
+      panicked: (ptr, len) => { host.panicMessage = textAt(memory, ptr, len); }
     }
-  });
-  wasm._initialize();
-  await Promise.all(Array.from({ length: threads - 1 }, async (_, slot) => {
-    try {
-      await startHelper({ module, memory, slots: slots.subarray(slot * SLOT_INTS, (slot + 1) * SLOT_INTS) });
-      helpers.push(slot);
-    } catch (error) {
-      console.warn('The browser engine searches without a helper:', error);
-    }
-  }));
-  const threadCount = helpers.length + 1;
-  wasm.use_threads(threadCount);
+  };
+}
+
+/** How to call the engine: bytes and text go in through pass and passText, what it says comes out of output. */
+function callsOf(wasm, memory, host) {
+  let broken = null;
+  const output = () => textAt(memory, wasm.output_ptr(), wasm.output_len());
 
   /** Copies bytes into memory the engine frees: its address and length. */
   function pass(data) {
@@ -113,54 +124,70 @@ export async function load(bytes, { threads = sensibleThreads(), startHelper = s
     return [ptr, data.length];
   }
 
-  const passText = text => pass(encoder.encode(text));
-  const output = () => textAt(wasm.output_ptr(), wasm.output_len());
-
   function call(name, ...args) {
     if (broken) throw new Error(broken);
     let value;
     try {
       value = wasm[name](...args);
     } catch (error) {
-      broken = `The browser engine stopped: ${panicMessage ?? error}`;
+      broken = `The browser engine stopped: ${host.panicMessage ?? error}`;
       throw new Error(broken);
     }
     if (value === ERROR) throw new Error(output());
     return value;
   }
 
+  return { call, pass, passText: text => pass(encoder.encode(text)), output };
+}
+
+/** The API load answers, on the engine's calls. */
+function apiOf({ call, pass, passText, output }, host) {
   return {
-    threads: threadCount,
-    exports: {
-      /** Loads an unzipped region file (an Int8Array, Uint8Array or ArrayBuffer) for today (yyyy-mm-dd). */
-      load(file, today) {
-        const data = file instanceof ArrayBuffer ? new Uint8Array(file)
-          : new Uint8Array(file.buffer, file.byteOffset, file.byteLength);
-        call('load', ...pass(data), ...passText(today));
-      },
-      /**
-       * Each round's newly shown stations go to roundRows as a Uint32Array of its own, four numbers each: the station's
-       * place in stations(), its transfers, its minutes, and 1 if its path is only estimated. Answers how many it
-       * showed.
-       */
-      search(startId, maxTransfers, minTransferMins, maxTransferMins, mode, horizon, maxJourneyMins, roundRows) {
-        onRound = roundRows;
-        try {
-          return call('search', ...passText(startId), maxTransfers, minTransferMins, maxTransferMins, ...passText(mode),
-              ...passText(horizon), maxJourneyMins);
-        } finally {
-          onRound = () => {};
-        }
-      },
-      rides(stationId) {
-        call('rides', ...passText(stationId));
-        return output();
-      },
-      /** The loaded region's stations as JSON, in the order search numbers them. */
-      stations() {
-        call('stations');
-        return output();
+    /** Loads an unzipped region file (an Int8Array or Uint8Array) for today (yyyy-mm-dd). */
+    load(file, today) {
+      const data = new Uint8Array(file.buffer, file.byteOffset, file.byteLength);
+      call('load', ...pass(data), ...passText(today));
+    },
+    /**
+     * Each round's newly shown stations go to roundRows as a Uint32Array of its own, four numbers each: the station's
+     * place in stations(), its transfers, its minutes, and 1 if its path is only estimated. Answers how many it
+     * showed.
+     */
+    search(startId, maxTransfers, minTransferMins, maxTransferMins, mode, horizon, maxJourneyMins, roundRows) {
+      host.onRound = roundRows;
+      try {
+        return call('search', ...passText(startId), maxTransfers, minTransferMins, maxTransferMins, ...passText(mode),
+            ...passText(horizon), maxJourneyMins);
+      } finally {
+        host.onRound = () => {};
       }
+    },
+    rides(stationId) {
+      call('rides', ...passText(stationId));
+      return output();
+    },
+    /** The loaded region's stations as JSON, in the order search numbers them. */
+    stations() {
+      call('stations');
+      return output();
     }
   };
+}
+
+/**
+ * Instantiates the engine's bytes; answers `{ exports, threads }`: the engine's calls, and on how many threads it
+ * searches.
+ * startHelper starts one of thread-worker.js with the data it needs, and fails if that doesn't run.
+ */
+export async function load(bytes, { startHelper = startWorker } = {}) {
+  const helpers = helperThreads(sensibleThreads());
+  const host = { onRound: () => {}, panicMessage: null };
+  const module = await WebAssembly.compile(bytes);
+  const memory = sharedMemory();
+  // Before the helpers: the first instance on the memory sets up its data
+  const { exports: wasm } = await WebAssembly.instantiate(module, importsOf(module, memory, helpers.spawn, host));
+  wasm._initialize();
+  const threads = await helpers.start(module, memory, startHelper);
+  wasm.use_threads(threads);
+  return { threads, exports: apiOf(callsOf(wasm, memory, host), host) };
 }

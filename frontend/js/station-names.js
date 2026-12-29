@@ -8,6 +8,11 @@ export function setStationNames(byId) {
     namesById = new Map(Object.entries(byId));
 }
 
+/** The names set last, by stop id. Each setStationNames makes a new Map, so comparing identity shows a change. */
+export function stationNames() {
+    return namesById;
+}
+
 /** The name to show for a station: in the interface language, else the name it was given. */
 export function stationName(id, name) {
     return namesById.get(id) ?? name;

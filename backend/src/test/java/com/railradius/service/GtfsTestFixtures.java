@@ -1,10 +1,11 @@
 package com.railradius.service;
 
-import com.railradius.dto.FlaggedStation;
-import com.railradius.model.JourneyPath;
+import com.railradius.model.Station;
+import com.railradius.service.SearchRequestValidator.SearchRequest;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -19,6 +20,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
+import java.util.function.BinaryOperator;
 import java.util.function.UnaryOperator;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -35,12 +37,13 @@ final class GtfsTestFixtures {
     private GtfsTestFixtures() {}
 
     /** A journey by value: {@link ServiceDays} compares its words by identity. */
-    record JourneyValue(JourneyPath path, boolean everyDay, List<Integer> epochDays) {}
+    record JourneyValue(String startId, List<CompactResult.Ride> rides, int durationMinutes, boolean everyDay,
+                        List<Integer> epochDays) {}
 
     static final int RAW_CACHE_MAX_ENTRIES = 100;
+    private static final double THINNED_OUT_SHARE = 0.35;
     private static final int SEARCH_PERMITS = 2;
     private static final int MAX_QUEUED_SEARCHES = 6;
-    private static final int TRIP_BATCH_SIZE = 100_000;
     // Feeds are parsed a few at a time, as in the app
     private static final int PARSE_THREADS = 3;
     private static final Executor PARALLEL_PARSE =
@@ -63,24 +66,19 @@ final class GtfsTestFixtures {
     private static final Duration WAIT_CHECK = Duration.ofMillis(50);
 
     static TransitGraph load(Path tempDir, String... feedFolders) throws IOException {
-        return load(tempDir, TRIP_BATCH_SIZE, TODAY, feedFolders);
+        return load(tempDir, TODAY, feedFolders);
     }
 
-    /** Like {@link #load(Path, String...)}, with stop_times handed to the loader in batches of this many trips. */
-    static TransitGraph load(Path tempDir, int tripBatchSize, String... feedFolders) throws IOException {
-        return load(tempDir, tripBatchSize, TODAY, feedFolders);
+    /** The IDs of the stations the graph's station search finds for the query. */
+    static List<String> found(TransitGraph graph, String query) {
+        return new StationSearchIndex(graph).search(query, StationSearchIndex.MAX_LIMIT, NetworkMode.LIVE).stream()
+                .map(Station::getId).toList();
     }
 
     /** Like {@link #load(Path, String...)}, with the given day as today. */
     static TransitGraph load(Path tempDir, LocalDate today, String... feedFolders) throws IOException {
-        return load(tempDir, TRIP_BATCH_SIZE, today, feedFolders);
-    }
-
-    private static TransitGraph load(Path tempDir, int tripBatchSize, LocalDate today, String... feedFolders)
-            throws IOException {
         TransitGraph graph = TransitGraph.withToday(today);
-        dataService(tempDir, graph, reachabilityCache(graph), tripBatchSize,
-                feedFolders).loadFromFiles();
+        dataService(tempDir, graph, feedFolders).loadFromFiles();
         return graph;
     }
 
@@ -90,7 +88,7 @@ final class GtfsTestFixtures {
      */
     static TransitGraph loadWithWorldBorders(Path tempDir, String... feedFolders) throws IOException {
         TransitGraph graph = TransitGraph.withToday(TODAY);
-        dataService(tempDir, graph, reachabilityCache(graph), feedLoader(TRIP_BATCH_SIZE), new GtfsLoadProgress(),
+        dataService(tempDir, graph, reachabilityCache(graph), feedLoader(), new GtfsLoadProgress(),
                 WorldBorders.LOCATOR, feedFolders).loadFromFiles();
         return graph;
     }
@@ -106,12 +104,7 @@ final class GtfsTestFixtures {
 
     /** The feeds loaded and their stations merged, as a load of the app does before it builds the store. */
     static RailNetwork network(Path tempDir, String... feedFolders) throws IOException {
-        return network(tempDir, TRIP_BATCH_SIZE, feedFolders);
-    }
-
-    /** Like {@link #network(Path, String...)}, with stop_times handed over in batches of this many trips. */
-    static RailNetwork network(Path tempDir, int tripBatchSize, String... feedFolders) throws IOException {
-        return network(tempDir, tripBatchSize, countryLocator(), feedFolders);
+        return network(tempDir, countryLocator(), feedFolders);
     }
 
     /**
@@ -119,23 +112,20 @@ final class GtfsTestFixtures {
      * in the real country of its coordinates and its network gets a real region (#257).
      */
     static RailNetwork networkWithWorldBorders(Path tempDir, String... feedFolders) throws IOException {
-        return network(tempDir, TRIP_BATCH_SIZE, WorldBorders.LOCATOR, feedFolders);
+        return network(tempDir, WorldBorders.LOCATOR, feedFolders);
     }
 
-    private static RailNetwork network(Path tempDir, int tripBatchSize, CountryLocator countryLocator,
-                                       String... feedFolders) throws IOException {
+    private static RailNetwork network(Path tempDir, CountryLocator countryLocator, String... feedFolders)
+            throws IOException {
         RailNetwork network = new RailNetwork();
-        feedLoader(tripBatchSize).loadDirectory(zipFeeds(tempDir, feedFolders).toString(), network,
+        feedLoader().loadDirectory(zipFeeds(tempDir, feedFolders), network,
                 new GtfsLoadProgress(), (int) TODAY.toEpochDay());
         StationSanity stationSanity = new StationSanity(countryLocator, binaryCacheStore(tempDir));
-        List<FlaggedStation> flagged = stationSanity.flag(network);
-        new StationDeduplicator(countryLocator).deduplicate(network);
-        stationSanity.publish(network, flagged);
-        new NetworkRegions().assign(network);
+        StationDeduplicator deduplicator = new StationDeduplicator(countryLocator);
+        GtfsStoreBuilder.mergeStations(network, deduplicator, stationSanity, new NetworkRegions());
         return network;
     }
 
-    /** Per station of the result, the journey of each of its paths in order. */
     /** The info of the store trip with this ID; the served graph finds infos by trip index only (#35). */
     static Optional<TripInfo> tripInfo(ServedGraph served, String tripId) {
         TimetableStore store = served.store();
@@ -150,20 +140,23 @@ final class GtfsTestFixtures {
         return IntStream.range(0, store.tripCount()).filter(trip -> store.tripId(trip).equals(tripId));
     }
 
-    static Map<String, List<JourneyValue>> journeys(CompactResult result) {
-        Map<String, List<JourneyValue>> journeys = new HashMap<>();
-        result.forEachStation((stationId, paths) -> journeys.put(stationId, paths.stream()
-                .map(path -> result.journey(stationId, path.transfers()))
-                .map(journey -> new JourneyValue(journey.path(), journey.runningDays() == ServiceDays.EVERY_DAY,
-                        journey.runningDays().epochDays().boxed().toList()))
-                .toList()));
+    /** Per station of the result, the journey of its path. */
+    static Map<String, JourneyValue> journeys(CompactResult result) {
+        Map<String, JourneyValue> journeys = new HashMap<>();
+        result.forEachStation((stationId, path) -> {
+            CompactResult.Journey journey = result.journey(stationId);
+            ServiceDays days = journey.rideList().runningDays();
+            journeys.put(stationId, new JourneyValue(journey.startId(), journey.rideList().rides(),
+                    journey.durationMinutes(), days == ServiceDays.EVERY_DAY, days.epochDays().boxed().toList()));
+        });
         return journeys;
     }
 
     /** A GtfsDataService that loads the given feeds into the graph; nothing is loaded yet. */
     static GtfsDataService dataService(Path tempDir, TransitGraph graph, ReachabilityCache reachabilityCache,
                                        String... feedFolders) throws IOException {
-        return dataService(tempDir, graph, reachabilityCache, TRIP_BATCH_SIZE, feedFolders);
+        return dataService(tempDir, graph, reachabilityCache, feedLoader(), new GtfsLoadProgress(),
+                countryLocator(), feedFolders);
     }
 
     /** Like {@link #dataService(Path, TransitGraph, ReachabilityCache, String...)}. */
@@ -174,39 +167,31 @@ final class GtfsTestFixtures {
     /** Like {@link #dataService(Path, TransitGraph, String...)}, reporting its loads to the given progress. */
     static GtfsDataService dataService(Path tempDir, TransitGraph graph, GtfsLoadProgress loadProgress,
                                        String... feedFolders) throws IOException {
-        return dataService(tempDir, graph, reachabilityCache(graph), TRIP_BATCH_SIZE, loadProgress, feedFolders);
+        return dataService(tempDir, graph, reachabilityCache(graph), feedLoader(), loadProgress,
+                countryLocator(), feedFolders);
     }
 
     /** Like {@link #dataService(Path, TransitGraph, String...)}, parsing the feeds on feedParser. */
     static GtfsDataService dataService(Path tempDir, TransitGraph graph, Executor feedParser,
                                        String... feedFolders) throws IOException {
-        return dataService(tempDir, graph, reachabilityCache(graph), feedLoader(TRIP_BATCH_SIZE, feedParser),
-                new GtfsLoadProgress(), feedFolders);
-    }
-
-    private static GtfsDataService dataService(Path tempDir, TransitGraph graph, ReachabilityCache reachabilityCache,
-                                               int tripBatchSize, String... feedFolders) throws IOException {
-        return dataService(tempDir, graph, reachabilityCache, tripBatchSize, new GtfsLoadProgress(), feedFolders);
-    }
-
-    private static GtfsDataService dataService(Path tempDir, TransitGraph graph, ReachabilityCache reachabilityCache,
-                                               int tripBatchSize, GtfsLoadProgress loadProgress,
-                                               String... feedFolders) throws IOException {
-        return dataService(tempDir, graph, reachabilityCache, feedLoader(tripBatchSize), loadProgress, feedFolders);
-    }
-
-    private static GtfsDataService dataService(Path tempDir, TransitGraph graph, ReachabilityCache reachabilityCache,
-                                               GtfsFeedLoader feedLoader, GtfsLoadProgress loadProgress,
-                                               String... feedFolders) throws IOException {
-        return dataService(tempDir, graph, reachabilityCache, feedLoader, loadProgress, countryLocator(), feedFolders);
+        return dataService(tempDir, graph, reachabilityCache(graph), new GtfsFeedLoader(feedParser),
+                new GtfsLoadProgress(), countryLocator(), feedFolders);
     }
 
     private static GtfsDataService dataService(Path tempDir, TransitGraph graph, ReachabilityCache reachabilityCache,
                                                GtfsFeedLoader feedLoader, GtfsLoadProgress loadProgress,
                                                CountryLocator countryLocator, String... feedFolders)
             throws IOException {
-        GtfsDataService service = collectingDataService(tempDir, graph, reachabilityCache, feedLoader, loadProgress,
-                countryLocator, feedFolders);
+        Path gtfsDir = zipFeeds(tempDir, feedFolders);
+        GtfsDataService service = new GtfsDataService(graph,
+                new GtfsStoreBuilder(feedLoader, new StationSanity(countryLocator, binaryCacheStore(tempDir)),
+                        new StationDeduplicator(countryLocator), new NetworkRegions(), new StationDisplayNames(),
+                        engineLimits(), binaryCacheStore(tempDir)),
+                binaryCacheStore(tempDir), reachabilityCache, search(graph), loadProgress,
+                servedSummaries(graph), browserDataStore(tempDir, graph),
+                NO_TRACK_LINES,
+                new UntimedLines(UntimedLineData.EMPTY, countryLocator),
+                new GtfsDirectory(gtfsDir.toString()));
         ReflectionTestUtils.setField(service, "collectGarbage", (Runnable) () -> { });
         return service;
     }
@@ -214,24 +199,9 @@ final class GtfsTestFixtures {
     /** Like {@link #dataService(Path, TransitGraph, String...)}, but its loads end as in the app. */
     static GtfsDataService collectingDataService(Path tempDir, TransitGraph graph, String... feedFolders)
             throws IOException {
-        return collectingDataService(tempDir, graph, reachabilityCache(graph), feedLoader(TRIP_BATCH_SIZE),
-                new GtfsLoadProgress(), countryLocator(), feedFolders);
-    }
-
-    private static GtfsDataService collectingDataService(Path tempDir, TransitGraph graph,
-                                                         ReachabilityCache reachabilityCache,
-                                                         GtfsFeedLoader feedLoader, GtfsLoadProgress loadProgress,
-                                                         CountryLocator countryLocator, String... feedFolders)
-            throws IOException {
-        Path gtfsDir = zipFeeds(tempDir, feedFolders);
-        return new GtfsDataService(graph, feedLoader,
-                new GtfsStoreBuilder(feedLoader, new StationSanity(countryLocator, binaryCacheStore(tempDir)),
-                        new StationDeduplicator(countryLocator), new NetworkRegions(), new StationDisplayNames(),
-                        searchLimits(), binaryCacheStore(tempDir)),
-                binaryCacheStore(tempDir), reachabilityCache, loadProgress, browserDataStore(tempDir, graph),
-                NO_TRACK_LINES,
-                new UntimedLines(UntimedLineData.EMPTY, countryLocator),
-                new GtfsDirectory(gtfsDir.toString()));
+        GtfsDataService service = dataService(tempDir, graph, feedFolders);
+        ReflectionTestUtils.setField(service, "collectGarbage", (Runnable) System::gc);
+        return service;
     }
 
     /** Zips the feed folders into tempDir/gtfs and returns that directory. */
@@ -253,25 +223,45 @@ final class GtfsTestFixtures {
      * tests that compare a feed with a slightly different version of itself.
      */
     static TransitGraph loadEdited(Path tempDir, String feedFolder, UnaryOperator<String> edit) throws IOException {
-        Path edited = Files.createDirectories(tempDir.resolve("edited"));
-        try (Stream<Path> files = Files.list(resource("gtfs-mini/" + feedFolder))) {
-            for (Path file : files.toList()) {
-                Files.writeString(edited.resolve(file.getFileName()), edit.apply(Files.readString(file)));
-            }
-        }
+        Path edited = editedFolder(tempDir, feedFolder, (name, text) -> edit.apply(text));
         zipFolder(edited, Files.createDirectories(tempDir.resolve("gtfs")).resolve(zipName(feedFolder)));
         // No folders: the data service loads the zip already in tempDir/gtfs
         return load(tempDir);
     }
 
-    private static GtfsFeedLoader feedLoader(int tripBatchSize) {
-        return feedLoader(tripBatchSize, PARALLEL_PARSE);
+    /** A copy of the feed folder's files in a new folder under tempDir, each passed through edit (file name, text). */
+    static Path editedFolder(Path tempDir, String feedFolder, BinaryOperator<String> edit) throws IOException {
+        Path edited = Files.createTempDirectory(Files.createDirectories(tempDir), feedFolder);
+        try (Stream<Path> files = Files.list(resource("gtfs-mini/" + feedFolder))) {
+            for (Path file : files.toList()) {
+                String name = file.getFileName().toString();
+                Files.writeString(edited.resolve(name), edit.apply(name, Files.readString(file)));
+            }
+        }
+        return edited;
     }
 
-    private static GtfsFeedLoader feedLoader(int tripBatchSize, Executor feedParser) {
-        GtfsFeedLoader feedLoader = new GtfsFeedLoader(feedParser);
-        ReflectionTestUtils.setField(feedLoader, "tripBatchSize", tripBatchSize);
-        return feedLoader;
+    /** Like {@link #editedFolder}, as a new zip under tempDir. */
+    static Path editedZip(Path tempDir, String feedFolder, BinaryOperator<String> edit) throws IOException {
+        Path folder = editedFolder(tempDir, feedFolder, edit);
+        Path zip = Files.createTempFile(tempDir, feedFolder, ".zip");
+        zipFolder(folder, zip);
+        return zip;
+    }
+
+    /** A zip of a feed written inline, as file name and text of each of its files. */
+    static Path zipOf(Path tempDir, Map<String, String> files) throws IOException {
+        Path folder = Files.createDirectory(tempDir.resolve("feed"));
+        for (Map.Entry<String, String> file : files.entrySet()) {
+            Files.writeString(folder.resolve(file.getKey()), file.getValue());
+        }
+        Path zip = tempDir.resolve("feed.zip");
+        zipFolder(folder, zip);
+        return zip;
+    }
+
+    private static GtfsFeedLoader feedLoader() {
+        return new GtfsFeedLoader(PARALLEL_PARSE);
     }
 
     /** The station sanity check that a {@link #dataService} or {@link #network} in tempDir reports to. */
@@ -283,6 +273,20 @@ final class GtfsTestFixtures {
         return new CountryLocator(Files.newInputStream(resource(BORDERS_FILE)));
     }
 
+    /** The app's borders of the whole world, not the made-up test ones. */
+    static CountryLocator worldCountryLocator() {
+        return WorldBorders.LOCATOR;
+    }
+
+    /** The thinned-out rule with the app's default share. */
+    static ThinningCheck thinningCheck() {
+        return new ThinningCheck(THINNED_OUT_SHARE);
+    }
+
+    static FeedGate feedGate() throws IOException {
+        return new FeedGate(thinningCheck(), countryLocator());
+    }
+
     /** The binary cache store that a {@link #dataService} in tempDir writes to. */
     static BinaryCacheStore binaryCacheStore(Path tempDir) {
         return new BinaryCacheStore(tempDir.resolve("gtfs-store.bin").toString());
@@ -291,6 +295,12 @@ final class GtfsTestFixtures {
     /** The browser data store a {@link #dataService} in tempDir builds into, on the caller's thread (no Spring). */
     static BrowserDataStore browserDataStore(Path tempDir, TransitGraph graph) {
         return new BrowserDataStore(graph, tempDir.resolve("browser-data").toString());
+    }
+
+    /** Summaries without name data, built on the caller's thread (no Spring). */
+    static ServedSummaries servedSummaries(TransitGraph graph) {
+        return new ServedSummaries(graph, new JsonMapper(),
+                () -> new StationNameLocalizer(StationNameData.EMPTY));
     }
 
     /** A ReachabilityService wired like in the app, without warming. */
@@ -316,9 +326,14 @@ final class GtfsTestFixtures {
     /** Sends each round's stations on roundSender; the app sends them on another thread. */
     static ReachabilityService reachabilityService(TransitGraph graph, ReachabilityCache cache,
                                                    SearchAdmission admission, Executor roundSender) {
-        return new ReachabilityService(cache, admission,
-                new ReachabilityWarmer(cache, admission, WARM_CLIENT_INTERVAL_SECONDS, new SimpleMeterRegistry()),
-                new JourneyLegBuilder(), NO_TRACK_LINES, new SearchRequestValidator(graph), graph,
+        return reachabilityService(graph, admission, new ReachabilityWarmer(cache, admission, false, 0,
+                WARM_CLIENT_INTERVAL_SECONDS, new SimpleMeterRegistry()), roundSender);
+    }
+
+    static ReachabilityService reachabilityService(TransitGraph graph, SearchAdmission admission,
+                                                   ReachabilityWarmer warmer, Executor roundSender) {
+        return new ReachabilityService(admission, warmer, new JourneyLegBuilder(), NO_TRACK_LINES,
+                new SearchRequestValidator(graph), graph,
                 usageCounts(graph, unlimitedRateLimiter(), UNSAVED_USAGE_FILE), roundSender);
     }
 
@@ -371,17 +386,28 @@ final class GtfsTestFixtures {
 
     /** The search on the engine's library, which {@code scripts/engine.sh build} makes (#273). */
     static NativeReachabilitySearch search(TransitGraph graph) {
-        return new NativeReachabilitySearch(graph, EngineHolder.ENGINE);
+        return new NativeReachabilitySearch(graph, EngineHolder.ENGINE, SEARCH_PERMITS);
     }
 
     /** The live search over the next 4 weeks with the API's default waits (0-180 min) and no deadline. */
     static CompactResult liveResult(TransitGraph graph, String startId, int maxTransfers) {
-        return search(graph).search(new SearchOptions(startId, maxTransfers, 0, 180,
-                NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS), NativeReachabilitySearch.NO_DEADLINE, roundPaths -> { });
+        return search(graph).search(liveOptions(startId, maxTransfers), NativeReachabilitySearch.NO_DEADLINE,
+                roundPaths -> { });
     }
 
-    static SearchLimits searchLimits() {
-        return new SearchLimits(EngineHolder.ENGINE);
+    /** A search request as the API gets it, with the default mode and horizon. */
+    static SearchRequest request(String start, int maxTransfers, int minTransferMins, int maxTransferMins,
+                                 Double maxJourneyHours) {
+        return new SearchRequest(start, maxTransfers, minTransferMins, maxTransferMins, maxJourneyHours, null, null);
+    }
+
+    /** A live search over the next 4 weeks with the API's default waits (0-180 min). */
+    static SearchOptions liveOptions(String startId, int maxTransfers) {
+        return new SearchOptions(startId, maxTransfers, 0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS);
+    }
+
+    static EngineLimits engineLimits() {
+        return new EngineLimits(EngineHolder.ENGINE);
     }
 
     // Parsed once, as the file is large
@@ -392,10 +418,7 @@ final class GtfsTestFixtures {
     // Loaded once, at the first search of the run
     private static final class EngineHolder {
         // Relative to backend/, where Maven runs the tests
-        private static final Path ENGINE_DIR = Path.of("../engine/target/release");
-        private static final NativeEngine ENGINE = NativeEngine.load(ENGINE_DIR).orElseThrow(
-                () -> new IllegalStateException("No search engine library in " + ENGINE_DIR.toAbsolutePath()
-                        + ": build it with scripts/engine.sh build"));
+        private static final NativeEngine ENGINE = NativeEngine.required("../engine/target/release");
     }
 
     /** Zips the gtfs-mini feed folder to {@code zipFile}. */

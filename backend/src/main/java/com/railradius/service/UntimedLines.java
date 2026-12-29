@@ -1,6 +1,7 @@
 package com.railradius.service;
 
 import com.railradius.model.Station;
+import com.railradius.util.ContentVersion;
 import com.railradius.util.Coordinates;
 import com.railradius.util.StopIds;
 import lombok.extern.slf4j.Slf4j;
@@ -60,6 +61,9 @@ public class UntimedLines {
             reversed.add(untimedLine(line, line.from(), reversed(indexes)));
         }
         lines.addAll(reversed);
+        // In parallel, as each is a ray cast through the borders and a start would wait for them one after the other
+        joiner.added.parallelStream().forEach(station -> station.setCountry(countryLocator
+                .countryAt(station.getLatitude(), station.getLongitude()).orElse(null)));
         log.info("Lines without timetable: {} in both directions, {} stations of their own, {} stops at served ones",
                 reversed.size(), joiner.added.size(), joiner.joinedStops);
         return new LineNetwork(store, joiner.added, lines);
@@ -93,7 +97,7 @@ public class UntimedLines {
         }
         try {
             UntimedLineData data = UntimedLineData.read(file);
-            BuildInfo.log(file, JsonFiles.contentHash(file));
+            BuildInfo.log(file, ContentVersion.sha256(List.of(file)));
             return data;
         } catch (IOException e) {
             log.warn("Lines without timetable {} unreadable: the network reach rides timetabled lines only", file, e);
@@ -118,14 +122,14 @@ public class UntimedLines {
         StopJoiner(List<Station> stations, TimetableStore store) {
             this.store = store;
             this.served = new PointGrid<>(stations.stream()
-                    .filter(station -> station.getLatitude() != null && station.getLongitude() != null)
+                    .filter(Station::hasCoordinates)
                     .filter(station -> store.stations().indexOf(station.getId()).isPresent()).toList(),
                     StationDeduplicator.CROSS_BORDER_CELL_SIZE_DEG, Station::getLatitude, Station::getLongitude);
         }
 
         int stationIndex(UntimedLineData.Stop stop) {
             List<StopGroup> groups = groupsByName.computeIfAbsent(stop.name(), name -> new ArrayList<>());
-            StopGroup group = groups.stream().filter(earlier -> StationDeduplicator.withinOneFeedsStation(
+            StopGroup group = groups.stream().filter(earlier -> StationDeduplicator.withinSameNameDistance(
                             earlier.first().latitude(), earlier.first().longitude(), stop.latitude(),
                             stop.longitude()))
                     .findFirst().orElse(null);
@@ -152,7 +156,6 @@ public class UntimedLines {
                     .name(stop.name())
                     .latitude(stop.latitude())
                     .longitude(stop.longitude())
-                    .country(countryLocator.countryAt(stop.latitude(), stop.longitude()).orElse(null))
                     .build());
             return store.stations().size() + added.size() - 1;
         }

@@ -1,13 +1,8 @@
 package com.railradius.service;
 
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
+import com.railradius.util.ResourceLines;
+
 import java.text.Normalizer;
-import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -25,23 +20,36 @@ final class StationNameVariants {
     private static final String ALIAS_RESOURCE = "/station-aliases.txt";
     private static final Pattern MARKS = Pattern.compile("\\p{M}+");
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
+    private static final Pattern STATION_WORD =
+            Pattern.compile("(?:(?:haupt|nord|sud|ost|west)?bahnhof|hbf)(?: \\(?tief\\)?)?");
     /** Letters that NFD does not split into a base letter plus accent. */
     private static final Map<String, String> UNSPLIT_LETTERS = Map.of(
             "ß", "ss", "ø", "o", "ł", "l", "đ", "d", "æ", "ae", "œ", "oe", "ı", "i");
     private static final Map<String, String> GERMAN_UMLAUTS = Map.of("ä", "ae", "ö", "oe", "ü", "ue");
+    // Last, as the constructor runs while the class is being set up
+    static final StationNameVariants APP = new StationNameVariants();
 
     private record CityAlias(String localName, Pattern localWord, List<String> translations) {}
 
     private final List<CityAlias> cityAliases;
 
     StationNameVariants() {
-        cityAliases = loadCityAliases();
+        cityAliases = ResourceLines.read(ALIAS_RESOURCE).stream().map(StationNameVariants::parseCityAlias).toList();
+    }
+
+    /** The text without accents and other marks on its letters, decomposed. */
+    static String withoutMarks(String text) {
+        return MARKS.matcher(Normalizer.normalize(text, Normalizer.Form.NFD)).replaceAll("");
+    }
+
+    /** Whether a name says no place, as Stuttgart's in the German feed: "Hauptbahnhof". */
+    static boolean isOnlyAStationWord(String name) {
+        return STATION_WORD.matcher(fold(name)).matches();
     }
 
     /** Lowercase, without accents, single spaces. Applied to names and queries alike. */
     static String fold(String text) {
-        String folded = MARKS.matcher(Normalizer.normalize(text.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
-                .replaceAll("");
+        String folded = withoutMarks(text.toLowerCase(Locale.ROOT));
         return WHITESPACE.matcher(replaceAll(folded, UNSPLIT_LETTERS)).replaceAll(" ").strip();
     }
 
@@ -70,26 +78,17 @@ final class StationNameVariants {
         return result;
     }
 
-    private static List<CityAlias> loadCityAliases() {
-        try (InputStream in = StationNameVariants.class.getResourceAsStream(ALIAS_RESOURCE)) {
-            if (in == null) throw new IllegalStateException("Missing classpath resource " + ALIAS_RESOURCE);
-            BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
-            return reader.lines()
-                    .map(String::strip)
-                    .filter(line -> !line.isEmpty() && !line.startsWith("#"))
-                    .map(StationNameVariants::parseCityAlias)
-                    .toList();
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+    /** A regex for the text where no letter or digit touches it. */
+    static String wholeWordRegex(String text) {
+        return "(?<![\\p{L}\\p{N}])" + Pattern.quote(text) + "(?![\\p{L}\\p{N}])";
     }
 
     // Format: local;translation[;translation...]. A whole-word match keeps "wien" out of "wiener neustadt".
     private static CityAlias parseCityAlias(String line) {
-        List<String> names = Arrays.stream(line.split(";")).map(StationNameVariants::fold).toList();
+        List<String> names = ResourceLines.fields(line).stream().map(StationNameVariants::fold).toList();
         if (names.size() < 2) throw new IllegalStateException("City alias without translation: " + line);
         String localName = names.getFirst();
-        Pattern localWord = Pattern.compile("(?<![\\p{L}\\p{N}])" + Pattern.quote(localName) + "(?![\\p{L}\\p{N}])");
+        Pattern localWord = Pattern.compile(wholeWordRegex(localName));
         return new CityAlias(localName, localWord, names.subList(1, names.size()));
     }
 }

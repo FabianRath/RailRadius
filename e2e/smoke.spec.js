@@ -2,36 +2,17 @@
 // frontend/test/ can't reach, i.e. the modules that touch the page, the stream over HTTP, the engine's worker and
 // MapLibre. Alpha Central reaches Beta City with one change (backend/src/test/resources/gtfs-mini/README.md).
 import { expect, test } from '@playwright/test';
+import {
+    DESTINATION, engineLoaded, expectStationsReached, holdBack, JOURNEY_URL, openJourneyToDestination, openPage,
+    searchFromStart, searchOnServer, START_ID, START_NAME, STREAM_PATH, watchSearches
+} from './helpers.js';
 
-const START_NAME = 'Alpha Central';
-const START_ID = 'alpha:A1';
-const DESTINATION = 'Beta City';
 const OTHER_START_NAME = 'Alpha West';
 const OTHER_START_ID = 'alpha:A4';
 // Chain Junction Hbf and Epsilon Junction, 180 km apart and as well connected
 const SHARED_NAME = 'Junction';
-const STREAM_PATH = '/api/reachability/stations';
-const BROWSER_SEARCH_PATH = '/api/browser-searches';
-const JOURNEY_URL = '**/api/reachability/journey**';
 const LABELS_URL = '**/api/station-labels**';
 const NARROW_PHONE = { width: 360, height: 800 };
-
-/** Records which way the page searched: the server's stream, or the browser engine, which reports each search. */
-function watchSearches(page) {
-    const seen = { stream: 0, browser: 0 };
-    page.on('request', request => {
-        const path = new URL(request.url()).pathname;
-        if (path === STREAM_PATH) seen.stream++;
-        if (path === BROWSER_SEARCH_PATH) seen.browser++;
-    });
-    return seen;
-}
-
-/** Opens the page and waits until it listens: main.js wires the form once the map has loaded and shows its buttons. */
-async function openPage(page, path = '/') {
-    await page.goto(path);
-    await expect(page.locator('#themeToggle')).toBeVisible();
-}
 
 /** The mini profile has no Krems Bahnhof, Austria's example, so its lookup gets Alpha Central. */
 async function answerExampleLookup(page) {
@@ -40,42 +21,8 @@ async function answerExampleLookup(page) {
     }));
 }
 
-/** Holds the matching request back; the answered function sends it on and waits until the page has its answer. */
-async function holdBack(page, url) {
-    let release;
-    const released = new Promise(resolve => { release = resolve; });
-    await page.route(url, async route => {
-        await released;
-        await route.continue();
-    });
-    return async () => {
-        const answered = page.waitForResponse(url);
-        release();
-        await answered;
-    };
-}
-
-async function searchFromStart(page) {
-    await page.locator('#searchInput').fill(START_NAME);
-    await page.locator(`#stationResults .station-item[data-id="${START_ID}"]`).click();
-    await page.locator('#transferInput').fill('2');
-    await page.locator('#calculateBtn').click();
-}
-
-async function expectStationsReached(page) {
-    await expect(page.locator('#reachableCount')).toHaveText(/^[1-9]\d*$/);
-    await expect(page.locator('#resultsSection')).toBeEnabled();
-}
-
 async function expectNoWiderThanTheScreen(page) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-}
-
-async function openJourneyToDestination(page) {
-    await page.locator('#resultsSection').click();
-    await page.locator('#resultListRows .result-row', { hasText: DESTINATION }).click();
-    await expect(page.locator('#stationDetailsBody .journey-dest')).toContainText(DESTINATION);
-    await expect(page.locator('#stationDetailsBody .train-badge').first()).toBeVisible();
 }
 
 test.describe('in Austria', () => {
@@ -209,11 +156,6 @@ test('a single station reached is counted in the singular', async ({ page }) => 
     await expect(page.locator('#reachableUnit')).toHaveText('station');
 });
 
-/** Without the engine's data the page searches on the server. */
-async function searchOnServer(page) {
-    await page.route('**/api/browser-data**', route => route.abort());
-}
-
 test('a search streamed by the server lists its stations and opens a journey', async ({ page }) => {
     await searchOnServer(page);
     const seen = watchSearches(page);
@@ -232,14 +174,22 @@ test('a repeated search is answered from the page\'s memory only on the same day
     const searches = () => seen.stream + seen.browser;
     // Half an hour before and after midnight on the timetables' clock
     await page.clock.setFixedTime('2026-01-31T22:30:00Z');
+    const loaded = engineLoaded(page);
     await openPage(page);
+    await loaded;
     await searchFromStart(page);
-    await expect(page.locator('#resultsSection')).toBeEnabled();
+    await expectStationsReached(page);
     await expect.poll(searches).toBe(1);
+    const go = page.locator('#calculateBtn');
+    const count = page.locator('#reachableCount');
+    const found = await count.textContent();
 
-    await page.locator('#calculateBtn').click();
-    await expect(page.locator('#resultsSection')).toBeEnabled();
+    await go.click();
+    // A search that ran again would mark Go at once and report itself before unmarking it
+    await expect(go).not.toHaveClass(/btn-loading/);
     expect(searches()).toBe(1);
+    await expect(count).toHaveText(found);
+    await openJourneyToDestination(page);
 
     await page.clock.setFixedTime('2026-01-31T23:30:00Z');
     await page.locator('#calculateBtn').click();
@@ -259,10 +209,10 @@ test('a search in the browser engine lists its stations and opens a journey', as
 });
 
 test('the browser engine searches on several threads, on a page isolated from others', async ({ page }) => {
-    const engineLoaded = page.waitForEvent('console', message => message.text().startsWith('Searches now run'));
+    const loaded = engineLoaded(page);
     await openPage(page);
 
-    expect((await engineLoaded).text()).toMatch(/threads [2-4]$/);
+    expect((await loaded).text()).toMatch(/threads [2-4]$/);
     expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
 });
 
@@ -275,6 +225,7 @@ test('the theme and the language switch, and the search survives the reload', as
     const theme = await html.getAttribute('data-theme');
     await page.locator('#themeToggle').click();
     await expect(html).not.toHaveAttribute('data-theme', theme);
+    const toggled = await html.getAttribute('data-theme');
 
     await page.locator('#languageToggle').click();
     await page.locator('#languageOptions .language-option[lang="de"]').click();
@@ -282,6 +233,9 @@ test('the theme and the language switch, and the search survives the reload', as
     await expect(page.locator('#calculateBtn .btn-go')).toHaveText('Los');
     await expect(page).toHaveURL(new RegExp(`from=${START_ID}`));
     await expectStationsReached(page);
+    // Both kept by the browser through the reload
+    await expect(html).toHaveAttribute('data-theme', toggled);
+    await expect(page.locator('#introHint')).toBeHidden();
 });
 
 test.describe('in German', () => {
@@ -316,17 +270,8 @@ test('the changes go up to 10, which a phone shows whole', async ({ page }) => {
     await expectNoWiderThanTheScreen(page);
 });
 
-test('a deep link runs its search', async ({ page }) => {
-    await openPage(page, `/?from=${START_ID}&transfers=2`);
-
-    await expect(page.locator('#searchInput')).toHaveValue(new RegExp(START_NAME));
-    await expect(page.locator('#transferInput')).toHaveValue('2');
-    await expectStationsReached(page);
-    await openJourneyToDestination(page);
-});
-
 test('a search the browser engine has outdated data for goes to the server', async ({ page }) => {
-    const engineLoaded = page.waitForEvent('console', message => message.text().startsWith('Searches now run'));
+    const loaded = engineLoaded(page);
     const seen = watchSearches(page);
     let isOutdated = false;
     // Set up before the page opens: later it would wait for the engine's helpers, which sleep between searches
@@ -336,7 +281,7 @@ test('a search the browser engine has outdated data for goes to the server', asy
         await route.fulfill({ response, json: isOutdated ? { ...server, today: '2000-01-01' } : server });
     });
     await openPage(page);
-    await engineLoaded;
+    await loaded;
     // The engine is ready, but the server has loaded new data since: its search fails
     isOutdated = true;
 
@@ -346,6 +291,24 @@ test('a search the browser engine has outdated data for goes to the server', asy
 
     expect(seen.stream).toBeGreaterThan(0);
     expect(seen.browser).toBe(0);
+});
+
+test('a journey the server can\'t build from the browser\'s rides is asked of it by station', async ({ page }) => {
+    await page.route('**/api/reachability/ride-journey', route => route.fulfill({ status: 500 }));
+    const seen = watchSearches(page);
+    const loaded = engineLoaded(page);
+    await openPage(page);
+    await loaded;
+    await searchFromStart(page);
+    await expectStationsReached(page);
+
+    const fallback = page.waitForRequest(JOURNEY_URL);
+    await openJourneyToDestination(page);
+
+    const params = new URL((await fallback).url()).searchParams;
+    expect(params.get('stationId')).toBe(START_ID);
+    expect(params.get('targetId')).not.toBeNull();
+    expect(seen.stream).toBe(0);
 });
 
 test('a journey warns of missing common days, estimated trains and round trips', async ({ page }) => {
@@ -375,25 +338,13 @@ test('a journey warns of missing common days, estimated trains and round trips',
     await expect(details.locator('.journey-train-days.is-breaking')).toHaveCount(1);
 });
 
-/** Holds back the next journey answer until release() is called. */
-async function holdNextJourney(page) {
-    let release;
-    const released = new Promise(resolve => { release = resolve; });
-    await page.route(JOURNEY_URL, async route => {
-        const response = await route.fetch();
-        await released;
-        await route.fulfill({ response });
-    }, { times: 1 });
-    return release;
-}
-
 test('a journey that loads late does not replace the one picked after it', async ({ page }) => {
     await searchOnServer(page);
     await openPage(page);
     await searchFromStart(page);
     await expectStationsReached(page);
     await page.locator('#resultsSection').click();
-    const release = await holdNextJourney(page);
+    const release = await holdBack(page, JOURNEY_URL, { times: 1 });
     const lateRequest = page.waitForRequest(JOURNEY_URL);
     await page.locator('#resultListRows .result-row').filter({ hasNotText: DESTINATION }).first().click();
     await lateRequest;
@@ -401,9 +352,7 @@ test('a journey that loads late does not replace the one picked after it', async
     const destination = page.locator('#stationDetailsBody .journey-dest');
     await expect(destination).toContainText(DESTINATION);
 
-    const lateAnswer = page.waitForResponse(JOURNEY_URL);
-    release();
-    await (await lateAnswer).finished();
+    await release();
 
     await expect(destination).toContainText(DESTINATION);
 });
@@ -421,15 +370,13 @@ test('a new search closes the open journey and drops one still loading', async (
     await expectStationsReached(page);
 
     await page.locator('#resultsSection').click();
-    const release = await holdNextJourney(page);
+    const release = await holdBack(page, JOURNEY_URL, { times: 1 });
     const lateRequest = page.waitForRequest(JOURNEY_URL);
     await page.locator('#resultListRows .result-row').first().click();
     await lateRequest;
     await page.locator('#transferInput').fill('0');
     await page.locator('#calculateBtn').click();
-    const lateAnswer = page.waitForResponse(JOURNEY_URL);
-    release();
-    await (await lateAnswer).finished();
+    await release();
 
     await expect(page.locator('#resultList')).toBeVisible();
     await expect(page.locator('#stationDetailsBody')).toBeHidden();

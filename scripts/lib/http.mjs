@@ -1,4 +1,4 @@
-// HTTP for the data scripts that ask public query services (Overpass, Wikidata) for JSON.
+// HTTP for the data scripts that ask the public Overpass server for JSON.
 // The public Overpass server answers 429 or 504 when busy and asks for backoff; a 4xx other than 429 is the query's
 // fault, so it is not repeated
 const TRIES = 6;
@@ -6,30 +6,29 @@ const FIRST_RETRY_PAUSE_MS = 15_000;
 const TOO_MANY_REQUESTS = 429;
 const SERVER_ERRORS = 500;
 const USER_AGENT = 'railradius-data-scripts';
+const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
 
-/** POSTs the fields form-encoded and returns the JSON answer, retrying with doubling pauses while the server is busy. */
-export async function postForm(url, fields, accept) {
+/** The Overpass QL statement that names a country, by its ISO 3166-1 code, as the area .a. */
+export const countryArea = country => `area["ISO3166-1"="${country}"][admin_level=2]->.a;`;
+
+/** The JSON answer to an Overpass QL query, retrying with doubling pauses while the server is busy. */
+export async function overpass(query) {
   for (let attempt = 1, pauseMs = FIRST_RETRY_PAUSE_MS; ; attempt++, pauseMs *= 2) {
-    const response = await fetch(url, {
+    const response = await fetch(OVERPASS_URL, {
       method: 'POST',
       headers: {
-        Accept: accept,
+        Accept: 'application/json',
         'Content-Type': 'application/x-www-form-urlencoded',
         'User-Agent': USER_AGENT,
       },
-      body: new URLSearchParams(fields),
+      body: new URLSearchParams({ data: query }),
     });
     if (response.ok) return response.json();
     const busy = response.status === TOO_MANY_REQUESTS || response.status >= SERVER_ERRORS;
-    if (!busy || attempt >= TRIES) throw new Error(`HTTP ${response.status} for ${url} after ${attempt} attempts`);
-    console.error(`  HTTP ${response.status} for ${url}, retry ${attempt} in ${pauseMs / 1000} s`);
+    if (!busy || attempt >= TRIES) {
+      throw new Error(`HTTP ${response.status} for ${OVERPASS_URL} after ${attempt} attempts`);
+    }
+    console.error(`  HTTP ${response.status} for ${OVERPASS_URL}, retry ${attempt} in ${pauseMs / 1000} s`);
     await new Promise(resolve => setTimeout(resolve, pauseMs));
   }
-}
-
-const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
-
-/** The public Overpass server's JSON answer to an Overpass QL query. */
-export function overpass(query) {
-  return postForm(OVERPASS_URL, { data: query }, 'application/json');
 }

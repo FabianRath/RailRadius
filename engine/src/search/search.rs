@@ -1,5 +1,6 @@
-//! Each station's path with the fewest changes, round by round, one per change. A ride is its board position, its
-//! journey's start and its days; arrivals are read back from the rides of the last round when a station needs them.
+//! Each station's path with the fewest changes, round by round, one per change. A ride is its departure, the ride
+//! before it, where that one was left and its journey's start; arrivals are read back from the rides of the last round
+//! when a station needs them.
 //!
 //! Without a journey limit, [`Reach`] first finds which departures such paths need, by days alone. The rounds here then
 //! look at those only: a day a stop was reached on in an earlier round is settled there, as whatever follows depends
@@ -12,7 +13,7 @@ use super::bounds::Bounds;
 use super::choice::Chooser;
 use super::common::{NO_RIDE, PART_TRIPS, PART_WORDS, make_room};
 use super::lists::trip_of;
-use super::pool::{LANES_PER_THREAD, Pool};
+use super::pool::{Pool, into_lanes, lock, unpoisoned};
 use super::reach::{Limits, Reach};
 use super::rides::{Boarding, LastRides, MAX_RIDES, Ride};
 use super::state::TripStates;
@@ -22,7 +23,7 @@ use crate::time::SECONDS_PER_MINUTE;
 // Less than this isn't worth waking a thread for
 const FEW_CATCHES: usize = if cfg!(test) { 2 } else { 1_000 };
 const FEW_ARRIVALS: usize = if cfg!(test) { 5 } else { 20_000 };
-pub const STATIONS_AT_ONCE: usize = if cfg!(test) { 2 } else { 32 };
+const STATIONS_AT_ONCE: usize = if cfg!(test) { 2 } else { 32 };
 
 // WebAssembly's memory never shrinks, so what one pass is done with is worth another's use. Natively it would go back
 // to the system, and getting it again costs more than it is worth
@@ -114,6 +115,23 @@ impl Scratch {
         })
     }
 
+    /// The stations' rows, as the server's and the browser's interfaces hand them out, four numbers each: station,
+    /// transfers, minutes, and 1 if its path is only estimated.
+    pub fn rows(&self, table: &Timetable, stations: &[u32]) -> Vec<u32> {
+        stations.iter().flat_map(|&station| {
+            let path = self.paths[station as usize];
+            [station, u32::from(path.transfers), u32::from(path.minutes), u32::from(self.is_estimated(table, path))]
+        }).collect()
+    }
+
+    /// After the last round: gives back what only the rounds needed, for the next search to find its way in.
+    pub fn finish(&mut self) {
+        if GIVES_BACK {
+            self.last.give_back();
+            self.states.give_back();
+        }
+    }
+
     pub fn is_estimated(&self, table: &Timetable, path: Path) -> bool {
         self.rides_back(path).any(|(ride, _)| {
             table.is_estimated(trip_of(table.departures.place(ride.departure as usize)))
@@ -157,13 +175,14 @@ impl Rounds {
     /// order, or None if none was left.
     pub fn next(&mut self, table: &Timetable, scratch: &mut Scratch) -> Option<Vec<u32>> {
         if !self.has_next(scratch) {
-            Search { table, scratch, query: self.query, round: self.next }.finish();
+            scratch.finish();
             return None;
         }
         let mut search = match self.next {
             0 if self.direct_first => Search::start(table, scratch, Query { max_transfers: 0, ..self.query }),
             0 => Search::start(table, scratch, self.query),
             1 if self.direct_first => {
+                // The whole search goes over the direct one's round again
                 let mut search = Search::start(table, scratch, self.query);
                 search.next_round();
                 search
@@ -172,7 +191,7 @@ impl Rounds {
         };
         let found = if search.has_next_round() { search.next_round() } else { Vec::new() };
         if self.next == 0 && self.direct_first {
-            search.finish();
+            search.scratch.finish();
         }
         self.next += 1;
         Some(found)
@@ -201,9 +220,9 @@ impl<'a> Search<'a> {
         scratch.paths.clear();
         scratch.paths.resize(table.station_count, NO_PATH);
         for work in &mut scratch.work {
-            let work = work.get_mut().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let work = unpoisoned(work);
             work.boarder.start_search(&limits, table.horizon);
-            work.chooser.start_search(table);
+            work.chooser.start_search();
         }
         search
     }
@@ -211,7 +230,7 @@ impl<'a> Search<'a> {
     fn find_wanted(&mut self, limits: &Limits) {
         let (table, Query { start, max_transfers, .. }) = (self.table, self.query);
         let Scratch { pool, reach, .. } = &mut *self.scratch;
-        let reach = reach.get_or_insert_with(|| Reach::new(table, pool.threads()));
+        let reach = reach.get_or_insert_with(|| Reach::new(table, pool));
         reach.run(table, pool, start, limits, max_transfers);
         reach.keep_wanted(table, pool, start, limits);
         if GIVES_BACK {
@@ -269,10 +288,10 @@ impl<'a> Search<'a> {
         for cut in 0..cuts {
             let Scratch { reach, states, rides, last, work, boardings, .. } = &mut *self.scratch;
             let round = self.query.round(table, last, rides, Some(states));
-            let work = work[0].get_mut().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let work = unpoisoned(&mut work[0]);
             let cuts = reach.as_ref().expect("a first pass").round_cuts(self.round);
-            cuts[cut].for_each_wanted(table, |wanted| {
-                work.boarder.board_wanted(&round, &wanted, &mut boardings[0].all);
+            cuts[cut].for_each_wanted(table, |catches, awaited| {
+                work.boarder.board_wanted(&round, catches, awaited, &mut boardings[0].all);
             });
             self.ride_first_list();
         }
@@ -284,16 +303,8 @@ impl<'a> Search<'a> {
         let Scratch { pool, reach, rides, last, work, boardings, .. } = &mut *self.scratch;
         let cuts = reach.as_ref().expect("a first pass").round_cuts(self.round);
         let round = self.query.round(table, last, rides, None);
-        let lanes = pool.threads() * LANES_PER_THREAD;
-        if boardings.len() < cuts.len() {
-            boardings.resize_with(cuts.len(), Boardings::default);
-        }
-        pool.for_each(false, cuts.iter().zip(boardings), |thread, (cut, boardings)| {
-            let mut work = work[thread].lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            cut.for_each_wanted(table, |wanted| {
-                work.boarder.board_wanted(&round, &wanted, &mut boardings.all);
-            });
-            boardings.sort_lanes(lanes);
+        board_cuts(pool, work, boardings, cuts, |boarder, cut, boardings| {
+            cut.for_each_wanted(table, |catches, awaited| boarder.board_wanted(&round, catches, awaited, boardings));
         });
     }
 
@@ -316,21 +327,20 @@ impl<'a> Search<'a> {
     pub fn ride_lists(&mut self, few: bool, ends: bool) {
         let (table, settles) = (self.table, self.query.finds_wanted_first());
         let Scratch { pool, states, rides, last, touched, boardings, .. } = &mut *self.scratch;
+        // In one step, as doubling would leave room unused
+        let more: usize = boardings.iter().map(|boardings| boardings.all.len()).sum();
+        if rides.capacity() - rides.len() < more {
+            rides.reserve_exact(more.max(rides.len() / 2));
+        }
         let mut numbers = Vec::new();
         for boardings in &*boardings {
             numbers.push(rides.len() as u32);
             rides.extend(boardings.all.iter().map(|boarding| boarding.ride));
         }
         assert!(rides.len() <= MAX_RIDES, "Too many rides");
-        let lanes = if few { 1 } else { pool.threads() * LANES_PER_THREAD };
-        // Every lane has some trips of each country, as those with many rides lie together
-        let mut parts: Vec<Vec<_>> = Vec::new();
-        parts.resize_with(lanes, Vec::new);
-        for (part, ((states, last), touched)) in
-            states.parts().zip(last.parts()).zip(touched.chunks_mut(PART_WORDS)).enumerate()
-        {
-            parts[part % lanes].push((part, states, last, touched));
-        }
+        let lanes = if few { 1 } else { pool.lanes() };
+        let parts = states.parts().zip(last.parts()).zip(touched.chunks_mut(PART_WORDS)).enumerate();
+        let parts = into_lanes(lanes, parts.map(|(part, ((states, last), touched))| (part, states, last, touched)));
         let boardings = &*boardings;
         pool.for_each(few, parts.into_iter().enumerate(), |_, (lane, mut parts)| {
             let mut ride = |boarding: &Boarding, number: u32| {
@@ -352,25 +362,24 @@ impl<'a> Search<'a> {
 
     /// Gives the stations the first pass found in this round their path.
     fn find_wanted_paths(&mut self) -> Vec<u32> {
-        let (table, start) = (self.table, self.query.start);
+        let start = self.query.start;
         let reach = self.scratch.reach.as_ref().expect("a first pass");
         let stations: Vec<u32> =
             reach.found_in(self.round).filter(|&station| station != start).map(|station| station as u32).collect();
-        let few = stations.iter().map(|&station| table.arrivals.range(station as usize).len()).sum::<usize>()
-            < FEW_ARRIVALS;
-        self.find_paths(&stations, few)
+        self.find_paths(&stations)
     }
 
     /// Gives each of the stations the round's rides reach the path with the one of them that runs regularly; answers
     /// those that got one.
-    pub fn find_paths(&mut self, stations: &[u32], few: bool) -> Vec<u32> {
+    pub fn find_paths(&mut self, stations: &[u32]) -> Vec<u32> {
         let (table, transfers) = (self.table, self.round as u8);
+        let arrivals: usize = stations.iter().map(|&station| table.arrivals.range(station as usize).len()).sum();
         let Scratch { pool, rides, last, paths, work, .. } = &mut *self.scratch;
         let round = self.query.round(table, last, rides, None);
         let mut chosen = vec![NO_PATH; stations.len()];
         let items = stations.chunks(STATIONS_AT_ONCE).zip(chosen.chunks_mut(STATIONS_AT_ONCE));
-        pool.for_each(few, items, |thread, (stations, paths)| {
-            let mut work = work[thread].lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        pool.for_each(arrivals < FEW_ARRIVALS, items, |thread, (stations, paths)| {
+            let mut work = lock(&work[thread]);
             for (&station, path) in stations.iter().zip(paths) {
                 if let Some((minutes, arrival)) = work.chooser.choose_ride(&round, station as usize) {
                     *path = Path { ride: arrival.ride, arrival: arrival.position, minutes: minutes as u16, transfers };
@@ -384,14 +393,19 @@ impl<'a> Search<'a> {
         }
         found
     }
+}
 
-    /// After the last round: gives back what only the rounds needed, for the next search to find its way in.
-    pub fn finish(self) {
-        if GIVES_BACK {
-            self.scratch.last.give_back();
-            self.scratch.states.give_back();
-        }
+/// Boards the cuts on all threads, each into its own list, sorted by the lanes the trips are ridden in.
+pub fn board_cuts<C: Sync>(pool: &mut Pool, work: &[Mutex<Work>], boardings: &mut Vec<Boardings>, cuts: &[C],
+                           board: impl Fn(&mut Boarder, &C, &mut Vec<Boarding>) + Sync) {
+    if boardings.len() < cuts.len() {
+        boardings.resize_with(cuts.len(), Boardings::default);
     }
+    let lanes = pool.lanes();
+    pool.for_each(false, cuts.iter().zip(boardings), |thread, (cut, boardings)| {
+        board(&mut lock(&work[thread]).boarder, cut, &mut boardings.all);
+        boardings.sort_lanes(lanes);
+    });
 }
 
 impl Query {

@@ -12,7 +12,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.Optional;
 
 import static java.lang.foreign.ValueLayout.ADDRESS;
 import static java.lang.foreign.ValueLayout.JAVA_INT;
@@ -21,8 +20,8 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
 /**
  * The search in Rust (#273), called through the FFM API ({@code java.lang.foreign}): the native library that
  * {@code scripts/engine.sh build} makes of {@code engine/}, whose interface is {@code engine/src/native.rs}. A
- * {@link Timetable} holds the trips of a {@link TimetableStore} that a mode's searches ride over a horizon from a day on,
- * in native memory, a {@link Search} is one search on it.
+ * {@link Timetable} holds the trips of a {@link TimetableStore} that a mode's searches ride over a horizon from a day
+ * on, in native memory, a {@link Search} is one search on it.
  * Every call throws an {@link IllegalStateException} with the engine's message if the engine fails, a panic in it
  * included.
  */
@@ -40,15 +39,14 @@ final class NativeEngine {
     private static final String LIBRARY_NAME = "railradius_engine";
     private static final int FAILED = -3;
 
-    // railradius_result_column's columns, in CompactResult.Labels order, then the chosen paths
+    // railradius_result_column's columns, in CompactResult.Labels order, then per station its path's last label
     private static final int COLUMN_TRIP = 0;
     private static final int COLUMN_PREVIOUS = 1;
     private static final int COLUMN_DURATION_MINUTES = 2;
     private static final int COLUMN_BOARD_INDEX = 3;
     private static final int COLUMN_ALIGHT_INDEX = 4;
     private static final int COLUMN_TRANSFERS = 5;
-    private static final int COLUMN_CHOSEN_START = 6;
-    private static final int COLUMN_CHOSEN_LABELS = 7;
+    private static final int COLUMN_LABEL_OF = 6;
 
     private final MethodHandle storeColumns;
     private final MethodHandle timetableBuild;
@@ -74,7 +72,8 @@ final class NativeEngine {
                 FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG, JAVA_INT, JAVA_INT));
         this.timetableFree = handle(linker, library, "railradius_timetable_free", FunctionDescriptor.ofVoid(ADDRESS));
         this.searchStart = handle(linker, library, "railradius_search_start",
-                FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_LONG));
+                FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_LONG,
+                        JAVA_INT));
         this.searchNextRound = handle(linker, library, "railradius_search_next_round",
                 FunctionDescriptor.of(JAVA_LONG, ADDRESS));
         this.searchRoundPaths = handle(linker, library, "railradius_search_round_paths",
@@ -87,24 +86,24 @@ final class NativeEngine {
         this.error = handle(linker, library, "railradius_error", FunctionDescriptor.of(ADDRESS, ADDRESS));
     }
 
-    /** The engine in the directory, which holds the library as the platform names it; empty if it is not there. */
-    static Optional<NativeEngine> load(Path directory) {
-        Path library = directory.resolve(System.mapLibraryName(LIBRARY_NAME)).toAbsolutePath();
-        if (!Files.isRegularFile(library)) return Optional.empty();
-        return Optional.of(new NativeEngine(SymbolLookup.libraryLookup(library, Arena.global())));
-    }
-
-    /** @throws IllegalStateException without the engine's library in the directory */
+    /**
+     * The engine in the directory, which holds the library as the platform names it.
+     *
+     * @throws IllegalStateException without the library there
+     */
     static NativeEngine required(String directory) {
-        return load(Path.of(directory)).orElseThrow(() -> new IllegalStateException(
-                "No search engine library in " + Path.of(directory).toAbsolutePath()
-                        + ": build it with scripts/engine.sh build, or set railradius.search.engine-dir"));
+        Path library = Path.of(directory, System.mapLibraryName(LIBRARY_NAME)).toAbsolutePath();
+        if (!Files.isRegularFile(library)) {
+            throw new IllegalStateException("No search engine library in " + library.getParent()
+                    + ": build it with scripts/engine.sh build, or set railradius.search.engine-dir");
+        }
+        return new NativeEngine(SymbolLookup.libraryLookup(library, Arena.global()));
     }
 
     /**
      * The timetable of the store for searches in the mode and over the horizon, as of today. The engine copies the
-     * columns it is built from and lets them go. A search on it spreads its large rounds over as many threads as the JVM
-     * sees processors.
+     * columns it is built from and lets them go. A search on it spreads its large rounds over as many threads as the
+     * JVM sees processors.
      */
     Timetable timetable(TimetableStore store, NetworkMode mode, SearchHorizon horizon, int todayEpochDay) {
         TimetableStore.SearchColumns columns = store.searchColumns();
@@ -133,12 +132,13 @@ final class NativeEngine {
 
     /**
      * Starts a search from the start index ({@link #NO_START} if the store lacks it); it stops once the deadline has
-     * passed. Close it when done.
+     * passed. Close it when done. keptScratches is how many searches run at once: the engine drops a scratch of
+     * another timetable only to stay within that many.
      */
-    Search start(Timetable timetable, int startIndex, SearchOptions options, Duration deadline) {
+    Search start(Timetable timetable, int startIndex, SearchOptions options, Duration deadline, int keptScratches) {
         return new Search(checked((MemorySegment) invoke(searchStart, timetable.pointer, startIndex,
                 options.maxTransfers(), options.minTransferMins(), options.maxTransferMins(),
-                options.maxJourneyMins(), deadline.toNanos())));
+                options.maxJourneyMins(), deadline.toNanos(), keptScratches)));
     }
 
     /** A timetable in native memory; searches started on it keep it until they are closed. */
@@ -179,7 +179,7 @@ final class NativeEngine {
             return paths.reinterpret((long) count * VALUES_PER_ROUND_PATH * Integer.BYTES).toArray(JAVA_INT);
         }
 
-        /** The labels and chosen paths of the finished search, copied out. */
+        /** The labels and each station's label of the finished search, copied out. */
         Result result() {
             checked((long) invoke(searchResult, pointer));
             CompactResult.Labels labels = new CompactResult.Labels(ints(COLUMN_TRIP), ints(COLUMN_PREVIOUS),
@@ -187,9 +187,7 @@ final class NativeEngine {
                     ValueLayout.JAVA_SHORT), column(COLUMN_ALIGHT_INDEX, ValueLayout.JAVA_SHORT).toArray(
                     ValueLayout.JAVA_SHORT), column(COLUMN_TRANSFERS, ValueLayout.JAVA_BYTE).toArray(
                     ValueLayout.JAVA_BYTE));
-            ChosenPaths.ByStation chosen = new ChosenPaths.ByStation(ints(COLUMN_CHOSEN_START),
-                    ints(COLUMN_CHOSEN_LABELS));
-            return new Result(labels, chosen);
+            return new Result(labels, ints(COLUMN_LABEL_OF));
         }
 
         @Override
@@ -211,7 +209,7 @@ final class NativeEngine {
     }
 
     /** What a search found, as {@link CompactResult} is made of. */
-    record Result(CompactResult.Labels labels, ChosenPaths.ByStation chosen) {}
+    record Result(CompactResult.Labels labels, int[] labelOfStation) {}
 
     private static MemorySegment heap(int[] values) {
         return MemorySegment.ofArray(values);

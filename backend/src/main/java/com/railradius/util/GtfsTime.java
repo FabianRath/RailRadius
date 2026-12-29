@@ -1,8 +1,12 @@
 package com.railradius.util;
 
+import java.time.ZoneId;
+
 /** GTFS times are int seconds since service-day midnight and may exceed 24 h. */
 public final class GtfsTime {
 
+    /** The clock on which the times of all feeds are compared (#242, {@code FeedClock}). */
+    public static final ZoneId REFERENCE_ZONE = ZoneId.of("Europe/Berlin");
     public static final int SECONDS_PER_MINUTE = 60;
     private static final int SECONDS_PER_HOUR = 3600;
     public static final int MINUTES_PER_HOUR = 60;
@@ -23,7 +27,7 @@ public final class GtfsTime {
             int minutes = Integer.parseInt(parts[1].trim());
             int seconds = parts.length > 2 ? Integer.parseInt(parts[2].trim()) : 0;
             return hours * SECONDS_PER_HOUR + minutes * SECONDS_PER_MINUTE + seconds;
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException _) {
             return 0;
         }
     }

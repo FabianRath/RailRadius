@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 /**
  * A new store against the served one: what {@link FeedGate} can't see in one feed, such as a zip that did not load,
@@ -95,9 +96,9 @@ record StoreComparison(List<String> problems, List<ServedPlace> lostStations, Li
     private static List<FeedChange> feedChanges(StoreSummary before, StoreSummary after, Collection<String> feeds,
                                                 List<String> problems) {
         List<FeedChange> changes = new ArrayList<>();
-        Set<String> sources = new HashSet<>(before.trainsByFeed().keySet());
+        Set<String> sources = new TreeSet<>(before.trainsByFeed().keySet());
         sources.addAll(after.trainsByFeed().keySet());
-        for (String source : sources.stream().sorted().toList()) {
+        for (String source : sources) {
             int trainsBefore = before.trainsByFeed().getOrDefault(source, 0);
             int trainsAfter = after.trainsByFeed().getOrDefault(source, 0);
             changes.add(new FeedChange(source, trainsBefore, trainsAfter));
@@ -126,7 +127,7 @@ record StoreComparison(List<String> problems, List<ServedPlace> lostStations, Li
     private static List<ServedPlace> sameNamed(ServedPlace station, PointGrid<ServedPlace> grid) {
         return grid.near(station.latitude(), station.longitude()).stream()
                 .filter(other -> station.metersTo(other) <= ServedPlace.SAME_PLACE_METERS
-                        && MovedStations.isNamedLike(station, other))
+                        && station.isNamedLike(other))
                 .toList();
     }
 

@@ -3,6 +3,7 @@ package com.railradius.service;
 import com.railradius.model.Station;
 import com.railradius.util.Coordinates;
 import com.railradius.util.GtfsTime;
+import com.railradius.util.StopIds;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -15,7 +16,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.IntStream;
@@ -26,9 +26,12 @@ import java.util.stream.IntStream;
  */
 final class StoreFacts {
 
-    static final int DAYS = 28;
+    static final int DAYS = SearchHorizon.FOUR_WEEKS_DAYS;
+    static final int DAYS_PER_WEEK = 7;
+    static final int WEEKS = DAYS / DAYS_PER_WEEK;
     private static final double GRID_CELL_DEG = 0.02;
     private static final int EVERY_DAY = (1 << DAYS) - 1;
+    private static final int WHOLE_WEEK = (1 << DAYS_PER_WEEK) - 1;
     private static final int MAX_CUT_PAUSE_MINUTES = 45;
     private static final int MAX_CUTS = 2;
     // Summer time then, if the zone has it
@@ -66,15 +69,17 @@ final class StoreFacts {
             store.stations().indexOf(station.getId()).ifPresent(index -> stations[index] = station);
         }
         grid = new PointGrid<>(IntStream.range(0, stations.length).boxed()
-                .filter(index -> stations[index] != null && stations[index].getLatitude() != null).toList(),
+                .filter(index -> stations[index] != null && stations[index].hasCoordinates()).toList(),
                 GRID_CELL_DEG, index -> stations[index].getLatitude(), index -> stations[index].getLongitude());
         int[] patternDays = IntStream.range(0, store.dayPatterns().size())
                 .map(pattern -> bits(store.dayPatterns().days(pattern), todayEpochDay)).toArray();
         tripDays = IntStream.range(0, store.tripCount())
                 .map(trip -> store.ridesIn(NetworkMode.LIVE, trip) ? patternDays[store.dayPattern(trip)] : 0).toArray();
         stationDays = new int[stations.length];
-        for (int event = 0; event < store.eventCount(); event++) {
-            stationDays[store.station(event)] |= tripDays[store.tripOf(event)];
+        for (int trip = 0; trip < store.tripCount(); trip++) {
+            for (int event = store.firstEvent(trip); event < store.endEvent(trip); event++) {
+                stationDays[store.station(event)] |= tripDays[trip];
+            }
         }
     }
 
@@ -115,7 +120,7 @@ final class StoreFacts {
     /** The feed the station's ID comes from. */
     Optional<FeedTimespan> feedOf(int station) {
         String id = store.stations().id(station);
-        return Optional.ofNullable(feeds.get(id.substring(0, id.indexOf(':'))));
+        return Optional.ofNullable(feeds.get(StopIds.source(id)));
     }
 
     List<Integer> stationsNamed(String name) {
@@ -217,7 +222,7 @@ final class StoreFacts {
         for (int board : boardings(List.of(station))) {
             int trip = store.tripOf(board);
             int pause = Math.floorMod(GtfsTime.minuteOfDay(store.departureSeconds(board))
-                    - GtfsTime.minuteOfDay(store.arrivalSeconds(last)), GtfsTime.SECONDS_PER_DAY / 60);
+                    - GtfsTime.minuteOfDay(store.arrivalSeconds(last)), GtfsTime.MINUTES_PER_DAY);
             // The next part may count its days from the day after
             int days = part.days() & (tripDays[trip] | tripDays[trip] >>> 1 | tripDays[trip] << 1);
             if (board != store.firstEvent(trip) || pause > MAX_CUT_PAUSE_MINUTES || days == 0) continue;
@@ -245,20 +250,24 @@ final class StoreFacts {
     /** The country's stations with trains whose clocks differ from the zone's, now or in half a year. */
     List<Integer> stationsOffClock(String country, ZoneId zone) {
         return IntStream.range(0, stations.length).filter(this::hasTrains)
-                .filter(station -> stations[station] != null && country.equals(stations[station].getCountry()))
+                .filter(station -> isIn(station, country))
                 .filter(station -> IntStream.of(todayEpochDay, todayEpochDay + HALF_A_YEAR_DAYS).anyMatch(day ->
                         LocalTimes.localSeconds(stations[station].getTimeZone(), 0, day)
                                 != LocalTimes.localSeconds(zone.getId(), 0, day)))
                 .boxed().toList();
     }
 
+    private boolean isIn(int station, String country) {
+        return stations[station] != null && country.equals(stations[station].getCountry());
+    }
+
     /** The country's stations with a train in each week. */
     int[] stationsPerWeek(String country) {
-        int[] perWeek = new int[DAYS / 7];
+        int[] perWeek = new int[WEEKS];
         for (int station = 0; station < stations.length; station++) {
-            if (stations[station] == null || !country.equals(stations[station].getCountry())) continue;
+            if (!isIn(station, country)) continue;
             for (int week = 0; week < perWeek.length; week++) {
-                if ((stationDays[station] >>> week * 7 & 0x7F) != 0) perWeek[week]++;
+                if ((stationDays[station] >>> week * DAYS_PER_WEEK & WHOLE_WEEK) != 0) perWeek[week]++;
             }
         }
         return perWeek;
@@ -270,8 +279,7 @@ final class StoreFacts {
         for (int trip = 0; trip < tripDays.length; trip++) {
             if (tripDays[trip] == 0) continue;
             boolean stops = IntStream.range(store.firstEvent(trip), store.endEvent(trip))
-                    .mapToObj(event -> stations[store.station(event)]).filter(Objects::nonNull)
-                    .anyMatch(station -> country.equals(station.getCountry()));
+                    .anyMatch(event -> isIn(store.station(event), country));
             for (int day = 0; stops && day < DAYS; day++) perDay[day] += tripDays[trip] >>> day & 1;
         }
         return perDay;
@@ -279,8 +287,8 @@ final class StoreFacts {
 
     /** The middle one of the week's seven daily values, so a holiday does not count. */
     static int medianOfWeek(int[] perDay, int week) {
-        int[] days = Arrays.copyOfRange(perDay, week * 7, (week + 1) * 7);
+        int[] days = Arrays.copyOfRange(perDay, week * DAYS_PER_WEEK, (week + 1) * DAYS_PER_WEEK);
         Arrays.sort(days);
-        return days[3];
+        return days[DAYS_PER_WEEK / 2];
     }
 }

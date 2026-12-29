@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.util.ContentVersion;
 import lombok.extern.slf4j.Slf4j;
 import tools.jackson.databind.ObjectMapper;
 
@@ -12,7 +13,7 @@ import java.util.HexFormat;
 import java.util.List;
 
 /**
- * The hash a store names its zips by ({@link BinaryCacheStore#hash}) with the name, size and time of each zip, so that
+ * The hash a store names its zips by ({@link ContentVersion#sha256}) with the name, size and time of each zip, so that
  * the weekly run needs not read all of them (4.4 GB) to see whether they are the served store's. A zip replaced by one
  * of the same size and time goes unnoticed.
  */
@@ -51,7 +52,7 @@ record HashedZips(String hash, List<Zip> zips) {
         if (remembered.zips.equals(now)) return isServedHash;
         // The hash is over all bytes in a row: with another number of them it is another one
         if (isServedHash && bytes(remembered.zips) != bytes(now)) return false;
-        byte[] hash = BinaryCacheStore.hash(files);
+        byte[] hash = ContentVersion.sha256(files);
         remember(file, HexFormat.of().formatHex(hash), now);
         return served.isOf(hash);
     }

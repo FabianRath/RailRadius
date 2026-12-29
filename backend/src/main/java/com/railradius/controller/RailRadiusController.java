@@ -6,6 +6,7 @@ import com.railradius.dto.BrowserSearchReport;
 import com.railradius.dto.Coverage;
 import com.railradius.dto.ReachableStation;
 import com.railradius.dto.RideListJourneyRequest;
+import com.railradius.dto.StationSearchResult;
 import com.railradius.model.Station;
 import com.railradius.service.BrowserDataManifest;
 import com.railradius.service.NetworkMode;
@@ -18,7 +19,6 @@ import com.railradius.service.StationSearchIndex;
 import com.railradius.service.TransitGraph;
 import com.railradius.service.UsageCounts;
 import jakarta.servlet.http.HttpServletRequest;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -41,11 +41,10 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-
+import java.util.Optional;
 
 @RestController
 @RequestMapping("/api")
-@Slf4j
 public class RailRadiusController {
 
     // A stream may take this many times the longest a search can wait and run (SearchAdmission.longestWait), for
@@ -145,7 +144,8 @@ public class RailRadiusController {
 
     /**
      * One reachable station with its journey (path, legs, running days), for the same parameters as the stream; in the
-     * network mode its lines and changes without times (#281). 404 if targetId is not reachable within them, 429 if it would have to search and the client is over its budget.
+     * network mode its lines and changes without times (#281). 404 if targetId is not reachable within them, 429 if the
+     * client is over its budget (a stored result costs 1).
      */
     @GetMapping("/reachability/journey")
     public ResponseEntity<ReachableStation> journey(
@@ -192,14 +192,13 @@ public class RailRadiusController {
     }
 
     @GetMapping("/stations/search")
-    public ResponseEntity<List<StationSearchResult>> searchStations(
+    public List<StationSearchResult> searchStations(
             @RequestParam("q") String query,
             @RequestParam(value = "limit", defaultValue = "50") int limit,
             @RequestParam(value = "mode", required = false) String mode) {
         NetworkMode networkMode = NetworkMode.parse(mode);
         List<Station> stations = stationSearchIndex.search(query, limit, networkMode);
-        
-        List<StationSearchResult> results = stations.stream()
+        return stations.stream()
                 .map(station -> new StationSearchResult(
                         station.getId(),
                         station.getName(),
@@ -209,22 +208,16 @@ public class RailRadiusController {
                         transitGraph.stoppingTripCount(station.getId(), networkMode)
                 ))
                 .toList();
-        
-        return ResponseEntity.ok(results);
     }
-    
+
     @GetMapping("/stations/{id}")
     public ResponseEntity<Station> getStation(@PathVariable String id) {
-        Station station = transitGraph.getStation(id);
-        if (station == null) {
-            return ResponseEntity.notFound().build();
-        }
-        return ResponseEntity.ok(station);
+        return ResponseEntity.of(Optional.ofNullable(transitGraph.getStation(id)));
     }
     
     @GetMapping("/stats")
-    public ResponseEntity<Map<String, Object>> getStats() {
-        return ResponseEntity.ok(servedSummaries.stats());
+    public Map<String, Object> getStats() {
+        return servedSummaries.stats();
     }
     
     /**
@@ -303,14 +296,4 @@ public class RailRadiusController {
                 "dataLoaded", dataLoaded
         ));
     }
-    
-    public record StationSearchResult(
-            String id,
-            String name,
-            Double latitude,
-            Double longitude,
-            String country,
-            // Trips that stop at the station
-            int connections
-    ) {}
 }

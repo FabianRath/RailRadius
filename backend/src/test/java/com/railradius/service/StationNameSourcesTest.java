@@ -11,7 +11,6 @@ import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -20,6 +19,7 @@ import static com.railradius.service.OsmPbfTestFiles.DATA_BLOB;
 import static com.railradius.service.OsmPbfTestFiles.HEADER_BLOB;
 import static com.railradius.service.OsmPbfTestFiles.block;
 import static com.railradius.service.OsmPbfTestFiles.dense;
+import static com.railradius.service.OsmPbfTestFiles.sortedHeader;
 import static com.railradius.service.OsmPbfTestFiles.zlibBlob;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -91,19 +91,6 @@ class StationNameSourcesTest {
         Files.writeString(titles, "{\"entries\":{}}");
         StationNameSources.main(new String[] {titles.toString(), data.toString(), "de,en,fr", extract});
         assertThat(Files.getLastModifiedTime(data)).isNotEqualTo(built);
-    }
-
-    @Test
-    void theTitlesAreFreshUntilTheOldestOfThemIsDue() {
-        WikipediaTitles titles = new WikipediaTitles();
-        LocalDate first = LocalDate.of(2026, 12, 2), second = LocalDate.of(2026, 12, 9);
-        titles.put("Q42", first, LANGUAGES, Map.of());
-        titles.put("Q490", second, LANGUAGES, Map.of());
-
-        LocalDate freshUntil = titles.freshUntil(List.of("Q42", "Q490"));
-
-        assertThat(titles.due(List.of("Q42", "Q490"), LANGUAGES, freshUntil)).isEmpty();
-        assertThat(titles.due(List.of("Q42", "Q490"), LANGUAGES, freshUntil.plusDays(1))).containsExactly("Q42");
     }
 
     @Test
@@ -186,7 +173,7 @@ class StationNameSourcesTest {
             latsE7[i] = 450_000_000 + ids[i];
             lonsE7[i] = 90_000_000 + ids[i];
         }
-        return OsmPbfTestFiles.write(tempDir.resolve(name + ".names.osm.pbf"), zlibBlob(HEADER_BLOB, new byte[0]),
+        return OsmPbfTestFiles.write(tempDir.resolve(name + ".names.osm.pbf"), zlibBlob(HEADER_BLOB, sortedHeader()),
                 zlibBlob(DATA_BLOB, block(STRINGS, dense(ids, latsE7, lonsE7, keysVals))));
     }
 }

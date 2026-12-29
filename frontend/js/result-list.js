@@ -2,10 +2,11 @@
 // and filtering are in result-list-rules.js; picking a station opens its connection as a click on its dot does.
 import { listedStations, SORT_ORDERS } from './result-list-rules.js';
 import { isListShown, showStationList } from './station-details.js';
-import { changesText, countryBadgeHtml, escapeHtml, fmtMins, untimedBadgeHtml } from './util.js';
-import { MAX_TRANSFER_LEVEL } from './map.js';
+import {
+    changesText, countryBadgeHtml, durationText, escapeHtml, transferLevel, untimedBadgeHtml
+} from './util.js';
 import { t } from './i18n.js';
-import { localStationName, stationName } from './station-names.js';
+import { localStationName, stationName, stationNames } from './station-names.js';
 import { shownWithTimes } from './reachability.js';
 
 // A search streams its stations in rounds; the list is redrawn at most this often meanwhile
@@ -29,6 +30,10 @@ let stations = new Map();
 let stale = false;
 let sort = SORT_ORDERS.time;
 let shownRows = ROWS_PER_PAGE;
+// The stations the rows are drawn from, in their order: "show more" appends the next of them
+let listed = [];
+// The names the rows were written with; they can load after a search
+let listedNames = null;
 let refreshTimer = null;
 
 /** pickStation(stopId) opens the station's connection. */
@@ -55,10 +60,7 @@ export function initResultList(pickStation) {
         const row = e.target.closest('.result-row');
         if (row) pickStation(row.dataset.id);
     });
-    moreButton.addEventListener('click', () => {
-        shownRows += ROWS_PER_PAGE;
-        render();
-    });
+    moreButton.addEventListener('click', showMore);
 }
 
 /** Takes the shown query's stations by stop id; the count opens the list only when there are any. */
@@ -66,9 +68,14 @@ export function refreshResultList(reached) {
     stations = reached;
     countButton.disabled = reached.size === 0;
     // The bar shows the count and the list icon; a screen reader hears what the button does
-    if (reached.size === 0) countButton.removeAttribute('aria-label');
-    else countButton.setAttribute('aria-label', t('resultList.open', { count: reached.size }));
-    if (reached.size === 0) shownRows = ROWS_PER_PAGE;
+    if (reached.size === 0) {
+        countButton.removeAttribute('aria-label');
+        shownRows = ROWS_PER_PAGE;
+        // A hidden list would keep the last search's stations until it opens again
+        listed = [];
+    } else {
+        countButton.setAttribute('aria-label', t('resultList.open', { count: reached.size }));
+    }
     if (!isListShown()) {
         stale = true;
         return;
@@ -96,13 +103,35 @@ function render() {
     // The network reach has no journey times to sort by (#281)
     const withTimes = shownWithTimes();
     sortGroup.hidden = !withTimes;
-    const listed = listedStations([...stations.values()], withTimes ? sort : SORT_ORDERS.changes, filterInput.value);
+    listedNames = stationNames();
+    listed = listedStations(stations.values(), withTimes ? sort : SORT_ORDERS.changes, filterInput.value);
     const filtered = filterInput.value.trim() !== '';
     countLine.textContent = filtered
         ? t('resultList.matching', { count: listed.length, total: stations.size }) : '';
     rows.innerHTML = listed.length === 0 && stations.size > 0
         ? `<div class="no-results">${escapeHtml(t('resultList.noMatch'))}</div>`
-        : listed.slice(0, shownRows).map(rowHtml).join('');
+        : rowsHtml(0);
+    renderMoreButton();
+}
+
+// Appends the next page: writing all rows again would cost more with every page
+function showMore() {
+    const from = shownRows;
+    shownRows += ROWS_PER_PAGE;
+    // With a redraw due or other names, the rows and their order are out of date
+    if (refreshTimer || listedNames !== stationNames()) {
+        render();
+        return;
+    }
+    rows.insertAdjacentHTML('beforeend', rowsHtml(from));
+    renderMoreButton();
+}
+
+function rowsHtml(from) {
+    return listed.slice(from, shownRows).map(rowHtml).join('');
+}
+
+function renderMoreButton() {
     const left = listed.length - shownRows;
     moreButton.hidden = left <= 0;
     if (left > 0) moreButton.textContent = t('resultList.showMore', { count: Math.min(left, ROWS_PER_PAGE) });
@@ -117,9 +146,8 @@ function dotHtml(station, level) {
 }
 
 function rowHtml(station) {
-    const level = Math.min(station.transfers, MAX_TRANSFER_LEVEL);
+    const level = transferLevel(station.transfers);
     const local = localStationName(station.stopId, station.stopName);
-    const duration = station.totalDurationMinutes == null ? '' : fmtMins(station.totalDurationMinutes);
     return `<button type="button" class="result-row" data-id="${escapeHtml(station.stopId)}">`
         + dotHtml(station, level)
         + '<span class="result-station">'
@@ -129,7 +157,7 @@ function rowHtml(station) {
         + (local === null ? '' : `<span class="journey-local-name">${escapeHtml(local)}</span>`)
         + '</span>'
         + '<span class="result-side">'
-        + `<span class="result-duration">${escapeHtml(duration)}</span>`
+        + `<span class="result-duration">${escapeHtml(durationText(station.totalDurationMinutes))}</span>`
         + `<span class="result-changes">${escapeHtml(changesText(station.transfers))}</span>`
         + '</span></button>';
 }

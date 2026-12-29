@@ -52,7 +52,7 @@ final class UntimedLinesExtract {
     /** Brings the GeoJSON file and the line file up to date with the store's stations and the rail-only extract. */
     static void write(Path store, Path extract, Path geoJson, Path lineFile) throws IOException {
         List<Station> stations = BinaryCacheStore.readStations(store).stream()
-                .filter(station -> station.getLatitude() != null && station.getLongitude() != null).toList();
+                .filter(Station::hasCoordinates).toList();
         BuildStamp stamp = BuildStamp.of(UntimedLinesExtract.class).value("stations", positionsVersion(stations))
                 .files(List.of(extract));
         List<Path> files = List.of(geoJson, lineFile, BuildInfo.fileOf(lineFile));
@@ -63,7 +63,7 @@ final class UntimedLinesExtract {
         UntimedRoutes untimed = untimed(TrainRoutes.of(extract), stations);
         Files.writeString(geoJson, geoJson(untimed.track()));
         untimed.lines().write(lineFile);
-        BuildInfo.write(lineFile, JsonFiles.contentHash(lineFile), List.of(store, extract));
+        BuildInfo.write(lineFile, ContentVersion.sha256(List.of(lineFile)), List.of(store, extract));
         stamp.write(files, LocalDate.MAX);
         log.info("Untimed lines: {} ways in {}, {} lines with {} stops in {}", untimed.track().size(), geoJson,
                 untimed.lines().lines().size(), untimed.lines().stops().size(), lineFile);
@@ -84,7 +84,9 @@ final class UntimedLinesExtract {
         Map<Long, double[][]> track = new HashMap<>();
         for (long wayId : untimedWayIds(byCovered)) {
             int way = Arrays.binarySearch(routes.wayIds(), wayId);
-            if (way >= 0 && routes.track(way).length > 1) track.put(wayId, routes.track(way));
+            if (way < 0) continue;
+            double[][] points = routes.track(way);
+            if (points.length > 1) track.put(wayId, points);
         }
         log.info("Train routes: {}, of them {} without a stop in the extract", routes.routes().size(),
                 routes.routes().stream().filter(route -> route.stops().isEmpty()).count());

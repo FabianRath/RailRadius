@@ -66,12 +66,22 @@ class UntimedLinesTest {
         assertThat(graph.getAllStations()).doesNotContainKey("osm:2");
     }
 
+    @Test
+    void theStationsOfTheirOwnAreNotListedForTheLabels() {
+        CompactResult result = new NetworkReachSearch(graph).search("alpha:A1", MAX_TRANSFERS, round -> { });
+
+        assertThat(shownStations().newInResult(result))
+                .filteredOn(found -> !found.listed()).extracting(found -> found.station().getId())
+                .containsExactlyInAnyOrder("osm:2", "osm:3", "osm:6");
+    }
+
     // Beta City is one change away by RE1 and IC5 and by the S7 and the museum line: the trains with times win
     @Test
     void onlyStationsNoTimetabledPathReachesWithAsFewChangesAreMarked() {
         CompactResult result = new NetworkReachSearch(graph).search("alpha:A1", MAX_TRANSFERS, round -> { });
 
-        List<ReachableStationSummary> shown = shownStations().newInResult(result);
+        ShownStations stations = shownStations();
+        List<ReachableStationSummary> shown = stations.newInResult(result).stream().map(stations::summary).toList();
 
         assertThat(shown).extracting(ReachableStationSummary::getStopId, ReachableStationSummary::getUntimed)
                 .containsExactlyInAnyOrder(tuple("alpha:A2", null), tuple("beta:B1", null), tuple("beta:B2", null),
@@ -85,7 +95,7 @@ class UntimedLinesTest {
                 round -> round.forEach((id, path) -> untimedByRound.put(id, path.untimed())));
 
         assertThat(untimedByRound).hasSize(result.stationCount() - 1).allSatisfy((id, untimed) ->
-                assertThat(result.paths(id).getFirst().untimed()).isEqualTo(untimed));
+                assertThat(result.path(id).orElseThrow().untimed()).isEqualTo(untimed));
     }
 
     @Test
@@ -146,11 +156,20 @@ class UntimedLinesTest {
 
         Files.writeString(file, "{");
         for (Path unusable : List.of(file, tempDir.resolve("missing.json"))) {
-            LineNetwork network = new UntimedLines(unusable.toString(), new CountryLocator())
+            LineNetwork network = new UntimedLines(unusable.toString(), GtfsTestFixtures.worldCountryLocator())
                     .joinedTo(List.copyOf(graph.getAllStations().values()), graph.timetableStore());
             assertThat(network.addedStations()).isEmpty();
             assertThat(network.tripCount()).isEqualTo(graph.timetableStore().tripCount());
         }
+    }
+
+    @Test
+    void theStationsOfTheirOwnGetTheirCountry() {
+        LineNetwork network = new UntimedLines(LINES, GtfsTestFixtures.worldCountryLocator())
+                .joinedTo(List.copyOf(graph.getAllStations().values()), graph.timetableStore());
+
+        assertThat(network.addedStations()).extracting(Station::getId, Station::getCountry)
+                .containsExactlyInAnyOrder(tuple("osm:2", "AT"), tuple("osm:3", "AT"), tuple("osm:6", "HU"));
     }
 
     private Map<String, Integer> transfers(String startId, NetworkMode mode) {
@@ -159,7 +178,7 @@ class UntimedLinesTest {
                 ? new NetworkReachSearch(graph).search(startId, MAX_TRANSFERS, round -> { })
                 : GtfsTestFixtures.search(graph).search(new SearchOptions(startId, MAX_TRANSFERS, 0, SearchOptions.MAX_TRANSFER_WAIT_MINUTES,
                 mode, SearchHorizon.FOUR_WEEKS), NativeReachabilitySearch.NO_DEADLINE, round -> { });
-        result.forEachStation((id, paths) -> transfers.put(id, paths.getFirst().transfers()));
+        result.forEachStation((id, path) -> transfers.put(id, path.transfers()));
         return transfers;
     }
 

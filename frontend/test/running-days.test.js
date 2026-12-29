@@ -1,7 +1,7 @@
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    hasEstimatedDays, runningDaysText, showsTrainDays, trainDaysText
+    hasEstimatedDays, runningDaysText, showsTrainDays, timetableToday, trainDaysText
 } from '../js/running-days.js';
 import { FALLBACK_LANGUAGE, setLanguage } from '../js/i18n.js';
 
@@ -144,6 +144,12 @@ test('a train with a weekday pattern shows its first and last day', () => {
 test('a train names the days of its pattern on which it does not run', () => {
     assert.equal(trainDaysText(runs(DAILY, { without: ['2026-12-25', '2027-01-01'] })),
         'Daily · Dec 24 – Jan 20, except Fri, Dec 25 and 1 more day');
+});
+
+test('today is the date on the timetables\' clock, written as ISO', context => {
+    context.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-31T23:30:00Z') });
+
+    assert.equal(timetableToday(), '2027-01-01');
 });
 
 test('a train listed by its dates needs no range', () => {

@@ -60,7 +60,8 @@ public class FeedAlerts {
     @Value("${railradius.feeds.alerts.settings-file:data/feed-alerts.json}")
     private String settingsFile;
 
-    private Settings settings = Settings.OFF;
+    // Changes hold the lock; reads don't, as a mail may take as long as the mail server's timeouts
+    private volatile Settings settings = Settings.OFF;
 
     /** paused: source -> the day its trains ended when it was paused. */
     record Settings(boolean enabled, Map<String, LocalDate> paused) {
@@ -86,7 +87,7 @@ public class FeedAlerts {
         return status(LocalDate.now());
     }
 
-    synchronized FeedAlertStatus status(LocalDate today) {
+    FeedAlertStatus status(LocalDate today) {
         return FeedAlertStatus.builder()
                 .enabled(settings.enabled())
                 .mailConfigured(mailConfigured())
@@ -127,7 +128,7 @@ public class FeedAlerts {
         sendDailyAlert(LocalDate.now());
     }
 
-    synchronized void sendDailyAlert(LocalDate today) {
+    void sendDailyAlert(LocalDate today) {
         if (!settings.enabled()) return;
         List<FeedAlert> feeds = unpaused(today);
         if (feeds.isEmpty()) {
@@ -143,27 +144,31 @@ public class FeedAlerts {
         return sendTest(LocalDate.now());
     }
 
-    synchronized FeedAlertMailResult sendTest(LocalDate today) {
+    FeedAlertMailResult sendTest(LocalDate today) {
         return send(unpaused(today));
     }
 
     private List<FeedAlert> due(LocalDate today) {
         LocalDate limit = today.plusDays(alertDays);
         return graph.feedTimespans().stream()
-                .filter(timespan -> !timespan.trainsEnd().isAfter(limit)
-                        || thinningCheck.isThinnedOut(timespan, today))
-                .sorted(Comparator.comparing(FeedTimespan::trainsEnd).thenComparing(FeedTimespan::source))
-                .map(timespan -> FeedAlert.builder()
-                        .source(timespan.source())
-                        .lastServiceDate(timespan.validity().lastDay())
-                        .trainsEnd(timespan.trainsEnd())
-                        .daysLeft(ChronoUnit.DAYS.between(today, timespan.trainsEnd()))
-                        .earlyEndingOperators(timespan.earlyEndingOperators())
-                        .trainsPerDay(thinningCheck.outlook(timespan, today))
-                        .thinnedOut(thinningCheck.isThinnedOut(timespan, today))
-                        .paused(timespan.trainsEnd().equals(settings.paused().get(timespan.source())))
-                        .build())
+                .map(timespan -> alert(timespan, today))
+                .filter(alert -> alert.isThinnedOut() || !alert.getTrainsEnd().isAfter(limit))
+                .sorted(Comparator.comparing(FeedAlert::getTrainsEnd).thenComparing(FeedAlert::getSource))
                 .toList();
+    }
+
+    private FeedAlert alert(FeedTimespan timespan, LocalDate today) {
+        LocalDate trainsEnd = timespan.trainsEnd();
+        return FeedAlert.builder()
+                .source(timespan.source())
+                .lastServiceDate(timespan.validity().lastDay())
+                .trainsEnd(trainsEnd)
+                .daysLeft(ChronoUnit.DAYS.between(today, trainsEnd))
+                .earlyEndingOperators(timespan.earlyEndingOperators())
+                .trainsPerDay(ThinningCheck.outlook(timespan, today))
+                .thinnedOut(thinningCheck.isThinnedOut(timespan, today))
+                .paused(trainsEnd.equals(settings.paused().get(timespan.source())))
+                .build();
     }
 
     private List<FeedAlert> unpaused(LocalDate today) {
@@ -228,13 +233,11 @@ public class FeedAlerts {
     }
 
     private void save(Settings updated) {
-        Path file = settingsPath();
         try {
-            Files.createDirectories(file.getParent());
+            JsonFiles.write(JSON.writer(), updated, settingsPath());
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        JSON.writeValue(file.toFile(), updated);
         settings = updated;
     }
 

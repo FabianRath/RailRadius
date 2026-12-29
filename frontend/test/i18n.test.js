@@ -1,7 +1,9 @@
+import { glob, readFile } from 'node:fs/promises';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    CATALOGUES, FALLBACK_LANGUAGE, fmtNumber, pickLanguage, regionName, setLanguage, t, weekdayName
+    CATALOGUES, FALLBACK_LANGUAGE, dateName, dayMonthName, fmtNumber, pickLanguage, regionName, setLanguage, t,
+    weekdayName
 } from '../js/i18n.js';
 
 afterEach(() => setLanguage(FALLBACK_LANGUAGE));
@@ -86,6 +88,35 @@ test('numbers, countries and weekdays are named in the language', () => {
     assert.equal(weekdayName(7), 'Sun');
 });
 
+test('a date keeps its day west of Greenwich', () => {
+    const zone = process.env.TZ;
+    process.env.TZ = 'America/New_York';
+    try {
+        assert.equal(dateName('2026-12-04'), 'Fri, Dec 4');
+        assert.equal(dayMonthName('2026-12-04'), 'Dec 4');
+    } finally {
+        // Assigning undefined would set the text "undefined"
+        if (zone === undefined) delete process.env.TZ;
+        else process.env.TZ = zone;
+    }
+});
+
 test('a region code the browser does not know is shown as it is', () => {
     assert.equal(regionName('not a code'), 'not a code');
+});
+
+test('every key the page asks for is in the catalogue, and every key of the catalogue is asked for', async () => {
+    const root = new URL('../', import.meta.url);
+    const paths = ['index.html', ...await Array.fromAsync(glob('js/**/*.js', { cwd: root }))]
+        .filter(path => !/i18n[\\/]/.test(path));
+    const sources = (await Promise.all(paths.map(path => readFile(new URL(path.replaceAll('\\', '/'), root), 'utf8'))))
+        .join('\n').replace(/^\s*\/\/.*$/gm, '');
+
+    const asked = [...sources.matchAll(/(?:\bt\(|data-i18n(?:-[a-z-]+)?=)\s*['"]([\w.]+)['"]/g)].map(match => match[1]);
+    assert.ok(asked.length > 100);
+    assert.deepEqual(asked.filter(key => !(key in CATALOGUES.en)), []);
+    // The server's refusals are looked up by their reason
+    const unasked = Object.keys(CATALOGUES.en).filter(key => !key.startsWith('refusal.')
+        && !sources.includes(`'${key}'`) && !sources.includes(`"${key}"`));
+    assert.deepEqual(unasked, []);
 });

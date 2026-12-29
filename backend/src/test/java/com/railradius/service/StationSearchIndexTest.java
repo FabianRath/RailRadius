@@ -18,10 +18,12 @@ class StationSearchIndexTest {
     static Path tempDir;
 
     static StationSearchIndex index;
+    private static StationSearchIndex omegaIndex;
 
     @BeforeAll
     static void buildIndex() throws Exception {
         index = new StationSearchIndex(GtfsTestFixtures.load(tempDir, "alpha", "beta"));
+        omegaIndex = new StationSearchIndex(GtfsTestFixtures.load(tempDir.resolve("omega"), "omega"));
     }
 
     @Test
@@ -81,9 +83,7 @@ class StationSearchIndexTest {
     }
 
     @Test
-    void searchIgnoresAccentsAndFindsGermanSpellingAndTranslatedCityNames(@TempDir Path dir) throws Exception {
-        StationSearchIndex omegaIndex = new StationSearchIndex(GtfsTestFixtures.load(dir, "omega"));
-
+    void searchIgnoresAccentsAndFindsGermanSpellingAndTranslatedCityNames() {
         assertThat(ids(omegaIndex.search("koln", 10, NetworkMode.LIVE))).containsExactly("omega:O1");
         assertThat(ids(omegaIndex.search("Koeln Hbf", 10, NetworkMode.LIVE))).containsExactly("omega:O1");
         assertThat(ids(omegaIndex.search("cologne", 10, NetworkMode.LIVE))).containsExactly("omega:O1");
@@ -92,18 +92,14 @@ class StationSearchIndexTest {
     }
 
     @Test
-    void searchFindsStationsByTheirTranslatedStopNames(@TempDir Path dir) throws Exception {
-        StationSearchIndex omegaIndex = new StationSearchIndex(GtfsTestFixtures.load(dir, "omega"));
-
+    void searchFindsStationsByTheirTranslatedStopNames() {
         assertThat(ids(omegaIndex.search("main station", 10, NetworkMode.LIVE))).containsExactly("omega:O1");
         assertThat(ids(omegaIndex.search("factory", 10, NetworkMode.LIVE))).containsExactly("omega:O3");
         assertThat(omegaIndex.search("riverside", 10, NetworkMode.LIVE)).as("translates another field").isEmpty();
     }
 
     @Test
-    void searchFindsAStationShownInEnglishByItsOwnName(@TempDir Path dir) throws Exception {
-        StationSearchIndex omegaIndex = new StationSearchIndex(GtfsTestFixtures.load(dir, "omega"));
-
+    void searchFindsAStationShownInEnglishByItsOwnName() {
         assertThat(ids(omegaIndex.search("skopje", 10, NetworkMode.LIVE))).containsExactly("omega:O4");
         assertThat(ids(omegaIndex.search("Скопје", 10, NetworkMode.LIVE))).containsExactly("omega:O4");
         assertThat(ids(omegaIndex.search("北京", 10, NetworkMode.LIVE))).containsExactly("omega:O5");
@@ -111,9 +107,7 @@ class StationSearchIndexTest {
 
     // #205
     @Test
-    void searchFindsAStationWithoutLatinLettersByTheRomanizedNameThePageShows(@TempDir Path dir) throws Exception {
-        StationSearchIndex omegaIndex = new StationSearchIndex(GtfsTestFixtures.load(dir, "omega"));
-
+    void searchFindsAStationWithoutLatinLettersByTheRomanizedNameThePageShows() {
         assertThat(ids(omegaIndex.search("beograd", 10, NetworkMode.LIVE))).containsExactly("omega:O6");
         assertThat(ids(omegaIndex.search("Београд", 10, NetworkMode.LIVE))).containsExactly("omega:O6");
     }
@@ -133,9 +127,7 @@ class StationSearchIndexTest {
     }
 
     @Test
-    void queryDoesNotMatchAcrossTwoNameVariants(@TempDir Path dir) throws Exception {
-        StationSearchIndex omegaIndex = new StationSearchIndex(GtfsTestFixtures.load(dir, "omega"));
-
+    void queryDoesNotMatchAcrossTwoNameVariants() {
         assertThat(omegaIndex.search("hbf koeln", 10, NetworkMode.LIVE)).isEmpty();
     }
 
@@ -148,6 +140,38 @@ class StationSearchIndexTest {
 
         assertThat(ids(everyDay.search("junction", 10, NetworkMode.LIVE))).containsExactly("zeta:Z7");
         assertThat(lastWeekend.search("junction", 10, NetworkMode.LIVE)).isEmpty();
+    }
+
+    // The page's suggestions: the big station comes before the halts that share its name, whatever their IDs
+    @Test
+    void stationsWithMoreNextStationsComeFirst() {
+        assertThat(ids(lakeIndex().search("lake", 10, NetworkMode.LIVE))).containsExactly("x:B", "x:A");
+    }
+
+    @Test
+    void aHyphenInANameOrAQueryCountsAsASpace() {
+        StationSearchIndex lake = lakeIndex();
+
+        assertThat(ids(lake.search("lake town", 10, NetworkMode.LIVE))).containsExactly("x:B");
+        assertThat(ids(lake.search("lake-halt", 10, NetworkMode.LIVE))).containsExactly("x:A");
+    }
+
+    /** "Lake Halt" (x:A) has one next station, "Lake-Town" (x:B) two. */
+    private static StationSearchIndex lakeIndex() {
+        TestNetwork network = TestNetwork.of(
+                Station.builder().id("x:A").name("Lake Halt").latitude(50.0).longitude(10.0).build(),
+                Station.builder().id("x:B").name("Lake-Town").latitude(51.0).longitude(10.0).build(),
+                Station.builder().id("x:C").name("Far End").latitude(52.0).longitude(10.0).build(),
+                Station.builder().id("x:D").name("Side End").latitude(53.0).longitude(10.0).build());
+        TripInfo info = new TripInfo(null, null, null);
+        network.addTrip("T1", List.of("x:A", "x:B", "x:C"), info, "S", DataQuality.EXACT);
+        network.addLeg("T1", "x:A", "x:B", 1000, 1600);
+        network.addLeg("T1", "x:B", "x:C", 2000, 2600);
+        network.addTrip("T2", List.of("x:B", "x:D"), info, "S", DataQuality.EXACT);
+        network.addLeg("T2", "x:B", "x:D", 3000, 3600);
+        TransitGraph graph = TransitGraph.withToday(GtfsTestFixtures.TODAY);
+        graph.serve(network.built().servedData(graph.todayEpochDay()));
+        return new StationSearchIndex(graph);
     }
 
     private static List<String> ids(List<Station> stations) {

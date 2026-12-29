@@ -3,11 +3,12 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
-use super::build::{Source, SourceTrip, StopBits, Times, window};
+use super::build::{Source, SourceTrip, StopBits, Times, window_of};
 use crate::days::ServiceDays;
 
 /// The store's columns: trip `t` has the events `trip_first_event[t]` up to `trip_first_event[t + 1]`, each with its
 /// station and departure and arrival seconds ([`crate::time::NO_LEG`] without one), and bits per event.
+#[cfg_attr(test, derive(Default))]
 pub struct Columns {
     pub station_count: usize,
     pub trip_first_event: Vec<i32>,
@@ -103,15 +104,36 @@ impl Source for ColumnsSource<'_> {
     }
 
     fn stops(&self, trip: &SourceTrip) -> StopBits {
-        let bits = |words: &[u64]| window(trip.first_event, |index| words.get(index).copied().unwrap_or(0));
         StopBits {
-            no_boarding: bits(&self.columns.no_boarding),
-            no_alighting: bits(&self.columns.no_alighting),
-            regular: bits(&self.columns.regular_departure),
+            no_boarding: window_of(&self.columns.no_boarding, trip.first_event),
+            no_alighting: window_of(&self.columns.no_alighting, trip.first_event),
+            regular: window_of(&self.columns.regular_departure, trip.first_event),
         }
+    }
+
+    fn day_pattern_count(&self) -> usize {
+        self.columns.day_patterns.len()
     }
 
     fn day_patterns(&self) -> impl Iterator<Item = ServiceDays> {
         self.columns.day_patterns.iter().cloned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trips_with_the_same_stations_share_a_stop_sequence() {
+        let columns = Columns {
+            trip_first_event: vec![0, 2, 4, 6],
+            ev_station: vec![0, 1, 0, 1, 1, 0],
+            trip_quality: vec![0; 3],
+            ..Columns::default()
+        };
+        let source = ColumnsSource::new(&columns);
+        assert_eq!(source.sequence_count(), 2);
+        assert_eq!(source.trip_sequence, [0, 0, 1]);
     }
 }

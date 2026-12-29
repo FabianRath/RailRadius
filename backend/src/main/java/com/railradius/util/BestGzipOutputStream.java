@@ -11,8 +11,11 @@ import java.util.zip.GZIPOutputStream;
  */
 public final class BestGzipOutputStream extends GZIPOutputStream {
 
+    // GZIPOutputStream's default of 512 bytes means a write to the file every 512 bytes
+    private static final int BUFFER_BYTES = 1 << 16;
+
     public BestGzipOutputStream(OutputStream out) throws IOException {
-        super(out);
+        super(out, BUFFER_BYTES);
         def.setLevel(Deflater.BEST_COMPRESSION);
     }
 }

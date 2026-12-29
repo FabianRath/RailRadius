@@ -2,7 +2,6 @@ package com.railradius.service;
 
 import com.railradius.dto.JourneyLeg;
 import com.railradius.dto.ReachableStationSummary;
-import com.railradius.model.Connection;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -31,7 +30,9 @@ class DataQualityTest {
     void onlyAStationWhosePathRidesAnEstimatedTrainIsEstimatedOnly() throws IOException {
         CompactResult result = searchFromNewYork();
 
-        Map<String, Boolean> estimatedOnly = new ShownStations("testamerica:AM1", new JourneyLegBuilder(), NetworkMode.LIVE).newInResult(result).stream()
+        ShownStations stations = new ShownStations("testamerica:AM1", new JourneyLegBuilder(), NetworkMode.LIVE);
+        List<ReachableStationSummary> shown = stations.newInResult(result).stream().map(stations::summary).toList();
+        Map<String, Boolean> estimatedOnly = shown.stream()
                 .collect(Collectors.toMap(ReachableStationSummary::getStopId,
                         station -> Boolean.TRUE.equals(station.getEstimatedOnly())));
 
@@ -44,9 +45,9 @@ class DataQualityTest {
         CompactResult result = searchFromNewYork();
         JourneyLegBuilder legs = new JourneyLegBuilder();
 
-        assertThat(legs.toReachableStation(result, "testamerica:AM4", 0).orElseThrow().getLegs())
+        assertThat(legs.toReachableStation(result, "testamerica:AM4").orElseThrow().getLegs())
                 .extracting(JourneyLeg::getDaysEstimated).containsExactly(true);
-        assertThat(legs.toReachableStation(result, "testamerica:AM3", 0).orElseThrow().getLegs())
+        assertThat(legs.toReachableStation(result, "testamerica:AM3").orElseThrow().getLegs())
                 .extracting(JourneyLeg::getDaysEstimated).containsOnlyNulls();
     }
 
@@ -90,7 +91,6 @@ class DataQualityTest {
 
     private static void addTrip(TestNetwork network, String tripId, DataQuality quality) {
         network.addTrip(tripId, List.of("x:A", "x:B"), NO_INFO, null, quality);
-        network.addConnection(Connection.builder().tripId(tripId).routeName("R").fromStopId("x:A").toStopId("x:B")
-                .departureTimeSeconds(100).arrivalTimeSeconds(200).build());
+        network.addLeg(tripId, "x:A", "x:B", 100, 200);
     }
 }

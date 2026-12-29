@@ -1,6 +1,5 @@
 package com.railradius.service;
 
-import com.railradius.model.Station;
 import com.railradius.util.StopIds;
 
 import java.util.ArrayList;
@@ -19,8 +18,6 @@ import java.util.stream.IntStream;
  */
 final class FeedTripOrder {
 
-    private static final String NO_REGION = "";
-
     // By trip ID: each feed's are already in that order, and those of two feeds differ in what they begin with
     private final List<TripColumns> feeds;
     private final Map<String, List<Integer>> feedsBySource = new HashMap<>();
@@ -38,9 +35,10 @@ final class FeedTripOrder {
             feedsBySource.computeIfAbsent(feeds.get(i).source(), k -> new ArrayList<>()).add(i);
         }
         List<String> regions = IntStream.range(0, network.numberedStationCount())
-                .mapToObj(station -> regionOf(network.station(station))).distinct().sorted().toList();
+                .mapToObj(station -> StoreRegion.regionOf(network.station(station))).distinct().sorted().toList();
         int[] regionByStation = IntStream.range(0, network.numberedStationCount())
-                .map(station -> Collections.binarySearch(regions, regionOf(network.station(station)))).toArray();
+                .map(station -> Collections.binarySearch(regions, StoreRegion.regionOf(network.station(station))))
+                .toArray();
         // By region where its first trip is, then where its next one goes
         int[] nextPlace = new int[regions.size() + 1];
         for (TripColumns trips : feeds) {
@@ -62,10 +60,6 @@ final class FeedTripOrder {
                 place[i][trip] = at;
             }
         }
-    }
-
-    private static String regionOf(Station station) {
-        return station.getRegion() == null ? NO_REGION : station.getRegion();
     }
 
     int size() {

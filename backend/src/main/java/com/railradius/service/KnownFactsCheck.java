@@ -16,6 +16,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.IntPredicate;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -29,8 +30,6 @@ import java.util.stream.Stream;
  */
 final class KnownFactsCheck {
 
-    private static final int WEEKS = StoreFacts.DAYS / 7;
-    private static final int DAYS_PER_WEEK = 7;
     // A middling day: more than half of the week, so holidays don't count against a daily train
     private static final int MOST_DAYS = 4;
     private static final double ONE_STATION_METERS = 200;
@@ -39,8 +38,6 @@ final class KnownFactsCheck {
     private static final double THIN_SHARE = 0.6;
     // Next to a border a station of the neighbour may count as the country's
     private static final double BORDER_SHARE = 0.05;
-
-    private static final List<String> MARKS = List.of("NEW ", "FAIL", "warn");
 
     enum Status { OK, PAUSED, RUNS_OUT, OFF, FAILED }
 
@@ -67,6 +64,20 @@ final class KnownFactsCheck {
         }
     }
 
+    // In the order the report lists them
+    private enum Mark {
+        NEW("NEW "), FAIL("FAIL"), WARN("warn");
+
+        private final String shown;
+
+        Mark(String shown) {
+            this.shown = shown;
+        }
+    }
+
+    /** A line of the facts file as the report shows it. */
+    private record Line(Mark mark, String text) {}
+
     record Finding(KnownFacts.Fact fact, Status status, Cause cause, String detail) {
         static Finding ok(KnownFacts.Fact fact) {
             return new Finding(fact, Status.OK, null, "");
@@ -75,7 +86,6 @@ final class KnownFactsCheck {
 
     private final StoreFacts store;
     private final LocalDate today;
-    private final ThinningCheck thinning = new ThinningCheck(OFF_SHARE);
 
     KnownFactsCheck(BinaryCacheStore.BinaryCacheData data, LocalDate today) {
         this.store = new StoreFacts(data, today);
@@ -118,7 +128,7 @@ final class KnownFactsCheck {
     private static boolean report(List<Finding> findings, List<Finding> served) {
         boolean compared = !served.isEmpty();
         // Per cause the lines of the facts file, each with what was found in one or both directions
-        Map<Cause, Map<String, Set<String>>> groups = new EnumMap<>(Cause.class);
+        Map<Cause, Map<Line, Set<String>>> groups = new EnumMap<>(Cause.class);
         int broken = 0;
         int repaired = 0;
         for (int i = 0; i < findings.size(); i++) {
@@ -128,17 +138,16 @@ final class KnownFactsCheck {
             if (failed && !failedBefore) broken++;
             if (failedBefore && !failed) repaired++;
             if (finding.cause() == null) continue;
-            String mark = !failed ? "warn" : compared && !failedBefore ? "NEW " : "FAIL";
-            groups.computeIfAbsent(finding.cause(), cause -> new TreeMap<>())
-                    .computeIfAbsent("  " + mark + "  " + finding.fact().text(), line -> new LinkedHashSet<>())
+            Mark mark = !failed ? Mark.WARN : compared && !failedBefore ? Mark.NEW : Mark.FAIL;
+            groups.computeIfAbsent(finding.cause(), cause -> new TreeMap<>(
+                            Comparator.comparing(Line::mark).thenComparing(Line::text)))
+                    .computeIfAbsent(new Line(mark, finding.fact().text()), line -> new LinkedHashSet<>())
                     .add("            " + finding.detail());
         }
         groups.forEach((cause, lines) -> {
             System.out.println("\n" + cause.title + " (" + lines.size() + ")");
-            // NEW, FAIL, warn
-            lines.entrySet().stream()
-                    .sorted(Comparator.comparingInt(line -> MARKS.indexOf(line.getKey().substring(2, 6))))
-                    .forEach(line -> System.out.println(line.getKey() + "\n" + String.join("\n", line.getValue())));
+            lines.forEach((line, details) -> System.out.println("  " + line.mark().shown + "  " + line.text() + "\n"
+                    + String.join("\n", details)));
         });
         System.out.println("\n" + findings.size() + " facts: " + Arrays.stream(Status.values())
                 .map(status -> findings.stream().filter(finding -> finding.status() == status).count() + " " + status)
@@ -170,11 +179,8 @@ final class KnownFactsCheck {
                         : new Finding(fact, Status.FAILED, Cause.ZONE, off.size() + " of " + stations
                                 + " stations, such as " + store.name(off.getFirst()));
             }
-            case KnownFacts.CountryTrains trains -> {
-                int[] perDay = store.trainsPerDay(trains.country());
-                int[] perWeek = IntStream.range(0, WEEKS).map(week -> StoreFacts.medianOfWeek(perDay, week)).toArray();
-                yield range(fact, perWeek, trains.minPerDay(), Integer.MAX_VALUE);
-            }
+            case KnownFacts.CountryTrains trains -> range(fact, weeklyMedians(store.trainsPerDay(trains.country())),
+                    trains.minPerDay(), Integer.MAX_VALUE);
         };
     }
 
@@ -271,30 +277,33 @@ final class KnownFactsCheck {
 
     /** OK if it holds in the last week, else RUNS_OUT if in an earlier one: the first weeks may be holidays. */
     private static Status byWeek(IntPredicate holds) {
-        if (holds.test(WEEKS - 1)) return Status.OK;
-        return IntStream.range(0, WEEKS).anyMatch(holds) ? Status.RUNS_OUT : Status.FAILED;
+        if (holds.test(StoreFacts.WEEKS - 1)) return Status.OK;
+        return IntStream.range(0, StoreFacts.WEEKS).anyMatch(holds) ? Status.RUNS_OUT : Status.FAILED;
     }
 
     private static int daysWith(int[] perDay, int week, int count) {
-        return (int) Arrays.stream(perDay, week * DAYS_PER_WEEK, (week + 1) * DAYS_PER_WEEK)
+        return (int) Arrays.stream(perDay, week * StoreFacts.DAYS_PER_WEEK, (week + 1) * StoreFacts.DAYS_PER_WEEK)
                 .filter(trains -> trains >= count).count();
     }
 
     private static String perDay(int[] perDay) {
-        return "a day in weeks 1 to 4 " + IntStream.range(0, WEEKS)
-                .mapToObj(week -> Integer.toString(StoreFacts.medianOfWeek(perDay, week))).toList() + " on "
+        return "a day in weeks 1 to 4 " + Arrays.toString(weeklyMedians(perDay)) + " on "
                 + Arrays.stream(perDay).filter(trains -> trains > 0).count() + " of " + StoreFacts.DAYS + " days";
+    }
+
+    private static int[] weeklyMedians(int[] perDay) {
+        return IntStream.range(0, StoreFacts.WEEKS).map(week -> StoreFacts.medianOfWeek(perDay, week)).toArray();
     }
 
     /** The feeds the stations' IDs come from that run fewer trains than they used to; empty if none does. */
     private String feedState(Collection<Integer> stations) {
         return stations.stream().map(store::feedOf).flatMap(Optional::stream).distinct().map(feed -> {
-            TrainOutlook outlook = thinning.outlook(feed, today);
+            TrainOutlook outlook = ThinningCheck.outlook(feed, today);
             boolean thin = outlook.getNextWeeks().stream()
                     .anyMatch(week -> week < THIN_SHARE * outlook.getBusiestWeek());
             return thin ? "; feed " + feed.source() + " ends " + feed.trainsEnd() + ", trains a day "
                     + outlook.getNextWeeks() + ", once " + outlook.getBusiestWeek() : "";
-        }).reduce("", String::concat);
+        }).collect(Collectors.joining());
     }
 
     private static List<Integer> both(List<Integer> first, List<Integer> second) {

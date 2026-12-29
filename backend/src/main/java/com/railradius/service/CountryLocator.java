@@ -179,27 +179,18 @@ public class CountryLocator {
         /** Meters from the point to the nearest edge of any ring, on a flat plane around the point. */
         double distanceMeters(double lat, double lon) {
             double metersPerDegLat = Coordinates.METERS_PER_DEGREE_LATITUDE;
-            double metersPerDegLon = metersPerDegLat * Math.cos(Math.toRadians(lat));
+            double metersPerDegLon = Coordinates.metersPerDegreeLongitude(lat);
             double nearest = Double.MAX_VALUE;
             for (double[][] ring : rings) {
                 double[] lons = ring[0];
                 double[] lats = ring[1];
                 for (int i = 1; i < lons.length; i++) {
-                    nearest = Math.min(nearest, segmentDistance(
+                    nearest = Math.min(nearest, Coordinates.distanceToSegment(0, 0,
                             (lons[i - 1] - lon) * metersPerDegLon, (lats[i - 1] - lat) * metersPerDegLat,
                             (lons[i] - lon) * metersPerDegLon, (lats[i] - lat) * metersPerDegLat));
                 }
             }
             return nearest;
-        }
-
-        /** Distance from the origin to the segment (x1, y1)–(x2, y2). */
-        private static double segmentDistance(double x1, double y1, double x2, double y2) {
-            double dx = x2 - x1;
-            double dy = y2 - y1;
-            double lengthSquared = dx * dx + dy * dy;
-            double t = lengthSquared == 0 ? 0 : Math.clamp(-(x1 * dx + y1 * dy) / lengthSquared, 0, 1);
-            return Math.hypot(x1 + t * dx, y1 + t * dy);
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.railradius.service;
 
 import com.railradius.dto.GtfsLoadStatus;
+import com.railradius.util.FeedFiles;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -18,11 +19,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class GtfsDataService {
 
     private final TransitGraph graph;
-    private final GtfsFeedLoader feedLoader;
     private final GtfsStoreBuilder storeBuilder;
     private final BinaryCacheStore binaryCacheStore;
     private final ReachabilityCache reachabilityCache;
+    private final NativeReachabilitySearch search;
     private final GtfsLoadProgress loadProgress;
+    private final ServedSummaries servedSummaries;
     private final BrowserDataStore browserDataStore;
     private final TrackLines trackLines;
     private final UntimedLines untimedLines;
@@ -53,7 +55,7 @@ public class GtfsDataService {
             log.info("GTFS auto-load disabled. Use POST /api/admin/reload-gtfs to load from files.");
             return;
         }
-        if (!feedLoader.hasFeeds(gtfsDirectory.path().toString())) {
+        if (FeedFiles.zips(gtfsDirectory.path()).isEmpty()) {
             log.warn("No GTFS zips in {}. Download the feeds in the admin panel (Feeds tab), then reload GTFS.",
                     gtfsDirectory.path());
             return;
@@ -77,7 +79,8 @@ public class GtfsDataService {
         // The graph from before is served until the new one is built, and stays if the load fails (#17)
         loadProgress.start();
         try {
-            buildGraphFromFiles();
+            loadingNetwork = new RailNetwork();
+            serve(storeBuilder.build(gtfsDirectory.path(), loadingNetwork, loadProgress, graph.todayEpochDay()));
         } catch (RuntimeException e) {
             loadProgress.enter(GtfsLoadProgress.Phase.FAILED);
             throw e;
@@ -88,21 +91,23 @@ public class GtfsDataService {
         loadProgress.enter(GtfsLoadProgress.Phase.DONE);
     }
 
-    private void buildGraphFromFiles() {
-        RailNetwork network = new RailNetwork();
-        loadingNetwork = network;
-        serve(storeBuilder.build(gtfsDirectory.path(), network, loadProgress, graph.todayEpochDay()));
-    }
-
     /**
-     * Makes the data the served graph, joined with the lines without timetable (#297), drops the stored results,
-     * which were searched on the one from before, and starts building its browser data. Warns if the track network doesn't fit the stations.
+     * Makes the data the served graph, joined with the lines without timetable (#297), drops the stored results and
+     * the search's timetables, which are of the one from before, and starts building its summaries and then its
+     * browser data. Warns if the track network doesn't fit the stations.
      */
     private void serve(BinaryCacheStore.BinaryCacheData data) {
         graph.serve(data, untimedLines.joinedTo(data.stations(), data.store()));
         trackLines.checkCoverage(data.stations());
         reachabilityCache.clear();
-        browserDataStore.buildServed();
+        // Else their timetables and the replaced store stay until the next search
+        search.freeTimetables();
+        // One after the other, so their memory does not add up; the summaries first, as a page's first view waits
+        // for the coverage among them, while it can search without the browser data
+        servedSummaries.prepare().whenComplete((done, failure) -> {
+            if (failure != null) log.error("Failed to build the served summaries", failure);
+            browserDataStore.buildServed();
+        });
     }
 
     public void clearCache() {

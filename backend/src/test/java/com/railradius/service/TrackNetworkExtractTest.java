@@ -18,10 +18,12 @@ import static com.railradius.service.OsmPbfTestFiles.HEADER_BLOB;
 import static com.railradius.service.OsmPbfTestFiles.block;
 import static com.railradius.service.OsmPbfTestFiles.concat;
 import static com.railradius.service.OsmPbfTestFiles.dense;
+import static com.railradius.service.OsmPbfTestFiles.sortedHeader;
 import static com.railradius.service.OsmPbfTestFiles.way;
 import static com.railradius.service.OsmPbfTestFiles.zlibBlob;
 import static com.railradius.service.TrackTestNetworks.at;
-import static com.railradius.service.TrackTestNetworks.positions;
+import static com.railradius.service.TrackTestNetworks.chains;
+import static com.railradius.service.TrackTestNetworks.routed;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class TrackNetworkExtractTest {
@@ -44,8 +46,8 @@ class TrackNetworkExtractTest {
         assertThat(network.pointCount())
                 .as("nodes 1, 2 and 3 of the rail way, 6 of the light rail way, not 7 of its siding").isEqualTo(4);
         assertThat(network.chainCount()).as("the rail way, and the light rail way from its end").isEqualTo(2);
-        assertThat(IntStream.range(0, network.chainCount()).filter(c -> network.kind(c) == TrackNetwork.Kind.LIGHT_RAIL).count()).isEqualTo(1);
-        assertThat(positions(network, TrackRoutes.route(network, 48.0, 16.0, 48.0, 16.1)))
+        assertThat(chains(network, TrackNetwork.Kind.LIGHT_RAIL)).isEqualTo(1);
+        assertThat(routed(network, 48.0, 16.0, 48.0, 16.1))
                 .containsExactly(at(48.0, 16.0), at(48.03, 16.05), at(48.0, 16.1));
     }
 
@@ -53,7 +55,7 @@ class TrackNetworkExtractTest {
     void lightRailCarriesTheRouteOnFromTheRail() throws IOException {
         TrackNetwork network = network(extract("a.osm.pbf"));
 
-        assertThat(positions(network, TrackRoutes.route(network, 48.0, 16.0, 48.0, 16.2)))
+        assertThat(routed(network, 48.0, 16.0, 48.0, 16.2))
                 .containsExactly(at(48.0, 16.0), at(48.03, 16.05), at(48.0, 16.1), at(48.0, 16.2));
     }
 
@@ -128,7 +130,7 @@ class TrackNetworkExtractTest {
     }
 
     /**
-     * An OSM header block, then one data block: nodes 1-3 on a rail way that bends, nodes 4 and 5 on a road and an
+     * An OSM header block, then the data: nodes 1-3 on a rail way that bends, nodes 4 and 5 on a road and an
      * abandoned railway, node 6 on a light rail way on from node 3, node 7 on a light rail siding from node 6, and a
      * rail way to a node the extract lacks.
      */
@@ -168,7 +170,7 @@ class TrackNetworkExtractTest {
     }
 
     private Path write(String name, byte[] nodes, byte[] ways) throws IOException {
-        return OsmPbfTestFiles.write(tempDir.resolve(name), zlibBlob(HEADER_BLOB, new byte[0]),
-                zlibBlob(DATA_BLOB, block(STRINGS, nodes, ways)));
+        return OsmPbfTestFiles.write(tempDir.resolve(name), zlibBlob(HEADER_BLOB, sortedHeader()),
+                zlibBlob(DATA_BLOB, block(STRINGS, nodes)), zlibBlob(DATA_BLOB, block(STRINGS, ways)));
     }
 }

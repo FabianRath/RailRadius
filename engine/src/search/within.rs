@@ -3,9 +3,9 @@
 //! slower journey with fewer changes may have been too long.
 
 use super::boarding::Boardings;
-use super::common::{bits_of, set};
-use super::pool::LANES_PER_THREAD;
-use super::search::{STATIONS_AT_ONCE, Scratch, Search};
+use super::common::{NO_RIDE, bits_of, is_set, set, unset};
+use super::pool::unpoisoned;
+use super::search::{Scratch, Search, board_cuts};
 use super::timetable::NOT_LEFT;
 
 // Boardings before they are ridden: what they reach keeps others from boarding
@@ -15,10 +15,15 @@ const RIDDEN_AT_ONCE: usize = if cfg!(test) { 3 } else { 1_000 };
 const EVENTS_AT_ONCE: usize = if cfg!(test) { 8 } else { 1 << 14 };
 const CUTS_PER_THREAD: usize = 4;
 const MANY_RIDES: usize = if cfg!(test) { 3 } else { 2_000 };
+// From so many rides on, those nothing leads back to any more are dropped before a round
+const DROP_UNUSED_FROM: usize = if cfg!(test) { 3 } else { 1 << 20 };
 
 impl Search<'_> {
     pub fn next_round_within(&mut self) -> Vec<u32> {
         let table = self.table;
+        if self.scratch.rides.len() >= DROP_UNUSED_FROM {
+            self.drop_unused_rides();
+        }
         let last_rides = self.scratch.last.count();
         self.scratch.bounds.prepare_round(table, self.round, last_rides);
         if self.round == 0 {
@@ -37,6 +42,45 @@ impl Search<'_> {
         self.find_open_paths()
     }
 
+    /// Keeps only the rides that a path or the last round's rides lead back to, in their order, and numbers them anew.
+    /// Nothing is settled within a limit, so most rides of the earlier rounds lead nowhere.
+    fn drop_unused_rides(&mut self) {
+        let Scratch { rides, last, paths, work, .. } = &mut *self.scratch;
+        let mut used = vec![0u64; rides.len().div_ceil(64)];
+        let last_round = last.trips().flat_map(|trip| last.of(trip).map(|ride| ride.number()));
+        for mut ride in paths.iter().map(|path| path.ride).chain(last_round) {
+            while ride != NO_RIDE && !is_set(&used, ride as usize) {
+                set(&mut used, ride as usize);
+                ride = rides[ride as usize].previous;
+            }
+        }
+        // How many are used before each word
+        let mut count = 0;
+        let before: Vec<u32> = used.iter().map(|word| {
+            count += word.count_ones();
+            count - word.count_ones()
+        }).collect();
+        let number = |ride: u32| {
+            let (word, bit) = (ride as usize / 64, ride % 64);
+            before[word] + (used[word] & ((1 << bit) - 1)).count_ones()
+        };
+        // No ride moves up and they move from the first on, so none is overwritten before it has moved
+        for (word, &bits) in used.iter().enumerate() {
+            for old in bits_of(word, bits) {
+                let mut ride = rides[old];
+                if ride.previous != NO_RIDE {
+                    ride.previous = number(ride.previous);
+                }
+                rides[number(old as u32) as usize] = ride;
+            }
+        }
+        rides.truncate(count as usize);
+        paths.iter_mut().filter(|path| path.ride != NO_RIDE).for_each(|path| path.ride = number(path.ride));
+        last.renumber(number);
+        // What it knows is by the old numbers
+        work.iter_mut().for_each(|work| unpoisoned(work).chooser.start_search());
+    }
+
     /// The stations the last round's rides call at.
     fn arrived(&self) -> Vec<usize> {
         self.scratch.arrived.iter().enumerate().flat_map(|(word, &bits)| bits_of(word, bits)).collect()
@@ -47,7 +91,7 @@ impl Search<'_> {
         for station in self.arrived() {
             let Scratch { bounds, states, rides, last, work, boardings, .. } = &mut *self.scratch;
             let round = self.query.round(table, last, rides, Some(states));
-            let work = work[0].get_mut().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let work = unpoisoned(&mut work[0]);
             work.boarder.board_station(&round, station, bounds, &mut boardings[0].all);
             if boardings[0].all.len() >= RIDDEN_AT_ONCE {
                 self.ride_first_list();
@@ -73,16 +117,9 @@ impl Search<'_> {
         let threads = self.scratch.pool.threads();
         for cuts in cuts.chunks(threads * CUTS_PER_THREAD) {
             let Scratch { pool, bounds, states, rides, last, work, boardings, .. } = &mut *self.scratch;
-            if boardings.len() < cuts.len() {
-                boardings.resize_with(cuts.len(), Boardings::default);
-            }
             let round = self.query.round(table, last, rides, Some(states));
-            pool.for_each(false, cuts.iter().zip(boardings), |thread, (cut, boardings)| {
-                let mut work = work[thread].lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-                for &station in cut {
-                    work.boarder.board_station(&round, station, bounds, &mut boardings.all);
-                }
-                boardings.sort_lanes(threads * LANES_PER_THREAD);
+            board_cuts(pool, work, boardings, cuts, |boarder, cut, boardings| {
+                cut.iter().for_each(|&station| boarder.board_station(&round, station, bounds, boardings));
             });
             self.ride_lists(false, false);
             self.scratch.boardings.iter_mut().for_each(Boardings::clear);
@@ -106,15 +143,14 @@ impl Search<'_> {
             }
         }
         let start = self.query.start;
-        arrived[start / 64] &= !(1 << (start % 64));
+        unset(arrived, start);
     }
 
     /// Gives the stations the round's rides reach within the limit, and that have no path, theirs.
     fn find_open_paths(&mut self) -> Vec<u32> {
-        let mut stations = self.arrived();
-        stations.retain(|&station| self.scratch.bounds.is_open(station));
-        let stations: Vec<u32> = stations.into_iter().map(|station| station as u32).collect();
-        let found = self.find_paths(&stations, stations.len() < STATIONS_AT_ONCE * 8);
+        let open = self.arrived().into_iter().filter(|&station| self.scratch.bounds.is_open(station));
+        let stations: Vec<u32> = open.map(|station| station as u32).collect();
+        let found = self.find_paths(&stations);
         found.iter().for_each(|&station| self.scratch.bounds.close(station as usize));
         found
     }

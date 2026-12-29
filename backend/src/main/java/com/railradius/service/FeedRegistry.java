@@ -13,7 +13,6 @@ import java.time.Month;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -102,7 +101,7 @@ public class FeedRegistry {
         Map<String, List<FeedUrl>> urlsBySource = new LinkedHashMap<>();
         Map<String, FeedHold> holdBySource = new HashMap<>();
         for (String line : lines) {
-            List<String> fields = Arrays.stream(line.split(";")).map(String::strip).toList();
+            List<String> fields = ResourceLines.fields(line);
             if (fields.size() < MIN_FIELDS) throw new IllegalStateException("Invalid feed line " + named(line));
             if (fields.get(1).equals(HOLD)) {
                 holdBySource.put(fields.getFirst(), hold(fields, line));

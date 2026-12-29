@@ -6,7 +6,7 @@ import java.util.stream.IntStream;
 
 /**
  * The days a GTFS service runs, as a bitset over epoch days: bit j of {@code words[i]} is epoch day
- * {@code (firstWord + i) * 64 + j}. The search sees only the days within its horizon ({@link HorizonDays}); these
+ * {@code (firstWord + i) * 64 + j}. The search sees only the days within its horizon ({@link SearchHorizon}); these
  * days are all the feed's, for the days shown for a journey and for the rare-train rule.
  */
 public record ServiceDays(int firstWord, long[] words) {
@@ -82,10 +82,6 @@ public record ServiceDays(int firstWord, long[] words) {
         return trimmed(firstWord, result);
     }
 
-    boolean isSameAs(ServiceDays other) {
-        return firstWord == other.firstWord && Arrays.equals(words, other.words);
-    }
-
     /** True if this service never runs; {@link #EVERY_DAY} runs on every day. */
     boolean isEmpty() {
         return this != EVERY_DAY && words.length == 0;
@@ -96,6 +92,21 @@ public record ServiceDays(int firstWord, long[] words) {
         int count = 0;
         for (long word : words) count += Long.bitCount(word);
         return count;
+    }
+
+    /** {@code from(epochDay).dayCount()} without the new set; 0 for {@link #EVERY_DAY}. */
+    int dayCountFrom(int epochDay) {
+        int cut = Math.floorDiv(epochDay, DAYS_PER_WORD) - firstWord;
+        int count = 0;
+        for (int i = Math.max(cut, 0); i < words.length; i++) {
+            count += Long.bitCount(i == cut ? words[i] & -1L << Math.floorMod(epochDay, DAYS_PER_WORD) : words[i]);
+        }
+        return count;
+    }
+
+    /** On how many of the {@code days} days from {@code epochDay} on it runs; on all of them for {@link #EVERY_DAY}. */
+    int dayCountWithin(int epochDay, int days) {
+        return this == EVERY_DAY ? days : from(epochDay).before(epochDay + days).dayCount();
     }
 
     /** The first day it runs; not defined for an empty service or {@link #EVERY_DAY}. */
@@ -124,8 +135,7 @@ public record ServiceDays(int firstWord, long[] words) {
 
     /** The epoch days, ascending. Empty for {@link #EVERY_DAY}. */
     IntStream epochDays() {
-        return IntStream.range(0, words.length).flatMap(i -> BitSet.valueOf(new long[] {words[i]}).stream()
-                .map(j -> (firstWord + i) * DAYS_PER_WORD + j));
+        return BitSet.valueOf(words).stream().map(bit -> firstWord * DAYS_PER_WORD + bit);
     }
 
     /** Every day dayShift days earlier, or later if it is negative; {@link #EVERY_DAY} stays as it is. */
@@ -159,6 +169,8 @@ public record ServiceDays(int firstWord, long[] words) {
         int end = words.length;
         while (start < end && words[start] == 0) start++;
         while (end > start && words[end - 1] == 0) end--;
+        // Every caller passes an array of its own
+        if (start == 0 && end == words.length) return new ServiceDays(firstWord, words);
         return new ServiceDays(firstWord + start, Arrays.copyOfRange(words, start, end));
     }
 

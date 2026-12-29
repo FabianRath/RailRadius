@@ -2,24 +2,9 @@ import { otherTheme, resolveTheme } from './theme-rules.js';
 import { addMapButton, applyThemeColors } from './map.js';
 import { icon } from './icons.js';
 import { t } from './i18n.js';
+import { readStored, store } from './util.js';
 
 const STORAGE_KEY = 'railradius.theme';
-
-function readStoredTheme() {
-    try {
-        return localStorage.getItem(STORAGE_KEY);
-    } catch {
-        return null;
-    }
-}
-
-function storeTheme(theme) {
-    try {
-        localStorage.setItem(STORAGE_KEY, theme);
-    } catch {
-        // Private windows may block storage: the choice then lasts only for this page
-    }
-}
 
 function currentTheme() {
     return document.documentElement.dataset.theme;
@@ -27,7 +12,7 @@ function currentTheme() {
 
 /** Before the map is created, so it starts in the right colours. */
 export function applyInitialTheme() {
-    document.documentElement.dataset.theme = resolveTheme(readStoredTheme());
+    document.documentElement.dataset.theme = resolveTheme(readStored(STORAGE_KEY));
 }
 
 function setTheme(theme, button) {
@@ -46,7 +31,7 @@ export function initThemeToggle() {
     setTheme(currentTheme(), button);
     button.addEventListener('click', () => {
         const theme = otherTheme(currentTheme());
-        storeTheme(theme);
+        store(STORAGE_KEY, theme);
         setTheme(theme, button);
     });
 }

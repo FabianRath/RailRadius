@@ -2,17 +2,14 @@ package com.railradius.service;
 
 import com.railradius.dto.FoundStations;
 import com.railradius.dto.ReachableStation;
-import com.railradius.dto.ReachableStationSummary;
 import com.railradius.dto.SearchError;
 import com.railradius.service.SearchRequestValidator.SearchRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -35,7 +32,6 @@ public class ReachabilityService {
     private static final String PAGE_OUTDATED_MESSAGE = "RailRadius was updated. Please reload the page. / "
             + "RailRadius wurde aktualisiert. Bitte lade die Seite neu.";
 
-    private final ReachabilityCache cache;
     private final SearchAdmission admission;
     private final ReachabilityWarmer warmer;
     private final JourneyLegBuilder legBuilder;
@@ -45,15 +41,11 @@ public class ReachabilityService {
     private final UsageCounts usageCounts;
     private final Executor roundSender;
 
-    @Value("${railradius.cache.predictive-enabled:true}")
-    private boolean predictiveEnabled;
-
     // With @EnableScheduling the task scheduler is an Executor too; rounds are sent on the task executor
-    public ReachabilityService(ReachabilityCache cache, SearchAdmission admission, ReachabilityWarmer warmer,
-                               JourneyLegBuilder legBuilder, TrackLines trackLines, SearchRequestValidator validator,
+    public ReachabilityService(SearchAdmission admission, ReachabilityWarmer warmer, JourneyLegBuilder legBuilder,
+                               TrackLines trackLines, SearchRequestValidator validator,
                                TransitGraph graph, UsageCounts usageCounts,
                                @Qualifier("applicationTaskExecutor") Executor roundSender) {
-        this.cache = cache;
         this.admission = admission;
         this.warmer = warmer;
         this.legBuilder = legBuilder;
@@ -75,9 +67,9 @@ public class ReachabilityService {
         if (targetId.equals(search.startId())) return Optional.empty();
         CompactResult result = admission.admit(client, search, SearchAdmission.SearchListener.NONE);
         boolean timed = search.mode().hasTimes();
-        return result.paths(targetId).stream().findFirst()
-                .flatMap(path -> timed ? legBuilder.toReachableStation(result, targetId, path.transfers())
-                        : legBuilder.toNetworkStation(result, targetId, path.transfers()))
+        if (result.path(targetId).isEmpty()) return Optional.empty();
+        return (timed ? legBuilder.toReachableStation(result, targetId)
+                : legBuilder.toNetworkStation(result, targetId))
                 .map(station -> trackLines.addTo(station, result.served()::station));
     }
 
@@ -96,6 +88,7 @@ public class ReachabilityService {
     public void calculateReachabilityStreaming(SearchAdmission.Client client, SearchRequest request,
                                                String labelledRegion, SseEmitter emitter) {
         long startMs = System.currentTimeMillis();
+        SearchOptions answered = null;
         try {
             SearchOptions search = validator.validate(request);
             usageCounts.countServerSearch(search);
@@ -105,10 +98,7 @@ public class ReachabilityService {
                     System.currentTimeMillis() - startMs, streamed.firstSentMs);
             streamed.sendDone();
             emitter.complete();
-
-            if (predictiveEnabled) {
-                warmer.warmHigherTransferCounts(client, search);
-            }
+            answered = search;
         } catch (CancellationException e) {
             log.info("Stream stopped after {} ms: {}", System.currentTimeMillis() - startMs, e.getMessage());
             emitter.complete();
@@ -124,6 +114,8 @@ public class ReachabilityService {
                     e);
             sendError(emitter, searchError(SearchRefusal.Reason.BUSY.name(), OUT_OF_MEMORY_MESSAGE));
         }
+        // Outside the try: its failure is not the failure of the visitor's answered search
+        if (answered != null) warmer.warmHigherTransferCounts(client, answered);
     }
 
     /**
@@ -148,15 +140,6 @@ public class ReachabilityService {
 
     private static SearchError searchError(String reason, String message) {
         return SearchError.builder().reason(reason).message(message).build();
-    }
-
-    public Map<String, Object> getCacheStats() {
-        List<String> warming = warmer.getWarmingInProgress();
-        Map<String, Object> stats = new LinkedHashMap<>();
-        stats.put("warmingInProgress", warming);
-        stats.put("warmingCount", warming.size());
-        stats.putAll(cache.getStats());
-        return stats;
     }
 
     /** Sends the stations a search shows ({@link ShownStations}) as they come. */
@@ -202,7 +185,7 @@ public class ReachabilityService {
             // that stops reading would hold the permit until its socket write times out (GHSA-9rg5-w5wc-3q94). The
             // rounds queue behind it in order
             if (sending.isCompletedExceptionally()) awaitSending();
-            sending = sending.thenRunAsync(() -> sendBatches(served, shown.newInRound(served, paths)), roundSender);
+            sending = sending.thenRunAsync(() -> sendBatches(shown.newInRound(served, paths)), roundSender);
         }
 
         /**
@@ -211,7 +194,7 @@ public class ReachabilityService {
          */
         void sendNew(CompactResult result) {
             awaitSending();
-            sendBatches(result.served(), shown.newInResult(result));
+            sendBatches(shown.newInResult(result));
         }
 
         void sendDone() {
@@ -220,9 +203,9 @@ public class ReachabilityService {
                     "calculationTimeMs", System.currentTimeMillis() - startMs)));
         }
 
-        private void sendBatches(ServedGraph served, List<ReachableStationSummary> stations) {
+        private void sendBatches(List<ShownStations.Found> stations) {
             if (!stations.isEmpty() && firstSentMs < 0) firstSentMs = System.currentTimeMillis() - startMs;
-            for (FoundStations batch : StationBatches.of(served, labelledRegion, stations)) {
+            for (FoundStations batch : StationBatches.of(shown, labelledRegion, stations)) {
                 send(SseEmitter.event().name("stations").data(batch));
             }
         }

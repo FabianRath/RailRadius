@@ -156,7 +156,7 @@ final class TrackRoutes {
                 continue;
             }
             int chain = network.chainOf(snap.point);
-            int position = network.positionOf(snap.point);
+            int position = network.positionOf(chain, snap.point);
             double[] offsets = chainOffsets.computeIfAbsent(chain, c -> offsetsMeters(network, c));
             for (int end : new int[] {0, network.lastPosition(chain)}) {
                 Piece piece = leaving ? new Piece(chain, position, end) : new Piece(chain, end, position);
@@ -183,10 +183,10 @@ final class TrackRoutes {
         for (Snap target : targets) {
             if (network.isJunction(target.point)) continue;
             int chain = network.chainOf(target.point);
-            int targetPosition = network.positionOf(target.point);
+            int targetPosition = network.positionOf(chain, target.point);
             double[] offsets = chainOffsets.computeIfAbsent(chain, c -> offsetsMeters(network, c));
             for (Snap source : sourcesByChain.getOrDefault(chain, List.of())) {
-                int sourcePosition = network.positionOf(source.point);
+                int sourcePosition = network.positionOf(chain, source.point);
                 double cost = source.costMeters + target.costMeters
                         + Math.abs(offsets[targetPosition] - offsets[sourcePosition]);
                 if (best == null || cost < best.costMeters) {
@@ -226,8 +226,7 @@ final class TrackRoutes {
         }
         IntStream.Builder points = IntStream.builder();
         int lastPoint = -1;
-        for (int i = junctions.size() - 1; i >= 0; i--) {
-            int junction = junctions.get(i);
+        for (int junction : junctions.reversed()) {
             lastPoint = addPoints(network, steps.get(junction).piece, points, lastPoint);
             if (junction != lastPoint) points.add(junction);
             lastPoint = junction;

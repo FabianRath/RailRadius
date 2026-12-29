@@ -1,9 +1,5 @@
 package com.railradius.service;
 
-import java.io.BufferedReader;
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
-import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -14,16 +10,9 @@ final class PlainCsvReader {
     private PlainCsvReader() {}
 
     /** The rows of the file, the header first; a missing or blank field is null. */
-    static List<List<String>> rows(byte[] file) throws IOException {
-        List<List<String>> rows = new ArrayList<>();
-        try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(new ByteArrayInputStream(file), StandardCharsets.UTF_8))) {
-            for (String line = reader.readLine(); line != null; line = reader.readLine()) {
-                boolean byteOrderMark = rows.isEmpty() && line.startsWith("\uFEFF");
-                rows.add(fields(byteOrderMark ? line.substring(1) : line));
-            }
-        }
-        return rows;
+    static List<List<String>> rows(byte[] file) {
+        String text = new String(file, StandardCharsets.UTF_8);
+        return (text.startsWith("\uFEFF") ? text.substring(1) : text).lines().map(PlainCsvReader::fields).toList();
     }
 
     private static List<String> fields(String line) {

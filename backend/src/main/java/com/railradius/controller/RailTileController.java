@@ -34,17 +34,14 @@ public class RailTileController {
     }
 
     /**
-     * 204 for a tile without track inside a built tileset, which MapLibre draws as empty without an error. A gzipped
+     * 204 for a tile without track inside a built tileset, which MapLibre draws as empty without an error. The gzipped
      * tile goes out as stored, with Content-Encoding: gzip, which every browser accepts.
      */
     @GetMapping("{zoom}/{x}/{y}.pbf")
     public ResponseEntity<byte[]> tile(@PathVariable int zoom, @PathVariable int x, @PathVariable int y) {
         return railTileStore.tile(zoom, x, y)
-                .map(tile -> {
-                    ResponseEntity.BodyBuilder response = ResponseEntity.ok().contentType(VECTOR_TILE);
-                    if (tile.gzipped()) response.header(HttpHeaders.CONTENT_ENCODING, GZIP);
-                    return response.body(tile.bytes());
-                })
+                .map(tile -> ResponseEntity.ok().contentType(VECTOR_TILE)
+                        .header(HttpHeaders.CONTENT_ENCODING, GZIP).body(tile))
                 .orElseGet(() -> railTileStore.isBuilt()
                         ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build());
     }

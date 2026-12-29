@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.util.ContentVersion;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,6 +18,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -39,9 +41,8 @@ class DataRefreshTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 2, 9);
     private static final String ETAG = "\"v1\"";
     private static final String SECRET_PATH = "/download/s3cret-key/zeta.zip";
-    private static final Duration DOWNLOAD_TIMEOUT = Duration.ofSeconds(2);
     // Within the download timeout, so that what never comes fails the assertion and not the download
-    private static final Duration IN_TIME = Duration.ofSeconds(1);
+    private static final Duration IN_TIME = Duration.ofSeconds(20);
 
     @TempDir
     Path tempDir;
@@ -120,8 +121,7 @@ class DataRefreshTest {
     void refusedVersionLeavesTheZipInUseAndIsReported() throws Exception {
         refresh.updateFeeds(List.of(), TODAY);
         byte[] inUse = Files.readAllBytes(zip());
-        served = zeta(DataRefreshTest::anHourLate);
-        etag = "\"v2\"";
+        lateVersion();
 
         refresh.updateFeeds(List.of(), TODAY.plusDays(1));
 
@@ -130,6 +130,18 @@ class DataRefreshTest {
         refresh.check(TODAY.plusDays(4));
         assertThat(report()).contains("Refused", "take it anyway: refresh accept <feed>",
                 "departures look moved by +60 min", "(for 3 days)");
+    }
+
+    @Test
+    void comparisonWithAProblemHoldsTheStoreAndSaysHowToReleaseIt() {
+        StoreComparison comparison = new StoreComparison(List.of("3 of 10 stations are gone"), List.of(), List.of(),
+                List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+        RefreshReport report = new RefreshReport(TODAY, "refresh", new RefreshState(Map.of()), List.of(), List.of(),
+                comparison, List.of(), List.of(), List.of());
+
+        assertThat(report.isHeld()).isTrue();
+        assertThat(report.text()).contains("HELD, needs a look", "3 of 10 stations are gone",
+                "Release it anyway: refresh release");
     }
 
     @Test
@@ -147,8 +159,7 @@ class DataRefreshTest {
     @Test
     void refusedVersionCanBeAcceptedByHand() throws Exception {
         refresh.updateFeeds(List.of(), TODAY);
-        served = zeta(DataRefreshTest::anHourLate);
-        etag = "\"v2\"";
+        lateVersion();
         refresh.updateFeeds(List.of(), TODAY);
 
         assertThat(refresh.run(List.of("accept", "zeta"), TODAY)).isEqualTo(DataRefresh.DONE);
@@ -161,8 +172,7 @@ class DataRefreshTest {
     void versionPutBackStaysUntilThePublisherHasANewerOne() throws Exception {
         refresh.updateFeeds(List.of(), TODAY);
         byte[] first = Files.readAllBytes(zip());
-        served = zeta(text -> text.replace("Zeta Hub", "Zeta Hub 2"));
-        etag = "\"v2\"";
+        newVersion(2);
         refresh.updateFeeds(List.of(), TODAY);
         assertThat(Files.readAllBytes(zip())).isEqualTo(served);
 
@@ -170,8 +180,7 @@ class DataRefreshTest {
         refresh.updateFeeds(List.of(), TODAY);
         assertThat(Files.readAllBytes(zip())).isEqualTo(first);
 
-        served = zeta(text -> text.replace("Zeta Hub", "Zeta Hub 3"));
-        etag = "\"v3\"";
+        newVersion(3);
         refresh.updateFeeds(List.of(), TODAY);
         assertThat(Files.readAllBytes(zip())).isEqualTo(served);
     }
@@ -267,8 +276,7 @@ class DataRefreshTest {
     @Test
     void acceptThatWasCutOffDoesNotStopTheNextRun() throws Exception {
         refresh.updateFeeds(List.of(), TODAY);
-        served = zeta(DataRefreshTest::anHourLate);
-        etag = "\"v2\"";
+        lateVersion();
         refresh.updateFeeds(List.of(), TODAY);
         assertThat(state().feed("zeta").held()).isTrue();
         // The zip went into place, but the state was not written any more
@@ -288,12 +296,14 @@ class DataRefreshTest {
             exchange.getResponseBody().flush();
             await(testOver, Duration.ofMinutes(1));
         });
-        refresh = refresh("alpha;http://localhost:" + server.getAddress().getPort() + "/stalls.zip\n" + feedLine());
+        refresh = refresh("alpha;http://localhost:" + server.getAddress().getPort() + "/stalls.zip\n" + feedLine(),
+                // Also the limit of the feed that doesn't stall, on a busy machine
+                Duration.ofSeconds(5));
 
         assertThat(refresh.updateFeeds(List.of(), TODAY)).isEqualTo(DataRefresh.DONE);
         testOver.countDown();
 
-        assertThat(state().feed("alpha").problem()).contains("not finished within 2 s");
+        assertThat(state().feed("alpha").problem()).contains("not finished within 5 s");
         assertThat(zip()).exists();
     }
 
@@ -301,8 +311,7 @@ class DataRefreshTest {
     void reportOfARunWithNothingNewNamesTheFeedsThatFail() throws Exception {
         refresh.updateFeeds(List.of(), TODAY);
         deployed();
-        served = zeta(DataRefreshTest::anHourLate);
-        etag = "\"v2\"";
+        lateVersion();
 
         assertThat(refresh.updateFeeds(List.of(), TODAY)).isEqualTo(DataRefresh.NOTHING_NEW);
 
@@ -314,8 +323,7 @@ class DataRefreshTest {
         refresh.updateFeeds(List.of(), TODAY);
         byte[] inUse = Files.readAllBytes(zip());
         refresh = refresh(feedLine() + "\nzeta;hold;" + TODAY.plusDays(1) + ";the new zip is the old timetable");
-        served = zeta(text -> text.replace("Zeta Hub", "Zeta Hub 2"));
-        etag = "\"v2\"";
+        newVersion(2);
 
         refresh.updateFeeds(List.of(), TODAY.plusDays(1));
         assertThat(Files.readAllBytes(zip())).isEqualTo(inUse);
@@ -345,6 +353,39 @@ class DataRefreshTest {
         server.stop(0);
 
         assertThat(refresh.updateFeeds(List.of(), TODAY)).isEqualTo(DataRefresh.FAILED);
+    }
+
+    // The feed has one of the refresh's starts, Basel SBB, so both stores are searched
+    @Test
+    void checkOfAStoreWithARenamedStopSearchesBothAndMapsTheOldId() throws Exception {
+        Path served = Files.createDirectories(tempDir.resolve("served"));
+        GtfsTestFixtures.load(served, "switzerland");
+        Path built = Files.createDirectories(tempDir.resolve("new"));
+        GtfsTestFixtures.loadEdited(built, "switzerland", text -> text.replaceAll("\\b8799999\\b", "8799999N"));
+        ReflectionTestUtils.setField(refresh, "servedStore", served.resolve("gtfs-store.bin"));
+        ReflectionTestUtils.setField(refresh, "engineDirectory", "../engine/target/release");
+
+        assertThat(refresh.check(TODAY)).isEqualTo(DataRefresh.DONE);
+
+        assertThat(built.resolve("moved-stations.tsv")).content()
+                .contains("switzerland:8799999\tswitzerland:8799999N");
+        // Under its new ID the station is neither gone nor new, and as many are reached from the start
+        assertThat(report()).contains("Stations reached with 2 changes: 1", "Swiss Start: 3 -> 3")
+                .doesNotContain("Stations gone", "New stations");
+    }
+
+    // state.json outlives the jar that wrote it
+    @Test
+    void stateWithNumbersThatAreNoLongerKeptIsStillRead() throws Exception {
+        Path file = Files.writeString(tempDir.resolve("state.json"), """
+                {"feeds": {"zeta": {"urlKey": "k", "held": false, "changes": [{"takenOver": "2026-02-01T00:00:00Z",
+                "source": "zeta", "forced": false, "notes": [],
+                "comparison": {"trainDaysAfter": 28, "lostAbroad": 2, "gainedStations": 3}}]}}}
+                """);
+
+        assertThat(RefreshState.read(file).feed("zeta").changes())
+                .extracting(change -> change.comparison().trainsPerDayAfter())
+                .containsExactly(1);
     }
 
     @Test
@@ -425,6 +466,11 @@ class DataRefreshTest {
         assertThat(asked).containsExactly("/a1.zip");
     }
 
+    private void lateVersion() throws IOException {
+        served = zeta(DataRefreshTest::anHourLate);
+        etag = "\"v2\"";
+    }
+
     /** Sends the zip of {@link #served}, after what {@code before} does with the path asked for; 404 for gone.zip. */
     private HttpServer publisher(Consumer<String> before) throws IOException {
         HttpServer publisher = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
@@ -494,11 +540,14 @@ class DataRefreshTest {
     }
 
     private DataRefresh refresh(String feedLine) throws IOException {
+        return refresh(feedLine, Duration.ofMinutes(1));
+    }
+
+    private DataRefresh refresh(String feedLine, Duration downloadTimeout) throws IOException {
         Path feedList = Files.writeString(tempDir.resolve("gtfs-feeds.txt"), feedLine);
         gtfsDir = tempDir.resolve("gtfs");
-        FeedGate gate = new FeedGate(new ThinningCheck(0.35), GtfsTestFixtures.countryLocator());
-        FeedDownloader downloader = new FeedDownloader(new MockEnvironment(), gate);
-        ReflectionTestUtils.setField(downloader, "downloadTimeout", DOWNLOAD_TIMEOUT);
+        FeedDownloader downloader = new FeedDownloader(new MockEnvironment(), GtfsTestFixtures.feedGate());
+        ReflectionTestUtils.setField(downloader, "downloadTimeout", downloadTimeout);
         GtfsDirectory gtfsDirectory = new GtfsDirectory(gtfsDir.toString());
         RefreshDownloads refreshDownloads =
                 new RefreshDownloads(downloader, gtfsDirectory, RefreshDownloads.feedDownloadExecutor());
@@ -507,7 +556,7 @@ class DataRefreshTest {
         DataRefresh created = new DataRefresh(new FeedRegistry(feedList.toString()), refreshDownloads, null,
                 GtfsTestFixtures.stationSanity(tempDir), gtfsDirectory);
         ReflectionTestUtils.setField(created, "directory", tempDir);
-        ReflectionTestUtils.setField(created, "command", "refresh");
+        ReflectionTestUtils.setField(created, "scriptName", "refresh");
         ReflectionTestUtils.setField(created, "storeFile", tempDir.resolve("new").resolve("gtfs-store.bin"));
         ReflectionTestUtils.setField(created, "servedStore", servedStore());
         return created;
@@ -516,7 +565,7 @@ class DataRefreshTest {
     /** The served store is the one built from the zips in use now. */
     private void deployed() throws IOException {
         List<Path> zips = List.of(zip());
-        BuildInfo.write(servedStore(), BinaryCacheStore.hash(zips), zips);
+        BuildInfo.write(servedStore(), ContentVersion.sha256(zips), zips);
     }
 
     private Path servedStore() {
@@ -540,14 +589,6 @@ class DataRefreshTest {
     }
 
     private byte[] zeta(UnaryOperator<String> edit) throws IOException {
-        Path folder = Files.createTempDirectory(tempDir, "zeta");
-        try (var files = Files.list(GtfsTestFixtures.resource("gtfs-mini/zeta"))) {
-            for (Path file : files.toList()) {
-                Files.writeString(folder.resolve(file.getFileName().toString()), edit.apply(Files.readString(file)));
-            }
-        }
-        Path zip = Files.createTempFile(tempDir, "served", ".zip");
-        GtfsTestFixtures.zipFolder(folder, zip);
-        return Files.readAllBytes(zip);
+        return Files.readAllBytes(GtfsTestFixtures.editedZip(tempDir, "zeta", (name, text) -> edit.apply(text)));
     }
 }

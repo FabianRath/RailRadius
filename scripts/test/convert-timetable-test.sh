@@ -8,17 +8,13 @@
 # station without a match, or matched far from where the timetable's distances put it, stops the run. Needs Node,
 # unzip and the JDK's jar.
 # Usage: scripts/test/convert-timetable-test.sh
-set -euo pipefail
-cd "$(dirname "$0")/../.."
-dir=$(mktemp -d)
-trap 'rm -rf "$dir"' EXIT
+source "$(dirname "$0")/lib.sh"
 fixture=scripts/test/convert-timetable
 convert() {
   node scripts/convert-timetable/convert.mjs vietnam --input "$fixture/timetables" --osm "$fixture/osm.json" \
     --matches "$dir/matches.txt" --days "$dir/days.txt" --out "$dir/gtfs_vietnam.zip"
 }
 
-fail() { echo "FAIL: $1" >&2; exit 1; }
 file() { unzip -p "$dir/gtfs_vietnam.zip" "$1" | tr -d '\r'; }
 printf 'other;T2;Mo\n' > "$dir/days.txt"
 printf 'other;Gamma;node/4\nvietnam;Gamma;node/30;Asia/Shanghai\n' > "$dir/matches.txt"
@@ -69,4 +65,12 @@ convert > /dev/null 2> "$dir/err.txt" && fail "a station in the wrong place did 
 grep -q 'Bêta – Gamma lie 1202 km apart, the train runs 70 km' "$dir/err.txt" \
   || fail "the wrong place was not named: $(cat "$dir/err.txt")"
 [[ ! -e "$dir/gtfs_vietnam.zip" ]] || fail "a stopped run wrote a zip"
+second='{"type": "node", "id": 5, "lat": 21.7, "lon": 105.9, "tags": {"name": "Beta", "railway": "station"}},'
+sed "s|\"elements\": \[|&$second|" "$fixture/osm.json" > "$dir/two.json"
+printf 'vietnam;Gamma;node/30;Asia/Shanghai\n' > "$dir/matches.txt"
+node scripts/convert-timetable/convert.mjs vietnam --input "$fixture/timetables" --osm "$dir/two.json" \
+  --matches "$dir/matches.txt" --days "$dir/days.txt" --out "$dir/gtfs_vietnam.zip" > /dev/null 2> "$dir/err.txt" \
+  && fail "a name of two stations far apart did not stop the run"
+grep -q 'vietnam;Bêta: 2 OSM stations of this name' "$dir/err.txt" \
+  || fail "the two stations were not named: $(cat "$dir/err.txt")"
 echo "convert-timetable: OK"

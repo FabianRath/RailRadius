@@ -93,11 +93,10 @@ final class StationCalls {
     }
 
     Trains trains(int station) {
-        int calls = firstCall[station + 1] - firstCall[station];
         IntList trips = new IntList();
         IntList minutes = new IntList();
         IntList neighbors = new IntList();
-        for (int call = firstCall[station]; call < firstCall[station] + calls; call++) {
+        for (int call = firstCall[station]; call < firstCall[station + 1]; call++) {
             int feed = feedOf(call);
             TripColumns columns = feeds.get(feed);
             int stop = stops[call] - feedFirstStop[feed];

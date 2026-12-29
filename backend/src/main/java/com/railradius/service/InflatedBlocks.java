@@ -4,22 +4,17 @@ import java.io.IOException;
 import java.io.InputStream;
 
 /**
- * A file of a zip in large blocks. Each block leaves room in front of its data for the row that the block before cut
- * off, and a byte behind it.
+ * A file of a zip in large blocks, each read into the same buffer. A block leaves room in front of its data for the row
+ * that the block before cut off, and a byte behind it.
  */
 final class InflatedBlocks implements AutoCloseable {
 
     private static final int HEADROOM = 1 << 16;
     private static final int DATA_BYTES = 1 << 19;
 
-    /** Data from {@link #headroom} to before end. */
-    record Block(byte[] bytes, int end) {}
-
     private final InputStream in;
     private final int headroom;
-    private final int dataBytes;
-    private byte[] free;
-    private boolean finished;
+    private final byte[] buffer;
 
     InflatedBlocks(InputStream in) {
         this(in, HEADROOM, DATA_BYTES);
@@ -29,7 +24,7 @@ final class InflatedBlocks implements AutoCloseable {
     InflatedBlocks(InputStream in, int headroom, int dataBytes) {
         this.in = in;
         this.headroom = headroom;
-        this.dataBytes = dataBytes;
+        this.buffer = new byte[headroom + dataBytes + 1];
     }
 
     /** Where a block's data starts. */
@@ -37,19 +32,15 @@ final class InflatedBlocks implements AutoCloseable {
         return headroom;
     }
 
-    /** The next block, or null at the end of the file. */
-    Block next() throws IOException {
-        if (finished) return null;
-        byte[] array = free == null ? new byte[headroom + dataBytes + 1] : free;
-        free = null;
-        int end = headroom + in.readNBytes(array, headroom, dataBytes);
-        finished = end == headroom;
-        return finished ? null : new Block(array, end);
+    /** Holds the data of the block read last, from {@link #headroom} on. */
+    byte[] buffer() {
+        return buffer;
     }
 
-    /** Takes back the array of a block that was read. */
-    void recycle(byte[] array) {
-        free = array;
+    /** Reads the next block; where its data ends, or -1 at the end of the file. */
+    int next() throws IOException {
+        int end = headroom + in.readNBytes(buffer, headroom, buffer.length - headroom - 1);
+        return end == headroom ? -1 : end;
     }
 
     @Override

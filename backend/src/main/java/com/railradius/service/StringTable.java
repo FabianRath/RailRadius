@@ -22,8 +22,13 @@ final class StringTable {
         });
     }
 
+    /** The strings by index. */
+    PackedStrings packed() {
+        return PackedStrings.of(strings);
+    }
+
     void writeTo(BinaryBlocks.Writer out) throws IOException {
-        PackedStrings.of(strings).writeTo(out);
+        packed().writeTo(out);
     }
 
     /** The strings by index, decoded once, so equal strings share one instance (S16). */

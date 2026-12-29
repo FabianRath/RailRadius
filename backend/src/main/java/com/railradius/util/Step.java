@@ -40,7 +40,7 @@ public final class Step<T> implements Runnable {
     }
 
     /** Names the thread that does nothing but this step. */
-    public void setRunner(Thread runner) {
+    void setRunner(Thread runner) {
         this.runner = runner;
     }
 
@@ -61,17 +61,13 @@ public final class Step<T> implements Runnable {
         }
     }
 
-    public synchronized boolean isDone() {
-        return done;
-    }
-
     /** Waits until the step is done, well or not, however often this thread is interrupted, which it stays. */
     public synchronized void await() {
         boolean interrupted = false;
         while (!done && (runner == null || runner.isAlive())) {
             try {
                 wait(LIFE_CHECK_MS);
-            } catch (InterruptedException e) {
+            } catch (InterruptedException _) {
                 interrupted = true;
             }
         }
@@ -87,7 +83,7 @@ public final class Step<T> implements Runnable {
     }
 
     /** Waits for the step and returns its result, or throws what it threw. */
-    public T join() {
+    public synchronized T join() {
         Throwable thrown = failure();
         if (thrown instanceof RuntimeException e) throw e;
         if (thrown instanceof Error e) throw e;

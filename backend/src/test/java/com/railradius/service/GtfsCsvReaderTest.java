@@ -18,6 +18,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -29,6 +31,7 @@ class GtfsCsvReaderTest {
     private static final List<String> NAMES = List.of("trip_id", "stop_id", "departure_time", "stop_sequence");
     private static final int[] BLOCK_BYTES = {1, 2, 3, 7, 16, 61, 1000};
     private static final int[] HEADROOMS = {0, 1, 8, 64};
+    private static final Pattern EIGHT_DIGITS = Pattern.compile("[0-9]{8}");
     // Pieces that make up fields: plain ones, and every trap known (quotes, blanks, control characters, broken UTF-8)
     private static final byte[][] PLAIN = bytes("T1", "T2", "T10", "trip-with-a-long-id-1", "trip-with-a-long-id-2",
             "a", "8:05:00", "08:05:00", "25:61:07", "12", "007", "3", "20260131", "20260230", "20261301");
@@ -72,12 +75,14 @@ class GtfsCsvReaderTest {
 
     private static void assertSameRows(byte[] file, int headroom, int blockBytes, Random random) throws IOException {
         List<List<String>> rows = PlainCsvReader.rows(file);
-        String description = "headroom %d, blocks of %d, file %s".formatted(headroom, blockBytes, readable(file));
+        Supplier<String> description =
+                () -> "headroom %d, blocks of %d, file %s".formatted(headroom, blockBytes, readable(file));
         Set<String> ids = new LinkedHashSet<>();
         for (List<String> row : rows) {
             for (String field : row) if (field != null && random.nextInt(3) == 0) ids.add(field);
         }
         KnownIds knownIds = new KnownIds(ids);
+        List<String> idList = List.copyOf(ids);
         GtfsCsvReader.SharedTexts shared = new GtfsCsvReader.SharedTexts();
         int idColumn = random.nextInt(2);
         InflatedBlocks blocks = new InflatedBlocks(new ByteArrayInputStream(file), headroom, blockBytes);
@@ -94,7 +99,7 @@ class GtfsCsvReaderTest {
                 assertThat(csv.next()).as(description).isTrue();
                 if (random.nextInt(4) != 0) {
                     String id = idColumn < columns ? value(rows.get(r), idColumn) : null;
-                    int expected = id == null ? KnownIds.UNKNOWN : List.copyOf(ids).indexOf(id);
+                    int expected = id == null ? KnownIds.UNKNOWN : idList.indexOf(id);
                     assertThat(csv.indexIn(idColumn < columns ? idColumn : -1, knownIds)).as(description)
                             .isEqualTo(expected);
                 }
@@ -117,10 +122,11 @@ class GtfsCsvReaderTest {
     }
 
     private static int epochDay(String value) {
+        // Almost no field is a date, and a failed parse costs an exception
+        if (value == null || !EIGHT_DIGITS.matcher(value).matches()) return GtfsCsvReader.NO_DAY;
         try {
-            return value == null ? GtfsCsvReader.NO_DAY
-                    : (int) LocalDate.parse(value, DateTimeFormatter.BASIC_ISO_DATE).toEpochDay();
-        } catch (DateTimeParseException e) {
+            return (int) LocalDate.parse(value, DateTimeFormatter.BASIC_ISO_DATE).toEpochDay();
+        } catch (DateTimeParseException _) {
             return GtfsCsvReader.NO_DAY;
         }
     }

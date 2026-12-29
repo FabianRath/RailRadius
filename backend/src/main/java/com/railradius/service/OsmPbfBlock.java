@@ -2,6 +2,9 @@ package com.railradius.service;
 
 import com.railradius.service.OsmObjects.Info;
 import com.railradius.service.OsmObjects.Text;
+import com.railradius.service.OsmPbfFormat.Blob;
+import com.railradius.service.OsmPbfFormat.Block;
+import com.railradius.service.OsmPbfFormat.InfoField;
 
 import java.io.IOException;
 import java.util.Arrays;
@@ -15,14 +18,6 @@ import java.util.zip.Inflater;
  */
 final class OsmPbfBlock {
 
-    static final int GROUP_NODE = 1, GROUP_DENSE = 2, GROUP_WAY = 3, GROUP_RELATION = 4;
-
-    private static final int BLOB_RAW = 1, BLOB_RAW_SIZE = 2, BLOB_ZLIB = 3;
-    private static final int BLOCK_STRINGS = 1, BLOCK_GROUP = 2, BLOCK_GRANULARITY = 17;
-    private static final int BLOCK_DATE_GRANULARITY = 18, BLOCK_LAT_OFFSET = 19, BLOCK_LON_OFFSET = 20;
-    private static final int STRING = 1;
-    private static final int INFO_VERSION = 1, INFO_TIMESTAMP = 2, INFO_CHANGESET = 3, INFO_USER_ID = 4, INFO_USER = 5;
-    private static final int INFO_VISIBLE = 6;
     private static final int NANODEG_PER_E7 = 100, MS_PER_SECOND = 1000;
     private static final Text NO_TEXT = new Text(new byte[0]);
 
@@ -61,12 +56,12 @@ final class OsmPbfBlock {
         ProtobufCursor block = new ProtobufCursor().at(data, 0, size), nested = new ProtobufCursor();
         while (block.next()) {
             switch (block.field()) {
-                case BLOCK_STRINGS -> strings(block.open(nested));
-                case BLOCK_GROUP -> addGroup(block.open(nested));
-                case BLOCK_GRANULARITY -> granularity = block.varint();
-                case BLOCK_DATE_GRANULARITY -> dateGranularity = block.varint();
-                case BLOCK_LAT_OFFSET -> latOffset = block.varint();
-                case BLOCK_LON_OFFSET -> lonOffset = block.varint();
+                case Block.STRINGS -> strings(block.open(nested));
+                case Block.GROUP -> addGroup(block.open(nested));
+                case Block.GRANULARITY -> granularity = block.varint();
+                case Block.DATE_GRANULARITY -> dateGranularity = block.varint();
+                case Block.LAT_OFFSET -> latOffset = block.varint();
+                case Block.LON_OFFSET -> lonOffset = block.varint();
                 default -> block.skip();
             }
         }
@@ -114,17 +109,6 @@ final class OsmPbfBlock {
         }
     }
 
-    /** Like {@link #each}, but steps over messages of other kinds: for a file whose blocks may mix them. */
-    void eachAmongOthers(int groupField, Consumer<ProtobufCursor> action) {
-        ProtobufCursor group = new ProtobufCursor(), message = new ProtobufCursor();
-        for (int g = 0; g < groupCount; g++) {
-            group(g, group);
-            while (group.next()) {
-                if (group.field() == groupField) action.accept(group.open(message)); else group.skip();
-            }
-        }
-    }
-
     long latE7(long coded) {
         return (latOffset + granularity * coded) / NANODEG_PER_E7;
     }
@@ -144,12 +128,12 @@ final class OsmPbfBlock {
         Text user = NO_TEXT;
         while (message.next()) {
             switch (message.field()) {
-                case INFO_VERSION -> version = (int) message.varint();
-                case INFO_TIMESTAMP -> timestamp = seconds(message.varint());
-                case INFO_CHANGESET -> changeset = message.varint();
-                case INFO_USER_ID -> userId = (int) message.varint();
-                case INFO_USER -> user = text((int) message.varint());
-                case INFO_VISIBLE -> checkVisible(message.varint());
+                case InfoField.VERSION -> version = (int) message.varint();
+                case InfoField.TIMESTAMP -> timestamp = seconds(message.varint());
+                case InfoField.CHANGESET -> changeset = message.varint();
+                case InfoField.USER_ID -> userId = (int) message.varint();
+                case InfoField.USER -> user = text((int) message.varint());
+                case InfoField.VISIBLE -> checkVisible(message.varint());
                 default -> message.skip();
             }
         }
@@ -164,7 +148,7 @@ final class OsmPbfBlock {
     private void strings(ProtobufCursor table) {
         ProtobufCursor string = new ProtobufCursor();
         while (table.next()) {
-            if (table.field() != STRING) {
+            if (table.field() != Block.STRING) {
                 table.skip();
                 continue;
             }
@@ -187,23 +171,26 @@ final class OsmPbfBlock {
         groupEnds[groupCount++] = group.end();
     }
 
+    /** Makes room for a blob's content; the array of the block before is kept if it is large enough. */
+    private void resize(int bytes) {
+        if (data.length < bytes) data = new byte[bytes];
+        size = bytes;
+    }
+
     private void inflate(byte[] file, int start, int length) throws IOException {
-        byte[] content = data;
-        data = file;
         ProtobufCursor blob = new ProtobufCursor().at(file, start, start + length), bytes = new ProtobufCursor();
         int rawSize = -1, zlibStart = -1, zlibEnd = -1;
         while (blob.next()) {
             switch (blob.field()) {
-                case BLOB_RAW_SIZE -> rawSize = (int) blob.varint();
-                case BLOB_ZLIB -> {
+                case Blob.RAW_SIZE -> rawSize = (int) blob.varint();
+                case Blob.ZLIB -> {
                     blob.open(bytes);
                     zlibStart = bytes.start();
                     zlibEnd = bytes.end();
                 }
-                case BLOB_RAW -> {
+                case Blob.RAW -> {
                     blob.open(bytes);
-                    size = bytes.end() - bytes.start();
-                    data = content.length < size ? new byte[size] : content;
+                    resize(bytes.end() - bytes.start());
                     System.arraycopy(file, bytes.start(), data, 0, size);
                     return;
                 }
@@ -211,8 +198,7 @@ final class OsmPbfBlock {
             }
         }
         if (zlibStart < 0 || rawSize < 0) throw new IOException("A block is neither raw nor zlib-compressed");
-        data = content.length < rawSize ? new byte[rawSize] : content;
-        size = rawSize;
+        resize(rawSize);
         inflater.reset();
         inflater.setInput(file, zlibStart, zlibEnd - zlibStart);
         try {

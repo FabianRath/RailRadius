@@ -1,4 +1,4 @@
-import { normalized } from './result-list-rules.js';
+import { normalized } from './util.js';
 
 // View maths of the admin network graph (#325). Positions are a Float32Array of x, y pairs from the layout;
 // a view maps them to the canvas as `position * scale + offset`, with x and y swapped when it is `turned`.
@@ -18,18 +18,29 @@ export function boundsOf(positions) {
 // Turning the layout a quarter only pays when it fits at least this much larger, so a fit that follows the layout
 // as it moves doesn't flip back and forth.
 const TURN_GAIN = 1.15;
+// Fitting a few stations stops at this scale instead of spreading them over the whole canvas.
+const MAX_FIT_SCALE = 4;
+const FIT_PADDING_PX = 40;
 
-/** Fits the layout into the canvas, turned a quarter (`turned`: x and y swapped) when that shows it larger. */
+/**
+ * Fits the layout into the canvas, at most at MAX_FIT_SCALE, turned a quarter (`turned`: x and y swapped) when that
+ * shows it larger.
+ */
 export function fitView(bounds, width, height, padding) {
     const scaleOf = (spanX, spanY) => Math.min(Math.max(1, width - 2 * padding) / Math.max(1, spanX),
         Math.max(1, height - 2 * padding) / Math.max(1, spanY));
     const spanX = bounds.maxX - bounds.minX;
     const spanY = bounds.maxY - bounds.minY;
     const turned = scaleOf(spanY, spanX) > TURN_GAIN * scaleOf(spanX, spanY);
-    const scale = turned ? scaleOf(spanY, spanX) : scaleOf(spanX, spanY);
+    const scale = Math.min(MAX_FIT_SCALE, turned ? scaleOf(spanY, spanX) : scaleOf(spanX, spanY));
     const centreX = turned ? (bounds.minY + bounds.maxY) / 2 : (bounds.minX + bounds.maxX) / 2;
     const centreY = turned ? (bounds.minX + bounds.maxX) / 2 : (bounds.minY + bounds.maxY) / 2;
     return { scale, turned, offsetX: width / 2 - centreX * scale, offsetY: height / 2 - centreY * scale };
+}
+
+/** The view of a canvas of that size that shows all the positions. */
+export function fittedView(positions, { width, height }) {
+    return fitView(boundsOf(positions), width, height, FIT_PADDING_PX);
 }
 
 /**
@@ -109,7 +120,7 @@ export function subgraphEdges(edges, nodeCount, nodes) {
     return Int32Array.from(kept);
 }
 
-/** Stations whose folded name (`normalized` of `result-list-rules`) contains the query: exact names first, then
+/** Stations whose folded name (`normalized` of `util`) contains the query: exact names first, then
  * names starting with it, each by links. */
 export function findStations(foldedNames, degrees, query, limit) {
     const wanted = normalized(query).trim();
@@ -145,6 +156,20 @@ export function feedColours(stationIds, colourCount) {
             others: others.map(([source, count]) => ({ source, count })) });
     }
     return { colours, legend };
+}
+
+/**
+ * The links grouped by the colour they are drawn in, each group as consecutive index pairs: first the links between
+ * two colours, then those inside colour 0 to `colourCount` (the shared one of the other feeds).
+ */
+export function linksByColour(edges, colours, colourCount) {
+    const groups = Array.from({ length: colourCount + 2 }, () => []);
+    for (let link = 0; link < edges.length; link += 2) {
+        const from = edges[link];
+        const to = edges[link + 1];
+        groups[colours[from] === colours[to] ? colours[from] + 1 : 0].push(from, to);
+    }
+    return groups.map(pairs => Int32Array.from(pairs));
 }
 
 /**

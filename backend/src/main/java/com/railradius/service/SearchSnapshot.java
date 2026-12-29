@@ -42,9 +42,6 @@ final class SearchSnapshot {
 
     // The recordings' own, below the most a search may have: more rounds would only make them longer
     private static final int MAX_TRANSFERS = 5;
-    // The API's defaults for a request without a transfer window
-    private static final int MIN_TRANSFER_MINUTES = 0;
-    private static final int MAX_TRANSFER_MINUTES = 180;
     // Relative to backend/, where Maven runs the main
     private static final Path BENCH_FILE = Path.of("../docs/bench-stations.txt");
     private static final String DEFAULT_ENGINE_DIR = "../engine/target/release";
@@ -101,43 +98,29 @@ final class SearchSnapshot {
             for (int maxTransfers = 0; maxTransfers <= MAX_TRANSFERS; maxTransfers++) {
                 out.write("## " + startId + " maxTransfers " + maxTransfers + "\n");
                 // No deadline: the oracle must answer every search, however slow the machine
-                SearchOptions options = new SearchOptions(startId, maxTransfers, MIN_TRANSFER_MINUTES,
-                        MAX_TRANSFER_MINUTES, mode, horizon);
+                SearchOptions options = new SearchOptions(startId, maxTransfers,
+                        SearchOptions.DEFAULT_MIN_TRANSFER_MINUTES,
+                        SearchOptions.DEFAULT_MAX_TRANSFER_MINUTES, mode, horizon);
                 CompactResult result =
                         search.search(options, NativeReachabilitySearch.NO_DEADLINE, roundPaths -> {});
-                Map<String, List<CompactResult.PathSummary>> pathsByStation = new TreeMap<>();
-                result.forEachStation(pathsByStation::put);
-                for (Map.Entry<String, List<CompactResult.PathSummary>> station : pathsByStation.entrySet()) {
-                    for (CompactResult.PathSummary path : station.getValue()) {
-                        out.write(line(result, startId, station.getKey(), path) + "\n");
-                    }
+                Map<String, CompactResult.PathSummary> pathByStation = new TreeMap<>();
+                result.forEachStation(pathByStation::put);
+                for (Map.Entry<String, CompactResult.PathSummary> station : pathByStation.entrySet()) {
+                    out.write(line(result, startId, station.getKey(), station.getValue()) + "\n");
                 }
             }
         }
     }
 
-    /** {@link #write} from every station of the graph, by ID. */
-    void writeEveryStation(Writer out) throws IOException {
-        write(graph.getAllStations().keySet().stream().sorted().toList(), out);
-    }
-
-    private String line(CompactResult result, String startId, String stationId, CompactResult.PathSummary summary) {
-        String line = pathFields(result, startId, stationId, summary);
-        return summary.estimated() ? line + FIELD_SEPARATOR + ESTIMATED : line;
-    }
-
-    private String pathFields(CompactResult result, String startId, String stationId,
-                              CompactResult.PathSummary summary) {
-        CompactResult.RideList rideList = result.rideList(stationId, summary.transfers());
+    private String line(CompactResult result, String startId, String stationId, CompactResult.PathSummary path) {
+        CompactResult.RideList rideList = result.rideList(stationId);
         List<CompactResult.Ride> rides = rideList.rides();
-        if (rideFormat == RideFormat.STORE_POSITIONS) {
-            return String.join(FIELD_SEPARATOR, stationId, String.valueOf(summary.transfers()),
-                    String.valueOf(summary.durationMinutes()), positions(rides), days(rideList.runningDays()));
-        }
-        return String.join(FIELD_SEPARATOR, stationId, String.valueOf(summary.transfers()),
-                String.valueOf(summary.durationMinutes()),
-                String.join(" ", CompactResult.stationIds(result.served().lines(), startId, rides)),
-                stationsAndTimes(result.served().store(), rides), days(rideList.runningDays()));
+        String rideText = rideFormat == RideFormat.STORE_POSITIONS ? positions(rides)
+                : String.join(" ", CompactResult.stationIds(result.served().lines(), startId, rides))
+                        + FIELD_SEPARATOR + stationsAndTimes(result.served().store(), rides);
+        String line = String.join(FIELD_SEPARATOR, stationId, String.valueOf(path.transfers()),
+                String.valueOf(path.durationMinutes()), rideText, days(rideList.runningDays()));
+        return path.estimated() ? line + FIELD_SEPARATOR + ESTIMATED : line;
     }
 
     /** Each ride as trip, board event and alight event. */
@@ -232,7 +215,7 @@ final class SearchSnapshot {
         List<String> unknown = startIds.stream().filter(id -> graph.getStation(id) == null).toList();
         if (!unknown.isEmpty()) throw new IllegalArgumentException("Not in the cache file: " + unknown);
         NativeReachabilitySearch search =
-                new NativeReachabilitySearch(graph, args.length == 6 ? args[5] : DEFAULT_ENGINE_DIR);
+                new NativeReachabilitySearch(graph, args.length == 6 ? args[5] : DEFAULT_ENGINE_DIR, 1);
         try (Writer out = writer(Path.of(args[3]))) {
             new SearchSnapshot(graph, search, rideFormat, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS)
                     .write(startIds, out);

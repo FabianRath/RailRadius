@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -10,7 +11,7 @@ import java.util.Map;
 
 /**
  * What station names in the interface languages are made from (#205), written by {@link StationNameSources} and read
- * by the server at start ({@link StationNameLocalizer}): small, as it holds only names that differ from the local one.
+ * by the server ({@link StationNameLocalizer}): small, as it holds only names that differ from the local one.
  *
  * @param languages the interface languages it was built for
  * @param places    cities and towns whose Wikipedia title in a language differs from their local name
@@ -21,7 +22,9 @@ record StationNameData(List<String> languages, List<Place> places, List<OsmStati
 
     static final StationNameData EMPTY = new StationNameData(List.of(), List.of(), List.of());
 
-    private static final ObjectMapper JSON = JsonMapper.builder().build();
+    // A file without one of the fields is as unreadable as a damaged one
+    private static final ObjectMapper JSON =
+            JsonMapper.builder().enable(DeserializationFeature.FAIL_ON_NULL_CREATOR_PROPERTIES).build();
 
     /**
      * @param city  a city, else a town: how far from it a station may lie and still be named after it

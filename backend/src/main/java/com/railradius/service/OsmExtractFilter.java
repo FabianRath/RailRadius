@@ -3,6 +3,7 @@ package com.railradius.service;
 import com.railradius.service.OsmObjects.Node;
 import com.railradius.service.OsmObjects.Relation;
 import com.railradius.service.OsmObjects.Way;
+import com.railradius.service.OsmPbfFormat.Group;
 import com.railradius.service.OsmPbfSections.Type;
 import lombok.extern.slf4j.Slf4j;
 
@@ -50,6 +51,18 @@ public final class OsmExtractFilter {
 
         int rules(Type type) {
             return ruleBits[type.ordinal()];
+        }
+
+        /** Notes the nodes and ways a written relation refers to, for their passes. */
+        void keepMembers(Relation relation) {
+            for (int m = 0; m < relation.memberIds().length; m++) {
+                long id = relation.memberIds()[m];
+                switch (Type.values()[relation.memberTypes()[m]]) {
+                    case NODE -> nodeBuilder.add(id);
+                    case WAY -> wayBuilder.add(id);
+                    case RELATION -> { }
+                }
+            }
         }
     }
 
@@ -176,7 +189,7 @@ public final class OsmExtractFilter {
         List<long[]> relationLinks = new ArrayList<>();
         OsmTaggedObject relation = new OsmTaggedObject(block);
         IdOrder order = new IdOrder();
-        block.each(OsmPbfBlock.GROUP_RELATION, message -> {
+        block.each(Group.RELATION, message -> {
             relation.open(message);
             order.next(relation.id());
             int matched = relation.matching(blockRules);
@@ -193,7 +206,7 @@ public final class OsmExtractFilter {
         List<List<Relation>> selected = perCopy();
         OsmTaggedObject relation = new OsmTaggedObject(block);
         IdOrder order = new IdOrder();
-        block.each(OsmPbfBlock.GROUP_RELATION, message -> {
+        block.each(Group.RELATION, message -> {
             relation.open(message);
             order.next(relation.id());
             Relation whole = null;
@@ -209,16 +222,7 @@ public final class OsmExtractFilter {
     private void takeRelations(Selected<Relation> selected) {
         for (int c = 0; c < copies.size(); c++) {
             Copy copy = copies.get(c);
-            for (Relation relation : selected.byCopy().get(c)) {
-                for (int m = 0; m < relation.memberIds().length; m++) {
-                    long id = relation.memberIds()[m];
-                    switch (relation.memberTypes()[m]) {
-                        case OsmTaggedObject.MEMBER_NODE -> copy.nodeBuilder.add(id);
-                        case OsmTaggedObject.MEMBER_WAY -> copy.wayBuilder.add(id);
-                        default -> { }
-                    }
-                }
-            }
+            selected.byCopy().get(c).forEach(copy::keepMembers);
             copy.writer.relations(selected.byCopy().get(c));
         }
     }
@@ -229,7 +233,7 @@ public final class OsmExtractFilter {
         List<IdSet.Walk> referenced = copies.stream().map(copy -> copy.ways.new Walk()).toList();
         OsmTaggedObject way = new OsmTaggedObject(block);
         IdOrder order = new IdOrder();
-        block.each(OsmPbfBlock.GROUP_WAY, message -> {
+        block.each(Group.WAY, message -> {
             way.open(message);
             order.next(way.id());
             int matched = way.matching(blockRules);
@@ -259,7 +263,7 @@ public final class OsmExtractFilter {
         List<List<Node>> selected = perCopy();
         NodeColumns nodes = columns.get();
         IdOrder order = new IdOrder();
-        block.each(OsmPbfBlock.GROUP_DENSE, dense -> {
+        block.each(Group.DENSE, dense -> {
             nodes.open(dense);
             for (int i = 0; i < nodes.count(); i++) order.next(nodes.id(i));
             for (int c = 0; c < copies.size(); c++) {

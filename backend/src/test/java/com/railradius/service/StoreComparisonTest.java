@@ -36,6 +36,14 @@ class StoreComparisonTest {
     }
 
     @Test
+    void stationsThatAreGoneAreAProblem() {
+        StoreSummary after = store(Map.of("a", 100, "b", 20), START, TOWN);
+
+        assertThat(StoreComparison.of(before, after, List.of("a", "b"), Map.of()).problems())
+                .contains("1 of 3 stations are gone");
+    }
+
+    @Test
     void stationsThatNoLongerMergeAreListed() {
         StoreSummary after = store(Map.of("a", 100, "b", 20), START, TOWN, VILLAGE,
                 new ServedPlace("c:9", "Town station", 50.501, 10.0));

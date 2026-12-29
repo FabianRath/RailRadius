@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.dto.JourneyLeg;
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -33,14 +34,15 @@ class WorldFeedFixesTest {
         RailNetwork network = GtfsTestFixtures.network(tempDir, "testthai");
 
         // Bangkok's 06:00 is the reference clock's 00:00 (#242), so the runs leave 0, 20, 40, 60 and 90 min after it
-        assertThat(TestNetwork.connections(network, "testthai:TB", "testthai:TN"))
-                .filteredOn(connection -> connection.getTripId().startsWith("testthai:TT2"))
-                .extracting(connection -> connection.getDepartureTimeSeconds() / 60)
+        List<TestNetwork.Leg> headways = TestNetwork.legs(network, "testthai:TB", "testthai:TN").stream()
+                .filter(connection -> connection.tripId().startsWith("testthai:TT2"))
+                .toList();
+        assertThat(headways)
+                .extracting(connection -> connection.departureSeconds() / 60)
                 .containsExactlyInAnyOrder(0, 20, 40, 60, 90);
-        assertThat(TestNetwork.connections(network, "testthai:TB", "testthai:TN"))
-                .filteredOn(connection -> connection.getTripId().startsWith("testthai:TT2"))
-                .allSatisfy(connection -> assertThat(connection.getArrivalTimeSeconds()
-                        - connection.getDepartureTimeSeconds()).isEqualTo(30 * 60));
+        assertThat(headways)
+                .allSatisfy(connection -> assertThat(connection.arrivalSeconds()
+                        - connection.departureSeconds()).isEqualTo(30 * 60));
     }
 
     @Test
@@ -49,13 +51,11 @@ class WorldFeedFixesTest {
 
         // TT7 leaves Bangkok at 16:00 (600 min on the reference clock) and reaches Ayutthaya at 17:30; Rangsit, with
         // blank times, lies 29 of the 70 km between them. Siam, untimed after the last timed stop, is left out
-        assertThat(TestNetwork.connections(network, "testthai:TB", "testthai:TN"))
-                .filteredOn(connection -> connection.getTripId().equals("testthai:TT7"))
-                .extracting(connection -> connection.getArrivalTimeSeconds() / 60)
-                .containsExactly(638);
-        assertThat(TestNetwork.connections(network, "testthai:TN", "testthai:TA"))
-                .extracting(connection -> connection.getDepartureTimeSeconds() / 60,
-                        connection -> connection.getArrivalTimeSeconds() / 60)
+        assertThat(minutesOf(network, "testthai:TT7", "testthai:TB", "testthai:TN"))
+                .containsExactly(tuple(10 * 60, 638));
+        assertThat(TestNetwork.legs(network, "testthai:TN", "testthai:TA"))
+                .extracting(connection -> connection.departureSeconds() / 60,
+                        connection -> connection.arrivalSeconds() / 60)
                 .containsExactly(tuple(638, 690));
         assertThat(network.getStation("testthai:TS")).isNull();
     }
@@ -66,11 +66,8 @@ class WorldFeedFixesTest {
 
         assertThat(graph.getStation("testthai:TB").getName()).isEqualTo("Bangkok");
         assertThat(graph.getStation("testthai:TN").getName()).isEqualTo("Rangsit");
-        assertThat(graph.served().translatedNamesOf("testthai:TB")).contains("กรุงเทพ");
-        TimetableStore store = graph.served().store();
-        int trip = IntStream.range(0, store.tripCount())
-                .filter(t -> store.tripId(t).equals("testthai:TT1")).findFirst().orElseThrow();
-        TripInfo info = graph.served().tripInfo(trip).orElseThrow();
+        assertThat(GtfsTestFixtures.found(graph, "กรุงเทพ")).containsExactly("testthai:TB");
+        TripInfo info = GtfsTestFixtures.tripInfo(graph.served(), "testthai:TT1").orElseThrow();
         assertThat(info.operator()).isEqualTo("Thai Rail");
         assertThat(info.headsign()).isEqualTo("Ayutthaya");
     }
@@ -121,6 +118,16 @@ class WorldFeedFixesTest {
     // By Berlin's clock KT1 leaves the evening before all year, KT2 only in winter and on 25 October, whose night is
     // an hour longer: both trips have a part that moves by 17 h, on other days
     @Test
+    void aJourneysTimesAreThoseOfTheStationsClocks() throws IOException {
+        TransitGraph graph = GtfsTestFixtures.load(tempDir, LocalDate.of(2026, 10, 10), "testkorea");
+        CompactResult result = GtfsTestFixtures.liveResult(graph, "testkorea:KA", 0);
+
+        assertThat(new JourneyLegBuilder().toReachableStation(result, "testkorea:KC").orElseThrow().getLegs())
+                .extracting(JourneyLeg::getDepartureTime, JourneyLeg::getArrivalTime)
+                .containsExactly(tuple("11:00:00", "11:05:00"));
+    }
+
+    @Test
     void twoTrainsOfOneServiceKeepTheirOwnDaysWhereTheClocksChange() throws IOException {
         RailNetwork network = GtfsTestFixtures.network(tempDir, "testkorea");
 
@@ -170,15 +177,15 @@ class WorldFeedFixesTest {
         TransitGraph graph = GtfsTestFixtures.load(tempDir, "testchina");
 
         assertThat(graph.getStation("testchina:CB").getName()).isEqualTo("Xuzhoudong");
-        assertThat(graph.getTranslatedNames("testchina:CB")).containsExactly("徐州东");
+        assertThat(GtfsTestFixtures.found(graph, "徐州东")).containsExactly("testchina:CB");
     }
 
     /** Departure and arrival of the trip's connections between the two stations, in minutes since midnight. */
     private static List<Tuple> minutesOf(RailNetwork network, String tripId, String fromStopId, String toStopId) {
-        return TestNetwork.connections(network, fromStopId, toStopId).stream()
-                .filter(connection -> connection.getTripId().equals(tripId))
-                .map(connection -> tuple(connection.getDepartureTimeSeconds() / 60,
-                        connection.getArrivalTimeSeconds() / 60))
+        return TestNetwork.legs(network, fromStopId, toStopId).stream()
+                .filter(connection -> connection.tripId().equals(tripId))
+                .map(connection -> tuple(connection.departureSeconds() / 60,
+                        connection.arrivalSeconds() / 60))
                 .toList();
     }
 }

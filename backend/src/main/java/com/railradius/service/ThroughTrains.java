@@ -22,6 +22,9 @@ final class ThroughTrains {
     private static final int MAX_PARTS = 8;
     private static final String PART_SEPARATOR = "+";
 
+    /** A part of a joined train: the trip from stop first to stop end, dayShift days after the first part's. */
+    private record Section(Trip trip, int first, int end, int dayShift) {}
+
     private final RailNetwork network;
     private final List<Trip> trips;
     // By trip, only of those that run on
@@ -41,7 +44,6 @@ final class ThroughTrains {
         ThroughTrains through = new ThroughTrains(trips, network);
         ThroughTrainLinks.find(trips, seatPairs, network).forEach(through::addLink);
         for (int trip = 0; trip < trips.size(); trip++) through.addTrainsStartingWith(trip);
-        through.shareInfos();
         return through.result;
     }
 
@@ -52,17 +54,6 @@ final class ThroughTrains {
         daysAsLaterPart[link.to()] = known == null ? days : known.union(days);
     }
 
-    /** One trip ID has one info: where parts are joined in several ways, that of the last. */
-    private void shareInfos() {
-        Map<String, TripInfo> infos = new HashMap<>();
-        for (int trip = 0; trip < joinedTrips.tripCount(); trip++) {
-            infos.put(joinedTrips.id(trip), joinedTrips.info(trip));
-        }
-        for (int trip = 0; trip < joinedTrips.tripCount(); trip++) {
-            joinedTrips.setInfo(trip, infos.get(joinedTrips.id(trip)));
-        }
-    }
-
     private void addTrainsStartingWith(int trip) {
         if (daysAsLaterPart[trip] == null && !linksFrom.containsKey(trip)) {
             result.add(trips.get(trip));
@@ -71,7 +62,7 @@ final class ThroughTrains {
         ServiceDays days = trips.get(trip).days();
         if (daysAsLaterPart[trip] != null) days = days.minus(daysAsLaterPart[trip]);
         if (days.isEmpty() && !trips.get(trip).days().isEmpty()) return;
-        extend(List.of(new Link(trip, trip, 0, 0, 0, days, "")), days, 0);
+        extend(List.of(Link.alone(trip, days)), days, 0);
     }
 
     /** Adds the trains that begin with these parts on these days (the first part's), each with all its later parts. */
@@ -83,8 +74,7 @@ final class ThroughTrains {
             if (common.isEmpty()) continue;
             if (parts.size() == MAX_PARTS || next.keptStops() <= last.joinStop() + 1) {
                 // Not joined here, but the later part must still run on these days
-                extend(List.of(new Link(next.to(), next.to(), 0, 0, 0, common, "")),
-                        common.movedLater(dayShift + next.dayShift()), 0);
+                extend(List.of(Link.alone(next.to(), common)), common.movedLater(dayShift + next.dayShift()), 0);
                 continue;
             }
             rest = rest.minus(common);
@@ -94,65 +84,65 @@ final class ThroughTrains {
         if (!rest.isEmpty() || days.isEmpty()) result.add(train(parts, rest));
     }
 
-    private Trip train(List<Link> parts, ServiceDays days) {
-        Trip first = trips.get(parts.getFirst().to());
-        if (parts.size() == 1) {
+    private Trip train(List<Link> links, ServiceDays days) {
+        Trip first = trips.get(links.getFirst().to());
+        if (links.size() == 1) {
             if (days == first.days()) return first;
             return first.withDays(days, first.ownDays().intersect(days, 0));
         }
-        List<Integer> dayShifts = new ArrayList<>();
-        int dayShift = 0;
-        for (Link part : parts) {
-            dayShift += part.dayShift();
-            dayShifts.add(dayShift);
-        }
-        DataQuality quality = parts.stream().map(part -> trips.get(part.to()).quality())
+        List<Section> sections = sections(links);
+        DataQuality quality = sections.stream().map(section -> section.trip().quality())
                 .reduce(DataQuality::lessExact).orElseThrow();
-        int minRunningDays = parts.stream().mapToInt(part -> trips.get(part.to()).minRunningDays()).min().orElseThrow();
-        String tripId = parts.stream().map(part -> trips.get(part.to()).tripId())
+        int minRunningDays = sections.stream().mapToInt(section -> section.trip().minRunningDays()).min()
+                .orElseThrow();
+        String tripId = sections.stream().map(section -> section.trip().tripId())
                 .collect(Collectors.joining(PART_SEPARATOR));
-        int index = joinedTrips.add(tripId, info(parts, dayShifts), first.routeName(), null,
+        int index = joinedTrips.add(tripId, info(sections), first.routeName(), null,
                 quality.bits(first.isTheoretical()), days);
-        addStops(index, parts, dayShifts);
+        addStops(index, sections);
         return new Trip(joinedTrips, index, minRunningDays);
     }
 
-    /** The part's last stop, or, where the next part takes over, that one, which comes from there. */
-    private int endOf(List<Link> parts, int part) {
-        return (part + 1 < parts.size() ? parts.get(part + 1).keptStops() : trips.get(parts.get(part).to()).stopCount())
-                - 1;
-    }
-
-    private TripInfo info(List<Link> parts, List<Integer> dayShifts) {
-        List<JoinedTrainInfo.Part> infos = new ArrayList<>();
-        for (int i = 0; i < parts.size(); i++) {
-            Trip trip = trips.get(parts.get(i).to());
-            int end = endOf(parts, i);
-            infos.add(new JoinedTrainInfo.Part(trip.info(), ThroughTrainLinks.numberOf(trip),
-                    network.station(trip.station(end)).getName(), later(trip.arrivalSeconds(end), dayShifts.get(i))));
+    /** Each link's trip up to its last stop, or, where the next one takes over, to that one, which comes from there. */
+    private List<Section> sections(List<Link> links) {
+        List<Section> sections = new ArrayList<>(links.size());
+        int dayShift = 0;
+        for (int i = 0; i < links.size(); i++) {
+            Link link = links.get(i);
+            Trip trip = trips.get(link.to());
+            dayShift += link.dayShift();
+            int end = (i + 1 < links.size() ? links.get(i + 1).keptStops() : trip.stopCount()) - 1;
+            sections.add(new Section(trip, link.joinStop(), end, dayShift));
         }
-        return JoinedTrainInfo.of(infos);
+        return sections;
     }
 
-    private void addStops(int joined, List<Link> parts, List<Integer> dayShifts) {
+    private TripInfo info(List<Section> sections) {
+        return JoinedTrainInfo.of(sections.stream().map(part -> new JoinedTrainInfo.Part(part.trip().info(),
+                ThroughTrainLinks.numberOf(part.trip()), network.station(part.trip().station(part.end())).getName(),
+                later(part.trip().arrivalSeconds(part.end()), part.dayShift()))).toList());
+    }
+
+    private void addStops(int joined, List<Section> sections) {
         List<String> legRouteNames = new ArrayList<>();
         // Where a part takes over, the train arrives as the part before does
         int arrival = TimetableStore.NO_LEG;
-        for (int i = 0; i < parts.size(); i++) {
-            Link part = parts.get(i);
-            Trip trip = trips.get(part.to());
-            int dayShift = dayShifts.get(i);
-            for (int stop = part.joinStop(); stop < endOf(parts, i); stop++) {
-                boolean atCut = stop == part.joinStop() && i > 0;
+        for (int i = 0; i < sections.size(); i++) {
+            Section part = sections.get(i);
+            Trip trip = part.trip();
+            for (int stop = part.first(); stop < part.end(); stop++) {
+                byte access = trip.access(stop);
+                if (stop == part.first() && i > 0) {
+                    Section before = sections.get(i - 1);
+                    access = accessAtCut(before.trip(), before.end(), trip, stop);
+                }
                 joinedTrips.addStop(trip.station(stop), arrival,
-                        later(trip.departureSeconds(stop), dayShift),
-                        atCut ? accessAtCut(trips.get(parts.get(i - 1).to()), part.keptStops() - 1, trip, stop)
-                                : trip.access(stop));
-                arrival = later(trip.arrivalSeconds(stop + 1), dayShift);
+                        later(trip.departureSeconds(stop), part.dayShift()), access);
+                arrival = later(trip.arrivalSeconds(stop + 1), part.dayShift());
                 legRouteNames.add(trip.routeName());
             }
         }
-        Trip last = trips.get(parts.getLast().to());
+        Trip last = sections.getLast().trip();
         joinedTrips.addStop(last.lastStation(), arrival, TimetableStore.NO_LEG, last.access(last.stopCount() - 1));
         joinedTrips.setLegRouteNames(joined, legRouteNames);
     }

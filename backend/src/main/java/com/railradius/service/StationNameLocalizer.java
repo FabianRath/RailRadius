@@ -1,16 +1,15 @@
 package com.railradius.service;
 
 import com.railradius.model.Station;
+import com.railradius.util.ContentVersion;
 import com.railradius.util.Coordinates;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -27,10 +26,9 @@ import java.util.regex.Pattern;
  * no one system ("Backa Topola" for Bačka Topola, the Russian-style "Kazatin" for Koziatyn). Then the city or town
  * whose local name is a word run of the name is replaced by its name in the language ("Wien Meidling" → "Vienna
  * Meidling"). Made from {@link StationNameData}, read
- * at start, matched against whatever stations are served, so a feed update needs no rebuild of that file. Without
- * the file, names are only romanized.
+ * each time the names are built, as it takes 20 MB of heap, and matched against whatever stations are served, so a
+ * feed update needs no rebuild of that file. Without the file, names are only romanized.
  */
-@Component
 @Slf4j
 public class StationNameLocalizer {
 
@@ -41,15 +39,19 @@ public class StationNameLocalizer {
     // The 3×3 cells around a station cover the radius up to about 60° north
     private static final double PLACE_CELL_SIZE_DEG = 0.4;
     private static final double OSM_STATION_CELL_SIZE_DEG = 0.01;
-    private static final String LETTER_OR_DIGIT = "[\\p{L}\\p{N}]";
+
+    /** A nearby place's local name in Latin letters, its name in the language and how far the station is from it. */
+    private record PlaceName(String local, String translated, double meters) {}
+
+    private static final Comparator<PlaceName> LONGEST_THEN_NEAREST = Comparator
+            .<PlaceName>comparingInt(place -> -place.local().length()).thenComparingDouble(PlaceName::meters);
 
     private final StationNameData data;
     private final PointGrid<StationNameData.Place> places;
     private final PointGrid<StationNameData.OsmStation> osmStations;
 
-    @Autowired
-    public StationNameLocalizer(@Value("${railradius.station-names.file:data/station-names.json}") String file) {
-        this(readOrEmpty(Path.of(file)));
+    static StationNameLocalizer read(Path file) {
+        return new StationNameLocalizer(readOrEmpty(file));
     }
 
     StationNameLocalizer(StationNameData data) {
@@ -77,7 +79,7 @@ public class StationNameLocalizer {
 
     String localized(Station station, String language) {
         String name = station.getName();
-        if (name == null || station.getLatitude() == null || station.getLongitude() == null) return name;
+        if (name == null || !station.hasCoordinates()) return name;
         String country = station.getCountry();
         String romanized = Romanization.romanize(name, country);
         String latin = Romanization.hasLatinLetter(romanized) ? romanized
@@ -107,25 +109,18 @@ public class StationNameLocalizer {
      */
     private String withPlaceName(String name, Station station, String language, String country) {
         String lowerName = name.toLowerCase(Locale.ROOT);
-        StationNameData.Place best = null;
-        String bestLocal = "";
-        double bestMeters = Double.MAX_VALUE;
-        for (StationNameData.Place place : places.near(station.getLatitude(), station.getLongitude())) {
-            String translated = place.names().get(language);
-            if (translated == null) continue;
-            String local = Romanization.romanize(place.name(), country);
-            double meters = distanceMeters(station, place.latitude(), place.longitude());
-            boolean better = local.length() > bestLocal.length()
-                    || local.length() == bestLocal.length() && meters < bestMeters;
-            if (!better || local.equals(translated) || meters > radiusMeters(place)) continue;
-            if (!lowerName.contains(local.toLowerCase(Locale.ROOT)) || !word(local).matcher(name).find()) continue;
-            best = place;
-            bestLocal = local;
-            bestMeters = meters;
-        }
-        if (best == null) return name;
-        String translated = best.names().get(language);
-        Matcher local = word(bestLocal).matcher(name);
+        Optional<PlaceName> best = places.near(station.getLatitude(), station.getLongitude()).stream()
+                .filter(place -> place.names().get(language) != null
+                        && distanceMeters(station, place.latitude(), place.longitude()) <= radiusMeters(place))
+                .map(place -> new PlaceName(Romanization.romanize(place.name(), country), place.names().get(language),
+                        distanceMeters(station, place.latitude(), place.longitude())))
+                .filter(place -> !place.local().equals(place.translated())
+                        && lowerName.contains(place.local().toLowerCase(Locale.ROOT))
+                        && word(place.local()).matcher(name).find())
+                .min(LONGEST_THEN_NEAREST);
+        if (best.isEmpty()) return name;
+        String translated = best.get().translated();
+        Matcher local = word(best.get().local()).matcher(name);
         if (word(translated).matcher(local.replaceAll("")).find()) return name;
         return local.replaceAll(Matcher.quoteReplacement(translated));
     }
@@ -136,8 +131,8 @@ public class StationNameLocalizer {
 
     /** The text as a whole word run, in any case: "Wien" in "Wien Hbf", not in "Wiener Neustadt". */
     static Pattern word(String text) {
-        return Pattern.compile("(?<!" + LETTER_OR_DIGIT + ")" + Pattern.quote(text)
-                + "(?!" + LETTER_OR_DIGIT + ")", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+        return Pattern.compile(StationNameVariants.wholeWordRegex(text),
+                Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     }
 
     private static double distanceMeters(Station station, double latitude, double longitude) {
@@ -152,7 +147,7 @@ public class StationNameLocalizer {
         }
         try {
             StationNameData data = StationNameData.read(file);
-            BuildInfo.log(file, JsonFiles.contentHash(file));
+            BuildInfo.log(file, ContentVersion.sha256(List.of(file)));
             log.info("Station name data: {} places and {} stations in {}", data.places().size(),
                     data.stations().size(), data.languages());
             return data;

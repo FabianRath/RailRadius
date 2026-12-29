@@ -1,9 +1,11 @@
-//! Reading the server's binary block files (Java's `BinaryBlocks.Reader`, `VarInts.Reader`, `PackedStrings`): the
+//! Reading the server's binary block files (Java's `BinaryBlocks.Reader`, `VarInts`, `PackedStrings`): the
 //! magic `RRST`, a format version, a 32-byte hash, the block count, then each block as its element size (1, 4 or 8
 //! bytes), its length in elements and the elements, little-endian.
 
 const MAGIC: &[u8] = b"RRST";
 const HASH_BYTES: usize = 32;
+// About what a front-coded string shares with the one before
+const SHARED_BYTES: usize = 16;
 
 pub struct BlockReader<'a> {
     bytes: &'a [u8],
@@ -85,33 +87,68 @@ impl Longs<'_> {
     }
 }
 
-/// Strings stored as one UTF-8 blob and each one's length, read in order.
+/// Strings stored as one UTF-8 blob, each ended by a zero byte, read in order.
 #[derive(Clone)]
 pub struct PackedStrings<'a> {
     blob: &'a [u8],
-    lengths: VarInts<'a>,
 }
 
 impl<'a> PackedStrings<'a> {
     pub fn read(reader: &mut BlockReader<'a>) -> Result<Self, String> {
-        Ok(PackedStrings { blob: reader.bytes()?, lengths: VarInts::new(reader.bytes()?) })
+        Ok(PackedStrings { blob: reader.bytes()? })
     }
 
     pub fn next(&mut self) -> Result<&'a str, String> {
-        let length = self.lengths.next()? as usize;
-        let (string, rest) = self.blob.split_at_checked(length).ok_or("The strings end inside one")?;
-        self.blob = rest;
+        let end = self.blob.iter().position(|&byte| byte == 0).ok_or("The strings end inside one")?;
+        let string = &self.blob[..end];
+        self.blob = &self.blob[end + 1..];
         std::str::from_utf8(string).map_err(|_| "A string is no UTF-8".to_string())
     }
 
-    /// How many strings there are.
+    /// How many strings are left.
     pub fn len(&self) -> usize {
-        self.lengths.count()
+        self.blob.iter().filter(|&&byte| byte == 0).count()
     }
 
     /// How much text is left.
     pub fn bytes(&self) -> usize {
         self.blob.len()
+    }
+}
+
+/// Strings stored as how many bytes each shares with the one before and, packed, the rest of each; read in order.
+#[derive(Clone)]
+pub struct FrontCoded<'a> {
+    shared: VarInts<'a>,
+    pub rests: PackedStrings<'a>,
+    // The one read last
+    string: String,
+}
+
+impl<'a> FrontCoded<'a> {
+    pub fn read(reader: &mut BlockReader<'a>) -> Result<Self, String> {
+        let shared = VarInts::new(reader.bytes()?);
+        Ok(FrontCoded { shared, rests: PackedStrings::read(reader)?, string: String::new() })
+    }
+
+    pub fn next(&mut self) -> Result<&str, String> {
+        let shared = self.shared.next()? as usize;
+        if !self.string.is_char_boundary(shared) {
+            return Err("A string shares more than the one before has".to_string());
+        }
+        self.string.truncate(shared);
+        self.string.push_str(self.rests.next()?);
+        Ok(&self.string)
+    }
+
+    /// How many strings there are.
+    pub fn len(&self) -> usize {
+        self.shared.count()
+    }
+
+    /// About how much text is left. A guess at the shared bytes: a damaged file's numbers are only checked as read.
+    pub fn bytes(&self) -> usize {
+        self.rests.bytes() + self.len() * SHARED_BYTES
     }
 }
 
@@ -189,11 +226,6 @@ impl<'a> NewOrKnown<'a> {
     pub fn has_next(&self) -> bool {
         self.codes.has_next()
     }
-
-    /// How many numbers were given out.
-    pub fn count(&self) -> usize {
-        self.next as usize
-    }
 }
 
 /// 0, 1, 2, 3, … back to 0, -1, 1, -2, …
@@ -217,8 +249,22 @@ mod tests {
     fn numbers_given_out_by_first_use_come_back() {
         let mut numbers = NewOrKnown::new(&[0, 0, 1, 2, 0, 3]);
         assert_eq!([0; 6].map(|_| numbers.next().unwrap()), [0, 1, 1, 0, 2, 0]);
-        assert_eq!(numbers.count(), 3);
         assert!(NewOrKnown::new(&[1]).next().is_err());
+    }
+
+    #[test]
+    fn front_coded_strings_take_the_start_of_the_one_before() {
+        let shared = VarInts::new(&[0, 2, 3]);
+        let rests = PackedStrings { blob: b"abc\0d\0\0" };
+        let mut strings = FrontCoded { shared, rests, string: String::new() };
+        assert_eq!([(); 3].map(|_| strings.next().unwrap().to_string()), ["abc", "abd", "abd"]);
+    }
+
+    #[test]
+    fn a_file_of_another_format_version_is_refused() {
+        let file = [&MAGIC[..], &8i32.to_le_bytes()].concat();
+        let refusal = BlockReader::new(&file, 9).err();
+        assert_eq!(refusal, Some("The file has format version 8, expected 9".to_string()));
     }
 
     #[test]

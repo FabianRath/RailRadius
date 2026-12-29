@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.IntStream;
 
 /**
@@ -40,21 +39,19 @@ final class RailNetwork {
     private final StationEdges legs = new StationEdges();
     // The edges to another station, between merged stations once they are
     private StationEdges neighbors = new StationEdges();
-    // The stations with such an edge, by number, also where it ran to a stop that was merged into them
-    private BitSet nodes = new BitSet();
     // How many edges run to another station; read while a load fills the network (GtfsDataService)
     private volatile int edgeCount;
     // The trip pairs a passenger stays seated between, as their feeds say
-    private final List<SeatTransfers.Pair> seatTransfers = new CopyOnWriteArrayList<>();
+    private final List<SeatTransfers.Pair> seatTransfers = new ArrayList<>();
     // source -> how long its trains run
     private final Map<String, FeedTimespan> feedTimespans = new ConcurrentHashMap<>();
     private final Map<String, Integer> minRunningDaysBySource = new ConcurrentHashMap<>();
     // What station-overrides.txt changed, and its lines that matched no stop; for the station sanity report
-    private final List<AppliedStationOverride> appliedOverrides = new CopyOnWriteArrayList<>();
-    private volatile List<String> unusedOverrides = List.of();
-    // The trips the search can't take, each with the reason (SearchLimits)
-    private volatile List<String> leftOutTrips = List.of();
-    private final List<RemovedStation> removedStations = new CopyOnWriteArrayList<>();
+    private final List<AppliedStationOverride> appliedOverrides = new ArrayList<>();
+    private List<String> unusedOverrides = List.of();
+    // The trips the search can't take, each with the reason (TripLimits)
+    private List<String> leftOutTrips = List.of();
+    private final List<RemovedStation> removedStations = new ArrayList<>();
     // alias stop ID -> the station it was merged into, straight to the end of its chain
     private final Map<String, String> mergedInto = new ConcurrentHashMap<>();
     // station ID -> the stops merged into it, whose names the display names choose from
@@ -105,10 +102,6 @@ final class RailNetwork {
         return stations.size();
     }
 
-    int nodeCount() {
-        return nodes.cardinality();
-    }
-
     int edgeCount() {
         return edgeCount;
     }
@@ -121,21 +114,23 @@ final class RailNetwork {
 
     /**
      * What the app serves (S21): stations, translated names, the {@link TimetableStore} built from the trips without
-     * the days before today ({@link PastDays}) and the {@link TripInfo} of each store trip.
+     * the days before today ({@link PastDays}) and the {@link TripInfo} of each store trip. Uses the feeds' trips up,
+     * so it can be asked once.
      */
     BinaryCacheStore.BinaryCacheData servedData(int todayEpochDay) {
         long startMs = System.currentTimeMillis();
-        MergedTrips merged = MergedTrips.of(this, todayEpochDay);
-        TimetableStore built = TimetableStore.of(merged);
-        log.info("Timetable store built in {} ms: {}", System.currentTimeMillis() - startMs, built.summary());
-        TimetableStore store = PastDays.dropped(built, todayEpochDay);
+        LaidOutTrips laidOut = layOutTrips(todayEpochDay);
+        TimetableStoreBuilder.LaidOut built = laidOut.columns();
+        PastDays.Pruned pruned = PastDays.dropped(built, todayEpochDay);
+        TimetableStore store = pruned.store();
+        log.info("Timetable store built in {} ms: {}", System.currentTimeMillis() - startMs, store.summary());
         log.info("Past days dropped: {} of {} trips and {} of {} stop events kept, {} of {} day patterns",
-                store.tripCount(), built.tripCount(), store.eventCount(), built.eventCount(),
-                store.dayPatterns().size(), built.dayPatterns().size());
-        int[] keptTrips = PastDays.keptTrips(built, todayEpochDay);
+                store.tripCount(), built.parts().tripDayPattern().length, store.eventCount(),
+                built.parts().evStation().length, store.dayPatterns().size(), built.parts().dayPatterns().size());
+        int[] keptTrips = pruned.keptTrips();
         TripInfos storeTripInfos = new TripInfos(keptTrips.length);
         for (int trip = 0; trip < keptTrips.length; trip++) {
-            storeTripInfos.set(trip, merged.trips().get(keptTrips[trip]).info());
+            storeTripInfos.set(trip, laidOut.infos().get(keptTrips[trip]));
         }
         List<FeedTimespan> feeds = feedTimespans.values().stream()
                 .sorted(Comparator.comparing(FeedTimespan::source))
@@ -145,6 +140,19 @@ final class RailNetwork {
                 .filter(station -> store.stations().indexOf(station.getId()).isPresent()).toList();
         return new BinaryCacheStore.BinaryCacheData(servedStations,
                 Collections.unmodifiableMap(translatedNames), Map.of(), storeTripInfos, feeds, store);
+    }
+
+    private record LaidOutTrips(TimetableStoreBuilder.LaidOut columns, List<TripInfo> infos) {}
+
+    /**
+     * Lets go of the feeds' trips, the largest part of a load, as the memory is needed when the past days are dropped
+     * and the store is there twice. In a method of its own, so that no local variable keeps them.
+     */
+    private LaidOutTrips layOutTrips(int todayEpochDay) {
+        MergedTrips merged = MergedTrips.of(this, todayEpochDay);
+        trips.clear();
+        return new LaidOutTrips(TimetableStoreBuilder.laidOut(merged),
+                merged.trips().stream().map(MergedTrips.Trip::info).toList());
     }
 
     void addAppliedOverride(AppliedStationOverride applied) {
@@ -190,7 +198,7 @@ final class RailNetwork {
     }
 
     /** Each merged stop and the station it ended up in. */
-    Map<String, String> mergedStations() {
+    Map<String, String> mergedStopIds() {
         return Map.copyOf(mergedInto);
     }
 
@@ -234,7 +242,6 @@ final class RailNetwork {
             // From one platform of a station to another
             if (from == to) continue;
             neighbors.add(from, to);
-            nodes.set(from);
         }
         edgeCount = neighbors.size();
         addSeatTransfers(feed.seatTransfers());
@@ -242,11 +249,11 @@ final class RailNetwork {
 
     /**
      * Folds every alias stop into its canonical stop: edges, trips, translated names; then drops the alias. A
-     * canonical stop may itself be an alias (A→B, B→C); A then ends up at C.
+     * canonical stop may itself be an alias (A→B, B→C); A then ends up at C. Called once per network, also without
+     * aliases, as it settles the trips that run an edge twice ({@link RepeatedLegs}).
      */
     void mergeStations(Map<String, String> aliasToCanonicalOrAlias) {
         Map<String, String> aliasToCanonical = resolveChains(aliasToCanonicalOrAlias);
-        mergedInto.replaceAll((alias, canonical) -> aliasToCanonical.getOrDefault(canonical, canonical));
         mergedInto.putAll(aliasToCanonical);
         mergeTrips(aliasToCanonical);
         for (Map.Entry<String, String> mapping : aliasToCanonical.entrySet()) {
@@ -254,22 +261,18 @@ final class RailNetwork {
             String canonical = mapping.getValue();
             Set<String> aliasTranslatedNames = translatedNames.remove(alias);
             if (aliasTranslatedNames != null) addTranslatedNames(canonical, aliasTranslatedNames);
-            addAliasName(alias, canonical);
             Station aliasStation = stations.remove(alias);
             if (aliasStation != null) {
-                List<Station> stops = mergedStations.computeIfAbsent(canonical, k -> new ArrayList<>());
-                stops.add(aliasStation);
-                List<Station> earlier = mergedStations.remove(alias);
-                if (earlier != null) stops.addAll(earlier);
+                addAliasName(aliasStation, canonical);
+                mergedStations.computeIfAbsent(canonical, k -> new ArrayList<>()).add(aliasStation);
             }
         }
     }
 
     /** The alias's own name becomes a search name of the canonical station: "Belfast" finds "Grand Central" (#78). */
-    private void addAliasName(String alias, String canonical) {
-        Station aliasStation = stations.get(alias);
+    private void addAliasName(Station aliasStation, String canonical) {
         Station canonicalStation = stations.get(canonical);
-        if (aliasStation == null || canonicalStation == null || aliasStation.getName() == null) return;
+        if (canonicalStation == null || aliasStation.getName() == null) return;
         if (aliasStation.getName().equals(canonicalStation.getName())) return;
         addTranslatedNames(canonical, List.of(aliasStation.getName()));
     }
@@ -302,22 +305,13 @@ final class RailNetwork {
                 aliasToCanonical.keySet().stream().mapToInt(stationNumbers::get).toArray(), canonicalNumber);
         trips.parallelStream().forEach(columns -> columns.renumberStations(canonicalNumber));
         StationEdges merged = new StationEdges();
-        BitSet mergedNodes = new BitSet();
         for (int edge = 0; edge < neighbors.size(); edge++) {
             int from = canonicalNumber[neighbors.from(edge)];
-            mergedNodes.set(from);
             int to = canonicalNumber[neighbors.to(edge)];
             // A station that had an edge to its own alias keeps it, to itself
             if (from != to || from == neighbors.from(edge)) merged.add(from, to);
         }
         neighbors = merged;
-        nodes = mergedNodes;
         edgeCount = neighbors.size();
-    }
-
-    /** Before any merge, as {@link #mergeStations} does it for the merged stations. */
-    void settleRepeatedLegs() {
-        new RepeatedLegs(legs, stationsByNumber).settle(trips, new int[0],
-                IntStream.range(0, stationsByNumber.size()).toArray());
     }
 }

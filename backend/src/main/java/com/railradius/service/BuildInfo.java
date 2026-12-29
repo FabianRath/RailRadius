@@ -1,8 +1,8 @@
 package com.railradius.service;
 
+import com.railradius.util.GtfsTime;
 import lombok.extern.slf4j.Slf4j;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -22,13 +22,14 @@ import java.util.Optional;
  * @param sourceHash hex, as the data file's header holds it; for a file without one (the rail tiles, the untimed lines,
  *                   the station names), of the file itself
  * @param inputs     the files it was built from, by name
- * @param timeZones  the version of the time zone data it was built with ("2026f"); null where scripts wrote the info
+ * @param timeZones  the version of the time zone data it was built with ("2026f"); null in info written before the
+ *                   version was recorded
  */
 @Slf4j
 record BuildInfo(Instant builtAt, String sourceHash, List<String> inputs, String timeZones) {
 
     private static final String SUFFIX = ".build.json";
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final JsonMapper JSON = JsonMapper.shared();
 
     /** Where the build info of this data file is. */
     static Path fileOf(Path dataFile) {
@@ -39,21 +40,13 @@ record BuildInfo(Instant builtAt, String sourceHash, List<String> inputs, String
     static void write(Path dataFile, byte[] sourceHash, List<Path> inputs) throws IOException {
         BuildInfo info = new BuildInfo(Instant.now(), HexFormat.of().formatHex(sourceHash),
                 inputs.stream().map(input -> input.getFileName().toString()).toList(), timeZonesHere());
-        try {
-            JSON.writerWithDefaultPrettyPrinter().writeValue(fileOf(dataFile).toFile(), info);
-        } catch (JacksonException e) {
-            throw new IOException("Could not write the build info of " + dataFile, e);
-        }
+        JsonFiles.write(JSON.writerWithDefaultPrettyPrinter(), info, fileOf(dataFile));
     }
 
     /** Empty if infoFile is missing. */
     static Optional<BuildInfo> read(Path infoFile) throws IOException {
         if (!Files.isRegularFile(infoFile)) return Optional.empty();
-        try {
-            return Optional.of(JSON.readValue(infoFile.toFile(), BuildInfo.class));
-        } catch (JacksonException e) {
-            throw new IOException("Could not read the build info " + infoFile, e);
-        }
+        return Optional.of(JsonFiles.read(JSON, infoFile, BuildInfo.class));
     }
 
     /** Whether this is the build info of a file whose header holds this hash. */
@@ -63,27 +56,31 @@ record BuildInfo(Instant builtAt, String sourceHash, List<String> inputs, String
 
     /** Logs the build info of dataFile, and WARNs when it belongs to another build than the file's header names. */
     static void log(Path dataFile, byte[] headerHash) {
-        Path infoFile = fileOf(dataFile);
-        Optional<BuildInfo> info = readLogged(infoFile);
-        if (info.isEmpty()) return;
-        if (info.get().isOf(headerHash)) {
-            info.get().logAsOf(dataFile);
-        } else {
-            log.warn("{} is of another build than {}: it names inputs with hash {}, the file {}", infoFile, dataFile,
-                    info.get().sourceHash(), HexFormat.of().formatHex(headerHash));
-        }
+        readLogged(fileOf(dataFile)).ifPresent(info -> info.logAgainst(dataFile, headerHash));
     }
 
     /**
-     * WARNs when a store was built with other time zone data than this JVM's. Its times were moved from the feeds'
-     * clocks onto one with the first and are moved back with the second, so a country that changed its clocks in
-     * between shows wrong times: Morocco an hour early from 2026b to 2026f.
+     * {@link #log} for the store, and WARNs when it was built with other time zone data than this JVM's. Its times were
+     * moved from the feeds' clocks onto one with the first and are moved back with the second, so a country that
+     * changed its clocks in between shows wrong times: Morocco an hour early from 2026b to 2026f.
      */
-    static void checkTimeZones(Path store) {
-        readLogged(fileOf(store)).filter(BuildInfo::hasOtherTimeZones).ifPresent(info ->
-                log.warn("{} was built with time zone data {}, this Java has {}: times are wrong where a country "
-                        + "changed its clocks in between. Build it again with the same version", store,
-                        info.timeZones(), timeZonesHere()));
+    static void logStore(Path store, byte[] headerHash) {
+        readLogged(fileOf(store)).ifPresent(info -> {
+            info.logAgainst(store, headerHash);
+            if (!info.hasOtherTimeZones()) return;
+            log.warn("{} was built with time zone data {}, this Java has {}: times are wrong where a country "
+                    + "changed its clocks in between. Build it again with the same version", store, info.timeZones(),
+                    timeZonesHere());
+        });
+    }
+
+    private void logAgainst(Path dataFile, byte[] headerHash) {
+        if (isOf(headerHash)) {
+            logAsOf(dataFile);
+        } else {
+            log.warn("{} is of another build than {}: it names inputs with hash {}, the file {}", fileOf(dataFile),
+                    dataFile, sourceHash, HexFormat.of().formatHex(headerHash));
+        }
     }
 
     boolean hasOtherTimeZones() {
@@ -91,12 +88,12 @@ record BuildInfo(Instant builtAt, String sourceHash, List<String> inputs, String
     }
 
     private static String timeZonesHere() {
-        return ZoneRulesProvider.getVersions(FeedClock.REFERENCE_ZONE.getId()).lastKey();
+        return ZoneRulesProvider.getVersions(GtfsTime.REFERENCE_ZONE.getId()).lastKey();
     }
 
-    /** Logs the build info in infoFile, for data that has no header to check it against. */
-    static void log(Path dataFile, Path infoFile) {
-        readLogged(infoFile).ifPresent(info -> info.logAsOf(dataFile));
+    /** Logs the build info of dataFile, which has no header to check it against. */
+    static void logUnchecked(Path dataFile) {
+        readLogged(fileOf(dataFile)).ifPresent(info -> info.logAsOf(dataFile));
     }
 
     private static Optional<BuildInfo> readLogged(Path infoFile) {

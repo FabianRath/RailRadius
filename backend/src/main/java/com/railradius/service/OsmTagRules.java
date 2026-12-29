@@ -51,38 +51,41 @@ final class OsmTagRules {
         return bitsByType;
     }
 
+    /** Sets the bit at every string of the block that is one of the words; whether there was one. */
+    private static boolean mark(OsmPbfBlock block, List<byte[]> words, int[] rulesByString, int bit) {
+        boolean found = false;
+        for (int s = 0; s < rulesByString.length; s++) {
+            for (byte[] word : words) {
+                if (!block.stringEquals(s, word)) continue;
+                rulesByString[s] |= bit;
+                found = true;
+            }
+        }
+        return found;
+    }
+
     /** The rules a block's strings fit, by string number. */
     final class InBlock {
         private final int[] keyRules, valueRules;
-        private int possible;
+        private final int possible;
 
         InBlock(OsmPbfBlock block) {
             keyRules = new int[block.stringCount()];
             valueRules = new int[block.stringCount()];
-            int values = 0;
+            int withKey = 0;
+            int withValue = 0;
             for (int r = 0; r < rules.size(); r++) {
                 Rule rule = rules.get(r);
                 int bit = 1 << r;
-                if (rule.values().isEmpty()) values |= bit;
-                for (int s = 0; s < keyRules.length; s++) {
-                    for (byte[] key : rule.keys()) {
-                        if (block.stringEquals(s, key)) {
-                            keyRules[s] |= bit;
-                            possible |= bit;
-                        }
-                    }
-                    for (byte[] value : rule.values()) {
-                        if (block.stringEquals(s, value)) {
-                            valueRules[s] |= bit;
-                            values |= bit;
-                        }
-                    }
-                }
+                if (mark(block, rule.keys(), keyRules, bit)) withKey |= bit;
                 if (rule.values().isEmpty()) {
                     for (int s = 0; s < valueRules.length; s++) valueRules[s] |= bit;
+                    withValue |= bit;
+                } else if (mark(block, rule.values(), valueRules, bit)) {
+                    withValue |= bit;
                 }
             }
-            possible &= values;
+            possible = withKey & withValue;
         }
 
         /** Rules that some object in the block may match. */

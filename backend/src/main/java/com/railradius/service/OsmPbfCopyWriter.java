@@ -3,6 +3,7 @@ package com.railradius.service;
 import com.railradius.service.OsmObjects.Node;
 import com.railradius.service.OsmObjects.Relation;
 import com.railradius.service.OsmObjects.Way;
+import com.railradius.service.OsmPbfFormat.HeaderBlock;
 
 import java.io.BufferedOutputStream;
 import java.io.Closeable;
@@ -17,7 +18,6 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ForkJoinPool;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -28,11 +28,7 @@ import java.util.function.Function;
 final class OsmPbfCopyWriter implements Closeable {
 
     private static final String WRITING_PROGRAM = "RailRadius OsmExtractFilter";
-    // Header fields (osmformat.proto, HeaderBlock)
-    private static final int HEADER_BOX = 1, HEADER_REQUIRED = 4, HEADER_OPTIONAL = 5, HEADER_PROGRAM = 16;
-    private static final int HEADER_TIMESTAMP = 32, HEADER_SEQUENCE = 33, HEADER_URL = 34;
     private static final int WRITE_BUFFER_BYTES = 8 << 20;
-    private static final int MAX_IN_FLIGHT = 2 * Math.max(1, ForkJoinPool.getCommonPoolParallelism());
 
     private final OutputStream out;
     private final BlockQueue<Node> nodes;
@@ -57,7 +53,10 @@ final class OsmPbfCopyWriter implements Closeable {
                 block.add(object);
                 if (block.size() == OsmPbfEncoder.OBJECTS_PER_BLOCK) submit();
             }
-            while (!inFlight.isEmpty() && (inFlight.getFirst().isDone() || inFlight.size() > MAX_IN_FLIGHT)) handOn();
+            while (!inFlight.isEmpty()
+                    && (inFlight.getFirst().isDone() || inFlight.size() > OsmPbfSections.MAX_IN_FLIGHT)) {
+                handOn();
+            }
         }
 
         void finish() {
@@ -78,7 +77,7 @@ final class OsmPbfCopyWriter implements Closeable {
 
     /** Takes over the source's header but for the program that wrote it. */
     OsmPbfCopyWriter(Path file, byte[] sourceHeaderBlob) throws IOException {
-        byte[] header = OsmPbfEncoder.blob(OsmPbfEncoder.HEADER_BLOB, header(sourceHeaderBlob));
+        byte[] header = OsmPbfEncoder.blob(OsmPbfFormat.HEADER_BLOB, header(sourceHeaderBlob));
         out = new BufferedOutputStream(Files.newOutputStream(file), WRITE_BUFFER_BYTES);
         out.write(header);
         nodes = new BlockQueue<>(OsmPbfEncoder::nodes, this::write);
@@ -125,22 +124,24 @@ final class OsmPbfCopyWriter implements Closeable {
         ProtobufWriter header = new ProtobufWriter(), replication = new ProtobufWriter();
         while (source.next()) {
             switch (source.field()) {
-                case HEADER_BOX -> header.bytesField(HEADER_BOX, source.bytes());
-                case HEADER_REQUIRED -> {
+                case HeaderBlock.BOX -> header.bytesField(HeaderBlock.BOX, source.bytes());
+                case HeaderBlock.REQUIRED -> {
                     String feature = new String(source.bytes(), StandardCharsets.UTF_8);
-                    if (!List.of("OsmSchema-V0.6", "DenseNodes").contains(feature)) {
+                    if (!OsmPbfFormat.REQUIRED_FEATURES.contains(feature)) {
                         throw new IOException("The file needs a feature this program does not know: " + feature);
                     }
                 }
-                case HEADER_TIMESTAMP, HEADER_SEQUENCE -> replication.varintField(source.field(), source.varint());
-                case HEADER_URL -> replication.bytesField(HEADER_URL, source.bytes());
+                case HeaderBlock.TIMESTAMP, HeaderBlock.SEQUENCE ->
+                        replication.varintField(source.field(), source.varint());
+                case HeaderBlock.URL -> replication.bytesField(HeaderBlock.URL, source.bytes());
                 default -> source.skip();
             }
         }
-        header.bytesField(HEADER_REQUIRED, "OsmSchema-V0.6".getBytes(StandardCharsets.UTF_8));
-        header.bytesField(HEADER_REQUIRED, "DenseNodes".getBytes(StandardCharsets.UTF_8));
-        header.bytesField(HEADER_OPTIONAL, OsmPbfSections.SORTED.getBytes(StandardCharsets.UTF_8));
-        header.bytesField(HEADER_PROGRAM, WRITING_PROGRAM.getBytes(StandardCharsets.UTF_8));
+        for (String feature : OsmPbfFormat.REQUIRED_FEATURES) {
+            header.bytesField(HeaderBlock.REQUIRED, feature.getBytes(StandardCharsets.UTF_8));
+        }
+        header.bytesField(HeaderBlock.OPTIONAL, OsmPbfFormat.SORTED.getBytes(StandardCharsets.UTF_8));
+        header.bytesField(HeaderBlock.PROGRAM, WRITING_PROGRAM.getBytes(StandardCharsets.UTF_8));
         header.append(replication);
         return header.toBytes();
     }

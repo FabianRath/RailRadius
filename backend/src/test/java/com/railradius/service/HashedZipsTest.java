@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.util.ContentVersion;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -28,7 +29,7 @@ class HashedZipsTest {
         remembered = tempDir.resolve("hashed-zips.json");
         zips = List.of(Files.writeString(tempDir.resolve("gtfs_a.zip"), "first"),
                 Files.writeString(tempDir.resolve("gtfs_b.zip"), "second"));
-        served = new BuildInfo(Instant.now(), HexFormat.of().formatHex(BinaryCacheStore.hash(zips)), List.of(), null);
+        served = new BuildInfo(Instant.now(), HexFormat.of().formatHex(ContentVersion.sha256(zips)), List.of(), null);
     }
 
     @Test

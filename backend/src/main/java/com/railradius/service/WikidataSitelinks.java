@@ -24,6 +24,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Gatherers;
 
 /**
  * Fetches the Wikipedia article titles of Wikidata items (#205) from the Wikidata Query Service: one SPARQL query for
@@ -47,7 +48,7 @@ final class WikidataSitelinks {
     private static final int OK = 200, TOO_MANY_REQUESTS = 429, SERVER_ERROR = 500;
     private static final String ENTITY_PREFIX = "http://www.wikidata.org/entity/";
     // What goes into the query unquoted
-    private static final Pattern WIKIDATA_ID = Pattern.compile("Q[1-9][0-9]*");
+    static final Pattern WIKIDATA_ID = Pattern.compile("Q[1-9][0-9]*");
     private static final Pattern LANGUAGE = Pattern.compile("[a-z]{2,3}(-[a-z]+)*");
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -77,10 +78,8 @@ final class WikidataSitelinks {
         languages.stream().filter(language -> !LANGUAGE.matcher(language).matches()).findAny().ifPresent(language -> {
             throw new IllegalArgumentException("No language code: " + language);
         });
-        Queue<List<String>> batches = new ConcurrentLinkedQueue<>();
-        for (int from = 0; from < wikidataIds.size(); from += IDS_PER_REQUEST) {
-            batches.add(wikidataIds.subList(from, Math.min(from + IDS_PER_REQUEST, wikidataIds.size())));
-        }
+        Queue<List<String>> batches = wikidataIds.stream().gather(Gatherers.windowFixed(IDS_PER_REQUEST))
+                .collect(Collectors.toCollection(ConcurrentLinkedQueue::new));
         AtomicReference<IOException> failure = new AtomicReference<>();
         // Virtual threads, as the build runs outside Spring and its executors; the queue bounds the queries at once
         List<Thread> workers = new ArrayList<>();
@@ -98,7 +97,7 @@ final class WikidataSitelinks {
                 titles(batch, languages).forEach(onTitles);
             } catch (IOException e) {
                 failure.compareAndSet(null, e);
-            } catch (InterruptedException e) {
+            } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
                 return;
             }

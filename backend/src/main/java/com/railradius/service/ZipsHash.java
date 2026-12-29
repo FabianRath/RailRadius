@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.util.ContentVersion;
 import com.railradius.util.Step;
 import lombok.extern.slf4j.Slf4j;
 
@@ -12,8 +13,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The {@link BinaryCacheStore#hash} of the zips a store is built from, read on a thread of its own while the zips are
- * parsed: reading gigabytes takes from seconds to minutes, by what the disk cache holds.
+ * The SHA-256 ({@link ContentVersion#sha256}) of the zips a store is built from, read on a thread of its own while
+ * the zips are parsed: reading gigabytes takes from seconds to minutes, by what the disk cache holds.
  */
 @Slf4j
 final class ZipsHash {
@@ -33,7 +34,7 @@ final class ZipsHash {
     static ZipsHash start(List<Path> zips) {
         return new ZipsHash(Step.start("gtfs-hash", () ->
                 // Before the reading, so a zip that changes meanwhile is noticed
-                new EarlyHash(states(zips), BinaryCacheStore.hash(zips))));
+                new EarlyHash(states(zips), ContentVersion.sha256(zips))));
     }
 
     /**
@@ -48,7 +49,7 @@ final class ZipsHash {
         } catch (RuntimeException | Error e) {
             log.warn("The zips could not be hashed while they were loaded: hashed again", e);
         }
-        return BinaryCacheStore.hash(zips);
+        return ContentVersion.sha256(zips);
     }
 
     private static List<ZipState> states(List<Path> zips) throws IOException {

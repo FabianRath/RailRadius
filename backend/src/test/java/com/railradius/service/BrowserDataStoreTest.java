@@ -79,11 +79,11 @@ class BrowserDataStoreTest {
     }
 
     /** The published file, unzipped and read. */
-    static BrowserDataFile.BrowserData read(BrowserDataStore.Published published) throws IOException {
+    static BrowserDataReader.BrowserData read(BrowserDataStore.Published published) throws IOException {
         Path unzipped = Files.createTempFile(published.file().getParent(), "unzipped", ".bin");
         try (InputStream in = new GZIPInputStream(Files.newInputStream(published.file()))) {
             Files.copy(in, unzipped, StandardCopyOption.REPLACE_EXISTING);
-            return BrowserDataFile.read(unzipped);
+            return BrowserDataReader.read(unzipped);
         } finally {
             Files.delete(unzipped);
         }

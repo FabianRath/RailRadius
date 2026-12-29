@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.util.ContentVersion;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -20,8 +21,8 @@ class ZipsHashTest {
     void zipsReadWhileTheyAreLoadedHaveTheHashOfTheirBytes() throws IOException {
         List<Path> zips = List.of(zip("a", "one"), zip("b", "two"));
 
-        assertThat(ZipsHash.start(zips).of(zips)).isEqualTo(BinaryCacheStore.hash(zips))
-                .isNotEqualTo(BinaryCacheStore.hash(zips.reversed()));
+        assertThat(ZipsHash.start(zips).of(zips)).isEqualTo(ContentVersion.sha256(zips))
+                .isNotEqualTo(ContentVersion.sha256(zips.reversed()));
     }
 
     @Test
@@ -31,7 +32,7 @@ class ZipsHashTest {
         hash.of(zips);
         zip("b", "another");
 
-        assertThat(hash.of(zips)).isEqualTo(BinaryCacheStore.hash(zips));
+        assertThat(hash.of(zips)).isEqualTo(ContentVersion.sha256(zips));
     }
 
     @Test
@@ -41,7 +42,7 @@ class ZipsHashTest {
 
         assertThatThrownBy(() -> hash.of(zips)).isInstanceOf(IOException.class);
         zip("b", "two");
-        assertThat(hash.of(zips)).isEqualTo(BinaryCacheStore.hash(zips));
+        assertThat(hash.of(zips)).isEqualTo(ContentVersion.sha256(zips));
     }
 
     private Path zip(String name, String content) throws IOException {

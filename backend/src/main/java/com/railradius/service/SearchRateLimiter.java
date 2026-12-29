@@ -30,7 +30,7 @@ public class SearchRateLimiter {
     private static final int[] COST_BY_MAX_TRANSFERS = {1, 1, 4, 8, 11, 13, 15, 19, 23, 24, 27};
     // Over the whole timetable instead of the 4 weeks: 1.4 to 2 times as much
     private static final double WHOLE_TIMETABLE_FACTOR = 1.6;
-    // The same as the table for a search within a journey limit, over either: it has no first pass that tells it what to
+    // The table for a search within a journey limit, for either horizon: it has no first pass that tells it what to
     // leave out (docs/architecture/search.md)
     private static final int[] COST_WITHIN_JOURNEY_LIMIT = {1, 1, 4, 12, 25, 54, 93, 138, 179, 212, 250};
     // Its time grows about linearly with the limit, and hardly from here on

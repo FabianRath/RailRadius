@@ -1,9 +1,12 @@
 package com.railradius.service;
 
+import com.railradius.service.RailTripReader.RailRoute;
+import com.railradius.service.RailTripReader.RailTrip;
 import com.railradius.util.ResourceLines;
+import lombok.extern.slf4j.Slf4j;
 
-import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -12,6 +15,7 @@ import java.util.stream.Collectors;
  * {@code trip_id}, or all trips of an agency, by {@code agency_id}, whose times can't be trusted (SRT in Thailand's
  * national feed: expresses at one minute per stop, suburban trains twice as fast as they run).
  */
+@Slf4j
 final class PlaceholderTrips {
 
     private static final String RESOURCE = "/placeholder-trips.txt";
@@ -38,6 +42,18 @@ final class PlaceholderTrips {
         return idsOf(source, true);
     }
 
+    /** Takes the source's named trips and those of its named agencies out of its rail trips. */
+    void dropFrom(Map<String, RailTrip> trips, Map<String, RailRoute> routes, String source) {
+        Set<String> namedTrips = tripsOf(source);
+        Set<String> agencies = agenciesOf(source);
+        if (namedTrips.isEmpty() && agencies.isEmpty()) return;
+        int before = trips.size();
+        List<String> unknown = namedTrips.stream().filter(tripId -> trips.remove(tripId) == null).sorted().toList();
+        trips.values().removeIf(trip -> agencies.contains(routes.get(trip.routeId()).agencyId()));
+        log.info("  Dropped {} trips with placeholder times (placeholder-trips.txt)", before - trips.size());
+        if (!unknown.isEmpty()) log.warn("  placeholder-trips.txt names trips the feed lacks: {}", unknown);
+    }
+
     private Set<String> idsOf(String source, boolean agency) {
         return rules.stream().filter(rule -> rule.source().equals(source) && rule.agency() == agency)
                 .map(Rule::id).collect(Collectors.toUnmodifiableSet());
@@ -45,7 +61,7 @@ final class PlaceholderTrips {
 
     // Format: source;trip_id or source;agency;agency_id
     private static Rule parse(String line) {
-        List<String> fields = Arrays.stream(line.split(";")).map(String::strip).toList();
+        List<String> fields = ResourceLines.fields(line);
         if (fields.size() == TRIP_FIELDS) return new Rule(fields.get(0), fields.get(1), false);
         if (fields.size() == AGENCY_FIELDS && fields.get(1).equals(AGENCY)) {
             return new Rule(fields.get(0), fields.get(2), true);

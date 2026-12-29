@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 import static com.railradius.service.GtfsTestFixtures.VISITOR;
+import static com.railradius.service.GtfsTestFixtures.liveOptions;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.api.Assertions.tuple;
@@ -81,8 +82,8 @@ class NetworkReachSearchTest {
         TransitGraph graph = GtfsTestFixtures.load(tempDir, "beta", "mu");
         CompactResult result = new NetworkReachSearch(graph).search("beta:B1", MAX_TRANSFERS, round -> { });
 
-        List<ReachableStationSummary> shown = new ShownStations("beta:B1", new JourneyLegBuilder(),
-                NetworkMode.NETWORK).newInResult(result);
+        ShownStations stations = new ShownStations("beta:B1", new JourneyLegBuilder(), NetworkMode.NETWORK);
+        List<ReachableStationSummary> shown = stations.newInResult(result).stream().map(stations::summary).toList();
 
         assertThat(shown).extracting(ReachableStationSummary::getStopId, ReachableStationSummary::getTransfers)
                 .containsExactlyInAnyOrder(tuple("mu:M1", 0),
@@ -129,14 +130,13 @@ class NetworkReachSearchTest {
 
         assertThat(cache.contains(new SearchOptions("beta:B1", 2, 0, 180, NetworkMode.NETWORK,
                 SearchHorizon.FOUR_WEEKS))).isTrue();
-        assertThat(cache.contains(new SearchOptions("beta:B1", 2, 0, 180, NetworkMode.LIVE,
-                SearchHorizon.FOUR_WEEKS))).isFalse();
+        assertThat(cache.contains(liveOptions("beta:B1", 2))).isFalse();
     }
 
     private static Map<String, Integer> transfers(TransitGraph graph, String startId, int maxTransfers) {
         Map<String, Integer> transfers = new TreeMap<>();
         new NetworkReachSearch(graph).search(startId, maxTransfers, round -> { })
-                .forEachStation((stationId, paths) -> transfers.put(stationId, paths.getFirst().transfers()));
+                .forEachStation((stationId, path) -> transfers.put(stationId, path.transfers()));
         return transfers;
     }
 

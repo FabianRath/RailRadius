@@ -62,6 +62,13 @@ final class BinaryBlocks {
             block(Integer.BYTES, values.length, (chunk, from, count) -> chunk.asIntBuffer().put(values, from, count));
         }
 
+        /** One block of ints per column, in order. */
+        void intColumns(int[][] columns) throws IOException {
+            for (int[] column : columns) {
+                ints(column);
+            }
+        }
+
         void longs(long[] values) throws IOException {
             block(Long.BYTES, values.length, (chunk, from, count) -> chunk.asLongBuffer().put(values, from, count));
         }

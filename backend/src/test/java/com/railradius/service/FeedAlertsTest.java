@@ -26,7 +26,6 @@ import static org.assertj.core.api.Assertions.tuple;
 class FeedAlertsTest {
 
     private static final int ALERT_DAYS = 14;
-    private static final double THINNED_OUT_SHARE = 0.35;
     private static final String RECIPIENT = "owner@example.org";
     private static final LocalDate TODAY = LocalDate.of(2026, 10, 15);
     private static final LocalDate IN_FIVE_DAYS = TODAY.plusDays(5);
@@ -193,7 +192,7 @@ class FeedAlertsTest {
 
     /** A new instance reads the settings file, as after a restart. */
     private FeedAlerts alerts(Optional<JavaMailSender> sender) {
-        FeedAlerts alerts = new FeedAlerts(graph, new ThinningCheck(THINNED_OUT_SHARE), sender);
+        FeedAlerts alerts = new FeedAlerts(graph, GtfsTestFixtures.thinningCheck(), sender);
         ReflectionTestUtils.setField(alerts, "alertDays", ALERT_DAYS);
         ReflectionTestUtils.setField(alerts, "recipient", RECIPIENT);
         ReflectionTestUtils.setField(alerts, "sender", "");

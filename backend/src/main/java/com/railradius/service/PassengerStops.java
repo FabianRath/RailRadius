@@ -31,7 +31,7 @@ final class PassengerStops {
      * joined, as no leg runs from a station to itself and the train would end there. Empty if nobody can ride it.
      */
     Optional<Trip> of(Trip trip) {
-        if (isOpen(trip) && !callsTwiceInARow(trip)) return Optional.of(trip);
+        if (isAsRidden(trip)) return Optional.of(trip);
         List<Call> calls = calls(trip);
         if (calls.size() < 2) return Optional.empty();
         // Nobody leaves at the first stop or boards at the last anyway: said or not, the trips are alike
@@ -52,18 +52,13 @@ final class PassengerStops {
         return Optional.of(trip.withStopsOf(shortened, index));
     }
 
-    private static boolean isOpen(Trip trip) {
+    /** Whether every stop is open to passengers and no two in a row are at one station. */
+    private static boolean isAsRidden(Trip trip) {
         for (int stop = 0; stop < trip.stopCount(); stop++) {
             if (trip.access(stop) != StopAccess.OPEN) return false;
+            if (stop > 0 && trip.station(stop) == trip.station(stop - 1)) return false;
         }
         return true;
-    }
-
-    private static boolean callsTwiceInARow(Trip trip) {
-        for (int stop = 1; stop < trip.stopCount(); stop++) {
-            if (trip.station(stop) == trip.station(stop - 1)) return true;
-        }
-        return false;
     }
 
     private static List<Call> calls(Trip trip) {

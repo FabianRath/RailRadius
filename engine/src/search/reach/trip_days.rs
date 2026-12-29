@@ -1,14 +1,12 @@
 //! The first pass's trips: from which stop on which days are settled, and which this round reached. Both only grow
-//! along a trip, so each is a few steps: the stop a step begins at and the days up to there. Two trips share a cache
-//! line; those that need more steps get days per stop.
+//! along a trip, so each is a few steps: the stop a step begins at and the days up to there. A trip's state is one
+//! cache line; those that need more steps get days per stop.
 
-use super::{PART_TRIPS, Piece, make_room};
+use super::{PART_TRIPS, Piece};
+use crate::search::common::{SETTLED_STEPS, UNUSED, last_step, make_room};
 use crate::search::timetable::Timetable;
 
-const SETTLED_STEPS: usize = 3;
 const ROUND_STEPS: usize = 2;
-// A step not in use begins after every stop
-const UNUSED: u8 = u8::MAX;
 
 #[derive(Clone, Copy)]
 #[repr(C, align(64))]
@@ -47,16 +45,6 @@ pub struct DaysPart<'a> {
     stops: &'a mut Vec<StopDays>,
 }
 
-fn last_step<const N: usize>(stops: &[u8; N], days: &[u64; N], stop: usize) -> u64 {
-    let mut found = 0;
-    for i in 0..N {
-        if usize::from(stops[i]) <= stop {
-            found = days[i];
-        }
-    }
-    found
-}
-
 impl Days {
     fn settled_at(&self, stop: usize) -> u64 {
         last_step(&self.settled_stop, &self.settled_days, stop)
@@ -68,31 +56,23 @@ impl Days {
 
     /// Adds days from the stop on to the round's; false if that takes more steps than there are.
     fn add(&mut self, stop: usize, days: u64) -> bool {
-        let mut steps = [(UNUSED, 0u64); ROUND_STEPS + 1];
-        let (mut kept, mut before, mut last, mut i) = (0, 0, 0, 0);
-        let mut push = |begins: u8, days: u64| {
-            if days != last {
-                steps[kept] = (begins, days);
-                last = days;
-                kept += 1;
+        let stop = stop as u8;
+        let mut steps = [(UNUSED, 0u64); ROUND_STEPS];
+        let (mut count, mut last, mut next) = (0, 0, 0);
+        while let Some(begins) =
+            self.round_stop.into_iter().chain([stop]).filter(|&at| at >= next && at != UNUSED).min()
+        {
+            let there = self.round_at(usize::from(begins)) | if begins >= stop { days } else { 0 };
+            if there != last {
+                if count == ROUND_STEPS {
+                    return false;
+                }
+                steps[count] = (begins, there);
+                (last, count) = (there, count + 1);
             }
-        };
-        while i < ROUND_STEPS && usize::from(self.round_stop[i]) <= stop {
-            before = self.round_days[i];
-            if usize::from(self.round_stop[i]) < stop {
-                push(self.round_stop[i], before);
-            }
-            i += 1;
+            next = begins + 1;
         }
-        push(stop as u8, before | days);
-        while i < ROUND_STEPS && self.round_stop[i] != UNUSED {
-            push(self.round_stop[i], self.round_days[i] | days);
-            i += 1;
-        }
-        if kept > ROUND_STEPS {
-            return false;
-        }
-        for (i, &(begins, days)) in steps[..ROUND_STEPS].iter().enumerate() {
+        for (i, &(begins, days)) in steps.iter().enumerate() {
             (self.round_stop[i], self.round_days[i]) = (begins, days);
         }
         true
@@ -163,23 +143,31 @@ fn end_pieces(pieces: &mut [Piece], first: usize, stop_count: u8) {
 
 impl TripDays {
     pub fn new(table: &Timetable) -> TripDays {
-        let trips = (0..table.ridden_trips)
-            .map(|trip| Days {
-                runs: table.days(trip),
-                settled_days: [0; SETTLED_STEPS],
-                round_days: [0; ROUND_STEPS],
-                settled_stop: [UNUSED; SETTLED_STEPS],
-                round_stop: [UNUSED; ROUND_STEPS],
-                stop_count: table.stop_count[trip],
-                search: 0,
-                per_stop: false,
-            })
-            .collect();
         let stops = (0..table.ridden_trips.div_ceil(PART_TRIPS)).map(|_| Vec::new()).collect();
-        TripDays { trips, search: 0, stops }
+        TripDays { trips: Vec::new(), search: 0, stops }
     }
 
-    pub fn start_search(&mut self) {
+    /// Frees the trips and their days per stop; the next search makes them anew.
+    pub fn give_back(&mut self) {
+        self.trips = Vec::new();
+        self.stops.iter_mut().for_each(|stops| *stops = Vec::new());
+    }
+
+    pub fn start_search(&mut self, table: &Timetable) {
+        if self.trips.is_empty() {
+            self.trips = (0..table.ridden_trips)
+                .map(|trip| Days {
+                    runs: table.days(trip),
+                    settled_days: [0; SETTLED_STEPS],
+                    round_days: [0; ROUND_STEPS],
+                    settled_stop: [UNUSED; SETTLED_STEPS],
+                    round_stop: [UNUSED; ROUND_STEPS],
+                    stop_count: table.stop_count[trip],
+                    search: 0,
+                    per_stop: false,
+                })
+                .collect();
+        }
         self.stops.iter_mut().for_each(Vec::clear);
         self.search = self.search.wrapping_add(1);
         if self.search == 0 {

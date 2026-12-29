@@ -9,7 +9,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.BitSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,13 +21,14 @@ import java.util.stream.IntStream;
  * crosses two regions, so a search on it finds what the server's finds from the region's stations.
  * <p>
  * Blocks, nearly all of {@link VarInts}, as small numbers next to each other gzip best: the notice (UTF-8 text: the
- * region, ODbL and the feeds it comes from); the station IDs, names and countries, each as all their text and each
- * one's length (0 for a missing name or country); latitudes and longitudes as float bits (NaN if missing), the lowest
- * bytes of all first; the distinct stop sequences, as each one's stop count and their stations, each the difference to
- * the one before, and each trip's sequence (#48: many trips stop at the same stations, so each sequence is stored
- * once); the trips' times ({@link BrowserTripTimes}); where nobody may board and leave ({@link EventAccess}); the day
- * patterns ({@link DayPatterns.Columns}, with lengths in place of offsets); each trip's day pattern in two bytes; each
- * trip's {@link DataQuality#bits} (#259); the departures that are not regular
+ * region, ODbL and the feeds it comes from); how many bytes each station ID shares with the one before, then the rest
+ * of each ID, the names and the countries, each as all their text, each one ended by a zero byte (and empty for a
+ * missing name or country); latitudes and longitudes as float bits (NaN if missing), the lowest bytes of all first;
+ * the distinct stop sequences, as each one's stop count and their stations, mostly by their place among the neighbours
+ * of the one before ({@link #stationCodes}), and each trip's sequence (#48: many trips stop at the same stations, so
+ * each sequence is stored once); the trips' times ({@link BrowserTripTimes}); where nobody may board and leave
+ * ({@link EventAccess}); the day patterns ({@link DayPatterns.Columns}, with lengths in place of offsets); each trip's
+ * day pattern in two bytes; each trip's {@link DataQuality#bits} (#259); the departures that are not regular
  * ({@link TimetableStore#isRegularDeparture}), each as the distance to the one before.
  * <p>
  * The rare departures are shipped, not derived again, because they count days the file may leave out (#47): the server
@@ -36,16 +36,17 @@ import java.util.stream.IntStream;
  * <p>
  * Left out, and why: trip IDs, route names, train numbers and translated names belong to journeys, which the server
  * builds (#11); the station name index stays on the server; the departures index is derived again on reading, as the
- * store does. Times as differences within a trip are small, repeating numbers, which cut the gzipped file of all of
- * Europe to a fifth (docs/HOSTING.md).
+ * store does. Only the engine reads the file (engine/src/data_file.rs); the tests read it back in Java too. Times as
+ * differences within a trip are small, repeating numbers, which cut the gzipped file of all of Europe to a fifth
+ * (docs/HOSTING.md).
  */
 final class BrowserDataFile {
 
     /** Bump on every change of the layout: a browser with another version searches on the server. */
-    static final int FORMAT_VERSION = 8;
+    static final int FORMAT_VERSION = 9;
 
     private static final String ODBL_URL = "https://opendatacommons.org/licenses/odbl/1-0/";
-    // What two bytes hold; the search engine takes no more either (SearchLimits)
+    // What two bytes hold; the search engine takes no more either (EngineLimits)
     private static final int MAX_DAY_PATTERNS = 1 << Character.SIZE;
     private static final int COORDINATE_BYTES = Float.BYTES;
     // The file has no other input to hash: its own content hash is its version (BrowserDataStore)
@@ -53,9 +54,6 @@ final class BrowserDataFile {
 
     private BrowserDataFile() {
     }
-
-    /** What a browser reads: the stations by store index, the store, and the notice. */
-    record BrowserData(List<Station> stations, TimetableStore store, String notice) {}
 
     /**
      * Writes the file of one of the served graph's regions ({@link StoreRegion#of}), with the feeds of that region.
@@ -67,8 +65,8 @@ final class BrowserDataFile {
         try (BinaryBlocks.Writer out = new BinaryBlocks.Writer(file, FORMAT_VERSION, NO_HASH)) {
             out.bytes(notice(region.name(), feeds).getBytes(StandardCharsets.UTF_8));
             writeStations(served, region, out);
-            writeSequences(store, region, out);
-            BrowserTripTimes.write(store, region.firstTrip(), region.endTrip(), out);
+            int[] tripSequence = writeSequences(store, region, out);
+            BrowserTripTimes.write(store, region.firstTrip(), tripSequence, out);
             EventAccess access = store.access().range(region.firstEvent(), region.eventCount());
             out.longs(access.noBoarding());
             out.longs(access.noAlighting());
@@ -76,35 +74,6 @@ final class BrowserDataFile {
             out.bytes(tripQualities(store, region));
             out.bytes(rareDepartures(store, region));
         }
-    }
-
-    static BrowserData read(Path file) throws IOException {
-        try (BinaryBlocks.Reader in = new BinaryBlocks.Reader(file, FORMAT_VERSION)) {
-            return read(in);
-        }
-    }
-
-    /** Reads every block of the reader; the browser engine's reader reads the file from memory. */
-    static BrowserData read(BinaryBlocks.Reader in) throws IOException {
-        String notice = new String(in.bytes(), StandardCharsets.UTF_8);
-        List<Station> stations = readStations(in);
-        int[] sequenceStopCounts = VarInts.numbers(in.bytes());
-        int[] sequenceStations = readDifferences(in.bytes());
-        int[] tripSequence = VarInts.readNewOrKnown(in.bytes());
-        int[] tripFirstEvent = tripFirstEvents(sequenceStopCounts, tripSequence);
-        int[] evStation = eventStations(sequenceStopCounts, sequenceStations, tripSequence, tripFirstEvent);
-        BrowserTripTimes.Times times = BrowserTripTimes.read(in, tripFirstEvent);
-        EventAccess access = new EventAccess(in.longs(), in.longs());
-        DayPatterns dayPatterns = readDayPatterns(in);
-        int[] tripDayPattern = readTwoByteNumbers(in.bytes());
-        byte[] tripQuality = in.bytes();
-        long[] regularDeparture = regularDepartures(times.evDepSec(), in.bytes());
-        in.checkAllRead();
-        StationTable stationTable = StationTable.of(stations.stream().map(Station::getId).toList());
-        TimetableStore store = TimetableStore.of(TimetableStoreBuilder.withoutTripNames(stationTable,
-                tripFirstEvent, evStation, times.evDepSec(), times.evArrSec(), access, dayPatterns,
-                tripDayPattern, tripQuality), regularDeparture);
-        return new BrowserData(stations, store, notice);
     }
 
     /** The region, the ODbL notice and each feed with the days it covers. */
@@ -133,53 +102,48 @@ final class BrowserDataFile {
         for (int index = 0; index < region.stationCount(); index++) {
             String id = table.id(region.firstStation() + index);
             Station station = Objects.requireNonNull(served.station(id), id);
-            ids.add(station.getId());
-            names.add(Objects.requireNonNullElse(station.getName(), ""));
-            countries.add(Objects.requireNonNullElse(station.getCountry(), ""));
+            ids.add(withoutZeroBytes(station.getId()));
+            names.add(withoutZeroBytes(station.getName()));
+            countries.add(withoutZeroBytes(station.getCountry()));
             latitudeBits[index] = coordinateBits(station.getLatitude());
             longitudeBits[index] = coordinateBits(station.getLongitude());
         }
-        writeTexts(ids, out);
+        writeFrontCoded(ids, out);
         writeTexts(names, out);
         writeTexts(countries, out);
         out.bytes(lowestBytesFirst(latitudeBits));
         out.bytes(lowestBytesFirst(longitudeBits));
     }
 
-    private static List<Station> readStations(BinaryBlocks.Reader in) throws IOException {
-        List<String> ids = readTexts(in);
-        List<String> names = readTexts(in);
-        List<String> countries = readTexts(in);
-        int[] latitudeBits = readLowestBytesFirst(in.bytes());
-        int[] longitudeBits = readLowestBytesFirst(in.bytes());
-        List<Station> stations = new ArrayList<>(ids.size());
-        for (int index = 0; index < ids.size(); index++) {
-            stations.add(Station.builder()
-                    .id(ids.get(index))
-                    .name(emptyAsNull(names.get(index)))
-                    .country(emptyAsNull(countries.get(index)))
-                    .latitude(coordinate(latitudeBits[index]))
-                    .longitude(coordinate(longitudeBits[index]))
-                    .build());
+    /** Each text as how many bytes it shares with the one before, then as the rest: IDs share their feed and more. */
+    private static void writeFrontCoded(List<String> texts, BinaryBlocks.Writer out) throws IOException {
+        VarInts.Writer shared = new VarInts.Writer();
+        List<String> rests = new ArrayList<>(texts.size());
+        byte[] before = {};
+        for (String text : texts) {
+            byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+            int mismatch = Arrays.mismatch(before, bytes);
+            int length = mismatch < 0 ? bytes.length : mismatch;
+            // Not up to inside a character
+            while (length > 0 && length < bytes.length && (bytes[length] & 0xC0) == 0x80) length--;
+            shared.add(length);
+            rests.add(new String(bytes, length, bytes.length - length, StandardCharsets.UTF_8));
+            before = bytes;
         }
-        return stations;
+        out.bytes(shared.toArray());
+        writeTexts(rests, out);
     }
 
-    /** All the texts' UTF-8 bytes, then each one's length. */
+    /** The text, empty if missing. A zero byte would end it early in the file and shows nowhere: it is left out. */
+    private static String withoutZeroBytes(String text) {
+        return Objects.requireNonNullElse(text, "").replace("\0", "");
+    }
+
+    /** All the texts' UTF-8 bytes, each one ended by a zero byte. */
     private static void writeTexts(List<String> texts, BinaryBlocks.Writer out) throws IOException {
-        out.bytes(String.join("", texts).getBytes(StandardCharsets.UTF_8));
-        out.bytes(VarInts.bytes(texts.stream().mapToInt(text -> text.getBytes(StandardCharsets.UTF_8).length)));
-    }
-
-    private static List<String> readTexts(BinaryBlocks.Reader in) throws IOException {
-        byte[] all = in.bytes();
-        List<String> texts = new ArrayList<>();
-        int start = 0;
-        for (int length : VarInts.numbers(in.bytes())) {
-            texts.add(new String(all, start, length, StandardCharsets.UTF_8));
-            start += length;
-        }
-        return texts;
+        StringBuilder all = new StringBuilder();
+        for (String text : texts) all.append(text).append('\0');
+        out.bytes(all.toString().getBytes(StandardCharsets.UTF_8));
     }
 
     /** The lowest byte of every number, then every next one: neighbours' high bytes are alike. */
@@ -191,33 +155,29 @@ final class BrowserDataFile {
         return bytes;
     }
 
-    private static int[] readLowestBytesFirst(byte[] bytes) {
-        int[] numbers = new int[bytes.length / COORDINATE_BYTES];
-        for (int i = 0; i < bytes.length; i++) {
-            numbers[i % numbers.length] |= Byte.toUnsignedInt(bytes[i]) << i / numbers.length * Byte.SIZE;
-        }
-        return numbers;
-    }
-
-    /** Each number as the difference to the one before. */
-    private static byte[] differences(int[] numbers) {
+    /**
+     * Each stop's station by its place among the neighbours of the one before, which most are: those it was next to so
+     * far, in the order met. Else their count plus the zigzag difference to the one before. The sequences run on, the
+     * first stop after station 0.
+     */
+    private static byte[] stationCodes(int[] stations) {
         VarInts.Writer codes = new VarInts.Writer();
+        Map<Integer, List<Integer>> neighbours = new HashMap<>();
         int before = 0;
-        for (int number : numbers) {
-            codes.add(VarInts.zigzag(number - before));
-            before = number;
+        for (int station : stations) {
+            List<Integer> known = neighbours.computeIfAbsent(before, first -> new ArrayList<>());
+            int place = known.indexOf(station);
+            if (place >= 0) {
+                codes.add(place);
+            } else {
+                codes.add(known.size() + VarInts.zigzag(station - before));
+                known.add(station);
+                List<Integer> back = neighbours.computeIfAbsent(station, first -> new ArrayList<>());
+                if (!back.contains(before)) back.add(before);
+            }
+            before = station;
         }
         return codes.toArray();
-    }
-
-    private static int[] readDifferences(byte[] bytes) {
-        int[] numbers = VarInts.numbers(bytes);
-        int before = 0;
-        for (int i = 0; i < numbers.length; i++) {
-            before += VarInts.unzigzag(numbers[i]);
-            numbers[i] = before;
-        }
-        return numbers;
     }
 
     /** The day patterns the region's trips run on, each once, and each trip's. */
@@ -244,19 +204,6 @@ final class BrowserDataFile {
         out.bytes(twoBytes.array());
     }
 
-    private static DayPatterns readDayPatterns(BinaryBlocks.Reader in) throws IOException {
-        int[] firstWords = Arrays.stream(VarInts.numbers(in.bytes())).map(VarInts::unzigzag).toArray();
-        int[] wordStart = new int[firstWords.length + 1];
-        System.arraycopy(VarInts.numbers(in.bytes()), 0, wordStart, 1, firstWords.length);
-        Arrays.parallelPrefix(wordStart, Integer::sum);
-        return DayPatterns.of(new DayPatterns.Columns(firstWords, wordStart, in.longs(), VarInts.numbers(in.bytes())));
-    }
-
-    private static int[] readTwoByteNumbers(byte[] bytes) {
-        ByteBuffer twoBytes = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
-        return IntStream.range(0, bytes.length / Character.BYTES).map(i -> twoBytes.getChar()).toArray();
-    }
-
     private static byte[] tripQualities(TimetableStore store, StoreRegion region) {
         byte[] qualities = new byte[region.tripCount()];
         for (int trip = 0; trip < qualities.length; trip++) {
@@ -279,25 +226,11 @@ final class BrowserDataFile {
         return distances.toArray();
     }
 
-    /** Every event with a departure but the rare ones as a bit, as the store takes them. */
-    private static long[] regularDepartures(int[] evDepSec, byte[] rareDistances) {
-        BitSet regular = new BitSet(evDepSec.length);
-        for (int event = 0; event < evDepSec.length; event++) {
-            regular.set(event, evDepSec[event] != TimetableStore.NO_LEG);
-        }
-        int event = 0;
-        for (int distance : VarInts.numbers(rareDistances)) {
-            event += distance;
-            regular.clear(event);
-        }
-        return Arrays.copyOf(regular.toLongArray(), (evDepSec.length + Long.SIZE - 1) / Long.SIZE);
-    }
-
     /**
      * Each distinct sequence of the region's stations once, numbered in the order trips first stop at it, and each
-     * trip's.
+     * trip's, which it returns.
      */
-    private static void writeSequences(TimetableStore store, StoreRegion region, BinaryBlocks.Writer out)
+    private static int[] writeSequences(TimetableStore store, StoreRegion region, BinaryBlocks.Writer out)
             throws IOException {
         Map<IntArrayKey, Integer> sequences = new HashMap<>();
         IntList stopCounts = new IntList();
@@ -316,44 +249,13 @@ final class BrowserDataFile {
             });
         }
         out.bytes(VarInts.bytes(Arrays.stream(stopCounts.toArray())));
-        out.bytes(differences(stations.toArray()));
+        out.bytes(stationCodes(stations.toArray()));
         out.bytes(VarInts.newOrKnown(tripSequence));
-    }
-
-    private static int[] tripFirstEvents(int[] sequenceStopCounts, int[] tripSequence) {
-        int[] firstEvents = new int[tripSequence.length + 1];
-        for (int trip = 0; trip < tripSequence.length; trip++) {
-            firstEvents[trip + 1] = firstEvents[trip] + sequenceStopCounts[tripSequence[trip]];
-        }
-        return firstEvents;
-    }
-
-    /** Each trip's sequence's stations, as its events' stations. */
-    private static int[] eventStations(int[] sequenceStopCounts, int[] sequenceStations, int[] tripSequence,
-                                       int[] tripFirstEvent) {
-        int[] sequenceStart = new int[sequenceStopCounts.length + 1];
-        for (int sequence = 0; sequence < sequenceStopCounts.length; sequence++) {
-            sequenceStart[sequence + 1] = sequenceStart[sequence] + sequenceStopCounts[sequence];
-        }
-        int[] evStation = new int[tripFirstEvent[tripSequence.length]];
-        for (int trip = 0; trip < tripSequence.length; trip++) {
-            System.arraycopy(sequenceStations, sequenceStart[tripSequence[trip]], evStation, tripFirstEvent[trip],
-                    sequenceStopCounts[tripSequence[trip]]);
-        }
-        return evStation;
+        return tripSequence;
     }
 
     // Floats are exact to well under a metre at European latitudes, and halve the coordinates
     private static int coordinateBits(Double degrees) {
         return Float.floatToIntBits(degrees == null ? Float.NaN : degrees.floatValue());
-    }
-
-    private static Double coordinate(int bits) {
-        float degrees = Float.intBitsToFloat(bits);
-        return Float.isNaN(degrees) ? null : (double) degrees;
-    }
-
-    private static String emptyAsNull(String value) {
-        return value.isEmpty() ? null : value;
     }
 }

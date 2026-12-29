@@ -49,7 +49,8 @@ export const vietnam = {
 };
 
 function readStops(file) {
-  const [header, ...rows] = readFileSync(file, 'utf8').replace(/^﻿/, '').replace(/\r/g, '').split('\n')
+  // The fields are trimmed, which also takes a BOM off the first
+  const [header, ...rows] = readFileSync(file, 'utf8').replace(/\r/g, '').split('\n')
     .filter(line => line.trim() !== '').map(line => line.split(',').map(field => field.trim()));
   if (header.join(',') !== HEADER.join(',')) throw new Error(`${file}: header is not ${HEADER.join(',')}`);
   return rows.map(([name, km, arrival, departure]) => ({ name: name.normalize('NFC'), km: Number(km), arrival,

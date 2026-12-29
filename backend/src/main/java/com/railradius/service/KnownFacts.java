@@ -16,11 +16,8 @@ import java.util.regex.Pattern;
 /**
  * Facts about the real railway that hold for years, read from {@code docs/known-trains.txt}, whose head describes the
  * format. {@link KnownFactsCheck} tests a store file against them.
- *
- * @param places the stations the facts name, with their real position: a feed's own IDs, names and merges can't hide
- *               a fault from a check that looks for them on the ground
  */
-record KnownFacts(Map<String, Place> places, List<Fact> facts) {
+record KnownFacts(List<Fact> facts) {
 
     private static final int NO_MINUTES = -1;
     // Feeds put a large station up to a few hundred metres from its middle
@@ -45,11 +42,14 @@ record KnownFacts(Map<String, Place> places, List<Fact> facts) {
     private static final Pattern CLOCK = Pattern.compile("clock (\\S+/\\S+)");
     private static final Pattern STATION_COUNT = Pattern.compile("(\\d+) to (\\d+) stations");
 
-    /** Stations within {@code radiusMeters} count as the place. */
+    /**
+     * A station the facts name, with its real position: a feed's own IDs, names and merges can't hide a fault from a
+     * check that looks for it on the ground. Stations within {@code radiusMeters} count as the place.
+     */
     record Place(String name, double latitude, double longitude, double radiusMeters) {}
 
     /** One line of the file: its text, where to look it up, and until when it is not checked (null: checked). */
-    record Fact(String text, String source, LocalDate pausedUntil, Claim claim) {}
+    record Fact(String text, LocalDate pausedUntil, Claim claim) {}
 
     sealed interface Claim {}
 
@@ -107,7 +107,7 @@ record KnownFacts(Map<String, Place> places, List<Fact> facts) {
                 throw new IllegalArgumentException(file + ", \"" + line.line() + "\": " + e.getMessage(), e);
             }
         }
-        return new KnownFacts(places, facts);
+        return new KnownFacts(facts);
     }
 
     private static Place place(String line) {
@@ -128,27 +128,26 @@ record KnownFacts(Map<String, Place> places, List<Fact> facts) {
             pausedUntil = LocalDate.parse(paused.group(1));
             conditions.removeLast();
         }
-        String source = parts.length > 1 ? parts[1] : "";
         String subject = line.group(1);
         List<Fact> facts = new ArrayList<>();
         switch (headed.heading()) {
             case TRAINS -> {
                 Place from = known(subject, places);
                 Place to = known(line.group(3), places);
-                facts.add(new Fact(parts[0], source, pausedUntil, directTrain(from, to, conditions)));
+                facts.add(new Fact(parts[0], pausedUntil, directTrain(from, to, conditions)));
                 if (line.group(2).equals("-")) {
-                    facts.add(new Fact(parts[0], source, pausedUntil, directTrain(to, from, conditions)));
+                    facts.add(new Fact(parts[0], pausedUntil, directTrain(to, from, conditions)));
                 }
             }
             case STATIONS -> {
                 for (String condition : conditions) {
-                    facts.add(new Fact(parts[0].substring(0, line.start(4)) + condition, source, pausedUntil,
+                    facts.add(new Fact(parts[0].substring(0, line.start(4)) + condition, pausedUntil,
                             stationClaim(subject, line.group(3), condition, places)));
                 }
             }
             case COUNTRIES -> {
                 for (String condition : conditions) {
-                    facts.add(new Fact(subject + ": " + condition, source, pausedUntil,
+                    facts.add(new Fact(subject + ": " + condition, pausedUntil,
                             countryClaim(subject.substring(0, 2), condition)));
                 }
             }
@@ -161,7 +160,7 @@ record KnownFacts(Map<String, Place> places, List<Fact> facts) {
         int minMinutes = 0;
         int maxMinutes = NO_MINUTES;
         int minPerDay = 1;
-        int minDaysPerWeek = 7;
+        int minDaysPerWeek = StoreFacts.DAYS_PER_WEEK;
         ClockWindow leaves = ClockWindow.ALL_DAY;
         ClockWindow arrives = ClockWindow.ALL_DAY;
         for (String condition : conditions) {

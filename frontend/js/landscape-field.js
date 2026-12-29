@@ -38,10 +38,14 @@ export const LEVELS = [0, 10, 40, 100, 220, 450, 800];
 export const mercatorX = longitude => (longitude + 180) / 360;
 export const mercatorY = latitude =>
     0.5 - Math.log(Math.tan(Math.PI / 4 + latitude * Math.PI / 360)) / (2 * Math.PI);
-export const longitudeOf = x => x * 360 - 180;
-export const latitudeOf = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180 / Math.PI;
+const longitudeOf = x => x * 360 - 180;
+const latitudeOf = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180 / Math.PI;
 
 const placeOf = ([longitude, latitude]) => ({ longitude, latitude });
+
+/** The fractional column and row of a place in the grid. */
+export const cellAt = ({ left, top, cell }, longitude, latitude) =>
+    [(mercatorX(longitude) - left) / cell, (mercatorY(latitude) - top) / cell];
 
 /** Height 0..1 for trains per day: a square root, or the busiest station would flatten everything else. */
 export function heightScale(stations) {
@@ -86,14 +90,12 @@ export function heightField(stations, stretches, onProgress = () => {}) {
     // A track may swing out beyond the outermost stations
     const grid = gridAround([...stations, ...stretches.flatMap(({ points }) => points.map(placeOf))]);
     const heightOf = heightScale(stations);
-    const cellAt = (longitude, latitude) =>
-        [(mercatorX(longitude) - grid.left) / grid.cell, (mercatorY(latitude) - grid.top) / grid.cell];
 
     const heights = new Float32Array(grid.width * grid.height);
     const peak = kernel(PEAK_SIGMA_KM / grid.cellKm);
     for (const { longitude, latitude, trainsPerDay } of stations) {
         const top = heightOf(trainsPerDay);
-        stamp(grid, cellAt(longitude, latitude), peak,
+        stamp(grid, cellAt(grid, longitude, latitude), peak,
             (index, weight) => { heights[index] += (top * weight) ** JOIN_POWER; });
     }
     // A plain maximum among the ridges: the stamps along one line overlap and must not add up
@@ -102,7 +104,7 @@ export function heightField(stations, stretches, onProgress = () => {}) {
     stretches.forEach(({ points, trainsPerDay }, done) => {
         if (done % LINES_PER_PROGRESS === 0) onProgress(done / stretches.length);
         const top = RIDGE_SHARE * heightOf(trainsPerDay);
-        for (const point of along(points.map(([longitude, latitude]) => cellAt(longitude, latitude)))) {
+        for (const point of along(points.map(([longitude, latitude]) => cellAt(grid, longitude, latitude)))) {
             stamp(grid, point, ridge,
                 (index, weight) => { if (top * weight > ridges[index]) ridges[index] = top * weight; });
         }
@@ -131,8 +133,7 @@ export function flattenWater(field, water, stations) {
         });
     }
     for (const { longitude, latitude } of stations) {
-        const x = Math.round((mercatorX(longitude) - field.left) / field.cell);
-        const y = Math.round((mercatorY(latitude) - field.top) / field.cell);
+        const [x, y] = cellAt(field, longitude, latitude).map(Math.round);
         forCellsAround(field, x, y, reach, (index, distance) => {
             if (distance === 0 || !water[index]) shares[index] = Math.max(shares[index], 1 - distance / reach);
         });
@@ -228,7 +229,7 @@ export function reliefPixels(field, colours, heightOf) {
             // Cells to the nearest contour, by the slope, so the line is equally thin on steep and gentle ground
             const toContour = Math.min(level > 0 ? here - levelHeights[level] : 1,
                 Math.abs(levelHeights[upper] - here));
-            const ink = CONTOUR_INK * Math.max(0, 1 - toContour / (Math.hypot(east, south) + 1e-5));
+            const ink = CONTOUR_INK * Math.max(0, 1 - toContour / (Math.sqrt(east * east + south * south) + 1e-5));
             const slopeToLight = 2 * (east + south) / cellKm;
             const light = Math.max(MIN_LIGHT, Math.min(MAX_LIGHT, 1 + slopeToLight * LIGHT_STRENGTH)) * (1 - ink);
             for (let c = 0; c < 3; c++) {

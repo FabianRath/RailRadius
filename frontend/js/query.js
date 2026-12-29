@@ -30,12 +30,11 @@ const DEFAULT_QUERY = {
     horizon: HORIZONS.fourWeeks
 };
 
-// An empty field means no transfers and no min wait, but the usual max wait rather than its smallest (B57)
+// An empty field means no transfers and no min wait; the max wait stays the usual one, not the smallest (B57)
 const EMPTY_FIELD_QUERY = {
+    ...DEFAULT_QUERY,
     maxTransfers: QUERY_BOUNDS.maxTransfers.min,
-    maxJourneyHours: null,
-    minWaitMinutes: QUERY_BOUNDS.minWaitMinutes.min,
-    maxWaitMinutes: DEFAULT_QUERY.maxWaitMinutes
+    minWaitMinutes: QUERY_BOUNDS.minWaitMinutes.min
 };
 
 const PARSERS = {
@@ -106,38 +105,29 @@ export function waitHint(query) {
 }
 
 /**
- * The search options from the start station; with the wait limit off, the whole range the backend allows. The mode
- * only for another network than the live one and the horizon only for the whole timetable, so a default search sends
- * what it always sent. The network reach ignores the waits and the days, so it sends neither: its searches from one
- * station with equal changes are one on the server.
+ * What a search request sends: from the start station, with the wait limit off the whole range the backend allows, and
+ * the journey-hours limit when there is one. The mode only for another network than the live one and the horizon only
+ * for the whole timetable, so a default search sends what it always sent. The network reach ignores the waits, the
+ * days and the journey hours, so it sends none: its searches from one station with equal changes are one on the server.
  */
-export function searchOptionsOf(stationId, query) {
+export function requestParamsOf(stationId, query) {
     if (!hasTimes(query)) return { stationId, maxTransfers: query.maxTransfers, mode: query.mode };
-    const options = {
+    const params = {
         stationId,
         maxTransfers: query.maxTransfers,
         minTransferMinutes: query.waitLimited ? query.minWaitMinutes : 0,
         maxTransferMinutes: query.waitLimited ? query.maxWaitMinutes : MAX_WAIT_MINUTES
     };
     const mode = requestModeOf(query);
-    if (mode) options.mode = mode;
-    if (query.horizon === HORIZONS.wholeTimetable) options.horizon = query.horizon;
-    return options;
+    if (mode) params.mode = mode;
+    if (query.horizon === HORIZONS.wholeTimetable) params.horizon = query.horizon;
+    if (query.maxJourneyHours != null) params.maxJourneyHours = query.maxJourneyHours;
+    return params;
 }
 
 /** The mode a request names for the query; none for the live network, so a live request sends what it always sent. */
 export function requestModeOf(query) {
     return query.mode === MODES.live ? undefined : query.mode;
-}
-
-/**
- * What a search request sends: the search options, plus the journey-hours limit when there is one and the results
- * have times.
- */
-export function requestParamsOf(stationId, query) {
-    const params = searchOptionsOf(stationId, query);
-    if (query.maxJourneyHours != null && hasTimes(query)) params.maxJourneyHours = query.maxJourneyHours;
-    return params;
 }
 
 function queryOf(texts, waitLimited, fallback) {

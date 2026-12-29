@@ -30,8 +30,10 @@ record FeedProfile(FeedTimespan timespan, Collection<ServedPlace> stations, Map<
     /** A row of trips.txt by its raw IDs; serviceId is null if missing. */
     private record RailTrip(String id, String serviceId) {}
 
+    /** The served stations by stop ID, the train days of departures, and the trips that have a stop. */
+    private record StopTimes(Map<String, ServedPlace> stations, Map<Long, Integer> departures, Set<String> trips) {}
+
     static final int DAYS = 28;
-    static final int MINUTES_PER_DAY = 24 * 60;
     // Areas of ~2 km, so a departure is found again although its stop has another ID or moved a little
     private static final double AREAS_PER_DEGREE = 50;
     private static final int AREAS_PER_CIRCLE = 20_000;
@@ -43,17 +45,28 @@ record FeedProfile(FeedTimespan timespan, Collection<ServedPlace> stations, Map<
         List<RailTrip> railTrips = new ArrayList<>();
         RailServices services = RailServices.read(zipFile, source,
                 (tripId, serviceId) -> railTrips.add(new RailTrip(tripId, serviceId)));
-        Optional<FeedTimespan> timespan = FeedTimespan.of(source, calendar, services);
-        LocalDate lastStart = timespan.get().validity().lastDay().minusDays(DAYS - 1);
-        boolean ended = timespan.get().trains(today, DAYS) == 0;
+        FeedTimespan timespan = FeedTimespans.of(source, calendar, services).orElseThrow();
+        LocalDate lastStart = timespan.validity().lastDay().minusDays(DAYS - 1);
+        boolean ended = timespan.trains(today, DAYS) == 0;
         int firstDay = (int) (ended && lastStart.isBefore(today) ? lastStart : today).toEpochDay();
         Set<String> undatedTrips = new HashSet<>();
         Map<String, Integer> daysByTrip = daysByTrip(railTrips, calendar, firstDay, undatedTrips);
 
         GtfsStopLoader stopLoader = new GtfsStopLoader();
         Map<String, GtfsStopLoader.GtfsStop> stops = stopLoader.load(zipFile);
+        // Read although no name is compared: the load drops a feed with a damaged translations.txt, so refuse it here
         stopLoader.applyOverrides(stops, source, StopNameTranslations.load(zipFile), new ArrayList<>());
         int shiftMinutes = FeedClock.read(zipFile, firstDay).shiftSeconds(firstDay) / GtfsTime.SECONDS_PER_MINUTE;
+        StopTimes served = stopTimes(zipFile, stops, daysByTrip, shiftMinutes);
+        undatedTrips.retainAll(served.trips());
+        double broken = daysByTrip.size() - served.trips().size() + undatedTrips.size();
+        return Optional.of(new FeedProfile(timespan, served.stations().values(), served.departures(),
+                daysByTrip.isEmpty() ? 0 : broken / daysByTrip.size()));
+    }
+
+    /** What stop_times.txt says of the trips of daysByTrip, their times moved by shiftMinutes. */
+    private static StopTimes stopTimes(ZipFile zipFile, Map<String, GtfsStopLoader.GtfsStop> stops,
+                                       Map<String, Integer> daysByTrip, int shiftMinutes) throws IOException {
         Map<String, ServedPlace> stations = new HashMap<>();
         Map<Long, Integer> departures = new HashMap<>();
         Set<String> tripsWithStops = new HashSet<>();
@@ -81,10 +94,7 @@ record FeedProfile(FeedTimespan timespan, Collection<ServedPlace> stations, Map<
                         Integer::sum);
             }
         }
-        Set<String> undated = undatedTrips.stream().filter(tripsWithStops::contains).collect(Collectors.toSet());
-        double broken = daysByTrip.size() - tripsWithStops.size() + undated.size();
-        return Optional.of(new FeedProfile(timespan.get(), stations.values(), departures,
-                daysByTrip.isEmpty() ? 0 : broken / daysByTrip.size()));
+        return new StopTimes(stations, departures, tripsWithStops);
     }
 
     /**
@@ -96,7 +106,7 @@ record FeedProfile(FeedTimespan timespan, Collection<ServedPlace> stations, Map<
         Map<String, Integer> daysByTrip = new HashMap<>();
         for (RailTrip trip : railTrips) {
             ServiceDays service = calendar.get(trip.serviceId());
-            int days = service == null ? DAYS : service.from(firstDay).before(firstDay + DAYS).dayCount();
+            int days = service == null ? DAYS : service.dayCountWithin(firstDay, DAYS);
             if (service == null) undatedTrips.add(trip.id());
             if (days > 0) daysByTrip.put(trip.id(), days);
         }
@@ -106,12 +116,22 @@ record FeedProfile(FeedTimespan timespan, Collection<ServedPlace> stations, Map<
     private static long departureKey(double latitude, double longitude, int minute) {
         long area = Math.round(latitude * AREAS_PER_DEGREE) * AREAS_PER_CIRCLE
                 + Math.round(longitude * AREAS_PER_DEGREE);
-        return area * MINUTES_PER_DAY + Math.floorMod(minute, MINUTES_PER_DAY);
+        return area * GtfsTime.MINUTES_PER_DAY + Math.floorMod(minute, GtfsTime.MINUTES_PER_DAY);
     }
 
     /** By train days. */
     long departureCount() {
+        return trainDays(departures);
+    }
+
+    /** The train days of departures such as {@link #departures}. */
+    static long trainDays(Map<Long, Integer> departures) {
         return departures.values().stream().mapToLong(Integer::longValue).sum();
+    }
+
+    /** Trains a day of {@code trainDays} on {@link #DAYS} days. */
+    static int perDay(int trainDays) {
+        return Math.round((float) trainDays / DAYS);
     }
 
     /** The departures of this feed that {@code other} lacks: their keys and the train days it has fewer. */
@@ -128,9 +148,9 @@ record FeedProfile(FeedTimespan timespan, Collection<ServedPlace> stations, Map<
     static long movedTrainDays(Map<Long, Integer> gone, Map<Long, Integer> added, int minutes) {
         long moved = 0;
         for (Map.Entry<Long, Integer> departure : gone.entrySet()) {
-            long area = Math.floorDiv(departure.getKey(), (long) MINUTES_PER_DAY);
-            int minute = Math.floorMod(departure.getKey(), MINUTES_PER_DAY);
-            long key = area * MINUTES_PER_DAY + Math.floorMod(minute + minutes, MINUTES_PER_DAY);
+            long area = Math.floorDiv(departure.getKey(), (long) GtfsTime.MINUTES_PER_DAY);
+            int minute = Math.floorMod(departure.getKey(), GtfsTime.MINUTES_PER_DAY);
+            long key = area * GtfsTime.MINUTES_PER_DAY + Math.floorMod(minute + minutes, GtfsTime.MINUTES_PER_DAY);
             moved += Math.min(departure.getValue(), added.getOrDefault(key, 0));
         }
         return moved;
@@ -138,9 +158,8 @@ record FeedProfile(FeedTimespan timespan, Collection<ServedPlace> stations, Map<
 
     /** The share of the station IDs that {@code later} still has. */
     double shareOfIdsKeptIn(FeedProfile later) {
-        Set<String> ids = new HashSet<>(later.stations.stream().map(ServedPlace::id).toList());
-        List<ServedPlace> own = List.copyOf(stations);
-        if (own.isEmpty()) return 1;
-        return (double) own.stream().filter(station -> ids.contains(station.id())).count() / own.size();
+        if (stations.isEmpty()) return 1;
+        Set<String> ids = later.stations.stream().map(ServedPlace::id).collect(Collectors.toSet());
+        return (double) stations.stream().filter(station -> ids.contains(station.id())).count() / stations.size();
     }
 }

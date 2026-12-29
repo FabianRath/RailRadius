@@ -17,7 +17,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -62,8 +61,9 @@ class DataRefresh {
     @Value("${railradius.gtfs.store-file}")
     private Path storeFile;
 
+    // What the report tells the reader to type before release, back and accept
     @Value("${railradius.refresh.command}")
-    private String command;
+    private String scriptName;
 
     // What visitors get now; missing before the first deploy
     @Value("${railradius.refresh.served-store}")
@@ -76,7 +76,7 @@ class DataRefresh {
     static final Class<?>[] BEANS = {FeedRegistry.class, FeedDownloader.class, FeedGate.class, ThinningCheck.class,
             GtfsDirectory.class, GtfsParseConfig.class, GtfsFeedLoader.class, CountryLocator.class,
             BinaryCacheStore.class, StationSanity.class, StationDeduplicator.class, NetworkRegions.class,
-            StationDisplayNames.class, SearchLimits.class, GtfsStoreBuilder.class, RefreshDownloads.class,
+            StationDisplayNames.class, EngineLimits.class, GtfsStoreBuilder.class, RefreshDownloads.class,
             DataRefresh.class};
 
     public static void main(String[] args) {
@@ -111,7 +111,7 @@ class DataRefresh {
      * served store was built from, also if this run changed none: a store may not have been deployed, or undone.
      */
     int updateFeeds(List<String> only, LocalDate today) throws IOException, InterruptedException {
-        RefreshState state = RefreshState.read(directory.resolve(STATE_FILE));
+        RefreshState state = readState();
         downloads.servedBuild().ifPresent(served ->
                 state.feeds().replaceAll((source, feed) -> feed.withoutChangesUntil(served.builtAt())));
         List<String> sources = only.isEmpty() ? registry.sources().stream().sorted().toList() : only;
@@ -135,20 +135,19 @@ class DataRefresh {
         Optional<BuildInfo> served = downloads.servedBuild();
         if (served.isEmpty()
                 || !HashedZips.areOf(served.get(), zips(), directory.resolve(HASHED_ZIPS_FILE))) return DONE;
-        write(new RefreshReport(today, command, state, zipSources(), registry.all(), null, List.of(), List.of(),
+        write(new RefreshReport(today, scriptName, state, zipSources(), registry.all(), null, List.of(), List.of(),
                 List.of())
                 .nothingNew());
         return NOTHING_NEW;
     }
 
     private int accept(String source, LocalDate today) throws IOException {
-        RefreshState state = RefreshState.read(directory.resolve(STATE_FILE));
+        RefreshState state = readState();
         if (!Files.exists(downloads.heldZip(source))) {
             throw new IllegalArgumentException("No refused version of " + source);
         }
         RefreshState.Feed after = downloads.installHeld(source, state.feed(source), today, true);
-        state.feeds().put(source, after);
-        state.write(directory.resolve(STATE_FILE));
+        save(state, source, after);
         if (after.problem() == null) return DONE;
         log.warn("{} can't be used: {}", source, after.problem());
         return HELD;
@@ -157,7 +156,7 @@ class DataRefresh {
     /** Takes the version before the one in use back, which becomes a refused one. */
     private int back(String source, LocalDate today) throws IOException {
         Path inUse = gtfsDirectory.path().resolve(FeedFiles.zipName(source));
-        Path previous = RefreshDownloads.previousZip(inUse);
+        Path previous = FeedDownloader.previousZip(inUse);
         if (!Files.exists(previous)) {
             throw new IllegalArgumentException("No earlier version of " + source + " in one zip; the parts of a feed "
                     + "of several zips go back one by one, with the server's zip command");
@@ -166,12 +165,20 @@ class DataRefresh {
         Files.createDirectories(held.getParent());
         Files.move(inUse, held, StandardCopyOption.REPLACE_EXISTING);
         Files.move(previous, inUse);
-        RefreshState state = RefreshState.read(directory.resolve(STATE_FILE));
+        RefreshState state = readState();
         RefreshState.Feed feed = state.feed(source);
-        state.feeds().put(source, new RefreshState.Feed(feed.urlKey(), feed.validators(), RefreshDownloads.PUT_BACK,
-                today, true, List.of()));
-        state.write(directory.resolve(STATE_FILE));
+        save(state, source, new RefreshState.Feed(feed.urlKey(), feed.validators(), RefreshDownloads.PUT_BACK, today,
+                true, List.of()));
         return DONE;
+    }
+
+    private RefreshState readState() {
+        return RefreshState.read(directory.resolve(STATE_FILE));
+    }
+
+    private void save(RefreshState state, String source, RefreshState.Feed feed) throws IOException {
+        state.feeds().put(source, feed);
+        state.write(directory.resolve(STATE_FILE));
     }
 
     private int build(LocalDate today) throws IOException {
@@ -180,7 +187,7 @@ class DataRefresh {
         List<HashedZips.Zip> zips = HashedZips.list(zips());
         RailNetwork network = new RailNetwork();
         storeBuilder.build(gtfsDirectory.path(), network, new GtfsLoadProgress(), (int) today.toEpochDay());
-        MovedStations.write(storeFile.resolveSibling(MERGED_FILE), network.mergedStations());
+        MovedStations.write(storeFile.resolveSibling(MERGED_FILE), network.mergedStopIds());
         Files.write(storeFile.resolveSibling(LEFT_OUT_FILE), network.leftOutTrips());
         if (!Files.exists(storeFile)) return FAILED;
         BuildInfo.read(BuildInfo.fileOf(storeFile)).ifPresent(built ->
@@ -191,12 +198,9 @@ class DataRefresh {
     /** Compares the built store with the served one, which may be missing at the first run. */
     int check(LocalDate today) throws IOException {
         List<String> feeds = zipSources();
-        RefreshState state = RefreshState.read(directory.resolve(STATE_FILE));
-        StoreComparison comparison = null;
-        if (Files.exists(servedStore)) {
-            comparison = compare(feeds, today);
-        }
-        RefreshReport report = new RefreshReport(today, command, state, feeds, registry.all(), comparison,
+        RefreshState state = readState();
+        StoreComparison comparison = Files.exists(servedStore) ? compare(feeds, today) : null;
+        RefreshReport report = new RefreshReport(today, scriptName, state, feeds, registry.all(), comparison,
                 newFlags(), stationSanity.report().getUnusedOverrides(), leftOutTrips());
         write(report.text());
         return report.isHeld() ? HELD : DONE;
@@ -216,11 +220,13 @@ class DataRefresh {
         StoreSummary stationsAfter = StoreSummary.of(built);
         Map<String, String> moved =
                 MovedStations.between(before, stationsAfter, merged, MovedStations.read(movedBefore));
+        // Before the searches: a store released although they failed keeps its old IDs working
         MovedStations.write(storeFile.resolveSibling(MovedStations.FILE_NAME), moved);
         StoreSummary after = stationsAfter.withJourneys(built,
                 starts.stream().map(start -> moved.getOrDefault(start, start)).toList(), engineDirectory);
+        Set<String> gone = before.idsNotIn(after);
         log.info("Old station IDs: {} now, {} of {} gone ones found again", moved.size(),
-                before.idsNotIn(after).stream().filter(moved::containsKey).count(), before.idsNotIn(after).size());
+                gone.stream().filter(moved::containsKey).count(), gone.size());
         return StoreComparison.of(before, after, feeds, moved);
     }
 
@@ -237,7 +243,7 @@ class DataRefresh {
     }
 
     private List<String> newFlags() {
-        StationSanityReport before = new StationSanity(null, new BinaryCacheStore(servedStore.toString())).report();
+        StationSanityReport before = SanityReportFile.beside(servedStore).load();
         Set<String> known = new HashSet<>();
         before.getFlagged().forEach(flag -> known.add(flag.getStopId() + flag.getRule()));
         return stationSanity.report().getFlagged().stream()
@@ -246,16 +252,11 @@ class DataRefresh {
                 .toList();
     }
 
-    private List<String> zipSources() throws IOException {
+    private List<String> zipSources() {
         return zips().stream().map(zip -> FeedFiles.source(zip.getFileName().toString())).toList();
     }
 
-    /** In file name order, as a load reads them. */
-    private List<Path> zips() throws IOException {
-        Files.createDirectories(gtfsDirectory.path());
-        try (Stream<Path> files = Files.list(gtfsDirectory.path())) {
-            return files.filter(path -> FeedFiles.isZip(path.getFileName().toString()))
-                    .sorted(Comparator.comparing(path -> path.getFileName().toString())).toList();
-        }
+    private List<Path> zips() {
+        return FeedFiles.zips(gtfsDirectory.path());
     }
 }

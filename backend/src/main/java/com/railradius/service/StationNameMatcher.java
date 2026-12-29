@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiPredicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -45,7 +46,6 @@ final class StationNameMatcher {
     private static final int MIN_LENGTH_FOR_ONE_EDIT = 5;
     private static final int MIN_LENGTH_FOR_TWO_EDITS = 8;
 
-    private final StationNameVariants nameVariants = new StationNameVariants();
     // By name: a rule compares a station with every one near it
     private final Map<String, List<Set<String>>> wordSets = new ConcurrentHashMap<>();
 
@@ -57,7 +57,6 @@ final class StationNameMatcher {
         double best = 0.0;
         for (Set<String> words1 : wordSets(name1)) {
             for (Set<String> words2 : wordSets(name2)) {
-                if (words1.isEmpty() || words2.isEmpty()) continue;
                 int matched = sharedWords(words1, words2);
                 best = Math.max(best, (double) matched / (words1.size() + words2.size() - matched));
             }
@@ -67,28 +66,22 @@ final class StationNameMatcher {
 
     /** Whether every word of one name matches a word of the other ("Split" in "Split željeznički kolodvor"). */
     boolean oneContainsTheOther(String name1, String name2) {
-        for (Set<String> words1 : wordSets(name1)) {
-            for (Set<String> words2 : wordSets(name2)) {
-                if (words1.isEmpty() || words2.isEmpty()) continue;
-                Set<String> fewer = words1.size() <= words2.size() ? words1 : words2;
-                Set<String> more = fewer == words1 ? words2 : words1;
-                if (wordsWithMatch(fewer, more) == fewer.size()) return true;
-            }
-        }
-        return false;
+        return anyForms(name1, name2, (words1, words2) -> words1.size() <= words2.size()
+                ? allMatched(words1, words2) : allMatched(words2, words1));
     }
 
     /** Whether every word of each name matches a word of the other, ignoring a country in brackets at the end. */
     boolean sameName(String name1, String name2) {
         if (name1 == null || name2 == null) return false;
-        for (Set<String> words1 : wordSets(COUNTRY_SUFFIX.matcher(name1).replaceFirst(""))) {
-            for (Set<String> words2 : wordSets(COUNTRY_SUFFIX.matcher(name2).replaceFirst(""))) {
-                if (words1.isEmpty() || words2.isEmpty()) continue;
-                boolean allMatch1 = wordsWithMatch(words1, words2) == words1.size();
-                if (allMatch1 && wordsWithMatch(words2, words1) == words2.size()) return true;
-            }
-        }
-        return false;
+        return anyForms(COUNTRY_SUFFIX.matcher(name1).replaceFirst(""), COUNTRY_SUFFIX.matcher(name2).replaceFirst(""),
+                (words1, words2) -> allMatched(words1, words2) && allMatched(words2, words1));
+    }
+
+    /** Whether the test holds for any pair of the two names' translated forms. */
+    private boolean anyForms(String name1, String name2, BiPredicate<Set<String>, Set<String>> holds) {
+        List<Set<String>> forms2 = wordSets(name2);
+        return wordSets(name1).stream()
+                .anyMatch(words1 -> forms2.stream().anyMatch(words2 -> holds.test(words1, words2)));
     }
 
     /** Whether one feed means one station by the two names: "Bělá u Staré Paky" and "… zastávka" are two. */
@@ -103,8 +96,8 @@ final class StationNameMatcher {
 
     private List<Set<String>> wordSets(String name) {
         if (name == null) return List.of();
-        return wordSets.computeIfAbsent(name,
-                key -> nameVariants.variants(key).stream().map(StationNameMatcher::words).toList());
+        return wordSets.computeIfAbsent(name, key -> StationNameVariants.APP.variants(key).stream()
+                .map(StationNameMatcher::words).filter(words -> !words.isEmpty()).toList());
     }
 
     private static Set<String> words(String foldedName) {
@@ -133,7 +126,15 @@ final class StationNameMatcher {
     }
 
     private static int wordsWithMatch(Set<String> words, Set<String> others) {
-        return (int) words.stream().filter(word -> others.stream().anyMatch(other -> wordsMatch(word, other))).count();
+        return (int) words.stream().filter(word -> hasMatch(word, others)).count();
+    }
+
+    private static boolean allMatched(Set<String> words, Set<String> others) {
+        return words.stream().allMatch(word -> hasMatch(word, others));
+    }
+
+    private static boolean hasMatch(String word, Set<String> others) {
+        return others.stream().anyMatch(other -> wordsMatch(word, other));
     }
 
     // Typos and transliterations differ inside a word; a different first letter is a different word
@@ -143,7 +144,9 @@ final class StationNameMatcher {
         if (word1.charAt(0) != word2.charAt(0)) return false;
         int shorter = Math.min(word1.length(), word2.length());
         int maxEdits = shorter >= MIN_LENGTH_FOR_TWO_EDITS ? 2 : shorter >= MIN_LENGTH_FOR_ONE_EDIT ? 1 : 0;
-        return maxEdits > 0 && editDistance(word1, word2) <= maxEdits;
+        // The distance is at least the difference of the lengths
+        return maxEdits > 0 && Math.abs(word1.length() - word2.length()) <= maxEdits
+                && editDistance(word1, word2) <= maxEdits;
     }
 
     /** Levenshtein distance. */

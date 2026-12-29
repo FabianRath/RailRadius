@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { boardStyle } from '../js/map-base.js';
 import { withLatinLabels } from '../js/map-labels.js';
 
 const WITHOUT_LOCAL_SCRIPT = ['coalesce', ['get', 'name_en'], ['get', 'name']];
@@ -24,4 +25,14 @@ test('other labels and layers stay as they are', () => {
     const water = { id: 'water', type: 'fill', paint: { 'fill-color': 'blue' } };
 
     assert.deepEqual(withLatinLabels(style(motorway, water)).layers, [motorway, water]);
+});
+
+test('the base style loses its clutter and keeps the rail and the names to find the way by', () => {
+    const kept = ['background', 'water', 'railway', 'railway_minor', 'railway_transit', 'boundary_state',
+        'place_city', 'place_city_large', 'place_country_major'];
+    const clutter = ['road_path', 'highway_minor', 'building', 'railway_dashline', 'railway_minor_dashline',
+        'water_name', 'landcover_wood', 'place_town', 'place_village'];
+    const shown = boardStyle(style(...[...kept, ...clutter].map(id => ({ id }))));
+
+    assert.deepEqual(shown.layers.map(layer => layer.id), kept);
 });

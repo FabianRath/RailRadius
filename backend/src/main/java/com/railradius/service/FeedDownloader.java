@@ -3,6 +3,7 @@ package com.railradius.service;
 import com.railradius.service.FeedRegistry.FeedSource;
 import com.railradius.service.FeedRegistry.FeedUrl;
 import com.railradius.util.FeedFiles;
+import com.railradius.util.PartFiles;
 import com.railradius.util.Step;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Component;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -40,7 +42,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.ZipException;
 import java.util.zip.ZipFile;
@@ -65,7 +66,6 @@ public class FeedDownloader {
             List.of("stops.txt", "stop_times.txt", "trips.txt", "routes.txt");
     // An error text can quote the address, such as a redirect's: it may hold a key and is not published
     private static final Pattern URL = Pattern.compile("\\b[a-z]+://\\S+", Pattern.CASE_INSENSITIVE);
-    private static final String PART_SUFFIX = ".part";
     static final String PREVIOUS_DIRECTORY = "previous";
 
     // Fills in ${...} settings in feed headers, so credentials stay out of gtfs-feeds.txt
@@ -74,7 +74,7 @@ public class FeedDownloader {
     // For a whole download; the largest feeds are ~1 GB. The request's own timeout ends with the response's headers
     @Value("${railradius.feeds.download-timeout:PT30M}")
     private Duration downloadTimeout = Duration.ofMinutes(30);
-    private final RouteTypes routeTypes = new RouteTypes();
+    private final RouteTypes routeTypes = FeedRules.APP.routeTypes();
     // A publisher's server is asked for one zip at a time, also when a feed falls back to a server that others use
     private final Map<String, Object> serverTurns = new ConcurrentHashMap<>();
     private final HttpClient httpClient = HttpClient.newBuilder()
@@ -109,7 +109,7 @@ public class FeedDownloader {
     Replacement replace(FeedSource feed, Path target, LocalDate today) throws IOException, InterruptedException {
         // A fresh checkout has no GTFS directory yet
         Files.createDirectories(target.getParent());
-        Path download = target.resolveSibling(target.getFileName() + PART_SUFFIX);
+        Path download = PartFiles.partOf(target);
         List<String> rejections = new ArrayList<>();
         try {
             for (FeedUrl registered : feed.urls()) {
@@ -164,7 +164,7 @@ public class FeedDownloader {
         List<Candidate> candidates = new ArrayList<>();
         List<Judged> judged = new ArrayList<>();
         try {
-            candidates.addAll(candidates(source, download, target));
+            addCandidates(source, download, target, candidates);
             if (candidates.isEmpty()) return new Installation("No part of the zip has rail routes", judged);
             for (Candidate candidate : candidates) {
                 FeedGate.Verdict verdict = verdict(candidate, today);
@@ -175,7 +175,7 @@ public class FeedDownloader {
             }
             swapIn(source, candidates, keepReplaced);
             return new Installation(null, judged);
-        } catch (ZipException | EOFException e) {
+        } catch (ZipException | EOFException _) {
             return new Installation("Not a zip file, or a damaged one", judged);
         } finally {
             // Parts unpacked from a bundle; the download itself is the caller's
@@ -188,30 +188,21 @@ public class FeedDownloader {
     /** A checked zip, {@code file}, that replaces {@code target}; {@code source} is the target's. */
     private record Candidate(String source, Path file, Path target) {}
 
-    /** The download itself, or a bundle's parts with rail routes, unpacked next to their zips. */
-    private List<Candidate> candidates(String source, Path download, Path target) throws IOException {
-        List<Candidate> railParts = new ArrayList<>();
+    /** Adds the download itself, or a bundle's parts with rail routes, unpacked next to their zips. */
+    private void addCandidates(String source, Path download, Path target, List<Candidate> candidates)
+            throws IOException {
         try (ZipFile zipFile = new ZipFile(download.toFile())) {
             List<FeedBundle.Part> parts = FeedBundle.parts(zipFile);
-            if (parts.isEmpty()) return List.of(new Candidate(source, download, target));
+            if (parts.isEmpty()) candidates.add(new Candidate(source, download, target));
             for (FeedBundle.Part part : parts) {
                 String partSource = FeedFiles.partSource(source, part.name());
                 Path partTarget = target.resolveSibling(FeedFiles.zipName(partSource));
-                Path file = partTarget.resolveSibling(partTarget.getFileName() + PART_SUFFIX);
-                boolean isRail = false;
-                try {
-                    FeedBundle.extract(zipFile, part, file);
-                    isRail = hasRailRoutes(file, partSource);
-                    if (isRail) railParts.add(new Candidate(partSource, file, partTarget));
-                } finally {
-                    if (!isRail) Files.deleteIfExists(file);
-                }
+                Path file = PartFiles.partOf(partTarget);
+                // Listed before it is unpacked, so install's cleanup deletes it even if unpacking or reading it fails
+                candidates.add(new Candidate(partSource, file, partTarget));
+                FeedBundle.extract(zipFile, part, file);
+                if (!hasRailRoutes(file, partSource)) Files.delete(candidates.removeLast().file());
             }
-            return railParts;
-        } catch (IOException e) {
-            // Whoever calls this can't know of them
-            for (Candidate railPart : railParts) Files.deleteIfExists(railPart.file());
-            throw e;
         }
     }
 
@@ -220,7 +211,7 @@ public class FeedDownloader {
         ZipFile opened;
         try {
             opened = new ZipFile(zip.toFile());
-        } catch (ZipException e) {
+        } catch (ZipException _) {
             return false;
         }
         try (ZipFile zipFile = opened) {
@@ -231,6 +222,8 @@ public class FeedDownloader {
     /** Swaps the candidates in, and moves the feed's other zips (a bundle's parts it no longer has) out. */
     private static void swapIn(String feed, List<Candidate> candidates, Predicate<Path> keepReplaced)
             throws IOException {
+        // Listed before anything moves, so a directory that can't be listed rejects the download with the zips unchanged
+        List<Path> zips = zipsIn(candidates.getFirst().target().getParent());
         Set<Path> targets = new HashSet<>();
         for (Candidate candidate : candidates) {
             if (Files.exists(candidate.target()) && keepReplaced.test(candidate.target())) retire(candidate.target());
@@ -239,22 +232,29 @@ public class FeedDownloader {
             Files.setLastModifiedTime(candidate.target(), FileTime.from(Instant.now()));
             targets.add(candidate.target());
         }
-        Path directory = candidates.getFirst().target().getParent();
-        try (Stream<Path> files = Files.list(directory)) {
-            for (Path zip : files.filter(path -> isZipOf(feed, path) && !targets.contains(path)).toList()) {
-                retire(zip);
-            }
+        for (Path zip : zips) {
+            if (FeedFiles.isOfFeed(zip, feed) && !targets.contains(zip)) retire(zip);
         }
     }
 
-    private static boolean isZipOf(String feed, Path path) {
-        String fileName = path.getFileName().toString();
-        return FeedFiles.isZip(fileName) && FeedFiles.feedOfZip(fileName).equals(feed);
+    /** {@link FeedFiles#zips} failing like any other I/O of a download. */
+    private static List<Path> zipsIn(Path directory) throws IOException {
+        try {
+            return FeedFiles.zips(directory);
+        } catch (UncheckedIOException e) {
+            throw e.getCause();
+        }
+    }
+
+    /** Where the version of a zip before the one in use is kept. */
+    static Path previousZip(Path zip) {
+        return zip.resolveSibling(PREVIOUS_DIRECTORY).resolve(zip.getFileName());
     }
 
     private static void retire(Path zip) throws IOException {
-        Path previous = Files.createDirectories(zip.resolveSibling(PREVIOUS_DIRECTORY));
-        Files.move(zip, previous.resolve(zip.getFileName()), StandardCopyOption.REPLACE_EXISTING);
+        Path previous = previousZip(zip);
+        Files.createDirectories(previous.getParent());
+        Files.move(zip, previous, StandardCopyOption.REPLACE_EXISTING);
     }
 
     private Fetched download(String source, FeedUrl url, Path file, Validators known)
@@ -285,7 +285,7 @@ public class FeedDownloader {
                         : BodySubscribers.replacing(file));
         try {
             return response.get(downloadTimeout.toMillis(), TimeUnit.MILLISECONDS);
-        } catch (TimeoutException e) {
+        } catch (TimeoutException _) {
             throw new HttpTimeoutException("not finished within " + downloadTimeout.toSeconds() + " s");
         } catch (ExecutionException e) {
             throw e.getCause() instanceof IOException cause ? cause : new IOException(e.getCause());
@@ -341,7 +341,7 @@ public class FeedDownloader {
         if (!Files.exists(candidate.target())) return Optional.empty();
         try (ZipFile zipFile = new ZipFile(candidate.target().toFile())) {
             return FeedProfile.read(zipFile, candidate.source(), today);
-        } catch (ZipException e) {
+        } catch (ZipException _) {
             return Optional.empty();
         }
     }

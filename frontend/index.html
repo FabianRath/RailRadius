@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>RailRadius</title>
+    <!-- The map's style and tiles: connected while the page's own files load. Anonymous, as MapLibre fetches them -->
+    <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="icon" href="favicon.ico" sizes="48x48">
     <link rel="stylesheet" href="vendor/v2/maplibre-gl/maplibre-gl.css">
@@ -12,13 +14,17 @@
     <link rel="modulepreload" href="js/main.js">
     <link rel="modulepreload" href="js/server-status.js">
     <link rel="modulepreload" href="js/map.js">
+    <link rel="modulepreload" href="js/map-base.js">
+    <link rel="modulepreload" href="js/map-popups.js">
+    <link rel="modulepreload" href="js/map-stations.js">
+    <link rel="modulepreload" href="js/map-journey-lines.js">
     <link rel="modulepreload" href="js/station-details.js">
     <link rel="modulepreload" href="js/result-list.js">
     <link rel="modulepreload" href="js/search.js">
     <link rel="modulepreload" href="js/query-form.js">
+    <link rel="modulepreload" href="js/dropdown.js">
     <link rel="modulepreload" href="js/reachability.js">
     <link rel="modulepreload" href="js/browser-engine.js">
-    <link rel="modulepreload" href="js/debug.js">
     <link rel="modulepreload" href="js/dev-auth.js">
     <link rel="modulepreload" href="js/util.js">
     <link rel="modulepreload" href="js/icons.js">
@@ -36,6 +42,24 @@
     <link rel="modulepreload" href="js/stream-rules.js">
     <link rel="modulepreload" href="js/home-country.js">
     <link rel="modulepreload" href="js/region-rules.js">
+    <link rel="modulepreload" href="js/config.js">
+    <link rel="modulepreload" href="js/fit-rules.js">
+    <link rel="modulepreload" href="js/map-labels.js">
+    <link rel="modulepreload" href="js/rail-tiles.js">
+    <link rel="modulepreload" href="js/journey.js">
+    <link rel="modulepreload" href="js/running-days.js">
+    <link rel="modulepreload" href="js/train-title.js">
+    <link rel="modulepreload" href="js/result-list-rules.js">
+    <link rel="modulepreload" href="js/query.js">
+    <link rel="modulepreload" href="js/search-rules.js">
+    <link rel="modulepreload" href="js/tooltip.js">
+    <link rel="modulepreload" href="js/tooltip-rules.js">
+    <link rel="modulepreload" href="js/engine-rules.js">
+    <link rel="modulepreload" href="js/theme-rules.js">
+    <link rel="modulepreload" href="js/i18n/en.js">
+    <link rel="modulepreload" href="js/i18n/de.js">
+    <!-- The largest file, last, so the small modules are not queued behind it -->
+    <link rel="modulepreload" href="vendor/v2/maplibre-gl/maplibre-gl.mjs">
     <script type="module" src="js/main.js"></script>
 </head>
 <body>
@@ -168,9 +192,7 @@
                     <span class="board-count-unit" id="reachableUnit" data-i18n="board.stations">stations</span>
                     <span class="board-count-icon" data-icon="list"></span>
                 </span>
-                <span class="board-count-meta">
-                    <span class="board-label" id="maxTransfersUsed"></span>
-                </span>
+                <span class="board-label" id="maxTransfersUsed"></span>
             </button>
 
             <button class="board-go" id="calculateBtn" disabled>
@@ -285,7 +307,7 @@
                     data-i18n-title="language.pick"><span data-icon="languages"></span></button>
             <div class="language-menu" id="languageMenu" hidden>
                 <div class="board-label" data-i18n="language.pick">Language</div>
-                <div class="language-options" id="languageOptions"></div>
+                <div id="languageOptions"></div>
             </div>
         </div>
 

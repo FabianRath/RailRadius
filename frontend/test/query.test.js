@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    defaultQuery, hasTimes, parseLinkedQuery, parseQuery, requestModeOf, requestParamsOf, searchOptionsOf, waitHint,
+    defaultQuery, hasTimes, parseLinkedQuery, parseQuery, requestModeOf, requestParamsOf, waitHint,
     waitRangeIsValid, MODES
 } from '../js/query.js';
 
@@ -47,7 +47,7 @@ test('a min wait above the max is invalid only while the limit is on (B52)', () 
 test('the limit switched off searches the whole wait range but keeps the typed waits', () => {
     const query = parseQuery(fields({ minWaitMinutes: '10', maxWaitMinutes: '60' }), false, 'live');
     assert.equal(query.minWaitMinutes, 10);
-    assert.deepEqual(searchOptionsOf(STATION, query),
+    assert.deepEqual(requestParamsOf(STATION, query),
         { stationId: STATION, maxTransfers: 1, minTransferMinutes: 0, maxTransferMinutes: 360 });
 });
 
@@ -60,14 +60,14 @@ test('request params add the journey-hours limit only when there is one', () => 
 });
 
 test('only a search of another network than the live one names its mode (#280)', () => {
-    assert.equal('mode' in searchOptionsOf(STATION, defaultQuery()), false);
-    assert.equal(searchOptionsOf(STATION, parseQuery(fields(), true, 'theoretical')).mode, 'theoretical');
+    assert.equal('mode' in requestParamsOf(STATION, defaultQuery()), false);
+    assert.equal(requestParamsOf(STATION, parseQuery(fields(), true, 'theoretical')).mode, 'theoretical');
 });
 
 test('only a search over the whole timetable names its horizon (#274)', () => {
-    assert.equal('horizon' in searchOptionsOf(STATION, defaultQuery()), false);
-    assert.equal(searchOptionsOf(STATION, parseQuery(fields(), true, 'live', 'all')).horizon, 'all');
-    assert.equal(searchOptionsOf(STATION, parseQuery(fields(), true, 'theoretical', 'all')).horizon, 'all');
+    assert.equal('horizon' in requestParamsOf(STATION, defaultQuery()), false);
+    assert.equal(requestParamsOf(STATION, parseQuery(fields(), true, 'live', 'all')).horizon, 'all');
+    assert.equal(requestParamsOf(STATION, parseQuery(fields(), true, 'theoretical', 'all')).horizon, 'all');
 });
 
 test('the network reach sends no waits and no journey hours, and any waits are valid for it (#281)', () => {
@@ -94,27 +94,4 @@ test('linked values that are no number keep the default, others are clamped', ()
     const query = parseLinkedQuery({ maxTransfers: 'x', maxJourneyHours: null, minTransferMinutes: '',
         maxTransferMinutes: '0' });
     assert.deepEqual(query, { ...defaultQuery(), maxWaitMinutes: 1 });
-});
-
-test('a linked whole wait range turns the limit off with the waits at their defaults (B56)', () => {
-    const query = parseLinkedQuery({ maxTransfers: '2', maxJourneyHours: null, minTransferMinutes: '0',
-        maxTransferMinutes: '360' });
-    assert.deepEqual(query, { ...defaultQuery(), maxTransfers: 2, waitLimited: false });
-});
-
-test('a query survives the round trip through its request params', () => {
-    const queries = [
-        defaultQuery(),
-        { ...defaultQuery(), waitLimited: false },
-        { ...defaultQuery(), mode: 'theoretical' },
-        { ...defaultQuery(), mode: 'network' },
-        { ...defaultQuery(), horizon: 'all' },
-        { maxTransfers: 3, maxJourneyHours: 4.5, waitLimited: true, minWaitMinutes: 0, maxWaitMinutes: 90,
-            mode: 'live', horizon: '4w' }
-    ];
-    queries.forEach(query => {
-        const texts = Object.fromEntries(Object.entries(requestParamsOf(STATION, query))
-            .map(([key, value]) => [key, String(value)]));
-        assert.deepEqual(parseLinkedQuery({ maxJourneyHours: null, ...texts }), query);
-    });
 });

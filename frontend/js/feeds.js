@@ -1,12 +1,13 @@
 // Feeds tab of the admin panel: how long each GTFS zip runs, and downloads of new versions. Bulk downloads go one
 // feed at a time from here, so each row shows its progress and result.
+import { showMessage } from './admin-message.js';
 import { downloadFeed, fetchFeedStorage, fetchFeeds } from './api.js';
 import { icon } from './icons.js';
 import { escapeHtml, fmtBytes } from './util.js';
 
 const STATE_LABELS = {
-    MISSING: 'Missing', OK: 'OK', EXPIRING: 'Expiring', EXPIRED: 'Expired', NOT_YET_VALID: 'Not yet valid', NO_CALENDAR: 'No calendar',
-    UNREADABLE: 'Unreadable', THINNED_OUT: 'Thinned out',
+    MISSING: 'Missing', OK: 'OK', EXPIRING: 'Expiring', EXPIRED: 'Expired', NOT_YET_VALID: 'Not yet valid',
+    NO_CALENDAR: 'No calendar', UNREADABLE: 'Unreadable', THINNED_OUT: 'Thinned out',
 };
 const OUTDATED_STATES = ['EXPIRED', 'THINNED_OUT', 'EXPIRING'];
 // A fresh checkout has no zips; "Download outdated" fetches them too
@@ -40,13 +41,13 @@ export function initFeeds() {
 export async function refreshFeeds() {
     refreshFeedStorage();
     // After a restart the server reads every zip again, which takes a while for the big feeds
-    if (!busy) showSummary('Loading the feeds…', false);
+    if (!busy) showMessage(summary, 'Loading the feeds…', false);
     try {
         feeds = await fetchFeeds();
         render();
-        if (!busy) showSummary(overview(), false);
+        if (!busy) showMessage(summary, overview(), false);
     } catch (e) {
-        showSummary(`Loading the feeds failed: ${e.message}`, true);
+        showMessage(summary, `Loading the feeds failed: ${e.message}`, true);
     }
 }
 
@@ -69,7 +70,7 @@ function isDownloadable(feed) {
 async function downloadFeeds(selected, description) {
     if (busy) return;
     if (selected.length === 0) {
-        showSummary(`No ${description} feed can be downloaded.`, false);
+        showMessage(summary, `No ${description} feed can be downloaded.`, false);
         return;
     }
     const sources = selected.map(feed => feed.source);
@@ -79,7 +80,7 @@ async function downloadFeeds(selected, description) {
     setBusy(true);
     try {
         for (const [index, source] of sources.entries()) {
-            showSummary(`Downloading ${source} (${index + 1}/${sources.length})…`, false);
+            showMessage(summary, `Downloading ${source} (${index + 1}/${sources.length})…`, false);
             results.set(source, PENDING);
             render();
             results.set(source, await download(source));
@@ -88,7 +89,7 @@ async function downloadFeeds(selected, description) {
     } finally {
         setBusy(false);
     }
-    showSummary(downloadSummary(sources), false);
+    showMessage(summary, downloadSummary(sources), false);
 }
 
 async function download(source) {
@@ -175,9 +176,4 @@ function setBusy(value) {
     busy = value;
     toolbarButtons.forEach(button => { button.disabled = value; });
     rows.querySelectorAll('[data-source]').forEach(button => { button.disabled = value; });
-}
-
-function showSummary(text, isError) {
-    summary.textContent = text;
-    summary.classList.toggle('is-error', isError);
 }

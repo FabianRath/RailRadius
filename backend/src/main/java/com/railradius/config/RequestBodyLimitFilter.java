@@ -21,7 +21,7 @@ import java.io.IOException;
 @Component
 public class RequestBodyLimitFilter extends OncePerRequestFilter {
 
-    // The largest body any endpoint takes is a ride list of at most 6 rides, well under 1 KB
+    // The largest body any endpoint takes is a ride list of at most 11 rides, well under 1 KB
     static final int MAX_BODY_BYTES = 16 * 1024;
 
     @Override

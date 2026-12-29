@@ -2,13 +2,11 @@
 # Checks scripts/server-refresh.sh in a fake root with stand-ins for systemd, runuser, the swap script and the mail:
 # what is mailed and deployed after each outcome of a run, and that a bad name or an empty feed list changes nothing.
 # Usage: scripts/test/server-refresh-test.sh
-set -euo pipefail
-cd "$(dirname "$0")/../.."
-dir=$(mktemp -d)
-trap 'rm -rf "$dir"' EXIT
+source "$(dirname "$0")/lib.sh"
 root=$dir/root
 bin=$dir/bin
 export CALLS=$dir/calls MAIL=$dir/mail
+calls=$CALLS
 config=$root/etc/railradius-refresh
 state=$root/var/lib/railradius-refresh
 mkdir -p "$bin" "$config" "$state/gtfs" "$root/opt/railradius" "$root/usr/local/sbin"
@@ -16,7 +14,6 @@ cp deploy/railradius-refresh.env "$config/paths.env"
 echo 'the report' > "$state/report.txt"
 echo 'the log' > "$state/refresh.log"
 
-stub() { printf '#!/usr/bin/env bash\necho "%s $*" >> "$CALLS"\n%s\n' "$(basename "$1")" "${2:-}" > "$1"; chmod +x "$1"; }
 stub "$bin/systemctl" '[[ $1 != show ]] || echo "${ACTIVE:-inactive}"'
 stub "$bin/journalctl" 'echo "the journal"'
 stub "$bin/curl" '[[ -z "${DOWN:-}" ]]'

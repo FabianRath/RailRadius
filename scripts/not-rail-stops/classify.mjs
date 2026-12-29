@@ -34,27 +34,29 @@ export async function classify(zip, osm, feed) {
     const name = feed.normalizeName(stop.stop_name);
     onRoutes.set(stop.stop_id, routeGrid.near(stop.pos, NAME_RADIUS_M).filter(item => item.names.has(name)));
   }
-  const tracks = trackKinds(gtfs.stops, osm, feed);
+  const nearRail = stopsNearRail(gtfs.stops, osm, feed);
   const stops = [...gtfs.stops.values()].map(stop => {
     const items = onRoutes.get(stop.stop_id);
-    return { id: stop.stop_id, name: stop.stop_name, ...classOf(stop, items, tracks.get(stop.stop_id), feed),
+    return { id: stop.stop_id, name: stop.stop_name, ...classOf(stop, items, nearRail.has(stop.stop_id), feed),
       routes: [...new Set(items.map(item => routes[item.ri].name))].sort() };
   });
   const metro = new Set(stops.filter(stop => stop.cls === 'metro').map(stop => stop.id));
   return { stops, hops: metroHops(gtfs, metro, onRoutes, feed) };
 }
 
-function classOf(stop, items, kinds, feed) {
+function classOf(stop, items, nearRail, feed) {
   if (stop.stop_id in feed.railStops || feed.railName?.test(stop.stop_name)) return { cls: 'rail', basis: 'manual' };
   if (feed.metroName?.test(stop.stop_name)) return { cls: 'metro', basis: 'name' };
   if (items.length > 0) return { cls: items.some(item => item.kind === 'train') ? 'rail' : 'metro', basis: 'route' };
-  return { cls: kinds.has('rail') ? 'rail' : 'metro', basis: 'track' };
+  return { cls: nearRail ? 'rail' : 'metro', basis: 'track' };
 }
+
+const pairKey = ([a, b]) => [a, b].sort().join('|');
 
 // The hops between consecutive kept stops of the feed's trips that are a metro's
 function metroHops(gtfs, metro, onRoutes, feed) {
   const trips = new Map();
-  for (const sequence of gtfs.sequences.values()) {
+  for (const sequence of gtfs.sequences) {
     let prev = null;
     for (const stopId of sequence) {
       if (metro.has(stopId)) {
@@ -62,13 +64,12 @@ function metroHops(gtfs, metro, onRoutes, feed) {
         continue;
       }
       if (prev !== null && prev !== stopId) {
-        const key = [prev, stopId].sort().join('|');
+        const key = pairKey([prev, stopId]);
         trips.set(key, (trips.get(key) ?? 0) + 1);
       }
       prev = stopId;
     }
   }
-  const pairKey = ([a, b]) => [a, b].sort().join('|');
   const railHops = new Set(feed.railHops.map(pairKey));
   const kindRoutes = (stopId, kind) => onRoutes.get(stopId).filter(item => item.kind === kind);
   const adjacent = (a, b) => {
@@ -104,50 +105,52 @@ async function readFeed(zip) {
     if (!calls.has(tripId)) calls.set(tripId, []);
     calls.get(tripId).push([Number(fields[column('stop_sequence')]), fields[column('stop_id')]]);
   });
-  const sequences = new Map();
-  const served = new Set();
-  for (const [tripId, tripCalls] of calls) {
-    tripCalls.sort((x, y) => x[0] - y[0]);
-    sequences.set(tripId, tripCalls.map(call => call[1]));
-    tripCalls.forEach(call => served.add(call[1]));
-  }
+  const sequences = [...calls.values()]
+    .map(tripCalls => tripCalls.sort((x, y) => x[0] - y[0]).map(call => call[1]));
+  const served = new Set(sequences.flat());
   const stops = new Map(readRows(zip, 'stops.txt').filter(stop => served.has(stop.stop_id))
     .map(stop => [stop.stop_id, { ...stop, pos: [Number(stop.stop_lat), Number(stop.stop_lon)] }]));
   return { stops, sequences };
 }
 
-// OSM's rail routes, each with its stops in order: { kind 'train' or 'metro', name, stops: [{ names, pos, kind }] }
+// OSM's rail routes, each with its stops in order: { name, stops: [{ names, pos, kind 'train' or 'metro' }] }
 function osmRoutes(answer, feed) {
   const elements = new Map();
   for (const element of answer.elements) {
     if (element.type === 'relation') continue;
-    const at = element.center ?? element;
-    if (at.lat === undefined) continue;
-    const tags = element.tags ?? {};
-    const names = new Set(['name', 'name:ja'].filter(key => tags[key]).map(key => feed.normalizeName(tags[key])));
-    if (names.size > 0) elements.set(`${element.type}/${element.id}`, { names, pos: [at.lat, at.lon], tags });
+    const named = namedElement(element, ['name', 'name:ja'], feed);
+    if (named?.names.size > 0) elements.set(`${element.type}/${element.id}`, named);
   }
   const routes = [];
   for (const relation of answer.elements.filter(element => element.type === 'relation')) {
     const name = relation.tags?.name ?? '';
-    let kind = relation.tags?.route;
-    if (!TRAIN_ROUTES.has(kind) && !METRO_ROUTES.has(kind)) continue;
-    if (TRAIN_ROUTES.has(kind) && feed.throughService?.test(name)) kind = 'subway';
+    const route = relation.tags?.route;
+    if (!TRAIN_ROUTES.has(route) && !METRO_ROUTES.has(route)) continue;
+    const train = TRAIN_ROUTES.has(route) && !feed.throughService?.test(name);
     let members = relation.members.filter(member => member.type === 'node' && STOP_ROLES.has(member.role));
     if (members.length < 2) members = relation.members.filter(member => member.role.startsWith('platform'));
     const stops = [];
     for (const member of members) {
       const element = elements.get(`${member.type}/${member.ref}`);
       if (!element) continue;
-      const stopKind = TRAIN_ROUTES.has(kind) && !metroTagged(element.tags) ? 'train' : 'metro';
+      const kind = train && !metroTagged(element.tags) ? 'train' : 'metro';
       const last = stops.at(-1);
       if (!last || ![...element.names].some(n => last.names.has(n))) {
-        stops.push({ names: element.names, pos: element.pos, kind: stopKind });
+        stops.push({ names: element.names, pos: element.pos, kind });
       }
     }
-    if (stops.length >= 2) routes.push({ kind: TRAIN_ROUTES.has(kind) ? 'train' : 'metro', name, stops });
+    if (stops.length >= 2) routes.push({ name, stops });
   }
   return routes;
+}
+
+// An OSM element's position, tags and normalised names under those keys; null if it has no position
+function namedElement(element, keys, feed) {
+  const at = element.center ?? element;
+  if (at.lat === undefined) return null;
+  const tags = element.tags ?? {};
+  const names = new Set(keys.filter(key => tags[key]).map(key => feed.normalizeName(tags[key])));
+  return { names, pos: [at.lat, at.lon], tags };
 }
 
 // A stop node of a metro, tram or monorail; train=yes marks one that railway trains share
@@ -156,41 +159,33 @@ function metroTagged(tags) {
     && tags.train !== 'yes';
 }
 
-// Stop ID -> the kinds of track ('rail', 'subway', 'tram', …) near the stop or near an OSM station of its name
-function trackKinds(stops, osm, feed) {
+// The IDs of the stops with railway track (rail, narrow gauge) near them or near an OSM station of their name
+function stopsNearRail(stops, osm, feed) {
   const stations = new Grid();
   for (const element of osm.stations.elements) {
-    const at = element.center ?? element;
-    if (at.lat === undefined) continue;
-    const tags = element.tags ?? {};
-    const names = new Set(['name', 'name:ja', 'official_name', 'alt_name'].filter(key => tags[key])
-      .map(key => feed.normalizeName(tags[key])));
-    stations.add([at.lat, at.lon], { names, pos: [at.lat, at.lon] });
+    const named = namedElement(element, ['name', 'name:ja', 'official_name', 'alt_name'], feed);
+    if (named) stations.add(named.pos, named);
   }
   const segments = new Grid();
   for (const way of osm.tracks.elements) {
     const tags = way.tags ?? {};
-    if (SIDE_TRACKS.has(tags.service) || OTHER_USAGE.has(tags.usage)) continue;
-    const kind = RAIL_TRACKS.has(tags.railway) ? 'rail' : tags.railway;
+    // A cached answer may hold more than the query now asks for, such as metro and tram track
+    if (!RAIL_TRACKS.has(tags.railway) || SIDE_TRACKS.has(tags.service) || OTHER_USAGE.has(tags.usage)) continue;
     const points = way.geometry ?? [];
     for (let i = 1; i < points.length; i++) {
-      const segment = { from: [points[i - 1].lat, points[i - 1].lon], to: [points[i].lat, points[i].lon], kind };
+      const segment = { from: [points[i - 1].lat, points[i - 1].lon], to: [points[i].lat, points[i].lon] };
       segments.addTo(new Set([segments.cellOf(segment.from), segments.cellOf(segment.to)]), segment);
     }
   }
-  const kinds = new Map();
+  const nearRail = new Set();
   for (const stop of stops.values()) {
     const name = feed.normalizeName(stop.stop_name);
     const points = [stop.pos, ...stations.near(stop.pos, STATION_RADIUS_M).filter(s => s.names.has(name)).map(s => s.pos)];
-    const found = new Set();
-    for (const point of points) {
-      for (const segment of segments.candidates(point)) {
-        if (!found.has(segment.kind) && segmentDistance(point, segment) <= TRACK_RADIUS_M) found.add(segment.kind);
-      }
-    }
-    kinds.set(stop.stop_id, found);
+    const onTrack = point => segments.candidates(point)
+      .some(segment => segmentDistance(point, segment) <= TRACK_RADIUS_M);
+    if (points.some(onTrack)) nearRail.add(stop.stop_id);
   }
-  return kinds;
+  return nearRail;
 }
 
 /** Items by cell of about 1 km, found again near a point. */

@@ -1,7 +1,6 @@
 package com.railradius.service;
 
 import com.railradius.model.Station;
-import com.railradius.util.Coordinates;
 import com.railradius.util.StopIds;
 import lombok.extern.slf4j.Slf4j;
 
@@ -12,7 +11,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
-import java.util.function.ToDoubleFunction;
 
 /**
  * Merges a feed's stops abroad into the local feed's station. A feed's home country is where most of its stations
@@ -57,7 +55,7 @@ final class ForeignStopSnapper {
                 continue;
             }
             localStation(stop, country, isPassengerStop, grid, homeBySource, merges, nameMatcher)
-                    .ifPresent(local -> snaps.add(new Snap(stop, local, distanceMeters(stop, local))));
+                    .ifPresent(local -> snaps.add(new Snap(stop, local, stop.metersTo(local))));
         }
         snaps.sort(Comparator.comparingDouble(Snap::distanceMeters));
         int snapped = 0;
@@ -68,7 +66,8 @@ final class ForeignStopSnapper {
             if (local == stop || merges.shareTrip(stop, local)) continue;
             merges.mergeInto(stop, local);
             snapped++;
-            log.info("  SNAPPED: '{}' ({}) -> '{}' ({})", stop.getId(), stop.getName(), local.getId(), local.getName());
+            log.debug("  SNAPPED: '{}' ({}) -> '{}' ({})",
+                    stop.getId(), stop.getName(), local.getId(), local.getName());
         }
         return snapped;
     }
@@ -82,23 +81,17 @@ final class ForeignStopSnapper {
                                                   PointGrid<Station> grid,
                                                   Map<String, String> homeBySource, StationMerges merges,
                                                   StationNameMatcher nameMatcher) {
-        ToDoubleFunction<Station> distance = candidate -> distanceMeters(stop, candidate);
         List<Station> local = grid.near(stop.getLatitude(), stop.getLongitude()).stream()
                 .filter(candidate -> country.equals(homeBySource.get(StopIds.source(candidate.getId()))))
                 .filter(candidate -> !merges.isAlias(candidate))
-                .filter(candidate -> distance.applyAsDouble(candidate) <= MAX_SAME_NAME_SNAP_DISTANCE_METERS)
+                .filter(candidate -> stop.metersTo(candidate) <= MAX_SAME_NAME_SNAP_DISTANCE_METERS)
                 .filter(isPassengerStop)
-                .sorted(Comparator.comparingDouble(distance))
+                .sorted(Comparator.comparingDouble(stop::metersTo))
                 .toList();
         return local.stream()
                 .filter(candidate -> nameMatcher.sameName(stop.getName(), candidate.getName()))
                 .findFirst()
                 .or(() -> local.stream().findFirst()
-                        .filter(nearest -> distance.applyAsDouble(nearest) <= MAX_SNAP_DISTANCE_METERS));
-    }
-
-    private static double distanceMeters(Station stop, Station other) {
-        return Coordinates.distanceMeters(stop.getLatitude(), stop.getLongitude(), other.getLatitude(),
-                other.getLongitude());
+                        .filter(nearest -> stop.metersTo(nearest) <= MAX_SNAP_DISTANCE_METERS));
     }
 }

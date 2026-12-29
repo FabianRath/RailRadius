@@ -11,13 +11,15 @@ use std::any::Any;
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::days::{Horizon, Mode, day_patterns};
+use crate::engine::journey_limit;
+use crate::result::{NO_LABEL, ResultColumns};
 use crate::search::build::build;
 use crate::search::columns::{Columns, ColumnsSource};
-use crate::search::lists::trip_of;
 use crate::search::search::{Query, Rounds, Scratch};
 use crate::search::timetable::Timetable;
 
@@ -26,97 +28,63 @@ const STOPPED: i64 = -2;
 const FAILED: i64 = -3;
 const NO_START: i32 = -1;
 const NO_DEADLINE: i64 = i64::MAX;
-const NO_JOURNEY_LIMIT: i32 = i32::MAX;
-const NO_LABEL: i32 = -1;
 
-// What railradius_result_column hands out, in Java's CompactResult.Labels order, then the chosen paths
+// What railradius_result_column hands out, in Java's CompactResult.Labels order, then each station's label
 const COLUMN_TRIP: i32 = 0;
 const COLUMN_PREVIOUS: i32 = 1;
 const COLUMN_DURATION_MINUTES: i32 = 2;
 const COLUMN_BOARD_INDEX: i32 = 3;
 const COLUMN_ALIGHT_INDEX: i32 = 4;
 const COLUMN_TRANSFERS: i32 = 5;
-const COLUMN_CHOSEN_START: i32 = 6;
-const COLUMN_CHOSEN_LABELS: i32 = 7;
+const COLUMN_LABEL_OF: i32 = 6;
 
 thread_local! {
     static LAST_ERROR: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
-/// A timetable, and the scratches of the searches that ran on it, one per search running at once.
+/// The process's scratches, whatever timetables they were made for: there are never more than the caller of
+/// [`railradius_search_start`] says to keep, or than searches run at once if that is more.
+static SCRATCHES: Mutex<Scratches> = Mutex::new(Scratches { idle: Vec::new(), lent: 0 });
+static SERIALS: AtomicU64 = AtomicU64::new(0);
+
+struct Scratches {
+    // Those no search runs on, oldest first, each with the serial of the timetable it was made for
+    idle: Vec<(u64, Scratch)>,
+    // Searches that took one and are not closed yet
+    lent: usize,
+}
+
+/// A timetable, whose idle scratches ([`SCRATCHES`]) go with it.
 pub struct ServerTimetable {
     table: Timetable,
-    idle: Mutex<Vec<Scratch>>,
+    serial: u64,
     // How many a search on it may use
     threads: usize,
+}
+
+impl Drop for ServerTimetable {
+    fn drop(&mut self) {
+        let mut scratches = scratches();
+        let (own, others): (Vec<_>, Vec<_>) = std::mem::take(&mut scratches.idle).into_iter()
+            .partition(|&(serial, _)| serial == self.serial);
+        scratches.idle = others;
+        // Dropping a scratch joins its threads, which no other search should wait for
+        drop(scratches);
+        drop(own);
+    }
 }
 
 /// A search and its latest round's paths and result, which Java reads from its memory.
 pub struct ServerSearch {
     owner: Arc<ServerTimetable>,
+    // Whether it counts in `Scratches::lent`: it has a start
+    lent: bool,
     // None without a start or once the search failed
     running: Option<(Rounds, Scratch)>,
     deadline: Option<Instant>,
-    // Per path the round added: station, transfers, minutes, 1 if estimated
-    round_paths: Vec<i32>,
+    // The rows (`Scratch::rows`) of the round's paths
+    round_paths: Vec<u32>,
     result: ResultColumns,
-}
-
-/// The labels of the found paths' rides, and per station where its path's last one is.
-#[derive(Default)]
-struct ResultColumns {
-    trip: Vec<i32>,
-    previous: Vec<i32>,
-    duration_minutes: Vec<i32>,
-    board_idx: Vec<i16>,
-    alight_idx: Vec<i16>,
-    transfers: Vec<u8>,
-    chosen_start: Vec<i32>,
-    chosen_labels: Vec<i32>,
-}
-
-impl ResultColumns {
-    fn of(table: &Timetable, scratch: &Scratch) -> ResultColumns {
-        let mut columns = ResultColumns { chosen_start: vec![0], ..ResultColumns::default() };
-        // Per ride the label of the one before it, which every path with the ride shares
-        let mut label_before = vec![NO_LABEL; scratch.rides.len()];
-        let mut chain = Vec::new();
-        for &path in &scratch.paths {
-            // From the last ride back to one whose label before is known, then on
-            chain.clear();
-            let (mut number, mut transfers) = (path.ride, path.transfers);
-            for (ride, left_at) in scratch.rides_back(path) {
-                chain.push((number, ride, left_at, transfers));
-                if label_before[number as usize] != NO_LABEL {
-                    break;
-                }
-                (number, transfers) = (ride.previous, transfers.wrapping_sub(1));
-            }
-            let mut previous = chain.last().map_or(NO_LABEL, |&(number, ..)| label_before[number as usize]);
-            for &(number, ride, left_at, transfers) in chain.iter().rev() {
-                label_before[number as usize] = previous;
-                let board = table.departures.place(ride.departure as usize);
-                let alight = table.arrivals.place(left_at as usize);
-                let trip = table.trip_id[trip_of(board)];
-                // The first part of a trip starts at its first stop
-                let first_part = (0..=trip_of(board)).rev().take_while(|&part| table.trip_id[part] == trip).last();
-                let first_event = table.trip_event[first_part.expect("the trip's own part")];
-                let index = |place: u32| (table.event(place) - first_event as usize) as i16;
-                columns.trip.push(trip as i32);
-                columns.previous.push(previous);
-                columns.duration_minutes.push(table.arrival_minute(left_at as usize) - i32::from(ride.start));
-                columns.board_idx.push(index(board));
-                columns.alight_idx.push(index(alight));
-                columns.transfers.push(transfers);
-                previous = columns.trip.len() as i32 - 1;
-            }
-            if previous != NO_LABEL {
-                columns.chosen_labels.push(previous);
-            }
-            columns.chosen_start.push(columns.chosen_labels.len() as i32);
-        }
-        columns
-    }
 }
 
 /// Copies the server's store columns ([`railradius_timetable_build`] then builds from them): `trip_first_event`
@@ -178,12 +146,9 @@ pub unsafe extern "C" fn railradius_timetable_build(
         unsafe { (Box::from_raw(columns), text(mode, mode_len), text(horizon, horizon_len)) };
     let built = guarded(|| {
         let (mode, horizon) = (Mode::parse(&mode)?, Horizon::parse(&horizon)?);
-        if mode == Mode::Network {
-            return Err("No timed search in the network mode".to_string());
-        }
         Ok(ServerTimetable {
             table: build(&ColumnsSource::new(&columns), today, mode, horizon)?,
-            idle: Mutex::new(Vec::new()),
+            serial: SERIALS.fetch_add(1, Ordering::Relaxed),
             threads: usize::try_from(threads).map_err(|_| "Negative threads".to_string())?.max(1),
         })
     });
@@ -201,15 +166,16 @@ pub unsafe extern "C" fn railradius_timetable_free(timetable: *const ServerTimet
 }
 
 /// Starts a search from the station index ([`NO_START`] for a start the store doesn't know: it finds nothing), for
-/// journeys of at most so many minutes ([`NO_JOURNEY_LIMIT`]: any). It stops once `deadline_nanos` from now have passed
-/// (`i64::MAX`: never). Null if it can't start.
+/// journeys of at most so many minutes ([`crate::engine::NO_JOURNEY_LIMIT`]: any). It stops once `deadline_nanos` from
+/// now have passed (`i64::MAX`: never). `kept_scratches` is how many searches the caller runs at once: a scratch of
+/// another timetable is dropped only to stay within that. Null if it can't start.
 ///
 /// # Safety
 /// `timetable` is live.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn railradius_search_start(
     timetable: *const ServerTimetable, start: i32, max_transfers: i32, min_wait_minutes: i32, max_wait_minutes: i32,
-    max_journey_minutes: i32, deadline_nanos: i64,
+    max_journey_minutes: i32, deadline_nanos: i64, kept_scratches: i32,
 ) -> *mut ServerSearch {
     let started = guarded(|| {
         // SAFETY: the caller's contract; the Arc the timetable's pointer holds stays with the caller
@@ -218,20 +184,27 @@ pub unsafe extern "C" fn railradius_search_start(
             Arc::from_raw(timetable)
         };
         let max_transfers = usize::try_from(max_transfers).map_err(|_| "Negative transfers".to_string())?;
-        let running = (start != NO_START).then(|| {
+        let lent = start != NO_START;
+        let running = lent.then(|| {
             let rounds = Rounds::new(Query {
                 start: start as usize,
                 min_wait_minutes,
                 max_wait_minutes,
                 max_transfers,
-                max_journey_minutes: Some(max_journey_minutes).filter(|&minutes| minutes != NO_JOURNEY_LIMIT),
+                max_journey_minutes: journey_limit(max_journey_minutes),
             });
-            let idle = owner.idle.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).pop();
-            (rounds, idle.unwrap_or_else(|| Scratch::new(&owner.table, owner.threads)))
+            let (own, other) = {
+                let scratches = &mut *scratches();
+                let taken = take(&mut scratches.idle, owner.serial, scratches.lent, kept_scratches.max(0) as usize);
+                scratches.lent += 1;
+                taken
+            };
+            drop(other);
+            (rounds, own.unwrap_or_else(|| Scratch::new(&owner.table, owner.threads)))
         });
         let deadline = Some(deadline_nanos).filter(|&nanos| nanos != NO_DEADLINE)
             .and_then(|nanos| Instant::now().checked_add(Duration::from_nanos(nanos.max(0) as u64)));
-        Ok(ServerSearch { owner, running, deadline, round_paths: Vec::new(), result: ResultColumns::default() })
+        Ok(ServerSearch { owner, lent, running, deadline, round_paths: Vec::new(), result: ResultColumns::default() })
     });
     started.map_or(std::ptr::null_mut(), |search| Box::into_raw(Box::new(search)))
 }
@@ -253,11 +226,7 @@ pub unsafe extern "C" fn railradius_search_next_round(search: *mut ServerSearch)
     let ran = guarded(|| {
         let table = &owner.table;
         let Some(stations) = rounds.next(table, scratch) else { return Ok(NO_ROUND) };
-        for &station in &stations {
-            let path = scratch.paths[station as usize];
-            round_paths.extend([station as i32, i32::from(path.transfers), i32::from(path.minutes),
-                                i32::from(scratch.is_estimated(table, path))]);
-        }
+        *round_paths = scratch.rows(table, &stations);
         Ok(stations.len() as i64)
     });
     ran.unwrap_or_else(|()| {
@@ -272,7 +241,7 @@ pub unsafe extern "C" fn railradius_search_next_round(search: *mut ServerSearch)
 /// # Safety
 /// `search` is live; the values last until its next call.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn railradius_search_round_paths(search: *const ServerSearch) -> *const i32 {
+pub unsafe extern "C" fn railradius_search_round_paths(search: *const ServerSearch) -> *const u32 {
     // SAFETY: the caller's contract
     unsafe { (*search).round_paths.as_ptr() }
 }
@@ -288,7 +257,7 @@ pub unsafe extern "C" fn railradius_search_result(search: *mut ServerSearch) -> 
     let ServerSearch { owner, running, result, .. } = unsafe { &mut *search };
     let worked_out = guarded(|| {
         Ok(running.as_ref().map_or_else(
-            || ResultColumns { chosen_start: vec![0; owner.table.station_count + 1], ..ResultColumns::default() },
+            || ResultColumns { label_of: vec![NO_LABEL; owner.table.station_count], ..ResultColumns::default() },
             |(_, scratch)| ResultColumns::of(&owner.table, scratch)))
     });
     match worked_out {
@@ -320,8 +289,7 @@ pub unsafe extern "C" fn railradius_result_column(search: *const ServerSearch, c
         COLUMN_BOARD_INDEX => (result.board_idx.as_ptr().cast(), result.board_idx.len()),
         COLUMN_ALIGHT_INDEX => (result.alight_idx.as_ptr().cast(), result.alight_idx.len()),
         COLUMN_TRANSFERS => (result.transfers.as_ptr().cast(), result.transfers.len()),
-        COLUMN_CHOSEN_START => (result.chosen_start.as_ptr().cast(), result.chosen_start.len()),
-        COLUMN_CHOSEN_LABELS => (result.chosen_labels.as_ptr().cast(), result.chosen_labels.len()),
+        COLUMN_LABEL_OF => (result.label_of.as_ptr().cast(), result.label_of.len()),
         _ => return std::ptr::null(),
     };
     // SAFETY: the caller's contract
@@ -329,7 +297,7 @@ pub unsafe extern "C" fn railradius_result_column(search: *const ServerSearch, c
     ptr
 }
 
-/// Ends the search; its scratch goes to the next search on the timetable, unless the search failed.
+/// Ends the search; its scratch goes to a later search on the timetable, unless the search failed.
 ///
 /// # Safety
 /// `search` came from [`railradius_search_start`] and is closed once.
@@ -337,8 +305,12 @@ pub unsafe extern "C" fn railradius_result_column(search: *const ServerSearch, c
 pub unsafe extern "C" fn railradius_search_close(search: *mut ServerSearch) {
     // SAFETY: the caller's contract
     let search = unsafe { Box::from_raw(search) };
-    if let Some((_, scratch)) = search.running {
-        search.owner.idle.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(scratch);
+    if search.lent {
+        let mut scratches = scratches();
+        scratches.lent -= 1;
+        if let Some((_, scratch)) = search.running {
+            scratches.idle.push((search.owner.serial, scratch));
+        }
     }
 }
 
@@ -353,6 +325,19 @@ pub unsafe extern "C" fn railradius_error(len: *mut i64) -> *const u8 {
         unsafe { *len = error.len() as i64 };
         error.as_ptr()
     })
+}
+
+fn scratches() -> MutexGuard<'static, Scratches> {
+    SCRATCHES.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Takes out of the idle ones the timetable's latest. If it has none and a new one would be more than `kept` beside the
+/// `lent` and idle ones, takes out the oldest of another, to be dropped.
+fn take<T>(idle: &mut Vec<(u64, T)>, serial: u64, lent: usize, kept: usize) -> (Option<T>, Option<T>) {
+    if let Some(at) = idle.iter().rposition(|&(of, _)| of == serial) {
+        return (Some(idle.remove(at).1), None);
+    }
+    (None, (!idle.is_empty() && lent + idle.len() >= kept).then(|| idle.remove(0).1))
 }
 
 /// The value; or, on an error or a panic, the message kept as the thread's last error.
@@ -397,6 +382,7 @@ unsafe fn text(ptr: *const u8, len: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::NO_JOURNEY_LIMIT;
 
     /// The timetable of one trip from station 0 at 08:00 to station 1 at 08:20, every day.
     fn one_trip_timetable() -> *const ServerTimetable {
@@ -422,7 +408,8 @@ mod tests {
         let timetable = one_trip_timetable();
         // SAFETY: timetable and search are live until freed at the end
         unsafe {
-            let search = railradius_search_start(timetable, 0, 2, 0, 180, NO_JOURNEY_LIMIT, NO_DEADLINE);
+            let serial = (*timetable).serial;
+            let search = railradius_search_start(timetable, 0, 2, 0, 180, NO_JOURNEY_LIMIT, NO_DEADLINE, 1);
             railradius_timetable_free(timetable);
             assert_eq!(railradius_search_next_round(search), 1);
             assert_eq!(std::slice::from_raw_parts(railradius_search_round_paths(search), 4), [1, 0, 20, 0]);
@@ -436,8 +423,10 @@ mod tests {
                 std::slice::from_raw_parts(values, len as usize)
             };
             assert_eq!((column(COLUMN_TRIP), column(COLUMN_DURATION_MINUTES)), (&[0][..], &[20][..]));
-            assert_eq!(column(COLUMN_CHOSEN_START), [0, 0, 1]);
+            assert_eq!(column(COLUMN_LABEL_OF), [NO_LABEL, 0]);
+            // The last search of a freed timetable takes its scratch with it
             railradius_search_close(search);
+            assert!(scratches().idle.iter().all(|&(of, _)| of != serial));
         }
     }
 
@@ -447,16 +436,26 @@ mod tests {
         // SAFETY: timetable and searches are live until freed at the end
         unsafe {
             for (start, deadline, answer) in [(0, 0, STOPPED), (NO_START, NO_DEADLINE, NO_ROUND)] {
-                let search = railradius_search_start(timetable, start, 2, 0, 180, NO_JOURNEY_LIMIT, deadline);
+                let search = railradius_search_start(timetable, start, 2, 0, 180, NO_JOURNEY_LIMIT, deadline, 1);
                 assert_eq!(railradius_search_next_round(search), answer);
                 if answer == NO_ROUND {
                     assert_eq!(railradius_search_result(search), 0);
-                    assert_eq!((*search).result.chosen_start, [0; 3]);
+                    assert_eq!((*search).result.label_of, [NO_LABEL; 2]);
                 }
                 railradius_search_close(search);
             }
             railradius_timetable_free(timetable);
         }
+    }
+
+    #[test]
+    fn a_start_takes_its_timetables_idle_scratch_or_makes_room_for_one() {
+        let mut idle = vec![(1, 'a'), (2, 'b'), (1, 'c')];
+        assert_eq!(take(&mut idle, 1, 0, 3), (Some('c'), None));
+        assert_eq!(take(&mut idle, 3, 0, 3), (None, None));
+        assert_eq!(take(&mut idle, 3, 1, 3), (None, Some('a')));
+        assert_eq!(idle, [(2, 'b')]);
+        assert_eq!(take(&mut vec![], 3, 4, 1), (None::<char>, None));
     }
 
     #[test]

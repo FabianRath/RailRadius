@@ -1,14 +1,13 @@
 package com.railradius.service;
 
 import com.railradius.model.Station;
-import com.railradius.util.Coordinates;
 import lombok.extern.slf4j.Slf4j;
 
+import java.util.Arrays;
 import java.util.BitSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
 
 /**
  * Trips of a few days with a wrong time in their feed: faster than any train on a hop that others of the feed cover in
@@ -35,15 +34,15 @@ final class WrongTimes {
         for (int edge = 0; edge < metersByEdge.length; edge++) {
             Station from = stations.get(edges.from(edge));
             Station to = stations.get(edges.to(edge));
-            metersByEdge[edge] = Coordinates.distanceMeters(from.getLatitude(), from.getLongitude(), to.getLatitude(),
-                    to.getLongitude());
+            metersByEdge[edge] = from.metersTo(to);
         }
         BitSet tooFast = new BitSet();
-        doubtful = new BitSet();
+        BitSet possible = new BitSet();
         for (int trip = 0; trip < trips.tripCount(); trip++) {
-            forEachLeg(trip, (edge, seconds) -> (isTooFast(edge, seconds) ? tooFast : doubtful).set(edge));
+            forEachLeg(trip, (edge, seconds) -> (isTooFast(edge, seconds) ? tooFast : possible).set(edge));
         }
-        doubtful.and(tooFast);
+        possible.and(tooFast);
+        doubtful = possible;
     }
 
     private interface LegConsumer {
@@ -64,24 +63,21 @@ final class WrongTimes {
         BitSet wrong = new BitSet();
         if (doubtful.isEmpty()) return wrong;
         // A daily train can be several trips, by period or by a clock change, all with the same wrong time
-        Map<Ride, ServiceDays> daysByRide = new HashMap<>();
-        for (int trip = 0; trip < trips.tripCount(); trip++) {
-            ServiceDays days = trips.days(trip);
-            forEachWrongRide(trip, ride -> daysByRide.merge(ride, days, ServiceDays::union));
-        }
+        Map<Ride, IntList> tripsByRide = new HashMap<>();
         for (int trip = 0; trip < trips.tripCount(); trip++) {
             int current = trip;
-            forEachWrongRide(trip, ride -> {
-                if (isRare(daysByRide.get(ride))) wrong.set(current);
+            forEachLeg(trip, (edge, seconds) -> {
+                if (!doubtful.get(edge) || !isTooFast(edge, seconds)) return;
+                tripsByRide.computeIfAbsent(new Ride(edge, seconds), k -> new IntList()).add(current);
             });
         }
+        for (IntList list : tripsByRide.values()) {
+            int[] sameRide = list.toArray();
+            ServiceDays days = Arrays.stream(sameRide).mapToObj(trips::days).reduce(ServiceDays::union).orElseThrow();
+            if (RareTrainFilter.runsOftenEnough(days, RareTrainFilter.MIN_RUNNING_DAYS)) continue;
+            Arrays.stream(sameRide).forEach(wrong::set);
+        }
         return wrong;
-    }
-
-    private void forEachWrongRide(int trip, Consumer<Ride> action) {
-        forEachLeg(trip, (edge, seconds) -> {
-            if (doubtful.get(edge) && isTooFast(edge, seconds)) action.accept(new Ride(edge, seconds));
-        });
     }
 
     private void forEachLeg(int trip, LegConsumer action) {
@@ -93,9 +89,5 @@ final class WrongTimes {
 
     private boolean isTooFast(int edge, int seconds) {
         return StationSanity.fasterThanAnyTrain(metersByEdge[edge], seconds);
-    }
-
-    private static boolean isRare(ServiceDays days) {
-        return days != ServiceDays.EVERY_DAY && days.dayCount() < RareTrainFilter.MIN_RUNNING_DAYS;
     }
 }

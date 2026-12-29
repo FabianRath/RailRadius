@@ -61,10 +61,10 @@ trap 'rm -rf "$work"' EXIT
 
 # Packages. Caddy from its own repository: the maintenance page needs 2.8 or later (decisions.md).
 if [ ! -f "$root$caddy_keyring" ]; then
-    curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor -o "$root$caddy_keyring"
+    curl -1sSLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor -o "$root$caddy_keyring"
     say "added Caddy's signing key"
 fi
-curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt > "$work/caddy.list"
+curl -1sSLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt > "$work/caddy.list"
 put "$work/caddy.list" "$caddy_list" 644 && apt-get update -q
 # No questions, so the script runs unattended. msmtp's AppArmor profile can refuse the crash mail's msmtp -C on its
 # temporary config file, so that profile stays off.

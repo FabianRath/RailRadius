@@ -1,6 +1,7 @@
 //! Which departures of a late round lead on: to a station not found yet, within the rides that are left. By then most
 //! stations are found, so few do, and finding them out first takes less time than riding the others.
 
+use std::ops::Range;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering::Relaxed};
 
 use super::turn::{Sliding, Turn, for_each_open};
@@ -8,7 +9,7 @@ use super::trip_days::TripDays;
 use super::{Limits, NOT_FOUND, Reach, raise};
 use crate::search::common::PART_TRIPS;
 use crate::search::lists::{stop_of, trip_of};
-use crate::search::pool::Pool;
+use crate::search::pool::{Pool, lock};
 use crate::search::timetable::{NOT_LEFT, Timetable};
 use crate::search::window::day_shifts;
 use crate::time::SECONDS_PER_DAY;
@@ -70,21 +71,17 @@ impl Reach {
         let rides_to = &self.leading.rides_to;
         for ride in 1..=rides as u8 {
             let is_new = AtomicBool::new(false);
-            pool.for_each(false, table.sequence_start.chunks(SEQUENCES_AT_ONCE).enumerate(), |_, (chunk, starts)| {
-                let next_chunk = table.sequence_start.get((chunk + 1) * SEQUENCES_AT_ONCE);
-                let mut from = starts[0];
-                for &to in starts[1..].iter().chain(next_chunk) {
-                    let mut leads_on = false;
-                    for &station in table.sequence_station[from as usize..to as usize].iter().rev() {
-                        let index = (station & !NOT_LEFT) as usize;
-                        let known = rides_to[index].load(Relaxed);
-                        if leads_on && known == FAR && index != start {
-                            rides_to[index].store(ride, Relaxed);
-                            is_new.store(true, Relaxed);
-                        }
-                        leads_on |= station & NOT_LEFT == 0 && known < ride;
+            for_each_sequence(table, pool, |stops| {
+                let mut leads_on = false;
+                for &station in table.sequence_station[stops].iter().rev() {
+                    let index = (station & !NOT_LEFT) as usize;
+                    let known = rides_to[index].load(Relaxed);
+                    // Nobody changes at the start, so no way leads through it
+                    if leads_on && known == FAR && index != start {
+                        rides_to[index].store(ride, Relaxed);
+                        is_new.store(true, Relaxed);
                     }
-                    from = to;
+                    leads_on |= station & NOT_LEFT == 0 && known < ride;
                 }
             });
             if !is_new.into_inner() {
@@ -124,10 +121,10 @@ impl Reach {
         });
     }
 
-    /// As [`Self::find_useful`], but a trip leads on only where a departure that does is caught by the clock, on a day
-    /// both run and that is not settled there: back from the stations not found, a ride at a time.
-    pub fn find_useful_by_time(&mut self, table: &Timetable, pool: &mut Pool, limits: &Limits, rides: usize) {
-        self.find_useful(table, pool, 0);
+    /// As [`Self::find_useful`] for `rides`, but by the clock: a trip leads on only where a departure that does is
+    /// caught, on a day both run and that is not settled there. It goes back from the stations not found, a ride at a
+    /// time, and starts from what [`Self::find_useful`] of no rides has just marked, so call that first.
+    pub fn go_back_by_time(&mut self, table: &Timetable, pool: &mut Pool, limits: &Limits, rides: usize) {
         self.leading.start_going_back(table);
         for ride in 1..=rides {
             if !self.leading.take_next() {
@@ -147,7 +144,7 @@ impl Reach {
             };
             let stations = (0..table.station_count).step_by(STATIONS_AT_ONCE);
             pool.for_each(false, stations, |thread, first| {
-                let mut turn = turns[thread].lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                let mut turn = lock(&turns[thread]);
                 for station in first..(first + STATIONS_AT_ONCE).min(table.station_count) {
                     if (1..=ride).contains(&usize::from(leading.rides_to[station].load(Relaxed))) {
                         turn.feed(&leads, station);
@@ -181,31 +178,35 @@ impl Reach {
                 }
             }
         });
-        pool.for_each(false, table.sequence_start.chunks(SEQUENCES_AT_ONCE).enumerate(), |_, (chunk, starts)| {
-            let next_chunk = table.sequence_start.get((chunk + 1) * SEQUENCES_AT_ONCE);
-            let mut from = starts[0] as usize;
-            for &to in starts[1..].iter().chain(next_chunk) {
-                let stops = from..to as usize;
-                from = to as usize;
-                let mut caught = false;
-                for (caught_here, &station) in caught_from[stops.clone()].iter().zip(&table.sequence_station[stops]) {
-                    if caught_here.load(Relaxed) {
-                        caught_here.store(false, Relaxed);
-                        caught = true;
-                    }
-                    if caught {
-                        find(station);
-                    }
+        for_each_sequence(table, pool, |stops| {
+            let mut caught = false;
+            for (caught_here, &station) in caught_from[stops.clone()].iter().zip(&table.sequence_station[stops]) {
+                if caught_here.load(Relaxed) {
+                    caught_here.store(false, Relaxed);
+                    caught = true;
+                }
+                if caught {
+                    find(station);
                 }
             }
         });
     }
 }
 
+/// The stops of every stop sequence, some sequences at a time on each thread.
+fn for_each_sequence(table: &Timetable, pool: &mut Pool, action: impl Fn(Range<usize>) + Sync) {
+    let starts = &table.sequence_start;
+    let sequences = starts.len() - 1;
+    pool.for_each(false, (0..sequences).step_by(SEQUENCES_AT_ONCE), |_, first| {
+        for ends in starts[first..=(first + SEQUENCES_AT_ONCE).min(sequences)].windows(2) {
+            action(ends[0] as usize..ends[1] as usize);
+        }
+    });
+}
+
 impl Leading {
     /// Starts from the trips that lead directly to a station not found, on all their days.
     fn start_going_back(&mut self, table: &Timetable) {
-        self.next_direct_until.clone_from(&self.useful_until);
         self.next_useful_until.clear();
         self.next_useful_until.extend(self.useful_until.iter().map(|&until| AtomicU8::new(until)));
         self.next_useful_days.clear();
@@ -256,7 +257,7 @@ impl Turn {
             let shift = day_shift * SECONDS_PER_DAY;
             let mut departures = Sliding::over(&self.waiting, &mut self.from_each_on);
             let from = table.arrivals.first_at(station, (first + shift - limits.max_wait).max(0));
-            for position in from..table.arrivals.range(station).end {
+            for position in from..range.end {
                 let seconds = table.arrivals.seconds(position) - shift;
                 if seconds + limits.min_wait > last {
                     break;
@@ -280,5 +281,41 @@ impl Turn {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::days::{Horizon, Mode, ServiceDays};
+    use crate::search::build::build;
+    use crate::search::columns::{Columns, ColumnsSource};
+    use crate::time::NO_LEG;
+
+    #[test]
+    fn no_way_to_a_station_not_found_leads_through_the_start() {
+        // From station 0 to the start, 1, and from there on to station 2, the only one not found
+        let columns = Columns {
+            station_count: 3,
+            trip_first_event: vec![0, 2, 4],
+            ev_station: vec![0, 1, 1, 2],
+            ev_dep_sec: vec![28_800, NO_LEG, 30_000, NO_LEG],
+            ev_arr_sec: vec![NO_LEG, 29_400, NO_LEG, 30_600],
+            no_boarding: vec![0],
+            no_alighting: vec![0],
+            day_patterns: vec![ServiceDays::every_day()],
+            trip_day_pattern: vec![0, 0],
+            trip_quality: vec![0, 0],
+            regular_departure: vec![u64::MAX],
+        };
+        let table = build(&ColumnsSource::new(&columns), 20_000, Mode::Live, Horizon::FourWeeks).unwrap();
+        let mut pool = Pool::new(1);
+        let mut reach = Reach::new(&table, &pool);
+        for (found_in, round) in reach.found_in.iter_mut().zip([1, 0, NOT_FOUND]) {
+            *found_in.get_mut() = round;
+        }
+        reach.count_rides_to(&table, &mut pool, 1, 2);
+        let rides_to: Vec<u8> = reach.leading.rides_to.iter().map(|rides| rides.load(Relaxed)).collect();
+        assert_eq!(rides_to, [FAR, FAR, 0]);
     }
 }

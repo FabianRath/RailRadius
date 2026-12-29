@@ -1,6 +1,6 @@
 package com.railradius.service;
 
-import com.railradius.util.ContentVersion;
+import com.railradius.util.PartFiles;
 import lombok.extern.slf4j.Slf4j;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -12,11 +12,13 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.function.Consumer;
 
-/** JSON files the app keeps between runs (the usage counts) and the build tools write (station name sources, #205). */
+/**
+ * JSON files the app keeps between runs (the usage counts, feed alert settings) and the build tools write (station name
+ * sources, #205, build infos).
+ */
 @Slf4j
 final class JsonFiles {
 
-    private static final String PART_SUFFIX = ".part";
     private static final String UNREADABLE_SUFFIX = ".unreadable";
 
     private JsonFiles() {
@@ -25,13 +27,13 @@ final class JsonFiles {
     /** Written next to the file and moved over it, so an interrupted write keeps the old one. */
     static void write(ObjectWriter writer, Object value, Path file) throws IOException {
         Files.createDirectories(file.toAbsolutePath().getParent());
-        Path part = file.resolveSibling(file.getFileName() + PART_SUFFIX);
+        Path part = PartFiles.partOf(file);
         try {
             writer.writeValue(part.toFile(), value);
         } catch (JacksonException e) {
             throw new IOException("Could not write " + part, e);
         }
-        Files.move(part, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        PartFiles.moveOver(part, file);
     }
 
     static <T> T read(ObjectMapper json, Path file, Class<T> type) throws IOException {
@@ -40,11 +42,6 @@ final class JsonFiles {
         } catch (JacksonException e) {
             throw new IOException("Could not read " + file, e);
         }
-    }
-
-    /** The SHA-256 of a file, which its {@link BuildInfo} names it by, as JSON has no header to hold one. */
-    static byte[] contentHash(Path file) throws IOException {
-        return ContentVersion.digest().digest(Files.readAllBytes(file));
     }
 
     /**

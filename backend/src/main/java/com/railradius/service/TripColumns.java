@@ -89,7 +89,7 @@ final class TripColumns {
         access[stop] = stopAccess;
     }
 
-    void setInfo(int trip, TripInfo info) {
+    private void setInfo(int trip, TripInfo info) {
         trainNumber[trip] = numberOf(info.trainNumber());
         headsign[trip] = numberOf(info.headsign());
         operator[trip] = numberOf(info.operator());
@@ -146,7 +146,7 @@ final class TripColumns {
 
     /**
      * These trips without spare room, in the given order, which may leave some out, with their stations renumbered.
-     * No trip can be added to them.
+     * No trip can be added to them. Earlier headsigns and leg route names are not carried over.
      */
     TripColumns packed(int[] order, int[] newStation) {
         TripColumns packed = new TripColumns(dayPatterns);

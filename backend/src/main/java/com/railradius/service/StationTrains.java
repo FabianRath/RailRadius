@@ -1,20 +1,18 @@
 package com.railradius.service;
 
 import com.railradius.model.Station;
-import com.railradius.util.Coordinates;
 import com.railradius.util.GtfsTime;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.IntStream;
 
 /**
  * The stations of one store with their trains of the coming 4 weeks, for {@link StationChanges} to compare with those
@@ -26,8 +24,11 @@ final class StationTrains {
 
     // Reaches as far as the farthest merge of two feeds' stations (StationDeduplicator, ForeignStopSnapper)
     private static final double SAME_PLACE_METERS = 5000;
+    // The timetables of two loads differ; a platform or a feed's copy still keeps most of its trains
+    private static final double MIN_SAME_TRAINS = 0.5;
+    // A main station and its underground platforms lie up to 280 m apart
+    private static final double NEAR_METERS = 400;
     private static final double GRID_CELL_DEG = 0.1;
-    private static final int MINUTES_PER_DAY = 24 * 60;
     private static final StationNameMatcher NAME_MATCHER = new StationNameMatcher();
 
     /** Two stations of one store. */
@@ -47,33 +48,30 @@ final class StationTrains {
     /** {@code stations} by the store's index; {@code tripDays} are the days of each trip as bits. */
     StationTrains(TimetableStore store, Station[] stations, int[] tripDays) {
         this.stations = stations;
-        int count = 0;
-        int[] trips = new int[store.eventCount()];
-        int[] station = new int[store.eventCount()];
-        int[] legIn = new int[store.eventCount()];
-        int[] legOut = new int[store.eventCount()];
-        byte[] days = new byte[store.eventCount()];
+        int count = IntStream.range(0, store.tripCount()).filter(trip -> tripDays[trip] != 0)
+                .map(trip -> store.endEvent(trip) - store.firstEvent(trip)).sum();
+        eventTrip = new int[count];
+        eventStation = new int[count];
+        eventLegIn = new int[count];
+        eventLegOut = new int[count];
+        eventDays = new byte[count];
         trainsPerDay = new double[stations.length];
+        int next = 0;
         for (int trip = 0; trip < store.tripCount(); trip++) {
             if (tripDays[trip] == 0) continue;
             for (int event = store.firstEvent(trip); event < store.endEvent(trip); event++) {
-                trips[count] = trip;
-                station[count] = store.station(event);
-                legIn[count] = event > store.firstEvent(trip) ? leg(store, event - 1) : 0;
+                eventTrip[next] = trip;
+                eventStation[next] = store.station(event);
+                eventLegIn[next] = event > store.firstEvent(trip) ? leg(store, event - 1) : 0;
                 // Another number than the same leg has where it arrives
-                legOut[count] = event + 1 < store.endEvent(trip) ? -leg(store, event) : 0;
-                days[count] = (byte) Integer.bitCount(tripDays[trip]);
-                trainsPerDay[station[count]] += (double) days[count] / StoreFacts.DAYS;
-                count++;
+                eventLegOut[next] = event + 1 < store.endEvent(trip) ? -leg(store, event) : 0;
+                eventDays[next] = (byte) Integer.bitCount(tripDays[trip]);
+                trainsPerDay[eventStation[next]] += (double) eventDays[next] / StoreFacts.DAYS;
+                next++;
             }
         }
-        eventTrip = Arrays.copyOf(trips, count);
-        eventStation = Arrays.copyOf(station, count);
-        eventLegIn = Arrays.copyOf(legIn, count);
-        eventLegOut = Arrays.copyOf(legOut, count);
-        eventDays = Arrays.copyOf(days, count);
         for (int i = 0; i < stations.length; i++) {
-            if (trainsPerDay[i] > 0 && stations[i] != null && stations[i].getLatitude() != null) {
+            if (trainsPerDay[i] > 0 && stations[i] != null && stations[i].hasCoordinates()) {
                 indexById.put(stations[i].getId(), i);
             }
         }
@@ -82,7 +80,7 @@ final class StationTrains {
     /** The minutes of the day at which the leg from the event leaves and arrives, as one number; 0 without a leg. */
     private static int leg(TimetableStore store, int event) {
         if (!store.hasLeg(event)) return 0;
-        return 1 + GtfsTime.minuteOfDay(store.departureSeconds(event)) * MINUTES_PER_DAY
+        return 1 + GtfsTime.minuteOfDay(store.departureSeconds(event)) * GtfsTime.MINUTES_PER_DAY
                 + GtfsTime.minuteOfDay(store.arrivalSeconds(event + 1));
     }
 
@@ -105,9 +103,9 @@ final class StationTrains {
 
     /**
      * For each of these stations of ours, the station of the other store that has most of its trains, if that is at
-     * least the given share of them. Stations for which there is none are left out.
+     * least {@link #MIN_SAME_TRAINS} of them. Stations for which there is none are left out.
      */
-    Map<Integer, Integer> sameTrainsIn(StationTrains other, Collection<Integer> ours, double minShare) {
+    Map<Integer, Integer> sameTrainsIn(StationTrains other, Collection<Integer> ours) {
         BitSet asked = new BitSet();
         ours.forEach(asked::set);
         Map<Integer, Set<Integer>> stationsByLeg = new HashMap<>();
@@ -134,7 +132,8 @@ final class StationTrains {
             }
         }
         Map<Integer, Integer> best = new HashMap<>();
-        shared.entrySet().stream().filter(pair -> pair.getValue() >= minShare * legDays[pair.getKey().station()])
+        shared.entrySet().stream()
+                .filter(pair -> pair.getValue() >= MIN_SAME_TRAINS * legDays[pair.getKey().station()])
                 .sorted(Map.Entry.<Pair, Integer>comparingByValue().reversed()
                         .thenComparing(pair -> pair.getKey().other()))
                 .forEach(pair -> best.putIfAbsent(pair.getKey().station(), pair.getKey().other()));
@@ -146,7 +145,7 @@ final class StationTrains {
     }
 
     /** Stations near each other where one's name has all the words of the other's, and no trip calls at both. */
-    List<Pair> nearAndAlike(double maxMeters) {
+    List<Pair> nearAndAlike() {
         List<Integer> served = indexById.values().stream().sorted().toList();
         PointGrid<Integer> grid = new PointGrid<>(served, GRID_CELL_DEG, index -> stations[index].getLatitude(),
                 index -> stations[index].getLongitude());
@@ -154,31 +153,30 @@ final class StationTrains {
         for (int station : served) {
             Station here = stations[station];
             for (int other : grid.near(here.getLatitude(), here.getLongitude())) {
-                if (other > station && meters(here, stations[other]) <= maxMeters
+                if (other > station && meters(here, stations[other]) <= NEAR_METERS
                         && NAME_MATCHER.oneContainsTheOther(here.getName(), stations[other].getName())) {
                     pairs.add(new Pair(station, other));
                 }
             }
         }
-        BitSet paired = new BitSet();
+        // Sets, not bits by trip: a bit set is as long as the highest trip number at its station
+        Map<Integer, Set<Integer>> trips = new HashMap<>();
         pairs.forEach(pair -> {
-            paired.set(pair.station());
-            paired.set(pair.other());
+            trips.put(pair.station(), new HashSet<>());
+            trips.put(pair.other(), new HashSet<>());
         });
-        Map<Integer, BitSet> trips = new HashMap<>();
         for (int event = 0; event < eventStation.length; event++) {
-            if (!paired.get(eventStation[event])) continue;
-            trips.computeIfAbsent(eventStation[event], station -> new BitSet()).set(eventTrip[event]);
+            Set<Integer> atStation = trips.get(eventStation[event]);
+            if (atStation != null) atStation.add(eventTrip[event]);
         }
-        pairs.removeIf(pair -> trips.get(pair.station()).intersects(trips.get(pair.other())));
+        pairs.removeIf(pair -> !Collections.disjoint(trips.get(pair.station()), trips.get(pair.other())));
         return pairs;
     }
 
     static double meters(Station station, Station other) {
-        if (station == null || other == null || station.getLatitude() == null || other.getLatitude() == null) {
+        if (station == null || other == null || !station.hasCoordinates() || !other.hasCoordinates()) {
             return Double.MAX_VALUE;
         }
-        return Coordinates.distanceMeters(station.getLatitude(), station.getLongitude(), other.getLatitude(),
-                other.getLongitude());
+        return station.metersTo(other);
     }
 }

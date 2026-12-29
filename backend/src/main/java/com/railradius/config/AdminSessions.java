@@ -12,7 +12,6 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * The admin sessions started by {@code POST /api/admin/session} and their cookie, which carries a random session id
@@ -24,9 +23,6 @@ public class AdminSessions {
     public static final String COOKIE = "railradius_admin";
     // All of /api, so that logout (DELETE /api/admin/session) can name the session it ends
     private static final String COOKIE_PATH = "/api";
-    // Dev runs on plain-HTTP localhost, where curl and some browsers (Safari) drop a Secure cookie
-    private static final Set<String> LOCAL_HOSTS = Set.of("localhost", "127.0.0.1", "[::1]", "::1");
-
     private static final Duration SESSION_LIFETIME = Duration.ofHours(12);
     // Only the few admins log in; past this, Caffeine evicts sessions to bound the memory
     private static final int MAX_SESSIONS = 100;
@@ -69,7 +65,8 @@ public class AdminSessions {
     }
 
     private static ResponseCookie.ResponseCookieBuilder cookieBuilder(String value, HttpServletRequest request) {
+        // Dev runs on plain-HTTP localhost, where curl and some browsers (Safari) drop a Secure cookie
         return ResponseCookie.from(COOKIE, value).path(COOKIE_PATH).httpOnly(true).sameSite("Strict")
-                .secure(!LOCAL_HOSTS.contains(request.getServerName()));
+                .secure(!HostCheckFilter.LOOPBACK_HOSTS.contains(request.getServerName()));
     }
 }

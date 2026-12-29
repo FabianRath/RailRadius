@@ -28,7 +28,7 @@ class PastDaysTest {
     // on (FeedClock), which is an hour less while only America has summer time
     static List<List<String>> feedCombinations() {
         return SearchSnapshotTest.feedCombinations().stream()
-                .map(feeds -> feeds.stream().filter(feed -> !feed.equals("testamerica")).toList()).toList();
+                .map(feeds -> feeds.stream().filter(feed -> !feed.equals("testamerica")).toList()).distinct().toList();
     }
 
     /**
@@ -57,12 +57,16 @@ class PastDaysTest {
                 Path browserFile = dir.resolve(region.name() + ".bin");
                 BrowserDataFileTest.write(loaded.served(), region, browserFile);
                 TransitGraph browser = TransitGraph.withToday(today);
-                browser.serve(BrowserDataFile.read(browserFile));
+                BrowserDataReader.serve(browser, BrowserDataReader.read(browserFile));
 
+                // A region that holds every station starts the searches that expected holds already
+                List<String> starts = BrowserDataFileTest.startIds(loaded.served(), region);
+                String inRegion = starts.equals(withEveryDay.getAllStations().keySet().stream().sorted().toList())
+                        ? expected
+                        : SearchSnapshotTest.dump(withEveryDay, SearchSnapshot.RideFormat.STATIONS_AND_TIMES,
+                                NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS, starts);
                 assertThat(sameResult(browser)).as("browser file of %s on %s", region.name(), today)
-                        .isEqualTo(SearchSnapshotTest.dump(withEveryDay, SearchSnapshot.RideFormat.STATIONS_AND_TIMES,
-                                NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS,
-                                BrowserDataFileTest.startIds(loaded.served(), region)));
+                        .isEqualTo(inRegion);
             }
         }
     }
@@ -94,7 +98,7 @@ class PastDaysTest {
 
         CompactResult result = GtfsTestFixtures.liveResult(graph, "eta:H1", 0);
 
-        assertThat(result.paths("eta:H7")).containsExactly(new CompactResult.PathSummary(0, 30, false, false));
+        assertThat(result.path("eta:H7")).contains(new CompactResult.PathSummary(0, 30, false, false));
     }
 
     // All of zeta's days are past on 1 April: its trips stay only for the theoretical mode (#280), and count none

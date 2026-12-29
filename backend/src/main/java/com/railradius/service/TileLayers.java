@@ -5,13 +5,13 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.FileChannel;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
@@ -20,7 +20,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
-import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
 /**
@@ -49,16 +48,13 @@ final class TileLayers {
         static Archive read(Path path) throws IOException {
             try (FileChannel channel = FileChannel.open(path, StandardOpenOption.READ)) {
                 PmTiles index = PmTiles.read(channel);
-                if (!index.tileGzipped()) throw new IOException(path + " has tiles that are not gzipped");
-                ByteBuffer file = ByteBuffer.allocate(Math.toIntExact(channel.size()));
-                while (file.hasRemaining() && channel.read(file) >= 0) { }
-                List<PmTiles.Entry> tiles = new ArrayList<>(index.entries().size());
+                List<PmTiles.Entry> tiles = new ArrayList<>(index.entryCount());
                 for (PmTiles.Entry entry : index.entries()) {
                     for (long run = 0; run < entry.runLength(); run++) {
                         tiles.add(new PmTiles.Entry(entry.tileId() + run, entry.offset(), entry.length(), 1));
                     }
                 }
-                return new Archive(index, file.array(), tiles);
+                return new Archive(index, Files.readAllBytes(path), tiles);
             }
         }
 
@@ -70,7 +66,8 @@ final class TileLayers {
         JsonNode metadata() throws IOException {
             ByteBuffer header = ByteBuffer.wrap(index.header()).order(ByteOrder.LITTLE_ENDIAN);
             int from = Math.toIntExact(header.getLong(PmTiles.METADATA_OFFSET));
-            return JSON.readTree(gunzip(file, from, Math.toIntExact(header.getLong(PmTiles.METADATA_OFFSET + 8))));
+            int length = Math.toIntExact(header.getLong(PmTiles.METADATA_OFFSET + 8));
+            return JSON.readTree(PmTiles.gunzip(file, from, length));
         }
     }
 
@@ -115,8 +112,8 @@ final class TileLayers {
         try {
             byte[] below = lower.stored(tile.lower), above = upper.stored(tile.upper);
             ByteArrayOutputStream both = new ByteArrayOutputStream();
-            both.writeBytes(gunzip(below, 0, below.length));
-            both.writeBytes(gunzip(above, 0, above.length));
+            both.writeBytes(PmTiles.gunzip(below, 0, below.length));
+            both.writeBytes(PmTiles.gunzip(above, 0, above.length));
             return gzip(both.toByteArray());
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -193,37 +190,22 @@ final class TileLayers {
         }
 
         private static byte[] directory(List<PmTiles.Entry> entries) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            varint(out, entries.size());
+            VarInts.Writer out = new VarInts.Writer();
+            out.add(entries.size());
             long last = 0;
             for (PmTiles.Entry entry : entries) {
-                varint(out, entry.tileId() - last);
+                out.add(entry.tileId() - last);
                 last = entry.tileId();
             }
-            for (PmTiles.Entry entry : entries) varint(out, entry.runLength());
-            for (PmTiles.Entry entry : entries) varint(out, entry.length());
+            for (PmTiles.Entry entry : entries) out.add(entry.runLength());
+            for (PmTiles.Entry entry : entries) out.add(entry.length());
             long end = -1;
             for (PmTiles.Entry entry : entries) {
                 // 0 means right after the previous entry
-                varint(out, entry.offset() == end ? 0 : entry.offset() + 1);
+                out.add(entry.offset() == end ? 0 : entry.offset() + 1);
                 end = entry.offset() + entry.length();
             }
-            return out.toByteArray();
-        }
-
-        private static void varint(ByteArrayOutputStream out, long value) {
-            long rest = value;
-            while (rest >= 0x80) {
-                out.write((int) (rest & 0x7f) | 0x80);
-                rest >>>= 7;
-            }
-            out.write((int) rest);
-        }
-    }
-
-    private static byte[] gunzip(byte[] bytes, int from, int length) throws IOException {
-        try (GZIPInputStream in = new GZIPInputStream(new ByteArrayInputStream(bytes, from, length))) {
-            return in.readAllBytes();
+            return out.toArray();
         }
     }
 

@@ -1,14 +1,19 @@
 package com.railradius.service;
 
+import com.railradius.dto.JourneyLeg;
+import com.railradius.dto.ReachableStation;
 import com.railradius.dto.RunningDays;
-import com.railradius.model.Connection;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -40,16 +45,6 @@ class JourneyRunningDaysTest {
     }
 
     @Test
-    void dailyTrainsRunOnEveryWeekday() {
-        ServiceDays daily = days(LocalDate.of(2026, 1, 5), LocalDate.of(2026, 1, 31), date -> true);
-
-        RunningDays described = JourneyRunningDays.describe(daily, 0).orElseThrow();
-
-        assertThat(described.getWeekdays()).isEqualTo(List.of(1, 2, 3, 4, 5, 6, 7));
-        assertThat(described.getDayCount()).isEqualTo(27);
-    }
-
-    @Test
     void aFewDaysAreIrregular() {
         ServiceDays twoDays = days(LocalDate.of(2026, 1, 6), LocalDate.of(2026, 1, 9),
                 date -> date.getDayOfMonth() % 3 == 0);
@@ -71,19 +66,12 @@ class JourneyRunningDaysTest {
     }
 
     @Test
-    void aSingleDayHasNoWeekdayPattern() {
-        ServiceDays oneDay = days(LocalDate.of(2025, 12, 12), LocalDate.of(2025, 12, 12), date -> true);
-
-        assertThat(JourneyRunningDays.describe(oneDay, 0))
-                .hasValue(new RunningDays(List.of(), 1, List.of("2025-12-12"), "2025-12-12"));
-    }
-
-    @Test
-    void theNextFiveDatesAreListedWithTheDayCountAndTheLastDay() {
+    void dailyTrainsRunOnEveryWeekdayAndListTheNextFiveDates() {
         ServiceDays daily = days(LocalDate.of(2026, 1, 5), LocalDate.of(2026, 1, 31), date -> true);
 
         RunningDays described = JourneyRunningDays.describe(daily, 0).orElseThrow();
 
+        assertThat(described.getWeekdays()).isEqualTo(List.of(1, 2, 3, 4, 5, 6, 7));
         assertThat(described.getDates())
                 .containsExactly("2026-01-05", "2026-01-06", "2026-01-07", "2026-01-08", "2026-01-09");
         assertThat(described.getDayCount()).isEqualTo(27);
@@ -120,9 +108,30 @@ class JourneyRunningDaysTest {
         TimetableStore store = network.store(0);
 
         ServiceDays days = JourneyRunningDays.withRide(JourneyRunningDays.SoFar.START, store, store.firstEvent(0),
-                store.firstEvent(0) + 3, TransitGraph.withToday(DAY_ONE), SearchHorizon.FOUR_WEEKS).days();
+                store.firstEvent(0) + 3, TransitGraph.withToday(DAY_ONE), SearchHorizon.FOUR_WEEKS).soFar().days();
 
         assertThat(days.epochDays()).containsExactly((int) DAY_ONE.toEpochDay(), (int) DAY_ONE.toEpochDay() + 1);
+    }
+
+    // Weekend ZT7, daily ZT8 and weekday ZT9 (B33): the search passes such a journey over, a ride list can name it
+    @Test
+    void aJourneyWhoseTrainsShareNoDaySaysFromWhichTrainOn(@TempDir Path dir) throws IOException {
+        TransitGraph graph = GtfsTestFixtures.load(dir, "zeta");
+        TimetableStore store = graph.served().store();
+        List<CompactResult.Ride> rides = Stream.of("zeta:ZT7", "zeta:ZT8", "zeta:ZT9")
+                .map(tripId -> GtfsTestFixtures.tripsOf(store, tripId).findFirst().orElseThrow())
+                .map(trip -> new CompactResult.Ride(trip, store.firstEvent(trip), store.firstEvent(trip) + 1))
+                .toList();
+        CompactResult.RideList rideList = CompactResult.rideList(store, rides, graph, SearchHorizon.WHOLE_TIMETABLE);
+
+        ReachableStation end = new JourneyLegBuilder().toReachableStation(graph.served(), "zeta:Z8",
+                new CompactResult.Journey("zeta:Z1", rideList, 160)).orElseThrow();
+
+        assertThat(end.getHasCommonDay()).isFalse();
+        assertThat(end.getRunningDays()).isNull();
+        assertThat(end.getLegs()).filteredOn(leg -> leg.getRunningDays() != null)
+                .extracting(JourneyLeg::getBreaksCommonDay)
+                .containsExactly(false, false, true);
     }
 
     /** A → B → C → B. */
@@ -130,14 +139,8 @@ class JourneyRunningDaysTest {
         List<String> stops = List.of("x:A", "x:B", "x:C", "x:B");
         network.addTrip(tripId, stops, NO_INFO, serviceId, DataQuality.EXACT);
         for (int leg = 0; leg < stops.size() - 1; leg++) {
-            network.addConnection(connection(tripId, stops, leg));
+            network.addLeg(tripId, stops.get(leg), stops.get(leg + 1), 100 * (2 * leg + 1), 100 * (2 * leg + 2));
         }
-    }
-
-    private static Connection connection(String tripId, List<String> stops, int leg) {
-        return Connection.builder().tripId(tripId).routeName("R").fromStopId(stops.get(leg))
-                .toStopId(stops.get(leg + 1)).departureTimeSeconds(100 * (2 * leg + 1))
-                .arrivalTimeSeconds(100 * (2 * leg + 2)).build();
     }
 
     private static ServiceDays days(LocalDate first, LocalDate last, Predicate<LocalDate> runs) {

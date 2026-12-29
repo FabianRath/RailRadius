@@ -9,6 +9,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { NO_JOURNEY_LIMIT_MINUTES, stationsOfRows } from "../../frontend/js/engine-rules.js";
 import { startNodeHelper } from "./node-helper.mjs";
 
 const TODAY_PREFIX = "# today ";
@@ -22,10 +23,8 @@ const SECTION = /^## (\S+) maxTransfers (\d+)$/;
 // The snapshot's wait at changes
 const MIN_WAIT_MINUTES = 0;
 const MAX_WAIT_MINUTES = 180;
-// The numbers per station of a round's rows
-const ROW_LENGTH = 4;
-// No limit (the largest int), and one that leaves out some paths
-const MAX_JOURNEY_MINUTES = [2147483647, 60];
+// No limit, and one that leaves out some paths
+const MAX_JOURNEY_MINUTES = [NO_JOURNEY_LIMIT_MINUTES, 60];
 
 const [engineDir, checkDir] = process.argv.slice(2).map(dir => resolve(dir));
 const { load } = await import(pathToFileURL(join(engineDir, "engine.js")).href);
@@ -46,7 +45,12 @@ for (const combination of combinations) {
     engine.load(new Int8Array(readFileSync(join(checkDir, `${combination}.bin`))),
         want[0].slice(TODAY_PREFIX.length));
     const stations = JSON.parse(engine.stations());
-    const diff = sections(want).flatMap(section => MAX_JOURNEY_MINUTES.map(limit => ({ section, limit })))
+    const searches = sections(want);
+    const unknown = unknownStationDiff(searches[0].start, mode, horizon);
+    const upwards = searches.flatMap(section => MAX_JOURNEY_MINUTES.map(limit => ({ section, limit })));
+    // Downwards with one limit at a time, the engine answers from its last search
+    const downwards = MAX_JOURNEY_MINUTES.flatMap(limit => searches.toReversed().map(section => ({ section, limit })));
+    const diff = unknown ?? [...upwards, ...downwards]
         .map(({ section, limit }) => searchDiff(section, limit, mode, horizon, stations)).find(found => found);
     if (diff) {
       failures++;
@@ -59,6 +63,23 @@ for (const combination of combinations) {
 console.log(failures === 0 ? "The browser engine shows what the server shows"
     : `${failures} of ${combinations.length * NETWORK_MODES.length} combinations and modes differ`);
 process.exit(failures === 0 ? 0 : 1);
+
+/** A station the file lacks, as the page's labels may name one: a search from it finds nothing, it has no rides. */
+function unknownStationDiff(knownStart, networkMode, horizon) {
+  let rows = 0;
+  const total = engine.search("no:such", 1, MIN_WAIT_MINUTES, MAX_WAIT_MINUTES, networkMode, horizon,
+      NO_JOURNEY_LIMIT_MINUTES, found => rows += found.length);
+  if (total !== 0 || rows !== 0) return `search from an unknown station: ${total} counted, ${rows} values shown`;
+  // Only after a search that ran does rides look the station up
+  engine.search(knownStart, 1, MIN_WAIT_MINUTES, MAX_WAIT_MINUTES, networkMode, horizon, NO_JOURNEY_LIMIT_MINUTES,
+      () => {});
+  try {
+    engine.rides("no:such");
+  } catch {
+    return undefined;
+  }
+  return "rides of an unknown station";
+}
 
 /** Each search of a snapshot: start, max transfers and per station its paths, fewest transfers first. */
 function sections(lines) {
@@ -83,12 +104,9 @@ function searchDiff({ start, maxTransfers, paths }, maxJourneyMinutes, networkMo
   const name = `${networkMode} ${horizon} search from ${start} x${maxTransfers} within ${maxJourneyMinutes} min`;
   const shown = [];
   const total = engine.search(start, maxTransfers, MIN_WAIT_MINUTES, MAX_WAIT_MINUTES, networkMode, horizon,
-      maxJourneyMinutes, rows => {
-        for (let i = 0; i < rows.length; i += ROW_LENGTH) {
-          shown.push({ id: stations[rows[i]].stopId, transfers: rows[i + 1], minutes: rows[i + 2],
-            estimated: rows[i + 3] === 1 });
-        }
-      });
+      maxJourneyMinutes, rows => shown.push(...stationsOfRows(rows, stations)
+          .map(({ stopId, transfers, totalDurationMinutes, estimatedOnly }) =>
+              ({ id: stopId, transfers, minutes: totalDurationMinutes, estimated: estimatedOnly === true }))));
   const want = new Map([...paths].filter(([station]) => station !== start)
       .map(([station, stationPaths]) => [station, stationPaths.find(path => path.minutes <= maxJourneyMinutes)])
       .filter(([, path]) => path));

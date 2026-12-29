@@ -1,11 +1,12 @@
 import { fetchJourney, openReachabilityStream } from './api.js';
 import { labelsWith } from './station-labels.js';
 import { stationsOfEvent } from './stream-rules.js';
-import { addReachableStations, clearReachableStations, fitToPoints, hasCoordinates, setStartStation } from './map.js';
+import { fitToPoints, setStartStation } from './map.js';
+import { addReachableStations, clearReachableStations } from './map-stations.js';
 import { checkQuery, readQuery } from './query-form.js';
 import { hasTimes, HORIZONS, requestParamsOf } from './query.js';
 import { timetableToday } from './running-days.js';
-import { clearStatus, fmtChanges, showStatus } from './util.js';
+import { clearStatus, fmtChanges, hasCoordinates, showStatus } from './util.js';
 import { isUpdatingTimetables } from './server-status.js';
 import { dismissIntroHint } from './intro-hint.js';
 import { writeDeepLink } from './deep-link.js';
@@ -24,16 +25,12 @@ const loadingCount = document.getElementById('loadingCount');
 
 // stopId -> station as sent by the stream: position, transfers and duration, without the journey
 const results = new Map();
-// Finished queries by cacheKey(): their stations and whether the browser searched them (#12); repeating one skips
-// the search entirely
+// Finished queries by cacheKey(), so repeating one skips the search: { replay, inBrowser }. replay() gives the
+// stations again (a browser search keeps only the engine's numbers, 16 bytes each); inBrowser: who searched (#12)
 const localResultsCache = new Map();
-// The shown query's stream parameters, whether the browser searched it, and its stations' journeys fetched so far
-// (stopId -> station)
-let shownParams = null;
-let shownInBrowser = false;
-let shownStart = null;
-let shownQuery = null;
-let journeys = new Map();
+// The shown query, replaced whole by the next one: { params, query, start, inBrowser, journeys }, inBrowser whether
+// the browser searched it, journeys its stations' journeys fetched so far (stopId -> station)
+let shown = null;
 // The running search, in the browser or on the server: { cancel() }
 let activeSearch = null;
 // Until the first round's stations arrive, the overlay shows elapsed time
@@ -62,41 +59,41 @@ export function initReachability(getSelectedStation, resultsChanged) {
 
 /** A reachable station, or the start station: journeys begin there though the stream never sends it. */
 export function getStation(stopId) {
-    if (stopId === shownStart?.id) return shownStart;
+    if (shown && stopId === shown.start.id) return shown.start;
     return results.get(stopId);
 }
 
 /** How far ahead the shown query's trains' days count (#274). */
 export function shownHorizon() {
-    return shownQuery?.horizon ?? HORIZONS.fourWeeks;
+    return shown?.query.horizon ?? HORIZONS.fourWeeks;
 }
 
 /** Whether the shown query's stations have journey times: all but the network reach's (#281). */
 export function shownWithTimes() {
-    return shownQuery === null || hasTimes(shownQuery);
+    return shown === null || hasTimes(shown.query);
 }
 
 /** The station with its journey (path, legs, running days), fetched on first use for the shown query. */
 export async function getJourney(stopId) {
-    // A new query may start while this one loads; its journey must not land in the new query's map
-    const queryJourneys = journeys;
-    let journey = queryJourneys.get(stopId);
+    // A new query may start while this one loads; the journey stays with the query it was asked for
+    const asked = shown;
+    let journey = asked.journeys.get(stopId);
     if (!journey) {
-        journey = await fetchShownJourney(stopId);
-        queryJourneys.set(stopId, journey);
+        journey = await fetchShownJourney(asked, stopId);
+        asked.journeys.set(stopId, journey);
     }
     return journey;
 }
 
-async function fetchShownJourney(stopId) {
-    if (shownInBrowser) {
+async function fetchShownJourney({ params, inBrowser }, stopId) {
+    if (inBrowser) {
         try {
-            return await fetchBrowserJourney(shownParams, stopId);
+            return await fetchBrowserJourney(params, stopId);
         } catch (error) {
             console.warn('Journey of the browser search failed, asking the server:', error);
         }
     }
-    return fetchJourney({ ...shownParams, targetId: stopId });
+    return fetchJourney({ ...params, targetId: stopId });
 }
 
 /** With the day, as a page can stay open for days and the last trains of a timetable may have run since. */
@@ -119,20 +116,17 @@ export function calculate(station, fromLink = false) {
     clearStatus();
     dismissIntroHint();
     writeDeepLink(station.id, query);
-    shownParams = params;
-    shownQuery = query;
-    shownInBrowser = false;
-    journeys = new Map();
+    shown = { params, query, start: station, inBrowser: false, journeys: new Map() };
     clearResults();
     setStartStation(station);
-    shownStart = station;
     maxTransfersUsed.textContent = t('board.maxChanges', { changes: fmtChanges(query.maxTransfers) });
 
     const cached = localResultsCache.get(key);
     if (cached) {
-        shownInBrowser = cached.inBrowser;
-        addResults(cached.stations);
-        fitToResults(cached.stations);
+        shown.inBrowser = cached.inBrowser;
+        const stations = cached.replay();
+        addResults(stations);
+        fitToResults(stations);
         return true;
     }
     setLoadingState(true);
@@ -161,7 +155,7 @@ async function runSearch(station, params, key, fromLink, withTimes) {
             if (!search.cancelled) addRoundStations(stations);
         });
         if (search.cancelled) return;
-        shownInBrowser = true;
+        shown.inBrowser = true;
         finishSearch(key, info, true);
     } catch (error) {
         if (search.cancelled) return;
@@ -210,7 +204,7 @@ function finishSearch(key, info, inBrowser) {
     endSearch();
     showCount(info.total);
     const all = [...results.values()];
-    localResultsCache.set(key, { stations: all, inBrowser });
+    localResultsCache.set(key, { replay: info.replay ?? (() => all), inBrowser });
     // Fit once at the end, so the view doesn't jump with every round of the search
     fitToResults(all);
     if (info.total > 0) offerClickHint();
@@ -233,7 +227,7 @@ function clearResults() {
 
 function fitToResults(stations) {
     // The start too, so a search that reaches nothing still shows where it started
-    const points = [shownStart, ...stations]
+    const points = [shown.start, ...stations]
         .filter(s => hasCoordinates(s.latitude, s.longitude))
         .map(s => [s.longitude, s.latitude]);
     fitToPoints(points);

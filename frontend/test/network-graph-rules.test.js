@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    anchoredView, boundsOf, feedColours, findStations, fitView, labelledNodes, nearestNode, neighbourhood,
-    subgraphEdges, uncrowdedLabels, zoomAt,
+    anchoredView, fittedView, boundsOf, feedColours, findStations, fitView, labelledNodes, linksByColour, nearestNode,
+    neighbourhood, subgraphEdges, uncrowdedLabels, zoomAt,
 } from '../js/network-graph-rules.js';
+import { legendHtml, stationDescriptionHtml, stationItemHtml } from '../js/network-graph-html.js';
 
 test('fitted view puts the layout inside the padded canvas', () => {
     const positions = new Float32Array([-100, 20, 300, -50, 40, 80]);
@@ -88,6 +89,12 @@ test('a label that overlaps one before it is left out', () => {
     assert.deepEqual(uncrowdedLabels([box(0, 0), box(40, 5), box(60, 0), box(0, 10)]), [0, 2, 3]);
 });
 
+test('fitting a few stations close together stops zooming in, with them in the middle', () => {
+    const view = fittedView(Float32Array.from([0, 0, 2, 2]), { width: 400, height: 300 });
+
+    assert.deepEqual(view, { scale: 4, turned: false, offsetX: 196, offsetY: 146 });
+});
+
 test('a clicked station stays under the pointer, at the same zoom or closer in, never further out', () => {
     const fitted = { scale: 0.5, turned: false, offsetX: 0, offsetY: 0 };
     const kept = anchoredView(fitted, 2, { x: 10, y: -5 }, { x: 300, y: 200 });
@@ -98,4 +105,21 @@ test('a clicked station stays under the pointer, at the same zoom or closer in, 
     const turned = anchoredView({ ...fitted, turned: true }, 2, { x: 10, y: -5 }, { x: 300, y: 200 });
     assert.equal(-5 * turned.scale + turned.offsetX, 300);
     assert.equal(10 * turned.scale + turned.offsetY, 200);
+});
+
+test('links are grouped by the colour of their feed, those between two feeds apart, in their order', () => {
+    const edges = Int32Array.from([0, 1, 1, 2, 2, 3, 3, 4, 1, 0]);
+    const groups = linksByColour(edges, Uint8Array.from([0, 0, 1, 1, 2]), 2);
+
+    assert.deepEqual(groups.map(pairs => [...pairs]), [[1, 2, 3, 4], [0, 1, 1, 0], [2, 3], []]);
+});
+
+test('names and IDs from the timetables are written as text, never as markup', () => {
+    const station = { name: '<img src=x>', id: '<b>:"quoted"', country: 'AT' };
+    const others = [{ source: '<img>', count: 1 }];
+    const legend = [{ source: '<b>', count: 1, colour: 0 }, { source: null, count: 1, colour: 1, others }];
+    const written = stationItemHtml(0, station, 2) + stationDescriptionHtml(station, 1, false)
+        + legendHtml(legend, true);
+
+    assert.doesNotMatch(written, /<img|<b>|"quoted"/);
 });

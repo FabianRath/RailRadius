@@ -18,7 +18,7 @@ class VarIntsTest {
         assertThat(VarInts.zigzag(-64)).isEqualTo(127);
         for (int value : SIGNED) {
             assertThat(VarInts.zigzag(value)).isNotNegative();
-            assertThat(VarInts.unzigzag(VarInts.zigzag(value))).isEqualTo(value);
+            assertThat(VarIntReader.unzigzag(VarInts.zigzag(value))).isEqualTo(value);
         }
     }
 
@@ -31,14 +31,14 @@ class VarIntsTest {
         writer.add(Long.MAX_VALUE);
 
         byte[] bytes = writer.toArray();
-        VarInts.Reader reader = new VarInts.Reader(bytes);
+        ProtobufCursor reader = new ProtobufCursor(bytes);
 
         for (int value : SIGNED) {
-            assertThat(VarInts.unzigzag(reader.next())).isEqualTo(value);
+            assertThat(VarIntReader.unzigzag(reader.varint())).isEqualTo(value);
         }
-        assertThat(reader.next()).isEqualTo(Long.MAX_VALUE);
-        assertThat(reader.hasNext()).isFalse();
-        reader.checkAllRead();
+        assertThat(reader.varint()).isEqualTo(Long.MAX_VALUE);
+        assertThat(reader.hasMore()).isFalse();
+        VarIntReader.checkAllRead(reader);
         VarInts.Writer small = new VarInts.Writer();
         small.add(VarInts.zigzag(-64));
         assertThat(small.toArray()).hasSize(1);
@@ -56,7 +56,7 @@ class VarIntsTest {
         byte[] bytes = VarInts.newOrKnown(numbers);
 
         assertThat(bytes).containsExactly(0, 0, 1, 2, 0, 3);
-        assertThat(VarInts.readNewOrKnown(bytes)).isEqualTo(numbers);
+        assertThat(VarIntReader.readNewOrKnown(bytes)).isEqualTo(numbers);
     }
 
     // The file has no other sign of it: read back, they would name other trips' stops or times

@@ -18,7 +18,6 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -81,17 +80,18 @@ public class FeedUpdateCenter {
      * {@link State}, then by days left; feeds without days left stay in file name order.
      */
     List<FeedStatus> statuses(LocalDate today) {
-        List<Path> zips = feedZips();
+        List<Path> zips = FeedFiles.zips(gtfsDirectory.path());
         Set<String> missing = new TreeSet<>(sources.isEmpty() ? registry.sources() : sources);
         zips.forEach(zip -> missing.remove(FeedFiles.feedOfZip(zip.getFileName().toString())));
-        return Stream.concat(missing.stream().map(source -> missingStatus(source, today)), zips.stream().map(zip -> status(zip, today)))
+        return Stream.concat(missing.stream().map(source -> missingStatus(source, today)),
+                        zips.stream().map(zip -> status(zip, today)))
                 .sorted(BY_STATE_AND_DAYS_LEFT)
                 .toList();
     }
 
     public FeedStorage storage() {
-        List<Path> inUse = feedZips();
-        List<Path> previous = zipsIn(gtfsDirectory.path().resolve(FeedDownloader.PREVIOUS_DIRECTORY));
+        List<Path> inUse = FeedFiles.zips(gtfsDirectory.path());
+        List<Path> previous = FeedFiles.zips(gtfsDirectory.path().resolve(FeedDownloader.PREVIOUS_DIRECTORY));
         return FeedStorage.builder()
                 .inUseCount(inUse.size())
                 .inUseBytes(totalBytes(inUse))
@@ -177,7 +177,7 @@ public class FeedUpdateCenter {
         } catch (IOException e) {
             log.warn("Download of feed {} failed", feed.source(), e);
             return result(feed, Outcome.REJECTED, "Download failed: " + e, before, null);
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             return result(feed, Outcome.REJECTED, "Download interrupted", before, null);
         }
@@ -185,36 +185,15 @@ public class FeedUpdateCenter {
 
     /** The status of the feed's zip, or of the bundled feed's part in the worst state; null if it has none. */
     private FeedStatus mostUrgentStatus(String feed, LocalDate today) {
-        return feedZips().stream()
-                .filter(zip -> FeedFiles.feedOfZip(zip.getFileName().toString()).equals(feed))
+        return FeedFiles.zips(gtfsDirectory.path()).stream()
+                .filter(zip -> FeedFiles.isOfFeed(zip, feed))
                 .map(zip -> status(zip, today))
                 .min(BY_STATE_AND_DAYS_LEFT)
                 .orElse(null);
     }
 
-    private List<Path> feedZips() {
-        return zipsIn(gtfsDirectory.path());
-    }
-
-    private static List<Path> zipsIn(Path directory) {
-        if (!Files.isDirectory(directory)) return List.of();
-        try (Stream<Path> files = Files.list(directory)) {
-            return files.filter(path -> FeedFiles.isZip(path.getFileName().toString())).sorted().toList();
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-    }
-
     private static long totalBytes(List<Path> zips) {
-        long bytes = 0;
-        for (Path zip : zips) {
-            try {
-                bytes += Files.size(zip);
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-        }
-        return bytes;
+        return zips.stream().mapToLong(zip -> zip.toFile().length()).sum();
     }
 
     private FeedStatus missingStatus(String source, LocalDate today) {
@@ -235,7 +214,7 @@ public class FeedUpdateCenter {
                     .lastServiceDate(validity.lastDay())
                     .daysLeft(ChronoUnit.DAYS.between(today, validity.lastDay()))
                     .earlyEndingOperators(timespan.earlyEndingOperators())
-                    .trainsPerDay(thinningCheck.outlook(timespan, today))
+                    .trainsPerDay(ThinningCheck.outlook(timespan, today))
                     .state(state(timespan, today))
                     .build();
         } catch (IOException e) {
@@ -270,8 +249,7 @@ public class FeedUpdateCenter {
         if (known != null && known.lastModifiedMs() == lastModifiedMs && known.sizeBytes() == sizeBytes) return known;
         try (ZipFile zipFile = new ZipFile(zip.toFile())) {
             String source = FeedFiles.source(zip.getFileName().toString());
-            FeedTimespan timespan = FeedTimespan.read(zipFile, source, ServiceCalendarReader.load(zipFile))
-                    .orElse(null);
+            FeedTimespan timespan = FeedTimespans.read(zipFile, source).orElse(null);
             ReadTimespan read = new ReadTimespan(lastModifiedMs, sizeBytes, timespan);
             timespanByZip.put(zip, read);
             return read;

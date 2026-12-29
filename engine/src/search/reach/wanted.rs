@@ -7,16 +7,10 @@ use super::turn::{LeadsOn, Round, Sliding, Turn};
 use super::{Catch, Cut, FEW_TRIPS, Limits, Reach, raise};
 use crate::search::common::{PART_TRIPS, PART_WORDS, make_room, set};
 use crate::search::lists::{stop_of, trip_of};
-use crate::search::pool::Pool;
+use crate::search::pool::{Pool, lock};
 use crate::search::timetable::Timetable;
 use crate::search::window::day_shifts;
 use crate::time::SECONDS_PER_DAY;
-
-/// A station's catches and the arrivals they wait for.
-pub struct Wanted<'a> {
-    pub catches: &'a [Catch],
-    pub arrivals: &'a [u32],
-}
 
 fn clear(values: &mut [AtomicU8]) {
     values.iter_mut().for_each(|value| *value.get_mut() = 0);
@@ -47,7 +41,7 @@ impl Reach {
             let (turns, wanted, wanted_before) = (&self.turns, &self.wanted_until, &self.wanted_before);
             let cuts = &mut self.cuts[self.round_cuts[round]..self.round_cuts[round + 1]];
             pool.for_each(few, cuts.iter_mut(), |thread, cut| {
-                let mut turn = turns[thread].lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                let mut turn = lock(&turns[thread]);
                 cut.catches.retain(|caught| {
                     let place = table.departures.place(caught.position as usize);
                     stop_of(place) < usize::from(wanted[trip_of(place)].load(Relaxed))
@@ -86,11 +80,11 @@ impl Reach {
 
 impl Cut {
     /// Each station's catches and the arrivals they wait for.
-    pub fn for_each_wanted(&self, table: &Timetable, mut action: impl FnMut(Wanted)) {
+    pub fn for_each_wanted(&self, table: &Timetable, mut action: impl FnMut(&[Catch], &[u32])) {
         let mut rest = &self.arrivals[..];
         self.for_each_station(table, |station, catches| {
             let count = rest.partition_point(|&position| position < table.arrivals.start[station + 1]);
-            action(Wanted { catches, arrivals: &rest[..count] });
+            action(catches, &rest[..count]);
             rest = &rest[count..];
         });
     }
@@ -115,14 +109,12 @@ impl Turn {
         let (table, limits) = (round.table, round.limits);
         let seconds = |caught: &Catch| table.departures.seconds(caught.position as usize);
         let (first, last) = (seconds(&catches[0]), seconds(&catches[catches.len() - 1]));
-        self.find_arrivals(round, station, first, last);
         self.waiting.clear();
         self.waiting.extend(catches.iter().map(|caught| (seconds(caught), caught.days)));
+        let Some(ends) = self.find_arrivals(round, station, first, last) else { return };
         // Per arrival the days of its trip with which one of the catches waits for it
         self.waited.clear();
         self.waited.resize(self.arrivals.len(), 0);
-        let ends = |arrivals: &[(i32, u64)]| Some((arrivals.first()?.0, arrivals.last()?.0));
-        let Some(ends) = ends(&self.arrivals) else { return };
         for day_shift in day_shifts((first, last), ends, limits.min_wait, limits.max_wait) {
             let shifted = day_shift * SECONDS_PER_DAY;
             let mut departures = Sliding::over(&self.waiting, &mut self.from_each_on);
@@ -135,9 +127,9 @@ impl Turn {
                 *waited |= table.horizon.moved(days, -day_shift);
             }
         }
-        for ((&(position, trip), &(_, days)), &waited) in self.places.iter().zip(&self.arrivals).zip(&self.waited) {
+        for ((&(position, place), &(_, days)), &waited) in self.places.iter().zip(&self.arrivals).zip(&self.waited) {
             if days & waited != 0 {
-                raise(&wanted[trip as usize], stop_of(table.arrivals.place(position as usize)) as u8);
+                raise(&wanted[trip_of(place)], stop_of(place) as u8);
                 make_room(arrivals);
                 arrivals.push(position);
             }

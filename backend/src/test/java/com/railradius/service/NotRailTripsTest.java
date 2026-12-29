@@ -16,7 +16,7 @@ import java.nio.file.Path;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
-// Reads the log of GtfsTripLoader, which every class that loads feeds writes to
+// Reads the log of FeedTripBuilder, which every class that loads feeds writes to
 @Isolated
 class NotRailTripsTest {
 
@@ -59,7 +59,7 @@ class NotRailTripsTest {
 
     @Test
     void loadLogsHowManyTripsAVehicleTypeRuleDroppedAndWarnsWhenItDropsNone() throws IOException {
-        Logger logger = (Logger) LoggerFactory.getLogger(GtfsTripLoader.class);
+        Logger logger = (Logger) LoggerFactory.getLogger(FeedTripBuilder.class);
         ListAppender<ILoggingEvent> logged = new ListAppender<>();
         logged.start();
         logger.addAppender(logged);

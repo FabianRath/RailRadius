@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
 import java.util.zip.GZIPInputStream;
@@ -34,7 +35,7 @@ class TileLayersTest {
                 List.of(tile(101, "untimed b"), tile(102, "untimed c")));
 
         assertThat(joined.entries()).extracting(PmTiles.Entry::tileId).containsExactly(100L, 101L, 102L, 103L);
-        assertThat(IntStream.range(0, 4).mapToObj(i -> text(joined, i)))
+        assertThat(texts(joined))
                 .containsExactly("rail a", "rail buntimed b", "untimed c", "rail d");
         assertThat(joined.minZoom()).isEqualTo(MIN_ZOOM);
         assertThat(joined.maxZoom()).isEqualTo(MAX_ZOOM);
@@ -48,7 +49,7 @@ class TileLayersTest {
 
         assertThat(joined.entries()).extracting(PmTiles.Entry::tileId).containsExactly(100L, 102L, 103L);
         assertThat(joined.entries()).extracting(PmTiles.Entry::runLength).containsExactly(2L, 1L, 2L);
-        assertThat(IntStream.range(0, 3).mapToObj(i -> text(joined, i)))
+        assertThat(texts(joined))
                 .containsExactly("rail", "railuntimed", "rail");
     }
 
@@ -60,7 +61,7 @@ class TileLayersTest {
         PmTiles joined = join(rail, List.of(tile(rail.get(7).tileId(), " untimed")));
 
         assertThat(joined.entries()).hasSize(MANY_TILES);
-        assertThat(IntStream.range(0, MANY_TILES).mapToObj(i -> text(joined, i)))
+        assertThat(texts(joined))
                 .containsExactlyElementsOf(IntStream.range(0, MANY_TILES)
                         .mapToObj(i -> "rail " + i + (i == 7 ? " untimed" : "")).toList());
     }
@@ -80,13 +81,17 @@ class TileLayersTest {
         return tempDir.resolve("joined.pmtiles");
     }
 
-    private String text(PmTiles archive, int entry) {
-        try (FileChannel channel = FileChannel.open(joinedFile());
-             GZIPInputStream in = new GZIPInputStream(new ByteArrayInputStream(
-                     archive.bytes(channel, archive.entries().get(entry))))) {
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
+    /** The text of the joined archive's every tile entry, read through one channel. */
+    private List<String> texts(PmTiles archive) throws IOException {
+        try (FileChannel channel = FileChannel.open(joinedFile())) {
+            List<String> texts = new ArrayList<>();
+            for (PmTiles.Entry entry : archive.entries()) {
+                byte[] gzipped = archive.bytes(channel, entry);
+                try (GZIPInputStream in = new GZIPInputStream(new ByteArrayInputStream(gzipped))) {
+                    texts.add(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+                }
+            }
+            return texts;
         }
     }
 

@@ -39,8 +39,8 @@ final class StationCodes {
 
     // Format: source;stop ID regex;code. The regex is anchored, so replaceFirst rewrites the whole ID
     private static Rule parseRule(String line) {
-        String[] fields = line.split(";");
-        if (fields.length != RULE_FIELDS) throw new IllegalStateException("Invalid station code rule: " + line);
-        return new Rule(fields[0].strip(), Pattern.compile("^(?:" + fields[1].strip() + ")$"), fields[2].strip());
+        List<String> fields = ResourceLines.fields(line);
+        if (fields.size() != RULE_FIELDS) throw new IllegalStateException("Invalid station code rule: " + line);
+        return new Rule(fields.get(0), Pattern.compile("^(?:" + fields.get(1) + ")$"), fields.get(2));
     }
 }

@@ -3,7 +3,7 @@ package com.railradius.service;
 import com.railradius.dto.AdminLandscape;
 import com.railradius.dto.AdminLandscape.StationPeak;
 import com.railradius.model.Station;
-import com.railradius.service.DailyTrains.StationPair;
+import com.railradius.service.DailyTrains.IndexPair;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -60,11 +60,11 @@ public class AdminLandscapeView {
             peaks.add(new StationPeak(station.getId(), station.getName(), station.getLatitude(),
                     station.getLongitude(), trains.atStation()[index]));
         }
-        Map<StationPair, Double> between = new HashMap<>();
+        Map<IndexPair, Double> between = new HashMap<>();
         trains.between().forEach((pair, perDay) -> {
             int first = position[pair.first()];
             int second = position[pair.second()];
-            if (first != LEFT_OUT && second != LEFT_OUT) between.put(StationPair.of(first, second), perDay);
+            if (first != LEFT_OUT && second != LEFT_OUT) between.put(IndexPair.of(first, second), perDay);
         });
         AdminLandscape built = new AdminLandscape(peaks, TrackTraffic.of(stations, between, trackLines));
         log.info("Landscape: {} stations, {} stretches in {} ms", peaks.size(), built.getStretches().size(),
@@ -73,7 +73,7 @@ public class AdminLandscapeView {
     }
 
     private static boolean isInEurope(Station station) {
-        return station != null && station.getLatitude() != null && station.getLongitude() != null
+        return station != null && station.hasCoordinates()
                 && station.getLatitude() > MIN_LAT && station.getLatitude() < MAX_LAT
                 && station.getLongitude() > MIN_LON && station.getLongitude() < MAX_LON;
     }

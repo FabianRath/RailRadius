@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.IntStream;
 import java.util.zip.GZIPInputStream;
 
 /**
@@ -17,18 +18,27 @@ import java.util.zip.GZIPInputStream;
  * ascending by tile ID. The tile bytes stay in the file and are read per tile.
  *
  * @param header      the file's first {@value HEADER_BYTES} bytes, to tell whether the file was replaced
- * @param tileGzipped whether the tiles are stored gzipped; otherwise they are uncompressed
  * @param boundsDeg   west, south, east, north
- * @param tileIds     the entries' tile IDs, for the binary search
+ * @param tileIds     the entries' tile IDs, for the binary search; the other arrays hold the rest of each entry, as
+ *                    columns: the server keeps the index of a world file, a third of a million entries, as long as it
+ *                    runs
  */
-record PmTiles(byte[] header, int minZoom, int maxZoom, List<Double> boundsDeg, boolean tileGzipped,
-               long tileDataOffset, long[] tileIds, List<Entry> entries) {
+record PmTiles(byte[] header, int minZoom, int maxZoom, List<Double> boundsDeg,
+               long tileDataOffset, long[] tileIds, long[] offsets, int[] lengths, long[] runLengths) {
 
     static final int HEADER_BYTES = 127;
     // Where the header holds the offset and length of the root directory, then of the metadata, the leaf directories
     // and the tiles, then the counts of tiles, entries and tile contents
     static final int ROOT_OFFSET = 8;
     static final int METADATA_OFFSET = 24;
+    private static final int ROOT_LENGTH = 16;
+    private static final int LEAF_DIRS_OFFSET = 40;
+    private static final int TILE_DATA_OFFSET = 56;
+    private static final int DIRECTORY_COMPRESSION = 97;
+    private static final int TILE_COMPRESSION = 98;
+    private static final int MIN_ZOOM_BYTE = 100;
+    private static final int MAX_ZOOM_BYTE = 101;
+    private static final int BOUNDS = 102; // west, south, east, north, 4 bytes each
     private static final byte[] MAGIC = {'P', 'M', 'T', 'i', 'l', 'e', 's', 3};
     private static final int COMPRESSION_NONE = 1;
     private static final int COMPRESSION_GZIP = 2;
@@ -43,19 +53,41 @@ record PmTiles(byte[] header, int minZoom, int maxZoom, List<Double> boundsDeg, 
             throw new IOException("Not a PMTiles v3 file");
         }
         ByteBuffer h = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN);
-        boolean internalGzipped = isGzip(h.get(97), "directory");
+        boolean internalGzipped = isDirectoryGzipped(h.get(DIRECTORY_COMPRESSION));
+        // Served as stored, with Content-Encoding: gzip; scripts/rail-tiles.sh writes no other
+        byte tileCompression = h.get(TILE_COMPRESSION);
+        if (tileCompression != COMPRESSION_GZIP) {
+            throw new IOException("Unsupported tile compression " + tileCompression);
+        }
         List<Entry> entries = new ArrayList<>();
-        readDirectory(channel, internalGzipped, h.getLong(ROOT_OFFSET), h.getLong(16), h.getLong(40), entries);
-        List<Double> bounds = List.of(h.getInt(102) / E7, h.getInt(106) / E7, h.getInt(110) / E7, h.getInt(114) / E7);
-        return new PmTiles(header, h.get(100), h.get(101), bounds, isGzip(h.get(98), "tile"), h.getLong(56),
-                entries.stream().mapToLong(Entry::tileId).toArray(), List.copyOf(entries));
+        readDirectory(channel, internalGzipped, h.getLong(ROOT_OFFSET), h.getLong(ROOT_LENGTH),
+                h.getLong(LEAF_DIRS_OFFSET), entries);
+        List<Double> bounds = IntStream.range(0, 4).mapToObj(i -> h.getInt(BOUNDS + i * Integer.BYTES) / E7).toList();
+        return new PmTiles(header, h.get(MIN_ZOOM_BYTE), h.get(MAX_ZOOM_BYTE), bounds, h.getLong(TILE_DATA_OFFSET),
+                entries.stream().mapToLong(Entry::tileId).toArray(),
+                entries.stream().mapToLong(Entry::offset).toArray(),
+                entries.stream().mapToInt(Entry::length).toArray(),
+                entries.stream().mapToLong(Entry::runLength).toArray());
+    }
+
+    int entryCount() {
+        return tileIds.length;
+    }
+
+    Entry entry(int i) {
+        return new Entry(tileIds[i], offsets[i], lengths[i], runLengths[i]);
+    }
+
+    /** Every entry, in the file's order. */
+    List<Entry> entries() {
+        return IntStream.range(0, entryCount()).mapToObj(this::entry).toList();
     }
 
     static byte[] readHeader(FileChannel channel) throws IOException {
         return readBytes(channel, 0, HEADER_BYTES);
     }
 
-    /** The tile's bytes as stored (see tileGzipped); empty where the archive has none. */
+    /** The tile's bytes as stored, gzipped; empty where the archive has none. */
     Optional<byte[]> tile(FileChannel channel, int zoom, int x, int y) throws IOException {
         if (zoom < 0 || zoom > Math.min(maxZoom, MAX_ZOOM) || x < 0 || y < 0 || x >= 1 << zoom || y >= 1 << zoom) {
             return Optional.empty();
@@ -65,7 +97,7 @@ record PmTiles(byte[] header, int minZoom, int maxZoom, List<Double> boundsDeg, 
         // Not an entry's first tile: the entry before may cover it by its run length
         if (i < 0) i = -i - 2;
         if (i < 0) return Optional.empty();
-        Entry entry = entries.get(i);
+        Entry entry = entry(i);
         if (tileId >= entry.tileId() + entry.runLength()) return Optional.empty();
         return Optional.of(bytes(channel, entry));
     }
@@ -97,28 +129,28 @@ record PmTiles(byte[] header, int minZoom, int maxZoom, List<Double> boundsDeg, 
         return id;
     }
 
-    private static boolean isGzip(byte compression, String what) throws IOException {
+    private static boolean isDirectoryGzipped(byte compression) throws IOException {
         if (compression == COMPRESSION_GZIP) return true;
         if (compression == COMPRESSION_NONE) return false;
-        throw new IOException("Unsupported " + what + " compression " + compression);
+        throw new IOException("Unsupported directory compression " + compression);
     }
 
     /** Adds the directory's tile entries and, depth first, those of the leaf directories it points to. */
     private static void readDirectory(FileChannel channel, boolean gzipped, long offset, long length,
                                       long leafDirsOffset, List<Entry> into) throws IOException {
         byte[] bytes = readBytes(channel, offset, Math.toIntExact(length));
-        ByteBuffer dir = ByteBuffer.wrap(gzipped ? gunzip(bytes) : bytes);
-        int count = Math.toIntExact(varint(dir));
+        ProtobufCursor dir = new ProtobufCursor(gzipped ? gunzip(bytes, 0, bytes.length) : bytes);
+        int count = Math.toIntExact(dir.varint());
         long[] ids = new long[count];
         long[] offsets = new long[count];
         long[] lengths = new long[count];
         long[] runs = new long[count];
         long id = 0;
-        for (int i = 0; i < count; i++) ids[i] = id += varint(dir);
-        for (int i = 0; i < count; i++) runs[i] = varint(dir);
-        for (int i = 0; i < count; i++) lengths[i] = varint(dir);
+        for (int i = 0; i < count; i++) ids[i] = id += dir.varint();
+        for (int i = 0; i < count; i++) runs[i] = dir.varint();
+        for (int i = 0; i < count; i++) lengths[i] = dir.varint();
         for (int i = 0; i < count; i++) {
-            long value = varint(dir);
+            long value = dir.varint();
             // 0 means right after the previous entry
             offsets[i] = value == 0 && i > 0 ? offsets[i - 1] + lengths[i - 1] : value - 1;
         }
@@ -131,17 +163,8 @@ record PmTiles(byte[] header, int minZoom, int maxZoom, List<Double> boundsDeg, 
         }
     }
 
-    private static long varint(ByteBuffer buffer) {
-        long value = 0;
-        for (int shift = 0; ; shift += 7) {
-            byte b = buffer.get();
-            value |= (long) (b & 0x7f) << shift;
-            if (b >= 0) return value;
-        }
-    }
-
-    private static byte[] gunzip(byte[] bytes) throws IOException {
-        try (GZIPInputStream in = new GZIPInputStream(new ByteArrayInputStream(bytes))) {
+    static byte[] gunzip(byte[] bytes, int from, int length) throws IOException {
+        try (GZIPInputStream in = new GZIPInputStream(new ByteArrayInputStream(bytes, from, length))) {
             return in.readAllBytes();
         }
     }

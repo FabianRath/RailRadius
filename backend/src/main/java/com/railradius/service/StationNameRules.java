@@ -19,6 +19,8 @@ final class StationNameRules {
     private static final int FIELDS = 3;
     private static final Pattern LETTERS = Pattern.compile("\\p{L}{2}");
 
+    static final StationNameRules APP = new StationNameRules();
+
     private record Rule(Set<String> sources, Pattern pattern, String replacement) {}
 
     private final Map<String, List<Rule>> rulesBySource = new HashMap<>();
@@ -30,7 +32,7 @@ final class StationNameRules {
         }
     }
 
-    /** The name after every rule of the feed in order; the name itself if none has letters left. */
+    /** The name after every rule of the feed in order; the name itself if no two letters in a row are left. */
     String apply(String source, String name) {
         List<Rule> rules = rulesBySource.get(source);
         if (name == null || rules == null) return name;

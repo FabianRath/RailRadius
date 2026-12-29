@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.util.GtfsTime;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -14,7 +15,6 @@ public class SearchRequestValidator {
 
     private static final double MIN_JOURNEY_HOURS = 0.5;
     private static final double MAX_JOURNEY_HOURS = 24;
-    private static final int MINUTES_PER_HOUR = 60;
 
     /** A request as the client sent it; a null wait, journey limit, mode or horizon means the client left it out. */
     public record SearchRequest(String startId, int maxTransfers, Integer minTransferMins, Integer maxTransferMins,
@@ -41,6 +41,6 @@ public class SearchRequestValidator {
             throw SearchRefusal.invalid("The max journey time must be between " + MIN_JOURNEY_HOURS + " and "
                     + (int) MAX_JOURNEY_HOURS + " hours");
         }
-        return (int) (hours * MINUTES_PER_HOUR);
+        return (int) (hours * GtfsTime.MINUTES_PER_HOUR);
     }
 }

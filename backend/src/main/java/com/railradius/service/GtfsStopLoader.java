@@ -18,6 +18,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.zip.ZipFile;
 
 /** Loads and canonicalises a feed's stops, names and station overrides. */
@@ -27,19 +29,12 @@ public class GtfsStopLoader {
     // ~150 m: same-name stops of one feed closer than this are one station
     private static final double SAME_NAME_STOP_RADIUS_DEG = 0.0015;
 
-    private static final List<Pattern> ARRIVAL_DEPARTURE_PATTERNS = List.of(
-        Pattern.compile("_ARRIVAL$", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("_DEPARTURE$", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("_ARR$", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("_DEP$", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("^ARRIVAL_", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("^DEPARTURE_", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("^ARR_", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("^DEP_", Pattern.CASE_INSENSITIVE)
-    );
+    private static final List<Pattern> ARRIVAL_DEPARTURE_PATTERNS = Stream.of(
+                    "_ARRIVAL$", "_DEPARTURE$", "_ARR$", "_DEP$", "^ARRIVAL_", "^DEPARTURE_", "^ARR_", "^DEP_")
+            .map(regex -> Pattern.compile(regex, Pattern.CASE_INSENSITIVE))
+            .toList();
 
     private final StationOverrides overrides = new StationOverrides();
-    private final TwoLanguageNames twoLanguageNames = new TwoLanguageNames();
 
     record GtfsStop(String stopId, String name, double lat, double lon, String parentStation, String timeZone,
                     String vehicleType) {}
@@ -68,7 +63,7 @@ public class GtfsStopLoader {
         return stops;
     }
 
-    void splitTwoLanguageNames(Map<String, GtfsStop> stops, String source,
+    void splitTwoLanguageNames(Map<String, GtfsStop> stops, String source, TwoLanguageNames twoLanguageNames,
                                StopNameTranslations translations) {
         stops.replaceAll((stopId, stop) -> twoLanguageNames.stopName(source, stop.name())
                 .map(name -> {
@@ -103,7 +98,7 @@ public class GtfsStopLoader {
     }
 
     private static AppliedStationOverride applied(GtfsStop stop, String source,
-                                                  StationOverrides.Override override) {
+                                                  StationOverrides.Fix override) {
         boolean moved = override.action() == StationOverrides.Action.MOVE;
         return AppliedStationOverride.builder()
                 .stopId(canonicaliseStopId(stop.stopId(), source))
@@ -131,26 +126,38 @@ public class GtfsStopLoader {
         network.setUnusedOverrides(unused);
     }
 
-    Map<String, String> buildStations(Map<String, GtfsStop> stops, String source, FeedClock clock,
-                                      StationNameCasing casing, StopNameTranslations translations,
+    static boolean hasCoordinates(GtfsStop stop) {
+        return stop.lat() != 0.0 || stop.lon() != 0.0;
+    }
+
+    /**
+     * Fills {@code stations} with the stations of the stops in {@code calledAt}; returns the station ID of every stop
+     * of those stations, also of one that no trip calls at, whose names are the station's too.
+     */
+    Map<String, String> buildStations(Map<String, GtfsStop> stops, Stream<String> calledAt, String source,
+                                      FeedClock clock, StationNameCasing casing, StopNameTranslations translations,
                                       Map<String, Station> stations) {
         String feedZone = clock == FeedClock.REFERENCE ? null : clock.zone().getId();
         Map<String, GtfsStop> validStops = new LinkedHashMap<>();
         for (GtfsStop stop : stops.values()) {
-            if (stop.lat() == 0.0 && stop.lon() == 0.0) continue;
-            validStops.put(stop.stopId(), stop);
+            if (hasCoordinates(stop)) validStops.put(stop.stopId(), stop);
         }
         Map<String, String> rawToRepresentative = mergeStops(validStops);
+        Map<String, String> canonicalByRaw = HashMap.newHashMap(validStops.size());
+        rawToRepresentative.forEach((rawId, representativeId) ->
+                canonicalByRaw.put(rawId, canonicaliseStopId(representativeId, source)));
+        Set<String> used = calledAt.map(canonicalByRaw::get).collect(Collectors.toSet());
         Map<String, String> rawToCanonical = new HashMap<>();
         for (GtfsStop stop : validStops.values()) {
-            String representativeId = rawToRepresentative.getOrDefault(stop.stopId(), stop.stopId());
-            GtfsStop representative = validStops.getOrDefault(representativeId, stop);
-            String canonical = canonicaliseStopId(representativeId, source);
+            String canonical = canonicalByRaw.get(stop.stopId());
+            if (!used.contains(canonical)) continue;
+            GtfsStop representative = validStops.get(rawToRepresentative.get(stop.stopId()));
             Station station = stations.computeIfAbsent(canonical, id ->
                     Station.builder()
                             .id(id)
                             .name(representative.name() != null
-                                    ? casing.apply(translations.displayName(representative.stopId(), representative.name()))
+                                    ? casing.apply(translations.displayName(
+                                            representative.stopId(), representative.name()))
                                     : id)
                             .latitude(representative.lat())
                             .longitude(representative.lon())
@@ -167,29 +174,28 @@ public class GtfsStopLoader {
         return rawToCanonical;
     }
 
+    /** The ID of the stop that stands for each stop's station: its parent's, else the one of its name group. */
     private Map<String, String> mergeStops(Map<String, GtfsStop> validStops) {
-        Map<String, String> rawToParent = new HashMap<>();
-        Map<String, GtfsStop> topLevelStops = new LinkedHashMap<>();
-        for (GtfsStop stop : validStops.values()) {
-            if (stop.parentStation() != null && validStops.containsKey(stop.parentStation())) {
-                rawToParent.put(stop.stopId(), stop.parentStation());
-            } else {
-                topLevelStops.put(stop.stopId(), stop);
-            }
-        }
-        Map<String, String> topLevelToRepresentative = mergeSameNameStops(topLevelStops);
+        Map<String, String> topLevelToRepresentative = mergeSameNameStops(validStops);
         Map<String, String> rawToRepresentative = new HashMap<>();
-        for (String stopId : validStops.keySet()) {
-            String topLevelId = rawToParent.getOrDefault(stopId, stopId);
-            rawToRepresentative.put(stopId, topLevelToRepresentative.getOrDefault(topLevelId, topLevelId));
+        for (GtfsStop stop : validStops.values()) {
+            String topLevelId = hasParent(stop, validStops) ? stop.parentStation() : stop.stopId();
+            rawToRepresentative.put(stop.stopId(),
+                    topLevelToRepresentative.getOrDefault(topLevelId, topLevelId));
         }
         return rawToRepresentative;
     }
 
+    private static boolean hasParent(GtfsStop stop, Map<String, GtfsStop> validStops) {
+        return stop.parentStation() != null && validStops.containsKey(stop.parentStation());
+    }
+
+    /** Of the stops without a parent. */
     private Map<String, String> mergeSameNameStops(Map<String, GtfsStop> validStops) {
         Map<String, List<GtfsStop>> byName = new HashMap<>();
         for (GtfsStop stop : validStops.values()) {
-            if (stop.name() != null) byName.computeIfAbsent(stop.name().trim(), k -> new ArrayList<>()).add(stop);
+            if (stop.name() == null || hasParent(stop, validStops)) continue;
+            byName.computeIfAbsent(stop.name().trim(), k -> new ArrayList<>()).add(stop);
         }
         Map<String, String> rawToRepresentative = new HashMap<>();
         for (List<GtfsStop> group : byName.values()) {
@@ -222,7 +228,7 @@ public class GtfsStopLoader {
             names.remove(stations.get(canonical).getName());
             if (!names.isEmpty()) translatedNames.computeIfAbsent(canonical, k -> new HashSet<>()).addAll(names);
         });
-        log.info("  Translated names: {} stations", translatedNames.size());
+        if (!translatedNames.isEmpty()) log.info("  Translated names: {} stations", translatedNames.size());
         return translatedNames;
     }
 

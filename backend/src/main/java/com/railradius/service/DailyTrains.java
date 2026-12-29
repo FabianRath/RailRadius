@@ -3,6 +3,7 @@ package com.railradius.service;
 import com.railradius.util.StopIds;
 
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,15 +18,23 @@ import java.util.Map;
  * @param atStation by station index; a train that stops at a station twice counts once
  * @param between both directions together
  */
-record DailyTrains(double[] atStation, Map<StationPair, Double> between) {
+record DailyTrains(double[] atStation, Map<IndexPair, Double> between) {
 
     private static final int NO_TRIP = -1;
 
     /** Two station indexes, the smaller one first. */
-    record StationPair(int first, int second) {
+    record IndexPair(int first, int second) implements Comparable<IndexPair> {
 
-        static StationPair of(int station, int other) {
-            return new StationPair(Math.min(station, other), Math.max(station, other));
+        private static final Comparator<IndexPair> ORDER =
+                Comparator.comparingInt(IndexPair::first).thenComparingInt(IndexPair::second);
+
+        static IndexPair of(int station, int other) {
+            return new IndexPair(Math.min(station, other), Math.max(station, other));
+        }
+
+        @Override
+        public int compareTo(IndexPair other) {
+            return ORDER.compare(this, other);
         }
     }
 
@@ -36,7 +45,7 @@ record DailyTrains(double[] atStation, Map<StationPair, Double> between) {
         double[] atStation = new double[store.stations().size()];
         int[] lastTripAt = new int[atStation.length];
         Arrays.fill(lastTripAt, NO_TRIP);
-        Map<StationPair, Double> between = new HashMap<>();
+        Map<IndexPair, Double> between = new HashMap<>();
         for (int trip = 0; trip < store.tripCount(); trip++) {
             if (!store.ridesIn(NetworkMode.LIVE, trip)) continue;
             double perDay = perDay(store, trip, feedDayCounts, endBySource);
@@ -45,7 +54,7 @@ record DailyTrains(double[] atStation, Map<StationPair, Double> between) {
                 if (lastTripAt[station] != trip) atStation[station] += perDay;
                 lastTripAt[station] = trip;
                 if (!store.hasLeg(event) || store.station(event + 1) == station) continue;
-                between.merge(StationPair.of(station, store.station(event + 1)), perDay, Double::sum);
+                between.merge(IndexPair.of(station, store.station(event + 1)), perDay, Double::sum);
             }
         }
         return new DailyTrains(atStation, between);

@@ -1,11 +1,9 @@
 package com.railradius.service;
 
-import lombok.extern.slf4j.Slf4j;
+import com.railradius.util.PartFiles;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -23,7 +21,6 @@ import java.util.stream.LongStream;
  * @param wayIds   the ways that the routes run on and the extract has, ascending
  * @param wayStart way i's points are wayStart[i] .. wayStart[i + 1]), without those the extract lacks
  */
-@Slf4j
 record TrainRoutes(List<Route> routes, long[] wayIds, int[] wayStart, int[] latE7, int[] lonE7) {
 
     /**
@@ -40,7 +37,6 @@ record TrainRoutes(List<Route> routes, long[] wayIds, int[] wayStart, int[] latE
     }
 
     private static final String SUFFIX = ".routes";
-    private static final String PART_SUFFIX = ".part";
     private static final int FORMAT_VERSION = 1;
     private static final String ROUTE = "route";
     private static final String TRAIN = "train";
@@ -57,7 +53,7 @@ record TrainRoutes(List<Route> routes, long[] wayIds, int[] wayStart, int[] latE
 
     /** The extract's routes as kept next to it, read from it and kept when they are missing or of another extract. */
     static TrainRoutes of(Path extract) throws IOException {
-        Path file = fileOf(extract);
+        Path file = extract.resolveSibling(extract.getFileName() + SUFFIX);
         BuildStamp stamp = BuildStamp.of(TrainRoutes.class).files(List.of(extract));
         if (stamp.isOf(List.of(file), LocalDate.now())) return read(file);
         TrainRoutes routes = extract(extract);
@@ -73,10 +69,6 @@ record TrainRoutes(List<Route> routes, long[] wayIds, int[] wayStart, int[] latE
             points[i] = new double[] {lonE7[wayStart[way] + i] / E7, latE7[wayStart[way] + i] / E7};
         }
         return points;
-    }
-
-    private static Path fileOf(Path extract) {
-        return extract.resolveSibling(extract.getFileName() + SUFFIX);
     }
 
     /**
@@ -118,10 +110,10 @@ record TrainRoutes(List<Route> routes, long[] wayIds, int[] wayStart, int[] latE
         List<Relation> relations = new ArrayList<>();
         OsmPbfReader.readRelations(extract, ROUTE, TRAIN, (members, tags) -> relations.add(new Relation(tags,
                 members.stream()
-                        .filter(m -> m.type() == OsmPbfReader.MemberType.WAY && !m.role().startsWith(PLATFORM_ROLE))
+                        .filter(m -> m.type() == OsmPbfSections.Type.WAY && !m.role().startsWith(PLATFORM_ROLE))
                         .mapToLong(OsmPbfReader.Member::id).toArray(),
                 members.stream()
-                        .filter(m -> m.type() == OsmPbfReader.MemberType.NODE && m.role().startsWith(STOP_ROLE))
+                        .filter(m -> m.type() == OsmPbfSections.Type.NODE && m.role().startsWith(STOP_ROLE))
                         .mapToLong(OsmPbfReader.Member::id).toArray())));
         return relations;
     }
@@ -164,11 +156,11 @@ record TrainRoutes(List<Route> routes, long[] wayIds, int[] wayStart, int[] latE
         }
         List<UntimedLineData.Stop> stops = routes.stream().flatMap(route -> route.stops().stream()).toList();
         int[] stopNames = stops.stream().mapToInt(stop -> strings.index(stop.name())).toArray();
-        Path part = file.resolveSibling(file.getFileName() + PART_SUFFIX);
+        Path part = PartFiles.partOf(file);
         try (BinaryBlocks.Writer out = new BinaryBlocks.Writer(part, FORMAT_VERSION,
                 new byte[BinaryBlocks.HASH_BYTES])) {
             strings.writeTo(out);
-            for (int[] column : texts) out.ints(column);
+            out.intColumns(texts);
             out.ints(routeWayStart);
             out.longs(routes.stream().flatMapToLong(route -> LongStream.of(route.wayIds())).toArray());
             out.ints(routeStopStart);
@@ -181,7 +173,7 @@ record TrainRoutes(List<Route> routes, long[] wayIds, int[] wayStart, int[] latE
             out.ints(latE7);
             out.ints(lonE7);
         }
-        Files.move(part, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        PartFiles.moveOver(part, file);
     }
 
     private static TrainRoutes read(Path file) throws IOException {

@@ -1,5 +1,8 @@
 package com.railradius.service;
 
+import com.railradius.service.OsmPbfFormat.BlobHeader;
+import com.railradius.service.OsmPbfFormat.Group;
+import com.railradius.service.OsmPbfFormat.HeaderBlock;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.Closeable;
@@ -23,14 +26,13 @@ import java.util.function.Consumer;
 /**
  * Reads the nodes, ways or relations of a sorted .osm.pbf file without reading the rest of it. The format has no
  * index, but its blocks are independent and sorted by type, so where each type begins is found by bisection: from a
- * guessed place, the next block header is searched for. A file that is not sorted fails the read, unless any order is
- * allowed: then one that does not say it is sorted, as "osmium merge" leaves it, is read whole for every type.
+ * guessed place, the next block header is searched for. A file that is not sorted fails the read.
  * Blocks are decoded on the JDK's common pool, as the reads run in plain mains without a Spring context (#143).
  */
 @Slf4j
 final class OsmPbfSections implements Closeable {
 
-    /** In file order. */
+    /** In file order, which is also the format's numbering of a relation's member types: the ordinal is that number. */
     enum Type { NODE, WAY, RELATION }
 
     /** Turns a block into what is needed of it, on any thread. */
@@ -38,18 +40,14 @@ final class OsmPbfSections implements Closeable {
         T decode(OsmPbfBlock block) throws IOException;
     }
 
-    /** What the header block of a sorted file says. */
-    static final String SORTED = "Sort.Type_then_ID";
-    private static final int HEADER_OPTIONAL_FEATURES = 5;
     // "OSMData" as the first field of a block header, after the header's length
     private static final byte[] DATA_HEADER = {0x0a, 7, 'O', 'S', 'M', 'D', 'a', 't', 'a'};
-    private static final int HEADER_TYPE = 1, HEADER_DATA_SIZE = 3;
     private static final int MAX_HEADER_BYTES = 64 << 10, MAX_BLOB_BYTES = 32 << 20;
     // Read in one go: large, so that the disk reads on without a seek, and so a few blocks (2 MB each in a planet)
     private static final int CHUNK_BYTES = 8 << 20;
     // Below this many chunks the last steps to a border go from block to block
     private static final int WALK_CHUNKS = 4;
-    private static final int MAX_IN_FLIGHT = 2 * Math.max(1, ForkJoinPool.getCommonPoolParallelism());
+    static final int MAX_IN_FLIGHT = 2 * Math.max(1, ForkJoinPool.getCommonPoolParallelism());
     private static final int MB = 1_000_000;
 
     private final FileChannel channel;
@@ -61,8 +59,6 @@ final class OsmPbfSections implements Closeable {
     // Where each type begins, and the end of the file
     private final long[] borders = new long[Type.values().length + 1];
     private final byte[] headerBlob;
-    // Every type anywhere in the file
-    private final boolean mixed;
 
     /** A chunk of the file on its way: its buffer is reused once its blocks' results are handed over. */
     private record Chunk<T>(byte[] buffer, CompletableFuture<List<T>> results) {}
@@ -78,27 +74,25 @@ final class OsmPbfSections implements Closeable {
         }
     }
 
-    /** For a file that has to be sorted. */
     OsmPbfSections(Path file) throws IOException {
-        this(file, CHUNK_BYTES, false);
+        this(file, CHUNK_BYTES);
     }
 
     /** With chunks of another size: smaller ones when much is kept of every block, or for a test's small files. */
-    OsmPbfSections(Path file, int chunkBytes, boolean anyOrder) throws IOException {
+    OsmPbfSections(Path file, int chunkBytes) throws IOException {
         this.chunkBytes = chunkBytes;
         this.channel = FileChannel.open(file);
         try {
             this.fileSize = channel.size();
-            Blob header = blobAt(0, OsmPbfEncoder.HEADER_BLOB);
+            Blob header = blobAt(0, OsmPbfFormat.HEADER_BLOB);
             this.headerBlob = read(header.dataStart(), header.dataBytes());
-            this.mixed = !isSorted(headerBlob);
             // Not every read passes over the whole file, so an unsorted one would not always be noticed later
-            if (mixed && !anyOrder) {
+            if (!isSorted(headerBlob)) {
                 throw new IOException("The file is not marked as sorted: run osmium sort on it first");
             }
             borders[Type.NODE.ordinal()] = header.end();
             borders[Type.values().length] = fileSize;
-            if (!mixed) findBorders(header.end());
+            findBorders(header.end());
         } catch (IOException | RuntimeException e) {
             channel.close();
             throw e;
@@ -115,23 +109,26 @@ final class OsmPbfSections implements Closeable {
      * file order on this thread.
      */
     <T> void each(Type type, Decoder<T> decoder, Consumer<T> action) throws IOException {
-        long position = mixed ? borders[0] : borders[type.ordinal()];
-        long end = mixed ? fileSize : borders[type.ordinal() + 1];
+        long position = borders[type.ordinal()];
+        long end = borders[type.ordinal() + 1];
         Deque<Chunk<T>> inFlight = new ArrayDeque<>();
         while (position < end) {
-            byte[] buffer = spareBuffers.isEmpty() ? new byte[chunkBytes] : spareBuffers.removeFirst();
-            int length = (int) Math.min(buffer.length, end - position);
-            read(position, buffer, length);
-            List<Blob> blobs = blobsIn(buffer, position, length);
+            byte[] chunk = spareBuffers.isEmpty() ? new byte[chunkBytes] : spareBuffers.removeFirst();
+            int length = (int) Math.min(chunk.length, end - position);
+            read(position, chunk, length);
+            List<Blob> blobs = blobsIn(chunk, position, length);
             if (blobs.isEmpty()) {
-                // A block larger than a chunk: read again into a buffer that any block fits
-                if (buffer.length > MAX_BLOB_BYTES + MAX_HEADER_BYTES) throw noBlock(position);
-                spareBuffers.addFirst(new byte[MAX_BLOB_BYTES + 2 * MAX_HEADER_BYTES]);
-                continue;
+                // A block larger than a chunk gets a buffer of its own size, so later chunks stay small
+                spareBuffers.addFirst(chunk);
+                Blob large = blobAt(position);
+                chunk = read(position, large.headerBytes() + large.dataBytes());
+                blobs = List.of(large);
             }
+            byte[] buffer = chunk;
+            List<Blob> whole = blobs;
             long chunkStart = position;
             inFlight.addLast(new Chunk<>(buffer,
-                    CompletableFuture.supplyAsync(() -> decode(type, buffer, chunkStart, blobs, decoder))));
+                    CompletableFuture.supplyAsync(() -> decode(type, buffer, chunkStart, whole, decoder))));
             position = blobs.getLast().end();
             while (!inFlight.isEmpty()
                     && (inFlight.size() == MAX_IN_FLIGHT || inFlight.getFirst().results().isDone())) {
@@ -150,8 +147,8 @@ final class OsmPbfSections implements Closeable {
         ProtobufCursor header = new ProtobufCursor(OsmPbfBlock.inflated(headerBlob));
         boolean sorted = false;
         while (header.next()) {
-            if (header.field() == HEADER_OPTIONAL_FEATURES) {
-                sorted |= SORTED.equals(new String(header.bytes(), StandardCharsets.UTF_8));
+            if (header.field() == HeaderBlock.OPTIONAL) {
+                sorted |= OsmPbfFormat.SORTED.equals(new String(header.bytes(), StandardCharsets.UTF_8));
             } else {
                 header.skip();
             }
@@ -166,7 +163,7 @@ final class OsmPbfSections implements Closeable {
             if (e.getCause() instanceof UncheckedIOException io) throw io.getCause();
             throw new IOException("Reading a block failed", e.getCause());
         }
-        spareBuffers.addFirst(chunk.buffer());
+        if (chunk.buffer().length == chunkBytes) spareBuffers.addFirst(chunk.buffer());
     }
 
     /** Throws unchecked, so it can run as a pool task; {@link #handOn} turns it back into the IOException. */
@@ -177,7 +174,7 @@ final class OsmPbfSections implements Closeable {
         try {
             for (Blob blob : blobs) {
                 block.read(buffer, (int) (blob.dataStart() - chunkStart), blob.dataBytes());
-                if (!mixed && typeOf(block) != type) {
+                if (typeOf(block) != type) {
                     throw new IOException("A block of type " + typeOf(block) + " among the " + type + " blocks at "
                             + blob.start() + ": the file is not sorted by type");
                 }
@@ -197,9 +194,9 @@ final class OsmPbfSections implements Closeable {
         for (int g = 0; g < block.groupCount(); g++) {
             if (!block.group(g, group).next()) continue;
             Type groupType = switch (group.field()) {
-                case OsmPbfBlock.GROUP_NODE, OsmPbfBlock.GROUP_DENSE -> Type.NODE;
-                case OsmPbfBlock.GROUP_WAY -> Type.WAY;
-                case OsmPbfBlock.GROUP_RELATION -> Type.RELATION;
+                case Group.NODE, Group.DENSE -> Type.NODE;
+                case Group.WAY -> Type.WAY;
+                case Group.RELATION -> Type.RELATION;
                 default -> throw new IOException("A block with a group of unknown type " + group.field());
             };
             if (type != null && type != groupType) throw new IOException("A block with more than one type of object");
@@ -233,6 +230,7 @@ final class OsmPbfSections implements Closeable {
 
     private boolean isBefore(long blobStart, Type type) throws IOException {
         Blob blob = blobAt(blobStart);
+        // A block of its own: in a reused one, a cut-off block would read on in what the last one left
         OsmPbfBlock block = new OsmPbfBlock();
         block.read(read(blob.dataStart(), blob.dataBytes()), 0, blob.dataBytes());
         return typeOf(block).compareTo(type) < 0;
@@ -260,13 +258,13 @@ final class OsmPbfSections implements Closeable {
             long next = blobAt(start).end();
             if (next != fileSize) blobAt(next);
             return true;
-        } catch (IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException _) {
             return false;
         }
     }
 
     private Blob blobAt(long start) throws IOException {
-        return blobAt(start, OsmPbfEncoder.DATA_BLOB);
+        return blobAt(start, OsmPbfFormat.DATA_BLOB);
     }
 
     private Blob blobAt(long start, String type) throws IOException {
@@ -289,8 +287,8 @@ final class OsmPbfSections implements Closeable {
         boolean rightType = false;
         while (header.next()) {
             switch (header.field()) {
-                case HEADER_TYPE -> rightType = type.equals(new String(header.bytes(), StandardCharsets.US_ASCII));
-                case HEADER_DATA_SIZE -> dataSize = header.varint();
+                case BlobHeader.TYPE -> rightType = type.equals(new String(header.bytes(), StandardCharsets.US_ASCII));
+                case BlobHeader.DATA_SIZE -> dataSize = header.varint();
                 default -> header.skip();
             }
         }
@@ -305,7 +303,7 @@ final class OsmPbfSections implements Closeable {
         List<Blob> blobs = new ArrayList<>();
         long next = position;
         while (next < position + length) {
-            Blob blob = blobAt(buffer, (int) (next - position), length, next, OsmPbfEncoder.DATA_BLOB);
+            Blob blob = blobAt(buffer, (int) (next - position), length, next, OsmPbfFormat.DATA_BLOB);
             if (blob == null || blob.end() > position + length) break;
             blobs.add(blob);
             next = blob.end();

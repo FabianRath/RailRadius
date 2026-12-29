@@ -1,6 +1,7 @@
 package com.railradius.service;
 
 import com.railradius.dto.ReachableStationSummary;
+import com.railradius.model.Station;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -14,6 +15,12 @@ import java.util.Set;
  */
 public final class ShownStations {
 
+    /**
+     * A station and its path. It is listed if it is one of {@link ServedGraph#stations}, which the labels name, and
+     * not one only lines without timetable serve.
+     */
+    record Found(Station station, CompactResult.PathSummary path, boolean listed) {}
+
     private final String startId;
     private final JourneyLegBuilder legBuilder;
     private final NetworkMode mode;
@@ -25,18 +32,20 @@ public final class ShownStations {
         this.mode = mode;
     }
 
-    /** A round's stations not shown yet, described by the graph the search runs on. */
-    public List<ReachableStationSummary> newInRound(ServedGraph served,
-                                                    Map<String, CompactResult.PathSummary> roundPaths) {
-        List<ReachableStationSummary> stations = new ArrayList<>();
+    /** A round's stations not shown yet, described by {@code served}. */
+    List<Found> newInRound(ServedGraph served, Map<String, CompactResult.PathSummary> roundPaths) {
+        List<Found> stations = new ArrayList<>();
         roundPaths.forEach((stopId, path) -> addIfNew(served, stations, stopId, path));
         return stations;
     }
 
     /** A result's stations not shown yet: all of a stored result, or those a round could not describe. */
-    public List<ReachableStationSummary> newInResult(CompactResult result) {
-        List<ReachableStationSummary> stations = new ArrayList<>();
-        result.forEachStation((stopId, paths) -> addIfNew(result.served(), stations, stopId, paths.getFirst()));
+    List<Found> newInResult(CompactResult result) {
+        // After the rounds of a new search all are shown, and going over them again would find none
+        if (shown.size() == result.stationCount() - 1) return List.of();
+        List<Found> stations = new ArrayList<>();
+        result.forEachStation(stopId -> !shown.contains(stopId),
+                (stopId, path) -> addIfNew(result.served(), stations, stopId, path));
         return stations;
     }
 
@@ -44,12 +53,21 @@ public final class ShownStations {
         return shown.size();
     }
 
-    private void addIfNew(ServedGraph served, List<ReachableStationSummary> stations, String stopId,
-                          CompactResult.PathSummary path) {
+    NetworkMode mode() {
+        return mode;
+    }
+
+    /** The station sent whole, for a page that has no label for it. */
+    ReachableStationSummary summary(Found found) {
+        return legBuilder.toSummary(found.station(), found.path(), mode);
+    }
+
+    private void addIfNew(ServedGraph served, List<Found> stations, String stopId, CompactResult.PathSummary path) {
         if (stopId.equals(startId) || shown.contains(stopId)) return;
-        legBuilder.toSummary(served, stopId, path, mode).ifPresent(station -> {
-            stations.add(station);
-            shown.add(stopId);
-        });
+        Station listed = served.stations().get(stopId);
+        Station station = listed != null ? listed : served.station(stopId);
+        if (station == null) return;
+        stations.add(new Found(station, path, listed != null));
+        shown.add(stopId);
     }
 }

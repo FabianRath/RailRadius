@@ -1,7 +1,8 @@
 // Debug overlay: `scripts/api.sh debug-on` sets a flag in the backend; a browser logged in as dev polls it and then
-// shows every station.
+// shows every station. Loaded with the admin panel, so only after the dev login.
 import { clearDebugTrigger, fetchDebugStations, fetchDebugStatus } from './api.js';
-import { bindPopup, fitToPoints, hasCoordinates, LAYERS, setDebugStations } from './map.js';
+import { fitToPoints } from './map.js';
+import { onDebugStationPopup, setDebugStations } from './map-stations.js';
 import { cssVar, escapeHtml, lerpColor } from './util.js';
 import { icon } from './icons.js';
 
@@ -17,7 +18,7 @@ let pollTimer = null;
 
 export function initDebugOverlay() {
     document.getElementById('debugClear').addEventListener('click', clearDebugOverlay);
-    bindPopup(LAYERS.debug, s =>
+    onDebugStationPopup(s =>
         `<div class="popup-station">${escapeHtml(s.name)}</div>`
         + `<div class="popup-meta popup-mono">ID: ${escapeHtml(s.id)}<br>Edges: ${s.edges}</div>`);
 }
@@ -43,7 +44,7 @@ async function pollDebugStatus() {
             debugActive = true;
             await showDebugStations();
         } else if (!status.showAllStations && debugActive) {
-            clearDebugOverlay();
+            hideDebugOverlay();
         }
     } catch {
         // Backend may not be up yet; the next poll retries
@@ -56,12 +57,10 @@ async function showDebugStations() {
     try {
         const { stations } = await fetchDebugStations();
         if (!debugActive) return;
-        // The backend sorts by edge count, so the first station is the best connected
-        const maxEdges = stations[0]?.edges || 1;
+        // The backend sorts by edge count, so the first station is the best connected; every station has edges
+        const maxEdges = stations[0]?.edges;
         const colors = { low: cssVar('--debug-low'), mid: cssVar('--debug-mid'), high: cssVar('--debug-high') };
-        const styled = stations
-            .filter(s => hasCoordinates(s.lat, s.lon))
-            .map(s => ({ ...s, ...connectivityStyle(Math.min(s.edges / maxEdges, 1), colors) }));
+        const styled = stations.map(s => ({ ...s, ...connectivityStyle(s.edges / maxEdges, colors) }));
         setDebugStations(styled);
         fitToPoints(styled.map(s => [s.lon, s.lat]));
         bannerText.textContent = `${stations.length.toLocaleString()} stations in memory`

@@ -1,7 +1,6 @@
 package com.railradius.service;
 
 import com.railradius.dto.RunningDays;
-import com.railradius.model.Connection;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -113,7 +112,7 @@ class TimetableStoreTest {
         addTrip(network, "x:T1", null, 0);
         addTrip(network, "x:T2", null, HOUR_SECONDS);
         network.addTrip("x:T3", List.of("x:A", "x:C"), NO_INFO, null, DataQuality.EXACT);
-        network.addConnection(connection("x:T3", "x:A", "x:C", 100, 400));
+        network.addLeg("x:T3", "x:A", "x:C", 100, 400);
 
         TimetableStore store = network.store(0);
 
@@ -125,8 +124,8 @@ class TimetableStoreTest {
         TestNetwork network = new TestNetwork();
         addTrip(network, "x:T1", null, 0);
         network.addTrip("x:T2", List.of("x:A", "x:B", "x:A"), NO_INFO, null, DataQuality.EXACT);
-        network.addConnection(connection("x:T2", "x:A", "x:B", 1000, 1100));
-        network.addConnection(connection("x:T2", "x:B", "x:A", 1200, 1300));
+        network.addLeg("x:T2", "x:A", "x:B", 1000, 1100);
+        network.addLeg("x:T2", "x:B", "x:A", 1200, 1300);
 
         TimetableStore store = network.store(0);
 
@@ -171,8 +170,7 @@ class TimetableStoreTest {
     @Test
     void rideDaysCountTheTwinTripsThatArriveAtTheSameTime(@TempDir Path dir) throws IOException {
         TimetableStore store = TestNetwork.store(GtfsTestFixtures.network(dir, "zeta"), 0);
-        int trip = IntStream.range(0, store.tripCount()).filter(t -> store.tripId(t).equals("zeta:ZT10"))
-                .findFirst().orElseThrow();
+        int trip = GtfsTestFixtures.tripsOf(store, "zeta:ZT10").findFirst().orElseThrow();
         int alight = IntStream.range(store.firstEvent(trip), store.endEvent(trip))
                 .filter(event -> store.stations().id(store.station(event)).equals("zeta:Z9")).findFirst().orElseThrow();
 
@@ -184,14 +182,8 @@ class TimetableStoreTest {
 
     private static void addTrip(TestNetwork network, String tripId, String serviceId, int laterSeconds) {
         network.addTrip(tripId, List.of("x:A", "x:B", "x:C"), NO_INFO, serviceId, DataQuality.EXACT);
-        network.addConnection(connection(tripId, "x:A", "x:B", 100 + laterSeconds, 200 + laterSeconds));
-        network.addConnection(connection(tripId, "x:B", "x:C", 300 + laterSeconds, 400 + laterSeconds));
-    }
-
-    private static Connection connection(String tripId, String fromId, String toId, int departureSeconds,
-                                         int arrivalSeconds) {
-        return Connection.builder().tripId(tripId).routeName("R").fromStopId(fromId).toStopId(toId)
-                .departureTimeSeconds(departureSeconds).arrivalTimeSeconds(arrivalSeconds).build();
+        network.addLeg(tripId, "x:A", "x:B", 100 + laterSeconds, 200 + laterSeconds);
+        network.addLeg(tripId, "x:B", "x:C", 300 + laterSeconds, 400 + laterSeconds);
     }
 
     private static ServiceDays days(int... epochDays) {

@@ -2,7 +2,6 @@ package com.railradius.service;
 
 import com.railradius.model.Station;
 import com.railradius.service.MergedTrips.Trip;
-import com.railradius.util.Coordinates;
 import com.railradius.util.GtfsTime;
 import lombok.extern.slf4j.Slf4j;
 
@@ -51,7 +50,7 @@ final class ThroughTrainLinks {
     // number a real one gets as little as 0.39 (Praha-Kladno-Kralupy), Melbourne's trains that turn round up to 0.42
     private static final double MIN_WAY_FORWARD = 0.35;
     private static final double MIN_WAY_FORWARD_IN_SEAT = 0.45;
-    private static final TrainNumberFeeds NUMBER_FEEDS = new TrainNumberFeeds();
+    private static final TrainNumberFeeds NUMBER_FEEDS = FeedRules.APP.numberFeeds();
 
     /**
      * A pair of the trips, by their places in the list, that the feed joins, with the days of the feed's own two
@@ -64,6 +63,11 @@ final class ThroughTrainLinks {
      * to's from stop {@code joinStop}, which is the same station, on.
      */
     record Link(int from, int to, int keptStops, int joinStop, int dayShift, ServiceDays days, String rule) {
+
+        /** The start of a joined train: the trip from its first stop, which no other one runs on as. */
+        static Link alone(int trip, ServiceDays days) {
+            return new Link(trip, trip, 0, 0, 0, days, "");
+        }
 
         private Link on(ServiceDays newDays) {
             return new Link(from, to, keptStops, joinStop, dayShift, newDays, rule);
@@ -78,17 +82,22 @@ final class ThroughTrainLinks {
     private final String[] numbers;
     // By trip the number of its train number, NOT_JOINING for a trip its number joins to no other
     private final int[] numberIndexes;
+    // The trips their number can join to another, by numberAt their first station
+    private final IntsByKey starting = new IntsByKey();
 
     private ThroughTrainLinks(List<Trip> trips, RailNetwork network) {
         this.network = network;
         this.trips = trips;
         this.numbers = trips.parallelStream().map(ThroughTrainLinks::numberOf).toArray(String[]::new);
-        this.numberIndexes = IntStream.range(0, numbers.length).parallel()
-                .map(trip -> numbers[trip] != null && namesTrains(trips.get(trip)) ? 0 : NOT_JOINING).toArray();
+        this.numberIndexes = new int[numbers.length];
         Map<String, Integer> indexes = new HashMap<>();
         for (int trip = 0; trip < numbers.length; trip++) {
-            if (numberIndexes[trip] == NOT_JOINING) continue;
+            if (numbers[trip] == null || !namesTrains(trips.get(trip))) {
+                numberIndexes[trip] = NOT_JOINING;
+                continue;
+            }
             numberIndexes[trip] = indexes.computeIfAbsent(numbers[trip], number -> indexes.size());
+            starting.add(numberAt(trip, trips.get(trip).station(0)), trip);
         }
     }
 
@@ -148,11 +157,8 @@ final class ThroughTrainLinks {
     /** Pairs of the same number that end and start at one station, on the days where no other could be meant. */
     private List<Link> byNumber() {
         IntsByKey ending = new IntsByKey();
-        IntsByKey starting = new IntsByKey();
         for (int i = 0; i < trips.size(); i++) {
-            if (!joinsByNumber(i)) continue;
-            ending.add(numberAt(i, trips.get(i).lastStation()), i);
-            starting.add(numberAt(i, trips.get(i).station(0)), i);
+            if (joinsByNumber(i)) ending.add(numberAt(i, trips.get(i).lastStation()), i);
         }
         long[] cuts = Arrays.stream(ending.keys()).filter(starting::contains).toArray();
         IntsByKey passing = passing(cuts);
@@ -165,8 +171,9 @@ final class ThroughTrainLinks {
         List<Link> here = new ArrayList<>();
         for (int first : ending) {
             for (int second : starting) {
-                if (first == second || turnsRound(trips.get(first), trips.get(second), MIN_WAY_FORWARD)) continue;
+                if (first == second) continue;
                 endToStart(first, trips.get(first).days(), second, trips.get(second).days(), "number")
+                        .filter(link -> !turnsRound(trips.get(first), trips.get(second), MIN_WAY_FORWARD))
                         .ifPresent(here::add);
             }
         }
@@ -286,25 +293,21 @@ final class ThroughTrainLinks {
                 || departure == TimetableStore.NO_LEG || first.lastStation() != second.station(0)) {
             return Optional.empty();
         }
-        int dayShift = Math.ceilDiv(arrival - departure, GtfsTime.SECONDS_PER_DAY);
-        int stopMinutes = (departure + dayShift * GtfsTime.SECONDS_PER_DAY - arrival) / GtfsTime.SECONDS_PER_MINUTE;
-        if (dayShift < 0 || stopMinutes > MAX_STOP_MINUTES || goesBack(first, second)) return Optional.empty();
+        int dayShift = GtfsTime.daysToDeparture(arrival, departure);
+        int stopMinutes = GtfsTime.waitSeconds(arrival, departure) / GtfsTime.SECONDS_PER_MINUTE;
+        if (dayShift < 0 || stopMinutes > MAX_STOP_MINUTES) return Optional.empty();
         ServiceDays days = fromDays.intersect(toDays, dayShift);
-        if (days.isEmpty()) return Optional.empty();
+        if (days.isEmpty() || goesBack(first, second)) return Optional.empty();
         return Optional.of(new Link(from, to, first.stopCount(), 0, dayShift, days, rule));
     }
 
     /** Pairs of the same number where the second starts on the way of the first and passes its last station. */
     private List<Link> byOverlap() {
-        IntsByKey starting = new IntsByKey();
-        for (int i = 0; i < trips.size(); i++) {
-            if (joinsByNumber(i)) starting.add(numberAt(i, trips.get(i).station(0)), i);
-        }
         return IntStream.range(0, trips.size()).parallel().filter(this::joinsByNumber).boxed()
-                .<Link>mapMulti((from, links) -> addOverlaps(from, starting, links)).toList();
+                .<Link>mapMulti(this::addOverlaps).toList();
     }
 
-    private void addOverlaps(int from, IntsByKey starting, Consumer<Link> links) {
+    private void addOverlaps(int from, Consumer<Link> links) {
         for (int stop = 1; stop < trips.get(from).stopCount() - 1; stop++) {
             for (int to : starting.get(numberAt(from, trips.get(from).station(stop)))) {
                 overlap(from, stop, to).ifPresent(links);
@@ -355,11 +358,7 @@ final class ThroughTrainLinks {
         Station start = network.station(first.station(0));
         Station cut = network.station(second.station(0));
         Station end = network.station(second.lastStation());
-        return meters(start, end) < minWayForward * (meters(start, cut) + meters(cut, end));
-    }
-
-    private static double meters(Station from, Station to) {
-        return Coordinates.distanceMeters(from.getLatitude(), from.getLongitude(), to.getLatitude(), to.getLongitude());
+        return start.metersTo(end) < minWayForward * (start.metersTo(cut) + cut.metersTo(end));
     }
 
     /** A joined train obeys the rule for rare trains like any other ({@link RareTrainFilter}). */

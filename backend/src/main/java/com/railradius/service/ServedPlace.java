@@ -15,6 +15,8 @@ record ServedPlace(String id, String name, double latitude, double longitude) {
     private static final double MAX_MOVE_METERS = 5000;
     // ~11 km of latitude, and at least MAX_MOVE_METERS of longitude up to 60° north
     private static final double CELL_SIZE_DEG = 0.1;
+    private static final double MIN_NAME_SIMILARITY = 0.4;
+    private static final StationNameMatcher NAMES = new StationNameMatcher();
 
     /** The places of {@code before} with none of {@code after} within 500 m, nor one of the same ID or name near. */
     static List<ServedPlace> lost(Collection<ServedPlace> before, Collection<ServedPlace> after) {
@@ -25,7 +27,7 @@ record ServedPlace(String id, String name, double latitude, double longitude) {
                 .toList();
     }
 
-    /** The places of {@code before} that {@code after} has under the same ID or name, but over 500 m away. */
+    /** The places of {@code before} that {@code after} has under the same ID or name, but 500 m to 5 km away. */
     static long movedCount(Collection<ServedPlace> before, Collection<ServedPlace> after) {
         PointGrid<ServedPlace> grid = grid(after);
         return before.stream().filter(place -> {
@@ -42,6 +44,10 @@ record ServedPlace(String id, String name, double latitude, double longitude) {
 
     static PointGrid<ServedPlace> grid(Collection<ServedPlace> places) {
         return new PointGrid<>(places, CELL_SIZE_DEG, ServedPlace::latitude, ServedPlace::longitude);
+    }
+
+    boolean isNamedLike(ServedPlace other) {
+        return NAMES.similarity(name, other.name) >= MIN_NAME_SIMILARITY;
     }
 
     double metersTo(ServedPlace other) {

@@ -60,16 +60,11 @@ record StoreRegion(String name, int firstTrip, int endTrip, int firstEvent, int 
 
     /**
      * The feeds of each region's stations and trips, by their IDs' source. A feed none of whose IDs is left in any
-     * region (each of its stations and trips merged into another feed's) counts for every region, so a notice never
-     * leaves out a feed its data may come from.
+     * region (each of its stations and trips merged into another feed's) counts for every region, as its data may be
+     * in any of them.
      */
     static Map<StoreRegion, List<FeedTimespan>> feedsByRegion(ServedGraph served, List<StoreRegion> regions) {
         Map<StoreRegion, List<FeedTimespan>> feeds = new HashMap<>();
-        // A graph without feeds may have a store without trip IDs, as a browser's has
-        if (served.feeds().isEmpty()) {
-            regions.forEach(region -> feeds.put(region, List.of()));
-            return feeds;
-        }
         Map<StoreRegion, Set<String>> sources = new HashMap<>();
         regions.forEach(region -> sources.put(region, region.sources(served.store())));
         Set<String> anywhere = sources.values().stream().flatMap(Set::stream).collect(Collectors.toSet());
@@ -83,7 +78,7 @@ record StoreRegion(String name, int firstTrip, int endTrip, int firstEvent, int 
         double[] bounds = null;
         for (int station = firstStation; station < endStation; station++) {
             Station found = served.station(served.store().stations().id(station));
-            if (found.getLatitude() == null || found.getLongitude() == null) continue;
+            if (!found.hasCoordinates()) continue;
             double latitude = found.getLatitude();
             double longitude = found.getLongitude();
             if (bounds == null) {
@@ -111,7 +106,10 @@ record StoreRegion(String name, int firstTrip, int endTrip, int firstEvent, int 
 
     /** A station without a region (a graph built without {@link NetworkRegions}) is in {@link NetworkRegions#OTHER}. */
     static String regionOf(ServedGraph served, String stationId) {
-        Station station = Objects.requireNonNull(served.station(stationId), stationId);
+        return regionOf(Objects.requireNonNull(served.station(stationId), stationId));
+    }
+
+    static String regionOf(Station station) {
         return Objects.requireNonNullElse(station.getRegion(), NetworkRegions.OTHER);
     }
 

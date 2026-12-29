@@ -12,6 +12,7 @@ import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import java.util.zip.GZIPInputStream;
 
@@ -37,7 +38,7 @@ class ServedSummariesTest {
 
         ServedSummaries.JsonFile labels = summaries(graph).stationLabels();
 
-        assertThat(parse(labels.json())).isEqualTo(StationLabels.of(graph));
+        assertThat(parse(labels.json())).isEqualTo(StationLabels.of(graph.served()));
         assertThat(gunzip(labels.gzipped())).isEqualTo(labels.json());
     }
 
@@ -66,11 +67,11 @@ class ServedSummariesTest {
         GtfsTestFixtures.dataService(dir, graph, "alpha").loadFromFiles();
 
         ServedSummaries.JsonFile labels = summaries.stationLabels();
-        assertThat(parse(labels.json())).isEqualTo(StationLabels.of(graph)).isNotEmpty();
+        assertThat(parse(labels.json())).isEqualTo(StationLabels.of(graph.served())).isNotEmpty();
         assertThat(labels.version()).isNotEqualTo(emptyLabels.version());
-        assertThat(summaries.stats()).isEqualTo(graph.getStats());
+        assertThat(summaries.stats()).isEqualTo(TransitGraph.statsOf(graph.served()));
         assertThat(summaries.coverage(NetworkMode.LIVE))
-                .isEqualTo(new CoverageService(graph).coverage(NetworkMode.LIVE));
+                .isEqualTo(CoverageService.byMode(graph.served()).get(NetworkMode.LIVE));
     }
 
     private static ServedSummaries summaries(TransitGraph graph) {
@@ -78,7 +79,7 @@ class ServedSummariesTest {
     }
 
     private static ServedSummaries summaries(TransitGraph graph, StationNameData nameData) {
-        return new ServedSummaries(graph, new CoverageService(graph), JSON, new StationNameLocalizer(nameData));
+        return new ServedSummaries(graph, JSON, () -> new StationNameLocalizer(nameData));
     }
 
     @Test
@@ -108,6 +109,21 @@ class ServedSummariesTest {
                 .isEqualTo(Map.of("omega:O6", "Beograd tsentar"));
         assertThat(summaries.stationNames("fr")).isSameAs(summaries.stationNames("unknown"));
         assertThat(summaries.stationNames("en")).isSameAs(summaries.stationNames("en"));
+    }
+
+    @Test
+    void theNameDataIsReadOnceForAllTheAnswersOfAServedGraph(@TempDir Path dir) throws Exception {
+        AtomicInteger reads = new AtomicInteger();
+        ServedSummaries summaries = new ServedSummaries(GtfsTestFixtures.load(dir, "omega"), JSON, () -> {
+            reads.incrementAndGet();
+            return new StationNameLocalizer(StationNameData.EMPTY);
+        });
+
+        summaries.stationNames("en");
+        summaries.stationNames("de");
+        summaries.coverage(NetworkMode.LIVE);
+
+        assertThat(reads).hasValue(1);
     }
 
     private static List<StationLabel> parse(byte[] json) {

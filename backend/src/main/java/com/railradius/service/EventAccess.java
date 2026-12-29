@@ -1,7 +1,5 @@
 package com.railradius.service;
 
-import java.util.List;
-
 /**
  * Where passengers may not board or not leave a trip ({@link StopAccess}), over a store's stop events: event e in bit
  * e % 64 of word e / 64. The words are not copied.
@@ -10,19 +8,6 @@ record EventAccess(long[] noBoarding, long[] noAlighting) {
 
     static EventAccess allOpen(int eventCount) {
         return new EventAccess(words(eventCount), words(eventCount));
-    }
-
-    /** The access of the trips' stops, the trips' events one after the other. */
-    static EventAccess of(List<MergedTrips.Trip> trips, int[] tripFirstEvent) {
-        EventAccess access = allOpen(tripFirstEvent[trips.size()]);
-        for (int trip = 0; trip < trips.size(); trip++) {
-            for (int stop = 0; stop < trips.get(trip).stopCount(); stop++) {
-                byte stopAccess = trips.get(trip).access(stop);
-                access.set(tripFirstEvent[trip] + stop, !StopAccess.mayBoard(stopAccess),
-                        !StopAccess.mayAlight(stopAccess));
-            }
-        }
-        return access;
     }
 
     boolean mayBoard(int event) {
@@ -51,12 +36,12 @@ record EventAccess(long[] noBoarding, long[] noAlighting) {
         return renumbered;
     }
 
-    private void set(int event, boolean boardingForbidden, boolean alightingForbidden) {
+    void set(int event, boolean boardingForbidden, boolean alightingForbidden) {
         if (boardingForbidden) noBoarding[event / Long.SIZE] |= 1L << event;
         if (alightingForbidden) noAlighting[event / Long.SIZE] |= 1L << event;
     }
 
     private static long[] words(int eventCount) {
-        return new long[(eventCount + Long.SIZE - 1) / Long.SIZE];
+        return new long[Math.ceilDiv(eventCount, Long.SIZE)];
     }
 }

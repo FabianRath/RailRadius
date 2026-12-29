@@ -84,10 +84,10 @@ public class SearchAdmission {
 
     /**
      * The search's result: the stored one, else that of the equal search running now, else searched and stored. A
-     * stored result costs 1 (GHSA-2h6g-c256-qxxw); all else is charged as a search first, joining included: a joiner searches itself if the search it waits for
-     * stops because its client left, and a free wait would let a client that starts a search and leaves hand out
-     * searches nobody paid for (S37). The charge follows the lookup that serves the result, so a result evicted
-     * meanwhile is never searched for free (#16).
+     * stored result costs 1 (GHSA-2h6g-c256-qxxw); all else is charged as a search first, joining included: a joiner
+     * searches itself if the search it waits for stops because its client left, and a free wait would let a client that
+     * starts a search and leaves hand out searches nobody paid for (S37). The charge follows the lookup that serves the
+     * result, so a result evicted meanwhile is never searched for free (#16).
      *
      * @throws SearchRefusal if the client's budget is too low, the queue is full or the search runs past its deadline
      */
@@ -141,14 +141,9 @@ public class SearchAdmission {
         Timer timer = Timer.builder("railradius.search").description("Searches run, stored results not included")
                 .tag("mode", options.mode().name()).tag("transfers", String.valueOf(options.maxTransfers()))
                 .register(meters);
-        return timer.record(() -> searchUntimed(options, listener));
-    }
-
-    // The network reach ignores the waits, and runs far below the deadline (#281)
-    private CompactResult searchUntimed(SearchOptions options, SearchListener listener) {
-        if (!options.mode().hasTimes()) {
-            return networkReach.search(options.startId(), options.maxTransfers(), listener::roundPaths);
-        }
-        return engine.search(options, deadline, listener::roundPaths);
+        // The network reach ignores the waits, and runs far below the deadline (#281)
+        return timer.record(() -> options.mode().hasTimes()
+                ? engine.search(options, deadline, listener::roundPaths)
+                : networkReach.search(options.startId(), options.maxTransfers(), listener::roundPaths));
     }
 }

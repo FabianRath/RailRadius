@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -22,15 +23,10 @@ import java.util.function.Consumer;
  */
 @Component
 @Slf4j
+@RequiredArgsConstructor
 public class NetworkReachSearch {
 
     private final TransitGraph graph;
-    // Of the store served when the last search ran; built by the first search on a store
-    private volatile StopPatterns patterns;
-
-    public NetworkReachSearch(TransitGraph graph) {
-        this.graph = graph;
-    }
 
     /**
      * Per station the path with the fewest changes, the start station's empty path included. After each round,
@@ -40,7 +36,7 @@ public class NetworkReachSearch {
                          Consumer<Map<String, CompactResult.PathSummary>> roundPaths) {
         long startNanos = System.nanoTime();
         ServedGraph served = graph.served();
-        Reach reach = new Reach(patternsOf(served.lines()));
+        Reach reach = new Reach(served.lines().stopPatterns());
         served.lines().stationIndex(startId).ifPresent(start -> {
             reach.start = start;
             reach.timedFrontier.add(start);
@@ -49,24 +45,9 @@ public class NetworkReachSearch {
                 if (!added.isEmpty()) roundPaths.accept(added);
             }
         });
-        log.info("  Search stats (network): {} stations on {} boarded lines in {} ms", reach.labelStation.size() + 1,
+        log.info("  Search stats (network): {} stations on {} boarded lines in {} ms", reach.labelTrip.size() + 1,
                 reach.boardings, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos));
         return reach.result(served, startId, maxTransfers);
-    }
-
-    private StopPatterns patternsOf(LineNetwork network) {
-        StopPatterns current = patterns;
-        if (current != null && current.network() == network) return current;
-        synchronized (this) {
-            if (patterns == null || patterns.network() != network) {
-                long startMs = System.currentTimeMillis();
-                patterns = StopPatterns.of(network);
-                log.info("Network reach lines built in {} ms: {} stop patterns, {}",
-                        System.currentTimeMillis() - startMs, patterns.patternCount(),
-                        String.format("%.1f MB", patterns.sizeBytes() / 1e6));
-            }
-            return patterns;
-        }
     }
 
     /** One search's state: per station its label, per pattern the earliest stop it was boarded at. */
@@ -84,8 +65,7 @@ public class NetworkReachSearch {
         private IntList timedFrontier = new IntList();
         private IntList untimedFrontier = new IntList();
         private long boardings;
-        // The labels: per label its station, the ride that reached it and the label it boarded from
-        private final IntList labelStation = new IntList();
+        // The labels: per label the ride that reached its station and the label it boarded from
         private final IntList labelTrip = new IntList();
         private final IntList labelPrevious = new IntList();
         private final IntList labelBoardIdx = new IntList();
@@ -159,43 +139,39 @@ public class NetworkReachSearch {
                 int station = lines.station(pattern, offset);
                 if (station == start || labelOf[station] != CompactResult.NO_LABEL
                         || !network.mayAlight(lines.event(pattern, offset))) continue;
-                labelOf[station] = addLabel(station, pattern, boardOffset, offset, previous, transfers);
+                labelOf[station] = addLabel(pattern, boardOffset, offset, previous, transfers);
                 reached.add(station);
                 added.put(network.stationId(station),
                         new CompactResult.PathSummary(transfers, 0, false, reached == untimedFrontier));
             }
         }
 
-        private int addLabel(int station, int pattern, int boardOffset, int alightOffset, int previous,
-                             int transfers) {
+        private int addLabel(int pattern, int boardOffset, int alightOffset, int previous, int transfers) {
             int trip = network.tripOf(lines.event(pattern, boardOffset));
             int firstEvent = network.firstEvent(trip);
-            labelStation.add(station);
             labelTrip.add(trip);
             labelPrevious.add(previous);
             labelBoardIdx.add(lines.event(pattern, boardOffset) - firstEvent);
             labelAlightIdx.add(lines.event(pattern, alightOffset) - firstEvent);
             labelTransfers.add(transfers);
-            return labelStation.size() - 1;
+            return labelTrip.size() - 1;
         }
 
         CompactResult result(ServedGraph served, String startId, int maxTransfers) {
-            int count = labelStation.size();
+            int count = labelTrip.size();
             short[] boardIdx = new short[count];
             short[] alightIdx = new short[count];
             byte[] transfers = new byte[count];
-            ChosenPaths chosen = new ChosenPaths();
             for (int label = 0; label < count; label++) {
                 boardIdx[label] = (short) labelBoardIdx.get(label);
                 alightIdx[label] = (short) labelAlightIdx.get(label);
                 transfers[label] = (byte) labelTransfers.get(label);
-                chosen.add(labelStation.get(label), label);
             }
             CompactResult.Labels labels = new CompactResult.Labels(labelTrip.toArray(), labelPrevious.toArray(),
                     new int[count], boardIdx, alightIdx, transfers);
             // Its paths have no days, so the horizon changes nothing
             return new CompactResult(served, graph, graph.todayEpochDay(), SearchHorizon.FOUR_WEEKS, startId, labels,
-                    chosen.byStation(network.stationCount()), maxTransfers);
+                    labelOf, maxTransfers);
         }
     }
 }

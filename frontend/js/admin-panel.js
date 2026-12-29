@@ -5,12 +5,14 @@ import {
     clearDebugTrigger, deleteGtfsCache, fetchCacheStats, fetchGtfsLoadStatus, fetchGtfsStats, fetchUsage,
     reloadGtfs, setDebugTrigger,
 } from './api.js';
+import { showMessage } from './admin-message.js';
+import { initDebugOverlay, startDebugPolling, stopDebugPolling } from './debug.js';
 import { initFeeds, refreshFeedStorage, refreshFeeds } from './feeds.js';
 import { initFeedAlerts, refreshFeedAlerts } from './feed-alerts.js';
 import { initStationSanity, refreshStationSanity } from './station-sanity.js';
 import { initNetworkGraph, showNetworkGraph } from './network-graph.js';
 import { initNetworkLandscape, showNetworkLandscape } from './network-landscape.js';
-import { closeOnBackdropClick, fmtSeconds, selectTab } from './util.js';
+import { closeOnBackdropClick, fmtSeconds, initTabs } from './util.js';
 
 const JSON_INDENT = 2;
 const PROGRESS_POLL_INTERVAL_MS = 1000;
@@ -41,8 +43,6 @@ const ACTIONS = {
 const openButton = document.getElementById('adminOpen');
 const dialog = document.getElementById('adminPanel');
 const actionButtons = dialog.querySelectorAll('[data-action]');
-const tabs = dialog.querySelectorAll('[data-tab]');
-const views = dialog.querySelectorAll('[data-view]');
 const networkButtons = dialog.querySelectorAll('[data-network-view]');
 const networkPanes = dialog.querySelectorAll('[data-network-pane]');
 const output = document.getElementById('adminOutput');
@@ -60,7 +60,8 @@ export function initAdminPanel() {
     document.getElementById('adminClose').addEventListener('click', () => dialog.close());
     closeOnBackdropClick(dialog);
     actionButtons.forEach(button => button.addEventListener('click', () => runAction(button)));
-    tabs.forEach(tab => tab.addEventListener('click', () => showTab(tab.dataset.tab)));
+    initTabs(dialog, loadTab);
+    initDebugOverlay();
     initFeeds();
     initFeedAlerts();
     initStationSanity();
@@ -72,15 +73,16 @@ export function initAdminPanel() {
 
 export function showAdminEntry() {
     openButton.hidden = false;
+    startDebugPolling();
 }
 
 export function hideAdminPanel() {
     openButton.hidden = true;
     dialog.close();
+    stopDebugPolling();
 }
 
-function showTab(name) {
-    selectTab(tabs, views, name);
+function loadTab(name) {
     if (name === 'feeds') refreshFeeds();
     if (name === 'alerts') refreshFeedAlerts();
     if (name === 'stations') refreshStationSanity();
@@ -97,21 +99,20 @@ function showNetworkView(name) {
     else showNetworkLandscape();
 }
 
-// The dialog's padding also targets the dialog itself, so the click position decides
 async function runAction(button) {
     const action = ACTIONS[button.dataset.action];
     if (action.confirm && !window.confirm(action.confirm)) return;
     setBusy(true);
-    showOutput(`${button.textContent}…`, false);
+    showMessage(output, `${button.textContent}…`, false);
     // The reload request only answers when it is done, so its progress is polled alongside
     progress.hidden = !action.showsProgress;
     progressBar.value = 0;
     progressText.textContent = 'Starting…';
     const pollTimer = action.showsProgress ? setInterval(refreshProgress, PROGRESS_POLL_INTERVAL_MS) : null;
     try {
-        showOutput(JSON.stringify(await action.run(), null, JSON_INDENT), false);
+        showMessage(output, JSON.stringify(await action.run(), null, JSON_INDENT), false);
     } catch (e) {
-        showOutput(`${button.textContent} failed: ${e.message}`, true);
+        showMessage(output, `${button.textContent} failed: ${e.message}`, true);
     } finally {
         clearInterval(pollTimer);
         if (action.showsProgress) await refreshProgress();
@@ -145,9 +146,4 @@ function renderProgress(status) {
 
 function setBusy(busy) {
     actionButtons.forEach(button => { button.disabled = busy; });
-}
-
-function showOutput(text, isError) {
-    output.textContent = text;
-    output.classList.toggle('is-error', isError);
 }

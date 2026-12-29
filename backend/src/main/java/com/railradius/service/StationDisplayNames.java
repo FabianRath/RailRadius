@@ -29,11 +29,7 @@ class StationDisplayNames {
 
     // Two stations this near with one name could not be told apart
     private static final double SAME_NAME_RADIUS_DEG = 0.2;
-    private static final Pattern STATION_WORD =
-            Pattern.compile("(?:(?:haupt|nord|sud|ost|west)?bahnhof|hbf)(?: \\(?tief\\)?)?");
     private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+");
-
-    private final StationNameRules rules = new StationNameRules();
 
     /** Station ID → the name to show, for those of the stations whose own name is another one. */
     Map<String, String> of(RailNetwork network, List<Station> stations) {
@@ -54,15 +50,11 @@ class StationDisplayNames {
 
     private String displayName(RailNetwork network, Station station, Map<String, String> homeBySource) {
         String own = cleaned(station);
-        boolean anyFeed = isOnlyAStationWord(own);
+        boolean anyFeed = StationNameVariants.isOnlyAStationWord(own);
+        // Most stations have no other name than their own: it is not split into words to find it no fuller
         return withMerged(network, station)
                 .filter(stop -> stop.getName() != null && (anyFeed || isAtHome(stop, station, homeBySource)))
-                .map(this::cleaned).filter(home -> isFuller(home, own)).findFirst().orElse(own);
-    }
-
-    /** Whether a name says no place, as Stuttgart's in the German feed: "Hauptbahnhof". */
-    static boolean isOnlyAStationWord(String name) {
-        return STATION_WORD.matcher(StationNameVariants.fold(name)).matches();
+                .map(this::cleaned).filter(home -> !home.equals(own) && isFuller(home, own)).findFirst().orElse(own);
     }
 
     /**
@@ -80,12 +72,12 @@ class StationDisplayNames {
     }
 
     private String cleaned(Station stop) {
-        return rules.apply(StopIds.source(stop.getId()), stop.getName());
+        return StationNameRules.APP.apply(StopIds.source(stop.getId()), stop.getName());
     }
 
     /** Whether the stop is of a feed at home in the station's country. */
     private static boolean isAtHome(Station stop, Station station, Map<String, String> homeBySource) {
-        return stop.getName() != null && station.getCountry() != null
+        return station.getCountry() != null
                 && station.getCountry().equals(homeBySource.get(StopIds.source(stop.getId())));
     }
 
@@ -108,7 +100,7 @@ class StationDisplayNames {
         Map<String, List<Station>> byName = new HashMap<>();
         for (Station station : stations) {
             String name = shown.get(station.getId());
-            if (name == null || station.getLatitude() == null || station.getLongitude() == null) continue;
+            if (name == null || !station.hasCoordinates()) continue;
             byName.computeIfAbsent(name, k -> new ArrayList<>()).add(station);
         }
         for (List<Station> sameName : byName.values()) {

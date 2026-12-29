@@ -73,7 +73,7 @@ final class SearchGate {
      * full queue waits for a wave of searches per permits-full of the queue ahead of and including it, then runs.
      */
     Duration longestWait(Duration perSearch) {
-        int queueWaves = (maxQueued + permitCount - 1) / permitCount;
+        int queueWaves = Math.ceilDiv(maxQueued, permitCount);
         return perSearch.multipliedBy(queueWaves + 1L);
     }
 

@@ -58,18 +58,9 @@ public class AdminAccess {
      */
     public boolean exemptsSearch(HttpServletRequest request) {
         if (!isLoopback(request.getRemoteAddr())) return false;
-        return sessions.isLive(request) || headerProvesAdmin(request);
-    }
-
-    // Unlike an admin call, a search without the header is no failed login: nearly every search is sent without one
-    private boolean headerProvesAdmin(HttpServletRequest request) {
-        String given = request.getHeader(HEADER);
-        if (given == null || !isConfigured()) return false;
-        String clientIp = request.getRemoteAddr();
-        if (loginThrottle.isBlocked(clientIp)) return false;
-        if (matches(given)) return true;
-        loginThrottle.recordFailure(clientIp);
-        return false;
+        // A search without the header is no failed login: nearly every search is sent without one
+        return sessions.isLive(request)
+                || request.getHeader(HEADER) != null && checkAdminCall(request) == AdminCall.ALLOWED;
     }
 
     private static boolean isLoopback(String remoteAddr) {

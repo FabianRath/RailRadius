@@ -17,9 +17,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/lib/backend-jar.sh
-source scripts/lib/work-lock.sh
 PLANETILER_VERSION=0.10.2
-WORK=${RAIL_TILES_WORK:-backend/data/osm-rail}
 OUT=backend/data/rail-tiles.pmtiles
 JAR="$WORK/planetiler-$PLANETILER_VERSION.jar"
 if [[ "${1:-}" == europe ]]; then
@@ -31,10 +29,10 @@ elif [[ "${1:-}" == world ]]; then
   EXTRACTS="planet"
   INPUT="$WORK/planet.rail.osm.pbf"
   STORE=backend/data/gtfs-store.bin
-  # 3 GB are enough and as fast; the node map and the features go to the work dir, memory-mapped
+  # Planetiler's heap for the planet's rail layer; its node map and features go to the work dir, memory-mapped
   HEAP=4g
 else
-  EXTRACTS="europe/austria europe/hungary europe/slovakia"
+  EXTRACTS=$(printf 'europe/%s ' $DEV_AREA)
   INPUT="$WORK/dev.rail.osm.pbf"
   STORE=backend/data/gtfs-dev-store.bin
   HEAP=2g
@@ -69,11 +67,13 @@ bounds=$(for rail in "${rails[@]}"; do osmium fileinfo -g header.boxes "$rail"; 
   NR == 1 || $1 < w { w = $1 } NR == 1 || $2 < s { s = $2 } NR == 1 || $3 > e { e = $3 } NR == 1 || $4 > n { n = $4 }
   END { m = 85.0511; print w "," (s < -m ? -m : s) "," e "," (n > m ? m : n) }')
 if (( ${#rails[@]} > 1 )); then
-  # The copies it was merged from are kept next to it, as in scripts/rail-extract.sh
-  merged=$(for rail in "${rails[@]}"; do file_state "$rail"; done)
+  # The copies it was merged from are kept next to it, as in scripts/rail-extract.sh. The word in front is there for the
+  # option that marks the file as sorted: a file merged without it is written again, as the reader refuses it
+  merged=$(echo sorted; for rail in "${rails[@]}"; do file_state "$rail"; done)
   if [[ ! -f "$INPUT" || "$(cat "$INPUT.from" 2> /dev/null)" != "$merged" ]]; then
     echo "Writing $INPUT"
-    osmium merge "${rails[@]}" --overwrite --output-format=pbf --output="$INPUT.$$.part" --no-progress
+    osmium merge "${rails[@]}" --output-header=sorting=Type_then_ID --overwrite --output-format=pbf \
+      --output="$INPUT.$$.part" --no-progress
     mv "$INPUT.$$.part" "$INPUT"
     echo "$merged" > "$INPUT.from"
   fi
@@ -82,7 +82,6 @@ fi
 [[ "${!#}" != extracts ]] || exit 0
 
 jar=$(backend_jar)
-java -Xmx3g -cp "$(native_path "$jar")" -Dloader.main=com.railradius.service.RailTilesBuild \
-  org.springframework.boot.loader.launch.PropertiesLauncher "$(native_path "$STORE")" "$(native_path "$INPUT")" \
-  "$(native_path "$JAR")" "$bounds" "$HEAP" "$OUT" backend/data/untimed-lines.json
+java_tool "$jar" RailTilesBuild -Xmx3g "$(native_path "$STORE")" "$(native_path "$INPUT")" "$(native_path "$JAR")" \
+  "$bounds" "$HEAP" "$OUT" backend/data/untimed-lines.json
 echo "Rail tiles in $OUT: $(du -h "$OUT" | cut -f1)"

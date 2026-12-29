@@ -1,5 +1,6 @@
-//! Building a [`Timetable`] in one go: the source's trips are read in order, twice, and every array gets its final size
-//! at once, as WebAssembly's memory never shrinks. What concerns a trip's stops is held in one number, a bit per stop.
+//! Building a [`Timetable`] in one go: the source's trips are read in order, three times (count, ride, twins), and
+//! every array gets its final size at once, as WebAssembly's memory never shrinks. What concerns a trip's stops is held
+//! in one number, a bit per stop.
 //!
 //! The work per trip and per station sits in functions of its own that are not inlined: the browser compiles a function
 //! well only once it is called again and again, and a call that is running stays on the slow code.
@@ -7,8 +8,8 @@
 use std::collections::HashMap;
 
 use super::lists::{EventList, MAX_STOPS, MAX_TRIPS, OFF_CLOCK, Shadow, place};
-use super::timetable::{DATES_PER_WORD, NOT_LEFT, Timetable};
-use crate::days::{HORIZON_DAYS, Horizon, Mode, ServiceDays, is_estimated};
+use super::timetable::{NOT_LEFT, Timetable};
+use crate::days::{DAYS_PER_WORD, HORIZON_DAYS, Horizon, Mode, ServiceDays, is_estimated};
 use crate::time::{NO_LEG, SECONDS_PER_MINUTE, diff_minutes};
 
 // Dates are kept this many days beyond those a journey can begin on, for its later rides
@@ -35,6 +36,7 @@ pub trait Source {
     fn times(&self, trip: &SourceTrip, times: &mut Times);
     /// What passengers can do at the trip's stops, a bit per stop; those after its last don't matter.
     fn stops(&self, trip: &SourceTrip) -> StopBits;
+    fn day_pattern_count(&self) -> usize;
     /// The days of each day pattern.
     fn day_patterns(&self) -> impl Iterator<Item = ServiceDays>;
 }
@@ -124,8 +126,13 @@ impl Stops {
     /// Something happens at a stop that no ride does: a departure or arrival a twin may have, or a leg is missing.
     #[inline(always)]
     fn is_odd(&self, trip: &SourceTrip) -> bool {
-        let without_leg = first_bits(trip.stop_count) & !1 & !(self.leaves << 1);
-        self.leaves & self.may_board & !self.departs | self.may_alight & !self.arrives | without_leg != 0
+        self.leaves & self.may_board & !self.departs | self.may_alight & !self.arrives | self.without_leg(trip) != 0
+    }
+
+    /// The stops no leg leads to, though not the first.
+    #[inline(always)]
+    fn without_leg(&self, trip: &SourceTrip) -> u128 {
+        first_bits(trip.stop_count) & !1 & !(self.leaves << 1)
     }
 }
 
@@ -147,6 +154,12 @@ pub fn window(index: usize, word: impl Fn(usize) -> u64) -> u128 {
         0 => low,
         shift => low >> shift | word(2) << (128 - shift),
     }
+}
+
+/// The 128 bits from the index on of the words; 0 past their end.
+#[inline(always)]
+pub fn window_of(words: &[u64], index: usize) -> u128 {
+    window(index, |at| words.get(at).copied().unwrap_or(0))
 }
 
 #[inline(always)]
@@ -184,10 +197,12 @@ struct Builder<'a, S: Source> {
 /// than the lists can hold, or if there are too many.
 pub fn build(source: &impl Source, today: i32, mode: Mode, horizon: Horizon) -> Result<Timetable, String> {
     let mut table = Timetable::empty(source.station_count(), horizon);
-    table.date_words = (horizon.days_ahead() + LONGEST_DAY_SHIFT).div_ceil(DATES_PER_WORD) as usize;
+    table.date_words = (horizon.days_ahead() + LONGEST_DAY_SHIFT).div_ceil(DAYS_PER_WORD) as usize;
+    table.pattern_days.reserve_exact(source.day_pattern_count());
+    table.pattern_dates.reserve_exact(source.day_pattern_count() * table.date_words);
     for days in source.day_patterns() {
         table.pattern_days.push(horizon.mask(&days, today));
-        let word = |word| days.dates_from(today + word as i32 * DATES_PER_WORD as i32);
+        let word = |word| days.dates_from(today + word as i32 * DAYS_PER_WORD as i32);
         table.pattern_dates.extend((0..table.date_words).map(word));
     }
     if table.pattern_days.len() > MAX_DAY_PATTERNS {
@@ -230,7 +245,7 @@ impl<S: Source> Builder<'_, S> {
         self.table.add_up_minutes()?;
         self.table.gaps.sort_unstable();
         self.table.shrink();
-        Some(()).filter(|()| self.table.trip_id.len() <= MAX_TRIPS)
+        (self.table.trip_id.len() <= MAX_TRIPS).then_some(())
     }
 
     fn is_ridden(&self, trip: &SourceTrip) -> bool {
@@ -423,8 +438,7 @@ impl<S: Source> Builder<'_, S> {
             }
             self.add_trip(trip, &stops, false);
         }
-        let later = first_bits(trip.stop_count) & !1;
-        self.table.gaps.extend(bits_of(later & !(stops.leaves << 1)).map(place_of));
+        self.table.gaps.extend(bits_of(stops.without_leg(trip)).map(place_of));
         let not_ridden = if is_ridden { !stops.arrives } else { !0 };
         for stop in bits_of(stops.may_alight & stops.leaves << 1 & not_ridden) {
             let (station, seconds) = (source.station_at(trip.first_sequence_stop + stop), self.times.arrivals[stop]);
@@ -440,18 +454,17 @@ impl<S: Source> Builder<'_, S> {
         let (first, returns) = self.sequence_of(trip, stops.arrives);
         let table = &mut self.table;
         let estimated = is_estimated(trip.quality);
-        let mut starts = if ridden { stops.starts_part } else { 1 };
-        while starts != 0 {
-            let stop = starts.trailing_zeros() as usize;
-            starts &= starts - 1;
-            let end = if starts == 0 { trip.stop_count } else { starts.trailing_zeros() as usize };
+        let mut starts = bits_of(if ridden { stops.starts_part } else { 1 }).peekable();
+        while let Some(stop) = starts.next() {
+            let next = starts.peek().copied();
+            let end = next.unwrap_or(trip.stop_count);
             let index = table.trip_id.len();
             if index % 64 == 0 {
                 for bits in [&mut table.ends_early, &mut table.returning, &mut table.estimated] {
                     bits.push(0);
                 }
             }
-            table.ends_early[index / 64] |= u64::from(starts != 0) << (index % 64);
+            table.ends_early[index / 64] |= u64::from(next.is_some()) << (index % 64);
             table.returning[index / 64] |= u64::from(returns) << (index % 64);
             table.estimated[index / 64] |= u64::from(estimated) << (index % 64);
             table.stop_count.push((end - stop) as u8);

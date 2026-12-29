@@ -7,6 +7,7 @@ import com.railradius.service.FeedRegistry.FeedSource;
 import com.railradius.service.FeedRegistry.FeedUrl;
 import com.railradius.util.ContentVersion;
 import com.railradius.util.FeedFiles;
+import com.railradius.util.PartFiles;
 import com.railradius.util.Step;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -153,7 +154,7 @@ class RefreshDownloads {
         } catch (IOException | RuntimeException e) {
             String problem = "Not updated: " + FeedDownloader.withoutUrls(e.toString());
             log.error("Feed {}: {}", feed.source(), problem);
-            return withProblem(before, problem, before.held(), today);
+            return before.withProblem(problem, before.held(), today);
         }
     }
 
@@ -161,8 +162,8 @@ class RefreshDownloads {
             throws IOException, InterruptedException {
         Path held = heldZip(feed.source());
         // A run cut off after a zip was taken over leaves the state from before
-        RefreshState.Feed before = last.held() && !Files.exists(held) ? withoutProblem(last) : last;
-        Path download = held.resolveSibling(held.getFileName() + ".part");
+        RefreshState.Feed before = last.held() && !Files.exists(held) ? last.withoutProblem() : last;
+        Path download = PartFiles.partOf(held);
         Files.createDirectories(held.getParent());
         List<String> problems = new ArrayList<>();
         try {
@@ -178,7 +179,7 @@ class RefreshDownloads {
                 }
                 if (PUT_BACK.equals(before.problem())
                         && (fetched.unchanged() || Files.mismatch(download, held) < 0)) return before;
-                if (fetched.unchanged() && !before.held()) return withoutProblem(before);
+                if (fetched.unchanged() && !before.held()) return before.withoutProblem();
                 // A refused version is judged again: the zip in use has fewer days ahead every day
                 if (!fetched.unchanged()) Files.move(download, held, StandardCopyOption.REPLACE_EXISTING);
                 RefreshState.Feed asked = new RefreshState.Feed(urlKey, fetched.validators(), before.problem(),
@@ -187,7 +188,7 @@ class RefreshDownloads {
                 if (after.problem() == null || feed.urls().getLast() == registered) return after;
                 problems.add(after.problem());
             }
-            return withProblem(before, String.join("; ", problems), before.held(), today);
+            return before.withProblem(String.join("; ", problems), before.held(), today);
         } finally {
             Files.deleteIfExists(download);
         }
@@ -202,12 +203,12 @@ class RefreshDownloads {
         if (Files.exists(inUse) && Files.mismatch(held, inUse) < 0) {
             // A server without validators sends the same zip each time
             Files.delete(held);
-            return withoutProblem(feed);
+            return feed.withoutProblem();
         }
         Installation installation = downloader.install(source, held, inUse, today, force, this::isWorthKeeping);
         if (installation.problem() != null) {
             log.warn("Feed {} kept as it is: {}", source, installation.problem());
-            return withProblem(feed, installation.problem(), true, today);
+            return feed.withProblem(installation.problem(), true, today);
         }
         // Moved into place, except for a bundle, whose parts were
         Files.deleteIfExists(held);
@@ -217,29 +218,15 @@ class RefreshDownloads {
         return new RefreshState.Feed(feed.urlKey(), feed.validators(), null, null, false, changes);
     }
 
-    private static RefreshState.Feed withoutProblem(RefreshState.Feed feed) {
-        return new RefreshState.Feed(feed.urlKey(), feed.validators(), null, null, false, feed.changes());
-    }
-
-    private static RefreshState.Feed withProblem(RefreshState.Feed feed, String problem, boolean held,
-                                                 LocalDate today) {
-        LocalDate since = feed.problemSince() == null ? today : feed.problemSince();
-        return new RefreshState.Feed(feed.urlKey(), feed.validators(), problem, since, held, feed.changes());
-    }
-
     /** Of several versions since the served store was built, only the one that is in it is worth going back to. */
     private boolean isWorthKeeping(Path replacedZip) {
         try {
             Instant inUseSince = Files.getLastModifiedTime(replacedZip).toInstant();
-            return !Files.exists(previousZip(replacedZip))
+            return !Files.exists(FeedDownloader.previousZip(replacedZip))
                     || servedBuild().filter(served -> inUseSince.isAfter(served.builtAt())).isEmpty();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-    }
-
-    static Path previousZip(Path inUse) {
-        return inUse.resolveSibling(FeedDownloader.PREVIOUS_DIRECTORY).resolve(inUse.getFileName());
     }
 
     Path heldZip(String source) {

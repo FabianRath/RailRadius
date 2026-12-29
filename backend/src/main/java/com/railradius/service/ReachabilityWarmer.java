@@ -8,11 +8,12 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -22,9 +23,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * delays a visitor's search.
  * Warm searches are free, so they are kept rare (GHSA-q6rp-7p59-mv6h): one at a time, so a permit stays free for
  * visitors; at most one per client key ({@link ClientKeys#rateLimitKey}) per interval, so a client can't set off a
- * free 5-change search with every 1-token one; and only at the default wait at changes, so the starts are the only
- * keys to vary.
- * A separate bean so that {@code @Async} goes through Spring's proxy and runs off the caller's thread.
+ * free 5-change search with every 1-token one; and only at the default wait at changes and the 4 weeks. The mode and
+ * the journey limit are the query's.
  */
 @Component
 @Slf4j
@@ -40,11 +40,12 @@ public class ReachabilityWarmer {
     private final Cache<String, Boolean> recentClients;
     private final AtomicReference<SearchOptions> warming = new AtomicReference<>();
     private final MeterRegistry meters;
-
-    @Value("${railradius.cache.predictive-max-transfers:5}")
-    private int predictiveMaxTransfers;
+    private final boolean enabled;
+    private final int maxWarmedTransfers;
 
     public ReachabilityWarmer(ReachabilityCache cache, SearchAdmission admission,
+                              @Value("${railradius.cache.predictive-enabled:true}") boolean enabled,
+                              @Value("${railradius.cache.predictive-max-transfers:5}") int maxWarmedTransfers,
                               @Value("${railradius.cache.predictive-client-interval-seconds:200}")
                               long clientIntervalSeconds, MeterRegistry meters) {
         if (clientIntervalSeconds > MAX_CLIENT_INTERVAL_SECONDS) {
@@ -55,6 +56,8 @@ public class ReachabilityWarmer {
         this.cache = cache;
         this.admission = admission;
         this.meters = meters;
+        this.enabled = enabled;
+        this.maxWarmedTransfers = maxWarmedTransfers;
         // The scheduler drops a key on time, where Caffeine alone would wait for the next warm search to clean up
         this.recentClients = Caffeine.newBuilder()
                 .expireAfterWrite(Duration.ofSeconds(clientIntervalSeconds))
@@ -62,11 +65,12 @@ public class ReachabilityWarmer {
                 .build();
     }
 
-    @Async
-    public void warmHigherTransferCounts(SearchAdmission.Client client, SearchOptions queried) {
-        SearchOptions key = queried.withMaxTransfers(predictiveMaxTransfers);
+    /** Runs on the caller's thread: the visitor's stream calls it once its response is complete. */
+    void warmHigherTransferCounts(SearchAdmission.Client client, SearchOptions queried) {
+        if (!enabled) return;
+        SearchOptions key = queried.withMaxTransfers(maxWarmedTransfers);
         // The whole timetable's searches are rare and slow, so only the default horizon is warmed (#274)
-        if (queried.maxTransfers() >= predictiveMaxTransfers || !queried.hasDefaultWaits()
+        if (queried.maxTransfers() >= maxWarmedTransfers || !queried.hasDefaultWaits()
                 || queried.horizon() != SearchHorizon.FOUR_WEEKS || cache.contains(key)) {
             return;
         }
@@ -99,7 +103,8 @@ public class ReachabilityWarmer {
             log.info("  Predictive cache warmed: {} x{} transfers in {}ms",
                     key.startId(), key.maxTransfers(), System.currentTimeMillis() - startMs);
             countRun("warmed");
-        } catch (Exception e) {
+        } catch (Exception | Error e) {
+            // An Error too: it would else leave the stream's thread unlogged
             log.warn("  Predictive cache warming failed for {} x{}", key.startId(), key.maxTransfers(), e);
             countRun("failed");
         }
@@ -112,5 +117,15 @@ public class ReachabilityWarmer {
 
     public List<String> getWarmingInProgress() {
         return Optional.ofNullable(warming.get()).map(SearchOptions::label).stream().toList();
+    }
+
+    /** What is being warmed and what the result cache holds, for the admin. */
+    public Map<String, Object> getCacheStats() {
+        List<String> inProgress = getWarmingInProgress();
+        Map<String, Object> stats = new LinkedHashMap<>();
+        stats.put("warmingInProgress", inProgress);
+        stats.put("warmingCount", inProgress.size());
+        stats.putAll(cache.getStats());
+        return stats;
     }
 }

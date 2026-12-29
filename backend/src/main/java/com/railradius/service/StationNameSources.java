@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.util.ContentVersion;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
@@ -9,7 +10,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,8 +22,7 @@ import java.util.stream.Stream;
  * Gathers what station names in other languages are made from (#205), run by scripts/station-names.sh: the places
  * (city, town, village) and stations of OSM, read from the names copies of the extracts that scripts/rail-extract.sh
  * writes, and the Wikipedia titles of the cities and towns, brought up to date in their cache. Reads the extracts
- * locally instead of querying Overpass, and asks Wikidata only for what the cache lacks: the prototype's hour of
- * network waits.
+ * locally instead of querying Overpass, and asks Wikidata only for what the cache lacks.
  */
 @Slf4j
 public final class StationNameSources {
@@ -46,7 +45,6 @@ public final class StationNameSources {
     private static final Set<Kind> TITLED = Set.of(Kind.CITY, Kind.TOWN);
     private static final String NAME = "name", NAME_PREFIX = "name:", WIKIDATA = "wikidata", RAILWAY = "railway",
             PLACE = "place";
-    private static final Pattern WIKIDATA_ID = Pattern.compile("Q[1-9][0-9]*");
     // A bracket, a comma part or a canton code at the end of a title, which tell places of one name apart
     private static final Pattern TITLE_SUFFIX = Pattern.compile(" \\([^)]*\\)$|, .*$| [A-Z]{2}$");
     private static final double DEGREES_E7 = 1e7;
@@ -108,7 +106,7 @@ public final class StationNameSources {
                 wikidataIds.size()));
         StationNameData data = data(nodes, titles, languages);
         data.write(dataFile);
-        BuildInfo.write(dataFile, JsonFiles.contentHash(dataFile), extracts);
+        BuildInfo.write(dataFile, ContentVersion.sha256(List.of(dataFile)), extracts);
         stamp.write(files, titles.freshUntil(wikidataIds));
         log.info("Station name data: {} places named otherwise, {} stations with a Latin name, in {}",
                 data.places().size(), data.stations().size(), dataFile);
@@ -175,9 +173,9 @@ public final class StationNameSources {
      * names OSM lists, which include historical ones.
      */
     static Optional<String> checkedTitle(NamedNode node, String title) {
-        Set<String> osmNames = new HashSet<>(node.namesByLanguage().values());
-        osmNames.add(node.name());
-        return Stream.of(title, TITLE_SUFFIX.matcher(title).replaceFirst("")).filter(osmNames::contains).findFirst();
+        return Stream.of(title, TITLE_SUFFIX.matcher(title).replaceFirst(""))
+                .filter(name -> name.equals(node.name()) || node.namesByLanguage().containsValue(name))
+                .findFirst();
     }
 
     // As whole words: "Milan" is another name than "Milano"
@@ -217,7 +215,7 @@ public final class StationNameSources {
             if (key.startsWith(NAME_PREFIX)) namesByLanguage.put(key.substring(NAME_PREFIX.length()), value);
         });
         Optional<String> wikidataId = Optional.ofNullable(tags.get(WIKIDATA)).map(String::strip)
-                .filter(id -> WIKIDATA_ID.matcher(id).matches());
+                .filter(id -> WikidataSitelinks.WIKIDATA_ID.matcher(id).matches());
         return Optional.of(new NamedNode(kind, latE7, lonE7, name, Map.copyOf(namesByLanguage), wikidataId));
     }
 }

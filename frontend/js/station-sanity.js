@@ -2,6 +2,7 @@
 // stops the rules flagged as likely wrong (#115). A flagged stop is fixed by a line in that file and a reload.
 // Clicking a flagged stop closes the panel and shows where it lies on the map. Below the overrides, the stops that
 // not-rail.txt removed (#129). The ## headings of both files fold their rows into one row each, closed until clicked.
+import { showMessage } from './admin-message.js';
 import { fetchStationSanity } from './api.js';
 import { icon } from './icons.js';
 import { showPlace } from './map.js';
@@ -42,7 +43,7 @@ export async function refreshStationSanity() {
     try {
         render(await fetchStationSanity());
     } catch (e) {
-        showSummary(`Station sanity failed: ${e.message}`, true);
+        showMessage(summary, `Station sanity failed: ${e.message}`, true);
     }
 }
 
@@ -52,7 +53,7 @@ function render(report) {
     renderRemoved(report.removed ?? []);
     flagged = report.flagged;
     flagRows.innerHTML = flagged.map(flagRowHtml).join('');
-    showSummary(overview(report), report.unusedOverrides.length > 0);
+    showMessage(summary, overview(report), report.unusedOverrides.length > 0);
 }
 
 function overview(report) {
@@ -103,7 +104,7 @@ function foldedTable(tbody, columns, rowHtml, keyOf) {
 function overrideRowHtml(override) {
     const now = override.action === 'move' ? position(override.latitude, override.longitude)
         : `<span class="feed-muted">${escapeHtml(OVERRIDE_RESULTS[override.action](override))}</span>`;
-    return `<td>${escapeHtml(override.stopId)}</td><td>${escapeHtml(override.name ?? '')}</td>`
+    return `<td>${escapeHtml(override.stopId)}</td><td>${escapeHtml(override.name)}</td>`
         + `<td>${escapeHtml(override.action)}</td>`
         + `<td>${position(override.feedLatitude, override.feedLongitude)}</td><td>${now}</td>`;
 }
@@ -114,7 +115,7 @@ function ruleValue(removed) {
 }
 
 function removedRowHtml(removed) {
-    return `<td>${escapeHtml(removed.stopId)}</td><td>${escapeHtml(removed.name ?? '')}</td>`
+    return `<td>${escapeHtml(removed.stopId)}</td><td>${escapeHtml(removed.name)}</td>`
         + `<td>${position(removed.latitude, removed.longitude)}</td><td>${escapeHtml(removed.rule)}</td>`;
 }
 
@@ -122,15 +123,19 @@ function flagRowHtml(flag, index) {
     return `<tr><td>${escapeHtml(flag.rule)}</td>`
         + `<td><button type="button" class="sanity-place" data-flag="${index}" title="Show on the map">`
         + `${escapeHtml(flag.stopId)}</button></td>`
-        + `<td>${escapeHtml(flag.name ?? '')}${stationNote(flag)}</td>`
+        + `<td>${escapeHtml(flag.name)}${stationNote(flag)}</td>`
         + `<td>${position(flag.latitude, flag.longitude)}</td>`
         + `<td class="feed-wrap">${escapeHtml(flag.evidence)}</td></tr>`;
 }
 
+function isMerged(flag) {
+    return Boolean(flag.stationId) && flag.stationId !== flag.stopId;
+}
+
 // The served station's name and ID when the stop was merged into another one, as search and the map show it
 function stationNote(flag) {
-    if (!flag.stationId || flag.stationId === flag.stopId) return '';
-    return `<div class="feed-muted">in ${escapeHtml(flag.stationName ?? '')} (${escapeHtml(flag.stationId)})</div>`;
+    if (!isMerged(flag)) return '';
+    return `<div class="feed-muted">in ${escapeHtml(flag.stationName)} (${escapeHtml(flag.stationId)})</div>`;
 }
 
 function showFlag(flag) {
@@ -139,17 +144,12 @@ function showFlag(flag) {
         `<div class="popup-station">${escapeHtml(flag.name ?? flag.stopId)}</div>`
         + `<div class="popup-meta popup-mono">${escapeHtml(flag.stopId)}<br>`
         + `${position(flag.latitude, flag.longitude)}</div>`
-        + (flag.stationId && flag.stationId !== flag.stopId
-            ? `<div class="popup-meta">Shown as ${escapeHtml(flag.stationName ?? '')} `
+        + (isMerged(flag)
+            ? `<div class="popup-meta">Shown as ${escapeHtml(flag.stationName)} `
                 + `<span class="popup-mono">${escapeHtml(flag.stationId)}</span></div>` : '')
         + `<div class="popup-meta">${escapeHtml(flag.rule)}: ${escapeHtml(flag.evidence)}</div>`);
 }
 
 function position(lat, lon) {
     return `${lat.toFixed(COORDINATE_DIGITS)}, ${lon.toFixed(COORDINATE_DIGITS)}`;
-}
-
-function showSummary(text, isError) {
-    summary.textContent = text;
-    summary.classList.toggle('is-error', isError);
 }
