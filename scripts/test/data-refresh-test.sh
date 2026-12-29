@@ -73,6 +73,8 @@ BUILD_FAILS=1 run 1 build
 [[ $(steps) == build && $(cat "$dir/outgoing/gtfs-store.bin") == second ]] || fail "went on after a failed build"
 CHECK=1 run 1 build
 [[ $(stores) == 2 ]] || fail "released a store that could not be compared"
+run 1 release
+[[ $(cat "$dir/outgoing/gtfs-store.bin") == second ]] || fail "released by hand a store that was never compared"
 
 for store in third fourth; do STORE=$store run 0 build; done
 [[ $(stores) == 3 ]] || fail "$(stores) stores kept instead of 3"
