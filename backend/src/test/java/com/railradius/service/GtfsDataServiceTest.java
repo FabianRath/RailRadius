@@ -177,6 +177,22 @@ class GtfsDataServiceTest {
     }
 
     @Test
+    void nothingHoldsTheStoreAReloadReplaced(@TempDir Path dir) throws Exception {
+        TransitGraph graph = new TransitGraph();
+        GtfsDataService service = GtfsTestFixtures.dataService(dir, graph, "alpha");
+        service.loadFromFiles();
+        ((NativeReachabilitySearch) ReflectionTestUtils.getField(service, "search")).prepareDefaultTimetable();
+        WeakReference<TimetableStore> replaced = new WeakReference<>(graph.served().store());
+
+        service.loadFromFiles();
+
+        assertThat(eventually(() -> {
+            System.gc();
+            return replaced.get() == null;
+        })).isTrue();
+    }
+
+    @Test
     void stopIdsArePrefixedWithFeedSource() {
         assertThat(gtfs.getStation("alpha:A1").getName()).isEqualTo("Alpha Central");
         assertThat(gtfs.getStation("beta:B2").getName()).isEqualTo("Beta City");
@@ -576,21 +592,5 @@ class GtfsDataServiceTest {
     private static Optional<Connection> connection(RailNetwork network, String fromId, String toId, String tripId) {
         return TestNetwork.connections(network, fromId, toId).stream()
                 .filter(c -> c.getTripId().equals(tripId)).findFirst();
-    }
-
-    @Test
-    void nothingHoldsTheStoreAReloadReplaced(@TempDir Path dir) throws Exception {
-        TransitGraph graph = new TransitGraph();
-        GtfsDataService service = GtfsTestFixtures.dataService(dir, graph, "alpha");
-        service.loadFromFiles();
-        ((NativeReachabilitySearch) ReflectionTestUtils.getField(service, "search")).prepareDefaultTimetable();
-        WeakReference<TimetableStore> replaced = new WeakReference<>(graph.served().store());
-
-        service.loadFromFiles();
-
-        assertThat(eventually(() -> {
-            System.gc();
-            return replaced.get() == null;
-        })).isTrue();
     }
 }

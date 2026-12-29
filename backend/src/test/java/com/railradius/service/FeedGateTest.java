@@ -94,10 +94,7 @@ class FeedGateTest {
     // The load would drop the whole feed
     @Test
     void aDamagedTranslationsFileCannotBeRead() throws IOException {
-        Path folder = Files.createTempDirectory(tempDir, "translated");
-        try (var files = Files.list(GtfsTestFixtures.resource("gtfs-mini/zeta"))) {
-            for (Path file : files.toList()) Files.copy(file, folder.resolve(file.getFileName()));
-        }
+        Path folder = GtfsTestFixtures.editedFolder(tempDir, "zeta", (name, text) -> text);
         Files.writeString(folder.resolve("translations.txt"), "table_name,field_name,language,translation\n");
         Path zip = Files.createTempFile(tempDir, "translated", ".zip");
         GtfsTestFixtures.zipFolder(folder, zip);

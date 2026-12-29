@@ -267,7 +267,8 @@ class BrowserDataFileTest {
     /** A hand-built store has no trip IDs to take the feeds from, so its file is written without any. */
     private BrowserDataReader.BrowserData writeAndReadHandBuilt(TimetableStore store) throws IOException {
         Path file = tempDir.resolve("browser-data.bin");
-        BrowserDataFile.write(served(store), StoreRegion.of(served(store)).getFirst(), List.of(), file);
+        ServedGraph served = served(store);
+        BrowserDataFile.write(served, StoreRegion.of(served).getFirst(), List.of(), file);
         return BrowserDataReader.read(file);
     }
 
