@@ -392,14 +392,21 @@ export function onStationLabelView(callback) {
  */
 export function onUntimedLinesShown(callback) {
     let shown = null;
-    function report() {
+    // Only the view and its tiles decide, so an idle map after a hover or a search round is not queried again
+    let stale = true;
+    map.on('moveend', () => { stale = true; });
+    map.on('sourcedata', e => {
+        if (e.sourceId === RAIL_TILES_LAYER && e.tile) stale = true;
+    });
+    map.on('idle', () => {
+        if (!stale) return;
+        stale = false;
         const now = Boolean(map.getLayer(UNTIMED_LAYER))
             && map.queryRenderedFeatures({ layers: [UNTIMED_LAYER] }).length > 0;
         if (now === shown) return;
         shown = now;
         callback(now);
-    }
-    map.on('idle', report);
+    });
 }
 
 /** Names the stations ({ id, name, latitude, longitude, importance }) on the map, in the interface language. */
