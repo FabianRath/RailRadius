@@ -67,6 +67,10 @@ const reachableFeatures = LEVELS.map(() => []);
 const levelsToRender = new Set();
 // The stops of the shown journey as a Set, or null without one
 let shownStopIds = null;
+// The levels whose reachable dots are see-through, and those to change (hidden while a journey is shown) once the source
+// that takes over has loaded: no frame is without the journey's stops, or shows the dots of the search before again
+const seeThroughLevels = new Set();
+const pendingLevels = new Set();
 let startMarker = null;
 let placePopup = null;
 let hoveredStopId = null;
@@ -140,6 +144,10 @@ function addDataLayers() {
     for (let index = STATION_LABEL_TIERS.length - 1; index >= 0; index--) addStationLabelTier(index);
 
     addDotLayers();
+    // A source counts as loaded when it reports its new metadata, though its tiles are only reloaded after that
+    map.on('sourcedata', e => {
+        if (e.sourceDataType !== 'metadata') switchLoadedDots();
+    });
     applyDataColors();
     bindPointer();
 }
@@ -209,8 +217,7 @@ function hitLayerId(set, level) {
 
 /** The hit circles of the stations drawn: the others can't be clicked or hovered. */
 function stationHitLayers() {
-    const set = shownStopIds === null ? REACHABLE : JOURNEY_STOPS;
-    return LEVELS.map(level => hitLayerId(set, level));
+    return LEVELS.map(level => hitLayerId(seeThroughLevels.has(level) ? JOURNEY_STOPS : REACHABLE, level));
 }
 
 /** The radius of a level's dot, larger while the mouse is over it or its station is marked. */
@@ -420,13 +427,14 @@ export function setStartStation(station) {
 }
 
 export function clearReachableStations() {
-    clearJourney();
-    setHoveredStation(null);
     for (const level of LEVELS) {
         if (reachableFeatures[level].length === 0) continue;
         reachableFeatures[level] = [];
         scheduleReachableRender(level);
     }
+    // Hidden dots stay so until their source holds the new search's
+    removeJourney();
+    setHoveredStation(null);
 }
 
 function scheduleReachableRender(level) {
@@ -465,6 +473,13 @@ export function showJourney({ stopIds, lines }) {
 }
 
 export function clearJourney() {
+    removeJourney();
+    // The dots are still the search's own: back at once
+    pendingLevels.clear();
+    for (const level of LEVELS) setSeeThrough(level, false);
+}
+
+function removeJourney() {
     map.getSource('journey').setData(EMPTY_COLLECTION);
     showOnlyStations(null);
     markStation(null);
@@ -482,11 +497,27 @@ function showOnlyStations(stopIds) {
     if (stopIds === null && shownStopIds === null) return;
     shownStopIds = stopIds && new Set(stopIds);
     renderJourneyStops();
-    const opacity = shownStopIds === null ? 1 : 0;
-    for (const level of LEVELS) {
-        map.setPaintProperty(dotLayerId(REACHABLE, level), 'circle-opacity', opacity);
-        map.setPaintProperty(dotLayerId(REACHABLE, level), 'circle-stroke-opacity', opacity);
+    for (const level of LEVELS) pendingLevels.add(level);
+}
+
+function switchLoadedDots() {
+    const seeThrough = shownStopIds !== null;
+    for (const level of pendingLevels) {
+        // A cleared level's source holds the old stations until the next frame has given it the new data
+        if (!seeThrough && levelsToRender.has(level)) continue;
+        if (!map.isSourceLoaded(sourceId(seeThrough ? JOURNEY_STOPS : REACHABLE, level))) continue;
+        pendingLevels.delete(level);
+        setSeeThrough(level, seeThrough);
     }
+}
+
+function setSeeThrough(level, seeThrough) {
+    if (seeThroughLevels.has(level) === seeThrough) return;
+    if (seeThrough) seeThroughLevels.add(level);
+    else seeThroughLevels.delete(level);
+    const opacity = seeThrough ? 0 : 1;
+    map.setPaintProperty(dotLayerId(REACHABLE, level), 'circle-opacity', opacity);
+    map.setPaintProperty(dotLayerId(REACHABLE, level), 'circle-stroke-opacity', opacity);
 }
 
 /** Each station needs lat, lon, color, radius; all its fields become feature properties for the popup. */
