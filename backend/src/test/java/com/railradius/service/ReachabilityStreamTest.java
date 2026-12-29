@@ -21,6 +21,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
+import static com.railradius.service.Eventually.TIMEOUT;
+import static com.railradius.service.Eventually.awaitQuietly;
 import static com.railradius.service.Eventually.eventually;
 import static com.railradius.service.GtfsTestFixtures.VISITOR;
 import static com.railradius.service.GtfsTestFixtures.liveOptions;
@@ -212,7 +214,7 @@ class ReachabilityStreamTest {
         Thread stream = Thread.ofVirtual().start(
                 () -> service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, emitter));
         try {
-            assertThat(emitter.firstSendWaits.await(HeldPermit.TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+            assertThat(emitter.firstSendWaits.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
             // While the first round's send still waits (GHSA-9rg5-w5wc-3q94)
             assertThat(eventually(() -> cache.contains(liveOptions("alpha:A1", 3))))
                     .isTrue();
@@ -220,7 +222,7 @@ class ReachabilityStreamTest {
         } finally {
             emitter.reading.countDown();
         }
-        assertThat(stream.join(HeldPermit.TIMEOUT)).isTrue();
+        assertThat(stream.join(TIMEOUT)).isTrue();
         RecordingEmitter repeat = new RecordingEmitter();
         service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, repeat);
         assertThat(emitter.streamedStations()).extracting(ReachableStationSummary::getTransfers).isSorted();
@@ -441,12 +443,7 @@ class ReachabilityStreamTest {
                 return;
             }
             firstSendWaits.countDown();
-            try {
-                reading.await();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException(e);
-            }
+            awaitQuietly(reading);
             super.send(event);
         }
     }

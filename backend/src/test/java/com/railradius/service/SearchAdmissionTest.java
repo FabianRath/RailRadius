@@ -2,6 +2,7 @@ package com.railradius.service;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -20,7 +21,9 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static com.railradius.service.GtfsTestFixtures.VISITOR;
 import static com.railradius.service.GtfsTestFixtures.liveOptions;
-import static com.railradius.service.HeldPermit.TIMEOUT;
+import static com.railradius.service.Eventually.TIMEOUT;
+import static com.railradius.service.Eventually.awaitQuietly;
+import static com.railradius.service.Eventually.resultOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -53,10 +56,9 @@ class SearchAdmissionTest {
 
         assertThatCode(() -> admission.admit(VISITOR, BIG_SEARCH, SearchAdmission.SearchListener.NONE))
                 .doesNotThrowAnyException();
-        assertThatThrownBy(() -> admission.admit(VISITOR, BIG_SEARCH.withMaxTransfers(1),
-                SearchAdmission.SearchListener.NONE))
-                .isInstanceOfSatisfying(SearchRefusal.class, refusal -> assertThat(refusal.refusalReason())
-                        .isEqualTo(SearchRefusal.Reason.TOO_MANY_SEARCHES));
+        assertRefused(
+                () -> admission.admit(VISITOR, BIG_SEARCH.withMaxTransfers(1), SearchAdmission.SearchListener.NONE),
+                SearchRefusal.Reason.TOO_MANY_SEARCHES);
     }
 
     // #16: the charge follows the lookup that serves the result, so a result that is gone is searched and charged.
@@ -64,27 +66,25 @@ class SearchAdmissionTest {
     @Test
     void aSearchWhoseStoredResultWasEvictedIsCharged() {
         ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(gtfs);
-        SearchAdmission admission = admissionWithBudgetForOneBigSearch(cache);
+        SearchAdmission admission = admissionWithBudget(cache, BIG_SEARCH_COST);
         admission.admit(VISITOR, BIG_SEARCH, SearchAdmission.SearchListener.NONE);
         cache.clear();
 
-        assertThatThrownBy(() -> admission.admit(VISITOR, BIG_SEARCH, SearchAdmission.SearchListener.NONE))
-                .isInstanceOfSatisfying(SearchRefusal.class, refusal -> assertThat(refusal.refusalReason())
-                        .isEqualTo(SearchRefusal.Reason.TOO_MANY_SEARCHES));
+        assertRefused(() -> admission.admit(VISITOR, BIG_SEARCH, SearchAdmission.SearchListener.NONE),
+                SearchRefusal.Reason.TOO_MANY_SEARCHES);
     }
 
     // S37: a joiner searches itself if the one it waits for stops, so waiting is not free
     @Test
     void aSearchThatJoinsAnEqualRunningOneIsCharged() throws Exception {
         ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(gtfs);
-        SearchAdmission admission = admissionWithBudgetForOneBigSearch(cache);
+        SearchAdmission admission = admissionWithBudget(cache, BIG_SEARCH_COST);
         HeldSearch first = new HeldSearch(admission, BIG_SEARCH, () -> {});
 
-        assertThatThrownBy(() -> admission.admit(VISITOR, BIG_SEARCH, SearchAdmission.SearchListener.NONE))
-                .isInstanceOfSatisfying(SearchRefusal.class, refusal -> assertThat(refusal.refusalReason())
-                        .isEqualTo(SearchRefusal.Reason.TOO_MANY_SEARCHES));
+        assertRefused(() -> admission.admit(VISITOR, BIG_SEARCH, SearchAdmission.SearchListener.NONE),
+                SearchRefusal.Reason.TOO_MANY_SEARCHES);
         first.release();
-        first.task.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+        resultOf(first.task);
     }
 
     @Test
@@ -93,9 +93,8 @@ class SearchAdmissionTest {
         SearchAdmission admission = GtfsTestFixtures.admission(gtfs, GtfsTestFixtures.reachabilityCache(gtfs), gate);
 
         try (HeldPermit ignored = new HeldPermit(gate)) {
-            assertThatThrownBy(() -> admission.admit(VISITOR, key(1), SearchAdmission.SearchListener.NONE))
-                    .isInstanceOfSatisfying(SearchRefusal.class, refusal -> assertThat(refusal.refusalReason())
-                            .isEqualTo(SearchRefusal.Reason.BUSY));
+            assertRefused(() -> admission.admit(VISITOR, key(1), SearchAdmission.SearchListener.NONE),
+                    SearchRefusal.Reason.BUSY);
         }
     }
 
@@ -106,9 +105,8 @@ class SearchAdmissionTest {
         SearchAdmission admission = GtfsTestFixtures.admission(gtfs, cache, gate,
                 GtfsTestFixtures.unlimitedRateLimiter(), Duration.ZERO);
 
-        assertThatThrownBy(() -> admission.admit(VISITOR, key(MAX_TRANSFERS), SearchAdmission.SearchListener.NONE))
-                .isInstanceOfSatisfying(SearchRefusal.class, refusal -> assertThat(refusal.refusalReason())
-                        .isEqualTo(SearchRefusal.Reason.TOO_SLOW));
+        assertRefused(() -> admission.admit(VISITOR, key(MAX_TRANSFERS), SearchAdmission.SearchListener.NONE),
+                SearchRefusal.Reason.TOO_SLOW);
         assertThat(cache.contains(key(MAX_TRANSFERS))).isFalse();
         assertThat(gate.runIfFree(() -> true)).isPresent();
     }
@@ -159,8 +157,8 @@ class SearchAdmissionTest {
         assertThat(gate.runIfFree(() -> true)).isPresent();
         first.release();
 
-        CompactResult result = first.task.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
-        assertThat(second.task.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isSameAs(result);
+        CompactResult result = resultOf(first.task);
+        assertThat(resultOf(second.task)).isSameAs(result);
         assertThat(second.searched).isFalse();
     }
 
@@ -177,9 +175,9 @@ class SearchAdmissionTest {
         second.awaitWaiting();
         first.release();
 
-        assertThatThrownBy(() -> first.task.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS))
+        assertThatThrownBy(() -> resultOf(first.task))
                 .hasCauseInstanceOf(CancellationException.class);
-        CompactResult result = second.task.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+        CompactResult result = resultOf(second.task);
         assertThat(second.searched).isTrue();
         assertThat(result.stationCount()).isEqualTo(searchedAlone().stationCount());
         assertThat(cache.contains(key(MAX_TRANSFERS))).isTrue();
@@ -197,7 +195,7 @@ class SearchAdmissionTest {
         second.awaitWaiting();
         first.release();
 
-        assertThatThrownBy(() -> second.task.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS))
+        assertThatThrownBy(() -> resultOf(second.task))
                 .isInstanceOf(ExecutionException.class).hasRootCauseMessage("search failed");
         assertThat(second.searched).isFalse();
         assertThat(admission.admit(VISITOR, key(MAX_TRANSFERS), SearchAdmission.SearchListener.NONE).stationCount())
@@ -218,7 +216,7 @@ class SearchAdmissionTest {
         })).isInstanceOf(CancellationException.class);
         first.release();
 
-        assertThat(first.task.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS).stationCount())
+        assertThat(resultOf(first.task).stationCount())
                 .isEqualTo(searchedAlone().stationCount());
     }
 
@@ -232,7 +230,7 @@ class SearchAdmissionTest {
         assertThat(admission.warmIfIdle(key(MAX_TRANSFERS))).isFalse();
         first.release();
 
-        first.task.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+        resultOf(first.task);
         assertThat(cache.contains(key(MAX_TRANSFERS))).isTrue();
     }
 
@@ -251,20 +249,20 @@ class SearchAdmissionTest {
 
         first.release();
 
-        CompactResult dayBefore = first.task.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
-        CompactResult newDay = second.task.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+        CompactResult dayBefore = resultOf(first.task);
+        CompactResult newDay = resultOf(second.task);
         assertThat(newDay.searchedOnEpochDay()).isEqualTo(dayBefore.searchedOnEpochDay() + 1);
     }
 
     // A clock that stands still, so the budget never refills during the test
-    private static SearchAdmission admissionWithBudgetForOneBigSearch(ReachabilityCache cache) {
-        return admissionWithBudget(cache, BIG_SEARCH_COST);
-    }
-
-    // The clock stands still, so the budget never refills
     private static SearchAdmission admissionWithBudget(ReachabilityCache cache, int tokens) {
         return GtfsTestFixtures.admission(gtfs, cache, GtfsTestFixtures.gate(2, 6),
                 new SearchRateLimiter(tokens, 1, () -> 0L), NativeReachabilitySearch.NO_DEADLINE);
+    }
+
+    static void assertRefused(ThrowingCallable call, SearchRefusal.Reason reason) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(SearchRefusal.class,
+                refusal -> assertThat(refusal.refusalReason()).isEqualTo(reason));
     }
 
     private static SearchAdmission admissionWithGate(int permits, int maxQueued, Duration deadline) {
@@ -289,7 +287,7 @@ class SearchAdmissionTest {
                 public void roundPaths(Map<String, CompactResult.PathSummary> paths) {
                     if (held.getCount() == 0) return;
                     held.countDown();
-                    awaitLatch(release);
+                    awaitQuietly(release);
                     afterRelease.run();
                 }
             }));
@@ -327,14 +325,6 @@ class SearchAdmissionTest {
         // The gate's permits are not all taken, so a tick means it waits for the equal search
         void awaitWaiting() throws InterruptedException {
             assertThat(waiting.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).as("waiting").isTrue();
-        }
-    }
-
-    private static void awaitLatch(CountDownLatch latch) {
-        try {
-            latch.await();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
         }
     }
 
