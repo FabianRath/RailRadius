@@ -2,7 +2,7 @@
 // when the server or the engine fails.
 import { expect, test } from '@playwright/test';
 import {
-    DESTINATION, expectStationsReached, openJourneyToDestination, openPage, pickStart, searchFromStart,
+    DESTINATION, expectStationsReached, holdBack, openJourneyToDestination, openPage, pickStart, searchFromStart,
     searchOnServer, START_ID, START_NAME, STREAM_PATH, watchSearches
 } from './helpers.js';
 
@@ -314,6 +314,28 @@ test('Go stops a running search', async ({ page }) => {
     await expect(page.locator('#statusMessage')).toHaveText('Cancelled');
     await expect(go).not.toHaveClass(/btn-loading/);
     await expect(page.locator('#reachableCount')).toHaveText('—');
+});
+
+test('a refused search\'s message does not appear over the search started after it', async ({ page }) => {
+    await searchOnServer(page);
+    let streams = 0;
+    const refusal = { reason: 'BUSY', message: 'Busy' };
+    await page.route(`**${STREAM_PATH}**`, route => ++streams > 1 ? undefined : route.fulfill({
+        contentType: 'text/event-stream', body: `event:error\ndata:${JSON.stringify(refusal)}\n\n`
+    }));
+    await openPage(page);
+    // The page asks for the server's health before it says why a search failed
+    const answerHealth = await holdBack(page, '**/api/health');
+    const asked = page.waitForRequest('**/api/health');
+    await searchFromStart(page);
+    await asked;
+    await page.locator('#calculateBtn').click();
+    await expect.poll(() => streams).toBe(2);
+
+    await answerHealth();
+
+    await expect(page.locator('#calculateBtn')).toHaveClass(/btn-loading/);
+    await expect(page.locator('#statusMessage')).toBeHidden();
 });
 
 test('a lost server shows the updating notice until it is back', async ({ page }) => {
