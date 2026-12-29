@@ -129,11 +129,13 @@ put_zip() {
     local zip=$dir/gtfs/gtfs_$1.zip
     # A zip that came after the served store was built is not the one to go back to: the one kept before stays
     # shellcheck disable=SC2016
-    as_refresh sh -c 'mkdir -p "${1%/*}/previous" && cat > "$1.new" && [ -s "$1.new" ] || exit 1
+    # A zip cut off on the way has lost its end record
+    as_refresh sh -c 'mkdir -p "${1%/*}/previous" && cat > "$1.new" || exit 1
+        tail -c 65557 "$1.new" | grep -qaF "$(printf "PK\005\006")" || exit 1
         served=$RAILRADIUS_SERVED_STORE.build.json
         if [ -f "$1" ] && { [ ! -f "${1%/*}/previous/${1##*/}" ] || [ ! -f "$served" ] || [ ! "$1" -nt "$served" ]; }
         then mv "$1" "${1%/*}/previous/"; fi
-        mv "$1.new" "$1"' sh "$zip" || die "no zip received; nothing changed"
+        mv "$1.new" "$1"' sh "$zip" || die "no whole zip received; nothing changed"
     say "put in $(basename "$zip"), $(stat -c %s "$zip") bytes; the next build uses it"
 }
 

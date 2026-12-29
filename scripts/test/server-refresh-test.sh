@@ -86,20 +86,24 @@ run feeds < "$dir/feeds" || fail "a list with holds and comments refused"
 ! { cat "$dir/feeds"; echo "unreadable"; } | run feeds || fail "accepted a line the app can't read"
 cmp -s "$dir/feeds" "$config/gtfs-feeds.txt" || fail "a refused upload replaced the feed list"
 
-echo zipped > "$dir/zip"
+# Ends as a zip does, with the record of its entries
+a_zip() { printf '%s PK\005\006%018d' "$1" 0; }
+a_zip zipped > "$dir/zip"
 run zip vietnam < "$dir/zip"
-[[ $(cat "$state/gtfs/gtfs_vietnam.zip") == zipped ]] || fail "zip not put in"
+cmp -s "$state/gtfs/gtfs_vietnam.zip" "$dir/zip" || fail "zip not put in"
 ! run zip vietnam < /dev/null || fail "accepted an empty zip"
-[[ $(cat "$state/gtfs/gtfs_vietnam.zip") == zipped ]] || fail "an empty upload replaced the zip"
-echo newer | run zip vietnam
-[[ $(cat "$state/gtfs/previous/gtfs_vietnam.zip") == zipped ]] || fail "the zip from before is not kept"
+cmp -s "$state/gtfs/gtfs_vietnam.zip" "$dir/zip" || fail "an empty upload replaced the zip"
+! echo "cut off halfway" | run zip vietnam 2> /dev/null || fail "accepted a zip that is cut off"
+cmp -s "$state/gtfs/gtfs_vietnam.zip" "$dir/zip" || fail "a cut off upload replaced the zip"
+a_zip newer | run zip vietnam
+cmp -s "$state/gtfs/previous/gtfs_vietnam.zip" "$dir/zip" || fail "the zip from before is not kept"
+cp "$state/gtfs/gtfs_vietnam.zip" "$dir/newer"
 # A second upload before a build: the served store still holds the first zip
 echo "RAILRADIUS_SERVED_STORE=$dir/served.bin" >> "$config/paths.env"
 touch -d '2026-01-02' "$dir/served.bin.build.json"
 touch -d '2026-01-01' "$state/gtfs/gtfs_vietnam.zip"
-echo second | run zip vietnam
-[[ $(cat "$state/gtfs/previous/gtfs_vietnam.zip") == newer ]] || fail "the zip the served store holds is not kept"
-echo third | run zip vietnam
-[[ $(cat "$state/gtfs/previous/gtfs_vietnam.zip") == newer ]] \
-  || fail "a zip that was never served replaced the served one"
+a_zip second | run zip vietnam
+cmp -s "$state/gtfs/previous/gtfs_vietnam.zip" "$dir/newer" || fail "the zip the served store holds is not kept"
+a_zip third | run zip vietnam
+cmp -s "$state/gtfs/previous/gtfs_vietnam.zip" "$dir/newer" || fail "a zip that was never served replaced the served one"
 echo "server-refresh: all checks passed"
