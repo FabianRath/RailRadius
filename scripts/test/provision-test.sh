@@ -4,10 +4,7 @@
 # env file is never overwritten, SSH stays as it is without a key or when sshd -t refuses, a bad domain is refused.
 # Not covered: the real packages, services and firewall; that is the run on a fresh server (docs/HOSTING.md).
 # Usage: scripts/test/provision-test.sh
-set -euo pipefail
-cd "$(dirname "$0")/../.."
-dir=$(mktemp -d)
-trap 'rm -rf "$dir"' EXIT
+source "$(dirname "$0")/lib.sh"
 root=$dir/root
 bin=$dir/bin
 calls=$dir/calls
@@ -17,7 +14,6 @@ printf '*filter\n:ufw-before-input - [0:0]\n-A ufw-before-input -i lo -j ACCEPT\
 printf '*filter\n:ufw6-before-input - [0:0]\n-A ufw6-before-input -i lo -j ACCEPT\nCOMMIT\n' > "$root/etc/ufw/before6.rules"
 echo 'ssh-ed25519 AAAA admin@laptop' > "$root/home/admin/.ssh/authorized_keys"
 
-stub() { printf '#!/usr/bin/env bash\necho "%s $*" >> "%s"\n%s\n' "$1" "$calls" "${2:-}" > "$bin/$1"; chmod +x "$bin/$1"; }
 stub apt-get 'echo "apt-get frontend=${DEBIAN_FRONTEND:-}" >> "'"$calls"'"'
 stub debconf-set-selections 'echo "debconf $(cat)" >> "'"$calls"'"'
 stub chown
@@ -37,7 +33,6 @@ run() {
   (( $# )) || set -- rr.example.net
   PATH="$bin:$PATH" PROVISION_ROOT=$root SUDO_USER=${SUDO_USER:-admin} scripts/provision.sh "$@"
 }
-fail() { echo "FAIL: $1" >&2; exit 1; }
 called() { grep -qx -- "$1" "$calls"; }
 same() { cmp -s "$1" "$root$2" || fail "$2 is not $1"; }
 
@@ -115,13 +110,11 @@ done
 [[ $(grep -c 'connlimit-above' "$root/etc/ufw/before6.rules") == 1 ]] || fail "IPv6 connection cap added twice"
 
 echo 'zeta;https://example.net/zeta.zip' > "$root/etc/railradius-refresh/gtfs-feeds.txt"
-run > /dev/null
-called "systemctl enable --now railradius-refresh.timer" || fail "refresh not scheduled"
-[[ $(cat "$root/etc/railradius-refresh/gtfs-feeds.txt") == zeta* ]] || fail "feed list overwritten"
-
 # A .prev frontend from a deploy before GHSA-x7ww-3jj4-m2gh, the app user's, becomes root's too
 mkdir -p "$root/opt/railradius/frontend.prev"
 run > /dev/null
+called "systemctl enable --now railradius-refresh.timer" || fail "refresh not scheduled"
+[[ $(cat "$root/etc/railradius-refresh/gtfs-feeds.txt") == zeta* ]] || fail "feed list overwritten"
 called "chown -hR root:root $root/opt/railradius/frontend.prev" || fail "older frontend.prev not made root's"
 
 # Filled-in env file is kept; with a jar the service is started, and restarted only when its unit changed
@@ -133,18 +126,16 @@ grep -q '^RAILRADIUS_ADMIN_TOKEN=secret$' "$root/etc/railradius.env" || fail "en
 ! grep -q CHANGE_ME <<< "$out" || fail "reminder despite a filled-in env file"
 called "systemctl start railradius" || fail "not started with a jar"
 echo '# old' > "$root/etc/systemd/system/railradius.service"
-run > /dev/null
-called "systemctl restart railradius" || fail "not restarted after the unit changed"
-
 sed -i '/^SERVER_ADDRESS/d' "$root/etc/railradius.env"
-grep -q 'lacks SERVER_ADDRESS' <<< "$(run)" || fail "no warning without SERVER_ADDRESS"
+out=$(run)
+called "systemctl restart railradius" || fail "not restarted after the unit changed"
+grep -q 'lacks SERVER_ADDRESS' <<< "$out" || fail "no warning without SERVER_ADDRESS"
 
 # SSH guard: no key or refused settings leave SSH as it is
 rm "$root/etc/ssh/sshd_config.d/10-railradius.conf"
 rm "$root/home/admin/.ssh/authorized_keys"
 grep -q 'SSH left as it is' <<< "$(run)" || fail "no warning without a key"
 [[ ! -f "$root/etc/ssh/sshd_config.d/10-railradius.conf" ]] || fail "password login off without a key"
-grep -q 'SSH left as it is' <<< "$(SUDO_USER=root run)" || fail "no warning when run as root"
 echo 'ssh-ed25519 AAAA admin@laptop' > "$root/home/admin/.ssh/authorized_keys"
 ! SSHD_FAIL=1 run > /dev/null 2>&1 || fail "went on after sshd -t refused"
 [[ ! -f "$root/etc/ssh/sshd_config.d/10-railradius.conf" ]] || fail "refused sshd settings left in place"
@@ -153,7 +144,9 @@ echo 'ssh-ed25519 AAAA admin@laptop' > "$root/home/admin/.ssh/authorized_keys"
 rm "$root/etc/sudoers.d/railradius-deploy"
 ! VISUDO_FAIL=1 run > /dev/null 2>&1 || fail "went on after visudo refused the deploy rule"
 [[ ! -f "$root/etc/sudoers.d/railradius-deploy" ]] || fail "refused sudo rule written"
-grep -q 'no deploy access' <<< "$(SUDO_USER=root run)" || fail "no warning about deploy access when run as root"
+out=$(SUDO_USER=root run)
+grep -q 'SSH left as it is' <<< "$out" || fail "no warning when run as root"
+grep -q 'no deploy access' <<< "$out" || fail "no warning about deploy access when run as root"
 [[ ! -f "$root/etc/sudoers.d/railradius-deploy" ]] || fail "sudo rule written for root"
 
 for bad in "" "rr.example.net; rm -rf /" "-x" ".rr.example.net"; do

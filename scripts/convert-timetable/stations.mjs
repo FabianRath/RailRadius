@@ -4,7 +4,7 @@
 // that find none or several.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { overpass } from '../lib/http.mjs';
+import { countryArea, overpass } from '../lib/http.mjs';
 
 const QUERY_HEAD = '[out:json][timeout:300];';
 // A metro's station, which may share its name with a railway station (Hanoi's metro and VNR at Hà Nội, Yên Viên)
@@ -17,6 +17,13 @@ const EARTH_RADIUS_M = 6_371_000;
 const ELEMENT = /^(node|way|relation)\/(\d+)$/;
 const POSITION = /^(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)$/;
 
+/** The lines of a rules file with fields split by ';', blank lines and # comments left out: [{ line, fields }]. */
+export function ruleLines(file) {
+  return readFileSync(file, 'utf8').replace(/\r/g, '').split('\n')
+    .filter(line => line.trim() !== '' && !line.startsWith('#'))
+    .map(line => ({ line, fields: line.split(';').map(field => field.trim()) }));
+}
+
 /**
  * The source's lines of the matches file, by station name: { element: 'node/123' } or { lat, lon }, with zone set
  * for a station abroad whose times the source gives in its own zone.
@@ -24,9 +31,8 @@ const POSITION = /^(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)$/;
  */
 export function readMatches(file, source) {
   const matches = new Map();
-  for (const line of readFileSync(file, 'utf8').replace(/\r/g, '').split('\n')) {
-    if (line.trim() === '' || line.startsWith('#')) continue;
-    const [lineSource, name, target, zone, ...rest] = line.split(';').map(field => field.trim());
+  for (const { line, fields } of ruleLines(file)) {
+    const [lineSource, name, target, zone, ...rest] = fields;
     if (!target || rest.length > 0) throw new Error(`Bad line in ${file}: ${line}`);
     if (lineSource !== source) continue;
     const position = POSITION.exec(target);
@@ -48,7 +54,7 @@ export function stationQuery(country, matches) {
   }
   const named = Object.entries(byType).filter(([, ids]) => ids.length > 0)
     .map(([type, ids]) => `${type}(id:${ids.join(',')});`).join('');
-  return `${QUERY_HEAD}area["ISO3166-1"="${country}"][admin_level=2]->.a;`
+  return `${QUERY_HEAD}${countryArea(country)}`
     + `(nwr["railway"~"^(station|halt)$"](area.a);${named});out center tags;`;
 }
 

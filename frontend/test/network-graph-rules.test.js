@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    anchoredView, boundsOf, feedColours, findStations, fitView, labelledNodes, linksByColour, nearestNode, neighbourhood,
-    subgraphEdges, uncrowdedLabels, zoomAt,
+    anchoredView, boundsOf, feedColours, findStations, fitView, labelledNodes, linksByColour, nearestNode,
+    neighbourhood, subgraphEdges, uncrowdedLabels, zoomAt,
 } from '../js/network-graph-rules.js';
 
 test('fitted view puts the layout inside the padded canvas', () => {

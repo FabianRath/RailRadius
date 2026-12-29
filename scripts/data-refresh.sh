@@ -68,10 +68,8 @@ lock_holder_runs() {
 }
 
 feeds() {
-    local code=0
     say "checking the feeds for new versions"
-    step feeds "$@" || code=$?
-    return $code
+    step feeds "$@"
 }
 
 build() {

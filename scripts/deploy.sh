@@ -90,7 +90,6 @@ done
 
 code_clean() { [[ -z "$(git status --porcelain --untracked-files=no -- backend/src frontend engine/src engine/js)" ]]; }
 
-released=
 if $jar || $frontend; then
     git fetch -q origin main || die "could not fetch origin/main"
     released=$(git rev-parse origin/main)

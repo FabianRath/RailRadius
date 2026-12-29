@@ -4,10 +4,7 @@
 # unhealthy start rolls back by itself, and rollback undoes the last deploy. The link checks run only where ln -s makes
 # real links (Linux; Git Bash on Windows copies instead).
 # Usage: scripts/test/deploy-swap-test.sh
-set -euo pipefail
-cd "$(dirname "$0")/../.."
-dir=$(mktemp -d)
-trap 'rm -rf "$dir"' EXIT
+source "$(dirname "$0")/lib.sh"
 root=$dir/root
 bin=$dir/bin
 calls=$dir/calls
@@ -15,19 +12,17 @@ app=$root/opt/railradius
 incoming=$root/var/lib/railradius-deploy/incoming
 mkdir -p "$bin" "$app/data" "$app/frontend" "$incoming"
 
-stub() {
-  printf '#!/usr/bin/env bash\necho "%s $*" >> "%s"\n%s\n' "$1" "$calls" "${2:-}" > "$bin/$1"
-  chmod +x "$bin/$1"
-}
 stub systemctl
 stub chown
 stub curl '[[ ! -f "'"$dir"'/unhealthy" ]]'
+# Data deploys name a folder by the second
+stub_counting_date
 
+# A start that never gets healthy is waited for: health_timeout=1 shortens that where no healthy one follows
 run() {
   : > "$calls"
-  PATH="$bin:$PATH" DEPLOY_ROOT=$root DEPLOY_HEALTH_TIMEOUT=2 DEPLOY_POLL_SECONDS=1 scripts/deploy-swap.sh "$@"
+  PATH="$bin:$PATH" DEPLOY_ROOT=$root DEPLOY_HEALTH_TIMEOUT=${health_timeout:-2} DEPLOY_POLL_SECONDS=0.1 scripts/deploy-swap.sh "$@"
 }
-fail() { echo "FAIL: $1" >&2; exit 1; }
 called() { grep -qx -- "$1" "$calls"; }
 sums() { (cd "$incoming" && sha256sum -- $(ls | grep -vx SHA256SUMS) > SHA256SUMS); }
 upload() { # upload <name> <content>...
@@ -94,7 +89,7 @@ fi
 # An unhealthy start puts the old files back
 upload railradius.jar 'broken jar'
 touch "$dir/unhealthy"
-! run > /dev/null 2>&1 || fail "reported success although never healthy"
+! health_timeout=1 run > /dev/null 2>&1 || fail "reported success although never healthy"
 rm "$dir/unhealthy"
 [[ $(cat "$app/railradius.jar") == 'new jar' ]] || fail "broken jar not rolled back"
 [[ $(cat "$app/data/gtfs-store.bin") == 'new store' ]] || fail "store touched by a jar-only deploy"
@@ -127,7 +122,7 @@ run rollback > /dev/null
 
 # stops_at <command> <n>: that command fails from its nth call on, as when the disk is full or the process killed
 stops_at() {
-    printf '#!/usr/bin/env bash\necho x >> "%s/count"\n(( $(wc -l < "%s/count") < %s )) || exit 1\nexec %s "$@"\n' \
+    printf '#!/bin/bash\necho x >> "%s/count"\n(( $(wc -l < "%s/count") < %s )) || exit 1\nexec %s "$@"\n' \
         "$dir" "$dir" "$2" "$(PATH=${PATH#"$bin":} command -v "$1")" > "$bin/$1"
     chmod +x "$bin/$1"
     rm -f "$dir/count"
@@ -152,7 +147,7 @@ run rollback > /dev/full 2>&1 || fail "a lost connection stopped the rollback"
 
 # Data deployed alone has its own way back, three steps deep, and leaves the code release's untouched
 store() { cat "$app/data/gtfs-store.bin"; }
-data_deploy() { upload gtfs-store.bin "$1" moved-stations.tsv "ids $1"; run > /dev/null; sleep 1; }
+data_deploy() { upload gtfs-store.bin "$1" moved-stations.tsv "ids $1"; run > /dev/null; }
 upload railradius.jar 'release jar'
 run > /dev/null
 for week in 1 2 3 4; do data_deploy "store $week"; done
@@ -160,7 +155,7 @@ for week in 1 2 3 4; do data_deploy "store $week"; done
 [[ $(ls "$root/var/lib/railradius-deploy/data-releases" | wc -l) == 3 ]] || fail "not three data releases kept"
 upload gtfs-store.bin 'broken store'
 touch "$dir/unhealthy"
-! run > /dev/null 2>&1 || fail "reported success with a store that never got healthy"
+! health_timeout=1 run > /dev/null 2>&1 || fail "reported success with a store that never got healthy"
 rm "$dir/unhealthy"
 [[ $(store) == 'store 4' ]] || fail "broken store not rolled back"
 run rollback-data > /dev/null
@@ -187,7 +182,7 @@ refreshed() { # refreshed <store> [other name]: what scripts/data-refresh.sh lea
     (cd "$out" && sha256sum -- * > "$dir/sums" && mv "$dir/sums" SHA256SUMS)
 }
 refused() { ! run refresh > "$dir/refused" 2>&1 && grep -q "$1" "$dir/refused"; }
-sleep 1
+touch -d '1 minute ago' "$app/railradius.jar" "$app/data/gtfs-store.bin"
 refreshed 'weekly store'
 run refresh > /dev/null
 [[ $(store) == 'weekly store' && $(cat "$app/data/moved-stations.tsv") == 'ids weekly store' ]] || fail "refresh not installed"
@@ -235,7 +230,6 @@ kill $holder
 # Data deploys and undos that are cut off at each step: a working store is always in place, and the undo can be repeated
 releases=$root/var/lib/railradius-deploy/data-releases
 for step in 1 2 3; do
-    sleep 1
     rm -f "$incoming"/*
     upload gtfs-store.bin "half store $step" moved-stations.tsv ids rail-tracks.bin tracks
     stops_at mv $step
@@ -246,7 +240,6 @@ for step in 1 2 3; do
     [[ $(store) == 'other store' ]] || run rollback-data > /dev/null
     [[ $(store) == 'other store' ]] || fail "wrong store after a deploy stopped at file $step: $(store)"
 done
-sleep 1
 upload gtfs-store.bin 'last store' moved-stations.tsv 'last ids'
 run > /dev/null
 stops_at mv 2
@@ -301,7 +294,6 @@ stub curl '[[ ! -f "'"$dir"'/unhealthy" ]]'
 # An undo turns the refresh's own deploys off, or the next run would bring the same data back
 mkdir -p "$root/etc/railradius-refresh"
 touch "$root/etc/railradius-refresh/auto-deploy"
-sleep 1
 upload gtfs-store.bin 'bad store'
 run > /dev/null
 run rollback-data > /dev/null
@@ -310,7 +302,6 @@ run rollback-data > /dev/null
 # Undoing a release takes the newer code's weekly stores along, which the older code may not read
 upload railradius.jar 'jar 3' gtfs-store.bin 'store of jar 3'
 run > /dev/null
-sleep 1
 upload gtfs-store.bin 'weekly store of jar 3'
 run > /dev/null
 run rollback > /dev/null

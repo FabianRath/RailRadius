@@ -8,19 +8,17 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/lib/backend-jar.sh
-source scripts/lib/work-lock.sh
-area=("$@")
 # One lock for all it starts
 hold_lock "${RAIL_TILES_WORK:-backend/data/osm-rail}/.lock"
 
 # Before the others start, as all three read the extracts' copies and run the jar
-scripts/rail-tiles.sh "${area[@]}" extracts
+scripts/rail-tiles.sh "$@" extracts
 backend_jar > /dev/null
 
-scripts/station-names.sh "${area[@]}" &
+scripts/station-names.sh "$@" &
 names=$!
 failed=0
-scripts/rail-tracks.sh "${area[@]}" || failed=1
+scripts/rail-tracks.sh "$@" || failed=1
 wait "$names" || failed=1
-scripts/rail-tiles.sh "${area[@]}" || failed=1
+scripts/rail-tiles.sh "$@" || failed=1
 exit "$failed"
