@@ -12,8 +12,8 @@ import { regionsOf, regionToLoad, staleVersionKeys, versionKey } from './region-
 
 let worker = null;
 // What the worker searches with ({ region, version, engineVersion, today }, named like /api/browser-data, stations: the
-// region's stations in the order the engine numbers them); null until
-// it is loaded, while a new one loads, and after a failure
+// region's stations in the order the engine numbers them); null until it is loaded, while a new one loads, and after a
+// failure
 let loaded = null;
 let loading = null;
 let loadStartedMs = null;

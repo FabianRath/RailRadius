@@ -6,7 +6,7 @@ import { closeStationDetails, endJourney, initStationDetails, openStationDetails
 import { initResultList, refreshResultList, renderIfStale } from './result-list.js';
 import { initSearch, isStationTyped, prefillStation, setStation, settleStation } from './search.js';
 import { applyQuery, initQueryForm } from './query-form.js';
-import { calculate, getJourney, initReachability } from './reachability.js';
+import { calculate, getJourney, getStation, initReachability } from './reachability.js';
 import { startBrowserEngine } from './browser-engine.js';
 import { initDevAuth } from './dev-auth.js';
 import { showStatus } from './util.js';
@@ -20,7 +20,7 @@ import { boundsOfCountries } from './country-bounds.js';
 import { readDeepLink } from './deep-link.js';
 import { applyInitialLanguage, initLanguagePicker } from './language.js';
 import { getLanguage, t } from './i18n.js';
-import { setStationNames } from './station-names.js';
+import { setStationNames, stationName } from './station-names.js';
 import { initStationLabels } from './station-labels.js';
 import { coveredHomeCountry, exampleStation, guessHomeCountry } from './home-country.js';
 import { centreOf } from './region-rules.js';
@@ -67,7 +67,7 @@ const coveredCountries = fetchCoverage()
 const homeCountry = coveredCountries.then(countries => coveredHomeCountry(countries,
     guessHomeCountry(Intl.DateTimeFormat().resolvedOptions().timeZone, navigator.languages)));
 applyInitialTheme();
-await initMap('map', fetchRailTiles());
+await initMap('map', fetchRailTiles(), stopId => stationName(stopId, getStation(stopId)?.stopName));
 // After the map, so the first view keeps the bandwidth
 initStationLabels(stationNamesLoaded);
 // The map's key (#247): the dashed line of the rail lines without timetable, shown only while one is in view

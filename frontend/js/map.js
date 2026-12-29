@@ -61,8 +61,6 @@ const EMPTY_COLLECTION = { type: 'FeatureCollection', features: [] };
 
 let map;
 const reachableFeatures = LEVELS.map(() => []);
-// By stop id, for the hover: in the features, MapLibre would copy each name to its worker
-const reachableNames = {};
 // The levels whose source doesn't show their features yet; they go to the map in its next frame
 const levelsToRender = new Set();
 let shownStopIds = null;
@@ -71,6 +69,8 @@ let placePopup = null;
 let hoveredStopId = null;
 let markedStopId = null;
 let hoverLabel = null;
+// Asked for the hovered dot's name only: in the features, MapLibre would copy every name to its worker
+let nameOfStation;
 
 /** Adds a button under the zoom buttons, styled like them. */
 export function addMapButton(button) {
@@ -80,8 +80,12 @@ export function addMapButton(button) {
     map.addControl({ onAdd: () => group, onRemove: () => group.remove() }, 'top-right');
 }
 
-/** railTiles: a promise of the rail tiles' TileJSON, or of null to keep OpenFreeMap's rail layers. */
-export function initMap(containerId, railTiles) {
+/**
+ * railTiles: a promise of the rail tiles' TileJSON, or of null to keep OpenFreeMap's rail layers. stationLabel(stopId)
+ * gives the name to show for a reachable station's dot.
+ */
+export function initMap(containerId, railTiles, stationLabel) {
+    nameOfStation = stationLabel;
     // The licences require the credit; spelled out, its own (i) toggle can't be mistaken for the about button
     map = new Map({
         container: containerId, center: MAP_CENTER, zoom: MAP_ZOOM,
@@ -217,7 +221,9 @@ function setHoveredStation(feature) {
     hoveredStopId = stopId;
     if (stopId === null) return;
     setStationState(stopId, { hover: true });
-    hoverLabel = addHoverLabel(map, feature.geometry.coordinates, reachableNames[stopId]);
+    // None for a dot of the search before, still drawn while the new one starts
+    const name = nameOfStation(stopId);
+    if (name !== undefined) hoverLabel = addHoverLabel(map, feature.geometry.coordinates, name);
 }
 
 /** Sets the state in every level's source, as only the source knows which stations it has. */
@@ -361,7 +367,6 @@ export function addReachableStations(stations) {
         if (!hasCoordinates(s.latitude, s.longitude)) continue;
         const level = transferLevel(s.transfers);
         const estimatedOnly = s.estimatedOnly === true;
-        reachableNames[s.stopId] = stationName(s.stopId, s.stopName);
         reachableFeatures[level].push(pointFeature(s.longitude, s.latitude,
             estimatedOnly ? { stopId: s.stopId, estimatedOnly } : { stopId: s.stopId }));
         scheduleReachableRender(level);
