@@ -7,6 +7,7 @@ const CONTENT_VERSION = /[0-9a-f]{16}/;
 
 // Page memory only, not localStorage, where any injected script could read it; a reload logs out
 let adminToken = null;
+let pendingBrowserData = null;
 
 async function request(path, init = {}) {
     const response = await fetch(API_BASE + path, init);
@@ -16,6 +17,10 @@ async function request(path, init = {}) {
 
 async function requestJson(path, init = {}) {
     return (await request(path, init)).json();
+}
+
+function postJson(body) {
+    return { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
 }
 
 function adminInit(method) {
@@ -114,16 +119,14 @@ export function fetchJourney(params) {
  * the top level, the engine's version and the server's today; fails with HTTP 404 while they are built.
  */
 export function fetchBrowserData() {
-    return requestJson('/api/browser-data');
+    // Callers at the same moment (the page's start) share the request in flight; an answer is never kept
+    pendingBrowserData ??= requestJson('/api/browser-data').finally(() => { pendingBrowserData = null; });
+    return pendingBrowserData;
 }
 
 /** One reachable station with its journey, from the rides the browser's search found (#11). */
 export function fetchRideJourney(request) {
-    return requestJson('/api/reachability/ride-journey', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(request)
-    });
+    return requestJson('/api/reachability/ride-journey', postJson(request));
 }
 
 /**
@@ -131,11 +134,7 @@ export function fetchRideJourney(request) {
  * stations next to its own (#268).
  */
 export async function countBrowserSearch(params) {
-    await request('/api/browser-searches', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(params)
-    });
+    await request('/api/browser-searches', postJson(params));
 }
 
 export function fetchDebugStatus() {

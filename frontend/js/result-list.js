@@ -67,9 +67,12 @@ export function refreshResultList(reached) {
     stations = reached;
     countButton.disabled = reached.size === 0;
     // The bar shows the count and the list icon; a screen reader hears what the button does
-    if (reached.size === 0) countButton.removeAttribute('aria-label');
-    else countButton.setAttribute('aria-label', t('resultList.open', { count: reached.size }));
-    if (reached.size === 0) shownRows = ROWS_PER_PAGE;
+    if (reached.size === 0) {
+        countButton.removeAttribute('aria-label');
+        shownRows = ROWS_PER_PAGE;
+    } else {
+        countButton.setAttribute('aria-label', t('resultList.open', { count: reached.size }));
+    }
     if (!isListShown()) {
         stale = true;
         return;
@@ -97,7 +100,7 @@ function render() {
     // The network reach has no journey times to sort by (#281)
     const withTimes = shownWithTimes();
     sortGroup.hidden = !withTimes;
-    const listed = listedStations([...stations.values()], withTimes ? sort : SORT_ORDERS.changes, filterInput.value);
+    const listed = listedStations(stations.values(), withTimes ? sort : SORT_ORDERS.changes, filterInput.value);
     const filtered = filterInput.value.trim() !== '';
     countLine.textContent = filtered
         ? t('resultList.matching', { count: listed.length, total: stations.size }) : '';

@@ -12,7 +12,8 @@ export const SORT_ORDERS = { time: 'time', changes: 'changes' };
  */
 export function listedStations(stations, sort, filter) {
     const needle = normalized(filter.trim());
-    const kept = needle ? stations.filter(matcherOf(needle)) : [...stations];
+    const all = Array.from(stations);
+    const kept = needle ? all.filter(matcherOf(needle)) : all;
     const collator = new Intl.Collator(getLanguage());
     const byName = (a, b) => collator.compare(stationName(a.stopId, a.stopName), stationName(b.stopId, b.stopName));
     const byTime = (a, b) => durationOf(a) - durationOf(b);
@@ -30,16 +31,21 @@ function durationOf(station) {
  * country's name in the interface language, ignoring case and accents.
  */
 function matcherOf(needle) {
-    // One lookup per country rather than per station: there are thousands of stations and few countries
-    const countryNames = new Map();
-    const countryName = code => {
-        if (!countryNames.has(code)) countryNames.set(code, normalized(regionName(code)));
-        return countryNames.get(code);
+    // One check per country rather than per station: there are thousands of stations and few countries
+    const countries = new Map();
+    const countryMatches = code => {
+        if (!countries.has(code)) {
+            countries.set(code, normalized(code) === needle || normalized(regionName(code)).includes(needle));
+        }
+        return countries.get(code);
     };
-    return station => normalized(stationName(station.stopId, station.stopName)).includes(needle)
-        || normalized(station.stopName).includes(needle)
-        || (station.country != null
-            && (normalized(station.country) === needle || countryName(station.country).includes(needle)));
+    return station => {
+        const shown = stationName(station.stopId, station.stopName);
+        return normalized(shown).includes(needle)
+            // Most stations have no other name in the language: the same text is not normalized twice
+            || (shown !== station.stopName && normalized(station.stopName).includes(needle))
+            || (station.country != null && countryMatches(station.country));
+    };
 }
 
 export function normalized(text) {
