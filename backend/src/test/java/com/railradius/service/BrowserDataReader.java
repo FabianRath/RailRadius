@@ -184,7 +184,7 @@ final class BrowserDataReader {
                 TimetableStoreBuilder.departures(stations.size(), evStation, evDepSec);
         return new TimetableStore.Parts(stations, tripFirstEvent, evStation, evDepSec, evArrSec, access,
                 dayPatterns, tripDayPattern, tripQuality, PackedStrings.of(List.of()), tripRouteName,
-                PackedStrings.of(List.of()), departures.start(), departures.seconds(), departures.events());
+                PackedStrings.of(List.of()), departures.start(), departures.events());
     }
 
     /** Each event's arrival and departure seconds, as the store has them. */

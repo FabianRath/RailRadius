@@ -25,7 +25,7 @@ import java.util.Set;
 final class StoreLayout {
 
     /** Bump on every change of the layout or of how the store is built: a file with another version is not read. */
-    static final int FORMAT_VERSION = 11;
+    static final int FORMAT_VERSION = 12;
 
     private StoreLayout() {
     }

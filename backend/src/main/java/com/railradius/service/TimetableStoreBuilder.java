@@ -25,7 +25,7 @@ final class TimetableStoreBuilder {
 
     private record Events(int[] tripFirstEvent, int[] station, int[] depSec, int[] arrSec) {}
 
-    record Departures(int[] start, int[] seconds, int[] events) {}
+    record Departures(int[] start, int[] events) {}
 
     private TimetableStoreBuilder() {
     }
@@ -61,7 +61,7 @@ final class TimetableStoreBuilder {
                 access(trips, events.tripFirstEvent()),
                 dayPatterns.build(), tripDayPattern, tripQuality,
                 routeNames.packed(), tripRouteName, tripIds, departures.start(),
-                departures.seconds(), departures.events());
+                departures.events());
     }
 
     private static Events events(MergedTrips merged) {
@@ -123,15 +123,13 @@ final class TimetableStoreBuilder {
             if (seconds == TimetableStore.NO_LEG) continue;
             keys[next[evStation[event]]++] = (long) seconds << SECONDS_SHIFT | event;
         }
-        int[] seconds = new int[keys.length];
         int[] departureEvents = new int[keys.length];
         IntStream.range(0, stationCount).parallel()
                 .forEach(station -> Arrays.sort(keys, start[station], start[station + 1]));
         for (int position = 0; position < keys.length; position++) {
-            seconds[position] = (int) (keys[position] >>> SECONDS_SHIFT);
             departureEvents[position] = (int) (keys[position] & EVENT_MASK);
         }
-        return new Departures(start, seconds, departureEvents);
+        return new Departures(start, departureEvents);
     }
 
     /** Where passengers may not board or not leave, the trips' events one after the other. */
@@ -164,7 +162,6 @@ final class TimetableStoreBuilder {
      */
     private static long[] regularDepartures(TimetableStore.Parts parts, int[] evTrip, int[] minRunningDays) {
         int[] depStart = parts.depStart();
-        int[] depSec = parts.depSec();
         int[] depEvent = parts.depEvent();
         boolean[] regularAt = new boolean[depEvent.length];
         IntStream.range(0, parts.stations().size()).parallel().forEach(station -> {
@@ -172,7 +169,9 @@ final class TimetableStoreBuilder {
             while (groupStart < depStart[station + 1]) {
                 int groupEnd = groupStart;
                 ServiceDays days = null;
-                for (; groupEnd < depStart[station + 1] && depSec[groupEnd] == depSec[groupStart]; groupEnd++) {
+                int seconds = parts.evDepSec()[depEvent[groupStart]];
+                for (; groupEnd < depStart[station + 1] && parts.evDepSec()[depEvent[groupEnd]] == seconds;
+                        groupEnd++) {
                     ServiceDays twinDays = parts.dayPatterns().days(parts.tripDayPattern()[evTrip[depEvent[groupEnd]]]);
                     days = days == null ? twinDays : days.union(twinDays);
                 }

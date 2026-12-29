@@ -15,7 +15,7 @@ import java.util.Optional;
  * trips. Event e leaves its station at {@code evDepSec[e]} towards event e + 1, or has no leg there
  * ({@link #NO_LEG}, also on a trip's last stop); it arrives at {@code evArrSec[e]}, {@link #NO_LEG} on the first stop
  * and after a missing leg. A station's departures are positions {@code depStart[station]} up to
- * {@code depStart[station + 1]} of {@code depSec}/{@code depEvent}, by departure time, equal times in event order
+ * {@code depStart[station + 1]} of {@code depEvent}, by departure time, equal times in event order
  * (trip order, then stop order).
  */
 final class TimetableStore {
@@ -31,7 +31,7 @@ final class TimetableStore {
      */
     record Parts(StationTable stations, int[] tripFirstEvent, int[] evStation, int[] evDepSec, int[] evArrSec,
                  EventAccess access, DayPatterns dayPatterns, int[] tripDayPattern, byte[] tripQuality,
-                 PackedStrings routeNames, int[] tripRouteName, PackedStrings tripIds, int[] depStart, int[] depSec,
+                 PackedStrings routeNames, int[] tripRouteName, PackedStrings tripIds, int[] depStart,
                  int[] depEvent) {}
 
     private final Parts data;
@@ -67,7 +67,7 @@ final class TimetableStore {
         int[] zero = {0};
         PackedStrings noStrings = PackedStrings.of(List.of());
         return of(new Parts(StationTable.of(List.of()), zero, none, none, none, EventAccess.allOpen(0),
-                new DayPatterns.Builder().build(), none, new byte[0], noStrings, none, noStrings, zero, none, none),
+                new DayPatterns.Builder().build(), none, new byte[0], noStrings, none, noStrings, zero, none),
                 new long[0]);
     }
 
@@ -80,7 +80,7 @@ final class TimetableStore {
     static TimetableStore readFrom(BinaryBlocks.Reader in) throws IOException {
         Parts parts = new Parts(StationTable.readFrom(in), in.ints(), in.ints(), in.ints(), in.ints(),
                 new EventAccess(in.longs(), in.longs()), DayPatterns.readFrom(in), in.ints(), in.bytes(),
-                PackedStrings.readFrom(in), in.ints(), PackedStrings.readFrom(in), in.ints(), in.ints(), in.ints());
+                PackedStrings.readFrom(in), in.ints(), PackedStrings.readFrom(in), in.ints(), in.ints());
         return new TimetableStore(parts, in.longs(), new StationCounts(in.ints(), in.ints()));
     }
 
@@ -103,7 +103,6 @@ final class TimetableStore {
         out.ints(data.tripRouteName());
         data.tripIds().writeTo(out);
         out.ints(data.depStart());
-        out.ints(data.depSec());
         out.ints(data.depEvent());
         out.longs(regularDeparture);
         out.ints(nextStationCount);
@@ -272,13 +271,17 @@ final class TimetableStore {
         return data.depEvent()[position];
     }
 
+    private int departureSecondsAt(int position) {
+        return data.evDepSec()[data.depEvent()[position]];
+    }
+
     /** The position of the station's first departure at or after departureSeconds. */
     private int firstDepartureAt(int station, int departureSeconds) {
         int low = data.depStart()[station];
         int high = data.depStart()[station + 1];
         while (low < high) {
             int mid = (low + high) >>> 1;
-            if (data.depSec()[mid] < departureSeconds) low = mid + 1;
+            if (departureSecondsAt(mid) < departureSeconds) low = mid + 1;
             else high = mid;
         }
         return low;
@@ -295,7 +298,7 @@ final class TimetableStore {
         int boardStation = data.evStation()[boardEvent];
         int departure = data.evDepSec()[boardEvent];
         for (int position = firstDepartureAt(boardStation, departure);
-             position < data.depStart()[boardStation + 1] && data.depSec()[position] == departure; position++) {
+             position < data.depStart()[boardStation + 1] && departureSecondsAt(position) == departure; position++) {
             int twin = data.depEvent()[position];
             if (data.access().mayBoard(twin)
                     && arrivesLike(twin, data.evStation()[alightEvent], data.evArrSec()[alightEvent])) {
@@ -309,7 +312,7 @@ final class TimetableStore {
     private long sizeBytes() {
         long intArrays = (long) data.tripFirstEvent().length + data.evStation().length + data.evDepSec().length
                 + data.evArrSec().length + data.tripDayPattern().length + data.tripRouteName().length
-                + data.depStart().length + data.depSec().length + data.depEvent().length + nextStationCount.length
+                + data.depStart().length + data.depEvent().length + nextStationCount.length
                 + stoppingTripCount.length + 2L * data.stations().size() + data.access().noBoarding().length * 4L;
         return intArrays * Integer.BYTES + data.tripQuality().length
                 + (long) regularDeparture.length * Long.BYTES
