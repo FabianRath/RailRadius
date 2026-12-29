@@ -189,11 +189,6 @@ impl<'a> NewOrKnown<'a> {
     pub fn has_next(&self) -> bool {
         self.codes.has_next()
     }
-
-    /// How many numbers were given out.
-    pub fn count(&self) -> usize {
-        self.next as usize
-    }
 }
 
 /// 0, 1, 2, 3, … back to 0, -1, 1, -2, …
@@ -217,7 +212,6 @@ mod tests {
     fn numbers_given_out_by_first_use_come_back() {
         let mut numbers = NewOrKnown::new(&[0, 0, 1, 2, 0, 3]);
         assert_eq!([0; 6].map(|_| numbers.next().unwrap()), [0, 1, 1, 0, 2, 0]);
-        assert_eq!(numbers.count(), 3);
         assert!(NewOrKnown::new(&[1]).next().is_err());
     }
 

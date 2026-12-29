@@ -42,7 +42,7 @@ import java.util.stream.IntStream;
 final class BrowserDataFile {
 
     /** Bump on every change of the layout: a browser with another version searches on the server. */
-    static final int FORMAT_VERSION = 8;
+    static final int FORMAT_VERSION = 9;
 
     private static final String ODBL_URL = "https://opendatacommons.org/licenses/odbl/1-0/";
     // What two bytes hold; the search engine takes no more either (EngineLimits)
@@ -64,8 +64,8 @@ final class BrowserDataFile {
         try (BinaryBlocks.Writer out = new BinaryBlocks.Writer(file, FORMAT_VERSION, NO_HASH)) {
             out.bytes(notice(region.name(), feeds).getBytes(StandardCharsets.UTF_8));
             writeStations(served, region, out);
-            writeSequences(store, region, out);
-            BrowserTripTimes.write(store, region.firstTrip(), region.endTrip(), out);
+            int[] tripSequence = writeSequences(store, region, out);
+            BrowserTripTimes.write(store, region.firstTrip(), tripSequence, out);
             EventAccess access = store.access().range(region.firstEvent(), region.eventCount());
             out.longs(access.noBoarding());
             out.longs(access.noAlighting());
@@ -188,9 +188,9 @@ final class BrowserDataFile {
 
     /**
      * Each distinct sequence of the region's stations once, numbered in the order trips first stop at it, and each
-     * trip's.
+     * trip's, which it returns.
      */
-    private static void writeSequences(TimetableStore store, StoreRegion region, BinaryBlocks.Writer out)
+    private static int[] writeSequences(TimetableStore store, StoreRegion region, BinaryBlocks.Writer out)
             throws IOException {
         Map<IntArrayKey, Integer> sequences = new HashMap<>();
         IntList stopCounts = new IntList();
@@ -211,6 +211,7 @@ final class BrowserDataFile {
         out.bytes(VarInts.bytes(Arrays.stream(stopCounts.toArray())));
         out.bytes(differences(stations.toArray()));
         out.bytes(VarInts.newOrKnown(tripSequence));
+        return tripSequence;
     }
 
     // Floats are exact to well under a metre at European latitudes, and halve the coordinates

@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
@@ -43,7 +44,7 @@ final class BrowserDataReader {
         int[] tripSequence = VarIntReader.readNewOrKnown(in.bytes());
         int[] tripFirstEvent = tripFirstEvents(sequenceStopCounts, tripSequence);
         int[] evStation = eventStations(sequenceStopCounts, sequenceStations, tripSequence, tripFirstEvent);
-        Times times = readTimes(in, tripFirstEvent);
+        Times times = readTimes(in, tripSequence, tripFirstEvent);
         EventAccess access = new EventAccess(in.longs(), in.longs());
         DayPatterns dayPatterns = readDayPatterns(in);
         int[] tripDayPattern = readTwoByteNumbers(in.bytes());
@@ -192,9 +193,10 @@ final class BrowserDataReader {
     private record Times(int[] evArrSec, int[] evDepSec) {}
 
     /** The times of the trips whose events start at tripFirstEvent, as {@link BrowserTripTimes#write} wrote them. */
-    private static Times readTimes(BinaryBlocks.Reader in, int[] tripFirstEvent) throws IOException {
+    private static Times readTimes(BinaryBlocks.Reader in, int[] tripSequence, int[] tripFirstEvent)
+            throws IOException {
         VarInts.Reader profileDifferences = new VarInts.Reader(in.bytes());
-        int[] tripProfile = VarIntReader.readNewOrKnown(in.bytes());
+        int[] tripProfile = readProfiles(in.bytes(), tripSequence);
         VarInts.Reader baseDifferences = new VarInts.Reader(in.bytes());
         List<int[]> profiles = new ArrayList<>();
         int[] evArrSec = new int[tripFirstEvent[tripProfile.length]];
@@ -225,6 +227,27 @@ final class BrowserDataReader {
         VarIntReader.checkAllRead(profileDifferences);
         VarIntReader.checkAllRead(baseDifferences);
         return new Times(evArrSec, evDepSec);
+    }
+
+    private static int[] readProfiles(byte[] codes, int[] tripSequence) {
+        int[] profiles = VarIntReader.numbers(codes);
+        Map<Integer, List<Integer>> recent = new HashMap<>();
+        int next = 0;
+        for (int trip = 0; trip < profiles.length; trip++) {
+            List<Integer> last = recent.computeIfAbsent(tripSequence[trip], sequence -> new ArrayList<>());
+            int code = profiles[trip];
+            if (code == 0) {
+                profiles[trip] = next++;
+            } else if (code <= BrowserTripTimes.RECENT_PROFILES) {
+                profiles[trip] = last.get(code - 1);
+            } else {
+                profiles[trip] = next + BrowserTripTimes.RECENT_PROFILES - code;
+            }
+            last.remove(Integer.valueOf(profiles[trip]));
+            last.addFirst(profiles[trip]);
+            if (last.size() > BrowserTripTimes.RECENT_PROFILES) last.removeLast();
+        }
+        return profiles;
     }
 
     private static int difference(long code) {

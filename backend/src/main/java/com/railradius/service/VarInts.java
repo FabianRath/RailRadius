@@ -31,7 +31,7 @@ final class VarInts {
     }
 
     /**
-     * Numbers given out from 0 on as each is first used: 0 stands for the next new one, else how far a known one is
+     * Numbers given out from 0 on as each is first used, such as a trip's stop sequence: 0 stands for the next new one, else how far a known one is
      * below that. Mostly small, as trips next to each other are alike.
      */
     static byte[] newOrKnown(int[] numbers) {
