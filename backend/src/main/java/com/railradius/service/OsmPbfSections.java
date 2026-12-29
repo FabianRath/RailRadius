@@ -258,7 +258,7 @@ final class OsmPbfSections implements Closeable {
             long next = blobAt(start).end();
             if (next != fileSize) blobAt(next);
             return true;
-        } catch (IOException | RuntimeException e) {
+        } catch (IOException | RuntimeException _) {
             return false;
         }
     }

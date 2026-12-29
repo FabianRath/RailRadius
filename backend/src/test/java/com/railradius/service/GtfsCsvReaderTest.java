@@ -126,7 +126,7 @@ class GtfsCsvReaderTest {
         if (value == null || !EIGHT_DIGITS.matcher(value).matches()) return GtfsCsvReader.NO_DAY;
         try {
             return (int) LocalDate.parse(value, DateTimeFormatter.BASIC_ISO_DATE).toEpochDay();
-        } catch (DateTimeParseException e) {
+        } catch (DateTimeParseException _) {
             return GtfsCsvReader.NO_DAY;
         }
     }

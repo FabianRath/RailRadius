@@ -30,6 +30,9 @@ record FeedProfile(FeedTimespan timespan, Collection<ServedPlace> stations, Map<
     /** A row of trips.txt by its raw IDs; serviceId is null if missing. */
     private record RailTrip(String id, String serviceId) {}
 
+    /** The served stations by stop ID, the train days of departures, and the trips that have a stop. */
+    private record StopTimes(Map<String, ServedPlace> stations, Map<Long, Integer> departures, Set<String> trips) {}
+
     static final int DAYS = 28;
     // Areas of ~2 km, so a departure is found again although its stop has another ID or moved a little
     private static final double AREAS_PER_DEGREE = 50;
@@ -54,6 +57,16 @@ record FeedProfile(FeedTimespan timespan, Collection<ServedPlace> stations, Map<
         // Read although no name is compared: the load drops a feed with a damaged translations.txt, so refuse it here
         stopLoader.applyOverrides(stops, source, StopNameTranslations.load(zipFile), new ArrayList<>());
         int shiftMinutes = FeedClock.read(zipFile, firstDay).shiftSeconds(firstDay) / GtfsTime.SECONDS_PER_MINUTE;
+        StopTimes served = stopTimes(zipFile, stops, daysByTrip, shiftMinutes);
+        undatedTrips.retainAll(served.trips());
+        double broken = daysByTrip.size() - served.trips().size() + undatedTrips.size();
+        return Optional.of(new FeedProfile(timespan, served.stations().values(), served.departures(),
+                daysByTrip.isEmpty() ? 0 : broken / daysByTrip.size()));
+    }
+
+    /** What stop_times.txt says of the trips of daysByTrip, their times moved by shiftMinutes. */
+    private static StopTimes stopTimes(ZipFile zipFile, Map<String, GtfsStopLoader.GtfsStop> stops,
+                                       Map<String, Integer> daysByTrip, int shiftMinutes) throws IOException {
         Map<String, ServedPlace> stations = new HashMap<>();
         Map<Long, Integer> departures = new HashMap<>();
         Set<String> tripsWithStops = new HashSet<>();
@@ -81,10 +94,7 @@ record FeedProfile(FeedTimespan timespan, Collection<ServedPlace> stations, Map<
                         Integer::sum);
             }
         }
-        undatedTrips.retainAll(tripsWithStops);
-        double broken = daysByTrip.size() - tripsWithStops.size() + undatedTrips.size();
-        return Optional.of(new FeedProfile(timespan, stations.values(), departures,
-                daysByTrip.isEmpty() ? 0 : broken / daysByTrip.size()));
+        return new StopTimes(stations, departures, tripsWithStops);
     }
 
     /**

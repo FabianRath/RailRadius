@@ -176,7 +176,7 @@ final class TimetableStoreBuilder {
                 groupStart = groupEnd;
             }
         });
-        long[] regular = new long[(evTrip.length + BITS_PER_WORD - 1) / BITS_PER_WORD];
+        long[] regular = new long[Math.ceilDiv(evTrip.length, BITS_PER_WORD)];
         for (int position = 0; position < depEvent.length; position++) {
             if (regularAt[position]) regular[depEvent[position] / BITS_PER_WORD] |= 1L << depEvent[position];
         }

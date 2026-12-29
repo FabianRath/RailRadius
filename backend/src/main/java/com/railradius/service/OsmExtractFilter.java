@@ -52,6 +52,18 @@ public final class OsmExtractFilter {
         int rules(Type type) {
             return ruleBits[type.ordinal()];
         }
+
+        /** Notes the nodes and ways a written relation refers to, for their passes. */
+        void keepMembers(Relation relation) {
+            for (int m = 0; m < relation.memberIds().length; m++) {
+                long id = relation.memberIds()[m];
+                switch (Type.values()[relation.memberTypes()[m]]) {
+                    case NODE -> nodeBuilder.add(id);
+                    case WAY -> wayBuilder.add(id);
+                    case RELATION -> { }
+                }
+            }
+        }
     }
 
     /**
@@ -210,16 +222,7 @@ public final class OsmExtractFilter {
     private void takeRelations(Selected<Relation> selected) {
         for (int c = 0; c < copies.size(); c++) {
             Copy copy = copies.get(c);
-            for (Relation relation : selected.byCopy().get(c)) {
-                for (int m = 0; m < relation.memberIds().length; m++) {
-                    long id = relation.memberIds()[m];
-                    switch (Type.values()[relation.memberTypes()[m]]) {
-                        case NODE -> copy.nodeBuilder.add(id);
-                        case WAY -> copy.wayBuilder.add(id);
-                        case RELATION -> { }
-                    }
-                }
-            }
+            selected.byCopy().get(c).forEach(copy::keepMembers);
             copy.writer.relations(selected.byCopy().get(c));
         }
     }

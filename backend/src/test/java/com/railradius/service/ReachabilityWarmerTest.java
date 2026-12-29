@@ -158,7 +158,7 @@ class ReachabilityWarmerTest {
         ReachabilityWarmer warmer = warmer(cache, gated, 1, WARM_CLIENT_INTERVAL_SECONDS, meters);
         SearchOptions queried = liveOptions("alpha:A1", 0);
 
-        try (HeldPermit ignored = new HeldPermit(gate)) {
+        try (HeldPermit _ = new HeldPermit(gate)) {
             warmer.warmHigherTransferCounts(VISITOR, queried);
         }
         assertThat(cache.contains(queried.withMaxTransfers(1))).isFalse();

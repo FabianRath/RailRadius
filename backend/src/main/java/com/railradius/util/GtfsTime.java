@@ -27,7 +27,7 @@ public final class GtfsTime {
             int minutes = Integer.parseInt(parts[1].trim());
             int seconds = parts.length > 2 ? Integer.parseInt(parts[2].trim()) : 0;
             return hours * SECONDS_PER_HOUR + minutes * SECONDS_PER_MINUTE + seconds;
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException _) {
             return 0;
         }
     }

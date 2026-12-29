@@ -1,7 +1,6 @@
 package com.railradius.service;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -214,8 +213,7 @@ final class CompactResult {
             rides.add(new Ride(labels.trip()[label], firstEvent + labels.boardIdx()[label],
                     firstEvent + labels.alightIdx()[label]));
         }
-        Collections.reverse(rides);
-        return rides;
+        return rides.reversed();
     }
 
     /** The journey ending with the ride of label, or the start's empty one for {@link #NO_LABEL}. */

@@ -226,8 +226,7 @@ final class TrackRoutes {
         }
         IntStream.Builder points = IntStream.builder();
         int lastPoint = -1;
-        for (int i = junctions.size() - 1; i >= 0; i--) {
-            int junction = junctions.get(i);
+        for (int junction : junctions.reversed()) {
             lastPoint = addPoints(network, steps.get(junction).piece, points, lastPoint);
             if (junction != lastPoint) points.add(junction);
             lastPoint = junction;

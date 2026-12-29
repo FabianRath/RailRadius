@@ -34,7 +34,7 @@ class BuildLockTest {
 
     /** Holds the file's lock until it is killed: a build tool whose script is gone. */
     public static void main(String[] args) throws IOException {
-        try (FileChannel lock = BuildLock.hold(Path.of(args[0]))) {
+        try (FileChannel _ = BuildLock.hold(Path.of(args[0]))) {
             System.out.println("held");
             System.in.read();
         }
@@ -73,7 +73,7 @@ class BuildLockTest {
     /** Another work folder, with its own extract, that serves the same data folder is kept out by the tiles' lock. */
     @Test
     void theFilesKeptNextToAnExtractAreWrittenByOneProcessAtATime() throws Exception {
-        assertWaits("extract.osm.pbf", ignored -> buildTiles(tempDir.resolve("other.pmtiles").toString()));
+        assertWaits("extract.osm.pbf", _ -> buildTiles(tempDir.resolve("other.pmtiles").toString()));
     }
 
     private void buildTiles(String tiles) throws Exception {

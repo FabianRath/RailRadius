@@ -45,6 +45,23 @@ final class RailTripReader {
     record RailTrip(String routeId, String serviceId, TripInfo info, String feedNumber, DataQuality quality,
                     String blockId) {}
 
+    /**
+     * {@link #tripInfo} for the trips of one feed. Thousands of trips share a headsign, and a feed may have dozens of
+     * rules for them, so what a headsign becomes is kept.
+     */
+    private record TripInfos(String source, TwoLanguageNames names, Map<String, String> shownHeadsigns,
+                             Map<String, Boolean> stationWords) {
+
+        TripInfo of(String shortName, String category, String headsign, RailRoute route) {
+            // Not computeIfAbsent: it forgets the headsigns that the rules clear, and would run them per trip
+            if (headsign != null && !shownHeadsigns.containsKey(headsign)) {
+                shownHeadsigns.put(headsign, shownHeadsign(source, names.english(source, headsign)));
+            }
+            return tripInfo(source, shortName, NAME_RULES.category(source, category), shownHeadsigns.get(headsign),
+                    route, text -> stationWords.computeIfAbsent(text, StationNameVariants::isOnlyAStationWord));
+        }
+    }
+
     private RailTripReader() {}
 
     /** route ID -> route, for rail routes only. */
@@ -121,11 +138,7 @@ final class RailTripReader {
         KnownIds routeIds = new KnownIds(railRoutes.keySet());
         GtfsCsvReader.SharedTexts services = new GtfsCsvReader.SharedTexts();
         GtfsCsvReader.SharedTexts headsigns = new GtfsCsvReader.SharedTexts();
-        // Thousands of trips share a headsign, and a feed may have dozens of rules for them
-        Map<String, String> shownHeadsigns = new HashMap<>();
-        Map<String, Boolean> stationWords = new HashMap<>();
-        Predicate<String> isStationWord =
-                text -> stationWords.computeIfAbsent(text, StationNameVariants::isOnlyAStationWord);
+        TripInfos tripInfos = new TripInfos(source, names, new HashMap<>(), new HashMap<>());
         GtfsCsvReader.SharedTexts categories = new GtfsCsvReader.SharedTexts();
         GtfsCsvReader.SharedTexts blocks = new GtfsCsvReader.SharedTexts();
         try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "trips.txt")) {
@@ -146,13 +159,7 @@ final class RailTripReader {
                 RailRoute route = railRoutes.get(routeId);
                 String shortName = csv.text(shortNameCol);
                 String category = csv.sharedText(categoryCol, categories);
-                String headsign = csv.sharedText(headsignCol, headsigns);
-                // Not computeIfAbsent: it forgets the headsigns that the rules clear, and would run them per trip
-                if (headsign != null && !shownHeadsigns.containsKey(headsign)) {
-                    shownHeadsigns.put(headsign, shownHeadsign(source, names.english(source, headsign)));
-                }
-                TripInfo info = tripInfo(source, shortName, NAME_RULES.category(source, category),
-                        shownHeadsigns.get(headsign), route, isStationWord);
+                TripInfo info = tripInfos.of(shortName, category, csv.sharedText(headsignCol, headsigns), route);
                 String quality = csv.text(qualityCol);
                 String serviceId = csv.sharedText(serviceCol, services);
                 counter.count(routeId, tripId, serviceId);

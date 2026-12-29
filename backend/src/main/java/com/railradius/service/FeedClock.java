@@ -74,7 +74,7 @@ final class FeedClock {
     static Optional<ZoneId> zoneOf(String zoneId) {
         try {
             return Optional.of(ZoneId.of(zoneId));
-        } catch (DateTimeException e) {
+        } catch (DateTimeException _) {
             log.warn("  Unknown time zone '{}'", zoneId);
             return Optional.empty();
         }
