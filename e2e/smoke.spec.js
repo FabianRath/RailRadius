@@ -268,6 +268,28 @@ test.describe('in German', () => {
     });
 });
 
+test('the About list of countries loads again after a failed request, also back in its first mode', async ({ page }) => {
+    await page.route('**/api/coverage?mode=network', route => route.abort());
+    await openPage(page);
+    const countries = page.locator('#aboutCountries li');
+    const openAbout = async mode => {
+        await page.locator('#networkToggle').click();
+        await page.locator(`input[name="networkMode"][value="${mode}"]`).check();
+        await page.locator('#networkToggle').click();
+        await page.locator('#aboutOpen').click();
+    };
+    await openAbout('live');
+    await expect(countries).toContainText(['Austria']);
+    await page.locator('#aboutClose').click();
+    await openAbout('network');
+    await expect(countries).toHaveText(['Country list unavailable']);
+    await page.locator('#aboutClose').click();
+
+    await openAbout('live');
+
+    await expect(countries).toContainText(['Austria']);
+});
+
 test('the changes go up to 10, which a phone shows whole', async ({ page }) => {
     await page.setViewportSize(NARROW_PHONE);
     await openPage(page);
