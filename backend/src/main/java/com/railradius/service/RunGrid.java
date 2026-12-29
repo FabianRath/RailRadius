@@ -11,7 +11,7 @@ import java.util.stream.LongStream;
  */
 final class RunGrid {
 
-    // Run r holds the points runStart[r] .. runStart[r + 1])
+    // Run r holds the points runStart[r] .. runStart[r + 1] - 1
     private final int[] runStart;
     private final CellGrid runs;
 
