@@ -11,7 +11,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
-import java.util.function.ToDoubleFunction;
 
 /**
  * Merges a feed's stops abroad into the local feed's station. A feed's home country is where most of its stations
@@ -82,18 +81,17 @@ final class ForeignStopSnapper {
                                                   PointGrid<Station> grid,
                                                   Map<String, String> homeBySource, StationMerges merges,
                                                   StationNameMatcher nameMatcher) {
-        ToDoubleFunction<Station> distance = stop::metersTo;
         List<Station> local = grid.near(stop.getLatitude(), stop.getLongitude()).stream()
                 .filter(candidate -> country.equals(homeBySource.get(StopIds.source(candidate.getId()))))
                 .filter(candidate -> !merges.isAlias(candidate))
-                .filter(candidate -> distance.applyAsDouble(candidate) <= MAX_SAME_NAME_SNAP_DISTANCE_METERS)
+                .filter(candidate -> stop.metersTo(candidate) <= MAX_SAME_NAME_SNAP_DISTANCE_METERS)
                 .filter(isPassengerStop)
-                .sorted(Comparator.comparingDouble(distance))
+                .sorted(Comparator.comparingDouble(stop::metersTo))
                 .toList();
         return local.stream()
                 .filter(candidate -> nameMatcher.sameName(stop.getName(), candidate.getName()))
                 .findFirst()
                 .or(() -> local.stream().findFirst()
-                        .filter(nearest -> distance.applyAsDouble(nearest) <= MAX_SNAP_DISTANCE_METERS));
+                        .filter(nearest -> stop.metersTo(nearest) <= MAX_SNAP_DISTANCE_METERS));
     }
 }

@@ -293,10 +293,7 @@ class DataRefresh {
     int check(LocalDate today) throws IOException {
         List<String> feeds = zipSources();
         RefreshState state = readState();
-        StoreComparison comparison = null;
-        if (Files.exists(servedStore)) {
-            comparison = compare(feeds, today);
-        }
+        StoreComparison comparison = Files.exists(servedStore) ? compare(feeds, today) : null;
         RefreshReport report = new RefreshReport(today, scriptName, state, feeds, registry.all(), comparison,
                 newFlags(), stationSanity.report().getUnusedOverrides(), leftOutTrips());
         write(report.text());

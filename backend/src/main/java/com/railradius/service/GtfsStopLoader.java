@@ -29,16 +29,10 @@ public class GtfsStopLoader {
     // ~150 m: same-name stops of one feed closer than this are one station
     private static final double SAME_NAME_STOP_RADIUS_DEG = 0.0015;
 
-    private static final List<Pattern> ARRIVAL_DEPARTURE_PATTERNS = List.of(
-        Pattern.compile("_ARRIVAL$", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("_DEPARTURE$", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("_ARR$", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("_DEP$", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("^ARRIVAL_", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("^DEPARTURE_", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("^ARR_", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("^DEP_", Pattern.CASE_INSENSITIVE)
-    );
+    private static final List<Pattern> ARRIVAL_DEPARTURE_PATTERNS = Stream.of(
+                    "_ARRIVAL$", "_DEPARTURE$", "_ARR$", "_DEP$", "^ARRIVAL_", "^DEPARTURE_", "^ARR_", "^DEP_")
+            .map(regex -> Pattern.compile(regex, Pattern.CASE_INSENSITIVE))
+            .toList();
 
     private final StationOverrides overrides = new StationOverrides();
 
