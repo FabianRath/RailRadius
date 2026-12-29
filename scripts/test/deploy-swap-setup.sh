@@ -19,7 +19,8 @@ run() {
   : > "$calls"
   PATH="$bin:$PATH" DEPLOY_ROOT=$root DEPLOY_HEALTH_TIMEOUT=${health_timeout:-2} DEPLOY_POLL_SECONDS=0.1 scripts/deploy-swap.sh "$@"
 }
-sums() { (cd "$incoming" && sha256sum -- $(ls | grep -vx SHA256SUMS) > SHA256SUMS); }
+# No input: with no file to name, sha256sum would read it, and wait for ever in a terminal
+sums() { (cd "$incoming" && sha256sum -- $(ls | grep -vx SHA256SUMS) > SHA256SUMS < /dev/null); }
 upload() { # upload <name> <content>...
   while (( $# )); do printf '%s' "$2" > "$incoming/$1"; shift 2; done
   sums
