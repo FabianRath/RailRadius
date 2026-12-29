@@ -171,9 +171,13 @@ final class OsmPbfBlock {
         groupEnds[groupCount++] = group.end();
     }
 
+    /** Makes room for a blob's content; the array of the block before is kept if it is large enough. */
+    private void resize(int bytes) {
+        if (data.length < bytes) data = new byte[bytes];
+        size = bytes;
+    }
+
     private void inflate(byte[] file, int start, int length) throws IOException {
-        byte[] content = data;
-        data = file;
         ProtobufCursor blob = new ProtobufCursor().at(file, start, start + length), bytes = new ProtobufCursor();
         int rawSize = -1, zlibStart = -1, zlibEnd = -1;
         while (blob.next()) {
@@ -186,8 +190,7 @@ final class OsmPbfBlock {
                 }
                 case Blob.RAW -> {
                     blob.open(bytes);
-                    size = bytes.end() - bytes.start();
-                    data = content.length < size ? new byte[size] : content;
+                    resize(bytes.end() - bytes.start());
                     System.arraycopy(file, bytes.start(), data, 0, size);
                     return;
                 }
@@ -195,8 +198,7 @@ final class OsmPbfBlock {
             }
         }
         if (zlibStart < 0 || rawSize < 0) throw new IOException("A block is neither raw nor zlib-compressed");
-        data = content.length < rawSize ? new byte[rawSize] : content;
-        size = rawSize;
+        resize(rawSize);
         inflater.reset();
         inflater.setInput(file, zlibStart, zlibEnd - zlibStart);
         try {
