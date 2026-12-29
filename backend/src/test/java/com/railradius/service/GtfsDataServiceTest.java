@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
@@ -55,6 +56,18 @@ class GtfsDataServiceTest {
         kappaLambda = GtfsTestFixtures.network(tempDir.resolve("kappa-lambda"), "kappa", "lambda");
         eta = GtfsTestFixtures.network(tempDir.resolve("eta"), "eta");
         omega = GtfsTestFixtures.load(tempDir.resolve("omega"), "omega");
+    }
+
+    @Test
+    void aLoadThatEndsWithAnErrorIsNotLeftRunning(@TempDir Path dir) throws Exception {
+        Executor outOfMemory = task -> {
+            throw new OutOfMemoryError("test");
+        };
+        GtfsDataService service = GtfsTestFixtures.dataService(dir, new TransitGraph(), outOfMemory, "zeta");
+
+        assertThatThrownBy(service::loadFromFiles).isInstanceOf(OutOfMemoryError.class);
+
+        assertThat(service.getLoadStatus().getPhase()).isEqualTo("FAILED");
     }
 
     // F25: a fresh checkout starts without zips, so the feeds can be downloaded in the running app

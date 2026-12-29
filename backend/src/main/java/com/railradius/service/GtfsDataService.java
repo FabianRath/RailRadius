@@ -86,13 +86,14 @@ public class GtfsDataService {
         log.info("Scanning directory: {}", gtfsDirectory.path());
         // The graph from before is served until the new one is built, and stays if the load fails (#17)
         loadProgress.start();
+        boolean served = false;
         try {
             loadingNetwork = new RailNetwork();
             serve(storeBuilder.build(gtfsDirectory.path(), loadingNetwork, loadProgress, graph.todayEpochDay()));
-        } catch (RuntimeException e) {
-            loadProgress.enter(GtfsLoadProgress.Phase.FAILED);
-            throw e;
+            served = true;
         } finally {
+            // Also after an Error, such as out of memory: else the load stays running for the admin panel
+            if (!served) loadProgress.enter(GtfsLoadProgress.Phase.FAILED);
             loadingNetwork = null;
             collectGarbage.run();
         }
