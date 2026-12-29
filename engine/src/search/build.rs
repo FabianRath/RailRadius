@@ -1,5 +1,5 @@
-//! Building a [`Timetable`] in one go: the source's trips are read in order, twice, and every array gets its final size
-//! at once, as WebAssembly's memory never shrinks. What concerns a trip's stops is held in one number, a bit per stop.
+//! Building a [`Timetable`] in one go: the source's trips are read in order, three times (count, ride, twins), and
+//! every array gets its final size at once, as WebAssembly's memory never shrinks. What concerns a trip's stops is held in one number, a bit per stop.
 //!
 //! The work per trip and per station sits in functions of its own that are not inlined: the browser compiles a function
 //! well only once it is called again and again, and a call that is running stays on the slow code.
@@ -124,8 +124,13 @@ impl Stops {
     /// Something happens at a stop that no ride does: a departure or arrival a twin may have, or a leg is missing.
     #[inline(always)]
     fn is_odd(&self, trip: &SourceTrip) -> bool {
-        let without_leg = first_bits(trip.stop_count) & !1 & !(self.leaves << 1);
-        self.leaves & self.may_board & !self.departs | self.may_alight & !self.arrives | without_leg != 0
+        self.leaves & self.may_board & !self.departs | self.may_alight & !self.arrives | self.without_leg(trip) != 0
+    }
+
+    /// The stops no leg leads to, though not the first.
+    #[inline(always)]
+    fn without_leg(&self, trip: &SourceTrip) -> u128 {
+        first_bits(trip.stop_count) & !1 & !(self.leaves << 1)
     }
 }
 
@@ -230,7 +235,7 @@ impl<S: Source> Builder<'_, S> {
         self.table.add_up_minutes()?;
         self.table.gaps.sort_unstable();
         self.table.shrink();
-        Some(()).filter(|()| self.table.trip_id.len() <= MAX_TRIPS)
+        (self.table.trip_id.len() <= MAX_TRIPS).then_some(())
     }
 
     fn is_ridden(&self, trip: &SourceTrip) -> bool {
@@ -423,8 +428,7 @@ impl<S: Source> Builder<'_, S> {
             }
             self.add_trip(trip, &stops, false);
         }
-        let later = first_bits(trip.stop_count) & !1;
-        self.table.gaps.extend(bits_of(later & !(stops.leaves << 1)).map(place_of));
+        self.table.gaps.extend(bits_of(stops.without_leg(trip)).map(place_of));
         let not_ridden = if is_ridden { !stops.arrives } else { !0 };
         for stop in bits_of(stops.may_alight & stops.leaves << 1 & not_ridden) {
             let (station, seconds) = (source.station_at(trip.first_sequence_stop + stop), self.times.arrivals[stop]);
