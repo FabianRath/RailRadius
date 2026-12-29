@@ -50,26 +50,28 @@ export function initSearch() {
         const item = e.target.closest('.station-item');
         if (item) pickItem(item);
     });
-    // The list covers the map, so it closes like a dropdown; stopPropagation keeps Escape from also closing the journey
-    searchInput.addEventListener('keydown', e => {
-        // While an input method composes a word (Japanese), its keys are not for the list. In Safari until 2026 the
-        // Enter that ends the word came after the composition, told only by its keyCode (WebKit bug 165004)
-        if (e.isComposing || e.keyCode === INPUT_METHOD_KEY) return;
-        if (e.key === 'Escape') {
-            e.stopPropagation();
-            closeResults();
-        } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-            const items = resultItems();
-            if (items.length === 0) return;
-            e.preventDefault();
-            markItem(nextMarked(items.indexOf(markedItem()), e.key === 'ArrowDown' ? 1 : -1, items.length));
-        } else if (e.key === 'Enter') {
-            settleStation();
-        }
-    });
+    searchInput.addEventListener('keydown', onSearchKey);
     document.addEventListener('click', e => {
         if (!searchCell.contains(e.target)) closeResults();
     });
+}
+
+// The list covers the map, so it closes like a dropdown; stopPropagation keeps Escape from also closing the journey
+function onSearchKey(e) {
+    // While an input method composes a word (Japanese), its keys are not for the list. In Safari until 2026 the
+    // Enter that ends the word came after the composition, told only by its keyCode (WebKit bug 165004)
+    if (e.isComposing || e.keyCode === INPUT_METHOD_KEY) return;
+    if (e.key === 'Escape') {
+        e.stopPropagation();
+        closeResults();
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const items = resultItems();
+        if (items.length === 0) return;
+        e.preventDefault();
+        markItem(nextMarked(items.indexOf(markedItem()), e.key === 'ArrowDown' ? 1 : -1, items.length));
+    } else if (e.key === 'Enter') {
+        settleStation();
+    }
 }
 
 /**
