@@ -38,13 +38,14 @@ test('the journey limit is cut to whole minutes like the server does, none is no
 });
 
 test('the browser matches the server only with the same data, engine and today', () => {
-    const server = { version: 'aaaa', engineVersion: 'eeee', today: '2026-11-24', path: '/x', sizeBytes: 1 };
+    const region = { version: 'aaaa', path: '/x', sizeBytes: 1 };
+    const server = { engineVersion: 'eeee', today: '2026-11-24' };
     const loaded = { version: 'aaaa', engineVersion: 'eeee', today: '2026-11-24' };
-    assert.equal(matchesServer(loaded, server), true);
-    assert.equal(matchesServer({ ...loaded, version: 'bbbb' }, server), false);
-    assert.equal(matchesServer({ ...loaded, engineVersion: 'ffff' }, server), false);
-    assert.equal(matchesServer({ ...loaded, today: '2026-11-25' }, server), false);
-    assert.equal(matchesServer(null, server), false);
+    assert.equal(matchesServer(loaded, region, server), true);
+    assert.equal(matchesServer({ ...loaded, version: 'bbbb' }, region, server), false);
+    assert.equal(matchesServer({ ...loaded, engineVersion: 'ffff' }, region, server), false);
+    assert.equal(matchesServer({ ...loaded, today: '2026-11-25' }, region, server), false);
+    assert.equal(matchesServer(null, region, server), false);
 });
 
 test('a content version is the first 8 bytes of the SHA-256 in hex, as the server names files', async () => {
