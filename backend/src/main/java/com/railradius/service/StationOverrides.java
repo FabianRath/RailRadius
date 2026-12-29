@@ -4,6 +4,7 @@ import com.railradius.util.ResourceLines;
 
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -59,28 +60,28 @@ final class StationOverrides {
 
     // Format: source;raw stop ID; then move;lat;lon or hide or checked or merge;canonical stop ID or english;name
     private static Override parse(String line, String group) {
-        String[] fields = line.split(";");
-        if (fields.length < ACTION_ONLY_FIELDS) throw new IllegalStateException("Invalid station override: " + line);
-        String source = fields[0].strip();
-        String rawStopId = fields[1].strip();
-        String action = fields[2].strip();
-        if (action.equals("hide") && fields.length == ACTION_ONLY_FIELDS) {
+        List<String> fields = ResourceLines.fields(line);
+        if (fields.size() < ACTION_ONLY_FIELDS) throw new IllegalStateException("Invalid station override: " + line);
+        String source = fields.get(0);
+        String rawStopId = fields.get(1);
+        String action = fields.get(2);
+        if (action.equals("hide") && fields.size() == ACTION_ONLY_FIELDS) {
             return new Override(source, rawStopId, Action.HIDE, Double.NaN, Double.NaN, null, null, group);
         }
-        if (action.equals("checked") && fields.length == ACTION_ONLY_FIELDS) {
+        if (action.equals("checked") && fields.size() == ACTION_ONLY_FIELDS) {
             return new Override(source, rawStopId, Action.CHECKED, Double.NaN, Double.NaN, null, null, group);
         }
-        if (action.equals("merge") && fields.length == MERGE_FIELDS) {
-            return new Override(source, rawStopId, Action.MERGE, Double.NaN, Double.NaN, fields[3].strip(),
+        if (action.equals("merge") && fields.size() == MERGE_FIELDS) {
+            return new Override(source, rawStopId, Action.MERGE, Double.NaN, Double.NaN, fields.get(3),
                     null, group);
         }
-        if (action.equals("english") && fields.length == ENGLISH_FIELDS) {
-            return new Override(source, rawStopId, Action.ENGLISH, Double.NaN, Double.NaN, null, fields[3].strip(),
+        if (action.equals("english") && fields.size() == ENGLISH_FIELDS) {
+            return new Override(source, rawStopId, Action.ENGLISH, Double.NaN, Double.NaN, null, fields.get(3),
                     group);
         }
-        if (action.equals("move") && fields.length == MOVE_FIELDS) {
+        if (action.equals("move") && fields.size() == MOVE_FIELDS) {
             return new Override(source, rawStopId, Action.MOVE,
-                    Double.parseDouble(fields[3].strip()), Double.parseDouble(fields[4].strip()), null, null,
+                    Double.parseDouble(fields.get(3)), Double.parseDouble(fields.get(4)), null, null,
                     group);
         }
         throw new IllegalStateException("Invalid station override: " + line);

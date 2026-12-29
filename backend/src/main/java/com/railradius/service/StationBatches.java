@@ -60,7 +60,7 @@ final class StationBatches {
 
     private static boolean hasLabel(ServedGraph served, String labelledRegion, ReachableStationSummary found) {
         Station station = served.stations().get(found.getStopId());
-        return station != null && StationLabels.has(station)
+        return station != null && station.hasCoordinates()
                 && StoreRegion.regionOf(served, station.getId()).equals(labelledRegion);
     }
 

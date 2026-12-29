@@ -2,7 +2,6 @@ package com.railradius.service;
 
 import com.railradius.util.ResourceLines;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -58,14 +57,14 @@ final class TrainCategories {
 
     // Format: source;column
     private static List<String> parseColumn(String line) {
-        List<String> fields = Arrays.stream(line.split(";")).map(String::strip).toList();
+        List<String> fields = ResourceLines.fields(line);
         if (fields.size() != COLUMN_FIELDS) throw new IllegalStateException("Invalid category column: " + line);
         return fields;
     }
 
     // Format: source;agency_name;route_type;category[;route_short_name...]
     private static Rule parseRule(String line) {
-        List<String> fields = Arrays.stream(line.split(";")).map(String::strip).toList();
+        List<String> fields = ResourceLines.fields(line);
         if (fields.size() < MIN_RULE_FIELDS) throw new IllegalStateException("Incomplete train category: " + line);
         return new Rule(fields.get(0), fields.get(1), Integer.parseInt(fields.get(2)), fields.get(3),
                 Set.copyOf(fields.subList(MIN_RULE_FIELDS, fields.size())));

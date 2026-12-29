@@ -1,6 +1,7 @@
 package com.railradius.service;
 
 import com.railradius.model.Station;
+import com.railradius.util.ContentVersion;
 import com.railradius.util.Coordinates;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,7 +42,6 @@ public class StationNameLocalizer {
     // The 3×3 cells around a station cover the radius up to about 60° north
     private static final double PLACE_CELL_SIZE_DEG = 0.4;
     private static final double OSM_STATION_CELL_SIZE_DEG = 0.01;
-    private static final String LETTER_OR_DIGIT = "[\\p{L}\\p{N}]";
 
     private final StationNameData data;
     private final PointGrid<StationNameData.Place> places;
@@ -77,7 +77,7 @@ public class StationNameLocalizer {
 
     String localized(Station station, String language) {
         String name = station.getName();
-        if (name == null || station.getLatitude() == null || station.getLongitude() == null) return name;
+        if (name == null || !station.hasCoordinates()) return name;
         String country = station.getCountry();
         String romanized = Romanization.romanize(name, country);
         String latin = Romanization.hasLatinLetter(romanized) ? romanized
@@ -136,8 +136,8 @@ public class StationNameLocalizer {
 
     /** The text as a whole word run, in any case: "Wien" in "Wien Hbf", not in "Wiener Neustadt". */
     static Pattern word(String text) {
-        return Pattern.compile("(?<!" + LETTER_OR_DIGIT + ")" + Pattern.quote(text)
-                + "(?!" + LETTER_OR_DIGIT + ")", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+        return Pattern.compile(StationNameVariants.wholeWordRegex(text),
+                Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     }
 
     private static double distanceMeters(Station station, double latitude, double longitude) {
@@ -152,7 +152,7 @@ public class StationNameLocalizer {
         }
         try {
             StationNameData data = StationNameData.read(file);
-            BuildInfo.log(file, JsonFiles.contentHash(file));
+            BuildInfo.log(file, ContentVersion.sha256(List.of(file)));
             log.info("Station name data: {} places and {} stations in {}", data.places().size(),
                     data.stations().size(), data.languages());
             return data;

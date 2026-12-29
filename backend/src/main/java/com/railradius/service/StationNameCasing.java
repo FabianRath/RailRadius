@@ -82,13 +82,7 @@ final class StationNameCasing {
     }
 
     private static Locale agencyLocale(ZipFile zipFile) throws IOException {
-        try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "agency.txt")) {
-            int langCol = csv.column("agency_lang");
-            while (csv.next()) {
-                String lang = csv.text(langCol);
-                if (lang != null) return Locale.forLanguageTag(lang);
-            }
-        }
-        return Locale.ROOT;
+        return GtfsCsvReader.firstValue(zipFile, "agency.txt", "agency_lang")
+                .map(Locale::forLanguageTag).orElse(Locale.ROOT);
     }
 }

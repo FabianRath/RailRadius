@@ -1,7 +1,6 @@
 package com.railradius.service;
 
 import com.railradius.model.Station;
-import com.railradius.util.Coordinates;
 import com.railradius.util.StopIds;
 import lombok.extern.slf4j.Slf4j;
 
@@ -57,7 +56,7 @@ final class ForeignStopSnapper {
                 continue;
             }
             localStation(stop, country, isPassengerStop, grid, homeBySource, merges, nameMatcher)
-                    .ifPresent(local -> snaps.add(new Snap(stop, local, distanceMeters(stop, local))));
+                    .ifPresent(local -> snaps.add(new Snap(stop, local, stop.metersTo(local))));
         }
         snaps.sort(Comparator.comparingDouble(Snap::distanceMeters));
         int snapped = 0;
@@ -82,7 +81,7 @@ final class ForeignStopSnapper {
                                                   PointGrid<Station> grid,
                                                   Map<String, String> homeBySource, StationMerges merges,
                                                   StationNameMatcher nameMatcher) {
-        ToDoubleFunction<Station> distance = candidate -> distanceMeters(stop, candidate);
+        ToDoubleFunction<Station> distance = stop::metersTo;
         List<Station> local = grid.near(stop.getLatitude(), stop.getLongitude()).stream()
                 .filter(candidate -> country.equals(homeBySource.get(StopIds.source(candidate.getId()))))
                 .filter(candidate -> !merges.isAlias(candidate))
@@ -95,10 +94,5 @@ final class ForeignStopSnapper {
                 .findFirst()
                 .or(() -> local.stream().findFirst()
                         .filter(nearest -> distance.applyAsDouble(nearest) <= MAX_SNAP_DISTANCE_METERS));
-    }
-
-    private static double distanceMeters(Station stop, Station other) {
-        return Coordinates.distanceMeters(stop.getLatitude(), stop.getLongitude(), other.getLatitude(),
-                other.getLongitude());
     }
 }

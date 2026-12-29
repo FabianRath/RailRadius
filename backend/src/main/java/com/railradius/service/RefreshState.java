@@ -1,6 +1,5 @@
 package com.railradius.service;
 
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
@@ -55,11 +54,7 @@ record RefreshState(Map<String, Feed> feeds) {
     }
 
     void write(Path file) throws IOException {
-        try {
-            JsonFiles.write(JSON.writerWithDefaultPrettyPrinter(), this, file);
-        } catch (JacksonException e) {
-            throw new IOException("Could not write " + file, e);
-        }
+        JsonFiles.write(JSON.writerWithDefaultPrettyPrinter(), this, file);
     }
 
     Feed feed(String source) {

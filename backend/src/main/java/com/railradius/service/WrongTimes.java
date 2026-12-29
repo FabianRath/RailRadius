@@ -1,7 +1,6 @@
 package com.railradius.service;
 
 import com.railradius.model.Station;
-import com.railradius.util.Coordinates;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.BitSet;
@@ -35,8 +34,7 @@ final class WrongTimes {
         for (int edge = 0; edge < metersByEdge.length; edge++) {
             Station from = stations.get(edges.from(edge));
             Station to = stations.get(edges.to(edge));
-            metersByEdge[edge] = Coordinates.distanceMeters(from.getLatitude(), from.getLongitude(), to.getLatitude(),
-                    to.getLongitude());
+            metersByEdge[edge] = from.metersTo(to);
         }
         BitSet tooFast = new BitSet();
         doubtful = new BitSet();

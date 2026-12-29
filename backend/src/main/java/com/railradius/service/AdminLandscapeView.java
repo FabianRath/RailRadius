@@ -73,7 +73,7 @@ public class AdminLandscapeView {
     }
 
     private static boolean isInEurope(Station station) {
-        return station != null && station.getLatitude() != null && station.getLongitude() != null
+        return station != null && station.hasCoordinates()
                 && station.getLatitude() > MIN_LAT && station.getLatitude() < MAX_LAT
                 && station.getLongitude() > MIN_LON && station.getLongitude() < MAX_LON;
     }

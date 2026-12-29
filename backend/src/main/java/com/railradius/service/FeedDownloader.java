@@ -3,6 +3,7 @@ package com.railradius.service;
 import com.railradius.service.FeedRegistry.FeedSource;
 import com.railradius.service.FeedRegistry.FeedUrl;
 import com.railradius.util.FeedFiles;
+import com.railradius.util.PartFiles;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -36,7 +37,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.ZipException;
 import java.util.zip.ZipFile;
@@ -61,7 +61,6 @@ public class FeedDownloader {
             List.of("stops.txt", "stop_times.txt", "trips.txt", "routes.txt");
     // An error text can quote the address, such as a redirect's: it may hold a key and is not published
     private static final Pattern URL = Pattern.compile("\\b[a-z]+://\\S+", Pattern.CASE_INSENSITIVE);
-    private static final String PART_SUFFIX = ".part";
     static final String PREVIOUS_DIRECTORY = "previous";
 
     // Fills in ${...} settings in feed headers, so credentials stay out of gtfs-feeds.txt
@@ -103,7 +102,7 @@ public class FeedDownloader {
     Replacement replace(FeedSource feed, Path target, LocalDate today) throws IOException, InterruptedException {
         // A fresh checkout has no GTFS directory yet
         Files.createDirectories(target.getParent());
-        Path download = target.resolveSibling(target.getFileName() + PART_SUFFIX);
+        Path download = PartFiles.partOf(target);
         List<String> rejections = new ArrayList<>();
         try {
             for (FeedUrl registered : feed.urls()) {
@@ -180,7 +179,7 @@ public class FeedDownloader {
             for (FeedBundle.Part part : parts) {
                 String partSource = FeedFiles.partSource(source, part.name());
                 Path partTarget = target.resolveSibling(FeedFiles.zipName(partSource));
-                Path file = partTarget.resolveSibling(partTarget.getFileName() + PART_SUFFIX);
+                Path file = PartFiles.partOf(partTarget);
                 boolean isRail = false;
                 try {
                     FeedBundle.extract(zipFile, part, file);
@@ -223,21 +222,20 @@ public class FeedDownloader {
             targets.add(candidate.target());
         }
         Path directory = candidates.getFirst().target().getParent();
-        try (Stream<Path> files = Files.list(directory)) {
-            for (Path zip : files.filter(path -> isZipOf(feed, path) && !targets.contains(path)).toList()) {
-                retire(zip);
-            }
+        for (Path zip : FeedFiles.zips(directory)) {
+            if (FeedFiles.isOfFeed(zip, feed) && !targets.contains(zip)) retire(zip);
         }
     }
 
-    private static boolean isZipOf(String feed, Path path) {
-        String fileName = path.getFileName().toString();
-        return FeedFiles.isZip(fileName) && FeedFiles.feedOfZip(fileName).equals(feed);
+    /** Where the version of a zip before the one in use is kept. */
+    static Path previousZip(Path zip) {
+        return zip.resolveSibling(PREVIOUS_DIRECTORY).resolve(zip.getFileName());
     }
 
     private static void retire(Path zip) throws IOException {
-        Path previous = Files.createDirectories(zip.resolveSibling(PREVIOUS_DIRECTORY));
-        Files.move(zip, previous.resolve(zip.getFileName()), StandardCopyOption.REPLACE_EXISTING);
+        Path previous = previousZip(zip);
+        Files.createDirectories(previous.getParent());
+        Files.move(zip, previous, StandardCopyOption.REPLACE_EXISTING);
     }
 
     private Fetched download(String source, FeedUrl url, Path file, Validators known)

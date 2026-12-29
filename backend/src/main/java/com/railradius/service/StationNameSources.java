@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.util.ContentVersion;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
@@ -46,7 +47,6 @@ public final class StationNameSources {
     private static final Set<Kind> TITLED = Set.of(Kind.CITY, Kind.TOWN);
     private static final String NAME = "name", NAME_PREFIX = "name:", WIKIDATA = "wikidata", RAILWAY = "railway",
             PLACE = "place";
-    private static final Pattern WIKIDATA_ID = Pattern.compile("Q[1-9][0-9]*");
     // A bracket, a comma part or a canton code at the end of a title, which tell places of one name apart
     private static final Pattern TITLE_SUFFIX = Pattern.compile(" \\([^)]*\\)$|, .*$| [A-Z]{2}$");
     private static final double DEGREES_E7 = 1e7;
@@ -108,7 +108,7 @@ public final class StationNameSources {
                 wikidataIds.size()));
         StationNameData data = data(nodes, titles, languages);
         data.write(dataFile);
-        BuildInfo.write(dataFile, JsonFiles.contentHash(dataFile), extracts);
+        BuildInfo.write(dataFile, ContentVersion.sha256(List.of(dataFile)), extracts);
         stamp.write(files, titles.freshUntil(wikidataIds));
         log.info("Station name data: {} places named otherwise, {} stations with a Latin name, in {}",
                 data.places().size(), data.stations().size(), dataFile);
@@ -217,7 +217,7 @@ public final class StationNameSources {
             if (key.startsWith(NAME_PREFIX)) namesByLanguage.put(key.substring(NAME_PREFIX.length()), value);
         });
         Optional<String> wikidataId = Optional.ofNullable(tags.get(WIKIDATA)).map(String::strip)
-                .filter(id -> WIKIDATA_ID.matcher(id).matches());
+                .filter(id -> WikidataSitelinks.WIKIDATA_ID.matcher(id).matches());
         return Optional.of(new NamedNode(kind, latE7, lonE7, name, Map.copyOf(namesByLanguage), wikidataId));
     }
 }

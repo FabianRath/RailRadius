@@ -1,6 +1,5 @@
 package com.railradius.service;
 
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
@@ -47,11 +46,7 @@ final class WikipediaTitles {
     static WikipediaTitles read(Path file) throws IOException {
         WikipediaTitles titles = new WikipediaTitles();
         if (!Files.isRegularFile(file)) return titles;
-        try {
-            titles.entries.putAll(JSON.readValue(file.toFile(), CacheFile.class).entries());
-        } catch (JacksonException e) {
-            throw new IOException("Could not read the Wikipedia titles " + file, e);
-        }
+        titles.entries.putAll(JsonFiles.read(JSON, file, CacheFile.class).entries());
         return titles;
     }
 

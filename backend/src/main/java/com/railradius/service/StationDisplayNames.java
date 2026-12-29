@@ -108,7 +108,7 @@ class StationDisplayNames {
         Map<String, List<Station>> byName = new HashMap<>();
         for (Station station : stations) {
             String name = shown.get(station.getId());
-            if (name == null || station.getLatitude() == null || station.getLongitude() == null) continue;
+            if (name == null || !station.hasCoordinates()) continue;
             byName.computeIfAbsent(name, k -> new ArrayList<>()).add(station);
         }
         for (List<Station> sameName : byName.values()) {

@@ -2,7 +2,6 @@ package com.railradius.service;
 
 import com.railradius.util.ResourceLines;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -29,7 +28,7 @@ final class TwoLanguageNames {
     TwoLanguageNames() {
         // Format: source[;prefix...]
         prefixesBySource = ResourceLines.read(RESOURCE).stream()
-                .map(line -> Arrays.stream(line.split(SEPARATOR)).map(String::strip).toList())
+                .map(ResourceLines::fields)
                 .collect(Collectors.toUnmodifiableMap(List::getFirst, fields -> fields.subList(1, fields.size())));
     }
 

@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /** Reads the hand-maintained {@code .txt} config files on the classpath, and the bench station list. */
@@ -28,11 +29,7 @@ public final class ResourceLines {
 
     /** Like {@link #readUnderHeadings(String)}, for a file. */
     public static List<HeadedLine> readUnderHeadings(Path file) {
-        try (BufferedReader reader = Files.newBufferedReader(file)) {
-            return underHeadings(reader.lines().map(String::strip).toList());
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        return underHeadings(readRaw(file));
     }
 
     private static List<HeadedLine> underHeadings(List<String> rawLines) {
@@ -50,7 +47,17 @@ public final class ResourceLines {
 
     /** The resource's lines without blank lines and # comments. */
     public static List<String> read(String resource) {
-        return readRaw(resource).stream().filter(line -> !isBlankOrComment(line)).toList();
+        return withoutComments(readRaw(resource));
+    }
+
+    /** Like {@link #read(String)}, for a file. */
+    public static List<String> read(Path file) {
+        return withoutComments(readRaw(file));
+    }
+
+    /** The {@code ;} separated fields of a rule line, stripped; empty ones at the end are left out. */
+    public static List<String> fields(String line) {
+        return Arrays.stream(line.split(";")).map(String::strip).toList();
     }
 
     /** The resource's lines, stripped. */
@@ -64,20 +71,17 @@ public final class ResourceLines {
         }
     }
 
-    /** Like {@link #read(String)}, for a file. */
-    public static List<String> read(Path file) {
+    /** Like {@link #readRaw(String)}, for a file. */
+    private static List<String> readRaw(Path file) {
         try (BufferedReader reader = Files.newBufferedReader(file)) {
-            return withoutComments(reader);
+            return reader.lines().map(String::strip).toList();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
     }
 
-    private static List<String> withoutComments(BufferedReader reader) {
-        return reader.lines()
-                .map(String::strip)
-                .filter(line -> !isBlankOrComment(line))
-                .toList();
+    private static List<String> withoutComments(List<String> rawLines) {
+        return rawLines.stream().filter(line -> !isBlankOrComment(line)).toList();
     }
 
     private static boolean isBlankOrComment(String line) {

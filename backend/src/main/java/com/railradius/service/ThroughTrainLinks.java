@@ -2,7 +2,6 @@ package com.railradius.service;
 
 import com.railradius.model.Station;
 import com.railradius.service.MergedTrips.Trip;
-import com.railradius.util.Coordinates;
 import com.railradius.util.GtfsTime;
 import lombok.extern.slf4j.Slf4j;
 
@@ -355,11 +354,7 @@ final class ThroughTrainLinks {
         Station start = network.station(first.station(0));
         Station cut = network.station(second.station(0));
         Station end = network.station(second.lastStation());
-        return meters(start, end) < minWayForward * (meters(start, cut) + meters(cut, end));
-    }
-
-    private static double meters(Station from, Station to) {
-        return Coordinates.distanceMeters(from.getLatitude(), from.getLongitude(), to.getLatitude(), to.getLongitude());
+        return start.metersTo(end) < minWayForward * (start.metersTo(cut) + cut.metersTo(end));
     }
 
     /** A joined train obeys the rule for rare trains like any other ({@link RareTrainFilter}). */

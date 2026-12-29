@@ -86,6 +86,18 @@ final class GtfsCsvReader implements AutoCloseable {
         }
     }
 
+    /** The first value of the column that is not blank; empty also if the file or the column is missing. */
+    static Optional<String> firstValue(ZipFile zipFile, String fileName, String column) throws IOException {
+        try (GtfsCsvReader csv = open(zipFile, fileName)) {
+            int index = csv.column(column);
+            while (csv.next()) {
+                String value = csv.text(index);
+                if (value != null) return Optional.of(value);
+            }
+        }
+        return Optional.empty();
+    }
+
     /** The feed file, at the top level of the zip or inside one top-level folder (the ÖBB zip has one, B35). */
     static Optional<ZipEntry> findEntry(ZipFile zipFile, String fileName) {
         ZipEntry topLevel = zipFile.getEntry(fileName);

@@ -47,7 +47,7 @@ final class WikidataSitelinks {
     private static final int OK = 200, TOO_MANY_REQUESTS = 429, SERVER_ERROR = 500;
     private static final String ENTITY_PREFIX = "http://www.wikidata.org/entity/";
     // What goes into the query unquoted
-    private static final Pattern WIKIDATA_ID = Pattern.compile("Q[1-9][0-9]*");
+    static final Pattern WIKIDATA_ID = Pattern.compile("Q[1-9][0-9]*");
     private static final Pattern LANGUAGE = Pattern.compile("[a-z]{2,3}(-[a-z]+)*");
     private static final ObjectMapper JSON = new ObjectMapper();
 

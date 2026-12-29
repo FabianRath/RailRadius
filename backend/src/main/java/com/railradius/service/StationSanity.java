@@ -4,7 +4,6 @@ import com.railradius.dto.AppliedStationOverride;
 import com.railradius.dto.FlaggedStation;
 import com.railradius.dto.StationSanityReport;
 import com.railradius.model.Station;
-import com.railradius.util.Coordinates;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
@@ -170,8 +169,7 @@ public class StationSanity {
         for (int i = 0; i < edges.size(); i++) {
             Station from = network.station(edges.from(i));
             Station to = network.station(edges.to(i));
-            distanceMeters[i] = Coordinates.distanceMeters(from.getLatitude(), from.getLongitude(), to.getLatitude(),
-                    to.getLongitude());
+            distanceMeters[i] = from.metersTo(to);
             if (distanceMeters[i] >= MIN_SPEED_CHECK_DISTANCE_METERS) leftByLongEdge.set(edges.from(i));
         }
         Map<Integer, IntList> runSeconds = new HashMap<>();

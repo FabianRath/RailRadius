@@ -1,13 +1,8 @@
 package com.railradius.service;
 
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
+import com.railradius.util.ResourceLines;
+
 import java.text.Normalizer;
-import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -35,7 +30,7 @@ final class StationNameVariants {
     private final List<CityAlias> cityAliases;
 
     StationNameVariants() {
-        cityAliases = loadCityAliases();
+        cityAliases = ResourceLines.read(ALIAS_RESOURCE).stream().map(StationNameVariants::parseCityAlias).toList();
     }
 
     /** Lowercase, without accents, single spaces. Applied to names and queries alike. */
@@ -70,26 +65,17 @@ final class StationNameVariants {
         return result;
     }
 
-    private static List<CityAlias> loadCityAliases() {
-        try (InputStream in = StationNameVariants.class.getResourceAsStream(ALIAS_RESOURCE)) {
-            if (in == null) throw new IllegalStateException("Missing classpath resource " + ALIAS_RESOURCE);
-            BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
-            return reader.lines()
-                    .map(String::strip)
-                    .filter(line -> !line.isEmpty() && !line.startsWith("#"))
-                    .map(StationNameVariants::parseCityAlias)
-                    .toList();
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+    /** A regex for the text where no letter or digit touches it. */
+    static String wholeWordRegex(String text) {
+        return "(?<![\\p{L}\\p{N}])" + Pattern.quote(text) + "(?![\\p{L}\\p{N}])";
     }
 
     // Format: local;translation[;translation...]. A whole-word match keeps "wien" out of "wiener neustadt".
     private static CityAlias parseCityAlias(String line) {
-        List<String> names = Arrays.stream(line.split(";")).map(StationNameVariants::fold).toList();
+        List<String> names = ResourceLines.fields(line).stream().map(StationNameVariants::fold).toList();
         if (names.size() < 2) throw new IllegalStateException("City alias without translation: " + line);
         String localName = names.getFirst();
-        Pattern localWord = Pattern.compile("(?<![\\p{L}\\p{N}])" + Pattern.quote(localName) + "(?![\\p{L}\\p{N}])");
+        Pattern localWord = Pattern.compile(wholeWordRegex(localName));
         return new CityAlias(localName, localWord, names.subList(1, names.size()));
     }
 }

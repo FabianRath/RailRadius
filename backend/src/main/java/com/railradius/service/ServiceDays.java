@@ -98,6 +98,11 @@ public record ServiceDays(int firstWord, long[] words) {
         return count;
     }
 
+    /** On how many of the {@code days} days from {@code epochDay} on it runs; on all of them for {@link #EVERY_DAY}. */
+    int dayCountWithin(int epochDay, int days) {
+        return this == EVERY_DAY ? days : from(epochDay).before(epochDay + days).dayCount();
+    }
+
     /** The first day it runs; not defined for an empty service or {@link #EVERY_DAY}. */
     int firstEpochDay() {
         return firstWord * DAYS_PER_WORD + Long.numberOfTrailingZeros(words[0]);

@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.util.ContentVersion;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -372,7 +373,7 @@ class DataRefreshTest {
     /** The served store is the one built from the zips in use now. */
     private void deployed() throws IOException {
         List<Path> zips = List.of(zip());
-        BuildInfo.write(servedStore(), BinaryCacheStore.hash(zips), zips);
+        BuildInfo.write(servedStore(), ContentVersion.sha256(zips), zips);
     }
 
     private Path servedStore() {

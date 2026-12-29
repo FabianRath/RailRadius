@@ -1,7 +1,6 @@
 package com.railradius.service;
 
 import com.railradius.model.Station;
-import com.railradius.util.Coordinates;
 import com.railradius.util.StopIds;
 
 import java.util.Comparator;
@@ -25,6 +24,6 @@ record StationPair(Station s1, Station s2) {
     }
 
     double distanceMeters() {
-        return Coordinates.distanceMeters(s1.getLatitude(), s1.getLongitude(), s2.getLatitude(), s2.getLongitude());
+        return s1.metersTo(s2);
     }
 }

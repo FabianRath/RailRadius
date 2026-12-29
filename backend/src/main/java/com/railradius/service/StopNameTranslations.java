@@ -6,7 +6,6 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
 import java.util.zip.ZipFile;
 
 /**
@@ -21,7 +20,6 @@ record StopNameTranslations(Map<String, Set<String>> byStopId, Map<String, Set<S
     private static final String STOPS_TABLE = "stops";
     private static final String STOP_NAME_FIELD = "stop_name";
     private static final String ENGLISH = "en";
-    private static final Pattern LATIN_LETTER = Pattern.compile("\\p{IsLatin}");
 
     static StopNameTranslations load(ZipFile zipFile) throws IOException {
         StopNameTranslations translations = new StopNameTranslations(
@@ -75,7 +73,7 @@ record StopNameTranslations(Map<String, Set<String>> byStopId, Map<String, Set<S
 
     /** The name the station shows: its English translation if the feed's name has no Latin letter, else that name. */
     String displayName(String rawStopId, String stopName) {
-        if (stopName == null || LATIN_LETTER.matcher(stopName).find()) return stopName;
+        if (stopName == null || Romanization.hasLatinLetter(stopName)) return stopName;
         String english = englishByStopId.getOrDefault(rawStopId, englishByName.get(stopName));
         return english != null ? english : stopName;
     }

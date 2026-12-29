@@ -138,6 +138,6 @@ Package `com.railradius.<sub>` lives in `backend/src/main/java/com/railradius/<s
 | `GtfsTime` | util | Parse/format GTFS times, minute diffs by the clock (seconds cut from both times) with overnight wrap, the wait for a departure and the service day it is on (`waitSeconds`, `daysToDeparture`), clock minute of a time, duration text |
 | `StopIds` | util | Canonical `<source>:<rawId>` stop IDs |
 | `Step` | util | Work that one thread does and others wait for. Whatever it ends with, an `OutOfMemoryError` too, those who wait hear of it, as nothing is allocated for telling them |
-| `FeedFiles` | util | Feed zip names: `gtfs_<source>.zip` ↔ source; a bundled feed's parts are sources `<feed>.<part>` (`victoria.2`, file `gtfs_victoria.2.zip`), and `feed` gives the `gtfs-feeds.txt` feed of a source (`.` never occurs in one) |
-| `ResourceLines` | util | Lines of a classpath `.txt` config file, or of a file, without blanks and `#` comments; `readUnderHeadings` also gives each line the last `## ` heading above it |
-| `Coordinates` | util | Degree-box proximity check, distance in metres |
+| `FeedFiles` | util | Feed zip names: `gtfs_<source>.zip` ↔ source; a bundled feed's parts are sources `<feed>.<part>` (`victoria.2`, file `gtfs_victoria.2.zip`), and `feed` gives the `gtfs-feeds.txt` feed of a source (`.` never occurs in one). `zips` lists a directory's zips in the order a load reads them |
+| `ResourceLines` | util | Lines of a classpath `.txt` config file, or of a file, without blanks and `#` comments; `readUnderHeadings` also gives each line the last `## ` heading above it; `fields` splits a rule line at `;` |
+| `Coordinates` | util | Degree-box proximity check, distance in metres, distance of a point to a segment |

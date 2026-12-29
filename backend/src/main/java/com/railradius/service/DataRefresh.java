@@ -9,6 +9,7 @@ import com.railradius.service.FeedRegistry.FeedSource;
 import com.railradius.service.FeedRegistry.FeedUrl;
 import com.railradius.util.ContentVersion;
 import com.railradius.util.FeedFiles;
+import com.railradius.util.PartFiles;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -25,7 +26,6 @@ import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -138,7 +138,7 @@ class DataRefresh {
         }
         log.info("Feeds: {} checked, {} new versions in use, {} not downloaded", sources.size(), changed, failed);
         if (failed > MAX_FAILED_SHARE * sources.size()) return FAILED;
-        byte[] zipsHash = BinaryCacheStore.hash(zips());
+        byte[] zipsHash = ContentVersion.sha256(FeedFiles.zips(gtfsDirectory.path()));
         if (servedBuild().filter(served -> served.isOf(zipsHash)).isEmpty()) return DONE;
         write(new RefreshReport(today, command, state, zipSources(), registry.all(), null, List.of(), List.of(),
                 List.of())
@@ -173,7 +173,7 @@ class DataRefresh {
         Path held = heldZip(feed.source());
         // A run cut off after a zip was taken over leaves the state from before
         RefreshState.Feed before = last.held() && !Files.exists(held) ? withoutProblem(last) : last;
-        Path download = held.resolveSibling(held.getFileName() + ".part");
+        Path download = PartFiles.partOf(held);
         Files.createDirectories(held.getParent());
         List<String> problems = new ArrayList<>();
         try {
@@ -218,7 +218,7 @@ class DataRefresh {
     /** Takes the version before the one in use back, which becomes a refused one. */
     private int back(String source, LocalDate today) throws IOException {
         Path inUse = gtfsDirectory.path().resolve(FeedFiles.zipName(source));
-        Path previous = previousZip(inUse);
+        Path previous = FeedDownloader.previousZip(inUse);
         if (!Files.exists(previous)) {
             throw new IllegalArgumentException("No earlier version of " + source + " in one zip; the parts of a feed "
                     + "of several zips go back one by one, with the server's zip command");
@@ -271,15 +271,11 @@ class DataRefresh {
     private boolean isWorthKeeping(Path replacedZip) {
         try {
             Instant inUseSince = Files.getLastModifiedTime(replacedZip).toInstant();
-            return !Files.exists(previousZip(replacedZip))
+            return !Files.exists(FeedDownloader.previousZip(replacedZip))
                     || servedBuild().filter(served -> inUseSince.isAfter(served.builtAt())).isEmpty();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-    }
-
-    private static Path previousZip(Path inUse) {
-        return inUse.resolveSibling(FeedDownloader.PREVIOUS_DIRECTORY).resolve(inUse.getFileName());
     }
 
     private Path heldZip(String source) {
@@ -347,16 +343,8 @@ class DataRefresh {
                 .toList();
     }
 
-    private List<String> zipSources() throws IOException {
-        return zips().stream().map(zip -> FeedFiles.source(zip.getFileName().toString())).toList();
-    }
-
-    /** In file name order, as a load reads them. */
-    private List<Path> zips() throws IOException {
-        Files.createDirectories(gtfsDirectory.path());
-        try (Stream<Path> files = Files.list(gtfsDirectory.path())) {
-            return files.filter(path -> FeedFiles.isZip(path.getFileName().toString()))
-                    .sorted(Comparator.comparing(path -> path.getFileName().toString())).toList();
-        }
+    private List<String> zipSources() {
+        return FeedFiles.zips(gtfsDirectory.path()).stream()
+                .map(zip -> FeedFiles.source(zip.getFileName().toString())).toList();
     }
 }

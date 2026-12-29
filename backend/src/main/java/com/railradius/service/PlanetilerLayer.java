@@ -1,12 +1,12 @@
 package com.railradius.service;
 
+import com.railradius.util.PartFiles;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.util.FileSystemUtils;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -21,7 +21,6 @@ import java.util.List;
 @Slf4j
 record PlanetilerLayer(Path planetilerJar, Path schema, String sourceName, Path source, String boundsDeg, String heap) {
 
-    private static final String PART_SUFFIX = ".part";
     private static final String LOG_SUFFIX = ".log";
     private static final String TEMP_SUFFIX = ".tmp";
     // The tiles are stored gzipped, as the backend sends them (Content-Encoding: gzip)
@@ -36,7 +35,7 @@ record PlanetilerLayer(Path planetilerJar, Path schema, String sourceName, Path 
             return;
         }
         long startMs = System.currentTimeMillis();
-        Path part = archive.resolveSibling(archive.getFileName() + PART_SUFFIX);
+        Path part = PartFiles.partOf(archive);
         Path logFile = archive.resolveSibling(archive.getFileName() + LOG_SUFFIX);
         Path temp = archive.resolveSibling(archive.getFileName() + TEMP_SUFFIX);
         Files.deleteIfExists(part);
@@ -51,7 +50,7 @@ record PlanetilerLayer(Path planetilerJar, Path schema, String sourceName, Path 
         int exitCode = run(new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(logFile.toFile()));
         FileSystemUtils.deleteRecursively(temp);
         if (exitCode != 0) throw new IOException("Planetiler failed with " + exitCode + ", see " + logFile);
-        Files.move(part, archive, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        PartFiles.moveOver(part, archive);
         stamp.write(List.of(archive), LocalDate.MAX);
         log.info("Tile layer {} built in {} s", archive, (System.currentTimeMillis() - startMs) / 1000);
     }

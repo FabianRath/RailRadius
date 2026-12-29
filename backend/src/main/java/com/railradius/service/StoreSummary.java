@@ -26,8 +26,6 @@ record StoreSummary(Map<String, ServedPlace> stations, Map<String, Integer> trai
                     Map<String, Integer> trainsByFeed, Map<String, Map<String, Integer>> minutesByStart) {
 
     private static final int MAX_TRANSFERS = 2;
-    private static final int MIN_TRANSFER_MINUTES = 0;
-    private static final int MAX_TRANSFER_MINUTES = 180;
 
     /** Starts that are no station of the store are left out. */
     static StoreSummary read(Path storeFile, List<String> startIds, LocalDate today, String engineDirectory)
@@ -55,9 +53,8 @@ record StoreSummary(Map<String, ServedPlace> stations, Map<String, Integer> trai
         for (int trip = 0; trip < store.tripCount(); trip++) {
             if (!store.ridesIn(NetworkMode.LIVE, trip)) continue;
             ServiceDays days = store.dayPatterns().days(store.dayPattern(trip));
-            int dayCount = days == ServiceDays.EVERY_DAY ? FeedProfile.DAYS
-                    : days.from(today).before(today + FeedProfile.DAYS).dayCount();
-            trainDays.merge(StopIds.source(store.tripId(trip)), dayCount, Integer::sum);
+            trainDays.merge(StopIds.source(store.tripId(trip)), days.dayCountWithin(today, FeedProfile.DAYS),
+                    Integer::sum);
         }
         trainDays.replaceAll((source, days) -> Math.round((float) days / FeedProfile.DAYS));
         return trainDays;
@@ -70,8 +67,9 @@ record StoreSummary(Map<String, ServedPlace> stations, Map<String, Integer> trai
         for (String startId : startIds) {
             if (graph.getStation(startId) == null) continue;
             Map<String, Integer> minutes = new HashMap<>();
-            SearchOptions options = new SearchOptions(startId, MAX_TRANSFERS, MIN_TRANSFER_MINUTES,
-                    MAX_TRANSFER_MINUTES, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS);
+            SearchOptions options = new SearchOptions(startId, MAX_TRANSFERS,
+                    SearchOptions.DEFAULT_MIN_TRANSFER_MINUTES,
+                    SearchOptions.DEFAULT_MAX_TRANSFER_MINUTES, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS);
             search.search(options, NativeReachabilitySearch.NO_DEADLINE, roundPaths -> {})
                     .forEachStation((stationId, paths) -> minutes.put(stationId, paths.getFirst().durationMinutes()));
             minutesByStart.put(startId, minutes);
