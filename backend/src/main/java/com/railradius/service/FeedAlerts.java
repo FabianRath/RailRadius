@@ -164,7 +164,7 @@ public class FeedAlerts {
                 .trainsEnd(trainsEnd)
                 .daysLeft(ChronoUnit.DAYS.between(today, trainsEnd))
                 .earlyEndingOperators(timespan.earlyEndingOperators())
-                .trainsPerDay(thinningCheck.outlook(timespan, today))
+                .trainsPerDay(ThinningCheck.outlook(timespan, today))
                 .thinnedOut(thinningCheck.isThinnedOut(timespan, today))
                 .paused(trainsEnd.equals(settings.paused().get(timespan.source())))
                 .build();

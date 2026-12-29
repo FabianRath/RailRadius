@@ -73,7 +73,6 @@ final class KnownFactsCheck {
 
     private final StoreFacts store;
     private final LocalDate today;
-    private final ThinningCheck thinning = new ThinningCheck(OFF_SHARE);
 
     KnownFactsCheck(BinaryCacheStore.BinaryCacheData data, LocalDate today) {
         this.store = new StoreFacts(data, today);
@@ -288,7 +287,7 @@ final class KnownFactsCheck {
     /** The feeds the stations' IDs come from that run fewer trains than they used to; empty if none does. */
     private String feedState(Collection<Integer> stations) {
         return stations.stream().map(store::feedOf).flatMap(Optional::stream).distinct().map(feed -> {
-            TrainOutlook outlook = thinning.outlook(feed, today);
+            TrainOutlook outlook = ThinningCheck.outlook(feed, today);
             boolean thin = outlook.getNextWeeks().stream()
                     .anyMatch(week -> week < THIN_SHARE * outlook.getBusiestWeek());
             return thin ? "; feed " + feed.source() + " ends " + feed.trainsEnd() + ", trains a day "

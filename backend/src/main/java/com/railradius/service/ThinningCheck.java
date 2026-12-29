@@ -53,7 +53,7 @@ public class ThinningCheck {
                 .filter(start -> !start.plusDays(DAYS_PER_WEEK - 1).isAfter(feed.validity().lastDay()));
     }
 
-    TrainOutlook outlook(FeedTimespan feed, LocalDate today) {
+    static TrainOutlook outlook(FeedTimespan feed, LocalDate today) {
         return TrainOutlook.builder()
                 .busiestWeek(perDay(busiestWeek(feed, today)))
                 .nextWeeks(IntStream.range(0, WEEKS_AHEAD)

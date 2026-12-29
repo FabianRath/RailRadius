@@ -213,7 +213,7 @@ public class FeedUpdateCenter {
                     .lastServiceDate(validity.lastDay())
                     .daysLeft(ChronoUnit.DAYS.between(today, validity.lastDay()))
                     .earlyEndingOperators(timespan.earlyEndingOperators())
-                    .trainsPerDay(thinningCheck.outlook(timespan, today))
+                    .trainsPerDay(ThinningCheck.outlook(timespan, today))
                     .state(state(timespan, today))
                     .build();
         } catch (IOException e) {
