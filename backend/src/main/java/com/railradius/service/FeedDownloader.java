@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 
 import java.io.EOFException;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -222,8 +223,17 @@ public class FeedDownloader {
             targets.add(candidate.target());
         }
         Path directory = candidates.getFirst().target().getParent();
-        for (Path zip : FeedFiles.zips(directory)) {
+        for (Path zip : zipsIn(directory)) {
             if (FeedFiles.isOfFeed(zip, feed) && !targets.contains(zip)) retire(zip);
+        }
+    }
+
+    /** A directory that can't be listed rejects the download like any other I/O error. */
+    private static List<Path> zipsIn(Path directory) throws IOException {
+        try {
+            return FeedFiles.zips(directory);
+        } catch (UncheckedIOException e) {
+            throw e.getCause();
         }
     }
 
