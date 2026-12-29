@@ -1,7 +1,7 @@
 // The dev login and the admin panel, whose modules load only then; the buttons that change the server's data, its
 // settings or send mail stay untouched.
 import { expect, test } from '@playwright/test';
-import { openPage } from './helpers.js';
+import { openPage, START_NAME } from './helpers.js';
 
 // The mini profile's default (application-mini.yml)
 const TOKEN = process.env.RAILRADIUS_ADMIN_TOKEN ?? 'dev';
@@ -38,7 +38,18 @@ test('the dev login opens the admin panel, whose every tab loads', async ({ page
     await tab('stations');
     await expect(page.locator('#sanitySummary')).toContainText(/Checked at the load|No load from the zips/);
     await tab('network');
-    await expect(page.locator('#networkGraphStatus')).toContainText('links', { timeout: BUILD_TIMEOUT_MS });
+    const graphStatus = page.locator('#networkGraphStatus');
+    await expect(graphStatus).toContainText('links', { timeout: BUILD_TIMEOUT_MS });
+    // A station's neighbourhood is laid out by a worker of its own, and stays laid out for the next time
+    const station = page.locator('#networkGraphStation');
+    for (let visit = 0; visit < 2; visit++) {
+        await station.fill(START_NAME);
+        await station.press('Enter');
+        // Ends in the link count once it is drawn; while laid out, in the progress
+        await expect(graphStatus).toHaveText(new RegExp(`^${START_NAME} and the .* links$`));
+        await page.locator('#networkGraphClear').click();
+        await expect(graphStatus).toContainText('Whole network');
+    }
     await page.locator('[data-network-view="landscape"]').click();
     await expect(page.locator('#landscapeStatus')).toContainText('stations,', { timeout: BUILD_TIMEOUT_MS });
 

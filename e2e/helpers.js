@@ -8,6 +8,8 @@ export const DESTINATION = 'Beta City';
 export const STREAM_PATH = '/api/reachability/stations';
 export const JOURNEY_URL = '**/api/reachability/journey**';
 const BROWSER_SEARCH_PATH = '/api/browser-searches';
+// On a busy machine the map needs longer than expect's 5 s, and a retried test still fails the run
+const MAP_LOAD_TIMEOUT_MS = 15_000;
 
 /** Records which way the page searched: the server's stream, or the browser engine, which reports each search. */
 export function watchSearches(page) {
@@ -23,7 +25,7 @@ export function watchSearches(page) {
 /** Opens the page and waits until it listens: main.js wires the form once the map has loaded and shows its buttons. */
 export async function openPage(page, path = '/') {
     await page.goto(path);
-    await expect(page.locator('#themeToggle')).toBeVisible();
+    await expect(page.locator('#themeToggle')).toBeVisible({ timeout: MAP_LOAD_TIMEOUT_MS });
 }
 
 /** Without the engine's data the page searches on the server. */
@@ -47,6 +49,11 @@ export async function holdBack(page, url, options) {
         release();
         await (await answered).finished();
     };
+}
+
+/** Resolves once the engine holds a region, so that the searches from then on run in the browser. Ask before opening. */
+export function engineLoaded(page) {
+    return page.waitForEvent('console', message => message.text().startsWith('Searches now run'));
 }
 
 export async function pickStart(page) {

@@ -262,6 +262,8 @@ function layOut(part, startAlpha) {
             if (part === laying) showProgress();
             return;
         }
+        // One layout per worker: its arrays go with it
+        part.worker.terminate();
         part.positions = data.positions;
         if (part !== laying) return;
         laying = null;
@@ -276,7 +278,6 @@ function layOut(part, startAlpha) {
 
 /** Puts a laid-out part on the canvas, or clears it for null. */
 function show(part) {
-    if (shown && shown !== whole && shown !== part) shown.worker.terminate();
     shown = part;
     press = null;
     hoveredNode = -1;
