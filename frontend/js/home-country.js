@@ -24,9 +24,12 @@ const COUNTRY_BY_TIME_ZONE = {
     'Asia/Bangkok': 'TH',
     'Asia/Chongqing': 'CN',
     'Asia/Harbin': 'CN',
+    'Asia/Ho_Chi_Minh': 'VN',
     'Asia/Jakarta': 'ID',
     'Asia/Jerusalem': 'IL',
     'Asia/Kuala_Lumpur': 'MY',
+    // Browsers report the zone under either name
+    'Asia/Saigon': 'VN',
     'Asia/Seoul': 'KR',
     'Asia/Shanghai': 'CN',
     'Asia/Tbilisi': 'GE',
@@ -163,6 +166,7 @@ const EXAMPLE_STATION_NAMES = {
     TR: 'Eskişehir',
     UA: 'Ковель',
     US: 'Galesburg',
+    VN: 'Đà Nẵng',
     XK: 'Prishtinë',
 };
 

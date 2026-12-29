@@ -18,6 +18,12 @@ test('neither a known time zone nor a language region gives no home country', ()
     assert.equal(guessHomeCountry('UTC', ['de', 'en']), null);
 });
 
+test('Vietnam is guessed under both of its time zone names and has its own example', () => {
+    assert.equal(guessHomeCountry('Asia/Ho_Chi_Minh', ['en']), 'VN');
+    assert.equal(guessHomeCountry('Asia/Saigon', ['en']), 'VN');
+    assert.equal(exampleStation('VN').country, 'VN');
+});
+
 test('a covered home country is kept', () => {
     assert.equal(coveredHomeCountry(['AT', 'DE', 'HU'], 'DE'), 'DE');
 });
