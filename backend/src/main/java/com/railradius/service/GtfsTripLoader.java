@@ -4,7 +4,6 @@ import com.railradius.dto.RemovedStation;
 import com.railradius.model.Station;
 import com.railradius.service.RailTripReader.RailRoute;
 import com.railradius.service.RailTripReader.RailTrip;
-import com.railradius.util.StopIds;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
@@ -12,7 +11,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.zip.ZipFile;
 
@@ -31,7 +29,6 @@ public class GtfsTripLoader {
     /** theoretical: only the theoretical mode rides the feed's trips, as it is expired (#280). */
     record FeedTables(String source, FeedClock clock, Map<String, RailRoute> routes,
                       Map<String, RailTrip> trips, Map<String, ServiceDays> services,
-                      Map<String, String> rawToCanonicalService,
                       Map<String, String> rawToCanonicalStop, Map<String, Station> stations,
                       Set<String> hiddenRawStops, Map<String, NotRailRules.Rule> notRailTrips,
                       Map<String, NotRailRules.Rule> coachStops,
@@ -121,25 +118,13 @@ public class GtfsTripLoader {
         return removed;
     }
 
-    static Map<String, String> canonicalServices(Map<String, ServiceDays> services,
-                                                 Map<String, RailTrip> trips, String source,
-                                                 Map<String, ServiceDays> canonicalServices) {
-        Map<String, String> rawToCanonical = new HashMap<>();
-        long tripsWithoutService = 0;
-        for (RailTrip trip : trips.values()) {
-            ServiceDays days = trip.serviceId() != null ? services.get(trip.serviceId()) : null;
-            if (days == null) {
-                tripsWithoutService++;
-                continue;
-            }
-            String canonical = rawToCanonical.computeIfAbsent(trip.serviceId(), id -> StopIds.of(source, id));
-            canonicalServices.put(canonical, days);
-        }
+    static void warnOfUnknownServices(Map<String, ServiceDays> services, Map<String, RailTrip> trips) {
+        long tripsWithoutService = trips.values().stream()
+                .filter(trip -> !services.containsKey(trip.serviceId())).count();
         if (tripsWithoutService > 0) {
             log.warn("  {} of {} rail trips have no service in calendar.txt/calendar_dates.txt; they run every day",
                     tripsWithoutService, trips.size());
         }
-        return rawToCanonical;
     }
 
     /** Builds the feed's trips from its rail rows, in batches of tripBatchSize trips. */
@@ -154,18 +139,5 @@ public class GtfsTripLoader {
         log.info("  Trips: {}, edges: {}", batcher.tripCount(), edgesAdded);
         logCoachTrips(feedTrips.coachTrips(), tables.source());
         return feedTrips.finish(seatTransfers);
-    }
-
-    static FeedTables feedTables(String source, FeedClock clock, Map<String, RailRoute> routes,
-                                 Map<String, RailTrip> trips, Map<String, ServiceDays> services,
-                                 Map<String, String> rawToCanonicalService,
-                                 Map<String, String> rawToCanonicalStop, Map<String, Station> stations,
-                                 Set<String> hiddenRawStops, Map<String, NotRailRules.Rule> notRailTrips,
-                                 Map<String, NotRailRules.Rule> coachStops,
-                                 Map<String, NotRailRules.Rule> notRailStops, TripFrequencies frequencies,
-                                 boolean theoretical) {
-        return new FeedTables(source, clock, routes, trips, services, rawToCanonicalService, rawToCanonicalStop,
-                stations, hiddenRawStops, notRailTrips, coachStops, notRailStops, frequencies,
-                theoretical);
     }
 }

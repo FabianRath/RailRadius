@@ -16,7 +16,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 /**
@@ -308,8 +307,7 @@ final class FeedTripBuilder {
         skippedNoStation += end - first - stopsWithStation;
         if (stopsWithStation < 2) return;
         legsAdded += stopsWithStation - 1;
-        String serviceId = tables.rawToCanonicalService().get(trip.serviceId());
-        ServiceDays days = serviceId == null ? ServiceDays.EVERY_DAY : tables.services().get(serviceId);
+        ServiceDays days = tables.services().getOrDefault(trip.serviceId(), ServiceDays.EVERY_DAY);
         String vehicleRun = isWholeTrip && keepsVehicleRuns ? trip.blockId() : null;
         if (!movesTimes) {
             addToColumns(trip, tripId, vehicleRun, days, first, end, shiftSeconds);
@@ -365,8 +363,8 @@ final class FeedTripBuilder {
         }
         String[] ids = new String[columns.tripCount()];
         for (int trip : kept) ids[trip] = columns.id(trip);
-        return new FeedTrips(used, columns.packed(inIdOrder(kept, ids), newNumber), keptEdges, SeatTransfers.ofParts(
-                seatTransfers, Arrays.stream(kept).mapToObj(trip -> ids[trip]).collect(Collectors.toSet())));
+        return new FeedTrips(used, columns.packed(inIdOrder(kept, ids), newNumber), keptEdges,
+                SeatTransfers.ofParts(seatTransfers, Arrays.stream(kept).mapToObj(trip -> ids[trip])));
     }
 
     private static StationEdges edges(TripColumns columns, int[] trips) {

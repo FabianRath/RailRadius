@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.zip.ZipFile;
 
 /** The pairs of a feed's rail trips between which passengers stay seated ({@code transfer_type} 4 in transfers.txt). */
@@ -42,8 +43,10 @@ final class SeatTransfers {
      * The pairs with each trip that a clock change split ({@link FeedClock}) as its parts, all with all: which of them
      * share a day shows when they are joined.
      */
-    static List<Pair> ofParts(List<Pair> pairs, Set<String> tripIds) {
+    static List<Pair> ofParts(List<Pair> pairs, Stream<String> allTripIds) {
         if (pairs.isEmpty()) return pairs;
+        // Only now: most feeds have no pairs, and collecting every trip ID of a large one costs
+        Set<String> tripIds = allTripIds.collect(Collectors.toSet());
         Map<String, List<String>> parts = tripIds.stream().filter(id -> id.contains(FeedTripBuilder.PART_SEPARATOR))
                 .collect(Collectors.groupingBy(id -> id.substring(0, id.lastIndexOf(FeedTripBuilder.PART_SEPARATOR))));
         return pairs.stream().flatMap(pair -> partsOf(pair.fromTripId(), tripIds, parts).stream()

@@ -25,6 +25,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+import java.util.stream.Collectors;
 import java.util.zip.ZipFile;
 
 /** Parses the rail part of every {@code gtfs_<source>.zip} in a directory into a {@link RailNetwork}. */
@@ -161,6 +162,7 @@ public class GtfsFeedLoader {
             Optional<FeedTimespan> timespan = FeedTimespan.of(source, calendar, serviceCounter.services());
             int minRunningDays = timespan.map(FeedTimespan::validity).map(RareTrainFilter::minRunningDays)
                     .orElse(RareTrainFilter.MIN_RUNNING_DAYS);
+            if (GtfsCsvReader.findEntry(zipFile, "stop_times.txt").isEmpty()) log.warn("  No stop_times.txt found");
             RailStopTimes stopTimes = RailStopTimes.read(zipFile, trips.keySet(), notRailTrips.keySet());
             RareTrainFilter.dropRareTrains(
                     stopTimes.firstDepartures(), trips, calendar, rawToCanonical, minRunningDays);
@@ -169,25 +171,16 @@ public class GtfsFeedLoader {
                     && timespan.get().validity().lastDay().toEpochDay() < todayEpochDay;
             Map<String, ServiceDays> services =
                     expired ? rolling(calendar, timespan.get(), todayEpochDay) : calendar;
-            Map<String, ServiceDays> canonicalServices = new HashMap<>();
-            Map<String, String> rawToCanonicalService =
-                    GtfsTripLoader.canonicalServices(services, trips, source, canonicalServices);
-            GtfsTripLoader.FeedTables tables = GtfsTripLoader.feedTables(
-                    source, clock, routes, trips, canonicalServices, rawToCanonicalService,
-                    rawToCanonical, stations, hiddenRawStops, notRailTrips, coachStops, new ConcurrentHashMap<>(),
-                    frequencies, expired);
-            FeedTrips feedTrips = hasStopTimes(zipFile)
-                    ? tripLoader.loadStopTimes(stopTimes, tables, tripBatchSize, seatTransfers) : FeedTrips.NONE;
+            GtfsTripLoader.warnOfUnknownServices(services, trips);
+            GtfsTripLoader.FeedTables tables = new GtfsTripLoader.FeedTables(
+                    source, clock, routes, trips, services, rawToCanonical, stations, hiddenRawStops, notRailTrips,
+                    coachStops, new ConcurrentHashMap<>(), frequencies, expired);
+            FeedTrips feedTrips = tripLoader.loadStopTimes(stopTimes, tables, tripBatchSize, seatTransfers);
+            translatedNames.keySet()
+                    .retainAll(feedTrips.stations().stream().map(Station::getId).collect(Collectors.toSet()));
             return new ParsedFeed(appliedOverrides, timespan, minRunningDays, feedTrips,
-                    GtfsTripLoader.removedStations(tables),
-                    ParsedFeed.namesOf(feedTrips.stations(), translatedNames));
+                    GtfsTripLoader.removedStations(tables), translatedNames);
         }
-    }
-
-    private static boolean hasStopTimes(ZipFile zipFile) {
-        boolean present = GtfsCsvReader.findEntry(zipFile, "stop_times.txt").isPresent();
-        if (!present) log.warn("  No stop_times.txt found");
-        return present;
     }
 
     /**
