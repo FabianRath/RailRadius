@@ -18,6 +18,7 @@ import static com.railradius.service.OsmPbfTestFiles.relation;
 import static com.railradius.service.OsmPbfTestFiles.way;
 import static com.railradius.service.OsmPbfTestFiles.zlibBlob;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class OsmPbfSectionsTest {
 
@@ -42,6 +43,15 @@ class OsmPbfSectionsTest {
                             .isEqualTo(List.of(nodes, ways, relations));
                 }
             }
+        }
+    }
+
+    @Test
+    void aBlockThatCannotBeDecodedFailsTheRead() throws IOException {
+        try (OsmPbfSections sections = new OsmPbfSections(write(1, 1, 1), CHUNK_BYTES)) {
+            assertThatThrownBy(() -> sections.each(Type.NODE, block -> {
+                throw new IllegalStateException("broken");
+            }, done -> { })).isInstanceOf(IOException.class).hasMessage("Reading a block failed");
         }
     }
 

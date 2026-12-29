@@ -53,7 +53,9 @@ function search({ id, options }) {
     return { total: runSearch(options, rows => postMessage({ id, type: 'round', rows }, [rows.buffer])) };
 }
 
-/** The rides of the path the search shows for the station. The engine searches again only if another search ran since. */
+/**
+ * The rides of the path the search shows for the station. The engine searches again only if another search ran since.
+ */
 function rides({ options, stationId }) {
     runSearch(options, () => {});
     return JSON.parse(engine.rides(stationId));

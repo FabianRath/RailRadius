@@ -2,6 +2,7 @@ package com.railradius.service;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -127,6 +128,8 @@ class GtfsDataServiceTest {
 
     // #20: each reload builds a whole graph, so two at once would double the peak memory and mix their progress
     @Test
+    // A second load that is not turned away would wait for the first without end
+    @Timeout(60)
     void aReloadWhileAnotherRunsIsTurnedAwayWithoutBuilding(@TempDir Path dir) throws Exception {
         CountDownLatch parsing = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);

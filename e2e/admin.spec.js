@@ -40,7 +40,7 @@ test('the dev login opens the admin panel, whose every tab loads', async ({ page
     await tab('network');
     const graphStatus = page.locator('#networkGraphStatus');
     await expect(graphStatus).toContainText('links', { timeout: BUILD_TIMEOUT_MS });
-    // A station's neighbourhood is laid out by a worker of its own, and stays laid out for the next time
+    // A station's neighbourhood is laid out by a worker of its own, anew each time
     const station = page.locator('#networkGraphStation');
     for (let visit = 0; visit < 2; visit++) {
         await station.fill(START_NAME);

@@ -66,6 +66,15 @@ class UntimedLinesTest {
         assertThat(graph.getAllStations()).doesNotContainKey("osm:2");
     }
 
+    @Test
+    void theStationsOfTheirOwnAreNotListedForTheLabels() {
+        CompactResult result = new NetworkReachSearch(graph).search("alpha:A1", MAX_TRANSFERS, round -> { });
+
+        assertThat(new ShownStations("alpha:A1", new JourneyLegBuilder(), NetworkMode.NETWORK).newInResult(result))
+                .filteredOn(found -> !found.listed()).extracting(found -> found.station().getId())
+                .containsExactlyInAnyOrder("osm:2", "osm:3", "osm:6");
+    }
+
     // Beta City is one change away by RE1 and IC5 and by the S7 and the museum line: the trains with times win
     @Test
     void onlyStationsNoTimetabledPathReachesWithAsFewChangesAreMarked() {
