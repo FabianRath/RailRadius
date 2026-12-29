@@ -20,6 +20,11 @@ railradius:
   cache:
     predictive-enabled: false
 
+  # Test searches stay out of the full data's usage counts
+  usage:
+    file: data/usage-counts-dev.json
+    start-file: data/start-counts-dev.json
+
   # Fixed token for local runs only (scripts/api.sh sends it by default); never use the dev profile when deployed
   admin:
     token: ${RAILRADIUS_ADMIN_TOKEN:dev}

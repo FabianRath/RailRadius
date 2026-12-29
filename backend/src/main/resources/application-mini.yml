@@ -23,6 +23,11 @@ railradius:
   cache:
     predictive-enabled: false
 
+  # Test searches stay out of the full data's usage counts
+  usage:
+    file: data/usage-counts-mini.json
+    start-file: data/start-counts-mini.json
+
   # Fixed token for local runs only (scripts/api.sh sends it by default); never use the mini profile when deployed
   admin:
     token: ${RAILRADIUS_ADMIN_TOKEN:dev}
