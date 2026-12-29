@@ -114,6 +114,8 @@ class ServiceDaysTest {
                 found.add(day);
             }
             assertThat(found).isEqualTo(days.epochDays().boxed().toList()).hasSize(days.dayCount());
+            int from = days.firstEpochDay() + random.nextInt(-70, 370);
+            assertThat(days.dayCountFrom(from)).isEqualTo(days.from(from).dayCount());
         }
         assertThat(ServiceDays.EVERY_DAY.nextEpochDay(0)).isEqualTo(ServiceDays.NO_DAY);
     }

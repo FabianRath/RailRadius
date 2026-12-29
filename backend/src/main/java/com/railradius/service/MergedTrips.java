@@ -69,7 +69,7 @@ record MergedTrips(List<Trip> trips, int[] stationIndexes, List<String> stationI
         }
 
         private int ownDaysLeft(int todayEpochDay) {
-            return ownDays == ServiceDays.EVERY_DAY ? Integer.MAX_VALUE : ownDays.from(todayEpochDay).dayCount();
+            return ownDays == ServiceDays.EVERY_DAY ? Integer.MAX_VALUE : ownDays.dayCountFrom(todayEpochDay);
         }
 
         Trip withDays(ServiceDays newDays, ServiceDays newOwnDays) {
