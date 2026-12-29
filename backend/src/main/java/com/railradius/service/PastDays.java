@@ -21,7 +21,6 @@ final class PastDays {
     /** The store without the past days, and the trips it keeps as indices of those it was cut from, ascending. */
     record Pruned(TimetableStore store, int[] keptTrips) {}
 
-    private record Departures(int[] start, int[] events) {}
 
     private PastDays() {
     }
@@ -78,7 +77,7 @@ final class PastDays {
             tripRouteName[newTrip] = parts.tripRouteName()[trip];
             tripIds.add(parts.tripIds().get(trip));
         }
-        Departures departures = keptDepartures(parts, newEvent);
+        TimetableStoreBuilder.Departures departures = keptDepartures(parts, newEvent);
         return new TimetableStore.Parts(parts.stations(), tripFirstEvent,
                 keptEvents(parts.evStation(), newEvent, eventCount),
                 keptEvents(parts.evDepSec(), newEvent, eventCount),
@@ -96,7 +95,7 @@ final class PastDays {
     }
 
     // Kept events keep their order, so each station's kept departures are still in theirs
-    private static Departures keptDepartures(TimetableStore.Parts parts, int[] newEvent) {
+    private static TimetableStoreBuilder.Departures keptDepartures(TimetableStore.Parts parts, int[] newEvent) {
         int[] depStart = parts.depStart();
         int[] start = new int[depStart.length];
         int[] events = new int[parts.depEvent().length];
@@ -109,7 +108,7 @@ final class PastDays {
             }
             start[station + 1] = kept;
         }
-        return new Departures(start, Arrays.copyOf(events, kept));
+        return new TimetableStoreBuilder.Departures(start, Arrays.copyOf(events, kept));
     }
 
     private static long[] keptRegularDepartures(long[] regularDeparture, int[] newEvent, int eventCount) {
@@ -119,6 +118,6 @@ final class PastDays {
             if (newEvent[event] != DROPPED) kept.set(newEvent[event]);
         }
         // As many words as the events need, the trailing empty ones included
-        return Arrays.copyOf(kept.toLongArray(), (eventCount + Long.SIZE - 1) / Long.SIZE);
+        return Arrays.copyOf(kept.toLongArray(), Math.ceilDiv(eventCount, Long.SIZE));
     }
 }

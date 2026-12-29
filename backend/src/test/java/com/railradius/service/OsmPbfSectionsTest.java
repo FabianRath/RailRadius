@@ -48,7 +48,7 @@ class OsmPbfSectionsTest {
     /** How many blocks each type's read hands over; one of another type would fail it. */
     private static List<Integer> groupCounts(Path file) throws IOException {
         List<Integer> counts = new ArrayList<>();
-        try (OsmPbfSections sections = new OsmPbfSections(file, CHUNK_BYTES, false)) {
+        try (OsmPbfSections sections = new OsmPbfSections(file, CHUNK_BYTES)) {
             for (Type type : Type.values()) {
                 List<Integer> groups = new ArrayList<>();
                 sections.each(type, OsmPbfBlock::groupCount, groups::add);

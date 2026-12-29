@@ -72,7 +72,8 @@ final class NativeEngine {
                 FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG, JAVA_INT, JAVA_INT));
         this.timetableFree = handle(linker, library, "railradius_timetable_free", FunctionDescriptor.ofVoid(ADDRESS));
         this.searchStart = handle(linker, library, "railradius_search_start",
-                FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_LONG));
+                FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_LONG,
+                        JAVA_INT));
         this.searchNextRound = handle(linker, library, "railradius_search_next_round",
                 FunctionDescriptor.of(JAVA_LONG, ADDRESS));
         this.searchRoundPaths = handle(linker, library, "railradius_search_round_paths",
@@ -131,12 +132,13 @@ final class NativeEngine {
 
     /**
      * Starts a search from the start index ({@link #NO_START} if the store lacks it); it stops once the deadline has
-     * passed. Close it when done.
+     * passed. Close it when done. keptScratches is how many searches run at once: the engine drops a scratch of
+     * another timetable only to stay within that many.
      */
-    Search start(Timetable timetable, int startIndex, SearchOptions options, Duration deadline) {
+    Search start(Timetable timetable, int startIndex, SearchOptions options, Duration deadline, int keptScratches) {
         return new Search(checked((MemorySegment) invoke(searchStart, timetable.pointer, startIndex,
                 options.maxTransfers(), options.minTransferMins(), options.maxTransferMins(),
-                options.maxJourneyMins(), deadline.toNanos())));
+                options.maxJourneyMins(), deadline.toNanos(), keptScratches)));
     }
 
     /** A timetable in native memory; searches started on it keep it until they are closed. */

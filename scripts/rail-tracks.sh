@@ -11,7 +11,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/lib/backend-jar.sh
-WORK=${RAIL_TILES_WORK:-backend/data/osm-rail}
 OUT=backend/data/rail-tracks.bin
 if [[ "${1:-}" == europe ]]; then
   NAMES="europe"

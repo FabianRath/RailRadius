@@ -20,7 +20,7 @@ public class AppliedStationOverride {
     /** The feed's position. */
     private double feedLatitude;
     private double feedLongitude;
-    /** The position it was moved to; null for "hide". */
+    /** The position it was moved to; null but for "move". */
     private Double latitude;
     private Double longitude;
     /** The canonical ID of the station it was merged into; null but for "merge". */

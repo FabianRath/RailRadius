@@ -6,8 +6,8 @@ import { icon } from './icons.js';
 import { escapeHtml, fmtBytes } from './util.js';
 
 const STATE_LABELS = {
-    MISSING: 'Missing', OK: 'OK', EXPIRING: 'Expiring', EXPIRED: 'Expired', NOT_YET_VALID: 'Not yet valid', NO_CALENDAR: 'No calendar',
-    UNREADABLE: 'Unreadable', THINNED_OUT: 'Thinned out',
+    MISSING: 'Missing', OK: 'OK', EXPIRING: 'Expiring', EXPIRED: 'Expired', NOT_YET_VALID: 'Not yet valid',
+    NO_CALENDAR: 'No calendar', UNREADABLE: 'Unreadable', THINNED_OUT: 'Thinned out',
 };
 const OUTDATED_STATES = ['EXPIRED', 'THINNED_OUT', 'EXPIRING'];
 // A fresh checkout has no zips; "Download outdated" fetches them too

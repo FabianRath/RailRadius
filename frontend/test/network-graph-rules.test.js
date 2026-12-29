@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    anchoredView, boundsOf, feedColours, findStations, fitView, labelledNodes, linksByColour, nearestNode,
+    anchoredView, fittedView, boundsOf, feedColours, findStations, fitView, labelledNodes, linksByColour, nearestNode,
     neighbourhood, subgraphEdges, uncrowdedLabels, zoomAt,
 } from '../js/network-graph-rules.js';
 
@@ -86,6 +86,12 @@ test('a label that overlaps one before it is left out', () => {
     const box = (left, top) => ({ left, top, right: left + 50, bottom: top + 10 });
 
     assert.deepEqual(uncrowdedLabels([box(0, 0), box(40, 5), box(60, 0), box(0, 10)]), [0, 2, 3]);
+});
+
+test('fitting a few stations close together stops zooming in, with them in the middle', () => {
+    const view = fittedView(Float32Array.from([0, 0, 2, 2]), { width: 400, height: 300 });
+
+    assert.deepEqual(view, { scale: 4, turned: false, offsetX: 196, offsetY: 146 });
 });
 
 test('a clicked station stays under the pointer, at the same zoom or closer in, never further out', () => {

@@ -116,8 +116,17 @@ export function selectForMouse(input) {
     input.addEventListener('mouseup', e => e.preventDefault(), { once: true });
 }
 
-/** Shows the [data-view] panel named like the clicked [data-tab] button and hides the others. */
-export function selectTab(tabs, views, name) {
+/** A click on a [data-tab] button of root shows the [data-view] panel named like it and hides the others. */
+export function initTabs(root, onShown = () => {}) {
+    const tabs = root.querySelectorAll('[data-tab]');
+    const views = root.querySelectorAll('[data-view]');
+    tabs.forEach(tab => tab.addEventListener('click', () => {
+        selectTab(tabs, views, tab.dataset.tab);
+        onShown(tab.dataset.tab);
+    }));
+}
+
+function selectTab(tabs, views, name) {
     tabs.forEach(tab => {
         const active = tab.dataset.tab === name;
         tab.classList.toggle('is-active', active);

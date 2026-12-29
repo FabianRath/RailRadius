@@ -18,6 +18,7 @@ import static com.railradius.service.OsmPbfTestFiles.HEADER_BLOB;
 import static com.railradius.service.OsmPbfTestFiles.block;
 import static com.railradius.service.OsmPbfTestFiles.concat;
 import static com.railradius.service.OsmPbfTestFiles.dense;
+import static com.railradius.service.OsmPbfTestFiles.sortedHeader;
 import static com.railradius.service.OsmPbfTestFiles.way;
 import static com.railradius.service.OsmPbfTestFiles.zlibBlob;
 import static com.railradius.service.TrackTestNetworks.at;
@@ -129,7 +130,7 @@ class TrackNetworkExtractTest {
     }
 
     /**
-     * An OSM header block, then one data block: nodes 1-3 on a rail way that bends, nodes 4 and 5 on a road and an
+     * An OSM header block, then the data: nodes 1-3 on a rail way that bends, nodes 4 and 5 on a road and an
      * abandoned railway, node 6 on a light rail way on from node 3, node 7 on a light rail siding from node 6, and a
      * rail way to a node the extract lacks.
      */
@@ -169,7 +170,7 @@ class TrackNetworkExtractTest {
     }
 
     private Path write(String name, byte[] nodes, byte[] ways) throws IOException {
-        return OsmPbfTestFiles.write(tempDir.resolve(name), zlibBlob(HEADER_BLOB, new byte[0]),
-                zlibBlob(DATA_BLOB, block(STRINGS, nodes, ways)));
+        return OsmPbfTestFiles.write(tempDir.resolve(name), zlibBlob(HEADER_BLOB, sortedHeader()),
+                zlibBlob(DATA_BLOB, block(STRINGS, nodes)), zlibBlob(DATA_BLOB, block(STRINGS, ways)));
     }
 }

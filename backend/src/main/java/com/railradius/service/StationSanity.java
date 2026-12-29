@@ -14,11 +14,11 @@ import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 /**
@@ -115,29 +115,10 @@ public class StationSanity {
             edgeCounts.merge(network.station(allEdges.from(i)).getId(), 1, Integer::sum);
             edgeCounts.merge(network.station(allEdges.to(i)).getId(), 1, Integer::sum);
         }
-        Map<Integer, Edge> fast = fastEdges(network);
-        BitSet leftFast = new BitSet();
-        fast.keySet().forEach(edge -> leftFast.set(allEdges.from(edge)));
-        // station number -> the numbers of the stations its trips run to, in the order they first do
-        Map<Integer, IntList> neighbors = new HashMap<>();
-        for (int i = 0; i < allEdges.size(); i++) {
-            if (!leftFast.get(allEdges.from(i))) continue;
-            neighbors.computeIfAbsent(allEdges.from(i), k -> new IntList()).add(allEdges.to(i));
-        }
         Map<String, List<Edge>> fastEdges = new HashMap<>();
-        // In the network's order of its stations, each with its neighbours in that of a set of their IDs: of equally
-        // fast edges the report names the first
-        for (Station from : network.stations()) {
-            int fromNumber = network.stationNumber(from.getId());
-            if (!leftFast.get(fromNumber)) continue;
-            Set<String> neighborIds = new HashSet<>();
-            for (int to : neighbors.get(fromNumber).toArray()) neighborIds.add(network.station(to).getId());
-            for (String toId : neighborIds) {
-                Edge edge = fast.get(allEdges.numberOf(fromNumber, network.stationNumber(toId)));
-                if (edge == null) continue;
-                fastEdges.computeIfAbsent(from.getId(), k -> new ArrayList<>()).add(edge);
-                fastEdges.computeIfAbsent(toId, k -> new ArrayList<>()).add(edge);
-            }
+        for (Edge edge : fastEdges(network)) {
+            fastEdges.computeIfAbsent(edge.from().getId(), k -> new ArrayList<>()).add(edge);
+            fastEdges.computeIfAbsent(edge.to().getId(), k -> new ArrayList<>()).add(edge);
         }
         List<FlaggedStation> flagged = new ArrayList<>();
         fastEdges.forEach((stopId, edges) -> {
@@ -153,8 +134,8 @@ public class StationSanity {
         return flagged;
     }
 
-    /** By their number those edges on which trains would run faster than any train; not short ones. */
-    private static Map<Integer, Edge> fastEdges(RailNetwork network) {
+    /** Those edges on which trains would run faster than any train, by their numbers; not short ones. */
+    private static List<Edge> fastEdges(RailNetwork network) {
         StationEdges edges = network.neighbors();
         double[] distanceMeters = new double[edges.size()];
         BitSet leftByLongEdge = new BitSet();
@@ -164,7 +145,7 @@ public class StationSanity {
             distanceMeters[i] = from.metersTo(to);
             if (distanceMeters[i] >= MIN_SPEED_CHECK_DISTANCE_METERS) leftByLongEdge.set(edges.from(i));
         }
-        Map<Integer, IntList> runSeconds = new HashMap<>();
+        Map<Integer, IntList> runSeconds = new TreeMap<>();
         for (TripColumns trips : network.trips()) {
             for (int trip = 0; trip < trips.tripCount(); trip++) {
                 for (int stop = trips.firstStop(trip) + 1; stop < trips.endStop(trip); stop++) {
@@ -177,7 +158,7 @@ public class StationSanity {
                 }
             }
         }
-        Map<Integer, Edge> fast = new HashMap<>();
+        List<Edge> fast = new ArrayList<>();
         runSeconds.forEach((edge, seconds) -> {
             int[] sorted = seconds.toArray();
             Arrays.sort(sorted);
@@ -185,7 +166,7 @@ public class StationSanity {
             if (medianSeconds < 0) return;
             double speedKmh = speedKmh(distanceMeters[edge], medianSeconds);
             if (speedKmh <= MAX_SPEED_KMH) return;
-            fast.put(edge, new Edge(network.station(edges.from(edge)), network.station(edges.to(edge)),
+            fast.add(new Edge(network.station(edges.from(edge)), network.station(edges.to(edge)),
                     distanceMeters[edge], speedKmh));
         });
         return fast;

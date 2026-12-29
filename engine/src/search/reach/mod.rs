@@ -143,7 +143,7 @@ impl Reach {
         let mut reach = Reach {
             days: TripDays::new(table),
             parts: Vec::new(),
-            last: LastTrips { first: vec![NO_PIECE; trips], has: vec![0; trips.div_ceil(64)] },
+            last: LastTrips { first: Vec::new(), has: vec![0; trips.div_ceil(64)] },
             touched: vec![0; trips.div_ceil(64)],
             cuts: Vec::new(),
             by_lane: Vec::new(),
@@ -166,7 +166,8 @@ impl Reach {
     }
 
     pub fn run(&mut self, table: &Timetable, pool: &mut Pool, start: usize, limits: &Limits, max_transfers: usize) {
-        self.days.start_search();
+        self.days.start_search(table);
+        self.last.first.resize(table.ridden_trips, NO_PIECE);
         self.leading.limited = false;
         for part in &mut self.parts {
             part.pieces.clear();
@@ -339,6 +340,7 @@ impl Reach {
         }
         self.by_lane = Vec::new();
         self.leading = Leading::default();
+        self.last.first = Vec::new();
         self.days.give_back();
     }
 }

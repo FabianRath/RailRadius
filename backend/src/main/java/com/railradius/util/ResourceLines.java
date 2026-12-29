@@ -1,9 +1,7 @@
 package com.railradius.util;
 
-import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -12,7 +10,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-/** Reads the hand-maintained {@code .txt} config files on the classpath, and the bench station list. */
+/**
+ * Reads line files with {@code #} comments: the rule files on the classpath and lists on disk, such as the feed list.
+ */
 public final class ResourceLines {
 
     private static final String HEADING_PREFIX = "## ";
@@ -64,8 +64,7 @@ public final class ResourceLines {
     private static List<String> readRaw(String resource) {
         try (InputStream in = ResourceLines.class.getResourceAsStream(resource)) {
             if (in == null) throw new IllegalStateException("Missing classpath resource " + resource);
-            return new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8)).lines()
-                    .map(String::strip).toList();
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8).lines().map(String::strip).toList();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -73,8 +72,8 @@ public final class ResourceLines {
 
     /** Like {@link #readRaw(String)}, for a file. */
     private static List<String> readRaw(Path file) {
-        try (BufferedReader reader = Files.newBufferedReader(file)) {
-            return reader.lines().map(String::strip).toList();
+        try {
+            return Files.readAllLines(file).stream().map(String::strip).toList();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

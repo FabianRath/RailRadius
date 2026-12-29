@@ -28,10 +28,6 @@ import java.util.stream.Collectors;
 record StationChanges(List<Change> split, List<Change> joined, List<Change> alike, int renamed, int added, int gone) {
 
     private static final int MAX_LINES = 11;
-    // The timetables of two loads differ; a platform or a feed's copy still keeps most of its trains
-    private static final double MIN_SAME_TRAINS = 0.5;
-    // A main station and its underground platforms lie up to 280 m apart
-    private static final double NEAR_METERS = 400;
     private static final Comparator<Change> BUSIEST_FIRST = Comparator.comparingDouble(Change::otherTrainsPerDay)
             .reversed().thenComparing(change -> change.other().getId());
 
@@ -52,8 +48,8 @@ record StationChanges(List<Change> split, List<Change> joined, List<Change> alik
     static StationChanges between(StationTrains served, StationTrains now) {
         List<Integer> gone = onlyIn(served, now);
         List<Integer> added = onlyIn(now, served);
-        Map<Integer, Integer> successors = served.sameTrainsIn(now, gone, MIN_SAME_TRAINS);
-        Map<Integer, Integer> predecessors = now.sameTrainsIn(served, added, MIN_SAME_TRAINS);
+        Map<Integer, Integer> successors = served.sameTrainsIn(now, gone);
+        Map<Integer, Integer> predecessors = now.sameTrainsIn(served, added);
         List<Change> split = new ArrayList<>();
         Set<Integer> renamed = new HashSet<>();
         predecessors.forEach((station, before) -> {
@@ -87,9 +83,9 @@ record StationChanges(List<Change> split, List<Change> joined, List<Change> alik
     }
 
     private static List<Change> alike(StationTrains served, StationTrains now) {
-        Set<Set<String>> before = served.nearAndAlike(NEAR_METERS).stream().map(pair -> ids(served, pair))
+        Set<Set<String>> before = served.nearAndAlike().stream().map(pair -> ids(served, pair))
                 .collect(Collectors.toSet());
-        return now.nearAndAlike(NEAR_METERS).stream()
+        return now.nearAndAlike().stream()
                 .map(pair -> change(now, pair.station(), pair.other(), !before.contains(ids(now, pair))))
                 .sorted(Comparator.comparing(Change::isNew).reversed().thenComparing(BUSIEST_FIRST)).toList();
     }

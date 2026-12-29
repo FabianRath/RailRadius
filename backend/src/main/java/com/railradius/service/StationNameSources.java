@@ -22,8 +22,7 @@ import java.util.stream.Stream;
  * Gathers what station names in other languages are made from (#205), run by scripts/station-names.sh: the places
  * (city, town, village) and stations of OSM, read from the names copies of the extracts that scripts/rail-extract.sh
  * writes, and the Wikipedia titles of the cities and towns, brought up to date in their cache. Reads the extracts
- * locally instead of querying Overpass, and asks Wikidata only for what the cache lacks: the prototype's hour of
- * network waits.
+ * locally instead of querying Overpass, and asks Wikidata only for what the cache lacks.
  */
 @Slf4j
 public final class StationNameSources {

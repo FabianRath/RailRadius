@@ -76,7 +76,7 @@ test('the page has words for every reason the server refuses or fails a search w
 
 test('every change level has a dot size and a colour in both themes, every landscape level a colour', async () => {
     const [map, tokens, css] = await Promise.all(
-        ['js/map.js', 'css/tokens.css', 'css/app.css'].map(file => read(`frontend/${file}`)));
+        ['js/map-stations.js', 'css/tokens.css', 'css/app.css'].map(file => read(`frontend/${file}`)));
     const levels = upTo(MAX_TRANSFER_LEVEL + 1);
 
     assert.equal(declared([map], /const DOT_RADIUS_BY_LEVEL_PX = \[([^\]]+)\]/).split(',').length, levels.length);
@@ -96,6 +96,21 @@ test('an address is forgotten within the time the privacy policy names', async (
     assert.equal(Number(declared([await read('frontend/legal-de.html')], /spätestens (\d+)\s+Sekunden/)), limit);
     // The rate limiter keeps an address until its budget is full again
     assert.ok(capacity / refillPerSecond <= limit, `the rate limit keeps an address ${capacity / refillPerSecond} s`);
+});
+
+// A new key needs the owner's OK and new privacy texts first
+test('the page writes no localStorage key beyond theme, language, hint and data version', async () => {
+    const page = await sources('frontend/js', '.js');
+    // What each write names as its key: a constant of the same file by its text, a function by its name
+    const written = page.flatMap(text => [...text.matchAll(
+        /(?<!function )(?:\bstore|localStorage\.setItem)\(([^,()]+(?:\([^()]*\))?),/g)]
+        .map(([, key]) => text.match(new RegExp(`const ${key.replace(/\W/g, '\\$&')} = '([^']+)';`))?.[1]
+            ?? key.replace(/\(.*/, '')));
+
+    assert.deepEqual(written.sort(), [
+        'key', // store() of util.js itself
+        'railradius.introHintDismissed', 'railradius.language', 'railradius.theme', 'versionKey']);
+    assert.equal(declared(page, /const VERSION_KEY_PREFIX = '([^']+)';/), 'railradius.browserDataVersion');
 });
 
 // data-refresh.sh shows the owner why a step failed by grepping the log for these messages; its test uses a stand-in java

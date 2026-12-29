@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BinaryOperator;
 import java.util.stream.IntStream;
 
 /**
@@ -228,14 +229,17 @@ record MergedTrips(List<Trip> trips, int[] stationIndexes, List<String> stationI
      * own end. A trip whose number names no train goes with the first train there is.
      */
     private static String addByNumber(Trip trip, Map<String, Trip> byNumber, int todayEpochDay) {
-        String joiningNumber = ThroughTrainLinks.joiningNumber(trip);
-        String number = joiningNumber;
-        if (number == null) number = byNumber.isEmpty() ? NO_NUMBER : byNumber.keySet().iterator().next();
+        BinaryOperator<Trip> standingForBoth = (known, same) -> known.mergedWith(same, todayEpochDay);
+        String number = ThroughTrainLinks.joiningNumber(trip);
+        if (number == null) {
+            // No number of its own: it goes with the first train there is, or waits for one
+            String first = byNumber.isEmpty() ? NO_NUMBER : byNumber.keySet().iterator().next();
+            byNumber.merge(first, trip, first.equals(NO_NUMBER) ? standingForBoth : Trip::withMember);
+            return first;
+        }
         // The trip with the number stands for the train: its parts are found by it
-        Trip withoutNumber = number.equals(NO_NUMBER) ? null : byNumber.remove(NO_NUMBER);
-        boolean standsForNumber = joiningNumber != null || number.equals(NO_NUMBER);
-        byNumber.merge(number, withoutNumber == null ? trip : trip.withMember(withoutNumber), (known, same) ->
-                standsForNumber ? known.mergedWith(same, todayEpochDay) : known.withMember(same));
+        Trip numberless = byNumber.remove(NO_NUMBER);
+        byNumber.merge(number, numberless == null ? trip : trip.withMember(numberless), standingForBoth);
         return number;
     }
 

@@ -107,7 +107,7 @@
     --journey-width: 380px;
 }
 
-/* Night edition: set by js/theme.js from the system setting or the visitor's choice */
+/* Night edition: set by js/theme.js from the visitor's choice; light without one */
 :root[data-theme="dark"] {
     color-scheme: dark;
     --board: #1b1814;

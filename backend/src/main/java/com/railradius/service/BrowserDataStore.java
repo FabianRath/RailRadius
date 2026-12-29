@@ -70,15 +70,13 @@ public class BrowserDataStore {
     public void buildServed() {
         ServedGraph served = graph.served();
         long startMs = System.currentTimeMillis();
-        List<BuiltRegion> regions = new ArrayList<>();
         try {
-            writeAll(served, regions);
+            List<BuiltRegion> regions = writeAll(served);
             if (graph.served() != served) {
                 log.info("Browser data of {} regions not published: another graph is served by now", regions.size());
-                deleteFiles(regions);
                 return;
             }
-            built = new Built(new WeakReference<>(served), List.copyOf(regions));
+            built = new Built(new WeakReference<>(served), regions);
             deleteOthers(regions.stream().map(region -> region.published().file()).collect(Collectors.toSet()));
             log.info("Browser data built in {} ms: {}", System.currentTimeMillis() - startMs, regions.stream()
                     .map(region -> String.format("%s %s (%.1f MB gzipped)", region.published().region(),
@@ -86,7 +84,6 @@ public class BrowserDataStore {
                     .collect(Collectors.joining(", ")));
         } catch (IOException | RuntimeException e) {
             log.error("Failed to build the browser data in {}", directory, e);
-            deleteFiles(regions);
         }
     }
 
@@ -115,8 +112,8 @@ public class BrowserDataStore {
         return now != null && now.source().get() == served ? Optional.of(now) : Optional.empty();
     }
 
-    /** Writes the regions' files side by side; adds those written in store order, also if another one failed. */
-    private void writeAll(ServedGraph served, List<BuiltRegion> written) throws IOException {
+    /** Writes the regions' files side by side; returns them in store order, once all have ended. */
+    private List<BuiltRegion> writeAll(ServedGraph served) throws IOException {
         Files.createDirectories(directory);
         List<StoreRegion> regions = StoreRegion.of(served);
         Map<StoreRegion, List<FeedTimespan>> feeds = StoreRegion.feedsByRegion(served, regions);
@@ -124,6 +121,7 @@ public class BrowserDataStore {
                 .map(region -> Step.start("browser-data-" + region.name(),
                         () -> new BuiltRegion(region, write(served, region, feeds.get(region)))))
                 .toList();
+        List<BuiltRegion> written = new ArrayList<>();
         RuntimeException failure = null;
         for (Step<BuiltRegion> region : writing) {
             try {
@@ -133,6 +131,7 @@ public class BrowserDataStore {
             }
         }
         if (failure != null) throw failure;
+        return List.copyOf(written);
     }
 
     private Published write(ServedGraph served, StoreRegion region, List<FeedTimespan> feeds) throws IOException {
@@ -173,19 +172,6 @@ public class BrowserDataStore {
             }
         } catch (IOException e) {
             log.warn("Could not delete old browser data in {}", directory, e);
-        }
-    }
-
-    /** Deletes files built for a graph that is not published, unless the published graph has the same file. */
-    private void deleteFiles(List<BuiltRegion> regions) {
-        Set<Path> kept = current().stream().map(Published::file).collect(Collectors.toSet());
-        for (BuiltRegion region : regions) {
-            if (kept.contains(region.published().file())) continue;
-            try {
-                Files.deleteIfExists(region.published().file());
-            } catch (IOException e) {
-                log.warn("Could not delete {}", region.published().file(), e);
-            }
         }
     }
 }

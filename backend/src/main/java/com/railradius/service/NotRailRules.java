@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Pattern;
 
 /**
@@ -114,8 +115,9 @@ final class NotRailRules {
 
     /** WARNs about stops the source's stop and edge rules name that its stops.txt lacks. */
     void warnOfUnknownStops(String source, Set<String> stopIds) {
-        List<String> unknown = namedStops(source).stream()
-                .filter(stopId -> !stopIds.contains(stopId)).sorted().toList();
+        Set<String> unknown = new TreeSet<>(cutStops(source).keySet());
+        unknown.addAll(cutEdgeStops(source));
+        unknown.removeAll(stopIds);
         if (!unknown.isEmpty()) {
             log.warn("  {} stop(s) that not-rail rules name are not in the feed: {}", unknown.size(), unknown);
         }
@@ -154,13 +156,6 @@ final class NotRailRules {
         bySource(Kind.EDGE, source).keySet()
                 .forEach(key -> stops.addAll(List.of(key.split(Pattern.quote(EDGE_SEPARATOR)))));
         return stops;
-    }
-
-    /** The raw stop IDs the feed's stop and edge rules name, which the feed must have. */
-    Set<String> namedStops(String source) {
-        Set<String> named = new HashSet<>(cutStops(source).keySet());
-        named.addAll(cutEdgeStops(source));
-        return named;
     }
 
     // Format: source;agency;agency_name, source;route;route name, source;stop-prefix;raw stop ID prefix,

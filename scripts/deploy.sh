@@ -112,7 +112,8 @@ code_clean() { [[ -z "$(git status --porcelain --untracked-files=no -- backend/s
 if $jar || $frontend; then
     git fetch -q origin main || die "could not fetch origin/main"
     released=$(git rev-parse origin/main)
-    [[ $(git rev-parse HEAD) == "$released" ]]         || die "HEAD is not origin/main; deploy code only from main as released, from a worktree of origin/main"
+    [[ $(git rev-parse HEAD) == "$released" ]] \
+        || die "HEAD is not origin/main; deploy code only from main as released, from a worktree of origin/main"
     code_clean || die "uncommitted changes in the code"
 fi
 
@@ -176,7 +177,8 @@ if $frontend; then
     tar -cf "$out/frontend.tar" -C frontend $page engine
 fi
 
-code_clean \
+# The code was clean before the build, so this says that a source was saved during it
+! { $jar || $frontend; } || code_clean \
     || say "WARNING: uncommitted changes in the code; deploying the working tree of $(git rev-parse --short HEAD)"
 (cd "$out" && files=(*) && sha256sum -- "${files[@]}" > SHA256SUMS)
 say "uploading to $host"

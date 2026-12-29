@@ -4,8 +4,9 @@ import java.util.Arrays;
 
 /**
  * Reads the fields of one protobuf message, or the values of one packed list, in a byte array, in order, for the OSM
- * extract reader (#110). Only the wire types an .osm.pbf file uses: varints, 64- and 32-bit values and
- * length-delimited fields. One cursor is opened on message after message, as a planet's extract holds billions.
+ * extract reader (#110) and {@link PmTiles}' directories. Only the wire types an .osm.pbf file uses: varints, 64- and
+ * 32-bit values and length-delimited fields. One cursor is opened on message after message, as a planet's extract
+ * holds billions.
  */
 final class ProtobufCursor {
 

@@ -19,7 +19,6 @@ import com.railradius.service.StationSearchIndex;
 import com.railradius.service.TransitGraph;
 import com.railradius.service.UsageCounts;
 import jakarta.servlet.http.HttpServletRequest;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -44,10 +43,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-
 @RestController
 @RequestMapping("/api")
-@Slf4j
 public class RailRadiusController {
 
     // A stream may take this many times the longest a search can wait and run (SearchAdmission.longestWait), for
@@ -147,7 +144,8 @@ public class RailRadiusController {
 
     /**
      * One reachable station with its journey (path, legs, running days), for the same parameters as the stream; in the
-     * network mode its lines and changes without times (#281). 404 if targetId is not reachable within them, 429 if it would have to search and the client is over its budget.
+     * network mode its lines and changes without times (#281). 404 if targetId is not reachable within them, 429 if the
+     * client is over its budget (a stored result costs 1).
      */
     @GetMapping("/reachability/journey")
     public ResponseEntity<ReachableStation> journey(

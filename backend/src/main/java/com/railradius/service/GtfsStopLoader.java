@@ -69,9 +69,9 @@ public class GtfsStopLoader {
         return stops;
     }
 
-    void splitTwoLanguageNames(Map<String, GtfsStop> stops, String source,
+    void splitTwoLanguageNames(Map<String, GtfsStop> stops, String source, TwoLanguageNames twoLanguageNames,
                                StopNameTranslations translations) {
-        stops.replaceAll((stopId, stop) -> FeedRules.APP.twoLanguageNames().stopName(source, stop.name())
+        stops.replaceAll((stopId, stop) -> twoLanguageNames.stopName(source, stop.name())
                 .map(name -> {
                     if (name.english() != null) translations.addEnglish(stopId, name.english());
                     return new GtfsStop(stopId, name.local(), stop.lat(), stop.lon(), stop.parentStation(),

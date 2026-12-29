@@ -1,7 +1,8 @@
 // Debug overlay: `scripts/api.sh debug-on` sets a flag in the backend; a browser logged in as dev polls it and then
 // shows every station. Loaded with the admin panel, so only after the dev login.
 import { clearDebugTrigger, fetchDebugStations, fetchDebugStatus } from './api.js';
-import { fitToPoints, onDebugStationPopup, setDebugStations } from './map.js';
+import { fitToPoints } from './map.js';
+import { onDebugStationPopup, setDebugStations } from './map-stations.js';
 import { cssVar, escapeHtml, hasCoordinates, lerpColor } from './util.js';
 import { icon } from './icons.js';
 

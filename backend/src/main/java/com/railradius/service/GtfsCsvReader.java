@@ -109,28 +109,9 @@ final class GtfsCsvReader implements AutoCloseable {
         String line = new String(bytes, rowStart, cursor - rowStart, StandardCharsets.UTF_8);
         // Java's UTF-8 decoder keeps a leading BOM, which would make the first column name unmatchable
         if (!line.isEmpty() && line.charAt(0) == BYTE_ORDER_MARK) line = line.substring(1);
-        headers = split(line);
+        headers = CsvValues.split(line);
         fieldStarts = new int[headers.length];
         fieldEnds = new int[headers.length];
-    }
-
-    private static String[] split(String line) {
-        List<String> fields = new ArrayList<>();
-        StringBuilder current = new StringBuilder();
-        boolean inQuotes = false;
-        for (int i = 0; i < line.length(); i++) {
-            char c = line.charAt(i);
-            if (c == '"') {
-                inQuotes = !inQuotes;
-            } else if (c == ',' && !inQuotes) {
-                fields.add(current.toString().trim());
-                current.setLength(0);
-            } else {
-                current.append(c);
-            }
-        }
-        fields.add(current.toString().trim());
-        return fields.toArray(new String[0]);
     }
 
     /** Index of the named column, or -1 if the file has no such column. */
@@ -156,12 +137,9 @@ final class GtfsCsvReader implements AutoCloseable {
     /** The field as text, or null if it is missing or blank. */
     String text(int column) {
         if (!find(column)) return null;
-        int from = fieldStarts[column];
-        int to = fieldEnds[column];
-        boolean quoted = to - from >= 2 && bytes[from] == '"' && bytes[to - 1] == '"';
-        String text = quoted ? decode(from + 1, to - 1) : decode(from, to);
-        if (text.indexOf('"') >= 0) text = decode(from, to).replace("\"", "");
-        text = text.trim();
+        int quote = quoteLength(column);
+        // replace returns the same String if there is no quote inside
+        String text = decode(fieldStarts[column] + quote, fieldEnds[column] - quote).replace("\"", "").trim();
         return text.isEmpty() ? null : text;
     }
 
@@ -213,20 +191,15 @@ final class GtfsCsvReader implements AutoCloseable {
         int to = fieldEnds[column] - quote;
         if (to == from) return 0;
         if (to - from > MAX_FAST_DIGITS) return parseInt(text(column));
-        int number = 0;
-        for (int i = from; i < to; i++) {
-            int digit = bytes[i] - '0';
-            if (digit < 0 || digit > 9) return parseInt(text(column));
-            number = number * 10 + digit;
-        }
-        return number;
+        int number = CsvValues.wholeNumber(bytes, from, to);
+        return number >= 0 ? number : parseInt(text(column));
     }
 
     static int parseInt(String value) {
         if (value == null) return 0;
         try {
             return Integer.parseInt(value);
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException _) {
             return 0;
         }
     }
@@ -236,7 +209,7 @@ final class GtfsCsvReader implements AutoCloseable {
         if (value == null) return 0.0;
         try {
             return Double.parseDouble(value);
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException _) {
             return 0.0;
         }
     }
@@ -254,18 +227,8 @@ final class GtfsCsvReader implements AutoCloseable {
         int quote = quoteLength(column);
         int from = fieldStarts[column] + quote;
         int to = fieldEnds[column] - quote;
-        int length = to - from;
-        // H:MM:SS or HH:MM:SS
-        if (length == 7 || length == 8) {
-            int colon = to - 6;
-            int hours = length == 7 ? digit(from) : twoDigits(from);
-            int minutes = twoDigits(colon + 1);
-            int seconds = twoDigits(colon + 4);
-            if ((hours | minutes | seconds) >= 0 && bytes[colon] == ':' && bytes[colon + 3] == ':') {
-                return (hours * GtfsTime.MINUTES_PER_HOUR + minutes) * GtfsTime.SECONDS_PER_MINUTE + seconds;
-            }
-        }
-        return GtfsTime.parseSeconds(text(column));
+        int seconds = CsvValues.clockSeconds(bytes, from, to);
+        return seconds >= 0 ? seconds : GtfsTime.parseSeconds(text(column));
     }
 
     /** The day in the field, written YYYYMMDD, as its epoch day; {@link #NO_DAY} if it is none. */
@@ -275,17 +238,17 @@ final class GtfsCsvReader implements AutoCloseable {
         int from = fieldStarts[column] + quote;
         try {
             if (fieldEnds[column] - quote - from == 8) {
-                int century = twoDigits(from);
-                int year = twoDigits(from + 2);
-                int month = twoDigits(from + 4);
-                int day = twoDigits(from + 6);
+                int century = CsvValues.twoDigits(bytes, from);
+                int year = CsvValues.twoDigits(bytes, from + 2);
+                int month = CsvValues.twoDigits(bytes, from + 4);
+                int day = CsvValues.twoDigits(bytes, from + 6);
                 if ((century | year | month | day) >= 0) {
                     return (int) LocalDate.of(century * 100 + year, month, day).toEpochDay();
                 }
             }
             String text = text(column);
             return text == null ? NO_DAY : (int) LocalDate.parse(text, DateTimeFormatter.BASIC_ISO_DATE).toEpochDay();
-        } catch (DateTimeException e) {
+        } catch (DateTimeException _) {
             return NO_DAY;
         }
     }
@@ -297,18 +260,6 @@ final class GtfsCsvReader implements AutoCloseable {
         return to - from >= 2 && bytes[from] == '"' && bytes[to - 1] == '"' ? 1 : 0;
     }
 
-    /** Negative if the bytes are not digits. */
-    private int twoDigits(int at) {
-        int tens = digit(at);
-        int ones = digit(at + 1);
-        return (tens | ones) < 0 ? -1 : tens * 10 + ones;
-    }
-
-    private int digit(int at) {
-        int digit = bytes[at] - '0';
-        return digit > 9 ? -1 : digit;
-    }
-
     /** The index of the ID in the field, or {@link KnownIds#UNKNOWN}, also for a missing field. */
     int indexIn(int column, KnownIds ids) {
         // The rows of a trip follow each other, so most are done here, before the row is looked at
@@ -316,15 +267,14 @@ final class GtfsCsvReader implements AutoCloseable {
         if (!find(column)) return KnownIds.UNKNOWN;
         int from = fieldStarts[column];
         int to = fieldEnds[column];
-        if (!ids.isLast(bytes, from, to)) ids.remember(bytes, from, to, indexOf(from, to, column, ids));
+        if (!ids.isLast(bytes, from, to)) ids.remember(bytes, from, to, indexOf(column, ids));
         return ids.lastIndex();
     }
 
-    private int indexOf(int from, int to, int column, KnownIds ids) {
-        if (to - from >= 2 && bytes[from] == '"' && bytes[to - 1] == '"') {
-            from++;
-            to--;
-        }
+    private int indexOf(int column, KnownIds ids) {
+        int quote = quoteLength(column);
+        int from = fieldStarts[column] + quote;
+        int to = fieldEnds[column] - quote;
         if (to > from && bytes[from] > ' ' && bytes[to - 1] > ' ' && isAsciiWithoutQuotes(from, to)) {
             return ids.indexOf(bytes, from, to);
         }

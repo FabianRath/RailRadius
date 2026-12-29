@@ -12,7 +12,7 @@ const RELIEF_EXAGGERATION = 2.6;
 const GROWTH_ZOOM = 6.2;
 const MAX_GROWTH = 4;
 const WATER_OPACITY = 0.75;
-// A station is named once it is the busiest for this many km around; pairs of zoom and km
+// A station is named once it is the busiest for this many km around; the km below zoom 4, then pairs of zoom and km
 const NAMED_FROM_KM = [190, 4, 120, 5, 70, 6, 38, 7, 18, 8, 8, 9, 0];
 
 /** MapLibre's terrain exaggeration for the height slider's factor at a zoom; 0 is flat. */

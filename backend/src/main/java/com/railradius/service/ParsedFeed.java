@@ -11,7 +11,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * One feed as {@link GtfsFeedLoader} parsed it from its zip without touching the network: what it adds, in the order
+ * One feed as {@link FeedReader} parsed it from its zip without touching the network: what it adds, in the order
  * a feed always added it. Feeds are parsed in parallel and applied one by one in file-name order (#137), so the
  * network gets the same calls in the same order as when each feed was read straight into it.
  *

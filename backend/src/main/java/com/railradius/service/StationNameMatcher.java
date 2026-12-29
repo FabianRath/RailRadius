@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiPredicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -65,27 +66,22 @@ final class StationNameMatcher {
 
     /** Whether every word of one name matches a word of the other ("Split" in "Split željeznički kolodvor"). */
     boolean oneContainsTheOther(String name1, String name2) {
-        for (Set<String> words1 : wordSets(name1)) {
-            for (Set<String> words2 : wordSets(name2)) {
-                Set<String> fewer = words1.size() <= words2.size() ? words1 : words2;
-                Set<String> more = fewer == words1 ? words2 : words1;
-                if (allMatched(fewer, more)) return true;
-            }
-        }
-        return false;
+        return anyForms(name1, name2, (words1, words2) -> words1.size() <= words2.size()
+                ? allMatched(words1, words2) : allMatched(words2, words1));
     }
 
     /** Whether every word of each name matches a word of the other, ignoring a country in brackets at the end. */
     boolean sameName(String name1, String name2) {
         if (name1 == null || name2 == null) return false;
-        List<Set<String>> sets1 = wordSets(COUNTRY_SUFFIX.matcher(name1).replaceFirst(""));
-        List<Set<String>> sets2 = wordSets(COUNTRY_SUFFIX.matcher(name2).replaceFirst(""));
-        for (Set<String> words1 : sets1) {
-            for (Set<String> words2 : sets2) {
-                if (allMatched(words1, words2) && allMatched(words2, words1)) return true;
-            }
-        }
-        return false;
+        return anyForms(COUNTRY_SUFFIX.matcher(name1).replaceFirst(""), COUNTRY_SUFFIX.matcher(name2).replaceFirst(""),
+                (words1, words2) -> allMatched(words1, words2) && allMatched(words2, words1));
+    }
+
+    /** Whether the test holds for any pair of the two names' translated forms. */
+    private boolean anyForms(String name1, String name2, BiPredicate<Set<String>, Set<String>> holds) {
+        List<Set<String>> forms2 = wordSets(name2);
+        return wordSets(name1).stream()
+                .anyMatch(words1 -> forms2.stream().anyMatch(words2 -> holds.test(words1, words2)));
     }
 
     /** Whether one feed means one station by the two names: "Bělá u Staré Paky" and "… zastávka" are two. */

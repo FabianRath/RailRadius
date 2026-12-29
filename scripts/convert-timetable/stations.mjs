@@ -113,7 +113,7 @@ export function matchStations(names, answer, matches) {
 }
 
 /** A name as names are compared: lower case, without tone marks, đ as d and a leading "ga " (station). */
-export function normalizeName(name) {
+function normalizeName(name) {
   return name.normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase()
     .replace(/\s+/g, ' ').trim().replace(/^ga /, '');
 }

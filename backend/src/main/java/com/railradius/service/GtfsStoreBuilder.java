@@ -36,15 +36,10 @@ class GtfsStoreBuilder {
                                            int todayEpochDay) {
         ZipsHash zipsHash = ZipsHash.start(FeedFiles.zips(directory));
         long startMs = System.currentTimeMillis();
-        List<Path> zips = feedLoader.loadDirectory(directory.toString(), network, progress, todayEpochDay);
+        List<Path> zips = feedLoader.loadDirectory(directory, network, progress, todayEpochDay);
         log.info("Parsed the feeds in {} ms", System.currentTimeMillis() - startMs);
         progress.enter(GtfsLoadProgress.Phase.MERGING);
-        deduplicator.assignCountries(network);
-        // Before the merge, so each flagged stop is reported as its feed has it
-        List<FlaggedStation> flagged = stationSanity.flag(network);
-        deduplicator.deduplicate(network);
-        stationSanity.publish(network, flagged);
-        networkRegions.assign(network);
+        mergeStations(network, deduplicator, stationSanity, networkRegions);
 
         long connected = network.connectedStationCount();
         log.info("Total stations  : {} ({} connected, {} isolated)",
@@ -61,5 +56,16 @@ class GtfsStoreBuilder {
                 served.withDisplayNames(stationDisplayNames.of(network, served.stations()));
         binaryCacheStore.save(data, zips, zipsHash, check::join);
         return data;
+    }
+
+    /** Countries, sanity report, station merge and regions of the loaded feeds, in the order they depend on. */
+    static void mergeStations(RailNetwork network, StationDeduplicator deduplicator, StationSanity stationSanity,
+                              NetworkRegions networkRegions) {
+        deduplicator.assignCountries(network);
+        // Before the merge, so each flagged stop is reported as its feed has it
+        List<FlaggedStation> flagged = stationSanity.flag(network);
+        deduplicator.deduplicate(network);
+        stationSanity.publish(network, flagged);
+        networkRegions.assign(network);
     }
 }

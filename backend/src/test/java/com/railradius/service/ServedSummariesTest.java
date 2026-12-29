@@ -68,7 +68,7 @@ class ServedSummariesTest {
         ServedSummaries.JsonFile labels = summaries.stationLabels();
         assertThat(parse(labels.json())).isEqualTo(StationLabels.of(graph.served())).isNotEmpty();
         assertThat(labels.version()).isNotEqualTo(emptyLabels.version());
-        assertThat(summaries.stats()).isEqualTo(graph.getStats());
+        assertThat(summaries.stats()).isEqualTo(TransitGraph.statsOf(graph.served()));
         assertThat(summaries.coverage(NetworkMode.LIVE))
                 .isEqualTo(CoverageService.byMode(graph.served()).get(NetworkMode.LIVE));
     }

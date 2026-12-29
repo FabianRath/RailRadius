@@ -20,7 +20,7 @@ class SearchGateTest {
         SearchGate gate = GtfsTestFixtures.gate(1, 1);
         CountDownLatch queued = new CountDownLatch(1);
         FutureTask<String> waiting;
-        try (HeldPermit ignored = new HeldPermit(gate)) {
+        try (HeldPermit _ = new HeldPermit(gate)) {
             waiting = startRun(gate, queued);
             assertThat(queued.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
             assertThat(waiting.isDone()).isFalse();
@@ -34,7 +34,7 @@ class SearchGateTest {
         SearchGate gate = GtfsTestFixtures.gate(1, 1);
         CountDownLatch queued = new CountDownLatch(1);
         AtomicBoolean searched = new AtomicBoolean();
-        try (HeldPermit ignored = new HeldPermit(gate)) {
+        try (HeldPermit _ = new HeldPermit(gate)) {
             startRun(gate, queued);
             assertThat(queued.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
 
@@ -49,7 +49,7 @@ class SearchGateTest {
         SearchGate gate = GtfsTestFixtures.gate(1, 1);
         CountDownLatch queued = new CountDownLatch(1);
         FutureTask<String> waiting;
-        try (HeldPermit ignored = new HeldPermit(gate)) {
+        try (HeldPermit _ = new HeldPermit(gate)) {
             assertThatThrownBy(() -> gate.run(() -> "searched", () -> {
                 throw new CancellationException("the client is gone");
             })).isInstanceOf(CancellationException.class);
@@ -64,7 +64,7 @@ class SearchGateTest {
     @Test
     void runIfFreeSkipsTheSearchWhileEveryPermitIsTaken() throws Exception {
         SearchGate gate = GtfsTestFixtures.gate(1, 1);
-        try (HeldPermit ignored = new HeldPermit(gate)) {
+        try (HeldPermit _ = new HeldPermit(gate)) {
             assertThat(gate.runIfFree(() -> "searched")).isEmpty();
         }
 

@@ -48,7 +48,6 @@ final class TileLayers {
         static Archive read(Path path) throws IOException {
             try (FileChannel channel = FileChannel.open(path, StandardOpenOption.READ)) {
                 PmTiles index = PmTiles.read(channel);
-                if (!index.tileGzipped()) throw new IOException(path + " has tiles that are not gzipped");
                 List<PmTiles.Entry> tiles = new ArrayList<>(index.entryCount());
                 for (PmTiles.Entry entry : index.entries()) {
                     for (long run = 0; run < entry.runLength(); run++) {

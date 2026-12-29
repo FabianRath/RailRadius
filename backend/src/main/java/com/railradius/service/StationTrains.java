@@ -24,6 +24,10 @@ final class StationTrains {
 
     // Reaches as far as the farthest merge of two feeds' stations (StationDeduplicator, ForeignStopSnapper)
     private static final double SAME_PLACE_METERS = 5000;
+    // The timetables of two loads differ; a platform or a feed's copy still keeps most of its trains
+    private static final double MIN_SAME_TRAINS = 0.5;
+    // A main station and its underground platforms lie up to 280 m apart
+    private static final double NEAR_METERS = 400;
     private static final double GRID_CELL_DEG = 0.1;
     private static final StationNameMatcher NAME_MATCHER = new StationNameMatcher();
 
@@ -67,7 +71,7 @@ final class StationTrains {
             }
         }
         for (int i = 0; i < stations.length; i++) {
-            if (trainsPerDay[i] > 0 && stations[i] != null && stations[i].getLatitude() != null) {
+            if (trainsPerDay[i] > 0 && stations[i] != null && stations[i].hasCoordinates()) {
                 indexById.put(stations[i].getId(), i);
             }
         }
@@ -99,9 +103,9 @@ final class StationTrains {
 
     /**
      * For each of these stations of ours, the station of the other store that has most of its trains, if that is at
-     * least the given share of them. Stations for which there is none are left out.
+     * least {@link #MIN_SAME_TRAINS} of them. Stations for which there is none are left out.
      */
-    Map<Integer, Integer> sameTrainsIn(StationTrains other, Collection<Integer> ours, double minShare) {
+    Map<Integer, Integer> sameTrainsIn(StationTrains other, Collection<Integer> ours) {
         BitSet asked = new BitSet();
         ours.forEach(asked::set);
         Map<Integer, Set<Integer>> stationsByLeg = new HashMap<>();
@@ -128,7 +132,8 @@ final class StationTrains {
             }
         }
         Map<Integer, Integer> best = new HashMap<>();
-        shared.entrySet().stream().filter(pair -> pair.getValue() >= minShare * legDays[pair.getKey().station()])
+        shared.entrySet().stream()
+                .filter(pair -> pair.getValue() >= MIN_SAME_TRAINS * legDays[pair.getKey().station()])
                 .sorted(Map.Entry.<Pair, Integer>comparingByValue().reversed()
                         .thenComparing(pair -> pair.getKey().other()))
                 .forEach(pair -> best.putIfAbsent(pair.getKey().station(), pair.getKey().other()));
@@ -140,7 +145,7 @@ final class StationTrains {
     }
 
     /** Stations near each other where one's name has all the words of the other's, and no trip calls at both. */
-    List<Pair> nearAndAlike(double maxMeters) {
+    List<Pair> nearAndAlike() {
         List<Integer> served = indexById.values().stream().sorted().toList();
         PointGrid<Integer> grid = new PointGrid<>(served, GRID_CELL_DEG, index -> stations[index].getLatitude(),
                 index -> stations[index].getLongitude());
@@ -148,7 +153,7 @@ final class StationTrains {
         for (int station : served) {
             Station here = stations[station];
             for (int other : grid.near(here.getLatitude(), here.getLongitude())) {
-                if (other > station && meters(here, stations[other]) <= maxMeters
+                if (other > station && meters(here, stations[other]) <= NEAR_METERS
                         && NAME_MATCHER.oneContainsTheOther(here.getName(), stations[other].getName())) {
                     pairs.add(new Pair(station, other));
                 }
@@ -170,7 +175,7 @@ final class StationTrains {
     }
 
     static double meters(Station station, Station other) {
-        if (station == null || other == null || station.getLatitude() == null || other.getLatitude() == null) {
+        if (station == null || other == null || !station.hasCoordinates() || !other.hasCoordinates()) {
             return Double.MAX_VALUE;
         }
         return station.metersTo(other);

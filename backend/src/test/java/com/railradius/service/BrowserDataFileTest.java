@@ -124,7 +124,8 @@ class BrowserDataFileTest {
         LocalDate day = LocalDate.of(2026, 1, 1);
         ServedGraph served = new ServedGraph(loaded.stations(), loaded.tripInfos(), loaded.store(),
                 List.of(feed("alpha", day, day), feed("beta", day, day), feed("merged", day, day),
-                        feed("testamerica", day, day)), loaded.searchIndex());
+                        feed("testamerica", day, day)), loaded.searchIndex(),
+                LineNetwork.timetabled(loaded.store()));
         List<StoreRegion> regions = StoreRegion.of(served);
         assertThat(regions).extracting(StoreRegion::name).containsExactly("europe", "north-america");
 
@@ -244,7 +245,8 @@ class BrowserDataFileTest {
         Map<String, Station> stations = IntStream.range(0, store.stations().size())
                 .mapToObj(station -> store.stations().id(station))
                 .collect(Collectors.toMap(id -> id, id -> Station.builder().id(id).build()));
-        return new ServedGraph(stations, TripInfos.EMPTY, store, List.of(), StationSearchIndex.Index.EMPTY);
+        return new ServedGraph(stations, TripInfos.EMPTY, store, List.of(), StationSearchIndex.Index.EMPTY,
+                LineNetwork.timetabled(store));
     }
 
     private static int[] filled(int events) {
@@ -277,7 +279,8 @@ class BrowserDataFileTest {
     /** A hand-built store has no trip IDs to take the feeds from, so its file is written without any. */
     private BrowserDataReader.BrowserData writeAndReadHandBuilt(TimetableStore store) throws IOException {
         Path file = tempDir.resolve("browser-data.bin");
-        BrowserDataFile.write(served(store), StoreRegion.of(served(store)).getFirst(), List.of(), file);
+        ServedGraph served = served(store);
+        BrowserDataFile.write(served, StoreRegion.of(served).getFirst(), List.of(), file);
         return BrowserDataReader.read(file);
     }
 

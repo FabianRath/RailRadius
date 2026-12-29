@@ -18,7 +18,6 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/lib/backend-jar.sh
 PLANETILER_VERSION=0.10.2
-WORK=${RAIL_TILES_WORK:-backend/data/osm-rail}
 OUT=backend/data/rail-tiles.pmtiles
 JAR="$WORK/planetiler-$PLANETILER_VERSION.jar"
 if [[ "${1:-}" == europe ]]; then
@@ -68,11 +67,13 @@ bounds=$(for rail in "${rails[@]}"; do osmium fileinfo -g header.boxes "$rail"; 
   NR == 1 || $1 < w { w = $1 } NR == 1 || $2 < s { s = $2 } NR == 1 || $3 > e { e = $3 } NR == 1 || $4 > n { n = $4 }
   END { m = 85.0511; print w "," (s < -m ? -m : s) "," e "," (n > m ? m : n) }')
 if (( ${#rails[@]} > 1 )); then
-  # The copies it was merged from are kept next to it, as in scripts/rail-extract.sh
-  merged=$(for rail in "${rails[@]}"; do file_state "$rail"; done)
+  # The copies it was merged from are kept next to it, as in scripts/rail-extract.sh. The word in front is there for the
+  # option that marks the file as sorted: a file merged without it is written again, as the reader refuses it
+  merged=$(echo sorted; for rail in "${rails[@]}"; do file_state "$rail"; done)
   if [[ ! -f "$INPUT" || "$(cat "$INPUT.from" 2> /dev/null)" != "$merged" ]]; then
     echo "Writing $INPUT"
-    osmium merge "${rails[@]}" --overwrite --output-format=pbf --output="$INPUT.$$.part" --no-progress
+    osmium merge "${rails[@]}" --output-header=sorting=Type_then_ID --overwrite --output-format=pbf \
+      --output="$INPUT.$$.part" --no-progress
     mv "$INPUT.$$.part" "$INPUT"
     echo "$merged" > "$INPUT.from"
   fi

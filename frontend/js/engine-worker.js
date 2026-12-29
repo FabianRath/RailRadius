@@ -26,8 +26,6 @@ async function handle(request) {
         case 'load': return loadTimetable(request);
         case 'search': return search(request);
         case 'rides': return rides(request);
-        // Asked after its load by a page from before a load answered them (a deploy since it opened)
-        case 'stations': return JSON.parse(engine.stations());
         default: throw new Error(`Unknown request ${request.type}`);
     }
 }
@@ -62,6 +60,8 @@ function rides({ options, stationId }) {
 }
 
 function runSearch(options, onRound) {
-    return engine.search(options.stationId, options.maxTransfers, options.minTransferMinutes,
-        options.maxTransferMinutes, options.mode, options.horizon, options.maxJourneyMinutes, onRound);
+    const { stationId, maxTransfers, minTransferMinutes, maxTransferMinutes, mode, horizon, maxJourneyMinutes } =
+        options;
+    return engine.search(stationId, maxTransfers, minTransferMinutes, maxTransferMinutes, mode, horizon,
+        maxJourneyMinutes, onRound);
 }

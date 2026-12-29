@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Gatherers;
 import java.util.stream.IntStream;
 
 /** Puts the stations a search shows into the stream's events: by number of changes, each event of a bounded size. */
@@ -30,11 +31,8 @@ final class StationBatches {
         List<FoundStations> batches = new ArrayList<>();
         stations.stream().collect(Collectors.groupingBy(ReachableStationSummary::getTransfers, TreeMap::new,
                 Collectors.toList())).forEach((transfers, found) -> {
-            for (int from = 0; from < found.size(); from += MAX_STATIONS) {
-                List<ReachableStationSummary> batch =
-                        found.subList(from, Math.min(from + MAX_STATIONS, found.size()));
-                batches.add(batch(served, labelledRegion, transfers, batch));
-            }
+            found.stream().gather(Gatherers.windowFixed(MAX_STATIONS))
+                    .forEach(batch -> batches.add(batch(served, labelledRegion, transfers, batch)));
         });
         return batches;
     }
@@ -48,7 +46,8 @@ final class StationBatches {
         return FoundStations.builder()
                 .transfers(transfers)
                 .ids(labelled.stream().map(ReachableStationSummary::getStopId).toList())
-                .minutes(timed ? labelled.stream().map(ReachableStationSummary::getTotalDurationMinutes).toList() : null)
+                .minutes(timed
+                        ? labelled.stream().map(ReachableStationSummary::getTotalDurationMinutes).toList() : null)
                 .estimated(places(labelled, station -> station.getEstimatedOnly() != null))
                 .untimed(places(labelled, station -> station.getUntimed() != null))
                 .others(byLabel.get(false))

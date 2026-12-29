@@ -17,8 +17,8 @@ import java.util.function.Consumer;
 /**
  * The search with times (#273): the Rust engine ({@link NativeEngine}, {@code engine/}) searches a timetable it builds
  * from the served store, one per mode and horizon, at the first search that needs it and again each day; the default
- * one once the server is up. The server does not start without the engine's library, which {@code scripts/engine.sh build}
- * makes.
+ * one once the server is up. The server does not start without the engine's library, which
+ * {@code scripts/engine.sh build} makes.
  */
 @Component
 @Slf4j
@@ -29,6 +29,8 @@ public class NativeReachabilitySearch {
 
     private final TransitGraph graph;
     private final NativeEngine engine;
+    // The searches run at once, whose scratches the engine keeps
+    private final int permits;
     // The timetables of the store searched last, as of its day; a load or a new day replaces them
     private final Map<TimetableKey, NativeEngine.Timetable> timetables = new HashMap<>();
     private TimetableStore builtFrom;
@@ -39,13 +41,15 @@ public class NativeReachabilitySearch {
     /** @throws IllegalStateException without the engine's library in the folder */
     @Autowired
     public NativeReachabilitySearch(
-            TransitGraph graph, @Value("${railradius.search.engine-dir:../engine/target/release}") String engineDir) {
-        this(graph, NativeEngine.required(engineDir));
+            TransitGraph graph, @Value("${railradius.search.engine-dir:../engine/target/release}") String engineDir,
+            @Value("${railradius.search.gate.permits:2}") int permits) {
+        this(graph, NativeEngine.required(engineDir), permits);
     }
 
-    NativeReachabilitySearch(TransitGraph graph, NativeEngine engine) {
+    NativeReachabilitySearch(TransitGraph graph, NativeEngine engine, int permits) {
         this.graph = graph;
         this.engine = engine;
+        this.permits = permits;
     }
 
     /** Builds the default search's timetable once the server is up, so the first visitor does not wait for it. */
@@ -99,7 +103,7 @@ public class NativeReachabilitySearch {
         NativeEngine.Timetable timetable =
                 timetable(store, new TimetableKey(options.mode(), options.horizon()), todayEpochDay);
         int startIndex = store.stations().indexOf(options.startId()).orElse(NativeEngine.NO_START);
-        return engine.start(timetable, startIndex, options, deadline);
+        return engine.start(timetable, startIndex, options, deadline, permits);
     }
 
     /**

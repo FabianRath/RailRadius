@@ -43,6 +43,7 @@ grep -qx 'Nov 29 12:34:56 Failed admin login from \[IP removed\], \[IP removed\]
 config=$(cat "$dir"/config.*)
 grep -qx 'password app pass word' <<< "$config" || fail "password not passed on"
 grep -qx 'tls_starttls on' <<< "$config" || fail "no STARTTLS on 587"
+grep -qx 'timeout 30' <<< "$config" || fail "no network timeout"
 
 run 1000600 signal
 [[ $(mails) == 1 ]] || fail "mailed within the throttle window"

@@ -37,11 +37,12 @@ final class WrongTimes {
             metersByEdge[edge] = from.metersTo(to);
         }
         BitSet tooFast = new BitSet();
-        doubtful = new BitSet();
+        BitSet possible = new BitSet();
         for (int trip = 0; trip < trips.tripCount(); trip++) {
-            forEachLeg(trip, (edge, seconds) -> (isTooFast(edge, seconds) ? tooFast : doubtful).set(edge));
+            forEachLeg(trip, (edge, seconds) -> (isTooFast(edge, seconds) ? tooFast : possible).set(edge));
         }
-        doubtful.and(tooFast);
+        possible.and(tooFast);
+        doubtful = possible;
     }
 
     private interface LegConsumer {

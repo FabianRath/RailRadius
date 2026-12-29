@@ -19,6 +19,7 @@ import static com.railradius.service.OsmPbfTestFiles.DATA_BLOB;
 import static com.railradius.service.OsmPbfTestFiles.HEADER_BLOB;
 import static com.railradius.service.OsmPbfTestFiles.block;
 import static com.railradius.service.OsmPbfTestFiles.dense;
+import static com.railradius.service.OsmPbfTestFiles.sortedHeader;
 import static com.railradius.service.OsmPbfTestFiles.zlibBlob;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -172,7 +173,7 @@ class StationNameSourcesTest {
             latsE7[i] = 450_000_000 + ids[i];
             lonsE7[i] = 90_000_000 + ids[i];
         }
-        return OsmPbfTestFiles.write(tempDir.resolve(name + ".names.osm.pbf"), zlibBlob(HEADER_BLOB, new byte[0]),
+        return OsmPbfTestFiles.write(tempDir.resolve(name + ".names.osm.pbf"), zlibBlob(HEADER_BLOB, sortedHeader()),
                 zlibBlob(DATA_BLOB, block(STRINGS, dense(ids, latsE7, lonsE7, keysVals))));
     }
 }

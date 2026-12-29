@@ -48,9 +48,9 @@ record StoreSummary(Map<String, ServedPlace> stations, Map<String, Integer> trai
                     station.getLongitude()));
             trainsAtStation.put(station.getId(), trains);
         }
-        StoreSummary summary = new StoreSummary(stations, trainsAtStation,
-                trainsByFeed(store, (int) today.toEpochDay()), Map.of());
-        return new StoreSummary(stations, trainsAtStation, summary.trainsByFeed,
+        Map<String, Integer> trainsByFeed = trainsByFeed(store, (int) today.toEpochDay());
+        StoreSummary summary = new StoreSummary(stations, trainsAtStation, trainsByFeed, Map.of());
+        return new StoreSummary(stations, trainsAtStation, trainsByFeed,
                 minutesByStart(graph, startIds.apply(summary), engineDirectory));
     }
 
@@ -68,7 +68,7 @@ record StoreSummary(Map<String, ServedPlace> stations, Map<String, Integer> trai
 
     private static Map<String, Map<String, Integer>> minutesByStart(TransitGraph graph, List<String> startIds,
                                                                     String engineDirectory) {
-        NativeReachabilitySearch search = new NativeReachabilitySearch(graph, engineDirectory);
+        NativeReachabilitySearch search = new NativeReachabilitySearch(graph, engineDirectory, 1);
         Map<String, Map<String, Integer>> minutesByStart = new LinkedHashMap<>();
         // Native memory, which the collector does not free: the next store of the refresh needs it
         try {

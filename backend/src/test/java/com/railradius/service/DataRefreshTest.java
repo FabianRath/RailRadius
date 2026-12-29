@@ -31,7 +31,6 @@ class DataRefreshTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 2, 9);
     private static final String ETAG = "\"v1\"";
     private static final String SECRET_PATH = "/download/s3cret-key/zeta.zip";
-    private static final Duration DOWNLOAD_TIMEOUT = Duration.ofSeconds(2);
 
     @TempDir
     Path tempDir;
@@ -266,7 +265,8 @@ class DataRefreshTest {
             exchange.getResponseBody().flush();
             awaitQuietly(testOver);
         });
-        refresh = refresh("alpha;http://localhost:" + server.getAddress().getPort() + "/stalls.zip\n" + feedLine());
+        refresh = refresh("alpha;http://localhost:" + server.getAddress().getPort() + "/stalls.zip\n" + feedLine(),
+                Duration.ofSeconds(2));
 
         assertThat(refresh.updateFeeds(List.of(), TODAY)).isEqualTo(DataRefresh.DONE);
         testOver.countDown();
@@ -369,7 +369,7 @@ class DataRefreshTest {
     private static void awaitQuietly(CountDownLatch latch) {
         try {
             latch.await();
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
         }
     }
@@ -387,14 +387,18 @@ class DataRefreshTest {
     }
 
     private DataRefresh refresh(String feedLine) throws IOException {
+        return refresh(feedLine, Duration.ofMinutes(1));
+    }
+
+    private DataRefresh refresh(String feedLine, Duration downloadTimeout) throws IOException {
         Path feedList = Files.writeString(tempDir.resolve("gtfs-feeds.txt"), feedLine);
         gtfsDir = tempDir.resolve("gtfs");
         FeedDownloader downloader = new FeedDownloader(new MockEnvironment(), GtfsTestFixtures.feedGate());
-        ReflectionTestUtils.setField(downloader, "downloadTimeout", DOWNLOAD_TIMEOUT);
+        ReflectionTestUtils.setField(downloader, "downloadTimeout", downloadTimeout);
         DataRefresh created = new DataRefresh(new FeedRegistry(feedList.toString()), downloader, null,
                 GtfsTestFixtures.stationSanity(tempDir), new GtfsDirectory(gtfsDir.toString()));
         ReflectionTestUtils.setField(created, "directory", tempDir);
-        ReflectionTestUtils.setField(created, "command", "refresh");
+        ReflectionTestUtils.setField(created, "scriptName", "refresh");
         ReflectionTestUtils.setField(created, "storeFile", tempDir.resolve("new").resolve("gtfs-store.bin"));
         ReflectionTestUtils.setField(created, "servedStore", servedStore());
         return created;

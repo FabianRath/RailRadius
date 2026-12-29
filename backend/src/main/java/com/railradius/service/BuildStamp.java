@@ -27,6 +27,7 @@ final class BuildStamp {
     private static final String SUFFIX = ".stamp";
     private static final String SEPARATOR = "\t";
 
+    // A stamp's lines, tab separated: the last valid day, "name value" per value, "file name size mtime hash" per file
     private final List<String> values = new ArrayList<>();
     private final List<Path> inputs = new ArrayList<>();
     // The inputs as they were before the tool read them, and hashes by such a state from the stamp there was
@@ -119,7 +120,8 @@ final class BuildStamp {
 
     /** A file's line by name and hash only; other lines as they are. */
     private static String withoutState(String line) {
+        if (!line.startsWith("file" + SEPARATOR)) return line;
         String[] parts = line.split(SEPARATOR);
-        return parts.length == 5 ? parts[1] + SEPARATOR + parts[4] : line;
+        return parts[1] + SEPARATOR + parts[4];
     }
 }

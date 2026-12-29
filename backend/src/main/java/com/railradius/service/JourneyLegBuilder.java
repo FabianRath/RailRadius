@@ -29,9 +29,9 @@ public class JourneyLegBuilder {
     private static final int SAME_RIDE_MAX_GAP_MINUTES = 1;
 
     /** Empty if the destination station is unknown. */
-    public Optional<ReachableStation> toReachableStation(CompactResult result, String stopId, int transfers) {
+    public Optional<ReachableStation> toReachableStation(CompactResult result, String stopId) {
         if (result.served().station(stopId) == null) return Optional.empty();
-        return toReachableStation(result.served(), stopId, result.journey(stopId, transfers));
+        return toReachableStation(result.served(), stopId, result.journey(stopId));
     }
 
     /** The journey to stopId on the graph whose store it was built from; empty if the station is unknown. */
@@ -72,22 +72,21 @@ public class JourneyLegBuilder {
      * The network reach journey to stopId (#281): its lines as TRAIN legs and the stations where it changes as TRANSFER
      * legs, without times or days. Empty if the destination station is unknown.
      */
-    public Optional<ReachableStation> toNetworkStation(CompactResult result, String stopId, int transfers) {
+    public Optional<ReachableStation> toNetworkStation(CompactResult result, String stopId) {
         ServedGraph graph = result.served();
         Station station = graph.station(stopId);
         if (station == null) return Optional.empty();
-        List<CompactResult.Ride> rides = result.rides(stopId, transfers);
+        List<CompactResult.Ride> rides = result.rides(stopId);
         List<String> path = CompactResult.stationIds(graph.lines(), result.startId(), rides);
         List<JourneyLeg> legs = new ArrayList<>();
         for (CompactResult.Ride ride : rides) {
             if (!legs.isEmpty()) legs.add(changeLeg(graph, stopId(graph, ride.boardEvent())).build());
-            legs.add(lineLeg(graph, ride.trip(), graph.lines().routeName(ride.trip()).orElse(null),
-                    stopId(graph, ride.boardEvent()), stopId(graph, ride.alightEvent()))
+            legs.add(lineLeg(graph, ride.trip(), stopId(graph, ride.boardEvent()), stopId(graph, ride.alightEvent()))
                     .untimed(graph.lines().isUntimed(ride.trip()) ? Boolean.TRUE : null)
                     .build());
         }
         return Optional.of(stationBuilder(station, stopId)
-                .transfers(transfers)
+                .transfers(Math.max(0, rides.size() - 1))
                 .path(path)
                 .pathNames(path.stream().map(id -> stationName(graph, id)).toList())
                 .legs(legs)
@@ -204,7 +203,7 @@ public class JourneyLegBuilder {
         String headsign = graph.tripInfo(first.trip())
                 .map(info -> info.headsignUntil(arrivalSeconds))
                 .orElseGet(() -> lastStationName(graph, first.trip()));
-        return lineLeg(graph, first.trip(), store.routeName(first.trip()).orElse(null), fromStopId, toStopId)
+        return lineLeg(graph, first.trip(), fromStopId, toStopId)
                 .headsign(headsign)
                 .departureTime(clockTime(localSeconds(graph, fromStopId, departureSeconds, serviceEpochDay)))
                 .arrivalTime(clockTime(localSeconds(graph, toStopId, arrivalSeconds, serviceEpochDay)))
@@ -213,14 +212,14 @@ public class JourneyLegBuilder {
     }
 
     /** A TRAIN leg's line and stations: what a network reach leg shows, and a timed one adds its times to. */
-    private static JourneyLeg.JourneyLegBuilder lineLeg(ServedGraph graph, int storeTrip, String routeName,
-                                                        String fromStopId, String toStopId) {
-        Optional<TripInfo> tripInfo = graph.tripInfo(storeTrip);
+    private static JourneyLeg.JourneyLegBuilder lineLeg(ServedGraph graph, int trip, String fromStopId,
+                                                        String toStopId) {
+        Optional<TripInfo> tripInfo = graph.tripInfo(trip);
         return JourneyLeg.builder()
                 .type(LEG_TRAIN)
-                .trainName(routeName)
+                .trainName(graph.lines().routeName(trip).orElse(null))
                 .trainNumber(tripInfo.map(TripInfo::trainNumber).orElse(null))
-                .headsign(tripInfo.map(TripInfo::headsign).orElseGet(() -> lastStationName(graph, storeTrip)))
+                .headsign(tripInfo.map(TripInfo::headsign).orElseGet(() -> lastStationName(graph, trip)))
                 .operator(tripInfo.map(TripInfo::operator).orElse(null))
                 .fromStation(stationName(graph, fromStopId))
                 .toStation(stationName(graph, toStopId))

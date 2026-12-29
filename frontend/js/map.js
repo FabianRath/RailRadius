@@ -1,49 +1,19 @@
 import { Map, Marker, LngLatBounds, NavigationControl } from '../vendor/v2/maplibre-gl/maplibre-gl.mjs';
 import { MAP_STYLE_URL, MAP_CENTER, MAP_ZOOM } from './config.js';
-import { cssVar, escapeHtml, hasCoordinates, MAX_TRANSFER_LEVEL, transferLevel } from './util.js';
+import { cssVar, escapeHtml, hasCoordinates } from './util.js';
 import { t } from './i18n.js';
 import {
-    addRailTiles, applyBoardColors, boardStyle, emphasizeRailway, RAIL_TILES_LAYER, setPaint, UNTIMED_LAYER
+    addRailTiles, applyBoardColors, boardStyle, EMPTY_COLLECTION, emphasizeRailway, pointFeature, RAIL_TILES_LAYER,
+    setPaint, UNTIMED_LAYER
 } from './map-base.js';
-import { addHoverLabel, openPopup } from './map-popups.js';
+import { openPopup } from './map-popups.js';
+import { addStationLayers, applyStationColors } from './map-stations.js';
 import { fitPadding } from './fit-rules.js';
 import { stationName } from './station-names.js';
-
-// The reachable stations have a source and a dot layer per transfer level: a round of the search reaches one level, so
-// only that round's stations are copied to MapLibre's workers and laid out, not all found so far
-const LEVELS = Array.from({ length: MAX_TRANSFER_LEVEL + 1 }, (_, level) => level);
-const REACHABLE_LAYERS = LEVELS.map(level => `reachable-stations-${level}`);
-const DEBUG_LAYER = 'debug-stations';
 
 const FIT_MAX_ZOOM = 12;
 // Close enough to see the streets and tracks around a place shown from the admin panel
 const PLACE_ZOOM = 13;
-const JOURNEY_LINE_WIDTH_PX = 5;
-const JOURNEY_CASING_WIDTH_PX = 9;
-const JOURNEY_UNMATCHED_WIDTH_PX = 3;
-// Dash and gap, in line widths
-const JOURNEY_UNMATCHED_DASH = [2, 2];
-// Every station's kernel this wide; above the density threshold the kernels of nearby stations join into one area
-const AREA_RADIUS_PX = 30;
-const AREA_DENSITY_THRESHOLD = 0.05;
-const AREA_OPACITY = 0.45;
-// Index = transfer level; direct destinations stand out
-const DOT_RADIUS_BY_LEVEL_PX = [6, 5, 4.5, 4, 3.5, 3];
-// With the areas shown, the dots shrink so the areas carry the map
-const AREA_DOT_SCALE = 0.5;
-const DOT_STROKE_WIDTH_PX = 1;
-// A hovered dot grows by this factor, and its station's name shows above it (#251)
-const HOVER_DOT_SCALE = 1.6;
-// A tap is less precise than a mouse, so on touch screens a dot answers a tap this far from its centre (#251)
-const TOUCH_HIT_RADIUS_PX = 16;
-// Invisible circles over the dots that clicks and hovers are tested against: wider than the dots on touch screens
-const REACHABLE_HIT_LAYERS = LEVELS.map(level => `reachable-stations-hit-${level}`);
-const AREA_DOT_STROKE_WIDTH_PX = 0.5;
-// A station reached only through estimated days (#259) is a ring in its level's colour around the land's colour, wide
-// enough to read as one; a train with estimated days and a line without timetable (#297) are dashed lines
-const ESTIMATED_RING_SCALE = 2.5;
-const JOURNEY_DASH = [1.5, 1];
-const IS_ESTIMATED_ONLY = ['==', ['get', 'estimatedOnly'], true];
 // Station names from our own data (#96), by importance (stations reached without a stop between): the hubs from the
 // Europe view, more as the map zooms in; within a zoom the more important name wins a collision
 const STATION_LABEL_TIERS = [
@@ -57,20 +27,10 @@ const STATION_LABEL_LAYERS = STATION_LABEL_TIERS.map((tier, index) => stationLab
 const STATION_LABEL_FONT = ['Noto Sans Regular'];
 const STATION_LABEL_OFFSET_EM = 0.6;
 const STATION_LABEL_HALO_PX = 1.4;
-const EMPTY_COLLECTION = { type: 'FeatureCollection', features: [] };
 
 let map;
-const reachableFeatures = LEVELS.map(() => []);
-// By stop id, for the hover: in the features, MapLibre would copy each name to its worker
-const reachableNames = {};
-// The levels whose source doesn't show their features yet; they go to the map in its next frame
-const levelsToRender = new Set();
-let shownStopIds = null;
 let startMarker = null;
 let placePopup = null;
-let hoveredStopId = null;
-let markedStopId = null;
-let hoverLabel = null;
 
 /** Adds a button under the zoom buttons, styled like them. */
 export function addMapButton(button) {
@@ -80,8 +40,11 @@ export function addMapButton(button) {
     map.addControl({ onAdd: () => group, onRemove: () => group.remove() }, 'top-right');
 }
 
-/** railTiles: a promise of the rail tiles' TileJSON, or of null to keep OpenFreeMap's rail layers. */
-export function initMap(containerId, railTiles) {
+/**
+ * railTiles: a promise of the rail tiles' TileJSON, or of null to keep OpenFreeMap's rail layers. stationLabel(stopId)
+ * gives the name to show for a reachable station's dot.
+ */
+export async function initMap(containerId, railTiles, stationLabel) {
     // The licences require the credit; spelled out, its own (i) toggle can't be mistaken for the about button
     map = new Map({
         container: containerId, center: MAP_CENTER, zoom: MAP_ZOOM,
@@ -95,141 +58,13 @@ export function initMap(containerId, railTiles) {
     // Rewritten before the first render, which already fetches the fonts its labels need
     map.setStyle(MAP_STYLE_URL, { transformStyle: (previous, next) => boardStyle(next) });
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
-    return new Promise(resolve => map.on('load', async () => {
-        const tileJson = await railTiles;
-        if (tileJson) addRailTiles(map, tileJson);
-        else emphasizeRailway(map);
-        applyBoardColors(map);
-        addDataLayers();
-        resolve();
-    }));
-}
-
-/** ['match', level, 0, color0, 1, color1, …, colorOfMaxLevel] */
-function colorByLevelExpression() {
-    const pairs = [];
-    for (let level = 0; level < MAX_TRANSFER_LEVEL; level++) pairs.push(level, cssVar(`--transfer-${level}`));
-    return ['match', ['get', 'level'], ...pairs, cssVar(`--transfer-${MAX_TRANSFER_LEVEL}`)];
-}
-
-function addDataLayers() {
-    // Ids by stop id, so a hovered station's feature state survives the source's redraws
-    for (const level of LEVELS) {
-        map.addSource(reachableSourceId(level), { type: 'geojson', data: EMPTY_COLLECTION, promoteId: 'stopId' });
-    }
-    addAreaLayers();
-
-    map.addSource('debug', { type: 'geojson', data: EMPTY_COLLECTION });
-    map.addLayer({ id: DEBUG_LAYER, type: 'circle', source: 'debug',
-        paint: { 'circle-color': ['get', 'color'], 'circle-radius': ['get', 'radius'], 'circle-opacity': 0.75 } });
-
-    addJourneyLayers();
-
-    // Under the dots and beside them, so a name never hides a dot. The hubs' tier last: the layer on top is placed
-    // first, so its names win collisions with the tiers below
-    map.addSource('station-labels', { type: 'geojson', data: EMPTY_COLLECTION });
-    for (let index = STATION_LABEL_TIERS.length - 1; index >= 0; index--) addStationLabelTier(index);
-
-    addReachableDotLayers();
+    await map.once('load');
+    const tileJson = await railTiles;
+    if (tileJson) addRailTiles(map, tileJson);
+    else emphasizeRailway(map);
+    applyBoardColors(map);
+    addStationLayers(map, stationLabel, addStationLabelLayers);
     applyDataColors();
-    bindPointer();
-}
-
-// Added before the dots, so the stops of the journey stay clickable on top of its lines
-function addJourneyLayers() {
-    map.addSource('journey', { type: 'geojson', data: EMPTY_COLLECTION });
-    // A stop pair the tracks don't join (#110) is dashed and has no casing, so it doesn't pass for track
-    const onTrack = ['!', ['get', 'unmatched']];
-    map.addLayer({ id: 'journey-casing', type: 'line', source: 'journey', filter: onTrack,
-        layout: { 'line-join': 'round', 'line-cap': 'round' },
-        paint: { 'line-width': JOURNEY_CASING_WIDTH_PX } });
-    map.addLayer({ id: 'journey-lines', type: 'line', source: 'journey',
-        filter: ['all', onTrack, ['!', ['get', 'dashed']]],
-        layout: { 'line-join': 'round', 'line-cap': 'round' },
-        paint: { 'line-width': JOURNEY_LINE_WIDTH_PX } });
-    map.addLayer({ id: 'journey-dashed', type: 'line', source: 'journey',
-        filter: ['all', onTrack, ['get', 'dashed']],
-        layout: { 'line-join': 'round' },
-        paint: { 'line-width': JOURNEY_LINE_WIDTH_PX, 'line-dasharray': JOURNEY_DASH } });
-    map.addLayer({ id: 'journey-unmatched', type: 'line', source: 'journey', filter: ['get', 'unmatched'],
-        layout: { 'line-join': 'round' },
-        paint: { 'line-width': JOURNEY_UNMATCHED_WIDTH_PX, 'line-dasharray': JOURNEY_UNMATCHED_DASH } });
-}
-
-function addReachableDotLayers() {
-    // Direct connections (level 0) are drawn on top
-    for (const level of LEVELS.toReversed()) {
-        map.addLayer({ id: REACHABLE_LAYERS[level], type: 'circle', source: reachableSourceId(level),
-            paint: {
-                'circle-radius': dotRadiusExpression(level, 1),
-                'circle-stroke-width': dotStrokeWidthExpression(DOT_STROKE_WIDTH_PX)
-            } });
-    }
-    for (const level of LEVELS) {
-        map.addLayer({ id: REACHABLE_HIT_LAYERS[level], type: 'circle', source: reachableSourceId(level),
-            paint: {
-                'circle-radius': isTouchScreen() ? TOUCH_HIT_RADIUS_PX : DOT_RADIUS_BY_LEVEL_PX[level],
-                'circle-opacity': 0
-            } });
-    }
-}
-
-function isTouchScreen() {
-    return matchMedia('(pointer: coarse)').matches;
-}
-
-function reachableSourceId(level) {
-    return `reachable-${level}`;
-}
-
-/** The radius of a level's dot, larger while the mouse is over it or its station is marked. */
-function dotRadiusExpression(level, scale) {
-    const hoverScale = ['case', ['any', ['boolean', ['feature-state', 'hover'], false],
-        ['boolean', ['feature-state', 'marked'], false]], HOVER_DOT_SCALE, 1];
-    return ['*', hoverScale, DOT_RADIUS_BY_LEVEL_PX[level] * scale];
-}
-
-// One hit test per mouse move for cursor and hover: each delegated listener of MapLibre would test the dots again
-function bindPointer() {
-    // A tap opens the station at once, and the mouse events a tap fakes would leave its name standing
-    const hovers = !isTouchScreen();
-    function point(hits, at) {
-        map.getCanvas().style.cursor = hits.length > 0 ? 'pointer' : '';
-        const stations = hovers ? hits.filter(hit => hit.layer.id !== DEBUG_LAYER) : [];
-        setHoveredStation(stations.length > 0 ? nearestFeature(stations, at) : null);
-    }
-    map.on('mousemove', e => point(pointsAt(e.point), e.point));
-    map.on('mouseout', () => point([]));
-}
-
-/** The dots and debug dots at the screen position. */
-function pointsAt(position) {
-    return map.queryRenderedFeatures(position, { layers: [...REACHABLE_HIT_LAYERS, DEBUG_LAYER] });
-}
-
-/** Enlarges the feature's dot and names its station above it; null ends the hover. */
-function setHoveredStation(feature) {
-    const stopId = feature?.properties.stopId ?? null;
-    if (stopId === hoveredStopId) return;
-    if (hoveredStopId !== null) setStationState(hoveredStopId, { hover: false });
-    hoverLabel?.remove();
-    hoverLabel = null;
-    hoveredStopId = stopId;
-    if (stopId === null) return;
-    setStationState(stopId, { hover: true });
-    hoverLabel = addHoverLabel(map, feature.geometry.coordinates, reachableNames[stopId]);
-}
-
-/** Sets the state in every level's source, as only the source knows which stations it has. */
-function setStationState(stopId, state) {
-    for (const level of LEVELS) map.setFeatureState({ source: reachableSourceId(level), id: stopId }, state);
-}
-
-/** Of the features under the mouse or finger, the one whose centre is closest to it. */
-function nearestFeature(features, position) {
-    const squaredDistance = feature => map.project(feature.geometry.coordinates).distSqr(position);
-    return features.reduce((nearest, feature) =>
-        squaredDistance(feature) < squaredDistance(nearest) ? feature : nearest);
 }
 
 /** Re-reads every map colour from the CSS variables; call after the theme changed. */
@@ -239,20 +74,16 @@ export function applyThemeColors() {
 }
 
 function applyDataColors() {
-    const colorByLevel = colorByLevelExpression();
-    const stroke = cssVar('--marker-stroke');
-    setPaint(map, ['journey-casing'], 'line-color', stroke);
-    setPaint(map, ['journey-lines', 'journey-dashed', 'journey-unmatched'], 'line-color', colorByLevel);
+    applyStationColors();
     setPaint(map, STATION_LABEL_LAYERS, 'text-color', cssVar('--map-label'));
     setPaint(map, STATION_LABEL_LAYERS, 'text-halo-color', cssVar('--map-label-halo'));
-    for (const level of LEVELS) {
-        const color = cssVar(`--transfer-${level}`);
-        setPaint(map, [REACHABLE_LAYERS[level]], 'circle-color',
-            ['case', IS_ESTIMATED_ONLY, cssVar('--map-land'), color]);
-        setPaint(map, [REACHABLE_LAYERS[level]], 'circle-stroke-color', ['case', IS_ESTIMATED_ONLY, color, stroke]);
-        setPaint(map, [areaLayerId(level)], 'heatmap-color',
-            ['step', ['heatmap-density'], 'transparent', AREA_DENSITY_THRESHOLD, color]);
-    }
+}
+
+// Under the dots and beside them, so a name never hides a dot. The hubs' tier last: the layer on top is placed first,
+// so its names win collisions with the tiers below
+function addStationLabelLayers() {
+    map.addSource('station-labels', { type: 'geojson', data: EMPTY_COLLECTION });
+    for (let index = STATION_LABEL_TIERS.length - 1; index >= 0; index--) addStationLabelTier(index);
 }
 
 function stationLabelLayerId(index) {
@@ -318,57 +149,6 @@ export function setStationLabels(labels) {
 }
 
 /**
- * One heatmap per transfer level, cut off at a density step so it reads as a solid area. The GPU redraws it on every
- * frame, so zooming costs nothing. Direct connections (level 0) are drawn on top.
- */
-function addAreaLayers() {
-    for (const level of LEVELS.toReversed()) {
-        map.addLayer({ id: areaLayerId(level), type: 'heatmap', source: reachableSourceId(level),
-            layout: { visibility: 'none' },
-            paint: {
-                'heatmap-radius': AREA_RADIUS_PX,
-                'heatmap-opacity': AREA_OPACITY,
-            } });
-    }
-}
-
-function areaLayerId(level) {
-    return `reach-area-${level}`;
-}
-
-/** Shows or hides the reach areas drawn around the reachable stations, with smaller dots while they are shown. */
-export function setAreasVisible(visible) {
-    const strokeWidth = dotStrokeWidthExpression(visible ? AREA_DOT_STROKE_WIDTH_PX : DOT_STROKE_WIDTH_PX);
-    for (const level of LEVELS) {
-        map.setLayoutProperty(areaLayerId(level), 'visibility', visible ? 'visible' : 'none');
-        map.setPaintProperty(REACHABLE_LAYERS[level], 'circle-radius',
-            dotRadiusExpression(level, visible ? AREA_DOT_SCALE : 1));
-        map.setPaintProperty(REACHABLE_LAYERS[level], 'circle-stroke-width', strokeWidth);
-    }
-}
-
-function dotStrokeWidthExpression(widthPx) {
-    return ['case', IS_ESTIMATED_ONLY, widthPx * ESTIMATED_RING_SCALE, widthPx];
-}
-
-function pointFeature(lon, lat, properties) {
-    return { type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties };
-}
-
-/** Adds streamed stations; a level is redrawn at most once per frame however many batches arrive. */
-export function addReachableStations(stations) {
-    for (const s of stations) {
-        if (!hasCoordinates(s.latitude, s.longitude)) continue;
-        const level = transferLevel(s.transfers);
-        const estimatedOnly = s.estimatedOnly === true;
-        reachableNames[s.stopId] = stationName(s.stopId, s.stopName);
-        reachableFeatures[level].push(pointFeature(s.longitude, s.latitude,
-            estimatedOnly ? { stopId: s.stopId, estimatedOnly } : { stopId: s.stopId }));
-        scheduleReachableRender(level);
-    }
-}
-
-/**
  * Marks the station a search starts from (latitude, longitude); one without coordinates only removes the old marker.
  * An HTML marker, so it stays above every dot and line drawn on the canvas.
  */
@@ -381,69 +161,6 @@ export function setStartStation(station) {
     startMarker = new Marker({ element, anchor: 'center' })
         .setLngLat([station.longitude, station.latitude])
         .addTo(map);
-}
-
-export function clearReachableStations() {
-    clearJourney();
-    setHoveredStation(null);
-    for (const level of LEVELS) {
-        if (reachableFeatures[level].length === 0) continue;
-        reachableFeatures[level] = [];
-        scheduleReachableRender(level);
-    }
-}
-
-function scheduleReachableRender(level) {
-    if (levelsToRender.size === 0) requestAnimationFrame(renderReachable);
-    levelsToRender.add(level);
-}
-
-function renderReachable() {
-    for (const level of levelsToRender) {
-        map.getSource(reachableSourceId(level))
-            .setData({ type: 'FeatureCollection', features: reachableFeatures[level] });
-    }
-    levelsToRender.clear();
-}
-
-/**
- * Draws the lines ([lon, lat] coordinates, a level for the colour, unmatched for a stop pair off the tracks, dashed
- * for a train whose days are estimated or a line without timetable) and hides every station not in stopIds.
- */
-export function showJourney({ stopIds, lines }) {
-    const features = lines.map(line => ({ type: 'Feature',
-        geometry: { type: 'LineString', coordinates: line.coordinates },
-        properties: { level: line.level, unmatched: line.unmatched, dashed: line.dashed } }));
-    map.getSource('journey').setData({ type: 'FeatureCollection', features });
-    showOnlyStations(stopIds);
-}
-
-export function clearJourney() {
-    map.getSource('journey').setData(EMPTY_COLLECTION);
-    showOnlyStations(null);
-    markStation(null);
-}
-
-/** Enlarges the station's dot like a hovered one, so the journey's destination stands out; null ends it. */
-export function markStation(stopId) {
-    if (markedStopId !== null) setStationState(markedStopId, { marked: false });
-    markedStopId = stopId;
-    if (stopId !== null) setStationState(stopId, { marked: true });
-}
-
-/** Null shows all again. The hit circles of hidden stations go too, so they can't be clicked or hovered. */
-function showOnlyStations(stopIds) {
-    // MapLibre lays out every station again on a new filter, even null for none: every search would wait for that
-    if (stopIds === null && shownStopIds === null) return;
-    shownStopIds = stopIds;
-    const filter = stopIds && ['in', ['get', 'stopId'], ['literal', stopIds]];
-    [...REACHABLE_LAYERS, ...REACHABLE_HIT_LAYERS].forEach(layerId => map.setFilter(layerId, filter));
-}
-
-/** Each station needs lat, lon, color, radius; all its fields become feature properties for the popup. */
-export function setDebugStations(stations) {
-    const features = stations.map(s => pointFeature(s.lon, s.lat, s));
-    map.getSource('debug').setData({ type: 'FeatureCollection', features });
 }
 
 /** Points are [lon, lat] pairs; cover ({ right } or { bottom }, in px) is the part of the map a panel lies over. */
@@ -468,24 +185,4 @@ export function showPlace(lat, lon, html) {
     placePopup?.remove();
     map.flyTo({ center: [lon, lat], zoom: PLACE_ZOOM });
     placePopup = openPopup(map, [lon, lat], html);
-}
-
-/** Calls callback(featureProperties) when a station's dot is clicked. */
-export function onStationClick(callback) {
-    map.on('click', REACHABLE_HIT_LAYERS, e => callback(nearestFeature(e.features, e.point).properties));
-}
-
-/** Shows a popup with buildHtml(featureProperties) when a debug dot is clicked. */
-export function onDebugStationPopup(buildHtml) {
-    map.on('click', DEBUG_LAYER, e => {
-        const feature = nearestFeature(e.features, e.point);
-        openPopup(map, feature.geometry.coordinates, buildHtml(feature.properties));
-    });
-}
-
-/** Calls callback when the map is clicked anywhere but on a point. */
-export function onEmptyMapClick(callback) {
-    map.on('click', e => {
-        if (pointsAt(e.point).length === 0) callback();
-    });
 }

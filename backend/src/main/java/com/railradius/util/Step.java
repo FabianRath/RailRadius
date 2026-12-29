@@ -67,7 +67,7 @@ public final class Step<T> implements Runnable {
         while (!done && (runner == null || runner.isAlive())) {
             try {
                 wait(LIFE_CHECK_MS);
-            } catch (InterruptedException e) {
+            } catch (InterruptedException _) {
                 interrupted = true;
             }
         }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fetchRailTiles, fetchStationLabels, searchStations } from '../js/api.js';
+import { askBrowserData, fetchBrowserData, fetchRailTiles, fetchStationLabels, searchStations } from '../js/api.js';
 
 function answerWith(context, response) {
     return context.mock.method(globalThis, 'fetch', async () => response);
@@ -30,4 +30,27 @@ test('the live network names no mode in its requests', async context => {
     await searchStations('wien', 'network');
     assert.deepEqual(fetch.mock.calls.map(call => call.arguments[0]),
         ['/api/stations/search?q=wien%20hbf&limit=50', '/api/stations/search?q=wien&limit=50&mode=network']);
+});
+
+test('browser data is asked for once at a time, and no answer or failure is kept', async context => {
+    const fetch = context.mock.method(globalThis, 'fetch', async () => Response.json({ today: '2030-01-01' }));
+    const both = await Promise.all([fetchBrowserData(), fetchBrowserData()]);
+    assert.equal(fetch.mock.callCount(), 1);
+    assert.equal(both[0], both[1]);
+    await fetchBrowserData();
+    assert.equal(fetch.mock.callCount(), 2);
+    fetch.mock.mockImplementation(async () => new Response(null, { status: 404 }));
+    await assert.rejects(fetchBrowserData());
+    await assert.rejects(fetchBrowserData());
+    assert.equal(fetch.mock.callCount(), 4);
+});
+
+test('asking for the browser data does not wait for a request that hangs', async context => {
+    let answerShared;
+    const fetch = context.mock.method(globalThis, 'fetch', async () => Response.json({ today: '2030-01-02' }));
+    fetch.mock.mockImplementationOnce(() => new Promise(resolve => { answerShared = resolve; }));
+    const shared = fetchBrowserData();
+    assert.deepEqual(await askBrowserData(), { today: '2030-01-02' });
+    answerShared(Response.json({ today: '2030-01-01' }));
+    assert.deepEqual(await shared, { today: '2030-01-01' });
 });

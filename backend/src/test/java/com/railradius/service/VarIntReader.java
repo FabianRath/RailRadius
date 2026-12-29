@@ -13,7 +13,7 @@ final class VarIntReader {
     /** What {@link VarInts#bytes} was given. */
     static int[] numbers(byte[] bytes) {
         IntList numbers = new IntList();
-        for (VarInts.Reader codes = new VarInts.Reader(bytes); codes.hasNext(); ) numbers.add((int) codes.next());
+        for (ProtobufCursor codes = new ProtobufCursor(bytes); codes.hasMore(); ) numbers.add((int) codes.varint());
         return numbers.toArray();
     }
 
@@ -29,7 +29,7 @@ final class VarIntReader {
     }
 
     /** Throws unless every number was read. */
-    static void checkAllRead(VarInts.Reader codes) {
-        if (codes.hasNext()) throw new IllegalStateException("Numbers left unread");
+    static void checkAllRead(ProtobufCursor codes) {
+        if (codes.hasMore()) throw new IllegalStateException("Numbers left unread");
     }
 }

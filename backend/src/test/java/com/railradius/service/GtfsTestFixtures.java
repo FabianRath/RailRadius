@@ -1,6 +1,5 @@
 package com.railradius.service;
 
-import com.railradius.dto.FlaggedStation;
 import com.railradius.model.Station;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -117,15 +116,11 @@ final class GtfsTestFixtures {
     private static RailNetwork network(Path tempDir, CountryLocator countryLocator, String... feedFolders)
             throws IOException {
         RailNetwork network = new RailNetwork();
-        feedLoader().loadDirectory(zipFeeds(tempDir, feedFolders).toString(), network,
+        feedLoader().loadDirectory(zipFeeds(tempDir, feedFolders), network,
                 new GtfsLoadProgress(), (int) TODAY.toEpochDay());
         StationSanity stationSanity = new StationSanity(countryLocator, binaryCacheStore(tempDir));
         StationDeduplicator deduplicator = new StationDeduplicator(countryLocator);
-        deduplicator.assignCountries(network);
-        List<FlaggedStation> flagged = stationSanity.flag(network);
-        deduplicator.deduplicate(network);
-        stationSanity.publish(network, flagged);
-        new NetworkRegions().assign(network);
+        GtfsStoreBuilder.mergeStations(network, deduplicator, stationSanity, new NetworkRegions());
         return network;
     }
 
@@ -147,7 +142,7 @@ final class GtfsTestFixtures {
     static Map<String, JourneyValue> journeys(CompactResult result) {
         Map<String, JourneyValue> journeys = new HashMap<>();
         result.forEachStation((stationId, path) -> {
-            CompactResult.Journey journey = result.journey(stationId, path.transfers());
+            CompactResult.Journey journey = result.journey(stationId);
             ServiceDays days = journey.rideList().runningDays();
             journeys.put(stationId, new JourneyValue(journey.startId(), journey.rideList().rides(),
                     journey.durationMinutes(), days == ServiceDays.EVERY_DAY, days.epochDays().boxed().toList()));
@@ -333,9 +328,13 @@ final class GtfsTestFixtures {
     /** Sends each round's stations on roundSender; the app sends them on another thread. */
     static ReachabilityService reachabilityService(TransitGraph graph, ReachabilityCache cache,
                                                    SearchAdmission admission, Executor roundSender) {
-        return new ReachabilityService(admission, new ReachabilityWarmer(cache, admission, false, 0,
-                        WARM_CLIENT_INTERVAL_SECONDS, new SimpleMeterRegistry()),
-                new JourneyLegBuilder(), NO_TRACK_LINES, new SearchRequestValidator(graph), graph,
+        return reachabilityService(graph, admission, new ReachabilityWarmer(cache, admission, false, 0,
+                WARM_CLIENT_INTERVAL_SECONDS, new SimpleMeterRegistry()), roundSender);
+    }
+
+    static ReachabilityService reachabilityService(TransitGraph graph, SearchAdmission admission,
+                                                   ReachabilityWarmer warmer, Executor roundSender) {
+        return new ReachabilityService(admission, warmer, new JourneyLegBuilder(), NO_TRACK_LINES, new SearchRequestValidator(graph), graph,
                 usageCounts(graph, unlimitedRateLimiter(), UNSAVED_USAGE_FILE), roundSender);
     }
 
@@ -388,7 +387,7 @@ final class GtfsTestFixtures {
 
     /** The search on the engine's library, which {@code scripts/engine.sh build} makes (#273). */
     static NativeReachabilitySearch search(TransitGraph graph) {
-        return new NativeReachabilitySearch(graph, EngineHolder.ENGINE);
+        return new NativeReachabilitySearch(graph, EngineHolder.ENGINE, 2);
     }
 
     /** The live search over the next 4 weeks with the API's default waits (0-180 min) and no deadline. */

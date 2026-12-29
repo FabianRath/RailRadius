@@ -210,9 +210,9 @@ final class BrowserDataReader {
     /** The times of the trips whose events start at tripFirstEvent, as {@link BrowserTripTimes#write} wrote them. */
     private static Times readTimes(BinaryBlocks.Reader in, int[] tripSequence, int[] tripFirstEvent)
             throws IOException {
-        VarInts.Reader profileDifferences = new VarInts.Reader(in.bytes());
+        ProtobufCursor profileDifferences = new ProtobufCursor(in.bytes());
         int[] tripProfile = readProfiles(in.bytes(), tripSequence);
-        VarInts.Reader baseDifferences = new VarInts.Reader(in.bytes());
+        ProtobufCursor baseDifferences = new ProtobufCursor(in.bytes());
         List<int[]> profiles = new ArrayList<>();
         int[] evArrSec = new int[tripFirstEvent[tripProfile.length]];
         int[] evDepSec = new int[evArrSec.length];
@@ -222,14 +222,14 @@ final class BrowserDataReader {
             if (tripProfile[trip] == profiles.size()) {
                 int[] differences = new int[2 * (tripFirstEvent[trip + 1] - firstEvent)];
                 for (int i = 0; i < differences.length; i++) {
-                    long code = profileDifferences.next();
+                    long code = profileDifferences.varint();
                     differences[i] = code == BrowserTripTimes.NO_TIME_CODE
                             ? BrowserTripTimes.NO_TIME : difference(code - 1);
                 }
                 profiles.add(differences);
             }
             int[] differences = profiles.get(tripProfile[trip]);
-            base += difference(baseDifferences.next());
+            base += difference(baseDifferences.varint());
             int previousSeconds = base;
             for (int event = firstEvent; event < tripFirstEvent[trip + 1]; event++) {
                 int stop = event - firstEvent;

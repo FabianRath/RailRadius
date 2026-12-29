@@ -39,10 +39,6 @@ public class RailTileStore {
         if (Files.isRegularFile(this.file)) BuildInfo.logUnchecked(this.file);
     }
 
-    /** A tile's bytes as the file stores them. */
-    public record RailTile(byte[] bytes, boolean gzipped) {
-    }
-
     /** Empty while no tiles are built, or the file is unreadable. */
     public Optional<RailTileJson> tileJson() {
         return withArchive((archive, channel) -> Optional.of(new RailTileJson(TILEJSON_VERSION,
@@ -53,10 +49,12 @@ public class RailTileStore {
         return withArchive((archive, channel) -> Optional.of(archive)).isPresent();
     }
 
-    /** Empty where the tile has no track, as Planetiler writes no empty tiles, or no tiles are built. */
-    public Optional<RailTile> tile(int zoom, int x, int y) {
-        return withArchive((archive, channel) -> archive.tile(channel, zoom, x, y)
-                .map(bytes -> new RailTile(bytes, archive.tileGzipped())));
+    /**
+     * The tile's gzipped bytes as the file stores them. Empty where the tile has no track, as Planetiler writes no empty
+     * tiles, or no tiles are built.
+     */
+    public Optional<byte[]> tile(int zoom, int x, int y) {
+        return withArchive((archive, channel) -> archive.tile(channel, zoom, x, y));
     }
 
     private interface ArchiveRead<T> {

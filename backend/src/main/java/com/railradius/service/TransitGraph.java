@@ -99,10 +99,6 @@ public class TransitGraph {
         return !graph.stations().isEmpty() && graph.store().tripCount() > 0;
     }
 
-    public Map<String, Object> getStats() {
-        return statsOf(served);
-    }
-
     static Map<String, Object> statsOf(ServedGraph graph) {
         return Map.of(
                 "stations", graph.stations().size(),

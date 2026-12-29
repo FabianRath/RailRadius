@@ -5,6 +5,7 @@ import com.railradius.dto.ReachableStation;
 import com.railradius.dto.ReachableStationSummary;
 import com.railradius.dto.SearchError;
 import com.railradius.service.SearchRequestValidator.SearchRequest;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -25,6 +26,7 @@ import static com.railradius.service.Eventually.TIMEOUT;
 import static com.railradius.service.Eventually.awaitQuietly;
 import static com.railradius.service.Eventually.eventually;
 import static com.railradius.service.GtfsTestFixtures.VISITOR;
+import static com.railradius.service.GtfsTestFixtures.WARM_CLIENT_INTERVAL_SECONDS;
 import static com.railradius.service.GtfsTestFixtures.liveOptions;
 import static com.railradius.service.ReachabilityServiceTest.request;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -159,7 +161,7 @@ class ReachabilityStreamTest {
     void streamStopsSearchingWhenTheClientIsGone() {
         ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(gtfs);
         ReachabilityService service = serviceSendingOnTheSearchThread(cache, GtfsTestFixtures.gate(1, 0));
-        GoneClientEmitter emitter = new GoneClientEmitter();
+        GoneClientEmitter emitter = new GoneClientEmitter("event:stations");
 
         service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, emitter);
 
@@ -230,6 +232,48 @@ class ReachabilityStreamTest {
         assertThat(emitter.done().get("total")).isEqualTo(emitter.streamedStopIds().size());
     }
 
+    // Only a send finds out that a waiting stream's page is closed, so it must not wait silently for its permit
+    @Test
+    void queuedStreamOfAGoneClientEndsWhileItStillWaits() throws Exception {
+        SearchGate gate = GtfsTestFixtures.gate(1, 1);
+        ReachabilityService service = serviceWithGate(GtfsTestFixtures.reachabilityCache(gtfs), gate,
+                NativeReachabilitySearch.NO_DEADLINE);
+        GoneClientEmitter emitter = new GoneClientEmitter(":queued");
+
+        try (HeldPermit _ = new HeldPermit(gate)) {
+            Thread stream = Thread.ofVirtual().start(() -> service.calculateReachabilityStreaming(VISITOR,
+                    streamRequest("alpha:A1", 1), null, emitter));
+            assertThat(stream.join(TIMEOUT)).isTrue();
+        }
+    }
+
+    @Test
+    void streamWarmsTheHigherTransferCountsOnlyOnceASuccessfulStreamIsComplete() {
+        ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(gtfs);
+        SearchAdmission admission = GtfsTestFixtures.admission(gtfs, cache);
+        RecordingEmitter succeeding = new RecordingEmitter();
+        List<Boolean> completedWhenWarmed = new ArrayList<>();
+        ReachabilityWarmer warmer = new ReachabilityWarmer(cache, admission, true, 3, WARM_CLIENT_INTERVAL_SECONDS,
+                new SimpleMeterRegistry()) {
+            @Override
+            void warmHigherTransferCounts(SearchAdmission.Client client, SearchOptions queried) {
+                completedWhenWarmed.add(succeeding.completed);
+                super.warmHigherTransferCounts(client, queried);
+            }
+        };
+        ReachabilityService service = GtfsTestFixtures.reachabilityService(gtfs, admission, warmer, Runnable::run);
+        FailingStationsEmitter failing = new FailingStationsEmitter(() -> {
+            throw new IllegalArgumentException("No stations for this one");
+        });
+
+        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 1), null, failing);
+        assertThat(completedWhenWarmed).isEmpty();
+        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 1), null, succeeding);
+
+        assertThat(completedWhenWarmed).containsExactly(true);
+        assertThat(cache.contains(liveOptions("alpha:A1", 3))).isTrue();
+    }
+
     @Test
     void streamTurnedAwayWhenTheSearchQueueIsFullEndsWithAnErrorEvent() throws Exception {
         SearchGate gate = GtfsTestFixtures.gate(1, 0);
@@ -237,7 +281,7 @@ class ReachabilityStreamTest {
                 NativeReachabilitySearch.NO_DEADLINE);
         RecordingEmitter emitter = new RecordingEmitter();
 
-        try (HeldPermit ignored = new HeldPermit(gate)) {
+        try (HeldPermit _ = new HeldPermit(gate)) {
             service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 1), null, emitter);
         }
 
@@ -419,13 +463,18 @@ class ReachabilityStreamTest {
                 .collect(Collectors.joining());
     }
 
-    /** A client that closed the page while its search ran: sending it stations fails. */
+    /** A client that closed the page while its search ran or waited: sending it the event of this line fails. */
     private static class GoneClientEmitter extends SseEmitter {
+        private final String failingLine;
         int sendAttempts;
+
+        GoneClientEmitter(String failingLine) {
+            this.failingLine = failingLine;
+        }
 
         @Override
         public void send(SseEventBuilder event) throws IOException {
-            if (!sends(event, "event:stations")) return;
+            if (!sends(event, failingLine)) return;
             sendAttempts++;
             throw new IOException("Broken pipe");
         }

@@ -20,18 +20,16 @@ const stationResults = document.getElementById('stationResults');
 const searchCell = searchInput.closest('.board-from');
 // The shown results by id, so a click hands on the whole station, coordinates included
 const stationsById = new Map();
-// The chosen station's name as the field shows it, and its country; while the field holds another text, no station is
-// picked for it
-let chosenName = null;
-let chosenCountry = '';
+// The chosen station and its name as the field shows it ({ station, name }); while the field holds another text, no
+// station is picked for it
+let chosen = null;
 // Whether the page selected the focused field's text itself, as on a first visit: the next click then keeps it selected
 let keepsSelection = false;
 let debounceTimer;
 // Counts the searches, so an answer that arrives after a newer search or a pick is dropped
 let latestSearch = 0;
 
-/** onSelect receives the picked station as the search returns it (id, name, latitude, longitude, …). */
-export function initSearch(onSelect) {
+export function initSearch() {
     searchInput.addEventListener('input', () => {
         labelField();
         keepsSelection = false;
@@ -50,59 +48,61 @@ export function initSearch(onSelect) {
     });
     stationResults.addEventListener('click', e => {
         const item = e.target.closest('.station-item');
-        if (item) pickItem(item, onSelect);
+        if (item) pickItem(item);
     });
-    // The list covers the map, so it closes like a dropdown; stopPropagation keeps Escape from also closing the journey
-    searchInput.addEventListener('keydown', e => {
-        // While an input method composes a word (Japanese), its keys are not for the list. In Safari until 2026 the
-        // Enter that ends the word came after the composition, told only by its keyCode (WebKit bug 165004)
-        if (e.isComposing || e.keyCode === INPUT_METHOD_KEY) return;
-        if (e.key === 'Escape') {
-            e.stopPropagation();
-            closeResults();
-        } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-            const items = resultItems();
-            if (items.length === 0) return;
-            e.preventDefault();
-            markItem(nextMarked(items.indexOf(markedItem()), e.key === 'ArrowDown' ? 1 : -1, items.length));
-        } else if (e.key === 'Enter') {
-            settleStation(onSelect);
-        }
-    });
+    searchInput.addEventListener('keydown', onSearchKey);
     document.addEventListener('click', e => {
         if (!searchCell.contains(e.target)) closeResults();
     });
 }
 
+// The list covers the map, so it closes like a dropdown; stopPropagation keeps Escape from also closing the journey
+function onSearchKey(e) {
+    // While an input method composes a word (Japanese), its keys are not for the list. In Safari until 2026 the
+    // Enter that ends the word came after the composition, told only by its keyCode (WebKit bug 165004)
+    if (e.isComposing || e.keyCode === INPUT_METHOD_KEY) return;
+    if (e.key === 'Escape') {
+        e.stopPropagation();
+        closeResults();
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const items = resultItems();
+        if (items.length === 0) return;
+        e.preventDefault();
+        markItem(nextMarked(items.indexOf(markedItem()), e.key === 'ArrowDown' ? 1 : -1, items.length));
+    } else if (e.key === 'Enter') {
+        settleStation();
+    }
+}
+
 /**
  * Makes the chosen station the one the field names: picks the marked result, else the best match of a typed text.
- * Answers whether the field names a station; if not, the list asks for the choice or says why there is none, or an
- * unsearchable text gets the focus.
+ * Answers that station, as the search returns it (id, name, latitude, longitude, …), or null if the field names none:
+ * then the list asks for the choice or says why there is none, or an unsearchable text gets the focus.
  */
-export async function settleStation(onSelect) {
+export async function settleStation() {
     const marked = markedItem();
     if (marked) {
-        pickItem(marked, onSelect);
-        return true;
+        pickItem(marked);
+        return chosen?.station ?? null;
     }
     const text = searchInput.value;
-    if (text === chosenName) {
+    if (text === chosen?.name) {
         dropSearch();
         closeResults();
-        return true;
+        return chosen.station;
     }
     clearTimeout(debounceTimer);
     const stations = await runSearch(text);
     const station = bestMatch(stations, text, searchInput.value);
     if (station) {
         closeResults();
-        setStation(station, onSelect);
+        setStation(station);
     } else if (text.length < MIN_QUERY_LENGTH) {
         searchInput.focus();
     } else if (stations?.length > 0 && searchInput.value === text) {
         askToPick();
     }
-    return station !== null;
+    return station;
 }
 
 /** Says above the list that it waits for a choice: it was open before Go or Enter, so nothing else would change. */
@@ -113,10 +113,10 @@ function askToPick() {
 
 /** Shows the chosen station's country and full name beside its name, and neither beside another text. */
 function labelField() {
-    const isNamed = searchInput.value === chosenName;
-    searchCountry.textContent = isNamed ? chosenCountry : '';
+    const isNamed = searchInput.value === chosen?.name;
+    searchCountry.textContent = isNamed ? chosen.station.country ?? '' : '';
     // The field fits 99 % of the names; the rest are cut off with an ellipsis
-    searchInput.title = isNamed ? chosenName : '';
+    searchInput.title = isNamed ? chosen.name : '';
 }
 
 /** Forgets the search that waits or runs, so its answer doesn't open the list. */
@@ -125,10 +125,10 @@ function dropSearch() {
     latestSearch++;
 }
 
-function pickItem(item, onSelect) {
+function pickItem(item) {
     const station = stationsById.get(item.dataset.id);
     closeResults();
-    if (station) setStation(station, onSelect);
+    if (station) setStation(station);
 }
 
 function closeResults() {
@@ -160,11 +160,11 @@ function markItem(index) {
 }
 
 /** Selects the example's station (`exampleStation`), unless the user has started typing meanwhile. */
-export async function prefillStation(example, onSelect) {
+export async function prefillStation(example) {
     try {
         const station = pickExampleStation(await searchStations(example.name), example);
         if (!station || isStationTyped()) return;
-        setStation(station, onSelect);
+        setStation(station);
     } catch (error) {
         console.error('Example station lookup failed:', error);
     }
@@ -176,19 +176,17 @@ export function isStationTyped() {
 }
 
 /** Shows the station in the search field and selects it, as if it had been picked from the results. */
-export function setStation(station, onSelect) {
+export function setStation(station) {
     dropSearch();
     searchInput.value = stationName(station.id, station.name);
     // Read back, as the field may hold it changed (no line breaks)
-    chosenName = searchInput.value;
-    chosenCountry = station.country ?? '';
+    chosen = { station, name: searchInput.value };
     labelField();
     // A station filled in while the field has focus (the example, on a first visit) is replaced by typing too
     if (document.activeElement === searchInput) {
         searchInput.select();
         keepsSelection = true;
     }
-    onSelect(station);
 }
 
 /** Lists the stations matching the text and answers them, best first; null if that failed or came too late. */

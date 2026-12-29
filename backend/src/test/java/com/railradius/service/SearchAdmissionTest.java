@@ -108,7 +108,7 @@ class SearchAdmissionTest {
         SearchAdmission admission = GtfsTestFixtures.admission(gtfs, GtfsTestFixtures.reachabilityCache(gtfs), gate,
                 GtfsTestFixtures.unlimitedRateLimiter(), NativeReachabilitySearch.NO_DEADLINE, meters);
 
-        try (HeldPermit ignored = new HeldPermit(gate)) {
+        try (HeldPermit _ = new HeldPermit(gate)) {
             assertThat(meters.get("railradius.search.gate.running").gauge().value()).isEqualTo(1);
             assertThatThrownBy(() -> admission.admit(VISITOR, key(1), SearchAdmission.SearchListener.NONE))
                     .isInstanceOf(SearchRefusal.class);

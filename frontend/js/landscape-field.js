@@ -38,8 +38,8 @@ export const LEVELS = [0, 10, 40, 100, 220, 450, 800];
 export const mercatorX = longitude => (longitude + 180) / 360;
 export const mercatorY = latitude =>
     0.5 - Math.log(Math.tan(Math.PI / 4 + latitude * Math.PI / 360)) / (2 * Math.PI);
-export const longitudeOf = x => x * 360 - 180;
-export const latitudeOf = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180 / Math.PI;
+const longitudeOf = x => x * 360 - 180;
+const latitudeOf = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180 / Math.PI;
 
 const placeOf = ([longitude, latitude]) => ({ longitude, latitude });
 

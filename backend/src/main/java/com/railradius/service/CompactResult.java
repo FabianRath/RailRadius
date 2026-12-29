@@ -1,7 +1,6 @@
 package com.railradius.service;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -98,38 +97,44 @@ final class CompactResult {
 
     /** The station's path; empty if it has none. */
     Optional<PathSummary> path(String stationId) {
-        if (stationId.equals(startId)) return Optional.of(START_PATH);
-        OptionalInt station = chosenIndex(stationId);
-        return station.isPresent() && hasPathWithin(station.getAsInt())
-                ? Optional.of(summary(labelOfStation[station.getAsInt()])) : Optional.empty();
+        return labelWithin(stationId).stream()
+                .mapToObj(label -> label == NO_LABEL ? START_PATH : summary(label))
+                .findFirst();
     }
 
     /**
-     * The station's path with this many transfers, as {@link #path} names it.
+     * The station's path, as {@link #path} names it.
      *
-     * @throws IllegalArgumentException if the station has no such path
+     * @throws IllegalArgumentException if the station has none
      */
-    Journey journey(String stationId, int transfers) {
-        return journey(label(stationId, transfers));
+    Journey journey(String stationId) {
+        int last = label(stationId);
+        int durationMinutes = last == NO_LABEL ? 0 : labels.durationMinutes()[last];
+        return new Journey(startId, rideList(stationId), durationMinutes);
     }
 
     /**
-     * The rides of the station's path with this many transfers, as {@link #path} names it.
+     * The rides of the station's path.
      *
-     * @throws IllegalArgumentException if the station has no such path
+     * @throws IllegalArgumentException if the station has none
      */
-    RideList rideList(String stationId, int transfers) {
-        return rideList(label(stationId, transfers));
+    RideList rideList(String stationId) {
+        return rideList(lines.store(), rides(stationId), graph, horizon);
     }
 
     /**
-     * The rides of the station's path with this many transfers, as {@link #path} names it, without their days: a
-     * network reach journey's lines (#281).
+     * The rides of the station's path without their days: a network reach journey's lines (#281).
      *
-     * @throws IllegalArgumentException if the station has no such path
+     * @throws IllegalArgumentException if the station has none
      */
-    List<Ride> rides(String stationId, int transfers) {
-        return rides(label(stationId, transfers));
+    List<Ride> rides(String stationId) {
+        List<Ride> rides = new ArrayList<>();
+        for (int label = label(stationId); label != NO_LABEL; label = labels.previous()[label]) {
+            int firstEvent = lines.firstEvent(labels.trip()[label]);
+            rides.add(new Ride(labels.trip()[label], firstEvent + labels.boardIdx()[label],
+                    firstEvent + labels.alightIdx()[label]));
+        }
+        return rides.reversed();
     }
 
     /**
@@ -182,48 +187,25 @@ final class CompactResult {
         return false;
     }
 
-    // A timed search's result has no entries for the stations only lines without timetable serve
-    private OptionalInt chosenIndex(String stationId) {
-        OptionalInt station = lines.stationIndex(stationId);
-        return station.isPresent() && station.getAsInt() < labelOfStation.length ? station : OptionalInt.empty();
-    }
-
     private boolean hasPathWithin(int station) {
         int label = labelOfStation[station];
         return label != NO_LABEL && labels.transfers()[label] <= maxTransfers;
     }
 
     /** The label of the station's path's last ride, or {@link #NO_LABEL} for the start's empty path. */
-    private int label(String stationId, int transfers) {
-        if (stationId.equals(startId) && transfers == 0) return NO_LABEL;
-        OptionalInt station = chosenIndex(stationId);
-        if (station.isPresent() && hasPathWithin(station.getAsInt())) {
-            int label = labelOfStation[station.getAsInt()];
-            if (labels.transfers()[label] == transfers) return label;
+    private int label(String stationId) {
+        return labelWithin(stationId).orElseThrow(() -> new IllegalArgumentException("No path to " + stationId));
+    }
+
+    /** {@link #label}, empty if the station has no path. */
+    private OptionalInt labelWithin(String stationId) {
+        if (stationId.equals(startId)) return OptionalInt.of(NO_LABEL);
+        OptionalInt station = lines.stationIndex(stationId);
+        // A timed search's result has no entries for the stations only lines without timetable serve
+        if (station.isEmpty() || station.getAsInt() >= labelOfStation.length || !hasPathWithin(station.getAsInt())) {
+            return OptionalInt.empty();
         }
-        throw new IllegalArgumentException("No path with " + transfers + " transfers to " + stationId);
-    }
-
-    /** The rides up to and including the one of label with their days; none for {@link #NO_LABEL}. */
-    private RideList rideList(int last) {
-        return rideList(lines.store(), rides(last), graph, horizon);
-    }
-
-    /** The rides up to and including the one of label; none for {@link #NO_LABEL}. */
-    private List<Ride> rides(int last) {
-        List<Ride> rides = new ArrayList<>();
-        for (int label = last; label != NO_LABEL; label = labels.previous()[label]) {
-            int firstEvent = lines.firstEvent(labels.trip()[label]);
-            rides.add(new Ride(labels.trip()[label], firstEvent + labels.boardIdx()[label],
-                    firstEvent + labels.alightIdx()[label]));
-        }
-        Collections.reverse(rides);
-        return rides;
-    }
-
-    /** The journey ending with the ride of label, or the start's empty one for {@link #NO_LABEL}. */
-    private Journey journey(int last) {
-        return new Journey(startId, rideList(last), last == NO_LABEL ? 0 : labels.durationMinutes()[last]);
+        return OptionalInt.of(labelOfStation[station.getAsInt()]);
     }
 
     /**

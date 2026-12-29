@@ -1,6 +1,5 @@
 package com.railradius.service;
 
-
 /**
  * Where passengers may not board or not leave a trip ({@link StopAccess}), over a store's stop events: event e in bit
  * e % 64 of word e / 64. The words are not copied.
@@ -43,6 +42,6 @@ record EventAccess(long[] noBoarding, long[] noAlighting) {
     }
 
     private static long[] words(int eventCount) {
-        return new long[(eventCount + Long.SIZE - 1) / Long.SIZE];
+        return new long[Math.ceilDiv(eventCount, Long.SIZE)];
     }
 }
