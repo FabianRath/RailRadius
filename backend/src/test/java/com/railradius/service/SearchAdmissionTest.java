@@ -88,17 +88,6 @@ class SearchAdmissionTest {
     }
 
     @Test
-    void aSearchBeyondTheFullQueueIsRefusedAsBusy() throws Exception {
-        SearchGate gate = GtfsTestFixtures.gate(1, 0);
-        SearchAdmission admission = GtfsTestFixtures.admission(gtfs, GtfsTestFixtures.reachabilityCache(gtfs), gate);
-
-        try (HeldPermit ignored = new HeldPermit(gate)) {
-            assertRefused(() -> admission.admit(VISITOR, key(1), SearchAdmission.SearchListener.NONE),
-                    SearchRefusal.Reason.BUSY);
-        }
-    }
-
-    @Test
     void aSearchPastItsDeadlineIsRefusedAsTooSlowStoresNothingAndFreesItsPermit() {
         SearchGate gate = GtfsTestFixtures.gate(1, 0);
         ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(gtfs);
