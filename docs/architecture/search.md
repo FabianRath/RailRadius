@@ -112,7 +112,7 @@ Package `com.railradius.<sub>` lives in `backend/src/main/java/com/railradius/<s
 2. **Back** (`reach/wanted.rs`): from the stations each round found, back through the wait windows, which departures a shown path can use. That leaves 2 to 6 % of them in large searches.
 3. **Minutes** (`search.rs`): the rounds of the Search semantics contract, on the wanted departures only.
 
-Within a journey limit there is no first pass (`within.rs`): a slower journey with fewer changes may be too long, so no day is settled. There the most minutes a journey may have taken to still get to a station without a path keep departures out (`bounds.rs`). The limit is taken literally: only journeys within it count for which one runs regularly (B26), so a station shows whenever one is within it.
+Within a journey limit there is no first pass (`within.rs`): a slower journey with fewer changes may be too long, so no day is settled. There the most minutes a journey may have taken to still get to a station without a path keep departures out (`bounds.rs`). The limit is taken literally: only journeys within it count for which one runs regularly (B26), so a station shows whenever one is within it. As no day is settled, far more rides are taken than without a limit, up to millions, and most lead nowhere: before a round, once there are 2^20, those that neither a path nor the last round's rides lead back to are dropped and the rest numbered anew, in their order.
 
 A trip without a calendar runs on every date of the horizon.
 
