@@ -103,7 +103,7 @@ public class GtfsStopLoader {
     }
 
     private static AppliedStationOverride applied(GtfsStop stop, String source,
-                                                  StationOverrides.Override override) {
+                                                  StationOverrides.Fix override) {
         boolean moved = override.action() == StationOverrides.Action.MOVE;
         return AppliedStationOverride.builder()
                 .stopId(canonicaliseStopId(stop.stopId(), source))
