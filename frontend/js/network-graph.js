@@ -7,7 +7,7 @@ import {
 } from './network-graph-rules.js';
 import { FEED_COLOURS, drawPart, drawProgress, nodeAt, screenX, screenY } from './network-graph-canvas.js';
 import { normalized } from './result-list-rules.js';
-import { escapeHtml } from './util.js';
+import { escapeHtml, selectForMouse } from './util.js';
 
 const NEIGHBOURHOOD_START_ALPHA = 1;
 const WHOLE_NETWORK_START_ALPHA = 0.05;
@@ -140,10 +140,7 @@ function loadNetwork({ stations, connections }) {
 /** The station field works like the page's own search: results under it, picked with a click or Enter. */
 function initStationSearch() {
     stationInput.addEventListener('input', showResults);
-    stationInput.addEventListener('focus', () => {
-        stationInput.select();
-        stationInput.addEventListener('mouseup', event => event.preventDefault(), { once: true });
-    });
+    stationInput.addEventListener('focus', () => selectForMouse(stationInput));
     // Escape closes the results only, not the admin panel around them
     stationInput.addEventListener('keydown', event => {
         if (event.key !== 'Escape' || results.childElementCount === 0) return;

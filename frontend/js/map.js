@@ -72,10 +72,6 @@ let hoveredStopId = null;
 let markedStopId = null;
 let hoverLabel = null;
 
-// For browser-engine.js and network-landscape.js, which import them from here
-export { hasCoordinates };
-export { createLandscapeMap } from './map-landscape.js';
-
 /** Adds a button under the zoom buttons, styled like them. */
 export function addMapButton(button) {
     const group = document.createElement('div');

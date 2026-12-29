@@ -6,7 +6,7 @@ import {
     ENGINE_SEARCH_TIMEOUT_MS, engineWaitMs, matchesServer, mayRunEngine, maxJourneyMinutesOf, stationsOfRows,
     timeLimited
 } from './engine-rules.js';
-import { hasCoordinates } from './map.js';
+import { hasCoordinates } from './util.js';
 import { HORIZONS, MODES } from './query.js';
 import { regionsOf, regionToLoad, staleVersionKeys, versionKey } from './region-rules.js';
 
