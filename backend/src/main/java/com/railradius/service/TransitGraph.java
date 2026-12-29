@@ -60,15 +60,6 @@ public class TransitGraph {
     }
 
     /**
-     * The days from today on (B31) within the search's horizon (#274). A journey's dates start with its first
-     * train's, so a train whose days are all past, such as one of an expired feed, is not ridden until its feed is
-     * downloaded again; and the days shown are those the search compared.
-     */
-    ServiceDays upcomingDays(ServiceDays days, SearchHorizon horizon) {
-        return horizon.upcoming(days, todayEpochDay());
-    }
-
-    /**
      * Today on the timetables' clock, which says which days are past (B31): the server's own zone may be another, and
      * the page keeps its results by this day too.
      */

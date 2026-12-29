@@ -54,7 +54,7 @@ final class JourneyRunningDays {
         int dayShift = before == SoFar.START ? 0 : before.dayShift()
                 + GtfsTime.daysToDeparture(before.arrivalSeconds(), store.departureSeconds(boardEvent));
         ServiceDays rideDays = store.rideDays(boardEvent, alightEvent);
-        ServiceDays upcoming = graph.upcomingDays(rideDays, horizon);
+        ServiceDays upcoming = horizon.upcoming(rideDays, graph.todayEpochDay());
         // The first train's days from today on set the journey's dates (B31). A later train's past days don't count
         // either: a store loaded today doesn't hold them ({@link PastDays})
         ServiceDays days = before == SoFar.START ? upcoming : rideDays.from(graph.todayEpochDay());
