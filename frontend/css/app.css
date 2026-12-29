@@ -13,6 +13,11 @@
     outline-offset: 2px;
 }
 
+/* js/early.js, until the page is in the visitor's language; the theme's background still shows */
+.is-untranslated body {
+    visibility: hidden;
+}
+
 body {
     height: 100dvh;
     overflow: hidden;
