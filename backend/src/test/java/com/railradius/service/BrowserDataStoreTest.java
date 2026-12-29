@@ -132,4 +132,17 @@ class BrowserDataStoreTest {
 
         assertThat(store.current()).isNotEmpty();
     }
+
+    @Test
+    void aBuildDeletesThePartFilesOfAKilledOne() throws IOException {
+        TransitGraph graph = GtfsTestFixtures.load(tempDir.resolve("load"), "alpha");
+        BrowserDataStore store = GtfsTestFixtures.browserDataStore(tempDir, graph);
+        store.buildServed();
+        Path left = Files.createFile(
+                store.current().getFirst().file().resolveSibling("browser-data-1.bin.gz.part"));
+
+        store.buildServed();
+
+        assertThat(left).doesNotExist();
+    }
 }
