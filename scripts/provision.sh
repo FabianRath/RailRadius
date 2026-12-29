@@ -65,7 +65,9 @@ if [ ! -f "$root$caddy_keyring" ]; then
     say "added Caddy's signing key"
 fi
 curl -1sSLf https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt > "$work/caddy.list"
-put "$work/caddy.list" "$caddy_list" 644 && apt-get update -q
+put "$work/caddy.list" "$caddy_list" 644 || true
+# Every run: one that stopped right after writing the list left it in place, without its packages
+apt-get update -q
 # No questions, so the script runs unattended. msmtp's AppArmor profile can refuse the crash mail's msmtp -C on its
 # temporary config file, so that profile stays off.
 echo "msmtp msmtp/apparmor boolean false" | debconf-set-selections

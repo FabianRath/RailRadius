@@ -14,7 +14,7 @@ printf '*filter\n:ufw-before-input - [0:0]\n-A ufw-before-input -i lo -j ACCEPT\
 printf '*filter\n:ufw6-before-input - [0:0]\n-A ufw6-before-input -i lo -j ACCEPT\nCOMMIT\n' > "$root/etc/ufw/before6.rules"
 echo 'ssh-ed25519 AAAA admin@laptop' > "$root/home/admin/.ssh/authorized_keys"
 
-stub apt-get 'echo "apt-get frontend=${DEBIAN_FRONTEND:-}" >> "'"$calls"'"'
+stub apt-get 'echo "apt-get frontend=${DEBIAN_FRONTEND:-}" >> "'"$calls"'"; [[ $1 != update || -z "${UPDATE_FAIL:-}" ]]'
 stub debconf-set-selections 'echo "debconf $(cat)" >> "'"$calls"'"'
 stub chown
 stub systemctl "case \"\$*\" in is-enabled*) [[ ! -f '$dir/rsyslog-off' ]];; disable*rsyslog*) touch '$dir/rsyslog-off';; esac"
@@ -102,7 +102,7 @@ called "chown root:railradius-refresh $root/etc/railradius-refresh" || fail "fee
 
 out=$(run)
 ! grep -q 'wrote' <<< "$out" || fail "second run wrote files: $(grep wrote <<< "$out")"
-for c in useradd "apt-get update" "restart caddy" "restart systemd-journald" "disable --now rsyslog" \
+for c in useradd "restart caddy" "restart systemd-journald" "disable --now rsyslog" \
   "try-reload-or-restart ssh"; do
   ! grep -q "$c" "$calls" || fail "second run ran $c"
 done
@@ -168,6 +168,12 @@ out=$(SUDO_USER=root run)
 grep -q 'SSH left as it is' <<< "$out" || fail "no warning when run as root"
 grep -q 'no deploy access' <<< "$out" || fail "no warning about deploy access when run as root"
 [[ ! -f "$root/etc/sudoers.d/railradius-deploy" ]] || fail "sudo rule written for root"
+
+# An update that failed is made up for by the next run, although Caddy's repository is in place then
+rm "$root/etc/apt/sources.list.d/caddy-stable.list"
+! UPDATE_FAIL=1 run > /dev/null 2>&1 || fail "went on after apt-get update failed"
+run > /dev/null
+called "apt-get update -q" || fail "no apt update after one that failed"
 
 for bad in "" "rr.example.net; rm -rf /" "-x" ".rr.example.net"; do
   ! run "$bad" > /dev/null 2>&1 || fail "accepted the domain '$bad'"
