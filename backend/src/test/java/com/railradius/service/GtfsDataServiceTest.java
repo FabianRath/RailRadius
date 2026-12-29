@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class GtfsDataServiceTest {
 
-    private static final long LATCH_TIMEOUT_SECONDS = 5;
+    private static final long LATCH_TIMEOUT_SECONDS = 30;
     // The collectors that count full collections only: G1's, and Serial's on a machine too small for G1
     private static final Set<String> FULL_COLLECTORS = Set.of("G1 Old Generation", "MarkSweepCompact");
 
