@@ -191,9 +191,7 @@ class StationDisplayNamesTest {
     }
 
     private static RailNetwork network(Station... stations) {
-        RailNetwork network = new RailNetwork();
-        for (Station station : stations) network.addStationIfAbsent(station);
-        return network;
+        return TestNetwork.of(stations).built();
     }
 
     private static Station station(String id, String name, String country) {
