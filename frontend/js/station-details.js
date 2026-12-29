@@ -197,7 +197,9 @@ function estimatedHtml(station) {
  */
 function roundTripHtml(station) {
     if (!station.roundTripStation) return '';
-    return noteHtml('triangle-alert', t('journey.roundTrip', { station: station.roundTripStation }));
+    // The server names it as the timetables do: its ID, for the name shown, is in the path at the same place
+    const id = station.path[station.pathNames.indexOf(station.roundTripStation)];
+    return noteHtml('triangle-alert', t('journey.roundTrip', { station: stationName(id, station.roundTripStation) }));
 }
 
 function noteHtml(iconName, text) {

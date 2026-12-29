@@ -298,6 +298,21 @@ test('the list is sorted by journey time, or by changes', async ({ page }) => {
     await expect(page.locator('.result-sort-btn[data-sort="changes"]')).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('the round-trip note names the station as the rest of the journey does', async ({ page }) => {
+    await searchOnServer(page);
+    await page.route('**/api/station-names?*', route => route.fulfill({ json: { 'alpha:A1': 'Alpha Translated' } }));
+    await page.route('**/api/reachability/journey**', async route => {
+        const response = await route.fetch();
+        await route.fulfill({ response, json: { ...await response.json(), roundTripStation: START_NAME } });
+    });
+    await openPage(page, DEEP_LINK);
+    await expectStationsReached(page);
+    await openJourneyToDestination(page);
+
+    const note = page.locator('#stationDetailsBody .journey-note', { hasText: 'Alpha' });
+    await expect(note).toContainText('Alpha Translated');
+});
+
 test('Go stops a running search', async ({ page }) => {
     await searchOnServer(page);
     // Never answered
