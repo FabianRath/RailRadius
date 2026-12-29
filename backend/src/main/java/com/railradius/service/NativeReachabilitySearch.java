@@ -16,8 +16,8 @@ import java.util.function.Consumer;
 
 /**
  * The search with times (#273): the Rust engine ({@link NativeEngine}, {@code engine/}) searches a timetable it builds
- * from the served store, one per mode and horizon, at the first search that needs it and again each day; the default one
- * once the server is up. The server does not start without the engine's library, which {@code scripts/engine.sh build}
+ * from the served store, one per mode and horizon, at the first search that needs it and again each day; the default
+ * one once the server is up. The server does not start without the engine's library, which {@code scripts/engine.sh build}
  * makes.
  */
 @Component
@@ -58,8 +58,8 @@ public class NativeReachabilitySearch {
     }
 
     /**
-     * Per station the path with the fewest transfers among the journeys within the options' limit; the start station has
-     * an empty path. After each round, roundPaths gets the paths that round found, by station (never the start).
+     * Per station the path with the fewest transfers among the journeys within the options' limit; the start station
+     * has an empty path. After each round, roundPaths gets the paths that round found, by station (never the start).
      *
      * @throws SearchRefusal if the search runs past its deadline; it returns nothing then
      * @throws IllegalArgumentException for a mode without times: {@link NetworkReachSearch} searches that

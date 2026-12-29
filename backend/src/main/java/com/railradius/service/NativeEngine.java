@@ -20,8 +20,8 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
 /**
  * The search in Rust (#273), called through the FFM API ({@code java.lang.foreign}): the native library that
  * {@code scripts/engine.sh build} makes of {@code engine/}, whose interface is {@code engine/src/native.rs}. A
- * {@link Timetable} holds the trips of a {@link TimetableStore} that a mode's searches ride over a horizon from a day on,
- * in native memory, a {@link Search} is one search on it.
+ * {@link Timetable} holds the trips of a {@link TimetableStore} that a mode's searches ride over a horizon from a day
+ * on, in native memory, a {@link Search} is one search on it.
  * Every call throws an {@link IllegalStateException} with the engine's message if the engine fails, a panic in it
  * included.
  */
@@ -101,8 +101,8 @@ final class NativeEngine {
 
     /**
      * The timetable of the store for searches in the mode and over the horizon, as of today. The engine copies the
-     * columns it is built from and lets them go. A search on it spreads its large rounds over as many threads as the JVM
-     * sees processors.
+     * columns it is built from and lets them go. A search on it spreads its large rounds over as many threads as the
+     * JVM sees processors.
      */
     Timetable timetable(TimetableStore store, NetworkMode mode, SearchHorizon horizon, int todayEpochDay) {
         TimetableStore.SearchColumns columns = store.searchColumns();
