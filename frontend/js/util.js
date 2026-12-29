@@ -93,9 +93,13 @@ export function countryBadgeHtml(country) {
     return country ? ` <span class="country-badge">${escapeHtml(country)}</span>` : '';
 }
 
+// Letters that NFD does not split into a base letter plus accent, folded as the server's search folds them
+const UNSPLIT_LETTERS = { ß: 'ss', ø: 'o', ł: 'l', đ: 'd', æ: 'ae', œ: 'oe', ı: 'i' };
+
 /** The text without accents and in lower case, as searches and filters compare names. */
 export function normalized(text) {
-    return (text ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+    return (text ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
+        .replace(/[ßøłđæœı]/g, letter => UNSPLIT_LETTERS[letter]);
 }
 
 /** Reads a colour or size defined as a CSS variable in tokens.css, so the map uses the same palette as the UI. */
