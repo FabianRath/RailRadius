@@ -1,7 +1,6 @@
 //! Reading the browser's timetable file of one region (Java's `BrowserDataFile.read`, `BrowserTripTimes.read`,
 //! `DayPatterns.readFrom`). Its trips, events and stations are numbered from 0 within the region.
 
-use std::collections::HashSet;
 use std::ops::Range;
 
 use crate::blocks::{BlockReader, Longs, NewOrKnown, PackedStrings, VarInts, unzigzag};
@@ -231,12 +230,13 @@ impl Source for PackedTrips<'_> {
 
     fn day_patterns(&self) -> impl Iterator<Item = ServiceDays> {
         let days = &self.day_patterns;
-        let every_day: HashSet<u64> = numbers(days.every_day_patterns).collect();
+        // Ascending
+        let mut every_day = numbers(days.every_day_patterns).peekable();
         let mut word_start = 0;
         numbers(days.first_words).zip(numbers(days.word_counts)).enumerate().map(move |(pattern, (first_word, count))| {
             let words = word_start..word_start + count as usize;
             word_start = words.end;
-            if every_day.contains(&(pattern as u64)) {
+            if every_day.next_if_eq(&(pattern as u64)).is_some() {
                 return ServiceDays::every_day();
             }
             ServiceDays::new(unzigzag(first_word), words.map(|word| days.words.word(word)).collect())
