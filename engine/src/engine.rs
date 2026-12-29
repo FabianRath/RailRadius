@@ -114,7 +114,7 @@ impl Engine {
         Ok(())
     }
 
-    /// Searches as the server's stream does: `on_round` gets the rows ([`Scratch::row`], a station by its number in the
+    /// Searches as the server's stream does: `on_round` gets the rows ([`Scratch::rows`], a station by its number in the
     /// region) of the stations each round shows for the first time, or of all at once if the last search found them.
     /// Answers how many it showed in all.
     pub fn search(&mut self, options: Options, on_round: &mut dyn FnMut(&[u32])) -> Result<usize, String> {
@@ -162,8 +162,7 @@ impl Loaded {
         while let Some(found) = rounds.next(table, scratch) {
             total += found.len();
             if !found.is_empty() {
-                let rows: Vec<[u32; 4]> = found.iter().map(|&station| scratch.row(table, station)).collect();
-                on_round(rows.as_flattened());
+                on_round(&scratch.rows(table, &found));
             }
         }
         self.searched = Some(options);
@@ -184,13 +183,13 @@ impl Loaded {
 
     fn show_known(&self, on_round: &mut dyn FnMut(&[u32])) -> usize {
         let Some(((_, table), scratch)) = self.timetable.as_ref().zip(self.scratch.as_ref()) else { return 0 };
-        let rows: Vec<[u32; 4]> = (0..table.station_count)
+        let shown: Vec<u32> = (0..table.station_count)
             .filter(|&station| scratch.path(station, self.shown_transfers).is_some())
-            .map(|station| scratch.row(table, station as u32)).collect();
-        if !rows.is_empty() {
-            on_round(rows.as_flattened());
+            .map(|station| station as u32).collect();
+        if !shown.is_empty() {
+            on_round(&scratch.rows(table, &shown));
         }
-        rows.len()
+        shown.len()
     }
 
     fn rides(&self, station_id: &str) -> Result<String, String> {

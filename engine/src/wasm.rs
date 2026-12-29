@@ -10,7 +10,7 @@ use crate::engine::{Engine, Options};
 
 #[link(wasm_import_module = "engine")]
 unsafe extern "C" {
-    /// Hands the page a round's newly shown stations as rows of four numbers (`Scratch::row`).
+    /// Hands the page a round's newly shown stations as rows of four numbers (`Scratch::rows`).
     fn on_round(ptr: *const u32, len: usize);
     fn panicked(ptr: *const u8, len: usize);
 }

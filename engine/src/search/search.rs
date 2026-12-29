@@ -122,11 +122,13 @@ impl Scratch {
         })
     }
 
-    /// A round's row for the station, as the server's and the browser's interfaces hand it out: station, transfers,
-    /// minutes, and 1 if its path is only estimated.
-    pub fn row(&self, table: &Timetable, station: u32) -> [u32; 4] {
-        let path = self.paths[station as usize];
-        [station, u32::from(path.transfers), u32::from(path.minutes), u32::from(self.is_estimated(table, path))]
+    /// The stations' rows, as the server's and the browser's interfaces hand them out, four numbers each: station,
+    /// transfers, minutes, and 1 if its path is only estimated.
+    pub fn rows(&self, table: &Timetable, stations: &[u32]) -> Vec<u32> {
+        stations.iter().flat_map(|&station| {
+            let path = self.paths[station as usize];
+            [station, u32::from(path.transfers), u32::from(path.minutes), u32::from(self.is_estimated(table, path))]
+        }).collect()
     }
 
     /// After the last round: gives back what only the rounds needed, for the next search to find its way in.
