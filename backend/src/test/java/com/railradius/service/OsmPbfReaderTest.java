@@ -154,10 +154,10 @@ class OsmPbfReaderTest {
         });
 
         assertThat(members).containsExactly(
-                List.of(new OsmPbfReader.Member(OsmPbfReader.MemberType.NODE, 7, "stop"),
-                        new OsmPbfReader.Member(OsmPbfReader.MemberType.WAY, 10, ""),
-                        new OsmPbfReader.Member(OsmPbfReader.MemberType.WAY, 11, "")),
-                List.of(new OsmPbfReader.Member(OsmPbfReader.MemberType.RELATION, 30, "")));
+                List.of(new OsmPbfReader.Member(OsmPbfSections.Type.NODE, 7, "stop"),
+                        new OsmPbfReader.Member(OsmPbfSections.Type.WAY, 10, ""),
+                        new OsmPbfReader.Member(OsmPbfSections.Type.WAY, 11, "")),
+                List.of(new OsmPbfReader.Member(OsmPbfSections.Type.RELATION, 30, "")));
         assertThat(tags).containsExactly(Map.of("route", "train", "name", "Testbahn"), Map.of("route", "train"));
     }
 

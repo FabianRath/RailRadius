@@ -3,6 +3,8 @@ package com.railradius.service;
 import com.railradius.service.OsmObjects.Relation;
 import com.railradius.service.OsmObjects.Text;
 import com.railradius.service.OsmObjects.Way;
+import com.railradius.service.OsmPbfFormat.Dense;
+import com.railradius.service.OsmPbfFormat.Group;
 import com.railradius.service.OsmPbfSections.Type;
 
 import java.io.IOException;
@@ -33,9 +35,7 @@ final class OsmPbfReader {
         void relation(List<Member> members, Map<String, String> tags);
     }
 
-    enum MemberType { NODE, WAY, RELATION }
-
-    record Member(MemberType type, long id, String role) {}
+    record Member(Type type, long id, String role) {}
 
     /** Sees the place of a node in the list of wanted IDs and its position in 1e-7 degrees, OSM's own precision. */
     interface PositionVisitor {
@@ -54,7 +54,6 @@ final class OsmPbfReader {
 
     private record TaggedNode(long id, int latE7, int lonE7, Map<String, String> tags) {}
 
-    private static final int DENSE_ID = 1, DENSE_LAT = 8, DENSE_LON = 9, DENSE_KEYS_VALS = 10;
     // Small, as much of a rail-only extract is kept as objects while it is in flight: a block or a few
     private static final int CHUNK_BYTES = 512 << 10;
 
@@ -66,7 +65,7 @@ final class OsmPbfReader {
         rules.add(List.of("w/" + requiredKey));
         each(file, Type.WAY, block -> {
             List<TaggedWay> ways = new ArrayList<>();
-            eachMatching(block, rules, OsmPbfBlock.GROUP_WAY, matching -> {
+            eachMatching(block, rules, Group.WAY, matching -> {
                 Way way = matching.way();
                 ways.add(new TaggedWay(way.id(), way.nodeIds(), strings(way.tags())));
             });
@@ -81,7 +80,7 @@ final class OsmPbfReader {
         rules.add(List.of("r/" + requiredKey + "=" + requiredValue));
         each(file, Type.RELATION, block -> {
             List<TaggedRelation> relations = new ArrayList<>();
-            eachMatching(block, rules, OsmPbfBlock.GROUP_RELATION, matching -> {
+            eachMatching(block, rules, Group.RELATION, matching -> {
                 Relation relation = matching.relation();
                 relations.add(new TaggedRelation(members(relation), strings(relation.tags())));
             });
@@ -96,7 +95,7 @@ final class OsmPbfReader {
      */
     static void readPositions(Path file, long[] wantedIds, PositionVisitor visitor) throws IOException {
         each(file, Type.NODE, block -> {
-            block.eachAmongOthers(OsmPbfBlock.GROUP_DENSE, dense -> densePositions(block, dense, wantedIds, visitor));
+            block.eachAmongOthers(Group.DENSE, dense -> densePositions(block, dense, wantedIds, visitor));
             return true;
         }, done -> { });
     }
@@ -104,7 +103,7 @@ final class OsmPbfReader {
     static void readTaggedNodes(Path file, TaggedNodeVisitor visitor) throws IOException {
         each(file, Type.NODE, block -> {
             List<TaggedNode> nodes = new ArrayList<>();
-            block.eachAmongOthers(OsmPbfBlock.GROUP_DENSE, dense -> taggedDenseNodes(block, dense, nodes));
+            block.eachAmongOthers(Group.DENSE, dense -> taggedDenseNodes(block, dense, nodes));
             return nodes;
         }, nodes -> nodes.forEach(node -> visitor.node(node.id, node.latE7, node.lonE7, node.tags)));
     }
@@ -131,7 +130,7 @@ final class OsmPbfReader {
     private static List<Member> members(Relation relation) {
         List<Member> members = new ArrayList<>(relation.memberIds().length);
         for (int i = 0; i < relation.memberIds().length; i++) {
-            members.add(new Member(MemberType.values()[relation.memberTypes()[i]], relation.memberIds()[i],
+            members.add(new Member(Type.values()[relation.memberTypes()[i]], relation.memberIds()[i],
                     relation.roles()[i].toString()));
         }
         return members;
@@ -194,10 +193,10 @@ final class OsmPbfReader {
                                   ProtobufCursor keysVals) {
         while (dense.next()) {
             switch (dense.field()) {
-                case DENSE_ID -> dense.open(ids);
-                case DENSE_LAT -> dense.open(lats);
-                case DENSE_LON -> dense.open(lons);
-                case DENSE_KEYS_VALS -> dense.open(keysVals);
+                case Dense.ID -> dense.open(ids);
+                case Dense.LAT -> dense.open(lats);
+                case Dense.LON -> dense.open(lons);
+                case Dense.KEYS_VALS -> dense.open(keysVals);
                 default -> dense.skip();
             }
         }

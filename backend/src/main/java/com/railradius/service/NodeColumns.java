@@ -3,6 +3,8 @@ package com.railradius.service;
 import com.railradius.service.OsmObjects.Info;
 import com.railradius.service.OsmObjects.Node;
 import com.railradius.service.OsmObjects.Text;
+import com.railradius.service.OsmPbfFormat.Dense;
+import com.railradius.service.OsmPbfFormat.InfoField;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -15,9 +17,6 @@ import java.util.List;
  */
 final class NodeColumns {
 
-    private static final int DENSE_ID = 1, DENSE_INFO = 5, DENSE_LAT = 8, DENSE_LON = 9, DENSE_KEYS_VALS = 10;
-    private static final int INFO_VERSION = 1, INFO_TIMESTAMP = 2, INFO_CHANGESET = 3, INFO_USER_ID = 4, INFO_USER = 5;
-    private static final int INFO_VISIBLE = 6;
     private static final Text[] NO_TAGS = {};
 
     private long[] ids = new long[OsmPbfEncoder.OBJECTS_PER_BLOCK];
@@ -25,7 +24,7 @@ final class NodeColumns {
     private int[] wanted = new int[OsmPbfEncoder.OBJECTS_PER_BLOCK];
     private int count;
     private int lastWanted;
-    private final long[][] infoColumns = new long[INFO_USER + 1][0];
+    private final long[][] infoColumns = new long[InfoField.USER + 1][0];
     private long[] lats = {}, lons = {};
     private final ProtobufCursor keysVals = new ProtobufCursor(), info = new ProtobufCursor();
     private final ProtobufCursor lat = new ProtobufCursor(), lon = new ProtobufCursor();
@@ -35,11 +34,11 @@ final class NodeColumns {
         for (ProtobufCursor field : List.of(idList, keysVals, info, lat, lon)) field.close();
         while (dense.next()) {
             switch (dense.field()) {
-                case DENSE_ID -> dense.open(idList);
-                case DENSE_INFO -> dense.open(info);
-                case DENSE_LAT -> dense.open(lat);
-                case DENSE_LON -> dense.open(lon);
-                case DENSE_KEYS_VALS -> dense.open(keysVals);
+                case Dense.ID -> dense.open(idList);
+                case Dense.INFO -> dense.open(info);
+                case Dense.LAT -> dense.open(lat);
+                case Dense.LON -> dense.open(lon);
+                case Dense.KEYS_VALS -> dense.open(keysVals);
                 default -> dense.skip();
             }
         }
@@ -93,17 +92,17 @@ final class NodeColumns {
         while (info.next()) {
             int field = info.field();
             switch (field) {
-                case INFO_VERSION -> infoColumns[field] = plain(info.open(column), infoColumns[field], read);
-                case INFO_TIMESTAMP, INFO_CHANGESET, INFO_USER_ID, INFO_USER ->
+                case InfoField.VERSION -> infoColumns[field] = plain(info.open(column), infoColumns[field], read);
+                case InfoField.TIMESTAMP, InfoField.CHANGESET, InfoField.USER_ID, InfoField.USER ->
                         infoColumns[field] = signedSums(info.open(column), infoColumns[field], read);
-                case INFO_VISIBLE -> {
+                case InfoField.VISIBLE -> {
                     info.open(column);
                     while (column.hasMore()) OsmPbfBlock.checkVisible(column.varint());
                 }
                 default -> info.skip();
             }
         }
-        for (int field = INFO_VERSION; field <= INFO_USER; field++) {
+        for (int field = InfoField.VERSION; field <= InfoField.USER; field++) {
             if (infoColumns[field].length < read) infoColumns[field] = new long[read];
         }
         for (int i = 0; i < read; i++) {
@@ -111,9 +110,9 @@ final class NodeColumns {
                 skipTags();
                 continue;
             }
-            Info nodeInfo = new Info((int) infoColumns[INFO_VERSION][i],
-                    block.seconds(infoColumns[INFO_TIMESTAMP][i]), infoColumns[INFO_CHANGESET][i],
-                    (int) infoColumns[INFO_USER_ID][i], block.text((int) infoColumns[INFO_USER][i]));
+            Info nodeInfo = new Info((int) infoColumns[InfoField.VERSION][i],
+                    block.seconds(infoColumns[InfoField.TIMESTAMP][i]), infoColumns[InfoField.CHANGESET][i],
+                    (int) infoColumns[InfoField.USER_ID][i], block.text((int) infoColumns[InfoField.USER][i]));
             Node node = new Node(ids[i], nodeInfo, block.latE7(lats[i]), block.lonE7(lons[i]), tags(block));
             for (int c = 0; c < selected.size(); c++) {
                 if ((wanted[i] & 1 << c) != 0) selected.get(c).add(node);
