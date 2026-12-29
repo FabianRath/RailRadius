@@ -24,6 +24,7 @@ RailRadius/
 │                                     #   engine.js with its helper threads, and the build check check.mjs, #10), see architecture/search.md → Engine modules
 └── backend/
     ├── pom.xml
+    ├── .mvn/                                  # jvm.config (options of Maven's own JVM), wrapper/ (the Maven version)
     ├── src/main/java/com/railradius/{controller,service,dto,model,config}/
     ├── src/main/resources/                    # application.yml (+ application-dev.yml, application-mini.yml), borders/
     │                                          #   (country borders), the loader's rule files (*.txt), feed-roots.pem
