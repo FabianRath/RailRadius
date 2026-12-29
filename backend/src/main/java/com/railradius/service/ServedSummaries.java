@@ -16,6 +16,7 @@ import java.lang.ref.WeakReference;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -64,9 +65,9 @@ public class ServedSummaries {
      * a page asks for it only when {@code /browser-data} fails.
      */
     public synchronized JsonFile stationLabels() {
-        // The other summaries first, as for every other request: the regions' labels versions come with them
-        current();
-        ServedGraph served = transitGraph.served();
+        // The other summaries first, as for every other request: the regions' labels versions come with them.
+        // Gone only if a reload replaced their graph this very moment and it was collected
+        ServedGraph served = Objects.requireNonNullElseGet(current().graph().get(), transitGraph::served);
         if (allLabels == null || allLabels.graph().get() != served) {
             allLabels = new LabelsFile(new WeakReference<>(served),
                     jsonFile(jsonMapper.writeValueAsBytes(StationLabels.of(served))));
@@ -122,7 +123,7 @@ public class ServedSummaries {
         for (String language : stationNameLocalizer.languages()) {
             stationNames.put(language, stationNamesFile(graph, language));
         }
-        Summaries built = new Summaries(new WeakReference<>(graph), transitGraph.getStats(),
+        Summaries built = new Summaries(new WeakReference<>(graph), TransitGraph.statsOf(graph),
                 CoverageService.byMode(graph), regionLabels(graph, StationLabels.of(graph)), Map.copyOf(stationNames),
                 stationNamesFile(graph, ROMANIZED_ONLY));
         summaries = built;

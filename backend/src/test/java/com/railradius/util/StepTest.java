@@ -17,6 +17,7 @@ class StepTest {
         OutOfMemoryError full = new OutOfMemoryError("made");
 
         assertThat(Step.start("works", () -> "done").join()).isEqualTo("done");
+        assertThat(Step.of(null).join()).isNull();
         assertThatThrownBy(() -> Step.start("fails", () -> {
             throw full;
         }).join()).isSameAs(full);

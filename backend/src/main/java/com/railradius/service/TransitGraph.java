@@ -100,7 +100,10 @@ public class TransitGraph {
     }
 
     public Map<String, Object> getStats() {
-        ServedGraph graph = served;
+        return statsOf(served);
+    }
+
+    static Map<String, Object> statsOf(ServedGraph graph) {
         return Map.of(
                 "stations", graph.stations().size(),
                 "graphNodes", nodeCount(graph.store()),

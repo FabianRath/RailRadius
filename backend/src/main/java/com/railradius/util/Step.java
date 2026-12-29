@@ -25,6 +25,13 @@ public final class Step<T> implements Runnable {
         this.work = work;
     }
 
+    /** A step that is done. */
+    public static <T> Step<T> of(T result) {
+        Step<T> step = new Step<>(() -> result);
+        step.run();
+        return step;
+    }
+
     /** Starts the step on a daemon thread of its own that ends with it. */
     public static <T> Step<T> start(String threadName, Work<T> work) {
         Step<T> step = new Step<>(work);
