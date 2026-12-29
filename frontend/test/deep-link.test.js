@@ -72,6 +72,8 @@ test('a query survives the round trip through a link', () => {
         { ...defaultQuery(), mode: 'network' },
         { ...defaultQuery(), horizon: 'all' },
         { maxTransfers: 0, maxJourneyHours: 24, waitLimited: true, minWaitMinutes: 200, maxWaitMinutes: 100,
+            mode: 'live', horizon: '4w' },
+        { maxTransfers: 3, maxJourneyHours: 4.5, waitLimited: true, minWaitMinutes: 0, maxWaitMinutes: 90,
             mode: 'live', horizon: '4w' }
     ];
     queries.forEach(query => {
