@@ -126,7 +126,7 @@ record StoreComparison(List<String> problems, List<ServedPlace> lostStations, Li
     private static List<ServedPlace> sameNamed(ServedPlace station, PointGrid<ServedPlace> grid) {
         return grid.near(station.latitude(), station.longitude()).stream()
                 .filter(other -> station.metersTo(other) <= ServedPlace.SAME_PLACE_METERS
-                        && MovedStations.isNamedLike(station, other))
+                        && station.isNamedLike(other))
                 .toList();
     }
 
