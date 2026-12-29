@@ -388,7 +388,7 @@ final class GtfsTestFixtures {
 
     /** The search on the engine's library, which {@code scripts/engine.sh build} makes (#273). */
     static NativeReachabilitySearch search(TransitGraph graph) {
-        return new NativeReachabilitySearch(graph, EngineHolder.ENGINE);
+        return new NativeReachabilitySearch(graph, EngineHolder.ENGINE, 2);
     }
 
     /** The live search over the next 4 weeks with the API's default waits (0-180 min) and no deadline. */

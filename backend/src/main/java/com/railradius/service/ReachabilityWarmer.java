@@ -103,7 +103,8 @@ public class ReachabilityWarmer {
             log.info("  Predictive cache warmed: {} x{} transfers in {}ms",
                     key.startId(), key.maxTransfers(), System.currentTimeMillis() - startMs);
             countRun("warmed");
-        } catch (Exception e) {
+        } catch (Exception | Error e) {
+            // An Error too: it would else leave the stream's thread unlogged
             log.warn("  Predictive cache warming failed for {} x{}", key.startId(), key.maxTransfers(), e);
             countRun("failed");
         }

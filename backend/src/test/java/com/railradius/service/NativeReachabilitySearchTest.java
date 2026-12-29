@@ -146,7 +146,7 @@ class NativeReachabilitySearchTest {
         TransitGraph graph = GtfsTestFixtures.load(tempDir, "alpha");
         Path noLibrary = Files.createDirectory(tempDir.resolve("no-library"));
 
-        assertThatThrownBy(() -> new NativeReachabilitySearch(graph, noLibrary.toString()))
+        assertThatThrownBy(() -> new NativeReachabilitySearch(graph, noLibrary.toString(), 2))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("scripts/engine.sh build");
     }

@@ -68,7 +68,7 @@ record StoreSummary(Map<String, ServedPlace> stations, Map<String, Integer> trai
 
     private static Map<String, Map<String, Integer>> minutesByStart(TransitGraph graph, List<String> startIds,
                                                                     String engineDirectory) {
-        NativeReachabilitySearch search = new NativeReachabilitySearch(graph, engineDirectory);
+        NativeReachabilitySearch search = new NativeReachabilitySearch(graph, engineDirectory, 1);
         Map<String, Map<String, Integer>> minutesByStart = new LinkedHashMap<>();
         // Native memory, which the collector does not free: the next store of the refresh needs it
         try {
