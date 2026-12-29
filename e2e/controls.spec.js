@@ -381,3 +381,16 @@ test('a search goes to the server when the browser engine fails to load', async 
     expect(seen.stream).toBeGreaterThan(0);
     expect(seen.browser).toBe(0);
 });
+
+test('Escape closes a dialog and leaves the journey behind it', async ({ page }) => {
+    await openPage(page, DEEP_LINK);
+    await expectStationsReached(page);
+    await openJourneyToDestination(page);
+    await page.locator('#aboutOpen').click();
+    await expect(page.locator('#aboutPanel')).toBeVisible();
+
+    await page.keyboard.press('Escape');
+
+    await expect(page.locator('#aboutPanel')).toBeHidden();
+    await expect(page.locator('#stationDetails')).toBeVisible();
+});

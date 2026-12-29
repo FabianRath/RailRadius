@@ -38,7 +38,7 @@ export function initStationDetails(onListShowing) {
     backButton.addEventListener('click', showStationList);
     closeButton.addEventListener('click', closeStationDetails);
     document.addEventListener('keydown', e => {
-        if (e.key === 'Escape') closeStationDetails();
+        if (e.key === 'Escape' && !document.querySelector('dialog[open]')) closeStationDetails();
     });
 }
 
