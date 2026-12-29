@@ -113,8 +113,7 @@ public class ServedSummaries {
 
     /**
      * The station's region if the version is that of its current {@link #stationLabels(String)}; empty for any other
-     * version, an unknown station, and until the first request for labels has built them, as a search doesn't wait
-     * for that.
+     * version, an unknown station, and until the served graph's summaries are built, as a search doesn't wait for that.
      */
     public Optional<String> labelledRegion(String stationId, String labelsVersion) {
         Summaries known = summaries;

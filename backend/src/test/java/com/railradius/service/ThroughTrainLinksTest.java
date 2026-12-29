@@ -251,7 +251,7 @@ class ThroughTrainLinksTest {
                     NAMES.charAt(part + 1), 9 + part));
         }
 
-        assertThat(ThroughTrains.joined(trips, List.of(), network)).extracting(Trip::tripId)
+        assertThat(joined()).extracting(Trip::tripId)
                 .containsExactlyInAnyOrder("phi:0+phi:1+phi:2+phi:3+phi:4+phi:5+phi:6+phi:7", "phi:8");
     }
 
@@ -263,7 +263,7 @@ class ThroughTrainLinksTest {
         trip("phi:2", "100", "C 0:10, D 23:50", days(2, 10));
         trip("chi:2", "100", "D 0:10, E 1:00", days(3, 10));
 
-        List<Trip> joined = ThroughTrains.joined(trips, List.of(), network);
+        List<Trip> joined = joined();
 
         assertThat(joined).extracting(Trip::tripId).containsExactly("phi:1+chi:1+phi:2+chi:2");
         assertThat(joined.getFirst().days().dayCount()).isEqualTo(10);
@@ -276,7 +276,7 @@ class ThroughTrainLinksTest {
         trip("phi:2", "100", "A 8:00, B 9:00", days(10, 10));
         trip("chi:1", "100", "B 9:05, C 10:00", days(0, 20));
 
-        assertThat(ThroughTrains.joined(trips, List.of(), network)).extracting(Trip::tripId)
+        assertThat(joined()).extracting(Trip::tripId)
                 .containsExactly("phi:1+chi:1", "phi:2+chi:1");
     }
 
@@ -308,7 +308,7 @@ class ThroughTrainLinksTest {
     void aTripThatNeverRunsIsKeptAsItIs() {
         trip("phi:1", "100", "A 8:00, B 9:00", days(0, 0));
 
-        assertThat(ThroughTrains.joined(trips, List.of(), network)).extracting(Trip::tripId)
+        assertThat(joined()).extracting(Trip::tripId)
                 .containsExactly("phi:1");
     }
 
@@ -317,7 +317,7 @@ class ThroughTrainLinksTest {
         trip("phi:1", "100", "A 8:00, B 9:00");
         trip("chi:1", "100", "B 9:05, C 10:00", ServiceDays.EVERY_DAY, 0, StopAccess.NO_BOARDING, false);
 
-        assertThat(ThroughTrains.joined(trips, List.of(), network).getFirst().access(1))
+        assertThat(joined().getFirst().access(1))
                 .isEqualTo(StopAccess.NO_BOARDING);
     }
 
@@ -327,8 +327,7 @@ class ThroughTrainLinksTest {
         Trip first = trip("phi:1", "100", "A 8:00, B 9:00");
         Trip second = trip("chi:1", "200", "B 9:05, C 10:00");
 
-        List<Trip> joined =
-                ThroughTrains.joined(trips, List.of(seat(first, second, ServiceDays.EVERY_DAY)), network);
+        List<Trip> joined = joined(seat(first, second, ServiceDays.EVERY_DAY));
 
         assertThat(joined).extracting(Trip::tripId).containsExactly("phi:1+chi:1");
         assertThat(joined.getFirst().info().headsignUntil(9 * 3600)).isEqualTo("B");
@@ -341,6 +340,10 @@ class ThroughTrainLinksTest {
 
     private List<ThroughTrainLinks.Link> found(ThroughTrainLinks.SeatPair... seatPairs) {
         return ThroughTrainLinks.find(trips, List.of(seatPairs), network);
+    }
+
+    private List<Trip> joined(ThroughTrainLinks.SeatPair... seatPairs) {
+        return ThroughTrains.joined(trips, List.of(seatPairs), network);
     }
 
     private ThroughTrainLinks.SeatPair seat(Trip from, Trip to, ServiceDays toDays) {

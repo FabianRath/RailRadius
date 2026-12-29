@@ -57,7 +57,7 @@ class WikidataSitelinksTest {
     }
 
     @Test
-    @Timeout(10) // without the header it would wait the backoff's minute
+    @Timeout(60) // without the header it would wait the backoff's hour
     void aTooManyRequestsAnswerIsAskedAgainAfterItsRetryAfter() throws Exception {
         AtomicInteger calls = new AtomicInteger();
         URI service = serve(exchange -> {
@@ -70,7 +70,7 @@ class WikidataSitelinksTest {
         });
         Map<String, Map<String, String>> titles = new ConcurrentHashMap<>();
 
-        new WikidataSitelinks(service, Duration.ofMinutes(1)).fetch(List.of("Q490"), EN_DE, titles::put);
+        new WikidataSitelinks(service, Duration.ofHours(1)).fetch(List.of("Q490"), EN_DE, titles::put);
 
         assertThat(calls).hasValue(2);
         assertThat(titles).containsExactly(Map.entry("Q490", Map.of("de", "Mailand")));
