@@ -37,6 +37,7 @@ final class OsmTaggedObject {
                 case Element.KEYS -> message.open(keys);
                 case Element.VALUES -> message.open(values);
                 case Element.INFO -> message.open(info);
+                // Also a relation's ROLES: the same field number
                 case Element.WAY_NODES -> message.open(nodesOrRoles);
                 case Element.MEMBER_IDS -> message.open(memberIds);
                 case Element.MEMBER_TYPES -> message.open(memberTypes);

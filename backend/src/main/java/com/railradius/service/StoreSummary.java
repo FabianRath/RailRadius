@@ -48,9 +48,9 @@ record StoreSummary(Map<String, ServedPlace> stations, Map<String, Integer> trai
                     station.getLongitude()));
             trainsAtStation.put(station.getId(), trains);
         }
-        StoreSummary summary = new StoreSummary(stations, trainsAtStation,
-                trainsByFeed(store, (int) today.toEpochDay()), Map.of());
-        return new StoreSummary(stations, trainsAtStation, summary.trainsByFeed,
+        Map<String, Integer> trainsByFeed = trainsByFeed(store, (int) today.toEpochDay());
+        StoreSummary summary = new StoreSummary(stations, trainsAtStation, trainsByFeed, Map.of());
+        return new StoreSummary(stations, trainsAtStation, trainsByFeed,
                 minutesByStart(graph, startIds.apply(summary), engineDirectory));
     }
 

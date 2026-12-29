@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -160,8 +159,8 @@ public final class TrackNetworkExtract {
     }
 
     private static List<List<long[]>> emptyLists() {
-        return Stream.generate(() -> (List<long[]>) new ArrayList<long[]>()).limit(TrackNetwork.Kind.values().length)
-                .collect(Collectors.toCollection(ArrayList::new));
+        return new ArrayList<>(Arrays.stream(TrackNetwork.Kind.values())
+                .<List<long[]>>map(kind -> new ArrayList<>()).toList());
     }
 
     private static Optional<TrackNetwork.Kind> kindOf(Map<String, String> tags) {

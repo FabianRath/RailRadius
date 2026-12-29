@@ -98,10 +98,9 @@ final class CompactResult {
 
     /** The station's path; empty if it has none. */
     Optional<PathSummary> path(String stationId) {
-        if (stationId.equals(startId)) return Optional.of(START_PATH);
-        OptionalInt station = chosenIndex(stationId);
-        return station.isPresent() && hasPathWithin(station.getAsInt())
-                ? Optional.of(summary(labelOfStation[station.getAsInt()])) : Optional.empty();
+        return labelWithin(stationId).stream()
+                .mapToObj(label -> label == NO_LABEL ? START_PATH : summary(label))
+                .findFirst();
     }
 
     /**
@@ -181,12 +180,6 @@ final class CompactResult {
         return false;
     }
 
-    // A timed search's result has no entries for the stations only lines without timetable serve
-    private OptionalInt chosenIndex(String stationId) {
-        OptionalInt station = lines.stationIndex(stationId);
-        return station.isPresent() && station.getAsInt() < labelOfStation.length ? station : OptionalInt.empty();
-    }
-
     private boolean hasPathWithin(int station) {
         int label = labelOfStation[station];
         return label != NO_LABEL && labels.transfers()[label] <= maxTransfers;
@@ -194,10 +187,18 @@ final class CompactResult {
 
     /** The label of the station's path's last ride, or {@link #NO_LABEL} for the start's empty path. */
     private int label(String stationId) {
-        if (stationId.equals(startId)) return NO_LABEL;
-        OptionalInt station = chosenIndex(stationId);
-        if (station.isPresent() && hasPathWithin(station.getAsInt())) return labelOfStation[station.getAsInt()];
-        throw new IllegalArgumentException("No path to " + stationId);
+        return labelWithin(stationId).orElseThrow(() -> new IllegalArgumentException("No path to " + stationId));
+    }
+
+    /** {@link #label}, empty if the station has no path. */
+    private OptionalInt labelWithin(String stationId) {
+        if (stationId.equals(startId)) return OptionalInt.of(NO_LABEL);
+        OptionalInt station = lines.stationIndex(stationId);
+        // A timed search's result has no entries for the stations only lines without timetable serve
+        if (station.isEmpty() || station.getAsInt() >= labelOfStation.length || !hasPathWithin(station.getAsInt())) {
+            return OptionalInt.empty();
+        }
+        return OptionalInt.of(labelOfStation[station.getAsInt()]);
     }
 
     /** The rides up to and including the one of label with their days; none for {@link #NO_LABEL}. */
