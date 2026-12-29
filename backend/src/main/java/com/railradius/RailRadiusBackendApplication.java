@@ -8,7 +8,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @SpringBootApplication
 // The daily feed check, the alert mail and the counts' saves
 @EnableScheduling
-// The browser data files and the default search's timetable are built in the background
+// The served summaries, the browser data files and the default search's timetable are built in the background
 @EnableAsync
 public class RailRadiusBackendApplication {
 
