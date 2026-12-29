@@ -6,6 +6,8 @@
 mod blocks;
 mod data_file;
 mod days;
+// The server takes only the journey limit from it; the rest is the browser's
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 mod engine;
 mod search;
 mod stations;
@@ -17,5 +19,3 @@ mod native;
 mod result;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
-
-pub use engine::Engine;
