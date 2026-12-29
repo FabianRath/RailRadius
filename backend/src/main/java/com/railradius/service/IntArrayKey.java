@@ -17,9 +17,4 @@ record IntArrayKey(int[] values) {
     public int hashCode() {
         return Arrays.hashCode(values);
     }
-
-    @Override
-    public String toString() {
-        return Arrays.toString(values);
-    }
 }

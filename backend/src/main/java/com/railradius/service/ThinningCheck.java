@@ -29,14 +29,10 @@ public class ThinningCheck {
         this.maxShare = maxShare;
     }
 
+    /** Whether the feed has so few trains in one of the weeks ahead that it counts as thinned out. */
     boolean isThinnedOut(FeedTimespan feed, LocalDate today) {
-        return isThinnedOut(feed, feed, today);
-    }
-
-    /** Whether {@code download} has so few trains in one of the weeks ahead that the feed counts as thinned out. */
-    private boolean isThinnedOut(FeedTimespan download, FeedTimespan current, LocalDate today) {
-        return !download.trainsPerDay().isEmpty()
-                && wholeWeeksAhead(download, today).anyMatch(isThinAgainst(download, current, today));
+        return !feed.trainsPerDay().isEmpty()
+                && wholeWeeksAhead(feed, today).anyMatch(isThinAgainst(feed, feed, today));
     }
 
     /** Whether {@code download} has hardly any trains, against {@code current}'s busiest week, in every week ahead. */

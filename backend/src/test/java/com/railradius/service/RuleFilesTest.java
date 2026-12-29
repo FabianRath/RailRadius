@@ -16,6 +16,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 /**
  * Reads the app's own rule files with the classes that read them at a load. Several have a namesake in the test
@@ -49,7 +50,7 @@ class RuleFilesTest {
             Constructor<?> constructor = Class.forName(reader.getName(), true, loader).getDeclaredConstructor();
             constructor.setAccessible(true);
 
-            assertThat(constructor.newInstance()).isNotNull();
+            assertThatCode(constructor::newInstance).as(reader.getSimpleName()).doesNotThrowAnyException();
         }
     }
 

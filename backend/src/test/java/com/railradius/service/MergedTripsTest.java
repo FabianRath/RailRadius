@@ -1,6 +1,5 @@
 package com.railradius.service;
 
-import com.railradius.model.Connection;
 import com.railradius.model.Station;
 import com.railradius.service.MergedTrips.Trip;
 import org.junit.jupiter.api.Test;
@@ -55,7 +54,6 @@ class MergedTripsTest {
                     .longitude((double) (id.charAt(2) - 'A')).build());
         }
         network.addTrip(tripId, List.of(from, to), new TripInfo(number, null, null), null, DataQuality.EXACT);
-        network.addConnection(Connection.builder().tripId(tripId).routeName("R").fromStopId(from).toStopId(to)
-                .departureTimeSeconds(departureSeconds).arrivalTimeSeconds(departureSeconds + 1800).build());
+        network.addLeg(tripId, from, to, departureSeconds, departureSeconds + 1800);
     }
 }

@@ -1,6 +1,6 @@
 package com.railradius.service;
 
-import com.railradius.service.DailyTrains.StationPair;
+import com.railradius.service.DailyTrains.IndexPair;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -69,8 +69,8 @@ class DailyTrainsTest {
         return trains.between().get(pair(store, stopId, otherId));
     }
 
-    private static StationPair pair(TimetableStore store, String stopId, String otherId) {
-        return StationPair.of(index(store, stopId), index(store, otherId));
+    private static IndexPair pair(TimetableStore store, String stopId, String otherId) {
+        return IndexPair.of(index(store, stopId), index(store, otherId));
     }
 
     private static int index(TimetableStore store, String stopId) {

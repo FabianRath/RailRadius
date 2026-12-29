@@ -4,7 +4,7 @@ server:
   # proxy set "native" (RAILRADIUS_FORWARD_HEADERS_STRATEGY), or every visitor shares the proxy's budget. Never set it
   # without a proxy that overwrites X-Forwarded-For: clients could then pick any IP
   forward-headers-strategy: ${RAILRADIUS_FORWARD_HEADERS_STRATEGY:none}
-  # The browser engine's search.wasm (#12) goes out gzipped: 0.08 instead of 0.22 MB; the browser data file is gzipped
+  # The browser engine's search.wasm (#12) goes out gzipped: 0.14 instead of 0.39 MB; the browser data file is gzipped
   # already, and so are the rail tiles (#173), sent as stored. JSON such as the station labels (#108) shrinks to about a
   # quarter (dev data: 72 instead of 277 KB), the page's own files to a fifth to a third and the SSE stream
   # (text/event-stream) to a fifth. Tomcat flushes the gzip with every event, so each round still arrives at once
@@ -57,8 +57,6 @@ railradius:
     # What the app serves, as primitive arrays (S20): read in well under a second. Written after each load of the
     # zips; a server needs only this file
     store-file: data/gtfs-store.bin
-    # stop_times.txt is handed to the graph in batches of this many trips, so big feeds don't hold all of it in memory
-    trip-batch-size: 100000
     # How many zips a load parses at once; they are added to the graph one by one in file-name order, so the result
     # is the same for any count. Each parsing feed holds its tables, so more threads raise the peak heap
     parse-threads: 4
@@ -192,8 +190,3 @@ management:
         # Nothing else (env, beans, heapdump, ...) is opened by accident. metrics: aggregates only, never per client
         # (#314); the proxy keeps it off the internet, so it is read through the admin's SSH tunnel
         include: health,metrics
-
-logging:
-  level:
-    root: INFO
-    com.railradius: INFO

@@ -103,8 +103,7 @@ class DataRefreshTest {
     void refusedVersionLeavesTheZipInUseAndIsReported() throws Exception {
         refresh.updateFeeds(List.of(), TODAY);
         byte[] inUse = Files.readAllBytes(zip());
-        served = zeta(DataRefreshTest::anHourLate);
-        etag = "\"v2\"";
+        lateVersion();
 
         refresh.updateFeeds(List.of(), TODAY.plusDays(1));
 
@@ -130,8 +129,7 @@ class DataRefreshTest {
     @Test
     void refusedVersionCanBeAcceptedByHand() throws Exception {
         refresh.updateFeeds(List.of(), TODAY);
-        served = zeta(DataRefreshTest::anHourLate);
-        etag = "\"v2\"";
+        lateVersion();
         refresh.updateFeeds(List.of(), TODAY);
 
         assertThat(refresh.run(List.of("accept", "zeta"), TODAY)).isEqualTo(DataRefresh.DONE);
@@ -144,8 +142,7 @@ class DataRefreshTest {
     void versionPutBackStaysUntilThePublisherHasANewerOne() throws Exception {
         refresh.updateFeeds(List.of(), TODAY);
         byte[] first = Files.readAllBytes(zip());
-        served = zeta(text -> text.replace("Zeta Hub", "Zeta Hub 2"));
-        etag = "\"v2\"";
+        newVersion(2);
         refresh.updateFeeds(List.of(), TODAY);
         assertThat(Files.readAllBytes(zip())).isEqualTo(served);
 
@@ -153,8 +150,7 @@ class DataRefreshTest {
         refresh.updateFeeds(List.of(), TODAY);
         assertThat(Files.readAllBytes(zip())).isEqualTo(first);
 
-        served = zeta(text -> text.replace("Zeta Hub", "Zeta Hub 3"));
-        etag = "\"v3\"";
+        newVersion(3);
         refresh.updateFeeds(List.of(), TODAY);
         assertThat(Files.readAllBytes(zip())).isEqualTo(served);
     }
@@ -250,8 +246,7 @@ class DataRefreshTest {
     @Test
     void acceptThatWasCutOffDoesNotStopTheNextRun() throws Exception {
         refresh.updateFeeds(List.of(), TODAY);
-        served = zeta(DataRefreshTest::anHourLate);
-        etag = "\"v2\"";
+        lateVersion();
         refresh.updateFeeds(List.of(), TODAY);
         assertThat(state().feed("zeta").held()).isTrue();
         // The zip went into place, but the state was not written any more
@@ -284,8 +279,7 @@ class DataRefreshTest {
     void reportOfARunWithNothingNewNamesTheFeedsThatFail() throws Exception {
         refresh.updateFeeds(List.of(), TODAY);
         deployed();
-        served = zeta(DataRefreshTest::anHourLate);
-        etag = "\"v2\"";
+        lateVersion();
 
         assertThat(refresh.updateFeeds(List.of(), TODAY)).isEqualTo(DataRefresh.NOTHING_NEW);
 
@@ -297,8 +291,7 @@ class DataRefreshTest {
         refresh.updateFeeds(List.of(), TODAY);
         byte[] inUse = Files.readAllBytes(zip());
         refresh = refresh(feedLine() + "\nzeta;hold;" + TODAY.plusDays(1) + ";the new zip is the old timetable");
-        served = zeta(text -> text.replace("Zeta Hub", "Zeta Hub 2"));
-        etag = "\"v2\"";
+        newVersion(2);
 
         refresh.updateFeeds(List.of(), TODAY.plusDays(1));
         assertThat(Files.readAllBytes(zip())).isEqualTo(inUse);
@@ -330,6 +323,25 @@ class DataRefreshTest {
         assertThat(refresh.updateFeeds(List.of(), TODAY)).isEqualTo(DataRefresh.FAILED);
     }
 
+    // state.json outlives the jar that wrote it
+    @Test
+    void stateWithNumbersThatAreNoLongerKeptIsStillRead() throws Exception {
+        Path file = Files.writeString(tempDir.resolve("state.json"), """
+                {"feeds": {"zeta": {"urlKey": "k", "held": false, "changes": [{"takenOver": "2026-02-01T00:00:00Z",
+                "source": "zeta", "forced": false, "notes": [],
+                "comparison": {"trainDaysAfter": 28, "lostAbroad": 2, "gainedStations": 3}}]}}}
+                """);
+
+        assertThat(RefreshState.read(file).feed("zeta").changes())
+                .extracting(change -> change.comparison().trainsPerDayAfter())
+                .containsExactly(1);
+    }
+
+    private void lateVersion() throws IOException {
+        served = zeta(DataRefreshTest::anHourLate);
+        etag = "\"v2\"";
+    }
+
     private void newVersion(int number) throws IOException {
         served = zeta(text -> text.replace("Zeta Hub", "Zeta Hub " + number));
         etag = "\"v" + number + "\"";
@@ -358,8 +370,7 @@ class DataRefreshTest {
     private DataRefresh refresh(String feedLine) throws IOException {
         Path feedList = Files.writeString(tempDir.resolve("gtfs-feeds.txt"), feedLine);
         gtfsDir = tempDir.resolve("gtfs");
-        FeedGate gate = new FeedGate(new ThinningCheck(0.35), GtfsTestFixtures.countryLocator());
-        FeedDownloader downloader = new FeedDownloader(new MockEnvironment(), gate);
+        FeedDownloader downloader = new FeedDownloader(new MockEnvironment(), GtfsTestFixtures.feedGate());
         ReflectionTestUtils.setField(downloader, "downloadTimeout", DOWNLOAD_TIMEOUT);
         DataRefresh created = new DataRefresh(new FeedRegistry(feedList.toString()), downloader, null,
                 GtfsTestFixtures.stationSanity(tempDir), new GtfsDirectory(gtfsDir.toString()));
@@ -393,12 +404,7 @@ class DataRefreshTest {
     }
 
     private byte[] zeta(UnaryOperator<String> edit) throws IOException {
-        Path folder = Files.createTempDirectory(tempDir, "zeta");
-        try (var files = Files.list(GtfsTestFixtures.resource("gtfs-mini/zeta"))) {
-            for (Path file : files.toList()) {
-                Files.writeString(folder.resolve(file.getFileName().toString()), edit.apply(Files.readString(file)));
-            }
-        }
+        Path folder = GtfsTestFixtures.editedFolder(tempDir, "zeta", (name, text) -> edit.apply(text));
         Path zip = Files.createTempFile(tempDir, "served", ".zip");
         GtfsTestFixtures.zipFolder(folder, zip);
         return Files.readAllBytes(zip);

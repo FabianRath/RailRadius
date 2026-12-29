@@ -36,7 +36,8 @@ public final class ShownStations {
     /** A result's stations not shown yet: all of a stored result, or those a round could not describe. */
     public List<ReachableStationSummary> newInResult(CompactResult result) {
         List<ReachableStationSummary> stations = new ArrayList<>();
-        result.forEachStation((stopId, paths) -> addIfNew(result.served(), stations, stopId, paths.getFirst()));
+        result.forEachStation(stopId -> !shown.contains(stopId),
+                (stopId, path) -> addIfNew(result.served(), stations, stopId, path));
         return stations;
     }
 

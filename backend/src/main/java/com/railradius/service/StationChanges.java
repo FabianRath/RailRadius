@@ -50,8 +50,10 @@ record StationChanges(List<Change> split, List<Change> joined, List<Change> alik
     }
 
     static StationChanges between(StationTrains served, StationTrains now) {
-        Map<Integer, Integer> successors = served.sameTrainsIn(now, onlyIn(served, now), MIN_SAME_TRAINS);
-        Map<Integer, Integer> predecessors = now.sameTrainsIn(served, onlyIn(now, served), MIN_SAME_TRAINS);
+        List<Integer> gone = onlyIn(served, now);
+        List<Integer> added = onlyIn(now, served);
+        Map<Integer, Integer> successors = served.sameTrainsIn(now, gone, MIN_SAME_TRAINS);
+        Map<Integer, Integer> predecessors = now.sameTrainsIn(served, added, MIN_SAME_TRAINS);
         List<Change> split = new ArrayList<>();
         Set<Integer> renamed = new HashSet<>();
         predecessors.forEach((station, before) -> {
@@ -71,7 +73,7 @@ record StationChanges(List<Change> split, List<Change> joined, List<Change> alik
         split.sort(Comparator.comparing(Change::ofOneFeed).thenComparing(BUSIEST_FIRST));
         joined.sort(BUSIEST_FIRST);
         return new StationChanges(split, joined, alike(served, now), renamed.size(),
-                onlyIn(now, served).size() - predecessors.size(), onlyIn(served, now).size() - successors.size());
+                added.size() - predecessors.size(), gone.size() - successors.size());
     }
 
     /** What the station of one store is in the other: the one with its ID, else the one with its trains, or null. */

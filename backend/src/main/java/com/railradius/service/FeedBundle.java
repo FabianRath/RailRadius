@@ -1,5 +1,7 @@
 package com.railradius.service;
 
+import com.railradius.util.FeedFiles;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -30,8 +32,8 @@ final class FeedBundle {
     static List<Part> parts(ZipFile zipFile) {
         if (GtfsCsvReader.findEntry(zipFile, "routes.txt").isPresent()) return List.of();
         return zipFile.stream()
-                .filter(entry -> !entry.isDirectory() && entry.getName().toLowerCase().endsWith(ZIP_SUFFIX))
-                .map(entry -> new Part(partName(entry.getName()), (ZipEntry) entry))
+                .filter(entry -> !entry.isDirectory() && FeedFiles.isZip(entry.getName()))
+                .map(entry -> new Part(partName(entry.getName()), entry))
                 .toList();
     }
 

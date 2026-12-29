@@ -77,6 +77,8 @@ final class ThroughTrainLinks {
     private final String[] numbers;
     // By trip the number of its train number, NOT_JOINING for a trip its number joins to no other
     private final int[] numberIndexes;
+    // The trips their number can join to another, by numberAt their first station
+    private final IntsByKey starting = new IntsByKey();
 
     private ThroughTrainLinks(List<Trip> trips, RailNetwork network) {
         this.network = network;
@@ -88,6 +90,7 @@ final class ThroughTrainLinks {
         for (int trip = 0; trip < numbers.length; trip++) {
             if (numberIndexes[trip] == NOT_JOINING) continue;
             numberIndexes[trip] = indexes.computeIfAbsent(numbers[trip], number -> indexes.size());
+            starting.add(numberAt(trip, trips.get(trip).station(0)), trip);
         }
     }
 
@@ -147,11 +150,8 @@ final class ThroughTrainLinks {
     /** Pairs of the same number that end and start at one station, on the days where no other could be meant. */
     private List<Link> byNumber() {
         IntsByKey ending = new IntsByKey();
-        IntsByKey starting = new IntsByKey();
         for (int i = 0; i < trips.size(); i++) {
-            if (!joinsByNumber(i)) continue;
-            ending.add(numberAt(i, trips.get(i).lastStation()), i);
-            starting.add(numberAt(i, trips.get(i).station(0)), i);
+            if (joinsByNumber(i)) ending.add(numberAt(i, trips.get(i).lastStation()), i);
         }
         long[] cuts = Arrays.stream(ending.keys()).filter(starting::contains).toArray();
         IntsByKey passing = passing(cuts);
@@ -164,8 +164,9 @@ final class ThroughTrainLinks {
         List<Link> here = new ArrayList<>();
         for (int first : ending) {
             for (int second : starting) {
-                if (first == second || turnsRound(trips.get(first), trips.get(second), MIN_WAY_FORWARD)) continue;
+                if (first == second) continue;
                 endToStart(first, trips.get(first).days(), second, trips.get(second).days(), "number")
+                        .filter(link -> !turnsRound(trips.get(first), trips.get(second), MIN_WAY_FORWARD))
                         .ifPresent(here::add);
             }
         }
@@ -287,23 +288,19 @@ final class ThroughTrainLinks {
         }
         int dayShift = Math.ceilDiv(arrival - departure, GtfsTime.SECONDS_PER_DAY);
         int stopMinutes = (departure + dayShift * GtfsTime.SECONDS_PER_DAY - arrival) / GtfsTime.SECONDS_PER_MINUTE;
-        if (dayShift < 0 || stopMinutes > MAX_STOP_MINUTES || goesBack(first, second)) return Optional.empty();
+        if (dayShift < 0 || stopMinutes > MAX_STOP_MINUTES) return Optional.empty();
         ServiceDays days = fromDays.intersect(toDays, dayShift);
-        if (days.isEmpty()) return Optional.empty();
+        if (days.isEmpty() || goesBack(first, second)) return Optional.empty();
         return Optional.of(new Link(from, to, first.stopCount(), 0, dayShift, days, rule));
     }
 
     /** Pairs of the same number where the second starts on the way of the first and passes its last station. */
     private List<Link> byOverlap() {
-        IntsByKey starting = new IntsByKey();
-        for (int i = 0; i < trips.size(); i++) {
-            if (joinsByNumber(i)) starting.add(numberAt(i, trips.get(i).station(0)), i);
-        }
         return IntStream.range(0, trips.size()).parallel().filter(this::joinsByNumber).boxed()
-                .<Link>mapMulti((from, links) -> addOverlaps(from, starting, links)).toList();
+                .<Link>mapMulti(this::addOverlaps).toList();
     }
 
-    private void addOverlaps(int from, IntsByKey starting, Consumer<Link> links) {
+    private void addOverlaps(int from, Consumer<Link> links) {
         for (int stop = 1; stop < trips.get(from).stopCount() - 1; stop++) {
             for (int to : starting.get(numberAt(from, trips.get(from).station(stop)))) {
                 overlap(from, stop, to).ifPresent(links);

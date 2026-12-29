@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.dto.TrainOutlook;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
@@ -82,18 +83,19 @@ class FeedGate {
 
     private Optional<String> change(FeedComparison comparison, FeedTimespan download, FeedTimespan current,
                                   LocalDate today) {
+        TrainOutlook now = thinningCheck.outlook(current, today);
+        TrainOutlook ahead = thinningCheck.outlook(download, today);
         double trainsShare = (double) comparison.trainDaysAfter() / comparison.trainDaysBefore();
         if (trainsShare < MIN_TRAINS_SHARE) {
             return Optional.of("The download has only " + comparison.trainsPerDayAfter() + " trains a day in the next "
                     + "4 weeks, the current zip " + comparison.trainsPerDayBefore());
         }
         if (thinningCheck.isThinnedOutThroughout(download, current, today)) {
-            return Optional.of("The download has only " + thinningCheck.outlook(download, today).getNextWeeks()
-                    + " trains a day in the next weeks, the current zip's busiest week has "
-                    + thinningCheck.outlook(current, today).getBusiestWeek());
+            return Optional.of("The download has only " + ahead.getNextWeeks()
+                    + " trains a day in the next weeks, the current zip's busiest week has " + now.getBusiestWeek());
         }
-        int busiestWeek = thinningCheck.outlook(current, today).getBusiestWeek();
-        int busiestAhead = Collections.max(thinningCheck.outlook(download, today).getNextWeeks());
+        int busiestWeek = now.getBusiestWeek();
+        int busiestAhead = Collections.max(ahead.getNextWeeks());
         if (busiestWeek > 0 && busiestAhead > MAX_GROWTH_FACTOR * busiestWeek) {
             return Optional.of("The download has " + busiestAhead + " trains a day, the current zip's busiest week "
                     + busiestWeek);

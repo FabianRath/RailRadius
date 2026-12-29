@@ -59,7 +59,7 @@ class NotRailTripsTest {
 
     @Test
     void loadLogsHowManyTripsAVehicleTypeRuleDroppedAndWarnsWhenItDropsNone() throws IOException {
-        Logger logger = (Logger) LoggerFactory.getLogger(GtfsTripLoader.class);
+        Logger logger = (Logger) LoggerFactory.getLogger(FeedTripBuilder.class);
         ListAppender<ILoggingEvent> logged = new ListAppender<>();
         logged.start();
         logger.addAppender(logged);

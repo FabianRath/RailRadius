@@ -3,6 +3,8 @@ package com.railradius.service;
 import com.railradius.service.OsmObjects.Relation;
 import com.railradius.service.OsmObjects.Text;
 import com.railradius.service.OsmObjects.Way;
+import com.railradius.service.OsmPbfFormat.Element;
+import com.railradius.service.OsmPbfSections.Type;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -13,10 +15,6 @@ import java.util.List;
  * wanted. Reused from object to object.
  */
 final class OsmTaggedObject {
-
-    private static final int ID = 1, KEYS = 2, VALUES = 3, INFO = 4;
-    private static final int WAY_NODES_OR_ROLES = 8, MEMBER_IDS = 9, MEMBER_TYPES = 10;
-    static final int MEMBER_NODE = 0, MEMBER_WAY = 1, MEMBER_RELATION = 2;
 
     private final OsmPbfBlock block;
     private long id;
@@ -35,13 +33,13 @@ final class OsmTaggedObject {
         for (ProtobufCursor field : fields) field.close();
         while (message.next()) {
             switch (message.field()) {
-                case ID -> id = message.varint();
-                case KEYS -> message.open(keys);
-                case VALUES -> message.open(values);
-                case INFO -> message.open(info);
-                case WAY_NODES_OR_ROLES -> message.open(nodesOrRoles);
-                case MEMBER_IDS -> message.open(memberIds);
-                case MEMBER_TYPES -> message.open(memberTypes);
+                case Element.ID -> id = message.varint();
+                case Element.KEYS -> message.open(keys);
+                case Element.VALUES -> message.open(values);
+                case Element.INFO -> message.open(info);
+                case Element.WAY_NODES -> message.open(nodesOrRoles);
+                case Element.MEMBER_IDS -> message.open(memberIds);
+                case Element.MEMBER_TYPES -> message.open(memberTypes);
                 default -> message.skip();
             }
         }
@@ -78,7 +76,7 @@ final class OsmTaggedObject {
         long memberId = 0;
         while (memberTypes.hasMore()) {
             memberId += memberIds.signedVarint();
-            if (memberTypes.varint() != MEMBER_RELATION) continue;
+            if (memberTypes.varint() != Type.RELATION.ordinal()) continue;
             if (memberId < 0) throw new IllegalStateException("A relation with a negative member: " + id);
             link = link == null ? new long[] {id, memberId} : Arrays.copyOf(link, link.length + 1);
             link[link.length - 1] = memberId;

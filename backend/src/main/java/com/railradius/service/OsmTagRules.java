@@ -63,7 +63,10 @@ final class OsmTagRules {
             for (int r = 0; r < rules.size(); r++) {
                 Rule rule = rules.get(r);
                 int bit = 1 << r;
-                if (rule.values().isEmpty()) values |= bit;
+                if (rule.values().isEmpty()) {
+                    values |= bit;
+                    for (int s = 0; s < valueRules.length; s++) valueRules[s] |= bit;
+                }
                 for (int s = 0; s < keyRules.length; s++) {
                     for (byte[] key : rule.keys()) {
                         if (block.stringEquals(s, key)) {
@@ -77,9 +80,6 @@ final class OsmTagRules {
                             values |= bit;
                         }
                     }
-                }
-                if (rule.values().isEmpty()) {
-                    for (int s = 0; s < valueRules.length; s++) valueRules[s] |= bit;
                 }
             }
             possible &= values;
