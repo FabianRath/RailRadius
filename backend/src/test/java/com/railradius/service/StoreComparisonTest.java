@@ -119,4 +119,15 @@ class StoreComparisonTest {
         return new StoreSummary(store.stations(), store.trainsAtStation(), store.trainsByFeed(),
                 Map.of(START.id(), minutes));
     }
+
+    @Test
+    void journeysThatAllGotFasterAreNotListedAsSlower() {
+        StoreSummary slow = withMinutes(before, Map.of(START.id(), 0, TOWN.id(), 200, VILLAGE.id(), 210));
+        StoreSummary fast = withMinutes(before, Map.of(TOWN.id(), 60, VILLAGE.id(), 60));
+
+        StoreComparison comparison = StoreComparison.of(slow, fast, List.of("a", "b"), Map.of());
+
+        assertThat(comparison.slower()).isEmpty();
+        assertThat(comparison.faster()).hasSize(1);
+    }
 }
