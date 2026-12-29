@@ -135,11 +135,8 @@ impl Pool {
         }
         let own = catch_unwind(AssertUnwindSafe(|| work(0)));
         wait_until(|| self.shared.working.load(Ordering::Acquire) == 0);
-        if let Err(panic) = own {
-            resume_unwind(panic);
-        }
-        let panic = lock(&self.shared.panic).take();
-        if let Some(panic) = panic {
+        let of_helpers = lock(&self.shared.panic).take();
+        if let Some(panic) = own.err().or(of_helpers) {
             resume_unwind(panic);
         }
     }
