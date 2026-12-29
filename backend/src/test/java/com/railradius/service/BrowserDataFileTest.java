@@ -170,7 +170,7 @@ class BrowserDataFileTest {
         List<String> ids = List.of("x:A", "x:B");
         DayPatterns.Builder dayPatterns = new DayPatterns.Builder();
         int everyDay = dayPatterns.intern(ServiceDays.EVERY_DAY);
-        TimetableStoreBuilder.Parts parts = BrowserDataReader.withoutTripNames(StationTable.of(ids),
+        TimetableStore.Parts parts = BrowserDataReader.withoutTripNames(StationTable.of(ids),
                 new int[] {0, 2}, new int[] {0, 1}, new int[] {3600, TimetableStore.NO_LEG},
                 new int[] {TimetableStore.NO_LEG, 4200}, EventAccess.allOpen(2), dayPatterns.build(),
                 new int[] {everyDay}, new byte[1]);
@@ -186,7 +186,7 @@ class BrowserDataFileTest {
         List<String> ids = List.of("x:A", "x:B", "x:C");
         DayPatterns.Builder dayPatterns = new DayPatterns.Builder();
         int everyDay = dayPatterns.intern(ServiceDays.EVERY_DAY);
-        TimetableStoreBuilder.Parts parts = BrowserDataReader.withoutTripNames(StationTable.of(ids),
+        TimetableStore.Parts parts = BrowserDataReader.withoutTripNames(StationTable.of(ids),
                 new int[] {0, 3, 6, 8}, new int[] {0, 1, 2, 0, 1, 2, 0, 1},
                 new int[] {86_000, 89_990, noLeg, 89_600, 93_590, noLeg, noLeg, noLeg},
                 new int[] {noLeg, 90_000, 100_000, noLeg, 93_600, 103_600, noLeg, noLeg},
@@ -202,7 +202,7 @@ class BrowserDataFileTest {
         DayPatterns.Builder dayPatterns = new DayPatterns.Builder();
         int everyDay = dayPatterns.intern(ServiceDays.EVERY_DAY);
         int oneDay = dayPatterns.intern(ServiceDays.of(BitSet.valueOf(new long[] {1}), 20_000));
-        TimetableStoreBuilder.Parts parts = BrowserDataReader.withoutTripNames(
+        TimetableStore.Parts parts = BrowserDataReader.withoutTripNames(
                 StationTable.of(List.of("x:A", "x:B", "x:C")), new int[] {0, 3, 6}, new int[] {0, 1, 2, 2, 1, 0},
                 new int[] {36_000, 37_800, noLeg, 35_990, 37_805, noLeg},
                 new int[] {noLeg, 37_680, 39_600, noLeg, 37_801, 39_601}, EventAccess.allOpen(6), dayPatterns.build(),
@@ -218,7 +218,7 @@ class BrowserDataFileTest {
         DayPatterns.Builder dayPatterns = new DayPatterns.Builder();
         int[] tripDayPattern = IntStream.rangeClosed(1, trips)
                 .map(days -> dayPatterns.intern(ServiceDays.of(BitSet.valueOf(new long[] {days}), 0))).toArray();
-        TimetableStoreBuilder.Parts parts = BrowserDataReader.withoutTripNames(StationTable.of(List.of("x:A")),
+        TimetableStore.Parts parts = BrowserDataReader.withoutTripNames(StationTable.of(List.of("x:A")),
                 IntStream.rangeClosed(0, trips).toArray(), new int[trips], filled(trips), filled(trips),
                 EventAccess.allOpen(trips), dayPatterns.build(), tripDayPattern, new byte[trips]);
         TimetableStore store = TimetableStore.of(parts, new long[trips / Long.SIZE + 1]);

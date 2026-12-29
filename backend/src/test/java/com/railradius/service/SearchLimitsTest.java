@@ -83,7 +83,7 @@ class SearchLimitsTest {
     /** Past every rule for single trips, as the store would be without them. */
     private static TimetableStore store(List<Trip> trips) {
         int stationCount = trips.stream().mapToInt(Trip::stopCount).max().orElseThrow();
-        return TimetableStore.of(new MergedTrips(trips, IntStream.range(0, stationCount).toArray(),
+        return TimetableStoreBuilder.build(new MergedTrips(trips, IntStream.range(0, stationCount).toArray(),
                 IntStream.range(0, stationCount).mapToObj(station -> "x:" + station).toList()));
     }
 

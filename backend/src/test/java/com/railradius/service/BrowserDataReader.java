@@ -174,7 +174,7 @@ final class BrowserDataReader {
      * The parts of a store that can search but has no route names or trip IDs: the departures are derived from the
      * events.
      */
-    static TimetableStoreBuilder.Parts withoutTripNames(StationTable stations, int[] tripFirstEvent,
+    static TimetableStore.Parts withoutTripNames(StationTable stations, int[] tripFirstEvent,
                                                         int[] evStation, int[] evDepSec, int[] evArrSec,
                                                         EventAccess access, DayPatterns dayPatterns,
                                                         int[] tripDayPattern, byte[] tripQuality) {
@@ -182,7 +182,7 @@ final class BrowserDataReader {
         Arrays.fill(tripRouteName, TimetableStore.NO_ROUTE_NAME);
         TimetableStoreBuilder.Departures departures =
                 TimetableStoreBuilder.departures(stations.size(), evStation, evDepSec);
-        return new TimetableStoreBuilder.Parts(stations, tripFirstEvent, evStation, evDepSec, evArrSec, access,
+        return new TimetableStore.Parts(stations, tripFirstEvent, evStation, evDepSec, evArrSec, access,
                 dayPatterns, tripDayPattern, tripQuality, PackedStrings.of(List.of()), tripRouteName,
                 PackedStrings.of(List.of()), departures.start(), departures.seconds(), departures.events());
     }

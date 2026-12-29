@@ -119,7 +119,7 @@ final class RailNetwork {
     BinaryCacheStore.BinaryCacheData servedData(int todayEpochDay) {
         long startMs = System.currentTimeMillis();
         MergedTrips merged = MergedTrips.of(this, todayEpochDay);
-        TimetableStore.LaidOut built = TimetableStore.laidOut(merged);
+        TimetableStoreBuilder.LaidOut built = TimetableStoreBuilder.laidOut(merged);
         PastDays.Pruned pruned = PastDays.dropped(built, todayEpochDay);
         TimetableStore store = pruned.store();
         log.info("Timetable store built in {} ms: {}", System.currentTimeMillis() - startMs, store.summary());
