@@ -19,7 +19,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class GtfsDataService {
 
     private final TransitGraph graph;
-    private final GtfsFeedLoader feedLoader;
     private final GtfsStoreBuilder storeBuilder;
     private final BinaryCacheStore binaryCacheStore;
     private final ReachabilityCache reachabilityCache;
