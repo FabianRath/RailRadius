@@ -606,11 +606,24 @@ const SEED: u64 = 11;
 #[test]
 fn random_timetables_give_what_a_search_without_shortcuts_finds() {
     let (mut numbers, mut others) = (Random(SEED), Random(SEED + 1));
-    for index in 0..TIMETABLES {
-        let (timetable, threads) = (varied(&mut numbers, &mut others, index), 1 + index % 4);
-        if let Some(wrong) = differences(&timetable, threads).first() {
-            panic!("{}", example(&timetable, threads, wrong.fault));
-        }
+    let timetables: Vec<Timetable> = (0..TIMETABLES).map(|index| varied(&mut numbers, &mut others, index)).collect();
+    let threads = |index: usize| 1 + index % 4;
+    // Side by side; each thread stops at its first wrong one, and the first of all is shown
+    let workers = std::thread::available_parallelism().map_or(1, usize::from);
+    let wrong = std::thread::scope(|scope| {
+        let found: Vec<_> = (0..workers).map(|first| {
+            let (timetables, threads) = (&timetables, &threads);
+            scope.spawn(move || {
+                (first..TIMETABLES).step_by(workers).find_map(|index| {
+                    let fault = differences(&timetables[index], threads(index)).first()?.fault;
+                    Some((index, fault))
+                })
+            })
+        }).collect();
+        found.into_iter().filter_map(|worker| worker.join().unwrap()).min()
+    });
+    if let Some((index, fault)) = wrong {
+        panic!("{}", example(&timetables[index], threads(index), fault));
     }
 }
 
