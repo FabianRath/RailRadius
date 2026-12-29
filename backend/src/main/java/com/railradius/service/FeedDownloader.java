@@ -48,7 +48,8 @@ import static java.nio.file.StandardOpenOption.WRITE;
 
 /**
  * Downloads a new version of a feed zip, checks it and swaps it in. The old zip is kept in {@code previous/}, which
- * the loader does not read. The download goes to a {@code .part} file first, so a reload never sees half a zip.
+ * the loader does not read; a download equal to the zip in use changes neither. The download
+ * goes to a {@code .part} file first, so a reload never sees half a zip.
  */
 @Component
 @Slf4j
@@ -209,15 +210,22 @@ public class FeedDownloader {
         List<Path> zips = zipsIn(candidates.getFirst().target().getParent());
         Set<Path> targets = new HashSet<>();
         for (Candidate candidate : candidates) {
+            targets.add(candidate.target());
+            // The same version again, as a bundle's for its second part: previous/ keeps the one from before
+            if (isInUse(candidate)) continue;
             if (Files.exists(candidate.target()) && keepReplaced.test(candidate.target())) retire(candidate.target());
             Files.move(candidate.file(), candidate.target(), StandardCopyOption.ATOMIC_MOVE);
             // In use since now: a refused one can have been downloaded long before
             Files.setLastModifiedTime(candidate.target(), FileTime.from(Instant.now()));
-            targets.add(candidate.target());
         }
         for (Path zip : zips) {
             if (FeedFiles.isOfFeed(zip, feed) && !targets.contains(zip)) retire(zip);
         }
+    }
+
+    /** Whether the zip it would replace holds the same bytes. */
+    private static boolean isInUse(Candidate candidate) throws IOException {
+        return Files.exists(candidate.target()) && Files.mismatch(candidate.file(), candidate.target()) < 0;
     }
 
     /** {@link FeedFiles#zips} failing like any other I/O of a download. */

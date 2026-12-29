@@ -331,6 +331,17 @@ class FeedUpdateCenterTest {
     }
 
     @Test
+    void downloadingTheSameVersionAgainKeepsTheOneFromBeforeInPrevious() throws IOException {
+        byte[] first = Files.readAllBytes(currentZeta());
+        serveZip(zipZetaEndingIn2027(tempDir.resolve("new.zip")));
+
+        center.download(feed(), DURING_ZETA);
+        center.download(feed(), DURING_ZETA);
+
+        assertThat(gtfsDir.resolve(FeedDownloader.PREVIOUS_DIRECTORY).resolve("gtfs_zeta.zip")).hasBinaryContent(first);
+    }
+
+    @Test
     void feedOnHoldKeepsItsZipUntilTheHoldEnds() throws IOException {
         currentZeta();
         serveZip(zipZetaEndingIn2027(tempDir.resolve("new.zip")));
