@@ -11,6 +11,7 @@ import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -19,9 +20,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * match the committed recordings in search-snapshots/, in both modes: strict (rides by trip ID) and same result
  * (rides by stations and times, in same-result/; #32). They search the live network over the next 4 weeks; the
  * theoretical one (#280) is recorded in theoretical/ for the combinations with an expired feed, and the whole
- * timetable (#274), strict, in whole-timetable/. The graph as loaded and the graph read back from
- * the binary store file are both held to them. After an intended change of the results, rewrite them with
- * {@code -Dsnapshot.update=true}, explain every changed line, and commit them with the change.
+ * timetable (#274), strict, in whole-timetable/ where it differs from the strict one. BinaryCacheStoreTest holds the
+ * graph read back from the binary store file to the loaded one. After an intended change of the results, rewrite the
+ * recordings with {@code -Dsnapshot.update=true}, explain every changed line, and commit them with the change.
  */
 class SearchSnapshotTest {
 
@@ -30,8 +31,8 @@ class SearchSnapshotTest {
     private static final Path THEORETICAL_DIR = RECORDING_DIR.resolve("theoretical");
     private static final Path WHOLE_TIMETABLE_DIR = RECORDING_DIR.resolve("whole-timetable");
     private static final boolean UPDATE_RECORDINGS = Boolean.getBoolean("snapshot.update");
-    private static final List<SearchSnapshot.RideFormat> MODES =
-            List.of(SearchSnapshot.RideFormat.TRIP_IDS, SearchSnapshot.RideFormat.STATIONS_AND_TIMES);
+    // Where a line of a strict dump names its rides
+    private static final int RIDES_FIELD = 4;
     // theta's QT1 and QT2 both run Q1 08:00 -> Q2 08:30: a ride from Q1 to Q2 is as good on either
     private static final String START_TO_HUB = "theta:Q1 28800 theta:Q2 30600";
 
@@ -64,67 +65,31 @@ class SearchSnapshotTest {
     @MethodSource("feedCombinations")
     void searchesFromEveryStationMatchTheRecordings(List<String> feeds) throws IOException {
         TransitGraph loaded = GtfsTestFixtures.load(tempDir, feeds.toArray(String[]::new));
+        String file = String.join("+", feeds) + ".txt";
 
-        for (SearchSnapshot.RideFormat mode : MODES) {
-            String dump = dump(loaded, mode);
-            if (UPDATE_RECORDINGS) {
-                Files.createDirectories(recording(feeds, mode).getParent());
-                Files.writeString(recording(feeds, mode), dump);
-            }
-            assertThat(dump.lines()).as(mode.name())
-                    .containsExactlyElementsOf(Files.readAllLines(recording(feeds, mode)));
-        }
-    }
+        String strict = dump(loaded);
+        assertMatches(RECORDING_DIR.resolve(file), strict);
+        assertMatches(SAME_RESULT_DIR.resolve(file), withoutTripIds(strict));
 
-    @ParameterizedTest
-    @MethodSource("feedCombinations")
-    void searchesOnTheGraphReadBackFromTheStoreFileMatchTheRecordings(List<String> feeds) throws IOException {
-        GtfsTestFixtures.load(tempDir, feeds.toArray(String[]::new));
-        TransitGraph readBack = TransitGraph.withToday(GtfsTestFixtures.TODAY);
-
-        readBack.serve(GtfsTestFixtures.binaryCacheStore(tempDir).load().orElseThrow());
-
-        for (SearchSnapshot.RideFormat mode : MODES) {
-            assertThat(dump(readBack, mode).lines()).as(mode.name())
-                    .containsExactlyElementsOf(Files.readAllLines(recording(feeds, mode)));
-        }
-    }
-
-    // #274: over the whole timetable, the days compare by weekday and 6-week period, as before the 4 weeks
-    @ParameterizedTest
-    @MethodSource("feedCombinations")
-    void wholeTimetableSearchesFromEveryStationMatchTheRecordings(List<String> feeds) throws IOException {
-        TransitGraph loaded = GtfsTestFixtures.load(tempDir, feeds.toArray(String[]::new));
-        String dump = dump(loaded, SearchSnapshot.RideFormat.TRIP_IDS, NetworkMode.LIVE,
+        // #274: over the whole timetable, the days compare by weekday and 6-week period, as before the 4 weeks
+        String wholeTimetable = dump(loaded, SearchSnapshot.RideFormat.TRIP_IDS, NetworkMode.LIVE,
                 SearchHorizon.WHOLE_TIMETABLE);
-        Path recording = WHOLE_TIMETABLE_DIR.resolve(String.join("+", feeds) + ".txt");
-        if (UPDATE_RECORDINGS) {
-            Files.createDirectories(WHOLE_TIMETABLE_DIR);
-            Files.writeString(recording, dump);
-        }
-
-        assertThat(dump.lines()).containsExactlyElementsOf(Files.readAllLines(recording));
+        Path own = WHOLE_TIMETABLE_DIR.resolve(file);
+        boolean differs = UPDATE_RECORDINGS ? !wholeTimetable.equals(strict) : Files.exists(own);
+        if (UPDATE_RECORDINGS && !differs) Files.deleteIfExists(own);
+        assertMatches(differs ? own : RECORDING_DIR.resolve(file), wholeTimetable);
     }
 
-    /** The combinations with an expired feed (mu), whose theoretical searches differ from the live ones. */
-    static List<List<String>> theoreticalCombinations() {
-        return List.of(List.of("beta", "mu"));
-    }
-
-    @ParameterizedTest
-    @MethodSource("theoreticalCombinations")
-    void theoreticalSearchesFromEveryStationMatchTheRecordings(List<String> feeds) throws IOException {
-        TransitGraph loaded = GtfsTestFixtures.load(tempDir, feeds.toArray(String[]::new));
+    // Only a combination with an expired feed (mu) has theoretical searches that differ from the live ones
+    @Test
+    void theoreticalSearchesFromEveryStationMatchTheRecordings() throws IOException {
+        TransitGraph loaded = GtfsTestFixtures.load(tempDir, "beta", "mu");
         String dump = dump(loaded, SearchSnapshot.RideFormat.TRIP_IDS, NetworkMode.THEORETICAL);
-        Path recording = THEORETICAL_DIR.resolve(String.join("+", feeds) + ".txt");
-        if (UPDATE_RECORDINGS) {
-            Files.createDirectories(THEORETICAL_DIR);
-            Files.writeString(recording, dump);
-        }
+        Path recording = THEORETICAL_DIR.resolve("beta+mu.txt");
+        assertMatches(recording, dump);
         TransitGraph readBack = TransitGraph.withToday(GtfsTestFixtures.TODAY);
         readBack.serve(GtfsTestFixtures.binaryCacheStore(tempDir).load().orElseThrow());
 
-        assertThat(dump.lines()).containsExactlyElementsOf(Files.readAllLines(recording));
         assertThat(dump(readBack, SearchSnapshot.RideFormat.TRIP_IDS, NetworkMode.THEORETICAL).lines())
                 .as("read back").containsExactlyElementsOf(Files.readAllLines(recording));
         assertThat(dump).isNotEqualTo(dump(loaded, SearchSnapshot.RideFormat.TRIP_IDS));
@@ -169,10 +134,23 @@ class SearchSnapshotTest {
         assertThat(SearchSnapshot.benchStarts(lines, "dev")).containsExactly("austria:1", "hungary:267");
     }
 
-    /** The committed recording of a feed combination in a mode. */
-    static Path recording(List<String> feeds, SearchSnapshot.RideFormat mode) {
-        Path dir = mode == SearchSnapshot.RideFormat.STATIONS_AND_TIMES ? SAME_RESULT_DIR : RECORDING_DIR;
-        return dir.resolve(String.join("+", feeds) + ".txt");
+    private static void assertMatches(Path recording, String dump) throws IOException {
+        if (UPDATE_RECORDINGS) {
+            Files.createDirectories(recording.getParent());
+            Files.writeString(recording, dump);
+        }
+        assertThat(dump.lines()).as(recording.toString()).containsExactlyElementsOf(Files.readAllLines(recording));
+    }
+
+    /** The same-result dump of the searches behind a strict one: each ride without its train. */
+    private static String withoutTripIds(String strict) {
+        return strict.lines().map(line -> {
+            String[] fields = line.split("\t", -1);
+            if (fields.length > RIDES_FIELD) {
+                fields[RIDES_FIELD] = fields[RIDES_FIELD].replaceAll("(^|\\| )\\S+ ", "$1");
+            }
+            return String.join("\t", fields) + "\n";
+        }).collect(Collectors.joining());
     }
 
     static String dump(TransitGraph graph) throws IOException {
