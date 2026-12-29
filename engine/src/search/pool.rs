@@ -6,7 +6,7 @@ use std::any::Any;
 use std::cell::UnsafeCell;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, Thread};
 
 // How often a thread looks for the next work or the others' end before it sleeps: some 20 us, about what waking costs
@@ -14,7 +14,28 @@ const SPINS: u32 = 500;
 const HELPER_STACK_BYTES: usize = 256 * 1024;
 
 // The trips are cut finer than there are threads, so that one whose share takes long leaves the rest to the others
-pub const LANES_PER_THREAD: usize = 2;
+const LANES_PER_THREAD: usize = 2;
+
+/// Locks, also after a holder panicked: a search that failed throws its scratch away.
+pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// As [`lock`], for the only holder.
+pub fn unpoisoned<T>(mutex: &mut Mutex<T>) -> &mut T {
+    mutex.get_mut().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// One lane's items: every so many one, as trips with many rides lie together, so every lane has some of each country's
+/// parts.
+pub fn into_lanes<T>(count: usize, items: impl Iterator<Item = T>) -> Vec<Vec<T>> {
+    let mut lanes = Vec::new();
+    lanes.resize_with(count, Vec::new);
+    for (index, item) in items.enumerate() {
+        lanes[index % count].push(item);
+    }
+    lanes
+}
 
 type Work<'a> = dyn Fn(usize) + Sync + 'a;
 
@@ -59,6 +80,11 @@ impl Pool {
         self.threads
     }
 
+    /// How many lanes to cut the trips into for work on all threads.
+    pub fn lanes(&self) -> usize {
+        self.threads * LANES_PER_THREAD
+    }
+
     /// Fewer than wanted if they can't be started; the next work tries again.
     fn start_helpers(&mut self) {
         // The turn a new helper waits to see change
@@ -91,7 +117,7 @@ impl Pool {
         if let Err(panic) = own {
             resume_unwind(panic);
         }
-        let panic = self.shared.panic.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
+        let panic = lock(&self.shared.panic).take();
         if let Some(panic) = panic {
             resume_unwind(panic);
         }
@@ -109,7 +135,7 @@ impl Pool {
         let items = Mutex::new(items);
         self.on_every_thread(&|thread| {
             loop {
-                let next = items.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).next();
+                let next = lock(&items).next();
                 let Some(item) = next else { return };
                 work(thread, item);
             }
@@ -139,7 +165,7 @@ fn help(shared: &Shared, index: usize, mut turn: u32) {
         // SAFETY: the turn's start published both, and the caller leaves them until this helper is done
         let (work, caller) = unsafe { ((*shared.work.get()).expect("work"), (*shared.caller.get()).clone()) };
         if let Err(panic) = catch_unwind(AssertUnwindSafe(|| work(index))) {
-            *shared.panic.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(panic);
+            *lock(&shared.panic) = Some(panic);
         }
         if shared.working.fetch_sub(1, Ordering::Release) == 1 {
             caller.expect("a caller").unpark();

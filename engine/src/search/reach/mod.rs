@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicU8, AtomicU64, Ordering::Relaxed};
 
 use super::common::{PART_TRIPS, PART_WORDS, bits_of, make_room, set};
 use super::lists::{stop_of, trip_of};
-use super::pool::{LANES_PER_THREAD, Pool};
+use super::pool::{Pool, into_lanes, lock};
 use super::timetable::{NOT_LEFT, Timetable};
 use leads::Leading;
 use trip_days::{DaysPart, TripDays};
@@ -174,18 +174,9 @@ fn merge(catches: &mut Vec<Catch>, more: &[Catch]) {
     catches[..others].copy_from_slice(&more[..others]);
 }
 
-/// One lane's trips: every so many parts one, as trips with many rides lie together.
-fn lanes<T>(count: usize, parts: impl Iterator<Item = T>) -> Vec<Vec<T>> {
-    let mut lanes = Vec::new();
-    lanes.resize_with(count, Vec::new);
-    for (part, item) in parts.enumerate() {
-        lanes[part % count].push(item);
-    }
-    lanes
-}
-
 impl Reach {
-    pub fn new(table: &Timetable, threads: usize) -> Reach {
+    pub fn new(table: &Timetable, pool: &Pool) -> Reach {
+        let threads = pool.threads();
         let trips = table.ridden_trips;
         let mut reach = Reach {
             days: TripDays::new(table),
@@ -205,7 +196,7 @@ impl Reach {
             first_departures: Vec::new(),
         };
         reach.parts.resize_with(trips.div_ceil(PART_TRIPS), Part::default);
-        reach.arrived.resize_with(if threads == 1 { 1 } else { threads * LANES_PER_THREAD }, || {
+        reach.arrived.resize_with(if threads == 1 { 1 } else { pool.lanes() }, || {
             vec![0; table.station_count.div_ceil(64)]
         });
         reach.turns.resize_with(threads, Mutex::default);
@@ -350,7 +341,7 @@ impl Reach {
         };
         let items = self.cuts[first..first + cuts].iter_mut().zip(&mut self.by_lane).enumerate();
         pool.for_each(few, items, |thread, (index, (cut, by_lane))| {
-            let mut turn = turns[thread].lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut turn = lock(&turns[thread]);
             let end = if index + 1 == cuts { stations.len() } else { start_of(index + 1) };
             // Gathered in room that stays, so that a cut's own memory is no larger than its catches
             let mut catches = std::mem::take(&mut turn.catches);
@@ -379,7 +370,7 @@ impl Reach {
                 PartRound { first_trip: part * PART_TRIPS, days, reached, last_first, last_has, touched }
             });
         self.arrived.iter_mut().for_each(|arrived| arrived.fill(0));
-        let lanes = lanes(count, parts).into_iter().zip(&mut self.arrived).enumerate();
+        let lanes = into_lanes(count, parts).into_iter().zip(&mut self.arrived).enumerate();
         pool.for_each(caught < FEW_TRIPS, lanes, |_, (lane, (mut parts, arrived))| {
             let mut ride = |place: u32, days: u64| {
                 let trip = trip_of(place);

@@ -8,7 +8,7 @@ use super::trip_days::TripDays;
 use super::{Limits, NOT_FOUND, Reach, raise};
 use crate::search::common::PART_TRIPS;
 use crate::search::lists::{stop_of, trip_of};
-use crate::search::pool::Pool;
+use crate::search::pool::{Pool, lock};
 use crate::search::timetable::{NOT_LEFT, Timetable};
 use crate::search::window::day_shifts;
 use crate::time::SECONDS_PER_DAY;
@@ -147,7 +147,7 @@ impl Reach {
             };
             let stations = (0..table.station_count).step_by(STATIONS_AT_ONCE);
             pool.for_each(false, stations, |thread, first| {
-                let mut turn = turns[thread].lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                let mut turn = lock(&turns[thread]);
                 for station in first..(first + STATIONS_AT_ONCE).min(table.station_count) {
                     if (1..=ride).contains(&usize::from(leading.rides_to[station].load(Relaxed))) {
                         turn.feed(&leads, station);

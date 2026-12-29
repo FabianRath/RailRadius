@@ -228,10 +228,11 @@ fn left_of(rides: &[Ridden], stop: usize, days: u64) -> u64 {
 
 impl StatesPart<'_> {
     /// Records a ride that arrives at the stop with these days, open there, up to the first stop where each of them is
-    /// settled or has a ride of this round no later started. Answers that stop, the stop count if it rides to the end;
-    /// None if it brings nothing.
+    /// settled or has a ride of this round no later started. None if it brings nothing; else that stop, the stop count
+    /// if it rides to the end, and the trip's last ride of this round, in whose place `number` now stands.
     #[inline]
-    pub fn ride(&mut self, trip: usize, stop: usize, stop_count: u8, days: u64, start: i16) -> Option<usize> {
+    pub fn ride(&mut self, trip: usize, stop: usize, stop_count: u8, days: u64, start: i16, number: u32)
+                -> Option<(usize, u32)> {
         let place = &mut self.place[trip - self.first_trip];
         let States { states, stops, lists } = &mut *self.states;
         if *place == 0 {
@@ -250,12 +251,7 @@ impl StatesPart<'_> {
         }
         let end = state.end_of(stops, rides, stop, left);
         state.add(lists, Ridden { days: left, start, from: stop as u8 });
-        Some(end)
-    }
-
-    /// Puts the ride on the trip in this round; answers the one before it.
-    pub fn link(&mut self, trip: usize, ride: u32) -> u32 {
-        std::mem::replace(&mut self.state(trip).last_ride, ride)
+        Some((end, std::mem::replace(&mut state.last_ride, number)))
     }
 
     fn state(&mut self, trip: usize) -> &mut State {

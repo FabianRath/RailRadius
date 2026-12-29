@@ -137,8 +137,9 @@ impl RoundPart {
                 touched: &mut [u64]) -> bool {
         let Boarding { ride: Ride { start, .. }, place, days } = *boarding;
         let (trip, first_stop) = (trip_of(place), stop_of(place) + 1);
-        let Some(end_stop) = states.ride(trip, first_stop, stop_counts[trip], days, start) else { return false };
-        let link = states.link(trip, self.fresh.len() as u32);
+        let place_among_fresh = self.fresh.len() as u32;
+        let Some((end_stop, link)) =
+            states.ride(trip, first_stop, stop_counts[trip], days, start, place_among_fresh) else { return false };
         make_room(&mut self.fresh);
         make_room(&mut self.numbers);
         self.fresh.push(NewRide { days, link, start, first_stop: first_stop as u8, end_stop: end_stop as u8 });
