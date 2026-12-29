@@ -217,7 +217,14 @@ class DataRefresh {
         // A start that the served store already has under a new ID is searched under that one
         List<String> starts = new RefreshStarts().stationIds().stream()
                 .map(start -> earlier.getOrDefault(start, start)).toList();
-        StoreSummary before = servedSummary(starts, today);
+        StoreSummary before;
+        try {
+            before = servedSummary(starts, today);
+        } catch (StoreSummary.UnusableStore e) {
+            log.warn("Not compared", e);
+            return StoreComparison.notCompared("not compared, as the served store can't be read (another format, "
+                    + "or damaged)");
+        }
         // The moved IDs need the new stations, and the journeys the starts' new IDs: old and new ones are asked for
         Map<String, String> merged = MovedStations.read(storeFile.resolveSibling(MERGED_FILE));
         TransitGraph built = StoreSummary.load(storeFile, today);

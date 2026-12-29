@@ -27,11 +27,19 @@ record StoreSummary(Map<String, ServedPlace> stations, Map<String, Integer> trai
 
     private static final int MAX_TRANSFERS = 2;
 
+    /** The file is no store this version reads, as one of the format before. */
+    static final class UnusableStore extends IOException {
+
+        private UnusableStore(Path file) {
+            super("No usable store " + file);
+        }
+    }
+
     /** A store read from its file, so that its stations and its journeys can be asked for one after the other. */
     static TransitGraph load(Path storeFile, LocalDate today) throws IOException {
         TransitGraph graph = TransitGraph.withToday(today);
         graph.serve(new BinaryCacheStore(storeFile.toString()).load()
-                .orElseThrow(() -> new IOException("No usable store " + storeFile)));
+                .orElseThrow(() -> new UnusableStore(storeFile)));
         return graph;
     }
 

@@ -444,6 +444,15 @@ class DataRefreshTest {
         assertThat(report()).contains("Stations reached with 2 changes: 1", "Swiss Start: 3 -> 3");
     }
 
+    @Test
+    void aServedStoreThatCannotBeReadHoldsTheNewOne() throws Exception {
+        Files.writeString(servedStore(), "a store of the format before");
+
+        assertThat(refresh.check(TODAY)).isEqualTo(DataRefresh.HELD);
+
+        assertThat(report()).contains("HELD", "not compared");
+    }
+
     // state.json outlives the jar that wrote it
     @Test
     void stateWithNumbersThatAreNoLongerKeptIsStillRead() throws Exception {
