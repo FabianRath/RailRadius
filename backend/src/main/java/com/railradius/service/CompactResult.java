@@ -13,7 +13,7 @@ import java.util.function.Predicate;
  * What a search found (S19): per station its path with the fewest transfers ({@link NativeReachabilitySearch#search}).
  * It holds the labels of the chosen paths and of the rides before them, copied out of the engine, and per
  * station the label of its path's last ride. A path's transfers and duration are at hand; its stations,
- * connections and running days are built from the {@link TimetableStore} when it is asked for ({@link #journey}), so
+ * rides and running days are built from the {@link TimetableStore} when it is asked for ({@link #journey}), so
  * a stored result is a few arrays. A result with fewer transfers is a view on the same arrays. It keeps the
  * {@link ServedGraph} it was searched on, so it is described by that graph even after a load replaced it (#19).
  */
