@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -154,13 +155,13 @@ public final class TrackNetworkExtract {
     }
 
     private static boolean touches(long[] way, NodePositions nodes, TrackRegions regions) {
-        return Arrays.stream(way).map(nodes::indexOf)
-                .anyMatch(node -> node >= 0 && regions.contain(nodes.latE7()[(int) node], nodes.lonE7()[(int) node]));
+        return Arrays.stream(way).mapToInt(nodes::indexOf)
+                .anyMatch(node -> node >= 0 && regions.contain(nodes.latE7()[node], nodes.lonE7()[node]));
     }
 
     private static List<List<long[]>> emptyLists() {
-        return new ArrayList<>(Arrays.stream(TrackNetwork.Kind.values())
-                .<List<long[]>>map(kind -> new ArrayList<>()).toList());
+        return Stream.generate(() -> (List<long[]>) new ArrayList<long[]>()).limit(TrackNetwork.Kind.values().length)
+                .collect(Collectors.toCollection(ArrayList::new));
     }
 
     private static Optional<TrackNetwork.Kind> kindOf(Map<String, String> tags) {

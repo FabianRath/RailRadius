@@ -1,7 +1,6 @@
 package com.railradius.service;
 
 import com.railradius.util.PartFiles;
-import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -22,7 +21,6 @@ import java.util.stream.LongStream;
  * @param wayIds   the ways that the routes run on and the extract has, ascending
  * @param wayStart way i's points are wayStart[i] .. wayStart[i + 1]), without those the extract lacks
  */
-@Slf4j
 record TrainRoutes(List<Route> routes, long[] wayIds, int[] wayStart, int[] latE7, int[] lonE7) {
 
     /**
