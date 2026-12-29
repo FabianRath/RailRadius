@@ -47,7 +47,7 @@ public class ServedSummaries {
 
     @Autowired
     public ServedSummaries(TransitGraph transitGraph, JsonMapper jsonMapper,
-                           @Value("${railradius.station-names.file:data/station-names.json}") String namesFile) {
+                           @Value(StationNameLocalizer.FILE_SETTING) String namesFile) {
         this(transitGraph, jsonMapper, () -> StationNameLocalizer.read(Path.of(namesFile)));
     }
 

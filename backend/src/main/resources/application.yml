@@ -83,8 +83,9 @@ railradius:
     file: data/untimed-lines.json
 
   station-names:
-    # What station names in the interface languages are made from, built by scripts/station-names.sh (#205), read each
-    # time the names are built. Without it /api/station-names only romanizes names without Latin letters
+    # What station names in the interface languages are made from, built by scripts/station-names.sh (#205), read at
+    # each load (the station search finds the names too) and each time the names are built. Without it
+    # /api/station-names only romanizes names without Latin letters
     file: data/station-names.json
 
   feeds:
