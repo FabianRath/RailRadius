@@ -69,6 +69,8 @@ export function refreshResultList(reached) {
     if (reached.size === 0) {
         countButton.removeAttribute('aria-label');
         shownRows = ROWS_PER_PAGE;
+        // A hidden list would keep the last search's stations until it opens again
+        listed = [];
     } else {
         countButton.setAttribute('aria-label', t('resultList.open', { count: reached.size }));
     }
