@@ -87,8 +87,7 @@ public class NativeReachabilitySearch {
     private synchronized NativeEngine.Search start(TimetableStore store, SearchOptions options, int todayEpochDay,
                                                    Duration deadline) {
         if (store != builtFrom || todayEpochDay != builtForEpochDay) {
-            timetables.values().forEach(NativeEngine.Timetable::close);
-            timetables.clear();
+            freeTimetables();
             builtFrom = store;
             builtForEpochDay = todayEpochDay;
         }
@@ -101,6 +100,12 @@ public class NativeReachabilitySearch {
                 });
         int startIndex = store.stations().indexOf(options.startId()).orElse(NativeEngine.NO_START);
         return engine.start(timetable, startIndex, options, deadline);
+    }
+
+    /** Lets go of the timetables' native memory; the next search builds its timetable again. */
+    synchronized void freeTimetables() {
+        timetables.values().forEach(NativeEngine.Timetable::close);
+        timetables.clear();
     }
 
     /** The round's paths by station ID. */

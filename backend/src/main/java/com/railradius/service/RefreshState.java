@@ -32,6 +32,16 @@ record RefreshState(Map<String, Feed> feeds) {
 
         static final Feed NEW = new Feed(null, FeedDownloader.Validators.NONE, null, null, false, List.of());
 
+        Feed withoutProblem() {
+            return new Feed(urlKey, validators, null, null, false, changes);
+        }
+
+        /** {@code problemSince} stays the first day in a row that had one. */
+        Feed withProblem(String newProblem, boolean isHeld, LocalDate today) {
+            LocalDate since = problemSince == null ? today : problemSince;
+            return new Feed(urlKey, validators, newProblem, since, isHeld, changes);
+        }
+
         Feed withoutChangesUntil(Instant time) {
             return new Feed(urlKey, validators, problem, problemSince, held,
                     changes.stream().filter(change -> change.takenOver().isAfter(time)).toList());

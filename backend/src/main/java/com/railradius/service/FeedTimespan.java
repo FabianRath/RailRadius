@@ -20,9 +20,9 @@ import java.util.zip.ZipFile;
 record FeedTimespan(String source, FeedValidity validity, List<OperatorEnd> earlyEndingOperators,
                     List<Integer> trainsPerDay) {
 
-    /** {@code calendar} as read by {@link ServiceCalendarReader#load}; empty if no service runs on any day. */
-    static Optional<FeedTimespan> read(ZipFile zipFile, String source, Map<String, ServiceDays> calendar)
-            throws IOException {
+    /** Empty if no service of the feed runs on any day. */
+    static Optional<FeedTimespan> read(ZipFile zipFile, String source) throws IOException {
+        Map<String, ServiceDays> calendar = ServiceCalendarReader.load(zipFile);
         if (FeedValidity.of(calendar).isEmpty()) return Optional.empty();
         return of(source, calendar, RailServices.read(zipFile, source));
     }

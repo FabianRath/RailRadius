@@ -150,20 +150,24 @@ public class FeedAlerts {
     private List<FeedAlert> due(LocalDate today) {
         LocalDate limit = today.plusDays(alertDays);
         return graph.feedTimespans().stream()
-                .filter(timespan -> !timespan.trainsEnd().isAfter(limit)
-                        || thinningCheck.isThinnedOut(timespan, today))
-                .sorted(Comparator.comparing(FeedTimespan::trainsEnd).thenComparing(FeedTimespan::source))
-                .map(timespan -> FeedAlert.builder()
-                        .source(timespan.source())
-                        .lastServiceDate(timespan.validity().lastDay())
-                        .trainsEnd(timespan.trainsEnd())
-                        .daysLeft(ChronoUnit.DAYS.between(today, timespan.trainsEnd()))
-                        .earlyEndingOperators(timespan.earlyEndingOperators())
-                        .trainsPerDay(thinningCheck.outlook(timespan, today))
-                        .thinnedOut(thinningCheck.isThinnedOut(timespan, today))
-                        .paused(timespan.trainsEnd().equals(settings.paused().get(timespan.source())))
-                        .build())
+                .map(timespan -> alert(timespan, today))
+                .filter(alert -> alert.isThinnedOut() || !alert.getTrainsEnd().isAfter(limit))
+                .sorted(Comparator.comparing(FeedAlert::getTrainsEnd).thenComparing(FeedAlert::getSource))
                 .toList();
+    }
+
+    private FeedAlert alert(FeedTimespan timespan, LocalDate today) {
+        LocalDate trainsEnd = timespan.trainsEnd();
+        return FeedAlert.builder()
+                .source(timespan.source())
+                .lastServiceDate(timespan.validity().lastDay())
+                .trainsEnd(trainsEnd)
+                .daysLeft(ChronoUnit.DAYS.between(today, trainsEnd))
+                .earlyEndingOperators(timespan.earlyEndingOperators())
+                .trainsPerDay(thinningCheck.outlook(timespan, today))
+                .thinnedOut(thinningCheck.isThinnedOut(timespan, today))
+                .paused(trainsEnd.equals(settings.paused().get(timespan.source())))
+                .build();
     }
 
     private List<FeedAlert> unpaused(LocalDate today) {
