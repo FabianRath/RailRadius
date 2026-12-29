@@ -25,9 +25,6 @@ import java.util.zip.ZipFile;
 final class RailStopTimes {
 
     private static final int ROWS_PER_CHUNK = 1 << 14;
-    // Bits next to those of StopAccess: a blank time is no time, but midnight for the first departure
-    private static final int NO_ARRIVAL = 4;
-    private static final int NO_DEPARTURE = 8;
 
     /** Consecutive rows, a fixed number of them, by column. */
     private static final class Chunk {
@@ -35,7 +32,7 @@ final class RailStopTimes {
         private final int[] sequence = new int[ROWS_PER_CHUNK];
         private final int[] arrivalSeconds = new int[ROWS_PER_CHUNK];
         private final int[] departureSeconds = new int[ROWS_PER_CHUNK];
-        private final byte[] flags = new byte[ROWS_PER_CHUNK];
+        private final byte[] access = new byte[ROWS_PER_CHUNK];
     }
 
     private final KnownIds trips;
@@ -81,10 +78,10 @@ final class RailStopTimes {
                     if (stopsOfNotRailTrips.get(stop)) continue;
                     stopsOfNotRailTrips.set(stop);
                 }
-                int flags = StopAccess.of(csv.number(pickupCol), csv.number(dropOffCol))
-                        | (csv.isBlank(arrivalCol) ? NO_ARRIVAL : 0) | (csv.isBlank(departureCol) ? NO_DEPARTURE : 0);
-                rows.add(trip, stop, csv.number(sequenceCol), csv.seconds(arrivalCol), csv.seconds(departureCol),
-                        (byte) flags);
+                int arrival = csv.isBlank(arrivalCol) ? UntimedStops.NO_TIME : csv.seconds(arrivalCol);
+                int departure = csv.isBlank(departureCol) ? UntimedStops.NO_TIME : csv.seconds(departureCol);
+                rows.add(trip, stop, csv.number(sequenceCol), arrival, departure,
+                        StopAccess.of(csv.number(pickupCol), csv.number(dropOffCol)));
             }
         }
         log.info("  Stop times: {} rows of rail trips kept, {} of other trips skipped", rows.rowCount,
@@ -92,7 +89,7 @@ final class RailStopTimes {
         return rows;
     }
 
-    private void add(int trip, int stop, int sequence, int arrivalSeconds, int departureSeconds, byte flags) {
+    private void add(int trip, int stop, int sequence, int arrivalSeconds, int departureSeconds, byte access) {
         if (runCount == 0 || runTrips[runCount - 1] != trip) {
             if (runCount == runTrips.length) {
                 runTrips = Arrays.copyOf(runTrips, runCount * 2);
@@ -108,7 +105,7 @@ final class RailStopTimes {
         chunk.sequence[at] = sequence;
         chunk.arrivalSeconds[at] = arrivalSeconds;
         chunk.departureSeconds[at] = departureSeconds;
-        chunk.flags[at] = flags;
+        chunk.access[at] = access;
     }
 
     private int runEnd(int run) {
@@ -132,10 +129,9 @@ final class RailStopTimes {
         Map<String, FirstDeparture> firstDepartures = HashMap.newHashMap(railTripCount);
         for (int trip = 0; trip < railTripCount; trip++) {
             if (firstRows[trip] < 0) continue;
-            Chunk chunk = chunks.get(firstRows[trip] / ROWS_PER_CHUNK);
-            int at = firstRows[trip] % ROWS_PER_CHUNK;
-            firstDepartures.put(trips.id(trip),
-                    new FirstDeparture(stops.get(chunk.stop[at]), chunk.departureSeconds[at]));
+            int departure = departureSeconds(firstRows[trip]);
+            firstDepartures.put(trips.id(trip), new FirstDeparture(stopId(stop(firstRows[trip])),
+                    departure == UntimedStops.NO_TIME ? 0 : departure));
         }
         return firstDepartures;
     }
@@ -177,21 +173,17 @@ final class RailStopTimes {
 
     /** {@link UntimedStops#NO_TIME} for a blank time. */
     int arrivalSeconds(int row) {
-        Chunk chunk = chunk(row);
-        int at = row % ROWS_PER_CHUNK;
-        return (chunk.flags[at] & NO_ARRIVAL) != 0 ? UntimedStops.NO_TIME : chunk.arrivalSeconds[at];
+        return chunk(row).arrivalSeconds[row % ROWS_PER_CHUNK];
     }
 
     /** {@link UntimedStops#NO_TIME} for a blank time. */
     int departureSeconds(int row) {
-        Chunk chunk = chunk(row);
-        int at = row % ROWS_PER_CHUNK;
-        return (chunk.flags[at] & NO_DEPARTURE) != 0 ? UntimedStops.NO_TIME : chunk.departureSeconds[at];
+        return chunk(row).departureSeconds[row % ROWS_PER_CHUNK];
     }
 
     /** The row's {@link StopAccess}. */
     byte access(int row) {
-        return (byte) (chunk(row).flags[row % ROWS_PER_CHUNK] & StopAccess.CLOSED);
+        return chunk(row).access[row % ROWS_PER_CHUNK];
     }
 
     private Chunk chunk(int row) {
