@@ -392,10 +392,10 @@ export function onUntimedLinesShown(callback) {
     map.on('idle', report);
 }
 
-/** Names the stations ({ name, latitude, longitude, importance }) on the map. */
+/** Names the stations ({ id, name, latitude, longitude, importance }) on the map, in the interface language. */
 export function setStationLabels(labels) {
     const features = labels.map(label => pointFeature(label.longitude, label.latitude,
-        { name: label.name, importance: label.importance }));
+        { name: stationName(label.id, label.name), importance: label.importance }));
     map.getSource('station-labels').setData({ type: 'FeatureCollection', features });
 }
 
