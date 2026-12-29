@@ -114,10 +114,10 @@ record TrainRoutes(List<Route> routes, long[] wayIds, int[] wayStart, int[] latE
         List<Relation> relations = new ArrayList<>();
         OsmPbfReader.readRelations(extract, ROUTE, TRAIN, (members, tags) -> relations.add(new Relation(tags,
                 members.stream()
-                        .filter(m -> m.type() == OsmPbfReader.MemberType.WAY && !m.role().startsWith(PLATFORM_ROLE))
+                        .filter(m -> m.type() == OsmPbfSections.Type.WAY && !m.role().startsWith(PLATFORM_ROLE))
                         .mapToLong(OsmPbfReader.Member::id).toArray(),
                 members.stream()
-                        .filter(m -> m.type() == OsmPbfReader.MemberType.NODE && m.role().startsWith(STOP_ROLE))
+                        .filter(m -> m.type() == OsmPbfSections.Type.NODE && m.role().startsWith(STOP_ROLE))
                         .mapToLong(OsmPbfReader.Member::id).toArray())));
         return relations;
     }

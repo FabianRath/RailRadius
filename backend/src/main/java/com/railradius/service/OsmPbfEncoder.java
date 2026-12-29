@@ -5,6 +5,13 @@ import com.railradius.service.OsmObjects.Node;
 import com.railradius.service.OsmObjects.Relation;
 import com.railradius.service.OsmObjects.Text;
 import com.railradius.service.OsmObjects.Way;
+import com.railradius.service.OsmPbfFormat.Blob;
+import com.railradius.service.OsmPbfFormat.BlobHeader;
+import com.railradius.service.OsmPbfFormat.Block;
+import com.railradius.service.OsmPbfFormat.Dense;
+import com.railradius.service.OsmPbfFormat.Element;
+import com.railradius.service.OsmPbfFormat.Group;
+import com.railradius.service.OsmPbfFormat.InfoField;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -23,20 +30,9 @@ final class OsmPbfEncoder {
 
     static final int OBJECTS_PER_BLOCK = 8000;
 
-    static final String HEADER_BLOB = "OSMHeader", DATA_BLOB = "OSMData";
     // The format's limit is 32 MiB; libosmium would start a new block at 95 % of it, which 8000 objects never reach
     private static final int MAX_BLOCK_BYTES = 30 << 20;
     private static final int DEFLATE_MARGIN_BYTES = 1024;
-
-    private static final int HEADER_TYPE = 1, HEADER_DATA_SIZE = 3;
-    private static final int BLOB_RAW_SIZE = 2, BLOB_ZLIB = 3;
-    private static final int BLOCK_STRINGS = 1, BLOCK_GROUP = 2, STRING = 1;
-    private static final int GROUP_DENSE = 2, GROUP_WAY = 3, GROUP_RELATION = 4;
-    private static final int DENSE_ID = 1, DENSE_INFO = 5, DENSE_LAT = 8, DENSE_LON = 9, DENSE_KEYS_VALS = 10;
-    private static final int INFO_VERSION = 1, INFO_TIMESTAMP = 2, INFO_CHANGESET = 3, INFO_USER_ID = 4, INFO_USER = 5;
-    private static final int OBJECT_ID = 1, OBJECT_KEYS = 2, OBJECT_VALUES = 3, OBJECT_INFO = 4;
-    private static final int WAY_REFS = 8;
-    private static final int RELATION_ROLES = 8, RELATION_MEMBER_IDS = 9, RELATION_MEMBER_TYPES = 10;
 
     private final Map<Text, Integer> stringIndices = new HashMap<>();
     private final List<Text> strings = new ArrayList<>();
@@ -48,7 +44,7 @@ final class OsmPbfEncoder {
     static byte[] nodes(List<Node> nodes) {
         OsmPbfEncoder encoder = new OsmPbfEncoder();
         ProtobufWriter group = new ProtobufWriter();
-        group.messageField(GROUP_DENSE, encoder.dense(nodes));
+        group.messageField(Group.DENSE, encoder.dense(nodes));
         return encoder.dataBlob(group);
     }
 
@@ -57,8 +53,8 @@ final class OsmPbfEncoder {
         ProtobufWriter group = new ProtobufWriter();
         for (Way way : ways) {
             ProtobufWriter message = encoder.object(way.id(), way.tags(), way.info());
-            message.packedField(WAY_REFS, deltas(way.nodeIds()));
-            group.messageField(GROUP_WAY, message);
+            message.packedField(Element.WAY_NODES, deltas(way.nodeIds()));
+            group.messageField(Group.WAY, message);
         }
         return encoder.dataBlob(group);
     }
@@ -71,10 +67,10 @@ final class OsmPbfEncoder {
             ProtobufWriter roles = new ProtobufWriter(), types = new ProtobufWriter();
             for (Text role : relation.roles()) roles.varint(encoder.index(role));
             for (int type : relation.memberTypes()) types.varint(type);
-            message.packedField(RELATION_ROLES, roles);
-            message.packedField(RELATION_MEMBER_IDS, deltas(relation.memberIds()));
-            message.packedField(RELATION_MEMBER_TYPES, types);
-            group.messageField(GROUP_RELATION, message);
+            message.packedField(Element.ROLES, roles);
+            message.packedField(Element.MEMBER_IDS, deltas(relation.memberIds()));
+            message.packedField(Element.MEMBER_TYPES, types);
+            group.messageField(Group.RELATION, message);
         }
         return encoder.dataBlob(group);
     }
@@ -96,11 +92,11 @@ final class OsmPbfEncoder {
             deflater.end();
         }
         ProtobufWriter blob = new ProtobufWriter();
-        blob.varintField(BLOB_RAW_SIZE, content.length);
-        blob.bytesField(BLOB_ZLIB, compressed, compressedSize);
+        blob.varintField(Blob.RAW_SIZE, content.length);
+        blob.bytesField(Blob.ZLIB, compressed, compressedSize);
         ProtobufWriter header = new ProtobufWriter();
-        header.bytesField(HEADER_TYPE, type.getBytes(StandardCharsets.US_ASCII));
-        header.varintField(HEADER_DATA_SIZE, blob.size());
+        header.bytesField(BlobHeader.TYPE, type.getBytes(StandardCharsets.US_ASCII));
+        header.varintField(BlobHeader.DATA_SIZE, blob.size());
         return ByteBuffer.allocate(Integer.BYTES + header.size() + blob.size())
                 .putInt(header.size()).put(header.toBytes()).put(blob.toBytes()).array();
     }
@@ -130,17 +126,17 @@ final class OsmPbfEncoder {
             lastUser = user;
         }
         ProtobufWriter info = new ProtobufWriter();
-        info.packedField(INFO_VERSION, versions);
-        info.packedField(INFO_TIMESTAMP, timestamps);
-        info.packedField(INFO_CHANGESET, changesets);
-        info.packedField(INFO_USER_ID, userIds);
-        info.packedField(INFO_USER, users);
+        info.packedField(InfoField.VERSION, versions);
+        info.packedField(InfoField.TIMESTAMP, timestamps);
+        info.packedField(InfoField.CHANGESET, changesets);
+        info.packedField(InfoField.USER_ID, userIds);
+        info.packedField(InfoField.USER, users);
         ProtobufWriter dense = new ProtobufWriter();
-        dense.packedField(DENSE_ID, ids);
-        dense.messageField(DENSE_INFO, info);
-        dense.packedField(DENSE_LAT, lats);
-        dense.packedField(DENSE_LON, lons);
-        dense.packedField(DENSE_KEYS_VALS, keysVals);
+        dense.packedField(Dense.ID, ids);
+        dense.messageField(Dense.INFO, info);
+        dense.packedField(Dense.LAT, lats);
+        dense.packedField(Dense.LON, lons);
+        dense.packedField(Dense.KEYS_VALS, keysVals);
         return dense;
     }
 
@@ -151,16 +147,16 @@ final class OsmPbfEncoder {
         for (int i = 0; i < tags.length; i += 2) keys.varint(index(tags[i]));
         for (int i = 1; i < tags.length; i += 2) values.varint(index(tags[i]));
         ProtobufWriter infoMessage = new ProtobufWriter();
-        infoMessage.varintField(INFO_VERSION, info.version());
-        infoMessage.varintField(INFO_TIMESTAMP, info.timestampSeconds());
-        infoMessage.varintField(INFO_CHANGESET, info.changeset());
-        infoMessage.varintField(INFO_USER_ID, info.userId());
-        infoMessage.varintField(INFO_USER, index(info.user()));
+        infoMessage.varintField(InfoField.VERSION, info.version());
+        infoMessage.varintField(InfoField.TIMESTAMP, info.timestampSeconds());
+        infoMessage.varintField(InfoField.CHANGESET, info.changeset());
+        infoMessage.varintField(InfoField.USER_ID, info.userId());
+        infoMessage.varintField(InfoField.USER, index(info.user()));
         ProtobufWriter message = new ProtobufWriter();
-        message.varintField(OBJECT_ID, id);
-        message.packedField(OBJECT_KEYS, keys);
-        message.packedField(OBJECT_VALUES, values);
-        message.messageField(OBJECT_INFO, infoMessage);
+        message.varintField(Element.ID, id);
+        message.packedField(Element.KEYS, keys);
+        message.packedField(Element.VALUES, values);
+        message.messageField(Element.INFO, infoMessage);
         return message;
     }
 
@@ -184,10 +180,10 @@ final class OsmPbfEncoder {
 
     private byte[] dataBlob(ProtobufWriter group) {
         ProtobufWriter table = new ProtobufWriter();
-        for (Text string : strings) table.bytesField(STRING, string.bytes());
+        for (Text string : strings) table.bytesField(Block.STRING, string.bytes());
         ProtobufWriter block = new ProtobufWriter();
-        block.messageField(BLOCK_STRINGS, table);
-        block.messageField(BLOCK_GROUP, group);
-        return blob(DATA_BLOB, block.toBytes());
+        block.messageField(Block.STRINGS, table);
+        block.messageField(Block.GROUP, group);
+        return blob(OsmPbfFormat.DATA_BLOB, block.toBytes());
     }
 }
