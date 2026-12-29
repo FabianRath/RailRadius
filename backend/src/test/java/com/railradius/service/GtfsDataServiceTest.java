@@ -382,7 +382,8 @@ class GtfsDataServiceTest {
     void stopsAbroadAreMergedIntoTheNearestLocalStation() {
         // kappa's K3 "Lambda Gate" lies in lambda's country, ~700 m from lambda's L1 "Lambdastadt Ost"
         assertThat(kappaLambda.getStation("kappa:K3")).isNull();
-        assertThat(TestNetwork.stopsOnTrip(kappaLambda, "kappa:KT1")).containsExactly("kappa:K1", "kappa:K2", "lambda:L1");
+        assertThat(TestNetwork.stopsOnTrip(kappaLambda, "kappa:KT1"))
+                .containsExactly("kappa:K1", "kappa:K2", "lambda:L1");
     }
 
     @Test
