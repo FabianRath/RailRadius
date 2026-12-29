@@ -119,8 +119,8 @@ class SearchRateLimiterTest {
     // The privacy policy promises an IP address is gone at the latest 200 s, the refill time, after the last search
     @Test
     void anIdleClientsBucketIsDroppedOnTimeWithoutAnotherRequest() throws InterruptedException {
-        // Refilled in 2 s, so the bucket expires 2 s after its last use
-        SearchRateLimiter limiter = new SearchRateLimiter(BIG_COST, BIG_COST / 2.0, System::nanoTime);
+        // Refilled in 1 s, so the bucket expires 1 s after its last use
+        SearchRateLimiter limiter = new SearchRateLimiter(BIG_COST, BIG_COST, System::nanoTime);
         limiter.chargeLookup(IP);
         assertThat(bucketCount(limiter)).isEqualTo(1);
 
