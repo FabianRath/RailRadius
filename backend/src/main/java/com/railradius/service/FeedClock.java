@@ -21,12 +21,11 @@ import java.util.zip.ZipFile;
 
 /**
  * Moves a feed's times from its own clock, its {@code agency_timezone}, onto the reference clock on which the times of
- * all feeds are compared (#242). The reference clock is {@link GtfsTime#REFERENCE_ZONE}: most feeds use it, so
- * their times
- * stay as they are, and every zone of the EU rules changes to summer time at the same instant, so a European feed's
- * times move by the same amount on every day. A zone that changes on other days or never (Turkey, China) moves by
- * different amounts before and after a change of either clock, so its trips are split by the amount. In the night of a
- * change the first departure decides, for European feeds too.
+ * all feeds are compared (#242). The reference clock is {@link GtfsTime#REFERENCE_ZONE}: most feeds use it, so their
+ * times stay as they are, and every zone of the EU rules changes to summer time at the same instant, so a European
+ * feed's times move by the same amount on every day. A zone that changes on other days or never (Turkey, China) moves
+ * by different amounts before and after a change of either clock, so its trips are split by the amount. In the night of
+ * a change the first departure decides, for European feeds too.
  */
 @Slf4j
 final class FeedClock {

@@ -67,7 +67,7 @@ final class FeedReader {
         Map<String, GtfsStopLoader.GtfsStop> stops = stopLoader.load(zipFile);
         StopNameTranslations translations = StopNameTranslations.load(zipFile);
         // Before casing and overrides, which work on the local name
-        stopLoader.splitTwoLanguageNames(stops, source, translations);
+        stopLoader.splitTwoLanguageNames(stops, source, rules.twoLanguageNames(), translations);
         rules.notRail().warnOfUnknownStops(source, stops.keySet());
         Map<String, NotRailRules.Rule> coach = rules.notRail().coachStops(source, stops.values());
         List<AppliedStationOverride> appliedOverrides = new ArrayList<>();
