@@ -454,18 +454,17 @@ impl<S: Source> Builder<'_, S> {
         let (first, returns) = self.sequence_of(trip, stops.arrives);
         let table = &mut self.table;
         let estimated = is_estimated(trip.quality);
-        let mut starts = if ridden { stops.starts_part } else { 1 };
-        while starts != 0 {
-            let stop = starts.trailing_zeros() as usize;
-            starts &= starts - 1;
-            let end = if starts == 0 { trip.stop_count } else { starts.trailing_zeros() as usize };
+        let mut starts = bits_of(if ridden { stops.starts_part } else { 1 }).peekable();
+        while let Some(stop) = starts.next() {
+            let next = starts.peek().copied();
+            let end = next.unwrap_or(trip.stop_count);
             let index = table.trip_id.len();
             if index % 64 == 0 {
                 for bits in [&mut table.ends_early, &mut table.returning, &mut table.estimated] {
                     bits.push(0);
                 }
             }
-            table.ends_early[index / 64] |= u64::from(starts != 0) << (index % 64);
+            table.ends_early[index / 64] |= u64::from(next.is_some()) << (index % 64);
             table.returning[index / 64] |= u64::from(returns) << (index % 64);
             table.estimated[index / 64] |= u64::from(estimated) << (index % 64);
             table.stop_count.push((end - stop) as u8);
