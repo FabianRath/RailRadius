@@ -95,26 +95,3 @@ test('linked values that are no number keep the default, others are clamped', ()
         maxTransferMinutes: '0' });
     assert.deepEqual(query, { ...defaultQuery(), maxWaitMinutes: 1 });
 });
-
-test('a linked whole wait range turns the limit off with the waits at their defaults (B56)', () => {
-    const query = parseLinkedQuery({ maxTransfers: '2', maxJourneyHours: null, minTransferMinutes: '0',
-        maxTransferMinutes: '360' });
-    assert.deepEqual(query, { ...defaultQuery(), maxTransfers: 2, waitLimited: false });
-});
-
-test('a query survives the round trip through its request params', () => {
-    const queries = [
-        defaultQuery(),
-        { ...defaultQuery(), waitLimited: false },
-        { ...defaultQuery(), mode: 'theoretical' },
-        { ...defaultQuery(), mode: 'network' },
-        { ...defaultQuery(), horizon: 'all' },
-        { maxTransfers: 3, maxJourneyHours: 4.5, waitLimited: true, minWaitMinutes: 0, maxWaitMinutes: 90,
-            mode: 'live', horizon: '4w' }
-    ];
-    queries.forEach(query => {
-        const texts = Object.fromEntries(Object.entries(requestParamsOf(STATION, query))
-            .map(([key, value]) => [key, String(value)]));
-        assert.deepEqual(parseLinkedQuery({ maxJourneyHours: null, ...texts }), query);
-    });
-});

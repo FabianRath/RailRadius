@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { fetchRailTiles, fetchStationLabels, searchStations } from '../js/api.js';
+
+function answerWith(context, response) {
+    return context.mock.method(globalThis, 'fetch', async () => response);
+}
+
+test('rail tiles are null while none are built and when they cannot be had', async context => {
+    context.mock.method(console, 'warn', () => {});
+    const fetch = answerWith(context, new Response(null, { status: 204 }));
+    assert.equal(await fetchRailTiles(), null);
+    fetch.mock.mockImplementation(async () => new Response(null, { status: 500 }));
+    assert.equal(await fetchRailTiles(), null);
+    fetch.mock.mockImplementation(async () => Response.json({ tiles: [] }));
+    assert.deepEqual(await fetchRailTiles(), { tiles: [] });
+});
+
+test('the station labels\' version is read from the ETag, however the answer was compressed', async context => {
+    const fetch = answerWith(context, Response.json([], { headers: { ETag: 'W/"0123456789abcdef-gzip"' } }));
+    assert.deepEqual(await fetchStationLabels(), { version: '0123456789abcdef', labels: [] });
+    fetch.mock.mockImplementation(async () => Response.json([]));
+    assert.deepEqual(await fetchStationLabels('europe'), { version: null, labels: [] });
+    assert.equal(fetch.mock.calls[1].arguments[0], '/api/station-labels?region=europe');
+});
+
+test('the live network names no mode in its requests', async context => {
+    const fetch = context.mock.method(globalThis, 'fetch', async () => Response.json([]));
+    await searchStations('wien hbf');
+    await searchStations('wien', 'network');
+    assert.deepEqual(fetch.mock.calls.map(call => call.arguments[0]),
+        ['/api/stations/search?q=wien%20hbf&limit=50', '/api/stations/search?q=wien&limit=50&mode=network']);
+});
