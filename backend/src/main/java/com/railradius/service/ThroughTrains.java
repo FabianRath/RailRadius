@@ -25,6 +25,9 @@ final class ThroughTrains {
     /** A part of a joined train: the trip from stop first to stop end, dayShift days after the first part's. */
     private record Section(Trip trip, int first, int end, int dayShift) {}
 
+    /** A trip taken so far for a train, dayShift days after the train began. */
+    private record Taken(int trip, int dayShift) {}
+
     private final RailNetwork network;
     private final List<Trip> trips;
     // By trip, only of those that run on
@@ -62,24 +65,31 @@ final class ThroughTrains {
         ServiceDays days = trips.get(trip).days();
         if (daysAsLaterPart[trip] != null) days = days.minus(daysAsLaterPart[trip]);
         if (days.isEmpty() && !trips.get(trip).days().isEmpty()) return;
-        extend(List.of(Link.alone(trip, days)), days, 0);
+        extend(List.of(Link.alone(trip, days)), days, 0, List.of(new Taken(trip, 0)));
     }
 
-    /** Adds the trains that begin with these parts on these days (the first part's), each with all its later parts. */
-    private void extend(List<Link> parts, ServiceDays days, int dayShift) {
+    /**
+     * Adds the trains that begin with these parts on these days (the first part's), each with all its later parts.
+     * {@code taken} ends with the last part and also holds the trips before the last cut in {@link #MAX_PARTS}.
+     */
+    private void extend(List<Link> parts, ServiceDays days, int dayShift, List<Taken> taken) {
         Link last = parts.getLast();
         ServiceDays rest = days;
         for (Link next : linksFrom.getOrDefault(last.to(), List.of())) {
             ServiceDays common = days.intersect(next.days(), dayShift);
-            if (common.isEmpty()) continue;
+            Taken onward = new Taken(next.to(), taken.getLast().dayShift() + next.dayShift());
+            // Links in a ring, of trips that take no time, would run round on the same days without end
+            if (common.isEmpty() || taken.contains(onward)) continue;
+            List<Taken> takenOn = Stream.concat(taken.stream(), Stream.of(onward)).toList();
             if (parts.size() == MAX_PARTS || next.keptStops() <= last.joinStop() + 1) {
                 // Not joined here, but the later part must still run on these days
-                extend(List.of(Link.alone(next.to(), common)), common.movedLater(dayShift + next.dayShift()), 0);
+                extend(List.of(Link.alone(next.to(), common)), common.movedLater(dayShift + next.dayShift()), 0,
+                        takenOn);
                 continue;
             }
             rest = rest.minus(common);
             List<Link> longer = Stream.concat(parts.stream(), Stream.of(next)).toList();
-            extend(longer, common, dayShift + next.dayShift());
+            extend(longer, common, dayShift + next.dayShift(), takenOn);
         }
         if (!rest.isEmpty() || days.isEmpty()) result.add(train(parts, rest));
     }
