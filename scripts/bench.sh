@@ -65,7 +65,12 @@ case "${1:-help}" in
   memory)
     pid=$(app_pid)
     echo "live heap after GC: $(live_heap_mb) MB"
-    echo "peak working set: $(powershell -NoProfile -Command "[int]((Get-Process -Id $pid).PeakWorkingSet64/1MB)") MB"
+    if command -v powershell > /dev/null; then
+      peak=$(powershell -NoProfile -Command "[int]((Get-Process -Id $pid).PeakWorkingSet64/1MB)")
+    else
+      peak=$(awk '/^VmHWM:/ {print int($2/1024)}' "/proc/$pid/status")
+    fi
+    echo "peak working set: $peak MB"
     ;;
   # times <set>: per start and transfer count 0..5 a fresh search, then the same again from the result cache.
   # The search's time includes sending its stations; the cached replay is the output alone.
