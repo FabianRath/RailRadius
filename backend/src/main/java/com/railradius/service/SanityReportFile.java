@@ -2,8 +2,7 @@ package com.railradius.service;
 
 import com.railradius.dto.StationSanityReport;
 import lombok.extern.slf4j.Slf4j;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -16,7 +15,7 @@ final class SanityReportFile {
 
     private static final String STORE_SUFFIX = ".bin";
     private static final String REPORT_SUFFIX = "-sanity.json";
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final JsonMapper JSON = JsonMapper.shared();
 
     private final Path file;
 
@@ -32,9 +31,8 @@ final class SanityReportFile {
 
     void save(StationSanityReport report) {
         try {
-            Files.createDirectories(file.getParent());
-            JSON.writeValue(file.toFile(), report);
-        } catch (IOException | JacksonException e) {
+            JsonFiles.write(JSON.writer(), report, file);
+        } catch (IOException e) {
             log.warn("Station sanity report not written to {}", file, e);
         }
     }
@@ -43,8 +41,8 @@ final class SanityReportFile {
     StationSanityReport load() {
         if (Files.exists(file)) {
             try {
-                return JSON.readValue(file.toFile(), StationSanityReport.class);
-            } catch (JacksonException e) {
+                return JsonFiles.read(JSON, file, StationSanityReport.class);
+            } catch (IOException e) {
                 log.warn("Station sanity report {} not readable", file, e);
             }
         }

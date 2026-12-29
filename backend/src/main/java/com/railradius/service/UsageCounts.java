@@ -7,7 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.LongAdder;
 @Service
 public class UsageCounts {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final JsonMapper JSON = JsonMapper.shared();
 
     private final TransitGraph graph;
     private final SearchRateLimiter rateLimiter;
@@ -89,8 +89,7 @@ public class UsageCounts {
     @PostConstruct
     synchronized void load() {
         JsonFiles.readEach(JSON, file, DayUsage[].class, day -> {
-            DayCounts counts = byEpochDay.computeIfAbsent((int) LocalDate.parse(day.date()).toEpochDay(),
-                    epochDay -> new DayCounts());
+            DayCounts counts = countsOf((int) LocalDate.parse(day.date()).toEpochDay());
             counts.pageViews().add(day.pageViews());
             counts.serverSearches().add(day.serverSearches());
             counts.browserSearches().add(day.browserSearches());
@@ -110,6 +109,10 @@ public class UsageCounts {
     }
 
     private DayCounts today() {
-        return byEpochDay.computeIfAbsent(graph.todayEpochDay(), day -> new DayCounts());
+        return countsOf(graph.todayEpochDay());
+    }
+
+    private DayCounts countsOf(int epochDay) {
+        return byEpochDay.computeIfAbsent(epochDay, day -> new DayCounts());
     }
 }

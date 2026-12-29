@@ -106,7 +106,10 @@ record StoreRegion(String name, int firstTrip, int endTrip, int firstEvent, int 
 
     /** A station without a region (a graph built without {@link NetworkRegions}) is in {@link NetworkRegions#OTHER}. */
     static String regionOf(ServedGraph served, String stationId) {
-        Station station = Objects.requireNonNull(served.station(stationId), stationId);
+        return regionOf(Objects.requireNonNull(served.station(stationId), stationId));
+    }
+
+    static String regionOf(Station station) {
         return Objects.requireNonNullElse(station.getRegion(), NetworkRegions.OTHER);
     }
 

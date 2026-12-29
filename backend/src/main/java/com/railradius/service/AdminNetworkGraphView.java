@@ -4,6 +4,7 @@ import com.railradius.dto.AdminNetworkGraph;
 import com.railradius.dto.AdminNetworkGraph.ConnectionEdge;
 import com.railradius.dto.AdminNetworkGraph.StationNode;
 import com.railradius.model.Station;
+import com.railradius.service.DailyTrains.IndexPair;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -22,12 +23,12 @@ public class AdminNetworkGraphView {
     public AdminNetworkGraph get() {
         ServedGraph served = transitGraph.served();
         TimetableStore store = served.store();
-        Set<Long> connections = connections(store);
+        Set<IndexPair> connections = connections(store);
         int[] viewIndex = new int[store.stations().size()];
         Arrays.fill(viewIndex, -1);
-        for (long connection : connections) {
-            viewIndex[stationIndex(connection, true)] = 0;
-            viewIndex[stationIndex(connection, false)] = 0;
+        for (IndexPair connection : connections) {
+            viewIndex[connection.first()] = 0;
+            viewIndex[connection.second()] = 0;
         }
         return AdminNetworkGraph.builder()
                 .stations(stations(served, store, viewIndex))
@@ -35,16 +36,11 @@ public class AdminNetworkGraphView {
                 .build();
     }
 
-    private static Set<Long> connections(TimetableStore store) {
-        Set<Long> connections = new HashSet<>();
-        for (int station = 0; station < store.stations().size(); station++) {
-            for (int position = store.departuresStart(station); position < store.departuresEnd(station); position++) {
-                int event = store.departureEventAt(position);
-                if (!store.hasLeg(event)) continue;
-                int next = store.station(event + 1);
-                if (next == station) continue;
-                connections.add(connectionKey(Math.min(station, next), Math.max(station, next)));
-            }
+    private static Set<IndexPair> connections(TimetableStore store) {
+        Set<IndexPair> connections = new HashSet<>();
+        for (int event = 0; event < store.eventCount(); event++) {
+            if (!store.hasLeg(event) || store.station(event + 1) == store.station(event)) continue;
+            connections.add(IndexPair.of(store.station(event), store.station(event + 1)));
         }
         return connections;
     }
@@ -63,18 +59,9 @@ public class AdminNetworkGraphView {
         return stations;
     }
 
-    private static List<ConnectionEdge> edges(Set<Long> connections, int[] viewIndex) {
+    private static List<ConnectionEdge> edges(Set<IndexPair> connections, int[] viewIndex) {
         return connections.stream().sorted()
-                .map(connection -> new ConnectionEdge(viewIndex[stationIndex(connection, true)],
-                        viewIndex[stationIndex(connection, false)]))
+                .map(connection -> new ConnectionEdge(viewIndex[connection.first()], viewIndex[connection.second()]))
                 .toList();
-    }
-
-    private static long connectionKey(int from, int to) {
-        return ((long) from << Integer.SIZE) | (to & 0xffff_ffffL);
-    }
-
-    private static int stationIndex(long connection, boolean from) {
-        return from ? (int) (connection >>> Integer.SIZE) : (int) connection;
     }
 }

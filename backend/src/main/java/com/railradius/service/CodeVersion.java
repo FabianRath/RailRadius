@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.Set;
 import java.util.TreeSet;
@@ -56,6 +57,8 @@ final class CodeVersion {
         String toolFile = tool.getName().replace('.', '/') + CLASS_SUFFIX;
         files.add(toolFile);
         open.add(toolFile);
+        // A class is named in many constant pools; asking the class loader for it once is enough
+        Set<String> looked = new HashSet<>();
         while (!open.isEmpty()) {
             for (PoolEntry entry : ClassFile.of().parse(bytes(tool, open.remove())).constantPool()) {
                 if (!(entry instanceof Utf8Entry utf8)) continue;
@@ -63,7 +66,7 @@ final class CodeVersion {
                 Matcher names = CLASS_NAME.matcher(text);
                 while (names.find()) {
                     String file = names.group(1) + CLASS_SUFFIX;
-                    if (file.startsWith(JDK_PACKAGE)) continue;
+                    if (file.startsWith(JDK_PACKAGE) || !looked.add(file)) continue;
                     URL found = tool.getClassLoader().getResource(file);
                     if (found == null) continue;
                     if (file.startsWith(OWN_PACKAGE)) {
