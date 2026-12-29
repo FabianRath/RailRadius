@@ -42,7 +42,7 @@ jobs:
               rustup target add wasm32-wasip1-threads
               bash scripts/engine.sh build
           - name: Compile the backend
-            run: backend/mvnw -B -q -f backend/pom.xml test-compile
+            run: backend/mvnw -B -q -f backend/pom.xml compile
       - parallel:
           - name: Backend tests
             run: backend/mvnw -B -q -f backend/pom.xml test
@@ -98,7 +98,7 @@ jobs:
           - name: Compile the backend and zip the mini feeds
             run: |
               bash scripts/mini-data.sh
-              backend/mvnw -B -q -f backend/pom.xml test-compile
+              backend/mvnw -B -q -f backend/pom.xml compile
           # Only the headless Chromium the tests run in; the runner has the libraries it needs
           - name: Install Playwright
             working-directory: e2e

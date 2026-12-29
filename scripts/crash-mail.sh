@@ -15,8 +15,9 @@ journalctl=${CRASH_MAIL_JOURNALCTL:-journalctl}
 now=${CRASH_MAIL_NOW:-$(date +%s)}
 
 log() { echo "crash-mail: $*" >&2; }
-when() { date -d "@$1" '+%Y-%m-%d %H:%M %Z' 2>/dev/null || echo "@$1"; }
+when() { date -d "@$1" '+%Y-%m-%d %H:%M %Z'; }
 snooze_file="$state_dir/snooze-until"
+stamp="$state_dir/last-mail"
 
 # Snooze, run by hand: no crash mail until a time, e.g. while the server is down and can't be fixed yet.
 #   crash-mail.sh snooze 18:00 | "tomorrow 08:00" | "+6 hours"   (anything `date -d` reads; a bare time already past
@@ -40,7 +41,7 @@ case "${1:-}" in
   status)
     until=$(cat "$snooze_file" 2>/dev/null || echo 0)
     if (( until > now )); then echo "Snoozed until $(when "$until")"; else echo "On (not snoozed)"; fi
-    last=$(cat "$state_dir/last-mail" 2>/dev/null || echo 0)
+    last=$(cat "$stamp" 2>/dev/null || echo 0)
     (( last > 0 )) && echo "Last mail: $(when "$last")"
     exit 0 ;;
   "") ;;
@@ -57,7 +58,6 @@ if (( now < until )); then
 fi
 
 mkdir -p "$state_dir"
-stamp="$state_dir/last-mail"
 last=$(cat "$stamp" 2>/dev/null || echo 0)
 if (( now - last < throttle )); then
   log "$unit stopped ($result), but a mail went out $(( now - last )) s ago; none until ${throttle} s have passed"
@@ -72,11 +72,11 @@ redact_ips() {
 }
 
 {
-  echo "The $unit service stopped uncleanly on $(hostname) at $(date -d "@$now" '+%Y-%m-%d %H:%M:%S %Z' 2>/dev/null || date)."
+  echo "The $unit service stopped uncleanly on $(hostname) at $(date -d "@$now" '+%Y-%m-%d %H:%M:%S %Z')."
   echo "Result: $result, exit code: ${EXIT_CODE:-?}, status: ${EXIT_STATUS:-?}."
   echo "systemd starts it again (Restart=always), waiting longer after each crash, up to 2 min; check: systemctl status $unit"
   echo "No further mail for $(( throttle / 60 )) min, even if it keeps failing."
-  echo "Can't fix it soon? Snooze these mails: sudo $(realpath "$0" 2>/dev/null || echo "$0") snooze 18:00"
+  echo "Can't fix it soon? Snooze these mails: sudo $(realpath "$0") snooze 18:00"
   echo "(or \"tomorrow 08:00\", \"+6 hours\"; unsnooze / status likewise)"
   echo
   echo "Last 50 log lines:"

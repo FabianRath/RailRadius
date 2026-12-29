@@ -24,8 +24,9 @@ export default defineConfig({
     },
     projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
     webServer: {
+        // spring-boot:run would compile the backend's tests first, which this test runs none of
         command: 'mvn -q -f backend/pom.xml spring-boot:run -Dspring-boot.run.profiles=mini '
-            + '-Dspring-boot.run.jvmArguments=-Xmx1g',
+            + '-Dspring-boot.run.jvmArguments=-Xmx1g -Dmaven.test.skip=true',
         cwd: '..',
         url: `http://localhost:${PORT}/api/health`,
         reuseExistingServer: !process.env.CI,

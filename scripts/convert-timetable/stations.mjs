@@ -9,8 +9,6 @@ import { countryArea, overpass } from '../lib/http.mjs';
 const QUERY_HEAD = '[out:json][timeout:300];';
 // A metro's station, which may share its name with a railway station (Hanoi's metro and VNR at Hà Nội, Yên Viên)
 const METRO_STATIONS = new Set(['subway', 'light_rail', 'monorail', 'funicular', 'tram']);
-const NAME_KEYS = ['name', 'name:vi', 'official_name'];
-const ALT_NAME_KEY = 'alt_name';
 // Elements of one name this close are one station mapped twice, such as a node and its building
 const SAME_STATION_M = 1000;
 const EARTH_RADIUS_M = 6_371_000;
@@ -139,8 +137,8 @@ function isRailStation(element) {
 }
 
 function namesOf(element) {
-  const tags = element.tags;
-  return [...NAME_KEYS.map(key => tags[key]), ...(tags[ALT_NAME_KEY]?.split(';') ?? [])].filter(Boolean);
+  const { tags } = element;
+  return [tags.name, tags['name:vi'], tags.official_name, ...(tags.alt_name?.split(';') ?? [])].filter(Boolean);
 }
 
 // The one station the candidates are: all of them close together, a node preferred (the station's point, not its
