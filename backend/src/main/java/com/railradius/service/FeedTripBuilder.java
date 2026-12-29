@@ -188,28 +188,23 @@ final class FeedTripBuilder {
         legsAdded += stopsWithStation - 1;
         ServiceDays days = tables.services().getOrDefault(trip.serviceId(), ServiceDays.EVERY_DAY);
         String vehicleRun = isWholeTrip && keepsVehicleRuns ? trip.blockId() : null;
-        if (!movesTimes) {
-            addToColumns(trip, tripId, vehicleRun, days, first, end, shiftSeconds);
-            return;
-        }
-        List<FeedClock.Part> parts = clockParts.computeIfAbsent(
+        List<FeedClock.Part> parts = movesTimes ? clockParts.computeIfAbsent(
                 new ClockMove(days, earliestSeconds + shiftSeconds),
-                move -> tables.clock().parts(move.days(), move.earliestSeconds()));
+                move -> tables.clock().parts(move.days(), move.earliestSeconds()))
+                : List.of(new FeedClock.Part(0, days));
+        // Split by how far its times move: each part needs an ID of its own and is of no vehicle run
+        boolean isSplit = parts.size() > 1;
         for (FeedClock.Part part : parts) {
-            boolean isMoved = part.shiftSeconds() != 0 || part.days() != days;
-            String partId = isMoved && parts.size() > 1
-                    ? tripId + SeatTransfers.PART_SEPARATOR + part.shiftSeconds() : tripId;
-            addToColumns(trip, partId, partId.equals(tripId) ? vehicleRun : null, part.days(), first, end,
-                    shiftSeconds + part.shiftSeconds());
+            addToColumns(trip, isSplit ? tripId + SeatTransfers.PART_SEPARATOR + part.shiftSeconds() : tripId,
+                    isSplit ? null : vehicleRun, part.days(), first, last, shiftSeconds + part.shiftSeconds());
         }
     }
 
-    private void addToColumns(RailTrip trip, String tripId, String vehicleRun, ServiceDays days, int first, int end,
+    /** last is the trip's last stop with a station. */
+    private void addToColumns(RailTrip trip, String tripId, String vehicleRun, ServiceDays days, int first, int last,
                               int shiftSeconds) {
         columns.add(tripId, trip.info(), tables.routes().get(trip.routeId()).name(), vehicleRun,
                 trip.quality().bits(tables.theoretical()), days);
-        int last = end - 1;
-        while (inHand.stop[last].station() == null) last--;
         boolean isFirst = true;
         for (int i = first; i <= last; i++) {
             if (inHand.stop[i].station() == null) continue;
