@@ -1,6 +1,8 @@
 package com.railradius.service;
 
 import java.util.Arrays;
+import java.util.function.IntFunction;
+import java.util.function.IntUnaryOperator;
 import java.util.stream.IntStream;
 
 /**
@@ -48,6 +50,14 @@ final class TripGroups {
             }
         }
         firstOfGroup = Arrays.copyOf(first, groupCount);
+    }
+
+    /** Groups the trips at places 0 to size - 1, each the trip at index.applyAsInt(place) of columns.apply(place). */
+    static TripGroups ofAlike(int size, IntFunction<TripColumns> columns, IntUnaryOperator index) {
+        int[] hashes = new int[size];
+        Arrays.parallelSetAll(hashes, place -> columns.apply(place).alikeHash(index.applyAsInt(place)));
+        return new TripGroups(hashes, (place, other) -> columns.apply(place)
+                .isAlike(index.applyAsInt(place), columns.apply(other), index.applyAsInt(other)));
     }
 
     int size() {

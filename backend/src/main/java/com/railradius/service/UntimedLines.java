@@ -126,7 +126,7 @@ public class UntimedLines {
 
         int stationIndex(UntimedLineData.Stop stop) {
             List<StopGroup> groups = groupsByName.computeIfAbsent(stop.name(), name -> new ArrayList<>());
-            StopGroup group = groups.stream().filter(earlier -> StationDeduplicator.withinOneFeedsStation(
+            StopGroup group = groups.stream().filter(earlier -> StationDeduplicator.withinSameNameDistance(
                             earlier.first().latitude(), earlier.first().longitude(), stop.latitude(),
                             stop.longitude()))
                     .findFirst().orElse(null);

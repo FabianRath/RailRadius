@@ -41,7 +41,6 @@ final class ThroughTrains {
         ThroughTrains through = new ThroughTrains(trips, network);
         ThroughTrainLinks.find(trips, seatPairs, network).forEach(through::addLink);
         for (int trip = 0; trip < trips.size(); trip++) through.addTrainsStartingWith(trip);
-        through.shareInfos();
         return through.result;
     }
 
@@ -50,17 +49,6 @@ final class ThroughTrains {
         ServiceDays days = link.days().movedLater(link.dayShift());
         ServiceDays known = daysAsLaterPart[link.to()];
         daysAsLaterPart[link.to()] = known == null ? days : known.union(days);
-    }
-
-    /** One trip ID has one info: where parts are joined in several ways, that of the last. */
-    private void shareInfos() {
-        Map<String, TripInfo> infos = new HashMap<>();
-        for (int trip = 0; trip < joinedTrips.tripCount(); trip++) {
-            infos.put(joinedTrips.id(trip), joinedTrips.info(trip));
-        }
-        for (int trip = 0; trip < joinedTrips.tripCount(); trip++) {
-            joinedTrips.setInfo(trip, infos.get(joinedTrips.id(trip)));
-        }
     }
 
     private void addTrainsStartingWith(int trip) {

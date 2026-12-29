@@ -318,7 +318,9 @@ class StationMergeRulesTest {
     }
 
     private static void deduplicate(TestNetwork network) throws IOException {
-        new StationDeduplicator(GtfsTestFixtures.countryLocator()).deduplicate(network.built());
+        StationDeduplicator deduplicator = new StationDeduplicator(GtfsTestFixtures.countryLocator());
+        deduplicator.assignCountries(network.built());
+        deduplicator.deduplicate(network.built());
     }
 
     /** The stations the stops become, each as the names of its stops, sorted. */

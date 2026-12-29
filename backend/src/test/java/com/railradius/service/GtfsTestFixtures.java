@@ -119,8 +119,10 @@ final class GtfsTestFixtures {
         feedLoader(tripBatchSize).loadDirectory(zipFeeds(tempDir, feedFolders).toString(), network,
                 new GtfsLoadProgress(), (int) TODAY.toEpochDay());
         StationSanity stationSanity = new StationSanity(countryLocator, binaryCacheStore(tempDir));
+        StationDeduplicator deduplicator = new StationDeduplicator(countryLocator);
+        deduplicator.assignCountries(network);
         List<FlaggedStation> flagged = stationSanity.flag(network);
-        new StationDeduplicator(countryLocator).deduplicate(network);
+        deduplicator.deduplicate(network);
         stationSanity.publish(network, flagged);
         new NetworkRegions().assign(network);
         return network;

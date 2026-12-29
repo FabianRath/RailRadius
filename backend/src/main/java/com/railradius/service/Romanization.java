@@ -1,6 +1,5 @@
 package com.railradius.service;
 
-import java.text.Normalizer;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -17,7 +16,6 @@ final class Romanization {
 
     private static final Pattern LATIN_LETTER = Pattern.compile("\\p{IsLatin}");
     private static final Pattern GREEK_LETTER = Pattern.compile("\\p{IsGreek}");
-    private static final Pattern MARKS = Pattern.compile("\\p{M}+");
     private static final Pattern BULGARIAN_FINAL_IYA = Pattern.compile("(?<=[iI])([yY])([aA])\\b");
 
     // Bulgarian streamlined system, plus the letters of the other Cyrillic alphabets
@@ -87,38 +85,43 @@ final class Romanization {
     private static String byLetter(String text, Map<Character, String> table, Map<Character, String> wordStart) {
         StringBuilder latin = new StringBuilder(text.length() + text.length() / 2);
         for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            char lower = Character.toLowerCase(c);
-            boolean startsWord = i == 0 || !Character.isLetter(text.charAt(i - 1));
-            String letters = startsWord && wordStart.containsKey(lower) ? wordStart.get(lower) : table.get(lower);
-            if (letters == null) {
-                latin.append(c);
-            } else {
-                latin.append(c == lower ? letters : upper(letters, inCapitals(text, i, i + 1)));
-            }
+            char lower = Character.toLowerCase(text.charAt(i));
+            String letters = startsWord(text, i) && wordStart.containsKey(lower)
+                    ? wordStart.get(lower) : table.get(lower);
+            append(latin, text, i, i + 1, letters);
         }
         return latin.toString();
     }
 
     private static String greek(String text) {
         // Accents (tonos, dialytika) are dropped; the name has no Latin letter they could belong to
-        String plain = MARKS.matcher(Normalizer.normalize(text, Normalizer.Form.NFD)).replaceAll("");
+        String plain = StationNameVariants.withoutMarks(text);
         StringBuilder latin = new StringBuilder(plain.length() + plain.length() / 2);
         for (int i = 0; i < plain.length(); i++) {
-            char c = plain.charAt(i);
-            char lower = Character.toLowerCase(c);
-            boolean startsWord = i == 0 || !Character.isLetter(plain.charAt(i - 1));
-            String pair = greekPair(lower, lowerAt(plain, i + 1), lowerAt(plain, i + 2), startsWord);
-            String letters = pair != null ? pair : GREEK.get(lower);
+            char lower = Character.toLowerCase(plain.charAt(i));
+            String pair = greekPair(lower, lowerAt(plain, i + 1), lowerAt(plain, i + 2), startsWord(plain, i));
             int end = pair != null ? i + 2 : i + 1;
-            if (letters == null) {
-                latin.append(c);
-            } else {
-                latin.append(c == lower ? letters : upper(letters, inCapitals(plain, i, end)));
-            }
+            append(latin, plain, i, end, pair != null ? pair : GREEK.get(lower));
             i = end - 1;
         }
         return latin.toString();
+    }
+
+    private static boolean startsWord(String text, int index) {
+        return index == 0 || !Character.isLetter(text.charAt(index - 1));
+    }
+
+    /**
+     * Appends the letters that spell what stands from start to end, in the case of the letter at start; that letter as
+     * it is if there are none.
+     */
+    private static void append(StringBuilder latin, String text, int start, int end, String letters) {
+        char c = text.charAt(start);
+        if (letters == null) {
+            latin.append(c);
+        } else {
+            latin.append(c == Character.toLowerCase(c) ? letters : upper(letters, inCapitals(text, start, end)));
+        }
     }
 
     /** Whether the letter at start is in a word in capitals: the letter before it or the one at next is upper case. */

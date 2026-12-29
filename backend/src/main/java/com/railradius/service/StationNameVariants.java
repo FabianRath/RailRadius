@@ -33,10 +33,14 @@ final class StationNameVariants {
         cityAliases = ResourceLines.read(ALIAS_RESOURCE).stream().map(StationNameVariants::parseCityAlias).toList();
     }
 
+    /** The text without accents and other marks on its letters, decomposed. */
+    static String withoutMarks(String text) {
+        return MARKS.matcher(Normalizer.normalize(text, Normalizer.Form.NFD)).replaceAll("");
+    }
+
     /** Lowercase, without accents, single spaces. Applied to names and queries alike. */
     static String fold(String text) {
-        String folded = MARKS.matcher(Normalizer.normalize(text.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
-                .replaceAll("");
+        String folded = withoutMarks(text.toLowerCase(Locale.ROOT));
         return WHITESPACE.matcher(replaceAll(folded, UNSPLIT_LETTERS)).replaceAll(" ").strip();
     }
 
