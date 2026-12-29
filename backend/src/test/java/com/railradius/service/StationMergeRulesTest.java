@@ -241,11 +241,10 @@ class StationMergeRulesTest {
     // London: the Eurostar's stop goes to the feed's "St Pancras International", which goes to "St Pancras" by hand
     @Test
     void aMergeByHandBringsAlongWhatTheRulesMergedIntoTheStop() {
-        TestNetwork network = new TestNetwork();
         Station main = stop("gb:1", "St Pancras", 0);
         Station international = stop("gb:2", "St Pancras International", 1);
         Station eurostar = stop("es:1", "St-Pancras-International", 150);
-        List.of(main, international, eurostar).forEach(network::addStationIfAbsent);
+        TestNetwork network = TestNetwork.of(main, international, eurostar);
         StationMerges merges = new StationMerges(network.built(), new StationCalls(network.built()));
         merges.mergeInto(international, eurostar);
 
@@ -256,11 +255,10 @@ class StationMergeRulesTest {
 
     @Test
     void stationThatAMergeByHandNamesStandsForAllThatTheRulesMerged() {
-        TestNetwork network = new TestNetwork();
         Station rail = stop("a:1", "Halle", 0);
         Station named = stop("b:1", "Halle", 50);
         Station tunnel = stop("a:2", "Halle tief", 250);
-        List.of(rail, named, tunnel).forEach(network::addStationIfAbsent);
+        TestNetwork network = TestNetwork.of(rail, named, tunnel);
         StationMerges merges = new StationMerges(network.built(), new StationCalls(network.built()));
         merges.mergeInto(named, rail);
 

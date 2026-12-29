@@ -180,27 +180,16 @@ class TrackRoutesTest {
     }
 
     @Test
-    void aWrittenNetworkKeepsItsLightRail() throws IOException {
+    void aWrittenNetworkReadsBackWithItsPointsChainsAndKindsOfTrack() throws IOException {
         Path file = tempDir.resolve("tracks.bin");
         TrackTestNetworks.bendWithLightRailChordTrack().write(file, new byte[BinaryBlocks.HASH_BYTES]);
 
         TrackNetwork read = TrackNetwork.read(file);
 
-        assertThat(chains(read, TrackNetwork.Kind.LIGHT_RAIL)).isEqualTo(1);
-        assertThat(positions(read, TrackRoutes.route(read, A_LAT, A_LON, C_LAT, C_LON)))
-                .containsExactly(at(A_LAT, A_LON), at(M_LAT, M_LON), at(C_LAT, C_LON));
-    }
-
-    @Test
-    void aWrittenNetworkReadsBackWithItsPointsAndChains() throws IOException {
-        Path file = tempDir.resolve("tracks.bin");
-        TrackTestNetworks.bendTrack().write(file, new byte[BinaryBlocks.HASH_BYTES]);
-
-        TrackNetwork read = TrackNetwork.read(file);
-
         assertThat(read.pointCount()).isEqualTo(3);
         assertThat(read.junctionCount()).as("A and C").isEqualTo(2);
-        assertThat(read.chainCount()).isEqualTo(1);
+        assertThat(read.chainCount()).as("the rail and the chord").isEqualTo(2);
+        assertThat(chains(read, TrackNetwork.Kind.LIGHT_RAIL)).isEqualTo(1);
         assertThat(positions(read, TrackRoutes.route(read, A_LAT, A_LON, C_LAT, C_LON)))
                 .containsExactly(at(A_LAT, A_LON), at(M_LAT, M_LON), at(C_LAT, C_LON));
     }

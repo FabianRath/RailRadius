@@ -1,6 +1,5 @@
 package com.railradius.service;
 
-import com.railradius.model.Connection;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -24,6 +23,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
+import static com.railradius.service.Eventually.awaitQuietly;
 import static com.railradius.service.Eventually.eventually;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -41,10 +41,8 @@ class GtfsDataServiceTest {
     // The same feeds before the store is built: their trips, connections and edges
     static RailNetwork network;
     // Loaded once for the tests that only read them
-    static TransitGraph gammaDelta;
-    static RailNetwork mergedGammaDelta;
-    static TransitGraph kappaLambda;
-    static RailNetwork mergedKappaLambda;
+    static RailNetwork gammaDelta;
+    static RailNetwork kappaLambda;
     static RailNetwork eta;
     static TransitGraph omega;
     static RailNetwork omegaNetwork;
@@ -53,10 +51,8 @@ class GtfsDataServiceTest {
     static void loadFixture() throws Exception {
         gtfs = GtfsTestFixtures.load(tempDir.resolve("graph"), "alpha", "beta");
         network = GtfsTestFixtures.network(tempDir.resolve("network"), "alpha", "beta");
-        gammaDelta = GtfsTestFixtures.load(tempDir.resolve("gamma-delta"), "gamma", "delta");
-        mergedGammaDelta = GtfsTestFixtures.network(tempDir.resolve("gamma-delta-network"), "gamma", "delta");
-        kappaLambda = GtfsTestFixtures.load(tempDir.resolve("kappa-lambda"), "kappa", "lambda");
-        mergedKappaLambda = GtfsTestFixtures.network(tempDir.resolve("kappa-lambda-network"), "kappa", "lambda");
+        gammaDelta = GtfsTestFixtures.network(tempDir.resolve("gamma-delta"), "gamma", "delta");
+        kappaLambda = GtfsTestFixtures.network(tempDir.resolve("kappa-lambda"), "kappa", "lambda");
         eta = GtfsTestFixtures.network(tempDir.resolve("eta"), "eta");
         omega = GtfsTestFixtures.load(tempDir.resolve("omega"), "omega");
         omegaNetwork = GtfsTestFixtures.network(tempDir.resolve("omega-network"), "omega");
@@ -334,83 +330,68 @@ class GtfsDataServiceTest {
     @Test
     void crossFeedNamesThatDifferOnlyInAccentsAreMerged() {
         // gamma's G8 "Séta Halt" and delta's D7 "Seta Halt" are ~110 m apart and share no train
-        TransitGraph graph = gammaDelta;
-
-        assertThat(Stream.of("gamma:G8", "delta:D7").filter(id -> graph.getStation(id) != null)).hasSize(1);
+        assertThat(Stream.of("gamma:G8", "delta:D7").filter(id -> gammaDelta.getStation(id) != null)).hasSize(1);
     }
 
     // B29
     @Test
     void crossFeedStationWhoseNameIsPartOfTheOtherIsMergedWhenVeryNear() {
         // gamma's G9 "Lake" and delta's D8 "Lake Upper Pier Road" are ~55 m apart and share no train
-        TransitGraph graph = gammaDelta;
-
-        assertThat(Stream.of("gamma:G9", "delta:D8").filter(id -> graph.getStation(id) != null)).hasSize(1);
+        assertThat(Stream.of("gamma:G9", "delta:D8").filter(id -> gammaDelta.getStation(id) != null)).hasSize(1);
     }
 
     @Test
     void crossFeedStationWhoseNameIsPartOfTheOtherStaysSeparateBeyond100Metres() {
         // gamma's G10 "Hill" and delta's D9 "Hill Upper Park Road" are ~130 m apart
-        TransitGraph graph = gammaDelta;
-
-        assertThat(graph.getStation("gamma:G10")).isNotNull();
-        assertThat(graph.getStation("delta:D9")).isNotNull();
+        assertThat(gammaDelta.getStation("gamma:G10")).isNotNull();
+        assertThat(gammaDelta.getStation("delta:D9")).isNotNull();
     }
 
     @Test
     void chainedMergesEndAtTheLastStation() {
         // G2 merges into GX within gamma, then GX merges into delta's D1 across the border
-        RailNetwork merged = mergedGammaDelta;
-
-        assertThat(merged.getStation("gamma:GX")).isNull();
-        assertThat(merged.getStation("gamma:G2")).isNull();
-        assertThat(TestNetwork.tripIds(merged)).allSatisfy(tripId ->
-                assertThat(TestNetwork.stopsOnTrip(merged, tripId)).doesNotContain("gamma:GX"));
-        assertThat(TestNetwork.stopsOnTrip(merged, "gamma:V1")).containsExactly("gamma:G3", "delta:D1", "gamma:G4");
-        assertThat(TestNetwork.stopsOnTrip(merged, "gamma:V2")).containsExactly("gamma:G3", "delta:D1");
-        assertThat(connection(merged, "gamma:G3", "delta:D1", "gamma:V2")).isPresent();
-        assertThat(TestNetwork.neighbors(merged, "gamma:G3")).containsExactly("delta:D1");
+        assertThat(gammaDelta.getStation("gamma:GX")).isNull();
+        assertThat(gammaDelta.getStation("gamma:G2")).isNull();
+        assertThat(TestNetwork.tripIds(gammaDelta)).allSatisfy(tripId ->
+                assertThat(TestNetwork.stopsOnTrip(gammaDelta, tripId)).doesNotContain("gamma:GX"));
+        assertThat(TestNetwork.stopsOnTrip(gammaDelta, "gamma:V1")).containsExactly("gamma:G3", "delta:D1", "gamma:G4");
+        assertThat(TestNetwork.stopsOnTrip(gammaDelta, "gamma:V2")).containsExactly("gamma:G3", "delta:D1");
+        assertThat(connection(gammaDelta, "gamma:G3", "delta:D1", "gamma:V2")).isPresent();
+        assertThat(TestNetwork.neighbors(gammaDelta, "gamma:G3")).containsExactly("delta:D1");
     }
 
     // B22
     @Test
     void crossFeedStationsSharingTrainsAreMergedWhateverTheirNames() {
         // "Gamma Border" and "Delta Grens" are ~330 m apart; three trains leave both at the same minute for Twin Halt
-        RailNetwork merged = mergedGammaDelta;
-
-        assertThat(Stream.of("gamma:G5", "delta:D4").filter(id -> merged.getStation(id) != null)).hasSize(1);
-        assertThat(TestNetwork.stopsOnTrip(merged, "gamma:V3").getFirst())
-                .isEqualTo(TestNetwork.stopsOnTrip(merged, "delta:W3").getFirst());
+        assertThat(Stream.of("gamma:G5", "delta:D4").filter(id -> gammaDelta.getStation(id) != null)).hasSize(1);
+        assertThat(TestNetwork.stopsOnTrip(gammaDelta, "gamma:V3").getFirst())
+                .isEqualTo(TestNetwork.stopsOnTrip(gammaDelta, "delta:W3").getFirst());
     }
 
     @Test
     void crossFeedStationsSharingOnlyTwoTrainsStaySeparate() {
         // "Gamma Sidings" and "Delta Yard" are ~330 m apart; two of their three trains to Twin Halt leave at the same
         // minute, which can be chance
-        TransitGraph graph = gammaDelta;
-
-        assertThat(graph.getStation("gamma:G6")).isNotNull();
-        assertThat(graph.getStation("delta:D5")).isNotNull();
+        assertThat(gammaDelta.getStation("gamma:G6")).isNotNull();
+        assertThat(gammaDelta.getStation("delta:D5")).isNotNull();
     }
 
     // B22
     @Test
     void stopsAbroadAreMergedIntoTheNearestLocalStation() {
         // kappa's K3 "Lambda Gate" lies in lambda's country, ~700 m from lambda's L1 "Lambdastadt Ost"
-        RailNetwork merged = mergedKappaLambda;
-
-        assertThat(merged.getStation("kappa:K3")).isNull();
-        assertThat(TestNetwork.stopsOnTrip(merged, "kappa:KT1")).containsExactly("kappa:K1", "kappa:K2", "lambda:L1");
+        assertThat(kappaLambda.getStation("kappa:K3")).isNull();
+        assertThat(TestNetwork.stopsOnTrip(kappaLambda, "kappa:KT1"))
+                .containsExactly("kappa:K1", "kappa:K2", "lambda:L1");
     }
 
     @Test
     void stopsAbroadWithoutALocalStationNearbyStay() {
         // kappa's K4 "Lambda Field" lies in lambda's country, but ~2 km from lambda's nearest station, L4 "Lambda
         // Field Ost", whose name is only similar
-        TransitGraph graph = kappaLambda;
-
-        assertThat(graph.getStation("kappa:K4")).isNotNull();
-        assertThat(graph.getStation("kappa:K2")).as("stop at home").isNotNull();
+        assertThat(kappaLambda.getStation("kappa:K4")).isNotNull();
+        assertThat(kappaLambda.getStation("kappa:K2")).as("stop at home").isNotNull();
     }
 
     // #77
@@ -418,12 +399,10 @@ class GtfsDataServiceTest {
     void platformsOfOneStationListedAsStopsOfTheirOwnBecomeOneStationWithoutThePlatformInItsName() {
         // lambda's L7 "Lambdaheim Station (Platform 1)", L8 "(Platform 2)" and L10 "Lambdaheim Station", ~20 m apart,
         // have no parent station
-        RailNetwork merged = mergedKappaLambda;
-
-        String arrival = TestNetwork.stopsOnTrip(merged, "lambda:LT4").getLast();
-        assertThat(TestNetwork.stopsOnTrip(merged, "lambda:LT5").getFirst()).isEqualTo(arrival);
-        assertThat(TestNetwork.stopsOnTrip(merged, "lambda:LT6").getFirst()).isEqualTo(arrival);
-        assertThat(merged.getStation(arrival).getName()).isEqualTo("Lambdaheim Station");
+        String arrival = TestNetwork.stopsOnTrip(kappaLambda, "lambda:LT4").getLast();
+        assertThat(TestNetwork.stopsOnTrip(kappaLambda, "lambda:LT5").getFirst()).isEqualTo(arrival);
+        assertThat(TestNetwork.stopsOnTrip(kappaLambda, "lambda:LT6").getFirst()).isEqualTo(arrival);
+        assertThat(kappaLambda.getStation(arrival).getName()).isEqualTo("Lambdaheim Station");
     }
 
     // #78
@@ -431,21 +410,17 @@ class GtfsDataServiceTest {
     void aStopAbroadAlreadyMergedWithItsLocalStationIsNotSnappedIntoAnother() {
         // kappa's K8 "Lambda Hafen" lies in lambda's country and merges by name with lambda's L5 "Lambda Hafen Hbf",
         // ~35 m away; lambda's L6 "Nordkreuz", ~330 m away, is another station
-        RailNetwork merged = mergedKappaLambda;
-
-        assertThat(merged.getStation("kappa:K8")).isNotNull();
-        assertThat(merged.getStation("lambda:L5")).isNull();
-        assertThat(TestNetwork.stopsOnTrip(merged, "lambda:LT3")).containsExactly("kappa:K8", "lambda:L6");
+        assertThat(kappaLambda.getStation("kappa:K8")).isNotNull();
+        assertThat(kappaLambda.getStation("lambda:L5")).isNull();
+        assertThat(TestNetwork.stopsOnTrip(kappaLambda, "lambda:LT3")).containsExactly("kappa:K8", "lambda:L6");
     }
 
     // B30
     @Test
     void stopsAbroadAreMergedIntoALocalStationOfTheSameNameAFewKilometresAway() {
         // kappa's K6 "Lambda Dorf (LA)" lies in lambda's country, ~2 km from lambda's L3 "Lambda Dorf"
-        RailNetwork merged = mergedKappaLambda;
-
-        assertThat(merged.getStation("kappa:K6")).isNull();
-        assertThat(TestNetwork.stopsOnTrip(merged, "kappa:KT3")).containsExactly("kappa:K7", "lambda:L3");
+        assertThat(kappaLambda.getStation("kappa:K6")).isNull();
+        assertThat(TestNetwork.stopsOnTrip(kappaLambda, "kappa:KT3")).containsExactly("kappa:K7", "lambda:L3");
     }
 
     // B30
@@ -470,20 +445,18 @@ class GtfsDataServiceTest {
 
     @Test
     void stationsCarryTheCountryTheirCoordinatesLieIn() {
-        TransitGraph graph = kappaLambda;
-
-        assertThat(graph.getStation("kappa:K1").getCountry()).isEqualTo("KA");
-        assertThat(graph.getStation("kappa:K4").getCountry()).as("stop abroad, not snapped").isEqualTo("LA");
-        assertThat(graph.getStation("lambda:L1").getCountry()).isEqualTo("LA");
+        assertThat(kappaLambda.getStation("kappa:K1").getCountry()).isEqualTo("KA");
+        assertThat(kappaLambda.getStation("kappa:K4").getCountry()).as("stop abroad, not snapped").isEqualTo("LA");
+        assertThat(kappaLambda.getStation("lambda:L1").getCountry()).isEqualTo("LA");
         assertThat(gtfs.getStation("alpha:A1").getCountry()).as("outside every border").isNull();
     }
 
     @Test
     void connectionsStoreTimesAsSecondsSinceMidnight() {
         var conn = connection(network, "alpha:A1", "alpha:A2", "alpha:T1").orElseThrow();
-        assertThat(conn.getDepartureTimeSeconds()).isEqualTo(8 * 3600);
-        assertThat(conn.getArrivalTimeSeconds()).isEqualTo(8 * 3600 + 30 * 60);
-        assertThat(conn.getRouteName()).isEqualTo("RE1");
+        assertThat(conn.departureSeconds()).isEqualTo(8 * 3600);
+        assertThat(conn.arrivalSeconds()).isEqualTo(8 * 3600 + 30 * 60);
+        assertThat(conn.routeName()).isEqualTo("RE1");
     }
 
     @Test
@@ -577,20 +550,13 @@ class GtfsDataServiceTest {
                 .mapToLong(GarbageCollectorMXBean::getCollectionCount).sum();
     }
 
-    private static void awaitQuietly(CountDownLatch latch) {
-        try {
-            latch.await(LATCH_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-        } catch (InterruptedException _) {
-            Thread.currentThread().interrupt();
-        }
-    }
-
     private static String trainNumber(TransitGraph graph, String tripId) {
         return GtfsTestFixtures.tripInfo(graph.served(), tripId).orElseThrow().trainNumber();
     }
 
-    private static Optional<Connection> connection(RailNetwork network, String fromId, String toId, String tripId) {
+    private static Optional<TestNetwork.Leg> connection(RailNetwork network, String fromId, String toId,
+                                                         String tripId) {
         return TestNetwork.connections(network, fromId, toId).stream()
-                .filter(c -> c.getTripId().equals(tripId)).findFirst();
+                .filter(c -> c.tripId().equals(tripId)).findFirst();
     }
 }

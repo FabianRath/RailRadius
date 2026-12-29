@@ -429,21 +429,10 @@ class ReachabilityServiceTest {
         assertThat(end.getLegs()).extracting(JourneyLeg::getType).containsExactly("TRAIN", "TRANSFER", "TRAIN");
     }
 
-    // The same two trips, published under one train number
-    @Test
-    void partsOfATrainWithOneNumberAreOneRide(@TempDir Path dir) throws Exception {
-        TransitGraph graph = GtfsTestFixtures.loadEdited(dir, "zeta", file -> file.replace("09:50:00", "09:00:00")
-                .replace("trip_id\nZR", "trip_id,trip_short_name\nZR")
-                .replace("WD,ZT1\n", "WD,ZT1,4711\n").replace("ALL,ZT8\n", "ALL,ZT8,4711\n"));
-
-        ReachableStation end = find(query(graph, "zeta:Z1", 1, 0, 180), "zeta:Z7").orElseThrow();
-
-        assertThat(end.getLegs()).singleElement().extracting(JourneyLeg::getToStopId).isEqualTo("zeta:Z7");
-    }
-
-    // A train a feed cuts goes on within a minute; 2 min later, it is the next one of that number
+    // The same two trips, published under one train number. A train a feed cuts goes on within a minute; 2 min later,
+    // it is the next one of that number
     @ParameterizedTest
-    @CsvSource({"09:01:00, TRAIN", "09:02:00, TRAIN TRANSFER TRAIN"})
+    @CsvSource({"09:00:00, TRAIN", "09:01:00, TRAIN", "09:02:00, TRAIN TRANSFER TRAIN"})
     void partsOfOneNumberAreOneRideOnlyWhereTheTrainGoesOnAtOnce(String departure, String legs, @TempDir Path dir)
             throws Exception {
         TransitGraph graph = GtfsTestFixtures.loadEdited(dir, "zeta", file -> file.replace("09:50:00", departure)
@@ -453,6 +442,7 @@ class ReachabilityServiceTest {
         ReachableStation end = find(query(graph, "zeta:Z1", 1, 0, 180), "zeta:Z7").orElseThrow();
 
         assertThat(end.getLegs()).extracting(JourneyLeg::getType).containsExactly(legs.split(" "));
+        assertThat(end.getLegs().getLast().getToStopId()).isEqualTo("zeta:Z7");
     }
 
     @Test

@@ -94,11 +94,8 @@ class StationChangesTest {
 
     @Test
     void entriesHalfAKilometreApartOrOfOneTrainsTwoStopsAreNotSideBySide() {
-        TestNetwork network = new TestNetwork();
-        for (Station station : List.of(stop("a:1", "Halle", 0), stop("a:2", "Halle Nord", 500),
-                stop("a:3", "Werk", 9000), stop("a:4", "Werk Tor", 9150))) {
-            network.addStationIfAbsent(station);
-        }
+        TestNetwork network = TestNetwork.of(stop("a:1", "Halle", 0), stop("a:2", "Halle Nord", 500),
+                stop("a:3", "Werk", 9000), stop("a:4", "Werk Tor", 9150));
         ride(network, "a:T1", 3600, "a:1", "a:3", "a:4");
         ride(network, "a:T2", 7200, "a:2", "a:3");
 

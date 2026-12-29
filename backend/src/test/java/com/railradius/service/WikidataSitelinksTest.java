@@ -1,9 +1,11 @@
 package com.railradius.service;
 
 import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import java.io.IOException;
 import java.net.InetAddress;
@@ -18,7 +20,6 @@ import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -56,6 +57,7 @@ class WikidataSitelinksTest {
     }
 
     @Test
+    @Timeout(10) // without the header it would wait the backoff's minute
     void aTooManyRequestsAnswerIsAskedAgainAfterItsRetryAfter() throws Exception {
         AtomicInteger calls = new AtomicInteger();
         URI service = serve(exchange -> {
@@ -68,7 +70,7 @@ class WikidataSitelinksTest {
         });
         Map<String, Map<String, String>> titles = new ConcurrentHashMap<>();
 
-        new WikidataSitelinks(service, Duration.ZERO).fetch(List.of("Q490"), EN_DE, titles::put);
+        new WikidataSitelinks(service, Duration.ofMinutes(1)).fetch(List.of("Q490"), EN_DE, titles::put);
 
         assertThat(calls).hasValue(2);
         assertThat(titles).containsExactly(Map.entry("Q490", Map.of("de", "Mailand")));
@@ -131,13 +133,9 @@ class WikidataSitelinksTest {
                 .isInstanceOf(IOException.class);
     }
 
-    private interface Handler {
-        void handle(HttpExchange exchange) throws IOException;
-    }
-
-    private URI serve(Handler handler) throws IOException {
+    private URI serve(HttpHandler handler) throws IOException {
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
-        server.createContext("/sparql", handler::handle);
+        server.createContext("/sparql", handler);
         server.start();
         return URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/sparql");
     }
@@ -146,8 +144,7 @@ class WikidataSitelinksTest {
     private static List<String> ids(HttpExchange exchange) throws IOException {
         String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
         String query = URLDecoder.decode(body.substring("query=".length()), StandardCharsets.UTF_8);
-        Matcher matcher = ITEM.matcher(query);
-        return matcher.results().map(match -> match.group(1)).toList();
+        return ITEM.matcher(query).results().map(match -> match.group(1)).toList();
     }
 
     private static String row(String id, String language, String title) {

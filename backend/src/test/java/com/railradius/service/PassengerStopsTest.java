@@ -1,6 +1,5 @@
 package com.railradius.service;
 
-import com.railradius.model.Connection;
 import com.railradius.model.Station;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -145,9 +144,8 @@ class PassengerStopsTest {
     private static void addTrip(TestNetwork network, String tripId, String serviceId, byte[] access) {
         List<String> stops = List.of("x:A", "x:B", "x:C");
         network.addTrip(tripId, stops, access, NO_INFO, serviceId, DataQuality.EXACT);
-        IntStream.range(0, stops.size() - 1).forEach(leg -> network.addConnection(Connection.builder().tripId(tripId)
-                .routeName("R").fromStopId(stops.get(leg)).toStopId(stops.get(leg + 1))
-                .departureTimeSeconds(1000 * (leg + 1)).arrivalTimeSeconds(1000 * (leg + 1) + 600).build()));
+        IntStream.range(0, stops.size() - 1).forEach(leg -> network.addLeg(tripId, stops.get(leg), stops.get(leg + 1),
+                1000 * (leg + 1), 1000 * (leg + 1) + 600));
     }
 
     private static ServiceDays days(int epochDay) {
