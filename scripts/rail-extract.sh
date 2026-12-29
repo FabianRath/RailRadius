@@ -66,8 +66,7 @@ want "$names" "${NAMES_FILTER[@]}"
 echo "Writing ${due[0]}${due[1]:+ and ${due[1]}}"
 jar=$(backend_jar)
 # Its log to stderr, so that stdout says only what is written
-java -Xmx3g -cp "$(native_path "$jar")" -Dloader.main=com.railradius.service.OsmExtractFilter \
-  org.springframework.boot.loader.launch.PropertiesLauncher "$(native_path "$src")" "${options[@]}" >&2
+java_tool "$jar" OsmExtractFilter -Xmx3g "$(native_path "$src")" "${options[@]}" >&2
 for copy in "${due[@]}"; do
   if [[ "$copy" == "$rail" ]]; then finish "$rail" "${RAIL_FILTER[@]}"; else finish "$names" "${NAMES_FILTER[@]}"; fi
 done

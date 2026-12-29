@@ -1,8 +1,19 @@
 # Sourced by the scripts that run a build tool of the backend, from the repo root.
 source "$(dirname "${BASH_SOURCE[0]}")/work-lock.sh"
 
+# The countries the map files of the dev area cover (Geofabrik's names)
+DEV_AREA="austria hungary slovakia"
+
 # The path as Java reads it: with its drive letter on Windows
 native_path() { cygpath -m "$1" 2> /dev/null || echo "$1"; }
+
+# java_tool <jar> <class of com.railradius.service> "<JVM options>" <arguments>...: runs a tool of the backend
+java_tool() {
+  local jar=$1 class=$2 options=$3
+  shift 3
+  java $options -cp "$(native_path "$jar")" -Dloader.main="com.railradius.service.$class" \
+    org.springframework.boot.loader.launch.PropertiesLauncher "$@"
+}
 
 # A file's size and time, which stand for its content where hashing it would take too long
 file_state() { stat -L -c '%s %.9Y' "$1"; }

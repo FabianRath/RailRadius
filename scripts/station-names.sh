@@ -19,7 +19,7 @@ if [[ "${1:-}" == europe ]]; then
 elif [[ "${1:-}" == world ]]; then
   NAMES="planet"
 else
-  NAMES="austria hungary slovakia"
+  NAMES=$DEV_AREA
 fi
 
 hold_lock "$WORK/.lock"
@@ -33,5 +33,5 @@ catalogues=("${catalogues[@]##*/}")
 languages=$(IFS=,; echo "${catalogues[*]%.js}")
 mkdir -p "$(dirname "$TITLES")"
 jar=$(backend_jar)
-java -Xmx2g -cp "$(native_path "$jar")" -Dloader.main=com.railradius.service.StationNameSources \
-  org.springframework.boot.loader.launch.PropertiesLauncher "$(native_path "$TITLES")" "$(native_path "$DATA")"   "$languages" "${extracts[@]}"
+java_tool "$jar" StationNameSources -Xmx2g "$(native_path "$TITLES")" "$(native_path "$DATA")" "$languages" \
+  "${extracts[@]}"

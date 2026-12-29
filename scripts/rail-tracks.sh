@@ -18,7 +18,7 @@ if [[ "${1:-}" == europe ]]; then
 elif [[ "${1:-}" == world ]]; then
   NAMES="europe planet"
 else
-  NAMES="austria hungary slovakia"
+  NAMES=$DEV_AREA
 fi
 hold_lock "$WORK/.lock"
 extracts=()
@@ -30,6 +30,5 @@ for name in $NAMES; do
 done
 jar=$(backend_jar)
 # Writes the network next to the file and swaps it in, then its build info (#156). 2.2 GB are live at the world's peak
-java -Xmx3g -cp "$(native_path "$jar")" -Dloader.main=com.railradius.service.TrackNetworkExtract \
-  org.springframework.boot.loader.launch.PropertiesLauncher "$(native_path "$OUT")" "${extracts[@]}"
+java_tool "$jar" TrackNetworkExtract -Xmx3g "$(native_path "$OUT")" "${extracts[@]}"
 echo "Track network in $OUT: $(du -sh "$OUT" | cut -f1)"
