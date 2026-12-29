@@ -19,7 +19,6 @@ import com.railradius.service.StationSearchIndex;
 import com.railradius.service.TransitGraph;
 import com.railradius.service.UsageCounts;
 import jakarta.servlet.http.HttpServletRequest;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -44,10 +43,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-
 @RestController
 @RequestMapping("/api")
-@Slf4j
 public class RailRadiusController {
 
     // A stream may take this many times the longest a search can wait and run (SearchAdmission.longestWait), for
