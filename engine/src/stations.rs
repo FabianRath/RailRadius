@@ -33,7 +33,7 @@ fn array<'a>(bytes: usize, stations: impl Iterator<Item = Result<Station<'a>, St
 #[inline(never)]
 fn station_json(json: &mut String, station: &Station) {
     json.push_str("{\"stopId\":");
-    text(json, Some(station.id));
+    text(json, Some(&station.id));
     json.push_str(NAME);
     text(json, station.name);
     json.push_str(COUNTRY);
@@ -80,7 +80,8 @@ mod tests {
     use super::*;
 
     fn station<'a>(id: &'a str, name: Option<&'a str>, latitude: Option<f64>) -> Result<Station<'a>, String> {
-        Ok(Station { id, name, country: name.map(|_| "AT"), latitude, longitude: latitude.map(|_| 16.0) })
+        let (id, country) = (id.to_string(), name.map(|_| "AT"));
+        Ok(Station { id, name, country, latitude, longitude: latitude.map(|_| 16.0) })
     }
 
     #[test]
@@ -91,7 +92,8 @@ mod tests {
         ];
         assert_eq!(array(0, stations.into_iter()).unwrap(),
                    "[{\"stopId\":\"austria:1\",\"stopName\":\"Wien \\\"Hbf\\\"\\\\\\u0001\",\
-                    \"country\":\"AT\",\"latitude\":48.18518412345,\"longitude\":16},\
+                    \"country\":\"AT\",\"latitude\":48.18518412345,\
+                    \"longitude\":16},\
                     {\"stopId\":\"x:2\",\"stopName\":null,\"country\":null,\"latitude\":null,\
                     \"longitude\":null}]");
     }

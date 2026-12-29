@@ -206,7 +206,7 @@ final class GtfsTestFixtures {
                                                          CountryLocator countryLocator, String... feedFolders)
             throws IOException {
         Path gtfsDir = zipFeeds(tempDir, feedFolders);
-        return new GtfsDataService(graph, feedLoader,
+        return new GtfsDataService(graph,
                 new GtfsStoreBuilder(feedLoader, new StationSanity(countryLocator, binaryCacheStore(tempDir)),
                         new StationDeduplicator(countryLocator), new NetworkRegions(), new StationDisplayNames(),
                         engineLimits(), binaryCacheStore(tempDir)),

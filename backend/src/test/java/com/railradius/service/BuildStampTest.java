@@ -72,6 +72,15 @@ class BuildStampTest {
     }
 
     @Test
+    void aStampCutOffInAFilesLineNeedsABuild() throws IOException {
+        Path stampFile = tempDir.resolve("network.bin.stamp");
+        String whole = Files.readString(stampFile);
+        Files.writeString(stampFile, whole.substring(0, whole.lastIndexOf('\t')));
+
+        assertThat(stamp("de,en", extract, other).isOf(built, TODAY)).isFalse();
+    }
+
+    @Test
     void anOutputPastItsLastDayNeedsABuild() throws IOException {
         assertThat(stamp("de,en", extract, other).isOf(built, TODAY.plusDays(1))).isFalse();
     }

@@ -24,6 +24,7 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.offset;
+import static org.assertj.core.api.Assertions.tuple;
 
 class BrowserDataFileTest {
 
@@ -210,6 +211,56 @@ class BrowserDataFileTest {
                 new int[] {oneDay, everyDay}, new byte[2]);
         TimetableStore store = TimetableStore.of(parts, new long[] {0b001011});
         assertThat(searchView(writeAndReadHandBuilt(store).store())).containsExactlyElementsOf(searchView(store));
+    }
+
+    // A zero byte ends each of the file's texts, so one inside a text is left out
+    @Test
+    void aZeroByteInAStationTextIsLeftOut() throws IOException {
+        TimetableStore.Parts parts = BrowserDataReader.withoutTripNames(StationTable.of(List.of("x:A")),
+                new int[] {0}, new int[0], new int[0], new int[0], EventAccess.allOpen(0),
+                new DayPatterns.Builder().build(), new int[0], new byte[0]);
+        TimetableStore store = TimetableStore.of(parts, new long[0]);
+        Station station = Station.builder().id("x:A").name("Wi\0en").country("A\0T").build();
+        ServedGraph served = new ServedGraph(Map.of("x:A", station), TripInfos.EMPTY, store, List.of(),
+                StationSearchIndex.Index.EMPTY, LineNetwork.timetabled(store));
+        Path file = tempDir.resolve("browser-data.bin");
+
+        BrowserDataFile.write(served, StoreRegion.of(served).getFirst(), List.of(), file);
+
+        assertThat(BrowserDataReader.read(file).stations()).extracting(Station::getName, Station::getCountry)
+                .containsExactly(tuple("Wien", "AT"));
+    }
+
+    // IDs that share the first bytes of a character, a stop twice in a row, and more time profiles in turn than a
+    // sequence's list of recent ones holds, some of them again right away
+    @Test
+    void sharedCharacterStartsRepeatedStopsAndManyProfilesInTurnReadBackExactly() throws IOException {
+        List<String> ids = List.of("x:é", "x:è", "x:😀", "x:😂");
+        int[] stops = {0, 0, 1, 1, 2, 3, 0};
+        int[] profiles = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 9, 9, 8, 0, 5};
+        int events = profiles.length * stops.length;
+        int[] firstEvents = IntStream.rangeClosed(0, profiles.length).map(trip -> trip * stops.length).toArray();
+        int[] stations = IntStream.range(0, events).map(event -> stops[event % stops.length]).toArray();
+        int[] arrivals = filled(events);
+        int[] departures = filled(events);
+        for (int event = 0; event < events; event++) {
+            int arrival = 3600 + event * 600;
+            int stop = event % stops.length;
+            if (stop > 0) arrivals[event] = arrival;
+            if (stop < stops.length - 1) departures[event] = arrival + 60 * (1 + profiles[event / stops.length]);
+        }
+        DayPatterns.Builder dayPatterns = new DayPatterns.Builder();
+        int[] tripDays = new int[profiles.length];
+        Arrays.fill(tripDays, dayPatterns.intern(ServiceDays.EVERY_DAY));
+        TimetableStore.Parts parts = BrowserDataReader.withoutTripNames(StationTable.of(ids), firstEvents, stations,
+                departures, arrivals, EventAccess.allOpen(events), dayPatterns.build(), tripDays,
+                new byte[profiles.length]);
+        TimetableStore store = TimetableStore.of(parts, new long[events / Long.SIZE + 1]);
+
+        BrowserDataReader.BrowserData read = writeAndReadHandBuilt(store);
+
+        assertThat(read.stations()).extracting(Station::getId).containsExactlyElementsOf(ids);
+        assertThat(searchView(read.store())).containsExactlyElementsOf(searchView(store));
     }
 
     // A trip names its days in two bytes
