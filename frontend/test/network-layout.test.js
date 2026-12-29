@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { boxOf } from '../js/network-embedding.js';
 import { createLayout, isSettled, layoutProgress, stepLayout } from '../js/network-layout.js';
 
 function distance(layout, a, b) {
@@ -41,12 +42,8 @@ test('separate parts stay apart while the layout runs', () => {
 
     settle(layout);
 
-    const box = nodes => ({
-        minX: Math.min(...nodes.map(node => layout.x[node])), maxX: Math.max(...nodes.map(node => layout.x[node])),
-        minY: Math.min(...nodes.map(node => layout.y[node])), maxY: Math.max(...nodes.map(node => layout.y[node])),
-    });
-    const starBox = box([...Array(9).keys()]);
-    const lineBox = box([9, 10, 11]);
+    const starBox = boxOf([...Array(9).keys()], layout.x, layout.y);
+    const lineBox = boxOf([9, 10, 11], layout.x, layout.y);
     const gapX = Math.max(lineBox.minX - starBox.maxX, starBox.minX - lineBox.maxX);
     const gapY = Math.max(lineBox.minY - starBox.maxY, starBox.minY - lineBox.maxY);
     assert.ok(Math.max(gapX, gapY) >= 6 * 30 - 1e-9);
