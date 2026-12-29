@@ -2,8 +2,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# Lines of the CSS and JS files with their comment blocks blanked out, then the colour literals among them
-if find frontend/css frontend/js -type f \( -name '*.css' -o -name '*.js' \) ! -path frontend/css/tokens.css -exec awk '
+# Lines of the CSS and JS files with their comment blocks blanked out, then the colour literals among them. Read into a
+# variable first, so that a failing find or awk ends the script instead of looking like no hits
+code_lines=$(find frontend/css frontend/js -type f \( -name '*.css' -o -name '*.js' \) ! -path frontend/css/tokens.css \
+  -exec awk '
   FNR == 1 { inside_comment = 0 }
   {
     remainder = $0
@@ -32,9 +34,9 @@ if find frontend/css frontend/js -type f \( -name '*.css' -o -name '*.js' \) ! -
     }
     print FILENAME ":" FNR ":" code
   }
-' {} + \
-  | grep -E "(^|[:(, '\"\`])#[0-9a-fA-F]{3,8}\b|(rgba?|hsla?)\(\s*[0-9.]" \
-  | grep -vE '^[^:]+:[0-9]+:[[:space:]]*(//|<!--)'; then
+' {} +)
+if grep -aE "(^|[:(, '\"\`])#[0-9a-fA-F]{3,8}\b|(rgba?|hsla?)\(\s*[0-9.]" <<< "$code_lines" \
+  | grep -avE '^[^:]+:[0-9]+:[[:space:]]*(//|<!--)'; then
   echo "Guideline check failed: frontend colours must use design tokens." >&2
   exit 1
 fi

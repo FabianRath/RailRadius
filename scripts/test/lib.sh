@@ -17,8 +17,9 @@ stub() {
   chmod +x "$path"
 }
 
-# A date that counts, so that runs within one second still name their folders apart; %F, a report's day, is the real one
+# A date that counts, so that runs within one second still name their folders apart: each call is a second later than the
+# one before, in the format asked for
 stub_counting_date() {
-  stub date "[[ \$1 != +%F ]] || exec '$(command -v date)' +%F
-n=\$(( \$(cat '$bin/.date-count' 2> /dev/null || echo 0) + 1 )); echo \$n > '$bin/.date-count'; printf '%06d\\n' \$n"
+  stub date "n=\$(( \$(cat '$bin/.date-count' 2> /dev/null || echo 0) + 1 )); echo \$n > '$bin/.date-count'
+exec '$(command -v date)' -d \"@\$((1700000000 + n))\" \"\$@\""
 }
