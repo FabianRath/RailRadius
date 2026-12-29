@@ -79,8 +79,7 @@ record StoreSummary(Map<String, ServedPlace> stations, Map<String, Integer> trai
                         SearchOptions.DEFAULT_MIN_TRANSFER_MINUTES,
                         SearchOptions.DEFAULT_MAX_TRANSFER_MINUTES, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS);
                 search.search(options, NativeReachabilitySearch.NO_DEADLINE, roundPaths -> {})
-                        .forEachStation((stationId, paths) ->
-                                minutes.put(stationId, paths.getFirst().durationMinutes()));
+                        .forEachStation((stationId, path) -> minutes.put(stationId, path.durationMinutes()));
                 minutesByStart.put(startId, minutes);
             }
         } finally {

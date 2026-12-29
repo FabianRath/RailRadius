@@ -34,7 +34,7 @@ class NativeReachabilitySearchTest {
 
         CompactResult result = search(GtfsTestFixtures.load(tempDir, "alpha", "beta"), START_ID, 3, rounds);
 
-        Map<String, List<CompactResult.PathSummary>> handedOut = new HashMap<>();
+        Map<String, CompactResult.PathSummary> handedOut = new HashMap<>();
         int previousTransfers = -1;
         for (Map<String, CompactResult.PathSummary> round : rounds) {
             List<Integer> transfers = round.values().stream()
@@ -42,9 +42,9 @@ class NativeReachabilitySearchTest {
             assertThat(transfers).hasSize(1);
             assertThat(transfers.getFirst()).isGreaterThan(previousTransfers);
             previousTransfers = transfers.getFirst();
-            round.forEach((stopId, path) -> handedOut.computeIfAbsent(stopId, id -> new ArrayList<>()).add(path));
+            round.forEach((stopId, path) -> assertThat(handedOut.put(stopId, path)).isNull());
         }
-        Map<String, List<CompactResult.PathSummary>> found = new HashMap<>();
+        Map<String, CompactResult.PathSummary> found = new HashMap<>();
         result.forEachStation(found::put);
         found.remove(START_ID);
         assertThat(handedOut).isEqualTo(found);
@@ -90,8 +90,8 @@ class NativeReachabilitySearchTest {
         CompactResult result = search(GtfsTestFixtures.load(tempDir, "omega"), "omega:O1", 2, rounds);
 
         assertThat(rounds).noneMatch(round -> round.containsKey("omega:O1"));
-        assertThat(result.paths("omega:O1")).containsExactly(new CompactResult.PathSummary(0, 0, false, false));
-        assertThat(result.journey("omega:O1", 0).path().getConnections()).isEmpty();
+        assertThat(result.path("omega:O1")).contains(new CompactResult.PathSummary(0, 0, false, false));
+        assertThat(result.journey("omega:O1", 0).rideList().rides()).isEmpty();
     }
 
     // germany:GK is not in the first store, so a search on its stale copy would find nothing

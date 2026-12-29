@@ -87,15 +87,13 @@ class RideListJourneysTest {
             List<String> checked = new ArrayList<>();
             for (String startId : fixture.graph().getAllStations().keySet()) {
                 CompactResult result = fixture.search(startId, SearchOptions.MAX_TRANSFERS);
-                result.forEachStation((stationId, paths) -> {
+                result.forEachStation((stationId, path) -> {
                     if (stationId.equals(startId)) return;
-                    for (CompactResult.PathSummary path : paths) {
-                        ReachableStation fromRides = fixture.journeys().journey(VISITOR,
-                                request(fixture.version(), ridesTo(result, stationId, path.transfers()))).orElseThrow();
-                        assertThat(fromRides).isEqualTo(
-                                legBuilder.toReachableStation(result, stationId, path.transfers()).orElseThrow());
-                        checked.add(startId + " " + stationId + " " + path.transfers());
-                    }
+                    ReachableStation fromRides = fixture.journeys().journey(VISITOR,
+                            request(fixture.version(), ridesTo(result, stationId, path.transfers()))).orElseThrow();
+                    assertThat(fromRides).isEqualTo(
+                            legBuilder.toReachableStation(result, stationId, path.transfers()).orElseThrow());
+                    checked.add(startId + " " + stationId + " " + path.transfers());
                 });
             }
             assertThat(checked).anyMatch(journey -> journey.endsWith(" 1"));

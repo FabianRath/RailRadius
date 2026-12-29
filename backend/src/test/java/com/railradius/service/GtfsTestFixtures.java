@@ -1,7 +1,6 @@
 package com.railradius.service;
 
 import com.railradius.dto.FlaggedStation;
-import com.railradius.model.JourneyPath;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -36,7 +35,8 @@ final class GtfsTestFixtures {
     private GtfsTestFixtures() {}
 
     /** A journey by value: {@link ServiceDays} compares its words by identity. */
-    record JourneyValue(JourneyPath path, boolean everyDay, List<Integer> epochDays) {}
+    record JourneyValue(String startId, List<CompactResult.Ride> rides, int durationMinutes, boolean everyDay,
+                        List<Integer> epochDays) {}
 
     static final int RAW_CACHE_MAX_ENTRIES = 100;
     private static final double THINNED_OUT_SHARE = 0.35;
@@ -140,14 +140,15 @@ final class GtfsTestFixtures {
         return IntStream.range(0, store.tripCount()).filter(trip -> store.tripId(trip).equals(tripId));
     }
 
-    /** Per station of the result, the journey of each of its paths in order. */
-    static Map<String, List<JourneyValue>> journeys(CompactResult result) {
-        Map<String, List<JourneyValue>> journeys = new HashMap<>();
-        result.forEachStation((stationId, paths) -> journeys.put(stationId, paths.stream()
-                .map(path -> result.journey(stationId, path.transfers()))
-                .map(journey -> new JourneyValue(journey.path(), journey.runningDays() == ServiceDays.EVERY_DAY,
-                        journey.runningDays().epochDays().boxed().toList()))
-                .toList()));
+    /** Per station of the result, the journey of its path. */
+    static Map<String, JourneyValue> journeys(CompactResult result) {
+        Map<String, JourneyValue> journeys = new HashMap<>();
+        result.forEachStation((stationId, path) -> {
+            CompactResult.Journey journey = result.journey(stationId, path.transfers());
+            ServiceDays days = journey.rideList().runningDays();
+            journeys.put(stationId, new JourneyValue(journey.startId(), journey.rideList().rides(),
+                    journey.durationMinutes(), days == ServiceDays.EVERY_DAY, days.epochDays().boxed().toList()));
+        });
         return journeys;
     }
 
@@ -330,8 +331,8 @@ final class GtfsTestFixtures {
     /** Sends each round's stations on roundSender; the app sends them on another thread. */
     static ReachabilityService reachabilityService(TransitGraph graph, ReachabilityCache cache,
                                                    SearchAdmission admission, Executor roundSender) {
-        return new ReachabilityService(cache, admission,
-                new ReachabilityWarmer(cache, admission, WARM_CLIENT_INTERVAL_SECONDS, new SimpleMeterRegistry()),
+        return new ReachabilityService(admission, new ReachabilityWarmer(cache, admission, false, 0,
+                        WARM_CLIENT_INTERVAL_SECONDS, new SimpleMeterRegistry()),
                 new JourneyLegBuilder(), NO_TRACK_LINES, new SearchRequestValidator(graph), graph,
                 usageCounts(graph, unlimitedRateLimiter(), UNSAVED_USAGE_FILE), roundSender);
     }
@@ -411,10 +412,7 @@ final class GtfsTestFixtures {
     // Loaded once, at the first search of the run
     private static final class EngineHolder {
         // Relative to backend/, where Maven runs the tests
-        private static final Path ENGINE_DIR = Path.of("../engine/target/release");
-        private static final NativeEngine ENGINE = NativeEngine.load(ENGINE_DIR).orElseThrow(
-                () -> new IllegalStateException("No search engine library in " + ENGINE_DIR.toAbsolutePath()
-                        + ": build it with scripts/engine.sh build"));
+        private static final NativeEngine ENGINE = NativeEngine.required("../engine/target/release");
     }
 
     /** Zips the gtfs-mini feed folder to {@code zipFile}. */

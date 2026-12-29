@@ -6,22 +6,20 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+/** A leg of a trip as {@code TestNetwork} takes it. */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
 public class Connection {
     private String tripId;
-    // Position of the trip in the store; only set on a search result's connections, for the journey's trip infos
-    private int storeTrip;
     private String routeName;
     private String fromStopId;
     private String toStopId;
-    
-    // Seconds since midnight, so the BFS never parses time strings
+    // Seconds since midnight
     private int departureTimeSeconds;
     private int arrivalTimeSeconds;
-    
+
     public String getDepartureTime() {
         return GtfsTime.format(departureTimeSeconds);
     }

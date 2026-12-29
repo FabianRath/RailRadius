@@ -85,7 +85,7 @@ class UntimedLinesTest {
                 round -> round.forEach((id, path) -> untimedByRound.put(id, path.untimed())));
 
         assertThat(untimedByRound).hasSize(result.stationCount() - 1).allSatisfy((id, untimed) ->
-                assertThat(result.paths(id).getFirst().untimed()).isEqualTo(untimed));
+                assertThat(result.path(id).orElseThrow().untimed()).isEqualTo(untimed));
     }
 
     @Test
@@ -159,7 +159,7 @@ class UntimedLinesTest {
                 ? new NetworkReachSearch(graph).search(startId, MAX_TRANSFERS, round -> { })
                 : GtfsTestFixtures.search(graph).search(new SearchOptions(startId, MAX_TRANSFERS, 0, SearchOptions.MAX_TRANSFER_WAIT_MINUTES,
                 mode, SearchHorizon.FOUR_WEEKS), NativeReachabilitySearch.NO_DEADLINE, round -> { });
-        result.forEachStation((id, paths) -> transfers.put(id, paths.getFirst().transfers()));
+        result.forEachStation((id, path) -> transfers.put(id, path.transfers()));
         return transfers;
     }
 

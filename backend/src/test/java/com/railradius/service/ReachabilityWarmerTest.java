@@ -97,7 +97,7 @@ class ReachabilityWarmerTest {
     // The privacy policy (legal.html → Search limit) promises an IP address is gone 200 s after its last search
     @Test
     void aClientKeyIsKeptNoLongerThanThePrivacyPolicyAllows() {
-        assertThatThrownBy(() -> new ReachabilityWarmer(cache, admission, 201, new SimpleMeterRegistry()))
+        assertThatThrownBy(() -> new ReachabilityWarmer(cache, admission, true, 5, 201, new SimpleMeterRegistry()))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -168,9 +168,7 @@ class ReachabilityWarmerTest {
 
     private static ReachabilityWarmer warmer(ReachabilityCache cache, SearchAdmission admission, int maxTransfers,
                                              long clientIntervalSeconds, MeterRegistry meters) {
-        ReachabilityWarmer warmer = new ReachabilityWarmer(cache, admission, clientIntervalSeconds, meters);
-        ReflectionTestUtils.setField(warmer, "predictiveMaxTransfers", maxTransfers);
-        return warmer;
+        return new ReachabilityWarmer(cache, admission, true, maxTransfers, clientIntervalSeconds, meters);
     }
 
     // The client keys in memory, expired ones not yet removed included

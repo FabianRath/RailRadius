@@ -136,7 +136,7 @@ class NetworkReachSearchTest {
     private static Map<String, Integer> transfers(TransitGraph graph, String startId, int maxTransfers) {
         Map<String, Integer> transfers = new TreeMap<>();
         new NetworkReachSearch(graph).search(startId, maxTransfers, round -> { })
-                .forEachStation((stationId, paths) -> transfers.put(stationId, paths.getFirst().transfers()));
+                .forEachStation((stationId, path) -> transfers.put(stationId, path.transfers()));
         return transfers;
     }
 

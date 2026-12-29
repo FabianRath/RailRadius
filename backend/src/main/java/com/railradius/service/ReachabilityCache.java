@@ -15,7 +15,7 @@ import java.util.Optional;
 
 /**
  * The stored search results, per search. A stored result also answers every lower transfer count: it holds each
- * station's best path per transfer count. {@link SearchAdmission} fills it.
+ * station's path with the fewest changes. {@link SearchAdmission} fills it.
  */
 @Component
 @Slf4j
