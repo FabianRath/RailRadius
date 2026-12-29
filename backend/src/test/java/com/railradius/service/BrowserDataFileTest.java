@@ -175,11 +175,7 @@ class BrowserDataFileTest {
                 new int[] {TimetableStore.NO_LEG, 4200}, EventAccess.allOpen(2), dayPatterns.build(),
                 new int[] {everyDay}, new byte[1]);
         TimetableStore noneRegular = TimetableStore.of(parts, new long[1]);
-        ServedGraph served = new ServedGraph(Map.of("x:A", Station.builder().id("x:A").build(),
-                "x:B", Station.builder().id("x:B").build()), Map.of(), TripInfos.EMPTY, noneRegular, List.of(),
-                StationSearchIndex.Index.EMPTY);
-
-        assertThat(writeAndRead(served).store().isRegularDeparture(0)).isFalse();
+        assertThat(writeAndReadHandBuilt(noneRegular).store().isRegularDeparture(0)).isFalse();
     }
 
     // Trip 0 runs past midnight (seconds over 24 h) and leaves B 10 s before it arrives there: a negative difference.
@@ -196,11 +192,7 @@ class BrowserDataFileTest {
                 new int[] {noLeg, 90_000, 100_000, noLeg, 93_600, 103_600, noLeg, noLeg},
                 EventAccess.allOpen(8), dayPatterns.build(), new int[] {everyDay, everyDay, everyDay}, new byte[3]);
         TimetableStore store = TimetableStore.of(parts, new long[] {0b11011});
-        ServedGraph served = new ServedGraph(Map.of("x:A", Station.builder().id("x:A").build(),
-                "x:B", Station.builder().id("x:B").build(), "x:C", Station.builder().id("x:C").build()), Map.of(),
-                TripInfos.EMPTY, store, List.of(), StationSearchIndex.Index.EMPTY);
-
-        assertThat(searchView(writeAndRead(served).store())).containsExactlyElementsOf(searchView(store));
+        assertThat(searchView(writeAndReadHandBuilt(store).store())).containsExactlyElementsOf(searchView(store));
     }
 
     // Trip 0's times are whole minutes, trip 1's are not, and it is the only one with a rare departure
@@ -216,11 +208,7 @@ class BrowserDataFileTest {
                 new int[] {noLeg, 37_680, 39_600, noLeg, 37_801, 39_601}, EventAccess.allOpen(6), dayPatterns.build(),
                 new int[] {oneDay, everyDay}, new byte[2]);
         TimetableStore store = TimetableStore.of(parts, new long[] {0b001011});
-        ServedGraph served = new ServedGraph(Map.of("x:A", Station.builder().id("x:A").build(),
-                "x:B", Station.builder().id("x:B").build(), "x:C", Station.builder().id("x:C").build()), Map.of(),
-                TripInfos.EMPTY, store, List.of(), StationSearchIndex.Index.EMPTY);
-
-        assertThat(searchView(writeAndRead(served).store())).containsExactlyElementsOf(searchView(store));
+        assertThat(searchView(writeAndReadHandBuilt(store).store())).containsExactlyElementsOf(searchView(store));
     }
 
     // A trip names its days in two bytes
@@ -234,10 +222,8 @@ class BrowserDataFileTest {
                 IntStream.rangeClosed(0, trips).toArray(), new int[trips], filled(trips), filled(trips),
                 EventAccess.allOpen(trips), dayPatterns.build(), tripDayPattern, new byte[trips]);
         TimetableStore store = TimetableStore.of(parts, new long[trips / Long.SIZE + 1]);
-        ServedGraph served = new ServedGraph(Map.of("x:A", Station.builder().id("x:A").build()), Map.of(),
-                TripInfos.EMPTY, store, List.of(), StationSearchIndex.Index.EMPTY);
 
-        assertThatThrownBy(() -> writeAndRead(served)).isInstanceOf(IllegalStateException.class)
+        assertThatThrownBy(() -> writeAndReadHandBuilt(store)).isInstanceOf(IllegalStateException.class)
                 .hasMessage("65537 day patterns, at most 65536");
     }
 
@@ -265,6 +251,18 @@ class BrowserDataFileTest {
     private BrowserDataReader.BrowserData writeAndRead(ServedGraph served) throws IOException {
         Path file = tempDir.resolve("browser-data.bin");
         writeOnlyRegion(served, file);
+        return BrowserDataReader.read(file);
+    }
+
+    /** A hand-built store has no trip IDs to take the feeds from, so its stations are its only served data. */
+    private BrowserDataReader.BrowserData writeAndReadHandBuilt(TimetableStore store) throws IOException {
+        Map<String, Station> stations = IntStream.range(0, store.stations().size())
+                .mapToObj(station -> Station.builder().id(store.stations().id(station)).build())
+                .collect(Collectors.toMap(Station::getId, station -> station));
+        ServedGraph served = new ServedGraph(stations, Map.of(), TripInfos.EMPTY, store, List.of(),
+                StationSearchIndex.Index.EMPTY);
+        Path file = tempDir.resolve("browser-data.bin");
+        BrowserDataFile.write(served, StoreRegion.of(served).getFirst(), List.of(), file);
         return BrowserDataReader.read(file);
     }
 

@@ -12,7 +12,6 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.io.UncheckedIOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -117,13 +116,9 @@ public class BrowserDataStore {
         List<StoreRegion> regions = StoreRegion.of(served);
         Map<StoreRegion, List<FeedTimespan>> feeds = StoreRegion.feedsByRegion(served, regions);
         List<Step<BuiltRegion>> writing = regions.stream()
-                .map(region -> Step.start("browser-data-" + region.name(), () -> {
-                    try {
-                        return new BuiltRegion(region, write(served, region, feeds.get(region)));
-                    } catch (IOException e) {
-                        throw new UncheckedIOException(e);
-                    }
-                })).toList();
+                .map(region -> Step.start("browser-data-" + region.name(),
+                        () -> new BuiltRegion(region, write(served, region, feeds.get(region)))))
+                .toList();
         RuntimeException failure = null;
         for (Step<BuiltRegion> region : writing) {
             try {
