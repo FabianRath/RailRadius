@@ -73,6 +73,7 @@ class ReachabilityCacheTest {
         dataService.loadFromFiles();
 
         assertThat(cache.contains(key(1))).isFalse();
+        assertThat(cache.getStats()).containsEntry("rawPathCacheEntries", 0L);
     }
 
     // #19: a search that ran on the graph from before a reload can store its result after the reload cleared them
@@ -89,6 +90,7 @@ class ReachabilityCacheTest {
 
         assertThat(cache.get(key(2))).isEmpty();
         assertThat(cache.contains(key(1))).as("cut down from it").isFalse();
+        assertThat(cache.getStats()).containsEntry("rawPathCacheEntries", 0L);
     }
 
     // Eta's trains run for the last time on 31 January
@@ -144,6 +146,7 @@ class ReachabilityCacheTest {
 
         assertThat(now).hasValue(NEXT_DAY);
         assertThat(cache.contains(etaKey(1))).isFalse();
+        assertThat(cache.getStats()).containsEntry("rawPathCacheEntries", 0L);
     }
 
     @Test
