@@ -12,7 +12,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.Optional;
 
 import static java.lang.foreign.ValueLayout.ADDRESS;
 import static java.lang.foreign.ValueLayout.JAVA_INT;
@@ -87,18 +86,18 @@ final class NativeEngine {
         this.error = handle(linker, library, "railradius_error", FunctionDescriptor.of(ADDRESS, ADDRESS));
     }
 
-    /** The engine in the directory, which holds the library as the platform names it; empty if it is not there. */
-    static Optional<NativeEngine> load(Path directory) {
-        Path library = directory.resolve(System.mapLibraryName(LIBRARY_NAME)).toAbsolutePath();
-        if (!Files.isRegularFile(library)) return Optional.empty();
-        return Optional.of(new NativeEngine(SymbolLookup.libraryLookup(library, Arena.global())));
-    }
-
-    /** @throws IllegalStateException without the engine's library in the directory */
+    /**
+     * The engine in the directory, which holds the library as the platform names it.
+     *
+     * @throws IllegalStateException without the library there
+     */
     static NativeEngine required(String directory) {
-        return load(Path.of(directory)).orElseThrow(() -> new IllegalStateException(
-                "No search engine library in " + Path.of(directory).toAbsolutePath()
-                        + ": build it with scripts/engine.sh build, or set railradius.search.engine-dir"));
+        Path library = Path.of(directory, System.mapLibraryName(LIBRARY_NAME)).toAbsolutePath();
+        if (!Files.isRegularFile(library)) {
+            throw new IllegalStateException("No search engine library in " + library.getParent()
+                    + ": build it with scripts/engine.sh build, or set railradius.search.engine-dir");
+        }
+        return new NativeEngine(SymbolLookup.libraryLookup(library, Arena.global()));
     }
 
     /**

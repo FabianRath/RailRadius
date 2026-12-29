@@ -393,10 +393,7 @@ final class GtfsTestFixtures {
     // Loaded once, at the first search of the run
     private static final class EngineHolder {
         // Relative to backend/, where Maven runs the tests
-        private static final Path ENGINE_DIR = Path.of("../engine/target/release");
-        private static final NativeEngine ENGINE = NativeEngine.load(ENGINE_DIR).orElseThrow(
-                () -> new IllegalStateException("No search engine library in " + ENGINE_DIR.toAbsolutePath()
-                        + ": build it with scripts/engine.sh build"));
+        private static final NativeEngine ENGINE = NativeEngine.required("../engine/target/release");
     }
 
     /** Zips the gtfs-mini feed folder to {@code zipFile}. */
