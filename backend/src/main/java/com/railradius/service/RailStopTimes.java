@@ -11,9 +11,12 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.ObjIntConsumer;
 import java.util.function.Predicate;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import java.util.zip.ZipFile;
 
 /**
@@ -202,6 +205,11 @@ final class RailStopTimes {
 
     int stopCount() {
         return stops.count();
+    }
+
+    /** The raw IDs of the stops that the rows name. */
+    Stream<String> stopIds() {
+        return IntStream.range(0, stops.count()).mapToObj(stops::get).filter(Objects::nonNull);
     }
 
     /** The raw ID of a stop by its number. */

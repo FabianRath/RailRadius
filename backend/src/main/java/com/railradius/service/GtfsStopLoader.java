@@ -18,6 +18,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.zip.ZipFile;
 
 /** Loads and canonicalises a feed's stops, names and station overrides. */
@@ -131,21 +133,32 @@ public class GtfsStopLoader {
         network.setUnusedOverrides(unused);
     }
 
-    Map<String, String> buildStations(Map<String, GtfsStop> stops, String source, FeedClock clock,
-                                      StationNameCasing casing, StopNameTranslations translations,
+    static boolean hasCoordinates(GtfsStop stop) {
+        return stop.lat() != 0.0 || stop.lon() != 0.0;
+    }
+
+    /**
+     * Fills {@code stations} with the stations of the stops in {@code calledAt}; returns the station ID of every stop
+     * of those stations, also of one that no trip calls at, whose names are the station's too.
+     */
+    Map<String, String> buildStations(Map<String, GtfsStop> stops, Stream<String> calledAt, String source,
+                                      FeedClock clock, StationNameCasing casing, StopNameTranslations translations,
                                       Map<String, Station> stations) {
         String feedZone = clock == FeedClock.REFERENCE ? null : clock.zone().getId();
         Map<String, GtfsStop> validStops = new LinkedHashMap<>();
         for (GtfsStop stop : stops.values()) {
-            if (stop.lat() == 0.0 && stop.lon() == 0.0) continue;
-            validStops.put(stop.stopId(), stop);
+            if (hasCoordinates(stop)) validStops.put(stop.stopId(), stop);
         }
         Map<String, String> rawToRepresentative = mergeStops(validStops);
+        Map<String, String> canonicalByRaw = HashMap.newHashMap(validStops.size());
+        rawToRepresentative.forEach((rawId, representativeId) ->
+                canonicalByRaw.put(rawId, canonicaliseStopId(representativeId, source)));
+        Set<String> used = calledAt.map(canonicalByRaw::get).collect(Collectors.toSet());
         Map<String, String> rawToCanonical = new HashMap<>();
         for (GtfsStop stop : validStops.values()) {
-            String representativeId = rawToRepresentative.get(stop.stopId());
-            GtfsStop representative = validStops.get(representativeId);
-            String canonical = canonicaliseStopId(representativeId, source);
+            String canonical = canonicalByRaw.get(stop.stopId());
+            if (!used.contains(canonical)) continue;
+            GtfsStop representative = validStops.get(rawToRepresentative.get(stop.stopId()));
             Station station = stations.computeIfAbsent(canonical, id ->
                     Station.builder()
                             .id(id)
