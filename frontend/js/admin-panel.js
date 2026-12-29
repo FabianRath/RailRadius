@@ -5,6 +5,7 @@ import {
     clearDebugTrigger, deleteGtfsCache, fetchCacheStats, fetchGtfsLoadStatus, fetchGtfsStats, fetchUsage,
     reloadGtfs, setDebugTrigger,
 } from './api.js';
+import { initDebugOverlay, startDebugPolling, stopDebugPolling } from './debug.js';
 import { initFeeds, refreshFeedStorage, refreshFeeds } from './feeds.js';
 import { initFeedAlerts, refreshFeedAlerts } from './feed-alerts.js';
 import { initStationSanity, refreshStationSanity } from './station-sanity.js';
@@ -61,6 +62,7 @@ export function initAdminPanel() {
     closeOnBackdropClick(dialog);
     actionButtons.forEach(button => button.addEventListener('click', () => runAction(button)));
     tabs.forEach(tab => tab.addEventListener('click', () => showTab(tab.dataset.tab)));
+    initDebugOverlay();
     initFeeds();
     initFeedAlerts();
     initStationSanity();
@@ -72,11 +74,13 @@ export function initAdminPanel() {
 
 export function showAdminEntry() {
     openButton.hidden = false;
+    startDebugPolling();
 }
 
 export function hideAdminPanel() {
     openButton.hidden = true;
     dialog.close();
+    stopDebugPolling();
 }
 
 function showTab(name) {

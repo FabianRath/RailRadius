@@ -1,4 +1,4 @@
-// The From field's rules: what its text stands for, and which result the keyboard marks.
+// The From field's rules: which result a typed text stands for, and which one the keyboard marks.
 import { distanceKm } from './region-rules.js';
 import { normalized } from './result-list-rules.js';
 import { stationName } from './station-names.js';
@@ -11,11 +11,6 @@ const CLEARLY_BIGGER = 3;
 // What a typed text is in a result's names, worst first. otherName: not in them, so the search knows the station by a
 // name the page doesn't (a translation)
 const FITS = { insideWord: 0, wordStart: 1, otherName: 2, words: 3, name: 4 };
-
-/** Whether the field's text is the chosen station's name; false while none is chosen (chosenName null). */
-export function namesChosenStation(text, chosenName) {
-    return chosenName !== null && text === chosenName;
-}
 
 /**
  * The station a typed text stands for, of its search's results ({ id, name, latitude, longitude, connections }, the

@@ -1,5 +1,5 @@
 import { searchStations } from './api.js';
-import { countryBadgeHtml, escapeHtml } from './util.js';
+import { countryBadgeHtml, escapeHtml, selectForMouse } from './util.js';
 import { icon } from './icons.js';
 import { isUpdatingTimetables } from './server-status.js';
 import { t } from './i18n.js';
@@ -7,7 +7,7 @@ import { pickExampleStation } from './home-country.js';
 import { stationName } from './station-names.js';
 import { readQuery } from './query-form.js';
 import { requestModeOf } from './query.js';
-import { bestMatch, namesChosenStation, nextMarked } from './search-rules.js';
+import { bestMatch, nextMarked } from './search-rules.js';
 
 const SEARCH_DEBOUNCE_MS = 300;
 const MIN_QUERY_LENGTH = 2;
@@ -40,11 +40,11 @@ export function initSearch(onSelect) {
         debounceTimer = setTimeout(() => runSearch(searchInput.value), SEARCH_DEBOUNCE_MS);
     });
     // Selected on focus, so typing replaces the chosen station
-    searchInput.addEventListener('focus', selectForMouse);
+    searchInput.addEventListener('focus', () => selectForMouse(searchInput));
     searchInput.addEventListener('mousedown', e => {
         if (keepsSelection && document.activeElement === searchInput) {
             e.preventDefault();
-            selectForMouse();
+            selectForMouse(searchInput);
         }
         keepsSelection = false;
     });
@@ -86,7 +86,7 @@ export async function settleStation(onSelect) {
         return true;
     }
     const text = searchInput.value;
-    if (namesChosenStation(text, chosenName)) {
+    if (text === chosenName) {
         dropSearch();
         closeResults();
         return true;
@@ -111,15 +111,9 @@ function askToPick() {
         `<div class="no-results" role="status">${escapeHtml(t('board.pickStationFirst'))}</div>`);
 }
 
-/** Selects the whole text on a mouse press, whose mouseup would clear the selection again. */
-function selectForMouse() {
-    searchInput.select();
-    searchInput.addEventListener('mouseup', e => e.preventDefault(), { once: true });
-}
-
 /** Shows the chosen station's country and full name beside its name, and neither beside another text. */
 function labelField() {
-    const isNamed = namesChosenStation(searchInput.value, chosenName);
+    const isNamed = searchInput.value === chosenName;
     searchCountry.textContent = isNamed ? chosenCountry : '';
     // The field fits 99 % of the names; the rest are cut off with an ellipsis
     searchInput.title = isNamed ? chosenName : '';

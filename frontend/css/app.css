@@ -582,12 +582,6 @@ body {
     font: italic 400 18px var(--font-ui);
 }
 
-.board-count-meta {
-    display: flex;
-    align-items: baseline;
-    gap: 6px;
-}
-
 /* Wide enough for both labels, so picking a station does not shift the bar */
 .board-go {
     flex: none;
