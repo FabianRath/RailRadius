@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * What {@link StoreComparison} compares of a store: small enough to hold two of them, where two stores would need
@@ -27,9 +28,12 @@ record StoreSummary(Map<String, ServedPlace> stations, Map<String, Integer> trai
 
     private static final int MAX_TRANSFERS = 2;
 
-    /** Starts that are no station of the store are left out. */
-    static StoreSummary read(Path storeFile, List<String> startIds, LocalDate today, String engineDirectory)
-            throws IOException {
+    /**
+     * @param startIds gets the summary still without journeys and names the starts to search from; those that are no
+     *                 station of the store are left out
+     */
+    static StoreSummary read(Path storeFile, LocalDate today, String engineDirectory,
+                             Function<StoreSummary, List<String>> startIds) throws IOException {
         TransitGraph graph = TransitGraph.withToday(today);
         graph.serve(new BinaryCacheStore(storeFile.toString()).load()
                 .orElseThrow(() -> new IOException("No usable store " + storeFile)));
@@ -44,8 +48,10 @@ record StoreSummary(Map<String, ServedPlace> stations, Map<String, Integer> trai
                     station.getLongitude()));
             trainsAtStation.put(station.getId(), trains);
         }
-        return new StoreSummary(stations, trainsAtStation, trainsByFeed(store, (int) today.toEpochDay()),
-                minutesByStart(graph, startIds, engineDirectory));
+        StoreSummary summary = new StoreSummary(stations, trainsAtStation,
+                trainsByFeed(store, (int) today.toEpochDay()), Map.of());
+        return new StoreSummary(stations, trainsAtStation, summary.trainsByFeed,
+                minutesByStart(graph, startIds.apply(summary), engineDirectory));
     }
 
     private static Map<String, Integer> trainsByFeed(TimetableStore store, int today) {
@@ -56,7 +62,7 @@ record StoreSummary(Map<String, ServedPlace> stations, Map<String, Integer> trai
             trainDays.merge(StopIds.source(store.tripId(trip)), days.dayCountWithin(today, FeedProfile.DAYS),
                     Integer::sum);
         }
-        trainDays.replaceAll((source, days) -> Math.round((float) days / FeedProfile.DAYS));
+        trainDays.replaceAll((source, days) -> FeedProfile.perDay(days));
         return trainDays;
     }
 

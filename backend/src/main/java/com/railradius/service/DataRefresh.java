@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.Stream;
 
 /**
@@ -118,7 +119,7 @@ class DataRefresh {
      * served store was built from, also if this run changed none: a store may not have been deployed, or undone.
      */
     int updateFeeds(List<String> only, LocalDate today) throws IOException, InterruptedException {
-        RefreshState state = RefreshState.read(directory.resolve(STATE_FILE));
+        RefreshState state = readState();
         servedBuild().ifPresent(served ->
                 state.feeds().replaceAll((source, feed) -> feed.withoutChangesUntil(served.builtAt())));
         List<String> sources = only.isEmpty() ? registry.sources().stream().sorted().toList() : only;
@@ -130,9 +131,8 @@ class DataRefresh {
             if (feed.holdOn(today).isPresent()) continue;
             RefreshState.Feed before = state.feed(source);
             RefreshState.Feed after = updateSafely(feed, before, today);
-            state.feeds().put(source, after);
             // Written after each feed, so a run that is cut off loses nothing
-            state.write(directory.resolve(STATE_FILE));
+            save(state, source, after);
             if (after.problem() != null && !after.held()) failed++;
             if (after.changes().size() > before.changes().size()) changed++;
         }
@@ -164,7 +164,7 @@ class DataRefresh {
         } catch (IOException | RuntimeException e) {
             String problem = "Not updated: " + FeedDownloader.withoutUrls(e.toString());
             log.error("Feed {}: {}", feed.source(), problem);
-            return withProblem(before, problem, before.held(), today);
+            return before.withProblem(problem, before.held(), today);
         }
     }
 
@@ -172,7 +172,7 @@ class DataRefresh {
             throws IOException, InterruptedException {
         Path held = heldZip(feed.source());
         // A run cut off after a zip was taken over leaves the state from before
-        RefreshState.Feed before = last.held() && !Files.exists(held) ? withoutProblem(last) : last;
+        RefreshState.Feed before = last.held() && !Files.exists(held) ? last.withoutProblem() : last;
         Path download = PartFiles.partOf(held);
         Files.createDirectories(held.getParent());
         List<String> problems = new ArrayList<>();
@@ -189,7 +189,7 @@ class DataRefresh {
                 }
                 if (PUT_BACK.equals(before.problem())
                         && (fetched.unchanged() || Files.mismatch(download, held) < 0)) return before;
-                if (fetched.unchanged() && !before.held()) return withoutProblem(before);
+                if (fetched.unchanged() && !before.held()) return before.withoutProblem();
                 // A refused version is judged again: the zip in use has fewer days ahead every day
                 if (!fetched.unchanged()) Files.move(download, held, StandardCopyOption.REPLACE_EXISTING);
                 RefreshState.Feed asked = new RefreshState.Feed(urlKey, fetched.validators(), before.problem(),
@@ -198,18 +198,17 @@ class DataRefresh {
                 if (after.problem() == null || feed.urls().getLast() == registered) return after;
                 problems.add(after.problem());
             }
-            return withProblem(before, String.join("; ", problems), before.held(), today);
+            return before.withProblem(String.join("; ", problems), before.held(), today);
         } finally {
             Files.deleteIfExists(download);
         }
     }
 
     private int accept(String source, LocalDate today) throws IOException {
-        RefreshState state = RefreshState.read(directory.resolve(STATE_FILE));
+        RefreshState state = readState();
         if (!Files.exists(heldZip(source))) throw new IllegalArgumentException("No refused version of " + source);
         RefreshState.Feed after = installHeld(source, state.feed(source), today, true);
-        state.feeds().put(source, after);
-        state.write(directory.resolve(STATE_FILE));
+        save(state, source, after);
         if (after.problem() == null) return DONE;
         log.warn("{} can't be used: {}", source, after.problem());
         return HELD;
@@ -226,11 +225,9 @@ class DataRefresh {
         Files.createDirectories(heldZip(source).getParent());
         Files.move(inUse, heldZip(source), StandardCopyOption.REPLACE_EXISTING);
         Files.move(previous, inUse);
-        RefreshState state = RefreshState.read(directory.resolve(STATE_FILE));
+        RefreshState state = readState();
         RefreshState.Feed feed = state.feed(source);
-        state.feeds().put(source, new RefreshState.Feed(feed.urlKey(), feed.validators(), PUT_BACK, today, true,
-                List.of()));
-        state.write(directory.resolve(STATE_FILE));
+        save(state, source, new RefreshState.Feed(feed.urlKey(), feed.validators(), PUT_BACK, today, true, List.of()));
         return DONE;
     }
 
@@ -242,12 +239,12 @@ class DataRefresh {
         if (Files.exists(inUse) && Files.mismatch(held, inUse) < 0) {
             // A server without validators sends the same zip each time
             Files.delete(held);
-            return withoutProblem(feed);
+            return feed.withoutProblem();
         }
         Installation installation = downloader.install(source, held, inUse, today, force, this::isWorthKeeping);
         if (installation.problem() != null) {
             log.warn("Feed {} kept as it is: {}", source, installation.problem());
-            return withProblem(feed, installation.problem(), true, today);
+            return feed.withProblem(installation.problem(), true, today);
         }
         // Moved into place, except for a bundle, whose parts were
         Files.deleteIfExists(held);
@@ -255,16 +252,6 @@ class DataRefresh {
         installation.judged().forEach(judged -> changes.add(new RefreshState.Change(Instant.now(), judged.source(), force,
                 judged.verdict().notes(), judged.verdict().comparison())));
         return new RefreshState.Feed(feed.urlKey(), feed.validators(), null, null, false, changes);
-    }
-
-    private static RefreshState.Feed withoutProblem(RefreshState.Feed feed) {
-        return new RefreshState.Feed(feed.urlKey(), feed.validators(), null, null, false, feed.changes());
-    }
-
-    private static RefreshState.Feed withProblem(RefreshState.Feed feed, String problem, boolean held,
-                                                 LocalDate today) {
-        LocalDate since = feed.problemSince() == null ? today : feed.problemSince();
-        return new RefreshState.Feed(feed.urlKey(), feed.validators(), problem, since, held, feed.changes());
     }
 
     /** Of several versions since the served store was built, only the one that is in it is worth going back to. */
@@ -276,6 +263,15 @@ class DataRefresh {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    private RefreshState readState() {
+        return RefreshState.read(directory.resolve(STATE_FILE));
+    }
+
+    private void save(RefreshState state, String source, RefreshState.Feed feed) throws IOException {
+        state.feeds().put(source, feed);
+        state.write(directory.resolve(STATE_FILE));
     }
 
     private Path heldZip(String source) {
@@ -295,7 +291,7 @@ class DataRefresh {
     /** Compares the built store with the served one, which may be missing at the first run. */
     int check(LocalDate today) throws IOException {
         List<String> feeds = zipSources();
-        RefreshState state = RefreshState.read(directory.resolve(STATE_FILE));
+        RefreshState state = readState();
         StoreComparison comparison = null;
         if (Files.exists(servedStore)) {
             comparison = compare(feeds, today);
@@ -312,18 +308,19 @@ class DataRefresh {
 
     private StoreComparison compare(List<String> feeds, LocalDate today) throws IOException {
         List<String> starts = new RefreshStarts().stationIds();
-        StoreSummary before = StoreSummary.read(servedStore, starts, today, engineDirectory);
-        Path movedBefore = servedStore.resolveSibling(MovedStations.FILE_NAME);
-        // The moved IDs need the new stations, and the new summary the starts' new IDs: old and new ones are asked for
+        StoreSummary before = StoreSummary.read(servedStore, today, engineDirectory, summary -> starts);
         Map<String, String> merged = MovedStations.read(storeFile.resolveSibling(MERGED_FILE));
-        StoreSummary stationsAfter = StoreSummary.read(storeFile, List.of(), today, engineDirectory);
-        Map<String, String> moved =
-                MovedStations.between(before, stationsAfter, merged, MovedStations.read(movedBefore));
+        Map<String, String> earlier = MovedStations.read(servedStore.resolveSibling(MovedStations.FILE_NAME));
+        Map<String, String> moved = new TreeMap<>();
+        // The moved IDs need the new stations, and the new journeys the starts' new IDs
+        StoreSummary after = StoreSummary.read(storeFile, today, engineDirectory, summary -> {
+            moved.putAll(MovedStations.between(before, summary, merged, earlier));
+            return starts.stream().map(start -> moved.getOrDefault(start, start)).toList();
+        });
         MovedStations.write(storeFile.resolveSibling(MovedStations.FILE_NAME), moved);
-        StoreSummary after = StoreSummary.read(storeFile,
-                starts.stream().map(start -> moved.getOrDefault(start, start)).toList(), today, engineDirectory);
+        Set<String> gone = before.idsNotIn(after);
         log.info("Old station IDs: {} now, {} of {} gone ones found again", moved.size(),
-                before.idsNotIn(after).stream().filter(moved::containsKey).count(), before.idsNotIn(after).size());
+                gone.stream().filter(moved::containsKey).count(), gone.size());
         return StoreComparison.of(before, after, feeds, moved);
     }
 

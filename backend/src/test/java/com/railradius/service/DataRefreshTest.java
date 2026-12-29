@@ -330,6 +330,20 @@ class DataRefreshTest {
         assertThat(refresh.updateFeeds(List.of(), TODAY)).isEqualTo(DataRefresh.FAILED);
     }
 
+    // state.json outlives the jar that wrote it
+    @Test
+    void stateWithNumbersThatAreNoLongerKeptIsStillRead() throws Exception {
+        Path file = Files.writeString(tempDir.resolve("state.json"), """
+                {"feeds": {"zeta": {"urlKey": "k", "held": false, "changes": [{"takenOver": "2026-02-01T00:00:00Z",
+                "source": "zeta", "forced": false, "notes": [],
+                "comparison": {"trainDaysAfter": 28, "lostAbroad": 2, "gainedStations": 3}}]}}}
+                """);
+
+        assertThat(RefreshState.read(file).feed("zeta").changes())
+                .extracting(change -> change.comparison().trainsPerDayAfter())
+                .containsExactly(1);
+    }
+
     private void newVersion(int number) throws IOException {
         served = zeta(text -> text.replace("Zeta Hub", "Zeta Hub " + number));
         etag = "\"v" + number + "\"";
