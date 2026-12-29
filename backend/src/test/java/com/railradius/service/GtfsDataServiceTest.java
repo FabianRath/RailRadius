@@ -263,30 +263,12 @@ class GtfsDataServiceTest {
     }
 
     @Test
-    void tripsStayWholeWhenStopTimesAreReadInSmallBatches(@TempDir Path dir) throws Exception {
-        RailNetwork alpha = GtfsTestFixtures.network(dir, 1, "alpha");
-
-        assertThat(TestNetwork.stopsOnTrip(alpha, "alpha:T1")).containsExactly("alpha:A1", "alpha:A2", "alpha:A3");
-        assertThat(connection(alpha, "alpha:A2", "alpha:A3", "alpha:T1")).isPresent();
-    }
-
-    @Test
-    void interleavedStopTimesRowsSwitchOffBatching(@TempDir Path dir) throws Exception {
-        RailNetwork beta = GtfsTestFixtures.network(dir, 2, "beta");
+    void tripsWhoseStopTimesAreScatteredStayWhole(@TempDir Path dir) throws Exception {
+        RailNetwork beta = GtfsTestFixtures.network(dir, "beta");
 
         assertThat(TestNetwork.stopsOnTrip(beta, "beta:U1")).containsExactly("beta:B1", "beta:B2");
         assertThat(TestNetwork.stopsOnTrip(beta, "beta:U2")).containsExactly("beta:B1", "beta:B2");
         assertThat(TestNetwork.connections(beta, "beta:B1", "beta:B2")).hasSize(3);
-    }
-
-    @Test
-    void rowsOfATripAlreadyHandedToTheGraphAreDropped(@TempDir Path dir) throws Exception {
-        // U1 is flushed with one stop before its second row turns up, so it never becomes a trip
-        RailNetwork beta = GtfsTestFixtures.network(dir, 1, "beta");
-
-        assertThat(TestNetwork.stopsOnTrip(beta, "beta:U1")).isEmpty();
-        assertThat(TestNetwork.stopsOnTrip(beta, "beta:U2")).containsExactly("beta:B1", "beta:B2");
-        assertThat(connection(beta, "beta:B1", "beta:B2", "beta:U1")).isEmpty();
     }
 
     @Test

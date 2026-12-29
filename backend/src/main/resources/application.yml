@@ -57,8 +57,6 @@ railradius:
     # What the app serves, as primitive arrays (S20): read in well under a second. Written after each load of the
     # zips; a server needs only this file
     store-file: data/gtfs-store.bin
-    # stop_times.txt is handed to the graph in batches of this many trips, so big feeds don't hold all of it in memory
-    trip-batch-size: 100000
     # How many zips a load parses at once; they are added to the graph one by one in file-name order, so the result
     # is the same for any count. Each parsing feed holds its tables, so more threads raise the peak heap
     parse-threads: 4

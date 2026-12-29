@@ -29,10 +29,6 @@ final class ByteTable {
         keyBytes = new byte[capacity * BYTES_PER_KEY];
     }
 
-    int size() {
-        return size;
-    }
-
     /** The number of the key in {@code bytes} from {@code from} to before {@code to}, or -1 if it has none. */
     int find(byte[] bytes, int from, int to) {
         int hash = hash(bytes, from, to);
@@ -49,7 +45,7 @@ final class ByteTable {
         int known = find(bytes, from, to);
         if (known >= 0) return known;
         if (size == hashes.length) grow();
-        int start = size == 0 ? 0 : ends[size - 1];
+        int start = start(size);
         int end = start + to - from;
         if (end > keyBytes.length) keyBytes = Arrays.copyOf(keyBytes, Math.max(end, keyBytes.length * 2));
         System.arraycopy(bytes, from, keyBytes, start, to - from);

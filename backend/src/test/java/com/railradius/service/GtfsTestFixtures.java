@@ -42,7 +42,6 @@ final class GtfsTestFixtures {
     private static final double THINNED_OUT_SHARE = 0.35;
     private static final int SEARCH_PERMITS = 2;
     private static final int MAX_QUEUED_SEARCHES = 6;
-    private static final int TRIP_BATCH_SIZE = 100_000;
     // Feeds are parsed a few at a time, as in the app
     private static final int PARSE_THREADS = 3;
     private static final Executor PARALLEL_PARSE =
@@ -81,7 +80,7 @@ final class GtfsTestFixtures {
      */
     static TransitGraph loadWithWorldBorders(Path tempDir, String... feedFolders) throws IOException {
         TransitGraph graph = TransitGraph.withToday(TODAY);
-        dataService(tempDir, graph, reachabilityCache(graph), feedLoader(TRIP_BATCH_SIZE), new GtfsLoadProgress(),
+        dataService(tempDir, graph, reachabilityCache(graph), feedLoader(), new GtfsLoadProgress(),
                 WorldBorders.LOCATOR, feedFolders).loadFromFiles();
         return graph;
     }
@@ -97,12 +96,7 @@ final class GtfsTestFixtures {
 
     /** The feeds loaded and their stations merged, as a load of the app does before it builds the store. */
     static RailNetwork network(Path tempDir, String... feedFolders) throws IOException {
-        return network(tempDir, TRIP_BATCH_SIZE, feedFolders);
-    }
-
-    /** Like {@link #network(Path, String...)}, with stop_times handed over in batches of this many trips. */
-    static RailNetwork network(Path tempDir, int tripBatchSize, String... feedFolders) throws IOException {
-        return network(tempDir, tripBatchSize, countryLocator(), feedFolders);
+        return network(tempDir, countryLocator(), feedFolders);
     }
 
     /**
@@ -110,13 +104,13 @@ final class GtfsTestFixtures {
      * in the real country of its coordinates and its network gets a real region (#257).
      */
     static RailNetwork networkWithWorldBorders(Path tempDir, String... feedFolders) throws IOException {
-        return network(tempDir, TRIP_BATCH_SIZE, WorldBorders.LOCATOR, feedFolders);
+        return network(tempDir, WorldBorders.LOCATOR, feedFolders);
     }
 
-    private static RailNetwork network(Path tempDir, int tripBatchSize, CountryLocator countryLocator,
-                                       String... feedFolders) throws IOException {
+    private static RailNetwork network(Path tempDir, CountryLocator countryLocator, String... feedFolders)
+            throws IOException {
         RailNetwork network = new RailNetwork();
-        feedLoader(tripBatchSize).loadDirectory(zipFeeds(tempDir, feedFolders).toString(), network,
+        feedLoader().loadDirectory(zipFeeds(tempDir, feedFolders).toString(), network,
                 new GtfsLoadProgress(), (int) TODAY.toEpochDay());
         StationSanity stationSanity = new StationSanity(countryLocator, binaryCacheStore(tempDir));
         StationDeduplicator deduplicator = new StationDeduplicator(countryLocator);
@@ -157,7 +151,7 @@ final class GtfsTestFixtures {
     /** A GtfsDataService that loads the given feeds into the graph; nothing is loaded yet. */
     static GtfsDataService dataService(Path tempDir, TransitGraph graph, ReachabilityCache reachabilityCache,
                                        String... feedFolders) throws IOException {
-        return dataService(tempDir, graph, reachabilityCache, feedLoader(TRIP_BATCH_SIZE), new GtfsLoadProgress(),
+        return dataService(tempDir, graph, reachabilityCache, feedLoader(), new GtfsLoadProgress(),
                 feedFolders);
     }
 
@@ -169,14 +163,14 @@ final class GtfsTestFixtures {
     /** Like {@link #dataService(Path, TransitGraph, String...)}, reporting its loads to the given progress. */
     static GtfsDataService dataService(Path tempDir, TransitGraph graph, GtfsLoadProgress loadProgress,
                                        String... feedFolders) throws IOException {
-        return dataService(tempDir, graph, reachabilityCache(graph), feedLoader(TRIP_BATCH_SIZE), loadProgress,
+        return dataService(tempDir, graph, reachabilityCache(graph), feedLoader(), loadProgress,
                 feedFolders);
     }
 
     /** Like {@link #dataService(Path, TransitGraph, String...)}, parsing the feeds on feedParser. */
     static GtfsDataService dataService(Path tempDir, TransitGraph graph, Executor feedParser,
                                        String... feedFolders) throws IOException {
-        return dataService(tempDir, graph, reachabilityCache(graph), feedLoader(TRIP_BATCH_SIZE, feedParser),
+        return dataService(tempDir, graph, reachabilityCache(graph), feedLoader(feedParser),
                 new GtfsLoadProgress(), feedFolders);
     }
 
@@ -199,7 +193,7 @@ final class GtfsTestFixtures {
     /** Like {@link #dataService(Path, TransitGraph, String...)}, but its loads end as in the app. */
     static GtfsDataService collectingDataService(Path tempDir, TransitGraph graph, String... feedFolders)
             throws IOException {
-        return collectingDataService(tempDir, graph, reachabilityCache(graph), feedLoader(TRIP_BATCH_SIZE),
+        return collectingDataService(tempDir, graph, reachabilityCache(graph), feedLoader(),
                 new GtfsLoadProgress(), countryLocator(), feedFolders);
     }
 
@@ -267,14 +261,12 @@ final class GtfsTestFixtures {
         return zip;
     }
 
-    private static GtfsFeedLoader feedLoader(int tripBatchSize) {
-        return feedLoader(tripBatchSize, PARALLEL_PARSE);
+    private static GtfsFeedLoader feedLoader() {
+        return feedLoader(PARALLEL_PARSE);
     }
 
-    private static GtfsFeedLoader feedLoader(int tripBatchSize, Executor feedParser) {
-        GtfsFeedLoader feedLoader = new GtfsFeedLoader(feedParser);
-        ReflectionTestUtils.setField(feedLoader, "tripBatchSize", tripBatchSize);
-        return feedLoader;
+    private static GtfsFeedLoader feedLoader(Executor feedParser) {
+        return new GtfsFeedLoader(feedParser);
     }
 
     /** The station sanity check that a {@link #dataService} or {@link #network} in tempDir reports to. */

@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.zip.ZipFile;
 
@@ -123,6 +124,10 @@ final class RailTripReader {
         GtfsCsvReader.SharedTexts headsigns = new GtfsCsvReader.SharedTexts();
         // Thousands of trips share a headsign, and a feed may have dozens of rules for them
         Map<String, String> shownHeadsigns = new HashMap<>();
+        Map<String, Boolean> stationWords = new HashMap<>();
+        Predicate<String> isStationWord =
+                text -> stationWords.computeIfAbsent(text, StationDisplayNames::isOnlyAStationWord);
+        GtfsCsvReader.SharedTexts categories = new GtfsCsvReader.SharedTexts();
         GtfsCsvReader.SharedTexts blocks = new GtfsCsvReader.SharedTexts();
         try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "trips.txt")) {
             int routeCol = csv.column("route_id");
@@ -141,12 +146,14 @@ final class RailTripReader {
                 String routeId = routeIds.id(routeIndex);
                 RailRoute route = railRoutes.get(routeId);
                 String shortName = csv.text(shortNameCol);
-                String category = csv.text(categoryCol);
+                String category = csv.sharedText(categoryCol, categories);
                 String headsign = csv.sharedText(headsignCol, headsigns);
-                String shownHeadsign = headsign == null ? null : shownHeadsigns.computeIfAbsent(headsign,
-                        text -> shownHeadsign(source, names.english(source, text)));
-                TripInfo info = tripInfoOf(source, shortName, NAME_RULES.category(source, category), shownHeadsign,
-                        route);
+                // Not computeIfAbsent: it forgets the headsigns that the rules clear, and would run them per trip
+                if (headsign != null && !shownHeadsigns.containsKey(headsign)) {
+                    shownHeadsigns.put(headsign, shownHeadsign(source, names.english(source, headsign)));
+                }
+                TripInfo info = tripInfo(source, shortName, NAME_RULES.category(source, category),
+                        shownHeadsigns.get(headsign), route, isStationWord);
                 String quality = csv.text(qualityCol);
                 String serviceId = csv.sharedText(serviceCol, services);
                 counter.count(routeId, tripId, serviceId);
@@ -172,23 +179,18 @@ final class RailTripReader {
         return names;
     }
 
+    static String shownHeadsign(String source, String tripHeadsign) {
+        return STATION_NAME_RULES.apply(source, NAME_RULES.headsign(source, tripHeadsign));
+    }
+
     /**
      * The train number and direction as passengers see them. Some feeds have the number in the headsign (SNCF) or in
      * front of it (TCDD), or a route in the number's place (Elron), or only "Hauptbahnhof" for a direction; the
      * headsign is then null, and the trip's last station names the direction. Sweden's names its routes by the train
-     * number.
+     * number. {@code headsign} is the trip's as {@link #shownHeadsign} has it.
      */
-    static TripInfo tripInfo(String source, String tripShortName, String tripCategory, String tripHeadsign,
-                             RailRoute route) {
-        return tripInfoOf(source, tripShortName, tripCategory, shownHeadsign(source, tripHeadsign), route);
-    }
-
-    private static String shownHeadsign(String source, String tripHeadsign) {
-        return STATION_NAME_RULES.apply(source, NAME_RULES.headsign(source, tripHeadsign));
-    }
-
-    private static TripInfo tripInfoOf(String source, String tripShortName, String tripCategory, String headsign,
-                                       RailRoute route) {
+    static TripInfo tripInfo(String source, String tripShortName, String tripCategory, String headsign,
+                             RailRoute route, Predicate<String> isStationWord) {
         String shortName = NAME_RULES.number(source, tripShortName);
         if (shortName != null && !HAS_DIGIT.matcher(shortName).find()) shortName = null;
         if (headsign != null && DIGITS.matcher(headsign).matches()) {
@@ -198,7 +200,7 @@ final class RailTripReader {
             headsign = null;
         }
         if (headsign == null) headsign = route.direction();
-        if (headsign != null && StationDisplayNames.isOnlyAStationWord(headsign)) headsign = null;
+        if (headsign != null && isStationWord.test(headsign)) headsign = null;
         if (shortName == null && route.category() != null) shortName = route.name();
         return new TripInfo(trainNumber(shortName, tripCategory, route.category()), headsign,
                 NAME_RULES.operator(source, route.operator()));

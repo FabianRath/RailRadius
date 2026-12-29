@@ -1,23 +1,18 @@
 package com.railradius.service;
 
+import com.railradius.dto.RemovedStation;
 import com.railradius.model.Station;
-import com.railradius.service.GtfsTripLoader.FeedTables;
+import com.railradius.service.RailTripReader.RailRoute;
 import com.railradius.service.RailTripReader.RailTrip;
-import com.railradius.util.Coordinates;
-import com.railradius.util.GtfsTime;
 import com.railradius.util.StopIds;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.BitSet;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Set;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 
 /**
  * Makes a feed's {@link FeedTrips} of its stop times, trip by trip: drops coaches and trips with placeholder times,
@@ -31,16 +26,17 @@ final class FeedTripBuilder {
     static final String PART_SEPARATOR = "@";
     private static final String CUT_SEPARATOR = "~";
     private static final String HEADWAY_SEPARATOR = "~h";
-    private static final int MAX_TOO_FAST_HOPS = 2;
-    // Two stops this near are less than 19 km apart, too short a hop to be too fast (StationSanity)
-    private static final double SHORT_HOP_DEG = 0.12;
 
-    /**
-     * A raw stop as the feed's trips need it; station is null for one without a place. A coach rule drops the trips
-     * that call there, a cut rule cuts them, and at the end of a cut edge the next stop decides.
-     */
-    private record Stop(String rawId, Station station, int number, boolean hidden, NotRailRules.Rule coachRule,
-                        NotRailRules.Rule cutRule, boolean endsCutEdge) {}
+    /** theoretical: only the theoretical mode rides the feed's trips, as it is expired (#280). */
+    record FeedTables(String source, FeedClock clock, Map<String, RailRoute> routes,
+                      Map<String, RailTrip> trips, Map<String, ServiceDays> services,
+                      Map<String, String> rawToCanonicalStop, Map<String, Station> stations,
+                      Set<String> hiddenRawStops, Map<String, NotRailRules.Rule> notRailTrips,
+                      Map<String, NotRailRules.Rule> coachStops, TripFrequencies frequencies,
+                      boolean theoretical) {}
+
+    /** The feed's trips, and the stations that only dropped trips served, in the order they were found. */
+    record Result(FeedTrips trips, List<RemovedStation> removed) {}
 
     private record ClockMove(ServiceDays days, int earliestSeconds) {}
 
@@ -52,29 +48,26 @@ final class FeedTripBuilder {
     private final Set<String> cutEdgeStops;
     private final boolean movesTimes;
     // By their numbers in the rows
-    private final Stop[] stops;
+    private final TripStopTimes.Stop[] stops;
     private final Map<String, Integer> stationNumbers = new HashMap<>();
     private final List<Station> stations = new ArrayList<>();
     private final Map<ClockMove, List<FeedClock.Part>> clockParts = new HashMap<>();
     private final TripColumns columns = new TripColumns();
     private final Map<NotRailRules.Rule, Integer> coachTrips = new HashMap<>();
+    // Raw stop ID -> the rule for it. A concurrent map: its order is that of the report on removed stations
+    private final Map<String, NotRailRules.Rule> notRailStops = new ConcurrentHashMap<>();
 
-    // The trip in hand: its first `count` stops
-    private int count;
-    private Stop[] stop = new Stop[0];
-    private int[] sequences;
-    private int[] arrivals;
-    private int[] departures;
-    private byte[] access;
+    private final TripStopTimes inHand = new TripStopTimes();
 
+    private int tripCount;
     private int legsAdded;
     private int skippedNoStation;
     private int droppedTooFast;
 
-    FeedTripBuilder(FeedTables tables, RailStopTimes rows, NotRailRules notRailRules, boolean keepsVehicleRuns) {
+    private FeedTripBuilder(FeedTables tables, RailStopTimes rows, NotRailRules notRailRules, boolean keepsVehicleRuns) {
         this.tables = tables;
         this.rows = rows;
-        this.stops = new Stop[rows.stopCount()];
+        this.stops = new TripStopTimes.Stop[rows.stopCount()];
         this.notRailRules = notRailRules;
         this.keepsVehicleRuns = keepsVehicleRuns;
         this.cutStops = notRailRules.cutStops(tables.source());
@@ -82,34 +75,25 @@ final class FeedTripBuilder {
         this.movesTimes = !tables.clock().zone().equals(FeedClock.REFERENCE_ZONE);
     }
 
-    /** Adds a batch of trips by their raw IDs, in the order of the map; returns how many legs they have. */
-    int add(Map<String, TripRows> rowsByTrip) {
-        int legsBefore = legsAdded;
-        skippedNoStation = 0;
-        droppedTooFast = 0;
-        rowsByTrip.forEach(this::addTrip);
-        if (droppedTooFast > 0) {
-            log.warn("  Batch: {} trips dropped for placeholder times (hops faster than any train)", droppedTooFast);
-        }
-        if (skippedNoStation > 0) {
-            log.warn("  Batch: {} edges added, {} stop times without a station left out", legsAdded - legsBefore,
-                    skippedNoStation);
-        }
-        return legsAdded - legsBefore;
+    /** Makes the trips of the rows' rail trips that the tables have, and finds the stops of the dropped ones. */
+    static Result build(FeedTables tables, RailStopTimes rows, NotRailRules notRailRules, boolean keepsVehicleRuns,
+                        List<SeatTransfers.Pair> seatTransfers) {
+        FeedTripBuilder builder = new FeedTripBuilder(tables, rows, notRailRules, keepsVehicleRuns);
+        rows.forEachTrip(tables.trips()::containsKey, builder::addTrip, (tripId, stopId) ->
+                builder.notRailStops.putIfAbsent(stopId, tables.notRailTrips().get(tripId)));
+        builder.logDropped();
+        return new Result(FeedTrips.of(builder.columns, builder.stations, seatTransfers), builder.removedStations());
     }
 
-    /** How many trips each rule on coach stops dropped, by the rule. */
-    Map<NotRailRules.Rule, Integer> coachTrips() {
-        return coachTrips;
-    }
-
-    private void addTrip(String rawTripId, TripRows tripRows) {
-        take(tripRows);
+    /** Adds a trip by its raw ID and the first run of its rows. */
+    private void addTrip(String rawTripId, int firstRun) {
+        tripCount++;
+        inHand.take(rows, firstRun, this::stopOf);
         if (isCoach()) return;
-        sortBySequence();
-        fillUntimedStops();
-        takeDayOffLateArrivals();
-        if (hasPlaceholderTimes()) {
+        inHand.sortBySequence();
+        inHand.fillUntimedStops();
+        inHand.takeDayOffLateArrivals();
+        if (inHand.hasPlaceholderTimes()) {
             droppedTooFast++;
             log.debug("  Dropped trip {}: placeholder times, hops faster than any train", rawTripId);
             return;
@@ -127,169 +111,61 @@ final class FeedTripBuilder {
             }
             for (int departureSeconds : headwayDepartures) {
                 addRun(trip, partId + HEADWAY_SEPARATOR + departureSeconds, part[0], part[1],
-                        departureSeconds - departures[0], false);
+                        departureSeconds - inHand.departures[0], false);
             }
         }
     }
 
     private boolean isCoach() {
-        for (int i = 0; i < count; i++) {
-            NotRailRules.Rule rule = stop[i].coachRule();
+        for (int i = 0; i < inHand.count; i++) {
+            NotRailRules.Rule rule = inHand.stop[i].coachRule();
             if (rule == null) continue;
             coachTrips.merge(rule, 1, Integer::sum);
-            for (int k = 0; k < count; k++) tables.notRailStops().putIfAbsent(stop[k].rawId(), rule);
+            for (int k = 0; k < inHand.count; k++) notRailStops.putIfAbsent(inHand.stop[k].rawId(), rule);
             return true;
         }
         return false;
     }
 
-    /** Takes the trip's stop times in hand, without those at hidden stops, in the order of the file. */
-    private void take(TripRows tripRows) {
-        count = 0;
-        for (int range = 0; range < tripRows.rangeCount(); range++) {
-            int rowCount = tripRows.endRow(range) - tripRows.firstRow(range);
-            if (stop.length < count + rowCount) growTo(2 * (count + rowCount));
-            for (int row = tripRows.firstRow(range); row < tripRows.endRow(range); row++) {
-                Stop at = stopOf(rows.stop(row));
-                if (at.hidden()) continue;
-                stop[count] = at;
-                sequences[count] = rows.sequence(row);
-                arrivals[count] = rows.arrivalSeconds(row);
-                departures[count] = rows.departureSeconds(row);
-                access[count++] = rows.access(row);
-            }
-        }
-    }
-
-    private void growTo(int capacity) {
-        stop = Arrays.copyOf(stop, capacity);
-        sequences = sequences == null ? new int[capacity] : Arrays.copyOf(sequences, capacity);
-        arrivals = arrivals == null ? new int[capacity] : Arrays.copyOf(arrivals, capacity);
-        departures = departures == null ? new int[capacity] : Arrays.copyOf(departures, capacity);
-        access = access == null ? new byte[capacity] : Arrays.copyOf(access, capacity);
-    }
-
-    /** By insertion, as nearly every trip is in order; stops with one sequence number stay in the order of the file. */
-    private void sortBySequence() {
-        for (int i = 1; i < count; i++) {
-            int sequence = sequences[i];
-            if (sequences[i - 1] <= sequence) continue;
-            Stop moved = stop[i];
-            int arrival = arrivals[i];
-            int departure = departures[i];
-            byte stopAccess = access[i];
-            int to = i;
-            for (; to > 0 && sequences[to - 1] > sequence; to--) {
-                stop[to] = stop[to - 1];
-                sequences[to] = sequences[to - 1];
-                arrivals[to] = arrivals[to - 1];
-                departures[to] = departures[to - 1];
-                access[to] = access[to - 1];
-            }
-            stop[to] = moved;
-            sequences[to] = sequence;
-            arrivals[to] = arrival;
-            departures[to] = departure;
-            access[to] = stopAccess;
-        }
-    }
-
-    private Stop stopOf(int number) {
+    private TripStopTimes.Stop stopOf(int number) {
         if (stops[number] == null) stops[number] = stopOf(rows.stopId(number));
         return stops[number];
     }
 
-    private Stop stopOf(String rawId) {
+    private TripStopTimes.Stop stopOf(String rawId) {
         String stationId = tables.rawToCanonicalStop().get(rawId);
         Station station = stationId == null ? null : tables.stations().get(stationId);
         int number = station == null ? StationEdges.UNKNOWN : stationNumbers.computeIfAbsent(stationId, id -> {
             stations.add(station);
             return stations.size() - 1;
         });
-        return new Stop(rawId, station, number, tables.hiddenRawStops().contains(rawId),
+        return new TripStopTimes.Stop(rawId, station, number, tables.hiddenRawStops().contains(rawId),
                 tables.coachStops().get(rawId), cutStops.get(rawId), cutEdgeStops.contains(rawId));
-    }
-
-    private void fillUntimedStops() {
-        boolean allTimed = true;
-        for (int i = 0; i < count; i++) {
-            allTimed &= arrivals[i] != UntimedStops.NO_TIME && departures[i] != UntimedStops.NO_TIME;
-        }
-        if (allTimed) return;
-        int[] filledArrivals = Arrays.copyOf(arrivals, count);
-        int[] filledDepartures = Arrays.copyOf(departures, count);
-        double[] gapMeters = new double[count];
-        for (int i = 1; i < count; i++) {
-            if (stop[i - 1].station() != null && stop[i].station() != null) {
-                gapMeters[i] = stop[i - 1].station().metersTo(stop[i].station());
-            }
-        }
-        UntimedStops.fill(filledArrivals, filledDepartures, gapMeters);
-        int kept = 0;
-        for (int i = 0; i < count; i++) {
-            if (filledArrivals[i] == UntimedStops.NO_TIME) continue;
-            stop[kept] = stop[i];
-            access[kept] = access[i];
-            arrivals[kept] = filledArrivals[i];
-            departures[kept++] = filledDepartures[i];
-        }
-        count = kept;
-    }
-
-    /**
-     * China's feed gives the arrival of some trains that stand at a station over midnight a day too late (47:50, then
-     * a departure at 24:09), which would make every journey past that stop a day longer. An arrival after its own
-     * departure loses a day if it then lies between the departure of the stop before and its own.
-     */
-    private void takeDayOffLateArrivals() {
-        for (int i = 1; i < count; i++) {
-            int dayEarlier = arrivals[i] - GtfsTime.SECONDS_PER_DAY;
-            if (arrivals[i] > departures[i] && dayEarlier <= departures[i] && dayEarlier >= departures[i - 1]) {
-                arrivals[i] = dayEarlier;
-            }
-        }
-    }
-
-    private boolean hasPlaceholderTimes() {
-        int tooFastHops = 0;
-        for (int i = 1; i < count; i++) {
-            Station from = stop[i - 1].station();
-            Station to = stop[i].station();
-            if (from == null || to == null || Coordinates.areNear(from.getLatitude(), from.getLongitude(),
-                    to.getLatitude(), to.getLongitude(), SHORT_HOP_DEG)) {
-                continue;
-            }
-            if (StationSanity.fasterThanAnyTrain(from.metersTo(to), arrivals[i] - departures[i - 1])
-                    && ++tooFastHops > MAX_TOO_FAST_HOPS) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /** The trip's stops cut at places and between stops that are not rail: each part's first stop and end. */
     private List<int[]> partsOnRails() {
         List<int[]> parts = new ArrayList<>(1);
         int first = 0;
-        for (int i = 0; i < count; i++) {
-            NotRailRules.Rule stopRule = stop[i].cutRule();
+        for (int i = 0; i < inHand.count; i++) {
+            NotRailRules.Rule stopRule = inHand.stop[i].cutRule();
             if (stopRule != null) {
-                tables.notRailStops().putIfAbsent(stop[i].rawId(), stopRule);
+                notRailStops.putIfAbsent(inHand.stop[i].rawId(), stopRule);
                 if (i - first >= 2) parts.add(new int[] {first, i});
                 first = i + 1;
                 continue;
             }
-            boolean mayBeCut = i > first && stop[i - 1].endsCutEdge() && stop[i].endsCutEdge();
+            boolean mayBeCut = i > first && inHand.stop[i - 1].endsCutEdge() && inHand.stop[i].endsCutEdge();
             NotRailRules.Rule edgeRule = !mayBeCut ? null : notRailRules
-                    .cutBetween(tables.source(), stop[i - 1].rawId(), stop[i].rawId()).orElse(null);
+                    .cutBetween(tables.source(), inHand.stop[i - 1].rawId(), inHand.stop[i].rawId()).orElse(null);
             if (edgeRule != null) {
-                tables.notRailStops().putIfAbsent(stop[i - 1].rawId(), edgeRule);
-                tables.notRailStops().putIfAbsent(stop[i].rawId(), edgeRule);
+                notRailStops.putIfAbsent(inHand.stop[i - 1].rawId(), edgeRule);
+                notRailStops.putIfAbsent(inHand.stop[i].rawId(), edgeRule);
                 if (i - first >= 2) parts.add(new int[] {first, i});
                 first = i;
             }
         }
-        if (count - first >= 2) parts.add(new int[] {first, count});
+        if (inHand.count - first >= 2) parts.add(new int[] {first, inHand.count});
         return parts;
     }
 
@@ -300,16 +176,17 @@ final class FeedTripBuilder {
         int earliestSeconds = Integer.MAX_VALUE;
         int last = -1;
         for (int i = first; i < end; i++) {
-            if (stop[i].station() == null) continue;
-            if (last >= 0) earliestSeconds = Math.min(earliestSeconds, Math.min(departures[last], arrivals[i]));
+            if (inHand.stop[i].station() == null) continue;
+            if (last >= 0) {
+                earliestSeconds = Math.min(earliestSeconds, Math.min(inHand.departures[last], inHand.arrivals[i]));
+            }
             stopsWithStation++;
             last = i;
         }
         skippedNoStation += end - first - stopsWithStation;
         if (stopsWithStation < 2) return;
         legsAdded += stopsWithStation - 1;
-        String serviceId = tables.rawToCanonicalService().get(trip.serviceId());
-        ServiceDays days = serviceId == null ? ServiceDays.EVERY_DAY : tables.services().get(serviceId);
+        ServiceDays days = tables.services().getOrDefault(trip.serviceId(), ServiceDays.EVERY_DAY);
         String vehicleRun = isWholeTrip && keepsVehicleRuns ? trip.blockId() : null;
         if (!movesTimes) {
             addToColumns(trip, tripId, vehicleRun, days, first, end, shiftSeconds);
@@ -331,60 +208,53 @@ final class FeedTripBuilder {
         columns.add(tripId, trip.info(), tables.routes().get(trip.routeId()).name(), vehicleRun,
                 trip.quality().bits(tables.theoretical()), days);
         int last = end - 1;
-        while (stop[last].station() == null) last--;
+        while (inHand.stop[last].station() == null) last--;
         boolean isFirst = true;
         for (int i = first; i <= last; i++) {
-            if (stop[i].station() == null) continue;
-            columns.addStop(stop[i].number(), isFirst ? TimetableStore.NO_LEG : arrivals[i] + shiftSeconds,
-                    i == last ? TimetableStore.NO_LEG : departures[i] + shiftSeconds, access[i]);
+            if (inHand.stop[i].station() == null) continue;
+            columns.addStop(inHand.stop[i].number(),
+                    isFirst ? TimetableStore.NO_LEG : inHand.arrivals[i] + shiftSeconds,
+                    i == last ? TimetableStore.NO_LEG : inHand.departures[i] + shiftSeconds, inHand.access[i]);
             isFirst = false;
         }
     }
 
-    /** The feed's trips without those {@link WrongTimes} finds; seatTransfers name them without their parts. */
-    FeedTrips finish(List<SeatTransfers.Pair> seatTransfers) {
-        StationEdges edges = edges(columns, IntStream.range(0, columns.tripCount()).toArray());
-        BitSet dropped = WrongTimes.trips(columns, stations, edges);
-        int[] kept = IntStream.range(0, columns.tripCount()).filter(trip -> !dropped.get(trip)).toArray();
-        // A trip can bring in a station that no kept trip uses, and stops without a trip have a number here too
-        int[] newNumber = new int[stations.size()];
-        Arrays.fill(newNumber, StationEdges.UNKNOWN);
-        List<Station> used = new ArrayList<>();
-        for (int trip : kept) {
-            for (int stop = columns.firstStop(trip); stop < columns.endStop(trip); stop++) {
-                int station = columns.station(stop);
-                if (newNumber[station] != StationEdges.UNKNOWN) continue;
-                newNumber[station] = used.size();
-                used.add(stations.get(station));
-            }
+    private void logDropped() {
+        log.info("  Trips: {}, edges: {}", tripCount, legsAdded);
+        if (droppedTooFast > 0) {
+            log.warn("  {} trips dropped for placeholder times (hops faster than any train)", droppedTooFast);
         }
-        StationEdges keptEdges = new StationEdges();
-        StationEdges oldEdges = dropped.isEmpty() ? edges : edges(columns, kept);
-        for (int edge = 0; edge < oldEdges.size(); edge++) {
-            keptEdges.add(newNumber[oldEdges.from(edge)], newNumber[oldEdges.to(edge)]);
-        }
-        String[] ids = new String[columns.tripCount()];
-        for (int trip : kept) ids[trip] = columns.id(trip);
-        return new FeedTrips(used, columns.packed(inIdOrder(kept, ids), newNumber), keptEdges, SeatTransfers.ofParts(
-                seatTransfers, Arrays.stream(kept).mapToObj(trip -> ids[trip]).collect(Collectors.toSet())));
+        if (skippedNoStation > 0) log.warn("  {} stop times without a station left out", skippedNoStation);
+        logCoachTrips();
     }
 
-    private static StationEdges edges(TripColumns columns, int[] trips) {
-        StationEdges edges = new StationEdges();
-        for (int trip : trips) {
-            for (int stop = columns.firstStop(trip) + 1; stop < columns.endStop(trip); stop++) {
-                edges.add(columns.station(stop - 1), columns.station(stop));
+    /** How many trips each rule on coach stops dropped; none may mean that the feed marks its buses another way now. */
+    private void logCoachTrips() {
+        for (NotRailRules.Rule rule : notRailRules.coachStopRules(tables.source())) {
+            Integer dropped = coachTrips.get(rule);
+            if (dropped == null) {
+                log.warn("  not-rail rule {} dropped no trip", rule.text());
+            } else {
+                log.info("  not-rail rule {} dropped {} trips", rule.text(), dropped);
             }
         }
-        return edges;
     }
 
-    /** The trips by ID; of two with one ID, as where a feed gives a headway twice, the last one. */
-    private static int[] inIdOrder(int[] trips, String[] ids) {
-        int[] order = Arrays.stream(trips).boxed().sorted(Comparator.comparing(trip -> ids[trip]))
-                .mapToInt(Integer::intValue).toArray();
-        return IntStream.range(0, order.length)
-                .filter(i -> i + 1 == order.length || !ids[order[i]].equals(ids[order[i + 1]]))
-                .map(i -> order[i]).toArray();
+    private List<RemovedStation> removedStations() {
+        List<RemovedStation> removed = new ArrayList<>();
+        notRailStops.forEach((rawStopId, rule) -> {
+            String canonical = tables.rawToCanonicalStop().get(rawStopId);
+            if (canonical == null) return;
+            Station station = tables.stations().get(canonical);
+            removed.add(RemovedStation.builder()
+                    .stopId(canonical)
+                    .name(station.getName())
+                    .latitude(station.getLatitude())
+                    .longitude(station.getLongitude())
+                    .rule(rule.text())
+                    .group(rule.group())
+                    .build());
+        });
+        return removed;
     }
 }
