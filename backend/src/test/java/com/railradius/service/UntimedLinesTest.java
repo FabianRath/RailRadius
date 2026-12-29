@@ -153,6 +153,15 @@ class UntimedLinesTest {
         }
     }
 
+    @Test
+    void theStationsOfTheirOwnGetTheirCountry() {
+        LineNetwork network = new UntimedLines(LINES, GtfsTestFixtures.worldCountryLocator())
+                .joinedTo(List.copyOf(graph.getAllStations().values()), graph.timetableStore());
+
+        assertThat(network.addedStations()).extracting(Station::getId, Station::getCountry)
+                .containsExactlyInAnyOrder(tuple("osm:2", "AT"), tuple("osm:3", "AT"), tuple("osm:6", "HU"));
+    }
+
     private Map<String, Integer> transfers(String startId, NetworkMode mode) {
         Map<String, Integer> transfers = new TreeMap<>();
         CompactResult result = mode == NetworkMode.NETWORK
