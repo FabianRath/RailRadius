@@ -10,6 +10,12 @@ const PACKING_ASPECT = 1.6;
 // Space between packed parts, in links: wide enough that parts never read as linked.
 const PART_GAP_LINKS = 6;
 
+export function degreesOf(nodeCount, edges) {
+    const degrees = new Uint32Array(nodeCount);
+    for (const node of edges) degrees[node]++;
+    return degrees;
+}
+
 /** Each node's neighbours: `neighbours[offsets[node]]` up to `neighbours[offsets[node + 1]]`. */
 export function adjacencyOf(degrees, edges) {
     const offsets = new Uint32Array(degrees.length + 1);
@@ -167,7 +173,7 @@ function scaleToLinkDistance({ offsets, neighbours }, nodes, x, y, linkDistance)
     }
 }
 
-function boxOf(nodes, x, y) {
+export function boxOf(nodes, x, y) {
     const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
     for (const node of nodes) {
         box.minX = Math.min(box.minX, x[node]);

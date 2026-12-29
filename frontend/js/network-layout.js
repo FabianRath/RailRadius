@@ -2,7 +2,7 @@
 // LINK_DISTANCE and every station pushes every other away (Barnes-Hut quadtree, so ~n log n per tick). It starts
 // from `network-embedding`'s positions, so the forces only tidy the shape. DOM-free, for the worker and the tests.
 
-import { adjacencyOf, packParts, startPositions } from './network-embedding.js';
+import { adjacencyOf, boxOf, degreesOf, packParts, startPositions } from './network-embedding.js';
 
 const LINK_DISTANCE = 30;
 const CHARGE = -30;
@@ -22,12 +22,6 @@ const ALPHA_MIN = 0.001;
 const ALPHA_DECAY = 1 - Math.pow(ALPHA_MIN, 1 / 300);
 const MAX_TREE_DEPTH = 32;
 const JIGGLE = 1e-6;
-
-export function degreesOf(nodeCount, edges) {
-    const degrees = new Uint32Array(nodeCount);
-    for (const node of edges) degrees[node]++;
-    return degrees;
-}
 
 /**
  * `edges` holds each link as two consecutive node indices. `startAlpha` is how hot the forces start, 1 at most: hot
@@ -176,17 +170,7 @@ function growTree(tree) {
 }
 
 function buildTree(layout) {
-    const { x, y } = layout;
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (let node = 0; node < layout.nodeCount; node++) {
-        minX = Math.min(minX, x[node]);
-        minY = Math.min(minY, y[node]);
-        maxX = Math.max(maxX, x[node]);
-        maxY = Math.max(maxY, y[node]);
-    }
+    const { minX, minY, maxX, maxY } = boxOf(layout.order, layout.x, layout.y);
     layout.tree.length = 0;
     buildQuad(layout, 0, layout.nodeCount, minX, minY, Math.max(maxX - minX, maxY - minY, 1), 0);
 }

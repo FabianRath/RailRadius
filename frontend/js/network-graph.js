@@ -1,7 +1,6 @@
 import { fetchAdminNetworkGraph } from './api.js';
 import { icon } from './icons.js';
-import { adjacencyOf } from './network-embedding.js';
-import { degreesOf } from './network-layout.js';
+import { adjacencyOf, degreesOf } from './network-embedding.js';
 import {
     anchoredView, boundsOf, feedColours, findStations, fitView, labelledNodes, nearestNode, neighbourhood, sourceOf,
     subgraphEdges, uncrowdedLabels, zoomAt,

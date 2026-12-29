@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { adjacencyOf, startPositions } from '../js/network-embedding.js';
-import { degreesOf } from '../js/network-layout.js';
+import { adjacencyOf, degreesOf, startPositions } from '../js/network-embedding.js';
 
 function positionsOf(nodeCount, links) {
     const edges = Int32Array.from(links.flat());
@@ -11,6 +10,10 @@ function positionsOf(nodeCount, links) {
 function distance({ x, y }, a, b) {
     return Math.hypot(x[a] - x[b], y[a] - y[b]);
 }
+
+test('degrees count each link at both ends', () => {
+    assert.deepEqual([...degreesOf(3, new Int32Array([0, 1, 1, 2]))], [1, 2, 1]);
+});
 
 test('adjacency lists every link at both of its nodes', () => {
     const { offsets, neighbours } = adjacencyOf(new Uint32Array([2, 1, 1]), new Int32Array([0, 1, 2, 0]));
