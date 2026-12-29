@@ -53,6 +53,15 @@ git status --porcelain=v1 -uall
 
 There must be no remaining `??` lines. If something remains, go back to step 2.
 
+Then run the two quick checks, whatever the change touches. They read the staged files' permissions and the Java code too:
+
+```
+scripts/check-guidelines.sh
+node --test "frontend/test/*.test.js"
+```
+
+If one fails, fix the cause, stage again and run both again. That is not a git error, so the absolute rule does not apply: for scripts that Linux cannot start, run the `git update-index --chmod=+x` that the check names.
+
 ## 4. Overview and proposed message. Then wait.
 
 Gather:
