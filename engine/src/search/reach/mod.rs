@@ -22,7 +22,6 @@ use leads::Leading;
 use ride::{ByLane, NO_PIECE, Part, Piece};
 use trip_days::TripDays;
 use turn::{LeadsOn, Round, Turn};
-pub use wanted::Wanted;
 
 // In how many rounds before the last one to look whether a departure leads on: more cost more than they save
 const LIMITED_ROUNDS: usize = 2;

@@ -14,13 +14,12 @@ use super::random::Random;
 use super::search::{Path, Query, Rounds, Scratch};
 use super::tests::{STOPS_PER_TRIP, TODAY as LARGE_TODAY, columns, long_columns, run};
 use super::timetable::Timetable as Table;
-use crate::days::{Horizon, Mode, ServiceDays};
+use crate::days::{HORIZON_DAYS, Horizon, Mode, ServiceDays};
 use crate::result::ResultColumns;
 use crate::time::NO_LEG;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 const TODAY: i32 = 20_000;
-const HORIZON_DAYS: i32 = 28;
 const MAX_TRANSFERS: usize = 10;
 const DAY: i64 = 86_400;
 
@@ -184,19 +183,10 @@ fn fastest(timetable: &Timetable, max_changes: usize) -> Vec<Vec<Option<i64>>> {
         }
     }
     let mut found = Vec::new();
+    // Per station the journeys that reach it so far: arrival, minutes, and the run it arrives with
+    let mut arrivals: Vec<Vec<(i64, i64, i32, usize)>> = vec![Vec::new(); timetable.stations];
     for round in 0..=max_changes {
-        // The journeys that reach each station so far: arrival, minutes, and the run it arrives with
-        let mut arrivals: Vec<Vec<(i64, i64, i32, usize)>> = vec![Vec::new(); timetable.stations];
-        for run in &runs {
-            for (stop, call) in trains[run.train].stops.iter().enumerate().skip(1) {
-                let ends_here = call.may_alight && call.station != timetable.start;
-                if let Some(minutes) = run.minutes[stop].filter(|_| ends_here) {
-                    arrivals[call.station].push((at(run, call.arrival), minutes, run.day, run.train));
-                }
-            }
-        }
         for station in 0..timetable.stations {
-            arrivals[station].sort_unstable();
             for &(index, stop) in &boardings[station] {
                 let (train, day) = (&trains[runs[index].train], runs[index].day);
                 let departure = at(&runs[index], train.stops[stop].departure);
@@ -221,17 +211,17 @@ fn fastest(timetable: &Timetable, max_changes: usize) -> Vec<Vec<Option<i64>>> {
                 }
             }
         }
-        let mut minutes: Vec<Option<i64>> = vec![None; timetable.stations];
+        arrivals.iter_mut().for_each(Vec::clear);
         for run in &runs {
             for (stop, call) in trains[run.train].stops.iter().enumerate().skip(1) {
                 let ends_here = call.may_alight && call.station != timetable.start;
-                if let Some(journey) = run.minutes[stop].filter(|_| ends_here) {
-                    let shortest = &mut minutes[call.station];
-                    *shortest = Some(shortest.map_or(journey, |other| other.min(journey)));
+                if let Some(minutes) = run.minutes[stop].filter(|_| ends_here) {
+                    arrivals[call.station].push((at(run, call.arrival), minutes, run.day, run.train));
                 }
             }
         }
-        found.push(minutes);
+        arrivals.iter_mut().for_each(|journeys| journeys.sort_unstable());
+        found.push(arrivals.iter().map(|journeys| journeys.iter().map(|journey| journey.1).min()).collect());
     }
     found
 }

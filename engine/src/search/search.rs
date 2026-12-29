@@ -290,8 +290,8 @@ impl<'a> Search<'a> {
             let round = self.query.round(table, last, rides, Some(states));
             let work = unpoisoned(&mut work[0]);
             let cuts = reach.as_ref().expect("a first pass").round_cuts(self.round);
-            cuts[cut].for_each_wanted(table, |wanted| {
-                work.boarder.board_wanted(&round, &wanted, &mut boardings[0].all);
+            cuts[cut].for_each_wanted(table, |catches, awaited| {
+                work.boarder.board_wanted(&round, catches, awaited, &mut boardings[0].all);
             });
             self.ride_first_list();
         }
@@ -304,7 +304,7 @@ impl<'a> Search<'a> {
         let cuts = reach.as_ref().expect("a first pass").round_cuts(self.round);
         let round = self.query.round(table, last, rides, None);
         board_cuts(pool, work, boardings, cuts, |boarder, cut, boardings| {
-            cut.for_each_wanted(table, |wanted| boarder.board_wanted(&round, &wanted, boardings));
+            cut.for_each_wanted(table, |catches, awaited| boarder.board_wanted(&round, catches, awaited, boardings));
         });
     }
 

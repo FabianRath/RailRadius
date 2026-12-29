@@ -38,33 +38,23 @@ const SHAPES: [Shape; 4] = [
             starts: 2 },
 ];
 
-/// The trips' columns while they are written.
-#[derive(Default)]
-struct Trips {
-    first_event: Vec<i32>,
-    station: Vec<i32>,
-    departure: Vec<i32>,
-    arrival: Vec<i32>,
-    pattern: Vec<i32>,
-    quality: Vec<u8>,
-}
-
 fn columns(numbers: &mut Random, shape: Shape) -> Columns {
     let stations = shape.stations.0 + numbers.below(shape.stations.1);
     let count = shape.trips.0 + numbers.below(shape.trips.1);
     let patterns: Vec<ServiceDays> = (0..PATTERNS).map(|_| pattern(numbers)).collect();
-    let mut trips = Trips { first_event: vec![0], ..Trips::default() };
+    let mut columns = Columns { station_count: stations as usize, trip_first_event: vec![0], day_patterns: patterns,
+                                ..Columns::default() };
     for trip in 0..count {
         if trip > 0 && numbers.below(6) == 0 {
-            twin(numbers, &mut trips);
+            twin(numbers, &mut columns);
         } else {
-            add_trip(numbers, &mut trips, shape, stations);
+            add_trip(numbers, &mut columns, shape, stations);
         }
-        trips.first_event.push(trips.station.len() as i32);
-        trips.pattern.push(numbers.below(PATTERNS as u64) as i32);
-        trips.quality.push([0, 0, 0, 0, 0, 1, 2, 0b100, 0b101][numbers.below(9) as usize]);
+        columns.trip_first_event.push(columns.ev_station.len() as i32);
+        columns.trip_day_pattern.push(numbers.below(PATTERNS as u64) as i32);
+        columns.trip_quality.push([0, 0, 0, 0, 0, 1, 2, 0b100, 0b101][numbers.below(9) as usize]);
     }
-    let events = trips.station.len();
+    let events = columns.ev_station.len();
     // About one event in this many has its bit set
     let mut bits = |one_in: u64| {
         let mut words = vec![0u64; events.div_ceil(64)];
@@ -73,21 +63,9 @@ fn columns(numbers: &mut Random, shape: Shape) -> Columns {
         }
         words
     };
-    let (no_boarding, no_alighting) = (bits(16), bits(16));
-    let regular_departure = bits(25).iter().map(|word| !word).collect();
-    Columns {
-        station_count: stations as usize,
-        trip_first_event: trips.first_event,
-        ev_station: trips.station,
-        ev_dep_sec: trips.departure,
-        ev_arr_sec: trips.arrival,
-        no_boarding,
-        no_alighting,
-        day_patterns: patterns,
-        trip_day_pattern: trips.pattern,
-        trip_quality: trips.quality,
-        regular_departure,
-    }
+    (columns.no_boarding, columns.no_alighting) = (bits(16), bits(16));
+    columns.regular_departure = bits(25).iter().map(|word| !word).collect();
+    columns
 }
 
 /// Every day, or words that begin before or after today's and reach into any period of the whole timetable.
@@ -120,7 +98,7 @@ fn later(numbers: &mut Random, time: i32, minutes: u64) -> i32 {
     (time + step).max(0)
 }
 
-fn add_trip(numbers: &mut Random, trips: &mut Trips, shape: Shape, stations: u64) {
+fn add_trip(numbers: &mut Random, columns: &mut Columns, shape: Shape, stations: u64) {
     let longest = shape.stops;
     let stops = match numbers.below(30) {
         0 => 1,
@@ -141,24 +119,24 @@ fn add_trip(numbers: &mut Random, trips: &mut Trips, shape: Shape, stations: u64
             };
             time = later(numbers, time, 30);
         }
-        trips.station.push(station as i32);
-        trips.arrival.push(if stop == 0 || without_leg && numbers.below(2) == 0 { NO_LEG } else { time });
+        columns.ev_station.push(station as i32);
+        columns.ev_arr_sec.push(if stop == 0 || without_leg && numbers.below(2) == 0 { NO_LEG } else { time });
         time = later(numbers, time, 5);
         without_leg = stop + 1 < stops && numbers.below(50) == 0;
-        trips.departure.push(if stop + 1 == stops || without_leg { NO_LEG } else { time });
+        columns.ev_dep_sec.push(if stop + 1 == stops || without_leg { NO_LEG } else { time });
     }
 }
 
 /// An earlier trip again, now and then with a later end.
-fn twin(numbers: &mut Random, trips: &mut Trips) {
-    let of = numbers.below(trips.first_event.len() as u64 - 1) as usize;
-    let events = trips.first_event[of] as usize..trips.first_event[of + 1] as usize;
-    trips.station.extend_from_within(events.clone());
-    trips.departure.extend_from_within(events.clone());
-    trips.arrival.extend_from_within(events);
-    let last = trips.arrival.len() - 1;
-    if numbers.below(3) == 0 && trips.arrival[last] != NO_LEG {
-        trips.arrival[last] += 60 * (1 + numbers.below(20) as i32);
+fn twin(numbers: &mut Random, columns: &mut Columns) {
+    let of = numbers.below(columns.trip_first_event.len() as u64 - 1) as usize;
+    let events = columns.trip_first_event[of] as usize..columns.trip_first_event[of + 1] as usize;
+    columns.ev_station.extend_from_within(events.clone());
+    columns.ev_dep_sec.extend_from_within(events.clone());
+    columns.ev_arr_sec.extend_from_within(events);
+    let last = columns.ev_arr_sec.len() - 1;
+    if numbers.below(3) == 0 && columns.ev_arr_sec[last] != NO_LEG {
+        columns.ev_arr_sec[last] += 60 * (1 + numbers.below(20) as i32);
     }
 }
 

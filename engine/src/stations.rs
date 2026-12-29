@@ -4,10 +4,6 @@ use std::fmt::Write;
 
 use crate::data_file::{self, Station};
 
-const LATITUDE: &str = ",\"latitude\":";
-const LONGITUDE: &str = ",\"longitude\":";
-const NAME: &str = ",\"stopName\":";
-const COUNTRY: &str = ",\"country\":";
 // About what a station's JSON has beside its ID, name and country
 const STATION_BYTES: usize = 106;
 
@@ -34,13 +30,13 @@ fn array<'a>(bytes: usize, stations: impl Iterator<Item = Result<Station<'a>, St
 fn station_json(json: &mut String, station: &Station) {
     json.push_str("{\"stopId\":");
     text(json, Some(&station.id));
-    json.push_str(NAME);
+    json.push_str(",\"stopName\":");
     text(json, station.name);
-    json.push_str(COUNTRY);
+    json.push_str(",\"country\":");
     text(json, station.country);
-    json.push_str(LATITUDE);
+    json.push_str(",\"latitude\":");
     number(json, station.latitude);
-    json.push_str(LONGITUDE);
+    json.push_str(",\"longitude\":");
     number(json, station.longitude);
     json.push('}');
 }
