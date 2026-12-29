@@ -111,3 +111,27 @@ test('the debug overlay shows every station while it is switched on', async ({ p
     await page.locator('#debugClear').click();
     await expect(page.locator('#debugBanner')).toBeHidden();
 });
+
+test('a landscape whose map cannot be made says so', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    let release;
+    const released = new Promise(resolve => { release = resolve; });
+    await page.route('**/api/admin/debug/landscape', async route => { await released; await route.continue(); });
+    await openPage(page);
+    await logIn(page, TOKEN);
+    await page.locator('#adminOpen').click();
+    await page.locator('#adminPanel [data-tab="network"]').click();
+    await page.locator('[data-network-view="landscape"]').click();
+    // Built while its pane is hidden, so the map is made when it is shown again; without WebGL by then
+    await page.locator('[data-network-view="graph"]').click();
+    release();
+    const status = page.locator('#landscapeStatus');
+    await expect(status).toContainText('stations,', { timeout: BUILD_TIMEOUT_MS });
+    await page.evaluate(() => { HTMLCanvasElement.prototype.getContext = () => null; });
+
+    await page.locator('[data-network-view="landscape"]').click();
+
+    await expect(status).toContainText('Landscape failed to load');
+    expect(errors).toEqual([]);
+});
