@@ -59,8 +59,9 @@ final class CompactResult {
     // Only for its clock: which days are past
     private final TransitGraph graph;
     private final int searchedOnEpochDay;
-    // The days a journey shows: those the search compared
+    // The days a journey shows: those the search compared, of the trips its mode rides
     private final SearchHorizon horizon;
+    private final NetworkMode mode;
     private final String startId;
     private final Labels labels;
     // Per station in the LineNetwork, or the store only for a timed search: its path's last label, or NO_LABEL
@@ -68,12 +69,13 @@ final class CompactResult {
     private final int maxTransfers;
 
     CompactResult(ServedGraph served, TransitGraph graph, int searchedOnEpochDay, SearchHorizon horizon,
-                  String startId, Labels labels, int[] labelOfStation, int maxTransfers) {
+                  NetworkMode mode, String startId, Labels labels, int[] labelOfStation, int maxTransfers) {
         this.served = served;
         this.lines = served.lines();
         this.graph = graph;
         this.searchedOnEpochDay = searchedOnEpochDay;
         this.horizon = horizon;
+        this.mode = mode;
         this.startId = startId;
         this.labels = labels;
         this.labelOfStation = labelOfStation;
@@ -119,7 +121,7 @@ final class CompactResult {
      * @throws IllegalArgumentException if the station has none
      */
     RideList rideList(String stationId) {
-        return rideList(lines.store(), rides(stationId), graph, horizon);
+        return rideList(lines.store(), rides(stationId), graph, horizon, mode);
     }
 
     /**
@@ -142,7 +144,7 @@ final class CompactResult {
      * transfers. Now and then such a search shows another of several equally good trains.
      */
     CompactResult withMaxTransfers(int transfers) {
-        return new CompactResult(served, graph, searchedOnEpochDay, horizon, startId, labels, labelOfStation,
+        return new CompactResult(served, graph, searchedOnEpochDay, horizon, mode, startId, labels, labelOfStation,
                 Math.min(transfers, maxTransfers));
     }
 
@@ -212,12 +214,13 @@ final class CompactResult {
      * The rides with the exact days within the horizon on which all of them run and their own; graph only tells which
      * days are past.
      */
-    static RideList rideList(TimetableStore store, List<Ride> rides, TransitGraph graph, SearchHorizon horizon) {
+    static RideList rideList(TimetableStore store, List<Ride> rides, TransitGraph graph, SearchHorizon horizon,
+                             NetworkMode mode) {
         JourneyRunningDays.SoFar days = JourneyRunningDays.SoFar.START;
         List<JourneyRunningDays.RideDays> rideDays = new ArrayList<>();
         for (Ride ride : rides) {
-            JourneyRunningDays.Added added =
-                    JourneyRunningDays.withRide(days, store, ride.boardEvent(), ride.alightEvent(), graph, horizon);
+            JourneyRunningDays.Added added = JourneyRunningDays.withRide(days, store, ride.boardEvent(),
+                    ride.alightEvent(), graph, horizon, mode);
             rideDays.add(added.ride());
             days = added.soFar();
         }

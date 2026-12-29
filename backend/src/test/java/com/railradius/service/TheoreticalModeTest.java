@@ -4,14 +4,17 @@ import com.railradius.dto.JourneyLeg;
 import com.railradius.dto.ReachableStation;
 import com.railradius.model.Station;
 import com.railradius.service.SearchRequestValidator.SearchRequest;
+import com.railradius.util.StopIds;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.BitSet;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -66,6 +69,39 @@ class TheoreticalModeTest {
         assertThat(theoretical.get("mu:M3").estimated()).isTrue();
         assertThat(theoretical.get("mu:M1")).isEqualTo(paths(graph, NetworkMode.LIVE).get("mu:M1"));
         assertThat(theoretical.get("mu:M1").estimated()).isFalse();
+    }
+
+    // One train in two feeds, now on Mondays only, and daily in the expired one
+    @Test
+    void anExpiredTwinsDaysCountOnlyInTheTheoreticalMode() throws IOException {
+        Path gtfs = Files.createDirectories(tempDir.resolve("gtfs"));
+        Files.move(trainFeed("live", "1,0,0,0,0,0,0,20260101,20260331"), gtfs.resolve("gtfs_live.zip"));
+        Files.move(trainFeed("old", "1,1,1,1,1,1,1,20251103,20251231"), gtfs.resolve("gtfs_old.zip"));
+        TransitGraph graph = GtfsTestFixtures.load(tempDir);
+
+        assertThat(directTrainsDays(graph, NetworkMode.LIVE).epochDays().mapToObj(LocalDate::ofEpochDay)).hasSize(4)
+                .allMatch(day -> day.getDayOfWeek() == DayOfWeek.MONDAY);
+        assertThat(directTrainsDays(graph, NetworkMode.THEORETICAL).dayCount())
+                .isEqualTo(SearchHorizon.FOUR_WEEKS_DAYS);
+    }
+
+    private Path trainFeed(String name, String calendar) throws IOException {
+        return GtfsTestFixtures.zipOf(Files.createDirectory(tempDir.resolve(name)), Map.of(
+                "stops.txt", "stop_id,stop_name,stop_lat,stop_lon\nA,Mu Town,47.4,17.6\nB,Mu Lake,47.3,17.7\n",
+                "routes.txt", "route_id,route_short_name,route_type\nR,R9,2\n",
+                "trips.txt", "route_id,service_id,trip_id\nR,S,T\n",
+                "calendar.txt", "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,"
+                        + "end_date\nS," + calendar + "\n",
+                "stop_times.txt", "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n"
+                        + "T,12:00:00,12:00:00,A,1\nT,12:30:00,12:30:00,B,2\n"));
+    }
+
+    private static ServiceDays directTrainsDays(TransitGraph graph, NetworkMode mode) {
+        List<String> ids = graph.getAllStations().keySet().stream()
+                .sorted(Comparator.comparing(StopIds::rawId)).toList();
+        return GtfsTestFixtures.search(graph).search(new SearchOptions(ids.getFirst(), 0, 0, 180, mode,
+                SearchHorizon.FOUR_WEEKS), NativeReachabilitySearch.NO_DEADLINE, round -> { })
+                .rideList(ids.getLast()).runningDays();
     }
 
     @Test

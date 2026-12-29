@@ -289,9 +289,10 @@ final class TimetableStore {
      * The days of a ride boarded at boardEvent and left at alightEvent of one trip: its trip's and those of every trip
      * that leaves the board station at the same time and, at its first later stop there, reaches the alight station
      * at the same time, if passengers may board and leave it there. Feeds publish one train as several trips with
-     * different days (NS: train 9535 as 7 trips, one stop ID apart), so they count as one for the journey's days.
+     * different days (NS: train 9535 as 7 trips, one stop ID apart), so they count as one for the journey's days. Only
+     * the trips the mode rides count: an expired feed's made-up days are not the live train's.
      */
-    ServiceDays rideDays(int boardEvent, int alightEvent) {
+    ServiceDays rideDays(int boardEvent, int alightEvent, NetworkMode mode) {
         ServiceDays days = data.dayPatterns().days(data.tripDayPattern()[tripOf(boardEvent)]);
         int boardStation = data.evStation()[boardEvent];
         int departure = data.evDepSec()[boardEvent];
@@ -299,7 +300,8 @@ final class TimetableStore {
              position < data.depStart()[boardStation + 1] && departureSecondsAt(position) == departure; position++) {
             int twin = data.depEvent()[position];
             if (data.access().mayBoard(twin)
-                    && arrivesLike(twin, data.evStation()[alightEvent], data.evArrSec()[alightEvent])) {
+                    && arrivesLike(twin, data.evStation()[alightEvent], data.evArrSec()[alightEvent])
+                    && ridesIn(mode, tripOf(twin))) {
                 days = days.union(data.dayPatterns().days(data.tripDayPattern()[tripOf(twin)]));
             }
         }

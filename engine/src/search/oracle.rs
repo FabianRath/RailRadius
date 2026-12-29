@@ -240,8 +240,7 @@ fn direct(timetable: &Timetable, station: usize, limit: Option<i32>) -> Option<T
                 continue;
             }
             let Some(minutes) = ride_minutes(stops, board, alight) else { continue };
-            // As the search and the page count them, a theoretical twin's days count in the live mode too
-            let dates = timetable.first_days().filter(|&day| runs(timetable, from, to, day, true)).count();
+            let dates = timetable.first_days().filter(|&day| runs(timetable, from, to, day)).count();
             let own = timetable.first_days().any(|day| timetable.trains[train].runs_on(day));
             if own && limit.is_none_or(|limit| minutes <= i64::from(limit)) {
                 rides.push((minutes, from.departure, Taken { train, board, alight }, dates));
@@ -308,16 +307,16 @@ fn journey(timetable: &Timetable, rides: &[Taken], station: usize) -> Result<(i6
     }
     let days = timetable.first_days()
         .filter(|day| legs.iter().all(|&(board, alight, shift)| {
-            timetable.first_days().contains(&(day + shift)) && runs(timetable, board, alight, day + shift, false)
+            timetable.first_days().contains(&(day + shift)) && runs(timetable, board, alight, day + shift)
         }))
         .collect();
     Ok((minutes, days))
 }
 
-/// Whether a train of the mode, or of any, leaves the board stop's station when it does and is then at the alight
-/// stop's when it is, and passengers may get on and off there.
-fn runs(timetable: &Timetable, board: &Stop, alight: &Stop, day: i32, all_modes: bool) -> bool {
-    timetable.trains.iter().filter(|train| (all_modes || timetable.rides(train)) && train.runs_on(day)).any(|train| {
+/// Whether a train of the mode leaves the board stop's station when it does and is then at the alight stop's
+/// when it is, and passengers may get on and off there.
+fn runs(timetable: &Timetable, board: &Stop, alight: &Stop, day: i32) -> bool {
+    timetable.trains.iter().filter(|train| timetable.rides(train) && train.runs_on(day)).any(|train| {
         // The ridden train itself counts at any visit
         if [board, alight].iter().all(|call| train.stops.iter().any(|stop| std::ptr::eq(stop, *call))) {
             return true;

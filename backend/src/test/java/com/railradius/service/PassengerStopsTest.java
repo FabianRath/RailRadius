@@ -128,9 +128,9 @@ class PassengerStopsTest {
         TimetableStore noBoarding = storeOfTwins(new byte[] {StopAccess.NO_BOARDING, StopAccess.OPEN, StopAccess.OPEN});
 
         assertThat(noLeaving.tripCount()).isEqualTo(2);
-        assertThat(noLeaving.rideDays(0, 1).epochDays()).containsExactly(100);
-        assertThat(noLeaving.rideDays(0, 2).epochDays()).containsExactly(100, 101);
-        assertThat(noBoarding.rideDays(0, 1).epochDays()).containsExactly(100);
+        assertThat(noLeaving.rideDays(0, 1, NetworkMode.LIVE).epochDays()).containsExactly(100);
+        assertThat(noLeaving.rideDays(0, 2, NetworkMode.LIVE).epochDays()).containsExactly(100, 101);
+        assertThat(noBoarding.rideDays(0, 1, NetworkMode.LIVE).epochDays()).containsExactly(100);
     }
 
     private static TimetableStore storeOfTwins(byte[] accessOfSecond) {
