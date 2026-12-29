@@ -323,20 +323,23 @@ class DataRefreshTest {
         assertThat(refresh.updateFeeds(List.of(), TODAY)).isEqualTo(DataRefresh.FAILED);
     }
 
+    // The feed has one of the refresh's starts, Basel SBB, so both stores are searched
     @Test
-    void checkOfAStoreWithARenamedStopComparesItAndMapsTheOldId() throws Exception {
+    void checkOfAStoreWithARenamedStopSearchesBothAndMapsTheOldId() throws Exception {
         Path served = Files.createDirectories(tempDir.resolve("served"));
-        GtfsTestFixtures.load(served, "zeta");
+        GtfsTestFixtures.load(served, "switzerland");
         Path built = Files.createDirectories(tempDir.resolve("new"));
-        GtfsTestFixtures.loadEdited(built, "zeta", text -> text.replaceAll("\\bZ8\\b", "Z8N"));
+        GtfsTestFixtures.loadEdited(built, "switzerland", text -> text.replaceAll("\\b8799999\\b", "8799999N"));
         ReflectionTestUtils.setField(refresh, "servedStore", served.resolve("gtfs-store.bin"));
         ReflectionTestUtils.setField(refresh, "engineDirectory", "../engine/target/release");
 
         assertThat(refresh.check(TODAY)).isEqualTo(DataRefresh.DONE);
 
-        assertThat(built.resolve("moved-stations.tsv")).content().contains("zeta:Z8\tzeta:Z8N");
-        // Under its new ID the station is neither gone nor new
-        assertThat(report()).contains(": ready").doesNotContain("Stations gone", "New stations");
+        assertThat(built.resolve("moved-stations.tsv")).content()
+                .contains("switzerland:8799999\tswitzerland:8799999N");
+        // Under its new ID the station is neither gone nor new, and as many are reached from the start
+        assertThat(report()).contains("Stations reached with 2 changes: 1", "Swiss Start: 3 -> 3")
+                .doesNotContain("Stations gone", "New stations");
     }
 
     // state.json outlives the jar that wrote it
