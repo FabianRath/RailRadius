@@ -10,8 +10,8 @@ It covers national rail in about 30 European countries, from Portugal to Finland
 
 1. **Load:** GTFS timetable feeds (one zip per country or operator) are parsed. Only rail routes are kept.
 2. **Merge:** the feeds are combined into one network, and the same station from different feeds (e.g. a border station) is merged into one.
-3. **Search:** a round-based search from the start station finds every station reachable with 0, 1, … N transfers, with the fastest journey to each.
-4. **Show:** results stream to the browser via Server-Sent Events, and a MapLibre map draws them as they arrive.
+3. **Search:** a round-based search, written in Rust, from the start station finds every station reachable with 0, 1, … N transfers, with the fastest journey to each.
+4. **Show:** a MapLibre map draws the results as they arrive, streamed from the server via Server-Sent Events. A desktop browser can also run the same search itself, compiled to WebAssembly.
 
 The parsed network is stored in a compact binary file, so the full European dataset starts in about 3 seconds.
 
@@ -20,13 +20,20 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Design decisions and 
 ## Tech stack
 
 - **Backend:** Java 25, Spring Boot 4, Caffeine, hand-written GTFS parser. Tests use JUnit 5 and AssertJ.
+- **Search engine:** Rust, standard library only, built to a native library for the server and to WebAssembly for the browser.
 - **Frontend:** vanilla JavaScript (ES modules, no build step), [MapLibre GL JS](https://maplibre.org/) and [OpenFreeMap](https://openfreemap.org/) tiles. The backend serves it.
 
 ## Running it locally
 
-You need **JDK 25**. Maven comes with the repo as a wrapper (`mvnw` / `mvnw.cmd`).
+You need **JDK 25** and **Rust** ([rustup](https://rustup.rs/), then `rustup target add wasm32-wasip1-threads`). Maven comes with the repo as a wrapper (`mvnw` / `mvnw.cmd`).
 
-The timetable data is not in the repo (the zips are several GB). A fresh checkout starts empty and downloads the feeds itself.
+Build the search engine first, in the repo root (Git Bash or any POSIX shell), and again after a change in `engine/`; without it neither the server nor the tests start:
+
+```bash
+scripts/engine.sh build
+```
+
+The timetable data is not in the repo (the zips are several GB), and neither is the list of download links. A fresh checkout starts empty. To try the app at once on made-up test data, run `scripts/mini-data.sh` in the repo root, then `./mvnw spring-boot:run -Dspring-boot.run.profiles=mini` in `backend/`. For real feeds, first write your own `backend/config/gtfs-feeds.txt`, one `source;url` line per feed (see [configuration](docs/architecture/configuration.md)); [docs/gtfs-sources.md](docs/gtfs-sources.md) lists the publishers.
 
 ### One click on Windows
 
@@ -65,6 +72,7 @@ Building the network from the zips the first time works with that too; a reload 
 ### Tests
 
 ```bash
+scripts/engine.sh build
 mvn -f backend/pom.xml test
 ```
 

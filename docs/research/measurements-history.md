@@ -403,3 +403,39 @@ Search time per transfer count (`bench.sh times full`: the 20 starts of `bench-s
 | 5 | 6.5 s | 10.3 s | 119 ms | 188 ms | 2 % | 24,476 |
 
 Output share is the sum of output times over the sum of stream times. It stays far under 30 %, so the SSE output needs no separate work; the search is the cost.
+
+## Parallel GTFS parse (#137, 2026-11-28)
+
+Full data (49 zips), `-Xmx8g`, compact object headers, port 8081, no other big process, working set sampled every 2 s. The loader parses `railradius.gtfs.parse-threads` zips at once and applies them in file-name order. The store from both runs, built the same day, is byte-identical (`cmp`), and so it is on the dev feeds.
+
+| | Sequential (`main` at 70b33dc) | 4 parse threads |
+|---|---|---|
+| Parsing the feeds | 406 s | 196 s |
+| `gtfs_great-britain.zip` / `gtfs_germany.zip` | 149 s / 95 s | 186 s / 125 s (in parallel, slower each) |
+| Merge, timetable store, writing the store | 98.5 s | 97 s |
+| Whole load, start to store written | **504 s (8.4 min)** | **293 s (4.9 min)** |
+| Peak working set | 4.2 GB | 4.8 GB (end of parsing) |
+
+The parse is bounded by `gtfs_great-britain.zip`, so more threads gain little: with 4, the three next biggest feeds and all small ones finish while it runs. Each parsing feed holds its raw tables, so more threads raise the peak; 8 GB heap (`perf-check`'s `PARSE_HEAP`) leaves room. (With the loader of 2026-12-26 a whole load takes about 35 s, see below.)
+
+## Track network (#110, 2026-11-28)
+
+**Parallel PBF reader (#144, 2026-11-28).** The Europe extract built with the reader from before #143 (`70b33dc^1`) and with the parallel one (`70b33dc`), each jar run alone on the dev machine (12 threads, 16 GB), `-Xmx12g`, as `scripts/rail-tracks.sh europe` runs it; packaging not counted. Both files are byte-identical (`cmp`): 118,860,998 bytes, 12,812,755 points, 1,014,913 junctions, 1,258,374 chains.
+
+| | Sequential (before #143) | Parallel (#143) |
+|---|---|---|
+| Build time | 13.7 min (824 s) | **7.4 min (441 s)** |
+| Peak heap (GC log: before GC / live after GC) | 1.9 GB / 1.0 GB | 2.3 GB / 1.1 GB |
+| Peak working set | 2.0 GB | 2.5 GB |
+
+- The parallel reader keeps several inflated blocks in flight, so it peaks about 0.4 GB higher. `HEAP=12g` can stay: the heap never grew past 2.4 GB committed, so the limit costs nothing, and it leaves room for a larger extract.
+
+**Rail-only extract (#142, 2026-11-29).** `scripts/rail-tracks.sh` now reads each extract's rail-only copy (`scripts/rail-extract.sh`, written by the tile build already). Reading the extracts: dev **1 s** instead of 16 s, Europe **12 s** instead of 7.3 min (439 s); packaging the backend not counted. Built from the full and from the rail-only extracts (Europe: the same `europe.osm.pbf` of 2026-11-27), `cmp` finds the files equal except bytes 9–40 (dev 8,751,175 and Europe 118,860,998 bytes): the header hash, which `TrackNetworkExtract` takes over the input files' names and sizes so the file names its downloads, and which nothing reads back. Every byte of the network is the same.
+
+## Rail tiles (#93, 2026-11-27)
+
+- **Tiles** (`data/rail-tiles/`): 4,157 tiles z4–z12, 172 of them merged from two countries; **0.73 MB** of tile bytes (5.2 MB on an NTFS disk, as each small file takes a cluster), **0.61 MB** gzipped as one archive. z4–z7: 23 tiles, 34 KB.
+- **Inputs** (`data/osm-rail/`, kept for the next build): Geofabrik extracts 779 MB (Austria) + 316 MB (Hungary) + 334 MB (Slovakia), Planetiler jar 89 MB.
+- **Build time:** 72 s with the extracts on disk (three Planetiler runs of ~10–25 s each plus JVM starts, the merge a few seconds); downloading the extracts adds their transfer time.
+- **Europe (#98, 2026-11-28):** built from the Geofabrik Europe extract (35.6 GB; 54 min to download at ~10 MB/s) with `RAIL_TILES_WORK=E:/TMP/osm-rail scripts/rail-tiles.sh europe`. **Tiles:** 87,920 z3–z12 (main lines from z3 since 2026-11-28; z3: 7 tiles, 25 KB), bounds -32.7,29.6 to 46.8,81.5; **14.9 MB** of tile bytes (107 MB on an NTFS disk), **12.4 MB** gzipped as one archive. z4–z7: 452 tiles, 0.70 MB. **Build time** from the full extract (since #141 the build reads the rail-only copy, see below): **85.0 min** with the extract on disk (2026-11-29): Planetiler 79.5 min (node pass 15.0 min, way pass 64.0 min, tiles under a minute; slowed by paging, as its 46 GB of memory-mapped node locations far exceed the 16 GB of RAM), the rest the size in the script's last line (#166, below). Before #145 Planetiler wrote into the work dir and the script then moved the 88k files from E: to C:, 9 min of the 77–82 min measured on 2026-11-28; since #145 it writes them next to `data/rail-tiles/` and that move is gone. The tiles did not change (#146): built from the same `europe.osm.pbf` of 2026-11-27 with the script before #145 (`bcb070a^1`, Planetiler 78.0 min) and after it, `diff -r` finds no difference over the 89,990 files. **Disk:** the extract plus Planetiler's temp files (46 GB node locations, ~5 GB multipolygon cache, 2 GB features), so about **90 GB** free in the work dir; Planetiler asked for 41 GB and refused to start with 35 GB free. The temp files are deleted after the build, the extract is kept.
+  - **Slow last line (#166, 2026-11-29):** the 5 min that the Europe build spent outside Planetiler were not the swap. `bash -x` prints a line only after its `$(…)` parts ran, so the `du -sh` in the script's summary line showed up as a gap after the `mv`; timed per step, the swap takes 0.1 s and deleting the old folder 1–22 s (dev or Europe). On Windows the first stat or open of each file that Java or Node just wrote waits a few ms (a fresh Node copy of the dev tiles: `du` 15 s at almost no CPU, then 0.3 s; the same copy made by Git Bash's `cp`: 0.3 s), so `du` over 88k fresh tiles took about 5 min. The script no longer prints the size. The wait moves to whatever opens the files first: a `diff -r` of the fresh Europe tiles took 8 min, and the first request for each tile served from the dev machine pays it once. Europe since: **50 s** in all (Planetiler 45 s, delete 1.1 s, swap 0.1 s, count 0.4 s); the tiles are identical (`diff -r` against the 2026-11-28 build from the full extract over 89,989 tiles, and against the dev tiles before #166).
