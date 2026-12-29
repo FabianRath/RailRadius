@@ -56,11 +56,12 @@ async function startWorker(data) {
 }
 
 /**
- * Instantiates the engine's bytes to search on up to this many threads; answers `{ exports, threads }`: the engine's
- * calls, and on how many it searches.
+ * Instantiates the engine's bytes; answers `{ exports, threads }`: the engine's calls, and on how many threads it
+ * searches.
  * startHelper starts one of thread-worker.js with the data it needs, and fails if that doesn't run.
  */
-export async function load(bytes, { threads = sensibleThreads(), startHelper = startWorker } = {}) {
+export async function load(bytes, { startHelper = startWorker } = {}) {
+  const threads = sensibleThreads();
   let onRound = () => {};
   let panicMessage = null;
   let broken = null;
@@ -132,10 +133,9 @@ export async function load(bytes, { threads = sensibleThreads(), startHelper = s
   return {
     threads: threadCount,
     exports: {
-      /** Loads an unzipped region file (an Int8Array, Uint8Array or ArrayBuffer) for today (yyyy-mm-dd). */
+      /** Loads an unzipped region file (an Int8Array or Uint8Array) for today (yyyy-mm-dd). */
       load(file, today) {
-        const data = file instanceof ArrayBuffer ? new Uint8Array(file)
-          : new Uint8Array(file.buffer, file.byteOffset, file.byteLength);
+        const data = new Uint8Array(file.buffer, file.byteOffset, file.byteLength);
         call('load', ...pass(data), ...passText(today));
       },
       /**
