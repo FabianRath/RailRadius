@@ -116,7 +116,7 @@ final class GtfsTestFixtures {
     private static RailNetwork network(Path tempDir, CountryLocator countryLocator, String... feedFolders)
             throws IOException {
         RailNetwork network = new RailNetwork();
-        feedLoader().loadDirectory(zipFeeds(tempDir, feedFolders).toString(), network,
+        feedLoader().loadDirectory(zipFeeds(tempDir, feedFolders), network,
                 new GtfsLoadProgress(), (int) TODAY.toEpochDay());
         StationSanity stationSanity = new StationSanity(countryLocator, binaryCacheStore(tempDir));
         StationDeduplicator deduplicator = new StationDeduplicator(countryLocator);

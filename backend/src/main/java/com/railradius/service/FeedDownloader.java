@@ -147,7 +147,7 @@ public class FeedDownloader {
         List<Candidate> candidates = new ArrayList<>();
         List<Judged> judged = new ArrayList<>();
         try {
-            candidates.addAll(candidates(source, download, target));
+            addCandidates(source, download, target, candidates);
             if (candidates.isEmpty()) return new Installation("No part of the zip has rail routes", judged);
             for (Candidate candidate : candidates) {
                 FeedGate.Verdict verdict = verdict(candidate, today);
@@ -171,12 +171,12 @@ public class FeedDownloader {
     /** A checked zip, {@code file}, that replaces {@code target}; {@code source} is the target's. */
     private record Candidate(String source, Path file, Path target) {}
 
-    /** The download itself, or a bundle's parts with rail routes, unpacked next to their zips. */
-    private List<Candidate> candidates(String source, Path download, Path target) throws IOException {
-        List<Candidate> railParts = new ArrayList<>();
+    /** Adds the download itself, or a bundle's parts with rail routes, unpacked next to their zips. */
+    private void addCandidates(String source, Path download, Path target, List<Candidate> candidates)
+            throws IOException {
         try (ZipFile zipFile = new ZipFile(download.toFile())) {
             List<FeedBundle.Part> parts = FeedBundle.parts(zipFile);
-            if (parts.isEmpty()) return List.of(new Candidate(source, download, target));
+            if (parts.isEmpty()) candidates.add(new Candidate(source, download, target));
             for (FeedBundle.Part part : parts) {
                 String partSource = FeedFiles.partSource(source, part.name());
                 Path partTarget = target.resolveSibling(FeedFiles.zipName(partSource));
@@ -185,16 +185,11 @@ public class FeedDownloader {
                 try {
                     FeedBundle.extract(zipFile, part, file);
                     isRail = hasRailRoutes(file, partSource);
-                    if (isRail) railParts.add(new Candidate(partSource, file, partTarget));
+                    if (isRail) candidates.add(new Candidate(partSource, file, partTarget));
                 } finally {
                     if (!isRail) Files.deleteIfExists(file);
                 }
             }
-            return railParts;
-        } catch (IOException e) {
-            // Whoever calls this can't know of them
-            for (Candidate railPart : railParts) Files.deleteIfExists(railPart.file());
-            throw e;
         }
     }
 

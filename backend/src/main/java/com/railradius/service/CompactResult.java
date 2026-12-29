@@ -108,7 +108,9 @@ final class CompactResult {
      * @throws IllegalArgumentException if the station has none
      */
     Journey journey(String stationId) {
-        return journey(label(stationId));
+        int last = label(stationId);
+        int durationMinutes = last == NO_LABEL ? 0 : labels.durationMinutes()[last];
+        return new Journey(startId, rideList(stationId), durationMinutes);
     }
 
     /**
@@ -117,7 +119,7 @@ final class CompactResult {
      * @throws IllegalArgumentException if the station has none
      */
     RideList rideList(String stationId) {
-        return rideList(label(stationId));
+        return rideList(lines.store(), rides(stationId), graph, horizon);
     }
 
     /**
@@ -126,7 +128,13 @@ final class CompactResult {
      * @throws IllegalArgumentException if the station has none
      */
     List<Ride> rides(String stationId) {
-        return rides(label(stationId));
+        List<Ride> rides = new ArrayList<>();
+        for (int label = label(stationId); label != NO_LABEL; label = labels.previous()[label]) {
+            int firstEvent = lines.firstEvent(labels.trip()[label]);
+            rides.add(new Ride(labels.trip()[label], firstEvent + labels.boardIdx()[label],
+                    firstEvent + labels.alightIdx()[label]));
+        }
+        return rides.reversed();
     }
 
     /**
@@ -198,27 +206,6 @@ final class CompactResult {
             return OptionalInt.empty();
         }
         return OptionalInt.of(labelOfStation[station.getAsInt()]);
-    }
-
-    /** The rides up to and including the one of label with their days; none for {@link #NO_LABEL}. */
-    private RideList rideList(int last) {
-        return rideList(lines.store(), rides(last), graph, horizon);
-    }
-
-    /** The rides up to and including the one of label; none for {@link #NO_LABEL}. */
-    private List<Ride> rides(int last) {
-        List<Ride> rides = new ArrayList<>();
-        for (int label = last; label != NO_LABEL; label = labels.previous()[label]) {
-            int firstEvent = lines.firstEvent(labels.trip()[label]);
-            rides.add(new Ride(labels.trip()[label], firstEvent + labels.boardIdx()[label],
-                    firstEvent + labels.alightIdx()[label]));
-        }
-        return rides.reversed();
-    }
-
-    /** The journey ending with the ride of label, or the start's empty one for {@link #NO_LABEL}. */
-    private Journey journey(int last) {
-        return new Journey(startId, rideList(last), last == NO_LABEL ? 0 : labels.durationMinutes()[last]);
     }
 
     /**

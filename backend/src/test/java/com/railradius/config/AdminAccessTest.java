@@ -59,6 +59,7 @@ class AdminAccessTest {
         AdminAccess unconfigured = new AdminAccess("", new AdminSessions(), new AdminLoginThrottle());
 
         assertThat(unconfigured.exemptsSearch(request)).isFalse();
+        assertThat(unconfigured.exemptsSearch(requestWithToken("", TUNNEL_IP))).isFalse();
         assertThat(unconfigured.checkAdminCall(request)).isEqualTo(AdminCall.DISABLED);
     }
 
@@ -113,8 +114,10 @@ class AdminAccessTest {
     }
 
     @Test
-    void wrongTokenOnASearchCountsTowardsTheThrottle() {
-        for (int i = 0; i < 5; i++) access.exemptsSearch(requestWithToken("guess" + i, TUNNEL_IP));
+    void wrongTokenOnASearchIsNotExemptAndCountsTowardsTheThrottle() {
+        for (int i = 0; i < 5; i++) {
+            assertThat(access.exemptsSearch(requestWithToken("guess" + i, TUNNEL_IP))).isFalse();
+        }
 
         assertThat(access.checkAdminCall(requestWithToken("secret", TUNNEL_IP))).isEqualTo(AdminCall.THROTTLED);
     }

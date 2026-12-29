@@ -10,6 +10,8 @@ import java.util.function.IntPredicate;
 final class CellGrid {
 
     private static final double CELL_DEG = 0.01;
+    // Keeps the square finite at the poles
+    private static final double MIN_COSINE = 0.01;
     // Offsets that make every cell row and column of the globe non-negative, so a cell key fits an int
     private static final int CELL_ROW_OFFSET = (int) Math.ceil(90 / CELL_DEG);
     private static final int CELL_COLUMNS = (int) Math.ceil(360 / CELL_DEG) + 1;
@@ -56,7 +58,7 @@ final class CellGrid {
     /** Whether the test holds for one of the items that {@link #forEachNear} hands over; stops at the first. */
     boolean anyNear(double lat, double lon, double radiusMeters, IntPredicate test) {
         double latRadiusDeg = radiusMeters / Coordinates.METERS_PER_DEGREE_LATITUDE;
-        double lonRadiusDeg = latRadiusDeg / Math.max(Math.cos(Math.toRadians(lat)), CELL_DEG);
+        double lonRadiusDeg = latRadiusDeg / Math.max(Math.cos(Math.toRadians(lat)), MIN_COSINE);
         int firstRow = cellRow(lat - latRadiusDeg), lastRow = cellRow(lat + latRadiusDeg);
         int firstColumn = cellColumn(lon - lonRadiusDeg), lastColumn = cellColumn(lon + lonRadiusDeg);
         for (int row = firstRow; row <= lastRow; row++) {

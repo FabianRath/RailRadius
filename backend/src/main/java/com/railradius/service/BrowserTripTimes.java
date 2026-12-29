@@ -35,41 +35,45 @@ final class BrowserTripTimes {
         VarInts.Writer baseDifferences = new VarInts.Writer();
         int baseBefore = 0;
         for (int trip = firstTrip; trip < endTrip; trip++) {
-            int firstEvent = store.firstEvent(trip);
-            int stops = store.endEvent(trip) - firstEvent;
-            int[] differences = new int[2 * stops];
-            Arrays.fill(differences, NO_TIME);
-            int base = NO_TIME;
-            int previousSeconds = 0;
-            for (int stop = 0; stop < stops; stop++) {
-                int[] seconds = {store.arrivalSeconds(firstEvent + stop), store.departureSeconds(firstEvent + stop)};
-                for (int side = 0; side < seconds.length; side++) {
-                    if (seconds[side] == TimetableStore.NO_LEG) continue;
-                    if (base == NO_TIME) {
-                        base = seconds[side];
-                        previousSeconds = base;
-                    }
-                    differences[2 * stop + side] = seconds[side] - previousSeconds;
-                    previousSeconds = seconds[side];
-                }
-            }
-            IntArrayKey key = new IntArrayKey(differences);
-            Integer profile = profiles.get(key);
-            if (profile == null) {
-                profile = profiles.size();
-                profiles.put(key, profile);
-                for (int difference : differences) {
+            int[] times = times(store, trip);
+            // A trip without any time keeps the base before, so that its difference is 0
+            int base = Arrays.stream(times).filter(time -> time != NO_TIME).findFirst().orElse(baseBefore);
+            toDifferences(times, base);
+            tripProfile[trip - firstTrip] = profiles.computeIfAbsent(new IntArrayKey(times), key -> {
+                for (int difference : times) {
                     profileDifferences.add(difference == NO_TIME ? NO_TIME_CODE : code(difference) + 1);
                 }
-            }
-            tripProfile[trip - firstTrip] = profile;
-            if (base == NO_TIME) base = baseBefore;
+                return profiles.size();
+            });
             baseDifferences.add(code(base - baseBefore));
             baseBefore = base;
         }
         out.bytes(profileDifferences.toArray());
         out.bytes(VarInts.newOrKnown(tripProfile));
         out.bytes(baseDifferences.toArray());
+    }
+
+    /** The trip's arrival and departure per stop; NO_TIME where the store has none. */
+    private static int[] times(TimetableStore store, int trip) {
+        int firstEvent = store.firstEvent(trip);
+        int[] times = new int[2 * (store.endEvent(trip) - firstEvent)];
+        for (int i = 0; i < times.length; i++) {
+            int event = firstEvent + i / 2;
+            int seconds = i % 2 == 0 ? store.arrivalSeconds(event) : store.departureSeconds(event);
+            times[i] = seconds == TimetableStore.NO_LEG ? NO_TIME : seconds;
+        }
+        return times;
+    }
+
+    /** Turns each time into its difference to the time before it, the first into the difference to base. */
+    private static void toDifferences(int[] times, int base) {
+        int previous = base;
+        for (int i = 0; i < times.length; i++) {
+            if (times[i] == NO_TIME) continue;
+            int time = times[i];
+            times[i] = time - previous;
+            previous = time;
+        }
     }
 
     /** Whole minutes as an even number, seconds as an odd one. */
