@@ -38,6 +38,13 @@ const BOUNDARY_LAYERS = ['boundary_state', 'boundary_country_z0-4', 'boundary_co
 const LABEL_LAYERS = ['place_city', 'place_city_large', 'place_country_other', 'place_country_minor',
     'place_country_major'];
 
+/** The data of a GeoJSON source that shows nothing yet. */
+export const EMPTY_COLLECTION = { type: 'FeatureCollection', features: [] };
+
+export function pointFeature(lon, lat, properties) {
+    return { type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties };
+}
+
 /** OpenFreeMap's style as the page shows it: Latin labels only, without what competes with the dots. */
 export function boardStyle(style) {
     const layers = withLatinLabels(style).layers.filter(layer => !CLUTTER_LAYERS.test(layer.id));
