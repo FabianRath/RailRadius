@@ -318,7 +318,8 @@ final class FeedTripBuilder {
                 move -> tables.clock().parts(move.days(), move.earliestSeconds()));
         for (FeedClock.Part part : parts) {
             boolean isMoved = part.shiftSeconds() != 0 || part.days() != days;
-            String partId = isMoved && parts.size() > 1 ? tripId + SeatTransfers.PART_SEPARATOR + part.shiftSeconds() : tripId;
+            String partId = isMoved && parts.size() > 1
+                    ? tripId + SeatTransfers.PART_SEPARATOR + part.shiftSeconds() : tripId;
             addToColumns(trip, partId, partId.equals(tripId) ? vehicleRun : null, part.days(), first, end,
                     shiftSeconds + part.shiftSeconds());
         }

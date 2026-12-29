@@ -26,7 +26,8 @@ class CoverageServiceTest {
         TransitGraph graph = GtfsTestFixtures.load(tempDir, "kappa", "lambda");
 
         // kappa's K4 lies in LA but stays a kappa station; it must not make LA kappa's country
-        assertThat(CoverageService.byMode(graph.served()).get(NetworkMode.LIVE).getCountries()).containsExactly("KA", "LA");
+        assertThat(CoverageService.byMode(graph.served()).get(NetworkMode.LIVE).getCountries())
+                .containsExactly("KA", "LA");
     }
 
     // An expired feed keeps its stations but no trip, so its country has no train to show (#211)

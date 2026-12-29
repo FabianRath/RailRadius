@@ -13,7 +13,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The SHA-256 ({@code ContentVersion.sha256}) of the zips a store is built from, read on a thread of its own while the zips are
+ * The SHA-256 ({@code ContentVersion.sha256}) of the zips a store is built from, read on a thread of its own
+ * while the zips are
  * parsed: reading gigabytes takes from seconds to minutes, by what the disk cache holds.
  */
 @Slf4j

@@ -119,7 +119,8 @@ class TheoreticalModeTest {
 
         assertThat(graph.isDataLoaded()).isTrue();
         assertThat(CoverageService.byMode(graph.served()).get(NetworkMode.LIVE).getCountries()).isEmpty();
-        assertThat(CoverageService.byMode(graph.served()).get(NetworkMode.THEORETICAL).getCountries()).containsExactly("KA");
+        assertThat(CoverageService.byMode(graph.served()).get(NetworkMode.THEORETICAL).getCountries())
+                .containsExactly("KA");
     }
 
     // Mondays and Thursdays, but Christmas (a Thursday) off; and a Saturday train that ended 5 weeks before the feed

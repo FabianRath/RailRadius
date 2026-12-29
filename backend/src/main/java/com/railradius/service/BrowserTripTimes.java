@@ -3,7 +3,6 @@ package com.railradius.service;
 import com.railradius.util.GtfsTime;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;

@@ -9,7 +9,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.BitSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,8 +35,9 @@ import java.util.stream.IntStream;
  * <p>
  * Left out, and why: trip IDs, route names, train numbers and translated names belong to journeys, which the server
  * builds (#11); the station name index stays on the server; the departures index is derived again on reading, as the
- * store does. Only the engine reads the file (engine/src/data_file.rs); the tests read it back in Java too. Times as differences within a trip are small, repeating numbers, which cut the gzipped file of all of
- * Europe to a fifth (docs/HOSTING.md).
+ * store does. Only the engine reads the file
+ * (engine/src/data_file.rs); the tests read it back in Java too. Times as differences within a trip are small,
+ * repeating numbers, which cut the gzipped file of all of Europe to a fifth (docs/HOSTING.md).
  */
 final class BrowserDataFile {
 

@@ -110,7 +110,8 @@ final class BrowserDataReader {
         int[] wordStart = new int[firstWords.length + 1];
         System.arraycopy(VarIntReader.numbers(in.bytes()), 0, wordStart, 1, firstWords.length);
         Arrays.parallelPrefix(wordStart, Integer::sum);
-        return DayPatterns.of(new DayPatterns.Columns(firstWords, wordStart, in.longs(), VarIntReader.numbers(in.bytes())));
+        return DayPatterns.of(
+                new DayPatterns.Columns(firstWords, wordStart, in.longs(), VarIntReader.numbers(in.bytes())));
     }
 
     private static int[] readTwoByteNumbers(byte[] bytes) {
@@ -205,7 +206,8 @@ final class BrowserDataReader {
                 int[] differences = new int[2 * (tripFirstEvent[trip + 1] - firstEvent)];
                 for (int i = 0; i < differences.length; i++) {
                     long code = profileDifferences.next();
-                    differences[i] = code == BrowserTripTimes.NO_TIME_CODE ? BrowserTripTimes.NO_TIME : difference(code - 1);
+                    differences[i] = code == BrowserTripTimes.NO_TIME_CODE
+                            ? BrowserTripTimes.NO_TIME : difference(code - 1);
                 }
                 profiles.add(differences);
             }

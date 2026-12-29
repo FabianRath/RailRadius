@@ -81,9 +81,10 @@ final class StoreLayout {
         long[] longitudes = in.longs();
         List<Station> stations = new ArrayList<>(ids.length);
         for (int i = 0; i < ids.length; i++) {
-            stations.add(new Station(StringTable.at(strings, ids[i]), StringTable.at(strings, names[i]), coordinate(latitudes[i]),
-                    coordinate(longitudes[i]), StringTable.at(strings, parents[i]), StringTable.at(strings, countries[i]),
-                    StringTable.at(strings, timeZones[i]), StringTable.at(strings, regions[i])));
+            stations.add(new Station(StringTable.at(strings, ids[i]), StringTable.at(strings, names[i]),
+                    coordinate(latitudes[i]), coordinate(longitudes[i]), StringTable.at(strings, parents[i]),
+                    StringTable.at(strings, countries[i]), StringTable.at(strings, timeZones[i]),
+                    StringTable.at(strings, regions[i])));
         }
         return stations;
     }
@@ -174,8 +175,9 @@ final class StoreLayout {
         }
         TripInfos tripInfos = new TripInfos(trainNumbers.length);
         for (int trip = 0; trip < trainNumbers.length; trip++) {
-            tripInfos.set(trip, new TripInfo(StringTable.at(strings, trainNumbers[trip]), StringTable.at(strings, headsigns[trip]),
-                    StringTable.at(strings, operators[trip]), earlier.getOrDefault(trip, List.of())));
+            tripInfos.set(trip, new TripInfo(StringTable.at(strings, trainNumbers[trip]),
+                    StringTable.at(strings, headsigns[trip]), StringTable.at(strings, operators[trip]),
+                    earlier.getOrDefault(trip, List.of())));
         }
         return tripInfos;
     }

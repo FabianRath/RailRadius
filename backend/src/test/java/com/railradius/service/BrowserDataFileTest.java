@@ -122,8 +122,9 @@ class BrowserDataFileTest {
     void eachRegionsFileHoldsOnlyItsStationsAndFeeds() throws IOException {
         ServedGraph loaded = GtfsTestFixtures.loadWithWorldBorders(tempDir, "alpha", "beta", "testamerica").served();
         LocalDate day = LocalDate.of(2026, 1, 1);
-        ServedGraph served = new ServedGraph(loaded.stations(), loaded.tripInfos(), loaded.store(), List.of(feed("alpha", day, day), feed("beta", day, day), feed("merged", day, day),
-                feed("testamerica", day, day)), loaded.searchIndex());
+        ServedGraph served = new ServedGraph(loaded.stations(), loaded.tripInfos(), loaded.store(),
+                List.of(feed("alpha", day, day), feed("beta", day, day), feed("merged", day, day),
+                        feed("testamerica", day, day)), loaded.searchIndex());
         List<StoreRegion> regions = StoreRegion.of(served);
         assertThat(regions).extracting(StoreRegion::name).containsExactly("europe", "north-america");
 
