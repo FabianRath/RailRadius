@@ -1,18 +1,17 @@
 package com.railradius.service;
 
-import com.railradius.model.Station;
 import com.railradius.util.GtfsTime;
+import com.railradius.model.Station;
 import org.springframework.stereotype.Component;
 
 import java.time.InstantSource;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.IntStream;
 
 /**
- * Holds the {@link ServedGraph}: stations, their translated names, the {@link TimetableStore} the search runs on, the
+ * Holds the {@link ServedGraph}: stations, the {@link TimetableStore} the search runs on, the
  * {@link TripInfo} of each store trip, how long each feed runs and the station search index. Filled from the binary
  * cache or from a load of the zips ({@link RailNetwork#servedData}). Each getter reads the served graph of that
  * moment; a reader that needs several values from one graph takes {@link #served} once.
@@ -58,10 +57,6 @@ public class TransitGraph {
 
     public Map<String, Station> getAllStations() {
         return served.stations();
-    }
-
-    Set<String> getTranslatedNames(String stopId) {
-        return served.translatedNamesOf(stopId);
     }
 
     /**

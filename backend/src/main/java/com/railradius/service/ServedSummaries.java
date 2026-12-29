@@ -12,7 +12,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
-import java.util.EnumMap;
+import java.lang.ref.WeakReference;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,10 +31,12 @@ public class ServedSummaries {
     private static final String ROMANIZED_ONLY = "";
 
     private final TransitGraph transitGraph;
-    private final CoverageService coverageService;
     private final JsonMapper jsonMapper;
     private final StationNameLocalizer stationNameLocalizer;
     private volatile Summaries summaries;
+    private LabelsFile allLabels;
+
+    private record LabelsFile(WeakReference<ServedGraph> graph, JsonFile file) {}
 
     /**
      * A JSON answer ready to send, also gzipped, named by its content's version.
@@ -43,10 +45,10 @@ public class ServedSummaries {
      */
     public record JsonFile(byte[] json, byte[] gzipped, String version) {}
 
-    // The graph they were built for, which a reload replaces as a whole
+    // The graph they were built for, which a reload replaces as a whole; weakly, so that a replaced one can go
     // stationNames by language of the name data, romanizedNames for any other language
-    private record Summaries(ServedGraph graph, Map<String, Object> stats, Map<NetworkMode, Coverage> coverages,
-                             JsonFile stationLabels, Map<String, JsonFile> regionLabels,
+    private record Summaries(WeakReference<ServedGraph> graph, Map<String, Object> stats,
+                             Map<NetworkMode, Coverage> coverages, Map<String, JsonFile> regionLabels,
                              Map<String, JsonFile> stationNames, JsonFile romanizedNames) {}
 
     public Map<String, Object> stats() {
@@ -57,9 +59,19 @@ public class ServedSummaries {
         return current().coverages().get(mode);
     }
 
-    /** {@link StationLabels} of every station, several MB of JSON on the full data. */
-    public JsonFile stationLabels() {
-        return current().stationLabels();
+    /**
+     * {@link StationLabels} of every station, several MB of JSON on the full data. Built on the first request only, as
+     * a page asks for it only when {@code /browser-data} fails.
+     */
+    public synchronized JsonFile stationLabels() {
+        // The other summaries first, as for every other request: the regions' labels versions come with them
+        current();
+        ServedGraph served = transitGraph.served();
+        if (allLabels == null || allLabels.graph().get() != served) {
+            allLabels = new LabelsFile(new WeakReference<>(served),
+                    jsonFile(jsonMapper.writeValueAsBytes(StationLabels.of(served))));
+        }
+        return allLabels.file();
     }
 
     /**
@@ -77,9 +89,10 @@ public class ServedSummaries {
      */
     public Optional<String> labelledRegion(String stationId, String labelsVersion) {
         Summaries known = summaries;
-        if (known == null || known.graph() != transitGraph.served()) return Optional.empty();
-        if (!known.graph().stations().containsKey(stationId)) return Optional.empty();
-        String region = StoreRegion.regionOf(known.graph(), stationId);
+        ServedGraph served = transitGraph.served();
+        if (known == null || known.graph().get() != served) return Optional.empty();
+        if (!served.stations().containsKey(stationId)) return Optional.empty();
+        String region = StoreRegion.regionOf(served, stationId);
         JsonFile labels = known.regionLabels().get(region);
         return labels != null && labels.version().equals(labelsVersion) ? Optional.of(region) : Optional.empty();
     }
@@ -95,7 +108,7 @@ public class ServedSummaries {
 
     private Summaries current() {
         Summaries known = summaries;
-        if (known != null && known.graph() == transitGraph.served()) return known;
+        if (known != null && known.graph().get() == transitGraph.served()) return known;
         return build();
     }
 
@@ -103,19 +116,14 @@ public class ServedSummaries {
     private synchronized Summaries build() {
         ServedGraph graph = transitGraph.served();
         Summaries known = summaries;
-        if (known != null && known.graph() == graph) return known;
+        if (known != null && known.graph().get() == graph) return known;
         // Built from the graph served now; should a reload replace it meanwhile, the next request builds again
         Map<String, JsonFile> stationNames = new HashMap<>();
         for (String language : stationNameLocalizer.languages()) {
             stationNames.put(language, stationNamesFile(graph, language));
         }
-        Map<NetworkMode, Coverage> coverages = new EnumMap<>(NetworkMode.class);
-        for (NetworkMode mode : NetworkMode.values()) {
-            coverages.put(mode, coverageService.coverage(mode));
-        }
-        List<StationLabel> labels = StationLabels.of(transitGraph);
-        Summaries built = new Summaries(graph, transitGraph.getStats(), Map.copyOf(coverages),
-                jsonFile(jsonMapper.writeValueAsBytes(labels)), regionLabels(graph, labels), Map.copyOf(stationNames),
+        Summaries built = new Summaries(new WeakReference<>(graph), transitGraph.getStats(),
+                CoverageService.byMode(graph), regionLabels(graph, StationLabels.of(graph)), Map.copyOf(stationNames),
                 stationNamesFile(graph, ROMANIZED_ONLY));
         summaries = built;
         return built;

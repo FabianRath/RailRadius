@@ -15,7 +15,7 @@ class StationLabelsTest {
     void everyStationIsLabelledWithItsIdNameCountryCoordinatesAndEdgeCount(@TempDir Path dir) throws Exception {
         TransitGraph graph = GtfsTestFixtures.load(dir, "alpha", "beta");
 
-        List<StationLabel> labels = StationLabels.of(graph);
+        List<StationLabel> labels = StationLabels.of(graph.served());
 
         assertThat(labels).hasSize(graph.getAllStations().size());
         graph.getAllStations().values().forEach(station -> assertThat(labels).contains(new StationLabel(
@@ -26,6 +26,6 @@ class StationLabelsTest {
 
     @Test
     void anEmptyGraphHasNoLabels() {
-        assertThat(StationLabels.of(new TransitGraph())).isEmpty();
+        assertThat(StationLabels.of(new TransitGraph().served())).isEmpty();
     }
 }

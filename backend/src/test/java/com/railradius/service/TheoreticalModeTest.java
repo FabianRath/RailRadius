@@ -116,11 +116,10 @@ class TheoreticalModeTest {
                 .replace("47.5000,17.5000", "50.5000,30.2000")
                 .replace("47.4000,17.6000", "50.5000,30.4000")
                 .replace("47.3000,17.7000", "50.5000,30.6000"));
-        CoverageService coverage = new CoverageService(graph);
 
         assertThat(graph.isDataLoaded()).isTrue();
-        assertThat(coverage.coverage(NetworkMode.LIVE).getCountries()).isEmpty();
-        assertThat(coverage.coverage(NetworkMode.THEORETICAL).getCountries()).containsExactly("KA");
+        assertThat(CoverageService.byMode(graph.served()).get(NetworkMode.LIVE).getCountries()).isEmpty();
+        assertThat(CoverageService.byMode(graph.served()).get(NetworkMode.THEORETICAL).getCountries()).containsExactly("KA");
     }
 
     // Mondays and Thursdays, but Christmas (a Thursday) off; and a Saturday train that ended 5 weeks before the feed

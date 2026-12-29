@@ -122,8 +122,7 @@ class BrowserDataFileTest {
     void eachRegionsFileHoldsOnlyItsStationsAndFeeds() throws IOException {
         ServedGraph loaded = GtfsTestFixtures.loadWithWorldBorders(tempDir, "alpha", "beta", "testamerica").served();
         LocalDate day = LocalDate.of(2026, 1, 1);
-        ServedGraph served = new ServedGraph(loaded.stations(), loaded.translatedNames(), loaded.tripInfos(),
-                loaded.store(), List.of(feed("alpha", day, day), feed("beta", day, day), feed("merged", day, day),
+        ServedGraph served = new ServedGraph(loaded.stations(), loaded.tripInfos(), loaded.store(), List.of(feed("alpha", day, day), feed("beta", day, day), feed("merged", day, day),
                 feed("testamerica", day, day)), loaded.searchIndex());
         List<StoreRegion> regions = StoreRegion.of(served);
         assertThat(regions).extracting(StoreRegion::name).containsExactly("europe", "north-america");
@@ -259,7 +258,7 @@ class BrowserDataFileTest {
         Map<String, Station> stations = IntStream.range(0, store.stations().size())
                 .mapToObj(station -> Station.builder().id(store.stations().id(station)).build())
                 .collect(Collectors.toMap(Station::getId, station -> station));
-        ServedGraph served = new ServedGraph(stations, Map.of(), TripInfos.EMPTY, store, List.of(),
+        ServedGraph served = new ServedGraph(stations, TripInfos.EMPTY, store, List.of(),
                 StationSearchIndex.Index.EMPTY);
         Path file = tempDir.resolve("browser-data.bin");
         BrowserDataFile.write(served, StoreRegion.of(served).getFirst(), List.of(), file);

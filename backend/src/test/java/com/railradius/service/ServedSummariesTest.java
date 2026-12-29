@@ -37,7 +37,7 @@ class ServedSummariesTest {
 
         ServedSummaries.JsonFile labels = summaries(graph).stationLabels();
 
-        assertThat(parse(labels.json())).isEqualTo(StationLabels.of(graph));
+        assertThat(parse(labels.json())).isEqualTo(StationLabels.of(graph.served()));
         assertThat(gunzip(labels.gzipped())).isEqualTo(labels.json());
     }
 
@@ -66,11 +66,11 @@ class ServedSummariesTest {
         GtfsTestFixtures.dataService(dir, graph, "alpha").loadFromFiles();
 
         ServedSummaries.JsonFile labels = summaries.stationLabels();
-        assertThat(parse(labels.json())).isEqualTo(StationLabels.of(graph)).isNotEmpty();
+        assertThat(parse(labels.json())).isEqualTo(StationLabels.of(graph.served())).isNotEmpty();
         assertThat(labels.version()).isNotEqualTo(emptyLabels.version());
         assertThat(summaries.stats()).isEqualTo(graph.getStats());
         assertThat(summaries.coverage(NetworkMode.LIVE))
-                .isEqualTo(new CoverageService(graph).coverage(NetworkMode.LIVE));
+                .isEqualTo(CoverageService.byMode(graph.served()).get(NetworkMode.LIVE));
     }
 
     private static ServedSummaries summaries(TransitGraph graph) {
@@ -78,7 +78,7 @@ class ServedSummariesTest {
     }
 
     private static ServedSummaries summaries(TransitGraph graph, StationNameData nameData) {
-        return new ServedSummaries(graph, new CoverageService(graph), JSON, new StationNameLocalizer(nameData));
+        return new ServedSummaries(graph, JSON, new StationNameLocalizer(nameData));
     }
 
     @Test

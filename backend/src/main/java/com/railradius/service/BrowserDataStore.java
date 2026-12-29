@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.ref.WeakReference;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -50,7 +51,8 @@ public class BrowserDataStore {
 
     private record BuiltRegion(StoreRegion region, Published published) {}
 
-    private record Built(ServedGraph source, List<BuiltRegion> regions) {}
+    // The source weakly, so that a replaced graph can go before the next files are built
+    private record Built(WeakReference<ServedGraph> source, List<BuiltRegion> regions) {}
 
     private final TransitGraph graph;
     private final Path directory;
@@ -76,7 +78,7 @@ public class BrowserDataStore {
                 deleteFiles(regions);
                 return;
             }
-            built = new Built(served, List.copyOf(regions));
+            built = new Built(new WeakReference<>(served), List.copyOf(regions));
             deleteOthers(regions.stream().map(region -> region.published().file()).collect(Collectors.toSet()));
             log.info("Browser data built in {} ms: {}", System.currentTimeMillis() - startMs, regions.stream()
                     .map(region -> String.format("%s %s (%.1f MB gzipped)", region.published().region(),
@@ -90,7 +92,8 @@ public class BrowserDataStore {
 
     /** The files of the graph served now, in store order; empty while they are built, or if their build failed. */
     public List<Published> current() {
-        return currentBuilt().map(now -> now.regions().stream().map(BuiltRegion::published).toList())
+        return currentBuilt(graph.served())
+                .map(now -> now.regions().stream().map(BuiltRegion::published).toList())
                 .orElse(List.of());
     }
 
@@ -99,15 +102,17 @@ public class BrowserDataStore {
      * (#11), relative to the region's ranges. Empty if the version is not a current one.
      */
     Optional<ServedRegion> servedWithVersion(String version) {
-        return currentBuilt().flatMap(now -> now.regions().stream()
+        ServedGraph served = graph.served();
+        return currentBuilt(served).flatMap(now -> now.regions().stream()
                 .filter(region -> region.published().version().equals(version))
                 .findFirst()
-                .map(region -> new ServedRegion(now.source(), region.region())));
+                .map(region -> new ServedRegion(served, region.region())));
     }
 
-    private Optional<Built> currentBuilt() {
+    /** The files built, if they are of this graph. */
+    private Optional<Built> currentBuilt(ServedGraph served) {
         Built now = built;
-        return now != null && now.source() == graph.served() ? Optional.of(now) : Optional.empty();
+        return now != null && now.source().get() == served ? Optional.of(now) : Optional.empty();
     }
 
     /** Writes the regions' files side by side; adds those written in store order, also if another one failed. */

@@ -2,13 +2,11 @@ package com.railradius.service;
 
 import com.railradius.dto.Coverage;
 import com.railradius.util.StopIds;
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
 
+import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 
 /**
  * The countries the loaded data covers in a mode: the home country of each feed with a trip the mode rides. A
@@ -16,29 +14,40 @@ import java.util.stream.IntStream;
  * live mode an expired feed doesn't count either, as its trains have all run (#211); the theoretical mode rides them
  * (#280).
  */
-@Service
-@RequiredArgsConstructor
-public class CoverageService {
+final class CoverageService {
 
-    private final TransitGraph transitGraph;
+    private CoverageService() {
+    }
 
-    public Coverage coverage(NetworkMode mode) {
-        Set<String> sourcesWithTrips = sourcesWithTrips(transitGraph.timetableStore(), mode);
-        return Coverage.builder()
-                .countries(HomeCountries.bySource(transitGraph.getAllStations().values()).entrySet().stream()
-                        .filter(home -> sourcesWithTrips.contains(home.getKey()))
+    static Map<NetworkMode, Coverage> byMode(ServedGraph served) {
+        Map<String, String> homes = HomeCountries.bySource(served.stations().values());
+        Map<NetworkMode, Set<String>> sourcesWithTrips = sourcesWithTrips(served.store());
+        Map<NetworkMode, Coverage> coverages = new EnumMap<>(NetworkMode.class);
+        sourcesWithTrips.forEach((mode, sources) -> coverages.put(mode, Coverage.builder()
+                .countries(homes.entrySet().stream()
+                        .filter(home -> sources.contains(home.getKey()))
                         .map(Map.Entry::getValue)
                         .distinct()
                         .sorted()
                         .toList())
-                .build();
+                .build()));
+        return coverages;
     }
 
     /** Trip IDs are canonical like stop IDs, so each names the feed it came from. */
-    private static Set<String> sourcesWithTrips(TimetableStore store, NetworkMode mode) {
-        return IntStream.range(0, store.tripCount())
-                .filter(trip -> store.ridesIn(mode, trip))
-                .mapToObj(trip -> StopIds.source(store.tripId(trip)))
-                .collect(Collectors.toSet());
+    private static Map<NetworkMode, Set<String>> sourcesWithTrips(TimetableStore store) {
+        Map<NetworkMode, Set<String>> sources = new EnumMap<>(NetworkMode.class);
+        for (NetworkMode mode : NetworkMode.values()) {
+            sources.put(mode, new HashSet<>());
+        }
+        for (int trip = 0; trip < store.tripCount(); trip++) {
+            String source = null;
+            for (NetworkMode mode : NetworkMode.values()) {
+                if (!store.ridesIn(mode, trip)) continue;
+                if (source == null) source = StopIds.source(store.tripId(trip));
+                sources.get(mode).add(source);
+            }
+        }
+        return sources;
     }
 }
