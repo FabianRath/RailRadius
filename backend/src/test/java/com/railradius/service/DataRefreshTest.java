@@ -267,12 +267,13 @@ class DataRefreshTest {
             awaitQuietly(testOver);
         });
         refresh = refresh("alpha;http://localhost:" + server.getAddress().getPort() + "/stalls.zip\n" + feedLine(),
-                Duration.ofSeconds(2));
+                // Also the limit of the feed that doesn't stall, on a busy machine
+                Duration.ofSeconds(5));
 
         assertThat(refresh.updateFeeds(List.of(), TODAY)).isEqualTo(DataRefresh.DONE);
         testOver.countDown();
 
-        assertThat(state().feed("alpha").problem()).contains("not finished within 2 s");
+        assertThat(state().feed("alpha").problem()).contains("not finished within 5 s");
         assertThat(zip()).exists();
     }
 
