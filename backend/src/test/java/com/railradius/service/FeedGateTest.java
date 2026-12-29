@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -13,6 +14,7 @@ import java.util.function.UnaryOperator;
 import java.util.zip.ZipFile;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class FeedGateTest {
 
@@ -89,13 +91,36 @@ class FeedGateTest {
         assertThat(verdict(late, AFTER_ZETA).problem()).contains("moved by +60 min");
     }
 
+    // The load would drop the whole feed
+    @Test
+    void aDamagedTranslationsFileCannotBeRead() throws IOException {
+        Path folder = Files.createTempDirectory(tempDir, "translated");
+        try (var files = Files.list(GtfsTestFixtures.resource("gtfs-mini/zeta"))) {
+            for (Path file : files.toList()) Files.copy(file, folder.resolve(file.getFileName()));
+        }
+        Files.writeString(folder.resolve("translations.txt"), "table_name,field_name,language,translation\n");
+        Path zip = Files.createTempFile(tempDir, "translated", ".zip");
+        GtfsTestFixtures.zipFolder(folder, zip);
+        damage(zip, "translations.txt");
+
+        assertThatThrownBy(() -> profile(zip, TODAY)).isInstanceOf(IOException.class);
+    }
+
+    /** Overwrites the start of the entry's compressed bytes with a block type that deflate does not have. */
+    private static void damage(Path zip, String entry) throws IOException {
+        byte[] bytes = Files.readAllBytes(zip);
+        // The first place the name stands is the entry's local header: 30 bytes, the name, the extra field, the data
+        int name = new String(bytes, StandardCharsets.ISO_8859_1).indexOf(entry);
+        bytes[name + entry.length() + bytes[name - 2]] = 0x07;
+        Files.write(zip, bytes);
+    }
+
     private FeedGate.Verdict verdict(String file, UnaryOperator<String> edit) throws IOException {
         return verdict(zeta(file::equals, edit), TODAY);
     }
 
     private FeedGate.Verdict verdict(Path download, LocalDate today) throws IOException {
-        FeedGate gate = new FeedGate(new ThinningCheck(0.35), GtfsTestFixtures.countryLocator());
-        return gate.judge(profile(download, today).orElseThrow(),
+        return GtfsTestFixtures.feedGate().judge(profile(download, today).orElseThrow(),
                 profile(zeta(name -> false, UnaryOperator.identity()), today), today);
     }
 
@@ -110,14 +135,8 @@ class FeedGateTest {
     }
 
     private Path zeta(Predicate<String> edited, UnaryOperator<String> edit) throws IOException {
-        Path folder = Files.createTempDirectory(tempDir, "zeta");
-        try (var files = Files.list(GtfsTestFixtures.resource("gtfs-mini/zeta"))) {
-            for (Path file : files.toList()) {
-                String text = Files.readString(file);
-                String name = file.getFileName().toString();
-                Files.writeString(folder.resolve(name), edited.test(name) ? edit.apply(text) : text);
-            }
-        }
+        Path folder = GtfsTestFixtures.editedFolder(tempDir, "zeta",
+                (name, text) -> edited.test(name) ? edit.apply(text) : text);
         Path zip = Files.createTempFile(tempDir, "zeta", ".zip");
         GtfsTestFixtures.zipFolder(folder, zip);
         return zip;

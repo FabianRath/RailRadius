@@ -1,6 +1,7 @@
 package com.railradius.service;
 
 import com.railradius.service.SearchRequestValidator.SearchRequest;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -19,16 +20,25 @@ class StartCountsTest {
     private static final int BUDGET = 1_000;
 
     @TempDir
+    static Path graphDir;
+
+    // No test changes it
+    private static TransitGraph graph;
+
+    @TempDir
     Path tempDir;
 
-    private TransitGraph graph;
     private SearchRequestValidator validator;
     private StartCounts starts;
     private UsageCounts usage;
 
+    @BeforeAll
+    static void loadFixture() throws IOException {
+        graph = GtfsTestFixtures.load(graphDir, "alpha");
+    }
+
     @BeforeEach
-    void setUp() throws IOException {
-        graph = GtfsTestFixtures.load(tempDir, "alpha");
+    void setUp() {
         validator = new SearchRequestValidator(graph);
         starts = startCounts();
         usage = new UsageCounts(graph, new SearchRateLimiter(BUDGET, 1, () -> 0L), validator, starts,

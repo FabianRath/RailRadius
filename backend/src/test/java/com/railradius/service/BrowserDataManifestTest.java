@@ -27,8 +27,7 @@ class BrowserDataManifestTest {
     void namesEachRegionsDataFileTheEngineAndTheServersToday() throws IOException {
         TransitGraph graph = GtfsTestFixtures.loadWithWorldBorders(tempDir.resolve("load"), "alpha", "beta",
                 "testamerica");
-        BrowserDataStore store = GtfsTestFixtures.browserDataStore(tempDir, graph);
-        store.buildServed();
+        BrowserDataStore store = builtStore(graph);
         writeEngine(ENGINE, 1);
 
         BrowserDataInfo info = manifest(store, graph).current().orElseThrow();
@@ -45,19 +44,7 @@ class BrowserDataManifestTest {
         }
         assertThat(info.getEngineVersion()).isEqualTo(ContentVersion.of(ENGINE));
         assertThat(info.getToday()).isEqualTo(LocalDate.ofEpochDay(graph.todayEpochDay()).toString());
-    }
-
-    // A page cached before the regions reads only the top-level fields
-    @Test
-    void theTopLevelDataFieldsDescribeEurope() throws IOException {
-        TransitGraph graph = GtfsTestFixtures.loadWithWorldBorders(tempDir.resolve("load"), "alpha", "beta",
-                "testamerica");
-        BrowserDataStore store = GtfsTestFixtures.browserDataStore(tempDir, graph);
-        store.buildServed();
-        writeEngine(ENGINE, 1);
-
-        BrowserDataInfo info = manifest(store, graph).current().orElseThrow();
-
+        // A page cached before the regions reads only the top-level fields
         BrowserDataRegion europe = info.getRegions().getFirst();
         assertThat(europe.getRegion()).isEqualTo("europe");
         assertThat(info.getVersion()).isEqualTo(europe.getVersion());
@@ -68,9 +55,7 @@ class BrowserDataManifestTest {
     @Test
     void aReplacedEngineGetsItsNewVersion() throws IOException {
         TransitGraph graph = GtfsTestFixtures.load(tempDir.resolve("load"), "alpha", "beta");
-        BrowserDataStore store = GtfsTestFixtures.browserDataStore(tempDir, graph);
-        store.buildServed();
-        BrowserDataManifest manifest = manifest(store, graph);
+        BrowserDataManifest manifest = manifest(builtStore(graph), graph);
         writeEngine(ENGINE, 1);
         manifest.current();
 
@@ -82,10 +67,15 @@ class BrowserDataManifestTest {
     @Test
     void withoutABuiltEngineBrowsersSearchOnTheServer() throws IOException {
         TransitGraph graph = GtfsTestFixtures.load(tempDir.resolve("load"), "alpha", "beta");
-        BrowserDataStore store = GtfsTestFixtures.browserDataStore(tempDir, graph);
-        store.buildServed();
+        BrowserDataStore store = builtStore(graph);
 
         assertThat(manifest(store, graph).current()).isEmpty();
+    }
+
+    private BrowserDataStore builtStore(TransitGraph graph) {
+        BrowserDataStore store = GtfsTestFixtures.browserDataStore(tempDir, graph);
+        store.buildServed();
+        return store;
     }
 
     private BrowserDataManifest manifest(BrowserDataStore store, TransitGraph graph) {

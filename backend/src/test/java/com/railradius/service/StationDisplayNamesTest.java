@@ -110,16 +110,9 @@ class StationDisplayNamesTest {
         assertThat(shown(network)).containsExactly(Map.entry("home:1", "Hamburg Langenfelde"));
     }
 
-    @Test
-    void stationsThatWouldShareANameKeepTheirOwn() {
-        RailNetwork network = network(station("denmark:1", "Ry St.", "DK"), station("denmark:2", "Ry", "DK"));
-
-        assertThat(shown(network)).isEmpty();
-    }
-
     // 0.1° of latitude is 11 km, 0.5° 56 km
     @ParameterizedTest
-    @CsvSource({"0.1, 0", "0.5, 1"})
+    @CsvSource({"0, 0", "0.1, 0", "0.5, 1"})
     void onlyStationsNearEachOtherMustKeepTwoNames(double degreesApart, int renamed) {
         Station other = station("denmark:2", "Ry", "DK");
         other.setLatitude(LAT + degreesApart);

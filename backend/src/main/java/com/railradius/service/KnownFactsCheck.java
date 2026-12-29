@@ -29,8 +29,6 @@ import java.util.stream.Stream;
  */
 final class KnownFactsCheck {
 
-    private static final int WEEKS = StoreFacts.DAYS / 7;
-    private static final int DAYS_PER_WEEK = 7;
     // A middling day: more than half of the week, so holidays don't count against a daily train
     private static final int MOST_DAYS = 4;
     private static final double ONE_STATION_METERS = 200;
@@ -172,7 +170,8 @@ final class KnownFactsCheck {
             }
             case KnownFacts.CountryTrains trains -> {
                 int[] perDay = store.trainsPerDay(trains.country());
-                int[] perWeek = IntStream.range(0, WEEKS).map(week -> StoreFacts.medianOfWeek(perDay, week)).toArray();
+                int[] perWeek = IntStream.range(0, StoreFacts.WEEKS)
+                        .map(week -> StoreFacts.medianOfWeek(perDay, week)).toArray();
                 yield range(fact, perWeek, trains.minPerDay(), Integer.MAX_VALUE);
             }
         };
@@ -271,17 +270,17 @@ final class KnownFactsCheck {
 
     /** OK if it holds in the last week, else RUNS_OUT if in an earlier one: the first weeks may be holidays. */
     private static Status byWeek(IntPredicate holds) {
-        if (holds.test(WEEKS - 1)) return Status.OK;
-        return IntStream.range(0, WEEKS).anyMatch(holds) ? Status.RUNS_OUT : Status.FAILED;
+        if (holds.test(StoreFacts.WEEKS - 1)) return Status.OK;
+        return IntStream.range(0, StoreFacts.WEEKS).anyMatch(holds) ? Status.RUNS_OUT : Status.FAILED;
     }
 
     private static int daysWith(int[] perDay, int week, int count) {
-        return (int) Arrays.stream(perDay, week * DAYS_PER_WEEK, (week + 1) * DAYS_PER_WEEK)
+        return (int) Arrays.stream(perDay, week * StoreFacts.DAYS_PER_WEEK, (week + 1) * StoreFacts.DAYS_PER_WEEK)
                 .filter(trains -> trains >= count).count();
     }
 
     private static String perDay(int[] perDay) {
-        return "a day in weeks 1 to 4 " + IntStream.range(0, WEEKS)
+        return "a day in weeks 1 to 4 " + IntStream.range(0, StoreFacts.WEEKS)
                 .mapToObj(week -> Integer.toString(StoreFacts.medianOfWeek(perDay, week))).toList() + " on "
                 + Arrays.stream(perDay).filter(trains -> trains > 0).count() + " of " + StoreFacts.DAYS + " days";
     }

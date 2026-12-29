@@ -7,7 +7,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
-import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -33,12 +32,7 @@ class CoverageServiceTest {
     // An expired feed keeps its stations but no trip, so its country has no train to show (#211)
     @Test
     void coverageLeavesOutTheCountryOfAFeedWithNoTripLeft() throws IOException {
-        Path expiredLambda = Files.createDirectories(tempDir.resolve("expired-lambda"));
-        try (Stream<Path> files = Files.list(GtfsTestFixtures.resource("gtfs-mini/lambda"))) {
-            for (Path file : files.toList()) {
-                Files.copy(file, expiredLambda.resolve(file.getFileName()));
-            }
-        }
+        Path expiredLambda = GtfsTestFixtures.editedFolder(tempDir, "lambda", (name, text) -> text);
         Files.writeString(expiredLambda.resolve("calendar.txt"), EXPIRED_CALENDAR);
         GtfsTestFixtures.zipFolder(expiredLambda,
                 Files.createDirectories(tempDir.resolve("gtfs")).resolve("gtfs_lambda.zip"));
