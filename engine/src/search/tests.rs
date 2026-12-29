@@ -1,4 +1,4 @@
-use super::build::build;
+use super::build::{build, window};
 use super::columns::{Columns, ColumnsSource};
 use super::random::Random;
 use super::search::{Path, Query, Scratch, Search};
@@ -222,6 +222,18 @@ fn a_train_met_again_on_the_same_day_hides_no_later_way() {
     for limit in [None, Some(300)] {
         run(&table, &mut scratch, query(0, 2, limit));
         assert_eq!(changes_and_minutes(scratch.path(3, 2)), Some((2, 110)));
+    }
+}
+
+/// A trip's bits start anywhere in a word: from most places its 128 bits lie in three of them.
+#[test]
+fn a_window_holds_the_bits_from_its_index_on() {
+    let mut random = Random(3);
+    let words: [u64; 4] = std::array::from_fn(|_| random.below(u64::MAX));
+    let bit = |index: usize| u128::from(words[index / 64] >> (index % 64) & 1);
+    for from in [0, 1, 63, 64, 100] {
+        let want = (0..128).fold(0, |bits, at| bits | bit(from + at) << at);
+        assert_eq!(window(from, |word| words[word]), want, "from {from}");
     }
 }
 
