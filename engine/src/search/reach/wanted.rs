@@ -12,12 +12,6 @@ use crate::search::timetable::Timetable;
 use crate::search::window::day_shifts;
 use crate::time::SECONDS_PER_DAY;
 
-/// A station's catches and the arrivals they wait for.
-pub struct Wanted<'a> {
-    pub catches: &'a [Catch],
-    pub arrivals: &'a [u32],
-}
-
 fn clear(values: &mut [AtomicU8]) {
     values.iter_mut().for_each(|value| *value.get_mut() = 0);
 }
@@ -86,11 +80,11 @@ impl Reach {
 
 impl Cut {
     /// Each station's catches and the arrivals they wait for.
-    pub fn for_each_wanted(&self, table: &Timetable, mut action: impl FnMut(Wanted)) {
+    pub fn for_each_wanted(&self, table: &Timetable, mut action: impl FnMut(&[Catch], &[u32])) {
         let mut rest = &self.arrivals[..];
         self.for_each_station(table, |station, catches| {
             let count = rest.partition_point(|&position| position < table.arrivals.start[station + 1]);
-            action(Wanted { catches, arrivals: &rest[..count] });
+            action(catches, &rest[..count]);
             rest = &rest[count..];
         });
     }

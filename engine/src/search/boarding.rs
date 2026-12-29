@@ -6,7 +6,7 @@ use super::bounds::Bounds;
 use super::common::PART_TRIPS;
 use super::lists::{stop_of, trip_of};
 use super::pool::sort_into_lanes;
-use super::reach::{Catch, Limits, Wanted};
+use super::reach::{Catch, Limits};
 use super::rides::{Boarding, LastRides, Ride};
 use super::state::{At, TripStates};
 use super::timetable::Timetable;
@@ -101,19 +101,19 @@ impl Boarder {
         }
     }
 
-    /// Boards the wanted departures from the wanted arrivals.
-    pub fn board_wanted(&mut self, round: &Round, wanted: &Wanted, boardings: &mut Vec<Boarding>) {
+    /// Boards the wanted departures from the arrivals they wait for.
+    pub fn board_wanted(&mut self, round: &Round, catches: &[Catch], awaited: &[u32], boardings: &mut Vec<Boarding>) {
         let table = round.table;
         let mut departures = std::mem::take(&mut self.departures);
         departures.clear();
         // What they reached is read for all at once: the reads are far apart
-        departures.extend(wanted.catches.iter().map(|&Catch { position, days }| {
+        departures.extend(catches.iter().map(|&Catch { position, days }| {
             let place = table.departures.place(position as usize);
             let at = round.reached.map(|states| states.at(trip_of(place), stop_of(place) + 1));
             (Departure { position, place, open: days, earliest: i32::MIN }, at)
         }));
         self.arrivals.clear();
-        self.find_arrivals(round, wanted.arrivals.iter().map(|&position| position as usize), i32::MAX);
+        self.find_arrivals(round, awaited.iter().map(|&position| position as usize), i32::MAX);
         if !self.arrivals.is_empty() && !departures.is_empty() {
             let seconds = |of: &(Departure, Option<At>)| table.departures.seconds(of.0.position as usize);
             self.open_windows(round, (seconds(&departures[0]), seconds(&departures[departures.len() - 1])));
