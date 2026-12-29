@@ -51,6 +51,9 @@ pub struct Window {
     from: Vec<u32>,
     // How many of the station's arrivals it has seen
     next: usize,
+    // Where the choice for a departure stands: the head while it may add a day, and the first entry that may
+    head: usize,
+    at: usize,
     pub waits: Waits,
 }
 
@@ -61,13 +64,6 @@ pub struct Waits {
     pub max_seconds: i32,
     pub day_shift: i32,
     pub horizon: Horizon,
-}
-
-/// Where the choice for a departure stands: the head while it may add a day, and the first entry that may.
-#[derive(Clone, Copy)]
-pub struct Choice {
-    head: usize,
-    next: usize,
 }
 
 const NO_HEAD: usize = usize::MAX;
@@ -160,11 +156,15 @@ impl Window {
         self.entered.push(arrival);
     }
 
-    /// The latest start, whatever its days, and the choice for a departure.
-    pub fn choose(&self) -> (i32, Choice) {
-        let Some(&latest) = self.start.first() else { return (i32::MIN, Choice { head: NO_HEAD, next: 0 }) };
-        let head = self.start.iter().take_while(|&&start| start == latest).count() - 1;
-        (latest, Choice { head, next: 0 })
+    /// Starts the choice for a departure; answers the latest start, whatever its days, or i32::MIN without arrivals.
+    pub fn choose(&mut self) -> i32 {
+        self.at = 0;
+        let Some(&latest) = self.start.first() else {
+            self.head = NO_HEAD;
+            return i32::MIN;
+        };
+        self.head = self.start.iter().take_while(|&&start| start == latest).count() - 1;
+        latest
     }
 
     /// A start of one of its arrivals as a minute on the departures' clock, without the seconds it is compared by.
@@ -175,20 +175,20 @@ impl Window {
 
     /// The arrival to board from for these days, among those asked for before: of the latest starts the last one if it
     /// runs on one, else the first one that is the best on one. Its start and itself.
-    pub fn best_for(&self, choice: &mut Choice, wanted: u64) -> Option<(i32, &Arrival)> {
-        if choice.head != NO_HEAD {
-            let arrival = &self.entered[self.from[choice.head] as usize];
+    pub fn best_for(&mut self, wanted: u64) -> Option<(i32, &Arrival)> {
+        if self.head != NO_HEAD {
+            let arrival = &self.entered[self.from[self.head] as usize];
             if arrival.days & wanted != 0 {
-                return Some((self.start[choice.head], arrival));
+                return Some((self.start[self.head], arrival));
             }
-            choice.head = NO_HEAD;
+            self.head = NO_HEAD;
         }
-        let days = &self.best_days[choice.next..];
+        let days = &self.best_days[self.at..];
         let chunks = days.chunks(CHUNK);
         let skipped = chunks.take_while(|chunk| chunk.iter().fold(0, |any, days| any | days & wanted) == 0).count();
         let from = (skipped * CHUNK).min(days.len());
-        choice.next += from + days[from..].iter().take_while(|&&days| days & wanted == 0).count();
-        let at = *self.from.get(choice.next)?;
-        Some((self.start[choice.next], &self.entered[at as usize]))
+        self.at += from + days[from..].iter().take_while(|&&days| days & wanted == 0).count();
+        let entry = *self.from.get(self.at)?;
+        Some((self.start[self.at], &self.entered[entry as usize]))
     }
 }

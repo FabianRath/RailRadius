@@ -9,7 +9,7 @@ use super::reach::{Catch, Limits, Wanted};
 use super::rides::{Boarding, LastRides, Ride};
 use super::state::{At, TripStates};
 use super::timetable::Timetable;
-use super::window::{Arrival, Choice, START_SECONDS_BITS, Waits, Window, day_shifts, preferred};
+use super::window::{Arrival, START_SECONDS_BITS, Waits, Window, day_shifts, preferred};
 use crate::days::Horizon;
 use crate::time::{SECONDS_PER_MINUTE, days_to_departure};
 
@@ -81,11 +81,9 @@ struct Departure {
 /// One thread's room for a station's turn.
 #[derive(Default)]
 pub struct Boarder {
-    // One per number of service days between the trains, the station's first `used`, and where each one's choice for a
-    // departure stands
+    // One per number of service days between the trains, the station's first `used`
     windows: Vec<Window>,
     used: usize,
-    choices: Vec<Choice>,
     // The search's waits, for each window to take with its number of days
     waits: Waits,
     departures: Vec<(Departure, Option<At>)>,
@@ -255,13 +253,11 @@ impl Boarder {
         let position = departure.position as usize;
         let seconds = table.departures.seconds(position);
         let windows = &mut self.windows[..self.used];
-        self.choices.clear();
         // The latest start of any window, on the clock of the departure; i32::MIN if all are empty
         let mut latest = i32::MIN;
         for window in windows.iter_mut() {
             window.move_to(&self.arrivals, seconds - round.min_wait, seconds);
-            let (start, choice) = window.choose();
-            self.choices.push(choice);
+            let start = window.choose();
             if start != i32::MIN {
                 latest = latest.max(window.minute_on_departures_clock(start));
             }
@@ -282,11 +278,11 @@ impl Boarder {
         while wanted != 0 {
             // Of equal starts the first window's: a later one's only if it starts later
             let mut best: Option<(i32, Arrival)> = None;
-            for (window, choice) in windows.iter().zip(&mut self.choices) {
-                if let Some((start, arrival)) = window.best_for(choice, wanted) {
+            for window in windows.iter_mut() {
+                if let Some((start, &arrival)) = window.best_for(wanted) {
                     let start = window.minute_on_departures_clock(start);
                     if best.is_none_or(|(known, _)| start > known) {
-                        best = Some((start, *arrival));
+                        best = Some((start, arrival));
                     }
                 }
             }

@@ -7,8 +7,8 @@
 use std::collections::HashMap;
 
 use super::lists::{EventList, MAX_STOPS, MAX_TRIPS, OFF_CLOCK, Shadow, place};
-use super::timetable::{DATES_PER_WORD, NOT_LEFT, Timetable};
-use crate::days::{HORIZON_DAYS, Horizon, Mode, ServiceDays, is_estimated};
+use super::timetable::{NOT_LEFT, Timetable};
+use crate::days::{DAYS_PER_WORD, HORIZON_DAYS, Horizon, Mode, ServiceDays, is_estimated};
 use crate::time::{NO_LEG, SECONDS_PER_MINUTE, diff_minutes};
 
 // Dates are kept this many days beyond those a journey can begin on, for its later rides
@@ -196,12 +196,12 @@ struct Builder<'a, S: Source> {
 /// than the lists can hold, or if there are too many.
 pub fn build(source: &impl Source, today: i32, mode: Mode, horizon: Horizon) -> Result<Timetable, String> {
     let mut table = Timetable::empty(source.station_count(), horizon);
-    table.date_words = (horizon.days_ahead() + LONGEST_DAY_SHIFT).div_ceil(DATES_PER_WORD) as usize;
+    table.date_words = (horizon.days_ahead() + LONGEST_DAY_SHIFT).div_ceil(DAYS_PER_WORD) as usize;
     table.pattern_days.reserve_exact(source.day_pattern_count());
     table.pattern_dates.reserve_exact(source.day_pattern_count() * table.date_words);
     for days in source.day_patterns() {
         table.pattern_days.push(horizon.mask(&days, today));
-        let word = |word| days.dates_from(today + word as i32 * DATES_PER_WORD as i32);
+        let word = |word| days.dates_from(today + word as i32 * DAYS_PER_WORD as i32);
         table.pattern_dates.extend((0..table.date_words).map(word));
     }
     if table.pattern_days.len() > MAX_DAY_PATTERNS {

@@ -9,12 +9,12 @@ use std::ops::Range;
 
 use super::common::is_set;
 use super::lists::{EventList, place, stop_of, trip_of};
-use crate::days::Horizon;
+use crate::days::{DAYS_PER_WORD, Horizon};
 
 /// Marks a stop of a sequence that a ride does not get to, or where passengers may not leave the trip.
 pub const NOT_LEFT: u32 = 1 << 31;
-pub const DATES_PER_WORD: u32 = u64::BITS;
 
+#[derive(Default)]
 pub struct Timetable {
     pub horizon: Horizon,
     pub station_count: usize,
@@ -59,27 +59,9 @@ impl Timetable {
         Timetable {
             horizon,
             station_count,
-            ridden_trips: 0,
-            stop_count: Vec::new(),
-            trip_id: Vec::new(),
-            trip_event: Vec::new(),
-            trip_pattern: Vec::new(),
-            pattern_days: Vec::new(),
-            pattern_dates: Vec::new(),
-            date_words: 0,
-            trip_stations: Vec::new(),
-            sequence_station: Vec::new(),
-            sequence_minutes: Vec::new(),
-            sequence_start: Vec::new(),
-            estimated: Vec::new(),
-            ends_early: Vec::new(),
-            returning: Vec::new(),
             departures: EventList::counting(station_count),
             arrivals: EventList::counting(station_count),
-            off_clock: Vec::new(),
-            shadow_departures: EventList::default(),
-            shadow_arrivals: EventList::default(),
-            gaps: Vec::new(),
+            ..Timetable::default()
         }
     }
 
@@ -184,8 +166,8 @@ impl Timetable {
             // The parts of a trip follow each other, so most pairs show at once that they are of two
             let (trip, other) = (trip_of(board), trip_of(alight));
             if other.wrapping_sub(trip) < usize::from(u8::MAX) && board != own_board && self.same_train(trip, other)
-                && self.station(board) == self.station(own_board) && self.station(alight) == self.station(own_alight)
-                && self.first_visit(board, alight)
+                // A ride without a new date is not walked
+                && self.dates(trip, word) & !dates != 0 && self.first_visit(board, alight)
             {
                 dates |= self.dates(trip, word);
             }
@@ -270,14 +252,14 @@ impl KnownRides {
     /// The dates of the ride between two list positions, one word's worth from this many days after today on: its
     /// trip's and those of every trip with a ride at the same times. Days before today have none.
     pub fn dates(&mut self, table: &Timetable, departure: usize, arrival: usize, from_day: i32) -> u64 {
-        let per_word = DATES_PER_WORD as i32;
+        let per_word = DAYS_PER_WORD as i32;
         let (word, shift) = (from_day.div_euclid(per_word), from_day.rem_euclid(per_word) as u32);
         let mut known = |word: i32| {
             let word = usize::try_from(word).ok().filter(|&word| word < table.date_words);
             word.map_or(0, |word| self.word(table, departure, arrival, word))
         };
         let dates = known(word) >> shift;
-        if shift == 0 { dates } else { dates | known(word + 1) << (DATES_PER_WORD - shift) }
+        if shift == 0 { dates } else { dates | known(word + 1) << (DAYS_PER_WORD - shift) }
     }
 
     fn word(&mut self, table: &Timetable, departure: usize, arrival: usize, word: usize) -> u64 {
@@ -287,18 +269,18 @@ impl KnownRides {
         }
         let boards = table.departures.same_time(table.station(table.departures.place(departure)), departure);
         let alights = table.arrivals.same_time(table.station(table.arrivals.place(arrival)), arrival);
-        let returns = table.returns(trip);
+        // What a train that calls twice gets depends on which of its events is asked for, not only on their times
+        if table.returns(trip) {
+            return table.ride_dates(departure, arrival, boards, alights, word);
+        }
         let (board, alight, word_index) = (boards.start as u32, alights.start as u32, word as u32);
-        let mut known = KnownRide { board, alight, word: word_index, dates: 0 };
-        let slot = (known.board.wrapping_mul(31) ^ known.alight ^ known.word << 8) as usize & (self.rides.len() - 1);
-        let before = self.rides[slot];
-        if (before.board, before.alight, before.word) == (known.board, known.alight, known.word) && !returns {
-            return before.dates;
+        let slot = (board.wrapping_mul(31) ^ alight ^ word_index << 8) as usize & (self.rides.len() - 1);
+        let known = self.rides[slot];
+        if (known.board, known.alight, known.word) == (board, alight, word_index) {
+            return known.dates;
         }
-        known.dates = table.ride_dates(departure, arrival, boards, alights, word);
-        if !returns {
-            self.rides[slot] = known;
-        }
-        known.dates
+        let dates = table.ride_dates(departure, arrival, boards, alights, word);
+        self.rides[slot] = KnownRide { board, alight, word: word_index, dates };
+        dates
     }
 }
