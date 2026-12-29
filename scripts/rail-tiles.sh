@@ -18,6 +18,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/lib/backend-jar.sh
 PLANETILER_VERSION=0.10.2
+[[ "${1:-}" == extracts ]] || check_area "${1:-}"
 OUT=backend/data/rail-tiles.pmtiles
 JAR="$WORK/planetiler-$PLANETILER_VERSION.jar"
 if [[ "${1:-}" == europe ]]; then

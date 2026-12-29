@@ -88,4 +88,12 @@ call > ../two.log 2>&1 || fail "second of two packagings: $(cat ../two.log)"
 wait "$one" || fail "first of two packagings: $(cat ../one.log)"
 [[ "$(wc -l < ../runs)" == 1 ]] || fail "two calls at once: Maven ran $(wc -l < ../runs) times, not once"
 rm ../hook
+
+# A mistyped area is refused before anything is touched: it would build the dev area over the files of the others
+printf '#!/bin/bash\nexit 1\n' > "$dir/bin/curl"
+chmod +x "$dir/bin/curl"
+for script in map-files rail-tiles rail-tracks station-names; do
+  ! out=$(RAIL_TILES_WORK="$dir/work" "$root/scripts/$script.sh" wolrd 2>&1) || fail "$script took the area 'wolrd'"
+  grep -q "Unknown area 'wolrd'" <<< "$out" || fail "$script did not refuse the area 'wolrd': $out"
+done
 echo "backend-jar: OK"

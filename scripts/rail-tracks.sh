@@ -11,6 +11,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/lib/backend-jar.sh
+check_area "${1:-}"
 OUT=backend/data/rail-tracks.bin
 if [[ "${1:-}" == europe ]]; then
   NAMES="europe"

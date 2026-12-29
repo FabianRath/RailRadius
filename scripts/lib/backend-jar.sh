@@ -6,6 +6,15 @@ DEV_AREA="austria hungary slovakia"
 # Where the map scripts keep the extracts and what is made of them
 WORK=${RAIL_TILES_WORK:-backend/data/osm-rail}
 
+# check_area <area>: refuses an unknown one, which the map scripts would take for the dev area and build that over the
+# files of Europe or the world
+check_area() {
+  case "$1" in
+    "" | europe | world) ;;
+    *) echo "Unknown area '$1': europe, world, or none for the dev area" >&2; exit 2 ;;
+  esac
+}
+
 # The path as Java reads it: with its drive letter on Windows
 native_path() { cygpath -m "$1" 2> /dev/null || echo "$1"; }
 
