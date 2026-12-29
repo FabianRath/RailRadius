@@ -53,7 +53,8 @@ class BinaryCacheStoreTest {
         assertThat(SearchSnapshotTest.dump(restored)).isEqualTo(SearchSnapshotTest.dump(parsed));
         assertThat(restored.getAllStations()).isEqualTo(parsed.getAllStations());
         // The translated names are part of what the index finds a station by
-        assertThat(restored.served().searchIndex().names()).isEqualTo(parsed.served().searchIndex().names());
+        assertThat(restored.served().searchIndex().words().words())
+                .isEqualTo(parsed.served().searchIndex().words().words());
         for (String stopId : parsed.getAllStations().keySet()) {
             assertThat(restored.nextStationCount(stopId)).as(stopId).isEqualTo(parsed.nextStationCount(stopId));
         }

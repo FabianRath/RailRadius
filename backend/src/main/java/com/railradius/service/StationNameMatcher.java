@@ -89,6 +89,11 @@ final class StationNameMatcher {
         return sameName(name1, name2) && isHalt(name1) == isHalt(name2);
     }
 
+    /** Whether a folded word says "station" or only links others, so it doesn't tell two stations of a place apart. */
+    static boolean isGeneric(String word) {
+        return GENERIC_WORDS.contains(word);
+    }
+
     private static boolean isHalt(String name) {
         String folded = Romanization.romanizeFolded(StationNameVariants.fold(name));
         return Arrays.stream(WORD_SEPARATORS.split(folded)).anyMatch(HALT_WORDS::contains);

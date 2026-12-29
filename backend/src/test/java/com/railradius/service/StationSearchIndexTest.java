@@ -4,6 +4,9 @@ import com.railradius.model.Station;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -127,8 +130,8 @@ class StationSearchIndexTest {
     }
 
     @Test
-    void queryDoesNotMatchAcrossTwoNameVariants() {
-        assertThat(omegaIndex.search("hbf koeln", 10, NetworkMode.LIVE)).isEmpty();
+    void theWordsOfANameMayBeTypedInAnyOrder() {
+        assertThat(ids(omegaIndex.search("hbf koeln", 10, NetworkMode.LIVE))).containsExactly("omega:O1");
     }
 
     // From Saturday 28 March no train leaves Zeta Junction: ZT9 runs on weekdays up to 27 March (#211)
@@ -156,6 +159,89 @@ class StationSearchIndexTest {
         assertThat(ids(lake.search("lake-halt", 10, NetworkMode.LIVE))).containsExactly("x:A");
     }
 
+    // #399: what visitors type, and the station's name in the full data
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            Frankfurt Hbf          | Frankfurt (Main) Hauptbahnhof
+            Zürich Hbf             | Zürich HB
+            Zürich Hauptbahnhof    | Zürich HB
+            Freiburg Hbf           | Freiburg Hauptbahnhof
+            Dortmund Hauptbahnhof  | Dortmund Hbf
+            Berlin Friedrichstraße | S+U Friedrichstr. Bhf (Berlin)
+            Berlin Friedrichstrass | S+U Friedrichstr. Bhf (Berlin)
+            Sankt Gallen           | St. Gallen
+            Saint Malo             | St-Malo
+            St Pölten              | Sankt Pölten Hbf
+            Hamburg Altona         | Hamburg-Altona
+            Kings Cross            | London King's Cross
+            l'aquila               | L'Aquila
+            aquila                 | L'Aquila
+            """)
+    void aStationIsFoundByTheNamePeopleUsuallyType(String typed, String name) {
+        StationSearchIndex usual = indexOf("Frankfurt (Main) Südbahnhof", "Zürich Oerlikon", "Freiburg-Wiehre",
+                "Dortmund-Hörde", "Berlin Friedrichshagen", "St. Margrethen", "Hamburg Hbf", "London Bridge",
+                "Frankfurt (Main) Hauptbahnhof", "Zürich HB", "Freiburg Hauptbahnhof", "Dortmund Hbf",
+                "S+U Friedrichstr. Bhf (Berlin)", "St. Gallen", "St-Malo", "Sankt Pölten Hbf", "Hamburg-Altona",
+                "London King's Cross", "L'Aquila");
+
+        assertThat(names(usual.search(typed, 5, NetworkMode.LIVE))).containsExactly(name);
+    }
+
+    // #399
+    @Test
+    void wholeWordsComeBeforeWordsThatOnlyBeginAsTypedAndThoseBeforeLettersInsideAWord() {
+        StationSearchIndex towns = indexOf("Venice Mestre", "Nicetown", "Nice-Ville", "Nice Saint-Augustin");
+
+        assertThat(names(towns.search("nice", 10, NetworkMode.LIVE)))
+                .containsExactly("Nice-Ville", "Nice Saint-Augustin", "Nicetown", "Venice Mestre");
+    }
+
+    // #399: "ham" is on the way to Hamburg more often than it means West Ham
+    @Test
+    void aFarBetterConnectedStationThatBeginsAsTypedComesBeforeAWholeWord() {
+        StationSearchIndex towns = indexOf("Hamburg Hbf", "Roma Termini", "Roma Tiburtina", "Romanshorn", "Hamm",
+                "Brisbane (Roma Street)", "West Ham");
+
+        assertThat(names(towns.search("ham", 10, NetworkMode.LIVE))).containsExactly("Hamburg Hbf", "West Ham", "Hamm");
+        assertThat(names(towns.search("roma", 10, NetworkMode.LIVE)))
+                .containsExactly("Roma Termini", "Roma Tiburtina", "Brisbane (Roma Street)", "Romanshorn");
+    }
+
+    // #399: feeds write the word for a station in many ways or leave it out
+    @ParameterizedTest
+    @ValueSource(strings = {"Luzern Hbf", "Luzern Bahnhof", "Gare de Luzern", "Luzern station"})
+    void aWordForStationThatNoNameHasIsPassedOver(String typed) {
+        StationSearchIndex towns = indexOf("Bern", "Luzern", "Luzern Verkehrshaus");
+
+        assertThat(names(towns.search(typed, 10, NetworkMode.LIVE))).containsExactly("Luzern", "Luzern Verkehrshaus");
+    }
+
+    // #399
+    @ParameterizedTest
+    @ValueSource(strings = {"Salzbrg Hbf", "Salzzburg Hbf", "Salzburk Hbf", "Slazburg Hbf", "Zalzburg", "Salzbrug",
+            "Salzbuk", "Salzburg Hbd"})
+    void oneTypingErrorInAWordStillFindsTheStation(String typed) {
+        StationSearchIndex towns = indexOf("Wien Hbf", "Salzburg Hbf", "Augsburg Hbf");
+
+        assertThat(names(towns.search(typed, 10, NetworkMode.LIVE))).containsExactly("Salzburg Hbf");
+    }
+
+    // #399
+    @Test
+    void typingErrorsAreOnlyLookedForWhereNoWordBeginsAsTyped() {
+        StationSearchIndex towns = indexOf("Bergen", "Berlin Hbf", "Bernau", "Berlingen");
+
+        assertThat(names(towns.search("berlin", 10, NetworkMode.LIVE))).containsExactly("Berlin Hbf", "Berlingen");
+        assertThat(names(towns.search("bernin", 10, NetworkMode.LIVE))).containsExactly("Berlin Hbf");
+        assertThat(towns.search("bxr", 10, NetworkMode.LIVE)).as("too short to tell an error").isEmpty();
+        assertThat(towns.search("bexxin", 10, NetworkMode.LIVE)).as("two errors").isEmpty();
+    }
+
+    @Test
+    void aTextWithoutLettersOrDigitsFindsNothing() {
+        assertThat(index.search("--", 10, NetworkMode.LIVE)).isEmpty();
+    }
+
     /** "Lake Halt" (x:A) has one next station, "Lake-Town" (x:B) two. */
     private static StationSearchIndex lakeIndex() {
         TestNetwork network = TestNetwork.of(
@@ -169,9 +255,34 @@ class StationSearchIndexTest {
         network.addLeg("T1", "x:B", "x:C", 2000, 2600);
         network.addTrip("T2", List.of("x:B", "x:D"), info, "S", DataQuality.EXACT);
         network.addLeg("T2", "x:B", "x:D", 3000, 3600);
+        return served(network);
+    }
+
+    /** Stations with these names, the best connected first. */
+    private static StationSearchIndex indexOf(String... names) {
+        TestNetwork network = TestNetwork.of();
+        TripInfo info = new TripInfo(null, null, null);
+        for (int i = 0; i < names.length; i++) {
+            String id = "x:" + i;
+            network.addStationIfAbsent(
+                    Station.builder().id(id).name(names[i]).latitude(50.0).longitude((double) i).build());
+            for (int end = i; end < names.length; end++) {
+                String trip = "T" + i + "-" + end;
+                network.addTrip(trip, List.of(id, "end:" + end), info, "S", DataQuality.EXACT);
+                network.addLeg(trip, id, "end:" + end, 1000, 1600);
+            }
+        }
+        return served(network);
+    }
+
+    private static StationSearchIndex served(TestNetwork network) {
         TransitGraph graph = TransitGraph.withToday(GtfsTestFixtures.TODAY);
         graph.serve(network.built().servedData(graph.todayEpochDay()));
         return new StationSearchIndex(graph);
+    }
+
+    private static List<String> names(List<Station> stations) {
+        return stations.stream().map(Station::getName).toList();
     }
 
     private static List<String> ids(List<Station> stations) {
