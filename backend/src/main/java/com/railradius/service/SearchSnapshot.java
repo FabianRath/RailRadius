@@ -215,7 +215,7 @@ final class SearchSnapshot {
         List<String> unknown = startIds.stream().filter(id -> graph.getStation(id) == null).toList();
         if (!unknown.isEmpty()) throw new IllegalArgumentException("Not in the cache file: " + unknown);
         NativeReachabilitySearch search =
-                new NativeReachabilitySearch(graph, args.length == 6 ? args[5] : DEFAULT_ENGINE_DIR);
+                new NativeReachabilitySearch(graph, args.length == 6 ? args[5] : DEFAULT_ENGINE_DIR, 1);
         try (Writer out = writer(Path.of(args[3]))) {
             new SearchSnapshot(graph, search, rideFormat, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS)
                     .write(startIds, out);
