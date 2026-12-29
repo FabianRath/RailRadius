@@ -261,7 +261,8 @@ const NO_KNOWN_RIDE: KnownRide = KnownRide { board: u32::MAX, alight: u32::MAX, 
 const MOST_KNOWN_RIDES: usize = 1 << 12;
 
 impl KnownRides {
-    pub fn start_search(&mut self, table: &Timetable) {
+    /// Empties the cache, at the size for the timetable.
+    pub fn reset(&mut self, table: &Timetable) {
         self.rides.clear();
         self.rides.resize(table.ridden_trips.next_power_of_two().min(MOST_KNOWN_RIDES), NO_KNOWN_RIDE);
     }

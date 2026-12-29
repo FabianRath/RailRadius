@@ -66,12 +66,16 @@ impl Timetable {
 }
 
 impl Chooser {
-    pub fn start_search(&mut self, table: &Timetable) {
-        let known_dates = (table.ridden_trips * KNOWN_DATES_PER_TRIP).next_power_of_two().min(MOST_KNOWN_DATES);
+    pub fn start_search(&mut self) {
         self.known_dates.clear();
-        self.known_dates.resize(known_dates, NO_DATES);
-        self.known_rides.start_search(table);
         self.dates_before.clear();
+    }
+
+    /// Fills the caches, for the first station of a search that needs them: most threads of a small round never do.
+    fn fill_caches(&mut self, table: &Timetable) {
+        let known_dates = (table.ridden_trips * KNOWN_DATES_PER_TRIP).next_power_of_two().min(MOST_KNOWN_DATES);
+        self.known_dates.resize(known_dates, NO_DATES);
+        self.known_rides.reset(table);
     }
 
     /// The ride of the last round that the station's path arrives with, and its journey's minutes; None if none arrives
@@ -95,6 +99,9 @@ impl Chooser {
         let first = candidates.iter().min_by(|a, b| order(a, b)).copied()?;
         if table.least_dates(first.1.days) * MIN_DAY_SHARE_DIVISOR >= table.horizon.days_ahead() {
             return Some(first);
+        }
+        if self.known_dates.is_empty() {
+            self.fill_caches(table);
         }
         self.dates_before.resize(round.rides.len(), UNKNOWN);
         let hidden_above = self.count_dates(round, &first.1, 0) * MIN_DAY_SHARE_DIVISOR;

@@ -180,14 +180,17 @@ impl Boarder {
             }
             let seconds = list.seconds(position);
             if self.arrivals.get(group).is_some_and(|(_, first)| first.seconds != seconds) {
+                self.sort_from(group);
                 group = self.arrivals.len();
             }
-            let before = self.arrivals.len();
             self.add_arrivals(round, position, seconds, trip, most_minutes);
-            if self.arrivals.len() > before && self.arrivals.len() > group + 1 {
-                self.arrivals[group..].sort_unstable_by_key(|(_, arrival)| (arrival.ride, arrival.position));
-            }
         }
+        self.sort_from(group);
+    }
+
+    /// Puts the arrivals of one second, from this one on, in the order their rides were boarded.
+    fn sort_from(&mut self, first: usize) {
+        self.arrivals[first..].sort_unstable_by_key(|(_, arrival)| (arrival.ride, arrival.position));
     }
 
     /// Adds the trip's rides of the last round that arrive there: all but those on whose days later started ones
