@@ -175,6 +175,20 @@ spain-euskotren;^Irun$;Irun Kolon
 japan;Ｊｒ;ＪＲ
 japan;Ｉｒ;ＩＲ
 japan;Ｙｒｐ;ＹＲＰ
+japan;^Jr;JR
+malaysia;^Kl\b;KL
+malaysia;^Jb\b;JB
+malaysia;^Ukm$;UKM
+dart;^Dfw\b;DFW
+dart;^Ut\b;UT
+dart;^Ebj\b;EBJ
+dart;^Mlk\b;MLK
+dart;^Lbj\b;LBJ
+dart;^Smu\b;SMU
+dart;^Unt\b;UNT
+dart;^Va\b;VA
+dart;\bTc\b;TC
+malaysia;\bCiq$;CIQ
 armenia;^sp (?=\p{Lu});
 greece; Railway Station$;
 # Latin letters in Cyrillic names, which so are not romanized

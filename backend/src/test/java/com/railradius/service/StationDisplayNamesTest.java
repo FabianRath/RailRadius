@@ -47,6 +47,20 @@ class StationDisplayNamesTest {
             france  | Paris Est                        | Paris Est
             france  | Paris Bercy Bourg. Pays d'Auv.   | Paris Bercy Bourgogne - Pays d'Auvergne
             france-idf | Luxembourg                    | Paris Luxembourg
+            japan   | Jr淡路                             | JR淡路
+            malaysia | Kl Sentral                        | KL Sentral
+            malaysia | Jb Sentral                        | JB Sentral
+            malaysia | Ukm                               | UKM
+            dart    | Dfw North Station                  | DFW North
+            dart    | Ut Dallas Station                  | UT Dallas
+            dart    | Ebj Union Station                  | EBJ Union
+            dart    | Mlk Station                        | MLK
+            dart    | Lbj / Central Station              | LBJ / Central
+            dart    | Smu/Mockingbird Station            | SMU/Mockingbird
+            dart    | Unt Dallas Station                 | UNT Dallas
+            dart    | Va Medical Center Station          | VA Medical Center
+            dart    | Illinois Tc/Station                | Illinois TC/Station
+            malaysia | Woodlands Ciq                     | Woodlands CIQ
             """)
     void aFeedsAdditionsAreNotShown(String source, String name, String shown) {
         assertThat(new StationNameRules().apply(source, name)).isEqualTo(shown);
