@@ -2,6 +2,7 @@ package com.railradius.service;
 
 import com.railradius.service.FeedRegistry.FeedSource;
 import com.railradius.util.FeedFiles;
+import lombok.RequiredArgsConstructor;
 
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -16,6 +17,7 @@ import java.util.stream.Collectors;
  * What a data refresh did, as text the owner reads in two minutes: first whether anything is to be done, then the
  * feeds, then the network. Names feeds, never where they are downloaded from.
  */
+@RequiredArgsConstructor
 final class RefreshReport {
 
     private static final int LINES_SHOWN = 12;
@@ -34,20 +36,6 @@ final class RefreshReport {
     private final List<String> leftOutTrips;
     private final StringBuilder text = new StringBuilder();
 
-    RefreshReport(LocalDate today, String command, RefreshState state, List<String> zipSources,
-                  Collection<FeedSource> registered, StoreComparison comparison, List<String> newFlags,
-                  List<String> unusedOverrides, List<String> leftOutTrips) {
-        this.today = today;
-        this.command = command;
-        this.state = state;
-        this.zipSources = zipSources;
-        this.registered = registered;
-        this.comparison = comparison;
-        this.newFlags = newFlags;
-        this.unusedOverrides = unusedOverrides;
-        this.leftOutTrips = leftOutTrips;
-    }
-
     boolean isHeld() {
         return comparison != null && !comparison.problems().isEmpty();
     }
@@ -62,7 +50,6 @@ final class RefreshReport {
     }
 
     private String text(String outcome) {
-        text.setLength(0);
         line("RailRadius data refresh, " + today + ": " + outcome);
         if (isHeld()) {
             section("Why the new store was not released", comparison.problems(), comparison.problems().size());
