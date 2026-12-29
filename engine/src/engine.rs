@@ -9,7 +9,7 @@ use crate::search::build::build;
 use crate::search::lists::trip_of;
 use crate::search::search::{Query, Rounds, Scratch};
 use crate::search::timetable::Timetable;
-use crate::stations::Stations;
+use crate::stations;
 use crate::time::parse_date;
 
 // The most changes and the longest wait at one that the API allows
@@ -48,10 +48,9 @@ impl Default for Engine {
 /// One region's file, its timetable for the last search's mode and horizon, and that search.
 struct Loaded {
     threads: usize,
-    // For the timetable of another mode or horizon
+    // Its stations, and the timetable of another mode or horizon, are read from it when asked for
     file: Vec<u8>,
     today: i32,
-    stations: Stations,
     // None only after one could not be built
     timetable: Option<(Mode, Timetable)>,
     scratch: Option<Scratch>,
@@ -102,17 +101,15 @@ impl Engine {
     pub fn load(&mut self, file: Vec<u8>, today: &str) -> Result<(), String> {
         self.loaded = None;
         let today = parse_date(today)?;
-        let data = data_file::read(&file)?;
-        grow_memory(data.trips.event_count() * LOADED_BYTES_PER_EVENT);
-        let stations = Stations::new(data.stations.len(), data.stations.text_bytes(), data.stations.iter())?;
-        let table = build(&data.trips, today, Mode::Live, Horizon::FourWeeks)?;
-        drop(data.trips);
+        let trips = data_file::read(&file)?;
+        grow_memory(trips.event_count() * LOADED_BYTES_PER_EVENT);
+        let table = build(&trips, today, Mode::Live, Horizon::FourWeeks)?;
+        drop(trips);
         let timetable = Some((Mode::Live, table));
         self.loaded = Some(Loaded {
             threads: self.threads,
             file,
             today,
-            stations,
             timetable,
             scratch: None,
             searched: None,
@@ -135,7 +132,7 @@ impl Engine {
 
     /// The loaded region's stations as JSON, in the order search rows number them.
     pub fn stations(&mut self) -> Result<String, String> {
-        Ok(self.loaded()?.stations.all())
+        stations::json(&data_file::stations(&self.loaded()?.file)?)
     }
 
     fn loaded(&mut self) -> Result<&mut Loaded, String> {
@@ -150,7 +147,7 @@ impl Loaded {
             return Ok(self.show_known(on_round));
         }
         self.searched = None;
-        let Some(start) = self.stations.index_of(&options.start_id) else { return Ok(0) };
+        let Some(start) = data_file::stations(&self.file)?.index_of(&options.start_id) else { return Ok(0) };
         self.prepare(options.mode, options.horizon)?;
         let query = Query {
             start,
@@ -184,7 +181,7 @@ impl Loaded {
         }
         // Never two in memory at once
         (self.scratch, self.timetable) = (None, None);
-        let table = build(&data_file::read(&self.file)?.trips, self.today, mode, horizon)?;
+        let table = build(&data_file::read(&self.file)?, self.today, mode, horizon)?;
         self.timetable = Some((mode, table));
         Ok(())
     }
@@ -206,7 +203,8 @@ impl Loaded {
         if station_id == searched.start_id {
             return Ok("[]".to_string());
         }
-        let path = self.stations.index_of(station_id).and_then(|station| scratch.path(station, self.shown_transfers))
+        let station = data_file::stations(&self.file)?.index_of(station_id);
+        let path = station.and_then(|station| scratch.path(station, self.shown_transfers))
             .ok_or_else(|| format!("Not shown: {station_id}"))?;
         let mut rides: Vec<(u32, u32)> = scratch.rides_back(path).map(|(ride, left_at)| {
             (table.departures.place(ride.departure as usize), table.arrivals.place(left_at as usize))

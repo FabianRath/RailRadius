@@ -21,12 +21,6 @@ pub struct Station<'a> {
     pub longitude: Option<f64>,
 }
 
-/// What a browser reads: the stations by store index and the trips, their times still packed.
-pub struct BrowserData<'a> {
-    pub stations: Stations<'a>,
-    pub trips: PackedTrips<'a>,
-}
-
 /// The file's stations, read as they are asked for.
 pub struct Stations<'a> {
     ids: PackedStrings<'a>,
@@ -71,10 +65,21 @@ struct PackedDays<'a> {
     every_day_patterns: &'a [u8],
 }
 
-pub fn read(bytes: &[u8]) -> Result<BrowserData<'_>, String> {
+/// The file's first blocks: its stations.
+pub fn stations(bytes: &[u8]) -> Result<Stations<'_>, String> {
+    Ok(up_to_the_stations(bytes)?.1)
+}
+
+fn up_to_the_stations(bytes: &[u8]) -> Result<(BlockReader<'_>, Stations<'_>), String> {
     let mut reader = BlockReader::new(bytes, FORMAT_VERSION)?;
     reader.bytes()?; // the notice
     let stations = Stations::read(&mut reader)?;
+    Ok((reader, stations))
+}
+
+/// The whole file, checked: its trips, their times still packed.
+pub fn read(bytes: &[u8]) -> Result<PackedTrips<'_>, String> {
+    let (mut reader, stations) = up_to_the_stations(bytes)?;
     let mut sequence_start = vec![0];
     for count in numbers(reader.bytes()?) {
         sequence_start.push(sequence_start[sequence_start.len() - 1] + count as u32);
@@ -128,7 +133,7 @@ pub fn read(bytes: &[u8]) -> Result<BrowserData<'_>, String> {
         trip_day_pattern,
         trip_quality,
     };
-    Ok(BrowserData { stations, trips })
+    Ok(trips)
 }
 
 impl Source for PackedTrips<'_> {
@@ -271,6 +276,12 @@ impl<'a> Stations<'a> {
 
     pub fn len(&self) -> usize {
         self.count
+    }
+
+    /// The number of the first station with the ID.
+    pub fn index_of(&self, id: &str) -> Option<usize> {
+        let mut ids = self.ids.clone();
+        (0..self.count).position(|_| ids.next() == Ok(id))
     }
 
     /// How much text the stations have.
