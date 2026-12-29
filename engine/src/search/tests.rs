@@ -183,48 +183,6 @@ fn a_timetable_without_a_trip_that_runs_finds_nothing() {
     }
 }
 
-/// A train that calls at station 1 twice, with a departure in between that runs too rarely to be ridden: the ride to
-/// station 1 can't go on with it, and changing onto it there is no change.
-#[test]
-fn a_train_met_again_on_the_same_day_hides_no_later_way() {
-    let clock = |hours: i32, minutes: i32| (hours * 60 + minutes) * 60;
-    let trips: [&[(i32, i32)]; 3] = [
-        &[(0, clock(10, 0)), (1, clock(10, 10)), (2, clock(10, 20)), (1, clock(10, 31)), (3, clock(10, 50))],
-        &[(1, clock(11, 0)), (4, clock(11, 10))],
-        &[(4, clock(11, 30)), (3, clock(11, 50))],
-    ];
-    const RARE_DEPARTURE: usize = 2;
-    let mut trip_first_event = vec![0];
-    let (mut ev_station, mut ev_arr_sec, mut ev_dep_sec) = (Vec::new(), Vec::new(), Vec::new());
-    for trip in trips {
-        for (stop, &(station, seconds)) in trip.iter().enumerate() {
-            ev_station.push(station);
-            ev_arr_sec.push(if stop == 0 { NO_LEG } else { seconds });
-            ev_dep_sec.push(if stop + 1 == trip.len() { NO_LEG } else { seconds });
-        }
-        trip_first_event.push(ev_station.len() as i32);
-    }
-    let every_day = ServiceDays::new(TODAY / 64, vec![u64::MAX; 2]);
-    let table = table(Columns {
-        station_count: 5,
-        trip_first_event,
-        ev_station,
-        ev_dep_sec,
-        ev_arr_sec,
-        no_boarding: vec![0],
-        no_alighting: vec![0],
-        day_patterns: vec![every_day; trips.len()],
-        trip_day_pattern: vec![0, 1, 2],
-        trip_quality: vec![0; trips.len()],
-        regular_departure: vec![!(1 << RARE_DEPARTURE)],
-    }, Horizon::FourWeeks);
-    let mut scratch = Scratch::new(&table, 1);
-    for limit in [None, Some(300)] {
-        run(&table, &mut scratch, query(0, 2, limit));
-        assert_eq!(changes_and_minutes(scratch.path(3, 2)), Some((2, 110)));
-    }
-}
-
 /// A trip's bits start anywhere in a word: from most places its 128 bits lie in three of them.
 #[test]
 fn a_window_holds_the_bits_from_its_index_on() {

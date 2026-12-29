@@ -707,6 +707,32 @@ fn a_trains_next_run_is_boarded_where_its_own_arrival_is_the_later_started() {
     assert!(differences(&timetable, 1).is_empty());
 }
 
+/// A train that calls at station 1 twice, with a departure in between that runs too rarely to be ridden: the ride to
+/// station 1 can't go on with it, and changing onto it there is no change.
+#[test]
+fn a_train_met_again_on_the_same_day_hides_no_later_way() {
+    let clock = |hours: i32, minutes: i32| (hours * 60 + minutes) * 60;
+    let call = |station, hours, minutes| (station, clock(hours, minutes), clock(hours, minutes));
+    let mut first = daily(&[(0, NO_LEG, clock(10, 0)), call(1, 10, 10), call(2, 10, 20), call(1, 10, 31),
+                            (3, clock(10, 50), NO_LEG)]);
+    first.stops[2].regular = false;
+    let trains = vec![
+        first,
+        daily(&[(1, NO_LEG, clock(11, 0)), (4, clock(11, 10), NO_LEG)]),
+        daily(&[(4, NO_LEG, clock(11, 30)), (3, clock(11, 50), NO_LEG)]),
+    ];
+    let timetable = Timetable { stations: 5, trains, start: 0, min_wait_minutes: 0, max_wait_minutes: 180,
+                                mode: Mode::Live };
+    assert!(differences(&timetable, 1).is_empty());
+    let table = build(&ColumnsSource::new(&timetable.columns()), TODAY, Mode::Live, Horizon::FourWeeks).unwrap();
+    let mut scratch = Scratch::new(&table, 1);
+    for limit in [None, Some(300)] {
+        run(&table, &mut scratch, Query { start: 0, min_wait_minutes: 0, max_wait_minutes: 180, max_transfers: 2,
+                                          max_journey_minutes: limit });
+        assert_eq!(scratch.path(3, 2).map(|path| (path.transfers, path.minutes)), Some((2, 110)), "{limit:?}");
+    }
+}
+
 /// Three chains of three trains each, changed between in the shortest wait: 10 + 5 + 10 + 5 + 10 minutes. The bounds of
 /// a limit leave none of it over.
 #[test]
