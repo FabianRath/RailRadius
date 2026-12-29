@@ -128,6 +128,7 @@ function panelCover() {
 /** Ends the shown or awaited journey, whose results are gone; an open list stays and shows the next search's. */
 export function endJourney() {
     awaitedJourney = null;
+    listScrollTop = 0;
     if (!isListShown()) closeStationDetails();
 }
 

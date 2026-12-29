@@ -394,3 +394,23 @@ test('Escape closes a dialog and leaves the journey behind it', async ({ page })
     await expect(page.locator('#aboutPanel')).toBeHidden();
     await expect(page.locator('#stationDetails')).toBeVisible();
 });
+
+test('the list of a new search opens at its top', async ({ page }) => {
+    const stations = Array.from({ length: 100 }, (_, i) =>
+        ({ stopId: `x:${i}`, stopName: `Stop ${i}`, transfers: 0, totalDurationMinutes: i + 1 }));
+    await streamStations(page, stations);
+    await page.route('**/api/reachability/journey**', route => route.fulfill({ json: { ...stations[60], legs: [] } }));
+    await openPage(page);
+    await searchFromStart(page);
+    await expect(page.locator('#reachableCount')).toHaveText('100');
+    await page.locator('#resultsSection').click();
+    await page.locator('#resultListRows .result-row').nth(60).click();
+    await expect(page.locator('#stationDetailsBody')).toBeVisible();
+
+    await page.locator('#transferInput').fill('3');
+    await page.locator('#calculateBtn').click();
+    await expect(page.locator('#stationDetails')).toBeHidden();
+    await page.locator('#resultsSection').click();
+
+    await expect(page.locator('#resultListRows .result-row').first()).toBeInViewport();
+});
