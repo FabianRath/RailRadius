@@ -10,7 +10,8 @@ const THETA_SQUARED = 0.81;
 const MIN_DISTANCE_SQUARED = 1;
 // Stations push only those nearby apart: unlimited, the pushes of tens of thousands of stations blow the network
 // up into a ball and lose the shape it starts with.
-const MAX_DISTANCE_SQUARED = (8 * LINK_DISTANCE) ** 2;
+const MAX_DISTANCE = 8 * LINK_DISTANCE;
+const MAX_DISTANCE_SQUARED = MAX_DISTANCE ** 2;
 // Stations closer than this push each other apart regardless of heat, as d3's forceCollide, so a hub's many
 // neighbours get room around it instead of a tight star.
 const COLLIDE_DISTANCE = 24;
@@ -103,7 +104,8 @@ function applyRepulsion(layout) {
     if (layout.nodeCount < 2) return;
     buildTree(layout);
     const { x, y, vx, vy, alpha, order, tree, stack } = layout;
-    for (let node = 0; node < layout.nodeCount; node++) {
+    // In tree order, not by index: neighbours in the tree read the same quads, which the CPU's cache then holds
+    for (const node of order) {
         let pushX = 0;
         let pushY = 0;
         let top = 0;
@@ -114,11 +116,11 @@ function applyRepulsion(layout) {
             const dy = tree.massY[quad] - y[node];
             const distanceSquared = dx * dx + dy * dy;
             const size = tree.size[quad];
-            const reach = Math.sqrt(MAX_DISTANCE_SQUARED) + size * Math.SQRT2;
+            const reach = MAX_DISTANCE + size * Math.SQRT2;
             if (distanceSquared > reach * reach) continue;
             if (size * size < THETA_SQUARED * distanceSquared) {
                 if (distanceSquared > MAX_DISTANCE_SQUARED) continue;
-                const push = tree.count[quad] * CHARGE * alpha / distanceSquared;
+                const push = (tree.end[quad] - tree.start[quad]) * CHARGE * alpha / distanceSquared;
                 pushX += dx * push;
                 pushY += dy * push;
             } else if (tree.leaf[quad]) {
@@ -157,7 +159,6 @@ function newTree(capacity) {
         massX: new Float64Array(capacity),
         massY: new Float64Array(capacity),
         size: new Float64Array(capacity),
-        count: new Int32Array(capacity),
         start: new Int32Array(capacity),
         end: new Int32Array(capacity),
         leaf: new Uint8Array(capacity),
@@ -204,7 +205,6 @@ function buildQuad(layout, start, end, left, top, size, depth) {
     tree.massX[quad] = sumX / (end - start);
     tree.massY[quad] = sumY / (end - start);
     tree.size[quad] = size;
-    tree.count[quad] = end - start;
     tree.start[quad] = start;
     tree.end[quad] = end;
     tree.leaf[quad] = end - start === 1 || depth === MAX_TREE_DEPTH ? 1 : 0;
