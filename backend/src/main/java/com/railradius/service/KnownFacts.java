@@ -160,7 +160,7 @@ record KnownFacts(List<Fact> facts) {
         int minMinutes = 0;
         int maxMinutes = NO_MINUTES;
         int minPerDay = 1;
-        int minDaysPerWeek = 7;
+        int minDaysPerWeek = StoreFacts.DAYS_PER_WEEK;
         ClockWindow leaves = ClockWindow.ALL_DAY;
         ClockWindow arrives = ClockWindow.ALL_DAY;
         for (String condition : conditions) {

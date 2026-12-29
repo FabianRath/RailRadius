@@ -6,6 +6,11 @@ public final class Coordinates {
 
     private Coordinates() {}
 
+    /** How many meters a degree of longitude spans at this latitude. */
+    public static double metersPerDegreeLongitude(double latitude) {
+        return METERS_PER_DEGREE_LATITUDE * Math.cos(Math.toRadians(latitude));
+    }
+
     /** Ground distance, flat-earth approximation: exact enough within a few km. */
     public static double distanceMeters(double lat1, double lon1, double lat2, double lon2) {
         double dLatMeters = (lat1 - lat2) * METERS_PER_DEGREE_LATITUDE;

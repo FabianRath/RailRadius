@@ -142,6 +142,38 @@ class StationSearchIndexTest {
         assertThat(lastWeekend.search("junction", 10, NetworkMode.LIVE)).isEmpty();
     }
 
+    // The page's suggestions: the big station comes before the halts that share its name, whatever their IDs
+    @Test
+    void stationsWithMoreNextStationsComeFirst() {
+        assertThat(ids(lakeIndex().search("lake", 10, NetworkMode.LIVE))).containsExactly("x:B", "x:A");
+    }
+
+    @Test
+    void aHyphenInANameOrAQueryCountsAsASpace() {
+        StationSearchIndex lake = lakeIndex();
+
+        assertThat(ids(lake.search("lake town", 10, NetworkMode.LIVE))).containsExactly("x:B");
+        assertThat(ids(lake.search("lake-halt", 10, NetworkMode.LIVE))).containsExactly("x:A");
+    }
+
+    /** "Lake Halt" (x:A) has one next station, "Lake-Town" (x:B) two. */
+    private static StationSearchIndex lakeIndex() {
+        TestNetwork network = TestNetwork.of(
+                Station.builder().id("x:A").name("Lake Halt").latitude(50.0).longitude(10.0).build(),
+                Station.builder().id("x:B").name("Lake-Town").latitude(51.0).longitude(10.0).build(),
+                Station.builder().id("x:C").name("Far End").latitude(52.0).longitude(10.0).build(),
+                Station.builder().id("x:D").name("Side End").latitude(53.0).longitude(10.0).build());
+        TripInfo info = new TripInfo(null, null, null);
+        network.addTrip("T1", List.of("x:A", "x:B", "x:C"), info, "S", DataQuality.EXACT);
+        network.addLeg("T1", "x:A", "x:B", 1000, 1600);
+        network.addLeg("T1", "x:B", "x:C", 2000, 2600);
+        network.addTrip("T2", List.of("x:B", "x:D"), info, "S", DataQuality.EXACT);
+        network.addLeg("T2", "x:B", "x:D", 3000, 3600);
+        TransitGraph graph = TransitGraph.withToday(GtfsTestFixtures.TODAY);
+        graph.serve(network.built().servedData(graph.todayEpochDay()));
+        return new StationSearchIndex(graph);
+    }
+
     private static List<String> ids(List<Station> stations) {
         return stations.stream().map(Station::getId).toList();
     }

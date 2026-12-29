@@ -1,4 +1,4 @@
-import { normalized } from './result-list-rules.js';
+import { normalized } from './util.js';
 
 // View maths of the admin network graph (#325). Positions are a Float32Array of x, y pairs from the layout;
 // a view maps them to the canvas as `position * scale + offset`, with x and y swapped when it is `turned`.
@@ -120,7 +120,7 @@ export function subgraphEdges(edges, nodeCount, nodes) {
     return Int32Array.from(kept);
 }
 
-/** Stations whose folded name (`normalized` of `result-list-rules`) contains the query: exact names first, then
+/** Stations whose folded name (`normalized` of `util`) contains the query: exact names first, then
  * names starting with it, each by links. */
 export function findStations(foldedNames, degrees, query, limit) {
     const wanted = normalized(query).trim();

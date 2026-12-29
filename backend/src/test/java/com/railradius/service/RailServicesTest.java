@@ -39,6 +39,25 @@ class RailServicesTest {
                 .isEqualTo(List.of(3, 1, 1));
     }
 
+    // calendar_dates.txt need not be in date order, and may add days before the start of the weekly pattern
+    @Test
+    void aDayAddedBeforeEveryDaySeenSoFarKeepsTheOthersOnTheirDates() throws IOException {
+        Map<String, String> files = Map.of(
+                "calendar.txt", "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,"
+                        + "start_date,end_date\nS,1,0,0,0,0,0,0,20260105,20260111\n",
+                "calendar_dates.txt", "service_id,date,exception_type\nS,20260102,1\nS,20251225,1\nS,20251224,2\n");
+
+        try (ZipFile zipFile = new ZipFile(GtfsTestFixtures.zipOf(tempDir, files).toFile())) {
+            ServiceDays days = ServiceCalendarReader.load(zipFile).get("S");
+
+            assertThat(days.dayCount()).isEqualTo(3);
+            assertThat(days.firstEpochDay()).isEqualTo((int) LocalDate.of(2025, 12, 25).toEpochDay());
+            assertThat(days.nextEpochDay(days.firstEpochDay() + 1))
+                    .isEqualTo((int) LocalDate.of(2026, 1, 2).toEpochDay());
+            assertThat(days.lastEpochDay()).isEqualTo((int) MONDAY.toEpochDay());
+        }
+    }
+
     private static BitSet oneDay() {
         BitSet bits = new BitSet();
         bits.set(0);

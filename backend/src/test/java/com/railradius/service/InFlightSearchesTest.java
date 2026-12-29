@@ -49,6 +49,28 @@ class InFlightSearchesTest {
         assertThat(searches.joinOrRun(KEY, () -> found, () -> {})).isSameAs(found);
     }
 
+    // The search waited for may have begun the day before or before a load (#19)
+    @Test
+    void aWaiterSearchesItselfWhenTheResultItWaitedForIsNotCurrent(@TempDir Path tempDir) throws Exception {
+        TransitGraph graph = GtfsTestFixtures.load(tempDir, "alpha");
+        CompactResult old = GtfsTestFixtures.liveResult(graph, KEY.startId(), 1);
+        CompactResult fresh = GtfsTestFixtures.liveResult(graph, KEY.startId(), 1);
+        InFlightSearches searches = new InFlightSearches(WAIT_CHECK, result -> result != old);
+        CountDownLatch running = new CountDownLatch(1);
+        CountDownLatch finish = new CountDownLatch(1);
+        FutureTask<CompactResult> leader = new FutureTask<>(() -> searches.joinOrRun(KEY, () -> {
+            running.countDown();
+            awaitLatch(finish);
+            return old;
+        }, () -> {}));
+        Thread.ofPlatform().daemon().start(leader);
+        awaitLatch(running);
+
+        // The waiter lets the leader finish at its first wait check, so it is waiting by then
+        assertThat(searches.joinOrRun(KEY, () -> fresh, finish::countDown)).isSameAs(fresh);
+        assertThat(leader.get(20, TimeUnit.SECONDS)).isSameAs(old);
+    }
+
     private static void awaitLatch(CountDownLatch latch) {
         try {
             assertThat(latch.await(20, TimeUnit.SECONDS)).isTrue();

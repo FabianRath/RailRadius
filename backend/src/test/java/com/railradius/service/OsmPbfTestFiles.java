@@ -136,7 +136,7 @@ final class OsmPbfTestFiles {
         return concat(varint((long) field << 3), varint(value));
     }
 
-    private static byte[] varint(long value) {
+    static byte[] varint(long value) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         while ((value & ~0x7fL) != 0) {
             out.write((int) (value & 0x7f) | 0x80);

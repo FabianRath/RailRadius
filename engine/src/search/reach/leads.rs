@@ -283,3 +283,39 @@ impl Turn {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::days::{Horizon, Mode, ServiceDays};
+    use crate::search::build::build;
+    use crate::search::columns::{Columns, ColumnsSource};
+    use crate::time::NO_LEG;
+
+    #[test]
+    fn no_way_to_a_station_not_found_leads_through_the_start() {
+        // From station 0 to the start, 1, and from there on to station 2, the only one not found
+        let columns = Columns {
+            station_count: 3,
+            trip_first_event: vec![0, 2, 4],
+            ev_station: vec![0, 1, 1, 2],
+            ev_dep_sec: vec![28_800, NO_LEG, 30_000, NO_LEG],
+            ev_arr_sec: vec![NO_LEG, 29_400, NO_LEG, 30_600],
+            no_boarding: vec![0],
+            no_alighting: vec![0],
+            day_patterns: vec![ServiceDays::every_day()],
+            trip_day_pattern: vec![0, 0],
+            trip_quality: vec![0, 0],
+            regular_departure: vec![u64::MAX],
+        };
+        let table = build(&ColumnsSource::new(&columns), 20_000, Mode::Live, Horizon::FourWeeks).unwrap();
+        let mut pool = Pool::new(1);
+        let mut reach = Reach::new(&table, &pool);
+        for (found_in, round) in reach.found_in.iter_mut().zip([1, 0, NOT_FOUND]) {
+            *found_in.get_mut() = round;
+        }
+        reach.count_rides_to(&table, &mut pool, 1, 2);
+        let rides_to: Vec<u8> = reach.leading.rides_to.iter().map(|rides| rides.load(Relaxed)).collect();
+        assert_eq!(rides_to, [FAR, FAR, 0]);
+    }
+}

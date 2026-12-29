@@ -2,7 +2,8 @@ import { glob, readFile } from 'node:fs/promises';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    CATALOGUES, FALLBACK_LANGUAGE, fmtNumber, pickLanguage, regionName, setLanguage, t, weekdayName
+    CATALOGUES, FALLBACK_LANGUAGE, dateName, dayMonthName, fmtNumber, pickLanguage, regionName, setLanguage, t,
+    weekdayName
 } from '../js/i18n.js';
 
 afterEach(() => setLanguage(FALLBACK_LANGUAGE));
@@ -85,6 +86,19 @@ test('numbers, countries and weekdays are named in the language', () => {
     setLanguage('en');
     assert.equal(regionName('AT'), 'Austria');
     assert.equal(weekdayName(7), 'Sun');
+});
+
+test('a date keeps its day west of Greenwich', () => {
+    const zone = process.env.TZ;
+    process.env.TZ = 'America/New_York';
+    try {
+        assert.equal(dateName('2026-12-04'), 'Fri, Dec 4');
+        assert.equal(dayMonthName('2026-12-04'), 'Dec 4');
+    } finally {
+        // Assigning undefined would set the text "undefined"
+        if (zone === undefined) delete process.env.TZ;
+        else process.env.TZ = zone;
+    }
 });
 
 test('a region code the browser does not know is shown as it is', () => {

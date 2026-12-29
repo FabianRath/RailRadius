@@ -1,7 +1,7 @@
 // The From field's rules: which result a typed text stands for, and which one the keyboard marks.
 import { distanceKm } from './region-rules.js';
-import { normalized } from './result-list-rules.js';
 import { stationName } from './station-names.js';
+import { normalized } from './util.js';
 
 // Stations of one name this close are taken as one town's (Oslo's airport is 36 km out, Bruck an der Mur and Bruck an
 // der Leitha are 130 km apart)

@@ -5,8 +5,7 @@ import {
 } from './network-graph-rules.js';
 import { legendHtml, stationDescriptionHtml, stationItemHtml } from './network-graph-html.js';
 import { FEED_COLOURS, drawPart, drawProgress, nodeAt, screenX, screenY } from './network-graph-canvas.js';
-import { normalized } from './result-list-rules.js';
-import { selectForMouse } from './util.js';
+import { normalized, selectForMouse } from './util.js';
 
 const NEIGHBOURHOOD_START_ALPHA = 1;
 const WHOLE_NETWORK_START_ALPHA = 0.05;

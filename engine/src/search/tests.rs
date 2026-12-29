@@ -166,6 +166,25 @@ fn results_do_not_depend_on_the_number_of_threads() {
 }
 
 #[test]
+fn a_kept_scratch_answers_alike_after_its_count_of_searches_wraps() {
+    let table = table(columns(0), Horizon::FourWeeks);
+    let mut scratch = Scratch::new(&table, 1);
+    let rides = |scratch: &Scratch| -> Vec<Vec<(u32, u32)>> {
+        let rides = |path| scratch.rides_back(path).map(|(ride, left_at)| (ride.departure, left_at)).collect();
+        (0..STATIONS).map(|station| scratch.path(station, MAX_TRANSFERS).map(rides).unwrap_or_default()).collect()
+    };
+    run(&table, &mut scratch, query(0, MAX_TRANSFERS, None));
+    let first = rides(&scratch);
+    assert!(first.iter().any(|path| path.len() > 2));
+    // Short ones from elsewhere, which leave most trips as the first one marked them
+    for _ in 0..254 {
+        run(&table, &mut scratch, query(STATIONS / 2, 0, None));
+    }
+    run(&table, &mut scratch, query(0, MAX_TRANSFERS, None));
+    assert_eq!(rides(&scratch), first);
+}
+
+#[test]
 fn a_timetable_without_a_trip_that_runs_finds_nothing() {
     let mut none = columns(0);
     none.trip_first_event.truncate(1);

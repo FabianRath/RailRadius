@@ -241,6 +241,14 @@ final class GtfsTestFixtures {
         return edited;
     }
 
+    /** Like {@link #editedFolder}, as a new zip under tempDir. */
+    static Path editedZip(Path tempDir, String feedFolder, BinaryOperator<String> edit) throws IOException {
+        Path folder = editedFolder(tempDir, feedFolder, edit);
+        Path zip = Files.createTempFile(tempDir, feedFolder, ".zip");
+        zipFolder(folder, zip);
+        return zip;
+    }
+
     /** A zip of a feed written inline, as file name and text of each of its files. */
     static Path zipOf(Path tempDir, Map<String, String> files) throws IOException {
         Path folder = Files.createDirectory(tempDir.resolve("feed"));

@@ -72,26 +72,18 @@ public final class PmTilesFixture {
 
     private static byte[] directory(long[] tileIds, long[] runLengths, long[] lengths, long[] offsets) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        varint(out, tileIds.length);
+        out.writeBytes(OsmPbfTestFiles.varint(tileIds.length));
         long last = 0;
         for (long id : tileIds) {
-            varint(out, id - last);
+            out.writeBytes(OsmPbfTestFiles.varint(id - last));
             last = id;
         }
-        for (long run : runLengths) varint(out, run);
-        for (long length : lengths) varint(out, length);
+        for (long run : runLengths) out.writeBytes(OsmPbfTestFiles.varint(run));
+        for (long length : lengths) out.writeBytes(OsmPbfTestFiles.varint(length));
         for (int i = 0; i < offsets.length; i++) {
             boolean follows = i > 0 && offsets[i] == offsets[i - 1] + lengths[i - 1];
-            varint(out, follows ? 0 : offsets[i] + 1);
+            out.writeBytes(OsmPbfTestFiles.varint(follows ? 0 : offsets[i] + 1));
         }
         return out.toByteArray();
-    }
-
-    private static void varint(ByteArrayOutputStream out, long value) {
-        while (value >= 0x80) {
-            out.write((int) (value & 0x7f) | 0x80);
-            value >>>= 7;
-        }
-        out.write((int) value);
     }
 }

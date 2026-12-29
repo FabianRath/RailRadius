@@ -44,10 +44,10 @@ export async function streamRows(zip, fileName, onRow) {
   let column = null;
   for await (const line of readline.createInterface({ input: unzip.stdout, crlfDelay: Infinity })) {
     if (line.trim() === '') continue;
-    const fields = (line.includes('"') ? csvFields(line) : line.split(',')).map(field => field.trim());
+    const fields = line.includes('"') ? csvFields(line) : line.split(',').map(field => field.trim());
     if (column === null) {
-      const header = fields.map(field => field.replace(/^\uFEFF/, ''));
-      column = name => header.indexOf(name);
+      // The fields are trimmed, which also takes a BOM off the first
+      column = name => fields.indexOf(name);
       continue;
     }
     onRow(fields, column);

@@ -86,6 +86,15 @@ class SearchOptionsTest {
                 .isInstanceOf(SearchRefusal.class);
     }
 
+    // Network reach has no times: a limit left in would cut its results and store equal searches apart
+    @Test
+    void theNetworkReachHasNoJourneyLimit() {
+        SearchOptions options = new SearchOptions(START_ID, 1, 0, 180, NetworkMode.NETWORK,
+                SearchHorizon.FOUR_WEEKS);
+
+        assertThat(options.withMaxJourneyMins(60)).isEqualTo(options);
+    }
+
     @Test
     void moreTransfersKeepTheRestAndStayWithinTheBounds() {
         SearchOptions options = new SearchOptions(START_ID, 1, 5, 60, NetworkMode.THEORETICAL,

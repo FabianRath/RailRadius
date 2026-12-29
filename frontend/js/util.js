@@ -93,6 +93,11 @@ export function countryBadgeHtml(country) {
     return country ? ` <span class="country-badge">${escapeHtml(country)}</span>` : '';
 }
 
+/** The text without accents and in lower case, as searches and filters compare names. */
+export function normalized(text) {
+    return (text ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+}
+
 /** Reads a colour or size defined as a CSS variable in tokens.css, so the map uses the same palette as the UI. */
 export function cssVar(name) {
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim();

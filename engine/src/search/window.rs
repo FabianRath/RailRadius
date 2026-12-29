@@ -5,9 +5,7 @@ use std::iter::{Chain, Rev};
 use std::ops::RangeInclusive;
 
 use crate::days::Horizon;
-use crate::time::{SECONDS_PER_DAY, SECONDS_PER_MINUTE};
-
-const MINUTES_PER_DAY: i32 = SECONDS_PER_DAY / SECONDS_PER_MINUTE;
+use crate::time::{MINUTES_PER_DAY, SECONDS_PER_DAY};
 // Arrivals' starts are compared as minute << 6 | the seconds of the arrival's time: of journeys with equal minutes the
 // one with the later arrival first
 pub const START_SECONDS_BITS: u32 = 6;

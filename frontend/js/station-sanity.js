@@ -128,9 +128,13 @@ function flagRowHtml(flag, index) {
         + `<td class="feed-wrap">${escapeHtml(flag.evidence)}</td></tr>`;
 }
 
+function isMerged(flag) {
+    return Boolean(flag.stationId) && flag.stationId !== flag.stopId;
+}
+
 // The served station's name and ID when the stop was merged into another one, as search and the map show it
 function stationNote(flag) {
-    if (!flag.stationId || flag.stationId === flag.stopId) return '';
+    if (!isMerged(flag)) return '';
     return `<div class="feed-muted">in ${escapeHtml(flag.stationName)} (${escapeHtml(flag.stationId)})</div>`;
 }
 
@@ -140,7 +144,7 @@ function showFlag(flag) {
         `<div class="popup-station">${escapeHtml(flag.name ?? flag.stopId)}</div>`
         + `<div class="popup-meta popup-mono">${escapeHtml(flag.stopId)}<br>`
         + `${position(flag.latitude, flag.longitude)}</div>`
-        + (flag.stationId && flag.stationId !== flag.stopId
+        + (isMerged(flag)
             ? `<div class="popup-meta">Shown as ${escapeHtml(flag.stationName)} `
                 + `<span class="popup-mono">${escapeHtml(flag.stationId)}</span></div>` : '')
         + `<div class="popup-meta">${escapeHtml(flag.rule)}: ${escapeHtml(flag.evidence)}</div>`);

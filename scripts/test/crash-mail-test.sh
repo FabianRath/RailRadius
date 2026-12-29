@@ -67,10 +67,23 @@ snooze 1030100 snooze @1100000 > /dev/null
 snooze 1030100 unsnooze > /dev/null
 run 1040000 signal
 [[ $(mails) == 4 ]] || fail "still snoozed after unsnooze"
+mv "$dir/msmtp" "$dir/working-msmtp"
+printf '#!/bin/bash\ncat > /dev/null\nexit 1\n' > "$dir/msmtp"
+chmod +x "$dir/msmtp"
+run 1050000 signal || fail "a mail that could not be sent changes how systemd sees the stop"
+mv "$dir/working-msmtp" "$dir/msmtp"
+[[ $(cat "$dir/state/last-mail") == 1040000 ]] || fail "a mail that was never sent counts for the throttle"
 ! snooze 1030100 snooze "not a time" 2> /dev/null || fail "accepted a bad time"
 # A bare time already past today means tomorrow
 now=$(date +%s)
 until=$(snooze "$now" snooze "$(date -d '-1 hour' +%H:%M)" > /dev/null; cat "$dir/state/snooze-until")
 (( until > now && until - now <= 86400 )) || fail "past time of day not moved to tomorrow"
 
+# send-mail.sh on the other port, with a value in quotes as systemd's env files allow
+printf '%s\n' SPRING_MAIL_HOST=smtp.example.com SPRING_MAIL_PORT=465 SPRING_MAIL_USERNAME=sender@example.com \
+  'SPRING_MAIL_PASSWORD="quoted word"' RAILRADIUS_ALERTS_TO=owner@example.com > "$dir/env465"
+rm "$dir"/config.*
+MAIL_ENV_FILE="$dir/env465" MAIL_MSMTP="$dir/msmtp" scripts/send-mail.sh test <<< body 2> /dev/null
+grep -qx 'tls_starttls off' "$dir"/config.* || fail "STARTTLS on 465"
+grep -qx 'password quoted word' "$dir"/config.* || fail "quotes passed on with the password"
 echo "crash-mail: all checks passed"

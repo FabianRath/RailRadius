@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.model.Station;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -108,6 +109,12 @@ class KnownFactsCheckTest {
     }
 
     @Test
+    void twoStationsThatAreOneOnTheMapFail() throws IOException {
+        assertThat(check("Alpha again = 48.2000 16.2000\n## stations\nAlpha - Alpha again: two stations"))
+                .extracting(KnownFactsCheck.Finding::cause).containsExactly(KnownFactsCheck.Cause.MERGED);
+    }
+
+    @Test
     void aPausedFactIsNotCheckedUntilItsDay() throws IOException {
         assertThat(check("## trains\nAlpha > Border: at most 0:30, paused until 2026-01-01"))
                 .extracting(KnownFactsCheck.Finding::status).containsExactly(KnownFactsCheck.Status.PAUSED);
@@ -124,6 +131,29 @@ class KnownFactsCheckTest {
 
         assertThat(findings).extracting(KnownFactsCheck.Finding::status)
                 .containsExactly(KnownFactsCheck.Status.RUNS_OUT);
+    }
+
+    // Two feeds, one 8:00 train: one of them also lists a halt and arrives 5 minutes later
+    @Test
+    void aTrainThatTwoFeedsPublishCountsOnce() {
+        TestNetwork network = TestNetwork.of(
+                Station.builder().id("x:A").name("Start").latitude(50.0).longitude(8.0).build(),
+                Station.builder().id("x:M").name("Halt").latitude(50.5).longitude(8.0).build(),
+                Station.builder().id("x:B").name("End").latitude(51.0).longitude(8.0).build());
+        network.addTrip("x:T1", List.of("x:A", "x:B"), new TripInfo(null, null, null), null, DataQuality.EXACT);
+        network.addLeg("x:T1", "x:A", "x:B", 8 * 3600, 9 * 3600);
+        network.addTrip("y:T2", List.of("x:A", "x:M", "x:B"), new TripInfo(null, null, null), null,
+                DataQuality.EXACT);
+        network.addLeg("y:T2", "x:A", "x:M", 8 * 3600, 8 * 3600 + 1800);
+        network.addLeg("y:T2", "x:M", "x:B", 8 * 3600 + 1860, 9 * 3600 + 300);
+        StoreFacts facts = new StoreFacts(
+                network.built().servedData((int) GtfsTestFixtures.TODAY.toEpochDay()), GtfsTestFixtures.TODAY);
+
+        StoreFacts.DirectTrains direct = facts.directTrains(facts.stationsNamed("Start"),
+                facts.stationsNamed("End"), KnownFacts.ClockWindow.ALL_DAY, KnownFacts.ClockWindow.ALL_DAY);
+
+        assertThat(direct.perDay()).containsOnly(1);
+        assertThat(direct.fastestMinutes()).isEqualTo(60);
     }
 
     @Test

@@ -140,6 +140,18 @@ class StationMergeRulesTest {
         }
     }
 
+    // #264: Zhuhai station lies outside every polygon, 8 m off Macau's outline and 283 m off China's
+    @Test
+    void aStationOffTheCoastTakesItsFeedsHomeCountry() {
+        TestNetwork network = TestNetwork.of(at("x:guangzhou", "Guangzhou South", 22.9908, 113.2692),
+                at("x:shenzhen", "Shenzhen North", 22.6096, 114.0293),
+                at("x:zhuhai", "Zhuhai", 22.218096, 113.543941));
+
+        new StationDeduplicator(GtfsTestFixtures.worldCountryLocator()).assignCountries(network.built());
+
+        assertThat(network.built().getStation("x:zhuhai").getCountry()).isEqualTo("CN");
+    }
+
     @Test
     void theSameNameInTwoFeedsFartherApartIsNotOneStation() throws IOException {
         assertThat(merged(List.of(stop("a:1", "Nordstadt", 0), stop("b:1", "Nordstadt", 700))))

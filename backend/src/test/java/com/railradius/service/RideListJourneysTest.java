@@ -106,6 +106,20 @@ class RideListJourneysTest {
         }
     }
 
+    @Test
+    void aJourneyFromRidesRunsAlongTheTracksToo() {
+        RideListJourneys onTracks = new RideListJourneys(border.browserData(),
+                GtfsTestFixtures.unlimitedRateLimiter(), new JourneyLegBuilder(),
+                new TrackLines(TrackTestNetworks.bend(), 10), border.graph());
+        List<CompactResult.Ride> rides = ridesTo(border.search("alpha:A1", 1), "beta:B2");
+
+        ReachableStation journey = onTracks.journey(VISITOR, request(border.version(), rides)).orElseThrow();
+
+        // The fixture's stations are far from the network, so each pair of stops has a null line, but it has one
+        assertThat(journey.getLegs()).filteredOn(leg -> JourneyLegBuilder.LEG_TRAIN.equals(leg.getType()))
+                .isNotEmpty().allSatisfy(leg -> assertThat(leg.getTrack()).isNotEmpty());
+    }
+
     // The America file's positions start at 0, after Europe's trips and events in the server's store (#258)
     @Test
     void ridesFromTheNorthAmericaFileGiveTheSameJourneyAsTheServersSearch() throws IOException {

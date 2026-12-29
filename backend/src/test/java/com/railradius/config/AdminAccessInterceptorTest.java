@@ -3,6 +3,10 @@ package com.railradius.config;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.handler.MappedInterceptor;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -39,6 +43,24 @@ class AdminAccessInterceptorTest {
 
         assertThat(interceptor.preHandle(requestWithToken("secret"), response, null)).isFalse();
         assertThat(response.getStatus()).isEqualTo(429);
+    }
+
+    @Test
+    void everyAdminPathIsGuarded() {
+        class Registry extends InterceptorRegistry {
+            List<Object> registered() {
+                return getInterceptors();
+            }
+        }
+        AdminAccessInterceptor interceptor = interceptor("secret");
+        Registry registry = new Registry();
+
+        new WebConfig(interceptor).addInterceptors(registry);
+
+        assertThat(registry.registered()).singleElement().isInstanceOfSatisfying(MappedInterceptor.class, mapped -> {
+            assertThat(mapped.getInterceptor()).isSameAs(interceptor);
+            assertThat(mapped.getIncludePathPatterns()).containsExactly("/api/admin/**");
+        });
     }
 
     private static AdminAccessInterceptor interceptor(String token) {

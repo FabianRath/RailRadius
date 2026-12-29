@@ -669,6 +669,24 @@ class FeedUpdateCenterTest {
         assertThat(center.download(feed(), DURING_ZETA).getOutcome()).isEqualTo(Outcome.BUSY);
     }
 
+    @Test
+    void downloadingAllTriesEachOutdatedFeedWithAUrlOnce() throws IOException {
+        // Two expired parts of one bundled feed, a missing feed, and a missing one without a URL
+        GtfsTestFixtures.zipFeed("zeta", gtfsDir.resolve("gtfs_austria.1.zip"));
+        GtfsTestFixtures.zipFeed("zeta", gtfsDir.resolve("gtfs_austria.2.zip"));
+        String url = "http://localhost:" + server.getAddress().getPort() + FEED_PATH;
+        Path feedList = Files.writeString(tempDir.resolve("local-feeds.txt"),
+                "austria;" + url + "\ngermany;" + url + "\n");
+        center = new FeedUpdateCenter(new FeedRegistry(feedList.toString()),
+                new FeedDownloader(environment, GtfsTestFixtures.feedGate()), GtfsTestFixtures.thinningCheck(),
+                loadProgress, new GtfsDirectory(gtfsDir.toString()), meters);
+        expectSources("austria", "germany", "norway");
+        serve(HTTP_NOT_FOUND, NOT_A_ZIP, false);
+
+        assertThat(center.downloadOutdated()).extracting(FeedDownloadResult::getSource)
+                .containsExactlyInAnyOrder("austria", "germany");
+    }
+
     private void expectSources(String... sources) {
         ReflectionTestUtils.setField(center, "sources", List.of(sources));
     }

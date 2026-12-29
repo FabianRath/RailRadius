@@ -4,6 +4,7 @@ import {
     anchoredView, fittedView, boundsOf, feedColours, findStations, fitView, labelledNodes, linksByColour, nearestNode,
     neighbourhood, subgraphEdges, uncrowdedLabels, zoomAt,
 } from '../js/network-graph-rules.js';
+import { legendHtml, stationDescriptionHtml, stationItemHtml } from '../js/network-graph-html.js';
 
 test('fitted view puts the layout inside the padded canvas', () => {
     const positions = new Float32Array([-100, 20, 300, -50, 40, 80]);
@@ -111,4 +112,14 @@ test('links are grouped by the colour of their feed, those between two feeds apa
     const groups = linksByColour(edges, Uint8Array.from([0, 0, 1, 1, 2]), 2);
 
     assert.deepEqual(groups.map(pairs => [...pairs]), [[1, 2, 3, 4], [0, 1, 1, 0], [2, 3], []]);
+});
+
+test('names and IDs from the timetables are written as text, never as markup', () => {
+    const station = { name: '<img src=x>', id: '<b>:"quoted"', country: 'AT' };
+    const others = [{ source: '<img>', count: 1 }];
+    const legend = [{ source: '<b>', count: 1, colour: 0 }, { source: null, count: 1, colour: 1, others }];
+    const written = stationItemHtml(0, station, 2) + stationDescriptionHtml(station, 1, false)
+        + legendHtml(legend, true);
+
+    assert.doesNotMatch(written, /<img|<b>|"quoted"/);
 });

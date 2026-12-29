@@ -244,4 +244,19 @@ mod tests {
         assert!(!is_fine(2, 0, 180, "live", "8w"));
         assert!(is_fine(10, 0, 360, "theoretical", "all"));
     }
+
+    #[test]
+    fn the_last_search_answers_only_for_fewer_changes() {
+        let options = |max_transfers, max_wait, mode, horizon, max_journey| {
+            Options::parse("a", max_transfers, 0, max_wait, mode, horizon, max_journey).unwrap()
+        };
+        let last = options(3, 180, "live", "4w", NO_JOURNEY_LIMIT);
+        assert!(options(3, 180, "live", "4w", NO_JOURNEY_LIMIT).is_part_of(&last));
+        assert!(options(1, 180, "live", "4w", NO_JOURNEY_LIMIT).is_part_of(&last));
+        assert!(!options(4, 180, "live", "4w", NO_JOURNEY_LIMIT).is_part_of(&last));
+        assert!(!options(3, 360, "live", "4w", NO_JOURNEY_LIMIT).is_part_of(&last));
+        assert!(!options(3, 180, "theoretical", "4w", NO_JOURNEY_LIMIT).is_part_of(&last));
+        assert!(!options(3, 180, "live", "all", NO_JOURNEY_LIMIT).is_part_of(&last));
+        assert!(!options(3, 180, "live", "4w", 600).is_part_of(&last));
+    }
 }

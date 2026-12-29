@@ -329,3 +329,29 @@ impl TripStates {
         StatesPart { first_trip, place: &mut self.place[first_trip..end], states: &mut self.parts[part] }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_trip_keeps_more_rides_and_steps_than_it_has_room_of_its_own_for() {
+        let mut states = TripStates::new(1);
+        // Boarded a stop later each, started later, on a day of its own: none takes the place of another
+        for ride in 0..6u8 {
+            let (stop, start) = (usize::from(ride) + 1, i16::from(ride) * 10);
+            let last = if ride == 0 { NO_RIDE } else { u32::from(ride) - 1 };
+            assert_eq!(states.part_of(0).ride(0, stop, 10, 1 << ride, start, u32::from(ride)), Some((10, last)));
+        }
+        for ride in 0..6u8 {
+            let (at, start) = (states.at(0, usize::from(ride) + 1), i32::from(ride) * 10);
+            assert_eq!(states.left(at, 1 << ride, start), 0);
+            assert_eq!(states.left(at, 1 << ride, start + 1), 1 << ride);
+        }
+        assert_eq!(states.left(states.at(0, 3), 0b11_1111, 0), 0b11_1000);
+        assert_eq!(states.part_of(0).settle(0), 5);
+        // Every day is settled from the last one's stop on, and the rides are gone
+        assert_eq!(states.left(states.at(0, 6), 0b11_1111, 0), 0b11_1111);
+        assert_eq!(states.part_of(0).ride(0, 1, 10, 1 << 5, 0, 7), Some((6, NO_RIDE)));
+    }
+}

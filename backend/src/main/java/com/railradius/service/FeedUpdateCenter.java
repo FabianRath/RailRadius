@@ -83,7 +83,8 @@ public class FeedUpdateCenter {
         List<Path> zips = FeedFiles.zips(gtfsDirectory.path());
         Set<String> missing = new TreeSet<>(sources.isEmpty() ? registry.sources() : sources);
         zips.forEach(zip -> missing.remove(FeedFiles.feedOfZip(zip.getFileName().toString())));
-        return Stream.concat(missing.stream().map(source -> missingStatus(source, today)), zips.stream().map(zip -> status(zip, today)))
+        return Stream.concat(missing.stream().map(source -> missingStatus(source, today)),
+                        zips.stream().map(zip -> status(zip, today)))
                 .sorted(BY_STATE_AND_DAYS_LEFT)
                 .toList();
     }

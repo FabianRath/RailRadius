@@ -22,6 +22,7 @@ import java.util.Optional;
 import static com.railradius.service.GtfsTestFixtures.VISITOR;
 import static com.railradius.service.GtfsTestFixtures.request;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 /** Which journeys a search finds. */
@@ -66,6 +67,20 @@ class ReachabilityServiceTest {
         assertThat(find(search, "beta:B1")).get()
                 .extracting(ReachableStation::getTransfers).isEqualTo(0);
         assertThat(find(search, "beta:B2")).isEmpty();
+    }
+
+    @Test
+    void anUnknownStartOrAJourneyLimitOutOfRangeIsRefused() {
+        SearchRequestValidator validator = new SearchRequestValidator(gtfs);
+
+        assertThat(validator.validate(request("alpha:A1", 0, 0, 180, 0.5)).maxJourneyMins()).isEqualTo(30);
+        assertThat(validator.validate(request("alpha:A1", 0, 0, 180, 24.0)).maxJourneyMins()).isEqualTo(24 * 60);
+        for (double hours : new double[] {0.49, 24.5, Double.NaN}) {
+            assertThatThrownBy(() -> validator.validate(request("alpha:A1", 0, 0, 180, hours)))
+                    .isInstanceOf(SearchRefusal.class).hasMessageContaining("between 0.5 and 24 hours");
+        }
+        assertThatThrownBy(() -> validator.validate(request("alpha:nowhere", 0, 0, 180, null)))
+                .isInstanceOf(SearchRefusal.class).hasMessageContaining("Unknown station");
     }
 
     @Test

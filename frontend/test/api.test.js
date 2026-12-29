@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { askBrowserData, fetchBrowserData, fetchRailTiles, fetchStationLabels, searchStations } from '../js/api.js';
+import {
+    askBrowserData, fetchBrowserData, fetchCoverage, fetchRailTiles, fetchStationLabels, searchStations,
+} from '../js/api.js';
 
 function answerWith(context, response) {
     return context.mock.method(globalThis, 'fetch', async () => response);
@@ -30,6 +32,14 @@ test('the live network names no mode in its requests', async context => {
     await searchStations('wien', 'network');
     assert.deepEqual(fetch.mock.calls.map(call => call.arguments[0]),
         ['/api/stations/search?q=wien%20hbf&limit=50', '/api/stations/search?q=wien&limit=50&mode=network']);
+});
+
+test('the countries asked for are those of the mode', async context => {
+    const fetch = context.mock.method(globalThis, 'fetch', async () => Response.json({ countries: [] }));
+    await fetchCoverage();
+    await fetchCoverage('network');
+    assert.deepEqual(fetch.mock.calls.map(call => call.arguments[0]),
+        ['/api/coverage', '/api/coverage?mode=network']);
 });
 
 test('browser data is asked for once at a time, and no answer or failure is kept', async context => {

@@ -85,7 +85,7 @@ Vanilla ES modules, no build step (CODING_GUIDELINES §8), served by the backend
 | `map-labels` | DOM-free: the base style with each label in two scripts showing only its Latin name, so no font range per script is fetched: 0.18 instead of 0.61 MB of label fonts on a first view of Europe |
 | `deep-link` | F46: reads the search from the page URL and writes every search that runs into it with `history.replaceState`: `?from=<stop id>&transfers=<n>`, plus `hours`, `minwait`, `maxwait`, `mode=theoretical` or `mode=network` (#280, #281) and `horizon=all` (#274; not for the network reach, which has no days) when not at the query's default, the mode and the horizon living only in the link, not in `localStorage`; `parseLink`/`formatLink` are DOM-free; the wait limit switched off sends 0–360, so a link with exactly that range opens with the limit off and the wait fields at their defaults (B56); link values are clamped to the query's bounds like typed ones, values that are no number keep the default, an unknown station shows an error and falls back to the example station, a min wait above the max fills the form without searching |
 | `icons` | vendored Lucide SVGs; `<span data-icon>` in the markup |
-| `util` | shared helpers: formatting of durations, times, changes and bytes, HTML escaping and badges, CSS variables and colours, the status line, dialog and tab helpers |
+| `util` | shared helpers: formatting of durations, times, changes and bytes, HTML escaping and badges, text folding for searches and filters, CSS variables and colours, the status line, dialog and tab helpers |
 | `config` | `API_BASE`, the map style, tile and glyph URLs, and the map's centre and zoom before a view is fitted |
 
 ## Admin network graph

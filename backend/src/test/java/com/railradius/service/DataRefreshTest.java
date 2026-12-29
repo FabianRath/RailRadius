@@ -17,6 +17,7 @@ import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
@@ -112,6 +113,18 @@ class DataRefreshTest {
         refresh.check(TODAY.plusDays(4));
         assertThat(report()).contains("Refused", "take it anyway: refresh accept <feed>",
                 "departures look moved by +60 min", "(for 3 days)");
+    }
+
+    @Test
+    void comparisonWithAProblemHoldsTheStoreAndSaysHowToReleaseIt() {
+        StoreComparison comparison = new StoreComparison(List.of("3 of 10 stations are gone"), List.of(), List.of(),
+                List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+        RefreshReport report = new RefreshReport(TODAY, "refresh", new RefreshState(Map.of()), List.of(), List.of(),
+                comparison, List.of(), List.of(), List.of());
+
+        assertThat(report.isHeld()).isTrue();
+        assertThat(report.text()).contains("HELD, needs a look", "3 of 10 stations are gone",
+                "Release it anyway: refresh release");
     }
 
     @Test
@@ -421,9 +434,6 @@ class DataRefreshTest {
     }
 
     private byte[] zeta(UnaryOperator<String> edit) throws IOException {
-        Path folder = GtfsTestFixtures.editedFolder(tempDir, "zeta", (name, text) -> edit.apply(text));
-        Path zip = Files.createTempFile(tempDir, "served", ".zip");
-        GtfsTestFixtures.zipFolder(folder, zip);
-        return Files.readAllBytes(zip);
+        return Files.readAllBytes(GtfsTestFixtures.editedZip(tempDir, "zeta", (name, text) -> edit.apply(text)));
     }
 }

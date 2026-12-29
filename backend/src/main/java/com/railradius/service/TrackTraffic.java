@@ -118,7 +118,7 @@ final class TrackTraffic {
         double lat = stations.get(station).getLatitude();
         double lon = stations.get(station).getLongitude();
         double metersPerDegLat = Coordinates.METERS_PER_DEGREE_LATITUDE;
-        double metersPerDegLon = metersPerDegLat * Math.cos(Math.toRadians(lat));
+        double metersPerDegLon = Coordinates.metersPerDegreeLongitude(lat);
         double ax = (a[0] - lon) * metersPerDegLon;
         double ay = (a[1] - lat) * metersPerDegLat;
         double bx = (b[0] - lon) * metersPerDegLon;

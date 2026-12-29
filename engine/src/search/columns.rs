@@ -119,3 +119,21 @@ impl Source for ColumnsSource<'_> {
         self.columns.day_patterns.iter().cloned()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trips_with_the_same_stations_share_a_stop_sequence() {
+        let columns = Columns {
+            trip_first_event: vec![0, 2, 4, 6],
+            ev_station: vec![0, 1, 0, 1, 1, 0],
+            trip_quality: vec![0; 3],
+            ..Columns::default()
+        };
+        let source = ColumnsSource::new(&columns);
+        assert_eq!(source.sequence_count(), 2);
+        assert_eq!(source.trip_sequence, [0, 0, 1]);
+    }
+}

@@ -60,8 +60,11 @@ last=$(tail -n 3 "$CALLS.all")
 CHECK=2 STORE=second run 2 build
 grep -q "served-store=.*stores/.*gtfs-store.bin" "$CALLS.all" || fail "not compared with the released store"
 [[ $(cat "$dir/outgoing/gtfs-store.bin") == first && $(stores) == 1 ]] || fail "a held store was released"
+touch -d '1 day ago' "$dir/new/gtfs-store.bin"
 run 0 release
 [[ $(cat "$dir/outgoing/gtfs-store.bin") == second && $(stores) == 2 ]] || fail "held store not released by hand"
+# By this time a deploy tells a store that was built before the jar
+[[ "$dir/outgoing/gtfs-store.bin" -ot "$RAILRADIUS_JAR" ]] || fail "released store does not keep its build's time"
 run 1 release
 
 BUILD_FAILS=1 run 1 build

@@ -2,6 +2,7 @@
 // node --test can import it.
 import { getLanguage, regionName } from './i18n.js';
 import { stationName } from './station-names.js';
+import { normalized } from './util.js';
 
 export const SORT_ORDERS = { time: 'time', changes: 'changes' };
 
@@ -46,8 +47,4 @@ function matcherOf(needle) {
             || (shown !== station.stopName && normalized(station.stopName).includes(needle))
             || (station.country != null && countryMatches(station.country));
     };
-}
-
-export function normalized(text) {
-    return (text ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 }

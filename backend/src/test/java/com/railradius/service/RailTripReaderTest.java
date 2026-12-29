@@ -32,6 +32,18 @@ class RailTripReaderTest {
         assertThat(trip.feedNumber()).isEqualTo("611215");
     }
 
+    // A rule file line or a split gone wrong would show Thai stations as "local;English", with the operator in front
+    @Test
+    void aFeedWithTwoLanguagesInOneFieldIsSplitAndItsStopsLoseTheOperatorInFront() {
+        TwoLanguageNames names = new TwoLanguageNames();
+
+        assertThat(names.stopName("testthai", "TR กรุงเทพ;TR Bangkok"))
+                .contains(new TwoLanguageNames.StopName("กรุงเทพ", "Bangkok"));
+        assertThat(names.english("testthai", "เชียงใหม่;Chiang Mai")).isEqualTo("Chiang Mai");
+        assertThat(names.stopName("germany", "A;B")).isEmpty();
+        assertThat(names.english("germany", "A;B")).isEqualTo("A;B");
+    }
+
     private RailTripReader.RailTrip trip(String source, String categoryColumn, String tripId, String number)
             throws IOException {
         Path zip = GtfsTestFixtures.zipOf(tempDir, Map.of("trips.txt",

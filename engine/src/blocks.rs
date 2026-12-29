@@ -261,6 +261,13 @@ mod tests {
     }
 
     #[test]
+    fn a_file_of_another_format_version_is_refused() {
+        let file = [&MAGIC[..], &8i32.to_le_bytes()].concat();
+        let refusal = BlockReader::new(&file, 9).err();
+        assert_eq!(refusal, Some("The file has format version 8, expected 9".to_string()));
+    }
+
+    #[test]
     fn unzigzag_alternates_signs() {
         assert_eq!([0, 1, 2, 3].map(unzigzag), [0, -1, 1, -2]);
     }

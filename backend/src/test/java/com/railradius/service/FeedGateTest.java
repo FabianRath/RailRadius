@@ -132,10 +132,7 @@ class FeedGateTest {
     }
 
     private Path zeta(Predicate<String> edited, UnaryOperator<String> edit) throws IOException {
-        Path folder = GtfsTestFixtures.editedFolder(tempDir, "zeta",
+        return GtfsTestFixtures.editedZip(tempDir, "zeta",
                 (name, text) -> edited.test(name) ? edit.apply(text) : text);
-        Path zip = Files.createTempFile(tempDir, "zeta", ".zip");
-        GtfsTestFixtures.zipFolder(folder, zip);
-        return zip;
     }
 }

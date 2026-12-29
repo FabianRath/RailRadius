@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
     changesText, countryBadgeHtml, escapeHtml, fmtBytes, fmtChanges, fmtGtfsClock, fmtMins, fmtSeconds, hexToRgb,
-    lerpColor, untimedBadgeHtml
+    lerpColor, transferLevel, untimedBadgeHtml
 } from '../js/util.js';
 
 test('every character that could open markup or leave an attribute is escaped', () => {
@@ -18,6 +18,12 @@ test('a country badge escapes its code and is left out without one', () => {
     assert.equal(countryBadgeHtml('<b>'), ' <span class="country-badge">&lt;b&gt;</span>');
     assert.equal(countryBadgeHtml(null), '');
     assert.equal(countryBadgeHtml(''), '');
+});
+
+test('journeys with more changes than there are colours count as the last level', () => {
+    assert.equal(transferLevel(0), 0);
+    assert.equal(transferLevel(5), 5);
+    assert.equal(transferLevel(10), 5);
 });
 
 test('the untimed badge is shown only for a line without timetable (#297)', () => {

@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.dto.JourneyLeg;
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -116,6 +117,16 @@ class WorldFeedFixesTest {
 
     // By Berlin's clock KT1 leaves the evening before all year, KT2 only in winter and on 25 October, whose night is
     // an hour longer: both trips have a part that moves by 17 h, on other days
+    @Test
+    void aJourneysTimesAreThoseOfTheStationsClocks() throws IOException {
+        TransitGraph graph = GtfsTestFixtures.load(tempDir, LocalDate.of(2026, 10, 10), "testkorea");
+        CompactResult result = GtfsTestFixtures.liveResult(graph, "testkorea:KA", 0);
+
+        assertThat(new JourneyLegBuilder().toReachableStation(result, "testkorea:KC").orElseThrow().getLegs())
+                .extracting(JourneyLeg::getDepartureTime, JourneyLeg::getArrivalTime)
+                .containsExactly(tuple("11:00:00", "11:05:00"));
+    }
+
     @Test
     void twoTrainsOfOneServiceKeepTheirOwnDaysWhereTheClocksChange() throws IOException {
         RailNetwork network = GtfsTestFixtures.network(tempDir, "testkorea");

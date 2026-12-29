@@ -179,7 +179,7 @@ public class CountryLocator {
         /** Meters from the point to the nearest edge of any ring, on a flat plane around the point. */
         double distanceMeters(double lat, double lon) {
             double metersPerDegLat = Coordinates.METERS_PER_DEGREE_LATITUDE;
-            double metersPerDegLon = metersPerDegLat * Math.cos(Math.toRadians(lat));
+            double metersPerDegLon = Coordinates.metersPerDegreeLongitude(lat);
             double nearest = Double.MAX_VALUE;
             for (double[][] ring : rings) {
                 double[] lons = ring[0];
