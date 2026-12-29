@@ -156,12 +156,9 @@ final class GtfsCsvReader implements AutoCloseable {
     /** The field as text, or null if it is missing or blank. */
     String text(int column) {
         if (!find(column)) return null;
-        int from = fieldStarts[column];
-        int to = fieldEnds[column];
-        boolean quoted = to - from >= 2 && bytes[from] == '"' && bytes[to - 1] == '"';
-        String text = quoted ? decode(from + 1, to - 1) : decode(from, to);
-        if (text.indexOf('"') >= 0) text = decode(from, to).replace("\"", "");
-        text = text.trim();
+        int quote = quoteLength(column);
+        // replace returns the same String if there is no quote inside
+        String text = decode(fieldStarts[column] + quote, fieldEnds[column] - quote).replace("\"", "").trim();
         return text.isEmpty() ? null : text;
     }
 
@@ -316,15 +313,14 @@ final class GtfsCsvReader implements AutoCloseable {
         if (!find(column)) return KnownIds.UNKNOWN;
         int from = fieldStarts[column];
         int to = fieldEnds[column];
-        if (!ids.isLast(bytes, from, to)) ids.remember(bytes, from, to, indexOf(from, to, column, ids));
+        if (!ids.isLast(bytes, from, to)) ids.remember(bytes, from, to, indexOf(column, ids));
         return ids.lastIndex();
     }
 
-    private int indexOf(int from, int to, int column, KnownIds ids) {
-        if (to - from >= 2 && bytes[from] == '"' && bytes[to - 1] == '"') {
-            from++;
-            to--;
-        }
+    private int indexOf(int column, KnownIds ids) {
+        int quote = quoteLength(column);
+        int from = fieldStarts[column] + quote;
+        int to = fieldEnds[column] - quote;
         if (to > from && bytes[from] > ' ' && bytes[to - 1] > ' ' && isAsciiWithoutQuotes(from, to)) {
             return ids.indexOf(bytes, from, to);
         }
