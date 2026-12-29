@@ -226,7 +226,7 @@ function showWhenLaidOut(part, anchor) {
     if (laying && laying !== whole && laying !== part) laying.worker.terminate();
     laying = null;
     part.anchor = anchor;
-    if (part.positions) {
+    if (part.positions?.length) {
         show(part);
         return;
     }
