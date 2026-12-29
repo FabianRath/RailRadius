@@ -6,7 +6,7 @@ import {
     ENGINE_SEARCH_TIMEOUT_MS, engineWaitMs, matchesServer, mayRunEngine, maxJourneyMinutesOf, stationsOfRows,
     timeLimited
 } from './engine-rules.js';
-import { hasCoordinates } from './util.js';
+import { hasCoordinates, store } from './util.js';
 import { HORIZONS, MODES } from './query.js';
 import { regionsOf, regionToLoad, staleVersionKeys, versionKey } from './region-rules.js';
 
@@ -148,7 +148,8 @@ async function loadData(place) {
     const startIds = stations.filter(s => hasCoordinates(s.latitude, s.longitude)).map(s => s.stopId);
     loaded = { region: region.region, version: region.version, engineVersion, today: server.today, stations,
         stationIds: new Set(startIds) };
-    rememberLoadedVersion(region.region, region.version);
+    // For isBrowserDataCached; with storage blocked the next link simply searches on the server
+    store(versionKey(region.region), region.version);
     console.log('Searches now run in the browser, region', region.region, 'data version', region.version, 'threads',
         threads);
 }
@@ -167,15 +168,6 @@ async function checkMatchesServer() {
 /** Whether the loaded region has the station: a start the engine doesn't have would find nothing. */
 function holdsStation(stationId) {
     return loaded?.stationIds.has(stationId) ?? false;
-}
-
-// Storage can be blocked (private windows); the next link then simply searches on the server
-function rememberLoadedVersion(region, version) {
-    try {
-        localStorage.setItem(versionKey(region), version);
-    } catch (error) {
-        console.warn('Could not note the loaded data version:', error);
-    }
 }
 
 /**
