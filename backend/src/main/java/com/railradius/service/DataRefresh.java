@@ -334,7 +334,7 @@ class DataRefresh {
     }
 
     private List<String> newFlags() {
-        StationSanityReport before = new StationSanity(null, new BinaryCacheStore(servedStore.toString())).report();
+        StationSanityReport before = SanityReportFile.beside(servedStore).load();
         Set<String> known = new HashSet<>();
         before.getFlagged().forEach(flag -> known.add(flag.getStopId() + flag.getRule()));
         return stationSanity.report().getFlagged().stream()

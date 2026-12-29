@@ -6,11 +6,7 @@ import com.railradius.dto.StationSanityReport;
 import com.railradius.model.Station;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
 
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -53,20 +49,14 @@ public class StationSanity {
     private static final double SECONDS_PER_HOUR = 3600;
     private static final double MAX_LATITUDE_DEG = 90;
     private static final double MAX_LONGITUDE_DEG = 180;
-    private static final String STORE_SUFFIX = ".bin";
-    private static final String REPORT_SUFFIX = "-sanity.json";
-    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final CountryLocator countryLocator;
-    private final Path reportFile;
+    private final SanityReportFile reportFile;
     private volatile StationSanityReport report;
 
     StationSanity(CountryLocator countryLocator, BinaryCacheStore binaryCacheStore) {
         this.countryLocator = countryLocator;
-        Path store = Path.of(binaryCacheStore.path());
-        String name = store.getFileName().toString();
-        String base = name.endsWith(STORE_SUFFIX) ? name.substring(0, name.length() - STORE_SUFFIX.length()) : name;
-        this.reportFile = store.resolveSibling(base + REPORT_SUFFIX);
+        this.reportFile = SanityReportFile.beside(Path.of(binaryCacheStore.path()));
     }
 
     /** Edge between two stops, with the median scheduled run time of the trains on it. */
@@ -105,15 +95,14 @@ public class StationSanity {
                 .build();
         logSummary(checked);
         report = checked;
-        save(checked);
+        reportFile.save(checked);
     }
 
     /** The last load's report; an empty one if no load from the zips has written one. */
     public StationSanityReport report() {
         StationSanityReport current = report;
         if (current == null) {
-            current = load().orElseGet(() -> StationSanityReport.builder()
-                    .overrides(List.of()).unusedOverrides(List.of()).flagged(List.of()).removed(List.of()).build());
+            current = reportFile.load();
             report = current;
         }
         return current;
@@ -267,24 +256,5 @@ public class StationSanity {
                 byAction, checked.getUnusedOverrides().size(), byRule);
         checked.getFlagged().forEach(f -> log.debug("  {} {} ({}): {}", f.getRule(), f.getStopId(), f.getName(),
                 f.getEvidence()));
-    }
-
-    private void save(StationSanityReport checked) {
-        try {
-            Files.createDirectories(reportFile.getParent());
-            JSON.writeValue(reportFile.toFile(), checked);
-        } catch (IOException | JacksonException e) {
-            log.warn("Station sanity report not written to {}", reportFile, e);
-        }
-    }
-
-    private Optional<StationSanityReport> load() {
-        if (!Files.exists(reportFile)) return Optional.empty();
-        try {
-            return Optional.of(JSON.readValue(reportFile.toFile(), StationSanityReport.class));
-        } catch (JacksonException e) {
-            log.warn("Station sanity report {} not readable", reportFile, e);
-            return Optional.empty();
-        }
     }
 }
