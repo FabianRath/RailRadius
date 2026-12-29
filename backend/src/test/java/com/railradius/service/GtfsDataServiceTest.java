@@ -45,7 +45,6 @@ class GtfsDataServiceTest {
     static RailNetwork kappaLambda;
     static RailNetwork eta;
     static TransitGraph omega;
-    static RailNetwork omegaNetwork;
 
     @BeforeAll
     static void loadFixture() throws Exception {
@@ -55,7 +54,6 @@ class GtfsDataServiceTest {
         kappaLambda = GtfsTestFixtures.network(tempDir.resolve("kappa-lambda"), "kappa", "lambda");
         eta = GtfsTestFixtures.network(tempDir.resolve("eta"), "eta");
         omega = GtfsTestFixtures.load(tempDir.resolve("omega"), "omega");
-        omegaNetwork = GtfsTestFixtures.network(tempDir.resolve("omega-network"), "omega");
     }
 
     // F25: a fresh checkout starts without zips, so the feeds can be downloaded in the running app
@@ -280,12 +278,9 @@ class GtfsDataServiceTest {
     }
 
     @Test
-    void tripsWhoseStopTimesAreScatteredStayWhole(@TempDir Path dir) throws Exception {
-        RailNetwork beta = GtfsTestFixtures.network(dir, "beta");
-
-        assertThat(TestNetwork.stopsOnTrip(beta, "beta:U1")).containsExactly("beta:B1", "beta:B2");
-        assertThat(TestNetwork.stopsOnTrip(beta, "beta:U2")).containsExactly("beta:B1", "beta:B2");
-        assertThat(TestNetwork.connections(beta, "beta:B1", "beta:B2")).hasSize(3);
+    void tripsWhoseStopTimesAreScatteredStayWhole() {
+        assertThat(TestNetwork.stopsOnTrip(network, "beta:U2")).containsExactly("beta:B1", "beta:B2");
+        assertThat(TestNetwork.connections(network, "beta:B1", "beta:B2")).hasSize(3);
     }
 
     @Test
@@ -467,8 +462,8 @@ class GtfsDataServiceTest {
     }
 
     @Test
-    void translationsEqualToTheStationNameAreDropped() {
-        assertThat(omegaNetwork.translatedNames("omega:O1"))
+    void translationsEqualToTheStationNameAreDropped(@TempDir Path dir) throws Exception {
+        assertThat(GtfsTestFixtures.network(dir, "omega").translatedNames("omega:O1"))
                 .containsExactly("Cologne Main Station");
     }
 

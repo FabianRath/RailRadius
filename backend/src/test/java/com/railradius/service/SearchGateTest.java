@@ -18,11 +18,9 @@ class SearchGateTest {
     @Test
     void aSearchBeyondThePermitsWaitsUntilOneIsFree() throws Exception {
         SearchGate gate = GtfsTestFixtures.gate(1, 1);
-        CountDownLatch queued = new CountDownLatch(1);
         FutureTask<String> waiting;
         try (HeldPermit _ = new HeldPermit(gate)) {
-            waiting = startRun(gate, queued);
-            assertThat(queued.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+            waiting = startQueued(gate);
             assertThat(waiting.isDone()).isFalse();
         }
 
@@ -32,11 +30,9 @@ class SearchGateTest {
     @Test
     void aSearchIsTurnedAwayWhenTheQueueIsFull() throws Exception {
         SearchGate gate = GtfsTestFixtures.gate(1, 1);
-        CountDownLatch queued = new CountDownLatch(1);
         AtomicBoolean searched = new AtomicBoolean();
         try (HeldPermit _ = new HeldPermit(gate)) {
-            startRun(gate, queued);
-            assertThat(queued.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+            startQueued(gate);
 
             assertThatThrownBy(() -> gate.run(() -> searched.getAndSet(true), () -> {}))
                     .isInstanceOf(SearchRefusal.class);
@@ -47,15 +43,13 @@ class SearchGateTest {
     @Test
     void aQueuedSearchThatGivesUpLeavesTheQueue() throws Exception {
         SearchGate gate = GtfsTestFixtures.gate(1, 1);
-        CountDownLatch queued = new CountDownLatch(1);
         FutureTask<String> waiting;
         try (HeldPermit _ = new HeldPermit(gate)) {
             assertThatThrownBy(() -> gate.run(() -> "searched", () -> {
                 throw new CancellationException("the client is gone");
             })).isInstanceOf(CancellationException.class);
 
-            waiting = startRun(gate, queued);
-            assertThat(queued.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+            waiting = startQueued(gate);
         }
 
         assertThat(resultOf(waiting)).isEqualTo("searched");
@@ -71,9 +65,12 @@ class SearchGateTest {
         assertThat(gate.runIfFree(() -> "searched")).contains("searched");
     }
 
-    private static FutureTask<String> startRun(SearchGate gate, CountDownLatch queued) {
+    /** Starts a search and returns once it waits in the gate's queue. */
+    private static FutureTask<String> startQueued(SearchGate gate) throws InterruptedException {
+        CountDownLatch queued = new CountDownLatch(1);
         FutureTask<String> task = new FutureTask<>(() -> gate.run(() -> "searched", queued::countDown));
         Thread.ofVirtual().start(task);
+        assertThat(queued.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
         return task;
     }
 }

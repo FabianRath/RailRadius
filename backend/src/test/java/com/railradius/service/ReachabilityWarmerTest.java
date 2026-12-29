@@ -117,7 +117,8 @@ class ReachabilityWarmerTest {
     @Test
     void aClientKeyIsDroppedOnTimeWithoutAnotherWarmSearch() throws InterruptedException {
         long clientIntervalSeconds = 1;
-        ReachabilityWarmer warmer = warmer(cache, admission, 1, clientIntervalSeconds);
+        ReachabilityWarmer warmer = new ReachabilityWarmer(cache, admission, true, 1, clientIntervalSeconds,
+                new SimpleMeterRegistry());
 
         warmer.warmHigherTransferCounts(VISITOR, liveOptions("alpha:A1", 0));
         assertThat(cache.contains(liveOptions("alpha:A1", 1))).as("warmed").isTrue();
@@ -155,7 +156,7 @@ class ReachabilityWarmerTest {
         SearchGate gate = GtfsTestFixtures.gate(1, 1);
         SearchAdmission gated = GtfsTestFixtures.admission(graph, cache, gate);
         MeterRegistry meters = new SimpleMeterRegistry();
-        ReachabilityWarmer warmer = warmer(cache, gated, 1, WARM_CLIENT_INTERVAL_SECONDS, meters);
+        ReachabilityWarmer warmer = new ReachabilityWarmer(cache, gated, true, 1, WARM_CLIENT_INTERVAL_SECONDS, meters);
         SearchOptions queried = liveOptions("alpha:A1", 0);
 
         try (HeldPermit _ = new HeldPermit(gate)) {
@@ -170,17 +171,8 @@ class ReachabilityWarmerTest {
     }
 
     private static ReachabilityWarmer warmer(ReachabilityCache cache, SearchAdmission admission, int maxTransfers) {
-        return warmer(cache, admission, maxTransfers, WARM_CLIENT_INTERVAL_SECONDS);
-    }
-
-    private static ReachabilityWarmer warmer(ReachabilityCache cache, SearchAdmission admission, int maxTransfers,
-                                             long clientIntervalSeconds) {
-        return warmer(cache, admission, maxTransfers, clientIntervalSeconds, new SimpleMeterRegistry());
-    }
-
-    private static ReachabilityWarmer warmer(ReachabilityCache cache, SearchAdmission admission, int maxTransfers,
-                                             long clientIntervalSeconds, MeterRegistry meters) {
-        return new ReachabilityWarmer(cache, admission, true, maxTransfers, clientIntervalSeconds, meters);
+        return new ReachabilityWarmer(cache, admission, true, maxTransfers, WARM_CLIENT_INTERVAL_SECONDS,
+                new SimpleMeterRegistry());
     }
 
     // The client keys in memory, expired ones not yet removed included

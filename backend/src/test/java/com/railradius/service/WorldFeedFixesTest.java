@@ -50,10 +50,8 @@ class WorldFeedFixesTest {
 
         // TT7 leaves Bangkok at 16:00 (600 min on the reference clock) and reaches Ayutthaya at 17:30; Rangsit, with
         // blank times, lies 29 of the 70 km between them. Siam, untimed after the last timed stop, is left out
-        assertThat(TestNetwork.connections(network, "testthai:TB", "testthai:TN"))
-                .filteredOn(connection -> connection.tripId().equals("testthai:TT7"))
-                .extracting(connection -> connection.arrivalSeconds() / 60)
-                .containsExactly(638);
+        assertThat(minutesOf(network, "testthai:TT7", "testthai:TB", "testthai:TN"))
+                .containsExactly(tuple(10 * 60, 638));
         assertThat(TestNetwork.connections(network, "testthai:TN", "testthai:TA"))
                 .extracting(connection -> connection.departureSeconds() / 60,
                         connection -> connection.arrivalSeconds() / 60)
