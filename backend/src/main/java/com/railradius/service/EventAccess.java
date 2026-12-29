@@ -1,6 +1,5 @@
 package com.railradius.service;
 
-
 /**
  * Where passengers may not board or not leave a trip ({@link StopAccess}), over a store's stop events: event e in bit
  * e % 64 of word e / 64. The words are not copied.

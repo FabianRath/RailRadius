@@ -1,6 +1,5 @@
 package com.railradius.service;
 
-import com.railradius.dto.FlaggedStation;
 import com.railradius.model.Station;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -121,11 +120,7 @@ final class GtfsTestFixtures {
                 new GtfsLoadProgress(), (int) TODAY.toEpochDay());
         StationSanity stationSanity = new StationSanity(countryLocator, binaryCacheStore(tempDir));
         StationDeduplicator deduplicator = new StationDeduplicator(countryLocator);
-        deduplicator.assignCountries(network);
-        List<FlaggedStation> flagged = stationSanity.flag(network);
-        deduplicator.deduplicate(network);
-        stationSanity.publish(network, flagged);
-        new NetworkRegions().assign(network);
+        GtfsStoreBuilder.mergeStations(network, deduplicator, stationSanity, new NetworkRegions());
         return network;
     }
 
@@ -147,7 +142,7 @@ final class GtfsTestFixtures {
     static Map<String, JourneyValue> journeys(CompactResult result) {
         Map<String, JourneyValue> journeys = new HashMap<>();
         result.forEachStation((stationId, path) -> {
-            CompactResult.Journey journey = result.journey(stationId, path.transfers());
+            CompactResult.Journey journey = result.journey(stationId);
             ServiceDays days = journey.rideList().runningDays();
             journeys.put(stationId, new JourneyValue(journey.startId(), journey.rideList().rides(),
                     journey.durationMinutes(), days == ServiceDays.EVERY_DAY, days.epochDays().boxed().toList()));

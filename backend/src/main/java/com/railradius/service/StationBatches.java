@@ -48,7 +48,8 @@ final class StationBatches {
         return FoundStations.builder()
                 .transfers(transfers)
                 .ids(labelled.stream().map(ReachableStationSummary::getStopId).toList())
-                .minutes(timed ? labelled.stream().map(ReachableStationSummary::getTotalDurationMinutes).toList() : null)
+                .minutes(timed
+                        ? labelled.stream().map(ReachableStationSummary::getTotalDurationMinutes).toList() : null)
                 .estimated(places(labelled, station -> station.getEstimatedOnly() != null))
                 .untimed(places(labelled, station -> station.getUntimed() != null))
                 .others(byLabel.get(false))
