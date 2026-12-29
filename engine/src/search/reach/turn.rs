@@ -117,18 +117,18 @@ pub fn for_each_open(words: &[AtomicU64], range: Range<usize>, mut action: impl 
     }
 }
 
-/// The days on which other trains than the trip's run arrive in time for a departure of it, given the arrivals with
+/// The days on which other trains than the trip's run arrive in time for a departure of it, given the arrivals and
 /// their places.
-fn days_of_others<'a>(round: &Round, arrivals: impl Iterator<Item = (&'a (i32, u64), &'a (u32, u32))> + Clone,
-                      trip: usize, seconds: i32, shifts: RangeInclusive<i32>) -> u64 {
+fn days_of_others(round: &Round, arrivals: &[(i32, u64)], places: &[(u32, u32)], trip: usize, seconds: i32,
+                  shifts: RangeInclusive<i32>) -> u64 {
     let limits = round.limits;
     let days_of_shift = |day_shift: i32| {
         let departure = seconds + day_shift * SECONDS_PER_DAY;
         let waits = departure - limits.max_wait..=departure - limits.min_wait;
-        let days = arrivals.clone().filter(|(arrival, place)| {
+        let days = arrivals.iter().zip(places).filter(|&(&(arrived, _), &(_, place))| {
             // The trip's run of another service day is another train
-            waits.contains(&arrival.0) && !(day_shift == 0 && round.table.same_train(trip, trip_of(place.1)))
-        }).fold(0, |all, (arrival, _)| all | arrival.1);
+            waits.contains(&arrived) && !(day_shift == 0 && round.table.same_train(trip, trip_of(place)))
+        }).fold(0, |all, (&(_, days), _)| all | days);
         round.table.horizon.moved(days, day_shift)
     };
     shifts.fold(0, |all, day_shift| all | days_of_shift(day_shift))
@@ -172,9 +172,8 @@ impl Turn {
         for i in 0..count {
             let (position, place, mut days) = self.departures[i];
             if days != 0 && table.may_meet_itself(trip_of(place), |trip| is_set(&round.last.has, trip)) {
-                let arrivals = self.arrivals.iter().zip(&self.places);
                 let seconds = list.seconds(position as usize);
-                days = days_of_others(round, arrivals, trip_of(place), seconds, shifts.clone());
+                days = days_of_others(round, &self.arrivals, &self.places, trip_of(place), seconds, shifts.clone());
             }
             self.departures[kept] = (position, place, days);
             kept += usize::from(days != 0);
