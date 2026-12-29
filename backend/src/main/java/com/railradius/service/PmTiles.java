@@ -127,18 +127,18 @@ record PmTiles(byte[] header, int minZoom, int maxZoom, List<Double> boundsDeg,
     private static void readDirectory(FileChannel channel, boolean gzipped, long offset, long length,
                                       long leafDirsOffset, List<Entry> into) throws IOException {
         byte[] bytes = readBytes(channel, offset, Math.toIntExact(length));
-        VarInts.Reader dir = new VarInts.Reader(gzipped ? gunzip(bytes, 0, bytes.length) : bytes);
-        int count = Math.toIntExact(dir.next());
+        ProtobufCursor dir = new ProtobufCursor(gzipped ? gunzip(bytes, 0, bytes.length) : bytes);
+        int count = Math.toIntExact(dir.varint());
         long[] ids = new long[count];
         long[] offsets = new long[count];
         long[] lengths = new long[count];
         long[] runs = new long[count];
         long id = 0;
-        for (int i = 0; i < count; i++) ids[i] = id += dir.next();
-        for (int i = 0; i < count; i++) runs[i] = dir.next();
-        for (int i = 0; i < count; i++) lengths[i] = dir.next();
+        for (int i = 0; i < count; i++) ids[i] = id += dir.varint();
+        for (int i = 0; i < count; i++) runs[i] = dir.varint();
+        for (int i = 0; i < count; i++) lengths[i] = dir.varint();
         for (int i = 0; i < count; i++) {
-            long value = dir.next();
+            long value = dir.varint();
             // 0 means right after the previous entry
             offsets[i] = value == 0 && i > 0 ? offsets[i - 1] + lengths[i - 1] : value - 1;
         }

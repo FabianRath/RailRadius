@@ -31,13 +31,13 @@ class VarIntsTest {
         writer.add(Long.MAX_VALUE);
 
         byte[] bytes = writer.toArray();
-        VarInts.Reader reader = new VarInts.Reader(bytes);
+        ProtobufCursor reader = new ProtobufCursor(bytes);
 
         for (int value : SIGNED) {
-            assertThat(VarIntReader.unzigzag(reader.next())).isEqualTo(value);
+            assertThat(VarIntReader.unzigzag(reader.varint())).isEqualTo(value);
         }
-        assertThat(reader.next()).isEqualTo(Long.MAX_VALUE);
-        assertThat(reader.hasNext()).isFalse();
+        assertThat(reader.varint()).isEqualTo(Long.MAX_VALUE);
+        assertThat(reader.hasMore()).isFalse();
         VarIntReader.checkAllRead(reader);
         VarInts.Writer small = new VarInts.Writer();
         small.add(VarInts.zigzag(-64));
