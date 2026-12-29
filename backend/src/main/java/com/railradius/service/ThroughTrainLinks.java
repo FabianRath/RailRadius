@@ -89,11 +89,13 @@ final class ThroughTrainLinks {
         this.network = network;
         this.trips = trips;
         this.numbers = trips.parallelStream().map(ThroughTrainLinks::numberOf).toArray(String[]::new);
-        this.numberIndexes = IntStream.range(0, numbers.length).parallel()
-                .map(trip -> numbers[trip] != null && namesTrains(trips.get(trip)) ? 0 : NOT_JOINING).toArray();
+        this.numberIndexes = new int[numbers.length];
         Map<String, Integer> indexes = new HashMap<>();
         for (int trip = 0; trip < numbers.length; trip++) {
-            if (numberIndexes[trip] == NOT_JOINING) continue;
+            if (numbers[trip] == null || !namesTrains(trips.get(trip))) {
+                numberIndexes[trip] = NOT_JOINING;
+                continue;
+            }
             numberIndexes[trip] = indexes.computeIfAbsent(numbers[trip], number -> indexes.size());
             starting.add(numberAt(trip, trips.get(trip).station(0)), trip);
         }
