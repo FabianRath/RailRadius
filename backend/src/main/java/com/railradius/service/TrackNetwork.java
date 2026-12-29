@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.IntConsumer;
+import java.util.function.LongConsumer;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 
@@ -66,7 +67,7 @@ final class TrackNetwork {
     // Junction j's chains are junctionChains[junctionChainStart[j] .. junctionChainStart[j + 1]), loops left out
     private final int[] junctionChainStart;
     private final int[] junctionChains;
-    private final CellGrid pointGrid;
+    private final RunGrid pointGrid;
     // The long pieces: one that starts at an inner point by that point, a chain's first by pointCount() + chain
     private final CellGrid longPieceGrid;
 
@@ -100,11 +101,6 @@ final class TrackNetwork {
         chainPointStart = track.chainPointStart;
         chainKind = track.chainKind;
         chainMeters = new double[chainFrom.length];
-        for (int c = 0; c < chainFrom.length; c++) {
-            for (int pos = 1; pos <= lastPosition(c); pos++) {
-                chainMeters[c] += distanceMeters(pointAt(c, pos - 1), pointAt(c, pos));
-            }
-        }
         junctionChainStart = new int[junctionCount() + 1];
         for (int c = 0; c < chainFrom.length; c++) {
             if (chainFrom[c] == chainTo[c]) continue;
@@ -119,32 +115,30 @@ final class TrackNetwork {
             junctionChains[filled[chainFrom[c]]++] = c;
             junctionChains[filled[chainTo[c]]++] = c;
         }
-        long[] pointEntries = new long[latE7.length];
-        for (int p = 0; p < pointEntries.length; p++) pointEntries[p] = CellGrid.entry(lat(p), lon(p), p);
-        pointGrid = new CellGrid(pointEntries);
-        longPieceGrid = new CellGrid(longPieceEntries());
+        pointGrid = new RunGrid(latE7.length, p -> CellGrid.entry(lat(p), lon(p), 0));
+        // Each chain writes its own length only
+        longPieceGrid = new CellGrid(LongStream.range(0, chainFrom.length).parallel()
+                .mapMulti((chain, entries) -> measure((int) chain, entries)).toArray());
     }
 
-    private long[] longPieceEntries() {
-        LongStream.Builder entries = LongStream.builder();
-        for (int c = 0; c < chainCount(); c++) {
-            for (int pos = 0; pos < lastPosition(c); pos++) {
-                int a = pointAt(c, pos), b = pointAt(c, pos + 1);
-                double meters = distanceMeters(a, b);
-                if (meters < LONG_PIECE_METERS) continue;
-                int piece = pos == 0 ? pointCount() + c : a;
-                int steps = (int) Math.ceil(meters / PIECE_STEP_METERS);
-                long last = -1;
-                for (int step = 0; step <= steps; step++) {
-                    double share = (double) step / steps;
-                    long entry = CellGrid.entry(lat(a) + share * (lat(b) - lat(a)),
-                            lon(a) + share * (lon(b) - lon(a)), piece);
-                    if (entry != last) entries.add(entry);
-                    last = entry;
-                }
+    /** Adds up the chain's length and hands over the grid entries of its long pieces. */
+    private void measure(int chain, LongConsumer longPieces) {
+        for (int pos = 0; pos < lastPosition(chain); pos++) {
+            int a = pointAt(chain, pos), b = pointAt(chain, pos + 1);
+            double meters = distanceMeters(a, b);
+            chainMeters[chain] += meters;
+            if (meters < LONG_PIECE_METERS) continue;
+            int piece = pos == 0 ? pointCount() + chain : a;
+            int steps = (int) Math.ceil(meters / PIECE_STEP_METERS);
+            long last = -1;
+            for (int step = 0; step <= steps; step++) {
+                double share = (double) step / steps;
+                long entry = CellGrid.entry(lat(a) + share * (lat(b) - lat(a)),
+                        lon(a) + share * (lon(b) - lon(a)), piece);
+                if (entry != last) longPieces.accept(entry);
+                last = entry;
             }
         }
-        return entries.build().toArray();
     }
 
     /** A place on a chain between the points at position and position + 1, share of the way to the second. */
@@ -313,8 +307,8 @@ final class TrackNetwork {
     }
 
     /** An inner point's position on its chain. */
-    int positionOf(int innerPoint) {
-        return innerPoint - chainPointStart[chainOf(innerPoint)] + 1;
+    int positionOf(int chain, int innerPoint) {
+        return innerPoint - chainPointStart[chain] + 1;
     }
 
     /** The position of the chain's last junction. */
@@ -358,9 +352,14 @@ final class TrackNetwork {
 
     /** Every point within radiusMeters of the position. */
     void forEachPointNear(double lat, double lon, double radiusMeters, IntConsumer action) {
-        pointGrid.forEachNear(lat, lon, radiusMeters, p -> {
-            if (Coordinates.distanceMeters(lat, lon, lat(p), lon(p)) <= radiusMeters) action.accept(p);
+        pointGrid.anyNear(lat, lon, radiusMeters, p -> {
+            if (distanceMeters(lat, lon, p) <= radiusMeters) action.accept(p);
+            return false;
         });
+    }
+
+    boolean hasPointNear(double lat, double lon, double radiusMeters) {
+        return pointGrid.anyNear(lat, lon, radiusMeters, p -> distanceMeters(lat, lon, p) <= radiusMeters);
     }
 
     /**
@@ -380,7 +379,7 @@ final class TrackNetwork {
     private Passing passing(int piece, double lat, double lon) {
         boolean first = piece >= pointCount();
         int chain = first ? piece - pointCount() : chainOf(piece);
-        int position = first ? 0 : positionOf(piece);
+        int position = first ? 0 : positionOf(chain, piece);
         int a = pointAt(chain, position), b = pointAt(chain, position + 1);
         double lonScale = Math.cos(Math.toRadians(lat));
         double share = Coordinates.shareAlongSegment(lon * lonScale, lat, lon(a) * lonScale, lat(a),

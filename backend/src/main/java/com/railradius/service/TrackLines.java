@@ -6,6 +6,7 @@ import com.railradius.dto.JourneyLeg;
 import com.railradius.dto.ReachableStation;
 import com.railradius.model.Station;
 import com.railradius.util.Coordinates;
+import com.railradius.util.Step;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -39,18 +40,22 @@ public class TrackLines {
     private static final double MIN_STATION_COVERAGE = 0.5;
     private static final double PERCENT = 100;
 
-    // Null without a track network file
-    private final TrackNetwork network;
+    // Read beside the store, so a start waits for the longer of the two only. Gives null without a network
+    private final Step<TrackNetwork> loading;
     private final Cache<StopPair, Optional<float[][]>> lines;
 
     @Autowired
     public TrackLines(@Value("${railradius.tracks.file:data/rail-tracks.bin}") String file,
                       @Value("${railradius.tracks.cache-size:20000}") int cacheSize) {
-        this(load(Path.of(file)), cacheSize);
+        this(Step.start("track-network", () -> load(Path.of(file))), cacheSize);
     }
 
     TrackLines(TrackNetwork network, int cacheSize) {
-        this.network = network;
+        this(Step.of(network), cacheSize);
+    }
+
+    private TrackLines(Step<TrackNetwork> loading, int cacheSize) {
+        this.loading = loading;
         this.lines = Caffeine.newBuilder().maximumSize(cacheSize).build();
     }
 
@@ -60,7 +65,7 @@ public class TrackLines {
      * drawn as straight lines.
      */
     public void checkCoverage(Collection<Station> stations) {
-        if (network == null) return;
+        if (loading.join() == null) return;
         double coverage = coverage(stations);
         if (coverage < MIN_STATION_COVERAGE) {
             log.warn("Track network reaches only {} of the stations: built for another area than the feeds? "
@@ -73,18 +78,16 @@ public class TrackLines {
 
     /** The share of the stations with coordinates that have track within snapping reach; 1 for none. */
     double coverage(Collection<Station> stations) {
-        int located = 0;
-        int reached = 0;
-        for (Station station : stations) {
-            if (!station.hasCoordinates()) continue;
-            located++;
-            boolean[] near = {false};
-            network.forEachPointNear(station.getLatitude(), station.getLongitude(), TrackRoutes.SNAP_RADIUS_METERS,
-                    point -> near[0] = true);
-            if (near[0] || !network.passingsBetweenPoints(station.getLatitude(), station.getLongitude(),
-                    TrackRoutes.SNAP_RADIUS_METERS).isEmpty()) reached++;
-        }
-        return located == 0 ? 1 : (double) reached / located;
+        TrackNetwork network = loading.join();
+        List<Station> located = stations.stream().filter(Station::hasCoordinates).toList();
+        long reached = located.parallelStream().filter(station -> reaches(network, station)).count();
+        return located.isEmpty() ? 1 : (double) reached / located.size();
+    }
+
+    private static boolean reaches(TrackNetwork network, Station station) {
+        double lat = station.getLatitude(), lon = station.getLongitude();
+        return network.hasPointNear(lat, lon, TrackRoutes.SNAP_RADIUS_METERS)
+                || !network.passingsBetweenPoints(lat, lon, TrackRoutes.SNAP_RADIUS_METERS).isEmpty();
     }
 
     private record StopPair(double fromLat, double fromLon, double toLat, double toLon) {
@@ -95,7 +98,7 @@ public class TrackLines {
      * a pair the tracks don't join or a stop without coordinates. Leaves the legs as they are without a network.
      */
     public ReachableStation addTo(ReachableStation station, Function<String, Station> stations) {
-        if (network == null) return station;
+        if (loading.join() == null) return station;
         List<String> path = station.getPath();
         // A train can pass a station twice, so each leg is looked up after the previous one, as the map does
         int searchFrom = 0;
@@ -130,7 +133,7 @@ public class TrackLines {
      * (#349) asks for every connection once, which would push the journeys' lines out.
      */
     Optional<float[][]> lineBetween(Station from, Station to) {
-        return network == null ? Optional.empty() : route(pairOf(from, to));
+        return loading.join() == null ? Optional.empty() : route(pairOf(from, to));
     }
 
     private static StopPair pairOf(Station from, Station to) {
@@ -143,6 +146,7 @@ public class TrackLines {
 
     /** From the station along the track to the other station, simplified. */
     private Optional<float[][]> route(StopPair pair) {
+        TrackNetwork network = loading.join();
         return TrackRoutes.route(network, pair.fromLat, pair.fromLon, pair.toLat, pair.toLon).map(trackPoints -> {
             double[] lons = new double[trackPoints.length + 2];
             double[] lats = new double[trackPoints.length + 2];
