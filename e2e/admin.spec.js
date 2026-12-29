@@ -59,6 +59,45 @@ test('the dev login opens the admin panel, whose every tab loads', async ({ page
     expect(errors).toEqual([]);
 });
 
+test('the network graph survives failed reloads, an empty network and a reshow while loading', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    let asked = 0;
+    let answer;
+    await page.route('**/api/admin/debug/network', route => { asked++; return answer(route); });
+    let release;
+    const released = new Promise(resolve => { release = resolve; });
+    answer = async route => { await released; await route.continue(); };
+    await openPage(page);
+    await logIn(page, TOKEN);
+    await page.locator('#adminOpen').click();
+    const tab = name => page.locator(`#adminPanel [data-tab="${name}"]`).click();
+    await tab('network');
+    await tab('feeds');
+    await tab('network');
+    release();
+    const status = page.locator('#networkGraphStatus');
+    await expect(status).toContainText('links', { timeout: BUILD_TIMEOUT_MS });
+    expect(asked).toBe(1);
+
+    await page.locator('#networkGraphStation').fill(START_NAME);
+    await page.locator('#networkGraphStation').press('Enter');
+    await expect(status).toHaveText(new RegExp(`^${START_NAME} and the .* links$`));
+    answer = route => route.abort();
+    const reload = page.locator('#networkGraphRefresh');
+    for (let attempt = 0; attempt < 2; attempt++) {
+        await reload.click();
+        await expect(status).toContainText('failed to load');
+        await expect(reload).toBeEnabled();
+    }
+
+    answer = route => route.fulfill({ json: { stations: [], connections: [] } });
+    await reload.click();
+    await expect(status).toHaveText('No stations are loaded.');
+    await page.locator('#networkGraphWhole').click();
+    expect(errors).toEqual([]);
+});
+
 test('the debug overlay shows every station while it is switched on', async ({ page }) => {
     await openPage(page);
     await logIn(page, TOKEN);

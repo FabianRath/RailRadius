@@ -82,7 +82,8 @@ export function initNetworkGraph() {
 }
 
 export function showNetworkGraph() {
-    if (network === null) refreshNetworkGraph();
+    // Disabled while it loads
+    if (network === null && !refreshButton.disabled) refreshNetworkGraph();
 }
 
 function toggleFullscreen() {
@@ -98,14 +99,20 @@ function toggleFullscreen() {
 async function refreshNetworkGraph() {
     refreshButton.disabled = true;
     status.textContent = 'Loading network graph…';
-    const centreId = centreStation >= 0 ? network.stations[centreStation].id : null;
+    // No network any more after a failed load
+    const centreId = network?.stations[centreStation]?.id;
     for (const part of new Set([whole, shown, laying])) part?.worker.terminate();
     network = null;
     whole = null;
     laying = null;
     show(null);
     try {
-        loadNetwork(await fetchAdminNetworkGraph());
+        const answer = await fetchAdminNetworkGraph();
+        if (answer.stations.length === 0) {
+            status.textContent = 'No stations are loaded.';
+            return;
+        }
+        loadNetwork(answer);
         const kept = network.stations.findIndex(station => station.id === centreId);
         if (kept >= 0) showNeighbourhood(kept);
         else showWholeNetwork();
