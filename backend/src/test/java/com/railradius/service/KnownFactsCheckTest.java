@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -190,5 +191,42 @@ class KnownFactsCheckTest {
     void aCutTrainIsFoundAlsoForAFactWithoutATimeLimit() throws IOException {
         assertThat(check("## trains\nAlpha > Beta City: at least 0:01"))
                 .extracting(KnownFactsCheck.Finding::cause).containsExactly(KnownFactsCheck.Cause.CHANGE);
+    }
+
+    @Test
+    void twoStationsWithoutTrainsAreNotReportedAsMerged() throws IOException {
+        assertThat(check("## stations\nNowhere - Nowhere: two stations"))
+                .extracting(KnownFactsCheck.Finding::cause).containsExactly(KnownFactsCheck.Cause.NO_TRAINS);
+    }
+
+    // Numbered parts that take three hours, and unnumbered ones that take 50 minutes
+    @Test
+    void aTooSlowNumberedCutDoesNotHideAFastOneWithoutNumber() throws IOException {
+        Path zip = GtfsTestFixtures.zipOf(tempDir, Map.of(
+                "stops.txt", "stop_id,stop_name,stop_lat,stop_lon\nA,Mu Town,47.4,17.6\nB,Mu Lake,47.3,17.9\n"
+                        + "C,Mu Hill,47.2,18.2\nD,Mu Ford,47.1,17.9\n",
+                "routes.txt", "route_id,route_short_name,route_type\nR,R9,2\n",
+                "trips.txt", "route_id,service_id,trip_id,trip_short_name\n"
+                        + "R,S,N1,100\nR,S,N2,100\nR,S,U1,\nR,S,U2,\n",
+                "calendar.txt", "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,"
+                        + "end_date\nS,1,1,1,1,1,1,1,20260101,20261231\n",
+                "stop_times.txt", "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n"
+                        + "N1,08:00:00,08:00:00,A,1\nN1,09:00:00,09:00:00,B,2\n"
+                        + "N2,09:40:00,09:40:00,B,1\nN2,11:00:00,11:00:00,C,2\n"
+                        + "U1,08:10:00,08:10:00,A,1\nU1,08:30:00,08:30:00,D,2\n"
+                        + "U2,08:35:00,08:35:00,D,1\nU2,09:00:00,09:00:00,C,2\n"));
+        Files.move(zip, Files.createDirectories(tempDir.resolve("gtfs")).resolve("gtfs_mu.zip"));
+        GtfsTestFixtures.load(tempDir);
+
+        KnownFactsCheck.Finding finding = check("""
+                ## places
+                Town = 47.4 17.6
+                Hill = 47.2 18.2
+                ## trains
+                Town > Hill: at most 1:00
+                """, GtfsTestFixtures.TODAY).getFirst();
+
+        assertThat(finding.cause()).isEqualTo(KnownFactsCheck.Cause.CHANGE);
+        assertThat(finding.detail()).contains("Mu Ford, 0:50");
     }
 }

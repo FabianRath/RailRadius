@@ -220,8 +220,8 @@ final class KnownFactsCheck {
                 return new Finding(fact, Status.FAILED, Cause.CLOCK, way + "at other times " + perDay(others.perDay()));
             }
         }
-        Optional<StoreFacts.CutTrain> cut = store.cutTrain(from, to)
-                .filter(found -> !train.limitsTime() || found.minutes() <= train.maxMinutes() * (1 + OFF_SHARE));
+        Optional<StoreFacts.CutTrain> cut = store.cutTrain(from, to,
+                train.limitsTime() ? train.maxMinutes() * (1 + OFF_SHARE) : Double.POSITIVE_INFINITY);
         if (cut.isPresent() && (cut.get().number() != null || !direct.any())) {
             String parts = "in parts at " + String.join(", ", cut.get().cutAt()) + ", " + time(cut.get().minutes())
                     + (cut.get().number() == null ? "" : ", train " + cut.get().number());
@@ -260,6 +260,9 @@ final class KnownFactsCheck {
         List<Integer> first = store.stationsAt(two.first()).stream().filter(store::hasTrains).limit(1).toList();
         List<Integer> second = store.stationsAt(two.second()).stream().filter(store::hasTrains).limit(1).toList();
         if (!first.isEmpty() && !second.isEmpty() && !first.equals(second)) return Finding.ok(fact);
+        if (first.isEmpty() && second.isEmpty()) {
+            return new Finding(fact, Status.FAILED, Cause.NO_TRAINS, two.first().name() + " / " + two.second().name());
+        }
         return new Finding(fact, Status.FAILED, Cause.MERGED,
                 "only " + String.join(" / ", names(both(first, second))));
     }
