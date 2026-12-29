@@ -15,6 +15,27 @@ convert() {
     --matches "$dir/matches.txt" --days "$dir/days.txt" --out "$dir/gtfs_vietnam.zip"
 }
 
+# A source that was only partly unpacked is downloaded again: here the zip has a damaged file, which unzip reports
+# after writing the others
+mkdir -p "$dir/archive/VietnamRailwayData-main/VNR/timetables"
+cp "$fixture/timetables/readme.md" "$dir/archive/VietnamRailwayData-main/VNR/timetables/"
+echo DAMAGE-ME > "$dir/archive/VietnamRailwayData-main/zz.txt"
+"${JAVA_HOME:+$JAVA_HOME/bin/}jar" --create --no-manifest --no-compress --file "$dir/archive.zip" -C "$dir/archive" .
+node --input-type=module - "$dir/archive.zip" "$dir/work" > /dev/null 2> "$dir/err.txt" <<'JS' \
+  || fail "a half unpacked source was used again: $(cat "$dir/err.txt")"
+import { readFileSync } from 'node:fs';
+import { vietnam } from './scripts/convert-timetable/vietnam.mjs';
+const [archive, work] = process.argv.slice(2);
+const good = readFileSync(archive);
+const damaged = Buffer.from(good);
+damaged[damaged.indexOf('DAMAGE-ME')] ^= 1;
+let downloads = 0;
+globalThis.fetch = async () => new Response(downloads++ === 0 ? damaged : good);
+const failed = await vietnam.download(work, false).then(() => false, () => true);
+await vietnam.download(work, false);
+if (!failed || downloads !== 2) throw new Error(`first run failed: ${failed}, downloads: ${downloads}`);
+JS
+
 file() { unzip -p "$dir/gtfs_vietnam.zip" "$1" | tr -d '\r'; }
 printf 'other;T2;Mo\n' > "$dir/days.txt"
 printf 'other;Gamma;node/4\nvietnam;Gamma;node/30;Asia/Shanghai\n' > "$dir/matches.txt"
