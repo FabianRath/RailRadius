@@ -121,17 +121,20 @@ public class StationSanity {
 
     private List<FlaggedStation> speedFlags(RailNetwork network) {
         Map<String, Integer> edgeCounts = new HashMap<>();
-        // station number -> the numbers of the stations its trips run to, in the order they first do
-        Map<Integer, IntList> neighbors = new HashMap<>();
         StationEdges allEdges = network.neighbors();
         for (int i = 0; i < allEdges.size(); i++) {
             edgeCounts.merge(network.station(allEdges.from(i)).getId(), 1, Integer::sum);
             edgeCounts.merge(network.station(allEdges.to(i)).getId(), 1, Integer::sum);
-            neighbors.computeIfAbsent(allEdges.from(i), k -> new IntList()).add(allEdges.to(i));
         }
         Map<Integer, Edge> fast = fastEdges(network);
         BitSet leftFast = new BitSet();
         fast.keySet().forEach(edge -> leftFast.set(allEdges.from(edge)));
+        // station number -> the numbers of the stations its trips run to, in the order they first do
+        Map<Integer, IntList> neighbors = new HashMap<>();
+        for (int i = 0; i < allEdges.size(); i++) {
+            if (!leftFast.get(allEdges.from(i))) continue;
+            neighbors.computeIfAbsent(allEdges.from(i), k -> new IntList()).add(allEdges.to(i));
+        }
         Map<String, List<Edge>> fastEdges = new HashMap<>();
         // In the network's order of its stations, each with its neighbours in that of a set of their IDs: of equally
         // fast edges the report names the first
