@@ -5,7 +5,7 @@ use crate::data_file;
 use crate::days::{Horizon, Mode};
 use crate::search::build::build;
 use crate::search::lists::trip_of;
-use crate::search::search::{Query, Rounds, Scratch};
+use crate::search::search::{Query, Rounds, Scratch, journey_limit};
 use crate::search::timetable::Timetable;
 use crate::stations;
 use crate::time::parse_date;
@@ -13,8 +13,6 @@ use crate::time::parse_date;
 // The most changes and the longest wait at one that the API allows
 const MAX_TRANSFERS: i32 = 10;
 const MAX_TRANSFER_WAIT_MINUTES: i32 = 360;
-// The page's and the server's value for no journey limit
-pub const NO_JOURNEY_LIMIT: i32 = i32::MAX;
 // What a load takes beside the file, per event of the file, and what the first search does at least
 const LOADED_BYTES_PER_EVENT: usize = 14;
 const SEARCH_BYTES: usize = 16 << 20;
@@ -215,11 +213,6 @@ impl Loaded {
     }
 }
 
-/// The journey limit a request names in minutes: none for [`NO_JOURNEY_LIMIT`].
-pub fn journey_limit(minutes: i32) -> Option<i32> {
-    Some(minutes).filter(|&minutes| minutes != NO_JOURNEY_LIMIT)
-}
-
 /// Grows the memory by so much at once and gives it back to the allocator: in the browser every growth takes about a
 /// millisecond, however small it is.
 fn grow_memory(bytes: usize) {
@@ -231,6 +224,7 @@ fn grow_memory(bytes: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::search::search::NO_JOURNEY_LIMIT;
 
     #[test]
     fn options_out_of_the_apis_bounds_are_refused() {
