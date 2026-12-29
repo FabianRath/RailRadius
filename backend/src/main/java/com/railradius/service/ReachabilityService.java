@@ -89,6 +89,7 @@ public class ReachabilityService {
     public void calculateReachabilityStreaming(SearchAdmission.Client client, SearchRequest request,
                                                String labelledRegion, SseEmitter emitter) {
         long startMs = System.currentTimeMillis();
+        SearchOptions answered = null;
         try {
             SearchOptions search = validator.validate(request);
             usageCounts.countServerSearch(search);
@@ -98,8 +99,7 @@ public class ReachabilityService {
                     System.currentTimeMillis() - startMs, streamed.firstSentMs);
             streamed.sendDone();
             emitter.complete();
-
-            warmer.warmHigherTransferCounts(client, search);
+            answered = search;
         } catch (CancellationException e) {
             log.info("Stream stopped after {} ms: {}", System.currentTimeMillis() - startMs, e.getMessage());
             emitter.complete();
@@ -115,6 +115,8 @@ public class ReachabilityService {
                     e);
             sendError(emitter, searchError(SearchRefusal.Reason.BUSY.name(), OUT_OF_MEMORY_MESSAGE));
         }
+        // Outside the try: its failure is not the failure of the visitor's answered search
+        if (answered != null) warmer.warmHigherTransferCounts(client, answered);
     }
 
     /**

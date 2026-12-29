@@ -10,6 +10,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.nio.file.Path;
+import java.util.List;
 
 import static com.railradius.service.Eventually.eventually;
 import static com.railradius.service.GtfsTestFixtures.VISITOR;
@@ -53,8 +54,19 @@ class ReachabilityWarmerTest {
         assertThat(cache.contains(queried.withMaxTransfers(2))).isTrue();
         assertThat(cache.contains(queried.withMaxTransfers(3))).isFalse();
         // The queried result and the warmed one with the most transfers, none between them
-        assertThat(cache.getStats()).containsEntry("rawPathCacheEntries", 2L);
+        assertThat(warmer.getCacheStats()).containsEntry("warmingInProgress", List.of())
+                .containsEntry("warmingCount", 0).containsEntry("rawPathCacheEntries", 2L);
         assertThat(warmer.getWarmingInProgress()).isEmpty();
+    }
+
+    @Test
+    void aSwitchedOffWarmerSearchesNothing() {
+        ReachabilityWarmer warmer = new ReachabilityWarmer(cache, admission, false, 1, WARM_CLIENT_INTERVAL_SECONDS,
+                new SimpleMeterRegistry());
+
+        warmer.warmHigherTransferCounts(VISITOR, liveOptions("alpha:A1", 0));
+
+        assertThat(cache.contains(liveOptions("alpha:A1", 1))).isFalse();
     }
 
     // GHSA-q6rp-7p59-mv6h: any other wait would give a client a fresh warm key per request

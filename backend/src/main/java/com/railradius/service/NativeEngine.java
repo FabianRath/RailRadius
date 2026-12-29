@@ -20,8 +20,8 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
 /**
  * The search in Rust (#273), called through the FFM API ({@code java.lang.foreign}): the native library that
  * {@code scripts/engine.sh build} makes of {@code engine/}, whose interface is {@code engine/src/native.rs}. A
- * {@link Timetable} holds the trips of a {@link TimetableStore} that a mode's searches ride over a horizon from a day on,
- * in native memory, a {@link Search} is one search on it.
+ * {@link Timetable} holds the trips of a {@link TimetableStore} that a mode's searches ride over a horizon from a day
+ * on, in native memory, a {@link Search} is one search on it.
  * Every call throws an {@link IllegalStateException} with the engine's message if the engine fails, a panic in it
  * included.
  */
@@ -39,15 +39,14 @@ final class NativeEngine {
     private static final String LIBRARY_NAME = "railradius_engine";
     private static final int FAILED = -3;
 
-    // railradius_result_column's columns, in CompactResult.Labels order, then the chosen paths as CSR by station
+    // railradius_result_column's columns, in CompactResult.Labels order, then per station its path's last label
     private static final int COLUMN_TRIP = 0;
     private static final int COLUMN_PREVIOUS = 1;
     private static final int COLUMN_DURATION_MINUTES = 2;
     private static final int COLUMN_BOARD_INDEX = 3;
     private static final int COLUMN_ALIGHT_INDEX = 4;
     private static final int COLUMN_TRANSFERS = 5;
-    private static final int COLUMN_CHOSEN_START = 6;
-    private static final int COLUMN_CHOSEN_LABELS = 7;
+    private static final int COLUMN_LABEL_OF = 6;
 
     private final MethodHandle storeColumns;
     private final MethodHandle timetableBuild;
@@ -102,8 +101,8 @@ final class NativeEngine {
 
     /**
      * The timetable of the store for searches in the mode and over the horizon, as of today. The engine copies the
-     * columns it is built from and lets them go. A search on it spreads its large rounds over as many threads as the JVM
-     * sees processors.
+     * columns it is built from and lets them go. A search on it spreads its large rounds over as many threads as the
+     * JVM sees processors.
      */
     Timetable timetable(TimetableStore store, NetworkMode mode, SearchHorizon horizon, int todayEpochDay) {
         TimetableStore.SearchColumns columns = store.searchColumns();
@@ -178,7 +177,7 @@ final class NativeEngine {
             return paths.reinterpret((long) count * VALUES_PER_ROUND_PATH * Integer.BYTES).toArray(JAVA_INT);
         }
 
-        /** The labels and each station's chosen label of the finished search, copied out. */
+        /** The labels and each station's label of the finished search, copied out. */
         Result result() {
             checked((long) invoke(searchResult, pointer));
             CompactResult.Labels labels = new CompactResult.Labels(ints(COLUMN_TRIP), ints(COLUMN_PREVIOUS),
@@ -186,21 +185,12 @@ final class NativeEngine {
                     ValueLayout.JAVA_SHORT), column(COLUMN_ALIGHT_INDEX, ValueLayout.JAVA_SHORT).toArray(
                     ValueLayout.JAVA_SHORT), column(COLUMN_TRANSFERS, ValueLayout.JAVA_BYTE).toArray(
                     ValueLayout.JAVA_BYTE));
-            return new Result(labels, labelOfStation(ints(COLUMN_CHOSEN_START), ints(COLUMN_CHOSEN_LABELS)));
+            return new Result(labels, ints(COLUMN_LABEL_OF));
         }
 
         @Override
         public void close() {
             invoke(searchClose, pointer);
-        }
-
-        // The engine chooses at most one label per station, the one at its start
-        private static int[] labelOfStation(int[] start, int[] chosen) {
-            int[] labelOf = new int[start.length - 1];
-            for (int station = 0; station < labelOf.length; station++) {
-                labelOf[station] = start[station] < start[station + 1] ? chosen[start[station]] : CompactResult.NO_LABEL;
-            }
-            return labelOf;
         }
 
         private int[] ints(int column) {

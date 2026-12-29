@@ -123,8 +123,8 @@ final class CompactResult {
     }
 
     /**
-     * The rides of the station's path with this many transfers, as {@link #path} names it, without their days: a network
-     * reach journey's lines (#281).
+     * The rides of the station's path with this many transfers, as {@link #path} names it, without their days: a
+     * network reach journey's lines (#281).
      *
      * @throws IllegalArgumentException if the station has no such path
      */

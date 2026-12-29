@@ -562,8 +562,10 @@ const SEARCHES: [(usize, Option<i32>); 10] = [(MAX_TRANSFERS, None), (0, None), 
 /// Whether the station's label and those before it name the path's rides, with their minutes and changes.
 fn columns_hold(timetable: &Timetable, columns: &ResultColumns, station: usize, path: Path, rides: &[Taken])
                 -> Result<(), String> {
-    let chosen = columns.chosen_start[station] as usize..columns.chosen_start[station + 1] as usize;
-    let mut label = columns.chosen_labels[chosen].first().copied().ok_or("no label")?;
+    let mut label = columns.label_of[station];
+    if label < 0 {
+        return Err("no label".to_string());
+    }
     let mut minutes = i64::from(path.minutes);
     for (ride, taken) in rides.iter().enumerate().rev() {
         let at = usize::try_from(label).map_err(|_| "too few labels")?;

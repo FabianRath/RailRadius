@@ -45,11 +45,12 @@ for (const combination of combinations) {
     engine.load(new Int8Array(readFileSync(join(checkDir, `${combination}.bin`))),
         want[0].slice(TODAY_PREFIX.length));
     const stations = JSON.parse(engine.stations());
+    const unknown = unknownStationDiff(mode, horizon);
     const searches = sections(want);
     const upwards = searches.flatMap(section => MAX_JOURNEY_MINUTES.map(limit => ({ section, limit })));
     // Downwards with one limit at a time, the engine answers from its last search
     const downwards = MAX_JOURNEY_MINUTES.flatMap(limit => searches.toReversed().map(section => ({ section, limit })));
-    const diff = [...upwards, ...downwards]
+    const diff = unknown ?? [...upwards, ...downwards]
         .map(({ section, limit }) => searchDiff(section, limit, mode, horizon, stations)).find(found => found);
     if (diff) {
       failures++;
@@ -62,6 +63,20 @@ for (const combination of combinations) {
 console.log(failures === 0 ? "The browser engine shows what the server shows"
     : `${failures} of ${combinations.length * NETWORK_MODES.length} combinations and modes differ`);
 process.exit(failures === 0 ? 0 : 1);
+
+/** A station the file lacks, as the page's labels may name one: a search from it finds nothing, it has no rides. */
+function unknownStationDiff(networkMode, horizon) {
+  let rows = 0;
+  const total = engine.search("no:such", 1, MIN_WAIT_MINUTES, MAX_WAIT_MINUTES, networkMode, horizon,
+      NO_JOURNEY_LIMIT_MINUTES, found => rows += found.length);
+  if (total !== 0 || rows !== 0) return `search from an unknown station: ${total} counted, ${rows} values shown`;
+  try {
+    engine.rides("no:such");
+  } catch {
+    return undefined;
+  }
+  return "rides of an unknown station";
+}
 
 /** Each search of a snapshot: start, max transfers and per station its paths, fewest transfers first. */
 function sections(lines) {

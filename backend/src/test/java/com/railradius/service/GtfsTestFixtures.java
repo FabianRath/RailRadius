@@ -214,7 +214,8 @@ final class GtfsTestFixtures {
                 new GtfsStoreBuilder(feedLoader, new StationSanity(countryLocator, binaryCacheStore(tempDir)),
                         new StationDeduplicator(countryLocator), new NetworkRegions(), new StationDisplayNames(),
                         engineLimits(), binaryCacheStore(tempDir)),
-                binaryCacheStore(tempDir), reachabilityCache, loadProgress, browserDataStore(tempDir, graph),
+                binaryCacheStore(tempDir), reachabilityCache, search(graph), loadProgress,
+                browserDataStore(tempDir, graph),
                 NO_TRACK_LINES,
                 new UntimedLines(UntimedLineData.EMPTY, countryLocator),
                 new GtfsDirectory(gtfsDir.toString()));

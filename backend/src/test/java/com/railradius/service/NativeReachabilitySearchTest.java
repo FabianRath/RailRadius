@@ -2,6 +2,7 @@ package com.railradius.service;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -109,6 +110,27 @@ class NativeReachabilitySearchTest {
     }
 
     @Test
+    void theDefaultTimetableIsBuiltOnceTheServerIsUpAndTheFirstSearchRunsOnIt() throws IOException {
+        NativeReachabilitySearch search = GtfsTestFixtures.search(GtfsTestFixtures.load(tempDir, "alpha"));
+
+        search.prepareDefaultTimetable();
+        List<Object> built = timetables(search);
+        liveResult(search, START_ID, 1);
+
+        assertThat(built).hasSize(1);
+        assertThat(timetables(search)).containsExactlyElementsOf(built);
+    }
+
+    @Test
+    void noTimetableIsBuiltWithoutData() {
+        NativeReachabilitySearch search = GtfsTestFixtures.search(new TransitGraph());
+
+        search.prepareDefaultTimetable();
+
+        assertThat(timetables(search)).isEmpty();
+    }
+
+    @Test
     void networkModeHasNoTimedSearch() throws IOException {
         NativeReachabilitySearch search = GtfsTestFixtures.search(GtfsTestFixtures.load(tempDir, "alpha"));
 
@@ -133,6 +155,10 @@ class NativeReachabilitySearchTest {
         Path dir = tempDir.resolve(feed);
         GtfsTestFixtures.load(dir, feed);
         return dir;
+    }
+
+    private static List<Object> timetables(NativeReachabilitySearch search) {
+        return List.copyOf(((Map<?, ?>) ReflectionTestUtils.getField(search, "timetables")).values());
     }
 
     private static CompactResult search(TransitGraph graph, String startId, int maxTransfers,
