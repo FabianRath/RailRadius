@@ -6,8 +6,8 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * One ride of a browser's journey: its trip, board and alight stop event, each as a position within the region's browser
- * data file (#258).
+ * One ride of a browser's journey: its trip, board and alight stop event, each as a position within the region's
+ * browser data file (#258).
  */
 @Data
 @NoArgsConstructor
