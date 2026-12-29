@@ -47,4 +47,9 @@ class StationNameVariantsTest {
     void nameWithoutAccentsOrKnownCityHasOneVariant() {
         assertThat(variants.variants("Alpha Central")).containsExactly("alpha central");
     }
+
+    @Test
+    void anUmlautWrittenAsLetterAndMarkGetsItsGermanSpelling() {
+        assertThat(new StationNameVariants().variants("Ko\u0308ln Hbf")).contains("koeln hbf");
+    }
 }

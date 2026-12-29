@@ -1,10 +1,25 @@
 package com.railradius.service;
 
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+// One test changes the default locale
+@Isolated
 class RomanizationTest {
+
+    @Test
+    void capitalsAreTheSameOnAMachineSetToTurkish() {
+        Locale before = Locale.getDefault();
+        Locale.setDefault(Locale.forLanguageTag("tr"));
+        try {
+            assertThat(Romanization.romanize("ІРПІНЬ", "UA")).isEqualTo("IRPIN");
+        } finally {
+            Locale.setDefault(before);
+        }
+    }
 
     @Test
     void cyrillicFollowsTheRomanizationOfTheStationsCountry() {
