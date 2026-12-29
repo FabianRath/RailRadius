@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use crate::days::{Horizon, Mode, day_patterns};
 use crate::engine::journey_limit;
-use crate::result::ResultColumns;
+use crate::result::{NO_LABEL, ResultColumns};
 use crate::search::build::build;
 use crate::search::columns::{Columns, ColumnsSource};
 use crate::search::search::{Query, Rounds, Scratch};
@@ -28,15 +28,14 @@ const FAILED: i64 = -3;
 const NO_START: i32 = -1;
 const NO_DEADLINE: i64 = i64::MAX;
 
-// What railradius_result_column hands out, in Java's CompactResult.Labels order, then the chosen paths
+// What railradius_result_column hands out, in Java's CompactResult.Labels order, then each station's label
 const COLUMN_TRIP: i32 = 0;
 const COLUMN_PREVIOUS: i32 = 1;
 const COLUMN_DURATION_MINUTES: i32 = 2;
 const COLUMN_BOARD_INDEX: i32 = 3;
 const COLUMN_ALIGHT_INDEX: i32 = 4;
 const COLUMN_TRANSFERS: i32 = 5;
-const COLUMN_CHOSEN_START: i32 = 6;
-const COLUMN_CHOSEN_LABELS: i32 = 7;
+const COLUMN_LABEL_OF: i32 = 6;
 
 thread_local! {
     static LAST_ERROR: RefCell<String> = const { RefCell::new(String::new()) };
@@ -223,7 +222,7 @@ pub unsafe extern "C" fn railradius_search_result(search: *mut ServerSearch) -> 
     let ServerSearch { owner, running, result, .. } = unsafe { &mut *search };
     let worked_out = guarded(|| {
         Ok(running.as_ref().map_or_else(
-            || ResultColumns { chosen_start: vec![0; owner.table.station_count + 1], ..ResultColumns::default() },
+            || ResultColumns { label_of: vec![NO_LABEL; owner.table.station_count], ..ResultColumns::default() },
             |(_, scratch)| ResultColumns::of(&owner.table, scratch)))
     });
     match worked_out {
@@ -255,8 +254,7 @@ pub unsafe extern "C" fn railradius_result_column(search: *const ServerSearch, c
         COLUMN_BOARD_INDEX => (result.board_idx.as_ptr().cast(), result.board_idx.len()),
         COLUMN_ALIGHT_INDEX => (result.alight_idx.as_ptr().cast(), result.alight_idx.len()),
         COLUMN_TRANSFERS => (result.transfers.as_ptr().cast(), result.transfers.len()),
-        COLUMN_CHOSEN_START => (result.chosen_start.as_ptr().cast(), result.chosen_start.len()),
-        COLUMN_CHOSEN_LABELS => (result.chosen_labels.as_ptr().cast(), result.chosen_labels.len()),
+        COLUMN_LABEL_OF => (result.label_of.as_ptr().cast(), result.label_of.len()),
         _ => return std::ptr::null(),
     };
     // SAFETY: the caller's contract
@@ -372,7 +370,7 @@ mod tests {
                 std::slice::from_raw_parts(values, len as usize)
             };
             assert_eq!((column(COLUMN_TRIP), column(COLUMN_DURATION_MINUTES)), (&[0][..], &[20][..]));
-            assert_eq!(column(COLUMN_CHOSEN_START), [0, 0, 1]);
+            assert_eq!(column(COLUMN_LABEL_OF), [NO_LABEL, 0]);
             railradius_search_close(search);
         }
     }
@@ -387,7 +385,7 @@ mod tests {
                 assert_eq!(railradius_search_next_round(search), answer);
                 if answer == NO_ROUND {
                     assert_eq!(railradius_search_result(search), 0);
-                    assert_eq!((*search).result.chosen_start, [0; 3]);
+                    assert_eq!((*search).result.label_of, [NO_LABEL; 2]);
                 }
                 railradius_search_close(search);
             }

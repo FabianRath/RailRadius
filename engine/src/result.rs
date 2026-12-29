@@ -4,7 +4,7 @@ use crate::search::lists::trip_of;
 use crate::search::search::Scratch;
 use crate::search::timetable::Timetable;
 
-const NO_LABEL: i32 = -1;
+pub const NO_LABEL: i32 = -1;
 
 /// The labels of the found paths' rides, and per station where its path's last one is.
 #[derive(Default)]
@@ -15,13 +15,12 @@ pub struct ResultColumns {
     pub board_idx: Vec<i16>,
     pub alight_idx: Vec<i16>,
     pub transfers: Vec<u8>,
-    pub chosen_start: Vec<i32>,
-    pub chosen_labels: Vec<i32>,
+    pub label_of: Vec<i32>,
 }
 
 impl ResultColumns {
     pub fn of(table: &Timetable, scratch: &Scratch) -> ResultColumns {
-        let mut columns = ResultColumns { chosen_start: vec![0], ..ResultColumns::default() };
+        let mut columns = ResultColumns::default();
         // Per ride the label of the one before it, which every path with the ride shares
         let mut label_before = vec![NO_LABEL; scratch.rides.len()];
         let mut chain = Vec::new();
@@ -54,10 +53,7 @@ impl ResultColumns {
                 columns.transfers.push(transfers);
                 previous = columns.trip.len() as i32 - 1;
             }
-            if previous != NO_LABEL {
-                columns.chosen_labels.push(previous);
-            }
-            columns.chosen_start.push(columns.chosen_labels.len() as i32);
+            columns.label_of.push(previous);
         }
         columns
     }
