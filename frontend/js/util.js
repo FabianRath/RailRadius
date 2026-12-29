@@ -6,6 +6,11 @@ export function fmtMins(mins) {
     return minutes > 0 ? t('duration.hoursMinutes', { hours, minutes }) : t('duration.hours', { hours });
 }
 
+/** fmtMins, or nothing for a journey without times (the network reach's). */
+export function durationText(minutes) {
+    return minutes == null ? '' : fmtMins(minutes);
+}
+
 /** Seconds below a minute, otherwise rounded to fmtMins. */
 export function fmtSeconds(seconds) {
     return seconds < 60 ? t('duration.seconds', { seconds }) : fmtMins(Math.round(seconds / 60));
@@ -27,7 +32,6 @@ export function fmtChanges(count) {
     return t('changes', { count });
 }
 
-/** "direct" for a journey without changes, else the count of changes; nothing when it is unknown. */
 /** Beside a station or train of the network reach that rides a line without timetable (#297). */
 export function untimedBadgeHtml(untimed) {
     if (untimed !== true) return '';
@@ -35,6 +39,7 @@ export function untimedBadgeHtml(untimed) {
         + `${escapeHtml(t('journey.untimed'))}</span>`;
 }
 
+/** "direct" for a journey without changes, else the count of changes; nothing when it is unknown. */
 export function changesText(transfers) {
     if (transfers == null) return '';
     if (transfers === 0) return t('journey.direct');
@@ -45,6 +50,24 @@ export function changesText(transfers) {
 export function fmtBytes(bytes) {
     const mb = bytes / BYTES_PER_MB;
     return mb < MB_PER_GB ? `${mb.toFixed(1)} MB` : `${(mb / MB_PER_GB).toFixed(2)} GB`;
+}
+
+/** The stored value of the key, or null, also where the browser blocks storage (private windows). */
+export function readStored(key) {
+    try {
+        return localStorage.getItem(key);
+    } catch {
+        return null;
+    }
+}
+
+/** Stores the value; where the browser blocks storage, the choice lasts only for this page. */
+export function store(key, value) {
+    try {
+        localStorage.setItem(key, value);
+    } catch {
+        // Blocked: the next visit starts from the defaults
+    }
 }
 
 const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };

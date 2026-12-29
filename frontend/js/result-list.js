@@ -2,7 +2,7 @@
 // and filtering are in result-list-rules.js; picking a station opens its connection as a click on its dot does.
 import { listedStations, SORT_ORDERS } from './result-list-rules.js';
 import { isListShown, showStationList } from './station-details.js';
-import { changesText, countryBadgeHtml, escapeHtml, fmtMins, untimedBadgeHtml } from './util.js';
+import { changesText, countryBadgeHtml, durationText, escapeHtml, untimedBadgeHtml } from './util.js';
 import { MAX_TRANSFER_LEVEL } from './map.js';
 import { t } from './i18n.js';
 import { localStationName, stationName } from './station-names.js';
@@ -119,7 +119,6 @@ function dotHtml(station, level) {
 function rowHtml(station) {
     const level = Math.min(station.transfers, MAX_TRANSFER_LEVEL);
     const local = localStationName(station.stopId, station.stopName);
-    const duration = station.totalDurationMinutes == null ? '' : fmtMins(station.totalDurationMinutes);
     return `<button type="button" class="result-row" data-id="${escapeHtml(station.stopId)}">`
         + dotHtml(station, level)
         + '<span class="result-station">'
@@ -129,7 +128,7 @@ function rowHtml(station) {
         + (local === null ? '' : `<span class="journey-local-name">${escapeHtml(local)}</span>`)
         + '</span>'
         + '<span class="result-side">'
-        + `<span class="result-duration">${escapeHtml(duration)}</span>`
+        + `<span class="result-duration">${escapeHtml(durationText(station.totalDurationMinutes))}</span>`
         + `<span class="result-changes">${escapeHtml(changesText(station.transfers))}</span>`
         + '</span></button>';
 }

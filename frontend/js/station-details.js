@@ -2,7 +2,7 @@
 // The column also holds the list of reached stations (#252, result-list.js); a station picked there, or on the map
 // while the list is open, shows a back button that returns to the list as it was left.
 import {
-    changesText, countryBadgeHtml, escapeHtml, fmtGtfsClock, fmtMins, untimedBadgeHtml
+    changesText, countryBadgeHtml, durationText, escapeHtml, fmtGtfsClock, untimedBadgeHtml
 } from './util.js';
 import { icon } from './icons.js';
 import {
@@ -62,7 +62,7 @@ export async function openStationDetails(journey, fitMap = false) {
  * Lists the journey in the journey column and draws it on the map, hiding all stations not on it. With fitMap the
  * map moves to the journey, beside the column.
  */
-function showStationDetails(station, fitMap = false) {
+function showStationDetails(station, fitMap) {
     const fromList = isListShown() || !backButton.hidden;
     if (isListShown()) listScrollTop = list.scrollTop;
     showView(t('journey.eyebrow'), t('journey.panel'), t('journey.close'), false);
@@ -163,13 +163,9 @@ function summaryHtml(station) {
         + '</div>';
 }
 
-function durationText(minutes) {
-    return minutes == null ? '' : fmtMins(minutes);
-}
-
 /** The network reach's journey has lines, not trains with times (#281): it shows where the tracks connect. */
 function networkReachHtml() {
-    return shownWithTimes() ? '' : noteHtml('info', escapeHtml(t('journey.networkReach')));
+    return shownWithTimes() ? '' : noteHtml('info', t('journey.networkReach'));
 }
 
 /**
@@ -178,24 +174,21 @@ function networkReachHtml() {
  */
 function runningDaysHtml(station) {
     if (station.hasCommonDay === false) {
-        return noteHtml('triangle-alert', escapeHtml(noCommonDayText(station.legs)));
+        return noteHtml('triangle-alert', noCommonDayText(station.legs));
     }
     if (!station.runningDays) return '';
     const text = runningDaysText(station.runningDays, hasEstimatedDays(station), shownHorizon());
-    return noteHtml('calendar', escapeHtml(text));
+    return noteHtml('calendar', text);
 }
 
-/**
- * Points to each train's days, where the train after which no common day is left is marked; a journey without legs
- * has only its path.
- */
+/** Points to each train's days where they are listed: the train after which no common day is left is marked. */
 function noCommonDayText(legs) {
     return legs?.some(leg => leg.runningDays) ? t('journey.noCommonDayListed') : t('journey.noCommonDay');
 }
 
 /** The map's hollow dot (#259), in words: the journey's days come from a timetable without dates. */
 function estimatedHtml(station) {
-    return hasEstimatedDays(station) ? noteHtml('triangle-alert', escapeHtml(t('journey.estimatedOnly'))) : '';
+    return hasEstimatedDays(station) ? noteHtml('triangle-alert', t('journey.estimatedOnly')) : '';
 }
 
 /**
@@ -204,17 +197,15 @@ function estimatedHtml(station) {
  */
 function roundTripHtml(station) {
     if (!station.roundTripStation) return '';
-    return noteHtml('triangle-alert', escapeHtml(t('journey.roundTrip', { station: station.roundTripStation })));
+    return noteHtml('triangle-alert', t('journey.roundTrip', { station: station.roundTripStation }));
 }
 
-function noteHtml(iconName, textHtml) {
-    return `<div class="journey-note">${icon(iconName)}<span>${textHtml}</span></div>`;
+function noteHtml(iconName, text) {
+    return `<div class="journey-note">${icon(iconName)}<span>${escapeHtml(text)}</span></div>`;
 }
 
 function journeyHtml(station) {
-    if (station.legs?.length) return tableHtml(legsHtml(station.legs, showsTrainDays(station)));
-    if (station.path?.length > 1) return tableHtml(pathHtml(station));
-    return '';
+    return station.legs?.length ? tableHtml(legsHtml(station.legs, showsTrainDays(station))) : '';
 }
 
 function tableHtml(rowsHtml) {
@@ -294,14 +285,4 @@ function changeHtml(name, duration) {
 function timeHtml(gtfsTime) {
     if (gtfsTime == null) return '';
     return `<span class="journey-time">${fmtGtfsClock(gtfsTime)}</span>`;
-}
-
-/** Fallback when the backend sent no legs: only the station sequence is known. */
-function pathHtml(station) {
-    const ids = station.path;
-    const names = ids.map((id, i) => station.pathNames?.[i] || id);
-    const noTime = '<span class="journey-time">—</span>';
-    return rowHtml(noTime, `<span class="journey-from">${escapeHtml(stationName(ids[0], names[0]))}</span>`, '')
-        + ids.slice(1, -1).map((id, i) => changeHtml(stationName(id, names[i + 1]))).join('')
-        + rowHtml(noTime, arrivalHtml(ids.at(-1), names.at(-1)), '');
 }

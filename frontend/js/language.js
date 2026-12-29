@@ -5,14 +5,16 @@ import { CATALOGUES, getLanguage, pickLanguage, regionName, setLanguage, t } fro
 import { addMapButton } from './map.js';
 import { icon } from './icons.js';
 import { initDropdown } from './dropdown.js';
+import { readStored, store } from './util.js';
 
+// Only an explicit pick is stored: without one, the browser's languages keep deciding
 const STORAGE_KEY = 'railradius.language';
 // data-i18n-<attribute>="key" sets that attribute to the key's message, data-i18n="key" the text
 const TRANSLATED_ATTRIBUTES = ['placeholder', 'title', 'aria-label', 'href'];
 
 /** Before any module writes a text, so all of them write in the language. */
 export function applyInitialLanguage() {
-    setLanguage(pickLanguage(readStoredLanguage(), navigator.languages));
+    setLanguage(pickLanguage(readStored(STORAGE_KEY), navigator.languages));
     document.documentElement.lang = getLanguage();
     translatePage();
 }
@@ -43,7 +45,7 @@ function languageOption(language) {
     }
     option.addEventListener('click', () => {
         if (language === getLanguage()) return;
-        storeLanguage(language);
+        store(STORAGE_KEY, language);
         // The URL holds the last search (deep-link.js), so the reloaded page shows it again
         location.reload();
     });
@@ -60,21 +62,4 @@ function translatePage() {
     document.querySelectorAll('[data-region]').forEach(element => {
         element.textContent = regionName(element.dataset.region);
     });
-}
-
-function readStoredLanguage() {
-    try {
-        return localStorage.getItem(STORAGE_KEY);
-    } catch {
-        return null;
-    }
-}
-
-// Only an explicit pick is stored: without one, the browser's languages keep deciding
-function storeLanguage(language) {
-    try {
-        localStorage.setItem(STORAGE_KEY, language);
-    } catch {
-        // Storage blocked (private mode): the reloaded page falls back to the browser's languages
-    }
 }
