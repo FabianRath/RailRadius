@@ -82,7 +82,7 @@ public class RailTileStore {
         try {
             PmTiles read = PmTiles.read(channel);
             log.info("Rail tiles {}: z{}-z{}, {} tile entries", file, read.minZoom(), read.maxZoom(),
-                    read.entries().size());
+                    read.entryCount());
             archive = read;
             return Optional.of(read);
         } catch (IOException | RuntimeException e) {

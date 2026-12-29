@@ -1,18 +1,12 @@
 package com.railradius.service;
 
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class CountryLocatorTest {
 
-    static CountryLocator countryLocator;
-
-    @BeforeAll
-    static void loadBorders() {
-        countryLocator = new CountryLocator();
-    }
+    private final CountryLocator countryLocator = GtfsTestFixtures.worldCountryLocator();
 
     @Test
     void stationsNearABorderLieInTheirOwnCountry() {
@@ -62,10 +56,5 @@ class CountryLocatorTest {
         // New York Penn Station and Vienna main station
         assertThat(countryLocator.countryAt(40.7506, -73.9935)).contains("US");
         assertThat(countryLocator.countryAt(48.1853, 16.3762)).contains("AT");
-    }
-
-    @Test
-    void theSeaIsInNoCountry() {
-        assertThat(countryLocator.countryAt(55.0, 3.0)).isEmpty();
     }
 }

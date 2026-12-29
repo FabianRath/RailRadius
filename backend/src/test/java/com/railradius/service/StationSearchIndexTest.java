@@ -18,10 +18,12 @@ class StationSearchIndexTest {
     static Path tempDir;
 
     static StationSearchIndex index;
+    private static StationSearchIndex omegaIndex;
 
     @BeforeAll
     static void buildIndex() throws Exception {
         index = new StationSearchIndex(GtfsTestFixtures.load(tempDir, "alpha", "beta"));
+        omegaIndex = new StationSearchIndex(GtfsTestFixtures.load(tempDir.resolve("omega"), "omega"));
     }
 
     @Test
@@ -81,9 +83,7 @@ class StationSearchIndexTest {
     }
 
     @Test
-    void searchIgnoresAccentsAndFindsGermanSpellingAndTranslatedCityNames(@TempDir Path dir) throws Exception {
-        StationSearchIndex omegaIndex = new StationSearchIndex(GtfsTestFixtures.load(dir, "omega"));
-
+    void searchIgnoresAccentsAndFindsGermanSpellingAndTranslatedCityNames() {
         assertThat(ids(omegaIndex.search("koln", 10, NetworkMode.LIVE))).containsExactly("omega:O1");
         assertThat(ids(omegaIndex.search("Koeln Hbf", 10, NetworkMode.LIVE))).containsExactly("omega:O1");
         assertThat(ids(omegaIndex.search("cologne", 10, NetworkMode.LIVE))).containsExactly("omega:O1");
@@ -92,18 +92,14 @@ class StationSearchIndexTest {
     }
 
     @Test
-    void searchFindsStationsByTheirTranslatedStopNames(@TempDir Path dir) throws Exception {
-        StationSearchIndex omegaIndex = new StationSearchIndex(GtfsTestFixtures.load(dir, "omega"));
-
+    void searchFindsStationsByTheirTranslatedStopNames() {
         assertThat(ids(omegaIndex.search("main station", 10, NetworkMode.LIVE))).containsExactly("omega:O1");
         assertThat(ids(omegaIndex.search("factory", 10, NetworkMode.LIVE))).containsExactly("omega:O3");
         assertThat(omegaIndex.search("riverside", 10, NetworkMode.LIVE)).as("translates another field").isEmpty();
     }
 
     @Test
-    void searchFindsAStationShownInEnglishByItsOwnName(@TempDir Path dir) throws Exception {
-        StationSearchIndex omegaIndex = new StationSearchIndex(GtfsTestFixtures.load(dir, "omega"));
-
+    void searchFindsAStationShownInEnglishByItsOwnName() {
         assertThat(ids(omegaIndex.search("skopje", 10, NetworkMode.LIVE))).containsExactly("omega:O4");
         assertThat(ids(omegaIndex.search("Скопје", 10, NetworkMode.LIVE))).containsExactly("omega:O4");
         assertThat(ids(omegaIndex.search("北京", 10, NetworkMode.LIVE))).containsExactly("omega:O5");
@@ -111,9 +107,7 @@ class StationSearchIndexTest {
 
     // #205
     @Test
-    void searchFindsAStationWithoutLatinLettersByTheRomanizedNameThePageShows(@TempDir Path dir) throws Exception {
-        StationSearchIndex omegaIndex = new StationSearchIndex(GtfsTestFixtures.load(dir, "omega"));
-
+    void searchFindsAStationWithoutLatinLettersByTheRomanizedNameThePageShows() {
         assertThat(ids(omegaIndex.search("beograd", 10, NetworkMode.LIVE))).containsExactly("omega:O6");
         assertThat(ids(omegaIndex.search("Београд", 10, NetworkMode.LIVE))).containsExactly("omega:O6");
     }
@@ -133,9 +127,7 @@ class StationSearchIndexTest {
     }
 
     @Test
-    void queryDoesNotMatchAcrossTwoNameVariants(@TempDir Path dir) throws Exception {
-        StationSearchIndex omegaIndex = new StationSearchIndex(GtfsTestFixtures.load(dir, "omega"));
-
+    void queryDoesNotMatchAcrossTwoNameVariants() {
         assertThat(omegaIndex.search("hbf koeln", 10, NetworkMode.LIVE)).isEmpty();
     }
 

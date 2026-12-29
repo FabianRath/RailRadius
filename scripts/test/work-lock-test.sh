@@ -35,15 +35,17 @@ scripts=(map-files rail-tracks station-names) runs=()
 for script in "${scripts[@]}"; do
   RAIL_TILES_WORK="$dir/work" timeout 60 "scripts/$script.sh" world > "$dir/$script.log" 2>&1 & runs+=($!)
 done
+# The others would go on waiting for a folder that the end of this test removes
+stop_all() { kill "${runs[@]}" 2> /dev/null || true; fail "$1"; }
 for i in "${!scripts[@]}"; do
   script=${scripts[i]} run=${runs[i]}
   # Until it says so, however busy the machine is, or ends without
   until grep -q "Waiting for another run" "$dir/$script.log"; do
-    kill -0 "$run" 2> /dev/null || fail "$script did not wait: $(cat "$dir/$script.log")"
+    kill -0 "$run" 2> /dev/null || stop_all "$script did not wait: $(cat "$dir/$script.log")"
     sleep 0.1
   done
   kill "$run"
-  ! wait "$run" 2> /dev/null || fail "$script ran"
+  ! wait "$run" 2> /dev/null || stop_all "$script ran"
 done
 grep -q 'hold_lock "$WORK/.lock"' scripts/rail-tiles.sh || fail "rail-tiles takes no lock"
 touch "$dir/file"

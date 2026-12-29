@@ -24,6 +24,8 @@ final class StationNameVariants {
     private static final Map<String, String> UNSPLIT_LETTERS = Map.of(
             "ß", "ss", "ø", "o", "ł", "l", "đ", "d", "æ", "ae", "œ", "oe", "ı", "i");
     private static final Map<String, String> GERMAN_UMLAUTS = Map.of("ä", "ae", "ö", "oe", "ü", "ue");
+    // Last, as the constructor runs while the class is being set up
+    static final StationNameVariants APP = new StationNameVariants();
 
     private record CityAlias(String localName, Pattern localWord, List<String> translations) {}
 
@@ -33,10 +35,14 @@ final class StationNameVariants {
         cityAliases = ResourceLines.read(ALIAS_RESOURCE).stream().map(StationNameVariants::parseCityAlias).toList();
     }
 
+    /** The text without accents and other marks on its letters, decomposed. */
+    static String withoutMarks(String text) {
+        return MARKS.matcher(Normalizer.normalize(text, Normalizer.Form.NFD)).replaceAll("");
+    }
+
     /** Lowercase, without accents, single spaces. Applied to names and queries alike. */
     static String fold(String text) {
-        String folded = MARKS.matcher(Normalizer.normalize(text.toLowerCase(Locale.ROOT), Normalizer.Form.NFD))
-                .replaceAll("");
+        String folded = withoutMarks(text.toLowerCase(Locale.ROOT));
         return WHITESPACE.matcher(replaceAll(folded, UNSPLIT_LETTERS)).replaceAll(" ").strip();
     }
 

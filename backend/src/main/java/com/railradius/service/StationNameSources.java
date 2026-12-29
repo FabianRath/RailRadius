@@ -10,7 +10,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -175,9 +174,9 @@ public final class StationNameSources {
      * names OSM lists, which include historical ones.
      */
     static Optional<String> checkedTitle(NamedNode node, String title) {
-        Set<String> osmNames = new HashSet<>(node.namesByLanguage().values());
-        osmNames.add(node.name());
-        return Stream.of(title, TITLE_SUFFIX.matcher(title).replaceFirst("")).filter(osmNames::contains).findFirst();
+        return Stream.of(title, TITLE_SUFFIX.matcher(title).replaceFirst(""))
+                .filter(name -> name.equals(node.name()) || node.namesByLanguage().containsValue(name))
+                .findFirst();
     }
 
     // As whole words: "Milan" is another name than "Milano"

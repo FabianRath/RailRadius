@@ -89,7 +89,7 @@ final class TripColumns {
         access[stop] = stopAccess;
     }
 
-    void setInfo(int trip, TripInfo info) {
+    private void setInfo(int trip, TripInfo info) {
         trainNumber[trip] = numberOf(info.trainNumber());
         headsign[trip] = numberOf(info.headsign());
         operator[trip] = numberOf(info.operator());

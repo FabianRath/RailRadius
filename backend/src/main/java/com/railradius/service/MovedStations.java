@@ -25,8 +25,6 @@ final class MovedStations {
     // A station without a similar name must be this close to stand for the old one
     private static final double SAME_SPOT_METERS = 150;
     private static final double SAME_STATION_METERS = 1000;
-    private static final double MIN_NAME_SIMILARITY = 0.4;
-    private static final StationNameMatcher NAMES = new StationNameMatcher();
 
     /**
      * Where the old store's IDs that the new one lacks have gone.
@@ -57,14 +55,10 @@ final class MovedStations {
         List<ServedPlace> near = grid.near(old.latitude(), old.longitude());
         Comparator<ServedPlace> byDistance = Comparator.comparingDouble(old::metersTo);
         Optional<ServedPlace> sameName = near.stream()
-                .filter(station -> old.metersTo(station) <= SAME_STATION_METERS && isNamedLike(old, station))
+                .filter(station -> old.metersTo(station) <= SAME_STATION_METERS && old.isNamedLike(station))
                 .min(byDistance);
         return sameName.isPresent() ? sameName
                 : near.stream().filter(station -> old.metersTo(station) <= SAME_SPOT_METERS).min(byDistance);
-    }
-
-    static boolean isNamedLike(ServedPlace station, ServedPlace other) {
-        return NAMES.similarity(station.name(), other.name()) >= MIN_NAME_SIMILARITY;
     }
 
     static Map<String, String> read(Path file) {

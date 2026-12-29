@@ -4,7 +4,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Set;
@@ -35,16 +34,13 @@ class RailTripReaderTest {
 
     private RailTripReader.RailTrip trip(String source, String categoryColumn, String tripId, String number)
             throws IOException {
-        Path feed = Files.createDirectories(tempDir.resolve("feed"));
-        Files.writeString(feed.resolve("trips.txt"),
-                "route_id,service_id,trip_id,trip_short_name\nR,S,%s,%s\n".formatted(tripId, number));
-        Path zip = tempDir.resolve("feed.zip");
-        GtfsTestFixtures.zipFolder(feed, zip);
+        Path zip = GtfsTestFixtures.zipOf(tempDir, Map.of("trips.txt",
+                "route_id,service_id,trip_id,trip_short_name\nR,S,%s,%s\n".formatted(tripId, number)));
         RailTripReader.RailRoute route = new RailTripReader.RailRoute("R", null, null, null, null);
         try (ZipFile zipFile = new ZipFile(zip.toFile())) {
             return RailTripReader.loadRailTrips(zipFile, Map.of("R", route), categoryColumn, DataQuality.EXACT,
                     source, new TwoLanguageNames(),
-                    new RailServices.Counter(Map.of(), Set.of(), TripFrequencies.NONE)).get(tripId);
+                    new RailServices.Counter(Map.of(), Set.of(), new TripFrequencies(Map.of()))).get(tripId);
         }
     }
 }

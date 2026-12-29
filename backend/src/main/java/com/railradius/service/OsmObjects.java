@@ -50,6 +50,6 @@ final class OsmObjects {
 
     record Way(long id, Info info, Text[] tags, long[] nodeIds) {}
 
-    /** Member types are the format's numbers: 0 node, 1 way, 2 relation. */
+    /** Member types are the format's numbers, the ordinals of {@link OsmPbfSections.Type}. */
     record Relation(long id, Info info, Text[] tags, Text[] roles, long[] memberIds, int[] memberTypes) {}
 }

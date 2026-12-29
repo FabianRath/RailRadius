@@ -3,6 +3,7 @@ package com.railradius.service;
 import com.railradius.model.Station;
 import com.railradius.util.Coordinates;
 import com.railradius.util.GtfsTime;
+import com.railradius.util.StopIds;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -26,9 +27,12 @@ import java.util.stream.IntStream;
  */
 final class StoreFacts {
 
-    static final int DAYS = 28;
+    static final int DAYS = SearchHorizon.FOUR_WEEKS_DAYS;
+    static final int DAYS_PER_WEEK = 7;
+    static final int WEEKS = DAYS / DAYS_PER_WEEK;
     private static final double GRID_CELL_DEG = 0.02;
     private static final int EVERY_DAY = (1 << DAYS) - 1;
+    private static final int WHOLE_WEEK = (1 << DAYS_PER_WEEK) - 1;
     private static final int MAX_CUT_PAUSE_MINUTES = 45;
     private static final int MAX_CUTS = 2;
     // Summer time then, if the zone has it
@@ -115,7 +119,7 @@ final class StoreFacts {
     /** The feed the station's ID comes from. */
     Optional<FeedTimespan> feedOf(int station) {
         String id = store.stations().id(station);
-        return Optional.ofNullable(feeds.get(id.substring(0, id.indexOf(':'))));
+        return Optional.ofNullable(feeds.get(StopIds.source(id)));
     }
 
     List<Integer> stationsNamed(String name) {
@@ -217,7 +221,7 @@ final class StoreFacts {
         for (int board : boardings(List.of(station))) {
             int trip = store.tripOf(board);
             int pause = Math.floorMod(GtfsTime.minuteOfDay(store.departureSeconds(board))
-                    - GtfsTime.minuteOfDay(store.arrivalSeconds(last)), GtfsTime.SECONDS_PER_DAY / 60);
+                    - GtfsTime.minuteOfDay(store.arrivalSeconds(last)), GtfsTime.MINUTES_PER_DAY);
             // The next part may count its days from the day after
             int days = part.days() & (tripDays[trip] | tripDays[trip] >>> 1 | tripDays[trip] << 1);
             if (board != store.firstEvent(trip) || pause > MAX_CUT_PAUSE_MINUTES || days == 0) continue;
@@ -254,11 +258,11 @@ final class StoreFacts {
 
     /** The country's stations with a train in each week. */
     int[] stationsPerWeek(String country) {
-        int[] perWeek = new int[DAYS / 7];
+        int[] perWeek = new int[WEEKS];
         for (int station = 0; station < stations.length; station++) {
             if (stations[station] == null || !country.equals(stations[station].getCountry())) continue;
             for (int week = 0; week < perWeek.length; week++) {
-                if ((stationDays[station] >>> week * 7 & 0x7F) != 0) perWeek[week]++;
+                if ((stationDays[station] >>> week * DAYS_PER_WEEK & WHOLE_WEEK) != 0) perWeek[week]++;
             }
         }
         return perWeek;
@@ -279,8 +283,8 @@ final class StoreFacts {
 
     /** The middle one of the week's seven daily values, so a holiday does not count. */
     static int medianOfWeek(int[] perDay, int week) {
-        int[] days = Arrays.copyOfRange(perDay, week * 7, (week + 1) * 7);
+        int[] days = Arrays.copyOfRange(perDay, week * DAYS_PER_WEEK, (week + 1) * DAYS_PER_WEEK);
         Arrays.sort(days);
-        return days[3];
+        return days[DAYS_PER_WEEK / 2];
     }
 }

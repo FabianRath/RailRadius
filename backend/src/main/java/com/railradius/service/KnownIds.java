@@ -37,10 +37,6 @@ final class KnownIds {
         }
     }
 
-    int size() {
-        return ids.size();
-    }
-
     String id(int index) {
         return ids.get(index);
     }

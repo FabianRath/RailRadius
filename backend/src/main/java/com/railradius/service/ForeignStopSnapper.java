@@ -67,7 +67,8 @@ final class ForeignStopSnapper {
             if (local == stop || merges.shareTrip(stop, local)) continue;
             merges.mergeInto(stop, local);
             snapped++;
-            log.info("  SNAPPED: '{}' ({}) -> '{}' ({})", stop.getId(), stop.getName(), local.getId(), local.getName());
+            log.debug("  SNAPPED: '{}' ({}) -> '{}' ({})",
+                    stop.getId(), stop.getName(), local.getId(), local.getName());
         }
         return snapped;
     }

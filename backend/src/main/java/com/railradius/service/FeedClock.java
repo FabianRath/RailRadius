@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.Arrays;
 import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
@@ -45,15 +46,15 @@ final class FeedClock {
     private final ZoneId zone;
     // The day whose amount a trip without calendar days moves by
     private final int todayEpochDay;
-    // What shiftSeconds and isNearClockChange found for a day, in the slot of its lowest bits
+    // What slotOf found for a day, in the slot of its lowest bits
     private final int[] keptDay = new int[DAYS_KEPT];
-    private final boolean[] isKept = new boolean[DAYS_KEPT];
     private final int[] keptShift = new int[DAYS_KEPT];
     private final boolean[] keptNearClockChange = new boolean[DAYS_KEPT];
 
     FeedClock(ZoneId zone, int todayEpochDay) {
         this.zone = zone;
         this.todayEpochDay = todayEpochDay;
+        Arrays.fill(keptDay, Integer.MIN_VALUE);
     }
 
     /**
@@ -97,13 +98,12 @@ final class FeedClock {
     /** The slot of the day in the kept columns, filled if it is not there. */
     private int slotOf(int epochDay) {
         int slot = epochDay & DAYS_KEPT - 1;
-        if (keptDay[slot] == epochDay && isKept[slot]) return slot;
+        if (keptDay[slot] == epochDay) return slot;
         Instant noon = noon(zone, epochDay).toInstant();
         keptShift[slot] = REFERENCE_ZONE.getRules().getOffset(noon).getTotalSeconds()
                 - zone.getRules().getOffset(noon).getTotalSeconds();
         keptNearClockChange[slot] = changesNear(zone, epochDay) || changesNear(REFERENCE_ZONE, epochDay);
         keptDay[slot] = epochDay;
-        isKept[slot] = true;
         return slot;
     }
 
@@ -135,10 +135,6 @@ final class FeedClock {
                 .toList();
     }
 
-    private boolean isNearClockChange(int epochDay) {
-        return keptNearClockChange[slotOf(epochDay)];
-    }
-
     /** How far a service day's times move, and its day on the reference clock: the same or the one before. */
     private record Move(int shiftSeconds, int referenceDay) {}
 
@@ -148,7 +144,7 @@ final class FeedClock {
      */
     private Move move(int epochDay, int firstDepartureSeconds) {
         if (zone.equals(REFERENCE_ZONE)) return new Move(0, epochDay);
-        if (!isNearClockChange(epochDay)) {
+        if (!keptNearClockChange[slotOf(epochDay)]) {
             int shift = shiftSeconds(epochDay);
             return firstDepartureSeconds + shift >= 0 ? new Move(shift, epochDay)
                     : new Move(shift + GtfsTime.SECONDS_PER_DAY, epochDay - 1);

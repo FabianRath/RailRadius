@@ -12,7 +12,9 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -40,11 +42,12 @@ public class ReachabilityWarmer {
     private final Cache<String, Boolean> recentClients;
     private final AtomicReference<SearchOptions> warming = new AtomicReference<>();
     private final MeterRegistry meters;
-
-    @Value("${railradius.cache.predictive-max-transfers:5}")
-    private int predictiveMaxTransfers;
+    private final boolean enabled;
+    private final int maxWarmedTransfers;
 
     public ReachabilityWarmer(ReachabilityCache cache, SearchAdmission admission,
+                              @Value("${railradius.cache.predictive-enabled:true}") boolean enabled,
+                              @Value("${railradius.cache.predictive-max-transfers:5}") int maxWarmedTransfers,
                               @Value("${railradius.cache.predictive-client-interval-seconds:200}")
                               long clientIntervalSeconds, MeterRegistry meters) {
         if (clientIntervalSeconds > MAX_CLIENT_INTERVAL_SECONDS) {
@@ -55,6 +58,8 @@ public class ReachabilityWarmer {
         this.cache = cache;
         this.admission = admission;
         this.meters = meters;
+        this.enabled = enabled;
+        this.maxWarmedTransfers = maxWarmedTransfers;
         // The scheduler drops a key on time, where Caffeine alone would wait for the next warm search to clean up
         this.recentClients = Caffeine.newBuilder()
                 .expireAfterWrite(Duration.ofSeconds(clientIntervalSeconds))
@@ -64,9 +69,10 @@ public class ReachabilityWarmer {
 
     @Async
     public void warmHigherTransferCounts(SearchAdmission.Client client, SearchOptions queried) {
-        SearchOptions key = queried.withMaxTransfers(predictiveMaxTransfers);
+        if (!enabled) return;
+        SearchOptions key = queried.withMaxTransfers(maxWarmedTransfers);
         // The whole timetable's searches are rare and slow, so only the default horizon is warmed (#274)
-        if (queried.maxTransfers() >= predictiveMaxTransfers || !queried.hasDefaultWaits()
+        if (queried.maxTransfers() >= maxWarmedTransfers || !queried.hasDefaultWaits()
                 || queried.horizon() != SearchHorizon.FOUR_WEEKS || cache.contains(key)) {
             return;
         }
@@ -112,5 +118,15 @@ public class ReachabilityWarmer {
 
     public List<String> getWarmingInProgress() {
         return Optional.ofNullable(warming.get()).map(SearchOptions::label).stream().toList();
+    }
+
+    /** What is being warmed and what the result cache holds, for the admin. */
+    public Map<String, Object> getCacheStats() {
+        List<String> inProgress = getWarmingInProgress();
+        Map<String, Object> stats = new LinkedHashMap<>();
+        stats.put("warmingInProgress", inProgress);
+        stats.put("warmingCount", inProgress.size());
+        stats.putAll(cache.getStats());
+        return stats;
     }
 }

@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -69,7 +70,7 @@ public class FeedDownloader {
     // For a whole download; the largest feeds are ~1 GB. The request's own timeout ends with the response's headers
     @Value("${railradius.feeds.download-timeout:PT30M}")
     private Duration downloadTimeout = Duration.ofMinutes(30);
-    private final RouteTypes routeTypes = new RouteTypes();
+    private final RouteTypes routeTypes = FeedRules.APP.routeTypes();
     private final HttpClient httpClient = HttpClient.newBuilder()
             .followRedirects(HttpClient.Redirect.NORMAL)
             .connectTimeout(CONNECT_TIMEOUT)
@@ -213,6 +214,8 @@ public class FeedDownloader {
     /** Swaps the candidates in, and moves the feed's other zips (a bundle's parts it no longer has) out. */
     private static void swapIn(String feed, List<Candidate> candidates, Predicate<Path> keepReplaced)
             throws IOException {
+        // Listed before anything moves, so a directory that can't be listed rejects the download with the zips unchanged
+        List<Path> zips = zipsIn(candidates.getFirst().target().getParent());
         Set<Path> targets = new HashSet<>();
         for (Candidate candidate : candidates) {
             if (Files.exists(candidate.target()) && keepReplaced.test(candidate.target())) retire(candidate.target());
@@ -221,9 +224,17 @@ public class FeedDownloader {
             Files.setLastModifiedTime(candidate.target(), FileTime.from(Instant.now()));
             targets.add(candidate.target());
         }
-        Path directory = candidates.getFirst().target().getParent();
-        for (Path zip : FeedFiles.zips(directory)) {
+        for (Path zip : zips) {
             if (FeedFiles.isOfFeed(zip, feed) && !targets.contains(zip)) retire(zip);
+        }
+    }
+
+    /** {@link FeedFiles#zips} failing like any other I/O of a download. */
+    private static List<Path> zipsIn(Path directory) throws IOException {
+        try {
+            return FeedFiles.zips(directory);
+        } catch (UncheckedIOException e) {
+            throw e.getCause();
         }
     }
 

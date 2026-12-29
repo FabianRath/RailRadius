@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.IntStream;
 import java.util.zip.GZIPInputStream;
 
 /**
@@ -19,10 +20,12 @@ import java.util.zip.GZIPInputStream;
  * @param header      the file's first {@value HEADER_BYTES} bytes, to tell whether the file was replaced
  * @param tileGzipped whether the tiles are stored gzipped; otherwise they are uncompressed
  * @param boundsDeg   west, south, east, north
- * @param tileIds     the entries' tile IDs, for the binary search
+ * @param tileIds     the entries' tile IDs, for the binary search; the other arrays hold the rest of each entry, as
+ *                    columns: the server keeps the index of a world file, a third of a million entries, as long as it
+ *                    runs
  */
 record PmTiles(byte[] header, int minZoom, int maxZoom, List<Double> boundsDeg, boolean tileGzipped,
-               long tileDataOffset, long[] tileIds, List<Entry> entries) {
+               long tileDataOffset, long[] tileIds, long[] offsets, int[] lengths, long[] runLengths) {
 
     static final int HEADER_BYTES = 127;
     // Where the header holds the offset and length of the root directory, then of the metadata, the leaf directories
@@ -48,7 +51,23 @@ record PmTiles(byte[] header, int minZoom, int maxZoom, List<Double> boundsDeg, 
         readDirectory(channel, internalGzipped, h.getLong(ROOT_OFFSET), h.getLong(16), h.getLong(40), entries);
         List<Double> bounds = List.of(h.getInt(102) / E7, h.getInt(106) / E7, h.getInt(110) / E7, h.getInt(114) / E7);
         return new PmTiles(header, h.get(100), h.get(101), bounds, isGzip(h.get(98), "tile"), h.getLong(56),
-                entries.stream().mapToLong(Entry::tileId).toArray(), List.copyOf(entries));
+                entries.stream().mapToLong(Entry::tileId).toArray(),
+                entries.stream().mapToLong(Entry::offset).toArray(),
+                entries.stream().mapToInt(Entry::length).toArray(),
+                entries.stream().mapToLong(Entry::runLength).toArray());
+    }
+
+    int entryCount() {
+        return tileIds.length;
+    }
+
+    Entry entry(int i) {
+        return new Entry(tileIds[i], offsets[i], lengths[i], runLengths[i]);
+    }
+
+    /** Every entry, in the file's order. */
+    List<Entry> entries() {
+        return IntStream.range(0, entryCount()).mapToObj(this::entry).toList();
     }
 
     static byte[] readHeader(FileChannel channel) throws IOException {
@@ -65,7 +84,7 @@ record PmTiles(byte[] header, int minZoom, int maxZoom, List<Double> boundsDeg, 
         // Not an entry's first tile: the entry before may cover it by its run length
         if (i < 0) i = -i - 2;
         if (i < 0) return Optional.empty();
-        Entry entry = entries.get(i);
+        Entry entry = entry(i);
         if (tileId >= entry.tileId() + entry.runLength()) return Optional.empty();
         return Optional.of(bytes(channel, entry));
     }
@@ -107,18 +126,18 @@ record PmTiles(byte[] header, int minZoom, int maxZoom, List<Double> boundsDeg, 
     private static void readDirectory(FileChannel channel, boolean gzipped, long offset, long length,
                                       long leafDirsOffset, List<Entry> into) throws IOException {
         byte[] bytes = readBytes(channel, offset, Math.toIntExact(length));
-        ByteBuffer dir = ByteBuffer.wrap(gzipped ? gunzip(bytes) : bytes);
-        int count = Math.toIntExact(varint(dir));
+        VarInts.Reader dir = new VarInts.Reader(gzipped ? gunzip(bytes, 0, bytes.length) : bytes);
+        int count = Math.toIntExact(dir.next());
         long[] ids = new long[count];
         long[] offsets = new long[count];
         long[] lengths = new long[count];
         long[] runs = new long[count];
         long id = 0;
-        for (int i = 0; i < count; i++) ids[i] = id += varint(dir);
-        for (int i = 0; i < count; i++) runs[i] = varint(dir);
-        for (int i = 0; i < count; i++) lengths[i] = varint(dir);
+        for (int i = 0; i < count; i++) ids[i] = id += dir.next();
+        for (int i = 0; i < count; i++) runs[i] = dir.next();
+        for (int i = 0; i < count; i++) lengths[i] = dir.next();
         for (int i = 0; i < count; i++) {
-            long value = varint(dir);
+            long value = dir.next();
             // 0 means right after the previous entry
             offsets[i] = value == 0 && i > 0 ? offsets[i - 1] + lengths[i - 1] : value - 1;
         }
@@ -131,17 +150,8 @@ record PmTiles(byte[] header, int minZoom, int maxZoom, List<Double> boundsDeg, 
         }
     }
 
-    private static long varint(ByteBuffer buffer) {
-        long value = 0;
-        for (int shift = 0; ; shift += 7) {
-            byte b = buffer.get();
-            value |= (long) (b & 0x7f) << shift;
-            if (b >= 0) return value;
-        }
-    }
-
-    private static byte[] gunzip(byte[] bytes) throws IOException {
-        try (GZIPInputStream in = new GZIPInputStream(new ByteArrayInputStream(bytes))) {
+    static byte[] gunzip(byte[] bytes, int from, int length) throws IOException {
+        try (GZIPInputStream in = new GZIPInputStream(new ByteArrayInputStream(bytes, from, length))) {
             return in.readAllBytes();
         }
     }

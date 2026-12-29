@@ -43,11 +43,11 @@ written=$(stat -c %.9Y "$dir/test.rail.osm.pbf")
 [[ "$(scripts/rail-extract.sh "$dir/test.osm.pbf")" == "Writing $dir/test.names.osm.pbf" ]] || fail "not only names"
 [[ "$(opl "$dir/test.names.osm.pbf")" == "$names" ]] || fail "names copy differs when written alone"
 [[ "$(stat -c %.9Y "$dir/test.rail.osm.pbf")" == "$written" ]] || fail "rail-only copy rewritten"
-# A changed filter, and a record without the filter program's version: written again
+# A changed filter, and a record of an older version of the filter program: written again
 sed -i '1s/.*/w\/railway/' "$dir/test.rail.osm.pbf.filter"
-sed -i '/^version /d' "$dir/test.names.osm.pbf.filter"
+sed -i 's/^version .*/version 0/' "$dir/test.names.osm.pbf.filter"
 [[ "$(scripts/rail-extract.sh "$dir/test.osm.pbf")" == "Writing $dir/test.rail.osm.pbf and $dir/test.names.osm.pbf" ]] \
-  || fail "a changed filter or a record without version kept"
+  || fail "a changed filter or an old filter version kept"
 [[ "$(opl "$dir/test.rail.osm.pbf")" == "$rail" ]] || fail "rail-only copy differs after its filter changed"
 # A copy replaced by something else while its record stays: written again
 cp "$dir/test.names.osm.pbf" "$dir/test.rail.osm.pbf"

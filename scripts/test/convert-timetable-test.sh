@@ -15,7 +15,6 @@ convert() {
     --matches "$dir/matches.txt" --days "$dir/days.txt" --out "$dir/gtfs_vietnam.zip"
 }
 
-fail() { echo "FAIL: $1" >&2; exit 1; }
 file() { unzip -p "$dir/gtfs_vietnam.zip" "$1" | tr -d '\r'; }
 printf 'other;T2;Mo\n' > "$dir/days.txt"
 printf 'other;Gamma;node/4\nvietnam;Gamma;node/30;Asia/Shanghai\n' > "$dir/matches.txt"

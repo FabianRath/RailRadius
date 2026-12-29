@@ -19,6 +19,8 @@ final class StationNameRules {
     private static final int FIELDS = 3;
     private static final Pattern LETTERS = Pattern.compile("\\p{L}{2}");
 
+    static final StationNameRules APP = new StationNameRules();
+
     private record Rule(Set<String> sources, Pattern pattern, String replacement) {}
 
     private final Map<String, List<Rule>> rulesBySource = new HashMap<>();

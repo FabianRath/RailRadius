@@ -3,6 +3,9 @@ package com.railradius.service;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -13,8 +16,9 @@ import java.util.function.Consumer;
 
 /**
  * The search with times (#273): the Rust engine ({@link NativeEngine}, {@code engine/}) searches a timetable it builds
- * from the served store, one per mode and horizon, at the first search that needs it and again each day. The server does
- * not start without the engine's library, which {@code scripts/engine.sh build} makes.
+ * from the served store, one per mode and horizon, at the first search that needs it and again each day; the default one
+ * once the server is up. The server does not start without the engine's library, which {@code scripts/engine.sh build}
+ * makes.
  */
 @Component
 @Slf4j
@@ -42,6 +46,15 @@ public class NativeReachabilitySearch {
     NativeReachabilitySearch(TransitGraph graph, NativeEngine engine) {
         this.graph = graph;
         this.engine = engine;
+    }
+
+    /** Builds the default search's timetable once the server is up, so the first visitor does not wait for it. */
+    @Async
+    @EventListener(ApplicationReadyEvent.class)
+    public synchronized void prepareDefaultTimetable() {
+        if (!graph.isDataLoaded()) return;
+        timetable(graph.served().store(), new TimetableKey(NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS),
+                graph.todayEpochDay());
     }
 
     /**
@@ -73,34 +86,44 @@ public class NativeReachabilitySearch {
             }
             NativeEngine.Result found = search.result();
             CompactResult result = new CompactResult(served, graph, todayEpochDay, options.horizon(),
-                    options.startId(), found.labels(), found.chosen(), options.maxTransfers());
+                    options.startId(), found.labels(), found.labelOfStation(), options.maxTransfers());
             log.info("  Search stats (native): {} stations; {} ms, result {}", result.stationCount(),
                     millisSince(startNanos), String.format("%.2f MB", result.sizeBytes() / 1e6));
             return result;
         }
     }
 
-    /**
-     * Starts the search on its timetable, building that first if there is none yet. Those of another store or day are let
-     * go of while no other search starts; the searches running on them keep them until they end.
-     */
+    /** Starts the search on its timetable, while no other call replaces that. */
     private synchronized NativeEngine.Search start(TimetableStore store, SearchOptions options, int todayEpochDay,
                                                    Duration deadline) {
+        NativeEngine.Timetable timetable =
+                timetable(store, new TimetableKey(options.mode(), options.horizon()), todayEpochDay);
+        int startIndex = store.stations().indexOf(options.startId()).orElse(NativeEngine.NO_START);
+        return engine.start(timetable, startIndex, options, deadline);
+    }
+
+    /**
+     * The store's timetable for the day, built first if there is none yet. Those of another store or day are let go of;
+     * the searches running on them keep them until they end.
+     */
+    private NativeEngine.Timetable timetable(TimetableStore store, TimetableKey wanted, int todayEpochDay) {
         if (store != builtFrom || todayEpochDay != builtForEpochDay) {
-            timetables.values().forEach(NativeEngine.Timetable::close);
-            timetables.clear();
+            freeTimetables();
             builtFrom = store;
             builtForEpochDay = todayEpochDay;
         }
-        NativeEngine.Timetable timetable = timetables.computeIfAbsent(
-                new TimetableKey(options.mode(), options.horizon()), key -> {
-                    long startNanos = System.nanoTime();
-                    NativeEngine.Timetable built = engine.timetable(store, key.mode(), key.horizon(), todayEpochDay);
-                    log.info("Built the {} {} timetable in {} ms", key.mode(), key.horizon(), millisSince(startNanos));
-                    return built;
-                });
-        int startIndex = store.stations().indexOf(options.startId()).orElse(NativeEngine.NO_START);
-        return engine.start(timetable, startIndex, options, deadline);
+        return timetables.computeIfAbsent(wanted, key -> {
+            long startNanos = System.nanoTime();
+            NativeEngine.Timetable built = engine.timetable(store, key.mode(), key.horizon(), todayEpochDay);
+            log.info("Built the {} {} timetable in {} ms", key.mode(), key.horizon(), millisSince(startNanos));
+            return built;
+        });
+    }
+
+    /** Lets go of the timetables' native memory; the next search builds its timetable again. */
+    synchronized void freeTimetables() {
+        timetables.values().forEach(NativeEngine.Timetable::close);
+        timetables.clear();
     }
 
     /** The round's paths by station ID. */

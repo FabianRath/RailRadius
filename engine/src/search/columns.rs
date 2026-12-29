@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
-use super::build::{Source, SourceTrip, StopBits, Times, window};
+use super::build::{Source, SourceTrip, StopBits, Times, window_of};
 use crate::days::ServiceDays;
 
 /// The store's columns: trip `t` has the events `trip_first_event[t]` up to `trip_first_event[t + 1]`, each with its
@@ -103,12 +103,15 @@ impl Source for ColumnsSource<'_> {
     }
 
     fn stops(&self, trip: &SourceTrip) -> StopBits {
-        let bits = |words: &[u64]| window(trip.first_event, |index| words.get(index).copied().unwrap_or(0));
         StopBits {
-            no_boarding: bits(&self.columns.no_boarding),
-            no_alighting: bits(&self.columns.no_alighting),
-            regular: bits(&self.columns.regular_departure),
+            no_boarding: window_of(&self.columns.no_boarding, trip.first_event),
+            no_alighting: window_of(&self.columns.no_alighting, trip.first_event),
+            regular: window_of(&self.columns.regular_departure, trip.first_event),
         }
+    }
+
+    fn day_pattern_count(&self) -> usize {
+        self.columns.day_patterns.len()
     }
 
     fn day_patterns(&self) -> impl Iterator<Item = ServiceDays> {

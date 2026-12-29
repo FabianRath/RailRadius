@@ -1,14 +1,12 @@
 //! The first pass's trips: from which stop on which days are settled, and which this round reached. Both only grow
-//! along a trip, so each is a few steps: the stop a step begins at and the days up to there. Two trips share a cache
+//! along a trip, so each is a few steps: the stop a step begins at and the days up to there. A trip's state is one cache
 //! line; those that need more steps get days per stop.
 
-use super::{PART_TRIPS, Piece, make_room};
+use super::{PART_TRIPS, Piece};
+use crate::search::common::{SETTLED_STEPS, UNUSED, last_step, make_room};
 use crate::search::timetable::Timetable;
 
-const SETTLED_STEPS: usize = 3;
 const ROUND_STEPS: usize = 2;
-// A step not in use begins after every stop
-const UNUSED: u8 = u8::MAX;
 
 #[derive(Clone, Copy)]
 #[repr(C, align(64))]
@@ -45,16 +43,6 @@ pub struct DaysPart<'a> {
     trips: &'a mut [Days],
     search: u8,
     stops: &'a mut Vec<StopDays>,
-}
-
-fn last_step<const N: usize>(stops: &[u8; N], days: &[u64; N], stop: usize) -> u64 {
-    let mut found = 0;
-    for i in 0..N {
-        if usize::from(stops[i]) <= stop {
-            found = days[i];
-        }
-    }
-    found
 }
 
 impl Days {
@@ -177,6 +165,11 @@ impl TripDays {
             .collect();
         let stops = (0..table.ridden_trips.div_ceil(PART_TRIPS)).map(|_| Vec::new()).collect();
         TripDays { trips, search: 0, stops }
+    }
+
+    /// Frees the days per stop; the next search starts with none.
+    pub fn give_back(&mut self) {
+        self.stops.iter_mut().for_each(|stops| *stops = Vec::new());
     }
 
     pub fn start_search(&mut self) {

@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use crate::blocks::{BlockReader, Longs, NewOrKnown, PackedStrings, VarInts, unzigzag};
 use crate::days::ServiceDays;
-use crate::search::build::{Source, SourceTrip, StopBits, Times, window};
+use crate::search::build::{Source, SourceTrip, StopBits, Times, window, window_of};
 use crate::time::{NO_LEG, SECONDS_PER_MINUTE};
 
 /// The layout version the server writes (`BrowserDataFile.FORMAT_VERSION`).
@@ -229,8 +229,12 @@ impl Source for PackedTrips<'_> {
         StopBits {
             no_boarding: bits(&self.no_boarding),
             no_alighting: bits(&self.no_alighting),
-            regular: window(trip.first_event, |index| self.regular_departure.get(index).copied().unwrap_or(0)),
+            regular: window_of(&self.regular_departure, trip.first_event),
         }
+    }
+
+    fn day_pattern_count(&self) -> usize {
+        VarInts::new(self.day_patterns.first_words).count()
     }
 
     fn day_patterns(&self) -> impl Iterator<Item = ServiceDays> {

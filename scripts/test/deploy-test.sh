@@ -10,6 +10,7 @@ bin=$dir/bin
 calls=$dir/calls
 server=$dir/server
 served=$dir/served
+fs=$dir/fs
 mkdir -p "$repo/scripts" "$repo/backend/data" "$repo/frontend/js" "$repo/frontend/test" "$bin" "$server" "$served"
 cp scripts/deploy.sh "$repo/scripts/"
 
@@ -21,8 +22,11 @@ stub "$repo/scripts/engine.sh" 'mkdir -p frontend/engine; echo wasm > frontend/e
 # gh finds the tests run of the released commit and downloads its engine library; GH_NO_RUN: none passed
 stub gh 'if [[ "$1 $2" == "run list" ]]; then [[ -n "${GH_NO_RUN:-}" ]] || echo 42; fi
 if [[ "$1 $2" == "run download" ]]; then echo so > "${@: -1}/librailradius_engine.so"; fi'
-# ssh runs the status script on the fake server's data folder in place of /opt/railradius/data
-stub ssh 'if [[ ${2:-} == "bash -s -- "* ]]; then set -- $2; shift 4; bash -s -- "'"$served"'" "$@"; fi'
+# ssh runs the status script on the fake server's data folder in place of /opt/railradius/data, and finds the server's
+# other files under fs/
+stub ssh 'if [[ ${2:-} == "bash -s -- "* ]]; then
+  set -- $2; shift 4; bash -s -- "'"$served"'" "${@/#\//'"$fs"'/}" | sed "s|^'"$fs"'||"
+fi'
 # scp copies into the fake server's incoming/
 stub scp 'args=("$@"); n=${#args[@]}; cp "${args[@]:1:n-2}" "'"$server"'/"'
 
@@ -127,6 +131,19 @@ cp "$repo/backend/data/"* "$served/"
 rm "$served/station-names.json" "$served/station-names.json.build.json"
 data_set planet.rail.osm.pbf europe.rail.osm.pbf
 echo planet > "$repo/backend/data/rail-tiles.pmtiles"
+# What provision.sh installs; the server has an older refresh script and no crash mail
+mkdir -p "$repo/deploy"
+installed() { # installed <file here> <file on the server>
+  echo "$1" > "$repo/$1"
+  mkdir -p "$(dirname "$fs$2")"
+  cp "$repo/$1" "$fs$2"
+}
+installed scripts/deploy-swap.sh /usr/local/sbin/railradius-deploy-swap
+installed scripts/server-refresh.sh /usr/local/sbin/railradius-refresh
+for f in data-refresh.sh send-mail.sh crash-mail.sh; do installed "scripts/$f" "/opt/railradius/$f"; done
+for f in railradius-refresh.service railradius-refresh.timer; do installed "deploy/$f" "/etc/systemd/system/$f"; done
+echo old > "$fs/usr/local/sbin/railradius-refresh"
+rm "$fs/opt/railradius/crash-mail.sh"
 report=$(run status) || fail "status failed"
 grep -qx 'deploy: gtfs-store.bin: same' <<< "$report" || fail "status: store not the same: $report"
 grep -qx 'deploy: rail-tracks.bin: same' <<< "$report" || fail "status: tracks not the same: $report"
@@ -134,7 +151,16 @@ grep -qx 'deploy: rail-tiles.pmtiles: DIFFERS' <<< "$report" || fail "status mis
 grep -qx '  inputs only here: planet.rail.osm.pbf' <<< "$report" || fail "status missed the tiles' input: $report"
 grep -qx '  inputs only on the server: europe.rail.osm.pbf' <<< "$report" || fail "status missed the server's input"
 grep -qx '  server: missing' <<< "$report" || fail "status missed station names missing on the server: $report"
+outdated=$(grep 'rerun provision.sh' <<< "$report" | cut -d' ' -f2 | tr '\n' ' ')
+[[ $outdated == "/usr/local/sbin/railradius-refresh: /opt/railradius/crash-mail.sh: " ]] \
+  || fail "status: wrong server scripts named: $report"
 [[ -z "$(uploaded)" ]] && ! swapped || fail "status deployed something"
+# The data of another folder, as from a release worktree, whose own backend/data is empty
+mv "$repo/backend/data" "$dir/data"
+report=$(RAILRADIUS_DATA_DIR=$dir/data run status) || fail "status with another data folder failed"
+grep -qx 'deploy: gtfs-store.bin: same' <<< "$report" || fail "status did not read the other data folder: $report"
+RAILRADIUS_DATA_DIR=$dir/data run store > /dev/null || fail "store from another data folder"
+[[ $(uploaded) == "SHA256SUMS gtfs-store.bin " ]] || fail "other data folder uploaded: $(uploaded)"
 ! run status data > /dev/null 2>&1 || fail "status deployed data too"
 
 echo "deploy: all checks passed"

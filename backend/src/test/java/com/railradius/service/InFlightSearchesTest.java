@@ -9,6 +9,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
+import static com.railradius.service.GtfsTestFixtures.liveOptions;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class InFlightSearchesTest {
@@ -16,7 +17,7 @@ class InFlightSearchesTest {
     private static final int ROUNDS = 3_000;
     private static final Duration WAIT_CHECK = Duration.ofMillis(100);
     private static final SearchOptions KEY =
-            new SearchOptions("alpha:A1", 1, 0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS);
+            liveOptions("alpha:A1", 1);
 
     /** Many rounds, as the moment between the failure and the end of the failed search is short. */
     @Test

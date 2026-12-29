@@ -95,8 +95,7 @@ class StationDisplayNamesTest {
     void aStopMergedIntoAStopThatWasMergedStillNamesTheStation() {
         RailNetwork network = network(station("home:1", "Langenfelde", "DE"), station("home:2", "Langenfelde", "DE"),
                 station("home:3", "Hamburg-Langenfelde", "DE"));
-        network.mergeStations(Map.of("home:3", "home:2"));
-        network.mergeStations(Map.of("home:2", "home:1"));
+        network.mergeStations(Map.of("home:3", "home:2", "home:2", "home:1"));
 
         assertThat(shown(network)).containsExactly(Map.entry("home:1", "Hamburg-Langenfelde"));
     }
@@ -106,22 +105,14 @@ class StationDisplayNamesTest {
     void ofTwoStopsThatNameTheTownTheFirstByIdNamesTheStation() {
         RailNetwork network = network(station("home:1", "Langenfelde", "DE"),
                 station("home:2", "Hamburg Langenfelde", "DE"), station("home:3", "Altona Langenfelde", "DE"));
-        network.mergeStations(Map.of("home:3", "home:1"));
-        network.mergeStations(Map.of("home:2", "home:1"));
+        network.mergeStations(Map.of("home:3", "home:1", "home:2", "home:1"));
 
         assertThat(shown(network)).containsExactly(Map.entry("home:1", "Hamburg Langenfelde"));
     }
 
-    @Test
-    void stationsThatWouldShareANameKeepTheirOwn() {
-        RailNetwork network = network(station("denmark:1", "Ry St.", "DK"), station("denmark:2", "Ry", "DK"));
-
-        assertThat(shown(network)).isEmpty();
-    }
-
     // 0.1° of latitude is 11 km, 0.5° 56 km
     @ParameterizedTest
-    @CsvSource({"0.1, 0", "0.5, 1"})
+    @CsvSource({"0, 0", "0.1, 0", "0.5, 1"})
     void onlyStationsNearEachOtherMustKeepTwoNames(double degreesApart, int renamed) {
         Station other = station("denmark:2", "Ry", "DK");
         other.setLatitude(LAT + degreesApart);
@@ -189,8 +180,10 @@ class StationDisplayNamesTest {
     }
 
     private static String headsignOf(String feedsHeadsign) {
-        return RailTripReader.tripInfo("germany", "280", null, feedsHeadsign,
-                new RailTripReader.RailRoute("IC", null, null, null, null)).headsign();
+        return RailTripReader.tripInfo("germany", "280", null,
+                RailTripReader.shownHeadsign("germany", feedsHeadsign),
+                new RailTripReader.RailRoute("IC", null, null, null, null),
+                StationDisplayNames::isOnlyAStationWord).headsign();
     }
 
     private static Map<String, String> shown(RailNetwork network) {

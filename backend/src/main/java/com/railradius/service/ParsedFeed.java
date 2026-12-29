@@ -2,16 +2,13 @@ package com.railradius.service;
 
 import com.railradius.dto.AppliedStationOverride;
 import com.railradius.dto.RemovedStation;
-import com.railradius.model.Station;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * One feed as {@link GtfsFeedLoader} parsed it from its zip without touching the network: what it adds, in the order
@@ -32,16 +29,6 @@ record ParsedFeed(List<AppliedStationOverride> appliedOverrides, Optional<FeedTi
     static ParsedFeed unusable(List<AppliedStationOverride> appliedOverrides) {
         return new ParsedFeed(appliedOverrides, Optional.empty(), RareTrainFilter.MIN_RUNNING_DAYS, FeedTrips.NONE,
                 List.of(), Map.of());
-    }
-
-    /** The names of these stations only, in the order of the names. */
-    static Map<String, Set<String>> namesOf(List<Station> stations, Map<String, Set<String>> namesById) {
-        Set<String> ids = stations.stream().map(Station::getId).collect(Collectors.toSet());
-        Map<String, Set<String>> names = new LinkedHashMap<>();
-        namesById.forEach((id, stationNames) -> {
-            if (ids.contains(id)) names.put(id, stationNames);
-        });
-        return names;
     }
 
     /** Adds the feed to the network, which takes over its trips; returns the number of legs added. */

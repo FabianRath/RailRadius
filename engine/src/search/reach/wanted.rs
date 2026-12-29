@@ -7,7 +7,7 @@ use super::turn::{LeadsOn, Round, Sliding, Turn};
 use super::{Catch, Cut, FEW_TRIPS, Limits, Reach, raise};
 use crate::search::common::{PART_TRIPS, PART_WORDS, make_room, set};
 use crate::search::lists::{stop_of, trip_of};
-use crate::search::pool::Pool;
+use crate::search::pool::{Pool, lock};
 use crate::search::timetable::Timetable;
 use crate::search::window::day_shifts;
 use crate::time::SECONDS_PER_DAY;
@@ -47,7 +47,7 @@ impl Reach {
             let (turns, wanted, wanted_before) = (&self.turns, &self.wanted_until, &self.wanted_before);
             let cuts = &mut self.cuts[self.round_cuts[round]..self.round_cuts[round + 1]];
             pool.for_each(few, cuts.iter_mut(), |thread, cut| {
-                let mut turn = turns[thread].lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                let mut turn = lock(&turns[thread]);
                 cut.catches.retain(|caught| {
                     let place = table.departures.place(caught.position as usize);
                     stop_of(place) < usize::from(wanted[trip_of(place)].load(Relaxed))
@@ -135,9 +135,9 @@ impl Turn {
                 *waited |= table.horizon.moved(days, -day_shift);
             }
         }
-        for ((&(position, trip), &(_, days)), &waited) in self.places.iter().zip(&self.arrivals).zip(&self.waited) {
+        for ((&(position, place), &(_, days)), &waited) in self.places.iter().zip(&self.arrivals).zip(&self.waited) {
             if days & waited != 0 {
-                raise(&wanted[trip as usize], stop_of(table.arrivals.place(position as usize)) as u8);
+                raise(&wanted[trip_of(place)], stop_of(place) as u8);
                 make_room(arrivals);
                 arrivals.push(position);
             }

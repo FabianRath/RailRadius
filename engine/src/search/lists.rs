@@ -225,10 +225,7 @@ fn sort_station(packed: &mut [u32], time: &mut [u16], (keys, sorted): &mut (Vec<
             if shift == SECOND_SHIFT && any_second == 0 {
                 continue;
             }
-            let digit = |key: u64| match shift {
-                SECOND_SHIFT => (key >> SECOND_SHIFT) as usize & LOW as usize,
-                shift => (key >> shift) as usize & (DIGITS - 1),
-            };
+            let digit = |key: u64| (key >> shift) as usize & (DIGITS - 1);
             let mut next = [0u32; DIGITS];
             keys.iter().for_each(|&key| next[digit(key)] += 1);
             let mut before = 0;

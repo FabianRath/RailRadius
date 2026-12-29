@@ -1,6 +1,5 @@
 package com.railradius.service;
 
-import com.railradius.model.Connection;
 import com.railradius.util.GtfsTime;
 import lombok.extern.slf4j.Slf4j;
 
@@ -97,23 +96,24 @@ final class TimetableStore {
         return of(MergedTrips.of(new RailNetwork(), 0));
     }
 
-    static TimetableStore of(MergedTrips merged) {
+    /** What a store is built of; {@link PastDays} cuts it before the store derives anything from it. */
+    record LaidOut(TimetableStoreBuilder.Parts parts, long[] regularDeparture) {}
+
+    static LaidOut laidOut(MergedTrips merged) {
         TimetableStoreBuilder.Parts parts = TimetableStoreBuilder.parts(merged);
-        int[] evTrip = eventTrips(parts.tripFirstEvent());
         int[] minRunningDays = merged.trips().stream().mapToInt(MergedTrips.Trip::minRunningDays).toArray();
-        return new TimetableStore(parts, evTrip, regularDepartures(parts, evTrip, minRunningDays));
+        return new LaidOut(parts, regularDepartures(parts, eventTrips(parts.tripFirstEvent()), minRunningDays));
+    }
+
+    /** The store of all the trips' days, past ones too. */
+    static TimetableStore of(MergedTrips merged) {
+        LaidOut laidOut = laidOut(merged);
+        return of(laidOut.parts(), laidOut.regularDeparture());
     }
 
     /** A store of the parts with {@link #isRegularDeparture} of each event e as bit e % 64 of word e / 64. */
     static TimetableStore of(TimetableStoreBuilder.Parts parts, long[] regularDeparture) {
         return new TimetableStore(parts, eventTrips(parts.tripFirstEvent()), regularDeparture);
-    }
-
-    /** What the store was built of, as its parts. */
-    TimetableStoreBuilder.Parts parts() {
-        return new TimetableStoreBuilder.Parts(stations, tripFirstEvent, evStation, evDepSec, evArrSec, access,
-                dayPatterns, tripDayPattern, tripQuality, routeNames, tripRouteName, tripIds, depStart, depSec,
-                depEvent);
     }
 
     /** Reads what {@link #writeTo} wrote. Only evTrip is derived again, which is quick. */
@@ -271,23 +271,6 @@ final class TimetableStore {
     Optional<String> routeName(int trip) {
         int name = tripRouteName[trip];
         return name == NO_ROUTE_NAME ? Optional.empty() : Optional.of(routeNames.get(name));
-    }
-
-    /**
-     * The connection from event to the next one, which has a leg there: the same as the graph's connection of the
-     * kept trip, built on demand so that a stored search result needs none.
-     */
-    Connection legConnection(int event) {
-        int trip = tripOf(event);
-        return Connection.builder()
-                .tripId(tripId(trip))
-                .storeTrip(trip)
-                .routeName(routeName(trip).orElse(null))
-                .fromStopId(stations.id(evStation[event]))
-                .toStopId(stations.id(evStation[event + 1]))
-                .departureTimeSeconds(evDepSec[event])
-                .arrivalTimeSeconds(evArrSec[event + 1])
-                .build();
     }
 
     /** How many stations the station's trips run to without a stop between; 0 if no trip leaves it. */

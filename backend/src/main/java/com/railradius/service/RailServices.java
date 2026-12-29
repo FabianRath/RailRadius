@@ -31,11 +31,24 @@ record RailServices(Map<String, Map<String, Integer>> byOperator) {
         private final TripFrequencies frequencies;
         private final Map<String, Map<String, Integer>> byOperator = new HashMap<>();
 
-        /** {@code routes} are the feed's rail routes without those that {@link #withoutDropped} leaves out. */
+        /** Counts the trips of exactly these routes and IDs; {@link #of} applies the feed's rules. */
         Counter(Map<String, RailRoute> routes, Set<String> placeholderTrips, TripFrequencies frequencies) {
             this.routes = routes;
             this.placeholderTrips = placeholderTrips;
             this.frequencies = frequencies;
+        }
+
+        /**
+         * Of the feed's rail routes, leaves out those a not-rail rule names and those of an agency with placeholder
+         * times.
+         */
+        static Counter of(Map<String, RailRoute> routes, String source, NotRailRules notRailRules,
+                          PlaceholderTrips placeholderTrips, TripFrequencies frequencies) {
+            Set<String> placeholderAgencies = placeholderTrips.agenciesOf(source);
+            Map<String, RailRoute> kept = new HashMap<>(routes);
+            kept.values().removeIf(route -> notRailRules.of(source, route).isPresent()
+                    || route.agencyId() != null && placeholderAgencies.contains(route.agencyId()));
+            return new Counter(kept, placeholderTrips.tripsOf(source), frequencies);
         }
 
         /** Returns whether the trip counts. */
@@ -59,8 +72,8 @@ record RailServices(Map<String, Map<String, Integer>> byOperator) {
 
     /** Like {@link #read(ZipFile, String)}, handing the raw trip and service ID of every counted row to eachTrip. */
     static RailServices read(ZipFile zipFile, String source, BiConsumer<String, String> eachTrip) throws IOException {
-        Counter counter = new Counter(railRoutes(zipFile, source), new PlaceholderTrips().tripsOf(source),
-                TripFrequencies.load(zipFile));
+        Map<String, RailRoute> routes = FeedRules.APP.railRoutes(zipFile, source);
+        Counter counter = FeedRules.APP.counter(routes, source, TripFrequencies.load(zipFile));
         KnownIds routeIds = new KnownIds(counter.routes.keySet());
         try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "trips.txt")) {
             int routeCol = csv.column("route_id");
@@ -77,22 +90,6 @@ record RailServices(Map<String, Map<String, Integer>> byOperator) {
             }
         }
         return counter.services();
-    }
-
-    private static Map<String, RailRoute> railRoutes(ZipFile zipFile, String source) throws IOException {
-        Map<String, RailRoute> routes = RailTripReader.loadRailRoutes(zipFile, source, new TrainCategories(),
-                new RouteTypes(), new TwoLanguageNames());
-        return withoutDropped(routes, source, new NotRailRules(), new PlaceholderTrips());
-    }
-
-    /** The rail routes without those a not-rail rule names and those of an agency with placeholder times. */
-    static Map<String, RailRoute> withoutDropped(Map<String, RailRoute> routes, String source,
-                                                 NotRailRules notRailRules, PlaceholderTrips placeholderTrips) {
-        Set<String> placeholderAgencies = placeholderTrips.agenciesOf(source);
-        Map<String, RailRoute> kept = new HashMap<>(routes);
-        kept.values().removeIf(route -> notRailRules.of(source, route).isPresent()
-                || route.agencyId() != null && placeholderAgencies.contains(route.agencyId()));
-        return kept;
     }
 
     /** The trains on each day of {@code validity}; a service that is not in the calendar runs every day. */

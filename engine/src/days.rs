@@ -1,7 +1,11 @@
 //! Running days: a service's exact days ([`ServiceDays`]) and the masks a search compares them as, per horizon (#274).
 //! Their Java counterparts: `ServiceDays`, `DayPatterns`, `SearchHorizon`, `NetworkMode`.
 
-const DAYS_PER_WORD: i32 = 64;
+use crate::search::common::bits_of;
+
+/// The days, and so the dates, a word of bits holds.
+pub const DAYS_PER_WORD: u32 = u64::BITS;
+const WORD_DAYS: i32 = DAYS_PER_WORD as i32;
 
 /// The days a GTFS service runs, as a bitset over epoch days: bit j of `words[i]` is epoch day
 /// `(first_word + i) * 64 + j`. `every_day` marks a trip whose feed has no calendar: it runs on every day, has no
@@ -25,8 +29,8 @@ impl ServiceDays {
     /// The epoch days, ascending; none for an every-day service.
     pub fn epoch_days(&self) -> impl Iterator<Item = i32> + '_ {
         self.words.iter().enumerate().flat_map(move |(i, &word)| {
-            let base = (self.first_word + i as i32) * DAYS_PER_WORD;
-            BitIter(word).map(move |bit| base + bit as i32)
+            let base = (self.first_word + i as i32) * WORD_DAYS;
+            bits_of(0, word).map(move |bit| base + bit as i32)
         })
     }
 
@@ -35,34 +39,18 @@ impl ServiceDays {
         if self.every_day {
             return u64::MAX;
         }
-        self.word_moved_back(epoch_day.div_euclid(DAYS_PER_WORD), epoch_day.rem_euclid(DAYS_PER_WORD))
+        self.word_moved_back(epoch_day.div_euclid(WORD_DAYS), epoch_day.rem_euclid(WORD_DAYS))
     }
 
     /// Word `word` as if every day ran `day_shift` days earlier.
     fn word_moved_back(&self, word: i32, day_shift: i32) -> u64 {
         let low = self.word_at(word) >> day_shift;
-        if day_shift == 0 { low } else { low | self.word_at(word + 1) << (DAYS_PER_WORD - day_shift) }
+        if day_shift == 0 { low } else { low | self.word_at(word + 1) << (WORD_DAYS - day_shift) }
     }
 
     fn word_at(&self, word: i32) -> u64 {
         let i = word - self.first_word;
         if i >= 0 && (i as usize) < self.words.len() { self.words[i as usize] } else { 0 }
-    }
-}
-
-/// The set bits of a word, lowest first.
-struct BitIter(u64);
-
-impl Iterator for BitIter {
-    type Item = u32;
-
-    fn next(&mut self) -> Option<u32> {
-        if self.0 == 0 {
-            return None;
-        }
-        let bit = self.0.trailing_zeros();
-        self.0 &= self.0 - 1;
-        Some(bit)
     }
 }
 

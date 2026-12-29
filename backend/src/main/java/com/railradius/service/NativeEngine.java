@@ -12,7 +12,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.Optional;
 
 import static java.lang.foreign.ValueLayout.ADDRESS;
 import static java.lang.foreign.ValueLayout.JAVA_INT;
@@ -40,7 +39,7 @@ final class NativeEngine {
     private static final String LIBRARY_NAME = "railradius_engine";
     private static final int FAILED = -3;
 
-    // railradius_result_column's columns, in CompactResult.Labels order, then the chosen paths
+    // railradius_result_column's columns, in CompactResult.Labels order, then the chosen paths as CSR by station
     private static final int COLUMN_TRIP = 0;
     private static final int COLUMN_PREVIOUS = 1;
     private static final int COLUMN_DURATION_MINUTES = 2;
@@ -87,18 +86,18 @@ final class NativeEngine {
         this.error = handle(linker, library, "railradius_error", FunctionDescriptor.of(ADDRESS, ADDRESS));
     }
 
-    /** The engine in the directory, which holds the library as the platform names it; empty if it is not there. */
-    static Optional<NativeEngine> load(Path directory) {
-        Path library = directory.resolve(System.mapLibraryName(LIBRARY_NAME)).toAbsolutePath();
-        if (!Files.isRegularFile(library)) return Optional.empty();
-        return Optional.of(new NativeEngine(SymbolLookup.libraryLookup(library, Arena.global())));
-    }
-
-    /** @throws IllegalStateException without the engine's library in the directory */
+    /**
+     * The engine in the directory, which holds the library as the platform names it.
+     *
+     * @throws IllegalStateException without the library there
+     */
     static NativeEngine required(String directory) {
-        return load(Path.of(directory)).orElseThrow(() -> new IllegalStateException(
-                "No search engine library in " + Path.of(directory).toAbsolutePath()
-                        + ": build it with scripts/engine.sh build, or set railradius.search.engine-dir"));
+        Path library = Path.of(directory, System.mapLibraryName(LIBRARY_NAME)).toAbsolutePath();
+        if (!Files.isRegularFile(library)) {
+            throw new IllegalStateException("No search engine library in " + library.getParent()
+                    + ": build it with scripts/engine.sh build, or set railradius.search.engine-dir");
+        }
+        return new NativeEngine(SymbolLookup.libraryLookup(library, Arena.global()));
     }
 
     /**
@@ -179,7 +178,7 @@ final class NativeEngine {
             return paths.reinterpret((long) count * VALUES_PER_ROUND_PATH * Integer.BYTES).toArray(JAVA_INT);
         }
 
-        /** The labels and chosen paths of the finished search, copied out. */
+        /** The labels and each station's chosen label of the finished search, copied out. */
         Result result() {
             checked((long) invoke(searchResult, pointer));
             CompactResult.Labels labels = new CompactResult.Labels(ints(COLUMN_TRIP), ints(COLUMN_PREVIOUS),
@@ -187,14 +186,21 @@ final class NativeEngine {
                     ValueLayout.JAVA_SHORT), column(COLUMN_ALIGHT_INDEX, ValueLayout.JAVA_SHORT).toArray(
                     ValueLayout.JAVA_SHORT), column(COLUMN_TRANSFERS, ValueLayout.JAVA_BYTE).toArray(
                     ValueLayout.JAVA_BYTE));
-            ChosenPaths.ByStation chosen = new ChosenPaths.ByStation(ints(COLUMN_CHOSEN_START),
-                    ints(COLUMN_CHOSEN_LABELS));
-            return new Result(labels, chosen);
+            return new Result(labels, labelOfStation(ints(COLUMN_CHOSEN_START), ints(COLUMN_CHOSEN_LABELS)));
         }
 
         @Override
         public void close() {
             invoke(searchClose, pointer);
+        }
+
+        // The engine chooses at most one label per station, the one at its start
+        private static int[] labelOfStation(int[] start, int[] chosen) {
+            int[] labelOf = new int[start.length - 1];
+            for (int station = 0; station < labelOf.length; station++) {
+                labelOf[station] = start[station] < start[station + 1] ? chosen[start[station]] : CompactResult.NO_LABEL;
+            }
+            return labelOf;
         }
 
         private int[] ints(int column) {
@@ -211,7 +217,7 @@ final class NativeEngine {
     }
 
     /** What a search found, as {@link CompactResult} is made of. */
-    record Result(CompactResult.Labels labels, ChosenPaths.ByStation chosen) {}
+    record Result(CompactResult.Labels labels, int[] labelOfStation) {}
 
     private static MemorySegment heap(int[] values) {
         return MemorySegment.ofArray(values);

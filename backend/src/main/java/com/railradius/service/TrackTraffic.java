@@ -2,7 +2,7 @@ package com.railradius.service;
 
 import com.railradius.dto.AdminLandscape.TrackStretch;
 import com.railradius.model.Station;
-import com.railradius.service.DailyTrains.StationPair;
+import com.railradius.service.DailyTrains.IndexPair;
 import com.railradius.util.Coordinates;
 
 import java.util.ArrayList;
@@ -26,7 +26,7 @@ final class TrackTraffic {
 
     private final List<Station> stations;
     private final Map<Cell, List<Integer>> stationsByCell = new HashMap<>();
-    private final Map<StationPair, TrackStretch> stretches = new HashMap<>();
+    private final Map<IndexPair, TrackStretch> stretches = new HashMap<>();
 
     private record Cell(int x, int y) {}
 
@@ -51,10 +51,10 @@ final class TrackTraffic {
      * @param stations all with coordinates
      * @param trainsPerDay by pair of positions in stations
      */
-    static List<TrackStretch> of(List<Station> stations, Map<StationPair, Double> trainsPerDay, TrackLines trackLines) {
+    static List<TrackStretch> of(List<Station> stations, Map<IndexPair, Double> trainsPerDay, TrackLines trackLines) {
         // Sorted, as the first line over a stretch gives it its shape: the same data has the same answer
-        List<StationPair> pairs = trainsPerDay.keySet().stream()
-                .sorted(Comparator.comparingInt(StationPair::first).thenComparingInt(StationPair::second)).toList();
+        List<IndexPair> pairs = trainsPerDay.keySet().stream()
+                .sorted(Comparator.comparingInt(IndexPair::first).thenComparingInt(IndexPair::second)).toList();
         List<Optional<float[][]>> lines = pairs.parallelStream()
                 .map(pair -> trackLines.lineBetween(stations.get(pair.first()), stations.get(pair.second())))
                 .toList();
@@ -65,7 +65,7 @@ final class TrackTraffic {
         return List.copyOf(traffic.stretches.values());
     }
 
-    private void add(StationPair pair, Optional<float[][]> line, double trainsPerDay) {
+    private void add(IndexPair pair, Optional<float[][]> line, double trainsPerDay) {
         if (line.isEmpty()) {
             float[][] straight = {pointOf(pair.first()), pointOf(pair.second())};
             addStretch(pair, trainsPerDay, false, straight);
@@ -76,17 +76,17 @@ final class TrackTraffic {
         for (int i = 0; i + 1 < stops.size(); i++) {
             Passing from = stops.get(i);
             Passing to = stops.get(i + 1);
-            addStretch(StationPair.of(from.station, to.station), trainsPerDay, true, between(points, from, to));
+            addStretch(IndexPair.of(from.station, to.station), trainsPerDay, true, between(points, from, to));
         }
     }
 
-    private void addStretch(StationPair pair, double trainsPerDay, boolean onTrack, float[][] points) {
+    private void addStretch(IndexPair pair, double trainsPerDay, boolean onTrack, float[][] points) {
         TrackStretch stretch = stretches.computeIfAbsent(pair, key -> new TrackStretch(0, onTrack, points));
         stretch.setTrainsPerDay(stretch.getTrainsPerDay() + trainsPerDay);
     }
 
     /** The pair's first station, the stations the line passes in its order, and the pair's second station. */
-    private List<Passing> stopsAlong(StationPair pair, float[][] line) {
+    private List<Passing> stopsAlong(IndexPair pair, float[][] line) {
         Map<Integer, Passing> passed = new HashMap<>();
         for (int segment = 0; segment + 1 < line.length; segment++) collectPassed(line, segment, passed);
         passed.remove(pair.first());

@@ -14,7 +14,7 @@ import java.util.Optional;
  * Builds a station's journey from the rides a browser's search found (#11), without searching. The browser names its
  * rides as positions in the store of the region's browser data it searched on, which the data's version names (#258);
  * they are moved by the region's ranges, checked to be a journey within the wait at changes on the store the server
- * serves now, and built like a stored result's ({@link CompactResult#journey}).
+ * serves now, and built like a stored result's ({@link CompactResult.Journey}).
  */
 @Component
 @RequiredArgsConstructor
@@ -58,7 +58,7 @@ public class RideListJourneys {
         CompactResult.RideList rideList = CompactResult.rideList(store, rides, graph, options.horizon());
         String targetId = store.stations().id(store.station(rides.getLast().alightEvent()));
         return legBuilder.toReachableStation(served, targetId,
-                CompactResult.journey(served.lines(), startId, rideList, durationMinutes))
+                new CompactResult.Journey(startId, rideList, durationMinutes))
                 .map(station -> trackLines.addTo(station, served::station));
     }
 

@@ -1,8 +1,11 @@
 package com.railradius.service;
 
+import com.railradius.model.Station;
+
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.IntStream;
 
 /**
  * Small track networks for the track line tests (#110), east of Vienna. Stations A and C are 7.4 km apart on a
@@ -43,12 +46,6 @@ final class TrackTestNetworks {
                 new int[] {0, 2});
     }
 
-    /** A - FAR - C as rail, and a light rail line straight from A to C */
-    static TrackNetwork farDetourWithLightRailChord() {
-        return network(new double[][] {{A_LAT, A_LON}, {FAR_LAT, FAR_LON}, {C_LAT, C_LON}}, new int[] {0, 1, 1, 2},
-                new int[] {0, 2});
-    }
-
     /** The route's points as "lat,lon", since the network numbers its points by itself (junctions first). */
     static List<String> positions(TrackNetwork network, Optional<int[]> route) {
         return route.map(points -> Arrays.stream(points).mapToObj(p -> at(network.lat(p), network.lon(p))).toList())
@@ -57,6 +54,19 @@ final class TrackTestNetworks {
 
     static String at(double lat, double lon) {
         return lat + "," + lon;
+    }
+
+    static Station station(String id, double lat, double lon) {
+        return Station.builder().id(id).name(id).latitude(lat).longitude(lon).build();
+    }
+
+    /** A point as a journey's track geometry holds it. */
+    static float[] point(double lon, double lat) {
+        return new float[] {(float) lon, (float) lat};
+    }
+
+    static long chains(TrackNetwork network, TrackNetwork.Kind kind) {
+        return IntStream.range(0, network.chainCount()).filter(chain -> network.kind(chain) == kind).count();
     }
 
     /** Nodes as {lat, lon}, then rail pieces as pairs of node indices. */

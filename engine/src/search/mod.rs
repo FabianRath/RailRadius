@@ -10,7 +10,7 @@ pub mod build;
 mod choice;
 #[cfg(any(test, not(target_arch = "wasm32")))]
 pub mod columns;
-mod common;
+pub mod common;
 pub mod lists;
 mod pool;
 mod reach;
@@ -21,6 +21,8 @@ pub mod timetable;
 mod window;
 mod within;
 
+#[cfg(test)]
+mod odd;
 #[cfg(test)]
 mod oracle;
 #[cfg(test)]

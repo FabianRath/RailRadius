@@ -18,7 +18,6 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -193,15 +192,7 @@ public class FeedUpdateCenter {
     }
 
     private static long totalBytes(List<Path> zips) {
-        long bytes = 0;
-        for (Path zip : zips) {
-            try {
-                bytes += Files.size(zip);
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-        }
-        return bytes;
+        return zips.stream().mapToLong(zip -> zip.toFile().length()).sum();
     }
 
     private FeedStatus missingStatus(String source, LocalDate today) {
@@ -222,7 +213,7 @@ public class FeedUpdateCenter {
                     .lastServiceDate(validity.lastDay())
                     .daysLeft(ChronoUnit.DAYS.between(today, validity.lastDay()))
                     .earlyEndingOperators(timespan.earlyEndingOperators())
-                    .trainsPerDay(thinningCheck.outlook(timespan, today))
+                    .trainsPerDay(ThinningCheck.outlook(timespan, today))
                     .state(state(timespan, today))
                     .build();
         } catch (IOException e) {
@@ -257,8 +248,7 @@ public class FeedUpdateCenter {
         if (known != null && known.lastModifiedMs() == lastModifiedMs && known.sizeBytes() == sizeBytes) return known;
         try (ZipFile zipFile = new ZipFile(zip.toFile())) {
             String source = FeedFiles.source(zip.getFileName().toString());
-            FeedTimespan timespan = FeedTimespan.read(zipFile, source, ServiceCalendarReader.load(zipFile))
-                    .orElse(null);
+            FeedTimespan timespan = FeedTimespan.read(zipFile, source).orElse(null);
             ReadTimespan read = new ReadTimespan(lastModifiedMs, sizeBytes, timespan);
             timespanByZip.put(zip, read);
             return read;

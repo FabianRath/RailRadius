@@ -3,19 +3,22 @@ name = "railradius-engine"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "RailRadius's search, for the browser as WebAssembly (#273)"
+description = "RailRadius's search, for the browser and the server (#273)"
 
 # No crates: the standard library only (decisions.md)
 [dependencies]
 
 [lib]
-crate-type = ["cdylib", "rlib"]
+# No "rlib" beside it: cargo then skips link-time optimisation for both builds, without a word
+crate-type = ["cdylib"]
 
 [profile.release]
 opt-level = 3
 lto = true
 codegen-units = 1
 panic = "abort"
+# The symbol names are a tenth of the download and only a debugger reads them; panics still name file and line
+strip = true
 
 # The tests search 1,000 random timetables, which takes 20 s without optimisation; overflow checks stay on
 [profile.test]

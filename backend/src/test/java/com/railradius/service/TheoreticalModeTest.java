@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.TreeMap;
 
 import static com.railradius.service.GtfsTestFixtures.VISITOR;
+import static com.railradius.service.GtfsTestFixtures.liveOptions;
 import static java.time.temporal.ChronoUnit.DAYS;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -48,7 +49,7 @@ class TheoreticalModeTest {
         TransitGraph withoutMu = GtfsTestFixtures.load(tempDir.resolve("beta"), "beta");
         TransitGraph withMu = GtfsTestFixtures.load(tempDir.resolve("beta-mu"), "beta", "mu");
 
-        Map<String, List<CompactResult.PathSummary>> live = paths(withMu, NetworkMode.LIVE);
+        Map<String, CompactResult.PathSummary> live = paths(withMu, NetworkMode.LIVE);
 
         // B2 is merged into M1, so only its ID differs
         assertThat(live.keySet()).containsExactly("beta:B1", "mu:M1");
@@ -59,12 +60,12 @@ class TheoreticalModeTest {
     void aTheoreticalSearchAlsoRidesTheExpiredFeedAndMarksItsStationsEstimated() throws IOException {
         TransitGraph graph = GtfsTestFixtures.load(tempDir, "beta", "mu");
 
-        Map<String, List<CompactResult.PathSummary>> theoretical = paths(graph, NetworkMode.THEORETICAL);
+        Map<String, CompactResult.PathSummary> theoretical = paths(graph, NetworkMode.THEORETICAL);
 
         assertThat(theoretical.keySet()).containsExactly("beta:B1", "mu:M1", "mu:M2", "mu:M3");
-        assertThat(theoretical.get("mu:M3")).allMatch(CompactResult.PathSummary::estimated);
-        assertThat(theoretical.get("mu:M1")).isEqualTo(paths(graph, NetworkMode.LIVE).get("mu:M1"))
-                .noneMatch(CompactResult.PathSummary::estimated);
+        assertThat(theoretical.get("mu:M3").estimated()).isTrue();
+        assertThat(theoretical.get("mu:M1")).isEqualTo(paths(graph, NetworkMode.LIVE).get("mu:M1"));
+        assertThat(theoretical.get("mu:M1").estimated()).isFalse();
     }
 
     @Test
@@ -82,8 +83,7 @@ class TheoreticalModeTest {
         assertThat(cache.contains(new SearchOptions(START_ID, MAX_TRANSFERS, 0, 180, NetworkMode.THEORETICAL,
                 SearchHorizon.FOUR_WEEKS)))
                 .isTrue();
-        assertThat(cache.contains(new SearchOptions(START_ID, MAX_TRANSFERS, 0, 180, NetworkMode.LIVE,
-                SearchHorizon.FOUR_WEEKS))).isTrue();
+        assertThat(cache.contains(liveOptions(START_ID, MAX_TRANSFERS))).isTrue();
     }
 
     @Test
@@ -145,10 +145,11 @@ class TheoreticalModeTest {
         assertThat(rolling.get("SA").isEmpty()).isTrue();
     }
 
-    private static Map<String, List<CompactResult.PathSummary>> paths(TransitGraph graph, NetworkMode mode) {
-        Map<String, List<CompactResult.PathSummary>> paths = new TreeMap<>();
+    private static Map<String, CompactResult.PathSummary> paths(TransitGraph graph, NetworkMode mode) {
+        Map<String, CompactResult.PathSummary> paths = new TreeMap<>();
         GtfsTestFixtures.search(graph).search(new SearchOptions(START_ID, MAX_TRANSFERS, 0, 180,
-                mode, SearchHorizon.FOUR_WEEKS), NativeReachabilitySearch.NO_DEADLINE, round -> { }).forEachStation(paths::put);
+                mode, SearchHorizon.FOUR_WEEKS), NativeReachabilitySearch.NO_DEADLINE, round -> { })
+                .forEachStation(paths::put);
         return paths;
     }
 
