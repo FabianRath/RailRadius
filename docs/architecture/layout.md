@@ -8,7 +8,7 @@ RailRadius/
 ├── README.md, LICENSE (AGPL-3.0), SECURITY.md, CLAUDE.md, GLOSSARY.md, start.bat
 ├── .claude/, .github/                # skills and hooks; CI and Dependabot
 ├── docs/                             # ARCHITECTURE and architecture/ by topic, CODING_GUIDELINES, decisions, HOSTING, the
-│                                     #   feed surveys (gtfs-sources*.md), agents/, research/ (reports of one-off experiments),
+│                                     #   feed surveys (gtfs-sources*.md, timetable-sources-world.md), agents/, research/ (reports of one-off experiments),
 │                                     #   internals.html (diagrams, open in a browser), reports/ (dated reviews), test facts
 │                                     #   and bench sets (*.txt); notes/ is GITIGNORED
 ├── scripts/                          # dev, data build and server scripts, what each does is in its header; lib/ (shared
@@ -25,12 +25,13 @@ RailRadius/
 └── backend/
     ├── pom.xml
     ├── .mvn/                                  # jvm.config (options of Maven's own JVM), wrapper/ (the Maven version)
-    ├── src/main/java/com/railradius/{controller,service,dto,model,config}/
+    ├── src/main/java/com/railradius/{controller,service,dto,model,config,util}/ # and RailRadiusBackendApplication.java
     ├── src/main/resources/                    # application.yml (+ application-dev.yml, application-mini.yml), borders/
     │                                          #   (country borders), the loader's rule files (*.txt), feed-roots.pem
     ├── config/application.yml                 # GITIGNORED local secrets (feed credentials), optional
     ├── config/gtfs-feeds.txt                  # GITIGNORED download URLs per feed, for the update center
     ├── src/test/java/com/railradius/           # controller/, service/, util/, config/ tests
+    ├── src/test/resources/{application-test.yml,logback-test.xml,*.txt} # keep the tests off backend/data and quiet; the tests' rule files, which replace the app's
     ├── src/test/resources/junit-platform.properties # test classes run side by side
     ├── src/test/resources/gtfs-mini/          # hand-written fixture feeds (see its README)
     ├── src/test/resources/search-snapshots/   # search oracle recordings of gtfs-mini, one per feed combination (strict; same-result/ for same result; theoretical/ for the theoretical mode, #280; whole-timetable/ only where that differs from strict, #274)
@@ -44,6 +45,9 @@ RailRadius/
         ├── gtfs-store.bin   # what the app serves, as primitive arrays (generated, S20)
         ├── *.build.json     # next to gtfs-store.bin, rail-tracks.bin, rail-tiles.pmtiles, untimed-lines.json and station-names.json: when and from which inputs each was built (BuildInfo, #156)
         ├── gtfs-store-sanity.json # the station sanity report of the last load from the zips (generated, #115)
+        ├── gtfs-dev-store.bin, gtfs-mini-store.bin, browser-data-dev/, browser-data-mini/ # the same for the dev and mini profiles
+        ├── feed-alerts*.json # the alert mail's on/off and pauses, one per profile (FeedAlerts)
+        ├── perf-check/      # what scripts/perf-check.sh writes
         ├── browser-data/    # the gzipped timetable for browsers, newest version only (generated, #9)
         ├── osm-rail/        # Geofabrik extracts and the planet (#104), their rail-only copies (*.rail.osm.pbf, #140; the dev area's merged into dev.rail.osm.pbf, #173), their names copies (*.names.osm.pbf, #205), each copy's record (*.filter), what the tile build keeps next to an extract (its train routes, *.routes; its two layers, *.pmtiles; its rail lines without timetable, *.untimed-lines.geojson, #247; their stamps, *.stamp) and the pinned Planetiler jar for scripts/rail-tiles.sh (downloaded, #93)
         ├── *.stamp, *.lock  # next to the built files: what each was built from, and the lock held while it is built (#416)

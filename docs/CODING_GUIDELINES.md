@@ -66,8 +66,8 @@ Binding for every change. Existing code does not always follow them yet. New and
 - Only the `js/map*.js` modules talk to MapLibre. Other modules call their functions and never touch a map object.
 - Use `const` by default, `let` only when reassigned, never `var`. Use `async`/`await` with `fetch`. Declare functions with `function name() {}`.
 - Reuse existing helpers (`fmtMins`, `escapeHtml`, `showStatus`, `cssVar`, …) before writing new ones.
-- Styling: add classes to `css/app.css` and use the `--` CSS variables. No inline `style="…"` and no hardcoded colours, also not in JS: map colours are CSS variables read with `cssVar()`. Colour literals live only in `css/tokens.css`; this must print nothing (the hex part also matches id selectors that look like hex, such as `#add`, so check any hit by eye):
-  `` grep -rnE "(^|[:(, '\"\`])#[0-9a-fA-F]{3,8}\b|(rgba?|hsla?)\(\s*[0-9.]" frontend/css frontend/js --include=*.css --include=*.js | grep -v "css/tokens.css" ``
+- Styling: add classes to `css/app.css` and use the `--` CSS variables. No inline `style="…"` and no hardcoded colours, also not in JS: map colours are CSS variables read with `cssVar()`. Colour literals live only in `css/tokens.css`; this must print nothing (lines with an issue number such as `(#258)` are left out; the hex part also matches id selectors that look like hex, such as `#add`, so check any hit by eye):
+  `` grep -rnE "(^|[:(, '\"\`])#[0-9a-fA-F]{3,8}\b|(rgba?|hsla?)\(\s*[0-9.]" frontend/css frontend/js --include=*.css --include=*.js | grep -v "css/tokens.css" | grep -vE "\(#[0-9]+[,)]|//.*#[0-9]{3}\b" ``
 - The page only works over HTTP (ES modules): open it via the backend at `http://localhost:8080/`, not as a file.
 - Escape GTFS/user text before inserting it via `innerHTML`, or use `textContent`.
 - User-facing text goes through `t(key)` from `js/i18n.js` (in markup: `data-i18n="key"`, `data-i18n-<attribute>="key"`), with the key in every catalogue of `js/i18n/`: English is the source, the others translate it. Admin panel and debug UI stay English.

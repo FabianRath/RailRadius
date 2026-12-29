@@ -2,9 +2,9 @@
 
 **Where can I get by train from here, with at most N changes?**
 
-Pick a start station and a maximum number of transfers. RailRadius then shows every European rail station you can reach, coloured by how many changes it takes. Click a station to see the journey leg by leg.
+Pick a start station and a maximum number of transfers. RailRadius then shows every rail station you can reach, coloured by how many changes it takes. Click a station to see the journey leg by leg.
 
-It covers national rail in about 30 European countries, from Portugal to Finland and from Ireland to Turkey, plus cross-border operators such as Eurostar and European Sleeper. Stations that appear in several countries' feeds are merged, so a search can cross borders.
+It covers rail in more than 50 countries: most of Europe, from Portugal to Finland and from Ireland to Turkey, with cross-border operators such as Eurostar and European Sleeper, and countries beyond it such as the United States, Japan and China. Stations that appear in several countries' feeds are merged, so a search can cross borders.
 
 ## How it works
 
@@ -13,7 +13,7 @@ It covers national rail in about 30 European countries, from Portugal to Finland
 3. **Search:** a round-based search, written in Rust, from the start station finds every station reachable with 0, 1, … N transfers, with the fastest journey to each.
 4. **Show:** a MapLibre map draws the results as they arrive, streamed from the server via Server-Sent Events. A desktop browser can also run the same search itself, compiled to WebAssembly.
 
-The parsed network is stored in a compact binary file, so the full European dataset starts in about 3 seconds.
+The parsed network is stored in a compact binary file, so the full dataset starts in about 3 seconds.
 
 More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Design decisions and their reasons: [docs/decisions.md](docs/decisions.md).
 
