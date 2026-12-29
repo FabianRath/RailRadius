@@ -24,8 +24,8 @@ const loadingCount = document.getElementById('loadingCount');
 
 // stopId -> station as sent by the stream: position, transfers and duration, without the journey
 const results = new Map();
-// Finished queries by cacheKey(): their stations and whether the browser searched them (#12); repeating one skips
-// the search entirely
+// Finished queries by cacheKey(): replay() gives their stations and inBrowser says whether the browser searched them
+// (#12), whose stations are kept as the engine's numbers (16 bytes each); repeating one skips the search entirely
 const localResultsCache = new Map();
 // The shown query, replaced whole by the next one: { params, query, start, inBrowser, journeys }, inBrowser whether
 // the browser searched it, journeys its stations' journeys fetched so far (stopId -> station)
@@ -123,8 +123,9 @@ export function calculate(station, fromLink = false) {
     const cached = localResultsCache.get(key);
     if (cached) {
         shown.inBrowser = cached.inBrowser;
-        addResults(cached.stations);
-        fitToResults(cached.stations);
+        const stations = cached.replay();
+        addResults(stations);
+        fitToResults(stations);
         return true;
     }
     setLoadingState(true);
@@ -202,7 +203,7 @@ function finishSearch(key, info, inBrowser) {
     endSearch();
     showCount(info.total);
     const all = [...results.values()];
-    localResultsCache.set(key, { stations: all, inBrowser });
+    localResultsCache.set(key, { replay: info.replay ?? (() => all), inBrowser });
     // Fit once at the end, so the view doesn't jump with every round of the search
     fitToResults(all);
     if (info.total > 0) offerClickHint();

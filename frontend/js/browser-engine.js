@@ -17,6 +17,9 @@ let worker = null;
 let loaded = null;
 let loading = null;
 let loadStartedMs = null;
+// Each loaded file's station list, kept once per engine that numbered it: cached searches refer to it, also after
+// another region loaded
+const stationLists = new Map();
 // The place ({ latitude, longitude }, a station or the first view's centre) whose region to load, and how often it
 // changed, so a load that ends after a newer place was asked for loads that one's region next
 let wantedPlace = null;
@@ -84,7 +87,8 @@ export async function isBrowserDataCached(station) {
 }
 
 /**
- * Searches in the browser and hands each round's new stations to onStations, like the server's stream. Fails if the
+ * Searches in the browser and hands each round's new stations to onStations, like the server's stream, and answers
+ * { total, calculationTimeMs, replay }: replay() makes all of them again from the engine's numbers. Fails if the
  * engine doesn't hold the start's region, if the server's data of that region, engine or today changed since the
  * load (the new ones then load in the background) or the engine fails. The engine searches while the server is asked,
  * but shows nothing before the answer.
@@ -94,11 +98,16 @@ export async function searchInBrowser(params, onStations) {
     const { stations } = loaded;
     const startMs = Date.now();
     const matches = checkMatchesServer();
-    const showRound = rows => matches.then(() => onStations(stationsOfRows(rows, stations)), () => {});
+    const rounds = [];
+    const showRound = rows => {
+        rounds.push(rows);
+        matches.then(() => onStations(stationsOfRows(rows, stations)), () => {});
+    };
     const [{ total }] = await Promise.all([
         callEngine({ type: 'search', options: optionsOf(params) }, showRound, ENGINE_SEARCH_TIMEOUT_MS), matches]);
     countBrowserSearch(params).catch(error => console.warn('Could not count the browser search:', error));
-    return { total, calculationTimeMs: Date.now() - startMs };
+    const replay = () => rounds.flatMap(rows => stationsOfRows(rows, stations));
+    return { total, calculationTimeMs: Date.now() - startMs, replay };
 }
 
 /** A station's journey for a browser search: the engine's rides of its path, built into legs by the server. */
@@ -144,7 +153,9 @@ async function loadData(place) {
         stopWorker();
         throw new Error(`The browser engine ${engineVersion} is not the server's ${server.engineVersion}`);
     }
-    const stations = JSON.parse(answer.stations);
+    const listKey = `${region.path} ${engineVersion}`;
+    const stations = stationLists.get(listKey) ?? JSON.parse(answer.stations);
+    stationLists.set(listKey, stations);
     loaded = { region: region.region, version: region.version, engineVersion, today: server.today, stations };
     // For isBrowserDataCached; with storage blocked the next link simply searches on the server
     store(versionKey(region.region), region.version);
