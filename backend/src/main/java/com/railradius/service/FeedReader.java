@@ -89,8 +89,6 @@ final class FeedReader {
         Map<String, Station> stations = new HashMap<>();
         Map<String, String> rawToCanonical = stopLoader.buildStations(stops.byId(), stopTimes.stopIds(), source,
                 clock, stops.casing(), stops.translations(), stations);
-        log.info("  Stop ID mapping: {} raw IDs -> {} canonical IDs",
-                rawToCanonical.size(), stations.size());
         Map<String, Set<String>> translatedNames = GtfsStopLoader.translatedNames(
                 stops.translations(), stops.byId(), rawToCanonical, stations);
         RareTrainFilter.dropRareTrains(

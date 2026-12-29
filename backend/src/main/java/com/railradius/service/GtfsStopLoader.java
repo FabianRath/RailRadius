@@ -233,7 +233,7 @@ public class GtfsStopLoader {
             names.remove(stations.get(canonical).getName());
             if (!names.isEmpty()) translatedNames.computeIfAbsent(canonical, k -> new HashSet<>()).addAll(names);
         });
-        log.info("  Translated names: {} stations", translatedNames.size());
+        if (!translatedNames.isEmpty()) log.info("  Translated names: {} stations", translatedNames.size());
         return translatedNames;
     }
 

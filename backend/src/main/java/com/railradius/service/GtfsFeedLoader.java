@@ -44,7 +44,6 @@ public class GtfsFeedLoader {
         File[] zipFiles = zips.stream().map(Path::toFile).toArray(File[]::new);
         if (zipFiles.length == 0) throw new IllegalStateException("No .zip files found in: " + directory);
         log.info("Found {} GTFS file(s):", zipFiles.length);
-        for (File f : zipFiles) log.info("  - {}", f.getName());
         progress.feedsFound(zipFiles);
 
         List<Step<ParsedFeed>> parsed = parseAll(zipFiles, todayEpochDay);
