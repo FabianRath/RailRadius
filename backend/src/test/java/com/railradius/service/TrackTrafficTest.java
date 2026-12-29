@@ -2,7 +2,7 @@ package com.railradius.service;
 
 import com.railradius.dto.AdminLandscape.TrackStretch;
 import com.railradius.model.Station;
-import com.railradius.service.DailyTrains.StationPair;
+import com.railradius.service.DailyTrains.IndexPair;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -60,8 +60,8 @@ class TrackTrafficTest {
         });
     }
 
-    private static StationPair pair(int station, int other) {
-        return StationPair.of(station, other);
+    private static IndexPair pair(int station, int other) {
+        return IndexPair.of(station, other);
     }
 
     private static Station station(String id, double lat, double lon) {
