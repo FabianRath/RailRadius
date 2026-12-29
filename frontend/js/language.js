@@ -4,6 +4,7 @@
 import { CATALOGUES, getLanguage, pickLanguage, regionName, setLanguage, t } from './i18n.js';
 import { addMapButton } from './map.js';
 import { icon } from './icons.js';
+import { initDropdown } from './dropdown.js';
 
 const STORAGE_KEY = 'railradius.language';
 // data-i18n-<attribute>="key" sets that attribute to the key's message, data-i18n="key" the text
@@ -24,22 +25,7 @@ export function initLanguagePicker() {
     document.getElementById('languageOptions').replaceChildren(...Object.keys(CATALOGUES).map(languageOption));
     addMapButton(picker);
     picker.hidden = false;
-
-    function setOpen(open) {
-        menu.hidden = !open;
-        toggle.setAttribute('aria-expanded', String(open));
-    }
-    toggle.addEventListener('click', () => setOpen(menu.hidden));
-    // On the picker, so stopPropagation keeps the document-level Escape from also closing the journey
-    picker.addEventListener('keydown', e => {
-        if (e.key !== 'Escape' || menu.hidden) return;
-        e.stopPropagation();
-        setOpen(false);
-        toggle.focus();
-    });
-    document.addEventListener('pointerdown', e => {
-        if (!picker.contains(e.target)) setOpen(false);
-    });
+    initDropdown(picker, toggle, menu);
 }
 
 /** A language in its own name, so a reader finds theirs whatever the page shows now; the shown one is checked. */

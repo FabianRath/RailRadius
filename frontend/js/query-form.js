@@ -3,6 +3,7 @@ import {
 } from './query.js';
 import { t } from './i18n.js';
 import { attachTooltip } from './tooltip.js';
+import { initDropdown } from './dropdown.js';
 
 const transferInput = document.getElementById('transferInput');
 const transferMinus = document.getElementById('transferMinus');
@@ -47,8 +48,6 @@ const FIELDS = {
 let transferTimeLimitEnabled = defaultQuery().waitLimited;
 // Not restored on reload: the mode lives in the link only (#280)
 let mode = defaultQuery().mode;
-// Like the mode, the horizon lives in the link only (#274)
-let horizon = defaultQuery().horizon;
 // Set by initQueryForm: opens or closes the Wait cell's dropdown
 let setOptionsOpen;
 
@@ -61,9 +60,8 @@ export function initQueryForm(onAreasToggle) {
     transferTimeToggle.addEventListener('click', () => setTransferTimeLimitEnabled(!transferTimeLimitEnabled));
     modeInputs.forEach(input => input.addEventListener('change', () => setMode(input.value)));
     setMode(mode);
-    wholeTimetableInput.addEventListener('change', () => setHorizon(wholeTimetableInput.checked
-        ? HORIZONS.wholeTimetable : HORIZONS.fourWeeks));
-    setHorizon(horizon);
+    // Like the mode, the horizon lives in the link only (#274): a box the browser restores on reload is unticked
+    wholeTimetableInput.checked = false;
     attachTooltip(wholeTimetableLabel,
         () => (wholeTimetableInput.disabled ? t('options.wholeTimetableUnused') : ''));
     [minTransferTimeInput, maxTransferTimeInput].forEach(input => input.addEventListener('input', () => {
@@ -81,6 +79,7 @@ export function initQueryForm(onAreasToggle) {
 /** The query the form holds; typed values are clamped to their bounds. */
 export function readQuery() {
     const texts = Object.fromEntries(Object.entries(FIELDS).map(([key, input]) => [key, input.value]));
+    const horizon = wholeTimetableInput.checked ? HORIZONS.wholeTimetable : HORIZONS.fourWeeks;
     return parseQuery(texts, transferTimeLimitEnabled, mode, horizon);
 }
 
@@ -100,7 +99,7 @@ export function applyQuery(query) {
     Object.entries(FIELDS).forEach(([key, input]) => { input.value = query[key] ?? ''; });
     setTransferTimeLimitEnabled(query.waitLimited);
     setMode(query.mode);
-    setHorizon(query.horizon);
+    wholeTimetableInput.checked = query.horizon === HORIZONS.wholeTimetable;
     updateStepperButtons();
 }
 
@@ -133,26 +132,6 @@ function clearWaitRangeErrorIfValid() {
     if (waitRangeIsValid(readQuery())) showWaitRangeError(false);
 }
 
-/** A bar cell whose toggle opens its panel below; returns the function that opens or closes it. */
-function initDropdown(cell, toggle, panel) {
-    function setOpen(open) {
-        panel.hidden = !open;
-        toggle.setAttribute('aria-expanded', String(open));
-    }
-    toggle.addEventListener('click', () => setOpen(panel.hidden));
-    // Listens on the cell, so stopPropagation keeps the document-level Escape from also closing the journey
-    cell.addEventListener('keydown', e => {
-        if (e.key !== 'Escape' || panel.hidden) return;
-        e.stopPropagation();
-        setOpen(false);
-        toggle.focus();
-    });
-    document.addEventListener('pointerdown', e => {
-        if (!cell.contains(e.target)) setOpen(false);
-    });
-    return setOpen;
-}
-
 function setTransferTimeLimitEnabled(enabled) {
     transferTimeLimitEnabled = enabled;
     transferTimeToggle.classList.toggle('is-on', transferTimeLimitEnabled);
@@ -176,12 +155,6 @@ function setMode(newMode) {
     wholeTimetableUnused.hidden = timed;
     updateTransferTimeHint();
     clearWaitRangeErrorIfValid();
-}
-
-// Sets the switch also at the start: the browser may restore it on reload, which the horizon doesn't follow
-function setHorizon(newHorizon) {
-    horizon = newHorizon;
-    wholeTimetableInput.checked = horizon === HORIZONS.wholeTimetable;
 }
 
 // The network reach ignores the waits (#281), so its cell says so instead of showing a range it doesn't use
