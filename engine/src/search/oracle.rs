@@ -10,10 +10,12 @@ use super::choice::MAX_SLOWER_MINUTES;
 use super::columns::{Columns, ColumnsSource};
 use super::lists::trip_of;
 use super::random::Random;
-use super::search::{Query, Scratch};
-use super::tests::run;
+use super::search::{Query, Rounds, Scratch};
+use super::tests::{STOPS_PER_TRIP, TODAY as LARGE_TODAY, long_parts, parts, run};
+use super::timetable::Timetable as Table;
 use crate::days::{Horizon, Mode, ServiceDays};
 use crate::time::NO_LEG;
+use std::hash::{DefaultHasher, Hash, Hasher};
 
 const TODAY: i32 = 20_000;
 const HORIZON_DAYS: i32 = 28;
@@ -672,5 +674,172 @@ fn a_faster_train_on_other_days_does_not_cut_off_the_fastest_of_the_day() {
         run(&table, &mut scratch, Query { start: 0, min_wait_minutes: 5, max_wait_minutes: 180, max_transfers: 2,
                                           max_journey_minutes: limit });
         assert_eq!(scratch.path(4, 2).map(|path| path.minutes), Some(8 * 60), "within {limit:?}");
+    }
+}
+
+/// The searches of [`digest`]: a list of its own, so that its output stays comparable.
+const DIGEST_SEARCHES: [(usize, Option<i32>); 10] = [(MAX_TRANSFERS, None), (0, None), (1, None), (2, None), (3, None),
+                                                     (5, None), (MAX_TRANSFERS, Some(60)), (3, Some(180)),
+                                                     (MAX_TRANSFERS, Some(600)), (0, Some(90))];
+const TIMETABLES_PER_HASH: u64 = 1_000;
+
+/// A station's answer as the server reads it, with the round that reported it.
+#[derive(PartialEq, Eq, Debug)]
+struct Answer {
+    round: u32,
+    station: u32,
+    transfers: u8,
+    minutes: u16,
+    estimated: bool,
+    // Per ride from the last one back: the trip and its events where it is boarded and left
+    rides: Vec<(u32, usize, usize)>,
+    // The same as stations and seconds: stays the same where only another twin train is taken
+    calls: Vec<(i32, i32, i32, i32)>,
+}
+
+fn answer(columns: &Columns, table: &Table, scratch: &Scratch, round: u32, station: usize,
+          max_transfers: usize) -> Option<Answer> {
+    let path = scratch.path(station, max_transfers)?;
+    let (mut rides, mut calls) = (Vec::new(), Vec::new());
+    for (ride, left_at) in scratch.rides_back(path) {
+        let (board, alight) =
+            (table.departures.place(ride.departure as usize), table.arrivals.place(left_at as usize));
+        let (from, to) = (table.event(board), table.event(alight));
+        rides.push((table.trip_id[trip_of(board)], from, to));
+        calls.push((columns.ev_station[from], columns.ev_dep_sec[from], columns.ev_station[to], columns.ev_arr_sec[to]));
+    }
+    let estimated = scratch.is_estimated(table, path);
+    let (transfers, minutes) = (path.transfers, path.minutes);
+    Some(Answer { round, station: station as u32, transfers, minutes, estimated, rides, calls })
+}
+
+/// Everything a search reports: round by round, and then each station's path as it ends.
+fn answers(columns: &Columns, table: &Table, scratch: &mut Scratch, query: Query) -> Vec<Answer> {
+    let mut rounds = Rounds::new(query);
+    let (mut answers, mut round) = (Vec::new(), 0);
+    while let Some(found) = rounds.next(table, scratch) {
+        for station in found {
+            let answer = answer(columns, table, scratch, round, station as usize, query.max_transfers);
+            answers.push(answer.expect("a path to a reported station"));
+        }
+        round += 1;
+    }
+    answers.extend((0..columns.station_count)
+        .filter_map(|station| answer(columns, table, scratch, round, station, query.max_transfers)));
+    answers
+}
+
+/// Feeds the answers of every query, in both modes and horizons, into the two hashes: by rides and by calls.
+/// If asked for, four threads must answer as one does.
+fn feed(columns: &Columns, today: i32, queries: &[Query], several: bool, hashes: &mut [DefaultHasher; 2]) {
+    for mode in [Mode::Live, Mode::Theoretical] {
+        for horizon in [Horizon::FourWeeks, Horizon::WholeTimetable] {
+            let table = build(&ColumnsSource::new(columns), today, mode, horizon).unwrap();
+            let mut one = Scratch::new(&table, 1);
+            let mut four = several.then(|| Scratch::new(&table, 4));
+            for &query in queries {
+                let found = answers(columns, &table, &mut one, query);
+                if let Some(four) = &mut four {
+                    assert_eq!(found, answers(columns, &table, four, query), "1 and 4 threads differ");
+                }
+                found.len().hash(&mut hashes[0]);
+                found.len().hash(&mut hashes[1]);
+                for Answer { round, station, transfers, minutes, estimated, rides, calls } in found {
+                    let common = (round, station, transfers, minutes, estimated);
+                    (common, rides).hash(&mut hashes[0]);
+                    (common, calls).hash(&mut hashes[1]);
+                }
+            }
+        }
+    }
+}
+
+/// The oracle's timetables, some trains of which are estimated and some stops of which have no departure, drawn from
+/// numbers of its own.
+fn feed_small(block: u64, hashes: &mut [DefaultHasher; 2]) {
+    let mut numbers = Random((block + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+    for index in 0..TIMETABLES_PER_HASH {
+        let timetable = random(&mut numbers);
+        let mut columns = timetable.columns();
+        for quality in &mut columns.trip_quality {
+            if *quality == 0 && numbers.below(8) == 0 {
+                *quality = 1;
+            }
+        }
+        for departure in &mut columns.ev_dep_sec {
+            if numbers.below(40) == 0 {
+                *departure = NO_LEG;
+            }
+        }
+        let queries = DIGEST_SEARCHES.map(|(max_transfers, limit)| Query {
+            start: timetable.start,
+            min_wait_minutes: timetable.min_wait_minutes,
+            max_wait_minutes: timetable.max_wait_minutes,
+            max_transfers,
+            max_journey_minutes: limit,
+        });
+        // Waking threads for timetables this small takes most of the time
+        feed(&columns, TODAY, &queries, index % 20 == 0, hashes);
+    }
+}
+
+/// Large timetables: thousands of trips, or trips of more than 64 stops; some estimated and some with gaps.
+fn feed_large(seed: u64, hashes: &mut [DefaultHasher; 2]) {
+    let mut columns = if seed % 2 == 0 { parts(seed) } else { long_parts(seed, 250, 12 * STOPS_PER_TRIP + 30) };
+    let mut numbers = Random(seed + 5_000);
+    for quality in &mut columns.trip_quality {
+        *quality = [0, 0, 0, 0, 0, 1, 2, 0b100][numbers.below(8) as usize];
+    }
+    for departure in &mut columns.ev_dep_sec {
+        if numbers.below(200) == 0 {
+            *departure = NO_LEG;
+        }
+    }
+    let queries: Vec<Query> = [0, 37, 150]
+        .into_iter()
+        .flat_map(|start| [(0, 180), (5, 60)].into_iter().flat_map(move |(min_wait_minutes, max_wait_minutes)| {
+            DIGEST_SEARCHES.into_iter().map(move |(max_transfers, limit)| Query {
+                start,
+                min_wait_minutes,
+                max_wait_minutes,
+                max_transfers,
+                max_journey_minutes: limit.map(|limit| if limit > 500 { 2_000 } else { limit * 4 }),
+            })
+        }))
+        .collect();
+    feed(&columns, LARGE_TODAY, &queries, true, hashes);
+}
+
+/// Not a check but a record of every answer, to compare an engine with another: run on both, the lines must be equal.
+/// The first hash of a line covers the trains ridden, the second only their stations and times.
+#[test]
+#[ignore = "comparison: cargo test --release -- --ignored --nocapture search::oracle::digest"]
+fn digest() {
+    let number = |name: &str, default: u64| std::env::var(name).map_or(default, |value| value.parse().unwrap());
+    let (blocks, large) = (number("DIGEST_BLOCKS", 24), number("DIGEST_LARGE", 24));
+    let next = std::sync::atomic::AtomicU64::new(0);
+    let done = std::sync::Mutex::new(vec![String::new(); (blocks + large) as usize]);
+    std::thread::scope(|scope| {
+        for _ in 0..std::thread::available_parallelism().map_or(1, usize::from) {
+            scope.spawn(|| loop {
+                let job = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if job >= blocks + large {
+                    break;
+                }
+                let mut hashes = [DefaultHasher::new(), DefaultHasher::new()];
+                let name = if job < blocks {
+                    feed_small(job, &mut hashes);
+                    format!("small {job}")
+                } else {
+                    feed_large(job - blocks, &mut hashes);
+                    format!("large {}", job - blocks)
+                };
+                let [rides, calls] = hashes.map(|hash| hash.finish());
+                done.lock().unwrap()[job as usize] = format!("{name}: {rides:016x} {calls:016x}");
+            });
+        }
+    });
+    for line in done.into_inner().unwrap() {
+        println!("{line}");
     }
 }
