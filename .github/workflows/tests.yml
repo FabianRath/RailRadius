@@ -43,12 +43,16 @@ jobs:
               bash scripts/engine.sh build
           - name: Compile the backend
             run: backend/mvnw -B -q -f backend/pom.xml test-compile
-      - name: Backend tests
-        run: backend/mvnw -B -q -f backend/pom.xml test
+      - parallel:
+          - name: Backend tests
+            run: backend/mvnw -B -q -f backend/pom.xml test
+          # Needs nothing of Java's, and cargo is free once the engine is built
+          - name: Engine unit tests
+            run: bash scripts/engine.sh test
       - parallel:
           # Reads the files the backend's tests leave in backend/target
           - name: Browser engine check
-            run: bash scripts/engine.sh check
+            run: bash scripts/engine.sh check-browser
           - name: Guideline checks
             run: bash scripts/check-guidelines.sh
           # scripts/deploy.sh jar takes the server's library from the run of the commit it deploys: no Rust on the
@@ -62,15 +66,15 @@ jobs:
               retention-days: 90
 
   # Drives the page in Chromium against the mini profile, which Playwright starts on the engine built here (#308)
-  # Two machines, as one's four processors are busy drawing a single map
+  # Three machines, as one's four processors are busy drawing a single map
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
-      # The other part's results are wanted too when one fails
+      # The other parts' results are wanted too when one fails
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -103,7 +107,7 @@ jobs:
               npx playwright install --only-shell chromium
       - name: Browser smoke test
         working-directory: e2e
-        run: npx playwright test --shard=${{ matrix.part }}/2
+        run: npx playwright test --shard=${{ matrix.part }}/3
       - name: Keep the smoke test's report
         if: failure()
         uses: actions/upload-artifact@v7
@@ -122,6 +126,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
+          cache: maven
+          # rail-extract-test packages the backend, which needs more than the backend job's `test`; the second file
+          # gives this job a cache of its own
+          cache-dependency-path: |
+            backend/pom.xml
+            scripts/lib/backend-jar.sh
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
