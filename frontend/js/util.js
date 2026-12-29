@@ -133,9 +133,9 @@ function isOutsideDialog(dialog, event) {
         || event.clientY < rect.top || event.clientY > rect.bottom;
 }
 
-const STATUS_LOGGERS = { error: console.error, warning: console.warn, info: console.log };
+const STATUS_LOGGERS = { error: console.error, info: console.log };
 
-/** type is 'info', 'warning' or 'error'; the message replaces the previous one in the notices over the map. */
+/** type is 'info' or 'error'; the message replaces the previous one in the notices over the map. */
 export function showStatus(type, message) {
     STATUS_LOGGERS[type]('Status:', message);
     const statusMessage = document.getElementById('statusMessage');
