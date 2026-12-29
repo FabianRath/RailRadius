@@ -3,6 +3,7 @@ package com.railradius.service;
 import com.railradius.model.Station;
 import lombok.extern.slf4j.Slf4j;
 
+import java.util.Arrays;
 import java.util.BitSet;
 import java.util.HashMap;
 import java.util.List;
@@ -61,17 +62,19 @@ final class WrongTimes {
         BitSet wrong = new BitSet();
         if (doubtful.isEmpty()) return wrong;
         // A daily train can be several trips, by period or by a clock change, all with the same wrong time
-        Map<Ride, BitSet> tripsByRide = new HashMap<>();
+        Map<Ride, IntList> tripsByRide = new HashMap<>();
         for (int trip = 0; trip < trips.tripCount(); trip++) {
             int current = trip;
             forEachLeg(trip, (edge, seconds) -> {
                 if (!doubtful.get(edge) || !isTooFast(edge, seconds)) return;
-                tripsByRide.computeIfAbsent(new Ride(edge, seconds), k -> new BitSet()).set(current);
+                tripsByRide.computeIfAbsent(new Ride(edge, seconds), k -> new IntList()).add(current);
             });
         }
-        for (BitSet ride : tripsByRide.values()) {
-            ServiceDays days = ride.stream().mapToObj(trips::days).reduce(ServiceDays::union).orElseThrow();
-            if (!RareTrainFilter.runsOftenEnough(days, RareTrainFilter.MIN_RUNNING_DAYS)) wrong.or(ride);
+        for (IntList list : tripsByRide.values()) {
+            int[] sameRide = list.toArray();
+            ServiceDays days = Arrays.stream(sameRide).mapToObj(trips::days).reduce(ServiceDays::union).orElseThrow();
+            if (RareTrainFilter.runsOftenEnough(days, RareTrainFilter.MIN_RUNNING_DAYS)) continue;
+            Arrays.stream(sameRide).forEach(wrong::set);
         }
         return wrong;
     }
