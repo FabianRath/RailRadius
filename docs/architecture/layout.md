@@ -18,7 +18,8 @@ RailRadius/
 │                                     #   railradius-refresh.service, .timer and .env (HOSTING.md)
 ├── frontend/                         # the page: markup, styles, modules, vendored and built assets (architecture/frontend.md)
 ├── e2e/                              # the Playwright smoke test of the page on the mini profile (#308): package.json,
-│                                     #   playwright.config.js (starts the backend), smoke.spec.js; dev only
+│                                     #   playwright.config.js (starts the backend), smoke.spec.js (searches, journeys), controls.spec.js (map, form,
+│                                     #   list), admin.spec.js (dev login, admin tabs), helpers.js; dev only
 ├── engine/                           # the search in Rust (#273), built to WebAssembly for the browser: src/, js/ (the loader
 │                                     #   engine.js with its helper threads, and the build check check.mjs, #10), see ARCHITECTURE.md → Tech stack
 └── backend/
