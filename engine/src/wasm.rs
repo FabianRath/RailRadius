@@ -68,8 +68,8 @@ pub unsafe extern "C" fn load(file_ptr: *mut u8, file_len: usize, today_ptr: *mu
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn search(start_ptr: *mut u8, start_len: usize, max_transfers: i32, min_wait_minutes: i32,
-                         max_wait_minutes: i32, mode_ptr: *mut u8, mode_len: usize, horizon_ptr: *mut u8,
-                         horizon_len: usize, max_journey_minutes: i32) -> i32 {
+                                max_wait_minutes: i32, mode_ptr: *mut u8, mode_len: usize, horizon_ptr: *mut u8,
+                                horizon_len: usize, max_journey_minutes: i32) -> i32 {
     // SAFETY: the caller's contract
     let (start, mode, horizon) =
         unsafe { (text(start_ptr, start_len), text(mode_ptr, mode_len), text(horizon_ptr, horizon_len)) };

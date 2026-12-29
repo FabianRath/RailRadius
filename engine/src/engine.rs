@@ -116,8 +116,8 @@ impl Engine {
         Ok(())
     }
 
-    /// Searches as the server's stream does: `on_round` gets the rows ([`Scratch::rows`], a station by its number in the
-    /// region) of the stations each round shows for the first time, or of all at once if the last search found them.
+    /// Searches as the server's stream does: `on_round` gets the rows ([`Scratch::rows`], a station by its number in
+    /// the region) of the stations each round shows for the first time, or of all at once if the last search found them.
     /// Answers how many it showed in all.
     pub fn search(&mut self, options: Options, on_round: &mut dyn FnMut(&[u32])) -> Result<usize, String> {
         self.loaded()?.search(options, on_round)

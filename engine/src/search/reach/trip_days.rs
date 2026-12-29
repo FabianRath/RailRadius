@@ -1,6 +1,6 @@
 //! The first pass's trips: from which stop on which days are settled, and which this round reached. Both only grow
-//! along a trip, so each is a few steps: the stop a step begins at and the days up to there. A trip's state is one cache
-//! line; those that need more steps get days per stop.
+//! along a trip, so each is a few steps: the stop a step begins at and the days up to there. A trip's state is one
+//! cache line; those that need more steps get days per stop.
 
 use super::{PART_TRIPS, Piece};
 use crate::search::common::{SETTLED_STEPS, UNUSED, last_step, make_room};

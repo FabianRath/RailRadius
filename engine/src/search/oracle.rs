@@ -324,8 +324,8 @@ fn journey(timetable: &Timetable, rides: &[Taken], station: usize) -> Result<(i6
     Ok((minutes, days))
 }
 
-/// Whether a train of the mode, or of any, leaves the board stop's station when it does and is then at the alight stop's
-/// when it is, and passengers may get on and off there.
+/// Whether a train of the mode, or of any, leaves the board stop's station when it does and is then at the alight
+/// stop's when it is, and passengers may get on and off there.
 fn runs(timetable: &Timetable, board: &Stop, alight: &Stop, day: i32, all_modes: bool) -> bool {
     timetable.trains.iter().filter(|train| (all_modes || timetable.rides(train)) && train.runs_on(day)).any(|train| {
         // The ridden train itself counts at any visit
