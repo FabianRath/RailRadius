@@ -166,7 +166,7 @@ class ReachabilityServiceTest {
     private static List<String> reachedStations(TransitGraph graph, String start) {
         List<String> reached = new ArrayList<>();
         GtfsTestFixtures.liveResult(graph, start, MAX_TRANSFERS_ANYWHERE)
-                .forEachStation((stopId, paths) -> reached.add(stopId));
+                .forEachStation((stopId, path) -> reached.add(stopId));
         return reached;
     }
 
@@ -1052,7 +1052,7 @@ class ReachabilityServiceTest {
 
         graph.serve(GtfsTestFixtures.network(dir.resolve("after"), "omega").servedData(graph.todayEpochDay()));
 
-        CompactResult.PathSummary path = result.paths("alpha:A2").getFirst();
+        CompactResult.PathSummary path = result.path("alpha:A2").orElseThrow();
         assertThat(new JourneyLegBuilder().toSummary(result.served(), "alpha:A2", path, NetworkMode.LIVE))
                 .map(ReachableStationSummary::getStopName).contains("Alpha North");
     }

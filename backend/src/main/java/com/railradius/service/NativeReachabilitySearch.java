@@ -73,7 +73,7 @@ public class NativeReachabilitySearch {
             }
             NativeEngine.Result found = search.result();
             CompactResult result = new CompactResult(served, graph, todayEpochDay, options.horizon(),
-                    options.startId(), found.labels(), found.chosen(), options.maxTransfers());
+                    options.startId(), found.labels(), found.labelOfStation(), options.maxTransfers());
             log.info("  Search stats (native): {} stations; {} ms, result {}", result.stationCount(),
                     millisSince(startNanos), String.format("%.2f MB", result.sizeBytes() / 1e6));
             return result;

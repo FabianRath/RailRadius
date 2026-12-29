@@ -98,14 +98,14 @@ class ReachabilityCacheTest {
         ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(graph);
         GtfsTestFixtures.dataService(dir, graph, cache, "eta").loadFromFiles();
         store(graph, cache, etaKey(1));
-        assertThat(cache.get(etaKey(1)).orElseThrow().paths("eta:H2")).isNotEmpty();
+        assertThat(cache.get(etaKey(1)).orElseThrow().path("eta:H2")).isPresent();
 
         now.set(NEXT_DAY);
 
         assertThat(cache.contains(etaKey(1))).as("also asked by the warmer").isFalse();
         assertThat(cache.contains(etaKey(0))).as("cut down from it").isFalse();
         store(graph, cache, etaKey(1));
-        assertThat(cache.get(etaKey(1)).orElseThrow().paths("eta:H2")).as("searched again").isEmpty();
+        assertThat(cache.get(etaKey(1)).orElseThrow().path("eta:H2")).as("searched again").isEmpty();
     }
 
     // Else the results of one day would hold the places of the next day's until each is pushed out

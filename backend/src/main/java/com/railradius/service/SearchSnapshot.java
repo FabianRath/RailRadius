@@ -104,12 +104,10 @@ final class SearchSnapshot {
                         SearchOptions.DEFAULT_MAX_TRANSFER_MINUTES, mode, horizon);
                 CompactResult result =
                         search.search(options, NativeReachabilitySearch.NO_DEADLINE, roundPaths -> {});
-                Map<String, List<CompactResult.PathSummary>> pathsByStation = new TreeMap<>();
-                result.forEachStation(pathsByStation::put);
-                for (Map.Entry<String, List<CompactResult.PathSummary>> station : pathsByStation.entrySet()) {
-                    for (CompactResult.PathSummary path : station.getValue()) {
-                        out.write(line(result, startId, station.getKey(), path) + "\n");
-                    }
+                Map<String, CompactResult.PathSummary> pathByStation = new TreeMap<>();
+                result.forEachStation(pathByStation::put);
+                for (Map.Entry<String, CompactResult.PathSummary> station : pathByStation.entrySet()) {
+                    out.write(line(result, startId, station.getKey(), station.getValue()) + "\n");
                 }
             }
         }

@@ -150,13 +150,13 @@ final class GtfsTestFixtures {
         return IntStream.range(0, store.tripCount()).filter(trip -> store.tripId(trip).equals(tripId));
     }
 
-    static Map<String, List<JourneyValue>> journeys(CompactResult result) {
-        Map<String, List<JourneyValue>> journeys = new HashMap<>();
-        result.forEachStation((stationId, paths) -> journeys.put(stationId, paths.stream()
-                .map(path -> result.journey(stationId, path.transfers()))
-                .map(journey -> new JourneyValue(journey.path(), journey.runningDays() == ServiceDays.EVERY_DAY,
-                        journey.runningDays().epochDays().boxed().toList()))
-                .toList()));
+    static Map<String, JourneyValue> journeys(CompactResult result) {
+        Map<String, JourneyValue> journeys = new HashMap<>();
+        result.forEachStation((stationId, path) -> {
+            CompactResult.Journey journey = result.journey(stationId, path.transfers());
+            journeys.put(stationId, new JourneyValue(journey.path(), journey.runningDays() == ServiceDays.EVERY_DAY,
+                    journey.runningDays().epochDays().boxed().toList()));
+        });
         return journeys;
     }
 
