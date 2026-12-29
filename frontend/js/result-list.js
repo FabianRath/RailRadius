@@ -2,8 +2,9 @@
 // and filtering are in result-list-rules.js; picking a station opens its connection as a click on its dot does.
 import { listedStations, SORT_ORDERS } from './result-list-rules.js';
 import { isListShown, showStationList } from './station-details.js';
-import { changesText, countryBadgeHtml, durationText, escapeHtml, untimedBadgeHtml } from './util.js';
-import { MAX_TRANSFER_LEVEL } from './map.js';
+import {
+    changesText, countryBadgeHtml, durationText, escapeHtml, transferLevel, untimedBadgeHtml
+} from './util.js';
 import { t } from './i18n.js';
 import { localStationName, stationName } from './station-names.js';
 import { shownWithTimes } from './reachability.js';
@@ -117,7 +118,7 @@ function dotHtml(station, level) {
 }
 
 function rowHtml(station) {
-    const level = Math.min(station.transfers, MAX_TRANSFER_LEVEL);
+    const level = transferLevel(station.transfers);
     const local = localStationName(station.stopId, station.stopName);
     return `<button type="button" class="result-row" data-id="${escapeHtml(station.stopId)}">`
         + dotHtml(station, level)

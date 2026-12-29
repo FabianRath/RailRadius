@@ -1,11 +1,11 @@
 import { fetchJourney, openReachabilityStream } from './api.js';
 import { labelsWith } from './station-labels.js';
 import { stationsOfEvent } from './stream-rules.js';
-import { addReachableStations, clearReachableStations, fitToPoints, hasCoordinates, setStartStation } from './map.js';
+import { addReachableStations, clearReachableStations, fitToPoints, setStartStation } from './map.js';
 import { checkQuery, readQuery } from './query-form.js';
 import { hasTimes, HORIZONS, requestParamsOf } from './query.js';
 import { timetableToday } from './running-days.js';
-import { clearStatus, fmtChanges, showStatus } from './util.js';
+import { clearStatus, fmtChanges, hasCoordinates, showStatus } from './util.js';
 import { isUpdatingTimetables } from './server-status.js';
 import { dismissIntroHint } from './intro-hint.js';
 import { writeDeepLink } from './deep-link.js';

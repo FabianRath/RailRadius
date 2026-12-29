@@ -2,12 +2,11 @@
 // The column also holds the list of reached stations (#252, result-list.js); a station picked there, or on the map
 // while the list is open, shows a back button that returns to the list as it was left.
 import {
-    changesText, countryBadgeHtml, durationText, escapeHtml, fmtGtfsClock, untimedBadgeHtml
+    changesText, countryBadgeHtml, durationText, escapeHtml, fmtGtfsClock, hasCoordinates, transferLevel,
+    untimedBadgeHtml
 } from './util.js';
 import { icon } from './icons.js';
-import {
-    clearJourney, fitToPoints, hasCoordinates, markStation, MAX_TRANSFER_LEVEL, showJourney
-} from './map.js';
+import { clearJourney, fitToPoints, markStation, showJourney } from './map.js';
 import { journeyRoute } from './journey.js';
 import { getStation, shownHorizon, shownWithTimes } from './reachability.js';
 import {
@@ -230,7 +229,7 @@ function legsHtml(legs, withTrainDays) {
 function trainLegHtml(leg, trainIndex, withTrainDays) {
     const sub = [leg.headsign && t('journey.towards', { headsign: leg.headsign }), leg.operator].filter(Boolean).join(' · ');
     // Same index journeyRoute gives the train's line, so the badge matches its colour on the map
-    const level = Math.min(trainIndex, MAX_TRANSFER_LEVEL);
+    const level = transferLevel(trainIndex);
     // The badge gets its own line under the station: beside it, a long train name squeezed the station name (#197)
     const from = `<span class="journey-from">${escapeHtml(stationName(leg.fromStopId, leg.fromStation))}</span>`
         + countryBadgeHtml(leg.fromCountry)

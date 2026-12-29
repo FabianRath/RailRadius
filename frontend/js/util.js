@@ -1,5 +1,16 @@
 import { t } from './i18n.js';
 
+// The highest number of changes with a dot colour and size of its own; journeys with more count as this
+export const MAX_TRANSFER_LEVEL = 5;
+
+export function transferLevel(changes) {
+    return Math.min(changes, MAX_TRANSFER_LEVEL);
+}
+
+export function hasCoordinates(lat, lon) {
+    return lat != null && lon != null;
+}
+
 export function fmtMins(mins) {
     const hours = Math.floor(mins / 60), minutes = mins % 60;
     if (hours === 0) return t('duration.minutes', { minutes });

@@ -1,14 +1,13 @@
 import { Map, Marker, Popup, LngLatBounds, NavigationControl, addProtocol }
     from '../vendor/v2/maplibre-gl/maplibre-gl.mjs';
 import { MAP_STYLE_URL, MAP_CENTER, MAP_ZOOM } from './config.js';
-import { cssVar, escapeHtml } from './util.js';
+import { cssVar, escapeHtml, hasCoordinates, MAX_TRANSFER_LEVEL, transferLevel } from './util.js';
 import { t } from './i18n.js';
 import { withLatinLabels } from './map-labels.js';
 import { railTileSource } from './rail-tiles.js';
 import { fitPadding } from './fit-rules.js';
 import { stationName } from './station-names.js';
 
-export const MAX_TRANSFER_LEVEL = 5;
 // The reachable stations have a source and a dot layer per transfer level: a round of the search reaches one level, so
 // only that round's stations are copied to MapLibre's workers and laid out, not all found so far
 const LEVELS = Array.from({ length: MAX_TRANSFER_LEVEL + 1 }, (_, level) => level);
@@ -110,6 +109,8 @@ let hoveredStopId = null;
 let markedStopId = null;
 let hoverLabel = null;
 
+export { hasCoordinates };
+
 /** Adds a button under the zoom buttons, styled like them. */
 export function addMapButton(button) {
     const group = document.createElement('div');
@@ -140,10 +141,6 @@ export function initMap(containerId, railTiles) {
         addDataLayers();
         resolve();
     }));
-}
-
-export function hasCoordinates(lat, lon) {
-    return lat != null && lon != null;
 }
 
 function withoutClutter(style) {
@@ -441,7 +438,7 @@ function pointFeature(lon, lat, properties) {
 export function addReachableStations(stations) {
     for (const s of stations) {
         if (!hasCoordinates(s.latitude, s.longitude)) continue;
-        const level = Math.min(s.transfers, MAX_TRANSFER_LEVEL);
+        const level = transferLevel(s.transfers);
         const estimatedOnly = s.estimatedOnly === true;
         reachableNames[s.stopId] = stationName(s.stopId, s.stopName);
         reachableFeatures[level].push(pointFeature(s.longitude, s.latitude,
