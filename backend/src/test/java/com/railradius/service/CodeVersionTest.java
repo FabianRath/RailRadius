@@ -36,30 +36,40 @@ class CodeVersionTest {
 
     @Test
     void aChangeInAHelperOfTheToolIsAnotherVersionAndOneElsewhereIsNot() throws Exception {
-        String version = versionAfterAChangeIn(null);
+        Path classes = copyOfOurClasses();
+        String version = trackToolVersion(classes);
 
-        assertThat(versionAfterAChangeIn("OsmPbfReader")).isNotEqualTo(version);
-        assertThat(versionAfterAChangeIn("StationNameSources")).isEqualTo(version);
+        assertThat(versionWithChanged(classes, "OsmPbfReader")).isNotEqualTo(version);
+        assertThat(versionWithChanged(classes, "StationNameSources")).isEqualTo(version);
     }
 
-    /** The track tool's version when loaded from a copy of our classes in which a string of this class is another. */
-    private String versionAfterAChangeIn(String changedClass) throws Exception {
-        Path classes = Files.createTempDirectory(tempDir, "classes");
-        Path service = Files.createDirectories(classes.resolve("com/railradius/service"));
-        Files.createDirectories(classes.resolve("com/railradius/util"));
+    private Path copyOfOurClasses() throws Exception {
+        Path classes = tempDir.resolve("classes");
         Path ours = Path.of(BuildStamp.class.getProtectionDomain().getCodeSource().getLocation().toURI());
-        for (String folder : new String[] {"service", "util"}) {
-            try (var files = Files.newDirectoryStream(ours.resolve("com/railradius").resolve(folder), "*.class")) {
+        for (String folder : new String[] {"com/railradius/service", "com/railradius/util"}) {
+            Files.createDirectories(classes.resolve(folder));
+            try (var files = Files.newDirectoryStream(ours.resolve(folder), "*.class")) {
                 for (Path file : files) {
-                    Files.copy(file, classes.resolve("com/railradius").resolve(folder).resolve(file.getFileName()));
+                    Files.copy(file, classes.resolve(folder).resolve(file.getFileName()));
                 }
             }
         }
-        if (changedClass != null) {
-            Path file = service.resolve(changedClass + ".class");
-            String bytes = Files.readString(file, StandardCharsets.ISO_8859_1);
-            Files.writeString(file, bytes.replace("LineNumberTable", "LineNumberTabla"), StandardCharsets.ISO_8859_1);
-        }
+        return classes;
+    }
+
+    /** The track tool's version with a string of this class of the copy another, which is put back afterwards. */
+    private static String versionWithChanged(Path classes, String changedClass) throws Exception {
+        Path file = classes.resolve("com/railradius/service").resolve(changedClass + ".class");
+        byte[] original = Files.readAllBytes(file);
+        String bytes = new String(original, StandardCharsets.ISO_8859_1);
+        Files.writeString(file, bytes.replace("LineNumberTable", "LineNumberTabla"), StandardCharsets.ISO_8859_1);
+        String version = trackToolVersion(classes);
+        Files.write(file, original);
+        return version;
+    }
+
+    /** The track tool's version when loaded from these classes. */
+    private static String trackToolVersion(Path classes) throws Exception {
         try (URLClassLoader loader = new URLClassLoader(new URL[] {classes.toUri().toURL()},
                 ClassLoader.getPlatformClassLoader())) {
             return CodeVersion.of(loader.loadClass(TrackNetworkExtract.class.getName()));

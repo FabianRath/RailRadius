@@ -4,7 +4,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.BitSet;
@@ -47,13 +46,7 @@ class RailServicesTest {
     }
 
     private RailServices read(Map<String, String> files) throws IOException {
-        Path folder = Files.createDirectory(tempDir.resolve("feed"));
-        for (Map.Entry<String, String> file : files.entrySet()) {
-            Files.writeString(folder.resolve(file.getKey()), file.getValue());
-        }
-        Path zip = tempDir.resolve("feed.zip");
-        GtfsTestFixtures.zipFolder(folder, zip);
-        try (ZipFile zipFile = new ZipFile(zip.toFile())) {
+        try (ZipFile zipFile = new ZipFile(GtfsTestFixtures.zipOf(tempDir, files).toFile())) {
             return RailServices.read(zipFile, "feed");
         }
     }

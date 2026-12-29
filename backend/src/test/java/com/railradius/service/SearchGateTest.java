@@ -8,7 +8,8 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import static com.railradius.service.HeldPermit.TIMEOUT;
+import static com.railradius.service.Eventually.TIMEOUT;
+import static com.railradius.service.Eventually.resultOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -25,7 +26,7 @@ class SearchGateTest {
             assertThat(waiting.isDone()).isFalse();
         }
 
-        assertThat(waiting.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isEqualTo("searched");
+        assertThat(resultOf(waiting)).isEqualTo("searched");
     }
 
     @Test
@@ -57,7 +58,7 @@ class SearchGateTest {
             assertThat(queued.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
         }
 
-        assertThat(waiting.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isEqualTo("searched");
+        assertThat(resultOf(waiting)).isEqualTo("searched");
     }
 
     @Test

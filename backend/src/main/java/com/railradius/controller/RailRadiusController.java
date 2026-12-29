@@ -6,6 +6,7 @@ import com.railradius.dto.BrowserSearchReport;
 import com.railradius.dto.Coverage;
 import com.railradius.dto.ReachableStation;
 import com.railradius.dto.RideListJourneyRequest;
+import com.railradius.dto.StationSearchResult;
 import com.railradius.model.Station;
 import com.railradius.service.BrowserDataManifest;
 import com.railradius.service.NetworkMode;
@@ -41,6 +42,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 
 @RestController
@@ -192,14 +194,13 @@ public class RailRadiusController {
     }
 
     @GetMapping("/stations/search")
-    public ResponseEntity<List<StationSearchResult>> searchStations(
+    public List<StationSearchResult> searchStations(
             @RequestParam("q") String query,
             @RequestParam(value = "limit", defaultValue = "50") int limit,
             @RequestParam(value = "mode", required = false) String mode) {
         NetworkMode networkMode = NetworkMode.parse(mode);
         List<Station> stations = stationSearchIndex.search(query, limit, networkMode);
-        
-        List<StationSearchResult> results = stations.stream()
+        return stations.stream()
                 .map(station -> new StationSearchResult(
                         station.getId(),
                         station.getName(),
@@ -209,22 +210,16 @@ public class RailRadiusController {
                         transitGraph.stoppingTripCount(station.getId(), networkMode)
                 ))
                 .toList();
-        
-        return ResponseEntity.ok(results);
     }
-    
+
     @GetMapping("/stations/{id}")
     public ResponseEntity<Station> getStation(@PathVariable String id) {
-        Station station = transitGraph.getStation(id);
-        if (station == null) {
-            return ResponseEntity.notFound().build();
-        }
-        return ResponseEntity.ok(station);
+        return ResponseEntity.of(Optional.ofNullable(transitGraph.getStation(id)));
     }
     
     @GetMapping("/stats")
-    public ResponseEntity<Map<String, Object>> getStats() {
-        return ResponseEntity.ok(servedSummaries.stats());
+    public Map<String, Object> getStats() {
+        return servedSummaries.stats();
     }
     
     /**
@@ -303,14 +298,4 @@ public class RailRadiusController {
                 "dataLoaded", dataLoaded
         ));
     }
-    
-    public record StationSearchResult(
-            String id,
-            String name,
-            Double latitude,
-            Double longitude,
-            String country,
-            // Trips that stop at the station
-            int connections
-    ) {}
 }

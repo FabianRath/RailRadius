@@ -59,8 +59,8 @@ class BinaryCacheStoreTest {
         TimetableStore parsedStore = parsed.timetableStore();
         for (int trip = 0; trip < parsedStore.tripCount(); trip++) {
             String tripId = parsedStore.tripId(trip);
-            assertThat(GtfsTestFixtures.tripInfo(restored.served(), tripId)).as(tripId)
-                    .isEqualTo(GtfsTestFixtures.tripInfo(parsed.served(), tripId));
+            assertThat(restored.timetableStore().tripId(trip)).isEqualTo(tripId);
+            assertThat(restored.served().tripInfo(trip)).as(tripId).isEqualTo(parsed.served().tripInfo(trip));
         }
     }
 

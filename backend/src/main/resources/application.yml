@@ -4,7 +4,7 @@ server:
   # proxy set "native" (RAILRADIUS_FORWARD_HEADERS_STRATEGY), or every visitor shares the proxy's budget. Never set it
   # without a proxy that overwrites X-Forwarded-For: clients could then pick any IP
   forward-headers-strategy: ${RAILRADIUS_FORWARD_HEADERS_STRATEGY:none}
-  # The browser engine's search.wasm (#12) goes out gzipped: 0.08 instead of 0.22 MB; the browser data file is gzipped
+  # The browser engine's search.wasm (#12) goes out gzipped: 0.14 instead of 0.39 MB; the browser data file is gzipped
   # already, and so are the rail tiles (#173), sent as stored. JSON such as the station labels (#108) shrinks to about a
   # quarter (dev data: 72 instead of 277 KB), the page's own files to a fifth to a third and the SSE stream
   # (text/event-stream) to a fifth. Tomcat flushes the gzip with every event, so each round still arrives at once
@@ -190,8 +190,3 @@ management:
         # Nothing else (env, beans, heapdump, ...) is opened by accident. metrics: aggregates only, never per client
         # (#314); the proxy keeps it off the internet, so it is read through the admin's SSH tunnel
         include: health,metrics
-
-logging:
-  level:
-    root: INFO
-    com.railradius: INFO
