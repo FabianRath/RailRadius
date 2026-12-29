@@ -151,28 +151,31 @@ fn end_pieces(pieces: &mut [Piece], first: usize, stop_count: u8) {
 
 impl TripDays {
     pub fn new(table: &Timetable) -> TripDays {
-        let trips = (0..table.ridden_trips)
-            .map(|trip| Days {
-                runs: table.days(trip),
-                settled_days: [0; SETTLED_STEPS],
-                round_days: [0; ROUND_STEPS],
-                settled_stop: [UNUSED; SETTLED_STEPS],
-                round_stop: [UNUSED; ROUND_STEPS],
-                stop_count: table.stop_count[trip],
-                search: 0,
-                per_stop: false,
-            })
-            .collect();
         let stops = (0..table.ridden_trips.div_ceil(PART_TRIPS)).map(|_| Vec::new()).collect();
-        TripDays { trips, search: 0, stops }
+        TripDays { trips: Vec::new(), search: 0, stops }
     }
 
-    /// Frees the days per stop; the next search starts with none.
+    /// Frees the trips and their days per stop; the next search makes them anew.
     pub fn give_back(&mut self) {
+        self.trips = Vec::new();
         self.stops.iter_mut().for_each(|stops| *stops = Vec::new());
     }
 
-    pub fn start_search(&mut self) {
+    pub fn start_search(&mut self, table: &Timetable) {
+        if self.trips.is_empty() {
+            self.trips = (0..table.ridden_trips)
+                .map(|trip| Days {
+                    runs: table.days(trip),
+                    settled_days: [0; SETTLED_STEPS],
+                    round_days: [0; ROUND_STEPS],
+                    settled_stop: [UNUSED; SETTLED_STEPS],
+                    round_stop: [UNUSED; ROUND_STEPS],
+                    stop_count: table.stop_count[trip],
+                    search: 0,
+                    per_stop: false,
+                })
+                .collect();
+        }
         self.stops.iter_mut().for_each(Vec::clear);
         self.search = self.search.wrapping_add(1);
         if self.search == 0 {
