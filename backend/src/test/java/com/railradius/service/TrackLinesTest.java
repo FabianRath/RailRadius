@@ -4,7 +4,12 @@ import com.railradius.dto.JourneyLeg;
 import com.railradius.dto.ReachableStation;
 import com.railradius.model.Station;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.nio.channels.FileChannel;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.List;
 import java.util.Map;
 
@@ -87,6 +92,41 @@ class TrackLinesTest {
         GtfsTestFixtures.NO_TRACK_LINES.addTo(journey, STATIONS::get);
 
         assertThat(journey.getLegs().getFirst().getTrack()).isNull();
+    }
+
+    @Test
+    void aNetworkReadFromItsFileServesAsOneBuiltInPlace(@TempDir Path dir) throws IOException {
+        TrackLines lines = new TrackLines(writtenBend(dir).toString(), 10);
+
+        lines.checkCoverage(STATIONS.values());
+
+        assertThat(lines.coverage(STATIONS.values())).isCloseTo(2.0 / 3, within(1e-9));
+        assertThat(lines.lineBetween(STATIONS.get("t:A"), STATIONS.get("t:C"))).isPresent();
+    }
+
+    @Test
+    void aDamagedOrMissingFileLeavesTheLegsWithoutTrack(@TempDir Path dir) throws IOException {
+        Path damaged = writtenBend(dir);
+        try (FileChannel channel = FileChannel.open(damaged, StandardOpenOption.WRITE)) {
+            channel.truncate(channel.size() - 1);
+        }
+
+        for (Path file : List.of(damaged, dir.resolve("missing.bin"))) {
+            TrackLines lines = new TrackLines(file.toString(), 10);
+            ReachableStation journey = journey(List.of("t:A", "t:C"), train("t:A", "t:C"));
+
+            lines.checkCoverage(STATIONS.values());
+            lines.addTo(journey, STATIONS::get);
+
+            assertThat(journey.getLegs().getFirst().getTrack()).as(file.toString()).isNull();
+            assertThat(lines.lineBetween(STATIONS.get("t:A"), STATIONS.get("t:C"))).isEmpty();
+        }
+    }
+
+    private static Path writtenBend(Path dir) throws IOException {
+        Path file = dir.resolve("rail-tracks.bin");
+        TrackTestNetworks.bendTrack().write(file, new byte[BinaryBlocks.HASH_BYTES]);
+        return file;
     }
 
     private static ReachableStation journey(List<String> path, JourneyLeg... legs) {
