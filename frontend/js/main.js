@@ -29,17 +29,20 @@ let selectedStation = null;
 // The admin panel's module, loaded and set up at the first dev login
 let adminPanel;
 
+async function loadAdminPanel() {
+    const admin = await import('./admin-panel.js');
+    admin.initAdminPanel();
+    return admin;
+}
+
 function openAdminPanel() {
-    adminPanel ??= import('./admin-panel.js').then(panel => {
-        panel.initAdminPanel();
-        return panel;
-    });
-    adminPanel.then(panel => panel.showAdminEntry());
+    adminPanel ??= loadAdminPanel();
+    adminPanel.then(admin => admin.showAdminEntry());
 }
 
 // Chained on the same load, so a logout during it still ends the login
 function closeAdminPanel() {
-    adminPanel?.then(panel => panel.hideAdminPanel());
+    adminPanel?.then(admin => admin.hideAdminPanel());
 }
 
 applyInitialLanguage();
