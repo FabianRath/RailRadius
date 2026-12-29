@@ -42,7 +42,8 @@ public class TrackLines {
 
     // Read beside the store, so a start waits for the longer of the two only. Gives null without a network
     private final Step<TrackNetwork> loading;
-    private final Cache<StopPair, Optional<float[][]>> lines;
+    // Each line as lon, lat in turn: as points of two floats each it took three times the heap
+    private final Cache<StopPair, Optional<float[]>> lines;
 
     @Autowired
     public TrackLines(@Value("${railradius.tracks.file:data/rail-tracks.bin}") String file,
@@ -125,7 +126,25 @@ public class TrackLines {
 
     private float[][] line(Station from, Station to) {
         if (!hasCoordinates(from) || !hasCoordinates(to)) return null;
-        return lines.get(pairOf(from, to), this::route).orElse(null);
+        return lines.get(pairOf(from, to), pair -> route(pair).map(TrackLines::packed))
+                .map(TrackLines::unpacked).orElse(null);
+    }
+
+    private static float[] packed(float[][] line) {
+        float[] packed = new float[2 * line.length];
+        for (int i = 0; i < line.length; i++) {
+            packed[2 * i] = line[i][0];
+            packed[2 * i + 1] = line[i][1];
+        }
+        return packed;
+    }
+
+    private static float[][] unpacked(float[] packed) {
+        float[][] line = new float[packed.length / 2][];
+        for (int i = 0; i < line.length; i++) {
+            line[i] = new float[] {packed[2 * i], packed[2 * i + 1]};
+        }
+        return line;
     }
 
     /**

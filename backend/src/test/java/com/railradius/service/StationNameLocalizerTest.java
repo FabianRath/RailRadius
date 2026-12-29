@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +46,15 @@ class StationNameLocalizerTest {
         assertThat(localizer.languages()).isEmpty();
         assertThat(localizer.names(graph.getAllStations().values(), "en"))
                 .isEqualTo(Map.of("omega:O6", "Beograd tsentar"));
+    }
+
+    // The served answers are built from it after the start, so it must not fail them
+    @Test
+    void aFileWithoutOneOfItsFieldsCountsAsUnreadable() throws IOException {
+        Path file = Files.writeString(tempDir.resolve("station-names.json"),
+                "{\"languages\": [\"de\", \"en\"], \"stations\": []}");
+
+        assertThat(StationNameLocalizer.read(file).languages()).isEmpty();
     }
 
     @Test

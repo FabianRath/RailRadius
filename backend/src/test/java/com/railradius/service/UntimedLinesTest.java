@@ -71,8 +71,8 @@ class UntimedLinesTest {
     void onlyStationsNoTimetabledPathReachesWithAsFewChangesAreMarked() {
         CompactResult result = new NetworkReachSearch(graph).search("alpha:A1", MAX_TRANSFERS, round -> { });
 
-        List<ReachableStationSummary> shown =
-                new ShownStations("alpha:A1", new JourneyLegBuilder(), NetworkMode.NETWORK).newInResult(result);
+        ShownStations stations = new ShownStations("alpha:A1", new JourneyLegBuilder(), NetworkMode.NETWORK);
+        List<ReachableStationSummary> shown = stations.newInResult(result).stream().map(stations::summary).toList();
 
         assertThat(shown).extracting(ReachableStationSummary::getStopId, ReachableStationSummary::getUntimed)
                 .containsExactlyInAnyOrder(tuple("alpha:A2", null), tuple("beta:B1", null), tuple("beta:B2", null),
@@ -152,6 +152,15 @@ class UntimedLinesTest {
             assertThat(network.addedStations()).isEmpty();
             assertThat(network.tripCount()).isEqualTo(graph.timetableStore().tripCount());
         }
+    }
+
+    @Test
+    void theStationsOfTheirOwnGetTheirCountry() {
+        LineNetwork network = new UntimedLines(LINES, GtfsTestFixtures.worldCountryLocator())
+                .joinedTo(List.copyOf(graph.getAllStations().values()), graph.timetableStore());
+
+        assertThat(network.addedStations()).extracting(Station::getId, Station::getCountry)
+                .containsExactlyInAnyOrder(tuple("osm:2", "AT"), tuple("osm:3", "AT"), tuple("osm:6", "HU"));
     }
 
     private Map<String, Integer> transfers(String startId, NetworkMode mode) {

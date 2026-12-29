@@ -94,26 +94,22 @@ public class JourneyLegBuilder {
     }
 
     /**
-     * The station and the path's transfers, and in a mode with times its duration, without the journey; empty if the
-     * station is unknown.
+     * The station and the path's transfers, and in a mode with times its duration, without the journey.
      */
-    public Optional<ReachableStationSummary> toSummary(ServedGraph graph, String stopId,
-                                                       CompactResult.PathSummary path, NetworkMode mode) {
-        Station station = graph.station(stopId);
-        if (station == null) return Optional.empty();
+    ReachableStationSummary toSummary(Station station, CompactResult.PathSummary path, NetworkMode mode) {
         ReachableStationSummary.ReachableStationSummaryBuilder summary = ReachableStationSummary.builder()
-                .stopId(stopId)
+                .stopId(station.getId())
                 .stopName(station.getName())
                 .country(station.getCountry())
                 .latitude(station.getLatitude())
                 .longitude(station.getLongitude())
                 .transfers(path.transfers())
                 .untimed(path.untimed() ? Boolean.TRUE : null);
-        if (!mode.hasTimes()) return Optional.of(summary.build());
-        return Optional.of(summary
+        if (!mode.hasTimes()) return summary.build();
+        return summary
                 .totalDurationMinutes(path.durationMinutes())
                 .estimatedOnly(path.estimated() ? Boolean.TRUE : null)
-                .build());
+                .build();
     }
 
     /**

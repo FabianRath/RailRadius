@@ -4,7 +4,10 @@ import com.railradius.dto.Coverage;
 import com.railradius.dto.StationLabel;
 import com.railradius.util.BestGzipOutputStream;
 import com.railradius.util.ContentVersion;
-import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -13,18 +16,21 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.lang.ref.WeakReference;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
  * The public answers that go over every station: built once per served graph, as they change only with it, and not
  * on each request, which anyone could repeat without limit (GHSA-5j94-x6fm-55g4).
  */
+@Slf4j
 @Service
-@RequiredArgsConstructor
 public class ServedSummaries {
 
     // No language of the name data, so names are only romanized
@@ -32,11 +38,24 @@ public class ServedSummaries {
 
     private final TransitGraph transitGraph;
     private final JsonMapper jsonMapper;
-    private final StationNameLocalizer stationNameLocalizer;
+    // Asked once per build and not kept, as the name data is needed only then
+    private final Supplier<StationNameLocalizer> nameLocalizer;
     private volatile Summaries summaries;
     private LabelsFile allLabels;
 
     private record LabelsFile(WeakReference<ServedGraph> graph, JsonFile file) {}
+
+    @Autowired
+    public ServedSummaries(TransitGraph transitGraph, JsonMapper jsonMapper,
+                           @Value("${railradius.station-names.file:data/station-names.json}") String namesFile) {
+        this(transitGraph, jsonMapper, () -> StationNameLocalizer.read(Path.of(namesFile)));
+    }
+
+    ServedSummaries(TransitGraph transitGraph, JsonMapper jsonMapper, Supplier<StationNameLocalizer> nameLocalizer) {
+        this.transitGraph = transitGraph;
+        this.jsonMapper = jsonMapper;
+        this.nameLocalizer = nameLocalizer;
+    }
 
     /**
      * A JSON answer ready to send, also gzipped, named by its content's version.
@@ -50,6 +69,16 @@ public class ServedSummaries {
     private record Summaries(WeakReference<ServedGraph> graph, Map<String, Object> stats,
                              Map<NetworkMode, Coverage> coverages, Map<String, JsonFile> regionLabels,
                              Map<String, JsonFile> stationNames, JsonFile romanizedNames) {}
+
+    /**
+     * Builds the summaries of the served graph off the caller's thread, so the first visitor after a start or reload
+     * does not wait for them. A request that comes meanwhile waits for this build instead of starting its own.
+     */
+    @Async
+    public CompletableFuture<Void> prepare() {
+        current();
+        return CompletableFuture.completedFuture(null);
+    }
 
     public Map<String, Object> stats() {
         return current().stats();
@@ -117,15 +146,18 @@ public class ServedSummaries {
         ServedGraph graph = transitGraph.served();
         Summaries known = summaries;
         if (known != null && known.graph().get() == graph) return known;
-        // Built from the graph served now; should a reload replace it meanwhile, the next request builds again
+        // Built from the graph served now; should a reload replace it meanwhile, the next call builds again
+        long startMs = System.currentTimeMillis();
+        StationNameLocalizer localizer = nameLocalizer.get();
         Map<String, JsonFile> stationNames = new HashMap<>();
-        for (String language : stationNameLocalizer.languages()) {
-            stationNames.put(language, stationNamesFile(graph, language));
+        for (String language : localizer.languages()) {
+            stationNames.put(language, stationNamesFile(graph, localizer, language));
         }
         Summaries built = new Summaries(new WeakReference<>(graph), TransitGraph.statsOf(graph),
                 CoverageService.byMode(graph), regionLabels(graph, StationLabels.of(graph)), Map.copyOf(stationNames),
-                stationNamesFile(graph, ROMANIZED_ONLY));
+                stationNamesFile(graph, localizer, ROMANIZED_ONLY));
         summaries = built;
+        log.info("Served summaries built in {} ms", System.currentTimeMillis() - startMs);
         return built;
     }
 
@@ -136,8 +168,8 @@ public class ServedSummaries {
                 entry -> jsonFile(jsonMapper.writeValueAsBytes(entry.getValue()))));
     }
 
-    private JsonFile stationNamesFile(ServedGraph graph, String language) {
-        return jsonFile(jsonMapper.writeValueAsBytes(stationNameLocalizer.names(graph.stations().values(), language)));
+    private JsonFile stationNamesFile(ServedGraph graph, StationNameLocalizer localizer, String language) {
+        return jsonFile(jsonMapper.writeValueAsBytes(localizer.names(graph.stations().values(), language)));
     }
 
     private static JsonFile jsonFile(byte[] json) {
