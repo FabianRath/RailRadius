@@ -34,7 +34,7 @@ class TrackLinesTest {
 
     @Test
     void eachStopPairOfATrainLegGetsItsLineAlongTheTracks() {
-        ReachableStation journey = journey(List.of("t:A", "t:C", "t:X"), train("t:A", "t:X"));
+        ReachableStation journey = journey(List.of("t:A", "t:C", "t:X"), train("t:A", "t:X", 2));
 
         new TrackLines(TrackTestNetworks.bend(), 10).addTo(journey, STATIONS::get);
 
@@ -48,8 +48,8 @@ class TrackLinesTest {
     @Test
     void aCachedLineIsTheOneRouted() {
         TrackLines lines = new TrackLines(TrackTestNetworks.bend(), 10);
-        ReachableStation first = journey(List.of("t:A", "t:C"), train("t:A", "t:C"));
-        ReachableStation again = journey(List.of("t:A", "t:C"), train("t:A", "t:C"));
+        ReachableStation first = journey(List.of("t:A", "t:C"), train("t:A", "t:C", 1));
+        ReachableStation again = journey(List.of("t:A", "t:C"), train("t:A", "t:C", 1));
 
         lines.addTo(first, STATIONS::get);
         lines.addTo(again, STATIONS::get);
@@ -77,7 +77,7 @@ class TrackLinesTest {
 
     @Test
     void aStopWithoutCoordinatesHasNoLine() {
-        ReachableStation journey = journey(List.of("t:A", "t:N"), train("t:A", "t:N"));
+        ReachableStation journey = journey(List.of("t:A", "t:N"), train("t:A", "t:N", 1));
 
         new TrackLines(TrackTestNetworks.bend(), 10).addTo(journey, STATIONS::get);
 
@@ -88,7 +88,7 @@ class TrackLinesTest {
     void eachTrainLegGetsTheStopsOfItsOwnRideAndTransfersNone() {
         JourneyLeg transfer = JourneyLeg.builder().type("TRANSFER").fromStopId("t:C").toStopId("t:C").build();
         ReachableStation journey = journey(List.of("t:A", "t:C", "t:A"),
-                train("t:A", "t:C"), transfer, train("t:C", "t:A"));
+                train("t:A", "t:C", 1), transfer, train("t:C", "t:A", 2));
 
         new TrackLines(TrackTestNetworks.bend(), 10).addTo(journey, STATIONS::get);
 
@@ -99,8 +99,17 @@ class TrackLinesTest {
     }
 
     @Test
+    void aTrainThatPassesItsAlightingStationEarlierIsDrawnToWhereItIsLeft() {
+        ReachableStation journey = journey(List.of("t:A", "t:C", "t:A", "t:C"), train("t:A", "t:C", 3));
+
+        new TrackLines(TrackTestNetworks.bend(), 10).addTo(journey, STATIONS::get);
+
+        assertThat(journey.getLegs().getFirst().getTrack()).hasSize(3);
+    }
+
+    @Test
     void withoutANetworkTheLegsHaveNoTrack() {
-        ReachableStation journey = journey(List.of("t:A", "t:C"), train("t:A", "t:C"));
+        ReachableStation journey = journey(List.of("t:A", "t:C"), train("t:A", "t:C", 1));
 
         GtfsTestFixtures.NO_TRACK_LINES.addTo(journey, STATIONS::get);
 
@@ -126,7 +135,7 @@ class TrackLinesTest {
 
         for (Path file : List.of(damaged, dir.resolve("missing.bin"))) {
             TrackLines lines = new TrackLines(file.toString(), 10);
-            ReachableStation journey = journey(List.of("t:A", "t:C"), train("t:A", "t:C"));
+            ReachableStation journey = journey(List.of("t:A", "t:C"), train("t:A", "t:C", 1));
 
             lines.checkCoverage(STATIONS.values());
             lines.addTo(journey, STATIONS::get);
@@ -146,7 +155,8 @@ class TrackLinesTest {
         return ReachableStation.builder().path(path).legs(List.of(legs)).build();
     }
 
-    private static JourneyLeg train(String fromStopId, String toStopId) {
-        return JourneyLeg.builder().type(JourneyLegBuilder.LEG_TRAIN).fromStopId(fromStopId).toStopId(toStopId).build();
+    private static JourneyLeg train(String fromStopId, String toStopId, int toPathIndex) {
+        return JourneyLeg.builder().type(JourneyLegBuilder.LEG_TRAIN).fromStopId(fromStopId).toStopId(toStopId)
+                .toPathIndex(toPathIndex).build();
     }
 }

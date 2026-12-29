@@ -79,10 +79,13 @@ public class JourneyLegBuilder {
         List<CompactResult.Ride> rides = result.rides(stopId);
         List<String> path = CompactResult.stationIds(graph.lines(), result.startId(), rides);
         List<JourneyLeg> legs = new ArrayList<>();
+        int pathIndex = 0;
         for (CompactResult.Ride ride : rides) {
+            pathIndex += stopsRidden(ride);
             if (!legs.isEmpty()) legs.add(changeLeg(graph, stopId(graph, ride.boardEvent())).build());
             legs.add(lineLeg(graph, ride.trip(), stopId(graph, ride.boardEvent()), stopId(graph, ride.alightEvent()))
                     .untimed(graph.lines().isUntimed(ride.trip()) ? Boolean.TRUE : null)
+                    .toPathIndex(pathIndex)
                     .build());
         }
         return Optional.of(stationBuilder(station, stopId)
@@ -121,11 +124,13 @@ public class JourneyLegBuilder {
         TimetableStore store = graph.store();
         List<JourneyLeg> legs = new ArrayList<>();
         int legStart = 0;
+        int pathIndex = 0;
         while (legStart < rides.size()) {
             int legEnd = legStart + 1;
             while (legEnd < rides.size() && isSameTrain(graph, rides.get(legEnd - 1), rides.get(legEnd))) {
                 legEnd++;
             }
+            pathIndex += rides.subList(legStart, legEnd).stream().mapToInt(JourneyLegBuilder::stopsRidden).sum();
             CompactResult.Ride first = rides.get(legStart);
             CompactResult.Ride last = rides.get(legEnd - 1);
             // A leg joining several rides of one train runs on the first ride's days
@@ -138,6 +143,7 @@ public class JourneyLegBuilder {
                     .runningDays(JourneyRunningDays.describe(days, departureDayOffset(graph, first, days)).orElse(null))
                     .breaksCommonDay(breaksCommonDay(rideDays.subList(legStart, legEnd)))
                     .daysEstimated(daysEstimated(store, rides.subList(legStart, legEnd)))
+                    .toPathIndex(pathIndex)
                     .build());
 
             if (legEnd < rides.size()) {
@@ -151,6 +157,11 @@ public class JourneyLegBuilder {
             legStart = legEnd;
         }
         return legs;
+    }
+
+    /** How many places a ride adds to the path: one per stop after the one where it is boarded. */
+    private static int stopsRidden(CompactResult.Ride ride) {
+        return ride.alightEvent() - ride.boardEvent();
     }
 
     /** The service day whose clocks set a ride's local times (#242): its first day from today on, else today. */

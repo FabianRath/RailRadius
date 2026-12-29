@@ -142,6 +142,7 @@ class ReachabilityServiceTest {
                 .containsExactly("alpha:A1", "beta:B1", "beta:B1");
         assertThat(b2.getLegs()).extracting(JourneyLeg::getToStopId)
                 .containsExactly("beta:B1", "beta:B1", "beta:B2");
+        assertThat(b2.getLegs()).extracting(JourneyLeg::getToPathIndex).containsExactly(2, null, 3);
     }
 
     // #242: pi's times are on Brussels time, rho's on London time, an hour behind

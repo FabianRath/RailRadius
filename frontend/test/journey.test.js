@@ -9,6 +9,15 @@ function train(fromStopId, toStopId, track) {
     return { type: 'TRAIN', fromStopId, toStopId, track };
 }
 
+test('a train that passes its alighting station earlier is drawn to where the rider leaves it', () => {
+    const path = ['A', 'B', 'C', 'B', 'D'];
+    const legs = [{ ...train('A', 'B'), toPathIndex: 3 }, { ...train('B', 'D'), toPathIndex: 4 }];
+
+    const route = journeyRoute({ path, legs }, coordinatesOf);
+
+    assert.deepEqual(route.lines.map(line => line.coordinates.length), [4, 2]);
+});
+
 test('without a track a train is one solid line through its stops', () => {
     const route = journeyRoute({ path: ['A', 'B', 'C'], legs: [train('A', 'C')] }, coordinatesOf);
 
