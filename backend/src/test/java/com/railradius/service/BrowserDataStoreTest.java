@@ -9,9 +9,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import java.util.zip.GZIPInputStream;
 
+import static com.railradius.service.Eventually.awaitQuietly;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class BrowserDataStoreTest {
@@ -93,5 +96,40 @@ class BrowserDataStoreTest {
         try (Stream<Path> files = Files.list(directory)) {
             return files.toList();
         }
+    }
+
+    // The first build has seen its graph still served, and a load serves another one before it publishes
+    @Test
+    void aBuildThatEndsLateDoesNotTakeOverFromALaterOne() throws Exception {
+        GtfsTestFixtures.load(tempDir.resolve("load"), "alpha");
+        BinaryCacheStore.BinaryCacheData data =
+                GtfsTestFixtures.binaryCacheStore(tempDir.resolve("load")).load().orElseThrow();
+        CountDownLatch checked = new CountDownLatch(1);
+        CountDownLatch publish = new CountDownLatch(1);
+        AtomicInteger firstBuildLooks = new AtomicInteger();
+        TransitGraph graph = new TransitGraph() {
+            @Override
+            ServedGraph served() {
+                ServedGraph served = super.served();
+                if ("first".equals(Thread.currentThread().getName()) && firstBuildLooks.incrementAndGet() == 2) {
+                    checked.countDown();
+                    awaitQuietly(publish);
+                }
+                return served;
+            }
+        };
+        graph.serve(data);
+        BrowserDataStore store = GtfsTestFixtures.browserDataStore(tempDir, graph);
+        Thread first = Thread.ofPlatform().name("first").start(store::buildServed);
+        awaitQuietly(checked);
+        graph.serve(data);
+        Thread second = Thread.ofPlatform().start(store::buildServed);
+        while (second.isAlive() && second.getState() != Thread.State.BLOCKED) Thread.sleep(10);
+
+        publish.countDown();
+        first.join();
+        second.join();
+
+        assertThat(store.current()).isNotEmpty();
     }
 }

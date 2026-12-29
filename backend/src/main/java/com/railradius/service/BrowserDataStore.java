@@ -65,9 +65,12 @@ public class BrowserDataStore {
         this.directory = Path.of(directory).toAbsolutePath();
     }
 
-    /** Builds the files of the graph served now and publishes them, unless another graph is served by then. */
+    /**
+     * Builds the files of the graph served now and publishes them, unless another graph is served by then. One build at
+     * a time: the end of an earlier one would delete the files of a later one and take over what is published.
+     */
     @Async
-    public void buildServed() {
+    public synchronized void buildServed() {
         ServedGraph served = graph.served();
         long startMs = System.currentTimeMillis();
         try {
