@@ -23,7 +23,7 @@ pub fn run(table: &Timetable, scratch: &mut Scratch, query: Query) {
     while search.has_next_round() {
         search.next_round();
     }
-    search.finish();
+    search.scratch.finish();
 }
 
 fn query(start: usize, max_transfers: usize, max_journey_minutes: Option<i32>) -> Query {
