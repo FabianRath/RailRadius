@@ -43,7 +43,7 @@ pub(super) struct ByLane {
 pub(super) struct Part {
     pub(super) pieces: Vec<Piece>,
     pub(super) rows: Vec<Row>,
-    // Where each round's rows start, one more for the end
+    // Where each round's rows start
     pub(super) row_start: Vec<usize>,
 }
 
@@ -54,14 +54,14 @@ impl Part {
 
     /// The pieces the round gave a trip of the part, and those after them.
     pub(super) fn pieces_of(&self, round: usize, trip: usize) -> &[Piece] {
-        let end = self.row_start.get(round + 1).copied().unwrap_or(self.rows.len());
-        let rows = &self.rows[self.row_start[round]..end];
+        let rows = self.rows_of(round);
         let row = rows.binary_search_by_key(&trip, |row| usize::from(row.trip)).expect("a trip of the round");
         &self.pieces[rows[row].first_piece as usize..]
     }
 
     pub(super) fn rows_of(&self, round: usize) -> &[Row] {
-        &self.rows[self.row_start[round]..self.row_start[round + 1]]
+        let end = self.row_start.get(round + 1).copied().unwrap_or(self.rows.len());
+        &self.rows[self.row_start[round]..end]
     }
 }
 

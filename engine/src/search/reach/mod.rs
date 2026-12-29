@@ -196,9 +196,6 @@ impl Reach {
                 break;
             }
         }
-        for part in &mut self.parts {
-            part.row_start.push(part.rows.len());
-        }
     }
 
     /// Lists what the stations catch in a round after the first one; answers in how many lanes to ride it. A late round
