@@ -164,7 +164,7 @@ fn twin(numbers: &mut Random, trips: &mut Trips) {
 }
 
 /// The columns as a source that says which trips have every time, as browser files do.
-struct Whole<'a>(ColumnsSource<'a>, &'a Columns);
+pub(super) struct Whole<'a>(pub ColumnsSource<'a>, pub &'a Columns);
 
 impl Source for Whole<'_> {
     fn station_count(&self) -> usize {
