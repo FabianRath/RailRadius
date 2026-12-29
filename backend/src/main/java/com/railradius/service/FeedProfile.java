@@ -42,16 +42,16 @@ record FeedProfile(FeedTimespan timespan, Collection<ServedPlace> stations, Map<
         List<RailTrip> railTrips = new ArrayList<>();
         RailServices services = RailServices.read(zipFile, source,
                 (tripId, serviceId) -> railTrips.add(new RailTrip(tripId, serviceId)));
-        Optional<FeedTimespan> timespan = FeedTimespan.of(source, calendar, services);
-        LocalDate lastStart = timespan.get().validity().lastDay().minusDays(DAYS - 1);
-        boolean ended = timespan.get().trains(today, DAYS) == 0;
+        FeedTimespan timespan = FeedTimespan.of(source, calendar, services).orElseThrow();
+        LocalDate lastStart = timespan.validity().lastDay().minusDays(DAYS - 1);
+        boolean ended = timespan.trains(today, DAYS) == 0;
         int firstDay = (int) (ended && lastStart.isBefore(today) ? lastStart : today).toEpochDay();
         Set<String> undatedTrips = new HashSet<>();
         Map<String, Integer> daysByTrip = daysByTrip(railTrips, calendar, firstDay, undatedTrips);
 
         GtfsStopLoader stopLoader = new GtfsStopLoader();
         Map<String, GtfsStopLoader.GtfsStop> stops = stopLoader.load(zipFile);
-        stopLoader.applyOverrides(stops, source, StopNameTranslations.load(zipFile), new ArrayList<>());
+        stopLoader.applyOverrides(stops, source, StopNameTranslations.empty(), new ArrayList<>());
         int shiftMinutes = FeedClock.read(zipFile, firstDay).shiftSeconds(firstDay) / GtfsTime.SECONDS_PER_MINUTE;
         Map<String, ServedPlace> stations = new HashMap<>();
         Map<Long, Integer> departures = new HashMap<>();
@@ -80,9 +80,9 @@ record FeedProfile(FeedTimespan timespan, Collection<ServedPlace> stations, Map<
                         Integer::sum);
             }
         }
-        Set<String> undated = undatedTrips.stream().filter(tripsWithStops::contains).collect(Collectors.toSet());
-        double broken = daysByTrip.size() - tripsWithStops.size() + undated.size();
-        return Optional.of(new FeedProfile(timespan.get(), stations.values(), departures,
+        undatedTrips.retainAll(tripsWithStops);
+        double broken = daysByTrip.size() - tripsWithStops.size() + undatedTrips.size();
+        return Optional.of(new FeedProfile(timespan, stations.values(), departures,
                 daysByTrip.isEmpty() ? 0 : broken / daysByTrip.size()));
     }
 
@@ -110,7 +110,17 @@ record FeedProfile(FeedTimespan timespan, Collection<ServedPlace> stations, Map<
 
     /** By train days. */
     long departureCount() {
+        return trainDays(departures);
+    }
+
+    /** The train days of departures such as {@link #departures}. */
+    static long trainDays(Map<Long, Integer> departures) {
         return departures.values().stream().mapToLong(Integer::longValue).sum();
+    }
+
+    /** Trains a day of {@code trainDays} on {@link #DAYS} days. */
+    static int perDay(int trainDays) {
+        return Math.round((float) trainDays / DAYS);
     }
 
     /** The departures of this feed that {@code other} lacks: their keys and the train days it has fewer. */
@@ -137,9 +147,8 @@ record FeedProfile(FeedTimespan timespan, Collection<ServedPlace> stations, Map<
 
     /** The share of the station IDs that {@code later} still has. */
     double shareOfIdsKeptIn(FeedProfile later) {
-        Set<String> ids = new HashSet<>(later.stations.stream().map(ServedPlace::id).toList());
-        List<ServedPlace> own = List.copyOf(stations);
-        if (own.isEmpty()) return 1;
-        return (double) own.stream().filter(station -> ids.contains(station.id())).count() / own.size();
+        if (stations.isEmpty()) return 1;
+        Set<String> ids = later.stations.stream().map(ServedPlace::id).collect(Collectors.toSet());
+        return (double) stations.stream().filter(station -> ids.contains(station.id())).count() / stations.size();
     }
 }
