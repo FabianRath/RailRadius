@@ -70,15 +70,21 @@ record StoreSummary(Map<String, ServedPlace> stations, Map<String, Integer> trai
                                                                     String engineDirectory) {
         NativeReachabilitySearch search = new NativeReachabilitySearch(graph, engineDirectory);
         Map<String, Map<String, Integer>> minutesByStart = new LinkedHashMap<>();
-        for (String startId : startIds) {
-            if (graph.getStation(startId) == null) continue;
-            Map<String, Integer> minutes = new HashMap<>();
-            SearchOptions options = new SearchOptions(startId, MAX_TRANSFERS,
-                    SearchOptions.DEFAULT_MIN_TRANSFER_MINUTES,
-                    SearchOptions.DEFAULT_MAX_TRANSFER_MINUTES, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS);
-            search.search(options, NativeReachabilitySearch.NO_DEADLINE, roundPaths -> {})
-                    .forEachStation((stationId, paths) -> minutes.put(stationId, paths.getFirst().durationMinutes()));
-            minutesByStart.put(startId, minutes);
+        // Native memory, which the collector does not free: the next store of the refresh needs it
+        try {
+            for (String startId : startIds) {
+                if (graph.getStation(startId) == null) continue;
+                Map<String, Integer> minutes = new HashMap<>();
+                SearchOptions options = new SearchOptions(startId, MAX_TRANSFERS,
+                        SearchOptions.DEFAULT_MIN_TRANSFER_MINUTES,
+                        SearchOptions.DEFAULT_MAX_TRANSFER_MINUTES, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS);
+                search.search(options, NativeReachabilitySearch.NO_DEADLINE, roundPaths -> {})
+                        .forEachStation(
+                        (stationId, paths) -> minutes.put(stationId, paths.getFirst().durationMinutes()));
+                minutesByStart.put(startId, minutes);
+            }
+        } finally {
+            search.freeTimetables();
         }
         return minutesByStart;
     }
