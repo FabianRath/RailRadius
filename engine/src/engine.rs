@@ -7,7 +7,7 @@ use crate::data_file;
 use crate::days::{Horizon, Mode};
 use crate::search::build::build;
 use crate::search::lists::trip_of;
-use crate::search::search::{Path, Query, Rounds, Scratch};
+use crate::search::search::{Query, Rounds, Scratch};
 use crate::search::timetable::Timetable;
 use crate::stations::Stations;
 use crate::time::parse_date;
@@ -31,14 +31,6 @@ pub struct Options {
     mode: Mode,
     horizon: Horizon,
     max_journey_minutes: Option<i32>,
-}
-
-/// A station a search shows, by its number in the region, and what it shows of its path.
-pub struct Found {
-    pub station: u32,
-    pub transfers: u8,
-    pub minutes: u16,
-    pub estimated: bool,
 }
 
 pub struct Engine {
@@ -132,9 +124,10 @@ impl Engine {
         Ok(())
     }
 
-    /// Searches as the server's stream does: `on_round` gets the stations each round shows for the first time, or all
-    /// at once if the last search found them. Answers how many it showed in all.
-    pub fn search(&mut self, options: Options, on_round: &mut dyn FnMut(&[Found])) -> Result<usize, String> {
+    /// Searches as the server's stream does: `on_round` gets the rows ([`Scratch::row`], a station by its number in the
+    /// region) of the stations each round shows for the first time, or of all at once if the last search found them.
+    /// Answers how many it showed in all.
+    pub fn search(&mut self, options: Options, on_round: &mut dyn FnMut(&[u32])) -> Result<usize, String> {
         self.loaded()?.search(options, on_round)
     }
 
@@ -143,7 +136,7 @@ impl Engine {
         self.loaded()?.rides(station_id)
     }
 
-    /// The loaded region's stations as JSON, in the order [`Found`] numbers them.
+    /// The loaded region's stations as JSON, in the order search rows number them.
     pub fn stations(&mut self) -> Result<String, String> {
         Ok(self.loaded()?.stations.all())
     }
@@ -154,7 +147,7 @@ impl Engine {
 }
 
 impl Loaded {
-    fn search(&mut self, options: Options, on_round: &mut dyn FnMut(&[Found])) -> Result<usize, String> {
+    fn search(&mut self, options: Options, on_round: &mut dyn FnMut(&[u32])) -> Result<usize, String> {
         self.shown_transfers = options.max_transfers;
         if self.searched.as_ref().is_some_and(|searched| options.is_part_of(searched)) {
             return Ok(self.show_known(on_round));
@@ -179,9 +172,8 @@ impl Loaded {
         while let Some(found) = rounds.next(table, scratch) {
             total += found.len();
             if !found.is_empty() {
-                let found: Vec<Found> = found.iter()
-                    .map(|&station| shown(table, scratch, station, scratch.paths[station as usize])).collect();
-                on_round(&found);
+                let rows: Vec<[u32; 4]> = found.iter().map(|&station| scratch.row(table, station)).collect();
+                on_round(rows.as_flattened());
             }
         }
         self.searched = Some(options);
@@ -200,15 +192,15 @@ impl Loaded {
         Ok(())
     }
 
-    fn show_known(&self, on_round: &mut dyn FnMut(&[Found])) -> usize {
+    fn show_known(&self, on_round: &mut dyn FnMut(&[u32])) -> usize {
         let Some(((_, table), scratch)) = self.timetable.as_ref().zip(self.scratch.as_ref()) else { return 0 };
-        let found: Vec<Found> = (0..table.station_count)
-            .filter_map(|station| Some((station as u32, scratch.path(station, self.shown_transfers)?)))
-            .map(|(station, path)| shown(table, scratch, station, path)).collect();
-        if !found.is_empty() {
-            on_round(&found);
+        let rows: Vec<[u32; 4]> = (0..table.station_count)
+            .filter(|&station| scratch.path(station, self.shown_transfers).is_some())
+            .map(|station| scratch.row(table, station as u32)).collect();
+        if !rows.is_empty() {
+            on_round(rows.as_flattened());
         }
-        found.len()
+        rows.len()
     }
 
     fn rides(&self, station_id: &str) -> Result<String, String> {
@@ -234,10 +226,6 @@ impl Loaded {
         json.push(']');
         Ok(json)
     }
-}
-
-fn shown(table: &Timetable, scratch: &Scratch, station: u32, path: Path) -> Found {
-    Found { station, transfers: path.transfers, minutes: path.minutes, estimated: scratch.is_estimated(table, path) }
 }
 
 /// Grows the memory by so much at once and gives it back to the allocator: in the browser every growth takes about a

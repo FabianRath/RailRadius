@@ -57,8 +57,8 @@ pub struct ServerSearch {
     // None without a start or once the search failed
     running: Option<(Rounds, Scratch)>,
     deadline: Option<Instant>,
-    // Per path the round added: station, transfers, minutes, 1 if estimated
-    round_paths: Vec<i32>,
+    // A row (`Scratch::row`) per path the round added
+    round_paths: Vec<u32>,
     result: ResultColumns,
 }
 
@@ -253,11 +253,7 @@ pub unsafe extern "C" fn railradius_search_next_round(search: *mut ServerSearch)
     let ran = guarded(|| {
         let table = &owner.table;
         let Some(stations) = rounds.next(table, scratch) else { return Ok(NO_ROUND) };
-        for &station in &stations {
-            let path = scratch.paths[station as usize];
-            round_paths.extend([station as i32, i32::from(path.transfers), i32::from(path.minutes),
-                                i32::from(scratch.is_estimated(table, path))]);
-        }
+        round_paths.extend(stations.iter().flat_map(|&station| scratch.row(table, station)));
         Ok(stations.len() as i64)
     });
     ran.unwrap_or_else(|()| {
@@ -272,7 +268,7 @@ pub unsafe extern "C" fn railradius_search_next_round(search: *mut ServerSearch)
 /// # Safety
 /// `search` is live; the values last until its next call.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn railradius_search_round_paths(search: *const ServerSearch) -> *const i32 {
+pub unsafe extern "C" fn railradius_search_round_paths(search: *const ServerSearch) -> *const u32 {
     // SAFETY: the caller's contract
     unsafe { (*search).round_paths.as_ptr() }
 }

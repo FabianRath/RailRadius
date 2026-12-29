@@ -6,18 +6,16 @@
 use std::cell::RefCell;
 use std::sync::Once;
 
-use crate::engine::{Engine, Found, Options};
+use crate::engine::{Engine, Options};
 
 #[link(wasm_import_module = "engine")]
 unsafe extern "C" {
-    /// Hands the page a round's newly shown stations as rows of [`ROW_LEN`] numbers.
+    /// Hands the page a round's newly shown stations as rows of four numbers (`Scratch::row`).
     fn on_round(ptr: *const u32, len: usize);
     fn panicked(ptr: *const u8, len: usize);
 }
 
 const ERROR: i32 = -1;
-// Station (its place in `stations`), transfers, minutes, and 1 if the path is only estimated
-const ROW_LEN: usize = 4;
 static PANIC_HOOK: Once = Once::new();
 
 thread_local! {
@@ -61,7 +59,7 @@ pub extern "C" fn load(file_ptr: *mut u8, file_len: usize, today_ptr: *mut u8, t
     answer(ENGINE.with_borrow_mut(|engine| engine.load(file, &today)).map(|()| (0, String::new())))
 }
 
-/// Hands each round's stations to the page as rows of [`ROW_LEN`] numbers; answers how many there are in all.
+/// Hands each round's stations to the page as rows of four numbers; answers how many there are in all.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub extern "C" fn search(start_ptr: *mut u8, start_len: usize, max_transfers: i32, min_wait_minutes: i32,
@@ -69,16 +67,8 @@ pub extern "C" fn search(start_ptr: *mut u8, start_len: usize, max_transfers: i3
                          horizon_len: usize, max_journey_minutes: i32) -> i32 {
     let (start, mode, horizon) =
         (text(start_ptr, start_len), text(mode_ptr, mode_len), text(horizon_ptr, horizon_len));
-    let mut rows: Vec<u32> = Vec::new();
-    let mut hand_over = |found: &[Found]| {
-        rows.clear();
-        rows.reserve(found.len() * ROW_LEN);
-        for &Found { station, transfers, minutes, estimated } in found {
-            rows.extend([station, u32::from(transfers), u32::from(minutes), u32::from(estimated)]);
-        }
-        // SAFETY: the page copies the rows out before this returns
-        unsafe { on_round(rows.as_ptr(), rows.len()) }
-    };
+    // SAFETY: the page copies the rows out before this returns
+    let mut hand_over = |rows: &[u32]| unsafe { on_round(rows.as_ptr(), rows.len()) };
     let options = Options::parse(&start, max_transfers, min_wait_minutes, max_wait_minutes, &mode, &horizon,
                                  max_journey_minutes);
     let total = options.and_then(|options| {
