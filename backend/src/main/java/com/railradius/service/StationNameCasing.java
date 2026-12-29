@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.Collection;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.zip.ZipFile;
 
 /**
@@ -18,6 +19,8 @@ final class StationNameCasing {
     // Joining words written lower case inside a name ("Reggio di Calabria", "Monteroni d'Arbia", "Camp de Tarragona")
     private static final Set<String> JOINING_WORDS = Set.of(
             "di", "d", "del", "della", "delle", "dello", "dei", "degli", "da", "dal", "dalla", "e", "sul", "sulla", "de");
+
+    private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{Nd}]+");
 
     private static final StationNameCasing UNCHANGED = new StationNameCasing(false, Locale.ROOT);
 
@@ -45,19 +48,8 @@ final class StationNameCasing {
     /** The name as the station shows it: title case if the feed writes names in capitals and this one is. */
     String apply(String name) {
         if (!capitalsFeed || name == null || !hasLetters(name) || !inCapitals(name)) return name;
-        StringBuilder result = new StringBuilder(name.length());
-        int start = 0;
-        while (start < name.length()) {
-            int end = start;
-            while (end < name.length() && isWordChar(name, end)) end++;
-            if (end == start) {
-                result.append(name.charAt(start++));
-                continue;
-            }
-            result.append(word(name.substring(start, end), start == 0));
-            start = end;
-        }
-        return result.toString();
+        // Letters and digits only, so nothing in a replacement needs quoting
+        return WORD.matcher(name).replaceAll(match -> word(match.group(), match.start() == 0));
     }
 
     private String word(String word, boolean first) {
@@ -67,10 +59,6 @@ final class StationNameCasing {
         if (!first && JOINING_WORDS.contains(lower)) return lower;
         int firstLength = Character.charCount(lower.codePointAt(0));
         return lower.substring(0, firstLength).toUpperCase(locale) + lower.substring(firstLength);
-    }
-
-    private static boolean isWordChar(String name, int index) {
-        return Character.isLetterOrDigit(name.charAt(index));
     }
 
     private static boolean hasLetters(String name) {
