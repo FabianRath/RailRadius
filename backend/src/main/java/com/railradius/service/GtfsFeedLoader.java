@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -27,19 +28,13 @@ public class GtfsFeedLoader {
         this.feedParser = feedParser;
     }
 
-    /** False if the directory is missing or has no zip, as in a fresh checkout. */
-    boolean hasFeeds(String directory) {
-        return !FeedFiles.zips(Path.of(directory)).isEmpty();
-    }
-
     /**
      * Returns the zips read, in the order they were read. todayEpochDay decides which feeds have expired and run on
      * a rolling calendar ({@link RollingCalendar}).
      */
-    List<Path> loadDirectory(String directory, RailNetwork network, GtfsLoadProgress progress, int todayEpochDay) {
-        File dir = new File(directory);
-        if (!dir.isDirectory()) throw new IllegalStateException("GTFS directory not found: " + directory);
-        List<Path> zips = FeedFiles.zips(dir.toPath());
+    List<Path> loadDirectory(Path directory, RailNetwork network, GtfsLoadProgress progress, int todayEpochDay) {
+        if (!Files.isDirectory(directory)) throw new IllegalStateException("GTFS directory not found: " + directory);
+        List<Path> zips = FeedFiles.zips(directory);
         File[] zipFiles = zips.stream().map(Path::toFile).toArray(File[]::new);
         if (zipFiles.length == 0) throw new IllegalStateException("No .zip files found in: " + directory);
         log.info("Found {} GTFS file(s):", zipFiles.length);

@@ -36,7 +36,7 @@ class GtfsStoreBuilder {
                                            int todayEpochDay) {
         ZipsHash zipsHash = ZipsHash.start(FeedFiles.zips(directory));
         long startMs = System.currentTimeMillis();
-        List<Path> zips = feedLoader.loadDirectory(directory.toString(), network, progress, todayEpochDay);
+        List<Path> zips = feedLoader.loadDirectory(directory, network, progress, todayEpochDay);
         log.info("Parsed the feeds in {} ms", System.currentTimeMillis() - startMs);
         progress.enter(GtfsLoadProgress.Phase.MERGING);
         mergeStations(network, deduplicator, stationSanity, networkRegions);

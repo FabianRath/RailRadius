@@ -1,6 +1,7 @@
 package com.railradius.service;
 
 import com.railradius.dto.GtfsLoadStatus;
+import com.railradius.util.FeedFiles;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -54,7 +55,7 @@ public class GtfsDataService {
             log.info("GTFS auto-load disabled. Use POST /api/admin/reload-gtfs to load from files.");
             return;
         }
-        if (!feedLoader.hasFeeds(gtfsDirectory.path().toString())) {
+        if (FeedFiles.zips(gtfsDirectory.path()).isEmpty()) {
             log.warn("No GTFS zips in {}. Download the feeds in the admin panel (Feeds tab), then reload GTFS.",
                     gtfsDirectory.path());
             return;
@@ -78,7 +79,8 @@ public class GtfsDataService {
         // The graph from before is served until the new one is built, and stays if the load fails (#17)
         loadProgress.start();
         try {
-            buildGraphFromFiles();
+            loadingNetwork = new RailNetwork();
+            serve(storeBuilder.build(gtfsDirectory.path(), loadingNetwork, loadProgress, graph.todayEpochDay()));
         } catch (RuntimeException e) {
             loadProgress.enter(GtfsLoadProgress.Phase.FAILED);
             throw e;
@@ -87,12 +89,6 @@ public class GtfsDataService {
             collectGarbage.run();
         }
         loadProgress.enter(GtfsLoadProgress.Phase.DONE);
-    }
-
-    private void buildGraphFromFiles() {
-        RailNetwork network = new RailNetwork();
-        loadingNetwork = network;
-        serve(storeBuilder.build(gtfsDirectory.path(), network, loadProgress, graph.todayEpochDay()));
     }
 
     /**
