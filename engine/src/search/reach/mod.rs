@@ -54,6 +54,7 @@ enum Pass {
 
 /// A departure that arrivals of the round before catch on these days, new at its next stop.
 #[derive(Clone, Copy)]
+#[repr(C, packed(4))]
 pub struct Catch {
     pub position: u32,
     pub days: u64,

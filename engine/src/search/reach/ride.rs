@@ -11,6 +11,7 @@ use crate::search::timetable::{NOT_LEFT, Timetable};
 
 /// Days a trip was first reached on in a round, over the stops from `from` up to before `to`.
 #[derive(Clone, Copy)]
+#[repr(C, packed(4))]
 pub(super) struct Piece {
     pub(super) days: u64,
     pub(super) from: u8,
