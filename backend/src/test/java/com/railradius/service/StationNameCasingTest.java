@@ -4,15 +4,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
-import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
-import java.util.zip.ZipEntry;
+import java.util.Map;
 import java.util.zip.ZipFile;
-import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -84,13 +80,8 @@ class StationNameCasingTest {
     }
 
     private ZipFile feedWithAgencyLanguage(String language) throws IOException {
-        Path zip = tempDir.resolve("gtfs_test.zip");
-        try (OutputStream file = Files.newOutputStream(zip); ZipOutputStream out = new ZipOutputStream(file)) {
-            out.putNextEntry(new ZipEntry("agency.txt"));
-            out.write(("agency_id,agency_name,agency_url,agency_timezone,agency_lang\n"
-                    + "A,Agency,http://example.com,Europe/Istanbul," + language + "\n").getBytes(StandardCharsets.UTF_8));
-            out.closeEntry();
-        }
-        return new ZipFile(zip.toFile());
+        return new ZipFile(GtfsTestFixtures.zipOf(tempDir, Map.of("agency.txt",
+                "agency_id,agency_name,agency_url,agency_timezone,agency_lang\n"
+                        + "A,Agency,http://example.com,Europe/Istanbul," + language + "\n")).toFile());
     }
 }

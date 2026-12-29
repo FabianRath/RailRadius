@@ -154,7 +154,7 @@ final class GtfsTestFixtures {
     static GtfsDataService dataService(Path tempDir, TransitGraph graph, ReachabilityCache reachabilityCache,
                                        String... feedFolders) throws IOException {
         return dataService(tempDir, graph, reachabilityCache, feedLoader(), new GtfsLoadProgress(),
-                feedFolders);
+                countryLocator(), feedFolders);
     }
 
     /** Like {@link #dataService(Path, TransitGraph, ReachabilityCache, String...)}. */
@@ -166,46 +166,22 @@ final class GtfsTestFixtures {
     static GtfsDataService dataService(Path tempDir, TransitGraph graph, GtfsLoadProgress loadProgress,
                                        String... feedFolders) throws IOException {
         return dataService(tempDir, graph, reachabilityCache(graph), feedLoader(), loadProgress,
-                feedFolders);
+                countryLocator(), feedFolders);
     }
 
     /** Like {@link #dataService(Path, TransitGraph, String...)}, parsing the feeds on feedParser. */
     static GtfsDataService dataService(Path tempDir, TransitGraph graph, Executor feedParser,
                                        String... feedFolders) throws IOException {
-        return dataService(tempDir, graph, reachabilityCache(graph), feedLoader(feedParser),
-                new GtfsLoadProgress(), feedFolders);
-    }
-
-    private static GtfsDataService dataService(Path tempDir, TransitGraph graph, ReachabilityCache reachabilityCache,
-                                               GtfsFeedLoader feedLoader, GtfsLoadProgress loadProgress,
-                                               String... feedFolders) throws IOException {
-        return dataService(tempDir, graph, reachabilityCache, feedLoader, loadProgress, countryLocator(), feedFolders);
+        return dataService(tempDir, graph, reachabilityCache(graph), new GtfsFeedLoader(feedParser),
+                new GtfsLoadProgress(), countryLocator(), feedFolders);
     }
 
     private static GtfsDataService dataService(Path tempDir, TransitGraph graph, ReachabilityCache reachabilityCache,
                                                GtfsFeedLoader feedLoader, GtfsLoadProgress loadProgress,
                                                CountryLocator countryLocator, String... feedFolders)
             throws IOException {
-        GtfsDataService service = collectingDataService(tempDir, graph, reachabilityCache, feedLoader, loadProgress,
-                countryLocator, feedFolders);
-        ReflectionTestUtils.setField(service, "collectGarbage", (Runnable) () -> { });
-        return service;
-    }
-
-    /** Like {@link #dataService(Path, TransitGraph, String...)}, but its loads end as in the app. */
-    static GtfsDataService collectingDataService(Path tempDir, TransitGraph graph, String... feedFolders)
-            throws IOException {
-        return collectingDataService(tempDir, graph, reachabilityCache(graph), feedLoader(),
-                new GtfsLoadProgress(), countryLocator(), feedFolders);
-    }
-
-    private static GtfsDataService collectingDataService(Path tempDir, TransitGraph graph,
-                                                         ReachabilityCache reachabilityCache,
-                                                         GtfsFeedLoader feedLoader, GtfsLoadProgress loadProgress,
-                                                         CountryLocator countryLocator, String... feedFolders)
-            throws IOException {
         Path gtfsDir = zipFeeds(tempDir, feedFolders);
-        return new GtfsDataService(graph,
+        GtfsDataService service = new GtfsDataService(graph,
                 new GtfsStoreBuilder(feedLoader, new StationSanity(countryLocator, binaryCacheStore(tempDir)),
                         new StationDeduplicator(countryLocator), new NetworkRegions(), new StationDisplayNames(),
                         engineLimits(), binaryCacheStore(tempDir)),
@@ -214,6 +190,16 @@ final class GtfsTestFixtures {
                 NO_TRACK_LINES,
                 new UntimedLines(UntimedLineData.EMPTY, countryLocator),
                 new GtfsDirectory(gtfsDir.toString()));
+        ReflectionTestUtils.setField(service, "collectGarbage", (Runnable) () -> { });
+        return service;
+    }
+
+    /** Like {@link #dataService(Path, TransitGraph, String...)}, but its loads end as in the app. */
+    static GtfsDataService collectingDataService(Path tempDir, TransitGraph graph, String... feedFolders)
+            throws IOException {
+        GtfsDataService service = dataService(tempDir, graph, feedFolders);
+        ReflectionTestUtils.setField(service, "collectGarbage", (Runnable) System::gc);
+        return service;
     }
 
     /** Zips the feed folders into tempDir/gtfs and returns that directory. */
@@ -265,11 +251,7 @@ final class GtfsTestFixtures {
     }
 
     private static GtfsFeedLoader feedLoader() {
-        return feedLoader(PARALLEL_PARSE);
-    }
-
-    private static GtfsFeedLoader feedLoader(Executor feedParser) {
-        return new GtfsFeedLoader(feedParser);
+        return new GtfsFeedLoader(PARALLEL_PARSE);
     }
 
     /** The station sanity check that a {@link #dataService} or {@link #network} in tempDir reports to. */

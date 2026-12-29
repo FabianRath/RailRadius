@@ -16,8 +16,8 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The search oracle on gtfs-mini (S12): searches from every station of every feed combination the tests load must
- * match the committed recordings in search-snapshots/, in both modes: strict (rides by trip ID) and same result
+ * The search oracle on gtfs-mini (S12): searches from every station of the feed combinations in feedCombinations()
+ * must match the committed recordings in search-snapshots/, in both modes: strict (rides by trip ID) and same result
  * (rides by stations and times, in same-result/; #32). They search the live network over the next 4 weeks; the
  * theoretical one (#280) is recorded in theoretical/ for the combinations with an expired feed, and the whole
  * timetable (#274), strict, in whole-timetable/ where it differs from the strict one. BinaryCacheStoreTest holds the
@@ -176,10 +176,7 @@ class SearchSnapshotTest {
 
     static String dump(TransitGraph graph, SearchSnapshot.RideFormat rideFormat, NetworkMode mode,
                        SearchHorizon horizon) throws IOException {
-        StringWriter out = new StringWriter();
-        new SearchSnapshot(graph, GtfsTestFixtures.search(graph), rideFormat, mode, horizon)
-                .write(graph.getAllStations().keySet().stream().sorted().toList(), out);
-        return out.toString();
+        return dump(graph, rideFormat, mode, horizon, graph.getAllStations().keySet().stream().sorted().toList());
     }
 
     /** The dump of the searches in the mode over the horizon from these starts only. */

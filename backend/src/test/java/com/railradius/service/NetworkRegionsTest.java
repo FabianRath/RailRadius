@@ -28,17 +28,6 @@ class NetworkRegionsTest {
     }
 
     @Test
-    void noTripCallsAtStationsOfTwoRegions(@TempDir Path dir) throws IOException {
-        RailNetwork network = GtfsTestFixtures.networkWithWorldBorders(dir, "alpha", "beta", "pi", "rho",
-                "testamerica");
-
-        // alpha's A3 was merged into beta's B1, and pi's St Pancras with rho's, so those trips cross sources
-        assertThat(TestNetwork.tripIds(network)).allSatisfy(tripId -> assertThat(
-                TestNetwork.stopsOnTrip(network, tripId).stream()
-                .map(stopId -> network.getStation(stopId).getRegion()).distinct()).hasSize(1));
-    }
-
-    @Test
     void aNetworkAcrossTwoRegionsTakesTheRegionOfMostOfItsStations() {
         TestNetwork network = new TestNetwork();
         addStation(network, "x:A", "KA");

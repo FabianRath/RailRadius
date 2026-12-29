@@ -1,6 +1,5 @@
 package com.railradius.service;
 
-import com.railradius.model.Connection;
 import com.railradius.model.Station;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -81,9 +80,7 @@ class RareTrainFilterTest {
         network.addTrip(tripId, stops, NO_INFO, "S", DataQuality.EXACT);
         for (int leg = 0; leg + 1 < stops.size(); leg++) {
             int departureSeconds = firstSeconds + 1000 * leg;
-            network.addConnection(Connection.builder().tripId(tripId).routeName("R").fromStopId(stops.get(leg))
-                    .toStopId(stops.get(leg + 1)).departureTimeSeconds(departureSeconds)
-                    .arrivalTimeSeconds(departureSeconds + 600).build());
+            network.addLeg(tripId, stops.get(leg), stops.get(leg + 1), departureSeconds, departureSeconds + 600);
         }
     }
 }

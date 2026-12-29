@@ -68,8 +68,7 @@ class ReachabilityStreamTest {
                 request(null, 1, 0, 180, null));
 
         for (SearchRequest request : invalid) {
-            RecordingEmitter emitter = new RecordingEmitter();
-            service.calculateReachabilityStreaming(VISITOR, request, null, emitter);
+            RecordingEmitter emitter = stream(service, request);
 
             assertThat(emitter.texts).as("%s", request).anyMatch(text -> text.contains("event:error"));
             assertThat(emitter.completed).isTrue();
@@ -77,17 +76,15 @@ class ReachabilityStreamTest {
                     .isInstanceOf(SearchRefusal.class);
         }
         assertThat(cache.getStats()).containsEntry("rawPathCacheEntries", 0L);
-        RecordingEmitter fullBudget = new RecordingEmitter();
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 5), null, fullBudget);
+        RecordingEmitter fullBudget = stream(service, streamRequest("alpha:A1", 5));
         assertThat(fullBudget.done().get("total")).isEqualTo(fullBudget.streamedStopIds().size());
     }
 
     @Test
     void doneEventCountsOnlyStationsWithinMaxJourneyTime() {
         // A2 (30 min) and A3/B1 (60 min) fit into 1 h, B2 (120 min) does not
-        RecordingEmitter emitter = new RecordingEmitter();
         ReachabilityService service = GtfsTestFixtures.reachabilityService(gtfs);
-        service.calculateReachabilityStreaming(VISITOR, request("alpha:A1", 1, 0, 180, 1.0), null, emitter);
+        RecordingEmitter emitter = stream(service, request("alpha:A1", 1, 0, 180, 1.0));
 
         assertThat(emitter.streamedStations()).hasSize(2);
         assertThat(emitter.done().get("total")).isEqualTo(2);
@@ -98,10 +95,8 @@ class ReachabilityStreamTest {
         ReachabilityService service = GtfsTestFixtures.reachabilityService(gtfs);
         SearchRequest request = request("alpha:A1", 1, 0, 180, null);
 
-        RecordingEmitter first = new RecordingEmitter();
-        service.calculateReachabilityStreaming(VISITOR, request, null, first);
-        RecordingEmitter repeat = new RecordingEmitter();
-        service.calculateReachabilityStreaming(VISITOR, request, null, repeat);
+        RecordingEmitter first = stream(service, request);
+        RecordingEmitter repeat = stream(service, request);
 
         assertThat(first.streamedStopIds()).doesNotHaveDuplicates().doesNotContain("alpha:A1");
         assertThat(first.streamedStopIds()).containsExactlyInAnyOrderElementsOf(repeat.streamedStopIds());
@@ -116,8 +111,7 @@ class ReachabilityStreamTest {
         ReachabilityService service = GtfsTestFixtures.reachabilityService(graph);
         SearchRequest request = request("epsilon:E1", 2, 0, SearchOptions.MAX_TRANSFER_WAIT_MINUTES, 2.0);
 
-        RecordingEmitter emitter = new RecordingEmitter();
-        service.calculateReachabilityStreaming(VISITOR, request, null, emitter);
+        RecordingEmitter emitter = stream(service, request);
         List<ReachableStation> expected = graph.getAllStations().keySet().stream()
                 .flatMap(stopId -> service.journey(VISITOR, request, stopId).stream())
                 .toList();
@@ -136,10 +130,8 @@ class ReachabilityStreamTest {
     @Test
     void streamSendsTheRoundsInOrderAndTheDoneEventLast(@TempDir Path dir) throws Exception {
         TransitGraph graph = GtfsTestFixtures.load(dir, "epsilon");
-        RecordingEmitter emitter = new RecordingEmitter();
-
-        GtfsTestFixtures.reachabilityService(graph).calculateReachabilityStreaming(VISITOR,
-                request("epsilon:E1", 2, 0, SearchOptions.MAX_TRANSFER_WAIT_MINUTES, null), null, emitter);
+        RecordingEmitter emitter = stream(GtfsTestFixtures.reachabilityService(graph),
+                request("epsilon:E1", 2, 0, SearchOptions.MAX_TRANSFER_WAIT_MINUTES, null));
 
         assertThat(emitter.streamedStations()).extracting(ReachableStationSummary::getTransfers)
                 .isSorted().contains(0, 1, 2);
@@ -225,8 +217,7 @@ class ReachabilityStreamTest {
             emitter.reading.countDown();
         }
         assertThat(stream.join(TIMEOUT)).isTrue();
-        RecordingEmitter repeat = new RecordingEmitter();
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, repeat);
+        RecordingEmitter repeat = stream(service, streamRequest("alpha:A1", 3));
         assertThat(emitter.streamedStations()).extracting(ReachableStationSummary::getTransfers).isSorted();
         assertThat(emitter.streamedStopIds()).containsExactlyInAnyOrderElementsOf(repeat.streamedStopIds());
         assertThat(emitter.done().get("total")).isEqualTo(emitter.streamedStopIds().size());
@@ -293,11 +284,9 @@ class ReachabilityStreamTest {
     void streamOverTheSearchBudgetEndsWithAnErrorEventAndSearchesNothing() {
         ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(gtfs);
         ReachabilityService service = serviceWithBudgetForOneBigSearch(cache);
-        service.calculateReachabilityStreaming(VISITOR, request("alpha:A1", 10, 0, 360, null), null,
-                new RecordingEmitter());
+        stream(service, request("alpha:A1", 10, 0, 360, null));
 
-        RecordingEmitter emitter = new RecordingEmitter();
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A2", 0), null, emitter);
+        RecordingEmitter emitter = stream(service, streamRequest("alpha:A2", 0));
 
         assertThat(emitter.searchError()).extracting(SearchError::getReason).isEqualTo("TOO_MANY_SEARCHES");
         assertThat(emitter.searchError().getWaitSeconds()).isPositive();
@@ -312,7 +301,7 @@ class ReachabilityStreamTest {
         SearchAdmission.Client admin = new SearchAdmission.Client(VISITOR.ip(), true);
         SearchRequest big = request("alpha:A1", 10, 0, 360, null);
         // Empties the budget
-        service.calculateReachabilityStreaming(VISITOR, big, null, new RecordingEmitter());
+        stream(service, big);
 
         RecordingEmitter searched = new RecordingEmitter();
         service.calculateReachabilityStreaming(admin, streamRequest("alpha:A2", 0), null, searched);
@@ -334,8 +323,7 @@ class ReachabilityStreamTest {
         service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, emitter);
 
         assertEndedWithErrorEvent(emitter);
-        RecordingEmitter next = new RecordingEmitter();
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, next);
+        RecordingEmitter next = stream(service, streamRequest("alpha:A1", 3));
         assertThat(next.error).isNull();
         assertThat(next.done().get("total")).isEqualTo(next.streamedStopIds().size());
     }
@@ -345,9 +333,7 @@ class ReachabilityStreamTest {
         SearchGate gate = GtfsTestFixtures.gate(1, 0);
         ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(gtfs);
         ReachabilityService service = serviceWithGate(cache, gate, Duration.ZERO);
-        RecordingEmitter emitter = new RecordingEmitter();
-
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, emitter);
+        RecordingEmitter emitter = stream(service, streamRequest("alpha:A1", 3));
 
         assertThat(emitter.searchError()).extracting(SearchError::getReason, SearchError::getWaitSeconds)
                 .containsExactly("TOO_SLOW", null);
@@ -380,6 +366,12 @@ class ReachabilityStreamTest {
 
         assertEndedWithErrorEvent(emitter);
         assertThat(emitter.texts).noneMatch(text -> text.contains("-36 minutes"));
+    }
+
+    private static RecordingEmitter stream(ReachabilityService service, SearchRequest request) {
+        RecordingEmitter emitter = new RecordingEmitter();
+        service.calculateReachabilityStreaming(VISITOR, request, null, emitter);
+        return emitter;
     }
 
     private static void assertEndedWithErrorEvent(RecordingEmitter emitter) {

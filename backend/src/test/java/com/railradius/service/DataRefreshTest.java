@@ -23,6 +23,7 @@ import java.util.stream.Stream;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.stereotype.Component;
 
+import static com.railradius.service.Eventually.awaitQuietly;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class DataRefreshTest {
@@ -364,14 +365,6 @@ class DataRefreshTest {
     private void newVersion(int number) throws IOException {
         served = zeta(text -> text.replace("Zeta Hub", "Zeta Hub " + number));
         etag = "\"v" + number + "\"";
-    }
-
-    private static void awaitQuietly(CountDownLatch latch) {
-        try {
-            latch.await();
-        } catch (InterruptedException _) {
-            Thread.currentThread().interrupt();
-        }
     }
 
     private static String anHourLate(String text) {
