@@ -2,7 +2,6 @@ package com.railradius.service;
 
 import com.railradius.util.ResourceLines;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -36,7 +35,7 @@ final class RouteTypes {
 
     // Format: source;agency_id;route_type;fixed route_type
     private static Rule parse(String line) {
-        List<String> fields = Arrays.stream(line.split(";")).map(String::strip).toList();
+        List<String> fields = ResourceLines.fields(line);
         if (fields.size() != FIELDS) throw new IllegalStateException("Invalid route type rule: " + line);
         return new Rule(new Key(fields.get(0), fields.get(1), Integer.parseInt(fields.get(2))),
                 Integer.parseInt(fields.get(3)));

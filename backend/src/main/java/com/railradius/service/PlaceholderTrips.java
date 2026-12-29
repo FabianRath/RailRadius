@@ -2,7 +2,6 @@ package com.railradius.service;
 
 import com.railradius.util.ResourceLines;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -45,7 +44,7 @@ final class PlaceholderTrips {
 
     // Format: source;trip_id or source;agency;agency_id
     private static Rule parse(String line) {
-        List<String> fields = Arrays.stream(line.split(";")).map(String::strip).toList();
+        List<String> fields = ResourceLines.fields(line);
         if (fields.size() == TRIP_FIELDS) return new Rule(fields.get(0), fields.get(1), false);
         if (fields.size() == AGENCY_FIELDS && fields.get(1).equals(AGENCY)) {
             return new Rule(fields.get(0), fields.get(2), true);
