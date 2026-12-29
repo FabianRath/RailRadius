@@ -74,7 +74,6 @@ struct Shared {
 // SAFETY: a helper reads the cells only between a turn's start, which publishes them, and its own leaving of
 // `working`; the caller writes them only when `working` is 0
 unsafe impl Sync for Shared {}
-unsafe impl Send for Shared {}
 
 pub struct Pool {
     shared: Arc<Shared>,
