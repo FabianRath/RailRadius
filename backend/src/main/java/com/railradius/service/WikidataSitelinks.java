@@ -98,7 +98,7 @@ final class WikidataSitelinks {
                 titles(batch, languages).forEach(onTitles);
             } catch (IOException e) {
                 failure.compareAndSet(null, e);
-            } catch (InterruptedException e) {
+            } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
                 return;
             }

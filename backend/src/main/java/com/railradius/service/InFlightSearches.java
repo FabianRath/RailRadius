@@ -84,9 +84,9 @@ final class InFlightSearches {
         while (true) {
             try {
                 return Optional.of(other.get(waitCheckMs, TimeUnit.MILLISECONDS));
-            } catch (TimeoutException e) {
+            } catch (TimeoutException _) {
                 whileWaiting.run();
-            } catch (CancellationException e) {
+            } catch (CancellationException _) {
                 return Optional.empty();
             } catch (ExecutionException e) {
                 throw rethrown(e.getCause());

@@ -226,7 +226,7 @@ final class GtfsCsvReader implements AutoCloseable {
         if (value == null) return 0;
         try {
             return Integer.parseInt(value);
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException _) {
             return 0;
         }
     }
@@ -236,7 +236,7 @@ final class GtfsCsvReader implements AutoCloseable {
         if (value == null) return 0.0;
         try {
             return Double.parseDouble(value);
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException _) {
             return 0.0;
         }
     }
@@ -285,7 +285,7 @@ final class GtfsCsvReader implements AutoCloseable {
             }
             String text = text(column);
             return text == null ? NO_DAY : (int) LocalDate.parse(text, DateTimeFormatter.BASIC_ISO_DATE).toEpochDay();
-        } catch (DateTimeException e) {
+        } catch (DateTimeException _) {
             return NO_DAY;
         }
     }

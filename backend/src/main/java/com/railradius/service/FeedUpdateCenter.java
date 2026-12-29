@@ -176,7 +176,7 @@ public class FeedUpdateCenter {
         } catch (IOException e) {
             log.warn("Download of feed {} failed", feed.source(), e);
             return result(feed, Outcome.REJECTED, "Download failed: " + e, before, null);
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             return result(feed, Outcome.REJECTED, "Download interrupted", before, null);
         }

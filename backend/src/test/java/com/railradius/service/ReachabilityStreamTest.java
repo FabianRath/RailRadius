@@ -240,7 +240,7 @@ class ReachabilityStreamTest {
                 NativeReachabilitySearch.NO_DEADLINE);
         GoneClientEmitter emitter = new GoneClientEmitter(":queued");
 
-        try (HeldPermit ignored = new HeldPermit(gate)) {
+        try (HeldPermit _ = new HeldPermit(gate)) {
             Thread stream = Thread.ofVirtual().start(() -> service.calculateReachabilityStreaming(VISITOR,
                     streamRequest("alpha:A1", 1), null, emitter));
             assertThat(stream.join(TIMEOUT)).isTrue();
@@ -281,7 +281,7 @@ class ReachabilityStreamTest {
                 NativeReachabilitySearch.NO_DEADLINE);
         RecordingEmitter emitter = new RecordingEmitter();
 
-        try (HeldPermit ignored = new HeldPermit(gate)) {
+        try (HeldPermit _ = new HeldPermit(gate)) {
             service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 1), null, emitter);
         }
 

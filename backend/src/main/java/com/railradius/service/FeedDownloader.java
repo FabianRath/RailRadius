@@ -158,7 +158,7 @@ public class FeedDownloader {
             }
             swapIn(source, candidates, keepReplaced);
             return new Installation(null, judged);
-        } catch (ZipException | EOFException e) {
+        } catch (ZipException | EOFException _) {
             return new Installation("Not a zip file, or a damaged one", judged);
         } finally {
             // Parts unpacked from a bundle; the download itself is the caller's
@@ -203,7 +203,7 @@ public class FeedDownloader {
         ZipFile opened;
         try {
             opened = new ZipFile(zip.toFile());
-        } catch (ZipException e) {
+        } catch (ZipException _) {
             return false;
         }
         try (ZipFile zipFile = opened) {
@@ -277,7 +277,7 @@ public class FeedDownloader {
                         : BodySubscribers.replacing(file));
         try {
             return response.get(downloadTimeout.toMillis(), TimeUnit.MILLISECONDS);
-        } catch (TimeoutException e) {
+        } catch (TimeoutException _) {
             throw new HttpTimeoutException("not finished within " + downloadTimeout.toSeconds() + " s");
         } catch (ExecutionException e) {
             throw e.getCause() instanceof IOException cause ? cause : new IOException(e.getCause());
@@ -323,7 +323,7 @@ public class FeedDownloader {
         if (!Files.exists(candidate.target())) return Optional.empty();
         try (ZipFile zipFile = new ZipFile(candidate.target().toFile())) {
             return FeedProfile.read(zipFile, candidate.source(), today);
-        } catch (ZipException e) {
+        } catch (ZipException _) {
             return Optional.empty();
         }
     }

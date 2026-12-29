@@ -580,7 +580,7 @@ class GtfsDataServiceTest {
     private static void awaitQuietly(CountDownLatch latch) {
         try {
             latch.await(LATCH_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
         }
     }
