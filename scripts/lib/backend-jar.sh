@@ -3,6 +3,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/work-lock.sh"
 
 # The countries the map files of the dev area cover (Geofabrik's names)
 DEV_AREA="austria hungary slovakia"
+# Where the map scripts keep the extracts and what is made of them
+WORK=${RAIL_TILES_WORK:-backend/data/osm-rail}
 
 # The path as Java reads it: with its drive letter on Windows
 native_path() { cygpath -m "$1" 2> /dev/null || echo "$1"; }
