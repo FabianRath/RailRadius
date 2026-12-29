@@ -31,6 +31,14 @@ record PmTiles(byte[] header, int minZoom, int maxZoom, List<Double> boundsDeg,
     // and the tiles, then the counts of tiles, entries and tile contents
     static final int ROOT_OFFSET = 8;
     static final int METADATA_OFFSET = 24;
+    private static final int ROOT_LENGTH = 16;
+    private static final int LEAF_DIRS_OFFSET = 40;
+    private static final int TILE_DATA_OFFSET = 56;
+    private static final int DIRECTORY_COMPRESSION = 97;
+    private static final int TILE_COMPRESSION = 98;
+    private static final int MIN_ZOOM_BYTE = 100;
+    private static final int MAX_ZOOM_BYTE = 101;
+    private static final int BOUNDS = 102; // west, south, east, north, 4 bytes each
     private static final byte[] MAGIC = {'P', 'M', 'T', 'i', 'l', 'e', 's', 3};
     private static final int COMPRESSION_NONE = 1;
     private static final int COMPRESSION_GZIP = 2;
@@ -45,13 +53,17 @@ record PmTiles(byte[] header, int minZoom, int maxZoom, List<Double> boundsDeg,
             throw new IOException("Not a PMTiles v3 file");
         }
         ByteBuffer h = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN);
-        boolean internalGzipped = isDirectoryGzipped(h.get(97));
+        boolean internalGzipped = isDirectoryGzipped(h.get(DIRECTORY_COMPRESSION));
         // Served as stored, with Content-Encoding: gzip; scripts/rail-tiles.sh writes no other
-        if (h.get(98) != COMPRESSION_GZIP) throw new IOException("Unsupported tile compression " + h.get(98));
+        byte tileCompression = h.get(TILE_COMPRESSION);
+        if (tileCompression != COMPRESSION_GZIP) {
+            throw new IOException("Unsupported tile compression " + tileCompression);
+        }
         List<Entry> entries = new ArrayList<>();
-        readDirectory(channel, internalGzipped, h.getLong(ROOT_OFFSET), h.getLong(16), h.getLong(40), entries);
-        List<Double> bounds = List.of(h.getInt(102) / E7, h.getInt(106) / E7, h.getInt(110) / E7, h.getInt(114) / E7);
-        return new PmTiles(header, h.get(100), h.get(101), bounds, h.getLong(56),
+        readDirectory(channel, internalGzipped, h.getLong(ROOT_OFFSET), h.getLong(ROOT_LENGTH),
+                h.getLong(LEAF_DIRS_OFFSET), entries);
+        List<Double> bounds = IntStream.range(0, 4).mapToObj(i -> h.getInt(BOUNDS + i * Integer.BYTES) / E7).toList();
+        return new PmTiles(header, h.get(MIN_ZOOM_BYTE), h.get(MAX_ZOOM_BYTE), bounds, h.getLong(TILE_DATA_OFFSET),
                 entries.stream().mapToLong(Entry::tileId).toArray(),
                 entries.stream().mapToLong(Entry::offset).toArray(),
                 entries.stream().mapToInt(Entry::length).toArray(),
@@ -127,18 +139,18 @@ record PmTiles(byte[] header, int minZoom, int maxZoom, List<Double> boundsDeg,
     private static void readDirectory(FileChannel channel, boolean gzipped, long offset, long length,
                                       long leafDirsOffset, List<Entry> into) throws IOException {
         byte[] bytes = readBytes(channel, offset, Math.toIntExact(length));
-        VarInts.Reader dir = new VarInts.Reader(gzipped ? gunzip(bytes, 0, bytes.length) : bytes);
-        int count = Math.toIntExact(dir.next());
+        ProtobufCursor dir = new ProtobufCursor(gzipped ? gunzip(bytes, 0, bytes.length) : bytes);
+        int count = Math.toIntExact(dir.varint());
         long[] ids = new long[count];
         long[] offsets = new long[count];
         long[] lengths = new long[count];
         long[] runs = new long[count];
         long id = 0;
-        for (int i = 0; i < count; i++) ids[i] = id += dir.next();
-        for (int i = 0; i < count; i++) runs[i] = dir.next();
-        for (int i = 0; i < count; i++) lengths[i] = dir.next();
+        for (int i = 0; i < count; i++) ids[i] = id += dir.varint();
+        for (int i = 0; i < count; i++) runs[i] = dir.varint();
+        for (int i = 0; i < count; i++) lengths[i] = dir.varint();
         for (int i = 0; i < count; i++) {
-            long value = dir.next();
+            long value = dir.varint();
             // 0 means right after the previous entry
             offsets[i] = value == 0 && i > 0 ? offsets[i - 1] + lengths[i - 1] : value - 1;
         }

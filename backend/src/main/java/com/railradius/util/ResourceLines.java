@@ -10,7 +10,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-/** Reads the hand-maintained {@code .txt} config files on the classpath, and the bench station list. */
+/**
+ * Reads line files with {@code #} comments: the rule files on the classpath and lists on disk, such as the feed list.
+ */
 public final class ResourceLines {
 
     private static final String HEADING_PREFIX = "## ";

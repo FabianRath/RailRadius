@@ -64,6 +64,11 @@ final class ThroughTrainLinks {
      */
     record Link(int from, int to, int keptStops, int joinStop, int dayShift, ServiceDays days, String rule) {
 
+        /** The start of a joined train: the trip from its first stop, which no other one runs on as. */
+        static Link alone(int trip, ServiceDays days) {
+            return new Link(trip, trip, 0, 0, 0, days, "");
+        }
+
         private Link on(ServiceDays newDays) {
             return new Link(from, to, keptStops, joinStop, dayShift, newDays, rule);
         }
@@ -84,11 +89,13 @@ final class ThroughTrainLinks {
         this.network = network;
         this.trips = trips;
         this.numbers = trips.parallelStream().map(ThroughTrainLinks::numberOf).toArray(String[]::new);
-        this.numberIndexes = IntStream.range(0, numbers.length).parallel()
-                .map(trip -> numbers[trip] != null && namesTrains(trips.get(trip)) ? 0 : NOT_JOINING).toArray();
+        this.numberIndexes = new int[numbers.length];
         Map<String, Integer> indexes = new HashMap<>();
         for (int trip = 0; trip < numbers.length; trip++) {
-            if (numberIndexes[trip] == NOT_JOINING) continue;
+            if (numbers[trip] == null || !namesTrains(trips.get(trip))) {
+                numberIndexes[trip] = NOT_JOINING;
+                continue;
+            }
             numberIndexes[trip] = indexes.computeIfAbsent(numbers[trip], number -> indexes.size());
             starting.add(numberAt(trip, trips.get(trip).station(0)), trip);
         }
@@ -286,8 +293,8 @@ final class ThroughTrainLinks {
                 || departure == TimetableStore.NO_LEG || first.lastStation() != second.station(0)) {
             return Optional.empty();
         }
-        int dayShift = Math.ceilDiv(arrival - departure, GtfsTime.SECONDS_PER_DAY);
-        int stopMinutes = (departure + dayShift * GtfsTime.SECONDS_PER_DAY - arrival) / GtfsTime.SECONDS_PER_MINUTE;
+        int dayShift = GtfsTime.daysToDeparture(arrival, departure);
+        int stopMinutes = GtfsTime.waitSeconds(arrival, departure) / GtfsTime.SECONDS_PER_MINUTE;
         if (dayShift < 0 || stopMinutes > MAX_STOP_MINUTES) return Optional.empty();
         ServiceDays days = fromDays.intersect(toDays, dayShift);
         if (days.isEmpty() || goesBack(first, second)) return Optional.empty();

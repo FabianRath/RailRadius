@@ -16,7 +16,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.IntStream;
@@ -251,18 +250,22 @@ final class StoreFacts {
     /** The country's stations with trains whose clocks differ from the zone's, now or in half a year. */
     List<Integer> stationsOffClock(String country, ZoneId zone) {
         return IntStream.range(0, stations.length).filter(this::hasTrains)
-                .filter(station -> stations[station] != null && country.equals(stations[station].getCountry()))
+                .filter(station -> isIn(station, country))
                 .filter(station -> IntStream.of(todayEpochDay, todayEpochDay + HALF_A_YEAR_DAYS).anyMatch(day ->
                         LocalTimes.localSeconds(stations[station].getTimeZone(), 0, day)
                                 != LocalTimes.localSeconds(zone.getId(), 0, day)))
                 .boxed().toList();
     }
 
+    private boolean isIn(int station, String country) {
+        return stations[station] != null && country.equals(stations[station].getCountry());
+    }
+
     /** The country's stations with a train in each week. */
     int[] stationsPerWeek(String country) {
         int[] perWeek = new int[WEEKS];
         for (int station = 0; station < stations.length; station++) {
-            if (stations[station] == null || !country.equals(stations[station].getCountry())) continue;
+            if (!isIn(station, country)) continue;
             for (int week = 0; week < perWeek.length; week++) {
                 if ((stationDays[station] >>> week * DAYS_PER_WEEK & WHOLE_WEEK) != 0) perWeek[week]++;
             }
@@ -276,8 +279,7 @@ final class StoreFacts {
         for (int trip = 0; trip < tripDays.length; trip++) {
             if (tripDays[trip] == 0) continue;
             boolean stops = IntStream.range(store.firstEvent(trip), store.endEvent(trip))
-                    .mapToObj(event -> stations[store.station(event)]).filter(Objects::nonNull)
-                    .anyMatch(station -> country.equals(station.getCountry()));
+                    .anyMatch(event -> isIn(store.station(event), country));
             for (int day = 0; stops && day < DAYS; day++) perDay[day] += tripDays[trip] >>> day & 1;
         }
         return perDay;

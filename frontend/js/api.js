@@ -71,7 +71,7 @@ function modeParam(separator, mode) {
     return mode ? `${separator}mode=${encodeURIComponent(mode)}` : '';
 }
 
-/** One station by its canonical stop ID (id, name, latitude, longitude, country); fails with HTTP 404 if unknown. */
+/** One station by its canonical stop ID; fails with HTTP 404 if unknown. */
 export function fetchStation(stationId) {
     return requestJson(`/api/stations/${encodeURIComponent(stationId)}`);
 }

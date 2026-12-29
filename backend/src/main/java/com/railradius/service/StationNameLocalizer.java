@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -42,6 +43,12 @@ public class StationNameLocalizer {
     // The 3×3 cells around a station cover the radius up to about 60° north
     private static final double PLACE_CELL_SIZE_DEG = 0.4;
     private static final double OSM_STATION_CELL_SIZE_DEG = 0.01;
+
+    /** A nearby place's local name in Latin letters, its name in the language and how far the station is from it. */
+    private record PlaceName(String local, String translated, double meters) {}
+
+    private static final Comparator<PlaceName> LONGEST_THEN_NEAREST = Comparator
+            .<PlaceName>comparingInt(place -> -place.local().length()).thenComparingDouble(PlaceName::meters);
 
     private final StationNameData data;
     private final PointGrid<StationNameData.Place> places;
@@ -107,26 +114,18 @@ public class StationNameLocalizer {
      */
     private String withPlaceName(String name, Station station, String language, String country) {
         String lowerName = name.toLowerCase(Locale.ROOT);
-        StationNameData.Place best = null;
-        String bestLocal = "";
-        double bestMeters = Double.MAX_VALUE;
-        for (StationNameData.Place place : places.near(station.getLatitude(), station.getLongitude())) {
-            String translated = place.names().get(language);
-            if (translated == null) continue;
-            double meters = distanceMeters(station, place.latitude(), place.longitude());
-            if (meters > radiusMeters(place)) continue;
-            String local = Romanization.romanize(place.name(), country);
-            boolean better = local.length() > bestLocal.length()
-                    || local.length() == bestLocal.length() && meters < bestMeters;
-            if (!better || local.equals(translated)) continue;
-            if (!lowerName.contains(local.toLowerCase(Locale.ROOT)) || !word(local).matcher(name).find()) continue;
-            best = place;
-            bestLocal = local;
-            bestMeters = meters;
-        }
-        if (best == null) return name;
-        String translated = best.names().get(language);
-        Matcher local = word(bestLocal).matcher(name);
+        Optional<PlaceName> best = places.near(station.getLatitude(), station.getLongitude()).stream()
+                .filter(place -> place.names().get(language) != null
+                        && distanceMeters(station, place.latitude(), place.longitude()) <= radiusMeters(place))
+                .map(place -> new PlaceName(Romanization.romanize(place.name(), country), place.names().get(language),
+                        distanceMeters(station, place.latitude(), place.longitude())))
+                .filter(place -> !place.local().equals(place.translated())
+                        && lowerName.contains(place.local().toLowerCase(Locale.ROOT))
+                        && word(place.local()).matcher(name).find())
+                .min(LONGEST_THEN_NEAREST);
+        if (best.isEmpty()) return name;
+        String translated = best.get().translated();
+        Matcher local = word(best.get().local()).matcher(name);
         if (word(translated).matcher(local.replaceAll("")).find()) return name;
         return local.replaceAll(Matcher.quoteReplacement(translated));
     }

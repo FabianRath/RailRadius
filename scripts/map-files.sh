@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/lib/backend-jar.sh
 # One lock for all it starts
-hold_lock "${RAIL_TILES_WORK:-backend/data/osm-rail}/.lock"
+hold_lock "$WORK/.lock"
 
 # Before the others start, as all three read the extracts' copies and run the jar
 scripts/rail-tiles.sh "$@" extracts

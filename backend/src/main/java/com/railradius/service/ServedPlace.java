@@ -27,7 +27,7 @@ record ServedPlace(String id, String name, double latitude, double longitude) {
                 .toList();
     }
 
-    /** The places of {@code before} that {@code after} has under the same ID or name, but over 500 m away. */
+    /** The places of {@code before} that {@code after} has under the same ID or name, but 500 m to 5 km away. */
     static long movedCount(Collection<ServedPlace> before, Collection<ServedPlace> after) {
         PointGrid<ServedPlace> grid = grid(after);
         return before.stream().filter(place -> {
