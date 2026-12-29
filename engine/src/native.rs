@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::days::{Horizon, Mode, day_patterns};
+use crate::engine::{NO_JOURNEY_LIMIT, journey_limit};
 use crate::search::build::build;
 use crate::search::columns::{Columns, ColumnsSource};
 use crate::search::lists::trip_of;
@@ -26,7 +27,6 @@ const STOPPED: i64 = -2;
 const FAILED: i64 = -3;
 const NO_START: i32 = -1;
 const NO_DEADLINE: i64 = i64::MAX;
-const NO_JOURNEY_LIMIT: i32 = i32::MAX;
 const NO_LABEL: i32 = -1;
 
 // What railradius_result_column hands out, in Java's CompactResult.Labels order, then the chosen paths
@@ -178,9 +178,6 @@ pub unsafe extern "C" fn railradius_timetable_build(
         unsafe { (Box::from_raw(columns), text(mode, mode_len), text(horizon, horizon_len)) };
     let built = guarded(|| {
         let (mode, horizon) = (Mode::parse(&mode)?, Horizon::parse(&horizon)?);
-        if mode == Mode::Network {
-            return Err("No timed search in the network mode".to_string());
-        }
         Ok(ServerTimetable {
             table: build(&ColumnsSource::new(&columns), today, mode, horizon)?,
             idle: Mutex::new(Vec::new()),
@@ -224,7 +221,7 @@ pub unsafe extern "C" fn railradius_search_start(
                 min_wait_minutes,
                 max_wait_minutes,
                 max_transfers,
-                max_journey_minutes: Some(max_journey_minutes).filter(|&minutes| minutes != NO_JOURNEY_LIMIT),
+                max_journey_minutes: journey_limit(max_journey_minutes),
             });
             let idle = owner.idle.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).pop();
             (rounds, idle.unwrap_or_else(|| Scratch::new(&owner.table, owner.threads)))
