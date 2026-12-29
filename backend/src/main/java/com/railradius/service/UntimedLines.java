@@ -118,7 +118,7 @@ public class UntimedLines {
         StopJoiner(List<Station> stations, TimetableStore store) {
             this.store = store;
             this.served = new PointGrid<>(stations.stream()
-                    .filter(station -> station.getLatitude() != null && station.getLongitude() != null)
+                    .filter(Station::hasCoordinates)
                     .filter(station -> store.stations().indexOf(station.getId()).isPresent()).toList(),
                     StationDeduplicator.CROSS_BORDER_CELL_SIZE_DEG, Station::getLatitude, Station::getLongitude);
         }

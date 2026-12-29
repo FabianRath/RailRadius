@@ -1,7 +1,6 @@
 package com.railradius.service;
 
 import com.railradius.model.Station;
-import com.railradius.util.Coordinates;
 import com.railradius.util.GtfsTime;
 
 import java.util.ArrayList;
@@ -178,7 +177,6 @@ final class StationTrains {
         if (station == null || other == null || station.getLatitude() == null || other.getLatitude() == null) {
             return Double.MAX_VALUE;
         }
-        return Coordinates.distanceMeters(station.getLatitude(), station.getLongitude(), other.getLatitude(),
-                other.getLongitude());
+        return station.metersTo(other);
     }
 }

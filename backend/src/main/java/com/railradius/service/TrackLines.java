@@ -76,7 +76,7 @@ public class TrackLines {
         int located = 0;
         int reached = 0;
         for (Station station : stations) {
-            if (station.getLatitude() == null || station.getLongitude() == null) continue;
+            if (!station.hasCoordinates()) continue;
             located++;
             boolean[] near = {false};
             network.forEachPointNear(station.getLatitude(), station.getLongitude(), TrackRoutes.SNAP_RADIUS_METERS,
@@ -138,7 +138,7 @@ public class TrackLines {
     }
 
     private static boolean hasCoordinates(Station station) {
-        return station != null && station.getLatitude() != null && station.getLongitude() != null;
+        return station != null && station.hasCoordinates();
     }
 
     /** From the station along the track to the other station, simplified. */

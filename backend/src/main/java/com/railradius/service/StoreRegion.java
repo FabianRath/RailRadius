@@ -83,7 +83,7 @@ record StoreRegion(String name, int firstTrip, int endTrip, int firstEvent, int 
         double[] bounds = null;
         for (int station = firstStation; station < endStation; station++) {
             Station found = served.station(served.store().stations().id(station));
-            if (found.getLatitude() == null || found.getLongitude() == null) continue;
+            if (!found.hasCoordinates()) continue;
             double latitude = found.getLatitude();
             double longitude = found.getLongitude();
             if (bounds == null) {

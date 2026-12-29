@@ -285,7 +285,7 @@ public class AdminController {
     public ResponseEntity<Map<String, Object>> debugStations() {
         List<Map<String, Object>> stations = transitGraph.getAllStations().values().stream()
             // Like StationSearchIndex, only stations with an outgoing edge; the overlay also needs coordinates
-            .filter(s -> s.getLatitude() != null && s.getLongitude() != null)
+            .filter(Station::hasCoordinates)
             .filter(s -> transitGraph.nextStationCount(s.getId()) > 0)
             .map(s -> {
                 int edges = transitGraph.nextStationCount(s.getId());

@@ -52,7 +52,7 @@ final class UntimedLinesExtract {
     /** Brings the GeoJSON file and the line file up to date with the store's stations and the rail-only extract. */
     static void write(Path store, Path extract, Path geoJson, Path lineFile) throws IOException {
         List<Station> stations = BinaryCacheStore.readStations(store).stream()
-                .filter(station -> station.getLatitude() != null && station.getLongitude() != null).toList();
+                .filter(Station::hasCoordinates).toList();
         BuildStamp stamp = BuildStamp.of(UntimedLinesExtract.class).value("stations", positionsVersion(stations))
                 .files(List.of(extract));
         List<Path> files = List.of(geoJson, lineFile, BuildInfo.fileOf(lineFile));

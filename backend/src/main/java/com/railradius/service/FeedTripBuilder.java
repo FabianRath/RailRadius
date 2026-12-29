@@ -221,7 +221,7 @@ final class FeedTripBuilder {
         double[] gapMeters = new double[count];
         for (int i = 1; i < count; i++) {
             if (stop[i - 1].station() != null && stop[i].station() != null) {
-                gapMeters[i] = meters(stop[i - 1].station(), stop[i].station());
+                gapMeters[i] = stop[i - 1].station().metersTo(stop[i].station());
             }
         }
         UntimedStops.fill(filledArrivals, filledDepartures, gapMeters);
@@ -259,16 +259,12 @@ final class FeedTripBuilder {
                     to.getLatitude(), to.getLongitude(), SHORT_HOP_DEG)) {
                 continue;
             }
-            if (StationSanity.fasterThanAnyTrain(meters(from, to), arrivals[i] - departures[i - 1])
+            if (StationSanity.fasterThanAnyTrain(from.metersTo(to), arrivals[i] - departures[i - 1])
                     && ++tooFastHops > MAX_TOO_FAST_HOPS) {
                 return true;
             }
         }
         return false;
-    }
-
-    private static double meters(Station from, Station to) {
-        return Coordinates.distanceMeters(from.getLatitude(), from.getLongitude(), to.getLatitude(), to.getLongitude());
     }
 
     /** The trip's stops cut at places and between stops that are not rail: each part's first stop and end. */

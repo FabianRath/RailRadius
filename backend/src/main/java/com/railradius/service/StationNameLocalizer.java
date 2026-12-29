@@ -77,7 +77,7 @@ public class StationNameLocalizer {
 
     String localized(Station station, String language) {
         String name = station.getName();
-        if (name == null || station.getLatitude() == null || station.getLongitude() == null) return name;
+        if (name == null || !station.hasCoordinates()) return name;
         String country = station.getCountry();
         String romanized = Romanization.romanize(name, country);
         String latin = Romanization.hasLatinLetter(romanized) ? romanized
