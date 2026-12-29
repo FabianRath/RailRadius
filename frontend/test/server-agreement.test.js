@@ -101,14 +101,15 @@ test('an address is forgotten within the time the privacy policy names', async (
 // A new key needs the owner's OK and new privacy texts first
 test('the page writes no localStorage key beyond theme, language, hint and data version', async () => {
     const page = await sources('frontend/js', '.js');
-    // What each write names as its key; a constant of the same file counts as its text
+    // What each write names as its key: a constant of the same file by its text, a function by its name
     const written = page.flatMap(text => [...text.matchAll(
         /(?<!function )(?:\bstore|localStorage\.setItem)\(([^,()]+(?:\([^()]*\))?),/g)]
-        .map(([, key]) => text.match(new RegExp(`const ${key.replace(/\W/g, '\\$&')} = '([^']+)';`))?.[1] ?? key));
+        .map(([, key]) => text.match(new RegExp(`const ${key.replace(/\W/g, '\\$&')} = '([^']+)';`))?.[1]
+            ?? key.replace(/\(.*/, '')));
 
     assert.deepEqual(written.sort(), [
         'key', // store() of util.js itself
-        'railradius.introHintDismissed', 'railradius.language', 'railradius.theme', 'versionKey(region)']);
+        'railradius.introHintDismissed', 'railradius.language', 'railradius.theme', 'versionKey']);
     assert.equal(declared(page, /const VERSION_KEY_PREFIX = '([^']+)';/), 'railradius.browserDataVersion');
 });
 
