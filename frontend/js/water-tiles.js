@@ -93,13 +93,14 @@ function dropSmallLakes({ width, cellKm }, mask) {
 /** The tile's sea and lakes as { kind, rings }, points as [across, down] in shares of the tile. */
 function waterAreas(bytes) {
     for (const [field, layer] of fieldsOf(bytes)) {
-        if (field === TILE_LAYER && layerName(layer) === WATER_LAYER) return areasOf(layer);
+        if (field === TILE_LAYER && textField(layer, LAYER.name) === WATER_LAYER) return areasOf(layer);
     }
     return [];
 }
 
-function layerName(layer) {
-    for (const [field, value] of fieldsOf(layer)) if (field === LAYER.name) return textOf(value);
+/** The first text the message holds under the field number, as a layer's name or a value's string; else null. */
+function textField(message, number) {
+    for (const [field, content] of fieldsOf(message)) if (field === number) return textOf(content);
     return null;
 }
 
@@ -110,7 +111,7 @@ function areasOf(layer) {
     let extent = DEFAULT_EXTENT;
     for (const [field, value] of fieldsOf(layer)) {
         if (field === LAYER.key) keys.push(textOf(value));
-        else if (field === LAYER.value) values.push(stringValue(value));
+        else if (field === LAYER.value) values.push(textField(value, STRING_VALUE));
         else if (field === LAYER.feature) features.push(Object.fromEntries(fieldsOf(value)));
         else if (field === LAYER.extent) extent = value;
     }
@@ -123,12 +124,6 @@ function areasOf(layer) {
 /** tags: pairs of a key's and a value's index. */
 function classOf(tags, keys, values) {
     for (let i = 0; i < tags.length; i += 2) if (keys[tags[i]] === 'class') return values[tags[i + 1]];
-    return null;
-}
-
-/** The value if it is a string, as a water area's class is. */
-function stringValue(value) {
-    for (const [field, content] of fieldsOf(value)) if (field === STRING_VALUE) return textOf(content);
     return null;
 }
 

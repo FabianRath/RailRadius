@@ -41,8 +41,7 @@ export function regionAt(regions, latitude, longitude) {
     if (latitude == null || longitude == null) return null;
     const holding = regions.filter(({ bounds }) => bounds != null && bounds[0] <= longitude
         && longitude <= bounds[2] && bounds[1] <= latitude && latitude <= bounds[3]);
-    if (holding.length === 0) return null;
-    return holding.reduce((smallest, region) => area(region.bounds) < area(smallest.bounds) ? region : smallest);
+    return holding.sort((a, b) => area(a.bounds) - area(b.bounds))[0] ?? null;
 }
 
 /** The centre of a view's bounds ([[west, south], [east, north]]) as { latitude, longitude }; null without bounds. */

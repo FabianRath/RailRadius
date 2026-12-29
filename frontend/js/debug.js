@@ -3,7 +3,7 @@
 import { clearDebugTrigger, fetchDebugStations, fetchDebugStatus } from './api.js';
 import { fitToPoints } from './map.js';
 import { onDebugStationPopup, setDebugStations } from './map-stations.js';
-import { cssVar, escapeHtml, hasCoordinates, lerpColor } from './util.js';
+import { cssVar, escapeHtml, lerpColor } from './util.js';
 import { icon } from './icons.js';
 
 const POLL_INTERVAL_MS = 2000;
@@ -57,12 +57,10 @@ async function showDebugStations() {
     try {
         const { stations } = await fetchDebugStations();
         if (!debugActive) return;
-        // The backend sorts by edge count, so the first station is the best connected
-        const maxEdges = stations[0]?.edges || 1;
+        // The backend sorts by edge count, so the first station is the best connected; every station has edges
+        const maxEdges = stations[0]?.edges;
         const colors = { low: cssVar('--debug-low'), mid: cssVar('--debug-mid'), high: cssVar('--debug-high') };
-        const styled = stations
-            .filter(s => hasCoordinates(s.lat, s.lon))
-            .map(s => ({ ...s, ...connectivityStyle(Math.min(s.edges / maxEdges, 1), colors) }));
+        const styled = stations.map(s => ({ ...s, ...connectivityStyle(s.edges / maxEdges, colors) }));
         setDebugStations(styled);
         fitToPoints(styled.map(s => [s.lon, s.lat]));
         bannerText.textContent = `${stations.length.toLocaleString()} stations in memory`

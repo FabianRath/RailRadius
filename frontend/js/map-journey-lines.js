@@ -41,8 +41,7 @@ export function applyJourneyLineColors(map, colorByLevel) {
  * for a train whose days are estimated or a line without timetable); none removes those drawn before.
  */
 export function setJourneyLines(map, lines) {
-    const features = lines.map(line => ({ type: 'Feature',
-        geometry: { type: 'LineString', coordinates: line.coordinates },
-        properties: { level: line.level, unmatched: line.unmatched, dashed: line.dashed } }));
+    const features = lines.map(({ coordinates, ...properties }) =>
+        ({ type: 'Feature', geometry: { type: 'LineString', coordinates }, properties }));
     map.getSource('journey').setData({ type: 'FeatureCollection', features });
 }

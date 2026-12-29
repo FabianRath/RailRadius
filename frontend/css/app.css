@@ -1661,7 +1661,6 @@ input[type="number"]::-webkit-inner-spin-button {
     padding: 6px 10px;
     background: var(--overlay);
     border: 1px solid var(--line);
-    pointer-events: none;
 }
 
 .network-graph-legend {
@@ -1673,7 +1672,6 @@ input[type="number"]::-webkit-inner-spin-button {
     overflow-y: auto;
     list-style: none;
     font-size: 13px;
-    pointer-events: auto;
 }
 
 /* The row of the feeds without a colour of their own opens the list of them */
@@ -1755,6 +1753,7 @@ input[type="number"]::-webkit-inner-spin-button {
     color: var(--muted);
     font-size: 13px;
     text-align: right;
+    pointer-events: none;
 }
 
 .network-graph-hover strong {

@@ -22,14 +22,17 @@ const TURN_GAIN = 1.15;
 const MAX_FIT_SCALE = 4;
 const FIT_PADDING_PX = 40;
 
-/** Fits the layout into the canvas, turned a quarter (`turned`: x and y swapped) when that shows it larger. */
+/**
+ * Fits the layout into the canvas, at most at MAX_FIT_SCALE, turned a quarter (`turned`: x and y swapped) when that
+ * shows it larger.
+ */
 export function fitView(bounds, width, height, padding) {
     const scaleOf = (spanX, spanY) => Math.min(Math.max(1, width - 2 * padding) / Math.max(1, spanX),
         Math.max(1, height - 2 * padding) / Math.max(1, spanY));
     const spanX = bounds.maxX - bounds.minX;
     const spanY = bounds.maxY - bounds.minY;
     const turned = scaleOf(spanY, spanX) > TURN_GAIN * scaleOf(spanX, spanY);
-    const scale = turned ? scaleOf(spanY, spanX) : scaleOf(spanX, spanY);
+    const scale = Math.min(MAX_FIT_SCALE, turned ? scaleOf(spanY, spanX) : scaleOf(spanX, spanY));
     const centreX = turned ? (bounds.minY + bounds.maxY) / 2 : (bounds.minX + bounds.maxX) / 2;
     const centreY = turned ? (bounds.minX + bounds.maxX) / 2 : (bounds.minY + bounds.maxY) / 2;
     return { scale, turned, offsetX: width / 2 - centreX * scale, offsetY: height / 2 - centreY * scale };
@@ -37,9 +40,7 @@ export function fitView(bounds, width, height, padding) {
 
 /** The view of a canvas of that size that shows all the positions. */
 export function fittedView(positions, { width, height }) {
-    const fitted = fitView(boundsOf(positions), width, height, FIT_PADDING_PX);
-    return fitted.scale <= MAX_FIT_SCALE ? fitted
-        : zoomAt(fitted, width / 2, height / 2, MAX_FIT_SCALE / fitted.scale, 0, Infinity);
+    return fitView(boundsOf(positions), width, height, FIT_PADDING_PX);
 }
 
 /**

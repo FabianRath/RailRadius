@@ -72,8 +72,8 @@ function embedPart(adjacency, nodes, indexOf, x, y, linkDistance) {
         const pivotCount = distances.length / nodes.length;
         const axes = mainAxes(distances, nodes.length, pivotCount);
         nodes.forEach((node, index) => {
-            x[node] = project(distances, nodes.length, pivotCount, index, axes[0]);
-            y[node] = project(distances, nodes.length, pivotCount, index, axes[1]);
+            x[node] = project(distances, nodes.length, index, axes[0]);
+            y[node] = project(distances, nodes.length, index, axes[1]);
         });
         scaleToLinkDistance(adjacency, nodes, x, y, linkDistance);
     }
@@ -151,9 +151,9 @@ function leadingVector(matrix, dimension, orthogonalTo) {
     return vector;
 }
 
-function project(distances, size, pivotCount, index, axis) {
+function project(distances, size, index, axis) {
     let sum = 0;
-    for (let pivot = 0; pivot < pivotCount; pivot++) sum += distances[pivot * size + index] * axis[pivot];
+    for (let pivot = 0; pivot < axis.length; pivot++) sum += distances[pivot * size + index] * axis[pivot];
     return sum;
 }
 
