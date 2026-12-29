@@ -2,7 +2,6 @@ package com.railradius.service;
 
 import com.railradius.dto.FoundStations;
 import com.railradius.dto.ReachableStation;
-import com.railradius.dto.ReachableStationSummary;
 import com.railradius.dto.SearchError;
 import com.railradius.service.SearchRequestValidator.SearchRequest;
 import lombok.extern.slf4j.Slf4j;
@@ -186,7 +185,7 @@ public class ReachabilityService {
             // that stops reading would hold the permit until its socket write times out (GHSA-9rg5-w5wc-3q94). The
             // rounds queue behind it in order
             if (sending.isCompletedExceptionally()) awaitSending();
-            sending = sending.thenRunAsync(() -> sendBatches(served, shown.newInRound(served, paths)), roundSender);
+            sending = sending.thenRunAsync(() -> sendBatches(shown.newInRound(served, paths)), roundSender);
         }
 
         /**
@@ -195,7 +194,7 @@ public class ReachabilityService {
          */
         void sendNew(CompactResult result) {
             awaitSending();
-            sendBatches(result.served(), shown.newInResult(result));
+            sendBatches(shown.newInResult(result));
         }
 
         void sendDone() {
@@ -204,9 +203,9 @@ public class ReachabilityService {
                     "calculationTimeMs", System.currentTimeMillis() - startMs)));
         }
 
-        private void sendBatches(ServedGraph served, List<ReachableStationSummary> stations) {
+        private void sendBatches(List<ShownStations.Found> stations) {
             if (!stations.isEmpty() && firstSentMs < 0) firstSentMs = System.currentTimeMillis() - startMs;
-            for (FoundStations batch : StationBatches.of(served, labelledRegion, stations)) {
+            for (FoundStations batch : StationBatches.of(shown, labelledRegion, stations)) {
                 send(SseEmitter.event().name("stations").data(batch));
             }
         }

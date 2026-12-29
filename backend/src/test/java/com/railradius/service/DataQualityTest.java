@@ -30,8 +30,8 @@ class DataQualityTest {
     void onlyAStationWhosePathRidesAnEstimatedTrainIsEstimatedOnly() throws IOException {
         CompactResult result = searchFromNewYork();
 
-        List<ReachableStationSummary> shown =
-                new ShownStations("testamerica:AM1", new JourneyLegBuilder(), NetworkMode.LIVE).newInResult(result);
+        ShownStations stations = new ShownStations("testamerica:AM1", new JourneyLegBuilder(), NetworkMode.LIVE);
+        List<ReachableStationSummary> shown = stations.newInResult(result).stream().map(stations::summary).toList();
         Map<String, Boolean> estimatedOnly = shown.stream()
                 .collect(Collectors.toMap(ReachableStationSummary::getStopId,
                         station -> Boolean.TRUE.equals(station.getEstimatedOnly())));

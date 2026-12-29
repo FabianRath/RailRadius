@@ -1,8 +1,8 @@
 package com.railradius.service;
 
 import com.railradius.dto.FoundStations;
-import com.railradius.dto.ReachableStationSummary;
 import com.railradius.model.Station;
+import com.railradius.service.ShownStations.Found;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -23,45 +23,42 @@ final class StationBatches {
     static final int MAX_STATIONS = 1_000;
 
     /**
-     * The events of the stations a search on the graph found.
+     * The events of the stations a search newly showed.
      *
      * @param labelledRegion the region whose {@link StationLabels} the client has; null for none
      */
-    static List<FoundStations> of(ServedGraph served, String labelledRegion, List<ReachableStationSummary> stations) {
+    static List<FoundStations> of(ShownStations shown, String labelledRegion, List<Found> stations) {
         List<FoundStations> batches = new ArrayList<>();
-        stations.stream().collect(Collectors.groupingBy(ReachableStationSummary::getTransfers, TreeMap::new,
+        stations.stream().collect(Collectors.groupingBy(found -> found.path().transfers(), TreeMap::new,
                 Collectors.toList())).forEach((transfers, found) -> {
             found.stream().gather(Gatherers.windowFixed(MAX_STATIONS))
-                    .forEach(batch -> batches.add(batch(served, labelledRegion, transfers, batch)));
+                    .forEach(batch -> batches.add(batch(shown, labelledRegion, transfers, batch)));
         });
         return batches;
     }
 
-    private static FoundStations batch(ServedGraph served, String labelledRegion, int transfers,
-                                       List<ReachableStationSummary> stations) {
-        Map<Boolean, List<ReachableStationSummary>> byLabel = stations.stream()
-                .collect(Collectors.partitioningBy(station -> hasLabel(served, labelledRegion, station)));
-        List<ReachableStationSummary> labelled = byLabel.get(true);
-        boolean timed = labelled.stream().noneMatch(station -> station.getTotalDurationMinutes() == null);
+    private static FoundStations batch(ShownStations shown, String labelledRegion, int transfers,
+                                       List<Found> stations) {
+        Map<Boolean, List<Found>> byLabel = stations.stream()
+                .collect(Collectors.partitioningBy(found -> hasLabel(labelledRegion, found)));
+        List<Found> labelled = byLabel.get(true);
         return FoundStations.builder()
                 .transfers(transfers)
-                .ids(labelled.stream().map(ReachableStationSummary::getStopId).toList())
-                .minutes(timed
-                        ? labelled.stream().map(ReachableStationSummary::getTotalDurationMinutes).toList() : null)
-                .estimated(places(labelled, station -> station.getEstimatedOnly() != null))
-                .untimed(places(labelled, station -> station.getUntimed() != null))
-                .others(byLabel.get(false))
+                .ids(labelled.stream().map(found -> found.station().getId()).toList())
+                .minutes(shown.mode().hasTimes()
+                        ? labelled.stream().map(found -> found.path().durationMinutes()).toList() : null)
+                .estimated(places(labelled, found -> found.path().estimated()))
+                .untimed(places(labelled, found -> found.path().untimed()))
+                .others(byLabel.get(false).stream().map(shown::summary).toList())
                 .build();
     }
 
-    private static boolean hasLabel(ServedGraph served, String labelledRegion, ReachableStationSummary found) {
-        Station station = served.stations().get(found.getStopId());
-        return station != null && station.hasCoordinates()
-                && StoreRegion.regionOf(station).equals(labelledRegion);
+    private static boolean hasLabel(String labelledRegion, Found found) {
+        Station station = found.station();
+        return found.listed() && station.hasCoordinates() && StoreRegion.regionOf(station).equals(labelledRegion);
     }
 
-    private static List<Integer> places(List<ReachableStationSummary> stations,
-                                        Predicate<ReachableStationSummary> holds) {
+    private static List<Integer> places(List<Found> stations, Predicate<Found> holds) {
         return IntStream.range(0, stations.size()).filter(i -> holds.test(stations.get(i))).boxed().toList();
     }
 }

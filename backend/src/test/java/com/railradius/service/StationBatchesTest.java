@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.railradius.dto.FoundStations;
-import com.railradius.dto.ReachableStationSummary;
+import com.railradius.model.Station;
+import com.railradius.service.CompactResult.PathSummary;
+import com.railradius.service.ShownStations.Found;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
@@ -20,6 +22,7 @@ class StationBatchesTest {
 
     // Loaded once: the tests only read it
     private static ServedGraph served;
+    private final ShownStations shown = new ShownStations("alpha:A1", new JourneyLegBuilder(), NetworkMode.LIVE);
 
     @BeforeAll
     static void load(@TempDir Path dir) throws Exception {
@@ -28,9 +31,7 @@ class StationBatchesTest {
 
     @Test
     void stationsAreGroupedByChangesWithTheirMinutes() {
-        assertThat(batches(found("beta:B2", 1).totalDurationMinutes(120).build(),
-                found("alpha:A2", 0).totalDurationMinutes(30).build(),
-                found("alpha:A4", 0).totalDurationMinutes(60).build()))
+        assertThat(batches(found("beta:B2", 1, 120), found("alpha:A2", 0, 30), found("alpha:A4", 0, 60)))
                 .extracting(FoundStations::getTransfers, FoundStations::getIds, FoundStations::getMinutes)
                 .containsExactly(tuple(0, List.of("alpha:A2", "alpha:A4"), List.of(30, 60)),
                         tuple(1, List.of("beta:B2"), List.of(120)));
@@ -38,57 +39,68 @@ class StationBatchesTest {
 
     @Test
     void estimatedAndUntimedPathsAreNamedByTheirPlace() {
-        FoundStations batch = batches(found("alpha:A2", 0).build(), found("alpha:A4", 0).estimatedOnly(true).build(),
-                found("beta:B1", 0).untimed(true).build()).getFirst();
+        FoundStations batch = batches(found("alpha:A2", 0, 30), found("alpha:A4", new PathSummary(0, 60, true, false)),
+                found("beta:B1", new PathSummary(0, 90, false, true))).getFirst();
 
         assertThat(batch.getEstimated()).containsExactly(1);
         assertThat(batch.getUntimed()).containsExactly(2);
     }
 
     @Test
-    void aStationThePageHasNoLabelForIsSentWhole() {
-        ReachableStationSummary known = found("alpha:A2", 0).build();
-        ReachableStationSummary onlyOnUntimedLines = found("osm:2", 0).build();
+    void theNetworkReachSendsNoMinutes() {
+        ShownStations network = new ShownStations("alpha:A1", new JourneyLegBuilder(), NetworkMode.NETWORK);
 
-        assertThat(batches(known, onlyOnUntimedLines)).singleElement().satisfies(batch -> {
+        assertThat(StationBatches.of(network, REGION, List.of(found("alpha:A2", 0, 0))))
+                .extracting(FoundStations::getMinutes).containsOnlyNulls();
+    }
+
+    @Test
+    void aStationThePageHasNoLabelForIsSentWhole() {
+        Station onUntimedLines = Station.builder().id("osm:2").latitude(48.0).longitude(16.0).build();
+        Found notListed = new Found(onUntimedLines, new PathSummary(0, 0, false, false), false);
+
+        assertThat(batches(found("alpha:A2", 0, 30), notListed)).singleElement().satisfies(batch -> {
             assertThat(batch.getIds()).containsExactly("alpha:A2");
-            assertThat(batch.getOthers()).containsExactly(onlyOnUntimedLines);
+            assertThat(batch.getOthers()).containsExactly(shown.summary(notListed));
         });
     }
 
     @Test
     void aPageWithoutTheRegionsLabelsGetsEveryStationWhole() {
-        ReachableStationSummary station = found("alpha:A2", 0).build();
+        Found station = found("alpha:A2", 0, 30);
 
         for (String labelledRegion : Arrays.asList(null, "europe")) {
-            assertThat(StationBatches.of(served, labelledRegion, List.of(station))).singleElement()
+            assertThat(StationBatches.of(shown, labelledRegion, List.of(station))).singleElement()
                     .satisfies(batch -> {
                         assertThat(batch.getIds()).isEmpty();
-                        assertThat(batch.getOthers()).containsExactly(station);
+                        assertThat(batch.getOthers()).containsExactly(shown.summary(station));
                     });
         }
     }
 
     @Test
     void aLongListIsSplitWithoutLosingStations() {
-        List<ReachableStationSummary> stations =
-                Collections.nCopies(StationBatches.MAX_STATIONS + 1, found("alpha:A2", 0).build());
+        List<Found> stations = Collections.nCopies(StationBatches.MAX_STATIONS + 1, found("alpha:A2", 0, 30));
 
-        assertThat(StationBatches.of(served, REGION, stations)).extracting(batch -> batch.getIds().size())
+        assertThat(StationBatches.of(shown, REGION, stations)).extracting(batch -> batch.getIds().size())
                 .containsExactly(StationBatches.MAX_STATIONS, 1);
     }
 
     @Test
     void whatABatchDoesNotHaveIsLeftOutOfItsJson() {
-        assertThat(new JsonMapper().writeValueAsString(batches(found("alpha:A2", 0).build()).getFirst()))
-                .isEqualTo("{\"transfers\":0,\"ids\":[\"alpha:A2\"]}");
+        assertThat(new JsonMapper().writeValueAsString(batches(found("alpha:A2", 0, 30)).getFirst()))
+                .isEqualTo("{\"transfers\":0,\"ids\":[\"alpha:A2\"],\"minutes\":[30]}");
     }
 
-    private List<FoundStations> batches(ReachableStationSummary... stations) {
-        return StationBatches.of(served, REGION, List.of(stations));
+    private List<FoundStations> batches(Found... stations) {
+        return StationBatches.of(shown, REGION, List.of(stations));
     }
 
-    private static ReachableStationSummary.ReachableStationSummaryBuilder found(String stopId, int transfers) {
-        return ReachableStationSummary.builder().stopId(stopId).transfers(transfers);
+    private static Found found(String stopId, int transfers, int minutes) {
+        return found(stopId, new PathSummary(transfers, minutes, false, false));
+    }
+
+    private static Found found(String stopId, PathSummary path) {
+        return new Found(served.station(stopId), path, true);
     }
 }

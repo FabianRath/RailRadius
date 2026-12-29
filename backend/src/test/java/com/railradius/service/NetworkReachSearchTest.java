@@ -82,8 +82,8 @@ class NetworkReachSearchTest {
         TransitGraph graph = GtfsTestFixtures.load(tempDir, "beta", "mu");
         CompactResult result = new NetworkReachSearch(graph).search("beta:B1", MAX_TRANSFERS, round -> { });
 
-        List<ReachableStationSummary> shown = new ShownStations("beta:B1", new JourneyLegBuilder(),
-                NetworkMode.NETWORK).newInResult(result);
+        ShownStations stations = new ShownStations("beta:B1", new JourneyLegBuilder(), NetworkMode.NETWORK);
+        List<ReachableStationSummary> shown = stations.newInResult(result).stream().map(stations::summary).toList();
 
         assertThat(shown).extracting(ReachableStationSummary::getStopId, ReachableStationSummary::getTransfers)
                 .containsExactlyInAnyOrder(tuple("mu:M1", 0),
