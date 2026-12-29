@@ -203,19 +203,59 @@ test('the list filters and sorts, and Back, Close and Escape leave the journey c
     await expect(column).toBeHidden();
 });
 
-test('the list is sorted by journey time, or by changes', async ({ page }) => {
+/** Has the server's stream answer a search with these made up stations. */
+async function streamStations(page, stations) {
     await searchOnServer(page);
+    const rounds = [...new Set(stations.map(station => station.transfers))].sort();
+    await page.route(`**${STREAM_PATH}**`, route => route.fulfill({
+        contentType: 'text/event-stream',
+        body: rounds.map(transfers => `event:stations\ndata:${JSON.stringify(
+            { transfers, others: stations.filter(station => station.transfers === transfers) })}\n\n`).join('')
+            + `event:done\ndata:${JSON.stringify({ total: stations.length, calculationTimeMs: 1 })}\n\n`
+    }));
+}
+
+test('"show more" adds the next rows under those shown, and a new order starts over', async ({ page }) => {
+    // Two pages and a half; by changes the order is the reverse of the order by time
+    const stations = Array.from({ length: 450 }, (_, i) => ({ stopId: `x:${i}`,
+        stopName: `Stop ${String(i).padStart(3, '0')}`, transfers: i < 225 ? 1 : 0, totalDurationMinutes: i + 1 }));
+    const byTime = stations.map(station => station.stopName);
+    const byChanges = [...byTime.slice(225), ...byTime.slice(0, 225)];
+    await streamStations(page, stations);
+    await openPage(page);
+    await searchFromStart(page);
+    await expect(page.locator('#reachableCount')).toHaveText('450');
+    await page.locator('#resultsSection').click();
+    const names = page.locator('#resultListRows .result-name');
+    const more = page.locator('#resultListMore');
+    const scrolled = () => page.locator('#resultList').evaluate(list => list.scrollTop);
+    await expect(names).toHaveText(byTime.slice(0, 200));
+    await more.scrollIntoViewIfNeeded();
+    const before = await scrolled();
+
+    await more.click();
+
+    await expect(names).toHaveText(byTime.slice(0, 400));
+    expect(await scrolled()).toBe(before);
+    await expect(more).toBeFocused();
+    await expect(more).toHaveText('Show 50 more');
+    await more.click();
+    await expect(names).toHaveText(byTime);
+    await expect(more).toBeHidden();
+
+    await page.locator('.result-sort-btn[data-sort="changes"]').click();
+    await expect(names).toHaveText(byChanges.slice(0, 200));
+    await more.click();
+    await expect(names).toHaveText(byChanges.slice(0, 400));
+});
+
+test('the list is sorted by journey time, or by changes', async ({ page }) => {
     // The mini trains' fastest stations are also those with the fewest changes, so two made up ones
     const stations = [
         { stopId: 'x:fast', stopName: 'Fast With Changes', transfers: 2, totalDurationMinutes: 10 },
         { stopId: 'x:slow', stopName: 'Slow Direct', transfers: 0, totalDurationMinutes: 90 }
     ];
-    await page.route(`**${STREAM_PATH}**`, route => route.fulfill({
-        contentType: 'text/event-stream',
-        body: [0, 2].map(transfers => `event:stations\ndata:${JSON.stringify(
-            { transfers, others: stations.filter(station => station.transfers === transfers) })}\n\n`).join('')
-            + `event:done\ndata:${JSON.stringify({ total: stations.length, calculationTimeMs: 1 })}\n\n`
-    }));
+    await streamStations(page, stations);
     await openPage(page);
     await searchFromStart(page);
     await expectStationsReached(page);
