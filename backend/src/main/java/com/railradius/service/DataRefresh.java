@@ -71,8 +71,9 @@ class DataRefresh {
     @Value("${railradius.gtfs.store-file}")
     private Path storeFile;
 
+    // What the report tells the reader to type before release, back and accept
     @Value("${railradius.refresh.command}")
-    private String command;
+    private String scriptName;
 
     // What visitors get now; missing before the first deploy
     @Value("${railradius.refresh.served-store}")
@@ -140,7 +141,7 @@ class DataRefresh {
         if (failed > MAX_FAILED_SHARE * sources.size()) return FAILED;
         byte[] zipsHash = ContentVersion.sha256(FeedFiles.zips(gtfsDirectory.path()));
         if (servedBuild().filter(served -> served.isOf(zipsHash)).isEmpty()) return DONE;
-        write(new RefreshReport(today, command, state, zipSources(), registry.all(), null, List.of(), List.of(),
+        write(new RefreshReport(today, scriptName, state, zipSources(), registry.all(), null, List.of(), List.of(),
                 List.of())
                 .nothingNew());
         return NOTHING_NEW;
@@ -296,7 +297,7 @@ class DataRefresh {
         if (Files.exists(servedStore)) {
             comparison = compare(feeds, today);
         }
-        RefreshReport report = new RefreshReport(today, command, state, feeds, registry.all(), comparison,
+        RefreshReport report = new RefreshReport(today, scriptName, state, feeds, registry.all(), comparison,
                 newFlags(), stationSanity.report().getUnusedOverrides(), leftOutTrips());
         write(report.text());
         return report.isHeld() ? HELD : DONE;

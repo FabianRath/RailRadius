@@ -398,7 +398,7 @@ class DataRefreshTest {
         DataRefresh created = new DataRefresh(new FeedRegistry(feedList.toString()), downloader, null,
                 GtfsTestFixtures.stationSanity(tempDir), new GtfsDirectory(gtfsDir.toString()));
         ReflectionTestUtils.setField(created, "directory", tempDir);
-        ReflectionTestUtils.setField(created, "command", "refresh");
+        ReflectionTestUtils.setField(created, "scriptName", "refresh");
         ReflectionTestUtils.setField(created, "storeFile", tempDir.resolve("new").resolve("gtfs-store.bin"));
         ReflectionTestUtils.setField(created, "servedStore", servedStore());
         return created;
