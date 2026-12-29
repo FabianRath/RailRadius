@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -23,11 +24,14 @@ class RepeatedLegsTest {
     private static final int STATIONS = 60;
 
     @Test
-    void aTripRoundALoopHasTheTimesOfItsLastRound() {
-        TestNetwork network = new TestNetwork();
+    void aTripRoundALoopHasTheTimesOfItsLastRound() throws IOException {
+        // Too far apart to merge: a load without a single merge settles the times too
+        TestNetwork network = TestNetwork.of(
+                Station.builder().id("x:A").name("x:A").latitude(46.0).longitude(14.0).build(),
+                Station.builder().id("x:B").name("x:B").latitude(47.0).longitude(15.0).build());
         List<Connection> legs = addTrip(network, "x:T", List.of("x:A", "x:B", "x:A", "x:B"));
 
-        network.built().mergeStations(Map.of());
+        new StationDeduplicator(GtfsTestFixtures.countryLocator()).deduplicate(network.built());
         network.store(0);
 
         assertThat(departures(network.built(), "x:T")).containsExactly(legs.get(2).getDepartureTimeSeconds(),
