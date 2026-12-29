@@ -81,13 +81,18 @@ restore() {
     ! grep -qE '(^| )gtfs-store\.bin$' "$last" || rm -rf "$data_releases"
     name_changes
     put_back "$last" prev_of
-    rm -f "$last" "$unproven"
+    rm -f "$last"
+    drop_mark restore
     systemctl restart railradius
     healthy || die "rolled back, but still not healthy: journalctl -u railradius"
     say "rolled back, healthy again"
 }
 
 prev_of() { echo "$(target "$1").prev"; }
+
+# drop_mark restore|restore_data: removes the mark of a cut off deploy that this undo is for. After a cut, an undo of
+# the other kind by hand must leave it, so that the next deploy still undoes that first
+drop_mark() { ! grep -q "^$1 " "$unproven" 2> /dev/null || rm -f "$unproven"; }
 
 # A record from before 2026-12-24 holds only the names, which would say nothing any more once a file is back
 name_changes() {
@@ -142,7 +147,8 @@ restore_data() {
     systemctl restart railradius
     healthy || well=no
     # Only now: run again after a cut, it must not go one deploy further back
-    rm -rf "$release" "$unproven"
+    rm -rf "$release"
+    drop_mark restore_data
     [[ $well == yes ]] || die "data rolled back, but still not healthy: journalctl -u railradius"
     say "data rolled back, healthy again"
 }
