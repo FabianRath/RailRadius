@@ -12,13 +12,13 @@ echo 'new page' > "$app/frontend/index.html"
 # Two deploys at once, and the lock of one that was cut off, also when another program has its number by now
 lock=$root/var/lib/railradius-deploy/lock
 mkdir "$lock"
-bash -c 'sleep 20; :' deploy-swap > /dev/null 2>&1 & holder=$!
+bash -c 'sleep 120; :' deploy-swap > /dev/null 2>&1 & holder=$!
 echo $holder > "$lock/pid"
 upload gtfs-store.bin 'other store'
 ! run > /dev/null 2>&1 || fail "two deploys at once"
 kill $holder
 mkdir -p "$lock"
-sleep 20 > /dev/null 2>&1 & holder=$!
+sleep 120 > /dev/null 2>&1 & holder=$!
 echo $holder > "$lock/pid"
 run > /dev/null
 kill $holder

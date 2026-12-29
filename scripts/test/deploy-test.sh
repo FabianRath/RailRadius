@@ -2,7 +2,7 @@
 # Checks scripts/deploy.sh (#182) in a copy of the repo's layout with stand-ins for mvn, ssh and scp: each kind uploads
 # the right files with a matching SHA256SUMS and then runs the swap script, rail tiles or a track network of the dev
 # area are refused, code is deployed only from a clean origin/main, a failed build uploads nothing, and status tells
-# which data files differ from the server's without deploying. The server side is scripts/test/deploy-swap-test.sh.
+# which data files differ from the server's without deploying. The server side: deploy-swap-*test.sh.
 # Usage: scripts/test/deploy-test.sh
 source "$(dirname "$0")/lib.sh"
 repo=$dir/repo
@@ -45,7 +45,8 @@ echo test > "$repo/frontend/test/a.test.js"
 echo stray > "$repo/frontend/untracked.txt"
 (cd "$repo" && git init -q && git config core.autocrlf false \
   && git add frontend/index.html frontend/js frontend/test scripts \
-  && git -c user.name=t -c user.email=t@t commit -qm init && git branch -qM main   && git init -q --bare "$dir/origin.git" && git remote add origin "$dir/origin.git" && git push -q origin main)
+  && git -c user.name=t -c user.email=t@t commit -qm init && git branch -qM main \
+  && git init -q --bare "$dir/origin.git" && git remote add origin "$dir/origin.git" && git push -q origin main)
 
 run() {
   : > "$calls"; rm -f "$server"/*

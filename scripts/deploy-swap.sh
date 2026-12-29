@@ -18,7 +18,7 @@
 # cannot make root read or write another file.
 #
 # DEPLOY_ROOT prefixes every path, and DEPLOY_HEALTH_URL / DEPLOY_HEALTH_TIMEOUT / DEPLOY_POLL_SECONDS can be set, for
-# scripts/test/deploy-swap-test.sh.
+# scripts/test/deploy-swap-test.sh and deploy-swap-cut-off-test.sh.
 set -euo pipefail
 # Also inside $(...), where a check that fails must not be passed over
 shopt -s inherit_errexit
