@@ -4,9 +4,6 @@ import com.railradius.model.Station;
 import com.railradius.util.ContentVersion;
 import com.railradius.util.Coordinates;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -29,10 +26,9 @@ import java.util.regex.Pattern;
  * no one system ("Backa Topola" for Bačka Topola, the Russian-style "Kazatin" for Koziatyn). Then the city or town
  * whose local name is a word run of the name is replaced by its name in the language ("Wien Meidling" → "Vienna
  * Meidling"). Made from {@link StationNameData}, read
- * at start, matched against whatever stations are served, so a feed update needs no rebuild of that file. Without
- * the file, names are only romanized.
+ * each time the names are built, as it takes 20 MB of heap, and matched against whatever stations are served, so a
+ * feed update needs no rebuild of that file. Without the file, names are only romanized.
  */
-@Component
 @Slf4j
 public class StationNameLocalizer {
 
@@ -54,9 +50,8 @@ public class StationNameLocalizer {
     private final PointGrid<StationNameData.Place> places;
     private final PointGrid<StationNameData.OsmStation> osmStations;
 
-    @Autowired
-    public StationNameLocalizer(@Value("${railradius.station-names.file:data/station-names.json}") String file) {
-        this(readOrEmpty(Path.of(file)));
+    static StationNameLocalizer read(Path file) {
+        return new StationNameLocalizer(readOrEmpty(file));
     }
 
     StationNameLocalizer(StationNameData data) {

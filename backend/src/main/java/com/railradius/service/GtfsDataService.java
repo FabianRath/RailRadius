@@ -24,6 +24,7 @@ public class GtfsDataService {
     private final ReachabilityCache reachabilityCache;
     private final NativeReachabilitySearch search;
     private final GtfsLoadProgress loadProgress;
+    private final ServedSummaries servedSummaries;
     private final BrowserDataStore browserDataStore;
     private final TrackLines trackLines;
     private final UntimedLines untimedLines;
@@ -92,8 +93,8 @@ public class GtfsDataService {
 
     /**
      * Makes the data the served graph, joined with the lines without timetable (#297), drops the stored results and
-     * the search's timetables, which are of the one from before, and starts building its browser data. Warns if the
-     * track network doesn't fit the stations.
+     * the search's timetables, which are of the one from before, and starts building its summaries and then its
+     * browser data. Warns if the track network doesn't fit the stations.
      */
     private void serve(BinaryCacheStore.BinaryCacheData data) {
         graph.serve(data, untimedLines.joinedTo(data.stations(), data.store()));
@@ -101,7 +102,12 @@ public class GtfsDataService {
         reachabilityCache.clear();
         // Else their timetables and the replaced store stay until the next search
         search.freeTimetables();
-        browserDataStore.buildServed();
+        // One after the other, so their memory does not add up; the summaries first, as a page's first view waits
+        // for the coverage among them, while it can search without the browser data
+        servedSummaries.prepare().whenComplete((done, failure) -> {
+            if (failure != null) log.error("Failed to build the served summaries", failure);
+            browserDataStore.buildServed();
+        });
     }
 
     public void clearCache() {

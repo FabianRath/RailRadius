@@ -12,6 +12,7 @@ import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import java.util.zip.GZIPInputStream;
 
@@ -78,7 +79,7 @@ class ServedSummariesTest {
     }
 
     private static ServedSummaries summaries(TransitGraph graph, StationNameData nameData) {
-        return new ServedSummaries(graph, JSON, new StationNameLocalizer(nameData));
+        return new ServedSummaries(graph, JSON, () -> new StationNameLocalizer(nameData));
     }
 
     @Test
@@ -108,6 +109,21 @@ class ServedSummariesTest {
                 .isEqualTo(Map.of("omega:O6", "Beograd tsentar"));
         assertThat(summaries.stationNames("fr")).isSameAs(summaries.stationNames("unknown"));
         assertThat(summaries.stationNames("en")).isSameAs(summaries.stationNames("en"));
+    }
+
+    @Test
+    void theNameDataIsReadOnceForAllTheAnswersOfAServedGraph(@TempDir Path dir) throws Exception {
+        AtomicInteger reads = new AtomicInteger();
+        ServedSummaries summaries = new ServedSummaries(GtfsTestFixtures.load(dir, "omega"), JSON, () -> {
+            reads.incrementAndGet();
+            return new StationNameLocalizer(StationNameData.EMPTY);
+        });
+
+        summaries.stationNames("en");
+        summaries.stationNames("de");
+        summaries.coverage(NetworkMode.LIVE);
+
+        assertThat(reads).hasValue(1);
     }
 
     private static List<StationLabel> parse(byte[] json) {

@@ -46,6 +46,19 @@ class TrackLinesTest {
     }
 
     @Test
+    void aCachedLineIsTheOneRouted() {
+        TrackLines lines = new TrackLines(TrackTestNetworks.bend(), 10);
+        ReachableStation first = journey(List.of("t:A", "t:C"), train("t:A", "t:C"));
+        ReachableStation again = journey(List.of("t:A", "t:C"), train("t:A", "t:C"));
+
+        lines.addTo(first, STATIONS::get);
+        lines.addTo(again, STATIONS::get);
+
+        assertThat(again.getLegs().getFirst().getTrack().getFirst())
+                .isDeepEqualTo(first.getLegs().getFirst().getTrack().getFirst());
+    }
+
+    @Test
     void coverageIsTheShareOfLocatedStationsNearTheTracks() {
         TrackLines lines = new TrackLines(TrackTestNetworks.bend(), 10);
 

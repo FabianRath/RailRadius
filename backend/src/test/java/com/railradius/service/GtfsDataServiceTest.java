@@ -189,6 +189,16 @@ class GtfsDataServiceTest {
     }
 
     @Test
+    void theSummariesOfServedDataAreBuiltBeforeARequestAsksForThem(@TempDir Path dir) throws Exception {
+        GtfsDataService service = GtfsTestFixtures.dataService(dir, new TransitGraph(), "alpha");
+
+        service.loadFromFiles();
+
+        assertThat(ReflectionTestUtils.getField(ReflectionTestUtils.getField(service, "servedSummaries"), "summaries"))
+                .isNotNull();
+    }
+
+    @Test
     void stopIdsArePrefixedWithFeedSource() {
         assertThat(gtfs.getStation("alpha:A1").getName()).isEqualTo("Alpha Central");
         assertThat(gtfs.getStation("beta:B2").getName()).isEqualTo("Beta City");

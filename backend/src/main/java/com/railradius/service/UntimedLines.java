@@ -61,6 +61,9 @@ public class UntimedLines {
             reversed.add(untimedLine(line, line.from(), reversed(indexes)));
         }
         lines.addAll(reversed);
+        // In parallel, as each is a ray cast through the borders and a start would wait for them one after the other
+        joiner.added.parallelStream().forEach(station -> station.setCountry(countryLocator
+                .countryAt(station.getLatitude(), station.getLongitude()).orElse(null)));
         log.info("Lines without timetable: {} in both directions, {} stations of their own, {} stops at served ones",
                 reversed.size(), joiner.added.size(), joiner.joinedStops);
         return new LineNetwork(store, joiner.added, lines);
@@ -153,7 +156,6 @@ public class UntimedLines {
                     .name(stop.name())
                     .latitude(stop.latitude())
                     .longitude(stop.longitude())
-                    .country(countryLocator.countryAt(stop.latitude(), stop.longitude()).orElse(null))
                     .build());
             return store.stations().size() + added.size() - 1;
         }
