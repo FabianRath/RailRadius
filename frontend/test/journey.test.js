@@ -55,3 +55,13 @@ test('only the line without timetable is dashed on a network reach journey', () 
 
     assert.deepEqual(route.lines.map(line => line.dashed), [false, true]);
 });
+
+test('a train that passes a station twice takes the second visit for the next train', () => {
+    const route = journeyRoute({ path: ['A', 'B', 'C', 'B', 'D'], legs: [train('A', 'C'), train('B', 'D')] },
+        coordinatesOf);
+
+    assert.deepEqual(route.lines.map(line => line.coordinates), [
+        [[16.0, 48.0], [16.1, 48.0], [16.2, 48.0]],
+        [[16.1, 48.0], [16.3, 48.0]]
+    ]);
+});
