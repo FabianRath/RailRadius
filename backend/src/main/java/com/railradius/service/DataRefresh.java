@@ -179,6 +179,8 @@ class DataRefresh {
         Path download = PartFiles.partOf(held);
         Files.createDirectories(held.getParent());
         List<String> problems = new ArrayList<>();
+        // With the validators and the zip of the URL whose version was refused, which a later URL's failure keeps
+        RefreshState.Feed refused = null;
         try {
             for (FeedUrl registered : feed.urls()) {
                 FeedUrl url = registered.on(today);
@@ -200,8 +202,10 @@ class DataRefresh {
                 RefreshState.Feed after = installHeld(feed.source(), asked, today, false);
                 if (after.problem() == null || feed.urls().getLast() == registered) return after;
                 problems.add(after.problem());
+                refused = after;
             }
-            return before.withProblem(String.join("; ", problems), before.held(), today);
+            RefreshState.Feed kept = refused != null ? refused : before;
+            return kept.withProblem(String.join("; ", problems), kept.held(), today);
         } finally {
             Files.deleteIfExists(download);
         }

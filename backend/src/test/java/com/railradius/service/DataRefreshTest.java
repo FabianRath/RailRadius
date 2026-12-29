@@ -349,6 +349,22 @@ class DataRefreshTest {
     }
 
     @Test
+    void aRefusedVersionStaysHeldWhenTheNextUrlFails() throws Exception {
+        server.createContext("/mirror.zip", exchange -> {
+            exchange.sendResponseHeaders(404, -1);
+            exchange.close();
+        });
+        refresh.updateFeeds(List.of(), TODAY);
+        lateVersion();
+        refresh = refresh(feedLine() + "\nzeta;http://localhost:" + server.getAddress().getPort() + "/mirror.zip");
+
+        refresh.updateFeeds(List.of(), TODAY);
+
+        assertThat(state().feed("zeta").held()).isTrue();
+        assertThat(state().feed("zeta").problem()).contains("moved by +60 min", "HTTP 404");
+    }
+
+    @Test
     void networkOfThisMachineBeingDownIsAFailure() throws Exception {
         server.stop(0);
 
