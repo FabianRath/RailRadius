@@ -4,6 +4,7 @@ import com.railradius.model.Station;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.springframework.test.util.ReflectionTestUtils;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -210,7 +211,7 @@ final class GtfsTestFixtures {
                         new StationDeduplicator(countryLocator), new NetworkRegions(), new StationDisplayNames(),
                         engineLimits(), binaryCacheStore(tempDir)),
                 binaryCacheStore(tempDir), reachabilityCache, search(graph), loadProgress,
-                browserDataStore(tempDir, graph),
+                servedSummaries(graph), browserDataStore(tempDir, graph),
                 NO_TRACK_LINES,
                 new UntimedLines(UntimedLineData.EMPTY, countryLocator),
                 new GtfsDirectory(gtfsDir.toString()));
@@ -303,6 +304,11 @@ final class GtfsTestFixtures {
     /** The browser data store a {@link #dataService} in tempDir builds into, on the caller's thread (no Spring). */
     static BrowserDataStore browserDataStore(Path tempDir, TransitGraph graph) {
         return new BrowserDataStore(graph, tempDir.resolve("browser-data").toString());
+    }
+
+    /** Summaries without name data, built on the caller's thread (no Spring). */
+    static ServedSummaries servedSummaries(TransitGraph graph) {
+        return new ServedSummaries(graph, new JsonMapper(), new StationNameLocalizer(StationNameData.EMPTY));
     }
 
     /** A ReachabilityService wired like in the app, without warming. */
