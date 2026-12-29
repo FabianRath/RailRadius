@@ -18,13 +18,12 @@ import java.util.zip.GZIPInputStream;
  * ascending by tile ID. The tile bytes stay in the file and are read per tile.
  *
  * @param header      the file's first {@value HEADER_BYTES} bytes, to tell whether the file was replaced
- * @param tileGzipped whether the tiles are stored gzipped; otherwise they are uncompressed
  * @param boundsDeg   west, south, east, north
  * @param tileIds     the entries' tile IDs, for the binary search; the other arrays hold the rest of each entry, as
  *                    columns: the server keeps the index of a world file, a third of a million entries, as long as it
  *                    runs
  */
-record PmTiles(byte[] header, int minZoom, int maxZoom, List<Double> boundsDeg, boolean tileGzipped,
+record PmTiles(byte[] header, int minZoom, int maxZoom, List<Double> boundsDeg,
                long tileDataOffset, long[] tileIds, long[] offsets, int[] lengths, long[] runLengths) {
 
     static final int HEADER_BYTES = 127;
@@ -46,11 +45,13 @@ record PmTiles(byte[] header, int minZoom, int maxZoom, List<Double> boundsDeg, 
             throw new IOException("Not a PMTiles v3 file");
         }
         ByteBuffer h = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN);
-        boolean internalGzipped = isGzip(h.get(97), "directory");
+        boolean internalGzipped = isDirectoryGzipped(h.get(97));
+        // Served as stored, with Content-Encoding: gzip; scripts/rail-tiles.sh writes no other
+        if (h.get(98) != COMPRESSION_GZIP) throw new IOException("Unsupported tile compression " + h.get(98));
         List<Entry> entries = new ArrayList<>();
         readDirectory(channel, internalGzipped, h.getLong(ROOT_OFFSET), h.getLong(16), h.getLong(40), entries);
         List<Double> bounds = List.of(h.getInt(102) / E7, h.getInt(106) / E7, h.getInt(110) / E7, h.getInt(114) / E7);
-        return new PmTiles(header, h.get(100), h.get(101), bounds, isGzip(h.get(98), "tile"), h.getLong(56),
+        return new PmTiles(header, h.get(100), h.get(101), bounds, h.getLong(56),
                 entries.stream().mapToLong(Entry::tileId).toArray(),
                 entries.stream().mapToLong(Entry::offset).toArray(),
                 entries.stream().mapToInt(Entry::length).toArray(),
@@ -74,7 +75,7 @@ record PmTiles(byte[] header, int minZoom, int maxZoom, List<Double> boundsDeg, 
         return readBytes(channel, 0, HEADER_BYTES);
     }
 
-    /** The tile's bytes as stored (see tileGzipped); empty where the archive has none. */
+    /** The tile's bytes as stored, gzipped; empty where the archive has none. */
     Optional<byte[]> tile(FileChannel channel, int zoom, int x, int y) throws IOException {
         if (zoom < 0 || zoom > Math.min(maxZoom, MAX_ZOOM) || x < 0 || y < 0 || x >= 1 << zoom || y >= 1 << zoom) {
             return Optional.empty();
@@ -116,10 +117,10 @@ record PmTiles(byte[] header, int minZoom, int maxZoom, List<Double> boundsDeg, 
         return id;
     }
 
-    private static boolean isGzip(byte compression, String what) throws IOException {
+    private static boolean isDirectoryGzipped(byte compression) throws IOException {
         if (compression == COMPRESSION_GZIP) return true;
         if (compression == COMPRESSION_NONE) return false;
-        throw new IOException("Unsupported " + what + " compression " + compression);
+        throw new IOException("Unsupported directory compression " + compression);
     }
 
     /** Adds the directory's tile entries and, depth first, those of the leaf directories it points to. */
