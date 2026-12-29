@@ -197,10 +197,11 @@ function showNeighbourhood(centre, anchor = null) {
         nodes: reached.nodes,
         edges: subgraphEdges(network.edges, network.stations.length, reached.nodes),
         centre: 0,
+        anchor,
         title: `${network.stations[centre].name} and the ${others.toLocaleString()} `
             + `${others === 1 ? 'station' : 'stations'} up to ${reached.depth} `
             + `${reached.depth === 1 ? 'link' : 'links'} away${allReached}`,
-    }, reached.nodes.length > LARGE_PART_STATIONS ? WHOLE_NETWORK_START_ALPHA : NEIGHBOURHOOD_START_ALPHA), anchor);
+    }, reached.nodes.length > LARGE_PART_STATIONS ? WHOLE_NETWORK_START_ALPHA : NEIGHBOURHOOD_START_ALPHA));
 }
 
 function showWholeNetwork() {
@@ -215,14 +216,13 @@ function showWholeNetwork() {
         centre: -1,
         title: `Whole network: ${network.stations.length.toLocaleString()} stations`,
     }, WHOLE_NETWORK_START_ALPHA);
-    showWhenLaidOut(whole, null);
+    showWhenLaidOut(whole);
 }
 
 /** Shows `part` once its layout has settled; until then the graph shown before stays and the status counts up. */
-function showWhenLaidOut(part, anchor) {
-    if (laying && laying !== whole && laying !== part) laying.worker.terminate();
+function showWhenLaidOut(part) {
+    if (laying && laying !== whole) laying.worker.terminate();
     laying = null;
-    part.anchor = anchor;
     if (part.positions?.length) {
         show(part);
         return;
@@ -280,9 +280,8 @@ function show(part) {
 function startView(part) {
     const fitted = fittedView(part.positions, canvasSize);
     if (!part.anchor) return fitted;
-    const { x, y, scale } = part.anchor;
     const centre = { x: part.positions[2 * part.centre], y: part.positions[2 * part.centre + 1] };
-    return anchoredView(fitted, scale, centre, { x, y });
+    return anchoredView(fitted, part.anchor.scale, centre, part.anchor);
 }
 
 function showProgress() {
