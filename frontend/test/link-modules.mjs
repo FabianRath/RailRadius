@@ -51,7 +51,8 @@ async function link(url) {
     return module;
 }
 
-const entries = globSync('js/**/*.js', { cwd: fileURLToPath(root) }).map(path => new URL(path.replaceAll('\\', '/'), root));
+const entries = globSync('js/**/*.js', { cwd: fileURLToPath(root) })
+    .map(path => new URL(path.replaceAll('\\', '/'), root));
 let lazy = 0;
 for (const url of entries) {
     await link(url);
