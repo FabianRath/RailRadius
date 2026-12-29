@@ -7,11 +7,8 @@ import {
     timeLimited
 } from './engine-rules.js';
 import { hasCoordinates } from './map.js';
+import { HORIZONS, MODES } from './query.js';
 import { regionsOf, regionToLoad, staleVersionKeys, versionKey } from './region-rules.js';
-
-// The engine's names for the network and the horizon a request without them searches (#280, #274)
-const LIVE_MODE = 'live';
-const FOUR_WEEKS = '4w';
 
 let worker = null;
 // What the worker searches with ({ region, version, engineVersion, today }, named like /api/browser-data, stations: the
@@ -136,21 +133,21 @@ function thisBrowser() {
 async function loadData(place) {
     const server = await fetchBrowserData();
     const region = regionToLoad(server, place);
-    const wanted = serverRegion(server, region);
-    if (loaded?.region === region.region && matchesServer(loaded, wanted)) return;
+    if (loaded?.region === region.region && matchesServer(loaded, region, server)) return;
     if (!worker) worker = startWorker();
     // The worker holds one region: searches go to the server while it replaces the one it had
     loaded = null;
-    const { engineVersion, threads } = await callEngine({ type: 'load', path: region.path, today: server.today });
-    const candidate = { region: region.region, version: region.version, engineVersion, today: server.today };
-    if (!matchesServer(candidate, wanted)) {
+    const answer = await callEngine({ type: 'load', path: region.path, today: server.today });
+    const { engineVersion, threads } = answer;
+    if (engineVersion !== server.engineVersion) {
         // The page holds another engine than the server names (a deploy since it loaded): a new worker fetches it
         stopWorker();
         throw new Error(`The browser engine ${engineVersion} is not the server's ${server.engineVersion}`);
     }
-    const stations = await callEngine({ type: 'stations' }, undefined, ENGINE_SEARCH_TIMEOUT_MS);
+    const stations = JSON.parse(answer.stations);
     const startIds = stations.filter(s => hasCoordinates(s.latitude, s.longitude)).map(s => s.stopId);
-    loaded = { ...candidate, stations, stationIds: new Set(startIds) };
+    loaded = { region: region.region, version: region.version, engineVersion, today: server.today, stations,
+        stationIds: new Set(startIds) };
     rememberLoadedVersion(region.region, region.version);
     console.log('Searches now run in the browser, region', region.region, 'data version', region.version, 'threads',
         threads);
@@ -159,17 +156,12 @@ async function loadData(place) {
 async function checkMatchesServer() {
     const server = await fetchBrowserData();
     const region = regionsOf(server).find(listed => listed.region === loaded.region);
-    if (region && matchesServer(loaded, serverRegion(server, region))) return;
+    if (region && matchesServer(loaded, region, server)) return;
     if (loaded.engineVersion !== server.engineVersion) stopWorker();
     loaded = null;
     startBrowserEngine();
     throw new Error(`The server now searches with data ${region?.version} of ${region?.region}, `
         + `engine ${server.engineVersion}, today ${server.today}`);
-}
-
-/** What the server searches a region with, named like the loaded data. */
-function serverRegion(server, region) {
-    return { version: region.version, engineVersion: server.engineVersion, today: server.today };
 }
 
 /** Whether the loaded region has the station: a start the engine doesn't have would find nothing. */
@@ -207,8 +199,8 @@ function optionsOf(params) {
         maxTransfers: params.maxTransfers,
         minTransferMinutes: params.minTransferMinutes,
         maxTransferMinutes: params.maxTransferMinutes,
-        mode: params.mode ?? LIVE_MODE,
-        horizon: params.horizon ?? FOUR_WEEKS,
+        mode: params.mode ?? MODES.live,
+        horizon: params.horizon ?? HORIZONS.fourWeeks,
         maxJourneyMinutes: maxJourneyMinutesOf(params)
     };
 }

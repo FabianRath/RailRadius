@@ -1,7 +1,6 @@
 //! Reading the browser's timetable file of one region (Java's `BrowserDataFile.read`, `BrowserTripTimes.read`,
 //! `DayPatterns.readFrom`). Its trips, events and stations are numbered from 0 within the region.
 
-use std::collections::HashSet;
 use std::ops::Range;
 
 use crate::blocks::{BlockReader, Longs, NewOrKnown, PackedStrings, VarInts, unzigzag};
@@ -20,12 +19,6 @@ pub struct Station<'a> {
     pub country: Option<&'a str>,
     pub latitude: Option<f64>,
     pub longitude: Option<f64>,
-}
-
-/// What a browser reads: the stations by store index and the trips, their times still packed.
-pub struct BrowserData<'a> {
-    pub stations: Stations<'a>,
-    pub trips: PackedTrips<'a>,
 }
 
 /// The file's stations, read as they are asked for.
@@ -72,10 +65,21 @@ struct PackedDays<'a> {
     every_day_patterns: &'a [u8],
 }
 
-pub fn read(bytes: &[u8]) -> Result<BrowserData<'_>, String> {
+/// The file's first blocks: its stations.
+pub fn stations(bytes: &[u8]) -> Result<Stations<'_>, String> {
+    Ok(up_to_the_stations(bytes)?.1)
+}
+
+fn up_to_the_stations(bytes: &[u8]) -> Result<(BlockReader<'_>, Stations<'_>), String> {
     let mut reader = BlockReader::new(bytes, FORMAT_VERSION)?;
     reader.bytes()?; // the notice
     let stations = Stations::read(&mut reader)?;
+    Ok((reader, stations))
+}
+
+/// The whole file, checked: its trips, their times still packed.
+pub fn read(bytes: &[u8]) -> Result<PackedTrips<'_>, String> {
+    let (mut reader, stations) = up_to_the_stations(bytes)?;
     let mut sequence_start = vec![0];
     for count in numbers(reader.bytes()?) {
         sequence_start.push(sequence_start[sequence_start.len() - 1] + count as u32);
@@ -129,7 +133,7 @@ pub fn read(bytes: &[u8]) -> Result<BrowserData<'_>, String> {
         trip_day_pattern,
         trip_quality,
     };
-    Ok(BrowserData { stations, trips })
+    Ok(trips)
 }
 
 impl Source for PackedTrips<'_> {
@@ -231,12 +235,13 @@ impl Source for PackedTrips<'_> {
 
     fn day_patterns(&self) -> impl Iterator<Item = ServiceDays> {
         let days = &self.day_patterns;
-        let every_day: HashSet<u64> = numbers(days.every_day_patterns).collect();
+        // Ascending
+        let mut every_day = numbers(days.every_day_patterns).peekable();
         let mut word_start = 0;
         numbers(days.first_words).zip(numbers(days.word_counts)).enumerate().map(move |(pattern, (first_word, count))| {
             let words = word_start..word_start + count as usize;
             word_start = words.end;
-            if every_day.contains(&(pattern as u64)) {
+            if every_day.next_if_eq(&(pattern as u64)).is_some() {
                 return ServiceDays::every_day();
             }
             ServiceDays::new(unzigzag(first_word), words.map(|word| days.words.word(word)).collect())
@@ -271,6 +276,12 @@ impl<'a> Stations<'a> {
 
     pub fn len(&self) -> usize {
         self.count
+    }
+
+    /// The number of the first station with the ID.
+    pub fn index_of(&self, id: &str) -> Option<usize> {
+        let mut ids = self.ids.clone();
+        (0..self.count).position(|_| ids.next() == Ok(id))
     }
 
     /// How much text the stations have.

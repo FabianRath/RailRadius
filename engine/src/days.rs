@@ -163,12 +163,11 @@ pub fn weekday(epoch_day: i32) -> i32 {
 }
 
 /// Which trips a search rides (#280): live only current sources, theoretical also expired feeds' trips on their
-/// rolling calendar. The network reach (#281) is searched on the server only.
+/// rolling calendar. The network reach (#281) is searched on the server only, so the engine has no mode for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
     Live,
     Theoretical,
-    Network,
 }
 
 const THEORETICAL_BIT: u8 = 0b100;
@@ -180,7 +179,7 @@ impl Mode {
         match name {
             "live" => Ok(Mode::Live),
             "theoretical" => Ok(Mode::Theoretical),
-            "network" => Ok(Mode::Network),
+            "network" => Err("No timed search in the network mode".to_string()),
             _ => Err("The mode must be live, theoretical or network".to_string()),
         }
     }

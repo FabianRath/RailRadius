@@ -7,7 +7,7 @@
 # server shows on gtfs-mini; it reads what the backend's tests leave in backend/target/browser-engine-check/, so run
 # `mvn -q -f backend/pom.xml test` first. Needs cargo with the wasm32-wasip1-threads target (from ~/.cargo/bin when
 # that is not on the PATH) and Node.
-# Usage: scripts/engine.sh build|check|verify   (verify: build, then check)
+# Usage: scripts/engine.sh build|check
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ -d "$HOME/.cargo/bin" ]] && PATH="$HOME/.cargo/bin:$PATH"
@@ -42,6 +42,5 @@ check() {
 case "${1:-}" in
   build) build ;;
   check) check ;;
-  verify) build; check ;;
-  *) echo "Usage: scripts/engine.sh build|check|verify" >&2; exit 2 ;;
+  *) echo "Usage: scripts/engine.sh build|check" >&2; exit 2 ;;
 esac
