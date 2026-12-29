@@ -410,6 +410,23 @@ class DataRefreshTest {
                 .doesNotContain("Stations gone", "New stations");
     }
 
+    // The served store already has the start under a new ID, which the build before noted beside it
+    @Test
+    void aStartThatWasRenamedBeforeTheServedStoreIsStillCompared() throws Exception {
+        Path served = Files.createDirectories(tempDir.resolve("served"));
+        GtfsTestFixtures.loadEdited(served, "switzerland", text -> text.replaceAll("\\b8500010\\b", "8500010N"));
+        Files.writeString(served.resolve("moved-stations.tsv"),
+                "switzerland:8500010\tswitzerland:8500010N\n");
+        Path built = Files.createDirectories(tempDir.resolve("new"));
+        GtfsTestFixtures.loadEdited(built, "switzerland", text -> text.replaceAll("\\b8500010\\b", "8500010N"));
+        ReflectionTestUtils.setField(refresh, "servedStore", served.resolve("gtfs-store.bin"));
+        ReflectionTestUtils.setField(refresh, "engineDirectory", "../engine/target/release");
+
+        assertThat(refresh.check(TODAY)).isEqualTo(DataRefresh.DONE);
+
+        assertThat(report()).contains("Stations reached with 2 changes: 1", "Swiss Start: 3 -> 3");
+    }
+
     // state.json outlives the jar that wrote it
     @Test
     void stateWithNumbersThatAreNoLongerKeptIsStillRead() throws Exception {

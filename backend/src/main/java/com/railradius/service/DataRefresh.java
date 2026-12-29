@@ -311,10 +311,12 @@ class DataRefresh {
     }
 
     private StoreComparison compare(List<String> feeds, LocalDate today) throws IOException {
-        List<String> starts = new RefreshStarts().stationIds();
+        Map<String, String> earlier = MovedStations.read(servedStore.resolveSibling(MovedStations.FILE_NAME));
+        // A start that the served store already has under a new ID is searched under that one
+        List<String> starts = new RefreshStarts().stationIds().stream()
+                .map(start -> earlier.getOrDefault(start, start)).toList();
         StoreSummary before = StoreSummary.read(servedStore, today, engineDirectory, summary -> starts);
         Map<String, String> merged = MovedStations.read(storeFile.resolveSibling(MERGED_FILE));
-        Map<String, String> earlier = MovedStations.read(servedStore.resolveSibling(MovedStations.FILE_NAME));
         Map<String, String> moved = new TreeMap<>();
         // The moved IDs need the new stations, and the new journeys the starts' new IDs
         StoreSummary after = StoreSummary.read(storeFile, today, engineDirectory, summary -> {
