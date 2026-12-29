@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.DateTimeException;
 import java.util.function.Consumer;
 
 /**
@@ -46,13 +47,14 @@ final class JsonFiles {
 
     /**
      * Hands each entry of a file holding a JSON array to add; nothing if there is no file. A file that can't be read,
-     * or with an entry add rejects with an IllegalArgumentException, is moved aside, so the next write can't erase it.
+     * or with an entry add rejects with an IllegalArgumentException or a DateTimeException (a date that is none), is
+     * moved aside, so the next write can't erase it.
      */
     static <T> void readEach(ObjectMapper json, Path file, Class<T[]> type, Consumer<T> add) {
         if (!Files.exists(file)) return;
         try {
             for (T entry : json.readValue(file.toFile(), type)) add.accept(entry);
-        } catch (JacksonException | IllegalArgumentException e) {
+        } catch (JacksonException | IllegalArgumentException | DateTimeException e) {
             moveAside(file, e);
         }
     }
