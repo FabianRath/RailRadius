@@ -58,6 +58,8 @@ final class OsmPbfSections implements Closeable {
     // Reused, as their arrays take megabytes: chunks of the file, and the blocks inflated from them
     private final Deque<byte[]> spareBuffers = new ArrayDeque<>();
     private final Queue<OsmPbfBlock> spareBlocks = new ConcurrentLinkedQueue<>();
+    // For the search for the borders, on the constructor's thread
+    private final OsmPbfBlock probe = new OsmPbfBlock();
     // Where each type begins, and the end of the file
     private final long[] borders = new long[Type.values().length + 1];
     private final byte[] headerBlob;
@@ -119,19 +121,22 @@ final class OsmPbfSections implements Closeable {
         long end = mixed ? fileSize : borders[type.ordinal() + 1];
         Deque<Chunk<T>> inFlight = new ArrayDeque<>();
         while (position < end) {
-            byte[] buffer = spareBuffers.isEmpty() ? new byte[chunkBytes] : spareBuffers.removeFirst();
-            int length = (int) Math.min(buffer.length, end - position);
-            read(position, buffer, length);
-            List<Blob> blobs = blobsIn(buffer, position, length);
+            byte[] chunk = spareBuffers.isEmpty() ? new byte[chunkBytes] : spareBuffers.removeFirst();
+            int length = (int) Math.min(chunk.length, end - position);
+            read(position, chunk, length);
+            List<Blob> blobs = blobsIn(chunk, position, length);
             if (blobs.isEmpty()) {
-                // A block larger than a chunk: read again into a buffer that any block fits
-                if (buffer.length > MAX_BLOB_BYTES + MAX_HEADER_BYTES) throw noBlock(position);
-                spareBuffers.addFirst(new byte[MAX_BLOB_BYTES + 2 * MAX_HEADER_BYTES]);
-                continue;
+                // A block larger than a chunk gets a buffer of its own size, so later chunks stay small
+                spareBuffers.addFirst(chunk);
+                Blob large = blobAt(position);
+                chunk = read(position, large.headerBytes() + large.dataBytes());
+                blobs = List.of(large);
             }
+            byte[] buffer = chunk;
+            List<Blob> whole = blobs;
             long chunkStart = position;
             inFlight.addLast(new Chunk<>(buffer,
-                    CompletableFuture.supplyAsync(() -> decode(type, buffer, chunkStart, blobs, decoder))));
+                    CompletableFuture.supplyAsync(() -> decode(type, buffer, chunkStart, whole, decoder))));
             position = blobs.getLast().end();
             while (!inFlight.isEmpty()
                     && (inFlight.size() == MAX_IN_FLIGHT || inFlight.getFirst().results().isDone())) {
@@ -166,7 +171,7 @@ final class OsmPbfSections implements Closeable {
             if (e.getCause() instanceof UncheckedIOException io) throw io.getCause();
             throw new IOException("Reading a block failed", e.getCause());
         }
-        spareBuffers.addFirst(chunk.buffer());
+        if (chunk.buffer().length == chunkBytes) spareBuffers.addFirst(chunk.buffer());
     }
 
     /** Throws unchecked, so it can run as a pool task; {@link #handOn} turns it back into the IOException. */
@@ -233,9 +238,8 @@ final class OsmPbfSections implements Closeable {
 
     private boolean isBefore(long blobStart, Type type) throws IOException {
         Blob blob = blobAt(blobStart);
-        OsmPbfBlock block = new OsmPbfBlock();
-        block.read(read(blob.dataStart(), blob.dataBytes()), 0, blob.dataBytes());
-        return typeOf(block).compareTo(type) < 0;
+        probe.read(read(blob.dataStart(), blob.dataBytes()), 0, blob.dataBytes());
+        return typeOf(probe).compareTo(type) < 0;
     }
 
     /** The first block that starts at or after a place in the file, or the limit when none starts before it. */
