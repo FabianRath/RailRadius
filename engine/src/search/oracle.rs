@@ -318,8 +318,8 @@ fn journey(timetable: &Timetable, rides: &[Taken], station: usize) -> Result<(i6
     Ok((minutes, days))
 }
 
-/// Whether a train of the mode leaves the board stop's station when it does and is then at the alight stop's when it is, and
-/// passengers may get on and off there.
+/// Whether a train of the mode, or of any, leaves the board stop's station when it does and is then at the alight stop's
+/// when it is, and passengers may get on and off there.
 fn runs(timetable: &Timetable, board: &Stop, alight: &Stop, day: i32, all_modes: bool) -> bool {
     timetable.trains.iter().filter(|train| (all_modes || timetable.rides(train)) && train.runs_on(day)).any(|train| {
         // The ridden train itself counts at any visit
@@ -1011,9 +1011,10 @@ fn a_faster_train_on_other_days_does_not_cut_off_the_fastest_of_the_day() {
 }
 
 /// The searches of [`digest`]: a list of its own, so that its output stays comparable.
-pub(super) const DIGEST_SEARCHES: [(usize, Option<i32>); 10] = [(MAX_TRANSFERS, None), (0, None), (1, None), (2, None), (3, None),
-                                                     (5, None), (MAX_TRANSFERS, Some(60)), (3, Some(180)),
-                                                     (MAX_TRANSFERS, Some(600)), (0, Some(90))];
+pub(super) const DIGEST_SEARCHES: [(usize, Option<i32>); 10] = [
+    (MAX_TRANSFERS, None), (0, None), (1, None), (2, None), (3, None), (5, None), (MAX_TRANSFERS, Some(60)),
+    (3, Some(180)), (MAX_TRANSFERS, Some(600)), (0, Some(90)),
+];
 const TIMETABLES_PER_HASH: u64 = 1_000;
 
 /// A station's answer as the server reads it, with the round that reported it.
@@ -1039,7 +1040,10 @@ fn answer(columns: &Columns, table: &Table, scratch: &Scratch, round: u32, stati
             (table.departures.place(ride.departure as usize), table.arrivals.place(left_at as usize));
         let (from, to) = (table.event(board), table.event(alight));
         rides.push((table.trip_id[trip_of(board)], from, to));
-        calls.push((columns.ev_station[from], columns.ev_dep_sec[from], columns.ev_station[to], columns.ev_arr_sec[to]));
+        let call = |stations: &[i32], times: &[i32], event| (stations[event], times[event]);
+        let (boarded, left) = (call(&columns.ev_station, &columns.ev_dep_sec, from),
+                               call(&columns.ev_station, &columns.ev_arr_sec, to));
+        calls.push((boarded.0, boarded.1, left.0, left.1));
     }
     let estimated = scratch.is_estimated(table, path);
     let (transfers, minutes) = (path.transfers, path.minutes);
