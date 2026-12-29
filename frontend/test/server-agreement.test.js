@@ -98,6 +98,20 @@ test('an address is forgotten within the time the privacy policy names', async (
     assert.ok(capacity / refillPerSecond <= limit, `the rate limit keeps an address ${capacity / refillPerSecond} s`);
 });
 
+// A new key needs the owner's OK and new privacy texts first
+test('the page writes no localStorage key beyond theme, language, hint and data version', async () => {
+    const page = await sources('frontend/js', '.js');
+    // What each write names as its key; a constant of the same file counts as its text
+    const written = page.flatMap(text => [...text.matchAll(
+        /(?<!function )(?:\bstore|localStorage\.setItem)\(([^,()]+(?:\([^()]*\))?),/g)]
+        .map(([, key]) => text.match(new RegExp(`const ${key.replace(/\W/g, '\\$&')} = '([^']+)';`))?.[1] ?? key));
+
+    assert.deepEqual(written.sort(), [
+        'key', // store() of util.js itself
+        'railradius.introHintDismissed', 'railradius.language', 'railradius.theme', 'versionKey(region)']);
+    assert.equal(declared(page, /const VERSION_KEY_PREFIX = '([^']+)';/), 'railradius.browserDataVersion');
+});
+
 // data-refresh.sh shows the owner why a step failed by grepping the log for these messages; its test uses a stand-in java
 test('the messages data-refresh.sh greps out of the log are the ones the server writes', async () => {
     const script = await read('scripts/data-refresh.sh');
