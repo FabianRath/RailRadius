@@ -83,7 +83,7 @@ The backlog is the repo's GitHub Issues (`gh issue list`, `gh issue view <n>`). 
 - Writing an issue: say what is wrong or wanted, where (`file:line`), how to reproduce, and what "done" means. Keep long research (tables, links) in the issue, not in the docs.
 
 ## 10. Before you call a change done
-1. `compile` and `test` pass, and the frontend tests if `frontend/` changed (CLAUDE.md commands).
+1. `compile`, `test` and the frontend tests pass, and the guideline checks once the files are staged (CLAUDE.md commands). The frontend tests run whatever changed: some hold the Java and Rust code to the page's rules (`server-agreement.test.js`).
 2. The diff has no unused code, commented-out code, stray logs, debug leftovers or unrelated reformatting.
 3. Nothing you added duplicates existing logic (grep for it).
 4. No new dependency without approval.

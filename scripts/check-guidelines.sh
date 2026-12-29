@@ -53,3 +53,13 @@ if bom_files=$(grep -rIl $'\xEF\xBB\xBF' frontend \
   printf 'Guideline check failed: frontend source files must not contain a UTF-8 BOM:\n%s\n' "$bom_files" >&2
   exit 1
 fi
+
+# Windows starts a script without the executable permission and git does not report it there, Linux refuses. Read from
+# git's index, so a new file counts once it is staged. A script without #! is sourced, never started
+started=$(git grep --cached -nI '^#!' | sed -n 's/:1:#!.*//p')
+not_executable=$(git ls-files -s | sed -n 's/^100644 [^\t]*\t//p')
+if refused=$(grep -Fxf <(printf '%s\n' "$started") <<< "$not_executable"); then
+  printf 'Guideline check failed: Linux cannot start these scripts, run git update-index --chmod=+x on them:\n%s\n' \
+    "$refused" >&2
+  exit 1
+fi
