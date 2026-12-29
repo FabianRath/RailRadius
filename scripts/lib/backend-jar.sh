@@ -50,7 +50,7 @@ backend_jar() (
   # the source but not of it, and Maven would keep it
   [[ ! -f "$started" ]] || rm -rf backend/target/classes || return 1
   touch "$started" || return 1
-  mvn -q -f backend/pom.xml package -DskipTests >&2 || return 1
+  mvn -q -f backend/pom.xml package -Dmaven.test.skip=true >&2 || return 1
   newer=$(newer_source "$started")
   if [[ -n "$newer" ]]; then
     # Once: a time in the future stays newer than every packaging
