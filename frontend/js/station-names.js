@@ -8,6 +8,11 @@ export function setStationNames(byId) {
     namesById = new Map(Object.entries(byId));
 }
 
+/** The names taken last: another object once others were. */
+export function stationNames() {
+    return namesById;
+}
+
 /** The name to show for a station: in the interface language, else the name it was given. */
 export function stationName(id, name) {
     return namesById.get(id) ?? name;

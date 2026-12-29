@@ -6,7 +6,7 @@ import {
     changesText, countryBadgeHtml, durationText, escapeHtml, transferLevel, untimedBadgeHtml
 } from './util.js';
 import { t } from './i18n.js';
-import { localStationName, stationName } from './station-names.js';
+import { localStationName, stationName, stationNames } from './station-names.js';
 import { shownWithTimes } from './reachability.js';
 
 // A search streams its stations in rounds; the list is redrawn at most this often meanwhile
@@ -32,6 +32,8 @@ let sort = SORT_ORDERS.time;
 let shownRows = ROWS_PER_PAGE;
 // The stations the rows are drawn from, in their order: "show more" appends the next of them
 let listed = [];
+// The names the rows were written with; they can load after a search
+let listedNames = null;
 let refreshTimer = null;
 
 /** pickStation(stopId) opens the station's connection. */
@@ -101,6 +103,7 @@ function render() {
     // The network reach has no journey times to sort by (#281)
     const withTimes = shownWithTimes();
     sortGroup.hidden = !withTimes;
+    listedNames = stationNames();
     listed = listedStations(stations.values(), withTimes ? sort : SORT_ORDERS.changes, filterInput.value);
     const filtered = filterInput.value.trim() !== '';
     countLine.textContent = filtered
@@ -115,8 +118,8 @@ function render() {
 function showMore() {
     const from = shownRows;
     shownRows += ROWS_PER_PAGE;
-    // With a redraw due, the results have changed since the rows' order was made
-    if (refreshTimer) {
+    // With a redraw due or other names, the rows and their order are out of date
+    if (refreshTimer || listedNames !== stationNames()) {
         render();
         return;
     }

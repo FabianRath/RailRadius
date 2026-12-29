@@ -249,6 +249,32 @@ test('"show more" adds the next rows under those shown, and a new order starts o
     await expect(names).toHaveText(byChanges.slice(0, 400));
 });
 
+test('"show more" gives the rows shown the names that have loaded since', async ({ page }) => {
+    const stations = Array.from({ length: 250 }, (_, i) => ({ stopId: `x:${i}`, stopName: `Stop ${i}`, transfers: 0,
+        totalDurationMinutes: i + 1 }));
+    await streamStations(page, stations);
+    let answerNames;
+    const namesAsked = new Promise(resolve => { answerNames = resolve; });
+    await page.route('**/api/station-names**', async route => {
+        await namesAsked;
+        await route.fulfill({ json: { 'x:0': 'First', 'x:249': 'Last' } });
+    });
+    await openPage(page);
+    await searchFromStart(page);
+    await page.locator('#resultsSection').click();
+    const names = page.locator('#resultListRows .result-name');
+    await expect(names.first()).toHaveText('Stop 0');
+
+    answerNames();
+    await expect.poll(() => page.evaluate(async () =>
+        (await import('/js/station-names.js')).stationName('x:0', 'not loaded'))).toBe('First');
+    await page.locator('#resultListMore').click();
+
+    await expect(names).toHaveCount(250);
+    await expect(names.first()).toHaveText('First');
+    await expect(names.last()).toHaveText('Last');
+});
+
 test('the list is sorted by journey time, or by changes', async ({ page }) => {
     // The mini trains' fastest stations are also those with the fewest changes, so two made up ones
     const stations = [
