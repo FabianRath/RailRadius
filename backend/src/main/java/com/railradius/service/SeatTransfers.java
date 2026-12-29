@@ -21,7 +21,6 @@ final class SeatTransfers {
 
     /** The pairs by canonical trip ID. Empty without a transfers.txt, or with one that names no trips. */
     static List<Pair> load(ZipFile zipFile, String source, Set<String> railTripIds) throws IOException {
-        if (GtfsCsvReader.findEntry(zipFile, "transfers.txt").isEmpty()) return List.of();
         List<Pair> pairs = new ArrayList<>();
         try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "transfers.txt")) {
             int typeCol = csv.column("transfer_type");
