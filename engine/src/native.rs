@@ -11,7 +11,8 @@ use std::any::Any;
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::days::{Horizon, Mode, day_patterns};
@@ -41,12 +42,30 @@ thread_local! {
     static LAST_ERROR: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
-/// A timetable, and the scratches of the searches that ran on it, one per search running at once.
+/// The scratches no search runs on, oldest first, each with the serial of the timetable it was made for. One list for
+/// the process: a start that finds none of its timetable's drops another's before it makes one, so there are never more
+/// than the most searches that ran at once, whatever timetables they ran on.
+static IDLE: Mutex<Vec<(u64, Scratch)>> = Mutex::new(Vec::new());
+static SERIALS: AtomicU64 = AtomicU64::new(0);
+
+/// A timetable, whose idle scratches ([`IDLE`]) go with it.
 pub struct ServerTimetable {
     table: Timetable,
-    idle: Mutex<Vec<Scratch>>,
+    serial: u64,
     // How many a search on it may use
     threads: usize,
+}
+
+impl Drop for ServerTimetable {
+    fn drop(&mut self) {
+        let mut idle = idle();
+        let (own, others): (Vec<_>, Vec<_>) = std::mem::take(&mut *idle).into_iter()
+            .partition(|&(serial, _)| serial == self.serial);
+        *idle = others;
+        // Dropping a scratch joins its threads, which no other search should wait for
+        drop(idle);
+        drop(own);
+    }
 }
 
 /// A search and its latest round's paths and result, which Java reads from its memory.
@@ -121,7 +140,7 @@ pub unsafe extern "C" fn railradius_timetable_build(
         let (mode, horizon) = (Mode::parse(&mode)?, Horizon::parse(&horizon)?);
         Ok(ServerTimetable {
             table: build(&ColumnsSource::new(&columns), today, mode, horizon)?,
-            idle: Mutex::new(Vec::new()),
+            serial: SERIALS.fetch_add(1, Ordering::Relaxed),
             threads: usize::try_from(threads).map_err(|_| "Negative threads".to_string())?.max(1),
         })
     });
@@ -164,8 +183,9 @@ pub unsafe extern "C" fn railradius_search_start(
                 max_transfers,
                 max_journey_minutes: journey_limit(max_journey_minutes),
             });
-            let idle = owner.idle.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).pop();
-            (rounds, idle.unwrap_or_else(|| Scratch::new(&owner.table, owner.threads)))
+            let (own, other) = take(&mut idle(), owner.serial);
+            drop(other);
+            (rounds, own.unwrap_or_else(|| Scratch::new(&owner.table, owner.threads)))
         });
         let deadline = Some(deadline_nanos).filter(|&nanos| nanos != NO_DEADLINE)
             .and_then(|nanos| Instant::now().checked_add(Duration::from_nanos(nanos.max(0) as u64)));
@@ -262,7 +282,7 @@ pub unsafe extern "C" fn railradius_result_column(search: *const ServerSearch, c
     ptr
 }
 
-/// Ends the search; its scratch goes to the next search on the timetable, unless the search failed.
+/// Ends the search; its scratch goes to a later search on the timetable, unless the search failed.
 ///
 /// # Safety
 /// `search` came from [`railradius_search_start`] and is closed once.
@@ -271,7 +291,7 @@ pub unsafe extern "C" fn railradius_search_close(search: *mut ServerSearch) {
     // SAFETY: the caller's contract
     let search = unsafe { Box::from_raw(search) };
     if let Some((_, scratch)) = search.running {
-        search.owner.idle.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(scratch);
+        idle().push((search.owner.serial, scratch));
     }
 }
 
@@ -286,6 +306,18 @@ pub unsafe extern "C" fn railradius_error(len: *mut i64) -> *const u8 {
         unsafe { *len = error.len() as i64 };
         error.as_ptr()
     })
+}
+
+fn idle() -> MutexGuard<'static, Vec<(u64, Scratch)>> {
+    IDLE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Takes out of the idle ones the timetable's latest; if it has none, the oldest of another to make room, to be dropped.
+fn take<T>(idle: &mut Vec<(u64, T)>, serial: u64) -> (Option<T>, Option<T>) {
+    if let Some(at) = idle.iter().rposition(|&(of, _)| of == serial) {
+        return (Some(idle.remove(at).1), None);
+    }
+    (None, (!idle.is_empty()).then(|| idle.remove(0).1))
 }
 
 /// The value; or, on an error or a panic, the message kept as the thread's last error.
@@ -356,6 +388,7 @@ mod tests {
         let timetable = one_trip_timetable();
         // SAFETY: timetable and search are live until freed at the end
         unsafe {
+            let serial = (*timetable).serial;
             let search = railradius_search_start(timetable, 0, 2, 0, 180, NO_JOURNEY_LIMIT, NO_DEADLINE);
             railradius_timetable_free(timetable);
             assert_eq!(railradius_search_next_round(search), 1);
@@ -371,7 +404,9 @@ mod tests {
             };
             assert_eq!((column(COLUMN_TRIP), column(COLUMN_DURATION_MINUTES)), (&[0][..], &[20][..]));
             assert_eq!(column(COLUMN_LABEL_OF), [NO_LABEL, 0]);
+            // The last search of a freed timetable takes its scratch with it
             railradius_search_close(search);
+            assert!(idle().iter().all(|&(of, _)| of != serial));
         }
     }
 
@@ -391,6 +426,15 @@ mod tests {
             }
             railradius_timetable_free(timetable);
         }
+    }
+
+    #[test]
+    fn a_start_takes_its_timetables_idle_scratch_or_makes_room_for_one() {
+        let mut idle = vec![(1, 'a'), (2, 'b'), (1, 'c')];
+        assert_eq!(take(&mut idle, 1), (Some('c'), None));
+        assert_eq!(take(&mut idle, 3), (None, Some('a')));
+        assert_eq!(idle, [(2, 'b')]);
+        assert_eq!(take(&mut vec![], 3), (None::<char>, None));
     }
 
     #[test]
