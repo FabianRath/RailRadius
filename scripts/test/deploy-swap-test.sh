@@ -172,4 +172,13 @@ rm -rf "$out"
 refused "nothing to deploy" || fail "no message without a refreshed store"
 [[ $(store) == 'store 2' ]] || fail "a refused refresh changed the store"
 
+# A deploy that fails before its first file is in place keeps the way back of the deploy before
+upload railradius.jar 'good jar'; run > /dev/null
+frontend_tar 'never installed'; sums
+stops_at tar 2
+! run > /dev/null 2>&1 || fail "reported success although the page could not be unpacked"
+rm "$bin/tar"
+run rollback > /dev/null || fail "a failed deploy wiped the way back"
+[[ $(cat "$app/railradius.jar") != 'good jar' ]] || fail "rollback did not undo the good deploy"
+
 echo "deploy-swap: all checks passed"

@@ -210,9 +210,8 @@ install_one() {
         chmod 644 "$new"
     fi
     rm -rf "$old"
-    if [[ ! -e "$to" ]]; then
-        echo "new $name" >> "$record"
-    else
+    local entry="new $name"
+    if [[ -e "$to" ]]; then
         # A file gets its second name first, then the new one takes its place in one step, so the app never lacks it.
         # A folder can't have two
         if [[ ! -d "$to" ]] && ! ln "$to" "$old" 2> /dev/null; then
@@ -220,8 +219,14 @@ install_one() {
             [[ $4 == in_release ]] || die "could not keep the old $name"
             cp -pP "$to" "$old"
         fi
-        echo "replaced $name" >> "$record"
+        entry="replaced $name"
     fi
+    # The first file of a deploy starts its record: one that fails before keeps the way back of the deploy before
+    if [[ -z "${halfway:-}" ]]; then
+        : > "$record"
+        echo "$3 $record" > "$unproven"
+    fi
+    echo "$entry" >> "$record"
     # Not earlier: without a record of this deploy, the undo would take back the one before
     halfway=$3
     [[ ! -d "$to" ]] || mv -T "$to" "$old"
@@ -310,14 +315,11 @@ if only_data $names; then
     undo=rollback-data
     release=$data_releases/$(date -u +%Y-%m-%dT%H%M%SZ)
     (umask 077 && mkdir -p "$release")
-    echo "restore_data $release/NAMES" > "$unproven"
     for name in $names; do install_one "$name" "$release/NAMES" restore_data in_release; done
     data_release_folders | sed "1,${data_releases_kept}d" | while read -r folder; do rm -rf "$folder"; done
 else
-    case " $names " in *" gtfs-store.bin "*) rm -rf "$data_releases" ;; esac
-    : > "$last"
-    echo "restore $last" > "$unproven"
     for name in $names; do install_one "$name" "$last" restore prev_of; done
+    case " $names " in *" gtfs-store.bin "*) rm -rf "$data_releases" ;; esac
 fi
 rm -rf "$stage"
 # The refresh's folder is its user's, who could have made it a link by now: left as it is
