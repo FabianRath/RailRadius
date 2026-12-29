@@ -1,10 +1,8 @@
 package com.railradius;
 
 import com.railradius.controller.RailRadiusController;
-import com.railradius.service.ReachabilityWarmer;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.Test;
-import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.actuate.endpoint.web.PathMappedEndpoints;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -19,9 +17,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RailRadiusBackendApplicationTests {
 
 	@Autowired
-	ReachabilityWarmer warmer;
-
-	@Autowired
 	PathMappedEndpoints actuatorEndpoints;
 
 	@Autowired
@@ -29,12 +24,6 @@ class RailRadiusBackendApplicationTests {
 
 	@Autowired
 	MeterRegistry meters;
-
-	@Test
-	void warmingIsCalledThroughTheAsyncProxy() {
-		// B7: @Async only takes effect when the call goes through Spring's proxy, not from inside the same bean
-		assertThat(AopUtils.isAopProxy(warmer)).isTrue();
-	}
 
 	// #2: the test profile loads no data, so health is DOWN; an uptime check on the status code alone must notice
 	@Test

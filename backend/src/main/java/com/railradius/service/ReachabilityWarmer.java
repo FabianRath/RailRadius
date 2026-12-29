@@ -8,7 +8,6 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -26,7 +25,6 @@ import java.util.concurrent.atomic.AtomicReference;
  * visitors; at most one per client key ({@link ClientKeys#rateLimitKey}) per interval, so a client can't set off a
  * free 5-change search with every 1-token one; and only at the default wait at changes, so the starts are the only
  * keys to vary.
- * A separate bean so that {@code @Async} goes through Spring's proxy and runs off the caller's thread.
  */
 @Component
 @Slf4j
@@ -67,8 +65,8 @@ public class ReachabilityWarmer {
                 .build();
     }
 
-    @Async
-    public void warmHigherTransferCounts(SearchAdmission.Client client, SearchOptions queried) {
+    /** Runs on the caller's thread: the visitor's stream calls it once its response is complete. */
+    void warmHigherTransferCounts(SearchAdmission.Client client, SearchOptions queried) {
         if (!enabled) return;
         SearchOptions key = queried.withMaxTransfers(maxWarmedTransfers);
         // The whole timetable's searches are rare and slow, so only the default horizon is warmed (#274)
