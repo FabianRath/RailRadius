@@ -29,6 +29,8 @@ chmod 600 "$config"
   echo "host $host"
   echo "port $port"
   echo "tls on"
+  # msmtp sets none by itself: a server that stops answering would hold it, and a caller's retry would never come
+  echo "timeout 30"
   [[ "$port" == 465 ]] && echo "tls_starttls off" || echo "tls_starttls on"
   if [[ -n "$user" ]]; then
     echo "auth on"
