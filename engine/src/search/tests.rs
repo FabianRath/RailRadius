@@ -1,4 +1,4 @@
-use super::build::build;
+use super::build::{build, window};
 use super::columns::{Columns, ColumnsSource};
 use super::random::Random;
 use super::search::{Path, Query, Scratch, Search};
@@ -8,9 +8,9 @@ use crate::time::NO_LEG;
 
 const STATIONS: usize = 300;
 const TRIPS: usize = 3_000;
-const STOPS_PER_TRIP: usize = 6;
+pub const STOPS_PER_TRIP: usize = 6;
 const LONGEST_HOP: u64 = 4;
-const TODAY: i32 = 20_000;
+pub const TODAY: i32 = 20_000;
 const MAX_TRANSFERS: usize = 10;
 // Beyond every journey of the random timetables
 const LONGEST_JOURNEY: i32 = 30_000;
@@ -36,22 +36,22 @@ fn changes_and_minutes(path: Option<Path>) -> Option<(i32, i32)> {
 
 /// Trips that hop along a line of stations, either way, at random times and on random days: far stations take several
 /// changes, and rides overtake each other, tie and leave days that only slower ones run on.
-fn random_columns(seed: u64) -> Columns {
+fn random_columns(seed: u64, trips: usize, stops_per_trip: usize) -> Columns {
     // From 0 only zeros would follow
     let mut random = Random(seed + 1);
     let patterns: Vec<ServiceDays> =
         (0..12).map(|_| ServiceDays::new(TODAY / 64, vec![random.below(u64::MAX); 2])).collect();
     let (mut ev_station, mut ev_dep_sec, mut ev_arr_sec) = (Vec::new(), Vec::new(), Vec::new());
     let mut trip_day_pattern = Vec::new();
-    for _ in 0..TRIPS {
+    for _ in 0..trips {
         let mut seconds = random.below(1_440) as i32 * 60;
         let mut station = random.below(STATIONS as u64) as usize;
         let backwards = random.below(2) == 1;
-        for stop in 0..STOPS_PER_TRIP {
+        for stop in 0..stops_per_trip {
             ev_station.push(station as i32);
             ev_arr_sec.push(if stop == 0 { NO_LEG } else { seconds });
             seconds += 60;
-            ev_dep_sec.push(if stop == STOPS_PER_TRIP - 1 { NO_LEG } else { seconds });
+            ev_dep_sec.push(if stop == stops_per_trip - 1 { NO_LEG } else { seconds });
             seconds += 60 * (5 + random.below(40) as i32);
             let hop = 1 + random.below(LONGEST_HOP) as usize;
             station = (station + if backwards { STATIONS - hop } else { hop }) % STATIONS;
@@ -61,7 +61,7 @@ fn random_columns(seed: u64) -> Columns {
     let event_count = ev_station.len();
     Columns {
         station_count: STATIONS,
-        trip_first_event: (0..=TRIPS).map(|trip| (trip * STOPS_PER_TRIP) as i32).collect(),
+        trip_first_event: (0..=trips).map(|trip| (trip * stops_per_trip) as i32).collect(),
         ev_station,
         ev_dep_sec,
         ev_arr_sec,
@@ -70,7 +70,7 @@ fn random_columns(seed: u64) -> Columns {
         no_alighting: random_words(&mut random, event_count),
         day_patterns: patterns,
         trip_day_pattern,
-        trip_quality: vec![0; TRIPS],
+        trip_quality: vec![0; trips],
         regular_departure: vec![u64::MAX; event_count.div_ceil(64)],
     }
 }
@@ -81,8 +81,15 @@ fn random_words(random: &mut Random, event_count: usize) -> Vec<u64> {
 }
 
 /// Random trips, some of whose departures run rarely and some of whose times have seconds.
-fn parts(seed: u64) -> Columns {
-    let mut parts = random_columns(seed);
+pub fn parts(seed: u64) -> Columns {
+    rarely_and_to_the_second(random_columns(seed, TRIPS, STOPS_PER_TRIP), seed)
+}
+
+pub fn long_parts(seed: u64, trips: usize, stops_per_trip: usize) -> Columns {
+    rarely_and_to_the_second(random_columns(seed, trips, stops_per_trip), seed)
+}
+
+fn rarely_and_to_the_second(mut parts: Columns, seed: u64) -> Columns {
     let mut random = Random(seed + 1_000);
     for word in &mut parts.regular_departure {
         *word = (0..5).fold(0, |word, _| word | random.below(u64::MAX));
@@ -176,45 +183,15 @@ fn a_timetable_without_a_trip_that_runs_finds_nothing() {
     }
 }
 
-/// A train that calls at station 1 twice, with a departure in between that runs too rarely to be ridden: the ride to
-/// station 1 can't go on with it, and changing onto it there is no change.
+/// A trip's bits start anywhere in a word: from most places its 128 bits lie in three of them.
 #[test]
-fn a_train_met_again_on_the_same_day_hides_no_later_way() {
-    let clock = |hours: i32, minutes: i32| (hours * 60 + minutes) * 60;
-    let trips: [&[(i32, i32)]; 3] = [
-        &[(0, clock(10, 0)), (1, clock(10, 10)), (2, clock(10, 20)), (1, clock(10, 31)), (3, clock(10, 50))],
-        &[(1, clock(11, 0)), (4, clock(11, 10))],
-        &[(4, clock(11, 30)), (3, clock(11, 50))],
-    ];
-    const RARE_DEPARTURE: usize = 2;
-    let mut trip_first_event = vec![0];
-    let (mut ev_station, mut ev_arr_sec, mut ev_dep_sec) = (Vec::new(), Vec::new(), Vec::new());
-    for trip in trips {
-        for (stop, &(station, seconds)) in trip.iter().enumerate() {
-            ev_station.push(station);
-            ev_arr_sec.push(if stop == 0 { NO_LEG } else { seconds });
-            ev_dep_sec.push(if stop + 1 == trip.len() { NO_LEG } else { seconds });
-        }
-        trip_first_event.push(ev_station.len() as i32);
-    }
-    let every_day = ServiceDays::new(TODAY / 64, vec![u64::MAX; 2]);
-    let table = table(Columns {
-        station_count: 5,
-        trip_first_event,
-        ev_station,
-        ev_dep_sec,
-        ev_arr_sec,
-        no_boarding: vec![0],
-        no_alighting: vec![0],
-        day_patterns: vec![every_day; trips.len()],
-        trip_day_pattern: vec![0, 1, 2],
-        trip_quality: vec![0; trips.len()],
-        regular_departure: vec![!(1 << RARE_DEPARTURE)],
-    }, Horizon::FourWeeks);
-    let mut scratch = Scratch::new(&table, 1);
-    for limit in [None, Some(300)] {
-        run(&table, &mut scratch, query(0, 2, limit));
-        assert_eq!(changes_and_minutes(scratch.path(3, 2)), Some((2, 110)));
+fn a_window_holds_the_bits_from_its_index_on() {
+    let mut random = Random(3);
+    let words: [u64; 4] = std::array::from_fn(|_| random.below(u64::MAX));
+    let bit = |index: usize| u128::from(words[index / 64] >> (index % 64) & 1);
+    for from in [0, 1, 63, 64, 100] {
+        let want = (0..128).fold(0, |bits, at| bits | bit(from + at) << at);
+        assert_eq!(window(from, |word| words[word]), want, "from {from}");
     }
 }
 

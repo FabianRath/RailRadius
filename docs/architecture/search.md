@@ -128,4 +128,4 @@ A trip without a calendar runs on every date of the horizon.
 | `choice.rs` | Which ride a station's path arrives with (B26). Exact dates only where they can change the choice |
 | `bounds.rs` | The most minutes that still help, per station and per stop of the sequences, back from the last round |
 | `pool.rs` | Threads: up to 4 in the browser (Web Workers, `engine/js/`), as many as the JVM sees processors on the server. Results never depend on their number |
-| `oracle.rs`, `tests.rs` | Random timetables, with trains that call up to days after their service day, against a brute-force search on real dates, with and without the first pass, and on several threads |
+| `oracle.rs`, `tests.rs` | Random timetables, with trains that call up to days after their service day, estimated or only theoretical ones and stops without a departure, against a brute-force search on real dates: round by round as the server and browser search, with and without the first pass, and on several threads. The ignored `digest` hashes every answer on small and large random timetables, to compare two builds of the engine |

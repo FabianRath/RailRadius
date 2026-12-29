@@ -46,7 +46,11 @@ for (const combination of combinations) {
     engine.load(new Int8Array(readFileSync(join(checkDir, `${combination}.bin`))),
         want[0].slice(TODAY_PREFIX.length));
     const stations = JSON.parse(engine.stations());
-    const diff = sections(want).flatMap(section => MAX_JOURNEY_MINUTES.map(limit => ({ section, limit })))
+    const searches = sections(want);
+    const upwards = searches.flatMap(section => MAX_JOURNEY_MINUTES.map(limit => ({ section, limit })));
+    // Downwards with one limit at a time, the engine answers from its last search
+    const downwards = MAX_JOURNEY_MINUTES.flatMap(limit => searches.toReversed().map(section => ({ section, limit })));
+    const diff = [...upwards, ...downwards]
         .map(({ section, limit }) => searchDiff(section, limit, mode, horizon, stations)).find(found => found);
     if (diff) {
       failures++;
