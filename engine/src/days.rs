@@ -1,6 +1,8 @@
 //! Running days: a service's exact days ([`ServiceDays`]) and the masks a search compares them as, per horizon (#274).
 //! Their Java counterparts: `ServiceDays`, `DayPatterns`, `SearchHorizon`, `NetworkMode`.
 
+use crate::search::common::bits_of;
+
 const DAYS_PER_WORD: i32 = 64;
 
 /// The days a GTFS service runs, as a bitset over epoch days: bit j of `words[i]` is epoch day
@@ -26,7 +28,7 @@ impl ServiceDays {
     pub fn epoch_days(&self) -> impl Iterator<Item = i32> + '_ {
         self.words.iter().enumerate().flat_map(move |(i, &word)| {
             let base = (self.first_word + i as i32) * DAYS_PER_WORD;
-            BitIter(word).map(move |bit| base + bit as i32)
+            bits_of(0, word).map(move |bit| base + bit as i32)
         })
     }
 
@@ -50,21 +52,6 @@ impl ServiceDays {
     }
 }
 
-/// The set bits of a word, lowest first.
-struct BitIter(u64);
-
-impl Iterator for BitIter {
-    type Item = u32;
-
-    fn next(&mut self) -> Option<u32> {
-        if self.0 == 0 {
-            return None;
-        }
-        let bit = self.0.trailing_zeros();
-        self.0 &= self.0 - 1;
-        Some(bit)
-    }
-}
 
 /// How far ahead a search looks for the days its trains run (#274).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

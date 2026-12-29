@@ -35,6 +35,7 @@ pub trait Source {
     fn times(&self, trip: &SourceTrip, times: &mut Times);
     /// What passengers can do at the trip's stops, a bit per stop; those after its last don't matter.
     fn stops(&self, trip: &SourceTrip) -> StopBits;
+    fn day_pattern_count(&self) -> usize;
     /// The days of each day pattern.
     fn day_patterns(&self) -> impl Iterator<Item = ServiceDays>;
 }
@@ -154,6 +155,12 @@ pub fn window(index: usize, word: impl Fn(usize) -> u64) -> u128 {
     }
 }
 
+/// The 128 bits from the index on of the words; 0 past their end.
+#[inline(always)]
+pub fn window_of(words: &[u64], index: usize) -> u128 {
+    window(index, |at| words.get(at).copied().unwrap_or(0))
+}
+
 #[inline(always)]
 fn bits_of(mut bits: u128) -> impl Iterator<Item = usize> {
     std::iter::from_fn(move || {
@@ -190,6 +197,8 @@ struct Builder<'a, S: Source> {
 pub fn build(source: &impl Source, today: i32, mode: Mode, horizon: Horizon) -> Result<Timetable, String> {
     let mut table = Timetable::empty(source.station_count(), horizon);
     table.date_words = (horizon.days_ahead() + LONGEST_DAY_SHIFT).div_ceil(DATES_PER_WORD) as usize;
+    table.pattern_days.reserve_exact(source.day_pattern_count());
+    table.pattern_dates.reserve_exact(source.day_pattern_count() * table.date_words);
     for days in source.day_patterns() {
         table.pattern_days.push(horizon.mask(&days, today));
         let word = |word| days.dates_from(today + word as i32 * DATES_PER_WORD as i32);
