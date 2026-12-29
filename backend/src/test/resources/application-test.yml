@@ -1,9 +1,25 @@
-# Keeps the Spring context test from loading the real multi-GB caches.
+# Keeps the Spring context tests away from the data in backend/data: every path below names a file that isn't there.
 railradius:
   gtfs:
     directory: ./target/test-gtfs-none
     auto-load-from-files: false
     store-file: target/test-gtfs-store-none.bin
+  browser-data:
+    directory: target/test-data-none/browser-data
+  rail-tiles:
+    file: target/test-data-none/rail-tiles.pmtiles
+  tracks:
+    file: target/test-data-none/rail-tracks.bin
+  untimed-lines:
+    file: target/test-data-none/untimed-lines.json
+  station-names:
+    file: target/test-data-none/station-names.json
+  feeds:
+    alerts:
+      settings-file: target/test-data-none/feed-alerts.json
+  usage:
+    file: target/test-data-none/usage-counts.json
+    start-file: target/test-data-none/start-counts.json
   cache:
     predictive-enabled: false
 

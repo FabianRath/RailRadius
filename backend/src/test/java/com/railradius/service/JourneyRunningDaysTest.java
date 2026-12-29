@@ -1,7 +1,6 @@
 package com.railradius.service;
 
 import com.railradius.dto.RunningDays;
-import com.railradius.model.Connection;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -40,16 +39,6 @@ class JourneyRunningDaysTest {
     }
 
     @Test
-    void dailyTrainsRunOnEveryWeekday() {
-        ServiceDays daily = days(LocalDate.of(2026, 1, 5), LocalDate.of(2026, 1, 31), date -> true);
-
-        RunningDays described = JourneyRunningDays.describe(daily, 0).orElseThrow();
-
-        assertThat(described.getWeekdays()).isEqualTo(List.of(1, 2, 3, 4, 5, 6, 7));
-        assertThat(described.getDayCount()).isEqualTo(27);
-    }
-
-    @Test
     void aFewDaysAreIrregular() {
         ServiceDays twoDays = days(LocalDate.of(2026, 1, 6), LocalDate.of(2026, 1, 9),
                 date -> date.getDayOfMonth() % 3 == 0);
@@ -79,11 +68,12 @@ class JourneyRunningDaysTest {
     }
 
     @Test
-    void theNextFiveDatesAreListedWithTheDayCountAndTheLastDay() {
+    void dailyTrainsRunOnEveryWeekdayAndListTheNextFiveDates() {
         ServiceDays daily = days(LocalDate.of(2026, 1, 5), LocalDate.of(2026, 1, 31), date -> true);
 
         RunningDays described = JourneyRunningDays.describe(daily, 0).orElseThrow();
 
+        assertThat(described.getWeekdays()).isEqualTo(List.of(1, 2, 3, 4, 5, 6, 7));
         assertThat(described.getDates())
                 .containsExactly("2026-01-05", "2026-01-06", "2026-01-07", "2026-01-08", "2026-01-09");
         assertThat(described.getDayCount()).isEqualTo(27);
@@ -130,14 +120,8 @@ class JourneyRunningDaysTest {
         List<String> stops = List.of("x:A", "x:B", "x:C", "x:B");
         network.addTrip(tripId, stops, NO_INFO, serviceId, DataQuality.EXACT);
         for (int leg = 0; leg < stops.size() - 1; leg++) {
-            network.addConnection(connection(tripId, stops, leg));
+            network.addLeg(tripId, stops.get(leg), stops.get(leg + 1), 100 * (2 * leg + 1), 100 * (2 * leg + 2));
         }
-    }
-
-    private static Connection connection(String tripId, List<String> stops, int leg) {
-        return Connection.builder().tripId(tripId).routeName("R").fromStopId(stops.get(leg))
-                .toStopId(stops.get(leg + 1)).departureTimeSeconds(100 * (2 * leg + 1))
-                .arrivalTimeSeconds(100 * (2 * leg + 2)).build();
     }
 
     private static ServiceDays days(LocalDate first, LocalDate last, Predicate<LocalDate> runs) {

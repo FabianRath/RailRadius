@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 import static com.railradius.service.GtfsTestFixtures.VISITOR;
+import static com.railradius.service.GtfsTestFixtures.liveOptions;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.api.Assertions.tuple;
@@ -129,8 +130,7 @@ class NetworkReachSearchTest {
 
         assertThat(cache.contains(new SearchOptions("beta:B1", 2, 0, 180, NetworkMode.NETWORK,
                 SearchHorizon.FOUR_WEEKS))).isTrue();
-        assertThat(cache.contains(new SearchOptions("beta:B1", 2, 0, 180, NetworkMode.LIVE,
-                SearchHorizon.FOUR_WEEKS))).isFalse();
+        assertThat(cache.contains(liveOptions("beta:B1", 2))).isFalse();
     }
 
     private static Map<String, Integer> transfers(TransitGraph graph, String startId, int maxTransfers) {

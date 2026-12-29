@@ -1,7 +1,7 @@
 package com.railradius.service;
 
 import com.railradius.service.SearchRequestValidator.SearchRequest;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -25,12 +25,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ThroughTrainsTest {
 
     @TempDir
-    Path tempDir;
+    static Path tempDir;
 
-    private TransitGraph graph;
+    // No test changes it
+    private static TransitGraph graph;
 
-    @BeforeEach
-    void load() throws IOException {
+    @BeforeAll
+    static void load() throws IOException {
         graph = GtfsTestFixtures.load(tempDir, "phi", "chi", "psi", "testlines");
     }
 
@@ -97,7 +98,7 @@ class ThroughTrainsTest {
 
     @Test
     void partsThatShareOnlyAFewDaysStayApart() {
-        assertThat(tripIds()).contains("phi:PH7", "chi:CH7");
+        assertThat(tripIds()).contains("phi:PH7", "chi:CH7").doesNotContain("phi:PH7+chi:CH7");
     }
 
     @Test

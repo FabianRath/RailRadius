@@ -14,6 +14,8 @@ import static com.railradius.service.TrackTestNetworks.C_LAT;
 import static com.railradius.service.TrackTestNetworks.C_LON;
 import static com.railradius.service.TrackTestNetworks.M_LAT;
 import static com.railradius.service.TrackTestNetworks.M_LON;
+import static com.railradius.service.TrackTestNetworks.point;
+import static com.railradius.service.TrackTestNetworks.station;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class TrackTrafficTest {
@@ -62,13 +64,5 @@ class TrackTrafficTest {
 
     private static StationPair pair(int station, int other) {
         return StationPair.of(station, other);
-    }
-
-    private static Station station(String id, double lat, double lon) {
-        return Station.builder().id(id).name(id).latitude(lat).longitude(lon).build();
-    }
-
-    private static float[] point(double lon, double lat) {
-        return new float[] {(float) lon, (float) lat};
     }
 }

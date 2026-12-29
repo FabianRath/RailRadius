@@ -390,8 +390,13 @@ final class GtfsTestFixtures {
 
     /** The live search over the next 4 weeks with the API's default waits (0-180 min) and no deadline. */
     static CompactResult liveResult(TransitGraph graph, String startId, int maxTransfers) {
-        return search(graph).search(new SearchOptions(startId, maxTransfers, 0, 180,
-                NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS), NativeReachabilitySearch.NO_DEADLINE, roundPaths -> { });
+        return search(graph).search(liveOptions(startId, maxTransfers), NativeReachabilitySearch.NO_DEADLINE,
+                roundPaths -> { });
+    }
+
+    /** A live search over the next 4 weeks with the API's default waits (0-180 min). */
+    static SearchOptions liveOptions(String startId, int maxTransfers) {
+        return new SearchOptions(startId, maxTransfers, 0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS);
     }
 
     static SearchLimits searchLimits() {

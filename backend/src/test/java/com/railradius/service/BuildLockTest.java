@@ -2,6 +2,8 @@ package com.railradius.service;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.BufferedReader;
@@ -14,6 +16,8 @@ import java.util.concurrent.TimeoutException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+// Each test waits for seconds on a second JVM of its own, so they wait side by side
+@Execution(ExecutionMode.CONCURRENT)
 class BuildLockTest {
 
     private static final Duration LONG_ENOUGH_TO_FAIL = Duration.ofSeconds(2);

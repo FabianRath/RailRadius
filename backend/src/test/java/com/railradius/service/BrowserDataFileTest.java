@@ -175,9 +175,7 @@ class BrowserDataFileTest {
                 new int[] {TimetableStore.NO_LEG, 4200}, EventAccess.allOpen(2), dayPatterns.build(),
                 new int[] {everyDay}, new byte[1]);
         TimetableStore noneRegular = TimetableStore.of(parts, new long[1]);
-        ServedGraph served = new ServedGraph(Map.of("x:A", Station.builder().id("x:A").build(),
-                "x:B", Station.builder().id("x:B").build()), Map.of(), TripInfos.EMPTY, noneRegular, List.of(),
-                StationSearchIndex.Index.EMPTY);
+        ServedGraph served = served(noneRegular);
 
         assertThat(writeAndRead(served).store().isRegularDeparture(0)).isFalse();
     }
@@ -196,9 +194,7 @@ class BrowserDataFileTest {
                 new int[] {noLeg, 90_000, 100_000, noLeg, 93_600, 103_600, noLeg, noLeg},
                 EventAccess.allOpen(8), dayPatterns.build(), new int[] {everyDay, everyDay, everyDay}, new byte[3]);
         TimetableStore store = TimetableStore.of(parts, new long[] {0b11011});
-        ServedGraph served = new ServedGraph(Map.of("x:A", Station.builder().id("x:A").build(),
-                "x:B", Station.builder().id("x:B").build(), "x:C", Station.builder().id("x:C").build()), Map.of(),
-                TripInfos.EMPTY, store, List.of(), StationSearchIndex.Index.EMPTY);
+        ServedGraph served = served(store);
 
         assertThat(searchView(writeAndRead(served).store())).containsExactlyElementsOf(searchView(store));
     }
@@ -216,9 +212,7 @@ class BrowserDataFileTest {
                 new int[] {noLeg, 37_680, 39_600, noLeg, 37_801, 39_601}, EventAccess.allOpen(6), dayPatterns.build(),
                 new int[] {oneDay, everyDay}, new byte[2]);
         TimetableStore store = TimetableStore.of(parts, new long[] {0b001011});
-        ServedGraph served = new ServedGraph(Map.of("x:A", Station.builder().id("x:A").build(),
-                "x:B", Station.builder().id("x:B").build(), "x:C", Station.builder().id("x:C").build()), Map.of(),
-                TripInfos.EMPTY, store, List.of(), StationSearchIndex.Index.EMPTY);
+        ServedGraph served = served(store);
 
         assertThat(searchView(writeAndRead(served).store())).containsExactlyElementsOf(searchView(store));
     }
@@ -234,11 +228,18 @@ class BrowserDataFileTest {
                 IntStream.rangeClosed(0, trips).toArray(), new int[trips], filled(trips), filled(trips),
                 EventAccess.allOpen(trips), dayPatterns.build(), tripDayPattern, new byte[trips]);
         TimetableStore store = TimetableStore.of(parts, new long[trips / Long.SIZE + 1]);
-        ServedGraph served = new ServedGraph(Map.of("x:A", Station.builder().id("x:A").build()), Map.of(),
-                TripInfos.EMPTY, store, List.of(), StationSearchIndex.Index.EMPTY);
+        ServedGraph served = served(store);
 
         assertThatThrownBy(() -> writeAndRead(served)).isInstanceOf(IllegalStateException.class)
                 .hasMessage("65537 day patterns, at most 65536");
+    }
+
+    /** A served graph of this store alone, with a bare station for each of its stations. */
+    private static ServedGraph served(TimetableStore store) {
+        Map<String, Station> stations = IntStream.range(0, store.stations().size())
+                .mapToObj(station -> store.stations().id(station))
+                .collect(Collectors.toMap(id -> id, id -> Station.builder().id(id).build()));
+        return new ServedGraph(stations, Map.of(), TripInfos.EMPTY, store, List.of(), StationSearchIndex.Index.EMPTY);
     }
 
     private static int[] filled(int events) {

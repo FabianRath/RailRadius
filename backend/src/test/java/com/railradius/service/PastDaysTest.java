@@ -28,7 +28,7 @@ class PastDaysTest {
     // on (FeedClock), which is an hour less while only America has summer time
     static List<List<String>> feedCombinations() {
         return SearchSnapshotTest.feedCombinations().stream()
-                .map(feeds -> feeds.stream().filter(feed -> !feed.equals("testamerica")).toList()).toList();
+                .map(feeds -> feeds.stream().filter(feed -> !feed.equals("testamerica")).toList()).distinct().toList();
     }
 
     /**
@@ -59,10 +59,14 @@ class PastDaysTest {
                 TransitGraph browser = TransitGraph.withToday(today);
                 browser.serve(BrowserDataFile.read(browserFile));
 
+                // A region that holds every station starts the searches that expected holds already
+                List<String> starts = BrowserDataFileTest.startIds(loaded.served(), region);
+                String inRegion = starts.equals(withEveryDay.getAllStations().keySet().stream().sorted().toList())
+                        ? expected
+                        : SearchSnapshotTest.dump(withEveryDay, SearchSnapshot.RideFormat.STATIONS_AND_TIMES,
+                                NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS, starts);
                 assertThat(sameResult(browser)).as("browser file of %s on %s", region.name(), today)
-                        .isEqualTo(SearchSnapshotTest.dump(withEveryDay, SearchSnapshot.RideFormat.STATIONS_AND_TIMES,
-                                NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS,
-                                BrowserDataFileTest.startIds(loaded.served(), region)));
+                        .isEqualTo(inRegion);
             }
         }
     }

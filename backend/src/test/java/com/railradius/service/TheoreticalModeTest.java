@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.TreeMap;
 
 import static com.railradius.service.GtfsTestFixtures.VISITOR;
+import static com.railradius.service.GtfsTestFixtures.liveOptions;
 import static java.time.temporal.ChronoUnit.DAYS;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -82,8 +83,7 @@ class TheoreticalModeTest {
         assertThat(cache.contains(new SearchOptions(START_ID, MAX_TRANSFERS, 0, 180, NetworkMode.THEORETICAL,
                 SearchHorizon.FOUR_WEEKS)))
                 .isTrue();
-        assertThat(cache.contains(new SearchOptions(START_ID, MAX_TRANSFERS, 0, 180, NetworkMode.LIVE,
-                SearchHorizon.FOUR_WEEKS))).isTrue();
+        assertThat(cache.contains(liveOptions(START_ID, MAX_TRANSFERS))).isTrue();
     }
 
     @Test
@@ -148,7 +148,8 @@ class TheoreticalModeTest {
     private static Map<String, List<CompactResult.PathSummary>> paths(TransitGraph graph, NetworkMode mode) {
         Map<String, List<CompactResult.PathSummary>> paths = new TreeMap<>();
         GtfsTestFixtures.search(graph).search(new SearchOptions(START_ID, MAX_TRANSFERS, 0, 180,
-                mode, SearchHorizon.FOUR_WEEKS), NativeReachabilitySearch.NO_DEADLINE, round -> { }).forEachStation(paths::put);
+                mode, SearchHorizon.FOUR_WEEKS), NativeReachabilitySearch.NO_DEADLINE, round -> { })
+                .forEachStation(paths::put);
         return paths;
     }
 

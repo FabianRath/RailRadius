@@ -25,7 +25,7 @@ RailRadius/
     ├── src/test/java/com/railradius/           # service/ (GtfsDataService, Reachability*, GtfsTestFixtures), util/, config/ tests
     ├── src/test/resources/junit-platform.properties # test classes run side by side
     ├── src/test/resources/gtfs-mini/          # hand-written fixture feeds (see its README)
-    ├── src/test/resources/search-snapshots/   # search oracle recordings of gtfs-mini, one per feed combination (strict; same-result/ for same result; theoretical/ for the theoretical mode, #280)
+    ├── src/test/resources/search-snapshots/   # search oracle recordings of gtfs-mini, one per feed combination (strict; same-result/ for same result; theoretical/ for the theoretical mode, #280; whole-timetable/ only where that differs from strict, #274)
     └── data/                                  # GITIGNORED
         ├── gtfs/            # gtfs_<country>.zip, previous/ (zips replaced by the update center), broken/, list.txt (old download list), maps
         ├── gtfs-dev/        # 3 small feeds for the dev profile

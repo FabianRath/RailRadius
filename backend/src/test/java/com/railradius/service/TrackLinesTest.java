@@ -14,6 +14,8 @@ import static com.railradius.service.TrackTestNetworks.C_LAT;
 import static com.railradius.service.TrackTestNetworks.C_LON;
 import static com.railradius.service.TrackTestNetworks.M_LAT;
 import static com.railradius.service.TrackTestNetworks.M_LON;
+import static com.railradius.service.TrackTestNetworks.point;
+import static com.railradius.service.TrackTestNetworks.station;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
@@ -49,8 +51,8 @@ class TrackLinesTest {
     @Test
     void aStationBetweenTwoFarApartPointsOfTheTrackIsCovered() {
         // Half way from A to M, which are 5 km apart
-        Station between = Station.builder().id("t:B").latitude((TrackTestNetworks.A_LAT + TrackTestNetworks.M_LAT) / 2)
-                .longitude((TrackTestNetworks.A_LON + TrackTestNetworks.M_LON) / 2).build();
+        Station between = Station.builder().id("t:B").latitude((A_LAT + M_LAT) / 2)
+                .longitude((A_LON + M_LON) / 2).build();
 
         assertThat(new TrackLines(TrackTestNetworks.bend(), 10).coverage(List.of(between))).isEqualTo(1);
     }
@@ -93,13 +95,5 @@ class TrackLinesTest {
 
     private static JourneyLeg train(String fromStopId, String toStopId) {
         return JourneyLeg.builder().type(JourneyLegBuilder.LEG_TRAIN).fromStopId(fromStopId).toStopId(toStopId).build();
-    }
-
-    private static Station station(String id, double lat, double lon) {
-        return Station.builder().id(id).name(id).latitude(lat).longitude(lon).build();
-    }
-
-    private static float[] point(double lon, double lat) {
-        return new float[] {(float) lon, (float) lat};
     }
 }
