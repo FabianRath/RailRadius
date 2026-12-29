@@ -7,7 +7,7 @@ use std::hash::{DefaultHasher, Hasher};
 
 use super::build::{Source, SourceTrip, StopBits, Times, build};
 use super::columns::{Columns, ColumnsSource};
-use super::oracle::{DIGEST_SEARCHES, feed_built};
+use super::oracle::{DIGEST_SEARCHES, feed_built, print_lines};
 use super::random::Random;
 use super::search::Query;
 use crate::days::ServiceDays;
@@ -125,7 +125,6 @@ fn add_trip(numbers: &mut Random, trips: &mut Trips, shape: Shape, stations: u64
     let stops = match numbers.below(30) {
         0 => 1,
         1 if longest > 64 => longest,
-        _ if longest > 64 => 2 + numbers.below(longest - 1),
         _ => 2 + numbers.below(longest - 1),
     };
     let days_later = [0, 0, 0, 0, 0, 1, 1, 2][numbers.below(8) as usize];
@@ -253,21 +252,11 @@ fn digest_odd() {
     let jobs: Vec<(Shape, u64)> = SHAPES.into_iter().zip(counts.split(' '))
         .flat_map(|(shape, count)| (0..count.parse().unwrap()).map(move |number| (shape, number)))
         .collect();
-    let next = std::sync::atomic::AtomicUsize::new(0);
-    let done = std::sync::Mutex::new(vec![String::new(); jobs.len()]);
-    std::thread::scope(|scope| {
-        for _ in 0..std::thread::available_parallelism().map_or(1, usize::from) {
-            scope.spawn(|| loop {
-                let job = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                let Some(&(shape, number)) = jobs.get(job) else { break };
-                let mut hashes = [DefaultHasher::new(), DefaultHasher::new()];
-                feed_shape(shape, number, &mut hashes);
-                let [rides, calls] = hashes.map(|hash| hash.finish());
-                done.lock().unwrap()[job] = format!("odd {} {number}: {rides:016x} {calls:016x}", shape.name);
-            });
-        }
+    print_lines(jobs.len(), |job| {
+        let (shape, number) = jobs[job];
+        let mut hashes = [DefaultHasher::new(), DefaultHasher::new()];
+        feed_shape(shape, number, &mut hashes);
+        let [rides, calls] = hashes.map(|hash| hash.finish());
+        format!("odd {} {number}: {rides:016x} {calls:016x}", shape.name)
     });
-    for line in done.into_inner().unwrap() {
-        println!("{line}");
-    }
 }

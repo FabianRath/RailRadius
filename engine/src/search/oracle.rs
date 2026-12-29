@@ -87,6 +87,12 @@ impl Timetable {
         table.unwrap()
     }
 
+    /// A search from its start with its waits.
+    fn query(&self, max_transfers: usize, max_journey_minutes: Option<i32>) -> Query {
+        let &Timetable { start, min_wait_minutes, max_wait_minutes, .. } = self;
+        Query { start, min_wait_minutes, max_wait_minutes, max_transfers, max_journey_minutes }
+    }
+
     fn columns(&self) -> Columns {
         let first_word = self.today / 64;
         let patterns = self.trains.iter().map(|train| match &train.days {
@@ -430,6 +436,12 @@ fn random_timetable(random: &mut Random) -> Timetable {
     let (min_wait_minutes, max_wait_minutes) =
         [(0, 180), (5, 180), (0, 360), (30, 60), (5, 30)][random.below(5) as usize];
     let start = trains[0].stops[0].station;
+    // Some trains have no calendar: they run every day
+    for train in &mut trains {
+        if random.below(16) == 0 {
+            train.days = None;
+        }
+    }
     Timetable {
         stations,
         trains,
@@ -622,13 +634,7 @@ fn differences(timetable: &Timetable, threads: usize) -> Vec<Difference> {
     let mut scratch = Scratch::new(&table, threads);
     let mut differences = Vec::new();
     for (max_transfers, limit) in SEARCHES {
-        let query = Query {
-            start: timetable.start,
-            min_wait_minutes: timetable.min_wait_minutes,
-            max_wait_minutes: timetable.max_wait_minutes,
-            max_transfers,
-            max_journey_minutes: limit,
-        };
+        let query = timetable.query(max_transfers, limit);
         for (station, detail) in misreported(&table, &mut scratch, query) {
             differences.push(Difference { fault: Fault::Streamed, station, max_transfers, limit, detail });
         }
@@ -693,21 +699,10 @@ fn differences(timetable: &Timetable, threads: usize) -> Vec<Difference> {
     differences
 }
 
-/// Some trains have no calendar: they run every day.
-fn random(random: &mut Random) -> Timetable {
-    let mut timetable = random_timetable(random);
-    for train in &mut timetable.trains {
-        if random.below(16) == 0 {
-            train.days = None;
-        }
-    }
-    timetable
-}
-
-/// A [`random`] timetable with what the digest's don't have: estimated trains, the theoretical mode for every fourth
+/// A [`random_timetable`] with what the digest's don't have: estimated trains, the theoretical mode for every fourth
 /// and stops without a departure inside a trip. Drawn from numbers of its own, so that the digest stays comparable.
 fn varied(numbers: &mut Random, others: &mut Random, index: usize) -> Timetable {
-    let mut timetable = random(numbers);
+    let mut timetable = random_timetable(numbers);
     if index % 4 == 3 {
         timetable.mode = Mode::Theoretical;
     }
@@ -807,6 +802,29 @@ fn example(timetable: &Timetable, threads: usize, fault: Fault) -> String {
     format!("{fault:?}: station {station}, {search}: {detail}\n{}", print(&smallest))
 }
 
+fn workers() -> usize {
+    std::thread::available_parallelism().map_or(1, usize::from)
+}
+
+/// Works out a digest's lines on all processors and prints them in order.
+pub(super) fn print_lines(count: usize, line: impl Fn(usize) -> String + Sync) {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let done = std::sync::Mutex::new(vec![String::new(); count]);
+    std::thread::scope(|scope| {
+        for _ in 0..workers() {
+            scope.spawn(|| loop {
+                let job = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if job >= count {
+                    break;
+                }
+                let text = line(job);
+                done.lock().unwrap()[job] = text;
+            });
+        }
+    });
+    done.into_inner().unwrap().iter().for_each(|line| println!("{line}"));
+}
+
 const TIMETABLES: usize = 1_000;
 const SEED: u64 = 11;
 
@@ -816,7 +834,7 @@ fn random_timetables_give_what_a_search_without_shortcuts_finds() {
     let timetables: Vec<Timetable> = (0..TIMETABLES).map(|index| varied(&mut numbers, &mut others, index)).collect();
     let threads = |index: usize| 1 + index % 4;
     // Side by side; each thread stops at its first wrong one, and the first of all is shown
-    let workers = std::thread::available_parallelism().map_or(1, usize::from);
+    let workers = workers();
     let wrong = std::thread::scope(|scope| {
         let found: Vec<_> = (0..workers).map(|first| {
             let (timetables, threads) = (&timetables, &threads);
@@ -889,10 +907,9 @@ fn a_night_train_that_left_the_evening_before_is_caught_after_midnight() {
     let timetable = Timetable { stations: 4, trains, start: 0, min_wait_minutes: 5, max_wait_minutes: 180, ..plain() };
     assert!(differences(&timetable, 1).is_empty());
     for horizon in [Horizon::FourWeeks, Horizon::WholeTimetable] {
-        let table = build(&ColumnsSource::new(&timetable.columns()), TODAY, Mode::Live, horizon).unwrap();
+        let table = timetable.table(horizon, &timetable.columns());
         let mut scratch = Scratch::new(&table, 1);
-        run(&table, &mut scratch, Query { start: 0, min_wait_minutes: 5, max_wait_minutes: 180, max_transfers: 1,
-                                          max_journey_minutes: None });
+        run(&table, &mut scratch, timetable.query(1, None));
         assert_eq!(scratch.path(3, 1).map(|path| path.minutes), Some(150), "{horizon:?}");
     }
 }
@@ -958,11 +975,10 @@ fn a_train_met_again_on_the_same_day_hides_no_later_way() {
     ];
     let timetable = Timetable { stations: 5, trains, start: 0, min_wait_minutes: 0, max_wait_minutes: 180, ..plain() };
     assert!(differences(&timetable, 1).is_empty());
-    let table = build(&ColumnsSource::new(&timetable.columns()), TODAY, Mode::Live, Horizon::FourWeeks).unwrap();
+    let table = timetable.table(Horizon::FourWeeks, &timetable.columns());
     let mut scratch = Scratch::new(&table, 1);
     for limit in [None, Some(300)] {
-        run(&table, &mut scratch, Query { start: 0, min_wait_minutes: 0, max_wait_minutes: 180, max_transfers: 2,
-                                          max_journey_minutes: limit });
+        run(&table, &mut scratch, timetable.query(2, limit));
         assert_eq!(scratch.path(3, 2).map(|path| (path.transfers, path.minutes)), Some((2, 110)), "{limit:?}");
     }
 }
@@ -978,11 +994,10 @@ fn a_journey_that_takes_the_limit_to_the_minute_is_found() {
         daily(&[(from, NO_LEG, departure), (to, departure + 600, NO_LEG)])
     }).collect();
     let timetable = Timetable { stations: 10, trains, start: 0, min_wait_minutes: 5, max_wait_minutes: 180, ..plain() };
-    let table = build(&ColumnsSource::new(&timetable.columns()), TODAY, Mode::Live, Horizon::FourWeeks).unwrap();
+    let table = timetable.table(Horizon::FourWeeks, &timetable.columns());
     let mut scratch = Scratch::new(&table, 1);
     for (limit, is_found) in [(39, false), (40, true)] {
-        run(&table, &mut scratch, Query { start: 0, min_wait_minutes: 5, max_wait_minutes: 180, max_transfers: 2,
-                                          max_journey_minutes: Some(limit) });
+        run(&table, &mut scratch, timetable.query(2, Some(limit)));
         assert!((7..10).all(|station| scratch.path(station, 2).is_some() == is_found), "within {limit} minutes");
     }
 }
@@ -1003,11 +1018,10 @@ fn a_faster_train_on_other_days_does_not_cut_off_the_fastest_of_the_day() {
         on(daily(&[(3, NO_LEG, 15 * hour), (4, 16 * hour, NO_LEG)]), 0),
     ];
     let timetable = Timetable { stations: 5, trains, start: 0, min_wait_minutes: 5, max_wait_minutes: 180, ..plain() };
-    let table = build(&ColumnsSource::new(&timetable.columns()), TODAY, Mode::Live, Horizon::FourWeeks).unwrap();
+    let table = timetable.table(Horizon::FourWeeks, &timetable.columns());
     let mut scratch = Scratch::new(&table, 1);
     for limit in [None, Some(9 * 60)] {
-        run(&table, &mut scratch, Query { start: 0, min_wait_minutes: 5, max_wait_minutes: 180, max_transfers: 2,
-                                          max_journey_minutes: limit });
+        run(&table, &mut scratch, timetable.query(2, limit));
         assert_eq!(scratch.path(4, 2).map(|path| path.minutes), Some(8 * 60), "within {limit:?}");
     }
 }
@@ -1105,7 +1119,7 @@ pub(super) fn feed_built(columns: &Columns, build_table: impl Fn(Mode, Horizon) 
 fn feed_small(block: u64, hashes: &mut [DefaultHasher; 2]) {
     let mut numbers = Random((block + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
     for index in 0..TIMETABLES_PER_HASH {
-        let timetable = random(&mut numbers);
+        let timetable = random_timetable(&mut numbers);
         let mut columns = timetable.columns();
         for quality in &mut columns.trip_quality {
             if *quality == 0 && numbers.below(8) == 0 {
@@ -1117,13 +1131,7 @@ fn feed_small(block: u64, hashes: &mut [DefaultHasher; 2]) {
                 *departure = NO_LEG;
             }
         }
-        let queries = DIGEST_SEARCHES.map(|(max_transfers, limit)| Query {
-            start: timetable.start,
-            min_wait_minutes: timetable.min_wait_minutes,
-            max_wait_minutes: timetable.max_wait_minutes,
-            max_transfers,
-            max_journey_minutes: limit,
-        });
+        let queries = DIGEST_SEARCHES.map(|(max_transfers, limit)| timetable.query(max_transfers, limit));
         // Waking threads for timetables this small takes most of the time
         feed(&columns, TODAY, &queries, index % 20 == 0, hashes);
     }
@@ -1163,31 +1171,19 @@ fn feed_large(seed: u64, hashes: &mut [DefaultHasher; 2]) {
 fn digest() {
     let number = |name: &str, default: u64| std::env::var(name).map_or(default, |value| value.parse().unwrap());
     let (blocks, large) = (number("DIGEST_BLOCKS", 24), number("DIGEST_LARGE", 24));
-    let next = std::sync::atomic::AtomicU64::new(0);
-    let done = std::sync::Mutex::new(vec![String::new(); (blocks + large) as usize]);
-    std::thread::scope(|scope| {
-        for _ in 0..std::thread::available_parallelism().map_or(1, usize::from) {
-            scope.spawn(|| loop {
-                let job = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                if job >= blocks + large {
-                    break;
-                }
-                let mut hashes = [DefaultHasher::new(), DefaultHasher::new()];
-                let name = if job < blocks {
-                    feed_small(job, &mut hashes);
-                    format!("small {job}")
-                } else {
-                    feed_large(job - blocks, &mut hashes);
-                    format!("large {}", job - blocks)
-                };
-                let [rides, calls] = hashes.map(|hash| hash.finish());
-                done.lock().unwrap()[job as usize] = format!("{name}: {rides:016x} {calls:016x}");
-            });
-        }
+    print_lines((blocks + large) as usize, |job| {
+        let job = job as u64;
+        let mut hashes = [DefaultHasher::new(), DefaultHasher::new()];
+        let name = if job < blocks {
+            feed_small(job, &mut hashes);
+            format!("small {job}")
+        } else {
+            feed_large(job - blocks, &mut hashes);
+            format!("large {}", job - blocks)
+        };
+        let [rides, calls] = hashes.map(|hash| hash.finish());
+        format!("{name}: {rides:016x} {calls:016x}")
     });
-    for line in done.into_inner().unwrap() {
-        println!("{line}");
-    }
 }
 
 /// From station 0 to 1 overnight or early, then on to station 2 with a fast train that runs on some days only, or a
@@ -1200,8 +1196,7 @@ fn minutes_shown_after_a_change(fast: &[Train], slow: (i32, i32)) -> i64 {
     assert!(differences(&timetable, 1).is_empty());
     let table = timetable.table(Horizon::FourWeeks, &timetable.columns());
     let mut scratch = Scratch::new(&table, 1);
-    run(&table, &mut scratch, Query { start: 0, min_wait_minutes: 5, max_wait_minutes: 180, max_transfers: 1,
-                                      max_journey_minutes: None });
+    run(&table, &mut scratch, timetable.query(1, None));
     i64::from(scratch.path(2, 1).expect("a path").minutes)
 }
 
