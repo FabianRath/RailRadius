@@ -1,6 +1,7 @@
 package com.railradius.service;
 
 import com.railradius.dto.FlaggedStation;
+import com.railradius.util.FeedFiles;
 import com.railradius.util.Step;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -33,7 +34,7 @@ class GtfsStoreBuilder {
      */
     BinaryCacheStore.BinaryCacheData build(Path directory, RailNetwork network, GtfsLoadProgress progress,
                                            int todayEpochDay) {
-        ZipsHash zipsHash = ZipsHash.start(GtfsFeedLoader.zips(directory));
+        ZipsHash zipsHash = ZipsHash.start(FeedFiles.zips(directory));
         long startMs = System.currentTimeMillis();
         List<Path> zips = feedLoader.loadDirectory(directory.toString(), network, progress, todayEpochDay);
         long durationMs = System.currentTimeMillis() - startMs;

@@ -18,7 +18,6 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,19 +45,7 @@ public class GtfsFeedLoader {
 
     /** False if the directory is missing or has no zip, as in a fresh checkout. */
     boolean hasFeeds(String directory) {
-        return zipFiles(new File(directory)).length > 0;
-    }
-
-    private static File[] zipFiles(File dir) {
-        File[] zipFiles = dir.listFiles((d, name) -> FeedFiles.isZip(name));
-        if (zipFiles == null) return new File[0];
-        Arrays.sort(zipFiles, Comparator.comparing(File::getName));
-        return zipFiles;
-    }
-
-    /** The zips {@link #loadDirectory} reads, in the order it applies them. */
-    static List<Path> zips(Path directory) {
-        return Arrays.stream(zipFiles(directory.toFile())).map(File::toPath).toList();
+        return !FeedFiles.zips(Path.of(directory)).isEmpty();
     }
 
     /**
@@ -68,7 +55,8 @@ public class GtfsFeedLoader {
     List<Path> loadDirectory(String directory, RailNetwork network, GtfsLoadProgress progress, int todayEpochDay) {
         File dir = new File(directory);
         if (!dir.isDirectory()) throw new IllegalStateException("GTFS directory not found: " + directory);
-        File[] zipFiles = zipFiles(dir);
+        List<Path> zips = FeedFiles.zips(dir.toPath());
+        File[] zipFiles = zips.stream().map(Path::toFile).toArray(File[]::new);
         if (zipFiles.length == 0) throw new IllegalStateException("No .zip files found in: " + directory);
         log.info("Found {} GTFS file(s):", zipFiles.length);
         for (File f : zipFiles) log.info("  - {}", f.getName());
@@ -92,7 +80,7 @@ public class GtfsFeedLoader {
         }
         stopLoader.reportUnusedOverrides(
                 network, Arrays.stream(zipFiles).map(f -> FeedFiles.source(f.getName())).toList());
-        return Arrays.stream(zipFiles).map(File::toPath).toList();
+        return zips;
     }
 
     /**

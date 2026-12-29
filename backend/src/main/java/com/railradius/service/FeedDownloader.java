@@ -37,7 +37,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.ZipException;
 import java.util.zip.ZipFile;
@@ -223,21 +222,20 @@ public class FeedDownloader {
             targets.add(candidate.target());
         }
         Path directory = candidates.getFirst().target().getParent();
-        try (Stream<Path> files = Files.list(directory)) {
-            for (Path zip : files.filter(path -> isZipOf(feed, path) && !targets.contains(path)).toList()) {
-                retire(zip);
-            }
+        for (Path zip : FeedFiles.zips(directory)) {
+            if (FeedFiles.isOfFeed(zip, feed) && !targets.contains(zip)) retire(zip);
         }
     }
 
-    private static boolean isZipOf(String feed, Path path) {
-        String fileName = path.getFileName().toString();
-        return FeedFiles.isZip(fileName) && FeedFiles.feedOfZip(fileName).equals(feed);
+    /** Where the version of a zip before the one in use is kept. */
+    static Path previousZip(Path zip) {
+        return zip.resolveSibling(PREVIOUS_DIRECTORY).resolve(zip.getFileName());
     }
 
     private static void retire(Path zip) throws IOException {
-        Path previous = Files.createDirectories(zip.resolveSibling(PREVIOUS_DIRECTORY));
-        Files.move(zip, previous.resolve(zip.getFileName()), StandardCopyOption.REPLACE_EXISTING);
+        Path previous = previousZip(zip);
+        Files.createDirectories(previous.getParent());
+        Files.move(zip, previous, StandardCopyOption.REPLACE_EXISTING);
     }
 
     private Fetched download(String source, FeedUrl url, Path file, Validators known)

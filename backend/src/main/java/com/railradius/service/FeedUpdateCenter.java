@@ -81,7 +81,7 @@ public class FeedUpdateCenter {
      * {@link State}, then by days left; feeds without days left stay in file name order.
      */
     List<FeedStatus> statuses(LocalDate today) {
-        List<Path> zips = feedZips();
+        List<Path> zips = FeedFiles.zips(gtfsDirectory.path());
         Set<String> missing = new TreeSet<>(sources.isEmpty() ? registry.sources() : sources);
         zips.forEach(zip -> missing.remove(FeedFiles.feedOfZip(zip.getFileName().toString())));
         return Stream.concat(missing.stream().map(source -> missingStatus(source, today)), zips.stream().map(zip -> status(zip, today)))
@@ -90,8 +90,8 @@ public class FeedUpdateCenter {
     }
 
     public FeedStorage storage() {
-        List<Path> inUse = feedZips();
-        List<Path> previous = zipsIn(gtfsDirectory.path().resolve(FeedDownloader.PREVIOUS_DIRECTORY));
+        List<Path> inUse = FeedFiles.zips(gtfsDirectory.path());
+        List<Path> previous = FeedFiles.zips(gtfsDirectory.path().resolve(FeedDownloader.PREVIOUS_DIRECTORY));
         return FeedStorage.builder()
                 .inUseCount(inUse.size())
                 .inUseBytes(totalBytes(inUse))
@@ -185,24 +185,11 @@ public class FeedUpdateCenter {
 
     /** The status of the feed's zip, or of the bundled feed's part in the worst state; null if it has none. */
     private FeedStatus mostUrgentStatus(String feed, LocalDate today) {
-        return feedZips().stream()
-                .filter(zip -> FeedFiles.feedOfZip(zip.getFileName().toString()).equals(feed))
+        return FeedFiles.zips(gtfsDirectory.path()).stream()
+                .filter(zip -> FeedFiles.isOfFeed(zip, feed))
                 .map(zip -> status(zip, today))
                 .min(BY_STATE_AND_DAYS_LEFT)
                 .orElse(null);
-    }
-
-    private List<Path> feedZips() {
-        return zipsIn(gtfsDirectory.path());
-    }
-
-    private static List<Path> zipsIn(Path directory) {
-        if (!Files.isDirectory(directory)) return List.of();
-        try (Stream<Path> files = Files.list(directory)) {
-            return files.filter(path -> FeedFiles.isZip(path.getFileName().toString())).sorted().toList();
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
     }
 
     private static long totalBytes(List<Path> zips) {
