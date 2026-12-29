@@ -90,7 +90,7 @@ body {
     color: var(--text);
 }
 
-/* Drawn as js/map.js draws the lines */
+/* Drawn as js/map-base.js draws the lines */
 .map-key-untimed {
     flex: none;
     width: 28px;
@@ -1989,7 +1989,7 @@ input[type="number"]::-webkit-inner-spin-button {
     background: var(--muted);
 }
 
-/* ── About dialog (info button under the zoom buttons) ── */
+/* ── Map control icons (About and language buttons) ── */
 .about-open .icon,
 .language-pick .icon {
     width: 18px;
@@ -2052,6 +2052,7 @@ input[type="number"]::-webkit-inner-spin-button {
     color: var(--accent);
 }
 
+/* ── About dialog (info button under the zoom buttons) ── */
 .about-panel {
     width: min(480px, calc(100vw - 32px));
     max-height: calc(100vh - 32px);
