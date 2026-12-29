@@ -3,6 +3,8 @@ package com.railradius.service;
 import com.github.benmanes.caffeine.cache.Cache;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -20,11 +22,27 @@ class ReachabilityWarmerTest {
 
     private static final SearchAdmission.Client OTHER_VISITOR = new SearchAdmission.Client("198.51.100.7", false);
 
+    @TempDir
+    static Path tempDir;
+
+    private static TransitGraph graph;
+
+    private ReachabilityCache cache;
+    private SearchAdmission admission;
+
+    @BeforeAll
+    static void loadFixture() throws Exception {
+        graph = GtfsTestFixtures.load(tempDir, "alpha", "beta");
+    }
+
+    @BeforeEach
+    void createCacheAndAdmission() {
+        cache = GtfsTestFixtures.reachabilityCache(graph);
+        admission = GtfsTestFixtures.admission(graph, cache);
+    }
+
     @Test
-    void warmingCachesEachHigherTransferCountUpToTheConfiguredMaximum(@TempDir Path dir) throws Exception {
-        TransitGraph graph = GtfsTestFixtures.load(dir, "alpha", "beta");
-        ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(graph);
-        SearchAdmission admission = GtfsTestFixtures.admission(graph, cache);
+    void warmingCachesEachHigherTransferCountUpToTheConfiguredMaximum() {
         ReachabilityWarmer warmer = warmer(cache, admission, 2);
         SearchOptions queried = liveOptions("alpha:A1", 0);
         admission.admit(VISITOR, queried, SearchAdmission.SearchListener.NONE);
@@ -34,28 +52,14 @@ class ReachabilityWarmerTest {
         assertThat(cache.contains(queried.withMaxTransfers(1))).isTrue();
         assertThat(cache.contains(queried.withMaxTransfers(2))).isTrue();
         assertThat(cache.contains(queried.withMaxTransfers(3))).isFalse();
+        // The queried result and the warmed one with the most transfers, none between them
+        assertThat(cache.getStats()).containsEntry("rawPathCacheEntries", 2L);
         assertThat(warmer.getWarmingInProgress()).isEmpty();
-    }
-
-    @Test
-    void warmingStoresOnlyTheMaximumTransferCount(@TempDir Path dir) throws Exception {
-        TransitGraph graph = GtfsTestFixtures.load(dir, "alpha", "beta");
-        ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(graph);
-        SearchAdmission admission = GtfsTestFixtures.admission(graph, cache);
-        ReachabilityWarmer warmer = warmer(cache, admission, 3);
-
-        warmer.warmHigherTransferCounts(VISITOR, liveOptions("alpha:A1", 0));
-
-        assertThat(cache.getStats()).containsEntry("rawPathCacheEntries", 1L);
-        assertThat(cache.contains(liveOptions("alpha:A1", 3))).isTrue();
     }
 
     // GHSA-q6rp-7p59-mv6h: any other wait would give a client a fresh warm key per request
     @Test
-    void warmingSkipsASearchWithAnotherWaitAtChanges(@TempDir Path dir) throws Exception {
-        TransitGraph graph = GtfsTestFixtures.load(dir, "alpha", "beta");
-        ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(graph);
-        SearchAdmission admission = GtfsTestFixtures.admission(graph, cache);
+    void warmingSkipsASearchWithAnotherWaitAtChanges() {
         ReachabilityWarmer warmer = warmer(cache, admission, 1);
         SearchOptions queried = new SearchOptions("alpha:A1", 0, 5, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS);
 
@@ -66,10 +70,7 @@ class ReachabilityWarmerTest {
 
     // #274: only the default horizon is warmed
     @Test
-    void warmingSkipsASearchOverTheWholeTimetable(@TempDir Path dir) throws Exception {
-        TransitGraph graph = GtfsTestFixtures.load(dir, "alpha", "beta");
-        ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(graph);
-        SearchAdmission admission = GtfsTestFixtures.admission(graph, cache);
+    void warmingSkipsASearchOverTheWholeTimetable() {
         ReachabilityWarmer warmer = warmer(cache, admission, 1);
         SearchOptions queried = new SearchOptions("alpha:A1", 0, 0, 180, NetworkMode.LIVE,
                 SearchHorizon.WHOLE_TIMETABLE);
@@ -81,10 +82,7 @@ class ReachabilityWarmerTest {
 
     // GHSA-q6rp-7p59-mv6h
     @Test
-    void aClientSetsOffOneWarmSearchPerInterval(@TempDir Path dir) throws Exception {
-        TransitGraph graph = GtfsTestFixtures.load(dir, "alpha", "beta");
-        ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(graph);
-        SearchAdmission admission = GtfsTestFixtures.admission(graph, cache);
+    void aClientSetsOffOneWarmSearchPerInterval() {
         ReachabilityWarmer warmer = warmer(cache, admission, 1);
 
         warmer.warmHigherTransferCounts(VISITOR, liveOptions("alpha:A1", 0));
@@ -98,22 +96,15 @@ class ReachabilityWarmerTest {
 
     // The privacy policy (legal.html → Search limit) promises an IP address is gone 200 s after its last search
     @Test
-    void aClientKeyIsKeptNoLongerThanThePrivacyPolicyAllows(@TempDir Path dir) throws Exception {
-        TransitGraph graph = GtfsTestFixtures.load(dir, "alpha", "beta");
-        ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(graph);
-        SearchAdmission admission = GtfsTestFixtures.admission(graph, cache);
-
+    void aClientKeyIsKeptNoLongerThanThePrivacyPolicyAllows() {
         assertThatThrownBy(() -> new ReachabilityWarmer(cache, admission, 201, new SimpleMeterRegistry()))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
     // ... and gone by then even if no other warm search comes to clean up
     @Test
-    void aClientKeyIsDroppedOnTimeWithoutAnotherWarmSearch(@TempDir Path dir) throws Exception {
-        TransitGraph graph = GtfsTestFixtures.load(dir, "alpha", "beta");
-        ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(graph);
-        SearchAdmission admission = GtfsTestFixtures.admission(graph, cache);
-        long clientIntervalSeconds = 2;
+    void aClientKeyIsDroppedOnTimeWithoutAnotherWarmSearch() throws InterruptedException {
+        long clientIntervalSeconds = 1;
         ReachabilityWarmer warmer = warmer(cache, admission, 1, clientIntervalSeconds);
 
         warmer.warmHigherTransferCounts(VISITOR, liveOptions("alpha:A1", 0));
@@ -124,12 +115,11 @@ class ReachabilityWarmerTest {
 
     // GHSA-q6rp-7p59-mv6h: a second warm search would take the permit kept for visitors
     @Test
-    void onlyOneWarmSearchRunsAtATime(@TempDir Path dir) throws Exception {
-        TransitGraph graph = GtfsTestFixtures.load(dir, "alpha", "beta");
+    void onlyOneWarmSearchRunsAtATime() {
         SearchOptions second = liveOptions("beta:B1", 0);
         ReachabilityWarmer[] warmerWhileStoring = new ReachabilityWarmer[1];
         // Sets off a second warm search, from another client, while the first stores its result
-        ReachabilityCache cache = new ReachabilityCache(graph, GtfsTestFixtures.RAW_CACHE_MAX_ENTRIES,
+        ReachabilityCache storing = new ReachabilityCache(graph, GtfsTestFixtures.RAW_CACHE_MAX_ENTRIES,
                 new SimpleMeterRegistry()) {
             @Override
             void put(SearchOptions key, CompactResult result) {
@@ -139,47 +129,28 @@ class ReachabilityWarmerTest {
                 }
             }
         };
-        SearchAdmission admission = GtfsTestFixtures.admission(graph, cache);
-        warmerWhileStoring[0] = warmer(cache, admission, 1);
+        warmerWhileStoring[0] = warmer(storing, GtfsTestFixtures.admission(graph, storing), 1);
 
-        warmerWhileStoring[0].warmHigherTransferCounts(VISITOR,
-                liveOptions("alpha:A1", 0));
+        warmerWhileStoring[0].warmHigherTransferCounts(VISITOR, liveOptions("alpha:A1", 0));
 
-        assertThat(cache.contains(liveOptions("alpha:A1", 1))).isTrue();
-        assertThat(cache.contains(second.withMaxTransfers(1))).isFalse();
+        assertThat(storing.contains(liveOptions("alpha:A1", 1))).isTrue();
+        assertThat(storing.contains(second.withMaxTransfers(1))).isFalse();
         assertThat(warmerWhileStoring[0].getWarmingInProgress()).isEmpty();
     }
 
     @Test
-    void warmingIsSkippedWhileNoSearchPermitIsFree(@TempDir Path dir) throws Exception {
+    void aWarmRunIsSkippedWhileNoSearchPermitIsFreeAndRunsAreCountedByOutcome() throws InterruptedException {
         SearchGate gate = GtfsTestFixtures.gate(1, 1);
-        TransitGraph graph = GtfsTestFixtures.load(dir, "alpha", "beta");
-        ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(graph);
-        SearchAdmission admission = GtfsTestFixtures.admission(graph, cache, gate);
-        ReachabilityWarmer warmer = warmer(cache, admission, 1);
+        SearchAdmission gated = GtfsTestFixtures.admission(graph, cache, gate);
+        MeterRegistry meters = new SimpleMeterRegistry();
+        ReachabilityWarmer warmer = warmer(cache, gated, 1, WARM_CLIENT_INTERVAL_SECONDS, meters);
         SearchOptions queried = liveOptions("alpha:A1", 0);
 
         try (HeldPermit ignored = new HeldPermit(gate)) {
             warmer.warmHigherTransferCounts(VISITOR, queried);
         }
-
         assertThat(cache.contains(queried.withMaxTransfers(1))).isFalse();
         assertThat(warmer.getWarmingInProgress()).isEmpty();
-    }
-
-    @Test
-    void warmRunsAreCountedByOutcome(@TempDir Path dir) throws Exception {
-        SearchGate gate = GtfsTestFixtures.gate(1, 1);
-        TransitGraph graph = GtfsTestFixtures.load(dir, "alpha", "beta");
-        ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(graph);
-        SearchAdmission admission = GtfsTestFixtures.admission(graph, cache, gate);
-        MeterRegistry meters = new SimpleMeterRegistry();
-        ReachabilityWarmer warmer = warmer(cache, admission, 1, WARM_CLIENT_INTERVAL_SECONDS, meters);
-        SearchOptions queried = liveOptions("alpha:A1", 0);
-
-        try (HeldPermit ignored = new HeldPermit(gate)) {
-            warmer.warmHigherTransferCounts(VISITOR, queried);
-        }
         warmer.warmHigherTransferCounts(OTHER_VISITOR, queried);
 
         assertThat(meters.get("railradius.warmer.runs").tag("outcome", "busy").counter().count()).isEqualTo(1);
