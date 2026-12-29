@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -36,7 +37,8 @@ public class RideListJourneys {
      */
     public Optional<ReachableStation> journey(SearchAdmission.Client client, RideListJourneyRequest request) {
         List<RidePosition> positions = request.getRides();
-        if (positions == null || positions.isEmpty() || positions.size() > SearchOptions.MAX_TRANSFERS + 1) {
+        if (positions == null || positions.isEmpty() || positions.size() > SearchOptions.MAX_TRANSFERS + 1
+                || positions.stream().anyMatch(Objects::isNull)) {
             throw SearchRefusal.invalid("A journey has 1 to " + (SearchOptions.MAX_TRANSFERS + 1) + " rides");
         }
         BrowserDataStore.ServedRegion servedRegion = browserDataStore.servedWithVersion(request.getVersion())
