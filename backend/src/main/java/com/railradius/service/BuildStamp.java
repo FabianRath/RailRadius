@@ -122,6 +122,7 @@ final class BuildStamp {
     private static String withoutState(String line) {
         if (!line.startsWith("file" + SEPARATOR)) return line;
         String[] parts = line.split(SEPARATOR);
-        return parts[1] + SEPARATOR + parts[4];
+        // A damaged line stays as it is, which makes the tool build again
+        return parts.length == 5 ? parts[1] + SEPARATOR + parts[4] : line;
     }
 }
