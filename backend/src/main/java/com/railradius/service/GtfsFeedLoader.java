@@ -8,7 +8,6 @@ import org.springframework.stereotype.Component;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -91,16 +90,12 @@ public class GtfsFeedLoader {
     }
 
     /** Reads the feed from its zip without touching the network; counter is "i/n" for the log. */
-    private ParsedFeed parseFeed(File zipFile, String counter, int todayEpochDay) {
+    private ParsedFeed parseFeed(File zipFile, String counter, int todayEpochDay) throws IOException {
         String source = FeedFiles.source(zipFile.getName());
         log.info("[{}] Loading: {} (source={})", counter, zipFile.getName(), source);
         long startMs = System.currentTimeMillis();
-        try {
-            ParsedFeed feed = reader.read(zipFile, source, todayEpochDay);
-            log.info("[{}] Parsed {} in {} ms", counter, zipFile.getName(), System.currentTimeMillis() - startMs);
-            return feed;
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        ParsedFeed feed = reader.read(zipFile, source, todayEpochDay);
+        log.info("[{}] Parsed {} in {} ms", counter, zipFile.getName(), System.currentTimeMillis() - startMs);
+        return feed;
     }
 }
