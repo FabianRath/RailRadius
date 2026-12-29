@@ -64,6 +64,11 @@ final class ThroughTrainLinks {
      */
     record Link(int from, int to, int keptStops, int joinStop, int dayShift, ServiceDays days, String rule) {
 
+        /** The start of a joined train: the trip from its first stop, which no other one runs on as. */
+        static Link alone(int trip, ServiceDays days) {
+            return new Link(trip, trip, 0, 0, 0, days, "");
+        }
+
         private Link on(ServiceDays newDays) {
             return new Link(from, to, keptStops, joinStop, dayShift, newDays, rule);
         }
