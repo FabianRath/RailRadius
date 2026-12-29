@@ -36,7 +36,7 @@ Every response, API and static files, carries the security headers of `SecurityH
 | GET | `/cache-stats` | Warming jobs, rawPathCache size and keys |
 | GET | `/usage` | Page views and searches per day, oldest first (`UsageCounts`: date, pageViews, serverSearches, browserSearches) |
 | GET | `/start-counts` | Searches per start station and settings, most searched first (`StartCounts`: stationId, stationName, maxTransfers, minTransferMinutes, maxTransferMinutes, maxJourneyMinutes, searches) |
-| POST | `/reload-gtfs` | Full reparse of the zips (minutes), rewrite of the binary cache, clears the raw reachability cache. The graph from before is served until the new one is built, and stays if the reload fails (#17). 409 while another reload runs; that one goes on and `/gtfs-load-status` keeps showing it (#20) |
+| POST | `/reload-gtfs` | Full reparse of the zips (minutes), rewrite of the binary cache, clears the raw reachability cache. The graph from before is served until the new one is built, and stays if the reload fails (#17). 409 while another reload or a feed download runs; a running reload goes on and `/gtfs-load-status` keeps showing it (#20) |
 | DELETE | `/gtfs-cache` | Deletes the binary cache file |
 | GET | `/gtfs-stats` | Binary cache file and data counts |
 | GET | `/feeds` | `FeedStatus` of every zip in the GTFS directory and of every expected feed without one, sorted by state (missing, expired, thinned out, not yet valid, no calendar, unreadable, expiring, OK), then by days left, then by file name |

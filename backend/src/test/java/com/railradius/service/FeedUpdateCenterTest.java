@@ -31,13 +31,16 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.CountDownLatch;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 import java.util.zip.GZIPOutputStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
+import static com.railradius.service.Eventually.awaitQuietly;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 class FeedUpdateCenterTest {
@@ -671,6 +674,30 @@ class FeedUpdateCenterTest {
 
         assertThat(result.getOutcome()).isEqualTo(Outcome.REJECTED);
         assertThat(result.getMessage()).contains(AUTH_SETTING);
+    }
+
+    @Test
+    void aReloadDuringAFeedDownloadIsRefused(@TempDir Path loadDir) throws Exception {
+        CountDownLatch asked = new CountDownLatch(1);
+        CountDownLatch answer = new CountDownLatch(1);
+        server.createContext(FEED_PATH, exchange -> {
+            asked.countDown();
+            awaitQuietly(answer);
+            exchange.sendResponseHeaders(HTTP_NOT_FOUND, -1);
+            exchange.close();
+        });
+        GtfsDataService loader = GtfsTestFixtures.dataService(loadDir, new TransitGraph(), "zeta");
+        ReflectionTestUtils.setField(loader, "gtfsDirectory",
+                ReflectionTestUtils.getField(center, "gtfsDirectory"));
+        Thread download = Thread.ofVirtual().start(() -> center.download(feed(), DURING_ZETA));
+        awaitQuietly(asked);
+
+        try {
+            assertThatThrownBy(loader::loadFromFiles).isInstanceOf(GtfsLoadRunning.class);
+        } finally {
+            answer.countDown();
+            download.join();
+        }
     }
 
     @Test

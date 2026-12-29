@@ -30,7 +30,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Stream;
 import java.util.zip.ZipFile;
 
@@ -66,7 +65,6 @@ public class FeedUpdateCenter {
 
     // Reading the calendar and trips of a big feed takes seconds, so it is redone only when the zip changes
     private final Map<Path, ReadTimespan> timespanByZip = new ConcurrentHashMap<>();
-    private final ReentrantLock downloadLock = new ReentrantLock();
 
     /** {@code timespan} is null for a feed without a calendar. */
     private record ReadTimespan(long lastModifiedMs, long sizeBytes, FeedTimespan timespan) {}
@@ -152,11 +150,11 @@ public class FeedUpdateCenter {
         }
         // A reload reads the zips that a download replaces
         if (loadProgress.isRunning()) return busy(feed, "A GTFS reload is running");
-        if (!downloadLock.tryLock()) return busy(feed, "Another feed download is running");
+        if (!gtfsDirectory.zipsInUse().tryLock()) return busy(feed, "Another feed download is running");
         try {
             return downloadLocked(feed, today);
         } finally {
-            downloadLock.unlock();
+            gtfsDirectory.zipsInUse().unlock();
         }
     }
 

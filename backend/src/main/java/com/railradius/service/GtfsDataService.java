@@ -63,11 +63,19 @@ public class GtfsDataService {
         loadFromFiles();
     }
 
-    /** Loads the zips and serves what they hold; throws {@link GtfsLoadRunning} while another load runs. */
+    /**
+     * Loads the zips and serves what they hold; throws {@link GtfsLoadRunning} while another load or a feed download
+     * runs.
+     */
     public void loadFromFiles() {
         if (!loading.compareAndSet(false, true)) throw new GtfsLoadRunning();
         try {
-            loadFromFilesAlone();
+            if (!gtfsDirectory.zipsInUse().tryLock()) throw new GtfsLoadRunning("A feed download is running");
+            try {
+                loadFromFilesAlone();
+            } finally {
+                gtfsDirectory.zipsInUse().unlock();
+            }
         } finally {
             loading.set(false);
         }
