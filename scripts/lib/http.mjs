@@ -11,6 +11,12 @@ const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
 /** The Overpass QL statement that names a country, by its ISO 3166-1 code, as the area .a. */
 export const countryArea = country => `area["ISO3166-1"="${country}"][admin_level=2]->.a;`;
 
+// A query that runs out of time or memory is answered with 200, a remark and only what was found until then
+function complete(answer) {
+  if (/runtime error/i.test(answer.remark ?? '')) throw new Error(`Overpass gave a partial answer: ${answer.remark}`);
+  return answer;
+}
+
 /** The JSON answer to an Overpass QL query, retrying with doubling pauses while the server is busy. */
 export async function overpass(query) {
   for (let attempt = 1, pauseMs = FIRST_RETRY_PAUSE_MS; ; attempt++, pauseMs *= 2) {
@@ -23,7 +29,7 @@ export async function overpass(query) {
       },
       body: new URLSearchParams({ data: query }),
     });
-    if (response.ok) return response.json();
+    if (response.ok) return complete(await response.json());
     const busy = response.status === TOO_MANY_REQUESTS || response.status >= SERVER_ERRORS;
     if (!busy || attempt >= TRIES) {
       throw new Error(`HTTP ${response.status} for ${OVERPASS_URL} after ${attempt} attempts`);
