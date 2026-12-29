@@ -2,8 +2,8 @@ import { fetchAdminNetworkGraph } from './api.js';
 import { icon } from './icons.js';
 import { adjacencyOf, degreesOf } from './network-embedding.js';
 import {
-    anchoredView, boundsOf, feedColours, findStations, fitView, labelledNodes, nearestNode, neighbourhood, sourceOf,
-    subgraphEdges, uncrowdedLabels, zoomAt,
+    anchoredView, boundsOf, feedColours, findStations, fitView, labelledNodes, linksByColour, nearestNode, neighbourhood,
+    sourceOf, subgraphEdges, uncrowdedLabels, zoomAt,
 } from './network-graph-rules.js';
 import { normalized } from './result-list-rules.js';
 import { cssVar, escapeHtml } from './util.js';
@@ -186,11 +186,11 @@ function initStationSearch() {
 
 function showResults() {
     if (!network) return;
-    const nodes = findStations(network.foldedNames, network.degrees, stationInput.value, STATION_SUGGESTIONS);
     if (!stationInput.value.trim()) {
         results.replaceChildren();
         return;
     }
+    const nodes = findStations(network.foldedNames, network.degrees, stationInput.value, STATION_SUGGESTIONS);
     results.innerHTML = nodes.length === 0 ? '<div class="no-results">No station matches</div>'
         : `<div class="station-list">${nodes.map(stationItemHtml).join('')}</div>`;
 }
@@ -276,6 +276,7 @@ function layOut(part, startAlpha) {
     part.degrees = degreesOf(part.nodes.length, part.edges);
     part.adjacency = adjacencyOf(part.degrees, part.edges);
     Object.assign(part, feedColours(part.nodes.map(node => network.stations[node].id), FEED_COLOURS.length));
+    part.linkGroups = linksByColour(part.edges, part.colours, FEED_COLOURS.length);
     part.positions = new Float32Array(0);
     part.progress = 0;
     part.view = null;
@@ -331,7 +332,8 @@ function fittedView(positions) {
 
 function showProgress() {
     status.textContent = `${laying.title} · laying out… ${Math.round(100 * laying.progress)} %`;
-    requestDraw();
+    // A shown graph stays as it is: only the empty canvas counts along
+    if (!shown) requestDraw();
 }
 
 function showLegend() {
@@ -409,16 +411,14 @@ function focusOf(node) {
 }
 
 function drawLinks(focus) {
-    const palette = paletteOf();
-    const { colours } = shown;
-    // A link inside one feed takes its colour, a link between feeds the neutral link colour (-1).
-    const colourOfLink = (from, to) => colours[from] === colours[to] ? colours[from] : -1;
-    for (let colour = -1; colour < palette.length; colour++) {
-        strokeLinks((from, to) => colourOfLink(from, to) === colour,
-            colour < 0 ? cssVar('--graph-link') : palette[colour], focus ? DIMMED_ALPHA : LINK_ALPHA, 1);
-    }
+    // A link inside one feed takes its colour, a link between feeds the neutral link colour
+    const palette = [cssVar('--graph-link'), ...paletteOf()];
+    shown.linkGroups.forEach((pairs, group) => {
+        strokeLinks(pairs, palette[group], focus ? DIMMED_ALPHA : LINK_ALPHA, 1);
+    });
     if (focus) {
-        strokeLinks((from, to) => from === focus.node || to === focus.node, cssVar('--text'), 1, FOCUS_LINK_PX);
+        const pairs = [...focus.nodes].flatMap(node => node === focus.node ? [] : [focus.node, node]);
+        strokeLinks(pairs, cssVar('--text'), 1, FOCUS_LINK_PX);
     }
 }
 
@@ -427,15 +427,12 @@ function paletteOf() {
     return [...FEED_COLOURS, OTHER_FEEDS_COLOUR].map(cssVar);
 }
 
-function strokeLinks(include, colour, alpha, widthPx) {
-    const { edges } = shown;
+/** Strokes the links given as consecutive index pairs in one path. */
+function strokeLinks(pairs, colour, alpha, widthPx) {
     context.beginPath();
-    for (let link = 0; link < edges.length; link += 2) {
-        const from = edges[link];
-        const to = edges[link + 1];
-        if (!include(from, to)) continue;
-        context.moveTo(screenX(from), screenY(from));
-        context.lineTo(screenX(to), screenY(to));
+    for (let link = 0; link < pairs.length; link += 2) {
+        context.moveTo(screenX(pairs[link]), screenY(pairs[link]));
+        context.lineTo(screenX(pairs[link + 1]), screenY(pairs[link + 1]));
     }
     context.globalAlpha = alpha;
     context.strokeStyle = colour;
@@ -446,24 +443,23 @@ function strokeLinks(include, colour, alpha, widthPx) {
 
 /** Draws the stations in view by colour, the focused ones over the dimmed rest, and returns those in view. */
 function drawStations(focus) {
+    const palette = paletteOf();
     const visible = [];
+    // The stations in view by colour, apart from the hovered one; its neighbours are filled over the dimmed rest
+    const rest = palette.map(() => []);
+    const neighbours = palette.map(() => []);
     for (let node = 0; node < shown.nodes.length; node++) {
         const radius = radiusOf(node);
         const x = screenX(node);
         const y = screenY(node);
         if (x < -radius || y < -radius || x > canvasSize.width + radius || y > canvasSize.height + radius) continue;
         visible.push(node);
+        if (node !== focus?.node) (focus?.nodes.has(node) ? neighbours : rest)[shown.colours[node]].push(node);
     }
-    const palette = paletteOf();
     const outline = cssVar('--board');
     palette.forEach((colour, index) => {
-        const nodes = visible.filter(node => shown.colours[node] === index);
-        if (focus) {
-            fillStations(nodes.filter(node => !focus.nodes.has(node)), colour, outline, DIMMED_ALPHA);
-            fillStations(nodes.filter(node => focus.nodes.has(node) && node !== focus.node), colour, outline, 1);
-        } else {
-            fillStations(nodes, colour, outline, 1);
-        }
+        fillStations(rest[index], colour, outline, focus ? DIMMED_ALPHA : 1);
+        fillStations(neighbours[index], colour, outline, 1);
     });
     if (focus) {
         const colour = palette[shown.colours[focus.node]];
