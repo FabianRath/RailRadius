@@ -1,7 +1,6 @@
 package com.railradius.service;
 
 import com.railradius.dto.RunningDays;
-import com.railradius.model.Connection;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -121,14 +120,8 @@ class JourneyRunningDaysTest {
         List<String> stops = List.of("x:A", "x:B", "x:C", "x:B");
         network.addTrip(tripId, stops, NO_INFO, serviceId, DataQuality.EXACT);
         for (int leg = 0; leg < stops.size() - 1; leg++) {
-            network.addConnection(connection(tripId, stops, leg));
+            network.addLeg(tripId, stops.get(leg), stops.get(leg + 1), 100 * (2 * leg + 1), 100 * (2 * leg + 2));
         }
-    }
-
-    private static Connection connection(String tripId, List<String> stops, int leg) {
-        return Connection.builder().tripId(tripId).routeName("R").fromStopId(stops.get(leg))
-                .toStopId(stops.get(leg + 1)).departureTimeSeconds(100 * (2 * leg + 1))
-                .arrivalTimeSeconds(100 * (2 * leg + 2)).build();
     }
 
     private static ServiceDays days(LocalDate first, LocalDate last, Predicate<LocalDate> runs) {
