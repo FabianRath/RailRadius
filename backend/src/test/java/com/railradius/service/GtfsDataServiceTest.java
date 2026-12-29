@@ -24,6 +24,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
+import static com.railradius.service.Eventually.awaitQuietly;
 import static com.railradius.service.Eventually.eventually;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -575,14 +576,6 @@ class GtfsDataServiceTest {
         return ManagementFactory.getGarbageCollectorMXBeans().stream()
                 .filter(collector -> FULL_COLLECTORS.contains(collector.getName()))
                 .mapToLong(GarbageCollectorMXBean::getCollectionCount).sum();
-    }
-
-    private static void awaitQuietly(CountDownLatch latch) {
-        try {
-            latch.await(LATCH_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-        } catch (InterruptedException _) {
-            Thread.currentThread().interrupt();
-        }
     }
 
     private static String trainNumber(TransitGraph graph, String tripId) {
