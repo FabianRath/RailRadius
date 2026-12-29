@@ -58,6 +58,12 @@ public class SearchRateLimiter {
     public SearchRateLimiter(@Value("${railradius.search.rate-limit.capacity:200}") int capacity,
                              @Value("${railradius.search.rate-limit.refill-per-second:1}") double refillPerSecond) {
         this(capacity, refillPerSecond, System::nanoTime);
+        // A bucket is keyed by the client's address and kept until it is full again
+        if (!(refillPerSecond > 0 && capacity <= refillPerSecond * ClientKeys.MAX_KEPT_SECONDS)) {
+            throw new IllegalArgumentException("search.rate-limit: a capacity of " + capacity + " refilled at "
+                    + refillPerSecond + " a second keeps an IP address longer than the "
+                    + ClientKeys.MAX_KEPT_SECONDS + " s the privacy policy allows");
+        }
     }
 
     SearchRateLimiter(int capacity, double refillPerSecond, LongSupplier nanoTime) {

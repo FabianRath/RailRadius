@@ -81,6 +81,26 @@ class ReachabilityStreamTest {
     }
 
     @Test
+    void aSearchOverTheBudgetIsNotCountedAsASearch(@TempDir Path dir) {
+        UsageCounts counts = GtfsTestFixtures.usageCounts(gtfs, GtfsTestFixtures.unlimitedRateLimiter(),
+                dir.resolve("usage-counts.json").toString());
+        SearchAdmission admission = GtfsTestFixtures.admission(gtfs, GtfsTestFixtures.reachabilityCache(gtfs),
+                GtfsTestFixtures.gate(1, 1), new SearchRateLimiter(BIG_SEARCH_COST, 1, () -> 0L),
+                NativeReachabilitySearch.NO_DEADLINE);
+        ReachabilityService service = new ReachabilityService(admission,
+                new ReachabilityWarmer(null, admission, false, 0, WARM_CLIENT_INTERVAL_SECONDS,
+                        new SimpleMeterRegistry()),
+                new JourneyLegBuilder(), GtfsTestFixtures.NO_TRACK_LINES, new SearchRequestValidator(gtfs), gtfs,
+                counts, Runnable::run);
+        stream(service, request("alpha:A1", 10, 0, SearchOptions.MAX_TRANSFER_WAIT_MINUTES, null));
+
+        RecordingEmitter refused = stream(service, streamRequest("alpha:A2", 5));
+
+        assertThat(refused.texts).anyMatch(text -> text.contains("event:error"));
+        assertThat(counts.perDay()).extracting(UsageCounts.DayUsage::serverSearches).containsExactly(1L);
+    }
+
+    @Test
     void doneEventCountsOnlyStationsWithinMaxJourneyTime() {
         // A2 (30 min) and A3/B1 (60 min) fit into 1 h, B2 (120 min) does not
         ReachabilityService service = GtfsTestFixtures.reachabilityService(gtfs);

@@ -23,16 +23,12 @@ import java.util.concurrent.atomic.AtomicReference;
  * delays a visitor's search.
  * Warm searches are free, so they are kept rare (GHSA-q6rp-7p59-mv6h): one at a time, so a permit stays free for
  * visitors; at most one per client key ({@link ClientKeys#rateLimitKey}) per interval, so a client can't set off a
- * free 5-change search with every 1-token one; and only at the default wait at changes and the 4 weeks. The mode and
- * the journey limit are the query's.
+ * free 5-change search with every 1-token one; and only at the default wait at changes, the 4 weeks and without a
+ * journey limit, within which searches cost more. The mode is the query's.
  */
 @Component
 @Slf4j
 public class ReachabilityWarmer {
-
-    // The privacy policy (legal.html → Search limit) promises an IP address is gone at the latest this long after its
-    // last search, and a client key holds the address (IPv6: its /64)
-    private static final long MAX_CLIENT_INTERVAL_SECONDS = 200;
 
     private final ReachabilityCache cache;
     private final SearchAdmission admission;
@@ -48,9 +44,10 @@ public class ReachabilityWarmer {
                               @Value("${railradius.cache.predictive-max-transfers:5}") int maxWarmedTransfers,
                               @Value("${railradius.cache.predictive-client-interval-seconds:200}")
                               long clientIntervalSeconds, MeterRegistry meters) {
-        if (clientIntervalSeconds > MAX_CLIENT_INTERVAL_SECONDS) {
+        // A client key holds the address (IPv6: its /64)
+        if (clientIntervalSeconds > ClientKeys.MAX_KEPT_SECONDS) {
             throw new IllegalArgumentException("cache.predictive-client-interval-seconds " + clientIntervalSeconds
-                    + " is above " + MAX_CLIENT_INTERVAL_SECONDS
+                    + " is above " + ClientKeys.MAX_KEPT_SECONDS
                     + ", the longest the privacy policy keeps an IP address");
         }
         this.cache = cache;
@@ -71,7 +68,8 @@ public class ReachabilityWarmer {
         SearchOptions key = queried.withMaxTransfers(maxWarmedTransfers);
         // The whole timetable's searches are rare and slow, so only the default horizon is warmed (#274)
         if (queried.maxTransfers() >= maxWarmedTransfers || !queried.hasDefaultWaits()
-                || queried.horizon() != SearchHorizon.FOUR_WEEKS || cache.contains(key)) {
+                || queried.horizon() != SearchHorizon.FOUR_WEEKS
+                || queried.maxJourneyMins() != SearchOptions.NO_JOURNEY_LIMIT || cache.contains(key)) {
             return;
         }
         if (!warming.compareAndSet(null, key)) {

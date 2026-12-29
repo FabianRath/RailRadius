@@ -87,7 +87,7 @@ test('every change level has a dot size and a colour in both themes, every lands
 });
 
 test('an address is forgotten within the time the privacy policy names', async () => {
-    const limit = javaNumber('MAX_CLIENT_INTERVAL_SECONDS');
+    const limit = javaNumber('MAX_KEPT_SECONDS');
     const yml = [await read('backend/src/main/resources/application.yml')];
     const capacity = Number(declared(yml, /\n {6}capacity: (\d+)/));
     const refillPerSecond = Number(declared(yml, /\n {6}refill-per-second: ([\d.]+)/));

@@ -91,9 +91,11 @@ public class ReachabilityService {
         SearchOptions answered = null;
         try {
             SearchOptions search = validator.validate(request);
-            usageCounts.countServerSearch(search);
             StreamedStations streamed = new StreamedStations(search, labelledRegion, emitter, startMs);
-            streamed.sendNew(streamed.search(client));
+            CompactResult result = streamed.search(client);
+            // Only once admitted: a refused search is none
+            usageCounts.countServerSearch(search);
+            streamed.sendNew(result);
             log.info("Streamed {} stations in {} ms, the first after {} ms", streamed.shown.count(),
                     System.currentTimeMillis() - startMs, streamed.firstSentMs);
             streamed.sendDone();

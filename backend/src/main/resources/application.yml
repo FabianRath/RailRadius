@@ -12,6 +12,8 @@ server:
     enabled: true
     mime-types: application/wasm,application/json,text/html,text/css,text/javascript,image/svg+xml,text/event-stream
   tomcat:
+    # Spring reads a form POST for a @RequestBody through the parameters, past RequestBodyLimitFilter
+    max-http-form-post-size: 16KB
     # Tomcat's default of 10 Accept-Language entries gave every request from a browser set to more languages a 500, as
     # Spring reads the locale on each one (#179). The app ignores the locale; a cap stays against huge headers
     max-locale-count: 100
@@ -27,6 +29,15 @@ spring:
     execution:
       # Spring's task executor is made even though the GTFS parse threads are an executor bean of their own
       mode: force
+  # RequestBodyLimitFilter caps what the app reads itself. These two parsers would read a body past it, and no
+  # endpoint takes such a body
+  servlet:
+    multipart:
+      enabled: false
+  mvc:
+    formcontent:
+      filter:
+        enabled: false
   web:
     resources:
       # The UI is served at http://localhost:8080/ straight from the repo's frontend/ folder (relative to backend/,
@@ -187,3 +198,7 @@ management:
         # Nothing else (env, beans, heapdump, ...) is opened by accident. metrics: aggregates only, never per client
         # (#314); the proxy keeps it off the internet, so it is read through the admin's SSH tunnel
         include: health,metrics
+  health:
+    # Its check logs in to the SMTP server on every request, and /actuator/health is public
+    mail:
+      enabled: false
