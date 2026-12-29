@@ -40,6 +40,7 @@ Vanilla ES modules, no build step (CODING_GUIDELINES §8), served by the backend
 | `debug` |  |
 | `dev-auth` | dev login, loopback hosts only |
 | `admin-panel` | admin endpoints as buttons |
+| `admin-message` | the line an admin tab reports its state in |
 | `feeds` | Feeds tab of the admin panel |
 | `about` | info button under the zoom buttons: an About tab with the disclaimer, covered countries and a link to `legal.html`, and a Sources tab with every feed's publisher and licence as static markup in `index.html`, sorted by the country names of the interface's language, an "adapted" tag on the feeds RailRadius converted itself, explained under the list, #245 |
 | `theme` | #95: sets `data-theme` on `<html>` before the map loads, from the visitor's choice in `localStorage`, light without one; a sun/moon button under the zoom buttons flips and stores it, and the map recolours without a reload |
