@@ -104,7 +104,8 @@ class NativeReachabilitySearchTest {
         NativeReachabilitySearch search = GtfsTestFixtures.search(graph);
         liveResult(search, START_ID, 1);
 
-        graph.serve(GtfsTestFixtures.binaryCacheStore(writtenStore("germany")).load().orElseThrow());
+        graph.serve(GtfsTestFixtures.network(tempDir.resolve("germany"), "germany")
+                .servedData(graph.todayEpochDay()));
 
         assertThat(GtfsTestFixtures.journeys(liveResult(search, "germany:GK", 2)))
                 .isNotEmpty()
@@ -166,12 +167,6 @@ class NativeReachabilitySearchTest {
         assertThatThrownBy(() -> new NativeReachabilitySearch(graph, noLibrary.toString(), 2))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("scripts/engine.sh build");
-    }
-
-    private Path writtenStore(String feed) throws IOException {
-        Path dir = tempDir.resolve(feed);
-        GtfsTestFixtures.load(dir, feed);
-        return dir;
     }
 
     private static List<Object> timetables(NativeReachabilitySearch search) {
