@@ -20,6 +20,18 @@ if not defined RAILRADIUS_ADMIN_TOKEN set "RAILRADIUS_ADMIN_TOKEN=dev"
 rem Opens the page once the server answers, so this window can keep showing the server log.
 start "" /min powershell -NoProfile -WindowStyle Hidden -Command "for ($i = 0; $i -lt 200; $i++) { try { if ((Invoke-RestMethod -TimeoutSec 2 '%HEALTH%').status -eq 'UP') { Start-Process '%URL%'; break } } catch {}; Start-Sleep 3 }"
 
+rem The server needs the search engine's library (#273): built or brought up to date first, which takes a second when
+rem nothing changed. By Git's bash, found through git, as Windows's own bash.exe is WSL's.
+cd /d "%~dp0"
+set "BASH="
+for /f "delims=" %%i in ('git --exec-path 2^>nul') do set "BASH=%%i/../../../bin/bash.exe"
+"%BASH%" scripts/engine.sh build
+if errorlevel 1 (
+    echo The search engine could not be built: it needs Git and Rust, see README.md.
+    pause
+    exit /b 1
+)
+
 cd /d "%~dp0backend"
 echo Starting RailRadius. Close this window to stop the server.
 rem Room to reload the full data in the admin panel while the old data is served.
