@@ -210,9 +210,6 @@ const MINUTE_SHIFT: u32 = SECOND_SHIFT + LOW_BITS;
 #[inline(never)]
 fn sort_station(packed: &mut [u32], time: &mut [u16], (keys, sorted): &mut (Vec<u64>, Vec<u64>)) {
     let count = packed.len();
-    if count == 0 {
-        return;
-    }
     let (mut keys, mut sorted) = (&mut keys[..count], &mut sorted[..count]);
     let mut any_second = 0;
     for ((key, &packed), &time) in keys.iter_mut().zip(&*packed).zip(&*time) {
