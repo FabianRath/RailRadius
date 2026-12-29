@@ -27,8 +27,8 @@ test('a link names the theoretical network, and leaves the live one out (#280)',
     assert.equal(parseLink('?from=austria:1290401&mode=other').query.mode, 'live');
 });
 
-test('a link to the network reach names its mode but no waits or journey hours, which it ignores (#281)', () => {
-    const query = { ...defaultQuery(), maxJourneyHours: 3, waitLimited: false, mode: 'network' };
+test('a network reach link names its mode, but no waits, journey hours or days, which it ignores (#281, #274)', () => {
+    const query = { ...defaultQuery(), maxJourneyHours: 3, waitLimited: false, horizon: 'all', mode: 'network' };
     assert.equal(formatLink(STATION, query), 'from=austria:1290401&transfers=1&mode=network');
     assert.equal(parseLink('?from=austria:1290401&mode=network').query.mode, 'network');
 });
@@ -39,11 +39,6 @@ test('a link names the whole timetable, and leaves the 4 weeks out (#274)', () =
     assert.equal(parseLink('?from=austria:1290401&horizon=all').query.horizon, 'all');
     assert.equal(parseLink('?from=austria:1290401&horizon=4w').query.horizon, '4w');
     assert.equal(parseLink('?from=austria:1290401&horizon=1y').query.horizon, '4w');
-});
-
-test('a link to the network reach leaves the horizon out, as it has no days (#274, #281)', () => {
-    assert.equal(formatLink(STATION, { ...defaultQuery(), mode: 'network', horizon: 'all' }),
-        'from=austria:1290401&transfers=1&mode=network');
 });
 
 test('a link without a start station is no search', () => {
