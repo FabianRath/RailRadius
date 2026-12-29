@@ -8,11 +8,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/lib/backend-jar.sh
-jar=${JAR:-$(ls backend/target/railradius-backend-*.jar)}
+jar=${JAR:-$(backend_jar)}
 [[ $# -gt 0 ]] || set -- backend/data/gtfs-store.bin
 files=()
 for arg in "$@"; do [[ -f "$arg" ]] && files+=("$(native_path "$arg")") || files+=("$arg"); done
-java -Xmx1500m -XX:+UseCompactObjectHeaders -Dstdout.encoding=UTF-8 \
-  -cp "$(native_path "$jar")" -Dloader.main=com.railradius.service.KnownFactsCheck \
-  org.springframework.boot.loader.launch.PropertiesLauncher docs/known-trains.txt "${files[@]}" \
+java_tool "$jar" KnownFactsCheck "-Xmx1500m -XX:+UseCompactObjectHeaders -Dstdout.encoding=UTF-8" \
+  docs/known-trains.txt "${files[@]}" \
   | { grep -vE '^[0-9:.]+ \[main\] INFO' || true; }
