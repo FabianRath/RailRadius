@@ -11,6 +11,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
@@ -23,6 +24,8 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.stereotype.Component;
 
@@ -285,6 +288,23 @@ class DataRefreshTest {
         assertThat(refresh.updateFeeds(List.of(), TODAY)).isEqualTo(DataRefresh.DONE);
 
         assertThat(state().feed("zeta").problem()).isNull();
+    }
+
+    // A bundle's zips are its parts', so the one downloaded equals none of them
+    @Test
+    void anUnchangedBundleFromAServerWithoutValidatorsIsNoNewVersion() throws Exception {
+        etag = null;
+        ByteArrayOutputStream bundle = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(bundle)) {
+            zip.putNextEntry(new ZipEntry("1/google_transit.zip"));
+            zip.write(served);
+        }
+        served = bundle.toByteArray();
+
+        refresh.updateFeeds(List.of(), TODAY);
+        refresh.updateFeeds(List.of(), TODAY);
+
+        assertThat(state().feed("zeta").changes()).hasSize(1);
     }
 
     @Test

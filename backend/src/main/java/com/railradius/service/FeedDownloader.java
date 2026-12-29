@@ -152,6 +152,8 @@ public class FeedDownloader {
             if (candidates.isEmpty()) return new Installation("No part of the zip has rail routes", judged);
             for (Candidate candidate : candidates) {
                 FeedGate.Verdict verdict = verdict(candidate, today);
+                // No new version to report, as of a bundle's parts from a server that can't say whether they changed
+                if (verdict.problem() == null && isInUse(candidate)) continue;
                 judged.add(new Judged(candidate.source(), verdict));
                 if (verdict.problem() == null || force && verdict.comparison() != null) continue;
                 return new Installation(candidate.source().equals(source) ? verdict.problem()
