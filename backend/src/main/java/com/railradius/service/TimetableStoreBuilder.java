@@ -29,7 +29,7 @@ final class TimetableStoreBuilder {
 
     private record Events(int[] tripFirstEvent, int[] station, int[] depSec, int[] arrSec) {}
 
-    private record Departures(int[] start, int[] seconds, int[] events) {}
+    record Departures(int[] start, int[] seconds, int[] events) {}
 
     private TimetableStoreBuilder() {
     }
@@ -53,21 +53,6 @@ final class TimetableStoreBuilder {
                 dayPatterns.build(), tripDayPattern, tripQuality,
                 PackedStrings.of(inIndexOrder(routeNameIndexes)), tripRouteName, tripIds, departures.start(),
                 departures.seconds(), departures.events());
-    }
-
-    /**
-     * The parts of a store that can search but has no route names or trip IDs (the browser's, {@link BrowserDataFile}):
-     * the departures are derived from the events.
-     */
-    static Parts withoutTripNames(StationTable stations, int[] tripFirstEvent, int[] evStation, int[] evDepSec,
-                                  int[] evArrSec, EventAccess access, DayPatterns dayPatterns, int[] tripDayPattern,
-                                  byte[] tripQuality) {
-        int[] tripRouteName = new int[tripDayPattern.length];
-        Arrays.fill(tripRouteName, TimetableStore.NO_ROUTE_NAME);
-        Departures departures = departures(stations.size(), evStation, evDepSec);
-        return new Parts(stations, tripFirstEvent, evStation, evDepSec, evArrSec, access, dayPatterns, tripDayPattern,
-                tripQuality, PackedStrings.of(List.of()), tripRouteName, PackedStrings.of(List.of()),
-                departures.start(), departures.seconds(), departures.events());
     }
 
     private static Events events(MergedTrips merged) {
@@ -119,7 +104,7 @@ final class TimetableStoreBuilder {
     }
 
     /** Each station's events with a leg, by departure time, equal times in event order. */
-    private static Departures departures(int stationCount, int[] evStation, int[] evDepSec) {
+    static Departures departures(int stationCount, int[] evStation, int[] evDepSec) {
         int[] start = new int[stationCount + 1];
         for (int event = 0; event < evStation.length; event++) {
             if (evDepSec[event] != TimetableStore.NO_LEG) start[evStation[event] + 1]++;

@@ -52,17 +52,6 @@ record ServedGraph(Map<String, Station> stations, Map<String, Set<String>> trans
                 data.feeds(), StationSearchIndex.build(stations.values(), translatedNames, lines), lines);
     }
 
-    /**
-     * The graph a browser searches on: no translated names, trip infos, feeds or name index, which the server keeps.
-     * It builds no name index, so the browser engine never reaches the index's patterns, which it cannot compile.
-     */
-    static ServedGraph of(BrowserDataFile.BrowserData data) {
-        Map<String, Station> stations = new HashMap<>();
-        data.stations().forEach(station -> stations.put(station.getId(), station));
-        return new ServedGraph(Collections.unmodifiableMap(stations), Map.of(), TripInfos.EMPTY, data.store(),
-                List.of(), StationSearchIndex.Index.EMPTY);
-    }
-
     /** The station, also one only lines without timetable serve; null for an unknown one. */
     Station station(String stopId) {
         Station station = stations.get(stopId);

@@ -56,7 +56,7 @@ class BrowserDataFileTest {
     void aReadBackStoreHasEverythingTheSearchReads(List<String> feeds) throws IOException {
         ServedGraph served = GtfsTestFixtures.load(tempDir, feeds.toArray(String[]::new)).served();
 
-        BrowserDataFile.BrowserData read = writeAndRead(served);
+        BrowserDataReader.BrowserData read = writeAndRead(served);
 
         assertThat(searchView(read.store())).containsExactlyElementsOf(searchView(served.store()));
     }
@@ -89,7 +89,7 @@ class BrowserDataFileTest {
             Path file = tempDir.resolve(region.name() + ".bin");
             write(server.served(), region, file);
             TransitGraph browser = TransitGraph.withToday(GtfsTestFixtures.TODAY);
-            browser.serve(BrowserDataFile.read(file));
+            BrowserDataReader.serve(browser, BrowserDataReader.read(file));
             String name = combination + "." + region.name();
             Files.createDirectories(ENGINE_CHECK_DIR);
             Files.copy(file, ENGINE_CHECK_DIR.resolve(name + ".bin"), StandardCopyOption.REPLACE_EXISTING);
@@ -131,7 +131,7 @@ class BrowserDataFileTest {
         for (StoreRegion region : regions) {
             Path file = tempDir.resolve(region.name() + ".bin");
             write(served, region, file);
-            BrowserDataFile.BrowserData read = BrowserDataFile.read(file);
+            BrowserDataReader.BrowserData read = BrowserDataReader.read(file);
 
             assertThat(read.stations()).extracting(Station::getId)
                     .containsExactlyInAnyOrderElementsOf(startIds(served, region));
@@ -142,7 +142,7 @@ class BrowserDataFileTest {
                 .containsExactly("alpha", "beta", "merged");
         assertThat(StoreRegion.feedsByRegion(served, regions).get(regions.getLast())).extracting(FeedTimespan::source)
                 .containsExactly("merged", "testamerica");
-        assertThat(BrowserDataFile.read(tempDir.resolve("north-america.bin")).notice())
+        assertThat(BrowserDataReader.read(tempDir.resolve("north-america.bin")).notice())
                 .contains("testamerica 2026-01-01").doesNotContain("alpha", "beta");
     }
 
@@ -170,7 +170,7 @@ class BrowserDataFileTest {
         List<String> ids = List.of("x:A", "x:B");
         DayPatterns.Builder dayPatterns = new DayPatterns.Builder();
         int everyDay = dayPatterns.intern(ServiceDays.EVERY_DAY);
-        TimetableStoreBuilder.Parts parts = TimetableStoreBuilder.withoutTripNames(StationTable.of(ids),
+        TimetableStoreBuilder.Parts parts = BrowserDataReader.withoutTripNames(StationTable.of(ids),
                 new int[] {0, 2}, new int[] {0, 1}, new int[] {3600, TimetableStore.NO_LEG},
                 new int[] {TimetableStore.NO_LEG, 4200}, EventAccess.allOpen(2), dayPatterns.build(),
                 new int[] {everyDay}, new byte[1]);
@@ -190,7 +190,7 @@ class BrowserDataFileTest {
         List<String> ids = List.of("x:A", "x:B", "x:C");
         DayPatterns.Builder dayPatterns = new DayPatterns.Builder();
         int everyDay = dayPatterns.intern(ServiceDays.EVERY_DAY);
-        TimetableStoreBuilder.Parts parts = TimetableStoreBuilder.withoutTripNames(StationTable.of(ids),
+        TimetableStoreBuilder.Parts parts = BrowserDataReader.withoutTripNames(StationTable.of(ids),
                 new int[] {0, 3, 6, 8}, new int[] {0, 1, 2, 0, 1, 2, 0, 1},
                 new int[] {86_000, 89_990, noLeg, 89_600, 93_590, noLeg, noLeg, noLeg},
                 new int[] {noLeg, 90_000, 100_000, noLeg, 93_600, 103_600, noLeg, noLeg},
@@ -210,7 +210,7 @@ class BrowserDataFileTest {
         DayPatterns.Builder dayPatterns = new DayPatterns.Builder();
         int everyDay = dayPatterns.intern(ServiceDays.EVERY_DAY);
         int oneDay = dayPatterns.intern(ServiceDays.of(BitSet.valueOf(new long[] {1}), 20_000));
-        TimetableStoreBuilder.Parts parts = TimetableStoreBuilder.withoutTripNames(
+        TimetableStoreBuilder.Parts parts = BrowserDataReader.withoutTripNames(
                 StationTable.of(List.of("x:A", "x:B", "x:C")), new int[] {0, 3, 6}, new int[] {0, 1, 2, 2, 1, 0},
                 new int[] {36_000, 37_800, noLeg, 35_990, 37_805, noLeg},
                 new int[] {noLeg, 37_680, 39_600, noLeg, 37_801, 39_601}, EventAccess.allOpen(6), dayPatterns.build(),
@@ -230,7 +230,7 @@ class BrowserDataFileTest {
         DayPatterns.Builder dayPatterns = new DayPatterns.Builder();
         int[] tripDayPattern = IntStream.rangeClosed(1, trips)
                 .map(days -> dayPatterns.intern(ServiceDays.of(BitSet.valueOf(new long[] {days}), 0))).toArray();
-        TimetableStoreBuilder.Parts parts = TimetableStoreBuilder.withoutTripNames(StationTable.of(List.of("x:A")),
+        TimetableStoreBuilder.Parts parts = BrowserDataReader.withoutTripNames(StationTable.of(List.of("x:A")),
                 IntStream.rangeClosed(0, trips).toArray(), new int[trips], filled(trips), filled(trips),
                 EventAccess.allOpen(trips), dayPatterns.build(), tripDayPattern, new byte[trips]);
         TimetableStore store = TimetableStore.of(parts, new long[trips / Long.SIZE + 1]);
@@ -262,10 +262,10 @@ class BrowserDataFileTest {
         return new FeedTimespan(source, new FeedValidity(firstDay, lastDay), List.of(), List.of());
     }
 
-    private BrowserDataFile.BrowserData writeAndRead(ServedGraph served) throws IOException {
+    private BrowserDataReader.BrowserData writeAndRead(ServedGraph served) throws IOException {
         Path file = tempDir.resolve("browser-data.bin");
         writeOnlyRegion(served, file);
-        return BrowserDataFile.read(file);
+        return BrowserDataReader.read(file);
     }
 
     /** Writes the region's file with the region's feeds, as the browser data store does. */

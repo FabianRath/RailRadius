@@ -99,7 +99,7 @@ class RideListJourneysTest {
         BrowserDataStore.Published america = fixture.browserData().current().getLast();
         assertThat(america.region()).isEqualTo("north-america");
         TransitGraph browser = TransitGraph.withToday(GtfsTestFixtures.TODAY);
-        browser.serve(BrowserDataStoreTest.read(america));
+        BrowserDataReader.serve(browser, BrowserDataStoreTest.read(america));
         CompactResult inBrowser = GtfsTestFixtures.liveResult(browser, "testamerica:AM1", 1);
         List<CompactResult.Ride> rides = ridesTo(inBrowser, "testamerica:AM3", 0);
         CompactResult onServer = fixture.search("testamerica:AM1", 1);

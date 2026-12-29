@@ -57,7 +57,7 @@ class PastDaysTest {
                 Path browserFile = dir.resolve(region.name() + ".bin");
                 BrowserDataFileTest.write(loaded.served(), region, browserFile);
                 TransitGraph browser = TransitGraph.withToday(today);
-                browser.serve(BrowserDataFile.read(browserFile));
+                BrowserDataReader.serve(browser, BrowserDataReader.read(browserFile));
 
                 assertThat(sameResult(browser)).as("browser file of %s on %s", region.name(), today)
                         .isEqualTo(SearchSnapshotTest.dump(withEveryDay, SearchSnapshot.RideFormat.STATIONS_AND_TIMES,
