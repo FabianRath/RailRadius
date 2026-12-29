@@ -22,7 +22,7 @@ Each backend class has its row in the Source files table of its topic (running, 
 
 RailRadius answers the question **"Where can I get by train from station X with at most N transfers?"** across Europe.
 
-It loads GTFS timetable feeds for ~25 European countries, keeps only **rail** routes, merges them into one network (with cross-border station deduplication) and lays its trips out as flat arrays (`TimetableStore`). It then runs a transfer-bounded, round-based search from a start station. The result is every reachable station with transfer count, total duration, path, and a leg-by-leg itinerary (train legs and transfer waits). The browser frontend (`frontend/`, served by the backend at `http://localhost:8080/`) draws the results on a MapLibre map with a reduced, recoloured OpenFreeMap style and receives stations live via Server-Sent Events.
+It loads GTFS timetable feeds of many countries, most of them in Europe, keeps only **rail** routes, merges them into one network (with cross-border station deduplication) and lays its trips out as flat arrays (`TimetableStore`). It then runs a transfer-bounded, round-based search from a start station. The result is every reachable station with transfer count, total duration, path, and a leg-by-leg itinerary (train legs and transfer waits). The browser frontend (`frontend/`, served by the backend at `http://localhost:8080/`) draws the results on a MapLibre map with a reduced, recoloured OpenFreeMap style and receives stations live via Server-Sent Events.
 
 ## Tech stack
 
