@@ -1,8 +1,6 @@
 //! The browser engine (#7, #12): the search on the browser's timetable file of one region (#258), and the last search's
 //! paths for its stations' rides.
 
-use std::fmt::Write;
-
 use crate::data_file;
 use crate::days::{Horizon, Mode};
 use crate::search::build::build;
@@ -206,20 +204,14 @@ impl Loaded {
         let station = data_file::stations(&self.file)?.index_of(station_id);
         let path = station.and_then(|station| scratch.path(station, self.shown_transfers))
             .ok_or_else(|| format!("Not shown: {station_id}"))?;
-        let mut rides: Vec<(u32, u32)> = scratch.rides_back(path).map(|(ride, left_at)| {
-            (table.departures.place(ride.departure as usize), table.arrivals.place(left_at as usize))
+        let mut rides: Vec<String> = scratch.rides_back(path).map(|(ride, left_at)| {
+            let board = table.departures.place(ride.departure as usize);
+            let alight = table.arrivals.place(left_at as usize);
+            format!("{{\"trip\":{},\"boardEvent\":{},\"alightEvent\":{}}}", table.trip_id[trip_of(board)],
+                    table.event(board), table.event(alight))
         }).collect();
         rides.reverse();
-        let mut json = String::from("[");
-        for (board, alight) in rides {
-            if json.len() > 1 {
-                json.push(',');
-            }
-            let _ = write!(json, "{{\"trip\":{},\"boardEvent\":{},\"alightEvent\":{}}}", table.trip_id[trip_of(board)],
-                           table.event(board), table.event(alight));
-        }
-        json.push(']');
-        Ok(json)
+        Ok(format!("[{}]", rides.join(",")))
     }
 }
 
