@@ -81,5 +81,6 @@ fi
 [[ "${!#}" != extracts ]] || exit 0
 
 jar=$(backend_jar)
-java_tool "$jar" RailTilesBuild -Xmx3g "$(native_path "$STORE")" "$(native_path "$INPUT")" "$(native_path "$JAR")" "$bounds" "$HEAP" "$OUT" backend/data/untimed-lines.json
+java_tool "$jar" RailTilesBuild -Xmx3g "$(native_path "$STORE")" "$(native_path "$INPUT")" "$(native_path "$JAR")" \
+  "$bounds" "$HEAP" "$OUT" backend/data/untimed-lines.json
 echo "Rail tiles in $OUT: $(du -h "$OUT" | cut -f1)"

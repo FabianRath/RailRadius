@@ -12,7 +12,8 @@
 #   scripts/deploy.sh all        all four; several can be named, e.g. jar frontend
 #   scripts/deploy.sh status     deploys nothing: compares each data file here with the server's (checksum, build
 #                                info), as the code's version says nothing about the data the server runs on, and
-#                                names the server's scripts and units that differ, which no deploy brings
+#                                names the server's scripts and units that differ, which no deploy brings (not
+#                                railradius.service, which holds the domain)
 # Code (jar, frontend) is deployed only from a clean checkout of origin/main, the released state: run it from a
 # detached worktree of origin/main (docs/HOSTING.md, Releasing). Data comes from backend/data/ and has no such check.
 # Undo the last deploy: ssh <host> sudo railradius-deploy-swap rollback
