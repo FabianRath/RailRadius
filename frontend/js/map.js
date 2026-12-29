@@ -1,10 +1,11 @@
-import { Map, Marker, Popup, LngLatBounds, NavigationControl, addProtocol }
-    from '../vendor/v2/maplibre-gl/maplibre-gl.mjs';
+import { Map, Marker, LngLatBounds, NavigationControl } from '../vendor/v2/maplibre-gl/maplibre-gl.mjs';
 import { MAP_STYLE_URL, MAP_CENTER, MAP_ZOOM } from './config.js';
 import { cssVar, escapeHtml, hasCoordinates, MAX_TRANSFER_LEVEL, transferLevel } from './util.js';
 import { t } from './i18n.js';
-import { withLatinLabels } from './map-labels.js';
-import { railTileSource } from './rail-tiles.js';
+import {
+    addRailTiles, applyBoardColors, boardStyle, emphasizeRailway, RAIL_TILES_LAYER, setPaint, UNTIMED_LAYER
+} from './map-base.js';
+import { addHoverLabel, openPopup } from './map-popups.js';
 import { fitPadding } from './fit-rules.js';
 import { stationName } from './station-names.js';
 
@@ -15,8 +16,6 @@ const REACHABLE_LAYERS = LEVELS.map(level => `reachable-stations-${level}`);
 const DEBUG_LAYER = 'debug-stations';
 
 const FIT_MAX_ZOOM = 12;
-const RAILWAY_MIN_ZOOM = 8;
-const POPUP_MAX_WIDTH = '360px';
 // Close enough to see the streets and tracks around a place shown from the admin panel
 const PLACE_ZOOM = 13;
 const JOURNEY_LINE_WIDTH_PX = 5;
@@ -35,8 +34,6 @@ const AREA_DOT_SCALE = 0.5;
 const DOT_STROKE_WIDTH_PX = 1;
 // A hovered dot grows by this factor, and its station's name shows above it (#251)
 const HOVER_DOT_SCALE = 1.6;
-const HOVER_LABEL_OFFSET_PX = 12;
-const HOVER_LABEL_MAX_WIDTH = '240px';
 // A tap is less precise than a mouse, so on touch screens a dot answers a tap this far from its centre (#251)
 const TOUCH_HIT_RADIUS_PX = 16;
 // Invisible circles over the dots that clicks and hovers are tested against: wider than the dots on touch screens
@@ -47,38 +44,6 @@ const AREA_DOT_STROKE_WIDTH_PX = 0.5;
 const ESTIMATED_RING_SCALE = 2.5;
 const JOURNEY_DASH = [1.5, 1];
 const IS_ESTIMATED_ONLY = ['==', ['get', 'estimatedOnly'], true];
-// Roads, buildings, towns and water names compete with the coloured dots; land, water, borders, country names and
-// cities stay for orientation
-const CLUTTER_LAYERS = new RegExp('^(road|highway|aeroway|building|railway_.*dashline|water_name|landuse_residential'
-    + '|landcover_wood|landuse_park|place_(other|suburb|village|town|state))');
-const LAND_FILL_LAYERS = ['landcover_ice_shelf', 'landcover_glacier'];
-const OSM_RAIL_LAYERS = ['railway', 'railway_minor', 'railway_transit'];
-// Our own rail-only tiles (#93), drawn in place of the OpenFreeMap layers, which start only at z8
-const RAIL_TILES_LAYER = 'rail-tiles';
-// Light rail, tram, subway and lines under construction (#129): trains run on some of it, so journeys may follow it,
-// but most of it carries trams and metros we have no trains for. Thin, dashed and faint, under the rail
-const RAIL_TILES_MINOR_LAYER = 'rail-tiles-minor';
-const RAIL_TILES_MINOR_RANK = 'minor';
-const RAIL_TILES_MINOR_WIDTH_PX = ['interpolate', ['exponential', 1.4], ['zoom'], 8, 0.5, 12, 1, 16, 2];
-const RAIL_TILES_MINOR_DASH = [3, 2];
-const RAIL_TILES_MINOR_OPACITY = 0.5;
-const RAIL_TILES_SOURCE_LAYER = 'rail';
-// The track of OSM train routes that no timetable of ours covers (#247): over the rail, dashed in a colour of its own,
-// wide enough that the dashes hide the rail line under them
-const UNTIMED_LAYER = 'rail-tiles-untimed';
-const UNTIMED_SOURCE_LAYER = 'untimed';
-const UNTIMED_WIDTH_PX = ['interpolate', ['exponential', 1.4], ['zoom'], 4, 1.2, 8, 2.2, 12, 3.6, 16, 5];
-const UNTIMED_DASH = [2, 1.5];
-const RAIL_LAYERS = [...OSM_RAIL_LAYERS, RAIL_TILES_MINOR_LAYER, RAIL_TILES_LAYER];
-// Line width by zoom and rank (main, branch, other running track)
-const RAIL_TILES_WIDTH_PX = ['interpolate', ['exponential', 1.4], ['zoom'],
-    4, ['match', ['get', 'rank'], 'main', 0.7, 0.4],
-    8, ['match', ['get', 'rank'], 'main', 1.6, 'branch', 1.1, 0.7],
-    12, ['match', ['get', 'rank'], 'main', 3, 'branch', 2.2, 1.4],
-    16, 4];
-const BOUNDARY_LAYERS = ['boundary_state', 'boundary_country_z0-4', 'boundary_country_z5-'];
-const LABEL_LAYERS = ['place_city', 'place_city_large', 'place_country_other', 'place_country_minor',
-    'place_country_major'];
 // Station names from our own data (#96), by importance (stations reached without a stop between): the hubs from the
 // Europe view, more as the map zooms in; within a zoom the more important name wins a collision
 const STATION_LABEL_TIERS = [
@@ -92,9 +57,6 @@ const STATION_LABEL_LAYERS = STATION_LABEL_TIERS.map((tier, index) => stationLab
 const STATION_LABEL_FONT = ['Noto Sans Regular'];
 const STATION_LABEL_OFFSET_EM = 0.6;
 const STATION_LABEL_HALO_PX = 1.4;
-const LANDSCAPE_MAX_ZOOM = 11;
-const LANDSCAPE_MAX_PITCH_DEG = 80;
-const LANDSCAPE_VIEW = { pitch: 55, bearing: -12 };
 const EMPTY_COLLECTION = { type: 'FeatureCollection', features: [] };
 
 let map;
@@ -110,7 +72,9 @@ let hoveredStopId = null;
 let markedStopId = null;
 let hoverLabel = null;
 
+// For browser-engine.js and network-landscape.js, which import them from here
 export { hasCoordinates };
+export { createLandscapeMap } from './map-landscape.js';
 
 /** Adds a button under the zoom buttons, styled like them. */
 export function addMapButton(button) {
@@ -133,73 +97,16 @@ export function initMap(containerId, railTiles) {
         locale: { 'NavigationControl.ZoomIn': t('map.zoomIn'), 'NavigationControl.ZoomOut': t('map.zoomOut') },
     });
     // Rewritten before the first render, which already fetches the fonts its labels need
-    map.setStyle(MAP_STYLE_URL, { transformStyle: (previous, next) => withoutClutter(withLatinLabels(next)) });
+    map.setStyle(MAP_STYLE_URL, { transformStyle: (previous, next) => boardStyle(next) });
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
     return new Promise(resolve => map.on('load', async () => {
         const tileJson = await railTiles;
-        if (tileJson) addRailTiles(tileJson);
-        else emphasizeRailway();
-        applyBoardColors();
+        if (tileJson) addRailTiles(map, tileJson);
+        else emphasizeRailway(map);
+        applyBoardColors(map);
         addDataLayers();
         resolve();
     }));
-}
-
-function withoutClutter(style) {
-    return { ...style, layers: style.layers.filter(layer => !CLUTTER_LAYERS.test(layer.id)) };
-}
-
-/**
- * Under the base style's labels, rail as solid lines, and over it the lines without timetable dashed: the tiles join
- * OSM's short ways per tile.
- */
-function addRailTiles(tileJson) {
-    for (const id of OSM_RAIL_LAYERS) {
-        if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none');
-    }
-    map.addSource(RAIL_TILES_LAYER, railTileSource(tileJson, location.origin));
-    const firstLabel = map.getStyle().layers.find(layer => layer.type === 'symbol');
-    const isMinor = ['==', ['get', 'rank'], RAIL_TILES_MINOR_RANK];
-    map.addLayer({ id: RAIL_TILES_MINOR_LAYER, type: 'line', source: RAIL_TILES_LAYER,
-        'source-layer': RAIL_TILES_SOURCE_LAYER, filter: isMinor,
-        paint: { 'line-width': RAIL_TILES_MINOR_WIDTH_PX, 'line-dasharray': RAIL_TILES_MINOR_DASH,
-            'line-opacity': RAIL_TILES_MINOR_OPACITY } }, firstLabel?.id);
-    map.addLayer({ id: RAIL_TILES_LAYER, type: 'line', source: RAIL_TILES_LAYER,
-        'source-layer': RAIL_TILES_SOURCE_LAYER, filter: ['!', isMinor],
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-width': RAIL_TILES_WIDTH_PX } }, firstLabel?.id);
-    map.addLayer({ id: UNTIMED_LAYER, type: 'line', source: RAIL_TILES_LAYER, 'source-layer': UNTIMED_SOURCE_LAYER,
-        paint: { 'line-width': UNTIMED_WIDTH_PX, 'line-dasharray': UNTIMED_DASH } }, firstLabel?.id);
-}
-
-/** Recolours the base style down to land, water and rail, so the coloured dots carry the map. */
-function applyBoardColors() {
-    const land = cssVar('--map-land');
-    const water = cssVar('--map-water');
-    setPaint(['background'], 'background-color', land);
-    setPaint(['water'], 'fill-color', water);
-    setPaint(['waterway'], 'line-color', water);
-    setPaint(LAND_FILL_LAYERS, 'fill-color', land);
-    setPaint(RAIL_LAYERS, 'line-color', cssVar('--map-rail'));
-    setPaint([UNTIMED_LAYER], 'line-color', cssVar('--map-untimed'));
-    setPaint(BOUNDARY_LAYERS, 'line-color', cssVar('--map-boundary'));
-    setPaint(LABEL_LAYERS, 'text-color', cssVar('--map-label'));
-    setPaint(LABEL_LAYERS, 'text-halo-color', cssVar('--map-label-halo'));
-}
-
-/** Skips ids the style doesn't have, so a changed base style only loses its recolouring. */
-function setPaint(layerIds, property, value) {
-    for (const id of layerIds) {
-        if (map.getLayer(id)) map.setPaintProperty(id, property, value);
-    }
-}
-
-// The dark style draws railways almost invisibly and only from z13. Rail is the point of this app.
-function emphasizeRailway() {
-    if (!map.getLayer('railway')) return;
-    map.setLayerZoomRange('railway', RAILWAY_MIN_ZOOM, 24);
-    map.setPaintProperty('railway', 'line-width',
-        ['interpolate', ['exponential', 1.3], ['zoom'], RAILWAY_MIN_ZOOM, 0.8, 10, 1.4, 12, 2, 16, 3.5, 20, 7]);
 }
 
 /** ['match', level, 0, color0, 1, color1, …, colorOfMaxLevel] */
@@ -220,7 +127,20 @@ function addDataLayers() {
     map.addLayer({ id: DEBUG_LAYER, type: 'circle', source: 'debug',
         paint: { 'circle-color': ['get', 'color'], 'circle-radius': ['get', 'radius'], 'circle-opacity': 0.75 } });
 
-    // Below the stations, so the stops of the journey stay clickable on top of its lines
+    addJourneyLayers();
+
+    // Under the dots and beside them, so a name never hides a dot. The hubs' tier last: the layer on top is placed
+    // first, so its names win collisions with the tiers below
+    map.addSource('station-labels', { type: 'geojson', data: EMPTY_COLLECTION });
+    for (let index = STATION_LABEL_TIERS.length - 1; index >= 0; index--) addStationLabelTier(index);
+
+    addReachableDotLayers();
+    applyDataColors();
+    bindPointer();
+}
+
+// Added before the dots, so the stops of the journey stay clickable on top of its lines
+function addJourneyLayers() {
     map.addSource('journey', { type: 'geojson', data: EMPTY_COLLECTION });
     // A stop pair the tracks don't join (#110) is dashed and has no casing, so it doesn't pass for track
     const onTrack = ['!', ['get', 'unmatched']];
@@ -238,12 +158,9 @@ function addDataLayers() {
     map.addLayer({ id: 'journey-unmatched', type: 'line', source: 'journey', filter: ['get', 'unmatched'],
         layout: { 'line-join': 'round' },
         paint: { 'line-width': JOURNEY_UNMATCHED_WIDTH_PX, 'line-dasharray': JOURNEY_UNMATCHED_DASH } });
+}
 
-    // Under the dots and beside them, so a name never hides a dot. The hubs' tier last: the layer on top is placed
-    // first, so its names win collisions with the tiers below
-    map.addSource('station-labels', { type: 'geojson', data: EMPTY_COLLECTION });
-    for (let index = STATION_LABEL_TIERS.length - 1; index >= 0; index--) addStationLabelTier(index);
-
+function addReachableDotLayers() {
     // Direct connections (level 0) are drawn on top
     for (const level of LEVELS.toReversed()) {
         map.addLayer({ id: REACHABLE_LAYERS[level], type: 'circle', source: reachableSourceId(level),
@@ -259,8 +176,6 @@ function addDataLayers() {
                 'circle-opacity': 0
             } });
     }
-    applyDataColors();
-    bindPointer();
 }
 
 function isTouchScreen() {
@@ -314,16 +229,6 @@ function setStationState(stopId, state) {
     for (const level of LEVELS) map.setFeatureState({ source: reachableSourceId(level), id: stopId }, state);
 }
 
-function addHoverLabel(targetMap, lngLat, text, maxWidth = HOVER_LABEL_MAX_WIDTH) {
-    const label = new Popup({ closeButton: false, closeOnClick: false, offset: HOVER_LABEL_OFFSET_PX, maxWidth,
-        className: 'station-popup station-hover' })
-        .setLngLat(lngLat)
-        .setText(text)
-        .addTo(targetMap);
-    snapToWholePixels(label.getElement());
-    return label;
-}
-
 /** Of the features under the mouse or finger, the one whose centre is closest to it. */
 function nearestFeature(features, position) {
     const squaredDistance = feature => map.project(feature.geometry.coordinates).distSqr(position);
@@ -333,23 +238,23 @@ function nearestFeature(features, position) {
 
 /** Re-reads every map colour from the CSS variables; call after the theme changed. */
 export function applyThemeColors() {
-    applyBoardColors();
+    applyBoardColors(map);
     applyDataColors();
 }
 
 function applyDataColors() {
     const colorByLevel = colorByLevelExpression();
     const stroke = cssVar('--marker-stroke');
-    setPaint(['journey-casing'], 'line-color', stroke);
-    setPaint(['journey-lines', 'journey-dashed', 'journey-unmatched'], 'line-color', colorByLevel);
-    setPaint(STATION_LABEL_LAYERS, 'text-color', cssVar('--map-label'));
-    setPaint(STATION_LABEL_LAYERS, 'text-halo-color', cssVar('--map-label-halo'));
+    setPaint(map, ['journey-casing'], 'line-color', stroke);
+    setPaint(map, ['journey-lines', 'journey-dashed', 'journey-unmatched'], 'line-color', colorByLevel);
+    setPaint(map, STATION_LABEL_LAYERS, 'text-color', cssVar('--map-label'));
+    setPaint(map, STATION_LABEL_LAYERS, 'text-halo-color', cssVar('--map-label-halo'));
     for (const level of LEVELS) {
         const color = cssVar(`--transfer-${level}`);
-        setPaint([REACHABLE_LAYERS[level]], 'circle-color',
+        setPaint(map, [REACHABLE_LAYERS[level]], 'circle-color',
             ['case', IS_ESTIMATED_ONLY, cssVar('--map-land'), color]);
-        setPaint([REACHABLE_LAYERS[level]], 'circle-stroke-color', ['case', IS_ESTIMATED_ONLY, color, stroke]);
-        setPaint([areaLayerId(level)], 'heatmap-color',
+        setPaint(map, [REACHABLE_LAYERS[level]], 'circle-stroke-color', ['case', IS_ESTIMATED_ONLY, color, stroke]);
+        setPaint(map, [areaLayerId(level)], 'heatmap-color',
             ['step', ['heatmap-density'], 'transparent', AREA_DENSITY_THRESHOLD, color]);
     }
 }
@@ -566,16 +471,7 @@ function mapSize() {
 export function showPlace(lat, lon, html) {
     placePopup?.remove();
     map.flyTo({ center: [lon, lat], zoom: PLACE_ZOOM });
-    placePopup = openPopup([lon, lat], html);
-}
-
-function openPopup(lngLat, html) {
-    const popup = new Popup({ maxWidth: POPUP_MAX_WIDTH, className: 'station-popup' })
-        .setLngLat(lngLat)
-        .setHTML(html)
-        .addTo(map);
-    snapToWholePixels(popup.getElement());
-    return popup;
+    placePopup = openPopup(map, [lon, lat], html);
 }
 
 /** Calls callback(featureProperties) when a station's dot is clicked. */
@@ -587,7 +483,7 @@ export function onStationClick(callback) {
 export function onDebugStationPopup(buildHtml) {
     map.on('click', DEBUG_LAYER, e => {
         const feature = nearestFeature(e.features, e.point);
-        openPopup(feature.geometry.coordinates, buildHtml(feature.properties));
+        openPopup(map, feature.geometry.coordinates, buildHtml(feature.properties));
     });
 }
 
@@ -596,74 +492,4 @@ export function onEmptyMapClick(callback) {
     map.on('click', e => {
         if (pointsAt(e.point).length === 0) callback();
     });
-}
-
-/**
- * A second map with the admin landscape (#349) in `container`, in a style of landscapeStyle, first showing `home`
- * ([[west, south], [east, north]]). terrain: the style's height source and its URLs' protocol, loadTile(url), which
- * resolves to a tile's elevation as an ImageBitmap, and exaggerationAt(zoom), read again by updateHeight().
- * labelAt(place, kmPerPx) gives the label ({ longitude, latitude, text }) of the station at the mouse, or null.
- * The landscape's modules are passed in, not imported: only administrators load them.
- */
-export function createLandscapeMap(container, { style, home, terrain, labelAt }) {
-    addProtocol(terrain.protocol, async ({ url }) => ({ data: await terrain.loadTile(url) }));
-    const landscape = new Map({ container, style, bounds: home, fitBoundsOptions: LANDSCAPE_VIEW,
-        maxZoom: LANDSCAPE_MAX_ZOOM, maxPitch: LANDSCAPE_MAX_PITCH_DEG, attributionControl: { compact: false } });
-    landscape.addControl(new NavigationControl({ visualizePitch: true }), 'top-right');
-    let exaggeration = null;
-    function applyHeight() {
-        const next = terrain.exaggerationAt(landscape.getZoom());
-        if (next === exaggeration) return;
-        exaggeration = next;
-        landscape.setTerrain(next > 0 ? { source: terrain.source, exaggeration: next } : null);
-    }
-    landscape.once('style.load', () => {
-        applyHeight();
-        landscape.on('zoomend', applyHeight);
-    });
-    bindLandscapeHover(landscape, labelAt);
-    return {
-        updateHeight() {
-            if (exaggeration !== null) applyHeight();
-        },
-        showHome() {
-            landscape.fitBounds(home, LANDSCAPE_VIEW);
-        },
-        remove() {
-            landscape.remove();
-        },
-    };
-}
-
-function bindLandscapeHover(landscape, labelAt) {
-    let shownLabel = null;
-    let popup = null;
-    function show(label) {
-        if (label?.text === shownLabel?.text) return;
-        popup?.remove();
-        popup = label && addHoverLabel(landscape, [label.longitude, label.latitude], label.text, POPUP_MAX_WIDTH);
-        shownLabel = label;
-    }
-    landscape.on('mousemove', ({ lngLat, point }) => {
-        // The ground a pixel further, as a map unit is longer on screen near the viewer than at the horizon
-        const beside = landscape.unproject([point.x + 1, point.y]);
-        show(labelAt({ longitude: lngLat.lng, latitude: lngLat.lat }, lngLat.distanceTo(beside) / 1000));
-    });
-    landscape.on('mouseout', () => show(null));
-}
-
-/**
- * MapLibre places a popup with translate(-50%, -100%), so a fractional or odd size puts it between pixels and its
- * text renders soft. Growing the content to an even whole-pixel size keeps every anchor on the pixel grid.
- */
-function snapToWholePixels(popupElement) {
-    const content = popupElement.querySelector('.maplibregl-popup-content');
-    const outer = popupElement.getBoundingClientRect();
-    const inner = content.getBoundingClientRect();
-    content.style.width = `${inner.width + roundUpToEven(outer.width) - outer.width}px`;
-    content.style.height = `${inner.height + roundUpToEven(outer.height) - outer.height}px`;
-}
-
-function roundUpToEven(px) {
-    return Math.ceil(px / 2) * 2;
 }
