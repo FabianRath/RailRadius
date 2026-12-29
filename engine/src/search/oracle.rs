@@ -14,13 +14,12 @@ use super::random::Random;
 use super::search::{Path, Query, Rounds, Scratch};
 use super::tests::{STOPS_PER_TRIP, TODAY as LARGE_TODAY, columns, long_columns, run};
 use super::timetable::Timetable as Table;
-use crate::days::{Horizon, Mode, ServiceDays};
+use crate::days::{HORIZON_DAYS, Horizon, Mode, ServiceDays};
 use crate::result::ResultColumns;
 use crate::time::NO_LEG;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 const TODAY: i32 = 20_000;
-const HORIZON_DAYS: i32 = 28;
 const MAX_TRANSFERS: usize = 10;
 const DAY: i64 = 86_400;
 
