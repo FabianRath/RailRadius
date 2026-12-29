@@ -30,7 +30,7 @@ import java.util.zip.ZipFile;
 @Slf4j
 final class FeedClock {
 
-    // GTFS counts a service day's times from noon minus 12 h
+    // GTFS counts a service day's times from noon minus 12 h, which differs from midnight on the days clocks change
     private static final int HOURS_BEFORE_NOON = 12;
     // A power of two with room for the days of any feed
     private static final int DAYS_KEPT = 1 << 12;
@@ -154,7 +154,7 @@ final class FeedClock {
         return new Move(referenceSeconds - firstDepartureSeconds, referenceDay);
     }
 
-    private static Instant startOfReferenceDay(int epochDay) {
+    static Instant startOfReferenceDay(int epochDay) {
         return noon(GtfsTime.REFERENCE_ZONE, epochDay).minusHours(HOURS_BEFORE_NOON).toInstant();
     }
 
