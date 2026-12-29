@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-    LEVELS, TILE_SIZE, boundsOf, elevationTile, flattenWater, heightAt, heightField, heightScale, mercatorX, mercatorY,
+    LEVELS, TILE_SIZE, boundsOf, cellAt, elevationTile, flattenWater, heightAt, heightField, heightScale, mercatorX,
+    mercatorY,
     nearestStation, reliefPixels, thinned, withAloneKm,
 } from '../js/landscape-field.js';
 import { distanceKm } from '../js/region-rules.js';
@@ -12,8 +13,7 @@ const LINZ = station('Linz', 14.3, 48.3, 100);
 const GRAZ = station('Graz', 15.4, 47.1, 100);
 
 function heightOver(field, longitude, latitude) {
-    return heightAt(field, (mercatorX(longitude) - field.left) / field.cell,
-        (mercatorY(latitude) - field.top) / field.cell);
+    return heightAt(field, ...cellAt(field, longitude, latitude));
 }
 
 function assertClose(actual, expected, tolerance) {

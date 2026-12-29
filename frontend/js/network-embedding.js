@@ -10,6 +10,12 @@ const PACKING_ASPECT = 1.6;
 // Space between packed parts, in links: wide enough that parts never read as linked.
 const PART_GAP_LINKS = 6;
 
+export function degreesOf(nodeCount, edges) {
+    const degrees = new Uint32Array(nodeCount);
+    for (const node of edges) degrees[node]++;
+    return degrees;
+}
+
 /** Each node's neighbours: `neighbours[offsets[node]]` up to `neighbours[offsets[node + 1]]`. */
 export function adjacencyOf(degrees, edges) {
     const offsets = new Uint32Array(degrees.length + 1);
@@ -29,7 +35,8 @@ export function startPositions(adjacency, nodeCount, linkDistance) {
     const x = new Float64Array(nodeCount);
     const y = new Float64Array(nodeCount);
     const parts = partsOf(adjacency, nodeCount);
-    parts.forEach(nodes => embedPart(adjacency, nodes, x, y, linkDistance));
+    const indexOf = new Int32Array(nodeCount);
+    parts.forEach(nodes => embedPart(adjacency, nodes, indexOf, x, y, linkDistance));
     packParts(parts, x, y, linkDistance);
     return { x, y, parts };
 }
@@ -54,14 +61,14 @@ function partsOf({ offsets, neighbours }, nodeCount) {
     return parts.sort((a, b) => b.length - a.length);
 }
 
-function embedPart(adjacency, nodes, x, y, linkDistance) {
+function embedPart(adjacency, nodes, indexOf, x, y, linkDistance) {
     if (nodes.length < 3) {
         nodes.forEach((node, index) => {
             x[node] = index * linkDistance;
             y[node] = 0;
         });
     } else {
-        const distances = pivotDistances(adjacency, nodes);
+        const distances = pivotDistances(adjacency, nodes, indexOf);
         const pivotCount = distances.length / nodes.length;
         const axes = mainAxes(distances, nodes.length, pivotCount);
         nodes.forEach((node, index) => {
@@ -73,11 +80,12 @@ function embedPart(adjacency, nodes, x, y, linkDistance) {
 }
 
 /** Hop distances from up to PIVOTS pivots, each the node farthest from those before, centred per pivot:
- * `distances[pivot * nodes.length + index]` for the node `nodes[index]`. */
-function pivotDistances({ offsets, neighbours }, nodes) {
+ * `distances[pivot * nodes.length + index]` for the node `nodes[index]`. Writes those indices into `indexOf`; a part's
+ * links stay inside it, so what other parts left there is never read. */
+function pivotDistances({ offsets, neighbours }, nodes, indexOf) {
     const size = nodes.length;
     const pivotCount = Math.min(PIVOTS, size);
-    const indexOf = new Map(nodes.map((node, index) => [node, index]));
+    nodes.forEach((node, index) => { indexOf[node] = index; });
     const distances = new Float64Array(pivotCount * size);
     const nearestPivot = new Float64Array(size).fill(Infinity);
     const queue = new Int32Array(size);
@@ -91,7 +99,7 @@ function pivotDistances({ offsets, neighbours }, nodes) {
             const index = queue[head];
             const node = nodes[index];
             for (let edge = offsets[node]; edge < offsets[node + 1]; edge++) {
-                const next = indexOf.get(neighbours[edge]);
+                const next = indexOf[neighbours[edge]];
                 if (column[next] >= 0) continue;
                 column[next] = column[index] + 1;
                 queue[tail++] = next;
@@ -165,7 +173,7 @@ function scaleToLinkDistance({ offsets, neighbours }, nodes, x, y, linkDistance)
     }
 }
 
-function boxOf(nodes, x, y) {
+export function boxOf(nodes, x, y) {
     const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
     for (const node of nodes) {
         box.minX = Math.min(box.minX, x[node]);
