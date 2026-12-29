@@ -147,7 +147,8 @@ public class RailRadiusController {
 
     /**
      * One reachable station with its journey (path, legs, running days), for the same parameters as the stream; in the
-     * network mode its lines and changes without times (#281). 404 if targetId is not reachable within them, 429 if it would have to search and the client is over its budget.
+     * network mode its lines and changes without times (#281). 404 if targetId is not reachable within them, 429 if the
+     * client is over its budget (a stored result costs 1).
      */
     @GetMapping("/reachability/journey")
     public ResponseEntity<ReachableStation> journey(

@@ -6,9 +6,9 @@ import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 @SpringBootApplication
-// FeedUpdateCenter's daily check of the GTFS zips
+// The daily feed check, the alert mail and the counts' saves
 @EnableScheduling
-// ReachabilityWarmer searches off the SSE thread
+// The browser data files and the default search's timetable are built in the background
 @EnableAsync
 public class RailRadiusBackendApplication {
 
