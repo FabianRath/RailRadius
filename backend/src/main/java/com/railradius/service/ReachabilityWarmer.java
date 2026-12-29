@@ -23,8 +23,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * delays a visitor's search.
  * Warm searches are free, so they are kept rare (GHSA-q6rp-7p59-mv6h): one at a time, so a permit stays free for
  * visitors; at most one per client key ({@link ClientKeys#rateLimitKey}) per interval, so a client can't set off a
- * free 5-change search with every 1-token one; and only at the default wait at changes, so the starts are the only
- * keys to vary.
+ * free 5-change search with every 1-token one; and only at the default wait at changes and the 4 weeks. The mode and
+ * the journey limit are the query's.
  */
 @Component
 @Slf4j
