@@ -81,29 +81,27 @@ fn random_words(random: &mut Random, event_count: usize) -> Vec<u64> {
 }
 
 /// Random trips, some of whose departures run rarely and some of whose times have seconds.
-pub fn parts(seed: u64) -> Columns {
-    rarely_and_to_the_second(random_columns(seed, TRIPS, STOPS_PER_TRIP), seed)
-}
-
-pub fn long_parts(seed: u64, trips: usize, stops_per_trip: usize) -> Columns {
-    rarely_and_to_the_second(random_columns(seed, trips, stops_per_trip), seed)
-}
-
-fn rarely_and_to_the_second(mut parts: Columns, seed: u64) -> Columns {
+pub fn long_columns(seed: u64, trips: usize, stops_per_trip: usize) -> Columns {
+    let mut columns = random_columns(seed, trips, stops_per_trip);
     let mut random = Random(seed + 1_000);
-    for word in &mut parts.regular_departure {
+    for word in &mut columns.regular_departure {
         *word = (0..5).fold(0, |word, _| word | random.below(u64::MAX));
     }
-    for event in 0..parts.ev_station.len() {
-        if random.below(8) == 0 && parts.ev_arr_sec[event] >= 0 {
-            parts.ev_arr_sec[event] += random.below(60) as i32;
+    for event in 0..columns.ev_station.len() {
+        if random.below(8) == 0 && columns.ev_arr_sec[event] >= 0 {
+            columns.ev_arr_sec[event] += random.below(60) as i32;
         }
     }
-    parts
+    columns
 }
 
-fn table(parts: Columns, horizon: Horizon) -> Timetable {
-    build(&ColumnsSource::new(&parts), TODAY, Mode::Live, horizon).unwrap()
+/// [`long_columns`] of the usual size.
+pub fn columns(seed: u64) -> Columns {
+    long_columns(seed, TRIPS, STOPS_PER_TRIP)
+}
+
+fn table(columns: Columns, horizon: Horizon) -> Timetable {
+    build(&ColumnsSource::new(&columns), TODAY, Mode::Live, horizon).unwrap()
 }
 
 #[test]
@@ -111,7 +109,7 @@ fn the_first_pass_leaves_out_nothing_a_search_without_it_finds() {
     let (mut paths, mut differ) = (0, 0);
     for seed in 0..SEEDS {
         let horizon = if seed % 2 == 0 { Horizon::FourWeeks } else { Horizon::WholeTimetable };
-        let table = table(parts(seed), horizon);
+        let table = table(columns(seed), horizon);
         let (mut scratch, mut other) = (Scratch::new(&table, 1 + seed as usize % 4), Scratch::new(&table, 1));
         for start in (0..STARTS).step_by(3) {
             for max_transfers in [1, 2, 5, MAX_TRANSFERS] {
@@ -134,7 +132,7 @@ fn the_first_pass_leaves_out_nothing_a_search_without_it_finds() {
 
 #[test]
 fn a_stations_events_are_in_the_order_of_their_seconds() {
-    let table = table(parts(0), Horizon::FourWeeks);
+    let table = table(columns(0), Horizon::FourWeeks);
     for station in 0..STATIONS {
         for list in [&table.departures, &table.arrivals] {
             let events = list.range(station).map(|position| (list.seconds(position), list.place(position)));
@@ -147,7 +145,7 @@ fn a_stations_events_are_in_the_order_of_their_seconds() {
 fn results_do_not_depend_on_the_number_of_threads() {
     use Horizon::{FourWeeks, WholeTimetable};
     for (horizon, limit) in [(FourWeeks, None), (FourWeeks, Some(300)), (WholeTimetable, None)] {
-        let table = table(parts(SEEDS), horizon);
+        let table = table(columns(SEEDS), horizon);
         let mut one = Scratch::new(&table, 1);
         for threads in [2, 4] {
             let mut several = Scratch::new(&table, threads);
@@ -169,12 +167,12 @@ fn results_do_not_depend_on_the_number_of_threads() {
 
 #[test]
 fn a_timetable_without_a_trip_that_runs_finds_nothing() {
-    let mut none = parts(0);
+    let mut none = columns(0);
     none.trip_first_event.truncate(1);
     (none.trip_day_pattern, none.trip_quality) = (Vec::new(), Vec::new());
     // The random days lie around TODAY: long after them no trip runs
-    for (parts, today) in [(parts(0), 2 * TODAY), (none, TODAY)] {
-        let table = build(&ColumnsSource::new(&parts), today, Mode::Live, Horizon::FourWeeks).unwrap();
+    for (columns, today) in [(columns(0), 2 * TODAY), (none, TODAY)] {
+        let table = build(&ColumnsSource::new(&columns), today, Mode::Live, Horizon::FourWeeks).unwrap();
         let mut scratch = Scratch::new(&table, 1);
         for limit in [None, Some(300)] {
             run(&table, &mut scratch, query(0, MAX_TRANSFERS, limit));

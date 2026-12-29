@@ -12,7 +12,7 @@ use super::lists::trip_of;
 use super::odd::Whole;
 use super::random::Random;
 use super::search::{Path, Query, Rounds, Scratch};
-use super::tests::{STOPS_PER_TRIP, TODAY as LARGE_TODAY, long_parts, parts, run};
+use super::tests::{STOPS_PER_TRIP, TODAY as LARGE_TODAY, columns, long_columns, run};
 use super::timetable::Timetable as Table;
 use crate::days::{Horizon, Mode, ServiceDays};
 use crate::result::ResultColumns;
@@ -1139,7 +1139,7 @@ fn feed_small(block: u64, hashes: &mut [DefaultHasher; 2]) {
 
 /// Large timetables: thousands of trips, or trips of more than 64 stops; some estimated and some with gaps.
 fn feed_large(seed: u64, hashes: &mut [DefaultHasher; 2]) {
-    let mut columns = if seed % 2 == 0 { parts(seed) } else { long_parts(seed, 250, 12 * STOPS_PER_TRIP + 30) };
+    let mut columns = if seed % 2 == 0 { columns(seed) } else { long_columns(seed, 250, 12 * STOPS_PER_TRIP + 30) };
     let mut numbers = Random(seed + 5_000);
     for quality in &mut columns.trip_quality {
         *quality = [0, 0, 0, 0, 0, 1, 2, 0b100][numbers.below(8) as usize];
