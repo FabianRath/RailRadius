@@ -120,10 +120,14 @@ public class NativeReachabilitySearch {
         });
     }
 
-    /** Lets go of the timetables' native memory; the next search builds its timetable again. */
-    synchronized void freeTimetables() {
+    /**
+     * Lets go of the timetables' native memory and of the store they were built from; the next search builds its
+     * timetable again. Public so that a call goes through {@code @Async}'s proxy to the bean.
+     */
+    public synchronized void freeTimetables() {
         timetables.values().forEach(NativeEngine.Timetable::close);
         timetables.clear();
+        builtFrom = null;
     }
 
     /** The round's paths by station ID. */

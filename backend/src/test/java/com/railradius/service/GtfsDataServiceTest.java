@@ -11,6 +11,7 @@ import java.io.File;
 import java.io.IOException;
 import java.lang.management.GarbageCollectorMXBean;
 import java.lang.management.ManagementFactory;
+import java.lang.ref.WeakReference;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -22,6 +23,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
+import static com.railradius.service.Eventually.eventually;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -548,5 +550,21 @@ class GtfsDataServiceTest {
     private static Optional<Connection> connection(RailNetwork network, String fromId, String toId, String tripId) {
         return TestNetwork.connections(network, fromId, toId).stream()
                 .filter(c -> c.getTripId().equals(tripId)).findFirst();
+    }
+
+    @Test
+    void nothingHoldsTheStoreAReloadReplaced(@TempDir Path dir) throws Exception {
+        TransitGraph graph = new TransitGraph();
+        GtfsDataService service = GtfsTestFixtures.dataService(dir, graph, "alpha");
+        service.loadFromFiles();
+        ((NativeReachabilitySearch) ReflectionTestUtils.getField(service, "search")).prepareDefaultTimetable();
+        WeakReference<TimetableStore> replaced = new WeakReference<>(graph.served().store());
+
+        service.loadFromFiles();
+
+        assertThat(eventually(() -> {
+            System.gc();
+            return replaced.get() == null;
+        })).isTrue();
     }
 }
