@@ -33,7 +33,7 @@ const SHAPES: [Shape; 4] = [
     Shape { name: "small", stations: (3, 12), trips: (4, 60), stops: 6, grid: (1, 1_440), timetables: 250, starts: 1 },
     Shape { name: "hub", stations: (8, 5), trips: (300, 300), stops: 5, grid: (15, 24), timetables: 4, starts: 2 },
     Shape { name: "long", stations: (60, 40), trips: (150, 100), stops: 127, grid: (5, 288), timetables: 2, starts: 2 },
-    // Large enough for the sizes that ship (verify/digest-production.sh)
+    // Large enough for the sizes that ship, which cfg!(test) makes smaller
     Shape { name: "huge", stations: (1_500, 1), trips: (40_000, 1), stops: 14, grid: (1, 1_440), timetables: 1,
             starts: 2 },
 ];
