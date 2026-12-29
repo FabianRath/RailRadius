@@ -1,9 +1,9 @@
 // The Network tab's landscape (#349): Europe as a relief in which stations are peaks and tracks are ridges, as high
-// as their trains per day. The terrain is built in landscape-worker.js and shown by map.js.
+// as their trains per day. The terrain is built in landscape-worker.js and shown by map-landscape.js.
 import { fetchAdminLandscape } from './api.js';
 import { LEVELS, nearestStation } from './landscape-field.js';
 import { HEIGHT_SOURCE, LANDSCAPE_PROTOCOL, exaggerationAt, heightTileOf, landscapeStyle } from './landscape-style.js';
-import { createLandscapeMap } from './map.js';
+import { createLandscapeMap } from './map-landscape.js';
 import { distanceKm } from './region-rules.js';
 import { cssVar, hexToRgb } from './util.js';
 

@@ -1,9 +1,25 @@
 import { t } from './i18n.js';
 
+// The highest number of changes with a dot colour and size of its own; journeys with more count as this
+export const MAX_TRANSFER_LEVEL = 5;
+
+export function transferLevel(changes) {
+    return Math.min(changes, MAX_TRANSFER_LEVEL);
+}
+
+export function hasCoordinates(lat, lon) {
+    return lat != null && lon != null;
+}
+
 export function fmtMins(mins) {
     const hours = Math.floor(mins / 60), minutes = mins % 60;
     if (hours === 0) return t('duration.minutes', { minutes });
     return minutes > 0 ? t('duration.hoursMinutes', { hours, minutes }) : t('duration.hours', { hours });
+}
+
+/** fmtMins, or nothing for a journey without times (the network reach's). */
+export function durationText(minutes) {
+    return minutes == null ? '' : fmtMins(minutes);
 }
 
 /** Seconds below a minute, otherwise rounded to fmtMins. */
@@ -27,7 +43,6 @@ export function fmtChanges(count) {
     return t('changes', { count });
 }
 
-/** "direct" for a journey without changes, else the count of changes; nothing when it is unknown. */
 /** Beside a station or train of the network reach that rides a line without timetable (#297). */
 export function untimedBadgeHtml(untimed) {
     if (untimed !== true) return '';
@@ -35,6 +50,7 @@ export function untimedBadgeHtml(untimed) {
         + `${escapeHtml(t('journey.untimed'))}</span>`;
 }
 
+/** "direct" for a journey without changes, else the count of changes; nothing when it is unknown. */
 export function changesText(transfers) {
     if (transfers == null) return '';
     if (transfers === 0) return t('journey.direct');
@@ -45,6 +61,24 @@ export function changesText(transfers) {
 export function fmtBytes(bytes) {
     const mb = bytes / BYTES_PER_MB;
     return mb < MB_PER_GB ? `${mb.toFixed(1)} MB` : `${(mb / MB_PER_GB).toFixed(2)} GB`;
+}
+
+/** The stored value of the key, or null, also where the browser blocks storage (private windows). */
+export function readStored(key) {
+    try {
+        return localStorage.getItem(key);
+    } catch {
+        return null;
+    }
+}
+
+/** Stores the value; where the browser blocks storage, the choice lasts only for this page. */
+export function store(key, value) {
+    try {
+        localStorage.setItem(key, value);
+    } catch {
+        // Blocked: the next visit starts from the defaults
+    }
 }
 
 const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -76,6 +110,12 @@ export function closeOnBackdropClick(dialog) {
     });
 }
 
+/** Selects the whole text on a mouse press, whose mouseup would clear the selection again. */
+export function selectForMouse(input) {
+    input.select();
+    input.addEventListener('mouseup', e => e.preventDefault(), { once: true });
+}
+
 /** Shows the [data-view] panel named like the clicked [data-tab] button and hides the others. */
 export function selectTab(tabs, views, name) {
     tabs.forEach(tab => {
@@ -93,9 +133,9 @@ function isOutsideDialog(dialog, event) {
         || event.clientY < rect.top || event.clientY > rect.bottom;
 }
 
-const STATUS_LOGGERS = { error: console.error, warning: console.warn, info: console.log };
+const STATUS_LOGGERS = { error: console.error, info: console.log };
 
-/** type is 'info', 'warning' or 'error'; the message replaces the previous one in the notices over the map. */
+/** type is 'info' or 'error'; the message replaces the previous one in the notices over the map. */
 export function showStatus(type, message) {
     STATUS_LOGGERS[type]('Status:', message);
     const statusMessage = document.getElementById('statusMessage');

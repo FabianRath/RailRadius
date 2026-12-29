@@ -19,7 +19,8 @@ export function trainTitle({ trainName: name, trainNumber: number }) {
     const [, category, digits] = CATEGORY_AND_NUMBER.exec(number) ?? [];
     if (category) return name && isLineOf(name, category) ? `${name} (${digits})` : number;
     if (!name || ROUTE_DESCRIPTION.test(name) || /^\d+$/.test(name)) return numberTitle(number);
-    if (number.startsWith(name) || lineNumber(name) === number) return number.startsWith(name) ? number : name;
+    if (number.startsWith(name)) return number;
+    if (lineNumber(name) === number) return name;
     return /\d/.test(name) ? `${name} (${number})` : `${name} ${number}`;
 }
 

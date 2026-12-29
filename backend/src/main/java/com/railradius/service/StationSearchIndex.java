@@ -33,7 +33,6 @@ public class StationSearchIndex {
     private static final int GRAM_LENGTH = 3;
     // Folded queries contain no newline, so a match never spans two variants.
     private static final String VARIANT_SEPARATOR = "\n";
-    private static final StationNameVariants NAME_VARIANTS = new StationNameVariants();
 
     private final TransitGraph graph;
 
@@ -107,7 +106,7 @@ public class StationSearchIndex {
         names.add(Romanization.romanize(station.getName(), station.getCountry()));
         names.addAll(translatedNames.getOrDefault(station.getId(), Set.of()));
         Set<String> variants = new LinkedHashSet<>();
-        names.forEach(name -> variants.addAll(NAME_VARIANTS.variants(name)));
+        names.forEach(name -> variants.addAll(StationNameVariants.APP.variants(name)));
         return withoutHyphens(String.join(VARIANT_SEPARATOR, variants));
     }
 

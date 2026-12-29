@@ -7,16 +7,16 @@ use crate::data_file;
 use crate::days::{Horizon, Mode};
 use crate::search::build::build;
 use crate::search::lists::trip_of;
-use crate::search::search::{Path, Query, Rounds, Scratch};
+use crate::search::search::{Query, Rounds, Scratch};
 use crate::search::timetable::Timetable;
-use crate::stations::Stations;
+use crate::stations;
 use crate::time::parse_date;
 
 // The most changes and the longest wait at one that the API allows
 const MAX_TRANSFERS: i32 = 10;
 const MAX_TRANSFER_WAIT_MINUTES: i32 = 360;
-// The page's value for no journey limit
-const NO_JOURNEY_LIMIT: i32 = i32::MAX;
+// The page's and the server's value for no journey limit
+pub const NO_JOURNEY_LIMIT: i32 = i32::MAX;
 // What a load takes beside the file, per event of the file, and what the first search does at least
 const LOADED_BYTES_PER_EVENT: usize = 14;
 const SEARCH_BYTES: usize = 16 << 20;
@@ -31,14 +31,6 @@ pub struct Options {
     mode: Mode,
     horizon: Horizon,
     max_journey_minutes: Option<i32>,
-}
-
-/// A station a search shows, by its number in the region, and what it shows of its path.
-pub struct Found {
-    pub station: u32,
-    pub transfers: u8,
-    pub minutes: u16,
-    pub estimated: bool,
 }
 
 pub struct Engine {
@@ -56,10 +48,9 @@ impl Default for Engine {
 /// One region's file, its timetable for the last search's mode and horizon, and that search.
 struct Loaded {
     threads: usize,
-    // For the timetable of another mode or horizon
+    // Its stations, and the timetable of another mode or horizon, are read from it when asked for
     file: Vec<u8>,
     today: i32,
-    stations: Stations,
     // None only after one could not be built
     timetable: Option<(Mode, Timetable)>,
     scratch: Option<Scratch>,
@@ -74,9 +65,6 @@ impl Options {
     pub fn parse(start_id: &str, max_transfers: i32, min_wait_minutes: i32, max_wait_minutes: i32, mode: &str,
                  horizon: &str, max_journey_minutes: i32) -> Result<Options, String> {
         let (mode, horizon) = (Mode::parse(mode)?, Horizon::parse(horizon)?);
-        if mode == Mode::Network {
-            return Err("No timed search in the network mode".to_string());
-        }
         if !(0..=MAX_TRANSFERS).contains(&max_transfers) {
             return Err(format!("Changes must be between 0 and {MAX_TRANSFERS}"));
         }
@@ -91,7 +79,7 @@ impl Options {
             max_wait_minutes,
             mode,
             horizon,
-            max_journey_minutes: Some(max_journey_minutes).filter(|&minutes| minutes != NO_JOURNEY_LIMIT),
+            max_journey_minutes: journey_limit(max_journey_minutes),
         })
     }
 
@@ -113,17 +101,15 @@ impl Engine {
     pub fn load(&mut self, file: Vec<u8>, today: &str) -> Result<(), String> {
         self.loaded = None;
         let today = parse_date(today)?;
-        let data = data_file::read(&file)?;
-        grow_memory(data.trips.event_count() * LOADED_BYTES_PER_EVENT);
-        let stations = Stations::new(data.stations.len(), data.stations.text_bytes(), data.stations.iter())?;
-        let table = build(&data.trips, today, Mode::Live, Horizon::FourWeeks)?;
-        drop(data.trips);
+        let trips = data_file::read(&file)?;
+        grow_memory(trips.event_count() * LOADED_BYTES_PER_EVENT);
+        let table = build(&trips, today, Mode::Live, Horizon::FourWeeks)?;
+        drop(trips);
         let timetable = Some((Mode::Live, table));
         self.loaded = Some(Loaded {
             threads: self.threads,
             file,
             today,
-            stations,
             timetable,
             scratch: None,
             searched: None,
@@ -132,9 +118,10 @@ impl Engine {
         Ok(())
     }
 
-    /// Searches as the server's stream does: `on_round` gets the stations each round shows for the first time, or all
-    /// at once if the last search found them. Answers how many it showed in all.
-    pub fn search(&mut self, options: Options, on_round: &mut dyn FnMut(&[Found])) -> Result<usize, String> {
+    /// Searches as the server's stream does: `on_round` gets the rows ([`Scratch::row`], a station by its number in the
+    /// region) of the stations each round shows for the first time, or of all at once if the last search found them.
+    /// Answers how many it showed in all.
+    pub fn search(&mut self, options: Options, on_round: &mut dyn FnMut(&[u32])) -> Result<usize, String> {
         self.loaded()?.search(options, on_round)
     }
 
@@ -143,9 +130,9 @@ impl Engine {
         self.loaded()?.rides(station_id)
     }
 
-    /// The loaded region's stations as JSON, in the order [`Found`] numbers them.
+    /// The loaded region's stations as JSON, in the order search rows number them.
     pub fn stations(&mut self) -> Result<String, String> {
-        Ok(self.loaded()?.stations.all())
+        stations::json(&data_file::stations(&self.loaded()?.file)?)
     }
 
     fn loaded(&mut self) -> Result<&mut Loaded, String> {
@@ -154,13 +141,13 @@ impl Engine {
 }
 
 impl Loaded {
-    fn search(&mut self, options: Options, on_round: &mut dyn FnMut(&[Found])) -> Result<usize, String> {
+    fn search(&mut self, options: Options, on_round: &mut dyn FnMut(&[u32])) -> Result<usize, String> {
         self.shown_transfers = options.max_transfers;
         if self.searched.as_ref().is_some_and(|searched| options.is_part_of(searched)) {
             return Ok(self.show_known(on_round));
         }
         self.searched = None;
-        let Some(start) = self.stations.index_of(&options.start_id) else { return Ok(0) };
+        let Some(start) = data_file::stations(&self.file)?.index_of(&options.start_id) else { return Ok(0) };
         self.prepare(options.mode, options.horizon)?;
         let query = Query {
             start,
@@ -179,9 +166,8 @@ impl Loaded {
         while let Some(found) = rounds.next(table, scratch) {
             total += found.len();
             if !found.is_empty() {
-                let found: Vec<Found> = found.iter()
-                    .map(|&station| shown(table, scratch, station, scratch.paths[station as usize])).collect();
-                on_round(&found);
+                let rows: Vec<[u32; 4]> = found.iter().map(|&station| scratch.row(table, station)).collect();
+                on_round(rows.as_flattened());
             }
         }
         self.searched = Some(options);
@@ -195,20 +181,20 @@ impl Loaded {
         }
         // Never two in memory at once
         (self.scratch, self.timetable) = (None, None);
-        let table = build(&data_file::read(&self.file)?.trips, self.today, mode, horizon)?;
+        let table = build(&data_file::read(&self.file)?, self.today, mode, horizon)?;
         self.timetable = Some((mode, table));
         Ok(())
     }
 
-    fn show_known(&self, on_round: &mut dyn FnMut(&[Found])) -> usize {
+    fn show_known(&self, on_round: &mut dyn FnMut(&[u32])) -> usize {
         let Some(((_, table), scratch)) = self.timetable.as_ref().zip(self.scratch.as_ref()) else { return 0 };
-        let found: Vec<Found> = (0..table.station_count)
-            .filter_map(|station| Some((station as u32, scratch.path(station, self.shown_transfers)?)))
-            .map(|(station, path)| shown(table, scratch, station, path)).collect();
-        if !found.is_empty() {
-            on_round(&found);
+        let rows: Vec<[u32; 4]> = (0..table.station_count)
+            .filter(|&station| scratch.path(station, self.shown_transfers).is_some())
+            .map(|station| scratch.row(table, station as u32)).collect();
+        if !rows.is_empty() {
+            on_round(rows.as_flattened());
         }
-        found.len()
+        rows.len()
     }
 
     fn rides(&self, station_id: &str) -> Result<String, String> {
@@ -217,7 +203,8 @@ impl Loaded {
         if station_id == searched.start_id {
             return Ok("[]".to_string());
         }
-        let path = self.stations.index_of(station_id).and_then(|station| scratch.path(station, self.shown_transfers))
+        let station = data_file::stations(&self.file)?.index_of(station_id);
+        let path = station.and_then(|station| scratch.path(station, self.shown_transfers))
             .ok_or_else(|| format!("Not shown: {station_id}"))?;
         let mut rides: Vec<(u32, u32)> = scratch.rides_back(path).map(|(ride, left_at)| {
             (table.departures.place(ride.departure as usize), table.arrivals.place(left_at as usize))
@@ -236,8 +223,9 @@ impl Loaded {
     }
 }
 
-fn shown(table: &Timetable, scratch: &Scratch, station: u32, path: Path) -> Found {
-    Found { station, transfers: path.transfers, minutes: path.minutes, estimated: scratch.is_estimated(table, path) }
+/// The journey limit a request names in minutes: none for [`NO_JOURNEY_LIMIT`].
+pub fn journey_limit(minutes: i32) -> Option<i32> {
+    Some(minutes).filter(|&minutes| minutes != NO_JOURNEY_LIMIT)
 }
 
 /// Grows the memory by so much at once and gives it back to the allocator: in the browser every growth takes about a

@@ -9,9 +9,9 @@ use super::boarding::Round;
 use super::common::NO_RIDE;
 use super::lists::{stop_of, trip_of};
 use super::rides::Ride;
-use super::timetable::{DATES_PER_WORD, KnownRides, Timetable};
+use super::timetable::{KnownRides, Timetable};
 use super::window::Arrival;
-use crate::days::Horizon;
+use crate::days::{DAYS_PER_WORD, Horizon};
 use crate::time::days_to_departure;
 
 /// A journey this much slower than the fastest can still be shown for a station, if it runs more often.
@@ -52,8 +52,8 @@ const NO_DATES: KnownDates = KnownDates { ride: NO_RIDE, word: 0, day_shift: 0, 
 impl Timetable {
     /// A word of the dates a journey can begin on.
     fn first_dates(&self, word: usize) -> u64 {
-        match self.horizon.days_ahead().saturating_sub(word as u32 * DATES_PER_WORD) {
-            left @ 0..DATES_PER_WORD => (1 << left) - 1,
+        match self.horizon.days_ahead().saturating_sub(word as u32 * DAYS_PER_WORD) {
+            left @ 0..DAYS_PER_WORD => (1 << left) - 1,
             _ => u64::MAX,
         }
     }
@@ -66,12 +66,16 @@ impl Timetable {
 }
 
 impl Chooser {
-    pub fn start_search(&mut self, table: &Timetable) {
-        let known_dates = (table.ridden_trips * KNOWN_DATES_PER_TRIP).next_power_of_two().min(MOST_KNOWN_DATES);
+    pub fn start_search(&mut self) {
         self.known_dates.clear();
-        self.known_dates.resize(known_dates, NO_DATES);
-        self.known_rides.start_search(table);
         self.dates_before.clear();
+    }
+
+    /// Fills the caches, for the first station of a search that needs them: most threads of a small round never do.
+    fn fill_caches(&mut self, table: &Timetable) {
+        let known_dates = (table.ridden_trips * KNOWN_DATES_PER_TRIP).next_power_of_two().min(MOST_KNOWN_DATES);
+        self.known_dates.resize(known_dates, NO_DATES);
+        self.known_rides.reset(table);
     }
 
     /// The ride of the last round that the station's path arrives with, and its journey's minutes; None if none arrives
@@ -95,6 +99,9 @@ impl Chooser {
         let first = candidates.iter().min_by(|a, b| order(a, b)).copied()?;
         if table.least_dates(first.1.days) * MIN_DAY_SHARE_DIVISOR >= table.horizon.days_ahead() {
             return Some(first);
+        }
+        if self.known_dates.is_empty() {
+            self.fill_caches(table);
         }
         self.dates_before.resize(round.rides.len(), UNKNOWN);
         let hidden_above = self.count_dates(round, &first.1, 0) * MIN_DAY_SHARE_DIVISOR;
@@ -132,7 +139,7 @@ impl Chooser {
     fn count_dates(&mut self, round: &Round, arrival: &Arrival, more_than: u32) -> u32 {
         let table = round.table;
         let departure = round.rides[arrival.ride as usize].departure as usize;
-        let words = 0..table.horizon.days_ahead().div_ceil(DATES_PER_WORD) as usize;
+        let words = 0..table.horizon.days_ahead().div_ceil(DAYS_PER_WORD) as usize;
         let before: u32 =
             words.clone().map(|word| self.dates_before(round, arrival.ride, word).dates.count_ones()).sum();
         self.dates_before[arrival.ride as usize] = before as u16;
@@ -141,7 +148,7 @@ impl Chooser {
         }
         words.map(|word| {
             let KnownDates { dates, day_shift, .. } = self.dates_before(round, arrival.ride, word);
-            let from_day = (word as u32 * DATES_PER_WORD) as i32 + i32::from(day_shift);
+            let from_day = (word as u32 * DAYS_PER_WORD) as i32 + i32::from(day_shift);
             (dates & self.known_rides.dates(table, departure, arrival.position as usize, from_day)).count_ones()
         }).sum()
     }
@@ -159,7 +166,7 @@ impl Chooser {
             return known;
         }
         let before = self.dates_before(round, previous, word);
-        let from_day = (word as u32 * DATES_PER_WORD) as i32 + i32::from(before.day_shift);
+        let from_day = (word as u32 * DAYS_PER_WORD) as i32 + i32::from(before.day_shift);
         let boarded = round.rides[previous as usize].departure as usize;
         let waits_days = days_to_departure(table.arrivals.seconds(left_at as usize),
                                            table.departures.seconds(departure as usize));

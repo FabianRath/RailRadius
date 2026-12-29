@@ -70,4 +70,32 @@ final class VarInts {
             bytes[size++] = value;
         }
     }
+
+    /** Reads what a {@link Writer} wrote, in order; the browser file's numbers only the engine and the tests read. */
+    static final class Reader {
+
+        private final byte[] bytes;
+        private int position;
+
+        Reader(byte[] bytes) {
+            this.bytes = bytes;
+        }
+
+        boolean hasNext() {
+            return position < bytes.length;
+        }
+
+        long next() {
+            long value = 0;
+            int shift = 0;
+            byte current;
+            do {
+                if (position == bytes.length) throw new IllegalStateException("Numbers end inside one");
+                current = bytes[position++];
+                value |= (long) (current & PAYLOAD_MASK) << shift;
+                shift += PAYLOAD_BITS;
+            } while ((current & MORE) != 0);
+            return value;
+        }
+    }
 }

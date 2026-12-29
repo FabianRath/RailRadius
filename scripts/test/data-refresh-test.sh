@@ -2,10 +2,8 @@
 # Checks scripts/data-refresh.sh with a stand-in for java: which steps run, what is released and kept, and the exit code
 # a timer sees when nothing is new, a store is held or a step fails. DataRefreshTest checks the steps themselves.
 # Usage: scripts/test/data-refresh-test.sh
-set -euo pipefail
-cd "$(dirname "$0")/../.."
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+source "$(dirname "$0")/lib.sh"
+work=$dir
 export RAILRADIUS_REFRESH_DIR=$work/refresh RAILRADIUS_JAR=$work/app.jar
 dir=$RAILRADIUS_REFRESH_DIR
 touch "$RAILRADIUS_JAR"
@@ -13,7 +11,7 @@ mkdir "$work/bin"
 
 # Answers each step with the exit code in its variable, and writes what the step would
 cat > "$work/bin/java" <<'EOF'
-#!/usr/bin/env bash
+#!/bin/bash
 echo "$*" >> "$CALLS.all"
 while [[ $1 != *PropertiesLauncher ]]; do shift; done
 echo "$2 ${3:-}" >> "$CALLS"
@@ -28,8 +26,9 @@ esac
 EOF
 chmod +x "$work/bin/java"
 export CALLS=$work/calls
+bin=$work/bin calls=$work/date-calls
+stub_counting_date
 
-fail() { echo "FAIL: $1" >&2; exit 1; }
 run() { # run <expected exit code> [argument]...
     local expected=$1 code=0
     shift
@@ -52,9 +51,9 @@ STORE=first run 0
     || fail "store not staged"
 (cd "$dir/outgoing" && sha256sum --quiet -c SHA256SUMS) || fail "wrong checksums"
 # Out of memory ends Java with exit code 3, which would pass for "nothing new" from the feeds step
-mapfile -t ending < <(tail -n 3 "$CALLS.all" | grep -c -- ExitOnOutOfMemoryError; tail -n 3 "$CALLS.all" | grep ' feeds ' | grep -c ExitOnOutOfMemoryError)
-[[ ${ending[*]} == "2 0" ]] || fail "steps that end when out of memory: ${ending[*]} instead of build and check"
-sleep 1
+last=$(tail -n 3 "$CALLS.all")
+[[ $(grep -c ExitOnOutOfMemoryError <<< "$last") == 2 ]] && ! grep ' feeds ' <<< "$last" | grep -q ExitOn \
+    || fail "not just build and check end when out of memory"
 
 # A held store is compared with the released one, stays out of outgoing/, and can be released after a look
 CHECK=2 STORE=second run 2 build
@@ -69,7 +68,7 @@ BUILD_FAILS=1 run 1 build
 CHECK=1 run 1 build
 [[ $(stores) == 2 ]] || fail "released a store that could not be compared"
 
-for store in third fourth; do sleep 1; STORE=$store run 0 build; done
+for store in third fourth; do STORE=$store run 0 build; done
 [[ $(stores) == 3 ]] || fail "$(stores) stores kept instead of 3"
 
 run 0 accept serbia

@@ -59,8 +59,7 @@ target() {
         # The search engine (#273), which the jar loads from there (RAILRADIUS_ENGINE_DIR in the unit)
         librailradius_engine.so) echo "$app/librailradius_engine.so" ;;
         frontend.tar) echo "$app/frontend" ;;
-        *.build.json) known_data "${1%.build.json}" && echo "$app/data/$1" ;;
-        *) known_data "$1" && echo "$app/data/$1" ;;
+        *) known_data "${1%.build.json}" && echo "$app/data/$1" ;;
     esac
 }
 
@@ -167,12 +166,11 @@ take_upload() {
     done
     [[ -f "$stage/SHA256SUMS" ]] || die "no SHA256SUMS in $1"
     [[ -n "$names" ]] || die "nothing to deploy in $1"
+    # Only the lines of these names: root must read no other file for a user of its folder
     for name in $names; do
         # sha256sum marks binary-mode lines with * instead of a second space (Git Bash does so by default)
-        grep -qE "^[0-9a-f]{64} [ *]$name\$" "$stage/SHA256SUMS" || die "$name is not in SHA256SUMS"
+        grep -E "^[0-9a-f]{64} [ *]$name\$" "$stage/SHA256SUMS" >> "$stage/checked" || die "$name is not in SHA256SUMS"
     done
-    # Only the lines of these names: root must read no other file for a user of its folder
-    for name in $names; do grep -E "^[0-9a-f]{64} [ *]$name\$" "$stage/SHA256SUMS"; done > "$stage/checked"
     (cd "$stage" && sha256sum --quiet -c checked) || die "checksums do not match; nothing changed"
     # Links in the served folder could expose any file of the server, and Spring would follow them
     if [[ -f "$stage/frontend.tar" ]]; then

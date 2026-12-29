@@ -11,7 +11,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/lib/backend-jar.sh
-source scripts/lib/work-lock.sh
 WORK=${RAIL_TILES_WORK:-backend/data/osm-rail}
 TITLES=backend/data/station-names/wikipedia-titles.json
 DATA=backend/data/station-names.json
@@ -20,24 +19,19 @@ if [[ "${1:-}" == europe ]]; then
 elif [[ "${1:-}" == world ]]; then
   NAMES="planet"
 else
-  NAMES="austria hungary slovakia"
+  NAMES=$DEV_AREA
 fi
 
 hold_lock "$WORK/.lock"
 extracts=()
 for name in $NAMES; do
-  extract="$WORK/$name.osm.pbf"
-  copy="$WORK/$name.names.osm.pbf"
-  if [[ -f "$extract" ]]; then
-    scripts/rail-extract.sh "$extract"
-  elif [[ ! -f "$copy" ]]; then
-    echo "Missing $extract: run scripts/rail-tiles.sh ${1:-} first" >&2
-    exit 1
-  fi
+  current_copy "$name" names "${1:-}"
   extracts+=("$(native_path "$copy")")
 done
-languages=$(ls frontend/js/i18n/*.js | xargs -n 1 basename | sed 's/\.js$//' | paste -sd, -)
+catalogues=(frontend/js/i18n/*.js)
+catalogues=("${catalogues[@]##*/}")
+languages=$(IFS=,; echo "${catalogues[*]%.js}")
 mkdir -p "$(dirname "$TITLES")"
 jar=$(backend_jar)
-java -Xmx2g -cp "$(native_path "$jar")" -Dloader.main=com.railradius.service.StationNameSources \
-  org.springframework.boot.loader.launch.PropertiesLauncher "$(native_path "$TITLES")" "$(native_path "$DATA")"   "$languages" "${extracts[@]}"
+java_tool "$jar" StationNameSources -Xmx2g "$(native_path "$TITLES")" "$(native_path "$DATA")" "$languages" \
+  "${extracts[@]}"

@@ -12,7 +12,6 @@ dump.*
 target/
 !**/src/main/**/target/
 !**/src/test/**/target/
-.mvn/wrapper/maven-wrapper.jar
 
 # Claude Code: personal settings stay local, shared settings/skills are committed
 .claude/settings.local.json
@@ -28,14 +27,8 @@ target/
 .factorypath
 .project
 .settings/
-.springBeans
 .sts4-cache/
 .apt_generated/
-/nbproject/private/
-/nbbuild/
-/dist/
-/nbdist/
-/.nb-gradle/
 build/
 !**/src/main/**/build/
 !**/src/test/**/build/

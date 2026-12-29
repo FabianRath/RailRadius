@@ -12,6 +12,8 @@ Search cost does not grow with the world: a search stays inside its own connecte
 
 ## Setup
 
+The files named below are no longer in the tree (see [Reproduce](#reproduce)).
+
 - `harness/FlatExport.java` writes the server store's search data as flat little-endian arrays (`flat.bin`: trip → events, per event station, departure and arrival seconds, may-leave flag; per trip its `WeekPeriodDays` mask as of today) and `stations.txt`. 66 MB.
 - `harness/RadOracle.java`: the server's search (`CompactReachabilitySearch`, `dev` with #267) on a list of starts, writing per station its paths (`transfers:minutes`). Oracles: the 20 `full` bench starts and 200 random stations (seed 7).
 - `proto-rs/src/main.rs`: a prototype written from scratch, the same idea as the server's search in ~450 lines: all start departures at once, one round per transfer count, per stop event the shortest duration and the days already reached (a ride stops when it can't beat either), per station a sweep of departures against the arrivals within 0–180 min, the journey's days as a 63-bit `WeekPeriodDays` mask, past-midnight waits shifting the mask a day. It reports the fastest minutes per station and transfer count. It lacks productive limits, the regular-journey chooser (B26), twin days and the networks, and it is single-threaded.
@@ -118,9 +120,4 @@ From `docs/HOSTING.md` → "Japan, the first feed of world data phase 1": Europe
 
 ## Reproduce
 
-From the repo root, with the store and oracles in `backend/data/radical/` (local, gitignored):
-- export: compile `harness/*.java` against the backend classes (`backend/data/perf5x/harness/cp.txt` is the classpath), then `FlatExport <store.bin> 2026-12-12 backend/data/radical/flat`
-- export with the 4-week masks: add `4w` after the output dir (writes `FL28`)
-- Rust: `cargo build --release` in `proto-rs/` (Rust 1.100, GNU host), then `proto <flat dir> <starts> <out|-> <reps> [maxT [fromH toH [minDayBits]]]`; switches as environment variables: `PROTO_PERIODS=n`, `PROTO_WEEKDAYS`, `PROTO_NODAYS`, `PROTO_TOL_MIN=n`, `PROTO_REORDER`, `PROTO_STATIC`, `PROTO_NARROW`
-- all variants: `variants.sh <out> <1|2|3>` from `backend/data/radical/`
-- WebAssembly: `cargo build --release --target wasm32-unknown-unknown` in `proto-rs-wasm/`, `mvn process-classes` in `proto-teavm/`, then `node bench-wasm.mjs <rust|teavm> <wasm> <flat dir> <starts> <reps>`
+The prototypes and harnesses are in git history (commit 1fc924fd and earlier).

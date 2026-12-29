@@ -1,6 +1,7 @@
 // Alerts tab of the admin panel: the daily email about served feeds whose trains end soon (F29) or have
 // thinned out (#365), and per-feed pauses.
 // A pause holds until the feed's trains end on another day, i.e. until new data for it is served.
+import { showMessage } from './admin-message.js';
 import { fetchFeedAlerts, pauseFeedAlert, resumeFeedAlert, sendTestFeedAlert, setFeedAlertsEnabled } from './api.js';
 import { trainsHtml } from './feeds.js';
 import { escapeHtml } from './util.js';
@@ -31,18 +32,18 @@ async function update(request) {
     try {
         render(await request());
     } catch (e) {
-        showSummary(`Feed alerts failed: ${e.message}`, true);
+        showMessage(summary, `Feed alerts failed: ${e.message}`, true);
     }
 }
 
 async function sendTest() {
     testButton.disabled = true;
-    showSummary('Sending a test email…', false);
+    showMessage(summary, 'Sending a test email…', false);
     try {
         const result = await sendTestFeedAlert();
-        showSummary(result.message, !result.sent);
+        showMessage(summary, result.message, !result.sent);
     } catch (e) {
-        showSummary(`Test email failed: ${e.message}`, true);
+        showMessage(summary, `Test email failed: ${e.message}`, true);
     } finally {
         testButton.disabled = false;
     }
@@ -53,7 +54,7 @@ function render(status) {
     toggle.textContent = `Email alerts: ${enabled ? 'on' : 'off'}`;
     toggle.setAttribute('aria-pressed', String(enabled));
     rows.innerHTML = status.feeds.map(alertRowHtml).join('');
-    showSummary(overview(status), !status.mailConfigured);
+    showMessage(summary, overview(status), !status.mailConfigured);
 }
 
 function overview(status) {
@@ -75,9 +76,4 @@ function alertRowHtml(alert) {
         + `<td class="feed-wrap">${earlyEnding}${trains}</td><td>${alert.lastServiceDate}</td><td>${state}</td>`
         + `<td><button type="button" class="admin-btn" data-source="${source}" data-paused="${alert.paused}">`
         + `${alert.paused ? 'Resume' : 'Pause'}</button></td></tr>`;
-}
-
-function showSummary(text, isError) {
-    summary.textContent = text;
-    summary.classList.toggle('is-error', isError);
 }

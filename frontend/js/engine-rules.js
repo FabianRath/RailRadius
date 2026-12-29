@@ -1,7 +1,7 @@
 // The rules for searching in the browser (#12), without the page: who may, and what the engine is given.
 
 // About 1 GB of heap on today's full data (#12); Chrome reports at most 8
-export const MIN_DEVICE_MEMORY_GB = 8;
+const MIN_DEVICE_MEMORY_GB = 8;
 // The engine's "no limit" for the journey time: the largest int it takes
 export const NO_JOURNEY_LIMIT_MINUTES = 2147483647;
 const MINUTES_PER_HOUR = 60;
@@ -43,11 +43,11 @@ export function maxJourneyMinutesOf(params) {
 }
 
 /**
- * Whether what the browser loaded searches exactly as the server does now: the same data, the same engine and the
+ * Whether what the browser loaded searches exactly as the server does now: the region's data, the same engine and the
  * same today (both as /api/browser-data names them).
  */
-export function matchesServer(loaded, server) {
-    return loaded != null && loaded.version === server.version && loaded.engineVersion === server.engineVersion
+export function matchesServer(loaded, region, server) {
+    return loaded != null && loaded.version === region.version && loaded.engineVersion === server.engineVersion
         && loaded.today === server.today;
 }
 

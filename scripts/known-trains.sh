@@ -7,12 +7,11 @@
 #   Exit code 1: don't deploy. JAR=<file> takes another build than backend/target's.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-native_path() { if command -v cygpath > /dev/null; then cygpath -m "$1"; else echo "$1"; fi; }
-jar=${JAR:-$(ls backend/target/railradius-backend-*.jar)}
+source scripts/lib/backend-jar.sh
+jar=${JAR:-$(backend_jar)}
 [[ $# -gt 0 ]] || set -- backend/data/gtfs-store.bin
 files=()
 for arg in "$@"; do [[ -f "$arg" ]] && files+=("$(native_path "$arg")") || files+=("$arg"); done
-java -Xmx1500m -XX:+UseCompactObjectHeaders -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 \
-  -cp "$(native_path "$jar")" -Dloader.main=com.railradius.service.KnownFactsCheck \
-  org.springframework.boot.loader.launch.PropertiesLauncher docs/known-trains.txt "${files[@]}" \
+java_tool "$jar" KnownFactsCheck "-Xmx1500m -XX:+UseCompactObjectHeaders -Dstdout.encoding=UTF-8" \
+  docs/known-trains.txt "${files[@]}" \
   | { grep -vE '^[0-9:.]+ \[main\] INFO' || true; }

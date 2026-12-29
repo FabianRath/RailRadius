@@ -13,6 +13,7 @@ import java.lang.management.GarbageCollectorMXBean;
 import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
@@ -265,30 +266,12 @@ class GtfsDataServiceTest {
     }
 
     @Test
-    void tripsStayWholeWhenStopTimesAreReadInSmallBatches(@TempDir Path dir) throws Exception {
-        RailNetwork alpha = GtfsTestFixtures.network(dir, 1, "alpha");
-
-        assertThat(TestNetwork.stopsOnTrip(alpha, "alpha:T1")).containsExactly("alpha:A1", "alpha:A2", "alpha:A3");
-        assertThat(connection(alpha, "alpha:A2", "alpha:A3", "alpha:T1")).isPresent();
-    }
-
-    @Test
-    void interleavedStopTimesRowsSwitchOffBatching(@TempDir Path dir) throws Exception {
-        RailNetwork beta = GtfsTestFixtures.network(dir, 2, "beta");
+    void tripsWhoseStopTimesAreScatteredStayWhole(@TempDir Path dir) throws Exception {
+        RailNetwork beta = GtfsTestFixtures.network(dir, "beta");
 
         assertThat(TestNetwork.stopsOnTrip(beta, "beta:U1")).containsExactly("beta:B1", "beta:B2");
         assertThat(TestNetwork.stopsOnTrip(beta, "beta:U2")).containsExactly("beta:B1", "beta:B2");
         assertThat(TestNetwork.connections(beta, "beta:B1", "beta:B2")).hasSize(3);
-    }
-
-    @Test
-    void rowsOfATripAlreadyHandedToTheGraphAreDropped(@TempDir Path dir) throws Exception {
-        // U1 is flushed with one stop before its second row turns up, so it never becomes a trip
-        RailNetwork beta = GtfsTestFixtures.network(dir, 1, "beta");
-
-        assertThat(TestNetwork.stopsOnTrip(beta, "beta:U1")).isEmpty();
-        assertThat(TestNetwork.stopsOnTrip(beta, "beta:U2")).containsExactly("beta:B1", "beta:B2");
-        assertThat(connection(beta, "beta:B1", "beta:B2", "beta:U1")).isEmpty();
     }
 
     @Test
@@ -513,6 +496,29 @@ class GtfsDataServiceTest {
     @Test
     void aLatinStopKeepsItsNameDespiteAnEnglishTranslation() {
         assertThat(omega.getStation("omega:O1").getName()).isEqualTo("Köln Hbf");
+    }
+
+    // Stations are built for the stops that trips call at, their names for all of their stops
+    @Test
+    void aStopNoTripCallsAtStillGivesItsStationItsTranslatedName(@TempDir Path dir) throws Exception {
+        Path zip = GtfsTestFixtures.zipOf(dir, Map.of(
+                "agency.txt", "agency_name,agency_timezone\nRail,Europe/Berlin\n",
+                "routes.txt", "route_id,route_short_name,route_type\nR,R1,2\n",
+                "trips.txt", "route_id,service_id,trip_id\nR,S,T\n",
+                "stops.txt", """
+                        stop_id,stop_name,stop_lat,stop_lon,parent_station
+                        P,Main,48.0,16.0,
+                        P1,Main,48.0,16.0,P
+                        Q,Other,48.1,16.1,
+                        """,
+                "stop_times.txt", "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n"
+                        + "T,08:00:00,08:00:00,P1,1\nT,09:00:00,09:00:00,Q,2\n",
+                "translations.txt", "table_name,field_name,language,translation,record_id\n"
+                        + "stops,stop_name,fr,Gare,P\n"));
+
+        ParsedFeed feed = new FeedReader(new GtfsStopLoader()).read(zip.toFile(), "feed", 0);
+
+        assertThat(feed.translatedNames()).isEqualTo(Map.of("feed:P", Set.of("Gare")));
     }
 
     @Test

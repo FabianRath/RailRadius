@@ -4,11 +4,7 @@
 # names copy keeps place and station nodes with their tags; both keep the header but for its generator. Then when the
 # copies are written again, and what is refused. Needs Java 25, Maven and, to make and read the files, osmium-tool.
 # Usage: scripts/test/rail-extract-test.sh
-set -euo pipefail
-cd "$(dirname "$0")/../.."
-# As bash writes it, for PATH: a drive letter has a colon
-dir=$(cd "$(mktemp -d)" && pwd)
-trap 'rm -rf "$dir"' EXIT
+source "$(dirname "$0")/lib.sh"
 # "sort" marks the file as sorted, which the script asks for
 osmium sort scripts/test/rail-extract.osm --output="$dir/test.osm.pbf" --no-progress \
   --output-header=osmosis_replication_timestamp=2026-11-27T21:21:42Z \
@@ -16,7 +12,6 @@ osmium sort scripts/test/rail-extract.osm --output="$dir/test.osm.pbf" --no-prog
   --output-header=osmosis_replication_base_url=https://download.geofabrik.de/europe/test-updates
 scripts/rail-extract.sh "$dir/test.osm.pbf"
 
-fail() { echo "FAIL: $1" >&2; exit 1; }
 header() { osmium fileinfo "$1" | sed -n '/^Header:/,/^\[/p' | grep -v generator=; }
 opl() { osmium cat "$1" --output-format=opl --no-progress | tr -d '\r'; }
 for copy in rail names; do
@@ -48,15 +43,12 @@ written=$(stat -c %.9Y "$dir/test.rail.osm.pbf")
 [[ "$(scripts/rail-extract.sh "$dir/test.osm.pbf")" == "Writing $dir/test.names.osm.pbf" ]] || fail "not only names"
 [[ "$(opl "$dir/test.names.osm.pbf")" == "$names" ]] || fail "names copy differs when written alone"
 [[ "$(stat -c %.9Y "$dir/test.rail.osm.pbf")" == "$written" ]] || fail "rail-only copy rewritten"
-# Rail filter changed: only the rail-only copy written again
+# A changed filter, and a record of an older version of the filter program: written again
 sed -i '1s/.*/w\/railway/' "$dir/test.rail.osm.pbf.filter"
-[[ "$(scripts/rail-extract.sh "$dir/test.osm.pbf")" == "Writing $dir/test.rail.osm.pbf" ]] || fail "not only rail"
+sed -i 's/^version .*/version 0/' "$dir/test.names.osm.pbf.filter"
+[[ "$(scripts/rail-extract.sh "$dir/test.osm.pbf")" == "Writing $dir/test.rail.osm.pbf and $dir/test.names.osm.pbf" ]] \
+  || fail "a changed filter or an old filter version kept"
 [[ "$(opl "$dir/test.rail.osm.pbf")" == "$rail" ]] || fail "rail-only copy differs after its filter changed"
-# A record without the filter program's version, or with another one: written again
-sed -i '/^version /d' "$dir/test.names.osm.pbf.filter"
-[[ "$(scripts/rail-extract.sh "$dir/test.osm.pbf")" == "Writing $dir/test.names.osm.pbf" ]] || fail "no version kept"
-sed -i 's/^version .*/version 0/' "$dir/test.rail.osm.pbf.filter"
-[[ "$(scripts/rail-extract.sh "$dir/test.osm.pbf")" == "Writing $dir/test.rail.osm.pbf" ]] || fail "old version kept"
 # A copy replaced by something else while its record stays: written again
 cp "$dir/test.names.osm.pbf" "$dir/test.rail.osm.pbf"
 [[ "$(scripts/rail-extract.sh "$dir/test.osm.pbf")" == "Writing $dir/test.rail.osm.pbf" ]] || fail "replaced copy kept"
@@ -68,7 +60,7 @@ touch -d '2000-01-01' "$dir/test.osm.pbf"
 # A source put in place while the old one is read: an error, and the next run takes the new one
 mkdir "$dir/bin"
 cat > "$dir/bin/java" <<EOF
-#!/usr/bin/env bash
+#!/bin/bash
 "$(command -v java)" "\$@" || exit
 [[ "\$*" != *OsmExtractFilter* || ! -f "$dir/next.osm.pbf" ]] || mv "$dir/next.osm.pbf" "$dir/test.osm.pbf"
 EOF

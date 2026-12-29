@@ -1,6 +1,7 @@
 //! Which departures of a late round lead on: to a station not found yet, within the rides that are left. By then most
 //! stations are found, so few do, and finding them out first takes less time than riding the others.
 
+use std::ops::Range;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering::Relaxed};
 
 use super::turn::{Sliding, Turn, for_each_open};
@@ -8,7 +9,7 @@ use super::trip_days::TripDays;
 use super::{Limits, NOT_FOUND, Reach, raise};
 use crate::search::common::PART_TRIPS;
 use crate::search::lists::{stop_of, trip_of};
-use crate::search::pool::Pool;
+use crate::search::pool::{Pool, lock};
 use crate::search::timetable::{NOT_LEFT, Timetable};
 use crate::search::window::day_shifts;
 use crate::time::SECONDS_PER_DAY;
@@ -62,7 +63,7 @@ struct Leads<'a> {
 impl Reach {
     /// Per station with how many rides more, up to this many, a station not found yet can be reached, by the stop
     /// sequences alone: 0 where it is one itself, FAR where it takes more.
-    pub fn count_rides_to(&mut self, table: &Timetable, pool: &mut Pool, start: usize, rides: usize) {
+    pub fn count_rides_to(&mut self, table: &Timetable, pool: &mut Pool, rides: usize) {
         self.leading.rides_to.clear();
         self.leading.rides_to.extend(self.found_in.iter_mut().map(|round| {
             AtomicU8::new(if *round.get_mut() == NOT_FOUND { 0 } else { FAR })
@@ -70,21 +71,16 @@ impl Reach {
         let rides_to = &self.leading.rides_to;
         for ride in 1..=rides as u8 {
             let is_new = AtomicBool::new(false);
-            pool.for_each(false, table.sequence_start.chunks(SEQUENCES_AT_ONCE).enumerate(), |_, (chunk, starts)| {
-                let next_chunk = table.sequence_start.get((chunk + 1) * SEQUENCES_AT_ONCE);
-                let mut from = starts[0];
-                for &to in starts[1..].iter().chain(next_chunk) {
-                    let mut leads_on = false;
-                    for &station in table.sequence_station[from as usize..to as usize].iter().rev() {
-                        let index = (station & !NOT_LEFT) as usize;
-                        let known = rides_to[index].load(Relaxed);
-                        if leads_on && known == FAR && index != start {
-                            rides_to[index].store(ride, Relaxed);
-                            is_new.store(true, Relaxed);
-                        }
-                        leads_on |= station & NOT_LEFT == 0 && known < ride;
+            for_each_sequence(table, pool, |stops| {
+                let mut leads_on = false;
+                for &station in table.sequence_station[stops].iter().rev() {
+                    let index = (station & !NOT_LEFT) as usize;
+                    let known = rides_to[index].load(Relaxed);
+                    if leads_on && known == FAR {
+                        rides_to[index].store(ride, Relaxed);
+                        is_new.store(true, Relaxed);
                     }
-                    from = to;
+                    leads_on |= station & NOT_LEFT == 0 && known < ride;
                 }
             });
             if !is_new.into_inner() {
@@ -147,7 +143,7 @@ impl Reach {
             };
             let stations = (0..table.station_count).step_by(STATIONS_AT_ONCE);
             pool.for_each(false, stations, |thread, first| {
-                let mut turn = turns[thread].lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                let mut turn = lock(&turns[thread]);
                 for station in first..(first + STATIONS_AT_ONCE).min(table.station_count) {
                     if (1..=ride).contains(&usize::from(leading.rides_to[station].load(Relaxed))) {
                         turn.feed(&leads, station);
@@ -181,25 +177,31 @@ impl Reach {
                 }
             }
         });
-        pool.for_each(false, table.sequence_start.chunks(SEQUENCES_AT_ONCE).enumerate(), |_, (chunk, starts)| {
-            let next_chunk = table.sequence_start.get((chunk + 1) * SEQUENCES_AT_ONCE);
-            let mut from = starts[0] as usize;
-            for &to in starts[1..].iter().chain(next_chunk) {
-                let stops = from..to as usize;
-                from = to as usize;
-                let mut caught = false;
-                for (caught_here, &station) in caught_from[stops.clone()].iter().zip(&table.sequence_station[stops]) {
-                    if caught_here.load(Relaxed) {
-                        caught_here.store(false, Relaxed);
-                        caught = true;
-                    }
-                    if caught {
-                        find(station);
-                    }
+        for_each_sequence(table, pool, |stops| {
+            let mut caught = false;
+            for (caught_here, &station) in caught_from[stops.clone()].iter().zip(&table.sequence_station[stops]) {
+                if caught_here.load(Relaxed) {
+                    caught_here.store(false, Relaxed);
+                    caught = true;
+                }
+                if caught {
+                    find(station);
                 }
             }
         });
     }
+}
+
+/// The stops of every stop sequence, some sequences at a time on each thread.
+fn for_each_sequence(table: &Timetable, pool: &mut Pool, action: impl Fn(Range<usize>) + Sync) {
+    pool.for_each(false, table.sequence_start.chunks(SEQUENCES_AT_ONCE).enumerate(), |_, (chunk, starts)| {
+        let next_chunk = table.sequence_start.get((chunk + 1) * SEQUENCES_AT_ONCE);
+        let mut from = starts[0] as usize;
+        for &to in starts[1..].iter().chain(next_chunk) {
+            action(from..to as usize);
+            from = to as usize;
+        }
+    });
 }
 
 impl Leading {
@@ -256,7 +258,7 @@ impl Turn {
             let shift = day_shift * SECONDS_PER_DAY;
             let mut departures = Sliding::over(&self.waiting, &mut self.from_each_on);
             let from = table.arrivals.first_at(station, (first + shift - limits.max_wait).max(0));
-            for position in from..table.arrivals.range(station).end {
+            for position in from..range.end {
                 let seconds = table.arrivals.seconds(position) - shift;
                 if seconds + limits.min_wait > last {
                     break;

@@ -323,6 +323,22 @@ class DataRefreshTest {
         assertThat(refresh.updateFeeds(List.of(), TODAY)).isEqualTo(DataRefresh.FAILED);
     }
 
+    @Test
+    void checkOfAStoreWithARenamedStopComparesItAndMapsTheOldId() throws Exception {
+        Path served = Files.createDirectories(tempDir.resolve("served"));
+        GtfsTestFixtures.load(served, "zeta");
+        Path built = Files.createDirectories(tempDir.resolve("new"));
+        GtfsTestFixtures.loadEdited(built, "zeta", text -> text.replaceAll("\\bZ8\\b", "Z8N"));
+        ReflectionTestUtils.setField(refresh, "servedStore", served.resolve("gtfs-store.bin"));
+        ReflectionTestUtils.setField(refresh, "engineDirectory", "../engine/target/release");
+
+        assertThat(refresh.check(TODAY)).isEqualTo(DataRefresh.DONE);
+
+        assertThat(built.resolve("moved-stations.tsv")).content().contains("zeta:Z8\tzeta:Z8N");
+        // Under its new ID the station is neither gone nor new
+        assertThat(report()).contains(": ready").doesNotContain("Stations gone", "New stations");
+    }
+
     // state.json outlives the jar that wrote it
     @Test
     void stateWithNumbersThatAreNoLongerKeptIsStillRead() throws Exception {

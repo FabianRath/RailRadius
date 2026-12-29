@@ -5,6 +5,8 @@ import {
     clearDebugTrigger, deleteGtfsCache, fetchCacheStats, fetchGtfsLoadStatus, fetchGtfsStats, fetchUsage,
     reloadGtfs, setDebugTrigger,
 } from './api.js';
+import { showMessage } from './admin-message.js';
+import { initDebugOverlay, startDebugPolling, stopDebugPolling } from './debug.js';
 import { initFeeds, refreshFeedStorage, refreshFeeds } from './feeds.js';
 import { initFeedAlerts, refreshFeedAlerts } from './feed-alerts.js';
 import { initStationSanity, refreshStationSanity } from './station-sanity.js';
@@ -61,6 +63,7 @@ export function initAdminPanel() {
     closeOnBackdropClick(dialog);
     actionButtons.forEach(button => button.addEventListener('click', () => runAction(button)));
     tabs.forEach(tab => tab.addEventListener('click', () => showTab(tab.dataset.tab)));
+    initDebugOverlay();
     initFeeds();
     initFeedAlerts();
     initStationSanity();
@@ -72,11 +75,13 @@ export function initAdminPanel() {
 
 export function showAdminEntry() {
     openButton.hidden = false;
+    startDebugPolling();
 }
 
 export function hideAdminPanel() {
     openButton.hidden = true;
     dialog.close();
+    stopDebugPolling();
 }
 
 function showTab(name) {
@@ -97,21 +102,20 @@ function showNetworkView(name) {
     else showNetworkLandscape();
 }
 
-// The dialog's padding also targets the dialog itself, so the click position decides
 async function runAction(button) {
     const action = ACTIONS[button.dataset.action];
     if (action.confirm && !window.confirm(action.confirm)) return;
     setBusy(true);
-    showOutput(`${button.textContent}…`, false);
+    showMessage(output, `${button.textContent}…`, false);
     // The reload request only answers when it is done, so its progress is polled alongside
     progress.hidden = !action.showsProgress;
     progressBar.value = 0;
     progressText.textContent = 'Starting…';
     const pollTimer = action.showsProgress ? setInterval(refreshProgress, PROGRESS_POLL_INTERVAL_MS) : null;
     try {
-        showOutput(JSON.stringify(await action.run(), null, JSON_INDENT), false);
+        showMessage(output, JSON.stringify(await action.run(), null, JSON_INDENT), false);
     } catch (e) {
-        showOutput(`${button.textContent} failed: ${e.message}`, true);
+        showMessage(output, `${button.textContent} failed: ${e.message}`, true);
     } finally {
         clearInterval(pollTimer);
         if (action.showsProgress) await refreshProgress();
@@ -145,9 +149,4 @@ function renderProgress(status) {
 
 function setBusy(busy) {
     actionButtons.forEach(button => { button.disabled = busy; });
-}
-
-function showOutput(text, isError) {
-    output.textContent = text;
-    output.classList.toggle('is-error', isError);
 }

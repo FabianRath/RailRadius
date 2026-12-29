@@ -7,7 +7,6 @@ import java.util.BitSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
 
 /**
  * Trips of a few days with a wrong time in their feed: faster than any train on a hop that others of the feed cover in
@@ -62,24 +61,19 @@ final class WrongTimes {
         BitSet wrong = new BitSet();
         if (doubtful.isEmpty()) return wrong;
         // A daily train can be several trips, by period or by a clock change, all with the same wrong time
-        Map<Ride, ServiceDays> daysByRide = new HashMap<>();
-        for (int trip = 0; trip < trips.tripCount(); trip++) {
-            ServiceDays days = trips.days(trip);
-            forEachWrongRide(trip, ride -> daysByRide.merge(ride, days, ServiceDays::union));
-        }
+        Map<Ride, BitSet> tripsByRide = new HashMap<>();
         for (int trip = 0; trip < trips.tripCount(); trip++) {
             int current = trip;
-            forEachWrongRide(trip, ride -> {
-                if (isRare(daysByRide.get(ride))) wrong.set(current);
+            forEachLeg(trip, (edge, seconds) -> {
+                if (!doubtful.get(edge) || !isTooFast(edge, seconds)) return;
+                tripsByRide.computeIfAbsent(new Ride(edge, seconds), k -> new BitSet()).set(current);
             });
         }
+        for (BitSet ride : tripsByRide.values()) {
+            ServiceDays days = ride.stream().mapToObj(trips::days).reduce(ServiceDays::union).orElseThrow();
+            if (!RareTrainFilter.runsOftenEnough(days, RareTrainFilter.MIN_RUNNING_DAYS)) wrong.or(ride);
+        }
         return wrong;
-    }
-
-    private void forEachWrongRide(int trip, Consumer<Ride> action) {
-        forEachLeg(trip, (edge, seconds) -> {
-            if (doubtful.get(edge) && isTooFast(edge, seconds)) action.accept(new Ride(edge, seconds));
-        });
     }
 
     private void forEachLeg(int trip, LegConsumer action) {
@@ -91,9 +85,5 @@ final class WrongTimes {
 
     private boolean isTooFast(int edge, int seconds) {
         return StationSanity.fasterThanAnyTrain(metersByEdge[edge], seconds);
-    }
-
-    private static boolean isRare(ServiceDays days) {
-        return days != ServiceDays.EVERY_DAY && days.dayCount() < RareTrainFilter.MIN_RUNNING_DAYS;
     }
 }

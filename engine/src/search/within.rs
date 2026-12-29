@@ -3,9 +3,9 @@
 //! slower journey with fewer changes may have been too long.
 
 use super::boarding::Boardings;
-use super::common::{bits_of, set};
-use super::pool::LANES_PER_THREAD;
-use super::search::{STATIONS_AT_ONCE, Scratch, Search};
+use super::common::{bits_of, set, unset};
+use super::pool::unpoisoned;
+use super::search::{Scratch, Search, board_cuts};
 use super::timetable::NOT_LEFT;
 
 // Boardings before they are ridden: what they reach keeps others from boarding
@@ -47,7 +47,7 @@ impl Search<'_> {
         for station in self.arrived() {
             let Scratch { bounds, states, rides, last, work, boardings, .. } = &mut *self.scratch;
             let round = self.query.round(table, last, rides, Some(states));
-            let work = work[0].get_mut().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let work = unpoisoned(&mut work[0]);
             work.boarder.board_station(&round, station, bounds, &mut boardings[0].all);
             if boardings[0].all.len() >= RIDDEN_AT_ONCE {
                 self.ride_first_list();
@@ -73,16 +73,9 @@ impl Search<'_> {
         let threads = self.scratch.pool.threads();
         for cuts in cuts.chunks(threads * CUTS_PER_THREAD) {
             let Scratch { pool, bounds, states, rides, last, work, boardings, .. } = &mut *self.scratch;
-            if boardings.len() < cuts.len() {
-                boardings.resize_with(cuts.len(), Boardings::default);
-            }
             let round = self.query.round(table, last, rides, Some(states));
-            pool.for_each(false, cuts.iter().zip(boardings), |thread, (cut, boardings)| {
-                let mut work = work[thread].lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-                for &station in cut {
-                    work.boarder.board_station(&round, station, bounds, &mut boardings.all);
-                }
-                boardings.sort_lanes(threads * LANES_PER_THREAD);
+            board_cuts(pool, work, boardings, cuts, |boarder, cut, boardings| {
+                cut.iter().for_each(|&station| boarder.board_station(&round, station, bounds, boardings));
             });
             self.ride_lists(false, false);
             self.scratch.boardings.iter_mut().for_each(Boardings::clear);
@@ -106,15 +99,14 @@ impl Search<'_> {
             }
         }
         let start = self.query.start;
-        arrived[start / 64] &= !(1 << (start % 64));
+        unset(arrived, start);
     }
 
     /// Gives the stations the round's rides reach within the limit, and that have no path, theirs.
     fn find_open_paths(&mut self) -> Vec<u32> {
-        let mut stations = self.arrived();
-        stations.retain(|&station| self.scratch.bounds.is_open(station));
-        let stations: Vec<u32> = stations.into_iter().map(|station| station as u32).collect();
-        let found = self.find_paths(&stations, stations.len() < STATIONS_AT_ONCE * 8);
+        let open = self.arrived().into_iter().filter(|&station| self.scratch.bounds.is_open(station));
+        let stations: Vec<u32> = open.map(|station| station as u32).collect();
+        let found = self.find_paths(&stations);
         found.iter().for_each(|&station| self.scratch.bounds.close(station as usize));
         found
     }

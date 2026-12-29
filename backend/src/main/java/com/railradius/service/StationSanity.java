@@ -228,7 +228,7 @@ public class StationSanity {
             return Optional.of(flag(station, "range", "coordinates out of range"));
         }
         // A station has a country exactly if the borders have one for it
-        if (station.getCountry() != null || countryLocator.countryAt(lat, lon).isPresent()) return Optional.empty();
+        if (station.getCountry() != null) return Optional.empty();
         Optional<String> swapped = Math.abs(lon) <= MAX_LATITUDE_DEG
                 ? countryLocator.countryAt(lon, lat) : Optional.empty();
         return Optional.of(swapped

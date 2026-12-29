@@ -148,6 +148,20 @@ export function feedColours(stationIds, colourCount) {
 }
 
 /**
+ * The links grouped by the colour they are drawn in, each group as consecutive index pairs: first the links between
+ * two colours, then those inside colour 0 to `colourCount` (the shared one of the other feeds).
+ */
+export function linksByColour(edges, colours, colourCount) {
+    const groups = Array.from({ length: colourCount + 2 }, () => []);
+    for (let link = 0; link < edges.length; link += 2) {
+        const from = edges[link];
+        const to = edges[link + 1];
+        groups[colours[from] === colours[to] ? colours[from] + 1 : 0].push(from, to);
+    }
+    return groups.map(pairs => Int32Array.from(pairs));
+}
+
+/**
  * Which labels to draw: `boxes` ({ left, top, right, bottom }) in order of priority, each kept unless it overlaps
  * one kept before it. Returns the kept indices.
  */

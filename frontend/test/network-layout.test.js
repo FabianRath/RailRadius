@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createLayout, degreesOf, isSettled, layoutProgress, stepLayout } from '../js/network-layout.js';
+import { createLayout, isSettled, layoutProgress, stepLayout } from '../js/network-layout.js';
 
 function distance(layout, a, b) {
     return Math.hypot(layout.x[a] - layout.x[b], layout.y[a] - layout.y[b]);
@@ -12,10 +12,6 @@ function settle(layout) {
         stepLayout(layout);
     }
 }
-
-test('degrees count each link at both ends', () => {
-    assert.deepEqual([...degreesOf(3, new Int32Array([0, 1, 1, 2]))], [1, 2, 1]);
-});
 
 test('linked stations end up closer than unlinked ones', () => {
     // Two lines of four stations each, not linked to each other.

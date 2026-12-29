@@ -193,9 +193,9 @@ final class BrowserDataReader {
 
     /** The times of the trips whose events start at tripFirstEvent, as {@link BrowserTripTimes#write} wrote them. */
     private static Times readTimes(BinaryBlocks.Reader in, int[] tripFirstEvent) throws IOException {
-        VarIntReader profileDifferences = new VarIntReader(in.bytes());
+        VarInts.Reader profileDifferences = new VarInts.Reader(in.bytes());
         int[] tripProfile = VarIntReader.readNewOrKnown(in.bytes());
-        VarIntReader baseDifferences = new VarIntReader(in.bytes());
+        VarInts.Reader baseDifferences = new VarInts.Reader(in.bytes());
         List<int[]> profiles = new ArrayList<>();
         int[] evArrSec = new int[tripFirstEvent[tripProfile.length]];
         int[] evDepSec = new int[evArrSec.length];
@@ -222,8 +222,8 @@ final class BrowserDataReader {
                 if (evDepSec[event] != TimetableStore.NO_LEG) previousSeconds = evDepSec[event];
             }
         }
-        profileDifferences.checkAllRead();
-        baseDifferences.checkAllRead();
+        VarIntReader.checkAllRead(profileDifferences);
+        VarIntReader.checkAllRead(baseDifferences);
         return new Times(evArrSec, evDepSec);
     }
 

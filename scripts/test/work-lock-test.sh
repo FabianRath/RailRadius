@@ -2,11 +2,7 @@
 # Checks scripts/lib/work-lock.sh: runs at the same moment go one after the other, a lock whose holder was killed is
 # taken over, what a run starts passes, and every map script waits for the lock of the work folder.
 # Usage: scripts/test/work-lock-test.sh
-set -euo pipefail
-cd "$(dirname "$0")/../.."
-dir=$(mktemp -d)
-trap 'rm -rf "$dir"' EXIT
-fail() { echo "FAIL: $1" >&2; exit 1; }
+source "$(dirname "$0")/lib.sh"
 
 cat > "$dir/count.sh" <<'RUN'
 set -euo pipefail
@@ -35,15 +31,21 @@ for pid in "${pids[@]}"; do wait "$pid" || fail "a run failed"; done
 # While this test holds the work folder, no script gets past the lock: with nothing in the folder they would fail
 mkdir "$dir/work/.lock"
 echo $$ > "$dir/work/.lock/pid"
-for script in map-files rail-tracks station-names; do
-  RAIL_TILES_WORK="$dir/work" timeout 60 "scripts/$script.sh" world > "$dir/$script.log" 2>&1 & run=$!
+scripts=(map-files rail-tracks station-names) runs=()
+for script in "${scripts[@]}"; do
+  RAIL_TILES_WORK="$dir/work" timeout 60 "scripts/$script.sh" world > "$dir/$script.log" 2>&1 & runs+=($!)
+done
+# The others would go on waiting for a folder that the end of this test removes
+stop_all() { kill "${runs[@]}" 2> /dev/null || true; fail "$1"; }
+for i in "${!scripts[@]}"; do
+  script=${scripts[i]} run=${runs[i]}
   # Until it says so, however busy the machine is, or ends without
   until grep -q "Waiting for another run" "$dir/$script.log"; do
-    kill -0 "$run" 2> /dev/null || fail "$script did not wait: $(cat "$dir/$script.log")"
+    kill -0 "$run" 2> /dev/null || stop_all "$script did not wait: $(cat "$dir/$script.log")"
     sleep 0.1
   done
   kill "$run"
-  ! wait "$run" 2> /dev/null || fail "$script ran"
+  ! wait "$run" 2> /dev/null || stop_all "$script ran"
 done
 grep -q 'hold_lock "$WORK/.lock"' scripts/rail-tiles.sh || fail "rail-tiles takes no lock"
 touch "$dir/file"

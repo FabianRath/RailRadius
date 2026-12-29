@@ -3,8 +3,7 @@
 // A line may cover only the part of a train up to a station: a train whose through coaches run on some days only
 // (VNR's MR1 runs to Nanning every day and on to Beijing on Tuesdays and Fridays) is then a trip for its whole run
 // and one for that part, each on its own days.
-import { readFileSync } from 'node:fs';
-import { slugOf } from './stations.mjs';
+import { ruleLines, slugOf } from './stations.mjs';
 
 const DAY_NAMES = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 
@@ -14,9 +13,8 @@ const DAY_NAMES = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
  */
 export function readRunningDays(file, source) {
   const rules = [];
-  for (const line of readFileSync(file, 'utf8').replace(/\r/g, '').split('\n')) {
-    if (line.trim() === '' || line.startsWith('#')) continue;
-    const [lineSource, number, days, lastStop, ...rest] = line.split(';').map(field => field.trim());
+  for (const { line, fields } of ruleLines(file)) {
+    const [lineSource, number, days, lastStop, ...rest] = fields;
     if (!days || rest.length > 0) throw new Error(`Bad line in ${file}: ${line}`);
     if (lineSource === source) rules.push({ number, days: parseDays(days, line), lastStop: lastStop || undefined });
   }

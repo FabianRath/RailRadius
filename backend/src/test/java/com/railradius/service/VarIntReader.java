@@ -1,17 +1,9 @@
 package com.railradius.service;
 
-/** Reads what {@link VarInts} writes, for the tests: the server only writes such numbers, the engine reads them. */
+/** Decodes what {@link VarInts} writes, for the tests: the server only writes the browser file's numbers. */
 final class VarIntReader {
 
-    private static final int PAYLOAD_BITS = 7;
-    private static final int PAYLOAD_MASK = (1 << PAYLOAD_BITS) - 1;
-    private static final int MORE = 1 << PAYLOAD_BITS;
-
-    private final byte[] bytes;
-    private int position;
-
-    VarIntReader(byte[] bytes) {
-        this.bytes = bytes;
+    private VarIntReader() {
     }
 
     static int unzigzag(long code) {
@@ -21,7 +13,7 @@ final class VarIntReader {
     /** What {@link VarInts#bytes} was given. */
     static int[] numbers(byte[] bytes) {
         IntList numbers = new IntList();
-        for (VarIntReader codes = new VarIntReader(bytes); codes.hasNext(); ) numbers.add((int) codes.next());
+        for (VarInts.Reader codes = new VarInts.Reader(bytes); codes.hasNext(); ) numbers.add((int) codes.next());
         return numbers.toArray();
     }
 
@@ -36,25 +28,8 @@ final class VarIntReader {
         return numbers;
     }
 
-    boolean hasNext() {
-        return position < bytes.length;
-    }
-
-    long next() {
-        long value = 0;
-        int shift = 0;
-        byte current;
-        do {
-            if (position == bytes.length) throw new IllegalStateException("Numbers end inside one");
-            current = bytes[position++];
-            value |= (long) (current & PAYLOAD_MASK) << shift;
-            shift += PAYLOAD_BITS;
-        } while ((current & MORE) != 0);
-        return value;
-    }
-
     /** Throws unless every number was read. */
-    void checkAllRead() {
-        if (position != bytes.length) throw new IllegalStateException((bytes.length - position) + " bytes left");
+    static void checkAllRead(VarInts.Reader codes) {
+        if (codes.hasNext()) throw new IllegalStateException("Numbers left unread");
     }
 }

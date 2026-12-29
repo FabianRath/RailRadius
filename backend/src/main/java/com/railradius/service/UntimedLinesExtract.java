@@ -84,7 +84,9 @@ final class UntimedLinesExtract {
         Map<Long, double[][]> track = new HashMap<>();
         for (long wayId : untimedWayIds(byCovered)) {
             int way = Arrays.binarySearch(routes.wayIds(), wayId);
-            if (way >= 0 && routes.track(way).length > 1) track.put(wayId, routes.track(way));
+            if (way < 0) continue;
+            double[][] points = routes.track(way);
+            if (points.length > 1) track.put(wayId, points);
         }
         log.info("Train routes: {}, of them {} without a stop in the extract", routes.routes().size(),
                 routes.routes().stream().filter(route -> route.stops().isEmpty()).count());

@@ -105,8 +105,9 @@ class TrainNameRulesTest {
     }
 
     private static TripInfo info(String source, String number, String headsign, String direction) {
-        return RailTripReader.tripInfo(source, number, null, headsign,
-                new RailTripReader.RailRoute("RB10", direction, null, null, null));
+        return RailTripReader.tripInfo(source, number, null, RailTripReader.shownHeadsign(source, headsign),
+                new RailTripReader.RailRoute("RB10", direction, null, null, null),
+                StationNameVariants::isOnlyAStationWord);
     }
 
     @Test

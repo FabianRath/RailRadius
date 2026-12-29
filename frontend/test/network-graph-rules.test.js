@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    anchoredView, boundsOf, feedColours, findStations, fitView, labelledNodes, nearestNode, neighbourhood,
-    subgraphEdges, uncrowdedLabels, zoomAt,
+    anchoredView, boundsOf, feedColours, findStations, fitView, labelledNodes, linksByColour, nearestNode,
+    neighbourhood, subgraphEdges, uncrowdedLabels, zoomAt,
 } from '../js/network-graph-rules.js';
 
 test('fitted view puts the layout inside the padded canvas', () => {
@@ -98,4 +98,11 @@ test('a clicked station stays under the pointer, at the same zoom or closer in, 
     const turned = anchoredView({ ...fitted, turned: true }, 2, { x: 10, y: -5 }, { x: 300, y: 200 });
     assert.equal(-5 * turned.scale + turned.offsetX, 300);
     assert.equal(10 * turned.scale + turned.offsetY, 200);
+});
+
+test('links are grouped by the colour of their feed, those between two feeds apart, in their order', () => {
+    const edges = Int32Array.from([0, 1, 1, 2, 2, 3, 3, 4, 1, 0]);
+    const groups = linksByColour(edges, Uint8Array.from([0, 0, 1, 1, 2]), 2);
+
+    assert.deepEqual(groups.map(pairs => [...pairs]), [[1, 2, 3, 4], [0, 1, 1, 0], [2, 3], []]);
 });

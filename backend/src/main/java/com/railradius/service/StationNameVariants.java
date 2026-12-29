@@ -26,6 +26,8 @@ final class StationNameVariants {
     private static final Map<String, String> UNSPLIT_LETTERS = Map.of(
             "ß", "ss", "ø", "o", "ł", "l", "đ", "d", "æ", "ae", "œ", "oe", "ı", "i");
     private static final Map<String, String> GERMAN_UMLAUTS = Map.of("ä", "ae", "ö", "oe", "ü", "ue");
+    // Last, as the constructor runs while the class is being set up
+    static final StationNameVariants APP = new StationNameVariants();
 
     private record CityAlias(String localName, Pattern localWord, List<String> translations) {}
 

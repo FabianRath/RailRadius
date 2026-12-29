@@ -17,7 +17,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/lib/backend-jar.sh
-source scripts/lib/work-lock.sh
 PLANETILER_VERSION=0.10.2
 WORK=${RAIL_TILES_WORK:-backend/data/osm-rail}
 OUT=backend/data/rail-tiles.pmtiles
@@ -31,10 +30,10 @@ elif [[ "${1:-}" == world ]]; then
   EXTRACTS="planet"
   INPUT="$WORK/planet.rail.osm.pbf"
   STORE=backend/data/gtfs-store.bin
-  # 3 GB are enough and as fast; the node map and the features go to the work dir, memory-mapped
+  # Planetiler's heap for the planet's rail layer; its node map and features go to the work dir, memory-mapped
   HEAP=4g
 else
-  EXTRACTS="europe/austria europe/hungary europe/slovakia"
+  EXTRACTS=$(printf 'europe/%s ' $DEV_AREA)
   INPUT="$WORK/dev.rail.osm.pbf"
   STORE=backend/data/gtfs-dev-store.bin
   HEAP=2g
@@ -82,7 +81,6 @@ fi
 [[ "${!#}" != extracts ]] || exit 0
 
 jar=$(backend_jar)
-java -Xmx3g -cp "$(native_path "$jar")" -Dloader.main=com.railradius.service.RailTilesBuild \
-  org.springframework.boot.loader.launch.PropertiesLauncher "$(native_path "$STORE")" "$(native_path "$INPUT")" \
-  "$(native_path "$JAR")" "$bounds" "$HEAP" "$OUT" backend/data/untimed-lines.json
+java_tool "$jar" RailTilesBuild -Xmx3g "$(native_path "$STORE")" "$(native_path "$INPUT")" "$(native_path "$JAR")" \
+  "$bounds" "$HEAP" "$OUT" backend/data/untimed-lines.json
 echo "Rail tiles in $OUT: $(du -h "$OUT" | cut -f1)"

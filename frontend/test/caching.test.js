@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { posix } from 'node:path';
 import test from 'node:test';
 
 const VENDOR_CACHE = '../../backend/src/main/java/com/railradius/config/WebConfig.java';
@@ -32,14 +33,25 @@ test('admin panel stays out of the eager main module graph', async () => {
     assert.match(main, /import\(['"]\.\/admin-panel\.js['"]\)/);
 });
 
-test('index preloads only the direct first-load module wave', async () => {
+/** The files main.js imports, directly or through others: what a page needs before it can start. */
+async function moduleGraph() {
+    const graph = new Set(['js/main.js']);
+    // A Set's loop also visits what is added while it runs
+    for (const module of graph) {
+        // The vendored bundle is minified and imports no other module
+        if (module.startsWith('vendor/')) continue;
+        const text = await readFile(new URL(`../${module}`, import.meta.url), 'utf8');
+        for (const [, path] of text.matchAll(/^(?:import|export)\s(?:[^;]*?\sfrom\s+)?'(\.[^']+)'/gm)) {
+            graph.add(posix.join(posix.dirname(module), path));
+        }
+    }
+    return graph;
+}
+
+test('index preloads exactly the modules main.js needs, so none is found only after another has loaded', async () => {
     const index = await readFile(new URL('../index.html', import.meta.url), 'utf8');
     const hints = [...index.matchAll(/<link rel="modulepreload" href="([^"]+)">/g)]
         .map(match => match[1]);
 
-    assert.ok(hints.includes('js/main.js'));
-    assert.ok(hints.includes('js/map.js'));
-    assert.ok(hints.includes('js/api.js'));
-    assert.ok(!hints.includes('js/admin-panel.js'));
-    assert.ok(hints.length < 30);
+    assert.deepEqual(hints.toSorted(), [...await moduleGraph()].toSorted());
 });

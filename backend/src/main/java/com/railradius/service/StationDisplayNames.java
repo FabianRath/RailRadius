@@ -31,7 +31,6 @@ class StationDisplayNames {
     private static final double SAME_NAME_RADIUS_DEG = 0.2;
     private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+");
 
-    private final StationNameRules rules = new StationNameRules();
 
     /** Station ID → the name to show, for those of the stations whose own name is another one. */
     Map<String, String> of(RailNetwork network, List<Station> stations) {
@@ -73,7 +72,7 @@ class StationDisplayNames {
     }
 
     private String cleaned(Station stop) {
-        return rules.apply(StopIds.source(stop.getId()), stop.getName());
+        return StationNameRules.APP.apply(StopIds.source(stop.getId()), stop.getName());
     }
 
     /** Whether the stop is of a feed at home in the station's country. */

@@ -83,8 +83,8 @@ class FeedGate {
 
     private Optional<String> change(FeedComparison comparison, FeedTimespan download, FeedTimespan current,
                                   LocalDate today) {
-        TrainOutlook now = thinningCheck.outlook(current, today);
-        TrainOutlook ahead = thinningCheck.outlook(download, today);
+        TrainOutlook now = ThinningCheck.outlook(current, today);
+        TrainOutlook ahead = ThinningCheck.outlook(download, today);
         double trainsShare = (double) comparison.trainDaysAfter() / comparison.trainDaysBefore();
         if (trainsShare < MIN_TRAINS_SHARE) {
             return Optional.of("The download has only " + comparison.trainsPerDayAfter() + " trains a day in the next "

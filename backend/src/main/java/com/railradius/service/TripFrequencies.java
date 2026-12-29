@@ -1,7 +1,5 @@
 package com.railradius.service;
 
-import com.railradius.util.GtfsTime;
-
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -17,11 +15,8 @@ import java.util.zip.ZipFile;
  */
 record TripFrequencies(Map<String, List<Integer>> departuresByTrip) {
 
-    static final TripFrequencies NONE = new TripFrequencies(Map.of());
-
     /** The windows of the feed's trips, by raw trip ID; none without a frequencies.txt. */
     static TripFrequencies load(ZipFile zipFile) throws IOException {
-        if (GtfsCsvReader.findEntry(zipFile, "frequencies.txt").isEmpty()) return NONE;
         Map<String, List<Integer>> departures = new HashMap<>();
         try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "frequencies.txt")) {
             int tripCol = csv.column("trip_id");
