@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.dto.AppliedStationOverride;
 import com.railradius.model.Station;
 import com.railradius.util.StopIds;
 import org.junit.jupiter.api.Test;
@@ -350,5 +351,22 @@ class StationMergeRulesTest {
                 .values().stream()
                 .map(together -> together.stream().map(Station::getName).sorted().collect(Collectors.joining("+")))
                 .sorted().toList();
+    }
+
+    @Test
+    void mergesByHandThatFormAChainEndAtItsLastStationInEitherOrder() throws IOException {
+        Station first = stop("a:1", "Uno", 0);
+        Station second = stop("a:2", "Due", 10_000);
+        Station third = stop("a:3", "Tre", 20_000);
+        TestNetwork network = TestNetwork.of(first, second, third);
+        // The later link of the chain first
+        for (Station[] line : List.of(new Station[] {second, third}, new Station[] {first, second})) {
+            network.built().addAppliedOverride(AppliedStationOverride.builder().stopId(line[0].getId())
+                    .action("merge").mergedInto(line[1].getId()).build());
+        }
+
+        deduplicate(network);
+
+        assertThat(List.of("a:1", "a:2")).allMatch(id -> network.built().stationOf(id).equals("a:3"));
     }
 }

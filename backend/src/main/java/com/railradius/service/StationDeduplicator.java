@@ -98,12 +98,20 @@ public class StationDeduplicator {
         log.info("  Deduplication complete: {} total stations merged", merges.aliasToCanonical().size());
     }
 
-    /** Folds each stop that {@code station-overrides.txt} merges into the station it names, which stays canonical. */
+    /**
+     * Folds each stop that {@code station-overrides.txt} merges into the station it names, which stays canonical; if
+     * that one is merged by hand too, into the station at the end of the chain, so the order of the lines is free.
+     */
     private static void mergeByOverride(RailNetwork network, StationMerges merges) {
+        Map<String, String> byHand = network.appliedOverrides().stream()
+                .filter(applied -> "merge".equals(applied.getAction())
+                        && network.getStation(applied.getMergedInto()) != null)
+                .collect(Collectors.toMap(AppliedStationOverride::getStopId, AppliedStationOverride::getMergedInto,
+                        (first, second) -> second));
         for (AppliedStationOverride merge : network.appliedOverrides()) {
             if (!"merge".equals(merge.getAction())) continue;
             Station stop = network.getStation(merge.getStopId());
-            Station station = network.getStation(merge.getMergedInto());
+            Station station = network.getStation(RailNetwork.canonicalOf(merge.getMergedInto(), byHand));
             if (stop == null || station == null) {
                 log.warn("  Station override merge {} -> {}: no such station, skipped", merge.getStopId(),
                         merge.getMergedInto());
