@@ -3,6 +3,7 @@ package com.railradius.service;
 import com.railradius.dto.OperatorEnd;
 import com.railradius.model.Station;
 import com.railradius.util.ContentVersion;
+import com.railradius.util.PartFiles;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -11,7 +12,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -46,7 +46,6 @@ public class BinaryCacheStore {
     static final int FORMAT_VERSION = 11;
 
     private static final long BYTES_PER_MB = 1024 * 1024;
-    private static final String PART_SUFFIX = ".part";
     // Large, so a hard disk that also feeds the parsing seeks less
     private static final int HASH_CHUNK_BYTES = 1 << 20;
     private static final String HASH_ALGORITHM = "SHA-256";
@@ -98,7 +97,7 @@ public class BinaryCacheStore {
      * takes the place of the one before only after {@code check}, which throws if the data must not be used.
      */
     void save(BinaryCacheData data, List<Path> inputFiles, ZipsHash zipsHash, Runnable check) {
-        Path part = file.resolveSibling(file.getFileName() + PART_SUFFIX);
+        Path part = PartFiles.partOf(file);
         long startMs = System.currentTimeMillis();
         Optional<byte[]> hash = writePart(data, inputFiles, zipsHash, part);
         try {
@@ -110,7 +109,7 @@ public class BinaryCacheStore {
         if (hash.isEmpty()) return;
         try {
             // A server never sees a half-written file
-            Files.move(part, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            PartFiles.moveOver(part, file);
             BuildInfo.write(file, hash.get(), inputFiles);
             log.info("Binary cache saved to {} in {} ms ({} MB)", file, System.currentTimeMillis() - startMs,
                     Files.size(file) / BYTES_PER_MB);

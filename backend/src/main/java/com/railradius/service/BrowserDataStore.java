@@ -2,6 +2,7 @@ package com.railradius.service;
 
 import com.railradius.util.BestGzipOutputStream;
 import com.railradius.util.ContentVersion;
+import com.railradius.util.PartFiles;
 import com.railradius.util.Step;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -15,7 +16,6 @@ import java.io.UncheckedIOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.util.ArrayList;
@@ -39,7 +39,6 @@ public class BrowserDataStore {
 
     private static final String FILE_PREFIX = "browser-data-";
     private static final String FILE_SUFFIX = ".bin.gz";
-    private static final String PART_SUFFIX = ".part";
 
     /**
      * A built file: its region's name, version, where it is, its gzipped size and the region's west, south, east and
@@ -137,13 +136,13 @@ public class BrowserDataStore {
     }
 
     private Published write(ServedGraph served, StoreRegion region, List<FeedTimespan> feeds) throws IOException {
-        Path raw = Files.createTempFile(directory, FILE_PREFIX, PART_SUFFIX);
-        Path gzipped = Files.createTempFile(directory, FILE_PREFIX, FILE_SUFFIX + PART_SUFFIX);
+        Path raw = Files.createTempFile(directory, FILE_PREFIX, PartFiles.SUFFIX);
+        Path gzipped = Files.createTempFile(directory, FILE_PREFIX, FILE_SUFFIX + PartFiles.SUFFIX);
         try {
             BrowserDataFile.write(served, region, feeds, raw);
             String version = gzip(raw, gzipped);
             Path file = directory.resolve(FILE_PREFIX + version + FILE_SUFFIX);
-            Files.move(gzipped, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            PartFiles.moveOver(gzipped, file);
             return new Published(region.name(), version, file, Files.size(file), region.bounds(served));
         } finally {
             Files.deleteIfExists(raw);

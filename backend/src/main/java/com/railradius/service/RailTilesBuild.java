@@ -1,12 +1,12 @@
 package com.railradius.service;
 
+import com.railradius.util.PartFiles;
 import com.railradius.util.Step;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -22,7 +22,6 @@ public final class RailTilesBuild {
     private static final Path UNTIMED_SCHEMA = Path.of("scripts/untimed-tiles.yml");
     // Enough for the world's untimed lines
     private static final String UNTIMED_HEAP = "3g";
-    private static final String PART_SUFFIX = ".part";
 
     private RailTilesBuild() {
     }
@@ -69,10 +68,10 @@ public final class RailTilesBuild {
             log.info("Rail tiles in {} are up to date", tiles);
             return;
         }
-        Path part = tiles.resolveSibling(tiles.getFileName() + PART_SUFFIX);
+        Path part = PartFiles.partOf(tiles);
         TileLayers.join(railLayer, untimedLayer, part);
         // Moved over the served file at the end, so the backend never serves half a tileset
-        Files.move(part, tiles, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        PartFiles.moveOver(part, tiles);
         // After the move, so build info never describes a file that is not in place (#156)
         BuildInfo.write(tiles, JsonFiles.contentHash(tiles), inputs);
         stamp.write(files, LocalDate.MAX);

@@ -1,13 +1,13 @@
 package com.railradius.service;
 
 import com.railradius.util.ContentVersion;
+import com.railradius.util.PartFiles;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -27,7 +27,6 @@ import java.util.Map;
 final class BuildStamp {
 
     private static final String SUFFIX = ".stamp";
-    private static final String PART_SUFFIX = ".part";
     private static final String SEPARATOR = "\t";
     private static final int BUFFER_BYTES = 1 << 20;
 
@@ -87,9 +86,9 @@ final class BuildStamp {
     }
 
     private static void write(Path stampFile, List<String> lines) throws IOException {
-        Path part = stampFile.resolveSibling(stampFile.getFileName() + PART_SUFFIX);
+        Path part = PartFiles.partOf(stampFile);
         Files.write(part, lines);
-        Files.move(part, stampFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        PartFiles.moveOver(part, stampFile);
     }
 
     private static Path fileOf(Path file) {

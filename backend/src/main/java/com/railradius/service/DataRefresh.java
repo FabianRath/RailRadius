@@ -9,6 +9,7 @@ import com.railradius.service.FeedRegistry.FeedSource;
 import com.railradius.service.FeedRegistry.FeedUrl;
 import com.railradius.util.ContentVersion;
 import com.railradius.util.FeedFiles;
+import com.railradius.util.PartFiles;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -173,7 +174,7 @@ class DataRefresh {
         Path held = heldZip(feed.source());
         // A run cut off after a zip was taken over leaves the state from before
         RefreshState.Feed before = last.held() && !Files.exists(held) ? withoutProblem(last) : last;
-        Path download = held.resolveSibling(held.getFileName() + ".part");
+        Path download = PartFiles.partOf(held);
         Files.createDirectories(held.getParent());
         List<String> problems = new ArrayList<>();
         try {

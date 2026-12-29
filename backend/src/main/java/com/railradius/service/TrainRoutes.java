@@ -1,11 +1,10 @@
 package com.railradius.service;
 
+import com.railradius.util.PartFiles;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -40,7 +39,6 @@ record TrainRoutes(List<Route> routes, long[] wayIds, int[] wayStart, int[] latE
     }
 
     private static final String SUFFIX = ".routes";
-    private static final String PART_SUFFIX = ".part";
     private static final int FORMAT_VERSION = 1;
     private static final String ROUTE = "route";
     private static final String TRAIN = "train";
@@ -164,7 +162,7 @@ record TrainRoutes(List<Route> routes, long[] wayIds, int[] wayStart, int[] latE
         }
         List<UntimedLineData.Stop> stops = routes.stream().flatMap(route -> route.stops().stream()).toList();
         int[] stopNames = stops.stream().mapToInt(stop -> strings.index(stop.name())).toArray();
-        Path part = file.resolveSibling(file.getFileName() + PART_SUFFIX);
+        Path part = PartFiles.partOf(file);
         try (BinaryBlocks.Writer out = new BinaryBlocks.Writer(part, FORMAT_VERSION,
                 new byte[BinaryBlocks.HASH_BYTES])) {
             strings.writeTo(out);
@@ -181,7 +179,7 @@ record TrainRoutes(List<Route> routes, long[] wayIds, int[] wayStart, int[] latE
             out.ints(latE7);
             out.ints(lonE7);
         }
-        Files.move(part, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        PartFiles.moveOver(part, file);
     }
 
     private static TrainRoutes read(Path file) throws IOException {

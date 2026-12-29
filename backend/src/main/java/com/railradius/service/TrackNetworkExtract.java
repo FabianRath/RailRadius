@@ -1,12 +1,12 @@
 package com.railradius.service;
 
+import com.railradius.util.PartFiles;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
@@ -47,7 +47,6 @@ public final class TrackNetworkExtract {
     private static final String SERVICE = "service";
     // Below every edge, so it sorts first
     private static final long NO_EDGE = -1;
-    private static final String PART_SUFFIX = ".part";
 
     private TrackNetworkExtract() {
     }
@@ -94,11 +93,11 @@ public final class TrackNetworkExtract {
         }
         long startMs = System.currentTimeMillis();
         TrackNetwork.Track track = extract(sources);
-        Path part = file.resolveSibling(file.getFileName() + PART_SUFFIX);
+        Path part = PartFiles.partOf(file);
         byte[] hash = hash(inputs);
         track.write(part, hash);
         // A start never reads half a network
-        Files.move(part, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        PartFiles.moveOver(part, file);
         BuildInfo.write(file, hash, inputs);
         stamp.write(files, LocalDate.MAX);
         log.info("Track network: {} points, {} junctions, {} chains from {} extracts in {} s", track.latE7().length,

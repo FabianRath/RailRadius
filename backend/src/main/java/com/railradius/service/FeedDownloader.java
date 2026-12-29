@@ -3,6 +3,7 @@ package com.railradius.service;
 import com.railradius.service.FeedRegistry.FeedSource;
 import com.railradius.service.FeedRegistry.FeedUrl;
 import com.railradius.util.FeedFiles;
+import com.railradius.util.PartFiles;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -61,7 +62,6 @@ public class FeedDownloader {
             List.of("stops.txt", "stop_times.txt", "trips.txt", "routes.txt");
     // An error text can quote the address, such as a redirect's: it may hold a key and is not published
     private static final Pattern URL = Pattern.compile("\\b[a-z]+://\\S+", Pattern.CASE_INSENSITIVE);
-    private static final String PART_SUFFIX = ".part";
     static final String PREVIOUS_DIRECTORY = "previous";
 
     // Fills in ${...} settings in feed headers, so credentials stay out of gtfs-feeds.txt
@@ -103,7 +103,7 @@ public class FeedDownloader {
     Replacement replace(FeedSource feed, Path target, LocalDate today) throws IOException, InterruptedException {
         // A fresh checkout has no GTFS directory yet
         Files.createDirectories(target.getParent());
-        Path download = target.resolveSibling(target.getFileName() + PART_SUFFIX);
+        Path download = PartFiles.partOf(target);
         List<String> rejections = new ArrayList<>();
         try {
             for (FeedUrl registered : feed.urls()) {
@@ -180,7 +180,7 @@ public class FeedDownloader {
             for (FeedBundle.Part part : parts) {
                 String partSource = FeedFiles.partSource(source, part.name());
                 Path partTarget = target.resolveSibling(FeedFiles.zipName(partSource));
-                Path file = partTarget.resolveSibling(partTarget.getFileName() + PART_SUFFIX);
+                Path file = PartFiles.partOf(partTarget);
                 boolean isRail = false;
                 try {
                     FeedBundle.extract(zipFile, part, file);
