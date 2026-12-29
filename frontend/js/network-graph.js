@@ -196,7 +196,7 @@ function showNeighbourhood(centre, anchor = null) {
     const reached = neighbourhood(network.adjacency, centre, depth);
     const others = reached.nodes.length - 1;
     const allReached = reached.depth < depth ? ', no station lies further out' : '';
-    display(layOut({
+    showWhenLaidOut(layOut({
         nodes: reached.nodes,
         edges: subgraphEdges(network.edges, network.stations.length, reached.nodes),
         centre: 0,
@@ -218,15 +218,15 @@ function showWholeNetwork() {
         centre: -1,
         title: `Whole network: ${network.stations.length.toLocaleString()} stations`,
     }, WHOLE_NETWORK_START_ALPHA);
-    display(whole, null);
+    showWhenLaidOut(whole, null);
 }
 
 /** Shows `part` once its layout has settled; until then the graph shown before stays and the status counts up. */
-function display(part, anchor) {
+function showWhenLaidOut(part, anchor) {
     if (laying && laying !== whole && laying !== part) laying.worker.terminate();
     laying = null;
     part.anchor = anchor;
-    if (part.positions.length > 0) {
+    if (part.positions) {
         show(part);
         return;
     }
@@ -240,7 +240,7 @@ function layOut(part, startAlpha) {
     part.adjacency = adjacencyOf(part.degrees, part.edges);
     Object.assign(part, feedColours(part.nodes.map(node => network.stations[node].id), FEED_COLOURS.length));
     part.linkGroups = linksByColour(part.edges, part.colours, FEED_COLOURS.length);
-    part.positions = new Float32Array(0);
+    part.positions = null;
     part.progress = 0;
     part.view = null;
     part.worker = new Worker(new URL('./network-layout-worker.js', import.meta.url), { type: 'module' });

@@ -26,8 +26,6 @@ async function handle(request) {
         case 'load': return loadTimetable(request);
         case 'search': return search(request);
         case 'rides': return rides(request);
-        // Asked after its load by a page from before a load answered them (a deploy since it opened)
-        case 'stations': return JSON.parse(engine.stations());
         default: throw new Error(`Unknown request ${request.type}`);
     }
 }
