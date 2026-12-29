@@ -84,6 +84,24 @@ class GtfsDataServiceTest {
         assertThat(service.getCacheStats()).containsEntry("dataLoaded", false);
     }
 
+    @Test
+    void aLoadThatTheSearchCannotTakeKeepsTheSanityReportOfTheOneBefore(@TempDir Path dir) throws Exception {
+        TransitGraph graph = new TransitGraph();
+        GtfsDataService service = GtfsTestFixtures.dataService(dir, graph, "zeta");
+        GtfsStoreBuilder builder = (GtfsStoreBuilder) ReflectionTestUtils.getField(service, "storeBuilder");
+        StationSanity sanity = (StationSanity) ReflectionTestUtils.getField(builder, "stationSanity");
+        ReflectionTestUtils.setField(builder, "engineLimits", new EngineLimits((NativeEngine) null) {
+            @Override
+            void check(TimetableStore store, int todayEpochDay) {
+                throw new IllegalStateException("too many trips");
+            }
+        });
+
+        assertThatThrownBy(service::loadFromFiles).isInstanceOf(IllegalStateException.class);
+
+        assertThat(sanity.report().getLoadedAt()).isNull();
+    }
+
     // S21: the binary cache is all a start needs; with it, the zips are not read
     @Test
     void aLoadFromTheZipsWritesTheBinaryCacheTheNextStartReads(@TempDir Path dir) throws Exception {
