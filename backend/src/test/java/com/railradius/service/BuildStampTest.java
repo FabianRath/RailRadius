@@ -101,4 +101,13 @@ class BuildStampTest {
         Files.writeString(file, content);
         Files.setLastModifiedTime(file, FileTime.from(Instant.now().plusSeconds(60)));
     }
+
+    @Test
+    void anEmptyOrZeroedStampNeedsABuild() throws IOException {
+        for (String damaged : new String[] {"", "\0\0\0\0"}) {
+            Files.writeString(tempDir.resolve("network.bin.stamp"), damaged);
+
+            assertThat(stamp("de,en", extract, other).isOf(built, TODAY)).isFalse();
+        }
+    }
 }
