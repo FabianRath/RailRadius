@@ -120,7 +120,7 @@ pub fn read(bytes: &[u8]) -> Result<PackedTrips<'_>, String> {
     {
         return Err("Not as many of each number as there are trips".to_string());
     }
-    let trips = PackedTrips {
+    Ok(PackedTrips {
         station_count: stations.len(),
         event_count,
         sequence_start,
@@ -136,8 +136,7 @@ pub fn read(bytes: &[u8]) -> Result<PackedTrips<'_>, String> {
         day_patterns,
         trip_day_pattern,
         trip_quality,
-    };
-    Ok(trips)
+    })
 }
 
 impl Source for PackedTrips<'_> {

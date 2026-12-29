@@ -293,7 +293,7 @@ class GtfsDataServiceTest {
     @Test
     void tripsWhoseStopTimesAreScatteredStayWhole() {
         assertThat(TestNetwork.stopsOnTrip(network, "beta:U2")).containsExactly("beta:B1", "beta:B2");
-        assertThat(TestNetwork.connections(network, "beta:B1", "beta:B2")).hasSize(3);
+        assertThat(TestNetwork.legs(network, "beta:B1", "beta:B2")).hasSize(3);
     }
 
     @Test
@@ -564,7 +564,7 @@ class GtfsDataServiceTest {
 
     private static Optional<TestNetwork.Leg> connection(RailNetwork network, String fromId, String toId,
                                                          String tripId) {
-        return TestNetwork.connections(network, fromId, toId).stream()
+        return TestNetwork.legs(network, fromId, toId).stream()
                 .filter(c -> c.tripId().equals(tripId)).findFirst();
     }
 }

@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static com.railradius.service.GtfsTestFixtures.VISITOR;
+import static com.railradius.service.GtfsTestFixtures.request;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
@@ -50,7 +51,10 @@ class ReachabilityServiceTest {
     private static TransitGraph shared(String... feeds) throws Exception {
         String key = String.join("+", feeds);
         TransitGraph graph = GRAPHS.get(key);
-        if (graph == null) GRAPHS.put(key, graph = GtfsTestFixtures.load(tempDir.resolve(key), feeds));
+        if (graph == null) {
+            graph = GtfsTestFixtures.load(tempDir.resolve(key), feeds);
+            GRAPHS.put(key, graph);
+        }
         return graph;
     }
 
@@ -571,10 +575,6 @@ class ReachabilityServiceTest {
         return station.getRunningDays().getWeekdays();
     }
 
-    static SearchRequest request(String start, int maxTransfers, int minTransferMins,
-                                               int maxTransferMins, Double maxJourneyHours) {
-        return new SearchRequest(start, maxTransfers, minTransferMins, maxTransferMins, maxJourneyHours, null, null);
-    }
 
     private static ReachabilityService service(TransitGraph graph) {
         return GtfsTestFixtures.reachabilityService(graph);

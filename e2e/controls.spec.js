@@ -28,11 +28,15 @@ async function watchMap(page) {
     });
 }
 
+async function journeyTo(page, stationId) {
+    const query = new URLSearchParams({ stationId: START_ID, maxTransfers: '2', targetId: stationId });
+    return (await page.request.get(`/api/reachability/journey?${query}`)).json();
+}
+
 /** Where the station's drawn dot lies on the screen, once the map has come to rest with it. */
 async function dotPosition(page, stationId) {
-    const query = new URLSearchParams({ stationId: START_ID, maxTransfers: '2', targetId: stationId });
     // The journey says where the station lies: the station lookup knows only those trains leave from
-    const station = await (await page.request.get(`/api/reachability/journey?${query}`)).json();
+    const station = await journeyTo(page, stationId);
     const find = () => page.evaluate(({ lngLat, id }) => {
         const map = window.testMap;
         const point = map.project(lngLat);
@@ -105,8 +109,7 @@ test('an open journey draws only its own stops, and closing it brings the others
         return drawn.includes(shownId) && !drawn.includes(otherId);
     }).toBe(true);
 
-    const query = new URLSearchParams({ stationId: START_ID, maxTransfers: '2', targetId: otherId });
-    const hidden = await (await page.request.get(`/api/reachability/journey?${query}`)).json();
+    const hidden = await journeyTo(page, otherId);
     const at = await page.evaluate(({ longitude, latitude }) => {
         const point = window.testMap.project([longitude, latitude]);
         const box = window.testMap.getCanvas().getBoundingClientRect();

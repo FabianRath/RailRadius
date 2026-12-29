@@ -40,8 +40,9 @@ const reachableFeatures = LEVELS.map(() => []);
 const levelsToRender = new Set();
 // The stops of the shown journey as a Set, or null without one
 let shownStopIds = null;
-// The levels whose reachable dots are see-through, and those to change (hidden while a journey is shown) once the source
-// that takes over has loaded: no frame is without the journey's stops, or shows the dots of the search before again
+// The levels whose reachable dots are see-through, and those to change (hidden while a journey is shown) once the
+// source that takes over has loaded: no frame is without the journey's stops, or shows the dots of the search before
+// again
 const seeThroughLevels = new Set();
 const pendingLevels = new Set();
 let hoveredStopId = null;
@@ -142,13 +143,13 @@ function dotRadiusExpression(level, scale) {
 function bindPointer() {
     // A tap opens the station at once, and the mouse events a tap fakes would leave its name standing
     const hovers = !isTouchScreen();
-    function point(hits, at) {
+    function showUnderPointer(hits, at) {
         map.getCanvas().style.cursor = hits.length > 0 ? 'pointer' : '';
         const stations = hovers ? hits.filter(hit => hit.layer.id !== DEBUG_LAYER) : [];
         setHoveredStation(stations.length > 0 ? nearestFeature(stations, at) : null);
     }
-    map.on('mousemove', e => point(pointsAt(e.point), e.point));
-    map.on('mouseout', () => point([]));
+    map.on('mousemove', e => showUnderPointer(pointsAt(e.point), e.point));
+    map.on('mouseout', () => showUnderPointer([]));
 }
 
 /** The dots and debug dots at the screen position. */

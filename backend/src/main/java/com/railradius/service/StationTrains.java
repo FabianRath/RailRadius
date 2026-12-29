@@ -159,16 +159,15 @@ final class StationTrains {
                 }
             }
         }
-        Set<Integer> paired = new HashSet<>();
-        pairs.forEach(pair -> {
-            paired.add(pair.station());
-            paired.add(pair.other());
-        });
         // Sets, not bits by trip: a bit set is as long as the highest trip number at its station
         Map<Integer, Set<Integer>> trips = new HashMap<>();
+        pairs.forEach(pair -> {
+            trips.put(pair.station(), new HashSet<>());
+            trips.put(pair.other(), new HashSet<>());
+        });
         for (int event = 0; event < eventStation.length; event++) {
-            if (!paired.contains(eventStation[event])) continue;
-            trips.computeIfAbsent(eventStation[event], station -> new HashSet<>()).add(eventTrip[event]);
+            Set<Integer> atStation = trips.get(eventStation[event]);
+            if (atStation != null) atStation.add(eventTrip[event]);
         }
         pairs.removeIf(pair -> !Collections.disjoint(trips.get(pair.station()), trips.get(pair.other())));
         return pairs;

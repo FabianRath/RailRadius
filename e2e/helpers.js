@@ -51,7 +51,7 @@ export async function holdBack(page, url, options) {
     };
 }
 
-/** Resolves once the engine holds a region, so that the searches from then on run in the browser. Ask before opening. */
+/** Resolves once the engine holds a region, so that searches from then on run in the browser. Ask before opening. */
 export function engineLoaded(page) {
     return page.waitForEvent('console', message => message.text().startsWith('Searches now run'));
 }

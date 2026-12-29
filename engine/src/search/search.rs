@@ -1,6 +1,6 @@
-//! Each station's path with the fewest changes, round by round, one per change. A ride is its departure, the ride before it,
-//! where that one was left and its journey's start; arrivals are read back from the rides of the last round when a
-//! station needs them.
+//! Each station's path with the fewest changes, round by round, one per change. A ride is its departure, the ride
+//! before it, where that one was left and its journey's start; arrivals are read back from the rides of the last round
+//! when a station needs them.
 //!
 //! Without a journey limit, [`Reach`] first finds which departures such paths need, by days alone. The rounds here then
 //! look at those only: a day a stop was reached on in an earlier round is settled there, as whatever follows depends
@@ -178,19 +178,19 @@ impl Rounds {
             scratch.finish();
             return None;
         }
-        let direct = self.direct_first && self.next == 0;
-        let mut search = if self.next == 0 || self.direct_first && self.next == 1 {
-            let query = if direct { Query { max_transfers: 0, ..self.query } } else { self.query };
-            Search::start(table, scratch, query)
-        } else {
-            Search { table, scratch, query: self.query, round: self.next }
+        let mut search = match self.next {
+            0 if self.direct_first => Search::start(table, scratch, Query { max_transfers: 0, ..self.query }),
+            0 => Search::start(table, scratch, self.query),
+            1 if self.direct_first => {
+                // The whole search goes over the direct one's round again
+                let mut search = Search::start(table, scratch, self.query);
+                search.next_round();
+                search
+            }
+            round => Search { table, scratch, query: self.query, round },
         };
-        // The whole search goes over the direct one's round again
-        while search.round < self.next {
-            search.next_round();
-        }
         let found = if search.has_next_round() { search.next_round() } else { Vec::new() };
-        if direct {
+        if self.next == 0 && self.direct_first {
             search.scratch.finish();
         }
         self.next += 1;

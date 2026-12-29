@@ -47,7 +47,7 @@ test('the form, the server and the engine allow the same changes, waits and jour
         { min: javaNumber('MIN_JOURNEY_HOURS'), max: javaNumber('MAX_JOURNEY_HOURS') });
 });
 
-test('the page, the server and the engine agree on the four weeks and on the clock that says what today is', async () => {
+test('the page, server and engine agree on the four weeks and on the clock that says what today is', async () => {
     const page = [await read('frontend/js/running-days.js')];
     const days = javaNumber('FOUR_WEEKS_DAYS');
 
@@ -113,7 +113,7 @@ test('the page writes no localStorage key beyond theme, language, hint and data 
     assert.equal(declared(page, /const VERSION_KEY_PREFIX = '([^']+)';/), 'railradius.browserDataVersion');
 });
 
-// data-refresh.sh shows the owner why a step failed by grepping the log for these messages; its test uses a stand-in java
+// data-refresh.sh shows the owner why a step failed by grepping the log for these messages; its test stubs java
 test('the messages data-refresh.sh greps out of the log are the ones the server writes', async () => {
     const script = await read('scripts/data-refresh.sh');
     const stepFailed = new RegExp(declared([script], /grep -oE '(Data refresh failed[^']*)'/));

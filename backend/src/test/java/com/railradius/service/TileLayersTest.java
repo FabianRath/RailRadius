@@ -1,6 +1,5 @@
 package com.railradius.service;
 
-import java.util.ArrayList;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -10,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
 import java.util.zip.GZIPInputStream;
@@ -86,7 +86,8 @@ class TileLayersTest {
         try (FileChannel channel = FileChannel.open(joinedFile())) {
             List<String> texts = new ArrayList<>();
             for (PmTiles.Entry entry : archive.entries()) {
-                try (GZIPInputStream in = new GZIPInputStream(new ByteArrayInputStream(archive.bytes(channel, entry)))) {
+                byte[] gzipped = archive.bytes(channel, entry);
+                try (GZIPInputStream in = new GZIPInputStream(new ByteArrayInputStream(gzipped))) {
                     texts.add(new String(in.readAllBytes(), StandardCharsets.UTF_8));
                 }
             }

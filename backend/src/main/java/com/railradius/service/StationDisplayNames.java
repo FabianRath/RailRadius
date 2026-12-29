@@ -51,6 +51,7 @@ class StationDisplayNames {
     private String displayName(RailNetwork network, Station station, Map<String, String> homeBySource) {
         String own = cleaned(station);
         boolean anyFeed = StationNameVariants.isOnlyAStationWord(own);
+        // Most stations have no other name than their own: it is not split into words to find it no fuller
         return withMerged(network, station)
                 .filter(stop -> stop.getName() != null && (anyFeed || isAtHome(stop, station, homeBySource)))
                 .map(this::cleaned).filter(home -> !home.equals(own) && isFuller(home, own)).findFirst().orElse(own);

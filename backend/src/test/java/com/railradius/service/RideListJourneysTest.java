@@ -34,7 +34,7 @@ class RideListJourneysTest {
 
     @BeforeAll
     static void loadBorderFeeds() throws IOException {
-        border = fixture(borderDir, GtfsTestFixtures.unlimitedRateLimiter(), "alpha", "beta");
+        border = fixture(borderDir, "alpha", "beta");
     }
 
     private record Fixture(TransitGraph graph, BrowserDataStore browserData, RideListJourneys journeys) {
@@ -53,15 +53,16 @@ class RideListJourneysTest {
         }
     }
 
-    private static Fixture fixture(Path dir, SearchRateLimiter rateLimiter, String... feeds) throws IOException {
+    private static Fixture fixture(Path dir, String... feeds) throws IOException {
         TransitGraph graph = GtfsTestFixtures.loadWithWorldBorders(dir.resolve("load"), feeds);
         BrowserDataStore browserData = GtfsTestFixtures.browserDataStore(dir, graph);
         browserData.buildServed();
-        return new Fixture(graph, browserData, journeys(browserData, rateLimiter, graph));
+        return new Fixture(graph, browserData,
+                journeys(browserData, GtfsTestFixtures.unlimitedRateLimiter(), graph));
     }
 
     private Fixture fixture(String... feeds) throws IOException {
-        return fixture(tempDir, GtfsTestFixtures.unlimitedRateLimiter(), feeds);
+        return fixture(tempDir, feeds);
     }
 
     private static RideListJourneys journeys(BrowserDataStore browserData, SearchRateLimiter rateLimiter,
@@ -137,14 +138,14 @@ class RideListJourneysTest {
     }
 
     @Test
-    void ridesOfAnotherDataVersionAreRejected() throws IOException {
+    void ridesOfAnotherDataVersionAreRejected() {
         List<CompactResult.Ride> rides = ridesTo(border.search("alpha:A1", 1), "beta:B2");
 
         border.assertRefused(request("0123456789abcdef", rides), "timetable has changed");
     }
 
     @Test
-    void aRideWhoseStopsAreNotOnItsTripIsRejected() throws IOException {
+    void aRideWhoseStopsAreNotOnItsTripIsRejected() {
         List<CompactResult.Ride> rides = ridesTo(border.search("alpha:A1", 1), "beta:B2");
         CompactResult.Ride second = rides.get(1);
         CompactResult.Ride onFirstTrip = new CompactResult.Ride(rides.getFirst().trip(), second.boardEvent(),
@@ -154,7 +155,7 @@ class RideListJourneysTest {
     }
 
     @Test
-    void aRideThatAlightsBeforeItBoardsIsRejected() throws IOException {
+    void aRideThatAlightsBeforeItBoardsIsRejected() {
         CompactResult.Ride ride = ridesTo(border.search("alpha:A1", 0), "alpha:A2").getFirst();
         CompactResult.Ride backwards = new CompactResult.Ride(ride.trip(), ride.alightEvent(), ride.boardEvent());
 
@@ -176,7 +177,7 @@ class RideListJourneysTest {
     }
 
     @Test
-    void ridesThatDoNotMeetAtAStationAreRejected() throws IOException {
+    void ridesThatDoNotMeetAtAStationAreRejected() {
         List<CompactResult.Ride> rides = ridesTo(border.search("alpha:A1", 1), "beta:B2");
 
         border.assertRefused(request(border.version(), List.of(rides.get(1), rides.getFirst())),
@@ -184,7 +185,7 @@ class RideListJourneysTest {
     }
 
     @Test
-    void aChangeShorterThanTheMinimumWaitIsRejected() throws IOException {
+    void aChangeShorterThanTheMinimumWaitIsRejected() {
         // The change at Border Town takes 20 min
         RideListJourneyRequest request = request(border.version(),
                 ridesTo(border.search("alpha:A1", 1), "beta:B2"));
@@ -194,7 +195,7 @@ class RideListJourneysTest {
     }
 
     @Test
-    void moreRidesThanTheMostTransfersAllowAreRejected() throws IOException {
+    void moreRidesThanTheMostTransfersAllowAreRejected() {
         CompactResult.Ride ride = ridesTo(border.search("alpha:A1", 0), "alpha:A2").getFirst();
 
         border.assertRefused(request(border.version(), Collections.nCopies(SearchOptions.MAX_TRANSFERS + 2, ride)),
@@ -217,7 +218,7 @@ class RideListJourneysTest {
     }
 
     @Test
-    void eachJourneyIsChargedToTheClientButInvalidRidesAreNot() throws IOException {
+    void eachJourneyIsChargedToTheClientButInvalidRidesAreNot() {
         Fixture fixture = new Fixture(border.graph(), border.browserData(), journeys(border.browserData(),
                 new SearchRateLimiter(SMALLEST_BUDGET, 1, () -> 0L), border.graph()));
         List<CompactResult.Ride> rides = ridesTo(fixture.search("alpha:A1", 1), "beta:B2");

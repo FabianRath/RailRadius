@@ -111,8 +111,8 @@ impl Turn {
         let (first, last) = (seconds(&catches[0]), seconds(&catches[catches.len() - 1]));
         self.waiting.clear();
         self.waiting.extend(catches.iter().map(|caught| (seconds(caught), caught.days)));
-        // Per arrival the days of its trip with which one of the catches waits for it
         let Some(ends) = self.find_arrivals(round, station, first, last) else { return };
+        // Per arrival the days of its trip with which one of the catches waits for it
         self.waited.clear();
         self.waited.resize(self.arrivals.len(), 0);
         for day_shift in day_shifts((first, last), ends, limits.min_wait, limits.max_wait) {

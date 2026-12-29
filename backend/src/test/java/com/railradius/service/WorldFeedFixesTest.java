@@ -33,7 +33,7 @@ class WorldFeedFixesTest {
         RailNetwork network = GtfsTestFixtures.network(tempDir, "testthai");
 
         // Bangkok's 06:00 is the reference clock's 00:00 (#242), so the runs leave 0, 20, 40, 60 and 90 min after it
-        List<TestNetwork.Leg> headways = TestNetwork.connections(network, "testthai:TB", "testthai:TN").stream()
+        List<TestNetwork.Leg> headways = TestNetwork.legs(network, "testthai:TB", "testthai:TN").stream()
                 .filter(connection -> connection.tripId().startsWith("testthai:TT2"))
                 .toList();
         assertThat(headways)
@@ -52,7 +52,7 @@ class WorldFeedFixesTest {
         // blank times, lies 29 of the 70 km between them. Siam, untimed after the last timed stop, is left out
         assertThat(minutesOf(network, "testthai:TT7", "testthai:TB", "testthai:TN"))
                 .containsExactly(tuple(10 * 60, 638));
-        assertThat(TestNetwork.connections(network, "testthai:TN", "testthai:TA"))
+        assertThat(TestNetwork.legs(network, "testthai:TN", "testthai:TA"))
                 .extracting(connection -> connection.departureSeconds() / 60,
                         connection -> connection.arrivalSeconds() / 60)
                 .containsExactly(tuple(638, 690));
@@ -171,7 +171,7 @@ class WorldFeedFixesTest {
 
     /** Departure and arrival of the trip's connections between the two stations, in minutes since midnight. */
     private static List<Tuple> minutesOf(RailNetwork network, String tripId, String fromStopId, String toStopId) {
-        return TestNetwork.connections(network, fromStopId, toStopId).stream()
+        return TestNetwork.legs(network, fromStopId, toStopId).stream()
                 .filter(connection -> connection.tripId().equals(tripId))
                 .map(connection -> tuple(connection.departureSeconds() / 60,
                         connection.arrivalSeconds() / 60))

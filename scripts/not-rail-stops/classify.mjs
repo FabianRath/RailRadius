@@ -169,7 +169,7 @@ function stopsNearRail(stops, osm, feed) {
   const segments = new Grid();
   for (const way of osm.tracks.elements) {
     const tags = way.tags ?? {};
-    // Cached answers from before hold metro and tram track too
+    // A cached answer may hold more than the query now asks for, such as metro and tram track
     if (!RAIL_TRACKS.has(tags.railway) || SIDE_TRACKS.has(tags.service) || OTHER_USAGE.has(tags.usage)) continue;
     const points = way.geometry ?? [];
     for (let i = 1; i < points.length; i++) {

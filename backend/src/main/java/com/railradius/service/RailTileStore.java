@@ -50,8 +50,8 @@ public class RailTileStore {
     }
 
     /**
-     * The tile's gzipped bytes as the file stores them. Empty where the tile has no track, as Planetiler writes no empty
-     * tiles, or no tiles are built.
+     * The tile's gzipped bytes as the file stores them. Empty where the tile has no track, as Planetiler writes no
+     * empty tiles, or no tiles are built.
      */
     public Optional<byte[]> tile(int zoom, int x, int y) {
         return withArchive((archive, channel) -> archive.tile(channel, zoom, x, y));

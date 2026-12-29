@@ -532,7 +532,9 @@ class FeedUpdateCenterTest {
 
     @Test
     void expiredDownloadDoesNotReplaceAZipThatHasExpiredToo() throws IOException {
-        byte[] original = Files.readAllBytes(currentZeta());
+        // Another zip than the download, so that a replacement shows
+        Path current = zipZeta(gtfsDir.resolve("gtfs_zeta.zip"), text -> text.replace("Zeta Hub", "Zeta Hub 2"));
+        byte[] original = Files.readAllBytes(current);
         serveZip(plainZeta());
 
         assertThat(center.download(feed(), AFTER_ZETA).getOutcome()).isEqualTo(Outcome.REJECTED);

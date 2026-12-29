@@ -192,9 +192,9 @@ final class BrowserDataReader {
      * events.
      */
     static TimetableStore.Parts withoutTripNames(StationTable stations, int[] tripFirstEvent,
-                                                        int[] evStation, int[] evDepSec, int[] evArrSec,
-                                                        EventAccess access, DayPatterns dayPatterns,
-                                                        int[] tripDayPattern, byte[] tripQuality) {
+                                                 int[] evStation, int[] evDepSec, int[] evArrSec,
+                                                 EventAccess access, DayPatterns dayPatterns,
+                                                 int[] tripDayPattern, byte[] tripQuality) {
         int[] tripRouteName = new int[tripDayPattern.length];
         Arrays.fill(tripRouteName, TimetableStore.NO_ROUTE_NAME);
         TimetableStoreBuilder.Departures departures =

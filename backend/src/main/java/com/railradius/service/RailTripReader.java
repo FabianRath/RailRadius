@@ -49,8 +49,8 @@ final class RailTripReader {
      * {@link #tripInfo} for the trips of one feed. Thousands of trips share a headsign, and a feed may have dozens of
      * rules for them, so what a headsign becomes is kept.
      */
-    private record TripInfos(String source, TwoLanguageNames names, Map<String, String> shownHeadsigns,
-                             Map<String, Boolean> stationWords) {
+    private record FeedTripInfos(String source, TwoLanguageNames names, Map<String, String> shownHeadsigns,
+                                 Map<String, Boolean> stationWords) {
 
         TripInfo of(String shortName, String category, String headsign, RailRoute route) {
             // Not computeIfAbsent: it forgets the headsigns that the rules clear, and would run them per trip
@@ -138,7 +138,7 @@ final class RailTripReader {
         KnownIds routeIds = new KnownIds(railRoutes.keySet());
         GtfsCsvReader.SharedTexts services = new GtfsCsvReader.SharedTexts();
         GtfsCsvReader.SharedTexts headsigns = new GtfsCsvReader.SharedTexts();
-        TripInfos tripInfos = new TripInfos(source, names, new HashMap<>(), new HashMap<>());
+        FeedTripInfos tripInfos = new FeedTripInfos(source, names, new HashMap<>(), new HashMap<>());
         GtfsCsvReader.SharedTexts categories = new GtfsCsvReader.SharedTexts();
         GtfsCsvReader.SharedTexts blocks = new GtfsCsvReader.SharedTexts();
         try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "trips.txt")) {

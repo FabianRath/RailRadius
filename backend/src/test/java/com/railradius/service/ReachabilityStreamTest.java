@@ -28,7 +28,7 @@ import static com.railradius.service.Eventually.eventually;
 import static com.railradius.service.GtfsTestFixtures.VISITOR;
 import static com.railradius.service.GtfsTestFixtures.WARM_CLIENT_INTERVAL_SECONDS;
 import static com.railradius.service.GtfsTestFixtures.liveOptions;
-import static com.railradius.service.ReachabilityServiceTest.request;
+import static com.railradius.service.GtfsTestFixtures.request;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;

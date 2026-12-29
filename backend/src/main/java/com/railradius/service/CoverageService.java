@@ -41,11 +41,9 @@ final class CoverageService {
             sources.put(mode, new HashSet<>());
         }
         for (int trip = 0; trip < store.tripCount(); trip++) {
-            String source = null;
+            String source = StopIds.source(store.tripId(trip));
             for (NetworkMode mode : NetworkMode.values()) {
-                if (!store.ridesIn(mode, trip)) continue;
-                if (source == null) source = StopIds.source(store.tripId(trip));
-                sources.get(mode).add(source);
+                if (store.ridesIn(mode, trip)) sources.get(mode).add(source);
             }
         }
         return sources;

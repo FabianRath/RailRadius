@@ -112,4 +112,3 @@ export function emphasizeRailway(map) {
     map.setPaintProperty('railway', 'line-width',
         ['interpolate', ['exponential', 1.3], ['zoom'], RAILWAY_MIN_ZOOM, 0.8, 10, 1.4, 12, 2, 16, 3.5, 20, 7]);
 }
-

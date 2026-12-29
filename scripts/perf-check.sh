@@ -14,7 +14,8 @@ MAIN_REF=origin/main
 PORT=8081
 BASE="http://localhost:$PORT"
 BENCH_APP="--server.port=$PORT"
-# Measured as on the server (docs/HOSTING.md -> Size); parsing all zips needs more (docs/research/measurements-history.md)
+# Measured as on the server (docs/HOSTING.md -> Size); parsing all zips needs more
+# (docs/research/measurements-history.md)
 MEASURE_HEAP=3g
 TODAY=$(date +%F)
 # A change misses its target below this gain and costs too much above this loss, in % (decisions.md, 2026-11-25)

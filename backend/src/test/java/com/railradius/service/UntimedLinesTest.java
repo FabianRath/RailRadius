@@ -70,7 +70,7 @@ class UntimedLinesTest {
     void theStationsOfTheirOwnAreNotListedForTheLabels() {
         CompactResult result = new NetworkReachSearch(graph).search("alpha:A1", MAX_TRANSFERS, round -> { });
 
-        assertThat(new ShownStations("alpha:A1", new JourneyLegBuilder(), NetworkMode.NETWORK).newInResult(result))
+        assertThat(shownStations().newInResult(result))
                 .filteredOn(found -> !found.listed()).extracting(found -> found.station().getId())
                 .containsExactlyInAnyOrder("osm:2", "osm:3", "osm:6");
     }
@@ -80,7 +80,7 @@ class UntimedLinesTest {
     void onlyStationsNoTimetabledPathReachesWithAsFewChangesAreMarked() {
         CompactResult result = new NetworkReachSearch(graph).search("alpha:A1", MAX_TRANSFERS, round -> { });
 
-        ShownStations stations = new ShownStations("alpha:A1", new JourneyLegBuilder(), NetworkMode.NETWORK);
+        ShownStations stations = shownStations();
         List<ReachableStationSummary> shown = stations.newInResult(result).stream().map(stations::summary).toList();
 
         assertThat(shown).extracting(ReachableStationSummary::getStopId, ReachableStationSummary::getUntimed)
@@ -180,6 +180,10 @@ class UntimedLinesTest {
                 mode, SearchHorizon.FOUR_WEEKS), NativeReachabilitySearch.NO_DEADLINE, round -> { });
         result.forEachStation((id, path) -> transfers.put(id, path.transfers()));
         return transfers;
+    }
+
+    private static ShownStations shownStations() {
+        return new ShownStations("alpha:A1", new JourneyLegBuilder(), NetworkMode.NETWORK);
     }
 
     private static SearchRequest request(String startId) {

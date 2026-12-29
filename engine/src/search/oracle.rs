@@ -2,8 +2,8 @@
 //! reach is found with the fewest changes there are, within a journey limit and without, and each path is a journey
 //! that runs. Where they differ, the timetable is cut down to the smallest that still differs and printed.
 //!
-//! Which of a station's journeys is shown (B26) it doesn't check, only that it is at most half an hour slower than the
-//! fastest.
+//! Which of a station's journeys is shown (B26) it checks only where no change is needed ([`direct`]); after a change
+//! only that it is at most half an hour slower than the fastest.
 
 use super::build::build;
 use super::choice::{MAX_SLOWER_MINUTES, MIN_DAY_SHARE_DIVISOR};

@@ -32,7 +32,7 @@ import java.util.function.Consumer;
 @Slf4j
 final class OsmPbfSections implements Closeable {
 
-    /** In file order. */
+    /** In file order, which is also the format's numbering of a relation's member types: the ordinal is that number. */
     enum Type { NODE, WAY, RELATION }
 
     /** Turns a block into what is needed of it, on any thread. */

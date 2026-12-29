@@ -652,18 +652,15 @@ body {
     border-bottom-color: var(--text);
 }
 
-/* :hover too, or the plain .board-close:hover below would colour it */
-.intro-hint .board-close,
-.intro-hint .board-close:hover {
+.intro-hint .board-close {
     border-color: currentColor;
     color: inherit;
-}
-
-.intro-hint .board-close {
     opacity: 0.7;
 }
 
 .intro-hint .board-close:hover {
+    border-color: currentColor;
+    color: inherit;
     opacity: 1;
 }
 

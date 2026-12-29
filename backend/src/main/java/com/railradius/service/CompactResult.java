@@ -97,9 +97,9 @@ final class CompactResult {
 
     /** The station's path; empty if it has none. */
     Optional<PathSummary> path(String stationId) {
-        return labelWithin(stationId).stream()
-                .mapToObj(label -> label == NO_LABEL ? START_PATH : summary(label))
-                .findFirst();
+        OptionalInt label = labelWithin(stationId);
+        if (label.isEmpty()) return Optional.empty();
+        return Optional.of(label.getAsInt() == NO_LABEL ? START_PATH : summary(label.getAsInt()));
     }
 
     /**

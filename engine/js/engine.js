@@ -55,7 +55,10 @@ async function startWorker(data) {
   }
 }
 
-/** The threads the engine asks for, of a count with the calling one: each is run by a helper that waits for them. */
+/**
+ * The helpers that run the engine's threads, for `count` threads with the calling one: `start` starts them, and `spawn`
+ * is what the engine asks for a thread with.
+ */
 function helperThreads(count) {
   const slots = new Int32Array(new SharedArrayBuffer(count * SLOT_INTS * Int32Array.BYTES_PER_ELEMENT));
   const helpers = [];

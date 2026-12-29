@@ -1,6 +1,5 @@
 package com.railradius.service;
 
-import java.util.Comparator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -8,6 +7,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
@@ -183,7 +183,8 @@ class OsmPbfReaderTest {
         Path file = OsmPbfTestFiles.write(tempDir.resolve("cut-off.osm.pbf"), zlibBlob(HEADER_BLOB, sortedHeader()),
                 rawBlob(DATA_BLOB, ways), rawBlob(DATA_BLOB, cutOff));
 
-        assertThatThrownBy(() -> OsmPbfReader.readWays(file, "railway", (id, nodeIds, tags) -> { })).isNotNull();
+        assertThatThrownBy(() -> OsmPbfReader.readWays(file, "railway", (id, nodeIds, tags) -> { }))
+                .isInstanceOf(IndexOutOfBoundsException.class);
     }
 
     /**

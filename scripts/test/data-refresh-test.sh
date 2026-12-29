@@ -26,6 +26,7 @@ esac
 EOF
 chmod +x "$work/bin/java"
 export CALLS=$work/calls
+# Where stub_counting_date writes its stand-in and logs its calls; CALLS above is the java stand-in's log
 bin=$work/bin calls=$work/date-calls
 stub_counting_date
 

@@ -34,6 +34,7 @@ class ServiceDaysTest {
     void intersectKeepsTheDaysOnWhichTheLaterServiceRunsShiftedDaysLater() {
         assertThat(days(100, 101, 102).intersect(days(101, 103), 1).epochDays()).containsExactly(100, 102);
         assertThat(days(127, 128).intersect(days(128), 0).epochDays()).containsExactly(128);
+        assertThat(days(100).intersect(days(102), 1).isEmpty()).isTrue();
     }
 
     @Test
@@ -98,7 +99,7 @@ class ServiceDaysTest {
     }
 
     @Test
-    void theDaysOneAfterTheOtherAreItsEpochDays() {
+    void steppingThroughAndCountingFromADayAgreeWithTheEpochDays() {
         Random random = new Random(1);
         for (int i = 0; i < 1000; i++) {
             BitSet bits = new BitSet();

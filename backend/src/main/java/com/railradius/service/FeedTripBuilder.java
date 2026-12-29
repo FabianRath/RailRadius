@@ -81,7 +81,7 @@ final class FeedTripBuilder {
         FeedTripBuilder builder = new FeedTripBuilder(tables, rows, notRailRules, keepsVehicleRuns);
         rows.forEachTrip(tables.trips()::containsKey, builder::addTrip, (tripId, stopId) ->
                 builder.notRailStops.putIfAbsent(stopId, tables.notRailTrips().get(tripId)));
-        builder.logDropped();
+        builder.logSummary();
         return new Result(FeedTrips.of(builder.columns, builder.stations, seatTransfers), builder.removedStations());
     }
 
@@ -188,16 +188,20 @@ final class FeedTripBuilder {
         legsAdded += stopsWithStation - 1;
         ServiceDays days = tables.services().getOrDefault(trip.serviceId(), ServiceDays.EVERY_DAY);
         String vehicleRun = isWholeTrip && keepsVehicleRuns ? trip.blockId() : null;
-        List<FeedClock.Part> parts = movesTimes ? clockParts.computeIfAbsent(
-                new ClockMove(days, earliestSeconds + shiftSeconds),
-                move -> tables.clock().parts(move.days(), move.earliestSeconds()))
-                : List.of(new FeedClock.Part(0, days));
+        List<FeedClock.Part> parts = clockPartsOf(days, earliestSeconds + shiftSeconds);
         // Split by how far its times move: each part needs an ID of its own and is of no vehicle run
         boolean isSplit = parts.size() > 1;
         for (FeedClock.Part part : parts) {
             addToColumns(trip, isSplit ? tripId + SeatTransfers.PART_SEPARATOR + part.shiftSeconds() : tripId,
                     isSplit ? null : vehicleRun, part.days(), first, last, shiftSeconds + part.shiftSeconds());
         }
+    }
+
+    /** The amounts a run's times move by to the reference clock, each with the days it does so on. */
+    private List<FeedClock.Part> clockPartsOf(ServiceDays days, int earliestSeconds) {
+        if (!movesTimes) return List.of(new FeedClock.Part(0, days));
+        return clockParts.computeIfAbsent(new ClockMove(days, earliestSeconds),
+                move -> tables.clock().parts(move.days(), move.earliestSeconds()));
     }
 
     /** last is the trip's last stop with a station. */
@@ -215,7 +219,7 @@ final class FeedTripBuilder {
         }
     }
 
-    private void logDropped() {
+    private void logSummary() {
         log.info("  Trips: {}, edges: {}", tripCount, legsAdded);
         if (droppedTooFast > 0) {
             log.warn("  {} trips dropped for placeholder times (hops faster than any train)", droppedTooFast);

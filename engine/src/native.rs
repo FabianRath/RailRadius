@@ -166,9 +166,9 @@ pub unsafe extern "C" fn railradius_timetable_free(timetable: *const ServerTimet
 }
 
 /// Starts a search from the station index ([`NO_START`] for a start the store doesn't know: it finds nothing), for
-/// journeys of at most so many minutes ([`NO_JOURNEY_LIMIT`]: any). It stops once `deadline_nanos` from now have passed
-/// (`i64::MAX`: never). `kept_scratches` is how many searches the caller runs at once: a scratch of another timetable
-/// is dropped only to stay within that. Null if it can't start.
+/// journeys of at most so many minutes ([`crate::engine::NO_JOURNEY_LIMIT`]: any). It stops once `deadline_nanos` from
+/// now have passed (`i64::MAX`: never). `kept_scratches` is how many searches the caller runs at once: a scratch of
+/// another timetable is dropped only to stay within that. Null if it can't start.
 ///
 /// # Safety
 /// `timetable` is live.

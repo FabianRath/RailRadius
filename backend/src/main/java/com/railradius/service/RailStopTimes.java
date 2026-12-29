@@ -184,7 +184,7 @@ final class RailStopTimes {
                     batch.clear();
                 }
                 int firstRun = run;
-                // computeIfAbsent, not put: it places a trip within its bucket as the store has always had it
+                // Not put: computeIfAbsent adds at the head of a bucket, and the order shows in the store's numbering
                 batch.computeIfAbsent(tripId, k -> firstRun);
                 lastId = tripId;
             }

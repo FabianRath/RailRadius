@@ -143,7 +143,10 @@ final class TimetableStore {
         return data.tripFirstEvent()[trip + 1];
     }
 
-    /** The trip of the event. Every trip has events, so its first one is found once. */
+    /**
+     * The trip of the event. Searched, not stored: an int per event would take about 26 MB on the full data. Every
+     * trip has events, so no two entries of tripFirstEvent are equal.
+     */
     int tripOf(int event) {
         int found = Arrays.binarySearch(data.tripFirstEvent(), event);
         return found >= 0 ? found : -found - 2;

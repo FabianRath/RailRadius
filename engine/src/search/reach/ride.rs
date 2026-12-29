@@ -10,6 +10,7 @@ use crate::search::pool::{Pool, into_lanes, sort_into_lanes};
 use crate::search::timetable::{NOT_LEFT, Timetable};
 
 /// Days a trip was first reached on in a round, over the stops from `from` up to before `to`.
+// Packed like [`Catch`]: 12 bytes instead of 16
 #[derive(Clone, Copy)]
 #[repr(C, packed(4))]
 pub(super) struct Piece {

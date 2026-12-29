@@ -224,6 +224,7 @@ fn sort_station(packed: &mut [u32], time: &mut [u16], (keys, sorted): &mut (Vec<
             if shift == SECOND_SHIFT && any_second == 0 {
                 continue;
             }
+            // The second's digit takes in two bits of the minute too, which the minute's passes sort anyway
             let digit = |key: u64| (key >> shift) as usize & (DIGITS - 1);
             let mut next = [0u32; DIGITS];
             keys.iter().for_each(|&key| next[digit(key)] += 1);

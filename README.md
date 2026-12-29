@@ -27,7 +27,7 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Design decisions and 
 
 You need **JDK 25** and **Rust** ([rustup](https://rustup.rs/), then `rustup target add wasm32-wasip1-threads`). Maven comes with the repo as a wrapper (`mvnw` / `mvnw.cmd`).
 
-Build the search engine first, in the repo root (Git Bash or any POSIX shell), and again after a change in `engine/`; without it neither the server nor the tests start:
+Build the search engine first, in the repo root (Git Bash or any POSIX shell), and again after a change in `engine/`; without it the server does not start and the tests that search fail:
 
 ```bash
 scripts/engine.sh build

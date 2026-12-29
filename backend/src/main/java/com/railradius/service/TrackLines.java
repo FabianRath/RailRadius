@@ -42,7 +42,7 @@ public class TrackLines {
 
     // Read beside the store, so a start waits for the longer of the two only. Gives null without a network
     private final Step<TrackNetwork> loading;
-    // Each line as lon, lat in turn: as points of two floats each it took three times the heap
+    // Each line as lon, lat in turn: an array of two floats per point would take three times the heap
     private final Cache<StopPair, Optional<float[]>> lines;
 
     @Autowired

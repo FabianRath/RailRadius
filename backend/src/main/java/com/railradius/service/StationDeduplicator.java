@@ -230,8 +230,7 @@ public class StationDeduplicator {
         int merged = 0;
         for (SimilarPair similar : bySimilarity) {
             StationPair pair = similar.pair();
-            // Its similarity still holds: a merge only takes a platform off a name, as plainName does (a second aside)
-            Optional<String> reason = reasonNear(nameMatcher, similar.similarity(), plainName(pair.s1()),
+            Optional<String> reason = sameStationReason(nameMatcher, plainName(pair.s1()),
                     pair.s1().getLatitude(), pair.s1().getLongitude(), pair.s2());
             if (reason.isEmpty() || joinsTwoOfOneFeed(pair, nameMatcher, merges)) continue;
             if (merges.merge(pair, reason.get())) merged++;
@@ -257,12 +256,6 @@ public class StationDeduplicator {
                                               double longitude, Station station) {
         if (!isNear(latitude, longitude, station, CROSS_BORDER_RADIUS_DEG)) return Optional.empty();
         double similarity = nameMatcher.similarity(name, plainName(station));
-        return reasonNear(nameMatcher, similarity, name, latitude, longitude, station);
-    }
-
-    /** {@link #sameStationReason} for a station within the radius, with the similarity of the two names. */
-    private static Optional<String> reasonNear(StationNameMatcher nameMatcher, double similarity, String name,
-                                               double latitude, double longitude, Station station) {
         if (similarity >= CROSS_BORDER_MIN_NAME_SIMILARITY) return Optional.of(String.format("sim=%.2f", similarity));
         boolean contained = isNear(latitude, longitude, station, CONTAINED_NAME_RADIUS_DEG)
                 && nameMatcher.oneContainsTheOther(name, plainName(station));

@@ -21,7 +21,6 @@ final class PastDays {
     /** The store without the past days, and the trips it keeps as indices of those it was cut from, ascending. */
     record Pruned(TimetableStore store, int[] keptTrips) {}
 
-
     private PastDays() {
     }
 
@@ -63,8 +62,8 @@ final class PastDays {
     }
 
     private static TimetableStore.Parts cut(TimetableStore.Parts parts, int[] tripFirstEvent,
-                                                   int[] keptTrips, int[] newEvent, int[] newPattern,
-                                                   DayPatterns.Builder upcoming) {
+                                             int[] keptTrips, int[] newEvent, int[] newPattern,
+                                             DayPatterns.Builder upcoming) {
         int eventCount = tripFirstEvent[keptTrips.length];
         int[] tripDayPattern = new int[keptTrips.length];
         byte[] tripQuality = new byte[keptTrips.length];

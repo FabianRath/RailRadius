@@ -178,8 +178,9 @@ if $frontend; then
 fi
 
 # The code was clean before the build, so this says that a source was saved during it
-! { $jar || $frontend; } || code_clean \
-    || say "WARNING: uncommitted changes in the code; deploying the working tree of $(git rev-parse --short HEAD)"
+if { $jar || $frontend; } && ! code_clean; then
+    say "WARNING: uncommitted changes in the code; deploying the working tree of $(git rev-parse --short HEAD)"
+fi
 (cd "$out" && files=(*) && sha256sum -- "${files[@]}" > SHA256SUMS)
 say "uploading to $host"
 ssh "$host" "rm -f $incoming/*"

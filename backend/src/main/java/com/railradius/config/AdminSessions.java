@@ -65,6 +65,7 @@ public class AdminSessions {
     }
 
     private static ResponseCookie.ResponseCookieBuilder cookieBuilder(String value, HttpServletRequest request) {
+        // Dev runs on plain-HTTP localhost, where curl and some browsers (Safari) drop a Secure cookie
         return ResponseCookie.from(COOKIE, value).path(COOKIE_PATH).httpOnly(true).sameSite("Strict")
                 .secure(!HostCheckFilter.LOOPBACK_HOSTS.contains(request.getServerName()));
     }

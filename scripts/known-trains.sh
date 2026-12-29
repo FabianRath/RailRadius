@@ -4,7 +4,8 @@
 # Usage: scripts/known-trains.sh [<store> [<served store>]] [<today yyyy-mm-dd>]
 #   <store> defaults to backend/data/gtfs-store.bin. With the served store as second file only facts that the new one
 #   broke fail. One of an older format can't be read: then every failed fact counts, and no station change is listed.
-#   Exit code 1: don't deploy. JAR=<file> takes another build than backend/target's.
+#   Exit code 1: don't deploy. The jar is backend/target's, packaged first when missing or older than a source;
+#   JAR=<file> takes another build.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/lib/backend-jar.sh

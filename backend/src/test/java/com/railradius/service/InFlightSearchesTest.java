@@ -20,8 +20,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class InFlightSearchesTest {
 
     private static final Duration WAIT_CHECK = Duration.ofMillis(100);
-    private static final SearchOptions KEY =
-            liveOptions("alpha:A1", 1);
+    private static final SearchOptions KEY = liveOptions("alpha:A1", 1);
 
     // A dependent attached before the future completes runs on the completing thread inside the completion, so it sees
     // exactly what a waiter woken by it could see

@@ -1,6 +1,7 @@
 package com.railradius.service;
 
 import com.railradius.model.Station;
+import com.railradius.service.SearchRequestValidator.SearchRequest;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -323,7 +324,8 @@ final class GtfsTestFixtures {
 
     static ReachabilityService reachabilityService(TransitGraph graph, SearchAdmission admission,
                                                    ReachabilityWarmer warmer, Executor roundSender) {
-        return new ReachabilityService(admission, warmer, new JourneyLegBuilder(), NO_TRACK_LINES, new SearchRequestValidator(graph), graph,
+        return new ReachabilityService(admission, warmer, new JourneyLegBuilder(), NO_TRACK_LINES,
+                new SearchRequestValidator(graph), graph,
                 usageCounts(graph, unlimitedRateLimiter(), UNSAVED_USAGE_FILE), roundSender);
     }
 
@@ -376,13 +378,19 @@ final class GtfsTestFixtures {
 
     /** The search on the engine's library, which {@code scripts/engine.sh build} makes (#273). */
     static NativeReachabilitySearch search(TransitGraph graph) {
-        return new NativeReachabilitySearch(graph, EngineHolder.ENGINE, 2);
+        return new NativeReachabilitySearch(graph, EngineHolder.ENGINE, SEARCH_PERMITS);
     }
 
     /** The live search over the next 4 weeks with the API's default waits (0-180 min) and no deadline. */
     static CompactResult liveResult(TransitGraph graph, String startId, int maxTransfers) {
         return search(graph).search(liveOptions(startId, maxTransfers), NativeReachabilitySearch.NO_DEADLINE,
                 roundPaths -> { });
+    }
+
+    /** A search request as the API gets it, with the default mode and horizon. */
+    static SearchRequest request(String start, int maxTransfers, int minTransferMins, int maxTransferMins,
+                                 Double maxJourneyHours) {
+        return new SearchRequest(start, maxTransfers, minTransferMins, maxTransferMins, maxJourneyHours, null, null);
     }
 
     /** A live search over the next 4 weeks with the API's default waits (0-180 min). */

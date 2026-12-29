@@ -26,8 +26,8 @@ pub fn unpoisoned<T>(mutex: &mut Mutex<T>) -> &mut T {
     mutex.get_mut().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// One lane's items: every so many one, as trips with many rides lie together, so every lane has some of each country's
-/// parts.
+/// Deals the items out to `count` lanes in turn, not in runs: trips with many rides lie together, so every lane gets
+/// some of each country's parts.
 pub fn into_lanes<T>(count: usize, items: impl Iterator<Item = T>) -> Vec<Vec<T>> {
     let mut lanes = Vec::new();
     lanes.resize_with(count, Vec::new);

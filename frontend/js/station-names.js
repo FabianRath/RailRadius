@@ -8,7 +8,7 @@ export function setStationNames(byId) {
     namesById = new Map(Object.entries(byId));
 }
 
-/** The names taken last: another object once others were. */
+/** The names set last, by stop id. Each setStationNames makes a new Map, so comparing identity shows a change. */
 export function stationNames() {
     return namesById;
 }

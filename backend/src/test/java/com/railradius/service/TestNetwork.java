@@ -61,11 +61,11 @@ final class TestNetwork {
 
     /** One leg of an added trip, on the route R. */
     void addLeg(String tripId, String from, String to, int departureSeconds, int arrivalSeconds) {
-        addConnection(new Leg(tripId, "R", from, to, departureSeconds, arrivalSeconds));
+        addLeg(new Leg(tripId, "R", from, to, departureSeconds, arrivalSeconds));
     }
 
     /** One leg of an added trip. */
-    void addConnection(Leg leg) {
+    void addLeg(Leg leg) {
         added.get(leg.tripId()).legs().add(leg);
     }
 
@@ -163,7 +163,7 @@ final class TestNetwork {
     }
 
     /** The trips' legs from one station to another. */
-    static List<Leg> connections(RailNetwork network, String fromId, String toId) {
+    static List<Leg> legs(RailNetwork network, String fromId, String toId) {
         return trips(network).flatMap(trip -> IntStream.range(0, trip.stopCount() - 1)
                 .filter(leg -> network.station(trip.station(leg)).getId().equals(fromId)
                         && network.station(trip.station(leg + 1)).getId().equals(toId))

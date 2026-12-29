@@ -100,7 +100,9 @@ function drawStations(context, size, part, focus) {
         const y = screenY(part, node);
         if (x < -radius || y < -radius || x > size.width + radius || y > size.height + radius) continue;
         visible.push(node);
-        if (node !== focus?.node) (focus?.nodes.has(node) ? neighbours : rest)[part.colours[node]].push(node);
+        if (node === focus?.node) continue;
+        const byColour = focus?.nodes.has(node) ? neighbours : rest;
+        byColour[part.colours[node]].push(node);
     }
     const outline = cssVar('--board');
     palette.forEach((colour, index) => {

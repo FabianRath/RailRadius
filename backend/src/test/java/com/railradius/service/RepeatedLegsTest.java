@@ -97,7 +97,7 @@ class RepeatedLegsTest {
         network.addTrip(tripId, stops, NO_INFO, null, DataQuality.EXACT);
         List<TestNetwork.Leg> legs = IntStream.range(0, stops.size() - 1).mapToObj(leg -> new TestNetwork.Leg(tripId,
                 "R", stops.get(leg), stops.get(leg + 1), 600 * leg, 600 * leg + 300)).toList();
-        legs.forEach(network::addConnection);
+        legs.forEach(network::addLeg);
         return legs;
     }
 
