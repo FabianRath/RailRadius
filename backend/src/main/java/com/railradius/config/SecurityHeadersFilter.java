@@ -11,7 +11,8 @@ import java.io.IOException;
 import java.util.Set;
 
 /**
- * Adds the browser security headers to every response, static files and API alike. HSTS is left to the TLS proxy.
+ * Adds the browser security headers to every response that reaches it, static files and API alike;
+ * {@link HostCheckFilter} runs before it, so its refusals carry none. HSTS is left to the TLS proxy.
  */
 @Component
 public class SecurityHeadersFilter extends OncePerRequestFilter {

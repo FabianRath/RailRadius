@@ -1,5 +1,6 @@
-//! Each station's path with the fewest changes, round by round, one per change. A ride is its board position, its
-//! journey's start and its days; arrivals are read back from the rides of the last round when a station needs them.
+//! Each station's path with the fewest changes, round by round, one per change. A ride is its departure, the ride before it,
+//! where that one was left and its journey's start; arrivals are read back from the rides of the last round when a
+//! station needs them.
 //!
 //! Without a journey limit, [`Reach`] first finds which departures such paths need, by days alone. The rounds here then
 //! look at those only: a day a stop was reached on in an earlier round is settled there, as whatever follows depends

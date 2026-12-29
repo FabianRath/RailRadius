@@ -6,7 +6,7 @@ import java.util.stream.IntStream;
 
 /**
  * The days a GTFS service runs, as a bitset over epoch days: bit j of {@code words[i]} is epoch day
- * {@code (firstWord + i) * 64 + j}. The search sees only the days within its horizon ({@link HorizonDays}); these
+ * {@code (firstWord + i) * 64 + j}. The search sees only the days within its horizon ({@link SearchHorizon}); these
  * days are all the feed's, for the days shown for a journey and for the rare-train rule.
  */
 public record ServiceDays(int firstWord, long[] words) {

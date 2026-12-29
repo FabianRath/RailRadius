@@ -34,7 +34,7 @@ final class FeedTripBuilder {
                       Map<String, NotRailRules.Rule> coachStops, TripFrequencies frequencies,
                       boolean theoretical) {}
 
-    /** The feed's trips, and the stations that only dropped trips served, in the order they were found. */
+    /** The feed's trips, and the stations that only dropped trips served. */
     record Result(FeedTrips trips, List<RemovedStation> removed) {}
 
     private record ClockMove(ServiceDays days, int earliestSeconds) {}

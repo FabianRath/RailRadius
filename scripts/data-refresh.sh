@@ -10,7 +10,7 @@
 #   scripts/data-refresh.sh back <feed>    use the version before again, until the publisher has a newer one
 #   scripts/data-refresh.sh release        release a held store after a look at the report
 #   scripts/data-refresh.sh list           only checks that the feed list can be read
-# Exit code: 0 done, 1 failed, 2 held or refused (see the report), 3 nothing new.
+# Exit code: 0 done, 1 failed, 2 held (see the report), 3 nothing new.
 # "Release" keeps the store as the newest of three in stores/ and puts a copy with a checksum file into outgoing/, the
 # form scripts/deploy-swap.sh takes. It never contacts a server.
 #

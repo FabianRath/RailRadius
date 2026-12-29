@@ -11,7 +11,7 @@ final class StationLabels {
     private StationLabels() {
     }
 
-    /** Every station with coordinates; its importance is its number of edges, so hubs win where names collide. */
+    /** Every station with coordinates; its importance is how many stations its live trips run to next, so hubs win. */
     static List<StationLabel> of(ServedGraph served) {
         return served.stations().values().stream()
                 .filter(Station::hasCoordinates)
