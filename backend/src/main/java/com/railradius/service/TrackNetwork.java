@@ -18,8 +18,7 @@ import java.util.stream.LongStream;
  * are all those nodes, junctions first (point j is junction j), then each chain's inner points in order. A chain's
  * positions run from 0 (its first junction) over its inner points to its last junction. Grids over all points
  * ({@link RunGrid}) and over the long pieces between two of them ({@link CellGrid}) find the track near a station. A
- * chain is of one
- * {@link Kind} all along (#114, #129): where the kind changes, the node is a junction. Written by
+ * chain is of one {@link Kind} all along (#114, #129): where the kind changes, the node is a junction. Written by
  * {@link TrackNetworkExtract} as a {@link BinaryBlocks} file, read by {@link TrackLines}.
  * Only the junctions and chains are searched and held as a graph: a tenth of the nodes in Europe.
  */
