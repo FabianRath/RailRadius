@@ -324,6 +324,8 @@ export function showJourney({ stopIds, lines }) {
 }
 
 export function clearJourney() {
+    // A new search has removed it already, and its see-through dots wait for the new ones
+    if (shownStopIds === null) return;
     removeJourney();
     // The dots are still the search's own: back at once
     pendingLevels.clear();
