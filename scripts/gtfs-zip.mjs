@@ -16,24 +16,21 @@ function isRail(routeType) {
     || (routeType >= EXTENDED_RAIL_TYPE_MIN && routeType <= EXTENDED_RAIL_TYPE_MAX);
 }
 
-/** The feed's rail routes, by ID; a route without route_type counts as rail, as in the loader. */
-function railRoutes(zip) {
-  return new Map(rowsOf(readEntry(zip, 'routes.txt'))
-    .filter(route => route.route_type === undefined || route.route_type === '' || isRail(Number(route.route_type)))
-    .map(route => [route.route_id, route]));
-}
-
-/** The feed's rail trips, by ID. */
+/** The IDs of the feed's rail trips; a route without route_type counts as rail, as in the loader. */
 export function railTrips(zip) {
-  const routes = railRoutes(zip);
-  return new Map(rowsOf(readEntry(zip, 'trips.txt'))
-    .filter(trip => routes.has(trip.route_id))
-    .map(trip => [trip.trip_id, trip]));
+  const routes = new Set(readRows(zip, 'routes.txt')
+    .filter(route => !route.route_type || isRail(Number(route.route_type)))
+    .map(route => route.route_id));
+  return new Set(readRows(zip, 'trips.txt').filter(trip => routes.has(trip.route_id)).map(trip => trip.trip_id));
 }
 
 /** The rows of a GTFS file as objects keyed by its header. */
 export function readRows(zip, fileName) {
-  return rowsOf(readEntry(zip, fileName));
+  const text = execFileSync('unzip', ['-p', zip, entryOf(zip, fileName)],
+    { encoding: 'utf8', maxBuffer: MAX_FILE_BYTES });
+  const lines = text.replace(/\r/g, '').split('\n').filter(line => line.trim() !== '').map(csvFields);
+  const header = lines.shift().map(field => field.replace(/^\uFEFF/, ''));
+  return lines.map(fields => Object.fromEntries(header.map((name, i) => [name, fields[i]])));
 }
 
 /**
@@ -64,17 +61,6 @@ function entryOf(zip, fileName) {
     .find(name => name === fileName || name.endsWith('/' + fileName));
   if (!entry) throw new Error(`${zip} has no ${fileName}`);
   return entry;
-}
-
-function readEntry(zip, fileName) {
-  return execFileSync('unzip', ['-p', zip, entryOf(zip, fileName)], { encoding: 'utf8', maxBuffer: MAX_FILE_BYTES });
-}
-
-// The rows of a CSV file as objects keyed by its header
-function rowsOf(text) {
-  const lines = text.replace(/\r/g, '').split('\n').filter(line => line.trim() !== '').map(csvFields);
-  const header = lines.shift().map(field => field.replace(/^\uFEFF/, ''));
-  return lines.map(fields => Object.fromEntries(header.map((name, i) => [name, fields[i]])));
 }
 
 export function csvField(value) {

@@ -113,7 +113,7 @@ async function readFeed(zip) {
   return { stops, sequences };
 }
 
-// OSM's rail routes, each with its stops in order: { kind 'train' or 'metro', name, stops: [{ names, pos, kind }] }
+// OSM's rail routes, each with its stops in order: { name, stops: [{ names, pos, kind 'train' or 'metro' }] }
 function osmRoutes(answer, feed) {
   const elements = new Map();
   for (const element of answer.elements) {
@@ -124,22 +124,22 @@ function osmRoutes(answer, feed) {
   const routes = [];
   for (const relation of answer.elements.filter(element => element.type === 'relation')) {
     const name = relation.tags?.name ?? '';
-    let kind = relation.tags?.route;
-    if (!TRAIN_ROUTES.has(kind) && !METRO_ROUTES.has(kind)) continue;
-    if (TRAIN_ROUTES.has(kind) && feed.throughService?.test(name)) kind = 'subway';
+    const route = relation.tags?.route;
+    if (!TRAIN_ROUTES.has(route) && !METRO_ROUTES.has(route)) continue;
+    const train = TRAIN_ROUTES.has(route) && !feed.throughService?.test(name);
     let members = relation.members.filter(member => member.type === 'node' && STOP_ROLES.has(member.role));
     if (members.length < 2) members = relation.members.filter(member => member.role.startsWith('platform'));
     const stops = [];
     for (const member of members) {
       const element = elements.get(`${member.type}/${member.ref}`);
       if (!element) continue;
-      const stopKind = TRAIN_ROUTES.has(kind) && !metroTagged(element.tags) ? 'train' : 'metro';
+      const kind = train && !metroTagged(element.tags) ? 'train' : 'metro';
       const last = stops.at(-1);
       if (!last || ![...element.names].some(n => last.names.has(n))) {
-        stops.push({ names: element.names, pos: element.pos, kind: stopKind });
+        stops.push({ names: element.names, pos: element.pos, kind });
       }
     }
-    if (stops.length >= 2) routes.push({ kind: TRAIN_ROUTES.has(kind) ? 'train' : 'metro', name, stops });
+    if (stops.length >= 2) routes.push({ name, stops });
   }
   return routes;
 }
