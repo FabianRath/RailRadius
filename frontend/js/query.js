@@ -30,12 +30,11 @@ const DEFAULT_QUERY = {
     horizon: HORIZONS.fourWeeks
 };
 
-// An empty field means no transfers and no min wait, but the usual max wait rather than its smallest (B57)
+// An empty field means no transfers and no min wait; the max wait stays the usual one, not the smallest (B57)
 const EMPTY_FIELD_QUERY = {
+    ...DEFAULT_QUERY,
     maxTransfers: QUERY_BOUNDS.maxTransfers.min,
-    maxJourneyHours: null,
-    minWaitMinutes: QUERY_BOUNDS.minWaitMinutes.min,
-    maxWaitMinutes: DEFAULT_QUERY.maxWaitMinutes
+    minWaitMinutes: QUERY_BOUNDS.minWaitMinutes.min
 };
 
 const PARSERS = {
