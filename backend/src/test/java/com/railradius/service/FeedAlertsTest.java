@@ -11,6 +11,8 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -208,5 +210,12 @@ class FeedAlertsTest {
     private void serve(FeedTimespan... feeds) {
         graph.serve(new BinaryCacheStore.BinaryCacheData(List.of(), Map.of(), Map.of(), TripInfos.EMPTY, List.of(feeds),
                 TimetableStore.empty()));
+    }
+
+    @Test
+    void settingsThatHoldOnlyNullMeanThatAlertsAreOff() throws IOException {
+        Files.writeString(tempDir.resolve("feed-alerts.json"), "null");
+
+        assertThat(alerts().status(TODAY).isEnabled()).isFalse();
     }
 }
