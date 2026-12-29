@@ -7,12 +7,10 @@ import com.railradius.dto.SearchError;
 import com.railradius.service.SearchRequestValidator.SearchRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -35,7 +33,6 @@ public class ReachabilityService {
     private static final String PAGE_OUTDATED_MESSAGE = "RailRadius was updated. Please reload the page. / "
             + "RailRadius wurde aktualisiert. Bitte lade die Seite neu.";
 
-    private final ReachabilityCache cache;
     private final SearchAdmission admission;
     private final ReachabilityWarmer warmer;
     private final JourneyLegBuilder legBuilder;
@@ -45,15 +42,11 @@ public class ReachabilityService {
     private final UsageCounts usageCounts;
     private final Executor roundSender;
 
-    @Value("${railradius.cache.predictive-enabled:true}")
-    private boolean predictiveEnabled;
-
     // With @EnableScheduling the task scheduler is an Executor too; rounds are sent on the task executor
-    public ReachabilityService(ReachabilityCache cache, SearchAdmission admission, ReachabilityWarmer warmer,
-                               JourneyLegBuilder legBuilder, TrackLines trackLines, SearchRequestValidator validator,
+    public ReachabilityService(SearchAdmission admission, ReachabilityWarmer warmer, JourneyLegBuilder legBuilder,
+                               TrackLines trackLines, SearchRequestValidator validator,
                                TransitGraph graph, UsageCounts usageCounts,
                                @Qualifier("applicationTaskExecutor") Executor roundSender) {
-        this.cache = cache;
         this.admission = admission;
         this.warmer = warmer;
         this.legBuilder = legBuilder;
@@ -106,9 +99,7 @@ public class ReachabilityService {
             streamed.sendDone();
             emitter.complete();
 
-            if (predictiveEnabled) {
-                warmer.warmHigherTransferCounts(client, search);
-            }
+            warmer.warmHigherTransferCounts(client, search);
         } catch (CancellationException e) {
             log.info("Stream stopped after {} ms: {}", System.currentTimeMillis() - startMs, e.getMessage());
             emitter.complete();
@@ -148,15 +139,6 @@ public class ReachabilityService {
 
     private static SearchError searchError(String reason, String message) {
         return SearchError.builder().reason(reason).message(message).build();
-    }
-
-    public Map<String, Object> getCacheStats() {
-        List<String> warming = warmer.getWarmingInProgress();
-        Map<String, Object> stats = new LinkedHashMap<>();
-        stats.put("warmingInProgress", warming);
-        stats.put("warmingCount", warming.size());
-        stats.putAll(cache.getStats());
-        return stats;
     }
 
     /** Sends the stations a search shows ({@link ShownStations}) as they come. */

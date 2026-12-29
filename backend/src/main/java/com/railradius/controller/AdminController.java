@@ -17,7 +17,7 @@ import com.railradius.service.AdminNetworkGraphView;
 import com.railradius.service.FeedAlerts;
 import com.railradius.service.FeedUpdateCenter;
 import com.railradius.service.GtfsDataService;
-import com.railradius.service.ReachabilityService;
+import com.railradius.service.ReachabilityWarmer;
 import com.railradius.service.StartCounts;
 import com.railradius.service.StationSanity;
 import com.railradius.service.TransitGraph;
@@ -56,7 +56,7 @@ public class AdminController {
 
     /** Debug flag — toggled by POST/DELETE /api/admin/debug/trigger */
     private final AtomicBoolean debugShowAllStations = new AtomicBoolean(false);
-    private final ReachabilityService reachabilityService;
+    private final ReachabilityWarmer reachabilityWarmer;
     private final FeedUpdateCenter feedUpdateCenter;
     private final FeedAlerts feedAlerts;
     private final AdminSessions adminSessions;
@@ -90,7 +90,7 @@ public class AdminController {
      */
     @GetMapping("/cache-stats")
     public ResponseEntity<Map<String, Object>> getCacheStats() {
-        return ResponseEntity.ok(reachabilityService.getCacheStats());
+        return ResponseEntity.ok(reachabilityWarmer.getCacheStats());
     }
 
     /**
