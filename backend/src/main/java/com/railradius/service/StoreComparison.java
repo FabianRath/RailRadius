@@ -100,6 +100,8 @@ record StoreComparison(List<String> problems, List<ServedPlace> lostStations, Li
         List<FeedChange> changes = new ArrayList<>();
         Set<String> sources = new TreeSet<>(before.trainsByFeed().keySet());
         sources.addAll(after.trainsByFeed().keySet());
+        // Also a new feed that did not load, which neither store has a train of
+        sources.addAll(feeds);
         for (String source : sources) {
             int trainsBefore = before.trainsByFeed().getOrDefault(source, 0);
             int trainsAfter = after.trainsByFeed().getOrDefault(source, 0);

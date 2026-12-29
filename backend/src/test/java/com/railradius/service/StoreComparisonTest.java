@@ -35,6 +35,14 @@ class StoreComparisonTest {
                 .contains("feed b has 0 trains a day in the store, before 20");
     }
 
+    // A new feed that fails to load has no trains before either
+    @Test
+    void zipWithoutTrainsInEitherStoreIsListed() {
+        StoreComparison comparison = StoreComparison.of(before, before, List.of("a", "b", "c"), Map.of());
+
+        assertThat(comparison.feedChanges()).contains(new StoreComparison.FeedChange("c", 0, 0));
+    }
+
     @Test
     void stationsThatAreGoneAreAProblem() {
         StoreSummary after = store(Map.of("a", 100, "b", 20), START, TOWN);

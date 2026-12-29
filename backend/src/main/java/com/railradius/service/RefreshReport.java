@@ -117,7 +117,7 @@ final class RefreshReport {
         section("One station became several", comparison.splits(), LINES_SHOWN);
         section("Several stations became one", comparison.fusions(), LINES_SHOWN);
         section("Trains a day in the store", comparison.feedChanges().stream()
-                .filter(change -> change.trainsBefore() != change.trainsAfter())
+                .filter(change -> change.trainsBefore() != change.trainsAfter() || change.trainsAfter() == 0)
                 .sorted(Comparator.comparingInt(change -> change.trainsAfter() - change.trainsBefore()))
                 .map(change -> change.source() + ": " + change.trainsBefore() + " -> " + change.trainsAfter())
                 .toList(), LINES_SHOWN);
