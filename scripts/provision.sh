@@ -36,14 +36,14 @@ connlimit6_rule="-A ufw6-before-input -p tcp --syn --dport 443 -m connlimit --co
 say() { echo "provision: $*"; }
 die() { echo "provision: $*" >&2; exit 1; }
 
-# put <source> <target> <mode>: installs the file as root:root when its content differs; true if it did
+# put <source> <target> <mode>: installs the file as root:root when its content differs; true if it did. A step that
+# fails ends the run here: set -e is off in the callers' "put ... || true" and "if put ..."
 put() {
     if [ -f "$root$2" ] && cmp -s "$1" "$root$2"; then
         return 1
     fi
-    mkdir -p "$(dirname "$root$2")"
-    install -m "$3" "$1" "$root$2"
-    chown root:root "$root$2"
+    mkdir -p "$(dirname "$root$2")" && install -m "$3" "$1" "$root$2" && chown root:root "$root$2" \
+        || die "could not install $2"
     say "wrote $2"
 }
 

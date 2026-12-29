@@ -131,6 +131,14 @@ out=$(run)
 called "systemctl restart railradius" || fail "not restarted after the unit changed"
 grep -q 'lacks SERVER_ADDRESS' <<< "$out" || fail "no warning without SERVER_ADDRESS"
 
+# A file that can't be installed stops the run: nothing is reported written, nothing restarted on the old file
+echo '# old' > "$root/etc/caddy/Caddyfile"
+stub install '[[ ${*: -1} != */etc/caddy/Caddyfile ]] || exit 1; exec '"'$(command -v install)'"' "$@"'
+! out=$(run 2> /dev/null) || fail "went on after install failed"
+! grep -q 'wrote /etc/caddy/Caddyfile' <<< "$out" || fail "reported the Caddyfile written although install failed"
+! called "systemctl restart caddy" || fail "Caddy restarted on the old Caddyfile"
+rm "$bin/install"
+
 # SSH guard: no key or refused settings leave SSH as it is
 rm "$root/etc/ssh/sshd_config.d/10-railradius.conf"
 rm "$root/home/admin/.ssh/authorized_keys"
