@@ -126,13 +126,14 @@ final class RailNetwork {
     BinaryCacheStore.BinaryCacheData servedData(int todayEpochDay) {
         long startMs = System.currentTimeMillis();
         MergedTrips merged = MergedTrips.of(this, todayEpochDay);
-        TimetableStore built = TimetableStore.of(merged);
-        log.info("Timetable store built in {} ms: {}", System.currentTimeMillis() - startMs, built.summary());
-        TimetableStore store = PastDays.dropped(built, todayEpochDay);
+        TimetableStore.LaidOut built = TimetableStore.laidOut(merged);
+        PastDays.Pruned pruned = PastDays.dropped(built, todayEpochDay);
+        TimetableStore store = pruned.store();
+        log.info("Timetable store built in {} ms: {}", System.currentTimeMillis() - startMs, store.summary());
         log.info("Past days dropped: {} of {} trips and {} of {} stop events kept, {} of {} day patterns",
-                store.tripCount(), built.tripCount(), store.eventCount(), built.eventCount(),
-                store.dayPatterns().size(), built.dayPatterns().size());
-        int[] keptTrips = PastDays.keptTrips(built, todayEpochDay);
+                store.tripCount(), built.parts().tripDayPattern().length, store.eventCount(),
+                built.parts().evStation().length, store.dayPatterns().size(), built.parts().dayPatterns().size());
+        int[] keptTrips = pruned.keptTrips();
         TripInfos storeTripInfos = new TripInfos(keptTrips.length);
         for (int trip = 0; trip < keptTrips.length; trip++) {
             storeTripInfos.set(trip, merged.trips().get(keptTrips[trip]).info());
