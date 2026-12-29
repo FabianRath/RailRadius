@@ -19,6 +19,8 @@ export async function initStationLabels(stationNamesLoaded) {
         // No region list while the server builds its browser files, or without an engine: every region at once
         console.warn('The server lists no regions, so the map names the stations of all of them:', error);
         loadLabels(null);
+        // Loads them once: a move asks again only after a failure
+        onStationLabelView(() => loadLabels(null));
         return;
     }
     onStationLabelView(bounds => regionsInView(regions, bounds).forEach(({ region }) => loadLabels(region)));

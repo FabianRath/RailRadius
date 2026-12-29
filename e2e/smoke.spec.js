@@ -438,6 +438,20 @@ test('the server streams stations whole until the page has their names, then by 
     await openJourneyToDestination(page);
 });
 
+test('station names that failed to load at the start are asked for again once the map moves', async ({ page }) => {
+    // No region list, so one request for the names of every region
+    await page.route('**/api/browser-data**', route => route.abort());
+    let asked = 0;
+    await page.route(LABELS_URL, route => ++asked === 1 ? route.abort() : route.continue());
+    await openPage(page);
+    await expect.poll(() => asked).toBe(1);
+
+    await expect.poll(async () => {
+        await page.locator('.maplibregl-ctrl-zoom-in').click();
+        return asked;
+    }).toBeGreaterThan(1);
+});
+
 test('a visitor over the search limit reads how long to wait', async ({ page }) => {
     await searchOnServer(page);
     const refusal = { reason: 'TOO_MANY_SEARCHES', message: 'Too many searches', waitSeconds: 42 };
