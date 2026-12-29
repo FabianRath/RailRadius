@@ -5,7 +5,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -63,17 +62,22 @@ public class StationSearchIndex {
         List<Station> expiredOnly = bestConnectedFirst(byLive.get(false), s -> store.stations().indexOf(s.getId())
                 .stream().map(store::theoreticalNextStationCount).findFirst().orElse(0));
         List<Station> ranked = Stream.of(live, expiredOnly, lines.addedStations()).flatMap(List::stream).toList();
-        List<String> names = ranked.stream().map(station -> joinedVariants(station, translatedNames)).toList();
+        // Folding and romanizing every name is most of the index's work
+        List<String> names =
+                ranked.parallelStream().map(station -> joinedVariants(station, translatedNames)).toList();
 
-        Map<String, List<Integer>> positions = new HashMap<>();
+        Map<String, IntList> positions = new HashMap<>();
         for (int i = 0; i < names.size(); i++) {
-            for (String gram : grams(names.get(i))) {
-                positions.computeIfAbsent(gram, k -> new ArrayList<>()).add(i);
+            String name = names.get(i);
+            for (int start = 0; start + GRAM_LENGTH <= name.length(); start++) {
+                IntList found = positions.computeIfAbsent(name.substring(start, start + GRAM_LENGTH),
+                        k -> new IntList());
+                // Positions only rise, so a name's repeated trigram is the last one added
+                if (found.size() == 0 || found.get(found.size() - 1) != i) found.add(i);
             }
         }
         Map<String, int[]> positionsByGram = new HashMap<>(positions.size() * 2);
-        positions.forEach((gram, list) ->
-                positionsByGram.put(gram, list.stream().mapToInt(Integer::intValue).toArray()));
+        positions.forEach((gram, list) -> positionsByGram.put(gram, list.toArray()));
 
         log.info("Station search index built: {} stations ({} only in the theoretical network, {} only on "
                         + "lines without timetable), {} trigrams", ranked.size(), expiredOnly.size(),
@@ -98,11 +102,13 @@ public class StationSearchIndex {
      * letters) and of its translated names, without repeats.
      */
     private static String joinedVariants(Station station, Map<String, Set<String>> translatedNames) {
-        Set<String> variants = new LinkedHashSet<>(NAME_VARIANTS.variants(station.getName()));
-        variants.addAll(NAME_VARIANTS.variants(Romanization.romanize(station.getName(), station.getCountry())));
-        for (String translatedName : translatedNames.getOrDefault(station.getId(), Set.of())) {
-            variants.addAll(NAME_VARIANTS.variants(translatedName));
-        }
+        // A name with a Latin letter is its own romanization: its variants are only worked out once
+        Set<String> names = new LinkedHashSet<>();
+        names.add(station.getName());
+        names.add(Romanization.romanize(station.getName(), station.getCountry()));
+        names.addAll(translatedNames.getOrDefault(station.getId(), Set.of()));
+        Set<String> variants = new LinkedHashSet<>();
+        names.forEach(name -> variants.addAll(NAME_VARIANTS.variants(name)));
         return withoutHyphens(String.join(VARIANT_SEPARATOR, variants));
     }
 
@@ -142,19 +148,11 @@ public class StationSearchIndex {
     private static IntStream candidates(Index index, String query) {
         if (query.length() < GRAM_LENGTH) return IntStream.range(0, index.ranked().size());
         int[] rarest = null;
-        for (String gram : grams(query)) {
-            int[] positions = index.positionsByGram().get(gram);
+        for (int start = 0; start + GRAM_LENGTH <= query.length(); start++) {
+            int[] positions = index.positionsByGram().get(query.substring(start, start + GRAM_LENGTH));
             if (positions == null) return IntStream.empty();
             if (rarest == null || positions.length < rarest.length) rarest = positions;
         }
         return IntStream.of(rarest);
-    }
-
-    private static Set<String> grams(String text) {
-        Set<String> grams = new HashSet<>();
-        for (int i = 0; i + GRAM_LENGTH <= text.length(); i++) {
-            grams.add(text.substring(i, i + GRAM_LENGTH));
-        }
-        return grams;
     }
 }
