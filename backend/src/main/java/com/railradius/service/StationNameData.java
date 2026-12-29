@@ -10,7 +10,7 @@ import java.util.Map;
 
 /**
  * What station names in the interface languages are made from (#205), written by {@link StationNameSources} and read
- * by the server at start ({@link StationNameLocalizer}): small, as it holds only names that differ from the local one.
+ * by the server ({@link StationNameLocalizer}): small, as it holds only names that differ from the local one.
  *
  * @param languages the interface languages it was built for
  * @param places    cities and towns whose Wikipedia title in a language differs from their local name
