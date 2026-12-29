@@ -18,7 +18,8 @@ export function journeyRoute(station, coordinatesOf) {
         searchFrom = toIndex;
         const stops = path.slice(fromIndex, toIndex + 1).map(coordinatesOf);
         const dashed = leg.daysEstimated === true || leg.untimed === true;
-        return leg.track ? trackLines(stops, leg.track, level, dashed) : [stopLine(stops, level, dashed)];
+        if (leg.track) return trackLines(stops, leg.track, level, dashed);
+        return [{ coordinates: stops.filter(Boolean), level, unmatched: false, dashed }];
     });
     return { stopIds: path, lines: lines.filter(line => line.coordinates.length > 1) };
 }
@@ -37,8 +38,4 @@ function trackLines(stops, track, level, dashed) {
         }
     });
     return lines;
-}
-
-function stopLine(stops, level, dashed) {
-    return { coordinates: stops.filter(Boolean), level, unmatched: false, dashed };
 }
