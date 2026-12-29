@@ -174,7 +174,7 @@ public class FeedDownloader {
     /** A checked zip, {@code file}, that replaces {@code target}; {@code source} is the target's. */
     private record Candidate(String source, Path file, Path target) {}
 
-    /** Adds the download itself, or a bundle's parts with rail routes, unpacked next to their zips. */
+    /** Adds the download, or a bundle's parts with rail routes or a zip in use, unpacked next to their zips. */
     private void addCandidates(String source, Path download, Path target, List<Candidate> candidates)
             throws IOException {
         try (ZipFile zipFile = new ZipFile(download.toFile())) {
@@ -187,12 +187,15 @@ public class FeedDownloader {
                 // Listed before it is unpacked, so install's cleanup deletes it even if unpacking or reading it fails
                 candidates.add(new Candidate(partSource, file, partTarget));
                 FeedBundle.extract(zipFile, part, file);
-                if (!hasRailRoutes(file, partSource)) Files.delete(candidates.removeLast().file());
+                // A part whose zip is in use is judged whatever it holds: left out here, that zip would go unchecked
+                if (!hasRailRoutes(file, partSource) && !Files.exists(partTarget)) {
+                    Files.delete(candidates.removeLast().file());
+                }
             }
         }
     }
 
-    /** False also for what is no zip at all; a zip that is damaged throws, as its routes can't be known. */
+    /** False also for what can't be opened as a zip; one damaged behind its start throws. */
     private boolean hasRailRoutes(Path zip, String source) throws IOException {
         ZipFile opened;
         try {

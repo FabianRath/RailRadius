@@ -28,6 +28,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.LocalDate;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -438,6 +439,36 @@ class FeedUpdateCenterTest {
 
         assertThat(result.getOutcome()).isEqualTo(Outcome.REJECTED);
         assertThat(result.getMessage()).isEqualTo("Not a zip file, or a damaged one");
+        assertThat(Files.readAllBytes(gtfsDir.resolve("gtfs_zeta.2.zip"))).isEqualTo(original);
+        assertThat(gtfsDir.resolve("gtfs_zeta.1.zip")).doesNotExist();
+        assertNoPartFileLeft();
+    }
+
+    @Test
+    void bundleWithAPartCutShortIsRejectedAndThePartsKept() throws IOException {
+        byte[] whole = Files.readAllBytes(zipZeta(tempDir.resolve("whole.zip"), text -> text));
+        Path cut = Files.write(tempDir.resolve("cut.zip"), Arrays.copyOf(whole, whole.length / 2));
+
+        assertBundleWithSecondPartIsRejected(cut);
+    }
+
+    @Test
+    void bundleWhosePartInUseNoLongerHasRailRoutesIsRejected() throws IOException {
+        Path noRoutes = zipZeta(tempDir.resolve("empty.zip"),
+                text -> text.replace("ZR,R9,Zeta Regional,2", "ZR,R9,Zeta Regional,3"));
+
+        assertBundleWithSecondPartIsRejected(noRoutes);
+    }
+
+    private void assertBundleWithSecondPartIsRejected(Path secondPart) throws IOException {
+        byte[] original = Files.readAllBytes(zipZeta(gtfsDir.resolve("gtfs_zeta.2.zip"), text -> text));
+        serveZip(zipBundle(Map.of(
+                "1/google_transit.zip", zipZetaEndingIn2027(tempDir.resolve("rail.zip")),
+                "2/google_transit.zip", secondPart)));
+
+        FeedDownloadResult result = center.download(feed(), DURING_ZETA);
+
+        assertThat(result.getOutcome()).isEqualTo(Outcome.REJECTED);
         assertThat(Files.readAllBytes(gtfsDir.resolve("gtfs_zeta.2.zip"))).isEqualTo(original);
         assertThat(gtfsDir.resolve("gtfs_zeta.1.zip")).doesNotExist();
         assertNoPartFileLeft();
