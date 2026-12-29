@@ -2,7 +2,9 @@ package com.railradius.service;
 
 import com.railradius.service.GtfsStopLoader.GtfsStop;
 import com.railradius.service.RailTripReader.RailRoute;
+import com.railradius.service.RailTripReader.RailTrip;
 import com.railradius.util.ResourceLines;
+import lombok.extern.slf4j.Slf4j;
 
 import java.util.Arrays;
 import java.util.Collection;
@@ -25,6 +27,7 @@ import java.util.regex.Pattern;
  * a metro hop between two rail stations: trips are cut between them (#244). The {@code ## } heading above a rule is
  * its group.
  */
+@Slf4j
 final class NotRailRules {
 
     private static final String RULES_RESOURCE = "/not-rail.txt";
@@ -90,6 +93,32 @@ final class NotRailRules {
         Rule byAgency = route.operator() == null ? null : bySource(Kind.AGENCY, source).get(route.operator());
         if (byAgency != null || route.name() == null) return Optional.ofNullable(byAgency);
         return Optional.ofNullable(bySource(Kind.ROUTE, source).get(route.name()));
+    }
+
+    /**
+     * Takes the trips of the agencies and routes the source's rules name out of its rail trips; returns them with
+     * their rules.
+     */
+    Map<String, Rule> dropTripsFrom(Map<String, RailTrip> trips, Map<String, RailRoute> routes, String source) {
+        Map<String, Rule> ruleByRoute = new HashMap<>();
+        routes.forEach((routeId, route) -> of(source, route).ifPresent(rule -> ruleByRoute.put(routeId, rule)));
+        Map<String, Rule> dropped = new HashMap<>();
+        if (ruleByRoute.isEmpty()) return dropped;
+        trips.entrySet().removeIf(entry -> {
+            Rule rule = ruleByRoute.get(entry.getValue().routeId());
+            if (rule != null) dropped.put(entry.getKey(), rule);
+            return rule != null;
+        });
+        return dropped;
+    }
+
+    /** WARNs about stops the source's stop and edge rules name that its stops.txt lacks. */
+    void warnOfUnknownStops(String source, Set<String> stopIds) {
+        List<String> unknown = namedStops(source).stream()
+                .filter(stopId -> !stopIds.contains(stopId)).sorted().toList();
+        if (!unknown.isEmpty()) {
+            log.warn("  {} stop(s) that not-rail rules name are not in the feed: {}", unknown.size(), unknown);
+        }
     }
 
     /** The feed's rules that make a trip not rail by a stop it calls at. */

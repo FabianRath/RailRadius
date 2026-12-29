@@ -22,7 +22,7 @@ public class GtfsFeedLoader {
 
     private final Executor feedParser;
     private final GtfsStopLoader stopLoader = new GtfsStopLoader();
-    private final FeedReader reader = new FeedReader(stopLoader, new GtfsTripLoader());
+    private final FeedReader reader = new FeedReader(stopLoader);
 
     GtfsFeedLoader(@Qualifier("gtfsParseExecutor") Executor feedParser) {
         this.feedParser = feedParser;

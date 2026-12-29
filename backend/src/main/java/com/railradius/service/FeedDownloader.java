@@ -70,7 +70,7 @@ public class FeedDownloader {
     // For a whole download; the largest feeds are ~1 GB. The request's own timeout ends with the response's headers
     @Value("${railradius.feeds.download-timeout:PT30M}")
     private Duration downloadTimeout = Duration.ofMinutes(30);
-    private final RouteTypes routeTypes = new RouteTypes();
+    private final RouteTypes routeTypes = FeedRules.APP.routeTypes();
     private final HttpClient httpClient = HttpClient.newBuilder()
             .followRedirects(HttpClient.Redirect.NORMAL)
             .connectTimeout(CONNECT_TIMEOUT)
