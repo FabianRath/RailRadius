@@ -188,4 +188,3 @@ export function showPlace(lat, lon, html) {
     map.flyTo({ center: [lon, lat], zoom: PLACE_ZOOM });
     placePopup = openPopup(map, [lon, lat], html);
 }
-
