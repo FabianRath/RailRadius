@@ -75,9 +75,9 @@ public class StationDeduplicator {
     private final CountryLocator countryLocator;
     private final StationCodes stationCodes = new StationCodes();
 
+    /** Needs the stations' countries ({@link #assignCountries}). */
     void deduplicate(RailNetwork network) {
         log.info("=== Station deduplication ===");
-        assignCountries(network);
         UtcStations.giveLocalZones(network.stations());
         // In ID order: the network's own order is that of a hash map
         List<Station> stations = network.stations().stream().sorted(Comparator.comparing(Station::getId)).toList();
@@ -114,10 +114,11 @@ public class StationDeduplicator {
     }
 
     /**
-     * Merged stations keep the canonical station's country, so this runs once before any merge. A station just off
-     * the simplified coast prefers its feed's home country, taken from the stations inside a polygon (#264).
+     * Merged stations keep the canonical station's country, so this runs once before any merge, and before the sanity
+     * rules, which read it. A station just off the simplified coast prefers its feed's home country, taken from the
+     * stations inside a polygon (#264).
      */
-    private void assignCountries(RailNetwork network) {
+    void assignCountries(RailNetwork network) {
         List<Station> stations = List.copyOf(network.stations());
         stations.parallelStream().forEach(station -> station.setCountry(countryLocator
                 .countryContaining(station.getLatitude(), station.getLongitude()).orElse(null)));
@@ -145,8 +146,9 @@ public class StationDeduplicator {
     }
 
     private static boolean withinOneFeedsStation(StationPair pair) {
-        return pair.distanceMeters() <= (isPlatform(pair.s1()) || isPlatform(pair.s2())
-                ? PLATFORM_MAX_DISTANCE_METERS : SAME_NAME_MAX_DISTANCE_METERS);
+        double meters = pair.distanceMeters();
+        return meters <= SAME_NAME_MAX_DISTANCE_METERS
+                || meters <= PLATFORM_MAX_DISTANCE_METERS && (isPlatform(pair.s1()) || isPlatform(pair.s2()));
     }
 
     private static boolean isPlatform(Station station) {
@@ -187,7 +189,11 @@ public class StationDeduplicator {
         }
         List<StationPair> nearestFirst =
                 pairs.parallelStream().filter(accepted).sorted(StationPair.NEAREST_FIRST).toList();
-        return (int) nearestFirst.stream().filter(pair -> merges.merge(pair, reason)).count();
+        int merged = 0;
+        for (StationPair pair : nearestFirst) {
+            if (merges.merge(pair, reason)) merged++;
+        }
+        return merged;
     }
 
     /** Pairs of stations of different feeds within the cross-border radius, each pair once, the nearest first. */
@@ -197,10 +203,13 @@ public class StationDeduplicator {
         List<StationPair> pairs = new ArrayList<>();
         for (Station s1 : stations) {
             for (Station s2 : grid.near(s1.getLatitude(), s1.getLongitude())) {
-                StationPair pair = StationPair.of(s1, s2);
-                if (pair.s1() == s1 && s1 != s2 && !pair.sameSource() && areNear(s1, s2, CROSS_BORDER_RADIUS_DEG)) {
-                    pairs.add(pair);
+                // Each pair from its first station only
+                if (s1.getId().compareTo(s2.getId()) >= 0
+                        || !isNear(s1.getLatitude(), s1.getLongitude(), s2, CROSS_BORDER_RADIUS_DEG)) {
+                    continue;
                 }
+                StationPair pair = StationPair.of(s1, s2);
+                if (!pair.sameSource()) pairs.add(pair);
             }
         }
         pairs.sort(StationPair.NEAREST_FIRST);
@@ -213,15 +222,16 @@ public class StationDeduplicator {
      */
     private static void mergeSimilarNames(List<StationPair> candidates, StationNameMatcher nameMatcher,
                                           StationMerges merges) {
+        // The candidates come nearest first, which the stable sort keeps among equally similar ones
         List<SimilarPair> bySimilarity = candidates.parallelStream()
                 .map(pair -> new SimilarPair(pair, nameMatcher.similarity(plainName(pair.s1()), plainName(pair.s2()))))
-                .sorted(Comparator.comparingDouble(SimilarPair::similarity).reversed()
-                        .thenComparing(SimilarPair::pair, StationPair.NEAREST_FIRST))
+                .sorted(Comparator.comparingDouble(SimilarPair::similarity).reversed())
                 .toList();
         int merged = 0;
         for (SimilarPair similar : bySimilarity) {
             StationPair pair = similar.pair();
-            Optional<String> reason = sameStationReason(nameMatcher, plainName(pair.s1()),
+            // Its similarity still holds: a merge only takes a platform off a name, which plainName does too
+            Optional<String> reason = reasonNear(nameMatcher, similar.similarity(), plainName(pair.s1()),
                     pair.s1().getLatitude(), pair.s1().getLongitude(), pair.s2());
             if (reason.isEmpty() || joinsTwoOfOneFeed(pair, nameMatcher, merges)) continue;
             if (merges.merge(pair, reason.get())) merged++;
@@ -247,6 +257,12 @@ public class StationDeduplicator {
                                               double longitude, Station station) {
         if (!isNear(latitude, longitude, station, CROSS_BORDER_RADIUS_DEG)) return Optional.empty();
         double similarity = nameMatcher.similarity(name, plainName(station));
+        return reasonNear(nameMatcher, similarity, name, latitude, longitude, station);
+    }
+
+    /** {@link #sameStationReason} for a station within the radius, with the similarity of the two names. */
+    private static Optional<String> reasonNear(StationNameMatcher nameMatcher, double similarity, String name,
+                                               double latitude, double longitude, Station station) {
         if (similarity >= CROSS_BORDER_MIN_NAME_SIMILARITY) return Optional.of(String.format("sim=%.2f", similarity));
         boolean contained = isNear(latitude, longitude, station, CONTAINED_NAME_RADIUS_DEG)
                 && nameMatcher.oneContainsTheOther(name, plainName(station));
@@ -258,8 +274,8 @@ public class StationDeduplicator {
         return station.getName() == null ? null : StationMerges.withoutPlatform(station.getName());
     }
 
-    /** Whether two stops of one source with the same name are near enough to be one station, as rule 1 has it. */
-    static boolean withinOneFeedsStation(double latitude1, double longitude1, double latitude2, double longitude2) {
+    /** Whether two stops of one source with the same name are near enough to be one station, platforms aside. */
+    static boolean withinSameNameDistance(double latitude1, double longitude1, double latitude2, double longitude2) {
         double meters = Coordinates.distanceMeters(latitude1, longitude1, latitude2, longitude2);
         return meters <= SAME_NAME_MAX_DISTANCE_METERS;
     }
@@ -284,10 +300,6 @@ public class StationDeduplicator {
             merged += roundMerges;
         } while (roundMerges > 0);
         log.info("  Cross-border stations merged by shared trains: {}", merged);
-    }
-
-    private static boolean areNear(Station s1, Station s2, double radiusDeg) {
-        return isNear(s1.getLatitude(), s1.getLongitude(), s2, radiusDeg);
     }
 
     static boolean isNear(double latitude, double longitude, Station station, double radiusDeg) {

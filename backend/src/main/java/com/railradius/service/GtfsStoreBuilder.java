@@ -39,6 +39,7 @@ class GtfsStoreBuilder {
         List<Path> zips = feedLoader.loadDirectory(directory.toString(), network, progress, todayEpochDay);
         long durationMs = System.currentTimeMillis() - startMs;
         progress.enter(GtfsLoadProgress.Phase.MERGING);
+        deduplicator.assignCountries(network);
         // Before the merge, so each flagged stop is reported as its feed has it
         List<FlaggedStation> flagged = stationSanity.flag(network);
         deduplicator.deduplicate(network);
