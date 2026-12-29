@@ -1,6 +1,8 @@
 // Reads GTFS zips for the Node scripts (borders.mjs, not-rail-stops), with unzip, as the backend's loader would, and
 // writes CSV fields as GTFS files take them.
 import { execFileSync, spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { basename } from 'node:path';
 import readline from 'node:readline';
 
 // stops.txt and trips.txt of the largest feeds are far beyond Node's default 1 MB
@@ -10,16 +12,29 @@ const GTFS_ROUTE_TYPE_RAIL = 2;
 const EXTENDED_RAIL_TYPE_MIN = 100;
 const EXTENDED_RAIL_TYPE_MAX = 106;
 const SUBURBAN_RAILWAY_TYPE = 109;
+// The route types a feed gets wrong, as RouteTypes reads them: source;agency_id;route_type;fixed route_type
+const ROUTE_TYPE_RULES = new URL('../backend/src/main/resources/route-types.txt', import.meta.url);
 
 function isRail(routeType) {
   return routeType === GTFS_ROUTE_TYPE_RAIL || routeType === SUBURBAN_RAILWAY_TYPE
     || (routeType >= EXTENDED_RAIL_TYPE_MIN && routeType <= EXTENDED_RAIL_TYPE_MAX);
 }
 
+// The types the zip's source has wrong, by 'agency_id;route_type'
+function fixedTypes(zip) {
+  const source = basename(zip).replace(/^gtfs_|\.zip$/g, '');
+  return new Map(readFileSync(ROUTE_TYPE_RULES, 'utf8').split('\n')
+    .map(line => line.trim().split(';').map(field => field.trim()))
+    .filter(fields => fields[0] === source)
+    .map(([, agencyId, routeType, fixed]) => [`${agencyId};${Number(routeType)}`, Number(fixed)]));
+}
+
 /** The IDs of the feed's rail trips; a route without route_type counts as rail, as in the loader. */
 export function railTrips(zip) {
+  const fixed = fixedTypes(zip);
+  const typeOf = route => fixed.get(`${route.agency_id ?? ''};${Number(route.route_type)}`) ?? Number(route.route_type);
   const routes = new Set(readRows(zip, 'routes.txt')
-    .filter(route => !route.route_type || isRail(Number(route.route_type)))
+    .filter(route => !route.route_type || isRail(typeOf(route)))
     .map(route => route.route_id));
   return new Set(readRows(zip, 'trips.txt').filter(trip => routes.has(trip.route_id)).map(trip => trip.trip_id));
 }
