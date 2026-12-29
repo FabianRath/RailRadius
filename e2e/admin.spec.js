@@ -1,5 +1,5 @@
-// The dev login and the admin panel, whose modules load only then; the buttons that change the server's data, its
-// settings or send mail stay untouched.
+// The dev login and the admin panel, whose modules load only then. No button that changes the server's data or sends
+// mail is pressed; the debug switch is turned off again.
 import { expect, test } from '@playwright/test';
 import { openPage, START_NAME } from './helpers.js';
 
