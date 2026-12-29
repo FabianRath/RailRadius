@@ -15,8 +15,8 @@ use crate::time::parse_date;
 // The most changes and the longest wait at one that the API allows
 const MAX_TRANSFERS: i32 = 10;
 const MAX_TRANSFER_WAIT_MINUTES: i32 = 360;
-// The page's value for no journey limit
-const NO_JOURNEY_LIMIT: i32 = i32::MAX;
+// The page's and the server's value for no journey limit
+pub const NO_JOURNEY_LIMIT: i32 = i32::MAX;
 // What a load takes beside the file, per event of the file, and what the first search does at least
 const LOADED_BYTES_PER_EVENT: usize = 14;
 const SEARCH_BYTES: usize = 16 << 20;
@@ -66,9 +66,6 @@ impl Options {
     pub fn parse(start_id: &str, max_transfers: i32, min_wait_minutes: i32, max_wait_minutes: i32, mode: &str,
                  horizon: &str, max_journey_minutes: i32) -> Result<Options, String> {
         let (mode, horizon) = (Mode::parse(mode)?, Horizon::parse(horizon)?);
-        if mode == Mode::Network {
-            return Err("No timed search in the network mode".to_string());
-        }
         if !(0..=MAX_TRANSFERS).contains(&max_transfers) {
             return Err(format!("Changes must be between 0 and {MAX_TRANSFERS}"));
         }
@@ -83,7 +80,7 @@ impl Options {
             max_wait_minutes,
             mode,
             horizon,
-            max_journey_minutes: Some(max_journey_minutes).filter(|&minutes| minutes != NO_JOURNEY_LIMIT),
+            max_journey_minutes: journey_limit(max_journey_minutes),
         })
     }
 
@@ -226,6 +223,11 @@ impl Loaded {
         json.push(']');
         Ok(json)
     }
+}
+
+/// The journey limit a request names in minutes: none for [`NO_JOURNEY_LIMIT`].
+pub fn journey_limit(minutes: i32) -> Option<i32> {
+    Some(minutes).filter(|&minutes| minutes != NO_JOURNEY_LIMIT)
 }
 
 /// Grows the memory by so much at once and gives it back to the allocator: in the browser every growth takes about a
