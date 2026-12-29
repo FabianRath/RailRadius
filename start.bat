@@ -21,7 +21,7 @@ rem Opens the page once the server answers, so this window can keep showing the 
 start "" /min powershell -NoProfile -WindowStyle Hidden -Command "for ($i = 0; $i -lt 200; $i++) { try { if ((Invoke-RestMethod -TimeoutSec 2 '%HEALTH%').status -eq 'UP') { Start-Process '%URL%'; break } } catch {}; Start-Sleep 3 }"
 
 cd /d "%~dp0backend"
-rem Room to reload the full data in the admin panel while the old data is served.
 echo Starting RailRadius. Close this window to stop the server.
+rem Room to reload the full data in the admin panel while the old data is served.
 call .\mvnw.cmd -q spring-boot:run %PROFILE_ARG% "-Dspring-boot.run.jvmArguments=-Xmx5g -XX:+UseCompactObjectHeaders"
 if errorlevel 1 pause
