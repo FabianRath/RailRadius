@@ -243,6 +243,8 @@ The 100 zips of 24 December (4.4 GB), each build in a process of its own, zips i
 | Refresh's `build` step on 2 processors | 726 s, `-Xmx3g`, 1 parse thread, 3.5 GB | **45.5, 46.2 s**, `-Xmx2g`, 2 parse threads, 2.4 GB |
 | Largest heap in use after a collection (refresh's form) | 3.1 GB while the store is built | 1.2 to 1.4 GB while parsing |
 
+Most of that is garbage not collected yet. What is really in use peaks at the end of the store's build: 848 MB, and 655 MB since 29 December, when the feeds' trips are let go once the store is laid out (99 feeds, 2 processors, full collections forced by a small heap; a build with `-Xmx800m` gave the same store).
+
 What did it, by step: hash, check and browser files beside the other work 20 s; trips as columns 130 s; each file read once and on its bytes the rest. The app also builds the store with `-Xmx3g`. On Linux (WSL2, Ubuntu 26.04, Java 25.0.5.1) the refresh's `build` with `-Xmx2g` took at most 2.5 GB and gives the store that Windows gives with the same clock data (`tzdb.dat` 2026f): a Java with other clock data gives another store. Its time was not measured, as it read the zips through Windows. Not measured on the live server.
 
 ## Memory of a reload (2026-12-21)

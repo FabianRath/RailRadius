@@ -114,12 +114,13 @@ final class RailNetwork {
 
     /**
      * What the app serves (S21): stations, translated names, the {@link TimetableStore} built from the trips without
-     * the days before today ({@link PastDays}) and the {@link TripInfo} of each store trip.
+     * the days before today ({@link PastDays}) and the {@link TripInfo} of each store trip. Uses the feeds' trips up,
+     * so it can be asked once.
      */
     BinaryCacheStore.BinaryCacheData servedData(int todayEpochDay) {
         long startMs = System.currentTimeMillis();
-        MergedTrips merged = MergedTrips.of(this, todayEpochDay);
-        TimetableStoreBuilder.LaidOut built = TimetableStoreBuilder.laidOut(merged);
+        LaidOutTrips laidOut = layOutTrips(todayEpochDay);
+        TimetableStoreBuilder.LaidOut built = laidOut.columns();
         PastDays.Pruned pruned = PastDays.dropped(built, todayEpochDay);
         TimetableStore store = pruned.store();
         log.info("Timetable store built in {} ms: {}", System.currentTimeMillis() - startMs, store.summary());
@@ -129,7 +130,7 @@ final class RailNetwork {
         int[] keptTrips = pruned.keptTrips();
         TripInfos storeTripInfos = new TripInfos(keptTrips.length);
         for (int trip = 0; trip < keptTrips.length; trip++) {
-            storeTripInfos.set(trip, merged.trips().get(keptTrips[trip]).info());
+            storeTripInfos.set(trip, laidOut.infos().get(keptTrips[trip]));
         }
         List<FeedTimespan> feeds = feedTimespans.values().stream()
                 .sorted(Comparator.comparing(FeedTimespan::source))
@@ -139,6 +140,19 @@ final class RailNetwork {
                 .filter(station -> store.stations().indexOf(station.getId()).isPresent()).toList();
         return new BinaryCacheStore.BinaryCacheData(servedStations,
                 Collections.unmodifiableMap(translatedNames), Map.of(), storeTripInfos, feeds, store);
+    }
+
+    private record LaidOutTrips(TimetableStoreBuilder.LaidOut columns, List<TripInfo> infos) {}
+
+    /**
+     * Lets go of the feeds' trips, the largest part of a load, as the memory is needed when the past days are dropped
+     * and the store is there twice. In a method of its own, so that no local variable keeps them.
+     */
+    private LaidOutTrips layOutTrips(int todayEpochDay) {
+        MergedTrips merged = MergedTrips.of(this, todayEpochDay);
+        trips.clear();
+        return new LaidOutTrips(TimetableStoreBuilder.laidOut(merged),
+                merged.trips().stream().map(MergedTrips.Trip::info).toList());
     }
 
     void addAppliedOverride(AppliedStationOverride applied) {
