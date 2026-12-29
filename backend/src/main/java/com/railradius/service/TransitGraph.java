@@ -1,6 +1,7 @@
 package com.railradius.service;
 
 import com.railradius.model.Station;
+import com.railradius.util.GtfsTime;
 import org.springframework.stereotype.Component;
 
 import java.time.InstantSource;
@@ -33,7 +34,7 @@ public class TransitGraph {
 
     /** A graph whose today is fixed, so a search gives the same result on every day it runs. */
     static TransitGraph withToday(LocalDate today) {
-        return new TransitGraph(InstantSource.fixed(today.atStartOfDay(FeedClock.REFERENCE_ZONE).toInstant()));
+        return new TransitGraph(InstantSource.fixed(today.atStartOfDay(GtfsTime.REFERENCE_ZONE).toInstant()));
     }
 
     /** The served graph now; empty before a load. */
@@ -77,7 +78,7 @@ public class TransitGraph {
      * the page keeps its results by this day too.
      */
     int todayEpochDay() {
-        return (int) LocalDate.ofInstant(clock.instant(), FeedClock.REFERENCE_ZONE).toEpochDay();
+        return (int) LocalDate.ofInstant(clock.instant(), GtfsTime.REFERENCE_ZONE).toEpochDay();
     }
 
     /** The trips in flat arrays for the search; empty before a load. */

@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.util.GtfsTime;
 import lombok.extern.slf4j.Slf4j;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -86,7 +87,7 @@ record BuildInfo(Instant builtAt, String sourceHash, List<String> inputs, String
     }
 
     private static String timeZonesHere() {
-        return ZoneRulesProvider.getVersions(FeedClock.REFERENCE_ZONE.getId()).lastKey();
+        return ZoneRulesProvider.getVersions(GtfsTime.REFERENCE_ZONE.getId()).lastKey();
     }
 
     /** Logs the build info of dataFile, which has no header to check it against. */

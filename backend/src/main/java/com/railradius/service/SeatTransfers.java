@@ -14,6 +14,8 @@ import java.util.zip.ZipFile;
 final class SeatTransfers {
 
     private static final String STAY_SEATED = "4";
+    /** Between a trip's ID and the clock shift of one of its parts ({@link FeedClock}). */
+    static final String PART_SEPARATOR = "@";
 
     record Pair(String fromTripId, String toTripId) {}
 
@@ -45,8 +47,8 @@ final class SeatTransfers {
      */
     static List<Pair> ofParts(List<Pair> pairs, Set<String> tripIds) {
         if (pairs.isEmpty()) return pairs;
-        Map<String, List<String>> parts = tripIds.stream().filter(id -> id.contains(FeedTripBuilder.PART_SEPARATOR))
-                .collect(Collectors.groupingBy(id -> id.substring(0, id.lastIndexOf(FeedTripBuilder.PART_SEPARATOR))));
+        Map<String, List<String>> parts = tripIds.stream().filter(id -> id.contains(PART_SEPARATOR))
+                .collect(Collectors.groupingBy(id -> id.substring(0, id.lastIndexOf(PART_SEPARATOR))));
         return pairs.stream().flatMap(pair -> partsOf(pair.fromTripId(), tripIds, parts).stream()
                 .flatMap(from -> partsOf(pair.toTripId(), tripIds, parts).stream().map(to -> new Pair(from, to))))
                 .toList();

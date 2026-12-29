@@ -20,6 +20,8 @@ final class StationNameVariants {
     private static final String ALIAS_RESOURCE = "/station-aliases.txt";
     private static final Pattern MARKS = Pattern.compile("\\p{M}+");
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
+    private static final Pattern STATION_WORD =
+            Pattern.compile("(?:(?:haupt|nord|sud|ost|west)?bahnhof|hbf)(?: \\(?tief\\)?)?");
     /** Letters that NFD does not split into a base letter plus accent. */
     private static final Map<String, String> UNSPLIT_LETTERS = Map.of(
             "ß", "ss", "ø", "o", "ł", "l", "đ", "d", "æ", "ae", "œ", "oe", "ı", "i");
@@ -36,6 +38,11 @@ final class StationNameVariants {
     /** The text without accents and other marks on its letters, decomposed. */
     static String withoutMarks(String text) {
         return MARKS.matcher(Normalizer.normalize(text, Normalizer.Form.NFD)).replaceAll("");
+    }
+
+    /** Whether a name says no place, as Stuttgart's in the German feed: "Hauptbahnhof". */
+    static boolean isOnlyAStationWord(String name) {
+        return STATION_WORD.matcher(fold(name)).matches();
     }
 
     /** Lowercase, without accents, single spaces. Applied to names and queries alike. */

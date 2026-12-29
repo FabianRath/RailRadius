@@ -45,7 +45,7 @@ final class BrowserDataFile {
     static final int FORMAT_VERSION = 8;
 
     private static final String ODBL_URL = "https://opendatacommons.org/licenses/odbl/1-0/";
-    // What two bytes hold; the search engine takes no more either (SearchLimits)
+    // What two bytes hold; the search engine takes no more either (EngineLimits)
     private static final int MAX_DAY_PATTERNS = 1 << Character.SIZE;
     private static final int COORDINATE_BYTES = Float.BYTES;
     // The file has no other input to hash: its own content hash is its version (BrowserDataStore)

@@ -42,7 +42,7 @@ record FeedProfile(FeedTimespan timespan, Collection<ServedPlace> stations, Map<
         List<RailTrip> railTrips = new ArrayList<>();
         RailServices services = RailServices.read(zipFile, source,
                 (tripId, serviceId) -> railTrips.add(new RailTrip(tripId, serviceId)));
-        FeedTimespan timespan = FeedTimespan.of(source, calendar, services).orElseThrow();
+        FeedTimespan timespan = FeedTimespans.of(source, calendar, services).orElseThrow();
         LocalDate lastStart = timespan.validity().lastDay().minusDays(DAYS - 1);
         boolean ended = timespan.trains(today, DAYS) == 0;
         int firstDay = (int) (ended && lastStart.isBefore(today) ? lastStart : today).toEpochDay();

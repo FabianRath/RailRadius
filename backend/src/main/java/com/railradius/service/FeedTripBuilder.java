@@ -27,8 +27,6 @@ import java.util.stream.IntStream;
 @Slf4j
 final class FeedTripBuilder {
 
-    /** Between a trip's ID and the seconds its times moved, where a clock change splits it. */
-    static final String PART_SEPARATOR = "@";
     private static final String CUT_SEPARATOR = "~";
     private static final String HEADWAY_SEPARATOR = "~h";
     private static final int MAX_TOO_FAST_HOPS = 2;
@@ -79,7 +77,7 @@ final class FeedTripBuilder {
         this.keepsVehicleRuns = keepsVehicleRuns;
         this.cutStops = notRailRules.cutStops(tables.source());
         this.cutEdgeStops = notRailRules.cutEdgeStops(tables.source());
-        this.movesTimes = !tables.clock().zone().equals(FeedClock.REFERENCE_ZONE);
+        this.movesTimes = !tables.clock().zone().equals(GtfsTime.REFERENCE_ZONE);
     }
 
     /** Adds a batch of trips by their raw IDs, in the order of the map; returns how many legs they have. */
@@ -320,7 +318,7 @@ final class FeedTripBuilder {
                 move -> tables.clock().parts(move.days(), move.earliestSeconds()));
         for (FeedClock.Part part : parts) {
             boolean isMoved = part.shiftSeconds() != 0 || part.days() != days;
-            String partId = isMoved && parts.size() > 1 ? tripId + PART_SEPARATOR + part.shiftSeconds() : tripId;
+            String partId = isMoved && parts.size() > 1 ? tripId + SeatTransfers.PART_SEPARATOR + part.shiftSeconds() : tripId;
             addToColumns(trip, partId, partId.equals(tripId) ? vehicleRun : null, part.days(), first, end,
                     shiftSeconds + part.shiftSeconds());
         }

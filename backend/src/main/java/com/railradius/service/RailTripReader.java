@@ -198,7 +198,7 @@ final class RailTripReader {
             headsign = null;
         }
         if (headsign == null) headsign = route.direction();
-        if (headsign != null && StationDisplayNames.isOnlyAStationWord(headsign)) headsign = null;
+        if (headsign != null && StationNameVariants.isOnlyAStationWord(headsign)) headsign = null;
         if (shortName == null && route.category() != null) shortName = route.name();
         return new TripInfo(trainNumber(shortName, tripCategory, route.category()), headsign,
                 NAME_RULES.operator(source, route.operator()));

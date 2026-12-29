@@ -158,7 +158,7 @@ public class GtfsFeedLoader {
             Map<String, Set<String>> translatedNames =
                     GtfsStopLoader.translatedNames(translations, stops, rawToCanonical, stations);
             Map<String, ServiceDays> calendar = ServiceCalendarReader.load(zipFile);
-            Optional<FeedTimespan> timespan = FeedTimespan.of(source, calendar, serviceCounter.services());
+            Optional<FeedTimespan> timespan = FeedTimespans.of(source, calendar, serviceCounter.services());
             int minRunningDays = timespan.map(FeedTimespan::validity).map(RareTrainFilter::minRunningDays)
                     .orElse(RareTrainFilter.MIN_RUNNING_DAYS);
             RailStopTimes stopTimes = RailStopTimes.read(zipFile, trips.keySet(), notRailTrips.keySet());
