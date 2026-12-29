@@ -62,6 +62,8 @@ function rides({ options, stationId }) {
 }
 
 function runSearch(options, onRound) {
-    return engine.search(options.stationId, options.maxTransfers, options.minTransferMinutes,
-        options.maxTransferMinutes, options.mode, options.horizon, options.maxJourneyMinutes, onRound);
+    const { stationId, maxTransfers, minTransferMinutes, maxTransferMinutes, mode, horizon, maxJourneyMinutes } =
+        options;
+    return engine.search(stationId, maxTransfers, minTransferMinutes, maxTransferMinutes, mode, horizon,
+        maxJourneyMinutes, onRound);
 }
