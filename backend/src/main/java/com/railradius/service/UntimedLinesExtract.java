@@ -63,7 +63,7 @@ final class UntimedLinesExtract {
         UntimedRoutes untimed = untimed(TrainRoutes.of(extract), stations);
         Files.writeString(geoJson, geoJson(untimed.track()));
         untimed.lines().write(lineFile);
-        BuildInfo.write(lineFile, JsonFiles.contentHash(lineFile), List.of(store, extract));
+        BuildInfo.write(lineFile, ContentVersion.sha256(List.of(lineFile)), List.of(store, extract));
         stamp.write(files, LocalDate.MAX);
         log.info("Untimed lines: {} ways in {}, {} lines with {} stops in {}", untimed.track().size(), geoJson,
                 untimed.lines().lines().size(), untimed.lines().stops().size(), lineFile);

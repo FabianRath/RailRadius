@@ -1,6 +1,7 @@
 package com.railradius.service;
 
 import com.railradius.model.Station;
+import com.railradius.util.ContentVersion;
 import com.railradius.util.Coordinates;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -152,7 +153,7 @@ public class StationNameLocalizer {
         }
         try {
             StationNameData data = StationNameData.read(file);
-            BuildInfo.log(file, JsonFiles.contentHash(file));
+            BuildInfo.log(file, ContentVersion.sha256(List.of(file)));
             log.info("Station name data: {} places and {} stations in {}", data.places().size(),
                     data.stations().size(), data.languages());
             return data;

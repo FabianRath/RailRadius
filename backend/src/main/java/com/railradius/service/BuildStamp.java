@@ -5,10 +5,8 @@ import com.railradius.util.PartFiles;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -28,7 +26,6 @@ final class BuildStamp {
 
     private static final String SUFFIX = ".stamp";
     private static final String SEPARATOR = "\t";
-    private static final int BUFFER_BYTES = 1 << 20;
 
     private final List<String> values = new ArrayList<>();
     private final List<Path> inputs = new ArrayList<>();
@@ -108,7 +105,7 @@ final class BuildStamp {
     private String line(Path file, String state) throws IOException {
         String hash = hashes.get(state);
         if (hash == null) {
-            hash = hash(file);
+            hash = HexFormat.of().formatHex(ContentVersion.sha256(List.of(file)));
             hashes.put(state, hash);
         }
         if (!state.equals(state(file))) throw new IOException(file + " changed while it was read");
@@ -124,14 +121,5 @@ final class BuildStamp {
     private static String withoutState(String line) {
         String[] parts = line.split(SEPARATOR);
         return parts.length == 5 ? parts[1] + SEPARATOR + parts[4] : line;
-    }
-
-    private static String hash(Path file) throws IOException {
-        MessageDigest digest = ContentVersion.digest();
-        byte[] buffer = new byte[BUFFER_BYTES];
-        try (InputStream in = Files.newInputStream(file)) {
-            for (int read = in.read(buffer); read >= 0; read = in.read(buffer)) digest.update(buffer, 0, read);
-        }
-        return HexFormat.of().formatHex(digest.digest());
     }
 }

@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.util.ContentVersion;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
@@ -108,7 +109,7 @@ public final class StationNameSources {
                 wikidataIds.size()));
         StationNameData data = data(nodes, titles, languages);
         data.write(dataFile);
-        BuildInfo.write(dataFile, JsonFiles.contentHash(dataFile), extracts);
+        BuildInfo.write(dataFile, ContentVersion.sha256(List.of(dataFile)), extracts);
         stamp.write(files, titles.freshUntil(wikidataIds));
         log.info("Station name data: {} places named otherwise, {} stations with a Latin name, in {}",
                 data.places().size(), data.stations().size(), dataFile);

@@ -228,13 +228,11 @@ public class FeedAlerts {
     }
 
     private void save(Settings updated) {
-        Path file = settingsPath();
         try {
-            Files.createDirectories(file.getParent());
+            JsonFiles.write(JSON.writer(), updated, settingsPath());
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        JSON.writeValue(file.toFile(), updated);
         settings = updated;
     }
 

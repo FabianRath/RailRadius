@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.util.ContentVersion;
 import com.railradius.util.PartFiles;
 import com.railradius.util.Step;
 import lombok.extern.slf4j.Slf4j;
@@ -73,7 +74,7 @@ public final class RailTilesBuild {
         // Moved over the served file at the end, so the backend never serves half a tileset
         PartFiles.moveOver(part, tiles);
         // After the move, so build info never describes a file that is not in place (#156)
-        BuildInfo.write(tiles, JsonFiles.contentHash(tiles), inputs);
+        BuildInfo.write(tiles, ContentVersion.sha256(List.of(tiles)), inputs);
         stamp.write(files, LocalDate.MAX);
         log.info("Rail tiles in {}: {} MB", tiles, Files.size(tiles) >> 20);
     }

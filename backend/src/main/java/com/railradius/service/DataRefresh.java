@@ -139,7 +139,7 @@ class DataRefresh {
         }
         log.info("Feeds: {} checked, {} new versions in use, {} not downloaded", sources.size(), changed, failed);
         if (failed > MAX_FAILED_SHARE * sources.size()) return FAILED;
-        byte[] zipsHash = BinaryCacheStore.hash(zips());
+        byte[] zipsHash = ContentVersion.sha256(zips());
         if (servedBuild().filter(served -> served.isOf(zipsHash)).isEmpty()) return DONE;
         write(new RefreshReport(today, command, state, zipSources(), registry.all(), null, List.of(), List.of(),
                 List.of())

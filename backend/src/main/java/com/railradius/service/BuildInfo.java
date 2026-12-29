@@ -1,7 +1,6 @@
 package com.railradius.service;
 
 import lombok.extern.slf4j.Slf4j;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
@@ -39,21 +38,13 @@ record BuildInfo(Instant builtAt, String sourceHash, List<String> inputs, String
     static void write(Path dataFile, byte[] sourceHash, List<Path> inputs) throws IOException {
         BuildInfo info = new BuildInfo(Instant.now(), HexFormat.of().formatHex(sourceHash),
                 inputs.stream().map(input -> input.getFileName().toString()).toList(), timeZonesHere());
-        try {
-            JSON.writerWithDefaultPrettyPrinter().writeValue(fileOf(dataFile).toFile(), info);
-        } catch (JacksonException e) {
-            throw new IOException("Could not write the build info of " + dataFile, e);
-        }
+        JsonFiles.write(JSON.writerWithDefaultPrettyPrinter(), info, fileOf(dataFile));
     }
 
     /** Empty if infoFile is missing. */
     static Optional<BuildInfo> read(Path infoFile) throws IOException {
         if (!Files.isRegularFile(infoFile)) return Optional.empty();
-        try {
-            return Optional.of(JSON.readValue(infoFile.toFile(), BuildInfo.class));
-        } catch (JacksonException e) {
-            throw new IOException("Could not read the build info " + infoFile, e);
-        }
+        return Optional.of(JsonFiles.read(JSON, infoFile, BuildInfo.class));
     }
 
     /** Whether this is the build info of a file whose header holds this hash. */

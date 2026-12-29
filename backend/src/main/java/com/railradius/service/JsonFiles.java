@@ -1,6 +1,5 @@
 package com.railradius.service;
 
-import com.railradius.util.ContentVersion;
 import com.railradius.util.PartFiles;
 import lombok.extern.slf4j.Slf4j;
 import tools.jackson.core.JacksonException;
@@ -13,7 +12,10 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.function.Consumer;
 
-/** JSON files the app keeps between runs (the usage counts) and the build tools write (station name sources, #205). */
+/**
+ * JSON files the app keeps between runs (the usage counts, feed alert settings) and the build tools write (station name
+ * sources, #205, build infos).
+ */
 @Slf4j
 final class JsonFiles {
 
@@ -40,11 +42,6 @@ final class JsonFiles {
         } catch (JacksonException e) {
             throw new IOException("Could not read " + file, e);
         }
-    }
-
-    /** The SHA-256 of a file, which its {@link BuildInfo} names it by, as JSON has no header to hold one. */
-    static byte[] contentHash(Path file) throws IOException {
-        return ContentVersion.digest().digest(Files.readAllBytes(file));
     }
 
     /**

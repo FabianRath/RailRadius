@@ -1,6 +1,7 @@
 package com.railradius.service;
 
 import com.railradius.model.Station;
+import com.railradius.util.ContentVersion;
 import com.railradius.util.Coordinates;
 import com.railradius.util.StopIds;
 import lombok.extern.slf4j.Slf4j;
@@ -93,7 +94,7 @@ public class UntimedLines {
         }
         try {
             UntimedLineData data = UntimedLineData.read(file);
-            BuildInfo.log(file, JsonFiles.contentHash(file));
+            BuildInfo.log(file, ContentVersion.sha256(List.of(file)));
             return data;
         } catch (IOException e) {
             log.warn("Lines without timetable {} unreadable: the network reach rides timetabled lines only", file, e);

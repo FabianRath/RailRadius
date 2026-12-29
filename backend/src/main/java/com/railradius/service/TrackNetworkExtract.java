@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.util.ContentVersion;
 import com.railradius.util.PartFiles;
 import lombok.extern.slf4j.Slf4j;
 
@@ -8,7 +9,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -200,15 +200,11 @@ public final class TrackNetworkExtract {
 
     /** Names the inputs by file name and size, so a network shows which downloads it was built from. */
     private static byte[] hash(List<Path> inputs) throws IOException {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            for (Path input : inputs) {
-                String line = input.getFileName() + ":" + Files.size(input) + "\n";
-                digest.update(line.getBytes(StandardCharsets.UTF_8));
-            }
-            return digest.digest();
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("The JDK has no SHA-256", e);
+        MessageDigest digest = ContentVersion.digest();
+        for (Path input : inputs) {
+            String line = input.getFileName() + ":" + Files.size(input) + "\n";
+            digest.update(line.getBytes(StandardCharsets.UTF_8));
         }
+        return digest.digest();
     }
 }

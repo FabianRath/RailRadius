@@ -2,17 +2,14 @@ package com.railradius.service;
 
 import com.railradius.dto.OperatorEnd;
 import com.railradius.model.Station;
-import com.railradius.util.ContentVersion;
 import com.railradius.util.PartFiles;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -46,8 +43,6 @@ public class BinaryCacheStore {
     static final int FORMAT_VERSION = 11;
 
     private static final long BYTES_PER_MB = 1024 * 1024;
-    // Large, so a hard disk that also feeds the parsing seeks less
-    private static final int HASH_CHUNK_BYTES = 1 << 20;
     private static final String HASH_ALGORITHM = "SHA-256";
 
     private final Path file;
@@ -388,17 +383,5 @@ public class BinaryCacheStore {
     private static Double coordinate(long bits) {
         double degrees = Double.longBitsToDouble(bits);
         return Double.isNaN(degrees) ? null : degrees;
-    }
-
-    /** What a store's header names the zips by that it was built from; they are in file name order. */
-    static byte[] hash(List<Path> inputFiles) throws IOException {
-        MessageDigest digest = ContentVersion.digest();
-        byte[] chunk = new byte[HASH_CHUNK_BYTES];
-        for (Path inputFile : inputFiles) {
-            try (InputStream in = Files.newInputStream(inputFile)) {
-                for (int read = in.read(chunk); read > 0; read = in.read(chunk)) digest.update(chunk, 0, read);
-            }
-        }
-        return digest.digest();
     }
 }
