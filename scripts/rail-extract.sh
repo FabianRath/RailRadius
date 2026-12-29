@@ -25,7 +25,6 @@ set -euo pipefail
 [[ "$1" == /* || "$1" == ?:* ]] && src=$1 || src=$PWD/$1
 cd "$(dirname "$0")/.."
 source scripts/lib/backend-jar.sh
-source scripts/lib/work-lock.sh
 base=${src%.osm.pbf}
 rail=$base.rail.osm.pbf
 names=$base.names.osm.pbf

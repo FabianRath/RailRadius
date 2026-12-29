@@ -17,7 +17,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/lib/backend-jar.sh
-source scripts/lib/work-lock.sh
 PLANETILER_VERSION=0.10.2
 WORK=${RAIL_TILES_WORK:-backend/data/osm-rail}
 OUT=backend/data/rail-tiles.pmtiles
@@ -31,7 +30,7 @@ elif [[ "${1:-}" == world ]]; then
   EXTRACTS="planet"
   INPUT="$WORK/planet.rail.osm.pbf"
   STORE=backend/data/gtfs-store.bin
-  # 3 GB are enough and as fast; the node map and the features go to the work dir, memory-mapped
+  # Planetiler's heap for the planet's rail layer; its node map and features go to the work dir, memory-mapped
   HEAP=4g
 else
   EXTRACTS="europe/austria europe/hungary europe/slovakia"
