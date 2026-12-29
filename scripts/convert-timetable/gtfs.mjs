@@ -37,15 +37,7 @@ const METERS_PER_KM = 1000;
  */
 export function buildFeed(source, timetable, stations) {
   const stopIds = stopIdsOf(stations);
-  const feedOffset = offsetMinutes(source.agency.timezone, timetable.sourceDate);
-  const skipped = [];
-  const trips = [];
-  for (const train of timetable.trains) {
-    const times = tripTimes(train, stations, feedOffset, timetable.sourceDate);
-    const id = train.id ?? train.number;
-    if (times.error) skipped.push({ id, reason: times.error });
-    else trips.push({ train, id, days: train.days ?? EVERY_DAY, times });
-  }
+  const { trips, skipped } = timedTrips(source, timetable, stations);
   const services = new Map(trips.map(({ days }) => [serviceIdOf(days), days]));
   const served = new Set(trips.flatMap(({ train }) => train.stops.map(stop => stop.name)));
   // One route per train number, named by its first trip: a train's whole run comes before its parts
@@ -78,6 +70,20 @@ export function buildFeed(source, timetable, stations) {
         gtfsDate(end)])],
   };
   return { files, skipped };
+}
+
+// Each train with its stops' times, those without usable times apart: { trips, skipped }
+function timedTrips(source, timetable, stations) {
+  const feedOffset = offsetMinutes(source.agency.timezone, timetable.sourceDate);
+  const skipped = [];
+  const trips = [];
+  for (const train of timetable.trains) {
+    const times = tripTimes(train, stations, feedOffset, timetable.sourceDate);
+    const id = train.id ?? train.number;
+    if (times.error) skipped.push({ id, reason: times.error });
+    else trips.push({ train, id, days: train.days ?? EVERY_DAY, times });
+  }
+  return { trips, skipped };
 }
 
 /** The last day the source counts as current: its calendar's end. */
