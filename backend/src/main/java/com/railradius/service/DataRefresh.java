@@ -315,13 +315,22 @@ class DataRefresh {
         // The moved IDs need the new stations, and the new journeys the starts' new IDs
         StoreSummary after = StoreSummary.read(storeFile, today, engineDirectory, summary -> {
             moved.putAll(MovedStations.between(before, summary, merged, earlier));
+            // Before the searches: a store released although they failed keeps its old IDs working
+            writeMoved(moved);
             return starts.stream().map(start -> moved.getOrDefault(start, start)).toList();
         });
-        MovedStations.write(storeFile.resolveSibling(MovedStations.FILE_NAME), moved);
         Set<String> gone = before.idsNotIn(after);
         log.info("Old station IDs: {} now, {} of {} gone ones found again", moved.size(),
                 gone.stream().filter(moved::containsKey).count(), gone.size());
         return StoreComparison.of(before, after, feeds, moved);
+    }
+
+    private void writeMoved(Map<String, String> moved) {
+        try {
+            MovedStations.write(storeFile.resolveSibling(MovedStations.FILE_NAME), moved);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /** Of the build; empty after one by a version from before this list. */
