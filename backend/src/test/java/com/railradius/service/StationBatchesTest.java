@@ -47,11 +47,15 @@ class StationBatchesTest {
     }
 
     @Test
-    void theNetworkReachSendsNoMinutes() {
+    void theNetworkReachSendsNoMinutesAndMarksNothingEstimated() {
         ShownStations network = new ShownStations("alpha:A1", new JourneyLegBuilder(), NetworkMode.NETWORK);
 
-        assertThat(StationBatches.of(network, REGION, List.of(found("alpha:A2", 0, 0))))
-                .extracting(FoundStations::getMinutes).containsOnlyNulls();
+        // As a stored result names the path of an estimated train
+        FoundStations batch = StationBatches.of(network, REGION,
+                List.of(found("alpha:A2", new PathSummary(0, 0, true, false)))).getFirst();
+
+        assertThat(batch.getMinutes()).isNull();
+        assertThat(batch.getEstimated()).isEmpty();
     }
 
     @Test

@@ -47,7 +47,8 @@ final class StationBatches {
                 .ids(labelled.stream().map(found -> found.station().getId()).toList())
                 .minutes(shown.mode().hasTimes()
                         ? labelled.stream().map(found -> found.path().durationMinutes()).toList() : null)
-                .estimated(places(labelled, found -> found.path().estimated()))
+                // A stored result knows of estimated trains in the network reach too, which has no days to estimate
+                .estimated(places(labelled, found -> shown.mode().hasTimes() && found.path().estimated()))
                 .untimed(places(labelled, found -> found.path().untimed()))
                 .others(byLabel.get(false).stream().map(shown::summary).toList())
                 .build();
