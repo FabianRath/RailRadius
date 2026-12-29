@@ -25,7 +25,7 @@ import java.util.zip.ZipFile;
 final class FeedReader {
 
     private final GtfsStopLoader stopLoader;
-    private final GtfsTripLoader tripLoader;
+    private final FeedRules rules = FeedRules.APP;
 
     /** A feed's stops with what the rules for them did; {@code casing} is of all their names. */
     private record Stops(Map<String, GtfsStopLoader.GtfsStop> byId, StopNameTranslations translations,
@@ -52,12 +52,14 @@ final class FeedReader {
     }
 
     private Trips readTrips(ZipFile zipFile, String source) throws IOException {
-        Map<String, RailRoute> routes = tripLoader.loadRoutes(zipFile, source);
+        Map<String, RailRoute> routes = rules.railRoutes(zipFile, source);
         TripFrequencies frequencies = TripFrequencies.load(zipFile);
-        RailServices.Counter counter = tripLoader.serviceCounter(routes, source, frequencies);
-        Map<String, RailTrip> trips = tripLoader.loadTrips(zipFile, routes, source, counter);
-        tripLoader.dropPlaceholderTrips(trips, routes, source);
-        Map<String, NotRailRules.Rule> notRail = tripLoader.dropNotRailTrips(trips, routes, source);
+        RailServices.Counter counter = rules.counter(routes, source, frequencies);
+        Map<String, RailTrip> trips = RailTripReader.loadRailTrips(zipFile, routes,
+                rules.categories().columnOf(source).orElse(null), rules.qualities().of(source), source,
+                rules.twoLanguageNames(), counter);
+        rules.placeholders().dropFrom(trips, routes, source);
+        Map<String, NotRailRules.Rule> notRail = rules.notRail().dropTripsFrom(trips, routes, source);
         return new Trips(routes, trips, frequencies, counter, notRail);
     }
 
@@ -66,8 +68,8 @@ final class FeedReader {
         StopNameTranslations translations = StopNameTranslations.load(zipFile);
         // Before casing and overrides, which work on the local name
         stopLoader.splitTwoLanguageNames(stops, source, translations);
-        tripLoader.warnOfUnknownCutStops(stops, source);
-        Map<String, NotRailRules.Rule> coach = tripLoader.coachStops(stops, source);
+        rules.notRail().warnOfUnknownStops(source, stops.keySet());
+        Map<String, NotRailRules.Rule> coach = rules.notRail().coachStops(source, stops.values());
         List<AppliedStationOverride> appliedOverrides = new ArrayList<>();
         Set<String> hidden = stopLoader.applyOverrides(stops, source, translations, appliedOverrides);
         StationNameCasing casing = StationNameCasing.of(zipFile,
@@ -87,8 +89,6 @@ final class FeedReader {
         Map<String, Station> stations = new HashMap<>();
         Map<String, String> rawToCanonical = stopLoader.buildStations(stops.byId(), stopTimes.stopIds(), source,
                 clock, stops.casing(), stops.translations(), stations);
-        log.info("  Stop ID mapping: {} raw IDs -> {} canonical IDs",
-                rawToCanonical.size(), stations.size());
         Map<String, Set<String>> translatedNames = GtfsStopLoader.translatedNames(
                 stops.translations(), stops.byId(), rawToCanonical, stations);
         RareTrainFilter.dropRareTrains(
@@ -97,15 +97,25 @@ final class FeedReader {
         boolean expired = timespan.isPresent()
                 && timespan.get().validity().lastDay().toEpochDay() < todayEpochDay;
         Map<String, ServiceDays> services = expired ? rolling(calendar, timespan.get(), todayEpochDay) : calendar;
-        GtfsTripLoader.warnOfUnknownServices(services, trips.byId());
+        warnOfUnknownServices(services, trips.byId());
         FeedTripBuilder.FeedTables tables = new FeedTripBuilder.FeedTables(source, clock, trips.routes(),
                 trips.byId(), services, rawToCanonical, stations, stops.hidden(), trips.notRail(), stops.coach(),
                 trips.frequencies(), expired);
-        FeedTripBuilder.Result built = tripLoader.buildTrips(stopTimes, tables, seatTransfers);
+        FeedTripBuilder.Result built = FeedTripBuilder.build(tables, stopTimes, rules.notRail(),
+                rules.numberFeeds().needsBlocks(source), seatTransfers);
         translatedNames.keySet()
                 .retainAll(built.trips().stations().stream().map(Station::getId).collect(Collectors.toSet()));
         return new ParsedFeed(stops.appliedOverrides(), timespan, minRunningDays, built.trips(), built.removed(),
                 translatedNames);
+    }
+
+    private static void warnOfUnknownServices(Map<String, ServiceDays> services, Map<String, RailTrip> trips) {
+        long tripsWithoutService = trips.values().stream()
+                .filter(trip -> !services.containsKey(trip.serviceId())).count();
+        if (tripsWithoutService > 0) {
+            log.warn("  {} of {} rail trips have no service in calendar.txt/calendar_dates.txt; they run every day",
+                    tripsWithoutService, trips.size());
+        }
     }
 
     /**

@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.util.ResourceLines;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -59,6 +60,15 @@ class RuleFilesTest {
         try (Stream<Path> files = Files.list(Path.of("src/main/resources"))) {
             assertThat(files.map(file -> file.getFileName().toString()).filter(name -> name.endsWith(".txt")))
                     .containsExactlyInAnyOrderElementsOf(READERS.keySet());
+        }
+    }
+
+    // Several readers keep the first or the last of two equal rules without a word
+    @Test
+    void noRuleFileHasALineTwice() {
+        for (String file : READERS.keySet()) {
+            Path path = Path.of("src/main/resources", file);
+            assertThat(ResourceLines.read(path)).as(file).doesNotHaveDuplicates();
         }
     }
 

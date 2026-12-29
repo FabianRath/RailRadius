@@ -41,7 +41,6 @@ public class GtfsStopLoader {
     );
 
     private final StationOverrides overrides = new StationOverrides();
-    private final TwoLanguageNames twoLanguageNames = new TwoLanguageNames();
 
     record GtfsStop(String stopId, String name, double lat, double lon, String parentStation, String timeZone,
                     String vehicleType) {}
@@ -72,7 +71,7 @@ public class GtfsStopLoader {
 
     void splitTwoLanguageNames(Map<String, GtfsStop> stops, String source,
                                StopNameTranslations translations) {
-        stops.replaceAll((stopId, stop) -> twoLanguageNames.stopName(source, stop.name())
+        stops.replaceAll((stopId, stop) -> FeedRules.APP.twoLanguageNames().stopName(source, stop.name())
                 .map(name -> {
                     if (name.english() != null) translations.addEnglish(stopId, name.english());
                     return new GtfsStop(stopId, name.local(), stop.lat(), stop.lon(), stop.parentStation(),
@@ -163,7 +162,8 @@ public class GtfsStopLoader {
                     Station.builder()
                             .id(id)
                             .name(representative.name() != null
-                                    ? casing.apply(translations.displayName(representative.stopId(), representative.name()))
+                                    ? casing.apply(translations.displayName(
+                                            representative.stopId(), representative.name()))
                                     : id)
                             .latitude(representative.lat())
                             .longitude(representative.lon())
@@ -234,7 +234,7 @@ public class GtfsStopLoader {
             names.remove(stations.get(canonical).getName());
             if (!names.isEmpty()) translatedNames.computeIfAbsent(canonical, k -> new HashSet<>()).addAll(names);
         });
-        log.info("  Translated names: {} stations", translatedNames.size());
+        if (!translatedNames.isEmpty()) log.info("  Translated names: {} stations", translatedNames.size());
         return translatedNames;
     }
 

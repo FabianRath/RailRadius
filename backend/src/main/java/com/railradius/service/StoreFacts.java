@@ -27,7 +27,7 @@ import java.util.stream.IntStream;
  */
 final class StoreFacts {
 
-    static final int DAYS = 28;
+    static final int DAYS = SearchHorizon.FOUR_WEEKS_DAYS;
     static final int DAYS_PER_WEEK = 7;
     static final int WEEKS = DAYS / DAYS_PER_WEEK;
     private static final double GRID_CELL_DEG = 0.02;

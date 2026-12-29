@@ -72,10 +72,8 @@ record RailServices(Map<String, Map<String, Integer>> byOperator) {
 
     /** Like {@link #read(ZipFile, String)}, handing the raw trip and service ID of every counted row to eachTrip. */
     static RailServices read(ZipFile zipFile, String source, BiConsumer<String, String> eachTrip) throws IOException {
-        Map<String, RailRoute> routes = RailTripReader.loadRailRoutes(zipFile, source, new TrainCategories(),
-                new RouteTypes(), new TwoLanguageNames());
-        Counter counter = Counter.of(routes, source, new NotRailRules(), new PlaceholderTrips(),
-                TripFrequencies.load(zipFile));
+        Map<String, RailRoute> routes = FeedRules.APP.railRoutes(zipFile, source);
+        Counter counter = FeedRules.APP.counter(routes, source, TripFrequencies.load(zipFile));
         KnownIds routeIds = new KnownIds(counter.routes.keySet());
         try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "trips.txt")) {
             int routeCol = csv.column("route_id");

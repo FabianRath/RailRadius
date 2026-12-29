@@ -50,7 +50,7 @@ final class ThroughTrainLinks {
     // number a real one gets as little as 0.39 (Praha-Kladno-Kralupy), Melbourne's trains that turn round up to 0.42
     private static final double MIN_WAY_FORWARD = 0.35;
     private static final double MIN_WAY_FORWARD_IN_SEAT = 0.45;
-    private static final TrainNumberFeeds NUMBER_FEEDS = new TrainNumberFeeds();
+    private static final TrainNumberFeeds NUMBER_FEEDS = FeedRules.APP.numberFeeds();
 
     /**
      * A pair of the trips, by their places in the list, that the feed joins, with the days of the feed's own two
