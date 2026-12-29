@@ -103,4 +103,31 @@ node scripts/convert-timetable/convert.mjs vietnam --input "$fixture/timetables"
   && fail "a name of two stations far apart did not stop the run"
 grep -q 'vietnam;Bêta: 2 OSM stations of this name' "$dir/err.txt" \
   || fail "the two stations were not named: $(cat "$dir/err.txt")"
+
+printf 'vietnam;Gamma;node/30;Asia/Shanghai\n' > "$dir/matches.txt"
+
+# A night departure abroad, just after midnight there, is the evening before on the feed's clock: the trip starts that
+# day, so it runs a weekday earlier
+mkdir "$dir/night"
+cp "$fixture/timetables/readme.md" "$dir/night/"
+printf 'station,distance,arrive,depart\nGamma,0,00:30,00:30\nBêta,70,02:00,02:00\n' > "$dir/night/T9.csv"
+printf 'vietnam;T9;Tu\n' > "$dir/days.txt"
+node scripts/convert-timetable/convert.mjs vietnam --input "$dir/night" --osm "$fixture/osm.json" \
+  --matches "$dir/matches.txt" --days "$dir/days.txt" --out "$dir/gtfs_night.zip" > /dev/null 2> "$dir/err.txt" \
+  || fail "the night train stopped the run: $(cat "$dir/err.txt")"
+night() { unzip -p "$dir/gtfs_night.zip" "$1" | tr -d '\r' | sed 1d; }
+[[ "$(night stop_times.txt)" == $'T9,23:30:00,23:30:00,gamma,1\nT9,26:00:00,26:00:00,beta,2' ]] \
+  || fail "the night train's times differ: $(night stop_times.txt) $(cat "$dir/err.txt")"
+[[ "$(night calendar.txt)" == days-1000000,1,0,0,0,0,0,0,* ]] \
+  || fail "the night train does not run on Mondays: $(night calendar.txt)"
+# A short hop from there to a stop before midnight on the feed's clock stays short
+printf 'station,distance,arrive,depart\nGamma,0,00:30,00:30\nBêta,70,23:45,23:45\n' > "$dir/night/T9.csv"
+printf 'vietnam;T9;Tu\n' > "$dir/days.txt"
+node scripts/convert-timetable/convert.mjs vietnam --input "$dir/night" --osm "$fixture/osm.json" \
+  --matches "$dir/matches.txt" --days "$dir/days.txt" --out "$dir/gtfs_night.zip" > /dev/null 2> "$dir/err.txt" \
+  || fail "the short night train stopped the run: $(cat "$dir/err.txt")"
+[[ "$(night stop_times.txt)" == $'T9,23:30:00,23:30:00,gamma,1\nT9,23:45:00,23:45:00,beta,2' ]] \
+  || fail "the short night train's times differ: $(night stop_times.txt)"
+printf 'other;T2;Mo\n' > "$dir/days.txt"
+
 echo "convert-timetable: OK"
