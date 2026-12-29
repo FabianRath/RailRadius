@@ -120,8 +120,7 @@ impl Days {
 }
 
 fn add_piece(pieces: &mut Vec<Piece>, first: usize, days: u64, from: u8) {
-    if pieces.len() > first {
-        let last = pieces.last_mut().expect("a piece");
+    if let Some(last) = pieces[first..].last_mut() {
         if last.days == days && last.to == UNUSED {
             return;
         }
@@ -134,8 +133,7 @@ fn add_piece(pieces: &mut Vec<Piece>, first: usize, days: u64, from: u8) {
 }
 
 fn end_pieces(pieces: &mut [Piece], first: usize, stop_count: u8) {
-    if pieces.len() > first {
-        let last = pieces.last_mut().expect("a piece");
+    if let Some(last) = pieces[first..].last_mut() {
         last.to = last.to.min(stop_count);
         last.last_of_trip = true;
     }
