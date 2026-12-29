@@ -64,7 +64,7 @@ impl Search<'_> {
             let (word, bit) = (ride as usize / 64, ride % 64);
             before[word] + (used[word] & ((1 << bit) - 1)).count_ones()
         };
-        // The ride before one has a smaller number, so no ride is overwritten before it has moved
+        // No ride moves up and they move from the first on, so none is overwritten before it has moved
         for (word, &bits) in used.iter().enumerate() {
             for old in bits_of(word, bits) {
                 let mut ride = rides[old];
