@@ -6,7 +6,6 @@ import { initSearch, isStationTyped, prefillStation, setStation, settleStation }
 import { applyQuery, initQueryForm } from './query-form.js';
 import { calculate, getJourney, initReachability } from './reachability.js';
 import { startBrowserEngine } from './browser-engine.js';
-import { initDebugOverlay, startDebugPolling, stopDebugPolling } from './debug.js';
 import { initDevAuth } from './dev-auth.js';
 import { showStatus } from './util.js';
 import { renderStaticIcons } from './icons.js';
@@ -26,18 +25,20 @@ import { coveredHomeCountry, exampleStation, guessHomeCountry } from './home-cou
 import { centreOf } from './region-rules.js';
 
 let selectedStation = null;
-let adminPanelModule;
+// The admin panel's module, loaded and set up at the first dev login
+let adminPanel;
 
-async function openAdminPanel() {
-    if (!adminPanelModule) {
-        adminPanelModule = await import('./admin-panel.js');
-        adminPanelModule.initAdminPanel();
-    }
-    adminPanelModule.showAdminEntry();
+function openAdminPanel() {
+    adminPanel ??= import('./admin-panel.js').then(panel => {
+        panel.initAdminPanel();
+        return panel;
+    });
+    adminPanel.then(panel => panel.showAdminEntry());
 }
 
+// Chained on the same load, so a logout during it still ends the login
 function closeAdminPanel() {
-    if (adminPanelModule) adminPanelModule.hideAdminPanel();
+    adminPanel?.then(panel => panel.hideAdminPanel());
 }
 
 applyInitialLanguage();
@@ -133,13 +134,4 @@ async function fillFormFromLink({ stationId, query }) {
     return station;
 }
 
-initDebugOverlay();
-initDevAuth(
-    () => {
-        startDebugPolling();
-        openAdminPanel();
-    },
-    () => {
-        stopDebugPolling();
-        closeAdminPanel();
-    });
+initDevAuth(openAdminPanel, closeAdminPanel);

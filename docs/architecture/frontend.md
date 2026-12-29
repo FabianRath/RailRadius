@@ -38,7 +38,7 @@ Vanilla ES modules, no build step (CODING_GUIDELINES §8), served by the backend
 | `result-list-rules` | DOM-free: the list's order, by journey time or by changes, each with the other as the tie-breaker, then by name, and its filter, one text matched without case or accents against the name in the language, the station's own name, the whole ISO country code or the country's name in the language |
 | `station-names` | #205, DOM-free: the names of `/station-names` for the interface language, which `main` requests first and sets before the map labels are drawn; `stationName(id, name)` the name to show, `localStationName(id, name)` the own name when it differs; search results, the search field, map labels and the journey panel show them |
 | `journey` | DOM-free: its lines on the map, along the tracks where legs have a `track`, #110; a train's lines marked `dashed` when it has `daysEstimated`, #259, or is `untimed`, #297 |
-| `debug` |  |
+| `debug` | the debug overlay; loaded with `admin-panel` |
 | `dev-auth` | dev login, loopback hosts only |
 | `admin-panel` | admin endpoints as buttons |
 | `feeds` | Feeds tab of the admin panel |
