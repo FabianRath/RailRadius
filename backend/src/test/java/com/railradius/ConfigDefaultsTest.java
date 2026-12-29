@@ -20,9 +20,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ConfigDefaultsTest {
 
     private static final Pattern VALUE =
-            Pattern.compile("@Value\\(\"\\$\\{(railradius\\.[^:}]+):([^}]+)}\"\\)");
-    // ${ENVIRONMENT_VARIABLE:default}
-    private static final Pattern OVERRIDABLE = Pattern.compile("\\$\\{[A-Z_]+:(.*)}");
+            Pattern.compile("@Value\\(\"\\$\\{(railradius\\.[^:}]+):([^}]*)}\"\\)");
+    // ${ENVIRONMENT_VARIABLE:default} or ${other.setting:default}, the innermost of nested ones
+    private static final Pattern PLACEHOLDER = Pattern.compile("\\$\\{[^:{}]+:([^{}]*)}");
 
     @Test
     void theDefaultsInTheCodeAreThoseOfApplicationYml() throws IOException {
@@ -37,10 +37,16 @@ class ConfigDefaultsTest {
 
         List<MatchResult> defaults = annotated.stream().flatMap(source -> VALUE.matcher(source).results()).toList();
 
-        assertThat(defaults).isNotEmpty().allSatisfy(value -> assertThat(OVERRIDABLE
-                .matcher(String.valueOf(configured.get(value.group(1)))).replaceFirst("$1"))
+        assertThat(defaults).isNotEmpty().allSatisfy(value -> assertThat(
+                fallback(String.valueOf(configured.get(value.group(1)))))
                 .as(value.group(1))
                 .isEqualTo(value.group(2)));
+    }
+
+    /** What a yml value is with no placeholder of it set. */
+    private static String fallback(String value) {
+        String resolved = PLACEHOLDER.matcher(value).replaceAll("$1");
+        return resolved.equals(value) ? value : fallback(resolved);
     }
 
     private static String read(Path file) {
