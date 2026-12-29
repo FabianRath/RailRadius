@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static com.railradius.service.GtfsTestFixtures.VISITOR;
+import static com.railradius.service.GtfsTestFixtures.liveOptions;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class ReachabilityCacheTest {
@@ -154,7 +155,7 @@ class ReachabilityCacheTest {
 
         cache.get(key(MAX_TRANSFERS));
         cache.get(key(1));
-        cache.get(new SearchOptions("beta:B1", 1, 0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS));
+        cache.get(liveOptions("beta:B1", 1));
 
         assertThat(lookups(meters, "hit")).isEqualTo(1);
         assertThat(lookups(meters, "cut-down")).isEqualTo(1);
@@ -171,10 +172,10 @@ class ReachabilityCacheTest {
     }
 
     private static SearchOptions etaKey(int transfers) {
-        return new SearchOptions("eta:H1", transfers, 0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS);
+        return liveOptions("eta:H1", transfers);
     }
 
     private static SearchOptions key(int transfers) {
-        return new SearchOptions(START_ID, transfers, 0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS);
+        return liveOptions(START_ID, transfers);
     }
 }

@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import static com.railradius.service.Eventually.eventually;
 import static com.railradius.service.GtfsTestFixtures.VISITOR;
 import static com.railradius.service.GtfsTestFixtures.WARM_CLIENT_INTERVAL_SECONDS;
+import static com.railradius.service.GtfsTestFixtures.liveOptions;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -25,7 +26,7 @@ class ReachabilityWarmerTest {
         ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(graph);
         SearchAdmission admission = GtfsTestFixtures.admission(graph, cache);
         ReachabilityWarmer warmer = warmer(cache, admission, 2);
-        SearchOptions queried = new SearchOptions("alpha:A1", 0, 0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS);
+        SearchOptions queried = liveOptions("alpha:A1", 0);
         admission.admit(VISITOR, queried, SearchAdmission.SearchListener.NONE);
 
         warmer.warmHigherTransferCounts(VISITOR, queried);
@@ -43,12 +44,10 @@ class ReachabilityWarmerTest {
         SearchAdmission admission = GtfsTestFixtures.admission(graph, cache);
         ReachabilityWarmer warmer = warmer(cache, admission, 3);
 
-        warmer.warmHigherTransferCounts(VISITOR, new SearchOptions("alpha:A1", 0, 0, 180, NetworkMode.LIVE,
-                SearchHorizon.FOUR_WEEKS));
+        warmer.warmHigherTransferCounts(VISITOR, liveOptions("alpha:A1", 0));
 
         assertThat(cache.getStats()).containsEntry("rawPathCacheEntries", 1L);
-        assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180, NetworkMode.LIVE,
-                SearchHorizon.FOUR_WEEKS))).isTrue();
+        assertThat(cache.contains(liveOptions("alpha:A1", 3))).isTrue();
     }
 
     // GHSA-q6rp-7p59-mv6h: any other wait would give a client a fresh warm key per request
@@ -88,19 +87,13 @@ class ReachabilityWarmerTest {
         SearchAdmission admission = GtfsTestFixtures.admission(graph, cache);
         ReachabilityWarmer warmer = warmer(cache, admission, 1);
 
-        warmer.warmHigherTransferCounts(VISITOR, new SearchOptions("alpha:A1", 0, 0, 180, NetworkMode.LIVE,
-                SearchHorizon.FOUR_WEEKS));
-        warmer.warmHigherTransferCounts(VISITOR, new SearchOptions("alpha:A4", 0, 0, 180, NetworkMode.LIVE,
-                SearchHorizon.FOUR_WEEKS));
-        warmer.warmHigherTransferCounts(OTHER_VISITOR, new SearchOptions("beta:B1", 0, 0, 180, NetworkMode.LIVE,
-                SearchHorizon.FOUR_WEEKS));
+        warmer.warmHigherTransferCounts(VISITOR, liveOptions("alpha:A1", 0));
+        warmer.warmHigherTransferCounts(VISITOR, liveOptions("alpha:A4", 0));
+        warmer.warmHigherTransferCounts(OTHER_VISITOR, liveOptions("beta:B1", 0));
 
-        assertThat(cache.contains(new SearchOptions("alpha:A1", 1, 0, 180, NetworkMode.LIVE,
-                SearchHorizon.FOUR_WEEKS))).isTrue();
-        assertThat(cache.contains(new SearchOptions("alpha:A4", 1, 0, 180, NetworkMode.LIVE,
-                SearchHorizon.FOUR_WEEKS))).isFalse();
-        assertThat(cache.contains(new SearchOptions("beta:B1", 1, 0, 180, NetworkMode.LIVE,
-                SearchHorizon.FOUR_WEEKS))).isTrue();
+        assertThat(cache.contains(liveOptions("alpha:A1", 1))).isTrue();
+        assertThat(cache.contains(liveOptions("alpha:A4", 1))).isFalse();
+        assertThat(cache.contains(liveOptions("beta:B1", 1))).isTrue();
     }
 
     // The privacy policy (legal.html → Search limit) promises an IP address is gone 200 s after its last search
@@ -123,10 +116,8 @@ class ReachabilityWarmerTest {
         long clientIntervalSeconds = 2;
         ReachabilityWarmer warmer = warmer(cache, admission, 1, clientIntervalSeconds);
 
-        warmer.warmHigherTransferCounts(VISITOR, new SearchOptions("alpha:A1", 0, 0, 180, NetworkMode.LIVE,
-                SearchHorizon.FOUR_WEEKS));
-        assertThat(cache.contains(new SearchOptions("alpha:A1", 1, 0, 180, NetworkMode.LIVE,
-                SearchHorizon.FOUR_WEEKS))).as("warmed").isTrue();
+        warmer.warmHigherTransferCounts(VISITOR, liveOptions("alpha:A1", 0));
+        assertThat(cache.contains(liveOptions("alpha:A1", 1))).as("warmed").isTrue();
 
         assertThat(eventually(() -> recentClientCount(warmer) == 0)).isTrue();
     }
@@ -135,7 +126,7 @@ class ReachabilityWarmerTest {
     @Test
     void onlyOneWarmSearchRunsAtATime(@TempDir Path dir) throws Exception {
         TransitGraph graph = GtfsTestFixtures.load(dir, "alpha", "beta");
-        SearchOptions second = new SearchOptions("beta:B1", 0, 0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS);
+        SearchOptions second = liveOptions("beta:B1", 0);
         ReachabilityWarmer[] warmerWhileStoring = new ReachabilityWarmer[1];
         // Sets off a second warm search, from another client, while the first stores its result
         ReachabilityCache cache = new ReachabilityCache(graph, GtfsTestFixtures.RAW_CACHE_MAX_ENTRIES,
@@ -152,10 +143,9 @@ class ReachabilityWarmerTest {
         warmerWhileStoring[0] = warmer(cache, admission, 1);
 
         warmerWhileStoring[0].warmHigherTransferCounts(VISITOR,
-                new SearchOptions("alpha:A1", 0, 0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS));
+                liveOptions("alpha:A1", 0));
 
-        assertThat(cache.contains(new SearchOptions("alpha:A1", 1, 0, 180, NetworkMode.LIVE,
-                SearchHorizon.FOUR_WEEKS))).isTrue();
+        assertThat(cache.contains(liveOptions("alpha:A1", 1))).isTrue();
         assertThat(cache.contains(second.withMaxTransfers(1))).isFalse();
         assertThat(warmerWhileStoring[0].getWarmingInProgress()).isEmpty();
     }
@@ -167,7 +157,7 @@ class ReachabilityWarmerTest {
         ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(graph);
         SearchAdmission admission = GtfsTestFixtures.admission(graph, cache, gate);
         ReachabilityWarmer warmer = warmer(cache, admission, 1);
-        SearchOptions queried = new SearchOptions("alpha:A1", 0, 0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS);
+        SearchOptions queried = liveOptions("alpha:A1", 0);
 
         try (HeldPermit ignored = new HeldPermit(gate)) {
             warmer.warmHigherTransferCounts(VISITOR, queried);
@@ -185,7 +175,7 @@ class ReachabilityWarmerTest {
         SearchAdmission admission = GtfsTestFixtures.admission(graph, cache, gate);
         MeterRegistry meters = new SimpleMeterRegistry();
         ReachabilityWarmer warmer = warmer(cache, admission, 1, WARM_CLIENT_INTERVAL_SECONDS, meters);
-        SearchOptions queried = new SearchOptions("alpha:A1", 0, 0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS);
+        SearchOptions queried = liveOptions("alpha:A1", 0);
 
         try (HeldPermit ignored = new HeldPermit(gate)) {
             warmer.warmHigherTransferCounts(VISITOR, queried);

@@ -29,6 +29,7 @@ import java.util.stream.Collectors;
 
 import static com.railradius.service.Eventually.eventually;
 import static com.railradius.service.GtfsTestFixtures.VISITOR;
+import static com.railradius.service.GtfsTestFixtures.liveOptions;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
@@ -237,8 +238,7 @@ class ReachabilityServiceTest {
             assertThatThrownBy(() -> service.journey(VISITOR, request, "alpha:A2"))
                     .isInstanceOf(SearchRefusal.class);
         }
-        assertThat(cache.contains(new SearchOptions("alpha:NOPE", 1, 0, 180, NetworkMode.LIVE,
-                SearchHorizon.FOUR_WEEKS))).isFalse();
+        assertThat(cache.contains(liveOptions("alpha:NOPE", 1))).isFalse();
         RecordingEmitter fullBudget = new RecordingEmitter();
         service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 5), null, fullBudget);
         assertThat(fullBudget.done().get("total")).isEqualTo(fullBudget.streamedStopIds().size());
@@ -683,8 +683,7 @@ class ReachabilityServiceTest {
         service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, emitter);
 
         assertThat(emitter.sendAttempts).isEqualTo(1);
-        assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180, NetworkMode.LIVE,
-                SearchHorizon.FOUR_WEEKS))).isFalse();
+        assertThat(cache.contains(liveOptions("alpha:A1", 3))).isFalse();
     }
 
     @Test
@@ -706,8 +705,7 @@ class ReachabilityServiceTest {
 
         assertThat(emitter.texts).noneMatch(text -> text.contains("event:error"));
         assertThat(emitter.completed).isTrue();
-        assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180, NetworkMode.LIVE,
-                SearchHorizon.FOUR_WEEKS))).isTrue();
+        assertThat(cache.contains(liveOptions("alpha:A1", 3))).isTrue();
     }
 
     @Test
@@ -721,8 +719,7 @@ class ReachabilityServiceTest {
 
         service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, emitter);
 
-        assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180, NetworkMode.LIVE,
-                SearchHorizon.FOUR_WEEKS))).isFalse();
+        assertThat(cache.contains(liveOptions("alpha:A1", 3))).isFalse();
         assertThat(gate.runIfFree(() -> true)).isPresent();
     }
 
@@ -738,8 +735,7 @@ class ReachabilityServiceTest {
         try {
             assertThat(emitter.firstSendWaits.await(HeldPermit.TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
             // While the first round's send still waits (GHSA-9rg5-w5wc-3q94)
-            assertThat(eventually(() -> cache.contains(new SearchOptions("alpha:A1", 3, 0, 180, NetworkMode.LIVE,
-                    SearchHorizon.FOUR_WEEKS))))
+            assertThat(eventually(() -> cache.contains(liveOptions("alpha:A1", 3))))
                     .isTrue();
             assertThat(eventually(() -> gate.runIfFree(() -> true).isPresent())).isTrue();
         } finally {
@@ -785,8 +781,7 @@ class ReachabilityServiceTest {
         assertThat(emitter.searchError().getWaitSeconds()).isPositive();
         assertThat(emitter.completed).isTrue();
         assertThat(emitter.error).isNull();
-        assertThat(cache.contains(new SearchOptions("alpha:A2", 0, 0, 180, NetworkMode.LIVE,
-                SearchHorizon.FOUR_WEEKS))).isFalse();
+        assertThat(cache.contains(liveOptions("alpha:A2", 0))).isFalse();
     }
 
     @Test
@@ -850,8 +845,7 @@ class ReachabilityServiceTest {
                 .containsExactly("TOO_SLOW", null);
         assertThat(emitter.completed).isTrue();
         assertThat(emitter.error).isNull();
-        assertThat(cache.contains(new SearchOptions("alpha:A1", 3, 0, 180, NetworkMode.LIVE,
-                SearchHorizon.FOUR_WEEKS))).isFalse();
+        assertThat(cache.contains(liveOptions("alpha:A1", 3))).isFalse();
         assertThat(gate.runIfFree(() -> true)).isPresent();
     }
 

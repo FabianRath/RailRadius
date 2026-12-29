@@ -19,6 +19,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static com.railradius.service.GtfsTestFixtures.VISITOR;
+import static com.railradius.service.GtfsTestFixtures.liveOptions;
 import static com.railradius.service.HeldPermit.TIMEOUT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -338,6 +339,6 @@ class SearchAdmissionTest {
     }
 
     private static SearchOptions key(int transfers) {
-        return new SearchOptions(START_ID, transfers, 0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS);
+        return liveOptions(START_ID, transfers);
     }
 }
