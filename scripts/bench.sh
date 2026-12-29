@@ -4,7 +4,7 @@
 #   mvn -q -f backend/pom.xml spring-boot:run -Dspring-boot.run.jvmArguments="-Xmx12g -XX:+UseCompactObjectHeaders -Xlog:gc*:file=<log>" \
 #       -Dspring-boot.run.arguments=--railradius.cache.predictive-enabled=false
 # <log> must be relative (to backend/): -Xlog splits at the colon of "C:". jcmd/jfr come from $JAVA_HOME/bin, else PATH;
-# alloc and held write their files to $BENCH_OUT (default: the current directory). Searches send RAILRADIUS_ADMIN_TOKEN
+# alloc writes its file to $BENCH_OUT (default: the current directory). Searches send RAILRADIUS_ADMIN_TOKEN
 # (default "dev"): without the dev profile, start the app with the same env var, or the rate limit turns them away.
 # BENCH_APP: a pattern that picks the backend among several running JVMs (default: the first RailRadius one).
 # BENCH_HORIZON: the searches' horizon, 4w or all (#274; default: none sent, so the backend's 4 weeks).
@@ -26,9 +26,6 @@ live_heap_mb() {
   "${JDK_BIN}jcmd" "$pid" GC.run > /dev/null
   "${JDK_BIN}jcmd" "$pid" GC.heap_info | grep -oE 'used [0-9]+K' | head -n 1 | grep -oE '[0-9]+' | awk '{print int($1/1024)}'
 }
-
-# Bytes of all live objects (forces a full GC)
-histogram_bytes() { "${JDK_BIN}jcmd" "$(app_pid)" GC.class_histogram | awk '/^Total/ {print $3}'; }
 
 # Streams a search and prints "<stations> <calculationTimeMs>" from its done event. It sends the admin token, so the
 # search rate limit never turns a run away
@@ -64,7 +61,7 @@ search_times() {
 browser_times() { node scripts/bench-browser.mjs "$1" "$2" "$3" $(starts "$4"); }
 
 case "${1:-help}" in
-  # memory: live heap after a full GC, and the process's peak working set so far
+  # memory: live Java heap after a full GC (the engine's memory is not in it), and the process's peak working set so far
   memory)
     pid=$(app_pid)
     echo "live heap after GC: $(live_heap_mb) MB"
@@ -77,7 +74,8 @@ case "${1:-help}" in
   # engine check's build), on a region's browser data file in backend/data/browser-data/ (the version of Europe's
   # is /api/browser-data's top-level one); needs no running app
   browser) browser_times frontend/engine "${3:?file}" "${4:?today yyyy-mm-dd}" "${2:?set}" ;;
-  # alloc <stationId> <transfers>: bytes allocated by all threads during one search (JFR, settings=profile)
+  # alloc <stationId> <transfers>: bytes of Java heap allocated by all threads during one search, the engine's not
+  # counted (JFR, settings=profile)
   alloc)
     pid=$(app_pid); jfr_file="$OUT/alloc.jfr"
     "${JDK_BIN}jcmd" "$pid" JFR.start name=bench settings=profile > /dev/null
@@ -90,16 +88,6 @@ case "${1:-help}" in
              /"javaThreadId"/ {id=$2+0; if (!(id in first)) first[id]=(ts == t0 ? bytes : 0); last[id]=bytes}
              END {for (id in last) sum += last[id] - first[id];
                   printf "allocated during the recording: %d MB\n", sum/1048576}'
-    ;;
-  # held <stationId> <transfers>: live bytes while the search runs, minus before it (full GC every few seconds)
-  held)
-    before=$(histogram_bytes); peak=$before
-    stream "${2:?stationId}" "${3:?transfers}" > "$OUT/held-stream.txt" &
-    while kill -0 $! 2> /dev/null; do
-      now=$(histogram_bytes); (( now > peak )) && peak=$now
-      sleep 2
-    done
-    echo "held during the search: peak $(( (peak - before) / 1048576 )) MB over $(( before / 1048576 )) MB before"
     ;;
   # entry <transfers> <stationId>...: live heap growth per stored result (the results stay in the raw cache)
   entry)
