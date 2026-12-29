@@ -8,6 +8,7 @@ use crate::days::ServiceDays;
 
 /// The store's columns: trip `t` has the events `trip_first_event[t]` up to `trip_first_event[t + 1]`, each with its
 /// station and departure and arrival seconds ([`crate::time::NO_LEG`] without one), and bits per event.
+#[cfg_attr(test, derive(Default))]
 pub struct Columns {
     pub station_count: usize,
     pub trip_first_event: Vec<i32>,
