@@ -70,7 +70,7 @@ final class StoreFacts {
             store.stations().indexOf(station.getId()).ifPresent(index -> stations[index] = station);
         }
         grid = new PointGrid<>(IntStream.range(0, stations.length).boxed()
-                .filter(index -> stations[index] != null && stations[index].getLatitude() != null).toList(),
+                .filter(index -> stations[index] != null && stations[index].hasCoordinates()).toList(),
                 GRID_CELL_DEG, index -> stations[index].getLatitude(), index -> stations[index].getLongitude());
         int[] patternDays = IntStream.range(0, store.dayPatterns().size())
                 .map(pattern -> bits(store.dayPatterns().days(pattern), todayEpochDay)).toArray();

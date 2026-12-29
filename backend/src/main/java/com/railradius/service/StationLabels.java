@@ -6,7 +6,7 @@ import com.railradius.model.Station;
 import java.util.List;
 
 /** The stations the map names (#96, #108). */
-public final class StationLabels {
+final class StationLabels {
 
     private StationLabels() {
     }

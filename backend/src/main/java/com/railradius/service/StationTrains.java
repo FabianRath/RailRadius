@@ -67,7 +67,7 @@ final class StationTrains {
             }
         }
         for (int i = 0; i < stations.length; i++) {
-            if (trainsPerDay[i] > 0 && stations[i] != null && stations[i].getLatitude() != null) {
+            if (trainsPerDay[i] > 0 && stations[i] != null && stations[i].hasCoordinates()) {
                 indexById.put(stations[i].getId(), i);
             }
         }
@@ -170,7 +170,7 @@ final class StationTrains {
     }
 
     static double meters(Station station, Station other) {
-        if (station == null || other == null || station.getLatitude() == null || other.getLatitude() == null) {
+        if (station == null || other == null || !station.hasCoordinates() || !other.hasCoordinates()) {
             return Double.MAX_VALUE;
         }
         return station.metersTo(other);
