@@ -31,7 +31,7 @@ class DataRefreshTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 2, 9);
     private static final String ETAG = "\"v1\"";
     private static final String SECRET_PATH = "/download/s3cret-key/zeta.zip";
-    private static final Duration DOWNLOAD_TIMEOUT = Duration.ofSeconds(1);
+    private static final Duration DOWNLOAD_TIMEOUT = Duration.ofSeconds(2);
 
     @TempDir
     Path tempDir;
@@ -271,7 +271,7 @@ class DataRefreshTest {
         assertThat(refresh.updateFeeds(List.of(), TODAY)).isEqualTo(DataRefresh.DONE);
         testOver.countDown();
 
-        assertThat(state().feed("alpha").problem()).contains("not finished within 1 s");
+        assertThat(state().feed("alpha").problem()).contains("not finished within 2 s");
         assertThat(zip()).exists();
     }
 

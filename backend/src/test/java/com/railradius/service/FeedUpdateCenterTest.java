@@ -531,6 +531,15 @@ class FeedUpdateCenterTest {
     }
 
     @Test
+    void expiredDownloadDoesNotReplaceAZipThatHasExpiredToo() throws IOException {
+        byte[] original = Files.readAllBytes(currentZeta());
+        serveZip(plainZeta());
+
+        assertThat(center.download(feed(), AFTER_ZETA).getOutcome()).isEqualTo(Outcome.REJECTED);
+        assertThat(gtfsDir.resolve("gtfs_zeta.zip")).hasBinaryContent(original);
+    }
+
+    @Test
     void downloadEndingBeforeTheCurrentFeedIsRejected() throws IOException {
         zipZetaEndingIn2027(gtfsDir.resolve("gtfs_zeta.zip"));
         serveZip(plainZeta());
