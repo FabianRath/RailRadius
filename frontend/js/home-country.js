@@ -178,7 +178,8 @@ const DEFAULT_EXAMPLE_COUNTRY = 'AT';
  */
 export function guessHomeCountry(timeZone, languages) {
     if (Object.hasOwn(COUNTRY_BY_TIME_ZONE, timeZone)) return COUNTRY_BY_TIME_ZONE[timeZone];
-    const region = languages.map(language => new Intl.Locale(language).region).find(Boolean);
+    // Headless browsers on Linux name a language "en-US@posix", which Intl.Locale refuses
+    const region = languages.map(language => new Intl.Locale(language.split('@')[0]).region).find(Boolean);
     return region ?? null;
 }
 

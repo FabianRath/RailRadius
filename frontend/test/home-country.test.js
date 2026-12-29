@@ -14,6 +14,10 @@ test('an unknown time zone falls back to the first language with a region', () =
     assert.equal(guessHomeCountry('America/Lima', ['de', 'fr-BE', 'en-GB']), 'BE');
 });
 
+test('a language with a POSIX modifier still gives its region', () => {
+    assert.equal(guessHomeCountry('Etc/Unknown', ['en-US@posix']), 'US');
+});
+
 test('neither a known time zone nor a language region gives no home country', () => {
     assert.equal(guessHomeCountry('UTC', ['de', 'en']), null);
 });
