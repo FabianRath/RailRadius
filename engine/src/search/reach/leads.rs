@@ -120,10 +120,10 @@ impl Reach {
         });
     }
 
-    /// As [`Self::find_useful`], but a trip leads on only where a departure that does is caught by the clock, on a day
-    /// both run and that is not settled there: back from the stations not found, a ride at a time.
-    pub fn find_useful_by_time(&mut self, table: &Timetable, pool: &mut Pool, limits: &Limits, rides: usize) {
-        self.find_useful(table, pool, 0);
+    /// After [`Self::find_useful`] of no rides, for this many: a trip leads on only where a departure that does is
+    /// caught by the clock, on a day both run and that is not settled there, back from the stations not found, a ride
+    /// at a time.
+    pub fn go_back_by_time(&mut self, table: &Timetable, pool: &mut Pool, limits: &Limits, rides: usize) {
         self.leading.start_going_back(table);
         for ride in 1..=rides {
             if !self.leading.take_next() {
@@ -207,7 +207,6 @@ fn for_each_sequence(table: &Timetable, pool: &mut Pool, action: impl Fn(Range<u
 impl Leading {
     /// Starts from the trips that lead directly to a station not found, on all their days.
     fn start_going_back(&mut self, table: &Timetable) {
-        self.next_direct_until.clone_from(&self.useful_until);
         self.next_useful_until.clear();
         self.next_useful_until.extend(self.useful_until.iter().map(|&until| AtomicU8::new(until)));
         self.next_useful_days.clear();

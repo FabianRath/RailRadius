@@ -226,11 +226,11 @@ impl Reach {
         }
         self.find_stations(table, pool, round);
         self.count_rides_to(table, pool, rides_after);
+        self.find_useful(table, pool, 0);
+        self.leading.next_direct_until.clone_from(&self.leading.useful_until);
         if round >= FIRST_ROUND_BY_TIME {
-            self.find_useful_by_time(table, pool, limits, rides_after);
+            self.go_back_by_time(table, pool, limits, rides_after);
         } else {
-            self.find_useful(table, pool, 0);
-            self.leading.next_direct_until.clone_from(&self.leading.useful_until);
             self.find_useful(table, pool, rides_after);
         }
         let lanes = self.board_stations(table, pool, limits, round, Pass::Rest);
