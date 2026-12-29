@@ -17,9 +17,9 @@ class BuildInfoTest {
     Path tempDir;
 
     @Test
-    void buildInfoWithoutATimeZoneVersionIsRead() throws IOException {
+    void aBuildInfoWithoutTimeZoneDataIsRead() throws IOException {
         Path file = tempDir.resolve("build.json");
-        // As written before the time zone version was recorded
+        // As older builds wrote it, before the time zone version was recorded
         Files.writeString(file, """
                 {
                   "builtAt" : "2026-11-29T10:15:00Z",

@@ -21,6 +21,7 @@ import static com.railradius.service.OsmPbfTestFiles.dense;
 import static com.railradius.service.OsmPbfTestFiles.way;
 import static com.railradius.service.OsmPbfTestFiles.zlibBlob;
 import static com.railradius.service.TrackTestNetworks.at;
+import static com.railradius.service.TrackTestNetworks.chains;
 import static com.railradius.service.TrackTestNetworks.positions;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -44,7 +45,7 @@ class TrackNetworkExtractTest {
         assertThat(network.pointCount())
                 .as("nodes 1, 2 and 3 of the rail way, 6 of the light rail way, not 7 of its siding").isEqualTo(4);
         assertThat(network.chainCount()).as("the rail way, and the light rail way from its end").isEqualTo(2);
-        assertThat(IntStream.range(0, network.chainCount()).filter(c -> network.kind(c) == TrackNetwork.Kind.LIGHT_RAIL).count()).isEqualTo(1);
+        assertThat(chains(network, TrackNetwork.Kind.LIGHT_RAIL)).isEqualTo(1);
         assertThat(positions(network, TrackRoutes.route(network, 48.0, 16.0, 48.0, 16.1)))
                 .containsExactly(at(48.0, 16.0), at(48.03, 16.05), at(48.0, 16.1));
     }

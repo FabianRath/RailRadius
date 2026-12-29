@@ -1,11 +1,9 @@
 package com.railradius.service;
 
-import com.railradius.model.Connection;
 import com.railradius.model.Station;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -118,11 +116,11 @@ class StationChangesTest {
     }
 
     private static StationTrains oneStation(String id) {
-        return trains(Map.of("main", id, "tief", id));
+        return trains(Map.of("main", id, "tief", id), 0);
     }
 
     private static StationTrains twoStations(String main, String tief) {
-        return trains(Map.of("main", main, "tief", tief));
+        return trains(Map.of("main", main, "tief", tief), 0);
     }
 
     /**
@@ -147,10 +145,6 @@ class StationChangesTest {
     }
 
     /** Three trains through the main hall and two through the tunnel, 150 m away, between two far places. */
-    private static StationTrains trains(Map<String, String> ids) {
-        return trains(ids, 0);
-    }
-
     private static StationTrains trains(Map<String, String> ids, int laterSeconds) {
         TestNetwork network = new TestNetwork();
         network.addStationIfAbsent(stop("x:west", "West", -90_000));
@@ -168,17 +162,13 @@ class StationChangesTest {
     private static void ride(TestNetwork network, String tripId, int departureSeconds, String... stops) {
         network.addTrip(tripId, List.of(stops), new TripInfo(null, null, null), null, DataQuality.EXACT);
         for (int leg = 0; leg + 1 < stops.length; leg++) {
-            network.addConnection(leg(tripId, stops[leg], stops[leg + 1], departureSeconds + 1800 * leg));
+            int legDeparture = departureSeconds + 1800 * leg;
+            network.addLeg(tripId, stops[leg], stops[leg + 1], legDeparture, legDeparture + 1500);
         }
     }
 
     private static StationTrains stations(TestNetwork network) {
         return new StoreFacts(network.built().servedData((int) TODAY.toEpochDay()), TODAY).stationTrains();
-    }
-
-    private static Connection leg(String tripId, String from, String to, int departureSeconds) {
-        return Connection.builder().tripId(tripId).routeName("R").fromStopId(from).toStopId(to)
-                .departureTimeSeconds(departureSeconds).arrivalTimeSeconds(departureSeconds + 1500).build();
     }
 
     private static Station stop(String id, String name, int metersNorth) {

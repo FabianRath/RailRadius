@@ -56,6 +56,12 @@ final class TestNetwork {
                 quality, new ArrayList<>()));
     }
 
+    /** One leg of an added trip, on the route R. */
+    void addLeg(String tripId, String from, String to, int departureSeconds, int arrivalSeconds) {
+        addConnection(Connection.builder().tripId(tripId).routeName("R").fromStopId(from).toStopId(to)
+                .departureTimeSeconds(departureSeconds).arrivalTimeSeconds(arrivalSeconds).build());
+    }
+
     /** One leg of an added trip. */
     void addConnection(Connection connection) {
         added.get(connection.getTripId()).connections().add(connection);

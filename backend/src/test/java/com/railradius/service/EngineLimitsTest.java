@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.railradius.model.Connection;
 import com.railradius.model.Station;
 import com.railradius.service.MergedTrips.Trip;
 import java.util.BitSet;
@@ -72,9 +71,10 @@ class EngineLimitsTest {
 
     @Test
     void aStoreWithTooManyDifferentDaysIsRefused() {
+        Trip daily = everyMinute(2);
         List<Trip> trips = IntStream.range(1, TOO_MANY_DAY_PATTERNS).mapToObj(pattern -> {
             BitSet days = BitSet.valueOf(new long[] {pattern});
-            return everyMinute(2).withDays(ServiceDays.of(days, TODAY), ServiceDays.of(days, TODAY));
+            return daily.withDays(ServiceDays.of(days, TODAY), ServiceDays.of(days, TODAY));
         }).toList();
 
         assertThatThrownBy(() -> limits.check(store(trips), TODAY)).isInstanceOf(IllegalStateException.class);
@@ -95,9 +95,8 @@ class EngineLimitsTest {
         }
         network.addTrip(tripId, stops, new TripInfo(null, null, null), null, DataQuality.EXACT);
         for (int leg = 0; leg + 1 < stops.size(); leg++) {
-            network.addConnection(Connection.builder().tripId(tripId).routeName("R").fromStopId(stops.get(leg))
-                    .toStopId(stops.get(leg + 1)).departureTimeSeconds(trip.departureSeconds(leg))
-                    .arrivalTimeSeconds(trip.arrivalSeconds(leg + 1)).build());
+            network.addLeg(tripId, stops.get(leg), stops.get(leg + 1), trip.departureSeconds(leg),
+                    trip.arrivalSeconds(leg + 1));
         }
     }
 

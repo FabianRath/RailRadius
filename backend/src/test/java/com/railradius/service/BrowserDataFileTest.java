@@ -226,6 +226,14 @@ class BrowserDataFileTest {
                 .hasMessage("65537 day patterns, at most 65536");
     }
 
+    /** A served graph of this store alone, with a bare station for each of its stations. */
+    private static ServedGraph served(TimetableStore store) {
+        Map<String, Station> stations = IntStream.range(0, store.stations().size())
+                .mapToObj(station -> store.stations().id(station))
+                .collect(Collectors.toMap(id -> id, id -> Station.builder().id(id).build()));
+        return new ServedGraph(stations, TripInfos.EMPTY, store, List.of(), StationSearchIndex.Index.EMPTY);
+    }
+
     private static int[] filled(int events) {
         int[] times = new int[events];
         Arrays.fill(times, TimetableStore.NO_LEG);
@@ -253,15 +261,10 @@ class BrowserDataFileTest {
         return BrowserDataReader.read(file);
     }
 
-    /** A hand-built store has no trip IDs to take the feeds from, so its stations are its only served data. */
+    /** A hand-built store has no trip IDs to take the feeds from, so its file is written without any. */
     private BrowserDataReader.BrowserData writeAndReadHandBuilt(TimetableStore store) throws IOException {
-        Map<String, Station> stations = IntStream.range(0, store.stations().size())
-                .mapToObj(station -> Station.builder().id(store.stations().id(station)).build())
-                .collect(Collectors.toMap(Station::getId, station -> station));
-        ServedGraph served = new ServedGraph(stations, TripInfos.EMPTY, store, List.of(),
-                StationSearchIndex.Index.EMPTY);
         Path file = tempDir.resolve("browser-data.bin");
-        BrowserDataFile.write(served, StoreRegion.of(served).getFirst(), List.of(), file);
+        BrowserDataFile.write(served(store), StoreRegion.of(served(store)).getFirst(), List.of(), file);
         return BrowserDataReader.read(file);
     }
 
