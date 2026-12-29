@@ -1,6 +1,5 @@
 package com.railradius.service;
 
-import com.railradius.model.Connection;
 import com.railradius.model.Station;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -29,13 +28,13 @@ class RepeatedLegsTest {
         TestNetwork network = TestNetwork.of(
                 Station.builder().id("x:A").name("x:A").latitude(46.0).longitude(14.0).build(),
                 Station.builder().id("x:B").name("x:B").latitude(47.0).longitude(15.0).build());
-        List<Connection> legs = addTrip(network, "x:T", List.of("x:A", "x:B", "x:A", "x:B"));
+        List<TestNetwork.Leg> legs = addTrip(network, "x:T", List.of("x:A", "x:B", "x:A", "x:B"));
 
         new StationDeduplicator(GtfsTestFixtures.countryLocator()).deduplicate(network.built());
         network.store(0);
 
-        assertThat(departures(network.built(), "x:T")).containsExactly(legs.get(2).getDepartureTimeSeconds(),
-                legs.get(1).getDepartureTimeSeconds(), legs.get(2).getDepartureTimeSeconds());
+        assertThat(departures(network.built(), "x:T")).containsExactly(legs.get(2).departureSeconds(),
+                legs.get(1).departureSeconds(), legs.get(2).departureSeconds());
     }
 
     // The store once kept every leg in a map by edge, and a merge moved the lists there: this is that code
@@ -44,15 +43,15 @@ class RepeatedLegsTest {
     void mergedStationsLeaveTheLegThatTheMapByEdgeListedLast(int seed) {
         Random random = new Random(seed);
         TestNetwork network = new TestNetwork();
-        Map<String, List<Connection>> legsByEdge = new ConcurrentHashMap<>();
+        Map<String, List<TestNetwork.Leg>> legsByEdge = new ConcurrentHashMap<>();
         Map<String, List<String>> tripStops = new HashMap<>();
         for (int trip = 0; trip < 200; trip++) {
             // Few stations each, so that trips pass the same ones again
             int first = random.nextInt(STATIONS);
             List<String> stops = IntStream.range(0, 12).mapToObj(i -> stop(first + random.nextInt(8))).toList();
             tripStops.put("x:T" + trip, stops);
-            for (Connection leg : addTrip(network, "x:T" + trip, stops)) {
-                legsByEdge.computeIfAbsent(leg.getFromStopId() + "->" + leg.getToStopId(), k -> new ArrayList<>())
+            for (TestNetwork.Leg leg : addTrip(network, "x:T" + trip, stops)) {
+                legsByEdge.computeIfAbsent(leg.fromStopId() + "->" + leg.toStopId(), k -> new ArrayList<>())
                         .add(leg);
             }
         }
@@ -71,17 +70,17 @@ class RepeatedLegsTest {
             assertThat(TestNetwork.stopsOnTrip(network.built(), tripId)).isEqualTo(merged);
             assertThat(departures(network.built(), tripId)).isEqualTo(IntStream.range(0, merged.size() - 1)
                     .mapToObj(leg -> legsByEdge.get(merged.get(leg) + "->" + merged.get(leg + 1)).stream()
-                            .filter(c -> c.getTripId().equals(tripId)).toList().getLast().getDepartureTimeSeconds())
+                            .filter(c -> c.tripId().equals(tripId)).toList().getLast().departureSeconds())
                     .toList());
         });
     }
 
-    private static void moveLegs(Map<String, List<Connection>> legsByEdge, String alias,
+    private static void moveLegs(Map<String, List<TestNetwork.Leg>> legsByEdge, String alias,
                                  Map<String, String> canonical) {
         List<String> moved = legsByEdge.keySet().stream()
                 .filter(key -> key.startsWith(alias + "->") || key.endsWith("->" + alias)).toList();
         for (String key : moved) {
-            List<Connection> legs = legsByEdge.remove(key);
+            List<TestNetwork.Leg> legs = legsByEdge.remove(key);
             String[] ends = key.split("->");
             String newKey = canonical.getOrDefault(ends[0], ends[0]) + "->" + canonical.getOrDefault(ends[1], ends[1]);
             legsByEdge.computeIfAbsent(newKey, k -> new ArrayList<>()).addAll(legs);
@@ -93,12 +92,11 @@ class RepeatedLegsTest {
     }
 
     /** A trip that leaves a stop every 10 minutes and takes 5 to the next. */
-    private static List<Connection> addTrip(TestNetwork network, String tripId, List<String> stops) {
+    private static List<TestNetwork.Leg> addTrip(TestNetwork network, String tripId, List<String> stops) {
         stops.forEach(id -> network.addStationIfAbsent(Station.builder().id(id).name(id).build()));
         network.addTrip(tripId, stops, NO_INFO, null, DataQuality.EXACT);
-        List<Connection> legs = IntStream.range(0, stops.size() - 1).mapToObj(leg -> Connection.builder().tripId(tripId)
-                .routeName("R").fromStopId(stops.get(leg)).toStopId(stops.get(leg + 1))
-                .departureTimeSeconds(600 * leg).arrivalTimeSeconds(600 * leg + 300).build()).toList();
+        List<TestNetwork.Leg> legs = IntStream.range(0, stops.size() - 1).mapToObj(leg -> new TestNetwork.Leg(tripId,
+                "R", stops.get(leg), stops.get(leg + 1), 600 * leg, 600 * leg + 300)).toList();
         legs.forEach(network::addConnection);
         return legs;
     }

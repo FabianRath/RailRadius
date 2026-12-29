@@ -1,6 +1,5 @@
 package com.railradius.service;
 
-import com.railradius.model.Connection;
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -34,15 +33,15 @@ class WorldFeedFixesTest {
         RailNetwork network = GtfsTestFixtures.network(tempDir, "testthai");
 
         // Bangkok's 06:00 is the reference clock's 00:00 (#242), so the runs leave 0, 20, 40, 60 and 90 min after it
-        List<Connection> headways = TestNetwork.connections(network, "testthai:TB", "testthai:TN").stream()
-                .filter(connection -> connection.getTripId().startsWith("testthai:TT2"))
+        List<TestNetwork.Leg> headways = TestNetwork.connections(network, "testthai:TB", "testthai:TN").stream()
+                .filter(connection -> connection.tripId().startsWith("testthai:TT2"))
                 .toList();
         assertThat(headways)
-                .extracting(connection -> connection.getDepartureTimeSeconds() / 60)
+                .extracting(connection -> connection.departureSeconds() / 60)
                 .containsExactlyInAnyOrder(0, 20, 40, 60, 90);
         assertThat(headways)
-                .allSatisfy(connection -> assertThat(connection.getArrivalTimeSeconds()
-                        - connection.getDepartureTimeSeconds()).isEqualTo(30 * 60));
+                .allSatisfy(connection -> assertThat(connection.arrivalSeconds()
+                        - connection.departureSeconds()).isEqualTo(30 * 60));
     }
 
     @Test
@@ -52,12 +51,12 @@ class WorldFeedFixesTest {
         // TT7 leaves Bangkok at 16:00 (600 min on the reference clock) and reaches Ayutthaya at 17:30; Rangsit, with
         // blank times, lies 29 of the 70 km between them. Siam, untimed after the last timed stop, is left out
         assertThat(TestNetwork.connections(network, "testthai:TB", "testthai:TN"))
-                .filteredOn(connection -> connection.getTripId().equals("testthai:TT7"))
-                .extracting(connection -> connection.getArrivalTimeSeconds() / 60)
+                .filteredOn(connection -> connection.tripId().equals("testthai:TT7"))
+                .extracting(connection -> connection.arrivalSeconds() / 60)
                 .containsExactly(638);
         assertThat(TestNetwork.connections(network, "testthai:TN", "testthai:TA"))
-                .extracting(connection -> connection.getDepartureTimeSeconds() / 60,
-                        connection -> connection.getArrivalTimeSeconds() / 60)
+                .extracting(connection -> connection.departureSeconds() / 60,
+                        connection -> connection.arrivalSeconds() / 60)
                 .containsExactly(tuple(638, 690));
         assertThat(network.getStation("testthai:TS")).isNull();
     }
@@ -175,9 +174,9 @@ class WorldFeedFixesTest {
     /** Departure and arrival of the trip's connections between the two stations, in minutes since midnight. */
     private static List<Tuple> minutesOf(RailNetwork network, String tripId, String fromStopId, String toStopId) {
         return TestNetwork.connections(network, fromStopId, toStopId).stream()
-                .filter(connection -> connection.getTripId().equals(tripId))
-                .map(connection -> tuple(connection.getDepartureTimeSeconds() / 60,
-                        connection.getArrivalTimeSeconds() / 60))
+                .filter(connection -> connection.tripId().equals(tripId))
+                .map(connection -> tuple(connection.departureSeconds() / 60,
+                        connection.arrivalSeconds() / 60))
                 .toList();
     }
 }

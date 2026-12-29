@@ -1,6 +1,5 @@
 package com.railradius.service;
 
-import com.railradius.model.Connection;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -482,9 +481,9 @@ class GtfsDataServiceTest {
     @Test
     void connectionsStoreTimesAsSecondsSinceMidnight() {
         var conn = connection(network, "alpha:A1", "alpha:A2", "alpha:T1").orElseThrow();
-        assertThat(conn.getDepartureTimeSeconds()).isEqualTo(8 * 3600);
-        assertThat(conn.getArrivalTimeSeconds()).isEqualTo(8 * 3600 + 30 * 60);
-        assertThat(conn.getRouteName()).isEqualTo("RE1");
+        assertThat(conn.departureSeconds()).isEqualTo(8 * 3600);
+        assertThat(conn.arrivalSeconds()).isEqualTo(8 * 3600 + 30 * 60);
+        assertThat(conn.routeName()).isEqualTo("RE1");
     }
 
     @Test
@@ -582,8 +581,9 @@ class GtfsDataServiceTest {
         return GtfsTestFixtures.tripInfo(graph.served(), tripId).orElseThrow().trainNumber();
     }
 
-    private static Optional<Connection> connection(RailNetwork network, String fromId, String toId, String tripId) {
+    private static Optional<TestNetwork.Leg> connection(RailNetwork network, String fromId, String toId,
+                                                         String tripId) {
         return TestNetwork.connections(network, fromId, toId).stream()
-                .filter(c -> c.getTripId().equals(tripId)).findFirst();
+                .filter(c -> c.tripId().equals(tripId)).findFirst();
     }
 }

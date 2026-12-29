@@ -1,6 +1,5 @@
 package com.railradius.service;
 
-import com.railradius.model.Connection;
 import com.railradius.model.Station;
 
 import java.util.ArrayList;
@@ -23,8 +22,12 @@ final class TestNetwork {
     /** The access of a trip whose every stop is open to passengers. */
     static final byte[] ALL_OPEN = {};
 
+    /** One leg of a trip; times in seconds since midnight. */
+    record Leg(String tripId, String routeName, String fromStopId, String toStopId,
+               int departureSeconds, int arrivalSeconds) {}
+
     private record AddedTrip(List<String> stops, byte[] access, TripInfo info, String serviceId, DataQuality quality,
-                             List<Connection> connections) {}
+                             List<Leg> legs) {}
 
     private final RailNetwork network = new RailNetwork();
     private final Map<String, ServiceDays> services = new HashMap<>();
@@ -58,13 +61,12 @@ final class TestNetwork {
 
     /** One leg of an added trip, on the route R. */
     void addLeg(String tripId, String from, String to, int departureSeconds, int arrivalSeconds) {
-        addConnection(Connection.builder().tripId(tripId).routeName("R").fromStopId(from).toStopId(to)
-                .departureTimeSeconds(departureSeconds).arrivalTimeSeconds(arrivalSeconds).build());
+        addConnection(new Leg(tripId, "R", from, to, departureSeconds, arrivalSeconds));
     }
 
     /** One leg of an added trip. */
-    void addConnection(Connection connection) {
-        added.get(connection.getTripId()).connections().add(connection);
+    void addConnection(Leg leg) {
+        added.get(leg.tripId()).legs().add(leg);
     }
 
     /** The network with all that was added so far. */
@@ -83,18 +85,18 @@ final class TestNetwork {
         List<Station> stations = stationIds.stream().map(id -> Optional.ofNullable(network.getStation(id))
                 .orElseGet(() -> Station.builder().id(id).name(id).build())).toList();
         TripColumns columns = new TripColumns();
-        String routeName = trip.connections().isEmpty() ? null : trip.connections().getFirst().getRouteName();
+        String routeName = trip.legs().isEmpty() ? null : trip.legs().getFirst().routeName();
         columns.add(tripId, trip.info(), routeName, null, trip.quality().bits(false),
                 services.getOrDefault(trip.serviceId(), ServiceDays.EVERY_DAY));
         StationEdges edges = new StationEdges();
-        Optional<Connection> arriving = Optional.empty();
-        List<Connection> left = new ArrayList<>(trip.connections());
+        Optional<Leg> arriving = Optional.empty();
+        List<Leg> left = new ArrayList<>(trip.legs());
         for (int stop = 0; stop < trip.stops().size(); stop++) {
-            Optional<Connection> leaving = stop + 1 < trip.stops().size()
+            Optional<Leg> leaving = stop + 1 < trip.stops().size()
                     ? takeLeg(left, trip.stops().get(stop), trip.stops().get(stop + 1)) : Optional.empty();
             int station = stationIds.indexOf(trip.stops().get(stop));
-            columns.addStop(station, arriving.map(Connection::getArrivalTimeSeconds).orElse(TimetableStore.NO_LEG),
-                    leaving.map(Connection::getDepartureTimeSeconds).orElse(TimetableStore.NO_LEG),
+            columns.addStop(station, arriving.map(Leg::arrivalSeconds).orElse(TimetableStore.NO_LEG),
+                    leaving.map(Leg::departureSeconds).orElse(TimetableStore.NO_LEG),
                     trip.access()[stop]);
             if (stop > 0) edges.add(stationIds.indexOf(trip.stops().get(stop - 1)), station);
             arriving = leaving;
@@ -102,10 +104,10 @@ final class TestNetwork {
         return new FeedTrips(stations, columns, edges, List.of());
     }
 
-    private static Optional<Connection> takeLeg(List<Connection> connections, String from, String to) {
-        Optional<Connection> leg = connections.stream()
-                .filter(c -> c.getFromStopId().equals(from) && c.getToStopId().equals(to)).findFirst();
-        leg.ifPresent(connections::remove);
+    private static Optional<Leg> takeLeg(List<Leg> legs, String from, String to) {
+        Optional<Leg> leg = legs.stream()
+                .filter(l -> l.fromStopId().equals(from) && l.toStopId().equals(to)).findFirst();
+        leg.ifPresent(legs::remove);
         return leg;
     }
 
@@ -161,12 +163,11 @@ final class TestNetwork {
     }
 
     /** The trips' legs from one station to another. */
-    static List<Connection> connections(RailNetwork network, String fromId, String toId) {
+    static List<Leg> connections(RailNetwork network, String fromId, String toId) {
         return trips(network).flatMap(trip -> IntStream.range(0, trip.stopCount() - 1)
                 .filter(leg -> network.station(trip.station(leg)).getId().equals(fromId)
                         && network.station(trip.station(leg + 1)).getId().equals(toId))
-                .mapToObj(leg -> Connection.builder().tripId(trip.tripId()).routeName(trip.routeName())
-                        .fromStopId(fromId).toStopId(toId).departureTimeSeconds(trip.departureSeconds(leg))
-                        .arrivalTimeSeconds(trip.arrivalSeconds(leg + 1)).build())).toList();
+                .mapToObj(leg -> new Leg(trip.tripId(), trip.routeName(), fromId, toId,
+                        trip.departureSeconds(leg), trip.arrivalSeconds(leg + 1)))).toList();
     }
 }
