@@ -123,7 +123,7 @@ class OsmPbfReaderTest {
         List<String> strings = List.of("", "railway", "station", "name", "Teststadt", "place", "town");
         byte[] nodes = dense(new long[] {7, 8, 9}, new long[] {477_000_000, 478_000_000, 479_000_000},
                 new long[] {167_000_000, 168_000_000, 169_000_000}, new int[] {1, 2, 3, 4, 0, 0, 5, 6, 3, 4, 0});
-        Path file = OsmPbfTestFiles.write(tempDir.resolve("tagged.osm.pbf"), zlibBlob(HEADER_BLOB, new byte[0]),
+        Path file = OsmPbfTestFiles.write(tempDir.resolve("tagged.osm.pbf"), zlibBlob(HEADER_BLOB, sortedHeader()),
                 zlibBlob(DATA_BLOB, block(strings, nodes)));
         List<TaggedNode> tagged = new ArrayList<>();
 
@@ -143,7 +143,7 @@ class OsmPbfReaderTest {
                 relation(21, new int[] {1}, new int[] {3}, new int[] {0}, new long[] {12}, new int[] {1}),
                 relation(22, new int[] {7}, new int[] {2}, new int[] {0}, new long[] {13}, new int[] {1}),
                 relation(23, new int[] {1}, new int[] {2}, new int[] {0}, new long[] {30}, new int[] {2}));
-        Path file = OsmPbfTestFiles.write(tempDir.resolve("relations.osm.pbf"), zlibBlob(HEADER_BLOB, new byte[0]),
+        Path file = OsmPbfTestFiles.write(tempDir.resolve("relations.osm.pbf"), zlibBlob(HEADER_BLOB, sortedHeader()),
                 zlibBlob(DATA_BLOB, block(strings, relations)));
         List<List<OsmPbfReader.Member>> members = new ArrayList<>();
         List<Map<String, String>> tags = new ArrayList<>();
@@ -163,41 +163,50 @@ class OsmPbfReaderTest {
 
     @Test
     void aBlockThatIsNoZlibDataFailsTheRead() throws IOException {
-        byte[] broken = blockBlob(LARGE_BLOCK_EVERY);
+        byte[] broken = nodeBlob(LARGE_BLOCK_EVERY);
         int zlibStart = zlibHeaderAt(broken);
         broken[zlibStart] = 0;
         broken[zlibStart + 1] = 0;
-        Path file = OsmPbfTestFiles.write(tempDir.resolve("broken.osm.pbf"), zlibBlob(HEADER_BLOB, new byte[0]),
-                blockBlob(1), broken, blockBlob(2));
+        Path file = OsmPbfTestFiles.write(tempDir.resolve("broken.osm.pbf"), zlibBlob(HEADER_BLOB, sortedHeader()),
+                nodeBlob(1), broken, nodeBlob(2));
 
         assertThatThrownBy(() -> OsmPbfReader.readPositions(file, new long[] {1}, (index, lat, lon) -> { }))
                 .isInstanceOf(IOException.class);
     }
 
     /**
-     * A header, then {@link #BLOCK_COUNT} data blocks. Block b holds dense nodes b * 100000 onward, a railway over its
-     * first three nodes, a road, and a road that is also a railway; a block without railway in its strings holds
-     * two roads instead.
+     * A header, then {@link #BLOCK_COUNT} blocks of nodes and as many of ways. Node block b holds dense nodes
+     * b * 100000 onward; way block b a railway over its first three nodes, a road, and a road that is also a railway;
+     * a way block without railway in its strings holds two roads instead.
      */
     private Path manyBlocks() throws IOException {
-        byte[][] blobs = new byte[BLOCK_COUNT + 1][];
-        blobs[0] = zlibBlob(HEADER_BLOB, new byte[0]);
-        for (int b = 0; b < BLOCK_COUNT; b++) blobs[b + 1] = blockBlob(b);
+        byte[][] blobs = new byte[2 * BLOCK_COUNT + 1][];
+        blobs[0] = zlibBlob(HEADER_BLOB, sortedHeader());
+        for (int b = 0; b < BLOCK_COUNT; b++) {
+            blobs[b + 1] = nodeBlob(b);
+            blobs[BLOCK_COUNT + b + 1] = wayBlob(b);
+        }
         return OsmPbfTestFiles.write(tempDir.resolve("many.osm.pbf"), blobs);
     }
 
-    private static byte[] blockBlob(int b) {
+    private static byte[] nodeBlob(int b) {
         long[] ids = nodeIds(b);
-        byte[] nodes = dense(ids, LongStream.of(ids).map(id -> latE7(id)).toArray(),
-                LongStream.of(ids).map(id -> lonE7(id)).toArray());
-        byte[] data;
+        return blob(b, block(STRINGS, dense(ids, LongStream.of(ids).map(id -> latE7(id)).toArray(),
+                LongStream.of(ids).map(id -> lonE7(id)).toArray())));
+    }
+
+    private static byte[] wayBlob(int b) {
+        long[] ids = nodeIds(b);
         if (b % NO_RAILWAY_EVERY == 0) {
-            data = block(STRINGS_WITHOUT_RAILWAY, nodes, concat(way(1, 1, 2, ids[0], ids[1]), way(2, 1, 2, ids[1])));
-        } else {
-            byte[] ways = concat(way(1, RAILWAY, RAIL, ids[0], ids[1], ids[2]), way(2, HIGHWAY, PRIMARY, ids[1]),
-                    way(3, new int[] {RAILWAY, HIGHWAY}, new int[] {RAIL, PRIMARY}, ids[2], ids[0]));
-            data = block(STRINGS, nodes, ways);
+            byte[] roads = concat(way(1, 1, 2, ids[0], ids[1]), way(2, 1, 2, ids[1]));
+            return blob(b, block(STRINGS_WITHOUT_RAILWAY, roads));
         }
+        byte[] ways = concat(way(1, RAILWAY, RAIL, ids[0], ids[1], ids[2]), way(2, HIGHWAY, PRIMARY, ids[1]),
+                way(3, new int[] {RAILWAY, HIGHWAY}, new int[] {RAIL, PRIMARY}, ids[2], ids[0]));
+        return blob(b, block(STRINGS, ways));
+    }
+
+    private static byte[] blob(int b, byte[] data) {
         return b % RAW_BLOCK_EVERY == 0 ? rawBlob(DATA_BLOB, data) : zlibBlob(DATA_BLOB, data);
     }
 
