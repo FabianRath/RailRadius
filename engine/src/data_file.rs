@@ -4,18 +4,20 @@
 
 use std::ops::Range;
 
-use crate::blocks::{BlockReader, Longs, NewOrKnown, PackedStrings, VarInts, unzigzag};
+use crate::blocks::{BlockReader, FrontCoded, Longs, NewOrKnown, PackedStrings, VarInts, unzigzag};
 use crate::days::ServiceDays;
 use crate::search::build::{Source, SourceTrip, StopBits, Times, window, window_of};
 use crate::time::{NO_LEG, SECONDS_PER_MINUTE};
 
 /// The layout version the server writes (`BrowserDataFile.FORMAT_VERSION`).
-const FORMAT_VERSION: i32 = 8;
+const FORMAT_VERSION: i32 = 9;
+// How many of the last used profiles of each stop sequence a trip can name by their place
+const RECENT_PROFILES: usize = 8;
 const NO_TIME_CODE: u32 = 0;
 const COORDINATE_BYTES: usize = 4;
 
 pub struct Station<'a> {
-    pub id: &'a str,
+    pub id: String,
     pub name: Option<&'a str>,
     pub country: Option<&'a str>,
     pub latitude: Option<f64>,
@@ -24,7 +26,7 @@ pub struct Station<'a> {
 
 /// The file's stations, read as they are asked for.
 pub struct Stations<'a> {
-    ids: PackedStrings<'a>,
+    ids: FrontCoded<'a>,
     names: PackedStrings<'a>,
     countries: PackedStrings<'a>,
     count: usize,
@@ -44,7 +46,7 @@ pub struct PackedTrips<'a> {
     // departure
     profile_start: Vec<u32>,
     differences: &'a [u8],
-    trip_profile: &'a [u8],
+    trip_profile: Vec<u32>,
     // Per trip the time its differences start from, as the difference to the trip's before
     trip_base: &'a [u8],
     no_boarding: Longs<'a>,
@@ -90,9 +92,10 @@ pub fn read(bytes: &[u8]) -> Result<PackedTrips<'_>, String> {
     let sequence_stations = sequence_stations(reader.bytes()?, sequence_stops, stations.len())?;
     let trip_sequence = reader.bytes()?;
     let differences = reader.bytes()?;
-    let trip_profile = reader.bytes()?;
+    let profile_codes = reader.bytes()?;
     let trip_base = reader.bytes()?;
-    let (profile_start, event_count) = profile_starts(&sequence_start, trip_sequence, trip_profile, differences)?;
+    let Profiles { starts: profile_start, trip_profile, event_count } =
+        profiles(&sequence_start, trip_sequence, profile_codes, differences)?;
     let no_boarding = reader.longs()?;
     let no_alighting = reader.longs()?;
     let day_patterns = PackedDays {
@@ -112,7 +115,7 @@ pub fn read(bytes: &[u8]) -> Result<PackedTrips<'_>, String> {
     if trip_day_pattern.as_chunks().0.iter().any(|&pattern| usize::from(u16::from_le_bytes(pattern)) >= pattern_count) {
         return Err("A trip names unknown days".to_string());
     }
-    if [trip_sequence, trip_profile, trip_base].iter().any(|codes| VarInts::new(codes).count() != trip_quality.len())
+    if [trip_sequence, profile_codes, trip_base].iter().any(|codes| VarInts::new(codes).count() != trip_quality.len())
         || trip_day_pattern.len() != 2 * trip_quality.len()
     {
         return Err("Not as many of each number as there are trips".to_string());
@@ -143,12 +146,12 @@ impl Source for PackedTrips<'_> {
     }
 
     fn trips(&self) -> impl Iterator<Item = SourceTrip> {
-        let (mut sequences, mut profiles) = (NewOrKnown::new(self.trip_sequence), NewOrKnown::new(self.trip_profile));
+        let mut sequences = NewOrKnown::new(self.trip_sequence);
         let mut bases = VarInts::new(self.trip_base);
         let (mut next_event, mut base) = (0, 0);
         self.trip_quality.iter().enumerate().map(move |(index, &quality)| {
             let sequence = sequences.next().expect("read before") as usize;
-            let profile = profiles.next().expect("read before");
+            let profile = self.trip_profile[index];
             base += time_difference(bases.next().expect("counted before") as u32);
             let stops = self.sequence(sequence);
             let first_event = next_event;
@@ -263,7 +266,7 @@ impl PackedTrips<'_> {
 impl<'a> Stations<'a> {
     fn read(reader: &mut BlockReader<'a>) -> Result<Stations<'a>, String> {
         let stations = Stations {
-            ids: PackedStrings::read(reader)?,
+            ids: FrontCoded::read(reader)?,
             names: PackedStrings::read(reader)?,
             countries: PackedStrings::read(reader)?,
             latitudes: reader.bytes()?,
@@ -271,7 +274,8 @@ impl<'a> Stations<'a> {
             count: 0,
         };
         let count = stations.latitudes.len() / COORDINATE_BYTES;
-        if [&stations.ids, &stations.names, &stations.countries].iter().any(|texts| texts.len() != count)
+        let texts = [stations.ids.len(), stations.ids.rests.len(), stations.names.len(), stations.countries.len()];
+        if texts.iter().any(|&length| length != count)
             || stations.longitudes.len() != stations.latitudes.len()
         {
             return Err("Not a name and place for each station".to_string());
@@ -286,7 +290,7 @@ impl<'a> Stations<'a> {
     /// The number of the first station with the ID.
     pub fn index_of(&self, id: &str) -> Option<usize> {
         let mut ids = self.ids.clone();
-        (0..self.count).position(|_| ids.next() == Ok(id))
+        (0..self.count).position(|_| ids.next().is_ok_and(|next| next == id))
     }
 
     /// How much text the stations have.
@@ -298,7 +302,7 @@ impl<'a> Stations<'a> {
         let (mut ids, mut names, mut countries) = (self.ids.clone(), self.names.clone(), self.countries.clone());
         (0..self.count).map(move |index| {
             Ok(Station {
-                id: ids.next()?,
+                id: ids.next()?.to_string(),
                 name: Some(names.next()?).filter(|name| !name.is_empty()),
                 country: Some(countries.next()?).filter(|country| !country.is_empty()),
                 latitude: self.coordinate(self.latitudes, index),
@@ -319,18 +323,36 @@ fn numbers(bytes: &[u8]) -> impl Iterator<Item = u64> {
     std::iter::from_fn(move || numbers.next().ok())
 }
 
-/// The sequences' stations, each given as the difference to the one before.
+/// The sequences' stations, each given as its place among the neighbours of the one before: those it was next to so
+/// far, in the order met. Else as their count plus the difference to the one before. The sequences run on, the first
+/// stop after station 0.
 #[inline(never)]
 fn sequence_stations(codes: &[u8], count: usize, station_count: usize) -> Result<Vec<u32>, String> {
     let mut codes = VarInts::new(codes);
     let mut stations = Vec::with_capacity(count);
-    let mut station = 0;
+    let mut neighbours = vec![Vec::new(); station_count];
+    let mut before = 0;
     for _ in 0..count {
-        station += unzigzag(codes.next()?);
-        if !(0..station_count as i32).contains(&station) {
-            return Err("A stop sequence names an unknown station".to_string());
-        }
-        stations.push(station as u32);
+        let code = codes.next()? as usize;
+        let known: &[u32] = neighbours.get(before as usize).ok_or("A stop sequence in a file without stations")?;
+        let station = match known.get(code) {
+            Some(&station) => station,
+            None => {
+                let station = before as i32 + unzigzag((code - known.len()) as u64);
+                if !(0..station_count as i32).contains(&station) {
+                    return Err("A stop sequence names an unknown station".to_string());
+                }
+                // Neighbours from now on, both ways
+                neighbours[before as usize].push(station as u32);
+                let back = &mut neighbours[station as usize];
+                if !back.contains(&before) {
+                    back.push(before);
+                }
+                station as u32
+            }
+        };
+        before = station;
+        stations.push(station);
     }
     codes.check_all_read()?;
     Ok(stations)
@@ -349,29 +371,54 @@ fn regular_departures(rare_distances: &[u8], event_count: usize) -> Vec<u64> {
     regular
 }
 
-/// Per profile the byte its differences start at << 1 | whether it has every time a trip can have, and how many events
-/// the trips have; fails if a trip names an unknown stop sequence or the differences don't match the trips. A profile
-/// has the stops of its first trip.
-fn profile_starts(sequence_start: &[u32], trip_sequence: &[u8], trip_profile: &[u8], differences: &[u8])
-                  -> Result<(Vec<u32>, usize), String> {
-    let (mut sequences, mut profiles) = (NewOrKnown::new(trip_sequence), NewOrKnown::new(trip_profile));
+struct Profiles {
+    // Per profile the byte its differences start at << 1 | whether it has every time a trip can have
+    starts: Vec<u32>,
+    trip_profile: Vec<u32>,
+    // How many events the trips have
+    event_count: usize,
+}
+
+/// The trips' profiles, numbered as first used. A trip's code is 0 for the next new one; 1 + i for the i-th of the
+/// profiles its stop sequence's trips ran last, the last one first; else [`RECENT_PROFILES`] + how far it is below the
+/// next new one. Fails if a trip names an unknown stop sequence or profile, or the differences don't match the trips.
+/// A profile has the stops of its first trip.
+fn profiles(sequence_start: &[u32], trip_sequence: &[u8], codes: &[u8], differences: &[u8])
+            -> Result<Profiles, String> {
+    let mut sequences = NewOrKnown::new(trip_sequence);
+    // An empty place names no profile
+    let mut recent = vec![[u32::MAX; RECENT_PROFILES]; sequence_start.len() - 1];
     // Each new profile is a 0
-    let mut starts = Vec::with_capacity(trip_profile.iter().filter(|&&byte| byte == 0).count());
-    let (mut at, mut events) = (0, 0);
+    let mut starts = Vec::with_capacity(codes.iter().filter(|&&byte| byte == 0).count());
+    let mut codes = VarInts::new(codes);
+    let mut trip_profile = Vec::with_capacity(codes.count());
+    let (mut at, mut event_count) = (0, 0);
     while sequences.has_next() {
         let sequence = sequences.next()? as usize;
-        let end = sequence_start.get(sequence + 1).ok_or("A trip names an unknown stop sequence")?;
-        let stops = (end - sequence_start[sequence]) as usize;
-        events += stops;
-        profiles.next()?;
-        if profiles.count() > starts.len() {
+        let recent = recent.get_mut(sequence).ok_or("A trip names an unknown stop sequence")?;
+        let stops = (sequence_start[sequence + 1] - sequence_start[sequence]) as usize;
+        event_count += stops;
+        let code = codes.next()? as usize;
+        // Its place in the list, or else the last one, which drops out
+        let place = code.wrapping_sub(1).min(RECENT_PROFILES - 1);
+        let profile = match code {
+            0 => starts.len(),
+            1..=RECENT_PROFILES => recent[place] as usize,
+            _ => starts.len().wrapping_sub(code - RECENT_PROFILES),
+        };
+        recent[..=place].rotate_right(1);
+        recent[0] = profile as u32;
+        if code == 0 {
             starts.push(profile_start(&mut at, 2 * stops, differences)?);
+        } else if profile >= starts.len() {
+            return Err("A trip names an unknown time profile".to_string());
         }
+        trip_profile.push(profile as u32);
     }
     if at != differences.len() {
         return Err(format!("{} bytes of numbers left", differences.len() - at));
     }
-    Ok((starts, events))
+    Ok(Profiles { starts, trip_profile, event_count })
 }
 
 /// One profile's, moving on to the next. A function of its own, so that the browser soon compiles it well.

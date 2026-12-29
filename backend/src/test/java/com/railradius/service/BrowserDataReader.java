@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
@@ -39,11 +40,11 @@ final class BrowserDataReader {
         String notice = new String(in.bytes(), StandardCharsets.UTF_8);
         List<Station> stations = readStations(in);
         int[] sequenceStopCounts = VarIntReader.numbers(in.bytes());
-        int[] sequenceStations = readDifferences(in.bytes());
+        int[] sequenceStations = readStationCodes(in.bytes());
         int[] tripSequence = VarIntReader.readNewOrKnown(in.bytes());
         int[] tripFirstEvent = tripFirstEvents(sequenceStopCounts, tripSequence);
         int[] evStation = eventStations(sequenceStopCounts, sequenceStations, tripSequence, tripFirstEvent);
-        Times times = readTimes(in, tripFirstEvent);
+        Times times = readTimes(in, tripSequence, tripFirstEvent);
         EventAccess access = new EventAccess(in.longs(), in.longs());
         DayPatterns dayPatterns = readDayPatterns(in);
         int[] tripDayPattern = readTwoByteNumbers(in.bytes());
@@ -58,7 +59,7 @@ final class BrowserDataReader {
     }
 
     private static List<Station> readStations(BinaryBlocks.Reader in) throws IOException {
-        List<String> ids = readTexts(in);
+        List<String> ids = readFrontCoded(in);
         List<String> names = readTexts(in);
         List<String> countries = readTexts(in);
         int[] latitudeBits = readLowestBytesFirst(in.bytes());
@@ -76,14 +77,22 @@ final class BrowserDataReader {
         return stations;
     }
 
-    private static List<String> readTexts(BinaryBlocks.Reader in) throws IOException {
-        byte[] all = in.bytes();
-        List<String> texts = new ArrayList<>();
-        int start = 0;
-        for (int length : VarIntReader.numbers(in.bytes())) {
-            texts.add(new String(all, start, length, StandardCharsets.UTF_8));
-            start += length;
+    private static List<String> readFrontCoded(BinaryBlocks.Reader in) throws IOException {
+        int[] shared = VarIntReader.numbers(in.bytes());
+        List<String> texts = readTexts(in);
+        byte[] before = {};
+        for (int i = 0; i < shared.length; i++) {
+            String text = new String(before, 0, shared[i], StandardCharsets.UTF_8) + texts.get(i);
+            texts.set(i, text);
+            before = text.getBytes(StandardCharsets.UTF_8);
         }
+        return texts;
+    }
+
+    private static List<String> readTexts(BinaryBlocks.Reader in) throws IOException {
+        List<String> texts = new ArrayList<>(List.of(new String(in.bytes(), StandardCharsets.UTF_8).split("\0", -1)));
+        // After the last text's zero byte
+        texts.removeLast();
         return texts;
     }
 
@@ -95,12 +104,19 @@ final class BrowserDataReader {
         return numbers;
     }
 
-    private static int[] readDifferences(byte[] bytes) {
+    private static int[] readStationCodes(byte[] bytes) {
         int[] numbers = VarIntReader.numbers(bytes);
+        Map<Integer, List<Integer>> neighbours = new HashMap<>();
         int before = 0;
         for (int i = 0; i < numbers.length; i++) {
-            before += VarIntReader.unzigzag(numbers[i]);
-            numbers[i] = before;
+            List<Integer> known = neighbours.computeIfAbsent(before, first -> new ArrayList<>());
+            int code = numbers[i];
+            int station = code < known.size() ? known.get(code) : before + VarIntReader.unzigzag(code - known.size());
+            if (!known.contains(station)) known.add(station);
+            List<Integer> back = neighbours.computeIfAbsent(station, first -> new ArrayList<>());
+            if (!back.contains(before)) back.add(before);
+            before = station;
+            numbers[i] = station;
         }
         return numbers;
     }
@@ -192,9 +208,10 @@ final class BrowserDataReader {
     private record Times(int[] evArrSec, int[] evDepSec) {}
 
     /** The times of the trips whose events start at tripFirstEvent, as {@link BrowserTripTimes#write} wrote them. */
-    private static Times readTimes(BinaryBlocks.Reader in, int[] tripFirstEvent) throws IOException {
+    private static Times readTimes(BinaryBlocks.Reader in, int[] tripSequence, int[] tripFirstEvent)
+            throws IOException {
         ProtobufCursor profileDifferences = new ProtobufCursor(in.bytes());
-        int[] tripProfile = VarIntReader.readNewOrKnown(in.bytes());
+        int[] tripProfile = readProfiles(in.bytes(), tripSequence);
         ProtobufCursor baseDifferences = new ProtobufCursor(in.bytes());
         List<int[]> profiles = new ArrayList<>();
         int[] evArrSec = new int[tripFirstEvent[tripProfile.length]];
@@ -225,6 +242,27 @@ final class BrowserDataReader {
         VarIntReader.checkAllRead(profileDifferences);
         VarIntReader.checkAllRead(baseDifferences);
         return new Times(evArrSec, evDepSec);
+    }
+
+    private static int[] readProfiles(byte[] codes, int[] tripSequence) {
+        int[] profiles = VarIntReader.numbers(codes);
+        Map<Integer, List<Integer>> recent = new HashMap<>();
+        int next = 0;
+        for (int trip = 0; trip < profiles.length; trip++) {
+            List<Integer> last = recent.computeIfAbsent(tripSequence[trip], sequence -> new ArrayList<>());
+            int code = profiles[trip];
+            if (code == 0) {
+                profiles[trip] = next++;
+            } else if (code <= BrowserTripTimes.RECENT_PROFILES) {
+                profiles[trip] = last.get(code - 1);
+            } else {
+                profiles[trip] = next + BrowserTripTimes.RECENT_PROFILES - code;
+            }
+            last.remove(Integer.valueOf(profiles[trip]));
+            last.addFirst(profiles[trip]);
+            if (last.size() > BrowserTripTimes.RECENT_PROFILES) last.removeLast();
+        }
+        return profiles;
     }
 
     private static int difference(long code) {
