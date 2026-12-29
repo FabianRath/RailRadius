@@ -208,6 +208,9 @@ fn journey(timetable: &Timetable, rides: &[Taken], station: usize) -> Result<(i6
         if !board.may_board || !alight.may_alight {
             return Err(format!("{ride:?} gets on or off where passengers may not"));
         }
+        if stops[ride.board..ride.alight].iter().any(|stop| stop.departure == NO_LEG || !stop.regular) {
+            return Err(format!("{ride:?} rides over a departure that can't be ridden"));
+        }
         let departure = i64::from(board.departure);
         if let Some(arrived) = arrived {
             let waits = |shift: i32| departure + i64::from(shift) * DAY - arrived;
@@ -528,6 +531,9 @@ fn differences(timetable: &Timetable, threads: usize) -> Vec<Difference> {
                 Taken { train, board: table.event(board) - before, alight: table.event(alight) - before }
             }).collect();
             rides.reverse();
+            if rides.len() != shown + 1 {
+                add(Fault::BrokenPath, format!("{rides:?} for {shown} changes"));
+            }
             match journey(timetable, &rides, station) {
                 Ok((length, _)) if length != minutes => add(Fault::BrokenPath, format!("{minutes} min, not {length}")),
                 Ok((_, days)) if days.is_empty() => add(Fault::NoDay, format!("{rides:?}")),
