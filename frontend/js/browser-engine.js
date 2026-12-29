@@ -6,7 +6,7 @@ import {
     ENGINE_SEARCH_TIMEOUT_MS, engineWaitMs, matchesServer, mayRunEngine, maxJourneyMinutesOf, stationsOfRows,
     timeLimited
 } from './engine-rules.js';
-import { hasCoordinates, store } from './util.js';
+import { hasCoordinates, readStored, store } from './util.js';
 import { HORIZONS, MODES } from './query.js';
 import { regionsOf, regionToLoad, staleVersionKeys, versionKey } from './region-rules.js';
 
@@ -80,7 +80,7 @@ export async function isBrowserDataCached(station) {
     if (failed || !mayRunEngine(thisBrowser())) return false;
     try {
         const { region, version } = regionToLoad(await fetchBrowserData(), station);
-        return localStorage.getItem(versionKey(region)) === version;
+        return readStored(versionKey(region)) === version;
     } catch {
         return false;
     }

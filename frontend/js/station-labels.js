@@ -36,7 +36,7 @@ async function loadLabels(region) {
         const { version, labels } = await fetchStationLabels(region);
         listsByRegion.set(region, { version, stations: new Map(labels.map(label => [label.id, label])) });
         await namesLoaded;
-        setStationLabels([...listsByRegion.values()].flatMap(list => [...list?.stations.values() ?? []]));
+        setStationLabels([...listsByRegion.values()].flatMap(list => list ? [...list.stations.values()] : []));
     } catch (error) {
         // The next move asks again
         listsByRegion.delete(region);
