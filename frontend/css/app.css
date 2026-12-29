@@ -14,7 +14,6 @@
 }
 
 body {
-    margin: 0;
     height: 100dvh;
     overflow: hidden;
     background: var(--board);
@@ -91,10 +90,6 @@ body {
     color: var(--text);
 }
 
-.map-key[hidden] {
-    display: none;
-}
-
 /* Drawn as js/map.js draws the lines */
 .map-key-untimed {
     flex: none;
@@ -124,7 +119,6 @@ body {
 }
 
 .board-wordmark {
-    margin: 0;
     font: italic 700 26px/1 var(--font-ui);
     color: var(--text);
 }
@@ -182,7 +176,6 @@ body {
     border-radius: 0;
     color: inherit;
     font: inherit;
-    padding: 0;
     min-width: 0;
     caret-color: var(--accent);
 }
@@ -244,17 +237,21 @@ body {
     color: var(--muted);
 }
 
-.station-results {
+.station-results,
+.options-panel {
     position: absolute;
     top: calc(100% + 3px);
-    left: 0;
-    width: max(100%, 440px);
-    max-height: 320px;
-    overflow-y: auto;
     z-index: 20;
     background: var(--board-2);
     border: 1px solid var(--line);
     border-top: 0;
+}
+
+.station-results {
+    left: 0;
+    width: max(100%, 440px);
+    max-height: 320px;
+    overflow-y: auto;
 }
 
 .station-results:empty {
@@ -262,7 +259,9 @@ body {
 }
 
 .board-changes,
-.board-maxtime {
+.board-maxtime,
+.board-options,
+.board-network {
     flex: none;
 }
 
@@ -298,7 +297,6 @@ body {
 
 .stepper-btn:not(:disabled):hover {
     border-color: var(--accent);
-    color: var(--text);
 }
 
 .stepper-btn:disabled {
@@ -322,11 +320,6 @@ body {
     margin-left: 4px;
 }
 
-.board-options,
-.board-network {
-    flex: none;
-}
-
 .board-options-toggle {
     display: flex;
     flex-direction: column;
@@ -337,7 +330,6 @@ body {
     border: 0;
     color: inherit;
     text-align: left;
-    padding: 0;
     cursor: pointer;
 }
 
@@ -352,14 +344,8 @@ body {
 
 /* ── Options panel (opened from the Wait cell) ── */
 .options-panel {
-    position: absolute;
-    top: calc(100% + 3px);
     right: 0;
     width: 300px;
-    z-index: 20;
-    background: var(--board-2);
-    border: 1px solid var(--line);
-    border-top: 0;
     padding: 16px;
     display: grid;
     gap: 14px;
@@ -439,14 +425,7 @@ body {
 .panel-modes {
     display: grid;
     gap: 8px;
-    margin: 0;
-    padding: 0;
     border: 0;
-}
-
-.panel-modes legend {
-    padding: 0;
-    margin-bottom: 4px;
 }
 
 /* The radio stays beside the mode's name, its hint below the name */
@@ -461,13 +440,11 @@ body {
 }
 
 .panel-error {
-    margin: 0;
     font-size: 13px;
     color: var(--danger);
 }
 
 .panel-rule {
-    margin: 0;
     border: 0;
     border-top: 1px solid var(--line);
 }
@@ -477,6 +454,15 @@ body {
     gap: 8px;
     align-items: center;
     font-size: 14px;
+    cursor: pointer;
+}
+
+/* flex: none, so a long label beside it doesn't squeeze it */
+.panel-check input {
+    flex: none;
+    accent-color: var(--accent);
+    width: 16px;
+    height: 16px;
     cursor: pointer;
 }
 
@@ -502,15 +488,6 @@ body {
     border: 1px solid var(--line);
     border-radius: var(--radius);
     pointer-events: none;
-}
-
-/* flex: none, so a long label beside it doesn't squeeze it */
-.panel-check input {
-    flex: none;
-    accent-color: var(--accent);
-    width: 16px;
-    height: 16px;
-    cursor: pointer;
 }
 
 /* A group of a panel's settings, such as the waits the network reach hides (#281), spaced like the panel's own rows */
@@ -553,12 +530,12 @@ body {
     }
 }
 
-/* Hidden, not removed, so the cell keeps its width when the first stations arrive */
 .board-count-icon {
     align-self: center;
     color: var(--accent);
 }
 
+/* Hidden, not removed, so the cell keeps its width when the first stations arrive */
 .board-count:disabled .board-count-icon {
     visibility: hidden;
 }
@@ -681,15 +658,18 @@ body {
     border-bottom-color: var(--text);
 }
 
-.intro-hint .board-close {
+/* :hover too, or the plain .board-close:hover below would colour it */
+.intro-hint .board-close,
+.intro-hint .board-close:hover {
     border-color: currentColor;
     color: inherit;
+}
+
+.intro-hint .board-close {
     opacity: 0.7;
 }
 
 .intro-hint .board-close:hover {
-    border-color: currentColor;
-    color: inherit;
     opacity: 1;
 }
 
@@ -737,7 +717,6 @@ input[type="number"]::-webkit-inner-spin-button {
     padding: 0 5px;
     border: 1px solid var(--line);
     border-radius: var(--radius);
-    background: transparent;
     color: var(--muted);
     font: 600 11px/16px var(--font-ui);
     letter-spacing: 0.06em;
@@ -755,7 +734,6 @@ input[type="number"]::-webkit-inner-spin-button {
     padding: 16px;
     color: var(--muted);
     font-size: 14px;
-    text-align: left;
 }
 
 /* ── Notices ── */
@@ -769,11 +747,6 @@ input[type="number"]::-webkit-inner-spin-button {
     color: var(--text);
 }
 
-.status-info {
-    border-left-color: var(--muted);
-}
-
-.status-warning,
 #updatingNotice {
     border-left-color: var(--accent);
 }
@@ -788,14 +761,6 @@ input[type="number"]::-webkit-inner-spin-button {
     align-items: center;
     gap: 12px;
     border-left-color: var(--accent);
-}
-
-.click-hint[hidden] {
-    display: none;
-}
-
-.click-hint p {
-    margin: 0;
 }
 
 /* The wording for the pointer the visitor has: "Click" with a mouse, "Tap" on a touch screen */
@@ -876,18 +841,13 @@ input[type="number"]::-webkit-inner-spin-button {
     border-color: var(--accent);
 }
 
-#stationDetailsBody {
-    flex: 1;
-    overflow-y: auto;
-    padding: 0;
-}
-
-/* ── List of reached stations (#252), in the journey column ── */
+#stationDetailsBody,
 .result-list {
     flex: 1;
     overflow-y: auto;
 }
 
+/* ── List of reached stations (#252), in the journey column ── */
 .result-list-controls {
     position: sticky;
     top: 0;
@@ -1482,7 +1442,6 @@ input[type="number"]::-webkit-inner-spin-button {
     color: var(--muted);
     font: inherit;
     cursor: pointer;
-    padding: 0;
 }
 
 .dev-toggle:hover,
@@ -1517,6 +1476,7 @@ input[type="number"]::-webkit-inner-spin-button {
 /* ── Dialogs (About, admin panel) ── */
 .about-panel,
 .admin-panel {
+    margin: auto;
     background: var(--board-2);
     color: var(--text);
     border: 1px solid var(--line);
@@ -1547,12 +1507,12 @@ input[type="number"]::-webkit-inner-spin-button {
 
 /* ── Admin panel ── */
 .admin-panel {
-    margin: auto;
     font-size: 14px;
     font-variant-numeric: tabular-nums;
 }
 
-.admin-header {
+.admin-header,
+.about-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1614,7 +1574,7 @@ input[type="number"]::-webkit-inner-spin-button {
     overflow: hidden;
 }
 
-.admin-panel .admin-view:not([hidden]) {
+.admin-panel .admin-view {
     display: flex;
     flex-direction: column;
     flex: 1;
@@ -1630,7 +1590,7 @@ input[type="number"]::-webkit-inner-spin-button {
 }
 
 /* The graph or the landscape, whichever the tab shows */
-.network-pane:not([hidden]) {
+.network-pane {
     display: flex;
     flex-direction: column;
     flex: 1;
@@ -1678,7 +1638,6 @@ input[type="number"]::-webkit-inner-spin-button {
 }
 
 .network-graph-hint {
-    margin: 0;
     color: var(--muted);
 }
 
@@ -1705,7 +1664,6 @@ input[type="number"]::-webkit-inner-spin-button {
 .network-graph-hover {
     position: absolute;
     top: 12px;
-    margin: 0;
     padding: 6px 10px;
     background: var(--overlay);
     border: 1px solid var(--line);
@@ -1756,7 +1714,6 @@ input[type="number"]::-webkit-inner-spin-button {
     margin-left: auto;
     padding-left: 12px;
     color: var(--muted);
-    font-variant-numeric: tabular-nums;
 }
 
 .graph-swatch {
@@ -1899,7 +1856,6 @@ input[type="number"]::-webkit-inner-spin-button {
 
 /* A flagged stop in the admin panel's Stations tab: shows it on the map */
 .sanity-place {
-    padding: 0;
     border: none;
     background: none;
     font: inherit;
@@ -1918,7 +1874,6 @@ input[type="number"]::-webkit-inner-spin-button {
     align-items: center;
     gap: 8px;
     width: 100%;
-    padding: 0;
     border: none;
     background: none;
     font: inherit;
@@ -2041,7 +1996,8 @@ input[type="number"]::-webkit-inner-spin-button {
 }
 
 /* ── About dialog (info button under the zoom buttons) ── */
-.about-open .icon {
+.about-open .icon,
+.language-pick .icon {
     width: 18px;
     height: 18px;
     vertical-align: middle;
@@ -2051,13 +2007,6 @@ input[type="number"]::-webkit-inner-spin-button {
 /* ── Language picker (map control): its menu opens to the button's left, over the map ── */
 .language-pick {
     position: relative;
-}
-
-.language-pick .icon {
-    width: 18px;
-    height: 18px;
-    vertical-align: middle;
-    color: var(--text);
 }
 
 .language-pick button[aria-expanded="true"] {
@@ -2110,15 +2059,11 @@ input[type="number"]::-webkit-inner-spin-button {
 }
 
 .about-panel {
-    margin: auto;
     width: min(480px, calc(100vw - 32px));
     max-height: calc(100vh - 32px);
 }
 
 .about-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
     margin-bottom: 16px;
 }
 
@@ -2149,7 +2094,9 @@ input[type="number"]::-webkit-inner-spin-button {
     color: var(--text);
 }
 
-.about-sources a {
+.about-sources a,
+.about-legal a,
+.legal a {
     color: var(--accent);
 }
 
@@ -2163,10 +2110,6 @@ input[type="number"]::-webkit-inner-spin-button {
 
 .about-legal {
     margin: 16px 0 0;
-}
-
-.about-legal a {
-    color: var(--accent);
 }
 
 /* ── Legal notice and privacy page (legal.html): a plain scrolling text page ── */
@@ -2204,11 +2147,9 @@ body.legal-page {
     margin-bottom: 12px;
 }
 
-.legal a {
-    color: var(--accent);
-}
-
 /* ── Narrower screens: each block also applies to all widths below it ── */
+/* The bar wraps into rows, from 1280px down as the Network cell (#281) leaves the From cell too narrow in one row;
+   the dropdowns and panels anchor to the bar so they span its width */
 @media (width < 1280px) {
     .board-tagline {
         display: none;
@@ -2216,33 +2157,12 @@ body.legal-page {
 
     .board-brand {
         width: auto;
-        padding: 16px;
-    }
-
-    .board-from {
-        flex-basis: 200px;
-    }
-
-    .board-field {
-        padding: 12px 14px;
     }
 
     .board-value {
         font-size: 20px;
     }
 
-    .board-digits {
-        font-size: 32px;
-    }
-
-    .board-count {
-        padding: 10px 16px;
-    }
-}
-
-/* The bar wraps into rows, from 1280px down as the Network cell (#281) leaves the From cell too narrow in one row;
-   the dropdowns and panels anchor to the bar so they span its width */
-@media (width < 1280px) {
     .app {
         grid-template-rows: auto 1fr;
     }
@@ -2279,7 +2199,6 @@ body.legal-page {
     .board-count {
         margin-left: 0;
         border-left: 0;
-        text-align: right;
     }
 
     .board-wordmark {
@@ -2292,7 +2211,6 @@ body.legal-page {
 
     .board-go {
         height: 44px;
-        border-radius: 0;
     }
 
     .btn-pick {
