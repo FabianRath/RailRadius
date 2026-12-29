@@ -5,7 +5,6 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -28,14 +27,7 @@ final class RareTrainFilter {
      * one route and train number (none for many feeds, B32) that leave the same first stop at the same time. The
      * departure keeps a rare timing variant of a regular train apart from it (B33).
      */
-    private record Train(String routeId, String number, String firstStopId, int departureSeconds) {
-
-        static Optional<Train> of(RailTrip trip, FirstDeparture first, Map<String, String> rawToCanonicalStop) {
-            if (first == null) return Optional.empty();
-            return Optional.of(new Train(trip.routeId(), trip.feedNumber(),
-                    rawToCanonicalStop.getOrDefault(first.stopId(), first.stopId()), first.departureSeconds()));
-        }
-    }
+    private record Train(String routeId, String number, String firstStopId, int departureSeconds) {}
 
     /** Where and when a trip leaves; the stop is a raw ID. */
     record FirstDeparture(String stopId, int departureSeconds) {}
@@ -63,12 +55,15 @@ final class RareTrainFilter {
                                int minRunningDays) {
         Map<String, Train> trainByTripId = new HashMap<>();
         Map<Train, ServiceDays> daysByTrain = new HashMap<>();
-        trips.forEach((tripId, trip) -> Train.of(trip, firstDepartures.get(tripId), rawToCanonicalStop)
-                .ifPresent(train -> {
+        trips.forEach((tripId, trip) -> {
+            FirstDeparture first = firstDepartures.get(tripId);
+            if (first == null) return;
+            Train train = new Train(trip.routeId(), trip.feedNumber(),
+                    rawToCanonicalStop.getOrDefault(first.stopId(), first.stopId()), first.departureSeconds());
             trainByTripId.put(tripId, train);
             ServiceDays days = trip.serviceId() != null ? servicesByRawId.get(trip.serviceId()) : null;
             daysByTrain.merge(train, days != null ? days : ServiceDays.EVERY_DAY, ServiceDays::union);
-        }));
+        });
         Set<Train> rareTrains = daysByTrain.entrySet().stream()
                 .filter(entry -> !runsOftenEnough(entry.getValue(), minRunningDays))
                 .map(Map.Entry::getKey)

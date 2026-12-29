@@ -53,7 +53,7 @@ record TrainRoutes(List<Route> routes, long[] wayIds, int[] wayStart, int[] latE
 
     /** The extract's routes as kept next to it, read from it and kept when they are missing or of another extract. */
     static TrainRoutes of(Path extract) throws IOException {
-        Path file = fileOf(extract);
+        Path file = extract.resolveSibling(extract.getFileName() + SUFFIX);
         BuildStamp stamp = BuildStamp.of(TrainRoutes.class).files(List.of(extract));
         if (stamp.isOf(List.of(file), LocalDate.now())) return read(file);
         TrainRoutes routes = extract(extract);
@@ -69,10 +69,6 @@ record TrainRoutes(List<Route> routes, long[] wayIds, int[] wayStart, int[] latE
             points[i] = new double[] {lonE7[wayStart[way] + i] / E7, latE7[wayStart[way] + i] / E7};
         }
         return points;
-    }
-
-    private static Path fileOf(Path extract) {
-        return extract.resolveSibling(extract.getFileName() + SUFFIX);
     }
 
     /**
