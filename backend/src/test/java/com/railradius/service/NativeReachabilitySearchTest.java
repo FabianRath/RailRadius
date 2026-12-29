@@ -8,10 +8,12 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static com.railradius.service.GtfsTestFixtures.liveOptions;
 import static com.railradius.service.SearchAdmissionTest.assertRefused;
@@ -107,6 +109,21 @@ class NativeReachabilitySearchTest {
         assertThat(GtfsTestFixtures.journeys(liveResult(search, "germany:GK", 2)))
                 .isNotEmpty()
                 .isEqualTo(GtfsTestFixtures.journeys(GtfsTestFixtures.liveResult(graph, "germany:GK", 2)));
+    }
+
+    // The server runs for weeks: a new day needs new day masks, though the store is the same. eta's trains end on
+    // 31 January
+    @Test
+    void searchOnANewDayRunsOnANewTimetable() throws IOException {
+        AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-01-31T22:59:00Z"));
+        TransitGraph graph = new TransitGraph(now::get);
+        GtfsTestFixtures.dataService(tempDir, graph, "eta").loadFromFiles();
+        NativeReachabilitySearch search = GtfsTestFixtures.search(graph);
+        assertThat(liveResult(search, "eta:H1", 1).path("eta:H2")).isPresent();
+
+        now.set(Instant.parse("2026-01-31T23:01:00Z"));
+
+        assertThat(liveResult(search, "eta:H1", 1).path("eta:H2")).isEmpty();
     }
 
     @Test
