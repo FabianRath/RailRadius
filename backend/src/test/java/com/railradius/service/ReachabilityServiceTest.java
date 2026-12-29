@@ -1,45 +1,31 @@
 package com.railradius.service;
 
-import com.railradius.dto.FoundStations;
 import com.railradius.dto.JourneyLeg;
 import com.railradius.dto.ReachableStation;
 import com.railradius.dto.ReachableStationSummary;
 import com.railradius.dto.RunningDays;
-import com.railradius.dto.SearchError;
 import com.railradius.service.SearchRequestValidator.SearchRequest;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitter;
-import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
-import java.io.IOException;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
 
-import static com.railradius.service.Eventually.eventually;
 import static com.railradius.service.GtfsTestFixtures.VISITOR;
-import static com.railradius.service.GtfsTestFixtures.liveOptions;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+/** Which journeys a search finds. */
 class ReachabilityServiceTest {
 
-    // What SearchRateLimiter charges over the 4 weeks for 10 transfers at the 360-min max wait
-    private static final int BIG_SEARCH_COST = 36;
-    private static final int SERVICE_UNAVAILABLE = 503;
     private static final int FRIDAY = 5;
     // More transfers than any fixture journey takes
     private static final int MAX_TRANSFERS_ANYWHERE = 5;
@@ -221,38 +207,6 @@ class ReachabilityServiceTest {
 
         assertThat(find(query(gtfs, "alpha:A1", 1, ceiling, ceiling), "alpha:A2")).isPresent();
         assertThat(find(query(gtfs, "alpha:A1", 1, 0, ceiling), "beta:B2")).isPresent();
-    }
-
-    // B41, B42: a request outside the API's bounds costs no budget, searches nothing and stores nothing
-    @Test
-    void invalidRequestsAreRejectedBeforeTheyAreChargedOrStored() {
-        ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(gtfs);
-        ReachabilityService service = serviceWithBudgetForOneBigSearch(cache);
-        List<SearchRequest> invalid = List.of(
-                request("alpha:A1", -1, 0, 180, null),
-                request("alpha:A1", 11, 0, 180, null),
-                request("alpha:A1", 1, -1, 180, null),
-                request("alpha:A1", 1, 0, 361, null),
-                request("alpha:A1", 1, 30, 20, null),
-                request("alpha:A1", 1, 0, 180, Double.NaN),
-                request("alpha:A1", 1, 0, 180, 0.0),
-                request("alpha:A1", 1, 0, 180, 25.0),
-                request("alpha:NOPE", 1, 0, 180, null),
-                request(null, 1, 0, 180, null));
-
-        for (SearchRequest request : invalid) {
-            RecordingEmitter emitter = new RecordingEmitter();
-            service.calculateReachabilityStreaming(VISITOR, request, null, emitter);
-
-            assertThat(emitter.texts).as("%s", request).anyMatch(text -> text.contains("event:error"));
-            assertThat(emitter.completed).isTrue();
-            assertThatThrownBy(() -> service.journey(VISITOR, request, "alpha:A2"))
-                    .isInstanceOf(SearchRefusal.class);
-        }
-        assertThat(cache.getStats()).containsEntry("rawPathCacheEntries", 0L);
-        RecordingEmitter fullBudget = new RecordingEmitter();
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 5), null, fullBudget);
-        assertThat(fullBudget.done().get("total")).isEqualTo(fullBudget.streamedStopIds().size());
     }
 
     // B2: the faster T6 evening train must not hide the T1 -> U1 connection
@@ -610,264 +564,6 @@ class ReachabilityServiceTest {
     }
 
     @Test
-    void doneEventCountsOnlyStationsWithinMaxJourneyTime() {
-        // A2 (30 min) and A3/B1 (60 min) fit into 1 h, B2 (120 min) does not
-        RecordingEmitter emitter = new RecordingEmitter();
-        ReachabilityService service = service(gtfs);
-        service.calculateReachabilityStreaming(VISITOR, request("alpha:A1", 1, 0, 180, 1.0), null, emitter);
-
-        assertThat(emitter.streamedStations()).hasSize(2);
-        assertThat(emitter.done().get("total")).isEqualTo(2);
-    }
-
-    @Test
-    void uncachedStreamSendsEachStationOnceAndMatchesTheCachedRepeat() {
-        ReachabilityService service = service(gtfs);
-        SearchRequest request = request("alpha:A1", 1, 0, 180, null);
-
-        RecordingEmitter first = new RecordingEmitter();
-        service.calculateReachabilityStreaming(VISITOR, request, null, first);
-        RecordingEmitter repeat = new RecordingEmitter();
-        service.calculateReachabilityStreaming(VISITOR, request, null, repeat);
-
-        assertThat(first.streamedStopIds()).doesNotHaveDuplicates().doesNotContain("alpha:A1");
-        assertThat(first.streamedStopIds()).containsExactlyInAnyOrderElementsOf(repeat.streamedStopIds());
-        assertThat(first.done().get("total")).isEqualTo(first.streamedStopIds().size());
-        assertThat(repeat.done().get("total")).isEqualTo(repeat.streamedStopIds().size());
-    }
-
-    // B4 while streaming by round: E6 is first reached in round 1, but only round 2 brings it within the time limit
-    @Test
-    void streamWithATimeLimitSendsTheStationsThatHaveAJourney() throws Exception {
-        TransitGraph graph = shared("epsilon");
-        ReachabilityService service = service(graph);
-        SearchRequest request = request("epsilon:E1", 2, 0, SearchOptions.MAX_TRANSFER_WAIT_MINUTES, 2.0);
-
-        RecordingEmitter emitter = new RecordingEmitter();
-        service.calculateReachabilityStreaming(VISITOR, request, null, emitter);
-        List<ReachableStation> expected = graph.getAllStations().keySet().stream()
-                .flatMap(stopId -> service.journey(VISITOR, request, stopId).stream())
-                .toList();
-
-        assertThat(emitter.streamedStations())
-                .extracting(ReachableStationSummary::getStopId, ReachableStationSummary::getTransfers,
-                        ReachableStationSummary::getTotalDurationMinutes)
-                .containsExactlyInAnyOrderElementsOf(expected.stream()
-                        .map(station -> tuple(station.getStopId(), station.getTransfers(),
-                                station.getTotalDurationMinutes()))
-                        .toList());
-        assertThat(emitter.streamedStopIds()).contains("epsilon:E6");
-    }
-
-    // Rounds are sent off the search thread (#84), still one after the other, and the done event after all of them
-    @Test
-    void streamSendsTheRoundsInOrderAndTheDoneEventLast() throws Exception {
-        TransitGraph graph = shared("epsilon");
-        RecordingEmitter emitter = new RecordingEmitter();
-
-        service(graph).calculateReachabilityStreaming(VISITOR,
-                request("epsilon:E1", 2, 0, SearchOptions.MAX_TRANSFER_WAIT_MINUTES, null), null, emitter);
-
-        assertThat(emitter.streamedStations()).extracting(ReachableStationSummary::getTransfers)
-                .isSorted().contains(0, 1, 2);
-        assertThat(emitter.texts.getLast()).contains("event:done");
-    }
-
-    @Test
-    void aPageFromBeforeTheShortFormatIsAskedToReload() {
-        RecordingEmitter emitter = new RecordingEmitter();
-
-        service(gtfs).refuseOutdatedPage(emitter);
-
-        assertThat(emitter.searchError().getReason()).isEqualTo("PAGE_OUTDATED");
-        assertThat(emitter.searchError().getMessage()).contains("reload the page", "lade die Seite neu");
-        assertThat(emitter.completed).isTrue();
-    }
-
-    @Test
-    void streamStopsSearchingWhenTheClientIsGone() {
-        ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(gtfs);
-        ReachabilityService service = serviceSendingOnTheSearchThread(cache, GtfsTestFixtures.gate(1, 0));
-        GoneClientEmitter emitter = new GoneClientEmitter();
-
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, emitter);
-
-        assertThat(emitter.sendAttempts).isEqualTo(1);
-        assertThat(cache.contains(liveOptions("alpha:A1", 3))).isFalse();
-    }
-
-    @Test
-    void clientGoneBeforeTheDoneEventEndsTheStreamWithoutAnErrorEvent() {
-        ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(gtfs);
-        ReachabilityService service = GtfsTestFixtures.reachabilityService(gtfs, cache);
-        // Spring's send after a timeout or a gone client fails like this
-        RecordingEmitter emitter = new RecordingEmitter() {
-            @Override
-            public void send(SseEventBuilder event) {
-                if (sends(event, "event:done")) {
-                    throw new IllegalStateException("ResponseBodyEmitter has already completed");
-                }
-                super.send(event);
-            }
-        };
-
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, emitter);
-
-        assertThat(emitter.texts).noneMatch(text -> text.contains("event:error"));
-        assertThat(emitter.completed).isTrue();
-        assertThat(cache.contains(liveOptions("alpha:A1", 3))).isTrue();
-    }
-
-    @Test
-    void streamThatTimedOutStopsSearchingAndFreesItsPermit() {
-        SearchGate gate = GtfsTestFixtures.gate(1, 0);
-        ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(gtfs);
-        ReachabilityService service = serviceSendingOnTheSearchThread(cache, gate);
-        // Spring's timeout marks the emitter complete just like this, so every later send fails
-        SseEmitter emitter = new SseEmitter();
-        emitter.complete();
-
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, emitter);
-
-        assertThat(cache.contains(liveOptions("alpha:A1", 3))).isFalse();
-        assertThat(gate.runIfFree(() -> true)).isPresent();
-    }
-
-    @Test
-    void clientThatStopsReadingDoesNotKeepTheSearchFromFinishingAndFreeingItsPermit() throws Exception {
-        SearchGate gate = GtfsTestFixtures.gate(1, 0);
-        ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(gtfs);
-        ReachabilityService service = serviceWithGate(cache, gate, NativeReachabilitySearch.NO_DEADLINE);
-        StalledClientEmitter emitter = new StalledClientEmitter();
-
-        Thread stream = Thread.ofVirtual().start(
-                () -> service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, emitter));
-        try {
-            assertThat(emitter.firstSendWaits.await(HeldPermit.TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
-            // While the first round's send still waits (GHSA-9rg5-w5wc-3q94)
-            assertThat(eventually(() -> cache.contains(liveOptions("alpha:A1", 3))))
-                    .isTrue();
-            assertThat(eventually(() -> gate.runIfFree(() -> true).isPresent())).isTrue();
-        } finally {
-            emitter.reading.countDown();
-        }
-        assertThat(stream.join(HeldPermit.TIMEOUT)).isTrue();
-        RecordingEmitter repeat = new RecordingEmitter();
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, repeat);
-        assertThat(emitter.streamedStations()).extracting(ReachableStationSummary::getTransfers).isSorted();
-        assertThat(emitter.streamedStopIds()).containsExactlyInAnyOrderElementsOf(repeat.streamedStopIds());
-        assertThat(emitter.done().get("total")).isEqualTo(emitter.streamedStopIds().size());
-    }
-
-    @Test
-    void streamTurnedAwayWhenTheSearchQueueIsFullEndsWithAnErrorEvent() throws Exception {
-        SearchGate gate = GtfsTestFixtures.gate(1, 0);
-        ReachabilityService service = serviceWithGate(GtfsTestFixtures.reachabilityCache(gtfs), gate,
-                NativeReachabilitySearch.NO_DEADLINE);
-        RecordingEmitter emitter = new RecordingEmitter();
-
-        try (HeldPermit ignored = new HeldPermit(gate)) {
-            service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 1), null, emitter);
-        }
-
-        assertEndedWithErrorEvent(emitter);
-        assertThat(emitter.streamedStations()).isEmpty();
-    }
-
-    @Test
-    void streamOverTheSearchBudgetEndsWithAnErrorEventAndSearchesNothing() {
-        ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(gtfs);
-        ReachabilityService service = serviceWithBudgetForOneBigSearch(cache);
-        service.calculateReachabilityStreaming(VISITOR, request("alpha:A1", 10, 0, 360, null), null,
-                new RecordingEmitter());
-
-        RecordingEmitter emitter = new RecordingEmitter();
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A2", 0), null, emitter);
-
-        assertThat(emitter.searchError()).extracting(SearchError::getReason).isEqualTo("TOO_MANY_SEARCHES");
-        assertThat(emitter.searchError().getWaitSeconds()).isPositive();
-        assertThat(emitter.completed).isTrue();
-        assertThat(emitter.error).isNull();
-        assertThat(cache.contains(liveOptions("alpha:A2", 0))).isFalse();
-    }
-
-    @Test
-    void adminSearchesAreNeverRateLimited() {
-        ReachabilityService service = serviceWithBudgetForOneBigSearch(GtfsTestFixtures.reachabilityCache(gtfs));
-        SearchAdmission.Client admin = new SearchAdmission.Client(VISITOR.ip(), true);
-        SearchRequest big = request("alpha:A1", 10, 0, 360, null);
-        // Empties the budget
-        service.calculateReachabilityStreaming(VISITOR, big, null, new RecordingEmitter());
-
-        RecordingEmitter searched = new RecordingEmitter();
-        service.calculateReachabilityStreaming(admin, streamRequest("alpha:A2", 0), null, searched);
-        RecordingEmitter stored = new RecordingEmitter();
-        service.calculateReachabilityStreaming(admin, big, null, stored);
-
-        assertThat(searched.done().get("total")).isEqualTo(searched.streamedStopIds().size());
-        assertThat(stored.done().get("total")).isEqualTo(stored.streamedStopIds().size());
-    }
-
-    @Test
-    void streamThatRunsOutOfMemorySendsAnErrorAndFreesItsPermit() {
-        ReachabilityService service = serviceWithGate(GtfsTestFixtures.reachabilityCache(gtfs),
-                GtfsTestFixtures.gate(1, 0), NativeReachabilitySearch.NO_DEADLINE);
-        FailingStationsEmitter emitter = new FailingStationsEmitter(() -> {
-            throw new OutOfMemoryError("Java heap space");
-        });
-
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, emitter);
-
-        assertEndedWithErrorEvent(emitter);
-        RecordingEmitter next = new RecordingEmitter();
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, next);
-        assertThat(next.error).isNull();
-        assertThat(next.done().get("total")).isEqualTo(next.streamedStopIds().size());
-    }
-
-    @Test
-    void streamPastTheSearchDeadlineSendsAnErrorStoresNothingAndFreesItsPermit() {
-        SearchGate gate = GtfsTestFixtures.gate(1, 0);
-        ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(gtfs);
-        ReachabilityService service = serviceWithGate(cache, gate, Duration.ZERO);
-        RecordingEmitter emitter = new RecordingEmitter();
-
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, emitter);
-
-        assertThat(emitter.searchError()).extracting(SearchError::getReason, SearchError::getWaitSeconds)
-                .containsExactly("TOO_SLOW", null);
-        assertThat(emitter.completed).isTrue();
-        assertThat(emitter.error).isNull();
-        assertThat(cache.contains(liveOptions("alpha:A1", 3))).isFalse();
-        assertThat(gate.runIfFree(() -> true)).isPresent();
-    }
-
-    @Test
-    void journeyPastTheSearchDeadlineIsRefusedAndFreesItsPermit() {
-        SearchGate gate = GtfsTestFixtures.gate(1, 0);
-        ReachabilityService service = serviceWithGate(GtfsTestFixtures.reachabilityCache(gtfs), gate, Duration.ZERO);
-
-        assertThatThrownBy(() -> service.journey(VISITOR, streamRequest("alpha:A1", 3), "beta:B2"))
-                .isInstanceOfSatisfying(SearchRefusal.class, refusal -> assertThat(refusal.getStatusCode().value())
-                        .isEqualTo(SERVICE_UNAVAILABLE));
-        assertThat(gate.runIfFree(() -> true)).isPresent();
-    }
-
-    @Test
-    void streamThatFailsUnexpectedlySendsAGenericErrorWithoutTheExceptionText() {
-        ReachabilityService service = service(gtfs);
-        // Not an IllegalStateException: from a send, that means the client is gone
-        FailingStationsEmitter emitter = new FailingStationsEmitter(() -> {
-            throw new IllegalArgumentException("Journey too long for the search: -36 minutes");
-        });
-
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 1), null, emitter);
-
-        assertEndedWithErrorEvent(emitter);
-        assertThat(emitter.texts).noneMatch(text -> text.contains("-36 minutes"));
-    }
-
-    @Test
     void journeyToAStationOutOfReachOrToTheStartIsEmpty() {
         ReachabilityService service = service(gtfs);
         SearchRequest request = request("alpha:A1", 0, 0, 180, null);
@@ -881,150 +577,13 @@ class ReachabilityServiceTest {
         return find(query(gtfs, "alpha:A1", 1, 0, 180), "beta:B2").orElseThrow();
     }
 
-    private static void assertEndedWithErrorEvent(RecordingEmitter emitter) {
-        assertThat(emitter.texts).anyMatch(text -> text.contains("event:error"));
-        assertThat(emitter.completed).isTrue();
-        // completeWithError would hand the exception to Spring after the response is committed and log it (B39)
-        assertThat(emitter.error).isNull();
-    }
-
     private static List<Integer> weekdaysOf(ReachableStation station) {
         return station.getRunningDays().getWeekdays();
     }
 
-    /** Captures every sent SSE event and how the stream ended instead of writing them to a response. */
-    private static class RecordingEmitter extends SseEmitter {
-        final List<Object> payloads = new ArrayList<>();
-        final List<String> texts = new ArrayList<>();
-        boolean completed;
-        Throwable error;
-
-        @Override
-        public void send(SseEventBuilder event) {
-            List<Object> data = event.build().stream().map(DataWithMediaType::getData).toList();
-            data.stream().filter(item -> !(item instanceof String)).forEach(payloads::add);
-            texts.add(text(data));
-        }
-
-        @Override
-        public void complete() {
-            completed = true;
-        }
-
-        @Override
-        public void completeWithError(Throwable ex) {
-            error = ex;
-        }
-
-        List<ReachableStationSummary> streamedStations() {
-            return payloads.stream()
-                    .filter(FoundStations.class::isInstance).map(FoundStations.class::cast)
-                    .flatMap(found -> found.getOthers().stream())
-                    .toList();
-        }
-
-        List<String> streamedStopIds() {
-            return streamedStations().stream().map(ReachableStationSummary::getStopId).toList();
-        }
-
-        SearchError searchError() {
-            return payloads.stream()
-                    .filter(SearchError.class::isInstance).map(SearchError.class::cast)
-                    .findFirst().orElseThrow();
-        }
-
-        Map<?, ?> done() {
-            return payloads.stream()
-                    .filter(Map.class::isInstance).map(Map.class::cast)
-                    .findFirst().orElseThrow();
-        }
-    }
-
-    /** Sending the first stations runs failure, which throws as a failing search would. */
-    private static class FailingStationsEmitter extends RecordingEmitter {
-        private final Runnable failure;
-
-        FailingStationsEmitter(Runnable failure) {
-            this.failure = failure;
-        }
-
-        @Override
-        public void send(SseEventBuilder event) {
-            if (sends(event, "event:stations")) failure.run();
-            super.send(event);
-        }
-    }
-
-    private static boolean sends(SseEmitter.SseEventBuilder event, String eventLine) {
-        return text(event.build().stream().map(ResponseBodyEmitter.DataWithMediaType::getData).toList())
-                .contains(eventLine);
-    }
-
-    // The SSE framing of an event: its name, id and comment lines, without the data objects
-    private static String text(List<Object> eventData) {
-        return eventData.stream().filter(String.class::isInstance).map(String.class::cast)
-                .collect(Collectors.joining());
-    }
-
-    /** A client that closed the page while its search ran: sending it stations fails. */
-    private static class GoneClientEmitter extends SseEmitter {
-        int sendAttempts;
-
-        @Override
-        public void send(SseEventBuilder event) throws IOException {
-            if (!sends(event, "event:stations")) return;
-            sendAttempts++;
-            throw new IOException("Broken pipe");
-        }
-    }
-
-    /** A client that stops reading: sending it stations waits, as a write to its full socket would, until it reads. */
-    private static class StalledClientEmitter extends RecordingEmitter {
-        final CountDownLatch firstSendWaits = new CountDownLatch(1);
-        final CountDownLatch reading = new CountDownLatch(1);
-
-        @Override
-        public void send(SseEventBuilder event) {
-            if (!sends(event, "event:stations")) {
-                super.send(event);
-                return;
-            }
-            firstSendWaits.countDown();
-            try {
-                reading.await();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException(e);
-            }
-            super.send(event);
-        }
-    }
-
-    private static SearchRequest streamRequest(String start, int maxTransfers) {
-        return request(start, maxTransfers, 0, 180, null);
-    }
-
-    private static SearchRequest request(String start, int maxTransfers, int minTransferMins,
+    static SearchRequest request(String start, int maxTransfers, int minTransferMins,
                                                int maxTransferMins, Double maxJourneyHours) {
         return new SearchRequest(start, maxTransfers, minTransferMins, maxTransferMins, maxJourneyHours, null, null);
-    }
-
-    // A clock that stands still, so the budget never refills during the test
-    private ReachabilityService serviceWithBudgetForOneBigSearch(ReachabilityCache cache) {
-        return GtfsTestFixtures.reachabilityService(gtfs, cache,
-                new SearchRateLimiter(BIG_SEARCH_COST, 1, () -> 0L));
-    }
-
-    private static ReachabilityService serviceWithGate(ReachabilityCache cache, SearchGate gate, Duration deadline) {
-        return GtfsTestFixtures.reachabilityService(gtfs, cache, GtfsTestFixtures.admission(gtfs, cache, gate,
-                GtfsTestFixtures.unlimitedRateLimiter(), deadline));
-    }
-
-    // The search never waits for a send, so a failed one stops it only once the failure is known. Sent on the search
-    // thread, it is known by the next round; in the app a fixture search's rounds would outrun the send
-    private static ReachabilityService serviceSendingOnTheSearchThread(ReachabilityCache cache, SearchGate gate) {
-        return GtfsTestFixtures.reachabilityService(gtfs, cache, GtfsTestFixtures.admission(gtfs, cache, gate,
-                GtfsTestFixtures.unlimitedRateLimiter(), NativeReachabilitySearch.NO_DEADLINE), Runnable::run);
     }
 
     private static ReachabilityService service(TransitGraph graph) {
