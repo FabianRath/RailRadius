@@ -5,6 +5,10 @@ import { railTileSource } from './rail-tiles.js';
 import { cssVar } from './util.js';
 
 const RAILWAY_MIN_ZOOM = 8;
+// MapLibre gives each GeoJSON tile the points up to 128 px beyond its edges too, on every zoom level, and draws none of
+// them: a point's dot, kernel or name comes from the tile its anchor lies in. 1, not 0: a point that rounds onto a
+// tile's right or lower edge is dropped there and reaches its neighbour only through the buffer
+const POINT_TILE_BUFFER_PX = 1;
 // Roads, buildings, towns and water names compete with the coloured dots; land, water, borders, country names and
 // cities stay for orientation
 const CLUTTER_LAYERS = new RegExp('^(road|highway|aeroway|building|railway_.*dashline|water_name|landuse_residential'
@@ -40,6 +44,11 @@ const LABEL_LAYERS = ['place_city', 'place_city_large', 'place_country_other', '
 
 /** The data of a GeoJSON source that shows nothing yet. */
 export const EMPTY_COLLECTION = { type: 'FeatureCollection', features: [] };
+
+/** An empty GeoJSON source for points; options are added to it, as MapLibre's addSource takes them. */
+export function pointSource(options) {
+    return { type: 'geojson', data: EMPTY_COLLECTION, buffer: POINT_TILE_BUFFER_PX, ...options };
+}
 
 export function pointFeature(lon, lat, properties) {
     return { type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties };

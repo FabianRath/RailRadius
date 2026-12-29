@@ -30,6 +30,8 @@ let stations = new Map();
 let stale = false;
 let sort = SORT_ORDERS.time;
 let shownRows = ROWS_PER_PAGE;
+// The stations the rows are drawn from, in their order: "show more" appends the next of them
+let listed = [];
 let refreshTimer = null;
 
 /** pickStation(stopId) opens the station's connection. */
@@ -56,10 +58,7 @@ export function initResultList(pickStation) {
         const row = e.target.closest('.result-row');
         if (row) pickStation(row.dataset.id);
     });
-    moreButton.addEventListener('click', () => {
-        shownRows += ROWS_PER_PAGE;
-        render();
-    });
+    moreButton.addEventListener('click', showMore);
 }
 
 /** Takes the shown query's stations by stop id; the count opens the list only when there are any. */
@@ -100,13 +99,34 @@ function render() {
     // The network reach has no journey times to sort by (#281)
     const withTimes = shownWithTimes();
     sortGroup.hidden = !withTimes;
-    const listed = listedStations(stations.values(), withTimes ? sort : SORT_ORDERS.changes, filterInput.value);
+    listed = listedStations(stations.values(), withTimes ? sort : SORT_ORDERS.changes, filterInput.value);
     const filtered = filterInput.value.trim() !== '';
     countLine.textContent = filtered
         ? t('resultList.matching', { count: listed.length, total: stations.size }) : '';
     rows.innerHTML = listed.length === 0 && stations.size > 0
         ? `<div class="no-results">${escapeHtml(t('resultList.noMatch'))}</div>`
-        : listed.slice(0, shownRows).map(rowHtml).join('');
+        : rowsHtml(0);
+    renderMoreButton();
+}
+
+// Appends the next page: writing all rows again would cost more with every page
+function showMore() {
+    const from = shownRows;
+    shownRows += ROWS_PER_PAGE;
+    // With a redraw due, the results have changed since the rows' order was made
+    if (refreshTimer) {
+        render();
+        return;
+    }
+    rows.insertAdjacentHTML('beforeend', rowsHtml(from));
+    renderMoreButton();
+}
+
+function rowsHtml(from) {
+    return listed.slice(from, shownRows).map(rowHtml).join('');
+}
+
+function renderMoreButton() {
     const left = listed.length - shownRows;
     moreButton.hidden = left <= 0;
     if (left > 0) moreButton.textContent = t('resultList.showMore', { count: Math.min(left, ROWS_PER_PAGE) });

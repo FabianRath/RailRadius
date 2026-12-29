@@ -1,7 +1,7 @@
 // What the page's map shows of a search: the reachable stations' areas and dots, a shown journey (its lines:
 // map-journey-lines), the debug dots, and what the mouse and clicks hit of them.
 import { cssVar, hasCoordinates, MAX_TRANSFER_LEVEL, transferLevel } from './util.js';
-import { EMPTY_COLLECTION, pointFeature, setPaint } from './map-base.js';
+import { pointFeature, pointSource, setPaint } from './map-base.js';
 import { addHoverLabel, openPopup } from './map-popups.js';
 import { addJourneyLineLayers, applyJourneyLineColors, setJourneyLines } from './map-journey-lines.js';
 
@@ -60,12 +60,12 @@ export function addStationLayers(targetMap, stationLabel, addBelowDots) {
     // Ids by stop id, so a hovered station's feature state survives the source's redraws
     for (const set of STATION_SETS) {
         for (const level of LEVELS) {
-            map.addSource(sourceId(set, level), { type: 'geojson', data: EMPTY_COLLECTION, promoteId: 'stopId' });
+            map.addSource(sourceId(set, level), pointSource({ promoteId: 'stopId' }));
         }
     }
     addAreaLayers();
 
-    map.addSource('debug', { type: 'geojson', data: EMPTY_COLLECTION });
+    map.addSource('debug', pointSource());
     map.addLayer({ id: DEBUG_LAYER, type: 'circle', source: 'debug',
         paint: { 'circle-color': ['get', 'color'], 'circle-radius': ['get', 'radius'], 'circle-opacity': 0.75 } });
 
