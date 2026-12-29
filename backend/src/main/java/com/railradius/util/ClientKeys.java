@@ -11,6 +11,9 @@ import java.util.Optional;
  */
 public final class ClientKeys {
 
+    /** The privacy policy (legal.html → Search limit): an IP address is gone this long after its last search. */
+    public static final long MAX_KEPT_SECONDS = 200;
+
     private static final char ZONE_SEPARATOR = '%';
     // The first 64 or 48 of an IPv6 address's 128 bits, as 16-bit groups
     private static final int CLIENT_PREFIX_GROUPS = 4;

@@ -127,6 +127,16 @@ class SearchRateLimiterTest {
         assertThat(eventually(() -> bucketCount(limiter) == 0)).isTrue();
     }
 
+    // A bucket holds its client's address for as long as it takes to refill
+    @Test
+    void settingsThatKeepAnAddressLongerThanThePrivacyPolicyAllowsAreRefused() {
+        assertThatThrownBy(() -> new SearchRateLimiter(201, 1)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new SearchRateLimiter(200, 0.5)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new SearchRateLimiter(200, 0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new SearchRateLimiter(200, -1)).isInstanceOf(IllegalArgumentException.class);
+        assertThatCode(() -> new SearchRateLimiter(1000, 5)).doesNotThrowAnyException();
+    }
+
     @Test
     void searchesOverTheWholeTimetableOrWithinAJourneyLimitCostMore() {
         SearchOptions fourWeeks = options(3, TABLE_WAIT_MINUTES);

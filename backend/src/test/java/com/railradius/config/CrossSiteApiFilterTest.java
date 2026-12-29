@@ -41,6 +41,7 @@ class CrossSiteApiFilterTest {
 
     private static MockHttpServletRequest request(String path, String secFetchSite) {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
+        request.setServletPath(path);
         if (secFetchSite != null) request.addHeader("Sec-Fetch-Site", secFetchSite);
         return request;
     }

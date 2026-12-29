@@ -92,6 +92,17 @@ class ReachabilityWarmerTest {
         assertThat(cache.contains(queried.withMaxTransfers(1))).isFalse();
     }
 
+    // Within a journey limit the search with the most changes costs far more than the one asked for
+    @Test
+    void warmingSkipsASearchWithAJourneyTimeLimit() {
+        ReachabilityWarmer warmer = warmer(cache, admission, 1);
+        SearchOptions queried = liveOptions("alpha:A1", 0).withMaxJourneyMins(24 * 60);
+
+        warmer.warmHigherTransferCounts(VISITOR, queried);
+
+        assertThat(cache.contains(queried.withMaxTransfers(1))).isFalse();
+    }
+
     // GHSA-q6rp-7p59-mv6h
     @Test
     void aClientSetsOffOneWarmSearchPerInterval() {

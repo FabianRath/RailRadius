@@ -382,7 +382,7 @@ final class GtfsTestFixtures {
     }
 
     static SearchRateLimiter unlimitedRateLimiter() {
-        return new SearchRateLimiter(UNLIMITED_SEARCH_BUDGET, 1);
+        return new SearchRateLimiter(UNLIMITED_SEARCH_BUDGET, UNLIMITED_SEARCH_BUDGET);
     }
 
     /** The search on the engine's library, which {@code scripts/engine.sh build} makes (#273). */

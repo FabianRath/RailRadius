@@ -25,7 +25,8 @@ public class CrossSiteApiFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        if (request.getRequestURI().startsWith(API_PREFIX)
+        // The path as the handlers are matched by
+        if (request.getServletPath().startsWith(API_PREFIX)
                 && CROSS_SITE.equalsIgnoreCase(request.getHeader(SEC_FETCH_SITE))) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return;
