@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fetchBrowserData, fetchRailTiles, fetchStationLabels, searchStations } from '../js/api.js';
+import { askBrowserData, fetchBrowserData, fetchRailTiles, fetchStationLabels, searchStations } from '../js/api.js';
 
 function answerWith(context, response) {
     return context.mock.method(globalThis, 'fetch', async () => response);
@@ -43,4 +43,14 @@ test('browser data is asked for once at a time, and no answer or failure is kept
     await assert.rejects(fetchBrowserData());
     await assert.rejects(fetchBrowserData());
     assert.equal(fetch.mock.callCount(), 4);
+});
+
+test('asking for the browser data does not wait for a request that hangs', async context => {
+    let answerShared;
+    const fetch = context.mock.method(globalThis, 'fetch', async () => Response.json({ today: '2030-01-02' }));
+    fetch.mock.mockImplementationOnce(() => new Promise(resolve => { answerShared = resolve; }));
+    const shared = fetchBrowserData();
+    assert.deepEqual(await askBrowserData(), { today: '2030-01-02' });
+    answerShared(Response.json({ today: '2030-01-01' }));
+    assert.deepEqual(await shared, { today: '2030-01-01' });
 });

@@ -118,9 +118,16 @@ export function fetchJourney(params) {
  * The server's browser data files: each region's version, path, size and bounds in regions (#258), Europe's also at
  * the top level, the engine's version and the server's today; fails with HTTP 404 while they are built.
  */
+export function askBrowserData() {
+    return requestJson('/api/browser-data');
+}
+
+/**
+ * askBrowserData for the page's start, whose callers come at the same moment and share the request in flight; an
+ * answer is never kept. A search's check asks on its own: a request that hangs would stall every later search.
+ */
 export function fetchBrowserData() {
-    // Callers at the same moment (the page's start) share the request in flight; an answer is never kept
-    pendingBrowserData ??= requestJson('/api/browser-data').finally(() => { pendingBrowserData = null; });
+    pendingBrowserData ??= askBrowserData().finally(() => { pendingBrowserData = null; });
     return pendingBrowserData;
 }
 

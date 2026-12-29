@@ -1,7 +1,7 @@
 // Searching in the browser (#12): owns the engine's worker (js/engine-worker.js) and the data version it has loaded,
 // of one region at a time (#258). Every failure leaves the search to the server: the caller catches it and streams
 // instead.
-import { countBrowserSearch, fetchBrowserData, fetchRideJourney } from './api.js';
+import { askBrowserData, countBrowserSearch, fetchBrowserData, fetchRideJourney } from './api.js';
 import {
     ENGINE_SEARCH_TIMEOUT_MS, engineWaitMs, matchesServer, mayRunEngine, maxJourneyMinutesOf, stationsOfRows,
     timeLimited
@@ -164,7 +164,7 @@ async function loadData(place) {
 }
 
 async function checkMatchesServer() {
-    const server = await fetchBrowserData();
+    const server = await askBrowserData();
     const region = regionsOf(server).find(listed => listed.region === loaded.region);
     if (region && matchesServer(loaded, region, server)) return;
     if (loaded.engineVersion !== server.engineVersion) stopWorker();
