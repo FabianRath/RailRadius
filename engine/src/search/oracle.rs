@@ -1190,7 +1190,7 @@ fn minutes_shown_after_a_change(fast: &[Train], slow: (i32, i32)) -> i64 {
     let mut trains = vec![daily(&[(0, NO_LEG, 0), (1, 3_600, NO_LEG)]), daily(&[(1, NO_LEG, slow.0),
                                                                                 (2, slow.1, NO_LEG)])];
     trains.extend_from_slice(fast);
-    let timetable = Timetable { stations: 3, trains, min_wait_minutes: 5, ..plain() };
+    let timetable = Timetable { stations: 5, trains, min_wait_minutes: 5, ..plain() };
     assert!(differences(&timetable, 1).is_empty());
     let table = timetable.table(Horizon::FourWeeks, &timetable.columns());
     let mut scratch = Scratch::new(&table, 1);
@@ -1213,6 +1213,10 @@ fn a_faster_journey_after_a_change_is_shown_from_half_the_slower_ones_days_on() 
     // Its days are those of every train at the same times
     let twins = [on_days(fast.clone(), 0..7), on_days(fast, 7..14)];
     assert_eq!(minutes_shown_after_a_change(&twins, slow), 130);
+    // A train that has no leg somewhere between the two stops is none of them
+    let broken = daily(&[(1, NO_LEG, 7_200), (3, 7_300, NO_LEG), (4, 7_400, 7_400), (2, 7_800, NO_LEG)]);
+    let broken = [twins[0].clone(), on_days(broken, 7..14)];
+    assert_eq!(minutes_shown_after_a_change(&broken, slow), 150);
 }
 
 #[test]
