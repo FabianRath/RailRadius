@@ -1,0 +1,201 @@
+// The controls around a search: the form's options, the map, the list and the journey column, and what the page does
+// when the server or the engine fails.
+import { expect, test } from '@playwright/test';
+import {
+    DESTINATION, expectStationsReached, openJourneyToDestination, openPage, pickStart,
+    searchFromStart, searchOnServer, START_ID, STREAM_PATH, watchSearches
+} from './helpers.js';
+
+const DEEP_LINK = `/?from=${START_ID}&transfers=2`;
+const NETWORK_NOTE = 'Network reach: shows where the tracks connect';
+
+/**
+ * Keeps the page's map in window.testMap, taken at its next fit (a journey picked from the list), so a test can find
+ * stations on it without the app exposing anything.
+ */
+async function watchMap(page) {
+    await page.evaluate(async () => {
+        const url = performance.getEntriesByType('resource').map(entry => entry.name)
+            .find(name => name.endsWith('/maplibre-gl.mjs'));
+        const { Map } = await import(url);
+        const fitBounds = Map.prototype.fitBounds;
+        Map.prototype.fitBounds = function (...args) {
+            window.testMap = this;
+            return fitBounds.apply(this, args);
+        };
+    });
+}
+
+/** Where the station's drawn dot lies on the screen, once the map has come to rest with it. */
+async function dotPosition(page, stationId) {
+    const query = new URLSearchParams({ stationId: START_ID, maxTransfers: '2', targetId: stationId });
+    // The journey says where the station lies: the station lookup knows only those trains leave from
+    const station = await (await page.request.get(`/api/reachability/journey?${query}`)).json();
+    const find = () => page.evaluate(({ lngLat, id }) => {
+        const map = window.testMap;
+        const point = map.project(lngLat);
+        const drawn = !map.isMoving() && map.queryRenderedFeatures(point).some(feature =>
+            feature.layer.type === 'circle' && feature.properties.stopId === id
+                && feature.layer.paint['circle-opacity'] !== 0);
+        const box = map.getCanvas().getBoundingClientRect();
+        return drawn ? { x: box.left + point.x, y: box.top + point.y } : null;
+    }, { lngLat: [station.longitude, station.latitude], id: stationId });
+    await expect.poll(find).not.toBeNull();
+    return find();
+}
+
+/** Lines drawn from data the page gave the map, not from its tiles: the journey's. */
+function drawnDataLines(page) {
+    return page.evaluate(() => window.testMap.queryRenderedFeatures().filter(feature =>
+        feature.layer.type === 'line' && window.testMap.getSource(feature.source).type === 'geojson').length);
+}
+
+test('the map draws the results and the journey, names a hovered dot and opens a clicked one', async ({ page }) => {
+    await openPage(page, DEEP_LINK);
+    await expectStationsReached(page);
+    await expect(page.locator('.start-marker')).toBeVisible();
+    await watchMap(page);
+    await openJourneyToDestination(page);
+    const stationId = await page.locator('#resultListRows .result-row', { hasText: DESTINATION })
+        .getAttribute('data-id');
+    await expect.poll(() => drawnDataLines(page)).toBeGreaterThan(0);
+    const column = page.locator('#stationDetails');
+    await page.locator('#stationDetailsClose').click();
+    await expect(column).toBeHidden();
+    await expect.poll(() => drawnDataLines(page)).toBe(0);
+
+    const dot = await dotPosition(page, stationId);
+    await page.mouse.move(dot.x, dot.y);
+    await expect(page.locator('.station-hover')).toHaveText(DESTINATION);
+    await page.mouse.click(dot.x, dot.y);
+    await expect(page.locator('#stationDetailsBody .journey-dest')).toContainText(DESTINATION);
+
+    // The map's left edge, away from every station
+    const map = await page.locator('#map').boundingBox();
+    await page.mouse.click(map.x + 5, map.y + map.height / 2);
+    await expect(column).toBeHidden();
+});
+
+test('the form\'s options reach the search, and an impossible wait range sends none', async ({ page }) => {
+    await searchOnServer(page);
+    const seen = watchSearches(page);
+    await openPage(page);
+    await pickStart(page);
+    await page.locator('#optionsToggle').click();
+    await page.locator('#minTransferTime').fill('200');
+    await page.locator('#maxTransferTime').fill('100');
+    await page.keyboard.press('Escape');
+
+    await page.locator('#calculateBtn').click();
+
+    await expect(page.locator('#transferTimeError')).toBeVisible();
+    expect(seen.stream).toBe(0);
+
+    await page.locator('#maxTransferTime').fill('300');
+    await expect(page.locator('#transferTimeError')).toBeHidden();
+    await page.locator('#maxJourneyTime').fill('5');
+    await page.locator('#networkToggle').click();
+    await page.locator('input[name="networkMode"][value="theoretical"]').check();
+    await page.locator('#wholeTimetable').check();
+    const stream = page.waitForRequest(request => new URL(request.url()).pathname === STREAM_PATH);
+    await page.locator('#calculateBtn').click();
+
+    const params = new URL((await stream).url()).searchParams;
+    expect(Object.fromEntries(['maxJourneyHours', 'minTransferMinutes', 'maxTransferMinutes', 'mode', 'horizon']
+        .map(name => [name, params.get(name)]))).toEqual({ maxJourneyHours: '5', minTransferMinutes: '200',
+        maxTransferMinutes: '300', mode: 'theoretical', horizon: 'all' });
+    // While a search runs, Go would only stop it
+    await expect(page.locator('#calculateBtn')).not.toHaveClass(/btn-loading/);
+
+    await page.locator('#networkToggle').click();
+    await page.locator('input[name="networkMode"][value="network"]').check();
+    await expect(page.locator('#wholeTimetable')).toBeDisabled();
+    await page.locator('#calculateBtn').click();
+    await expectStationsReached(page);
+    await page.locator('#resultsSection').click();
+    await expect(page.locator('.result-sort')).toBeHidden();
+    await page.locator('#resultListRows .result-row').first().click();
+    await expect(page.locator('#stationDetailsBody .journey-note', { hasText: NETWORK_NOTE })).toBeVisible();
+});
+
+test('the list filters and sorts, and Back, Close and Escape leave the journey column', async ({ page }) => {
+    await openPage(page, DEEP_LINK);
+    await expectStationsReached(page);
+    const column = page.locator('#stationDetails');
+    const rows = page.locator('#resultListRows .result-row');
+    const filter = page.locator('#resultFilter');
+    await page.locator('#resultsSection').click();
+    const all = await rows.count();
+
+    await filter.fill(DESTINATION);
+    await expect(rows).toHaveCount(1);
+    await expect(page.locator('#resultListCount')).toHaveText(`1 of ${all} stations`);
+    await filter.press('Escape');
+    await expect(filter).toHaveValue('');
+    await expect(rows).toHaveCount(all);
+    await expect(column).toBeVisible();
+
+    const changes = page.locator('.result-sort-btn[data-sort="changes"]');
+    await changes.click();
+    await expect(changes).toHaveAttribute('aria-pressed', 'true');
+    // "direct" is no change, "2 changes" two
+    const counts = (await rows.locator('.result-changes').allTextContents()).map(text => parseInt(text, 10) || 0);
+    expect(counts).toEqual([...counts].sort((a, b) => a - b));
+
+    const destination = rows.filter({ hasText: DESTINATION });
+    await destination.click();
+    await page.locator('#stationDetailsBack').click();
+    await expect(destination).toBeFocused();
+    await page.locator('#stationDetailsClose').click();
+    await expect(column).toBeHidden();
+    await page.locator('#resultsSection').click();
+    await page.keyboard.press('Escape');
+    await expect(column).toBeHidden();
+});
+
+test('Go stops a running search', async ({ page }) => {
+    await searchOnServer(page);
+    // Never answered
+    await page.route(`**${STREAM_PATH}**`, () => {});
+    await openPage(page);
+    const go = page.locator('#calculateBtn');
+    const stream = page.waitForRequest(`**${STREAM_PATH}**`);
+    await searchFromStart(page);
+    await stream;
+    await expect(go).toHaveClass(/btn-loading/);
+
+    await go.click();
+
+    await expect(page.locator('#statusMessage')).toHaveText('Cancelled');
+    await expect(go).not.toHaveClass(/btn-loading/);
+    await expect(page.locator('#reachableCount')).toHaveText('—');
+});
+
+test('a lost server shows the updating notice until it is back', async ({ page }) => {
+    await searchOnServer(page);
+    await openPage(page);
+    await page.route(`**${STREAM_PATH}**`, route => route.abort());
+    await page.route('**/api/health', route => route.abort());
+
+    await searchFromStart(page);
+
+    const notice = page.locator('#updatingNotice');
+    await expect(notice).toBeVisible();
+    await expect(page.locator('#statusMessage')).toBeHidden();
+    await page.unroute('**/api/health');
+    // The page asks again every 5 s
+    await expect(notice).toBeHidden({ timeout: 10_000 });
+});
+
+test('a search goes to the server when the browser engine fails to load', async ({ page }) => {
+    await page.route('**/engine/search.wasm', route => route.abort());
+    const seen = watchSearches(page);
+    await openPage(page);
+
+    await searchFromStart(page);
+    await expectStationsReached(page);
+    await openJourneyToDestination(page);
+
+    expect(seen.stream).toBeGreaterThan(0);
+    expect(seen.browser).toBe(0);
+});
