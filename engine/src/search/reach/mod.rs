@@ -52,6 +52,7 @@ enum Pass {
 }
 
 /// A departure that arrivals of the round before catch on these days, new at its next stop.
+// Packed: 12 bytes instead of 16, which saves some MB of the browser's memory
 #[derive(Clone, Copy)]
 #[repr(C, packed(4))]
 pub struct Catch {
@@ -187,7 +188,7 @@ impl Reach {
                 }));
                 1
             } else {
-                self.catch_round(table, pool, limits, round, max_transfers - round)
+                self.catch_round(table, pool, start, limits, round, max_transfers - round)
             };
             self.ride_and_settle(table, pool, start, round, lanes);
             // Nothing can be caught from nothing
@@ -201,8 +202,8 @@ impl Reach {
     /// after many trips only looks at the departures that lead on, twice: first at those that lead directly to a
     /// station not found, which tells what the round finds, then at those that lead on to what is still not found after
     /// it.
-    fn catch_round(&mut self, table: &Timetable, pool: &mut Pool, limits: &Limits, round: usize, rides_after: usize)
-                   -> usize {
+    fn catch_round(&mut self, table: &Timetable, pool: &mut Pool, start: usize, limits: &Limits, round: usize,
+                   rides_after: usize) -> usize {
         let limited_before = self.leading.limited;
         if !limited_before {
             let trips: usize = self.parts.iter().map(|part| part.rows_of_last().len()).sum();
@@ -210,7 +211,7 @@ impl Reach {
             if !self.leading.limited {
                 return self.board_stations(table, pool, limits, round, Pass::All);
             }
-            self.count_rides_to(table, pool, 0);
+            self.count_rides_to(table, pool, start, 0);
             self.find_useful(table, pool, 0);
             std::mem::swap(&mut self.leading.useful_until, &mut self.leading.direct_until);
         }
@@ -221,7 +222,7 @@ impl Reach {
             return lanes;
         }
         self.find_stations(table, pool, round);
-        self.count_rides_to(table, pool, rides_after);
+        self.count_rides_to(table, pool, start, rides_after);
         self.find_useful(table, pool, 0);
         self.leading.next_direct_until.clone_from(&self.leading.useful_until);
         if round >= FIRST_ROUND_BY_TIME {

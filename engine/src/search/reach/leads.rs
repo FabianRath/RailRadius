@@ -63,7 +63,7 @@ struct Leads<'a> {
 impl Reach {
     /// Per station with how many rides more, up to this many, a station not found yet can be reached, by the stop
     /// sequences alone: 0 where it is one itself, FAR where it takes more.
-    pub fn count_rides_to(&mut self, table: &Timetable, pool: &mut Pool, rides: usize) {
+    pub fn count_rides_to(&mut self, table: &Timetable, pool: &mut Pool, start: usize, rides: usize) {
         self.leading.rides_to.clear();
         self.leading.rides_to.extend(self.found_in.iter_mut().map(|round| {
             AtomicU8::new(if *round.get_mut() == NOT_FOUND { 0 } else { FAR })
@@ -76,7 +76,8 @@ impl Reach {
                 for &station in table.sequence_station[stops].iter().rev() {
                     let index = (station & !NOT_LEFT) as usize;
                     let known = rides_to[index].load(Relaxed);
-                    if leads_on && known == FAR {
+                    // Nobody changes at the start, so no way leads through it
+                    if leads_on && known == FAR && index != start {
                         rides_to[index].store(ride, Relaxed);
                         is_new.store(true, Relaxed);
                     }
@@ -120,9 +121,9 @@ impl Reach {
         });
     }
 
-    /// After [`Self::find_useful`] of no rides, for this many: a trip leads on only where a departure that does is
-    /// caught by the clock, on a day both run and that is not settled there, back from the stations not found, a ride
-    /// at a time.
+    /// As [`Self::find_useful`] for `rides`, but by the clock: a trip leads on only where a departure that does is
+    /// caught, on a day both run and that is not settled there. It goes back from the stations not found, a ride at a
+    /// time, and starts from what [`Self::find_useful`] of no rides has just marked, so call that first.
     pub fn go_back_by_time(&mut self, table: &Timetable, pool: &mut Pool, limits: &Limits, rides: usize) {
         self.leading.start_going_back(table);
         for ride in 1..=rides {
