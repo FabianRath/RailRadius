@@ -12,7 +12,7 @@ import { regionsOf, regionToLoad, staleVersionKeys, versionKey } from './region-
 
 let worker = null;
 // What the worker searches with ({ region, version, engineVersion, today }, named like /api/browser-data, stations: the
-// region's stations in the order the engine numbers them, and stationIds: the IDs a search can start from); null until
+// region's stations in the order the engine numbers them); null until
 // it is loaded, while a new one loads, and after a failure
 let loaded = null;
 let loading = null;
@@ -39,7 +39,7 @@ export function startBrowserEngine(place = null) {
     forgetStaleVersions();
     if (failed || !mayRunEngine(thisBrowser())) return;
     if (place) {
-        if (place.id != null && loaded?.stationIds.has(place.id)) return;
+        if (place.id != null && holdsStation(place.id)) return;
         wantedPlace = place;
         wantedCount++;
     }
@@ -145,9 +145,7 @@ async function loadData(place) {
         throw new Error(`The browser engine ${engineVersion} is not the server's ${server.engineVersion}`);
     }
     const stations = JSON.parse(answer.stations);
-    const startIds = stations.filter(s => hasCoordinates(s.latitude, s.longitude)).map(s => s.stopId);
-    loaded = { region: region.region, version: region.version, engineVersion, today: server.today, stations,
-        stationIds: new Set(startIds) };
+    loaded = { region: region.region, version: region.version, engineVersion, today: server.today, stations };
     // For isBrowserDataCached; with storage blocked the next link simply searches on the server
     store(versionKey(region.region), region.version);
     console.log('Searches now run in the browser, region', region.region, 'data version', region.version, 'threads',
@@ -167,7 +165,7 @@ async function checkMatchesServer() {
 
 /** Whether the loaded region has the station: a start the engine doesn't have would find nothing. */
 function holdsStation(stationId) {
-    return loaded?.stationIds.has(stationId) ?? false;
+    return loaded?.stations.some(s => s.stopId === stationId && hasCoordinates(s.latitude, s.longitude)) ?? false;
 }
 
 /**
