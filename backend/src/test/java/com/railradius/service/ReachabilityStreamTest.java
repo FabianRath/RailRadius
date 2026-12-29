@@ -248,19 +248,29 @@ class ReachabilityStreamTest {
     }
 
     @Test
-    void streamWarmsTheHigherTransferCountsOnlyAfterASuccessfulSearch() {
+    void streamWarmsTheHigherTransferCountsOnlyOnceASuccessfulStreamIsComplete() {
         ReachabilityCache cache = GtfsTestFixtures.reachabilityCache(gtfs);
         SearchAdmission admission = GtfsTestFixtures.admission(gtfs, cache);
-        ReachabilityService service = GtfsTestFixtures.reachabilityService(gtfs, admission, new ReachabilityWarmer(
-                cache, admission, true, 3, WARM_CLIENT_INTERVAL_SECONDS, new SimpleMeterRegistry()), Runnable::run);
+        RecordingEmitter succeeding = new RecordingEmitter();
+        List<Boolean> completedWhenWarmed = new ArrayList<>();
+        ReachabilityWarmer warmer = new ReachabilityWarmer(cache, admission, true, 3, WARM_CLIENT_INTERVAL_SECONDS,
+                new SimpleMeterRegistry()) {
+            @Override
+            void warmHigherTransferCounts(SearchAdmission.Client client, SearchOptions queried) {
+                completedWhenWarmed.add(succeeding.completed);
+                super.warmHigherTransferCounts(client, queried);
+            }
+        };
+        ReachabilityService service = GtfsTestFixtures.reachabilityService(gtfs, admission, warmer, Runnable::run);
         FailingStationsEmitter failing = new FailingStationsEmitter(() -> {
             throw new IllegalArgumentException("No stations for this one");
         });
 
         service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 1), null, failing);
-        assertThat(cache.contains(liveOptions("alpha:A1", 3))).isFalse();
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 1), null, new RecordingEmitter());
+        assertThat(completedWhenWarmed).isEmpty();
+        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 1), null, succeeding);
 
+        assertThat(completedWhenWarmed).containsExactly(true);
         assertThat(cache.contains(liveOptions("alpha:A1", 3))).isTrue();
     }
 
