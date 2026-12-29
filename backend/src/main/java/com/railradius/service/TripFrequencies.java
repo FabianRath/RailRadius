@@ -1,6 +1,5 @@
 package com.railradius.service;
 
-
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -15,8 +14,6 @@ import java.util.zip.ZipFile;
  * makes no difference here, as both kinds are expanded the same way.
  */
 record TripFrequencies(Map<String, List<Integer>> departuresByTrip) {
-
-    static final TripFrequencies NONE = new TripFrequencies(Map.of());
 
     /** The windows of the feed's trips, by raw trip ID; none without a frequencies.txt. */
     static TripFrequencies load(ZipFile zipFile) throws IOException {

@@ -40,7 +40,7 @@ class RailTripReaderTest {
         try (ZipFile zipFile = new ZipFile(zip.toFile())) {
             return RailTripReader.loadRailTrips(zipFile, Map.of("R", route), categoryColumn, DataQuality.EXACT,
                     source, new TwoLanguageNames(),
-                    new RailServices.Counter(Map.of(), Set.of(), TripFrequencies.NONE)).get(tripId);
+                    new RailServices.Counter(Map.of(), Set.of(), new TripFrequencies(Map.of()))).get(tripId);
         }
     }
 }
