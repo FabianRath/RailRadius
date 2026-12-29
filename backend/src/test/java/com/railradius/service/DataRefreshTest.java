@@ -15,14 +15,23 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.stereotype.Component;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class DataRefreshTest {
 
@@ -31,6 +40,8 @@ class DataRefreshTest {
     private static final String ETAG = "\"v1\"";
     private static final String SECRET_PATH = "/download/s3cret-key/zeta.zip";
     private static final Duration DOWNLOAD_TIMEOUT = Duration.ofSeconds(2);
+    // Within the download timeout, so that what never comes fails the assertion and not the download
+    private static final Duration IN_TIME = Duration.ofSeconds(1);
 
     @TempDir
     Path tempDir;
@@ -41,6 +52,12 @@ class DataRefreshTest {
     private byte[] served;
     private String etag = ETAG;
     private int downloads;
+    // Further publishers, each a server of its own by its port
+    private final List<HttpServer> publishers = new ArrayList<>();
+    private final Set<HttpServer> askedTwiceAtOnce = ConcurrentHashMap.newKeySet();
+    private final List<String> asked = new CopyOnWriteArrayList<>();
+    private final AtomicInteger downloadsNow = new AtomicInteger();
+    private final AtomicInteger mostDownloadsAtOnce = new AtomicInteger();
 
     @BeforeEach
     void setUp() throws IOException {
@@ -66,6 +83,7 @@ class DataRefreshTest {
     @AfterEach
     void tearDown() {
         server.stop(0);
+        publishers.forEach(publisher -> publisher.stop(0));
     }
 
     // Without one of them every step of the refresh would fail at its start
@@ -268,7 +286,7 @@ class DataRefreshTest {
             exchange.sendResponseHeaders(200, served.length);
             exchange.getResponseBody().write(served, 0, served.length / 2);
             exchange.getResponseBody().flush();
-            awaitQuietly(testOver);
+            await(testOver, Duration.ofMinutes(1));
         });
         refresh = refresh("alpha;http://localhost:" + server.getAddress().getPort() + "/stalls.zip\n" + feedLine());
 
@@ -329,17 +347,138 @@ class DataRefreshTest {
         assertThat(refresh.updateFeeds(List.of(), TODAY)).isEqualTo(DataRefresh.FAILED);
     }
 
+    @Test
+    void severalServersAreAskedAtOnceButEachForOneZipAtATime() throws Exception {
+        CountDownLatch otherAsked = new CountDownLatch(1);
+        AtomicBoolean whileTheFirstWasSending = new AtomicBoolean();
+        HttpServer first = publisher(path -> {
+            if (path.equals("/a1.zip")) whileTheFirstWasSending.set(await(otherAsked, IN_TIME));
+            pause();
+        });
+        HttpServer second = publisher(path -> otherAsked.countDown());
+        // c falls back to the first server, which is asked for its own feeds then
+        refresh = refresh(String.join("\n", line("a1", first), line("a2", first), line("b", second),
+                line("c", second, "/gone.zip"), line("c", first)));
+
+        assertThat(refresh.updateFeeds(List.of(), TODAY)).isEqualTo(DataRefresh.DONE);
+
+        assertThat(whileTheFirstWasSending).isTrue();
+        assertThat(askedTwiceAtOnce).isEmpty();
+        assertThat(asked).contains("/c.zip");
+        assertThat(state().feeds().values()).allMatch(feed -> feed.problem() == null && !feed.changes().isEmpty());
+    }
+
+    @Test
+    void theServerWithTheMostToDownloadComesFirstAndFourAreAskedAtOnce() throws Exception {
+        CountDownLatch fourAsked = new CountDownLatch(4);
+        StringBuilder feeds = new StringBuilder();
+        Files.createDirectories(tempDir.resolve("gtfs"));
+        // s1 has the smallest zip in use and s5 the largest
+        for (int size = 1; size <= 5; size++) {
+            HttpServer publisher = publisher(path -> {
+                fourAsked.countDown();
+                await(fourAsked, IN_TIME);
+                pause();
+            });
+            feeds.append(line("s" + size, publisher)).append('\n');
+            Files.write(tempDir.resolve("gtfs").resolve("gtfs_s" + size + ".zip"), new byte[size]);
+        }
+        refresh = refresh(feeds.toString());
+
+        refresh.updateFeeds(List.of(), TODAY);
+
+        assertThat(asked).hasSize(5).last().isEqualTo("/s1.zip");
+        assertThat(mostDownloadsAtOnce).hasValue(4);
+    }
+
+    @Test
+    void slowAndFailingFeedsLeaveTheOthersAloneAndTheStateInTheListsOrder() throws Exception {
+        refresh.updateFeeds(List.of(), TODAY);
+        CountDownLatch othersDone = new CountDownLatch(1);
+        HttpServer slow = publisher(path -> await(othersDone, IN_TIME));
+        HttpServer fast = publisher(path -> {
+            if (path.equals("/gamma.zip")) othersDone.countDown();
+        });
+        refresh = refresh(String.join("\n", feedLine(), line("alpha", slow), line("beta", fast, "/gone.zip"),
+                "delta;http://[unreadable", line("gamma", fast)));
+
+        assertThat(refresh.updateFeeds(List.of(), TODAY)).isEqualTo(DataRefresh.DONE);
+
+        // zeta was in the file, the others follow as listed, although alpha was the last to be done
+        assertThat(state().feeds().keySet()).containsExactly("zeta", "alpha", "beta", "delta", "gamma");
+        assertThat(state().feed("alpha").changes()).hasSize(1);
+        assertThat(state().feed("beta").problem()).isEqualTo("HTTP 404");
+        assertThat(state().feed("delta").problem()).startsWith("Download failed: IllegalArgumentException");
+        assertThat(state().feed("gamma").changes()).hasSize(1);
+        assertThat(zip("alpha")).exists();
+        assertThat(zip("gamma")).exists();
+    }
+
+    @Test
+    void stateThatCannotBeWrittenEndsTheRunWithoutFurtherDownloads() throws Exception {
+        Files.createDirectories(tempDir.resolve("state.json.part").resolve("in the way"));
+        HttpServer publisher = publisher(path -> { });
+        refresh = refresh(line("a1", publisher) + "\n" + line("a2", publisher));
+
+        assertThatThrownBy(() -> refresh.updateFeeds(List.of(), TODAY)).isInstanceOf(IOException.class);
+
+        assertThat(asked).containsExactly("/a1.zip");
+    }
+
+    /** Sends the zip of {@link #served}, after what {@code before} does with the path asked for; 404 for gone.zip. */
+    private HttpServer publisher(Consumer<String> before) throws IOException {
+        HttpServer publisher = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+        publisher.setExecutor(Thread::startVirtualThread);
+        AtomicInteger here = new AtomicInteger();
+        publisher.createContext("/", exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            if (path.equals("/gone.zip")) {
+                exchange.sendResponseHeaders(404, -1);
+                exchange.close();
+                return;
+            }
+            asked.add(path);
+            if (here.incrementAndGet() > 1) askedTwiceAtOnce.add(publisher);
+            mostDownloadsAtOnce.accumulateAndGet(downloadsNow.incrementAndGet(), Math::max);
+            before.accept(path);
+            // Before the answer, as the next request may come as soon as it is sent
+            here.decrementAndGet();
+            downloadsNow.decrementAndGet();
+            exchange.sendResponseHeaders(200, served.length);
+            exchange.getResponseBody().write(served);
+            exchange.close();
+        });
+        publisher.start();
+        publishers.add(publisher);
+        return publisher;
+    }
+
+    private static String line(String source, HttpServer publisher) {
+        return line(source, publisher, "/" + source + ".zip");
+    }
+
+    private static String line(String source, HttpServer publisher, String path) {
+        return source + ";http://localhost:" + publisher.getAddress().getPort() + path;
+    }
+
+    /** False if the time was up first. */
+    private static boolean await(CountDownLatch latch, Duration atMost) {
+        try {
+            return latch.await(atMost.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    // Long enough that a second request to the same server would arrive during the first
+    private static void pause() {
+        await(new CountDownLatch(1), Duration.ofMillis(200));
+    }
+
     private void newVersion(int number) throws IOException {
         served = zeta(text -> text.replace("Zeta Hub", "Zeta Hub " + number));
         etag = "\"v" + number + "\"";
-    }
-
-    private static void awaitQuietly(CountDownLatch latch) {
-        try {
-            latch.await();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
     }
 
     private static String anHourLate(String text) {
@@ -360,8 +499,13 @@ class DataRefreshTest {
         FeedGate gate = new FeedGate(new ThinningCheck(0.35), GtfsTestFixtures.countryLocator());
         FeedDownloader downloader = new FeedDownloader(new MockEnvironment(), gate);
         ReflectionTestUtils.setField(downloader, "downloadTimeout", DOWNLOAD_TIMEOUT);
-        DataRefresh created = new DataRefresh(new FeedRegistry(feedList.toString()), downloader, null,
-                GtfsTestFixtures.stationSanity(tempDir), new GtfsDirectory(gtfsDir.toString()));
+        GtfsDirectory gtfsDirectory = new GtfsDirectory(gtfsDir.toString());
+        RefreshDownloads refreshDownloads =
+                new RefreshDownloads(downloader, gtfsDirectory, RefreshDownloads.feedDownloadExecutor());
+        ReflectionTestUtils.setField(refreshDownloads, "directory", tempDir);
+        ReflectionTestUtils.setField(refreshDownloads, "servedStore", servedStore());
+        DataRefresh created = new DataRefresh(new FeedRegistry(feedList.toString()), refreshDownloads, null,
+                GtfsTestFixtures.stationSanity(tempDir), gtfsDirectory);
         ReflectionTestUtils.setField(created, "directory", tempDir);
         ReflectionTestUtils.setField(created, "command", "refresh");
         ReflectionTestUtils.setField(created, "storeFile", tempDir.resolve("new").resolve("gtfs-store.bin"));
@@ -380,7 +524,11 @@ class DataRefreshTest {
     }
 
     private Path zip() {
-        return gtfsDir.resolve("gtfs_zeta.zip");
+        return zip("zeta");
+    }
+
+    private Path zip(String source) {
+        return gtfsDir.resolve("gtfs_" + source + ".zip");
     }
 
     private RefreshState state() {

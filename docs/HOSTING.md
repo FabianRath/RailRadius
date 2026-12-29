@@ -1,5 +1,6 @@
 # Hosting
 
+- **Downloads:** up to 4 publishers' servers at once, each asked for one zip at a time, the one with the largest zips first; the feeds are still judged one at a time. The refresh needs free disk for up to 4 downloads at a time instead of one (the largest four zips are about 3 GB).
 How much server RailRadius needs, measured on the full data. Re-measure when the data or the search changes a lot.
 
 ## Plan
@@ -114,6 +115,7 @@ The server downloads the timetables and builds the store itself, every Tuesday a
 - **What it can't see:** 15 % fewer trains in a feed pass, and so does a new zip with an old timetable that looks healthy (Lithuania, December 2026). Such a feed needs a hold.
 - **Limits:** the unit gets the processor time that searches leave, at most 2 of 4 cores, and 4 GB. When memory runs out, the refresh is stopped, not the app.
 - **Measured** on 2026-12-24 with the unit and its limits in WSL2 (Ubuntu 26.04, Java 25.0.5.1, 4 processors, the app serving the full data beside it), 99 zips, dev machine busy with other work, one run each: 28 min with downloads of all feeds, 15 min when nearly all answered "not modified"; at most 3.3 GB of memory of its own; deploy 19 s and undo 13 s until the app was healthy again. Median of 20 fresh searches with 3 changes: 183 to 186 ms right after, 213 to 443 ms during a run; with 1 change 19 to 20 ms and 21 to 49 ms. Not measured on the live server.
+- **Measured** on 2026-12-28, downloads from several servers (#418) against one after the other: 96 feeds, 32 with a new version, served by a program on the same PC at 10 MB/s per download, so neither the server's line nor the publishers' speed is in these numbers. Linux (WSL2, Ubuntu 26.04, Java 25.0.5.1, the unit with its limits, one run each): the whole run 299 s instead of 510, `feeds` with nothing new 6 s instead of 35; Java peaked at 2.4 GB and the unit, with the files it had read, at 4 GB, both as before. Windows (2 processors, 2 GB heap, zips on a hard disk, two runs each): `feeds` 261 and 267 s instead of 416 and 419, reading all zips at its end included; its peak working set was higher, 755 to 1,568 MB instead of 553 to 818.
 - **What it caught on that day:** fresh German and Dutch zips with as many trains as before, in which trains across the border had lost their foreign or their German half. Each passed on its own; the comparison of the stores held them, as Zürich reached 13,324 stations with 2 changes instead of 17,245.
 
 The comparison doesn't notice when trains that a feed cuts in parts are no longer joined: a feed that drops its in-seat transfers or train numbers keeps its trains, which then need a change. Such a feed has more trains than before in the report; `scripts/known-trains.sh <new> <served>` says which of the direct trains in `docs/known-trains.txt` are gone.

@@ -29,12 +29,16 @@ record StoreSummary(Map<String, ServedPlace> stations, Map<String, Integer> trai
     private static final int MIN_TRANSFER_MINUTES = 0;
     private static final int MAX_TRANSFER_MINUTES = 180;
 
-    /** Starts that are no station of the store are left out. */
-    static StoreSummary read(Path storeFile, List<String> startIds, LocalDate today, String engineDirectory)
-            throws IOException {
+    /** A store read from its file, so that its stations and its journeys can be asked for one after the other. */
+    static TransitGraph load(Path storeFile, LocalDate today) throws IOException {
         TransitGraph graph = TransitGraph.withToday(today);
         graph.serve(new BinaryCacheStore(storeFile.toString()).load()
                 .orElseThrow(() -> new IOException("No usable store " + storeFile)));
+        return graph;
+    }
+
+    /** Without journeys: {@link #withJourneys} adds them. */
+    static StoreSummary of(TransitGraph graph) {
         TimetableStore store = graph.served().store();
         Map<String, ServedPlace> stations = new HashMap<>();
         Map<String, Integer> trainsAtStation = new HashMap<>();
@@ -46,7 +50,12 @@ record StoreSummary(Map<String, ServedPlace> stations, Map<String, Integer> trai
                     station.getLongitude()));
             trainsAtStation.put(station.getId(), trains);
         }
-        return new StoreSummary(stations, trainsAtStation, trainsByFeed(store, (int) today.toEpochDay()),
+        return new StoreSummary(stations, trainsAtStation, trainsByFeed(store, graph.todayEpochDay()), Map.of());
+    }
+
+    /** With the journeys from those of the starts that are stations of {@code graph}, this summary's store. */
+    StoreSummary withJourneys(TransitGraph graph, List<String> startIds, String engineDirectory) {
+        return new StoreSummary(stations, trainsAtStation, trainsByFeed,
                 minutesByStart(graph, startIds, engineDirectory));
     }
 
