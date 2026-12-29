@@ -164,7 +164,7 @@ record TrainRoutes(List<Route> routes, long[] wayIds, int[] wayStart, int[] latE
         try (BinaryBlocks.Writer out = new BinaryBlocks.Writer(part, FORMAT_VERSION,
                 new byte[BinaryBlocks.HASH_BYTES])) {
             strings.writeTo(out);
-            for (int[] column : texts) out.ints(column);
+            out.intColumns(texts);
             out.ints(routeWayStart);
             out.longs(routes.stream().flatMapToLong(route -> LongStream.of(route.wayIds())).toArray());
             out.ints(routeStopStart);
