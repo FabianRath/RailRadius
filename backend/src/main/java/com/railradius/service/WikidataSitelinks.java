@@ -24,6 +24,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Gatherers;
 
 /**
  * Fetches the Wikipedia article titles of Wikidata items (#205) from the Wikidata Query Service: one SPARQL query for
@@ -77,10 +78,8 @@ final class WikidataSitelinks {
         languages.stream().filter(language -> !LANGUAGE.matcher(language).matches()).findAny().ifPresent(language -> {
             throw new IllegalArgumentException("No language code: " + language);
         });
-        Queue<List<String>> batches = new ConcurrentLinkedQueue<>();
-        for (int from = 0; from < wikidataIds.size(); from += IDS_PER_REQUEST) {
-            batches.add(wikidataIds.subList(from, Math.min(from + IDS_PER_REQUEST, wikidataIds.size())));
-        }
+        Queue<List<String>> batches = wikidataIds.stream().gather(Gatherers.windowFixed(IDS_PER_REQUEST))
+                .collect(Collectors.toCollection(ConcurrentLinkedQueue::new));
         AtomicReference<IOException> failure = new AtomicReference<>();
         // Virtual threads, as the build runs outside Spring and its executors; the queue bounds the queries at once
         List<Thread> workers = new ArrayList<>();

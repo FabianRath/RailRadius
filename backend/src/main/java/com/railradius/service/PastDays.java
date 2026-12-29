@@ -118,6 +118,6 @@ final class PastDays {
             if (newEvent[event] != DROPPED) kept.set(newEvent[event]);
         }
         // As many words as the events need, the trailing empty ones included
-        return Arrays.copyOf(kept.toLongArray(), (eventCount + Long.SIZE - 1) / Long.SIZE);
+        return Arrays.copyOf(kept.toLongArray(), Math.ceilDiv(eventCount, Long.SIZE));
     }
 }

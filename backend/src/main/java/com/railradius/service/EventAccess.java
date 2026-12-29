@@ -42,6 +42,6 @@ record EventAccess(long[] noBoarding, long[] noAlighting) {
     }
 
     private static long[] words(int eventCount) {
-        return new long[(eventCount + Long.SIZE - 1) / Long.SIZE];
+        return new long[Math.ceilDiv(eventCount, Long.SIZE)];
     }
 }
