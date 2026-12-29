@@ -108,6 +108,13 @@ impl LastRides {
         self.parts.iter().map(|part| part.last.len()).sum()
     }
 
+    /// Gives the last round's rides their new numbers.
+    pub fn renumber(&mut self, number: impl Fn(u32) -> u32) {
+        for ride in self.parts.iter_mut().flat_map(|part| &mut part.last) {
+            ride.link = number(ride.number()) | ride.link & LAST_OF_TRIP;
+        }
+    }
+
     /// No trip has rides of the last round any more.
     pub fn forget(&mut self) {
         self.parts().for_each(|mut part| part.forget());

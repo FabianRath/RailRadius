@@ -3,7 +3,7 @@
 //! slower journey with fewer changes may have been too long.
 
 use super::boarding::Boardings;
-use super::common::{bits_of, set, unset};
+use super::common::{NO_RIDE, bits_of, is_set, set, unset};
 use super::pool::unpoisoned;
 use super::search::{Scratch, Search, board_cuts};
 use super::timetable::NOT_LEFT;
@@ -15,10 +15,15 @@ const RIDDEN_AT_ONCE: usize = if cfg!(test) { 3 } else { 1_000 };
 const EVENTS_AT_ONCE: usize = if cfg!(test) { 8 } else { 1 << 14 };
 const CUTS_PER_THREAD: usize = 4;
 const MANY_RIDES: usize = if cfg!(test) { 3 } else { 2_000 };
+// From so many rides on, those nothing leads back to any more are dropped before a round
+const DROP_UNUSED_FROM: usize = if cfg!(test) { 3 } else { 1 << 20 };
 
 impl Search<'_> {
     pub fn next_round_within(&mut self) -> Vec<u32> {
         let table = self.table;
+        if self.scratch.rides.len() >= DROP_UNUSED_FROM {
+            self.drop_unused_rides();
+        }
         let last_rides = self.scratch.last.count();
         self.scratch.bounds.prepare_round(table, self.round, last_rides);
         if self.round == 0 {
@@ -35,6 +40,45 @@ impl Search<'_> {
         self.ride_lists(last_rides < MANY_RIDES, true);
         self.find_arrived();
         self.find_open_paths()
+    }
+
+    /// Keeps only the rides that a path or the last round's rides lead back to, in their order, and numbers them anew.
+    /// Nothing is settled within a limit, so most rides of the earlier rounds lead nowhere.
+    fn drop_unused_rides(&mut self) {
+        let Scratch { rides, last, paths, work, .. } = &mut *self.scratch;
+        let mut used = vec![0u64; rides.len().div_ceil(64)];
+        let last_round = last.trips().flat_map(|trip| last.of(trip).map(|ride| ride.number()));
+        for mut ride in paths.iter().map(|path| path.ride).chain(last_round) {
+            while ride != NO_RIDE && !is_set(&used, ride as usize) {
+                set(&mut used, ride as usize);
+                ride = rides[ride as usize].previous;
+            }
+        }
+        // How many are used before each word
+        let mut count = 0;
+        let before: Vec<u32> = used.iter().map(|word| {
+            count += word.count_ones();
+            count - word.count_ones()
+        }).collect();
+        let number = |ride: u32| {
+            let (word, bit) = (ride as usize / 64, ride % 64);
+            before[word] + (used[word] & ((1 << bit) - 1)).count_ones()
+        };
+        // The ride before one has a smaller number, so no ride is overwritten before it has moved
+        for (word, &bits) in used.iter().enumerate() {
+            for old in bits_of(word, bits) {
+                let mut ride = rides[old];
+                if ride.previous != NO_RIDE {
+                    ride.previous = number(ride.previous);
+                }
+                rides[number(old as u32) as usize] = ride;
+            }
+        }
+        rides.truncate(count as usize);
+        paths.iter_mut().filter(|path| path.ride != NO_RIDE).for_each(|path| path.ride = number(path.ride));
+        last.renumber(number);
+        // What it knows is by the old numbers
+        work.iter_mut().for_each(|work| unpoisoned(work).chooser.start_search());
     }
 
     /// The stations the last round's rides call at.
