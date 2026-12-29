@@ -22,8 +22,8 @@ import java.util.Optional;
  * @param sourceHash hex, as the data file's header holds it; for a file without one (the rail tiles, the untimed lines,
  *                   the station names), of the file itself
  * @param inputs     the files it was built from, by name
- * @param timeZones  the version of the time zone data it was built with ("2026f"); null in info written before the version was
- *                   recorded
+ * @param timeZones  the version of the time zone data it was built with ("2026f"); null in info written before the
+ *                   version was recorded
  */
 @Slf4j
 record BuildInfo(Instant builtAt, String sourceHash, List<String> inputs, String timeZones) {

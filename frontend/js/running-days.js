@@ -8,7 +8,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const FOUR_WEEKS_DAYS = 28;
 // How far ahead a date's name, which has no year, means one day only; a timetable can run for years
 const YEAR_DAYS = 365;
-// The clock the timetables' days are compared on (FeedClock.REFERENCE_ZONE), whatever the visitor's own
+// The clock the timetables' days are compared on (GtfsTime.REFERENCE_ZONE), whatever the visitor's own
 const TIMETABLE_TIME_ZONE = 'Europe/Berlin';
 // Below this, consecutive days are listed rather than written as a range
 const MIN_RANGE_LENGTH = 3;
