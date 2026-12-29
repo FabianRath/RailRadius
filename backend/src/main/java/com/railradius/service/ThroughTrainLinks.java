@@ -291,8 +291,8 @@ final class ThroughTrainLinks {
                 || departure == TimetableStore.NO_LEG || first.lastStation() != second.station(0)) {
             return Optional.empty();
         }
-        int dayShift = Math.ceilDiv(arrival - departure, GtfsTime.SECONDS_PER_DAY);
-        int stopMinutes = (departure + dayShift * GtfsTime.SECONDS_PER_DAY - arrival) / GtfsTime.SECONDS_PER_MINUTE;
+        int dayShift = GtfsTime.daysToDeparture(arrival, departure);
+        int stopMinutes = GtfsTime.waitSeconds(arrival, departure) / GtfsTime.SECONDS_PER_MINUTE;
         if (dayShift < 0 || stopMinutes > MAX_STOP_MINUTES) return Optional.empty();
         ServiceDays days = fromDays.intersect(toDays, dayShift);
         if (days.isEmpty() || goesBack(first, second)) return Optional.empty();
