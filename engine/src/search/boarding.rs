@@ -5,6 +5,7 @@ use std::mem::replace;
 use super::bounds::Bounds;
 use super::common::PART_TRIPS;
 use super::lists::{stop_of, trip_of};
+use super::pool::sort_into_lanes;
 use super::reach::{Catch, Limits, Wanted};
 use super::rides::{Boarding, LastRides, Ride};
 use super::state::{At, TripStates};
@@ -34,7 +35,7 @@ pub struct Boardings {
     // Their places in all by the lane of their trip, and where each lane's start, one more for the end; on several
     // threads only
     by_lane: Vec<u32>,
-    lane_start: Vec<u32>,
+    lane_start: Vec<usize>,
 }
 
 impl Boardings {
@@ -45,25 +46,14 @@ impl Boardings {
     }
 
     pub fn sort_lanes(&mut self, lanes: usize) {
-        let lane = |boarding: &Boarding| trip_of(boarding.place) / PART_TRIPS % lanes;
-        // A lane's start stands one place on until its boardings are put there
-        self.lane_start.resize(lanes + 2, 0);
-        for boarding in &self.all {
-            self.lane_start[lane(boarding) + 2] += 1;
-        }
-        for lane in 1..self.lane_start.len() {
-            self.lane_start[lane] += self.lane_start[lane - 1];
-        }
         self.by_lane.resize(self.all.len(), 0);
-        for (index, boarding) in self.all.iter().enumerate() {
-            let next = &mut self.lane_start[lane(boarding) + 1];
-            self.by_lane[*next as usize] = index as u32;
-            *next += 1;
-        }
+        let lane_of = |index: usize| trip_of(self.all[index].place) / PART_TRIPS % lanes;
+        sort_into_lanes(&mut self.lane_start, lanes, self.all.len(), lane_of,
+                        |at, index| self.by_lane[at] = index as u32);
     }
 
     pub fn of_lane(&self, lane: usize) -> impl Iterator<Item = (u32, &Boarding)> {
-        let range = self.lane_start[lane] as usize..self.lane_start[lane + 1] as usize;
+        let range = self.lane_start[lane]..self.lane_start[lane + 1];
         self.by_lane[range].iter().map(|&index| (index, &self.all[index as usize]))
     }
 }

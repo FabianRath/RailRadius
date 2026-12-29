@@ -37,6 +37,27 @@ pub fn into_lanes<T>(count: usize, items: impl Iterator<Item = T>) -> Vec<Vec<T>
     lanes
 }
 
+/// Sorts `len` items by their lane, in order within each: `put` gets each one's new place and its index. `start` gets
+/// where each lane's items start, one more for the end.
+#[inline(always)]
+pub fn sort_into_lanes(start: &mut Vec<usize>, lanes: usize, len: usize, lane_of: impl Fn(usize) -> usize,
+                       mut put: impl FnMut(usize, usize)) {
+    // A lane's start stands one place on until its items are put there
+    start.clear();
+    start.resize(lanes + 2, 0);
+    for index in 0..len {
+        start[lane_of(index) + 2] += 1;
+    }
+    for lane in 1..start.len() {
+        start[lane] += start[lane - 1];
+    }
+    for index in 0..len {
+        let next = &mut start[lane_of(index) + 1];
+        put(*next, index);
+        *next += 1;
+    }
+}
+
 type Work<'a> = dyn Fn(usize) + Sync + 'a;
 
 /// What the threads share. The work's cells are written only while no helper is at work.

@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicU8, AtomicU64, Ordering::Relaxed};
 
 use super::common::{PART_TRIPS, PART_WORDS, bits_of, make_room, set, unset};
 use super::lists::{stop_of, trip_of};
-use super::pool::{Pool, into_lanes, lock};
+use super::pool::{Pool, into_lanes, lock, sort_into_lanes};
 use super::timetable::{NOT_LEFT, Timetable};
 use leads::Leading;
 use trip_days::{DaysPart, TripDays};
@@ -436,25 +436,12 @@ impl Reach {
 
 impl ByLane {
     fn sort(&mut self, catches: &[Catch], table: &Timetable, lanes: usize) {
-        let place = |caught: &Catch| table.departures.place(caught.position as usize);
-        let lane = |place: u32| trip_of(place) / PART_TRIPS % lanes;
-        // A lane's start stands one place on until its catches are put there
-        self.start.clear();
-        self.start.resize(lanes + 2, 0);
-        for caught in catches {
-            self.start[lane(place(caught)) + 2] += 1;
-        }
-        for lane in 1..self.start.len() {
-            self.start[lane] += self.start[lane - 1];
-        }
+        let place = |index: usize| table.departures.place(catches[index].position as usize);
         self.rides.clear();
         self.rides.resize(catches.len(), (0, 0));
-        for caught in catches {
-            let place = place(caught);
-            let next = &mut self.start[lane(place) + 1];
-            self.rides[*next] = (place, caught.days);
-            *next += 1;
-        }
+        let lane_of = |index| trip_of(place(index)) / PART_TRIPS % lanes;
+        sort_into_lanes(&mut self.start, lanes, catches.len(), lane_of,
+                        |at, index| self.rides[at] = (place(index), catches[index].days));
     }
 }
 
