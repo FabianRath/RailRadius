@@ -46,6 +46,8 @@ poll_seconds=${DEPLOY_POLL_SECONDS:-2}
 data_files="gtfs-store.bin moved-stations.tsv rail-tracks.bin rail-tiles.pmtiles untimed-lines.json station-names.json"
 # The refresh runs as a user of its own, who must not be able to install code
 refreshed_files="gtfs-store.bin gtfs-store.bin.build.json moved-stations.tsv"
+# Root's, as provision.sh installs it, like the folder it is in
+source "$app/lib/work-lock.sh"
 
 say() { echo "deploy: $*" || true; }
 die() { echo "deploy: $*" >&2 || true; exit 1; }
@@ -252,13 +254,6 @@ take_refreshed() {
     echo "$names"
 }
 
-lock_holder_runs() {
-    local pid
-    pid=$(cat "$state/lock/pid" 2> /dev/null) || return 1
-    # Its number may belong to another program by now
-    { tr '\0' ' ' < "/proc/$pid/cmdline"; } 2> /dev/null | grep -q deploy-swap
-}
-
 # Whatever stops a deploy halfway, what was served before comes back
 undo_half() {
     local code=$?
@@ -269,7 +264,7 @@ undo_half() {
         set +e
         (set -e; "$halfway")
     fi
-    rm -rf "$state/lock"
+    rm -f "$state/lock"
     exit "$code"
 }
 
@@ -287,11 +282,7 @@ undo_unproven() {
 
 mkdir -p "$state"
 # One at a time: the refresh's deploy and one from the dev machine would replace each other's staged files
-if ! mkdir "$state/lock" 2> /dev/null; then
-    ! lock_holder_runs || die "another deploy is going on"
-    say "removing the lock of a deploy that was cut off"
-fi
-echo $$ > "$state/lock/pid"
+take_lock "$state/lock" deploy-swap || die "another deploy is going on and holds $state/lock"
 trap undo_half EXIT
 
 case "${1:-}" in

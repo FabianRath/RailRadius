@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks scripts/lib/work-lock.sh: runs at the same moment go one after the other, a lock whose holder was killed is
-# taken over, what a run starts passes, and every map script waits for the lock of the work folder.
+# taken over, what a run starts passes, and every map script waits for the lock of the work folder. For the server's
+# scripts, which don't wait: of runs at the same moment exactly one gets the lock.
 # Usage: scripts/test/work-lock-test.sh
 source "$(dirname "$0")/lib.sh"
 
@@ -26,6 +27,40 @@ for _ in {1..12}; do
   wait
 done
 [[ ! -e "$dir/overlaps" ]] || fail "two runs held the lock at once, $(wc -l < "$dir/overlaps") times"
+
+# Runs that don't wait, started together: exactly one gets the lock. The one that has it keeps it until all have tried
+cat > "$dir/take.sh" <<'RUN'
+source scripts/lib/work-lock.sh
+round=$1 runs=$2
+together() { # together <what>: waits until every run has come this far
+  local there
+  echo > "$round/$1.$$"
+  until there=("$round/$1".*); (( ${#there[@]} == runs )); do sleep 0.01; done
+}
+together started
+! take_lock "$round/lock" take.sh || echo $$ >> "$round/got"
+together tried
+RUN
+# take_together <what is there> <command>: the command leaves that in the round's folder, $round
+take_together() {
+  local i round runs=4
+  for i in {1..6}; do
+    round=$dir/$1.$i
+    mkdir "$round"
+    eval "$2"
+    for _ in $(seq $runs); do bash "$dir/take.sh" "$round" $runs & done
+    wait
+    [[ -s "$round/got" ]] || fail "no run got the lock: $1"
+    [[ $(wc -l < "$round/got") == 1 ]] || fail "$(wc -l < "$round/got") runs got the lock at once: $1"
+    [[ $(cat "$round/lock") == "$(cat "$round/got")" ]] || fail "the lock names another run: $1"
+  done
+}
+take_together no-lock :
+take_together ended-run 'echo 999999 > "$round/lock"'
+# $$, this test, runs, but is not called take.sh
+take_together other-program 'echo $$ > "$round/lock"'
+# As the server's scripts made it before #446
+take_together old-folder 'mkdir "$round/lock"; echo 1 > "$round/lock/pid"; touch -d "1 hour ago" "$round/lock"'
 
 # The first find a lock whose holder is gone: exactly one of them may take it away
 mkdir -p "$dir/work"

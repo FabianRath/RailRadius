@@ -6,7 +6,8 @@ bin=$dir/bin
 calls=$dir/calls
 app=$root/opt/railradius
 incoming=$root/var/lib/railradius-deploy/incoming
-mkdir -p "$bin" "$app/data" "$app/frontend" "$incoming"
+mkdir -p "$bin" "$app/data" "$app/frontend" "$app/lib" "$incoming"
+cp scripts/lib/work-lock.sh "$app/lib/"
 
 stub systemctl
 stub chown

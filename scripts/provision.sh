@@ -93,6 +93,8 @@ for served in "$root$app/frontend" "$root$app/frontend.prev"; do
 done
 put "$repo/scripts/crash-mail.sh" "$app/crash-mail.sh" 755 || true
 put "$repo/scripts/send-mail.sh" "$app/send-mail.sh" 755 || true
+# Before the two scripts that need it: the deploy swap and the data refresh
+put "$repo/scripts/lib/work-lock.sh" "$app/lib/work-lock.sh" 644 || true
 
 # Deploys from the dev machine (#182, scripts/deploy.sh): the swap script and its state outside the app's folder, whose
 # data/ the app's user owns; uploads land in incoming/, the admin user's. That user may run the swap
