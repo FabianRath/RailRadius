@@ -1,5 +1,5 @@
 //! The arrivals a station's departures are boarded from: among those whose wait lies in the limits, for each day the
-//! one with the latest journey start. Departures come in time order.
+//! one with the latest journey start, of equally late ones the latest to arrive. Departures come in time order.
 
 use std::iter::{Chain, Rev};
 use std::ops::RangeInclusive;
@@ -42,29 +42,28 @@ pub struct Window {
     // Everything that entered, in time order; those before `first` wait too long by now
     entered: Vec<Arrival>,
     first: usize,
-    // The arrivals that are the best on some day, latest start first and of equal ones the first to arrive: start, the
-    // days no later start has, and place in entered. An arrival that waits too long stays without days until tidied up
+    // The arrivals that are the best on some day, latest start first and of equal ones the last to arrive: start, the
+    // days none before it has, and place in entered. An arrival that waits too long stays without days until tidied up
     start: Vec<i32>,
     best_days: Vec<u64>,
     from: Vec<u32>,
     // How many of the station's arrivals it has seen
     next: usize,
-    // Where the choice for a departure stands: the head while it may add a day, and the first entry that may
-    head: usize,
+    // Where the choice for a departure stands: the first entry that may add a day
     at: usize,
     pub waits: Waits,
 }
 
 /// Which waits a window is for: up to so many seconds, between trains whose service days are `day_shift` apart, the
-/// departures' the later one (1 for a wait past midnight), and how the days move by as many.
+/// departures' the later one (1 for a wait past midnight), and how the days move by as many. At a station with trains of
+/// several phases of the clocks, also for the departures of which one (`Phases`).
 #[derive(Clone, Copy, Default)]
 pub struct Waits {
     pub max_seconds: i32,
     pub day_shift: i32,
     pub day_moves: DayMoves,
+    pub phase: Option<u8>,
 }
-
-const NO_HEAD: usize = usize::MAX;
 
 impl Window {
     /// An empty one with the same waits.
@@ -81,9 +80,11 @@ impl Window {
         self.next = 0;
     }
 
-    /// Moves to a departure: of the arrivals, by time, those up to the latest and none that waits too long.
-    pub fn move_to(&mut self, arrivals: &[(i32, Arrival)], latest_seconds: i32, departure_seconds: i32) {
-        let Waits { max_seconds, day_shift, day_moves } = self.waits;
+    /// Moves to a departure: of the arrivals, by time, those up to the latest and none that waits too long, each with
+    /// those of its days on which `change_days` lets it change.
+    pub fn move_to(&mut self, arrivals: &[(i32, Arrival)], latest_seconds: i32, departure_seconds: i32,
+                   change_days: impl Fn(&Arrival) -> u64) {
+        let Waits { max_seconds, day_shift, day_moves, .. } = self.waits;
         let shift_seconds = day_shift * SECONDS_PER_DAY;
         let earliest = departure_seconds - max_seconds + shift_seconds;
         self.expire(earliest);
@@ -94,6 +95,14 @@ impl Window {
             self.next += 1;
             if arrival.seconds >= earliest {
                 arrival.days = day_moves.moved(arrival.days, day_shift);
+                let changes = change_days(&arrival);
+                // One that may change to no train of this window's is none of its arrivals
+                if changes != u64::MAX {
+                    arrival.days &= changes;
+                    if arrival.days == 0 {
+                        continue;
+                    }
+                }
                 self.enter(start, arrival);
             }
         }
@@ -127,9 +136,10 @@ impl Window {
         self.from.truncate(kept);
     }
 
-    /// Takes in an arrival no earlier than those before: arrivals that started before it lose its days.
+    /// Takes in an arrival no earlier than those before: arrivals that started no later than it lose its days. So which
+    /// one a day is boarded from depends on those of that day only, not on what else is in the window (#460).
     fn enter(&mut self, start: i32, arrival: Arrival) {
-        let at = self.start.partition_point(|&other| other >= start);
+        let at = self.start.partition_point(|&other| other > start);
         for days in &mut self.best_days[at..] {
             *days &= !arrival.days;
         }
@@ -152,12 +162,7 @@ impl Window {
     /// Starts the choice for a departure; answers the latest start, whatever its days, or i32::MIN without arrivals.
     pub fn choose(&mut self) -> i32 {
         self.at = 0;
-        let Some(&latest) = self.start.first() else {
-            self.head = NO_HEAD;
-            return i32::MIN;
-        };
-        self.head = self.start.iter().take_while(|&&start| start == latest).count() - 1;
-        latest
+        self.start.first().copied().unwrap_or(i32::MIN)
     }
 
     /// A start of one of its arrivals as a minute on the departures' clock, without the seconds it is compared by.
@@ -166,16 +171,9 @@ impl Window {
         (start >> START_SECONDS_BITS) - self.waits.day_shift * MINUTES_PER_DAY
     }
 
-    /// The arrival to board from for these days, among those asked for before: of the latest starts the last one if it
-    /// runs on one, else the first one that is the best on one. Its start and itself.
+    /// The arrival to board from for these days, among those asked for before: the first that is the best on one. Its
+    /// start and itself.
     pub fn best_for(&mut self, wanted: u64) -> Option<(i32, &Arrival)> {
-        if self.head != NO_HEAD {
-            let arrival = &self.entered[self.from[self.head] as usize];
-            if arrival.days & wanted != 0 {
-                return Some((self.start[self.head], arrival));
-            }
-            self.head = NO_HEAD;
-        }
         let days = &self.best_days[self.at..];
         let chunks = days.chunks(CHUNK);
         let skipped = chunks.take_while(|chunk| chunk.iter().fold(0, |any, days| any | days & wanted) == 0).count();

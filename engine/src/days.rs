@@ -40,9 +40,7 @@ impl ServiceDays {
         if self.every_day {
             return u64::MAX;
         }
-        let (word, bit) = (epoch_day.div_euclid(WORD_DAYS), epoch_day.rem_euclid(WORD_DAYS));
-        let low = self.word_at(word) >> bit;
-        if bit == 0 { low } else { low | self.word_at(word + 1) << (WORD_DAYS - bit) }
+        bits_from(epoch_day, |word| self.word_at(word))
     }
 
     /// The 64 days from [`PAST_DAYS`] before today on, of those before today only the last few.
@@ -117,15 +115,8 @@ impl Horizon {
                 if days.every_day {
                     return PERIOD_ALL;
                 }
-                let periods_start = today - weekday(today);
-                days.epoch_days()
-                    .filter(|&day| day >= today - past_days && day < periods_start + PERIOD_HORIZON_DAYS)
-                    .fold(0, |mask, day| {
-                        // A day of the week before today's counts as that weekday of the first period, as a Monday's
-                        // day before does (moved)
-                        let offset = if day < periods_start { day + DAYS_PER_WEEK } else { day } - periods_start;
-                        mask | 1 << (offset / DAYS_PER_PERIOD * DAYS_PER_WEEK + offset % DAYS_PER_WEEK)
-                    })
+                days.epoch_days().filter(|&day| day >= today - past_days)
+                    .fold(0, |mask, day| mask | period_bit(day, today))
             }
         }
     }
@@ -150,6 +141,26 @@ impl Horizon {
             }),
         }
     }
+}
+
+/// The bit of a day, none before the past days of today, in a mask of the whole timetable: of its weekday in its 6-week
+/// period; none after the last period.
+pub fn period_bit(day: i32, today: i32) -> u64 {
+    let periods_start = today - weekday(today);
+    // A day of the week before today's counts as that weekday of the first period, as a Monday's day before does (moved)
+    let offset = if day < periods_start { day + DAYS_PER_WEEK } else { day } - periods_start;
+    if offset >= PERIOD_HORIZON_DAYS {
+        return 0;
+    }
+    1 << (offset / DAYS_PER_PERIOD * DAYS_PER_WEEK + offset % DAYS_PER_WEEK)
+}
+
+/// The 64 bits from the position on of bits given in words by their place, which may lie before the first.
+#[inline(always)]
+pub fn bits_from(position: i32, word_at: impl Fn(i32) -> u64) -> u64 {
+    let (word, bit) = (position.div_euclid(WORD_DAYS), position.rem_euclid(WORD_DAYS));
+    let low = word_at(word) >> bit;
+    if bit == 0 { low } else { low | word_at(word + 1) << (WORD_DAYS - bit) }
 }
 
 /// How a search's day masks move from the train one arrives with to the one that leaves some service days later or

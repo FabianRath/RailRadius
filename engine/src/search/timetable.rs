@@ -9,6 +9,7 @@ use std::ops::Range;
 
 use super::common::is_set;
 use super::lists::{EventList, place, stop_of, trip_of};
+use super::phases::Phases;
 use crate::days::{DAYS_PER_WORD, DayMoves, Horizon, PAST_DAYS};
 
 /// Marks a stop of a sequence that a ride does not get to, or where passengers may not leave the trip.
@@ -17,6 +18,8 @@ pub const NOT_LEFT: u32 = 1 << 31;
 #[derive(Default)]
 pub struct Timetable {
     pub horizon: Horizon,
+    // The first day a journey can begin on
+    pub today: i32,
     pub day_moves: DayMoves,
     // How many days after today the clocks change, on each day a journey may run on
     pub clock_changes: Vec<i32>,
@@ -28,6 +31,7 @@ pub struct Timetable {
     pub trip_event: Vec<u32>,
     pub trip_pattern: Vec<u16>,
     pub trip_phase: Vec<u8>,
+    pub phases: Phases,
     // Per day pattern the days a search compares, as the horizon's mask, and those of them a journey can begin on. A
     // pattern of trains that pass midnight has days before today too
     pub pattern_days: Vec<u64>,
