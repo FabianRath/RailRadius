@@ -6,6 +6,7 @@ import com.railradius.util.GtfsTime;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.List;
 import java.util.Optional;
 
@@ -47,7 +48,8 @@ final class JourneyRunningDays {
     /**
      * The days after one more ride, from boardEvent to alightEvent of a trip, which runs on the service day its wait
      * leads to ({@link GtfsTime#daysToDeparture}). The ride's days are {@link TimetableStore#rideDays}: those of its
-     * trip and its twins the mode rides, within the search's horizon.
+     * trip and its twins the mode rides, within the search's horizon. The journey has no day on which the clocks change
+     * between the service days of two rides, as the wait would be an hour shorter or longer than shown (#444).
      */
     static Added withRide(SoFar before, TimetableStore store, int boardEvent, int alightEvent, TransitGraph graph,
                           SearchHorizon horizon, NetworkMode mode) {
@@ -58,9 +60,25 @@ final class JourneyRunningDays {
         // The first train's days from today on set the journey's dates (B31). A later train's past days don't count
         // either: a store loaded today doesn't hold them ({@link PastDays})
         ServiceDays days = before == SoFar.START ? upcoming : rideDays.from(graph.todayEpochDay());
-        SoFar after = new SoFar(before.days().intersect(days, dayShift), dayShift, store.arrivalSeconds(alightEvent));
+        ServiceDays together = before.days().intersect(days, dayShift);
+        SoFar after = new SoFar(together.minus(daysOverClockChange(together, before.dayShift(), dayShift)), dayShift,
+                store.arrivalSeconds(alightEvent));
         boolean breaksCommonDay = !before.days().isEmpty() && after.days().isEmpty();
         return new Added(after, new RideDays(upcoming, breaksCommonDay));
+    }
+
+    /** Those of the days on which the clocks change between the days this many days later. */
+    private static ServiceDays daysOverClockChange(ServiceDays days, int dayShift, int otherDayShift) {
+        BitSet over = new BitSet();
+        if (days == ServiceDays.EVERY_DAY || days.isEmpty() || dayShift == otherDayShift) {
+            return ServiceDays.of(over, 0);
+        }
+        int earlier = Math.min(dayShift, otherDayShift);
+        int later = Math.max(dayShift, otherDayShift);
+        int firstDay = days.firstEpochDay();
+        GtfsTime.clockChangeDays(firstDay + earlier + 1, days.lastEpochDay() + later).forEach(change ->
+                over.set(Math.max(change - later - firstDay, 0), Math.max(change - earlier - firstDay, 0)));
+        return ServiceDays.of(over, firstDay);
     }
 
     /**

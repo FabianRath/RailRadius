@@ -16,7 +16,7 @@ use super::tests::{STOPS_PER_TRIP, TODAY as LARGE_TODAY, columns, long_columns, 
 use super::timetable::Timetable as Table;
 use crate::days::{HORIZON_DAYS, Horizon, Mode, ServiceDays};
 use crate::result::ResultColumns;
-use crate::time::NO_LEG;
+use crate::time::{NO_LEG, clock_change_days};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 const TODAY: i32 = 20_000;
@@ -161,8 +161,14 @@ struct Run {
     minutes: Vec<Option<i64>>,
 }
 
+/// Whether the clocks change between the two service days, so that they are not 24 hours apart for each day between.
+fn over_clock_change(day: i32, other: i32) -> bool {
+    clock_change_days(day.min(other) + 1..day.max(other) + 1).next().is_some()
+}
+
 /// Per number of changes and station, the fastest minutes with at most that many changes. A change is made to whichever
-/// train leaves within the wait, whatever service days the trains run on, but never to the run one is on.
+/// train leaves within the wait, whatever service days the trains run on, but never to the run one is on, nor over a
+/// night in which the clocks change.
 fn fastest(timetable: &Timetable, max_changes: usize) -> Vec<Vec<Option<i64>>> {
     let trains = &timetable.trains;
     let mut runs: Vec<Run> = Vec::new();
@@ -200,6 +206,7 @@ fn fastest(timetable: &Timetable, max_changes: usize) -> Vec<Vec<Option<i64>>> {
                         .iter()
                         .take_while(|&&(arrival, ..)| arrival <= to)
                         .filter(|&&(_, _, from_day, from_train)| (from_train, from_day) != (runs[index].train, day))
+                        .filter(|&&(_, _, from_day, _)| !over_clock_change(from_day, day))
                         .map(|&(arrival, minutes, ..)| minutes + clock_minutes(arrival, departure))
                         .min()
                 };
@@ -309,6 +316,7 @@ fn journey(timetable: &Timetable, rides: &[Taken], station: usize) -> Result<(i6
         .filter(|day| legs.iter().all(|&(board, alight, shift)| {
             timetable.first_days().contains(&(day + shift)) && runs(timetable, board, alight, day + shift)
         }))
+        .filter(|day| legs.windows(2).all(|two| !over_clock_change(day + two[0].2, day + two[1].2)))
         .collect();
     Ok((minutes, days))
 }
@@ -1214,6 +1222,7 @@ fn the_days_of_a_later_train_of_the_service_day_before_count_for_the_day_after()
     // 25:30 of the day before is 01:30, half an hour after the arrival
     let fast = daily(&[(1, NO_LEG, 91_800), (2, 92_400, NO_LEG)]);
     let slow = (5_400, 7_200);
-    assert_eq!(minutes_shown_after_a_change(&[on_days(fast.clone(), 13..27)], slow), 100);
-    assert_eq!(minutes_shown_after_a_change(&[on_days(fast, 14..28)], slow), 120);
+    // Not in the night in which the clocks change, 23 days after TODAY: 14 days are left of the 15, then 13 of the 14
+    assert_eq!(minutes_shown_after_a_change(&[on_days(fast.clone(), 12..27)], slow), 100);
+    assert_eq!(minutes_shown_after_a_change(&[on_days(fast, 13..27)], slow), 120);
 }

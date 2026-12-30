@@ -221,7 +221,7 @@ impl<'a> Search<'a> {
         scratch.paths.resize(table.station_count, NO_PATH);
         for work in &mut scratch.work {
             let work = unpoisoned(work);
-            work.boarder.start_search(&limits, table.horizon);
+            work.boarder.start_search(&limits, table.day_moves);
             work.chooser.start_search();
         }
         search

@@ -270,7 +270,7 @@ impl Turn {
                     continue;
                 }
                 let waiting = departures.days(seconds + limits.min_wait, seconds + limits.max_wait);
-                let days = trip_days & table.horizon.moved(waiting, -day_shift);
+                let days = trip_days & table.day_moves.moved(waiting, -day_shift);
                 if is_within && days & !known_days == 0 {
                     continue;
                 }

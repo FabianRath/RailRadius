@@ -2,6 +2,7 @@
 //! Their Java counterparts: `ServiceDays`, `DayPatterns`, `SearchHorizon`, `NetworkMode`.
 
 use crate::search::common::bits_of;
+use crate::time::clock_change_days;
 
 /// The days, and so the dates, a word of bits holds.
 pub const DAYS_PER_WORD: u32 = u64::BITS;
@@ -61,7 +62,7 @@ pub enum Horizon {
 /// How many days from today on the default horizon tells apart, one bit per date.
 pub const HORIZON_DAYS: i32 = 28;
 pub const HORIZON_ALL: u64 = (1 << HORIZON_DAYS) - 1;
-const DAYS_PER_WEEK: i32 = 7;
+pub const DAYS_PER_WEEK: i32 = 7;
 const WEEKS_PER_PERIOD: i32 = 6;
 const PERIODS: i32 = 9;
 const DAYS_PER_PERIOD: i32 = DAYS_PER_WEEK * WEEKS_PER_PERIOD;
@@ -139,6 +140,42 @@ impl Horizon {
             }),
         }
     }
+}
+
+/// How a search's day masks move from the train one arrives with to the one that leaves some service days later or
+/// earlier.
+#[derive(Clone, Copy, Default)]
+pub struct DayMoves {
+    horizon: Horizon,
+    // How many days after today the clocks change, if it is within the 4 weeks (#444). The masks of the whole timetable
+    // have no dates: there only the dates a journey is counted and shown on leave the night out
+    clock_change: Option<i32>,
+}
+
+impl DayMoves {
+    pub fn new(horizon: Horizon, today: i32) -> DayMoves {
+        let first = || clock_change_days(today..today + HORIZON_DAYS).next();
+        let clock_change = if horizon == Horizon::FourWeeks { first().map(|day| day - today) } else { None };
+        DayMoves { horizon, clock_change }
+    }
+
+    /// [`Horizon::moved`] without the days on which the clocks change between the two trains' service days: these are
+    /// 23 or 25 hours apart then, not 24, so the wait is not the one the times say.
+    #[inline(always)]
+    pub fn moved(self, mask: u64, day_shift: i32) -> u64 {
+        if day_shift == 0 {
+            return mask;
+        }
+        let moved = self.horizon.moved(mask, day_shift);
+        self.clock_change.map_or(moved, |day| moved & !days_across(day, day_shift))
+    }
+}
+
+/// The days of the other train, as bits, with which it and the one `day_shift` days before it run on two sides of the
+/// start of `day`.
+fn days_across(day: i32, day_shift: i32) -> u64 {
+    let first = day + day_shift.min(0);
+    (first..first + day_shift.abs()).filter(|day| (0..WORD_DAYS).contains(day)).fold(0, |days, day| days | 1 << day)
 }
 
 /// Monday 0 to Sunday 6.
@@ -241,6 +278,27 @@ mod tests {
                 let expected = (0..days).filter(|&day| horizon.moved(1 << day, day_shift) & 1 << into != 0);
                 let expected = expected.fold(0, |mask, day| mask | 1 << day);
                 assert_eq!(horizon.moved(1 << into, -day_shift), expected, "{day_shift} into {into}");
+            }
+        }
+    }
+
+    #[test]
+    fn no_day_moves_over_a_clock_change() {
+        // 2027-03-28 is 10 days after
+        let moves = DayMoves::new(Horizon::FourWeeks, 20_895);
+        for day_shift in -3..=3 {
+            for day in 0..HORIZON_DAYS {
+                let other = day + day_shift;
+                let expected = if (day < 10) == (other < 10) && (0..HORIZON_DAYS).contains(&other) { 1 << other } else { 0 };
+                assert_eq!(moves.moved(1 << day, day_shift), expected, "{day} by {day_shift}");
+                // And back, as the search asks which arrivals a departure waits for
+                assert_eq!(moves.moved(expected, -day_shift), if expected == 0 { 0 } else { 1 << day });
+            }
+        }
+        // None in the 4 weeks, and the whole timetable's masks have no dates
+        for (horizon, today) in [(Horizon::FourWeeks, 20_906), (Horizon::WholeTimetable, 20_895)] {
+            for day_shift in -3..=3 {
+                assert_eq!(DayMoves::new(horizon, today).moved(1 << 10, day_shift), horizon.moved(1 << 10, day_shift));
             }
         }
     }

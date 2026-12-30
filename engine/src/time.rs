@@ -1,5 +1,9 @@
 //! GTFS times and dates as the server counts them (Java's `GtfsTime`, `LocalDate`'s epoch days).
 
+use std::ops::Range;
+
+use crate::days::{DAYS_PER_WEEK, weekday};
+
 pub const SECONDS_PER_MINUTE: i32 = 60;
 const MINUTES_PER_HOUR: i32 = 60;
 pub const MINUTES_PER_DAY: i32 = 24 * MINUTES_PER_HOUR;
@@ -20,6 +24,21 @@ pub fn diff_minutes(from_seconds: i32, to_seconds: i32) -> i32 {
 /// the arrival: 1 after a wait past midnight, less than 0 if it left on an earlier service day.
 pub fn days_to_departure(arrival_seconds: i32, departure_seconds: i32) -> i32 {
     -(departure_seconds - arrival_seconds).div_euclid(SECONDS_PER_DAY)
+}
+
+/// The epoch days that start 23 or 25 hours after the day before them, not 24: the Sundays on which Central European
+/// clocks change, the last ones of March and October. A service day starts 12 hours before its noon, as GTFS counts its
+/// times (Java's `GtfsTime.clockChangeDays`, which asks the time zone's rules).
+pub fn clock_change_days(days: Range<i32>) -> impl Iterator<Item = i32> {
+    // No year is longer than 366 days or shorter than 365
+    let years = 1970 + days.start.div_euclid(366)..=1970 + days.end.div_euclid(365);
+    years.flat_map(|year| [last_sunday(year, 3), last_sunday(year, 10)]).filter(move |day| days.contains(day))
+}
+
+/// Of a month with 31 days.
+fn last_sunday(year: i32, month: i32) -> i32 {
+    let last = days_from_civil(year, month, 31);
+    last - (weekday(last) + 1) % DAYS_PER_WEEK
 }
 
 /// The epoch day of a `yyyy-mm-dd` date.
@@ -53,6 +72,18 @@ mod tests {
         assert_eq!(parse_date("1970-01-01"), Ok(0));
         assert_eq!(parse_date("2026-12-19"), Ok(20_806));
         assert_eq!(parse_date("1969-12-31"), Ok(-1));
+    }
+
+    #[test]
+    fn clocks_change_on_the_last_sundays_of_march_and_october() {
+        let dates = ["2024-10-27", "2025-03-30", "2025-10-26", "2026-03-29", "2026-10-25", "2027-03-28", "2027-10-31"];
+        let expected: Vec<i32> = dates.iter().map(|date| parse_date(date).unwrap()).collect();
+        let (first, last) = (expected[0], expected[expected.len() - 1]);
+        assert_eq!(clock_change_days(first..last + 1).collect::<Vec<_>>(), expected);
+        assert_eq!(clock_change_days(first + 1..last).collect::<Vec<_>>(), expected[1..expected.len() - 1]);
+        for day in first..last {
+            assert_eq!(clock_change_days(day..day + 1).count(), usize::from(expected.contains(&day)), "{day}");
+        }
     }
 
     #[test]

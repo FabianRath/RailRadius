@@ -9,8 +9,8 @@ use std::collections::HashMap;
 
 use super::lists::{EventList, MAX_STOPS, MAX_TRIPS, OFF_CLOCK, Shadow, place};
 use super::timetable::{NOT_LEFT, Timetable};
-use crate::days::{DAYS_PER_WORD, HORIZON_DAYS, Horizon, Mode, ServiceDays, is_estimated};
-use crate::time::{NO_LEG, SECONDS_PER_MINUTE, diff_minutes};
+use crate::days::{DAYS_PER_WORD, DayMoves, HORIZON_DAYS, Horizon, Mode, ServiceDays, is_estimated};
+use crate::time::{NO_LEG, SECONDS_PER_MINUTE, clock_change_days, diff_minutes};
 
 // Dates are kept this many days beyond those a journey can begin on, for its later rides
 const LONGEST_DAY_SHIFT: u32 = 11;
@@ -197,7 +197,10 @@ struct Builder<'a, S: Source> {
 /// than the lists can hold, or if there are too many.
 pub fn build(source: &impl Source, today: i32, mode: Mode, horizon: Horizon) -> Result<Timetable, String> {
     let mut table = Timetable::empty(source.station_count(), horizon);
-    table.date_words = (horizon.days_ahead() + LONGEST_DAY_SHIFT).div_ceil(DAYS_PER_WORD) as usize;
+    table.day_moves = DayMoves::new(horizon, today);
+    let dates = horizon.days_ahead() + LONGEST_DAY_SHIFT;
+    table.clock_changes = clock_change_days(today..today + dates as i32).map(|day| day - today).collect();
+    table.date_words = dates.div_ceil(DAYS_PER_WORD) as usize;
     table.pattern_days.reserve_exact(source.day_pattern_count());
     table.pattern_dates.reserve_exact(source.day_pattern_count() * table.date_words);
     for days in source.day_patterns() {

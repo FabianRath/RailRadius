@@ -1,6 +1,13 @@
 package com.railradius.util;
 
+import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.zone.ZoneOffsetTransition;
+import java.time.zone.ZoneRules;
+import java.util.Objects;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /** GTFS times are int seconds since service-day midnight and may exceed 24 h. */
 public final class GtfsTime {
@@ -60,6 +67,20 @@ public final class GtfsTime {
      */
     public static int daysToDeparture(int arrivalSeconds, int departureSeconds) {
         return -Math.floorDiv(departureSeconds - arrivalSeconds, SECONDS_PER_DAY);
+    }
+
+    /**
+     * The epoch days from {@code firstDay} to {@code lastDay} that start 23 or 25 hours after the day before them, not
+     * 24, as the reference clock changes in between (#444). A service day starts 12 hours before its noon, as GTFS
+     * counts its times. The search engine works them out for itself ({@code clock_change_days}).
+     */
+    public static IntStream clockChangeDays(int firstDay, int lastDay) {
+        ZoneRules rules = REFERENCE_ZONE.getRules();
+        Instant before = LocalDate.ofEpochDay(firstDay).atStartOfDay(REFERENCE_ZONE).toInstant();
+        return Stream.iterate(rules.nextTransition(before), Objects::nonNull,
+                        (ZoneOffsetTransition change) -> rules.nextTransition(change.getInstant()))
+                .mapToInt(change -> (int) change.getDateTimeAfter().toLocalDate().toEpochDay())
+                .takeWhile(day -> day <= lastDay);
     }
 
     /** Seconds from the arrival until a train with this departure leaves next, on whichever service day it runs. */

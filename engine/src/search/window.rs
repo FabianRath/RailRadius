@@ -4,7 +4,7 @@
 use std::iter::{Chain, Rev};
 use std::ops::RangeInclusive;
 
-use crate::days::Horizon;
+use crate::days::DayMoves;
 use crate::time::{MINUTES_PER_DAY, SECONDS_PER_DAY};
 // Arrivals' starts are compared as minute << 6 | the seconds of the arrival's time: of journeys with equal minutes the
 // one with the later arrival first
@@ -56,12 +56,12 @@ pub struct Window {
 }
 
 /// Which waits a window is for: up to so many seconds, between trains whose service days are `day_shift` apart, the
-/// departures' the later one (1 for a wait past midnight), and the horizon, whose days move by as many.
+/// departures' the later one (1 for a wait past midnight), and how the days move by as many.
 #[derive(Clone, Copy, Default)]
 pub struct Waits {
     pub max_seconds: i32,
     pub day_shift: i32,
-    pub horizon: Horizon,
+    pub day_moves: DayMoves,
 }
 
 const NO_HEAD: usize = usize::MAX;
@@ -83,7 +83,7 @@ impl Window {
 
     /// Moves to a departure: of the arrivals, by time, those up to the latest and none that waits too long.
     pub fn move_to(&mut self, arrivals: &[(i32, Arrival)], latest_seconds: i32, departure_seconds: i32) {
-        let Waits { max_seconds, day_shift, horizon } = self.waits;
+        let Waits { max_seconds, day_shift, day_moves } = self.waits;
         let shift_seconds = day_shift * SECONDS_PER_DAY;
         let earliest = departure_seconds - max_seconds + shift_seconds;
         self.expire(earliest);
@@ -93,9 +93,7 @@ impl Window {
             }
             self.next += 1;
             if arrival.seconds >= earliest {
-                if day_shift != 0 {
-                    arrival.days = horizon.moved(arrival.days, day_shift);
-                }
+                arrival.days = day_moves.moved(arrival.days, day_shift);
                 self.enter(start, arrival);
             }
         }

@@ -126,7 +126,7 @@ fn days_of_others(round: &Round, arrivals: &[(i32, u64)], places: &[(u32, u32)],
             // The trip's run of another service day is another train
             waits.contains(&arrived) && !(day_shift == 0 && round.table.same_train(trip, trip_of(place)))
         }).fold(0, |all, (&(_, days), _)| all | days);
-        round.table.horizon.moved(days, day_shift)
+        round.table.day_moves.moved(days, day_shift)
     };
     shifts.fold(0, |all, day_shift| all | days_of_shift(day_shift))
 }
@@ -159,7 +159,7 @@ impl Turn {
                     break;
                 }
                 let days = arrivals.days(seconds - limits.max_wait, seconds - limits.min_wait);
-                departure.2 |= table.horizon.moved(days, day_shift);
+                departure.2 |= table.day_moves.moved(days, day_shift);
             }
         }
         let mut kept = 0;
