@@ -48,7 +48,7 @@ class RailTripReaderTest {
             throws IOException {
         Path zip = GtfsTestFixtures.zipOf(tempDir, Map.of("trips.txt",
                 "route_id,service_id,trip_id,trip_short_name\nR,S,%s,%s\n".formatted(tripId, number)));
-        RailTripReader.RailRoute route = new RailTripReader.RailRoute("R", null, null, null, null);
+        RailTripReader.RailRoute route = new RailTripReader.RailRoute("R", null, null, null, null, null);
         try (ZipFile zipFile = new ZipFile(zip.toFile())) {
             return RailTripReader.loadRailTrips(zipFile, Map.of("R", route), categoryColumn, DataQuality.EXACT,
                     source, new TwoLanguageNames(),

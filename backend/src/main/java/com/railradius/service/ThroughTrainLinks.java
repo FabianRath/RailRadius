@@ -1,6 +1,5 @@
 package com.railradius.service;
 
-import com.railradius.model.Station;
 import com.railradius.service.MergedTrips.Trip;
 import com.railradius.util.GtfsTime;
 import lombok.extern.slf4j.Slf4j;
@@ -8,13 +7,11 @@ import lombok.extern.slf4j.Slf4j;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -23,7 +20,7 @@ import java.util.stream.IntStream;
 /**
  * Finds the trips that run on as another ({@link ThroughTrains}). One does where
  * <ul>
- * <li>its feed says so ({@link SeatTransfers}), or
+ * <li>its feed says so ({@link SeatTransfers}), or does at a listed place ({@link ThroughPlaces}), or
  * <li>the other has the same train number ({@link TrainNumber}) and leaves the station it ends at within
  * {@link #MAX_STOP_MINUTES}, or
  * <li>the other has the same number, starts at a station on its way and passes its last one, at the same times: two
@@ -31,9 +28,14 @@ import java.util.stream.IntStream;
  * </ul>
  * A number joins only trips of the feeds whose numbers name a train ({@link TrainNumberFeeds}), and in some countries
  * parts of one line only where the feed gives them one block. A trip does not run on as one that mostly goes back the
- * way it came, nor, under another number, as one that brings it back near its start. Nor does it by number where two
- * trains with that number leave (or arrive) at different times on the day: the number is then a line's; or where
- * another train of that number passes: the parts are then its connections.
+ * way it came, nor, under another number, as one that brings it back near its start ({@link WayForward}). Nor does it
+ * by number where two trains with that number leave (or arrive) at different times on the day: the number is then a
+ * line's; or where another train of that number passes: the parts are then its connections.
+ * <p>
+ * At a listed place the train is known to go on, so none of this rejects it: it takes the next trip's stops as far as
+ * they still lead on ({@link WayForward#stopsLeadingOn}: Sydney's City Circle ends at Central again, its T9 comes back
+ * near its start). As a ride further on would read as direct and hide a much faster change, the next trip then runs
+ * whole as well, and the joined train has a copy of its first stops.
  */
 @Slf4j
 final class ThroughTrainLinks {
@@ -44,33 +46,37 @@ final class ThroughTrainLinks {
     private static final int SAME_TIME_MINUTES = 2;
     // A line's trains leave further apart than two feeds' times of one train (up to 9 min, at Salzburg)
     private static final int SAME_TRAIN_MINUTES = 10;
-    // Of the shorter part's stations, how many the other part may pass too: a train may reverse and pass a few again
-    private static final double MAX_SHARED_STATIONS = 1.0 / 3;
-    // Of its way over the cut, how far a train at least gets from its start: one that turns round is another train. By
-    // number a real one gets as little as 0.39 (Praha-Kladno-Kralupy), Melbourne's trains that turn round up to 0.42
-    private static final double MIN_WAY_FORWARD = 0.35;
-    private static final double MIN_WAY_FORWARD_IN_SEAT = 0.45;
     private static final TrainNumberFeeds NUMBER_FEEDS = FeedRules.APP.numberFeeds();
 
     /**
      * A pair of the trips, by their places in the list, that the feed joins, with the days of the feed's own two
-     * trips: a merged trip may run on more.
+     * trips: a merged trip may run on more. {@code atPlace} as {@link SeatTransfers.Pair}'s.
      */
-    record SeatPair(int from, ServiceDays fromDays, int to, ServiceDays toDays) {}
+    record SeatPair(int from, ServiceDays fromDays, int to, ServiceDays toDays, boolean atPlace) {}
 
     /**
      * Trip {@code from} runs on as {@code to} on {@code days} (from's days): its first {@code keptStops} stops, then
-     * to's from stop {@code joinStop}, which is the same station, on.
+     * to's from stop {@code joinStop}, which is the same station, on. With {@code copiedStops} above 0 the joined train
+     * has only to's first that many stops, and to runs as a train of its own as well.
      */
-    record Link(int from, int to, int keptStops, int joinStop, int dayShift, ServiceDays days, String rule) {
+    record Link(int from, int to, int keptStops, int joinStop, int dayShift, ServiceDays days, String rule,
+                int copiedStops) {
 
         /** The start of a joined train: the trip from its first stop, which no other one runs on as. */
         static Link alone(int trip, ServiceDays days) {
-            return new Link(trip, trip, 0, 0, 0, days, "");
+            return new Link(trip, trip, 0, 0, 0, days, "", 0);
+        }
+
+        boolean isCopy() {
+            return copiedStops > 0;
+        }
+
+        private Link copying(int stops) {
+            return new Link(from, to, keptStops, joinStop, dayShift, days, rule, stops);
         }
 
         private Link on(ServiceDays newDays) {
-            return new Link(from, to, keptStops, joinStop, dayShift, newDays, rule);
+            return new Link(from, to, keptStops, joinStop, dayShift, newDays, rule, copiedStops);
         }
     }
 
@@ -78,6 +84,7 @@ final class ThroughTrainLinks {
     private record Cut(String number, int station, int arrivalSeconds, int departureSeconds) {}
 
     private final RailNetwork network;
+    private final WayForward way;
     private final List<Trip> trips;
     private final String[] numbers;
     // By trip the number of its train number, NOT_JOINING for a trip its number joins to no other
@@ -87,6 +94,7 @@ final class ThroughTrainLinks {
 
     private ThroughTrainLinks(List<Trip> trips, RailNetwork network) {
         this.network = network;
+        this.way = new WayForward(network);
         this.trips = trips;
         this.numbers = trips.parallelStream().map(ThroughTrainLinks::numberOf).toArray(String[]::new);
         this.numberIndexes = new int[numbers.length];
@@ -136,7 +144,7 @@ final class ThroughTrainLinks {
         Map<Link, Link> byPlace = new LinkedHashMap<>();
         for (Link link : links) {
             Link place = new Link(link.from(), link.to(), link.keptStops(), link.joinStop(), link.dayShift(),
-                    null, null);
+                    null, null, link.copiedStops());
             byPlace.merge(place, link, (known, same) -> known.on(known.days().union(same.days())));
         }
         return List.copyOf(byPlace.values());
@@ -145,13 +153,29 @@ final class ThroughTrainLinks {
     private List<Link> bySeatPairs(List<SeatPair> seatPairs) {
         List<Link> links = new ArrayList<>();
         for (SeatPair pair : seatPairs) {
-            boolean sameTrain = numbers[pair.from()] != null && numbers[pair.from()].equals(numbers[pair.to()]);
-            if (!sameTrain && turnsRound(trips.get(pair.from()), trips.get(pair.to()), MIN_WAY_FORWARD_IN_SEAT)) {
-                continue;
-            }
-            endToStart(pair.from(), pair.fromDays(), pair.to(), pair.toDays(), "seat").ifPresent(links::add);
+            (pair.atPlace() ? atPlace(pair) : inSeat(pair)).ifPresent(links::add);
         }
         return links;
+    }
+
+    private Optional<Link> inSeat(SeatPair pair) {
+        Trip first = trips.get(pair.from());
+        Trip second = trips.get(pair.to());
+        boolean sameTrain = numbers[pair.from()] != null && numbers[pair.from()].equals(numbers[pair.to()]);
+        if (!sameTrain && way.turnsRound(first, second, WayForward.MIN_IN_SEAT) || WayForward.goesBack(first, second)) {
+            return Optional.empty();
+        }
+        return endToStart(pair.from(), pair.fromDays(), pair.to(), pair.toDays(), "seat");
+    }
+
+    /** At a listed place the train goes on, with the next trip's stops as far as they lead on (class comment). */
+    private Optional<Link> atPlace(SeatPair pair) {
+        Trip second = trips.get(pair.to());
+        int leading = way.stopsLeadingOn(trips.get(pair.from()), second);
+        // The first stop is where they meet
+        if (leading < 2) return Optional.empty();
+        return endToStart(pair.from(), pair.fromDays(), pair.to(), pair.toDays(), "place")
+                .map(link -> leading == second.stopCount() ? link : link.copying(leading));
     }
 
     /** Pairs of the same number that end and start at one station, on the days where no other could be meant. */
@@ -172,8 +196,10 @@ final class ThroughTrainLinks {
         for (int first : ending) {
             for (int second : starting) {
                 if (first == second) continue;
-                endToStart(first, trips.get(first).days(), second, trips.get(second).days(), "number")
-                        .filter(link -> !turnsRound(trips.get(first), trips.get(second), MIN_WAY_FORWARD))
+                Trip next = trips.get(second);
+                endToStart(first, trips.get(first).days(), second, next.days(), "number")
+                        .filter(link -> !WayForward.goesBack(trips.get(first), next)
+                                && !way.turnsRound(trips.get(first), next, WayForward.MIN_BY_NUMBER))
                         .ifPresent(here::add);
             }
         }
@@ -297,8 +323,8 @@ final class ThroughTrainLinks {
         int stopMinutes = GtfsTime.waitSeconds(arrival, departure) / GtfsTime.SECONDS_PER_MINUTE;
         if (dayShift < 0 || stopMinutes > MAX_STOP_MINUTES) return Optional.empty();
         ServiceDays days = fromDays.intersect(toDays, dayShift);
-        if (days.isEmpty() || goesBack(first, second)) return Optional.empty();
-        return Optional.of(new Link(from, to, first.stopCount(), 0, dayShift, days, rule));
+        if (days.isEmpty()) return Optional.empty();
+        return Optional.of(new Link(from, to, first.stopCount(), 0, dayShift, days, rule, 0));
     }
 
     /** Pairs of the same number where the second starts on the way of the first and passes its last station. */
@@ -340,25 +366,8 @@ final class ThroughTrainLinks {
         if (days.isEmpty()) return Optional.empty();
         // Between the two shared stations, the feed with more stops has the train
         return Optional.of(first.stopCount() - 1 - stop > end
-                ? new Link(from, to, first.stopCount(), end, dayShift, days, "overlap")
-                : new Link(from, to, stop + 1, 0, dayShift, days, "overlap"));
-    }
-
-    private static boolean goesBack(Trip first, Trip second) {
-        Set<Integer> before = new HashSet<>();
-        for (int i = 0; i < first.stopCount() - 1; i++) before.add(first.station(i));
-        Set<Integer> after = new HashSet<>();
-        for (int i = 1; i < second.stopCount(); i++) after.add(second.station(i));
-        long shared = after.stream().filter(before::contains).count();
-        return shared > MAX_SHARED_STATIONS * Math.min(before.size(), after.size());
-    }
-
-    /** Whether the second trip brings the train back near where the first began, by whatever line. */
-    private boolean turnsRound(Trip first, Trip second, double minWayForward) {
-        Station start = network.station(first.station(0));
-        Station cut = network.station(second.station(0));
-        Station end = network.station(second.lastStation());
-        return start.metersTo(end) < minWayForward * (start.metersTo(cut) + cut.metersTo(end));
+                ? new Link(from, to, first.stopCount(), end, dayShift, days, "overlap", 0)
+                : new Link(from, to, stop + 1, 0, dayShift, days, "overlap", 0));
     }
 
     /** A joined train obeys the rule for rare trains like any other ({@link RareTrainFilter}). */
