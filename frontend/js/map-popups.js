@@ -1,5 +1,5 @@
 // The popups of both maps.
-import { Popup } from '../vendor/v2/maplibre-gl/maplibre-gl.mjs';
+import { Popup } from './map-loading.js';
 
 export const POPUP_MAX_WIDTH = '360px';
 const HOVER_LABEL_OFFSET_PX = 12;

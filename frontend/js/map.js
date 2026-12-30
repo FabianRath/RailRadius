@@ -1,4 +1,6 @@
-import { Map, Marker, LngLatBounds, NavigationControl } from '../vendor/v2/maplibre-gl/maplibre-gl.mjs';
+import {
+    loadMapLibrary, LngLatBounds, Map, mapIsReady, mapWillNotCome, Marker, NavigationControl, onMap
+} from './map-loading.js';
 import { MAP_STYLE_URL, MAP_CENTER, MAP_ZOOM } from './config.js';
 import { cssVar, escapeHtml, hasCoordinates } from './util.js';
 import { t } from './i18n.js';
@@ -32,19 +34,39 @@ let map;
 let startMarker = null;
 let placePopup = null;
 
-/** Adds a button under the zoom buttons, styled like them. */
+/** Adds a button under the zoom buttons, styled like them; until the map is there, it waits in its notice. */
 export function addMapButton(button) {
     const group = document.createElement('div');
     group.className = 'maplibregl-ctrl maplibregl-ctrl-group';
     group.append(button);
-    map.addControl({ onAdd: () => group, onRemove: () => group.remove() }, 'top-right');
+    document.getElementById('noMapButtons').append(group);
+    onMap(() => map.addControl({ onAdd: () => group, onRemove: () => group.remove() }, 'top-right'));
 }
 
 /**
- * railTiles: a promise of the rail tiles' TileJSON, or of null to keep OpenFreeMap's rail layers. stationLabel(stopId)
- * gives the name to show for a reachable station's dot.
+ * Loads MapLibre and draws the page's map; fails without WebGL or without the map's files and style. railTiles: a
+ * promise of the rail tiles' TileJSON, or of null to keep OpenFreeMap's rail layers. stationLabel(stopId) gives the
+ * name to show for a reachable station's dot.
  */
 export async function initMap(containerId, railTiles, stationLabel) {
+    try {
+        await loadMapLibrary();
+        await drawBaseMap(containerId);
+        const tileJson = await railTiles;
+        if (tileJson) addRailTiles(map, tileJson);
+        else emphasizeRailway(map);
+        applyBoardColors(map);
+        addStationLayers(map, stationLabel, addStationLabelLayers);
+        applyDataColors();
+    } catch (error) {
+        map?.remove();
+        mapWillNotCome();
+        throw error;
+    }
+    mapIsReady();
+}
+
+async function drawBaseMap(containerId) {
     // The licences require the credit; spelled out, its own (i) toggle can't be mistaken for the about button
     map = new Map({
         container: containerId, center: MAP_CENTER, zoom: MAP_ZOOM,
@@ -58,19 +80,26 @@ export async function initMap(containerId, railTiles, stationLabel) {
     // Rewritten before the first render, which already fetches the fonts its labels need
     map.setStyle(MAP_STYLE_URL, { transformStyle: (previous, next) => boardStyle(next) });
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
-    await map.once('load');
-    const tileJson = await railTiles;
-    if (tileJson) addRailTiles(map, tileJson);
-    else emphasizeRailway(map);
-    applyBoardColors(map);
-    addStationLayers(map, stationLabel, addStationLabelLayers);
-    applyDataColors();
+    await firstDrawing();
+}
+
+/** Until the first view is drawn; fails if the style can't be fetched, as 'load' would never come then. */
+function firstDrawing() {
+    return new Promise((resolve, reject) => {
+        const fail = ({ error }) => reject(error);
+        map.once('error', fail);
+        // From here on an error is one tile's or font's, which the map does without
+        map.once('style.load', () => map.off('error', fail));
+        map.once('load', resolve);
+    });
 }
 
 /** Re-reads every map colour from the CSS variables; call after the theme changed. */
 export function applyThemeColors() {
-    applyBoardColors(map);
-    applyDataColors();
+    onMap(() => {
+        applyBoardColors(map);
+        applyDataColors();
+    });
 }
 
 function applyDataColors() {
@@ -153,26 +182,30 @@ export function setStationLabels(labels) {
  * An HTML marker, so it stays above every dot and line drawn on the canvas.
  */
 export function setStartStation(station) {
-    startMarker?.remove();
-    startMarker = null;
-    if (!hasCoordinates(station.latitude, station.longitude)) return;
-    const element = document.createElement('div');
-    element.className = 'start-marker';
-    startMarker = new Marker({ element, anchor: 'center' })
-        .setLngLat([station.longitude, station.latitude])
-        .addTo(map);
+    onMap(() => {
+        startMarker?.remove();
+        startMarker = null;
+        if (!hasCoordinates(station.latitude, station.longitude)) return;
+        const element = document.createElement('div');
+        element.className = 'start-marker';
+        startMarker = new Marker({ element, anchor: 'center' })
+            .setLngLat([station.longitude, station.latitude])
+            .addTo(map);
+    });
 }
 
 /** Points are [lon, lat] pairs; cover ({ right } or { bottom }, in px) is the part of the map a panel lies over. */
 export function fitToPoints(points, cover = {}) {
     if (points.length === 0) return;
-    const bounds = points.reduce((b, p) => b.extend(p), new LngLatBounds(points[0], points[0]));
-    map.fitBounds(bounds, { padding: fitPadding(mapSize(), cover), maxZoom: FIT_MAX_ZOOM });
+    onMap(() => {
+        const bounds = points.reduce((b, p) => b.extend(p), new LngLatBounds(points[0], points[0]));
+        map.fitBounds(bounds, { padding: fitPadding(mapSize(), cover), maxZoom: FIT_MAX_ZOOM });
+    });
 }
 
 /** Moves straight to the bounds ([[west, south], [east, north]]), without the fly animation. */
 export function jumpToBounds(bounds) {
-    map.fitBounds(bounds, { padding: fitPadding(mapSize()), maxZoom: FIT_MAX_ZOOM, animate: false });
+    onMap(() => map.fitBounds(bounds, { padding: fitPadding(mapSize()), maxZoom: FIT_MAX_ZOOM, animate: false }));
 }
 
 function mapSize() {
@@ -182,7 +215,9 @@ function mapSize() {
 
 /** Flies to the position and shows html in a popup there, in place of the last one shown this way. */
 export function showPlace(lat, lon, html) {
-    placePopup?.remove();
-    map.flyTo({ center: [lon, lat], zoom: PLACE_ZOOM });
-    placePopup = openPopup(map, [lon, lat], html);
+    onMap(() => {
+        placePopup?.remove();
+        map.flyTo({ center: [lon, lat], zoom: PLACE_ZOOM });
+        placePopup = openPopup(map, [lon, lat], html);
+    });
 }

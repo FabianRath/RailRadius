@@ -16,12 +16,18 @@ function runWith(stored, languages) {
         navigator: { languages },
         setTimeout: () => {}
     });
-    return { theme: root.dataset.theme, hidden: classes.has('is-untranslated') };
+    return { theme: root.dataset.theme, hidden: classes.has('is-untranslated'),
+        introDismissed: classes.has('is-intro-dismissed') };
 }
 
 test('a stored dark theme is set before the modules load', () => {
     assert.equal(runWith({ 'railradius.theme': 'dark' }, ['en']).theme, 'dark');
     assert.equal(runWith({}, ['en']).theme, undefined);
+});
+
+test('a dismissed intro hint is left out before the first paint', () => {
+    assert.equal(runWith({ 'railradius.introHintDismissed': 'true' }, ['en']).introDismissed, true);
+    assert.equal(runWith({}, ['en']).introDismissed, false);
 });
 
 test('the page is hidden exactly when it will be translated', () => {

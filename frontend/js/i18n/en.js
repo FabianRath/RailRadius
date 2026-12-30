@@ -143,6 +143,8 @@ export default {
     'theme.toLight': 'Switch to light map',
     'theme.toDark': 'Switch to dark map',
     'map.legal': 'Legal notice & privacy',
+    'map.loading': 'Loading the map…',
+    'map.unavailable': 'The map can\'t be shown right now. Reached stations are listed instead.',
     'map.zoomIn': 'Zoom in',
     'map.zoomOut': 'Zoom out',
 

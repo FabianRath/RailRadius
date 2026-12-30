@@ -1,7 +1,7 @@
 // The list of reached stations (#252) in the journey column, opened from the station count in the top bar. Sorting
 // and filtering are in result-list-rules.js; picking a station opens its connection as a click on its dot does.
 import { listedStations, SORT_ORDERS } from './result-list-rules.js';
-import { isListShown, showStationList } from './station-details.js';
+import { isColumnShown, isListShown, showStationList } from './station-details.js';
 import {
     changesText, countryBadgeHtml, durationText, escapeHtml, transferLevel, untimedBadgeHtml
 } from './util.js';
@@ -35,6 +35,8 @@ let listed = [];
 // The names the rows were written with; they can load after a search
 let listedNames = null;
 let refreshTimer = null;
+// Without a map the list is the only view of the results, so each search's opens by itself (#420)
+let opensByItself = false;
 
 /** pickStation(stopId) opens the station's connection. */
 export function initResultList(pickStation) {
@@ -63,8 +65,19 @@ export function initResultList(pickStation) {
     moreButton.addEventListener('click', showMore);
 }
 
+/**
+ * For while there is no map: the list opens with each search's first stations, and at once with those reached, unless
+ * the column shows something already.
+ */
+export function openListByItself(on) {
+    opensByItself = on;
+    if (on && stations.size > 0 && !isColumnShown()) showStationList();
+}
+
 /** Takes the shown query's stations by stop id; the count opens the list only when there are any. */
 export function refreshResultList(reached) {
+    // The count is disabled until a search reaches its first stations
+    const first = countButton.disabled && reached.size > 0;
     stations = reached;
     countButton.disabled = reached.size === 0;
     // The bar shows the count and the list icon; a screen reader hears what the button does
@@ -78,6 +91,7 @@ export function refreshResultList(reached) {
     }
     if (!isListShown()) {
         stale = true;
+        if (first && opensByItself) showStationList();
         return;
     }
     if (refreshTimer) return;

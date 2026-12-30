@@ -15,6 +15,7 @@
     <link rel="modulepreload" href="js/main.js">
     <link rel="modulepreload" href="js/server-status.js">
     <link rel="modulepreload" href="js/map.js">
+    <link rel="modulepreload" href="js/map-loading.js">
     <link rel="modulepreload" href="js/map-base.js">
     <link rel="modulepreload" href="js/map-popups.js">
     <link rel="modulepreload" href="js/map-stations.js">
@@ -59,8 +60,6 @@
     <link rel="modulepreload" href="js/theme-rules.js">
     <link rel="modulepreload" href="js/i18n/en.js">
     <link rel="modulepreload" href="js/i18n/de.js">
-    <!-- The largest file, last, so the small modules are not queued behind it -->
-    <link rel="modulepreload" href="vendor/v2/maplibre-gl/maplibre-gl.mjs">
     <script type="module" src="js/main.js"></script>
 </head>
 <body>
@@ -82,7 +81,7 @@
                     <small id="searchCountry" class="board-country"></small>
                 </div>
                 <div id="stationResults" class="station-results"></div>
-                <div class="intro-hint" id="introHint" hidden>
+                <div class="intro-hint" id="introHint">
                     <p data-i18n="intro.hint">Pick a station and a number of changes: the map shows every station you can reach by train.</p>
                     <button type="button" class="board-close" id="introHintClose" aria-label="Dismiss hint"
                             data-i18n-aria-label="intro.dismiss">×</button>
@@ -205,9 +204,21 @@
 
         <main class="board-main">
             <div class="map-area">
+                <!-- Until the map is drawn over it (#420) -->
+                <div class="map-loading" id="mapLoading" data-i18n="map.loading">Loading the map…</div>
                 <div id="map"></div>
 
                 <div class="map-notices">
+                    <!-- Without a map: what it would have shown is listed, and its buttons wait here -->
+                    <div class="notice map-notice" id="mapNotice" role="status" hidden>
+                        <p data-i18n="map.unavailable">The map can't be shown right now. Reached stations are listed
+                            instead.</p>
+                        <div class="map-notice-actions">
+                            <div class="map-notice-buttons" id="noMapButtons"></div>
+                            <a href="legal.html" data-i18n-href="about.legalPage"
+                                data-i18n="map.legal">Legal notice &amp; privacy</a>
+                        </div>
+                    </div>
                     <div class="notice" id="updatingNotice" role="status" data-i18n="notice.updating" hidden>
                         Updating timetables. Search works again in a moment.
                     </div>
@@ -293,15 +304,15 @@
             </section>
         </main>
 
-        <!-- Hidden until about.js moves it into the map's controls, so it doesn't flash while the map loads -->
+        <!-- Hidden until about.js moves it to the map's buttons, so it doesn't flash at the page's foot -->
         <button type="button" class="about-open" id="aboutOpen" aria-label="About the data"
                 data-i18n-aria-label="about.open"
                 aria-haspopup="dialog" hidden><span data-icon="info"></span></button>
 
-        <!-- Hidden until theme.js moves it into the map's controls -->
+        <!-- Hidden until theme.js moves it to the map's buttons -->
         <button type="button" id="themeToggle" hidden></button>
 
-        <!-- Hidden until language.js moves it into the map's controls and lists the languages in the menu -->
+        <!-- Hidden until language.js moves it to the map's buttons and lists the languages in the menu -->
         <div class="language-pick" id="languagePicker" hidden>
             <button type="button" id="languageToggle" aria-expanded="false" aria-controls="languageMenu"
                     aria-label="Language" title="Language" data-i18n-aria-label="language.pick"

@@ -21,7 +21,7 @@ export function applyInitialLanguage() {
     document.documentElement.classList.remove('is-untranslated');
 }
 
-/** Adds the picker to the map controls; call after the map has loaded. */
+/** Adds the picker to the map controls. */
 export function initLanguagePicker() {
     const picker = document.getElementById('languagePicker');
     const toggle = document.getElementById('languageToggle');

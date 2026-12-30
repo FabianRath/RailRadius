@@ -13,7 +13,7 @@ async function vendorPath() {
 
 test('vendored assets use the versioned immutable path', async () => {
     const path = await vendorPath();
-    for (const file of ['index.html', 'js/map.js', 'css/tokens.css']) {
+    for (const file of ['index.html', 'js/map-loading.js', 'css/tokens.css']) {
         const text = await readFile(new URL(`../${file}`, import.meta.url), 'utf8');
         const used = text.match(/vendor\/[^'")\s]+/g);
 
@@ -24,6 +24,11 @@ test('vendored assets use the versioned immutable path', async () => {
 // Browsers that were on the site before it kept v1 without the embedder policy: a page with it refuses the map's worker
 test('no browser has kept the vendored assets without the headers the page needs', async () => {
     assert.notEqual(await vendorPath(), 'vendor/v1/');
+});
+
+// Two thirds of the page's bytes: the form works before them (#420)
+test('MapLibre stays out of the eager main module graph', async () => {
+    assert.deepEqual([...await moduleGraph()].filter(module => module.startsWith('vendor/')), []);
 });
 
 test('admin panel stays out of the eager main module graph', async () => {
@@ -38,8 +43,6 @@ async function moduleGraph() {
     const graph = new Set(['js/main.js']);
     // A Set's loop also visits what is added while it runs
     for (const module of graph) {
-        // The vendored bundle is minified and imports no other module
-        if (module.startsWith('vendor/')) continue;
         const text = await readFile(new URL(`../${module}`, import.meta.url), 'utf8');
         for (const [, path] of text.matchAll(/^(?:import|export)\s(?:[^;]*?\sfrom\s+)?'(\.[^']+)'/gm)) {
             graph.add(posix.join(posix.dirname(module), path));
