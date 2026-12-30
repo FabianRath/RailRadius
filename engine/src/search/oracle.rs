@@ -14,7 +14,7 @@ use super::random::Random;
 use super::search::{Path, Query, Rounds, Scratch};
 use super::tests::{STOPS_PER_TRIP, TODAY as LARGE_TODAY, columns, long_columns, run};
 use super::timetable::Timetable as Table;
-use crate::days::{HORIZON_DAYS, Horizon, Mode, PAST_DAYS, ServiceDays};
+use crate::days::{DAYS_PER_WEEK, HORIZON_DAYS, Horizon, Mode, PAST_DAYS, ServiceDays};
 use crate::result::ResultColumns;
 use crate::time::{NO_LEG, clock_change_days};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -70,6 +70,8 @@ struct Timetable {
     today: i32,
     // Whether the source says which trips have every time, as browser files do
     whole: bool,
+    // How many days from today on the reference looks at journeys of: after them all repeats
+    reference_days: i32,
 }
 
 impl Timetable {
@@ -80,7 +82,7 @@ impl Timetable {
 
     /// The days a journey can begin on.
     fn first_days(&self) -> std::ops::Range<i32> {
-        self.today..self.today + HORIZON_DAYS
+        self.today..self.today + self.reference_days
     }
 
     /// The days on which a journey can ride the train: also before today, if it runs past midnight (#445).
@@ -464,6 +466,7 @@ fn random_timetable(random: &mut Random) -> Timetable {
         horizon: Horizon::FourWeeks,
         today: TODAY,
         whole: false,
+        reference_days: HORIZON_DAYS,
     }
 }
 
@@ -738,8 +741,10 @@ fn varied(numbers: &mut Random, others: &mut Random, index: usize) -> Timetable 
         timetable.trains.iter_mut().filter_map(|train| train.days.as_mut()).flatten()
             .for_each(|day| *day += BEFORE_CLOCK_CHANGE);
     }
-    if index % 5 == 4 {
-        weekly(&mut timetable, others);
+    if index % 10 == 4 {
+        weekly(&mut timetable, MONDAY, others);
+    } else if index % 10 == 9 {
+        seasonal(&mut timetable, others);
     }
     let train = &timetable.trains[others.below(timetable.trains.len() as u64) as usize];
     if others.below(3) == 0 {
@@ -802,15 +807,42 @@ const PERIOD_DAYS: i32 = 9 * 6 * 7;
 
 /// Over the whole timetable from a Monday on, with trains that run on the same weekdays every week: a search over the
 /// first four weeks answers for it.
-fn weekly(timetable: &mut Timetable, others: &mut Random) {
-    (timetable.horizon, timetable.today) = (Horizon::WholeTimetable, MONDAY);
+fn weekly(timetable: &mut Timetable, monday: i32, others: &mut Random) {
+    (timetable.horizon, timetable.today) = (Horizon::WholeTimetable, monday);
     for train in &mut timetable.trains {
         let weekdays = [0b111_1111, 0b001_1111, 0b110_0000, 1 << others.below(7), others.below(128)];
         let weekdays = weekdays[others.below(5) as usize];
         if train.days.is_some() {
-            train.days = Some((MONDAY..MONDAY + PERIOD_DAYS)
-                .filter(|day| weekdays >> ((day - MONDAY) % 7) & 1 != 0).collect());
+            train.days = Some((monday..monday + PERIOD_DAYS)
+                .filter(|day| weekdays >> ((day - monday) % 7) & 1 != 0).collect());
         }
+    }
+}
+
+// Four weeks after MONDAY: no clocks change in the period that follows
+const SEASONAL_MONDAY: i32 = MONDAY + 28;
+
+/// As [`weekly`], but the trains of two phases of the clocks run in other halves of every period, so never on the same
+/// date, as the two parts of a zone's trains don't (#454). All run by day, so no change is over the night between the
+/// halves, which the masks of weekdays can't tell from any other. A train without calendar runs on all of its half: a
+/// change is checked against the one before it only, so a train of every date would join the halves.
+fn seasonal(timetable: &mut Timetable, others: &mut Random) {
+    weekly(timetable, SEASONAL_MONDAY, others);
+    timetable.reference_days = PERIOD_DAYS / 9;
+    let by_day = |seconds: &mut i32| {
+        if *seconds != NO_LEG {
+            *seconds = (DAY / 4 + i64::from(*seconds) % (DAY / 2)) as i32;
+        }
+    };
+    for train in &mut timetable.trains {
+        let phase = others.below(2) as i32;
+        train.quality = train.quality & 0b111 | [0, 0b1_0000][phase as usize];
+        let days = train.days.get_or_insert_with(|| (SEASONAL_MONDAY..SEASONAL_MONDAY + PERIOD_DAYS).collect());
+        days.retain(|day| (day - SEASONAL_MONDAY) / (3 * DAYS_PER_WEEK) % 2 == phase);
+        train.stops.iter_mut().for_each(|stop| {
+            by_day(&mut stop.arrival);
+            by_day(&mut stop.departure);
+        });
     }
 }
 
@@ -909,6 +941,7 @@ fn plain() -> Timetable {
         horizon: Horizon::FourWeeks,
         today: TODAY,
         whole: false,
+        reference_days: HORIZON_DAYS,
     }
 }
 
