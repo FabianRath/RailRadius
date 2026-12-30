@@ -53,6 +53,7 @@ record DailyTrains(double[] atStation, Map<IndexPair, Double> between) {
                     StopIds.source(store.tripId(trip)));
             for (int event = store.firstEvent(trip); event < store.endEvent(trip); event++) {
                 int station = store.station(event);
+                if (startsCopy(store, trip, event)) break;
                 if (lastTripAt[station] != trip) atStation[station] += perDay;
                 lastTripAt[station] = trip;
                 if (!store.hasLeg(event) || store.station(event + 1) == station) continue;
@@ -60,6 +61,12 @@ record DailyTrains(double[] atStation, Map<IndexPair, Double> between) {
             }
         }
         return new DailyTrains(atStation, between);
+    }
+
+    /** Whether a lap of a ring goes on here with its copy of the next one's stops ({@link RingLaps}). */
+    private static boolean startsCopy(TimetableStore store, int trip, int event) {
+        int first = store.firstEvent(trip);
+        return event > first && store.station(event) == store.station(first) && !store.access().mayBoard(event);
     }
 
     /** Per source the number of days on which any of its live trips runs, without those that run every day. */

@@ -20,7 +20,7 @@ import java.util.stream.Stream;
 final class ThroughTrains {
 
     private static final int MAX_PARTS = 8;
-    private static final String PART_SEPARATOR = "+";
+    static final String PART_SEPARATOR = "+";
 
     /** A part of a joined train: the trip from stop first to stop end, dayShift days after the first part's. */
     private record Section(Trip trip, int first, int end, int dayShift) {}
