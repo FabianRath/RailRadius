@@ -39,7 +39,8 @@ public final class TrackNetworkExtract {
             "light_rail", TrackNetwork.Kind.LIGHT_RAIL,
             "tram", TrackNetwork.Kind.TRAM,
             "subway", TrackNetwork.Kind.SUBWAY);
-    // A main or branch line under construction, as the rail tiles draw it (#129); not a new tram or metro line
+    // A main or branch line under construction, as the rail tiles draw it (#129); not a new tram or metro line, whose
+    // construction tag says so. Many railways have none (#358)
     private static final String CONSTRUCTION = "construction";
     private static final Set<String> CONSTRUCTION_OF = Set.of("rail", "narrow_gauge");
     private static final Set<String> CONSTRUCTION_USAGE = Set.of("main", "branch");
@@ -168,8 +169,8 @@ public final class TrackNetworkExtract {
         if (RUNNING_TRACK.contains(railway)) return Optional.of(TrackNetwork.Kind.RAIL);
         if (tags.containsKey(SERVICE)) return Optional.empty();
         if (CONSTRUCTION.equals(railway)) {
-            boolean line = CONSTRUCTION_OF.contains(tags.getOrDefault(CONSTRUCTION, ""))
-                    && CONSTRUCTION_USAGE.contains(tags.getOrDefault(USAGE, ""));
+            boolean line = CONSTRUCTION_USAGE.contains(tags.getOrDefault(USAGE, ""))
+                    && (!tags.containsKey(CONSTRUCTION) || CONSTRUCTION_OF.contains(tags.get(CONSTRUCTION)));
             return line ? Optional.of(TrackNetwork.Kind.CONSTRUCTION) : Optional.empty();
         }
         return Optional.ofNullable(RUNNING_ONLY.get(railway));
