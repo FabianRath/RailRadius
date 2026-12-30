@@ -249,7 +249,9 @@ body[data-variant="E"][data-page="graph"] .app { grid-area: three; }
 }
 .pp-fold:hover span { background: var(--accent); color: var(--on-accent); }
 /* ── The slide of A and E ── */
-/* Clicks go through to the page, so a quick visitor doesn't wait for it */
+/* Only the page slides. The browser would else show a picture of everything around it too, and the tabs under that
+   picture take no clicks until the slide is over */
+:root { view-transition-name: none; }
 ::view-transition { pointer-events: none; }
 ::view-transition-group(*) { animation-duration: 0.4s; }
 [data-unfolds="left"]::view-transition-old(pp-page) { animation: pp-to-left 0.4s cubic-bezier(0.3, 0, 0.2, 1) both; }

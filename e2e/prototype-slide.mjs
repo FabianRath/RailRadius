@@ -42,7 +42,12 @@ await Promise.all([
     })(),
     (async () => {
         const page = await open(LINK); await ready(page); await drawn(page); await page.waitForTimeout(1500);
-        for (const name of ['landscape', 'graph', 'search', 'graph', 'landscape']) { await page.click(`[data-goto="${name}"]`, { noWaitAfter: true }); await page.waitForTimeout(60); }
+        for (const name of ['landscape', 'graph', 'search', 'graph', 'landscape']) {
+            // Raw, as page.click() waits until the slide is over
+            const box = await page.locator(`[data-goto="${name}"]`).boundingBox();
+            await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+            await page.waitForTimeout(60);
+        }
         await page.waitForTimeout(1200);
         check('five quick clicks end on the last', await state(page), 'landscape landscape landscape');
         await page.evaluate(() => { history.back(); setTimeout(() => history.back(), 40); setTimeout(() => history.back(), 80); });
@@ -50,6 +55,23 @@ await Promise.all([
         check('three quick steps back', await state(page), 'graph graph graph');
         await page.goBack(); await page.waitForTimeout(800);
         check('and one more', await state(page), 'landscape landscape landscape');
+        const waits = await page.evaluate(async () => {
+            const tab = name => document.querySelector(`[data-goto="${name}"]`);
+            const times = [];
+            for (const pause of [50, 150, 250]) {
+                tab('search').click();
+                await new Promise(resolve => setTimeout(resolve, 900));
+                tab('landscape').click();
+                await new Promise(resolve => setTimeout(resolve, pause));
+                const clicked = performance.now();
+                tab('graph').click();
+                while (document.body.dataset.page !== 'graph') await new Promise(requestAnimationFrame);
+                times.push(Math.round(performance.now() - clicked));
+                await new Promise(resolve => setTimeout(resolve, 700));
+            }
+            return times;
+        });
+        console.log('      second click during the slide: next page starts after', waits.join(', '), 'ms');
     })(),
     (async () => {
         const page = await open(''); await page.waitForFunction(() => document.getElementById('searchInput').value !== '', null, { timeout: 20000 }); await drawn(page);

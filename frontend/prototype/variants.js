@@ -29,17 +29,32 @@ function navigation(shell, className) {
     return nav;
 }
 
+// A slide that still runs when the next page is asked for ends this much faster: the next one starts about 0.1 s after the click
+const HURRY = 6;
+let sliding = null;
+
+/** Brings the running slide to its end quickly: cutting it off would make the pages jump. */
+async function hurryOn() {
+    if (!sliding) return;
+    await sliding.ready.catch(() => {});
+    document.getAnimations()
+        .filter(animation => animation.effect?.pseudoElement?.startsWith('::view-transition'))
+        .forEach(animation => animation.updatePlaybackRate(HURRY));
+    await sliding.finished;
+}
+
 /** Slides the pages past each other, in the order of the navigation. Over once the new page is there, not once it rests. */
 async function slide(from, to, show) {
     if (!document.startViewTransition || calm()) {
         show();
         return;
     }
+    await hurryOn();
     document.documentElement.dataset.unfolds = NAMES.indexOf(to) > NAMES.indexOf(from) ? 'left' : 'right';
     // Not awaited inside: a view that still loads shows its picture meanwhile
     const transition = document.startViewTransition(() => { show(); });
-    // A switch during the slide ends it early, which is no error
-    transition.ready.catch(() => {});
+    sliding = transition;
+    transition.finished.finally(() => { if (sliding === transition) sliding = null; });
     await transition.updateCallbackDone;
 }
 
