@@ -175,7 +175,7 @@ final class GtfsTestFixtures {
     /** Like {@link #dataService(Path, TransitGraph, String...)}, parsing the feeds on feedParser. */
     static GtfsDataService dataService(Path tempDir, TransitGraph graph, Executor feedParser,
                                        String... feedFolders) throws IOException {
-        return dataService(tempDir, graph, reachabilityCache(graph), new GtfsFeedLoader(feedParser),
+        return dataService(tempDir, graph, reachabilityCache(graph), new GtfsFeedLoader(feedParser, Optional.empty()),
                 new GtfsLoadProgress(), countryLocator(), feedFolders);
     }
 
@@ -262,7 +262,7 @@ final class GtfsTestFixtures {
     }
 
     private static GtfsFeedLoader feedLoader() {
-        return new GtfsFeedLoader(PARALLEL_PARSE);
+        return new GtfsFeedLoader(PARALLEL_PARSE, Optional.empty());
     }
 
     /** The station sanity check that a {@link #dataService} or {@link #network} in tempDir reports to. */

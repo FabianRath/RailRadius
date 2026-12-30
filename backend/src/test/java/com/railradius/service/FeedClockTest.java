@@ -24,6 +24,19 @@ class FeedClockTest {
                 .singleElement().extracting(FeedClock.Part::shiftSeconds).isEqualTo(HOUR_SECONDS);
     }
 
+    // Such a trip moves by the amount of the build day, so its feed may be kept for that day only
+    @Test
+    void aServiceWithoutDaysOfItsOwnUsesTheBuildDay() {
+        for (ServiceDays days : List.of(ServiceDays.EVERY_DAY, ServiceDays.of(new BitSet(), WINTER_DAY))) {
+            FeedClock istanbul = new FeedClock(ZoneId.of("Europe/Istanbul"), WINTER_DAY);
+            istanbul.parts(days(WINTER_DAY), 0);
+            assertThat(istanbul.usedToday()).isFalse();
+
+            istanbul.parts(days, 0);
+            assertThat(istanbul.usedToday()).isTrue();
+        }
+    }
+
     @Test
     void aZoneWithoutSummerTimeSplitsItsServiceByTheAmount() {
         // Istanbul is UTC+3 all year: two hours ahead of Berlin in winter, one in summer

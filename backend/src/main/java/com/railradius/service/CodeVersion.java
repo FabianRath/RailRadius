@@ -14,6 +14,7 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
@@ -23,7 +24,8 @@ import java.util.regex.Pattern;
  * Names the code that a build tool runs, so a file it built is built again after a change to that code only: a hash of
  * the tool's class, of every class of ours it can reach and of the resource files those name, the names of the library
  * jars they use, and the Java version. Classes and resources are found through the constant pools, also in descriptors
- * and signatures, so none has to be listed by hand and a new helper is never forgotten.
+ * and signatures, so none has to be listed by hand and a new helper is never forgotten. It also names the code that
+ * parses a feed ({@link FeedKey}).
  */
 final class CodeVersion {
 
@@ -40,9 +42,16 @@ final class CodeVersion {
     }
 
     static String of(Class<?> tool) throws IOException {
+        return of(List.of(tool), Set.of());
+    }
+
+    /** Of several tools together, without the resources named in leftOut, whose caller names their content itself. */
+    static String of(List<Class<?>> tools, Set<String> leftOut) throws IOException {
         Set<String> files = new TreeSet<>();
         Set<String> jars = new TreeSet<>();
-        collect(tool, files, jars);
+        for (Class<?> tool : tools) collect(tool, files, jars);
+        files.removeAll(leftOut);
+        Class<?> tool = tools.getFirst();
         MessageDigest digest = ContentVersion.digest();
         for (String name : files) {
             digest.update(name.getBytes(StandardCharsets.UTF_8));

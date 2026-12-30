@@ -55,7 +55,9 @@ final class PlaceholderTrips {
             return agencyId != null && agencies.contains(agencyId);
         });
         log.info("  Dropped {} trips with placeholder times (placeholder-trips.txt)", before - trips.size());
-        if (!unknown.isEmpty()) log.warn("  placeholder-trips.txt names trips the feed lacks: {}", unknown);
+        if (!unknown.isEmpty()) {
+            FeedWarnings.warn(log, "  placeholder-trips.txt names trips the feed lacks: {}", unknown);
+        }
     }
 
     private Set<String> idsOf(String source, boolean agency) {

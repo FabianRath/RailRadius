@@ -87,7 +87,7 @@ record BuildInfo(Instant builtAt, String sourceHash, List<String> inputs, String
         return timeZones != null && !timeZones.equals(timeZonesHere());
     }
 
-    private static String timeZonesHere() {
+    static String timeZonesHere() {
         return ZoneRulesProvider.getVersions(GtfsTime.REFERENCE_ZONE.getId()).lastKey();
     }
 

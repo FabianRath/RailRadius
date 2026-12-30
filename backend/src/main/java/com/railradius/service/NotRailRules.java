@@ -119,7 +119,8 @@ final class NotRailRules {
         unknown.addAll(cutEdgeStops(source));
         unknown.removeAll(stopIds);
         if (!unknown.isEmpty()) {
-            log.warn("  {} stop(s) that not-rail rules name are not in the feed: {}", unknown.size(), unknown);
+            FeedWarnings.warn(log,
+                    "  {} stop(s) that not-rail rules name are not in the feed: {}", unknown.size(), unknown);
         }
     }
 

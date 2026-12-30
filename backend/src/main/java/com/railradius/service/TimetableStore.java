@@ -23,7 +23,7 @@ final class TimetableStore {
     private static final int BITS_PER_WORD = Long.SIZE;
     static final int NO_ROUTE_NAME = StringTable.NONE;
     /** Departure or arrival seconds of an event without a leg there. */
-    static final int NO_LEG = -1;
+    static final int NO_LEG = TripColumns.NO_LEG;
 
     /**
      * What a store is built of and keeps ({@link TimetableStoreBuilder}), except what it derives itself;

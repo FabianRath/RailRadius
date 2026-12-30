@@ -235,6 +235,20 @@ Measurements, Baselines and the search gate test of the first engine, the slowes
 count (#187), the steps of the compact search store (S18 to S23), and the loader before 2026-12-26 (#137), the
 sequential PBF reader (#142, #144) and the tile folder (#93 to #166).
 
+## Keeping parsed feeds (#417)
+
+Where a store is built again and again from the same zips, `railradius.gtfs.keep-parsed-feeds=true` keeps every parsed feed, so a build parses only what changed. `start.bat` sets it for the full data; everywhere else it is off, and the server's data refresh never keeps any. From the start of the app to the finished browser files, on the machine and the 100 zips of the next section, zips in the disk cache (2026-12-30, no other load; the stores were the same byte for byte):
+
+| Build | Without | With kept feeds |
+|---|---|---|
+| Nothing changed, or one small feed | 33 s | 16 s, or 25 s if the kept feeds have to come from the hard disk |
+| Great Britain, the largest feed, changed | 33 s | 32 s |
+| Every feed new, filling the folder | 33 s | 36 s |
+
+Every zip is still read once to tell whether it changed, so with the zips not in the disk cache expect no gain.
+
+The folder is `parsed/` beside the zips (`backend/data/gtfs/parsed`), about 350 MB for the 100 feeds and at most twice that. It can be deleted at any time; the next load then parses everything. To build once without it, start with `--railradius.gtfs.keep-parsed-feeds=false`.
+
 ## A store build in about 35 s (2026-12-26)
 
 The 100 zips of 24 December (4.4 GB), each build in a process of its own, zips in the disk cache unless noted, Ryzen 5 3600XT (6 cores, 12 threads), 16 GB, zips on a hard disk, compact object headers. Every build gave the same store, sanity report and browser files, byte for byte.
