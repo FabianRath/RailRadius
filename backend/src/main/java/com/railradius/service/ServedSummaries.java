@@ -2,6 +2,7 @@ package com.railradius.service;
 
 import com.railradius.dto.Coverage;
 import com.railradius.dto.StationLabel;
+import com.railradius.dto.TimetableEnd;
 import com.railradius.model.Station;
 import com.railradius.util.BestGzipOutputStream;
 import com.railradius.util.ContentVersion;
@@ -18,10 +19,12 @@ import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.lang.ref.WeakReference;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -67,10 +70,12 @@ public class ServedSummaries {
     public record JsonFile(byte[] json, byte[] gzipped, String version) {}
 
     // The graph they were built for, which a reload replaces as a whole; weakly, so that a replaced one can go
-    // stationNames by language of the name data, romanizedNames for any other language
+    // countryLastDays from CoverageService; stationNames by language of the name data, romanizedNames for any other
+    // language
     private record Summaries(WeakReference<ServedGraph> graph, Map<String, Object> stats,
-                             Map<NetworkMode, Coverage> coverages, Map<String, JsonFile> regionLabels,
-                             Map<String, JsonFile> stationNames, JsonFile romanizedNames) {}
+                             Map<NetworkMode, Map<String, Integer>> countryLastDays,
+                             Map<String, JsonFile> regionLabels, Map<String, JsonFile> stationNames,
+                             JsonFile romanizedNames) {}
 
     /**
      * Builds the summaries of the served graph off the caller's thread, so the first visitor after a start or reload
@@ -86,8 +91,28 @@ public class ServedSummaries {
         return current().stats();
     }
 
+    /** As of today: a country goes once its trains have run, also without a load of new data (#401). */
     public Coverage coverage(NetworkMode mode) {
-        return current().coverages().get(mode);
+        return CoverageService.on(transitGraph.todayEpochDay(), current().countryLastDays().get(mode));
+    }
+
+    /**
+     * Whether the trains the mode rides from the station have all run (#401), and whether those of its whole country
+     * have; empty for an unknown station.
+     */
+    public Optional<TimetableEnd> timetableEnd(String stationId, NetworkMode mode) {
+        ServedGraph served = transitGraph.served();
+        Station station = served.station(stationId);
+        if (station == null) return Optional.empty();
+        int today = transitGraph.todayEpochDay();
+        OptionalInt lastDay = TimetableEnds.from(served, stationId, mode, today);
+        if (lastDay.isEmpty() || lastDay.getAsInt() >= today) return Optional.of(new TimetableEnd());
+        Integer countryLastDay = current().countryLastDays().get(mode).get(station.getCountry());
+        boolean countryEnded = countryLastDay != null && countryLastDay < today;
+        return Optional.of(TimetableEnd.builder()
+                .lastDay(LocalDate.ofEpochDay(countryEnded ? countryLastDay : lastDay.getAsInt()))
+                .country(countryEnded ? station.getCountry() : null)
+                .build());
     }
 
     /**
@@ -155,7 +180,8 @@ public class ServedSummaries {
             stationNames.put(language, stationNamesFile(graph, localizer, language));
         }
         Summaries built = new Summaries(new WeakReference<>(graph), TransitGraph.statsOf(graph),
-                CoverageService.byMode(graph), regionLabels(graph, StationLabels.of(graph)), Map.copyOf(stationNames),
+                CoverageService.lastDays(graph, transitGraph.todayEpochDay()),
+                regionLabels(graph, StationLabels.of(graph)), Map.copyOf(stationNames),
                 stationNamesFile(graph, localizer, ROMANIZED_ONLY));
         summaries = built;
         log.info("Served summaries built in {} ms", System.currentTimeMillis() - startMs);

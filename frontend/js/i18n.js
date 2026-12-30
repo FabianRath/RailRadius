@@ -72,6 +72,11 @@ export function dateName(isoDate) {
     return formatUtc(new Date(isoDate), { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
+/** A date in full, e.g. "December 31, 2026" for "2026-12-31". */
+export function fullDateName(isoDate) {
+    return formatUtc(new Date(isoDate), { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
 /** A date's day and month, e.g. "Dec 4" for "2026-12-04". */
 export function dayMonthName(isoDate) {
     return formatUtc(new Date(isoDate), { day: 'numeric', month: 'short' });

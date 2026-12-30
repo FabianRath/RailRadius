@@ -63,6 +63,9 @@ export default {
 
     'status.journeyFailed': 'Could not load the journey to this station',
     'status.linkedStationMissing': 'Station from the link not found',
+    'status.countryTimetableEnded': '{country}: the timetable ended on {date}. We have no newer one yet.',
+    'status.stationTimetableEnded': 'Our timetable has no trains from this station after {date}.'
+        + ' Newer ones may be missing.',
     'status.searchFailed': 'Search failed: {reason}',
     'status.backendUnreachable': 'Search failed: backend not reachable',
     'status.cancelled': 'Cancelled',

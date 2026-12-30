@@ -29,7 +29,6 @@ class ServedSummariesTest {
 
         assertThat(summaries.stationLabels()).isSameAs(summaries.stationLabels());
         assertThat(summaries.stats()).isSameAs(summaries.stats());
-        assertThat(summaries.coverage(NetworkMode.LIVE)).isSameAs(summaries.coverage(NetworkMode.LIVE));
     }
 
     @Test
@@ -70,8 +69,8 @@ class ServedSummariesTest {
         assertThat(parse(labels.json())).isEqualTo(StationLabels.of(graph.served())).isNotEmpty();
         assertThat(labels.version()).isNotEqualTo(emptyLabels.version());
         assertThat(summaries.stats()).isEqualTo(TransitGraph.statsOf(graph.served()));
-        assertThat(summaries.coverage(NetworkMode.LIVE))
-                .isEqualTo(CoverageService.byMode(graph.served()).get(NetworkMode.LIVE));
+        assertThat(summaries.coverage(NetworkMode.LIVE).getCountries())
+                .isEqualTo(GtfsTestFixtures.countries(graph, NetworkMode.LIVE));
     }
 
     private static ServedSummaries summaries(TransitGraph graph) {

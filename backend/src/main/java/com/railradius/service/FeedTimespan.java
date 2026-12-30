@@ -5,6 +5,8 @@ import com.railradius.dto.OperatorEnd;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.OptionalInt;
+import java.util.stream.IntStream;
 
 /**
  * How long a feed's trains run: the days of its calendar, and its main rail operators that stop before the last one
@@ -21,6 +23,13 @@ record FeedTimespan(String source, FeedValidity validity, List<OperatorEnd> earl
     LocalDate trainsEnd() {
         return earlyEndingOperators.isEmpty()
                 ? validity.lastDay() : earlyEndingOperators.getFirst().getLastServiceDate();
+    }
+
+    /** The last day with a train, as an epoch day: buses can run on after it; empty if the feed has no trains. */
+    OptionalInt lastTrainDay() {
+        int firstDay = (int) validity.firstDay().toEpochDay();
+        return IntStream.range(0, trainsPerDay.size()).filter(day -> trainsPerDay.get(day) > 0)
+                .map(day -> firstDay + day).max();
     }
 
     /** The trains on the {@code dayCount} days from {@code from} on; none on days outside {@code validity}. */

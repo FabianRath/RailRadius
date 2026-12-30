@@ -7,6 +7,7 @@ import com.railradius.dto.Coverage;
 import com.railradius.dto.ReachableStation;
 import com.railradius.dto.RideListJourneyRequest;
 import com.railradius.dto.StationSearchResult;
+import com.railradius.dto.TimetableEnd;
 import com.railradius.model.Station;
 import com.railradius.service.BrowserDataManifest;
 import com.railradius.service.NetworkMode;
@@ -213,6 +214,13 @@ public class RailRadiusController {
     @GetMapping("/stations/{id}")
     public ResponseEntity<Station> getStation(@PathVariable String id) {
         return ResponseEntity.of(Optional.ofNullable(transitGraph.getStation(id)));
+    }
+
+    /** Why a search from the station may find nothing (#401): its trains have all run; 404 for an unknown one. */
+    @GetMapping("/stations/{id}/timetable-end")
+    public ResponseEntity<TimetableEnd> timetableEnd(@PathVariable String id,
+            @RequestParam(value = "mode", required = false) String mode) {
+        return ResponseEntity.of(servedSummaries.timetableEnd(id, NetworkMode.parse(mode)));
     }
     
     @GetMapping("/stats")

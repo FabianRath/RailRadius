@@ -1,5 +1,6 @@
-// The days a journey or one of its trains leaves on, as the connection panel says them, in the interface's language.
-import { dateName, dayMonthName, t, weekdayName } from './i18n.js';
+// The days a journey or one of its trains leaves on, as the connection panel says them, and the day a timetable ended, in
+// the interface's language.
+import { dateName, dayMonthName, fullDateName, regionName, t, weekdayName } from './i18n.js';
 import { HORIZONS } from './query.js';
 
 const WEEK_DAYS = 7;
@@ -140,6 +141,17 @@ export function showsTrainDays(station) {
 /** Whether a train of the journey has estimated days (#259). */
 export function hasEstimatedDays(station) {
     return station.legs?.some(leg => leg.daysEstimated === true) ?? false;
+}
+
+/**
+ * Why a search found nothing when the start's trains have all run (#401): the server's { lastDay (ISO), country }, the
+ * country only if its whole timetable has ended. Of a part of a country it claims less, as trains may still run there.
+ */
+export function timetableEndText({ lastDay, country }) {
+    const date = fullDateName(lastDay);
+    // The country first and by itself, as its name would need an article in a sentence ("the Netherlands", "die Türkei")
+    return country ? t('status.countryTimetableEnded', { country: regionName(country), date })
+        : t('status.stationTimetableEnded', { date });
 }
 
 function weekdayPattern(weekdays) {

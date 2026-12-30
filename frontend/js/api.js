@@ -63,6 +63,11 @@ export function fetchCoverage(mode) {
     return requestJson(`/api/coverage${modeParam('?', mode)}`);
 }
 
+/** Whether the station's timetable has run out in the mode (#401): { lastDay, country }, both null while it has not. */
+export function fetchTimetableEnd(stationId, mode) {
+    return requestJson(`/api/stations/${encodeURIComponent(stationId)}/timetable-end${modeParam('?', mode)}`);
+}
+
 /** Stations whose name contains the query and that the mode can start from (#280); the live network's without one. */
 export function searchStations(query, mode) {
     const params = `q=${encodeURIComponent(query)}&limit=${SEARCH_LIMIT}${modeParam('&', mode)}`;
