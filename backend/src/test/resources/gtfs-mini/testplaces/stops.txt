@@ -1,0 +1,11 @@
+stop_id,stop_name,stop_lat,stop_lon,parent_station
+PA,Places A,36.0000,43.0000,
+PB,Places B,36.0000,43.1000,
+PC,Places Central,36.0000,43.2000,
+PC1,Places Central,36.0000,43.2000,PC
+PC2,Places Central,36.0000,43.2000,PC
+PD,Places D,36.0000,43.3000,
+PE,Places E,36.0000,43.4000,
+PF,Places F,36.1000,43.2000,
+PG,Places G,36.0500,43.0200,
+PL,Places Lines,35.9000,43.2000,

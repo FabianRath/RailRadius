@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 /**
  * The live trains per average day at each station and between each two stations a train links without a stop between
@@ -63,10 +64,18 @@ record DailyTrains(double[] atStation, Map<IndexPair, Double> between) {
         return new DailyTrains(atStation, between);
     }
 
-    /** Whether a lap of a ring goes on here with its copy of the next one's stops ({@link RingLaps}). */
+    /**
+     * Whether the trip goes on from here with a copy of another's stops: a lap of a ring with the next one's
+     * ({@link RingLaps}), or a train at a listed place ({@link ThroughTrains}). Nobody boards in a copy.
+     */
     private static boolean startsCopy(TimetableStore store, int trip, int event) {
         int first = store.firstEvent(trip);
-        return event > first && store.station(event) == store.station(first) && !store.access().mayBoard(event);
+        if (event == first || store.access().mayBoard(event)) return false;
+        // A lap's copy begins where the lap did
+        if (store.station(event) == store.station(first)) return true;
+        if (!store.tripId(trip).contains(ThroughTrains.COPY_SEPARATOR)) return false;
+        // The last stop may read as one to board at, which matters to nobody
+        return IntStream.range(event, store.endEvent(trip) - 1).noneMatch(store.access()::mayBoard);
     }
 
     /** Per source the number of days on which any of its live trips runs, without those that run every day. */

@@ -46,7 +46,7 @@ class RareTrainFilterTest {
         TestNetwork network = networkOfTwoFeeds();
         addTrip(network, "long:T1", List.of("x:A", "x:B"), 0);
         addTrip(network, "short:T2", List.of("x:B", "x:C"), 1000);
-        network.built().addSeatTransfers(List.of(new SeatTransfers.Pair("long:T1", "short:T2")));
+        network.built().addSeatTransfers(List.of(new SeatTransfers.Pair("long:T1", "short:T2", false)));
 
         assertThatOneTrainRunsThroughB(network, "long:T1+short:T2");
     }

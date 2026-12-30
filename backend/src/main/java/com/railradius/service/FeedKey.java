@@ -34,8 +34,9 @@ final class FeedKey {
     // Each of their lines begins with the source it is for, or several with commas, and no other feed's parse reads it.
     // Any other resource of the code counts whole, for every feed
     static final Set<String> RULE_FILES = Set.of("feed-quality.txt", "not-rail.txt", "placeholder-trips.txt",
-            "route-types.txt", "station-name-rules.txt", "station-overrides.txt", "train-categories.txt",
-            "train-category-columns.txt", "train-name-rules.txt", "train-number-feeds.txt", "two-language-names.txt");
+            "route-types.txt", "station-name-rules.txt", "station-overrides.txt", "through-places.txt",
+            "train-categories.txt", "train-category-columns.txt", "train-name-rules.txt", "train-number-feeds.txt",
+            "two-language-names.txt");
     // The parser, and what writes and reads its result: with all that they reach
     static final List<Class<?>> CODE_ROOTS = List.of(FeedReader.class, ParsedFeedFile.class);
     // The cache itself: these classes and their nested ones only, as they reach into half the backend

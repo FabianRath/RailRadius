@@ -11,18 +11,22 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipFile;
 
-/** The pairs of a feed's rail trips between which passengers stay seated ({@code transfer_type} 4 in transfers.txt). */
+/**
+ * The pairs of a feed's rail trips between which passengers stay seated: as transfers.txt says
+ * ({@code transfer_type} 4), or at a listed place ({@link ThroughPlaces}).
+ */
 final class SeatTransfers {
 
     private static final String STAY_SEATED = "4";
     /** Between a trip's ID and the clock shift of one of its parts ({@link FeedClock}). */
     static final String PART_SEPARATOR = "@";
 
-    record Pair(String fromTripId, String toTripId) {}
+    /** {@code atPlace}: of a listed place, not of transfers.txt. */
+    record Pair(String fromTripId, String toTripId, boolean atPlace) {}
 
     private SeatTransfers() {}
 
-    /** The pairs by canonical trip ID. Empty without a transfers.txt, or with one that names no trips. */
+    /** The pairs of transfers.txt by canonical trip ID. Empty without one, or with one that names no trips. */
     static List<Pair> load(ZipFile zipFile, String source, Set<String> railTripIds) throws IOException {
         List<Pair> pairs = new ArrayList<>();
         try (GtfsCsvReader csv = GtfsCsvReader.open(zipFile, "transfers.txt")) {
@@ -34,7 +38,7 @@ final class SeatTransfers {
                 String from = csv.text(fromCol);
                 String to = csv.text(toCol);
                 if (railTripIds.contains(from) && railTripIds.contains(to)) {
-                    pairs.add(new Pair(StopIds.of(source, from), StopIds.of(source, to)));
+                    pairs.add(new Pair(StopIds.of(source, from), StopIds.of(source, to), false));
                 }
             }
         }
@@ -52,7 +56,8 @@ final class SeatTransfers {
         Map<String, List<String>> parts = tripIds.stream().filter(id -> id.contains(PART_SEPARATOR))
                 .collect(Collectors.groupingBy(id -> id.substring(0, id.lastIndexOf(PART_SEPARATOR))));
         return pairs.stream().flatMap(pair -> partsOf(pair.fromTripId(), tripIds, parts).stream()
-                .flatMap(from -> partsOf(pair.toTripId(), tripIds, parts).stream().map(to -> new Pair(from, to))))
+                .flatMap(from -> partsOf(pair.toTripId(), tripIds, parts).stream()
+                        .map(to -> new Pair(from, to, pair.atPlace()))))
                 .toList();
     }
 

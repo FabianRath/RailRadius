@@ -1,0 +1,3 @@
+agency_id,agency_name,agency_url,agency_timezone
+A1,Places Rail,https://testplaces.example,Europe/Vienna
+A2,Other Places Rail,https://testplaces.example,Europe/Vienna

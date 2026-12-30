@@ -27,6 +27,8 @@
 Zürich HB = 47.3782 8.5392
 München Hbf = 48.1402 11.5583
 Bern = 46.9491 7.4385
+Luzern = 47.0502 8.3102
+Langnau i.E. = 46.9392 7.7842
 Genève = 46.2089 6.1453
 Basel SBB = 47.5471 7.5892
 Lugano = 46.0055 8.9469
@@ -57,6 +59,7 @@ Berlin Hbf = 52.5256 13.3695
 Berlin Jungfernheide = 52.5305 13.2991
 Berlin Westhafen = 52.5361 13.3435
 Hamburg Hbf = 53.5527 10.0069
+Neu Wulmstorf = 53.4730 9.7884
 Köln Hbf = 50.9430 6.9587
 Dresden Hbf = 51.0406 13.7320
 Hannover Hbf = 52.3768 9.7410
@@ -224,6 +227,8 @@ Ottawa = 45.4164 -75.6517
 San Francisco 4th & King = 37.7764 -122.3944
 San Jose Diridon = 37.3299 -121.9025
 Sydney Central = -33.8825 151.2067
+Sydney Town Hall = -33.8735 151.2069
+Parramatta = -33.8175 151.0053
 Newcastle Interchange = -32.9248 151.7600
 Melbourne Southern Cross = -37.8184 144.9524
 Geelong = -38.1439 144.3548
@@ -274,6 +279,7 @@ Istanbul Söğütlüçeşme = 40.9907 29.0372
 # Switzerland
 Zürich HB - München Hbf: at most 3:55, at least 5 a day | EC, sbb.ch
 Zürich HB - Bern: at most 1:05, at least 30 a day | IC, sbb.ch
+Langnau i.E. - Luzern: at most 1:02, at least 12 a day | RE 7 through Wolhusen, sbb.ch
 Zürich HB - Genève: at most 2:55, at least 12 a day | IC, sbb.ch
 Zürich HB - Basel SBB: at most 1:05, at least 30 a day | IC/IR, sbb.ch
 Zürich HB - Lugano: at most 2:25, at least 12 a day | IC/EC through the Gotthard base tunnel, sbb.ch
@@ -313,6 +319,7 @@ Berlin Hbf - Frankfurt (Main) Hbf: at most 4:35, at least 12 a day | ICE, bahn.d
 Berlin Hbf - Dresden Hbf: at most 2:15, at least 10 a day | EC/IC, bahn.de
 Hamburg Hbf - München Hbf: at most 6:40, at least 8 a day | ICE, bahn.de
 Hamburg Hbf - Hannover Hbf: at most 1:35, at least 25 a day | ICE/IC, bahn.de
+Neu Wulmstorf - Hamburg Hbf: at most 0:42, at least 40 a day | S5 through Neugraben, bahn.de
 Hamburg-Altona - Westerland (Sylt): at most 3:40, at least 9 a day | RE 6, nah.sh
 Köln Hbf - Frankfurt Flughafen Fernbf: at most 1:10, at least 18 a day | ICE, bahn.de
 Frankfurt (Main) Hbf - Stuttgart Hbf: at most 1:45, at least 12 a day | ICE, bahn.de
@@ -496,6 +503,7 @@ Toronto Union - Montréal Central: at most 6:15, at least 4 a day | VIA, viarail
 Toronto Union - Ottawa: at most 5:30, at least 5 a day | VIA, viarail.ca
 San Francisco 4th & King - San Jose Diridon: at most 1:35, at least 40 a day | Caltrain, caltrain.com
 Sydney Central - Newcastle Interchange: at most 3:10, at least 18 a day | NSW TrainLink, transportnsw.info
+Parramatta - Sydney Town Hall: at most 0:35, at least 60 a day | T1 through Central, transportnsw.info
 Melbourne Southern Cross - Geelong: at most 1:20, at least 30 a day | V/Line, vline.com.au
 Seoul - Busan: at most 3:00, at least 35 a day | KTX, letskorail.com
 Shanghai Hongqiao - Beijing South: at most 6:15, at least 20 a day | CR, 12306.cn

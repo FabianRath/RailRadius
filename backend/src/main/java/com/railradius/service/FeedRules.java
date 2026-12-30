@@ -9,10 +9,11 @@ import java.util.zip.ZipFile;
 /** The per-feed rule files of the trips, read once. */
 record FeedRules(TrainCategories categories, FeedQualities qualities, RouteTypes routeTypes,
                  TwoLanguageNames twoLanguageNames, PlaceholderTrips placeholders, NotRailRules notRail,
-                 TrainNumberFeeds numberFeeds) {
+                 TrainNumberFeeds numberFeeds, ThroughPlaces throughPlaces) {
 
     static final FeedRules APP = new FeedRules(new TrainCategories(), new FeedQualities(), new RouteTypes(),
-            new TwoLanguageNames(), new PlaceholderTrips(), new NotRailRules(), new TrainNumberFeeds());
+            new TwoLanguageNames(), new PlaceholderTrips(), new NotRailRules(), new TrainNumberFeeds(),
+            new ThroughPlaces());
 
     /** As {@link RailTripReader#loadRailRoutes}. */
     Map<String, RailRoute> railRoutes(ZipFile zipFile, String source) throws IOException {
