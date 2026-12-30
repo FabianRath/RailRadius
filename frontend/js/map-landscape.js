@@ -31,6 +31,8 @@ export function createLandscapeMap(container, { style, home, loadTile, heightFac
     });
     bindLandscapeHover(landscape, labelAt);
     return {
+        // PROTOTYPE
+        map: landscape,
         updateHeight() {
             if (exaggeration !== null) applyHeight();
         },

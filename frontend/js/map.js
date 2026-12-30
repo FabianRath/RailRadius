@@ -194,6 +194,11 @@ export function setStartStation(station) {
     });
 }
 
+/** PROTOTYPE: the page's map, so the other pages can open at the same place; undefined before it is made. */
+export function pageMap() {
+    return map;
+}
+
 /** Points are [lon, lat] pairs; cover ({ right } or { bottom }, in px) is the part of the map a panel lies over. */
 export function fitToPoints(points, cover = {}) {
     if (points.length === 0) return;

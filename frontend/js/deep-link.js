@@ -18,7 +18,11 @@ export function readDeepLink() {
 
 /** Puts the search into the URL without a history entry, so the URL always shows the last search that ran. */
 export function writeDeepLink(stationId, query) {
-    history.replaceState(null, '', `${location.pathname}?${formatLink(stationId, query)}${location.hash}`);
+    // PROTOTYPE: a search keeps the shown variant and page
+    const current = new URLSearchParams(location.search);
+    const kept = ['variant', 'page'].filter(name => current.has(name)).map(name => `&${name}=${current.get(name)}`);
+    history.replaceState(history.state, '',
+        `${location.pathname}?${formatLink(stationId, query)}${kept.join('')}${location.hash}`);
 }
 
 /** The search in a URL's query string as { stationId, query }, or null without a start station. */

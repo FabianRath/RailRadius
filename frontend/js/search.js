@@ -174,6 +174,11 @@ export function isStationTyped() {
     return searchInput.value !== '';
 }
 
+/** PROTOTYPE: the picked station, so the other pages can start from it. */
+export function chosenStation() {
+    return chosen?.station ?? null;
+}
+
 /** Shows the station in the search field and selects it, as if it had been picked from the results. */
 export function setStation(station) {
     dropSearch();
