@@ -10,7 +10,7 @@ use crate::search::build::{Source, SourceTrip, StopBits, Times, window, window_o
 use crate::time::{NO_LEG, SECONDS_PER_MINUTE};
 
 /// The layout version the server writes (`BrowserDataFile.FORMAT_VERSION`).
-const FORMAT_VERSION: i32 = 9;
+const FORMAT_VERSION: i32 = 10;
 // How many of the last used profiles of each stop sequence a trip can name by their place
 const RECENT_PROFILES: usize = 8;
 const NO_TIME_CODE: u32 = 0;
@@ -53,6 +53,10 @@ pub struct PackedTrips<'a> {
     no_alighting: Longs<'a>,
     // A bit per event, unset for the rare departures
     regular_departure: Vec<u64>,
+    // Per station the least minutes of a change, and of one onto the departures with check-in, a bit per event
+    change_minutes: &'a [u8],
+    check_in_minutes: &'a [u8],
+    check_in: Vec<u64>,
     day_patterns: PackedDays<'a>,
     // Two bytes each
     trip_day_pattern: &'a [u8],
@@ -107,7 +111,13 @@ pub fn read(bytes: &[u8]) -> Result<PackedTrips<'_>, String> {
     let trip_day_pattern = reader.bytes()?;
     let trip_quality = reader.bytes()?;
     let regular_departure = regular_departures(reader.bytes()?, event_count);
+    let change_minutes = reader.bytes()?;
+    let check_in_minutes = reader.bytes()?;
+    let check_in = events(reader.bytes()?, event_count);
     reader.check_all_read()?;
+    if change_minutes.len() != stations.len() || check_in_minutes.len() != stations.len() {
+        return Err("Not a change time for each station".to_string());
+    }
     let pattern_count = VarInts::new(day_patterns.first_words).count();
     if VarInts::new(day_patterns.word_counts).count() != pattern_count {
         return Err("Not as many of each number as there are day patterns".to_string());
@@ -133,6 +143,9 @@ pub fn read(bytes: &[u8]) -> Result<PackedTrips<'_>, String> {
         no_boarding,
         no_alighting,
         regular_departure,
+        change_minutes,
+        check_in_minutes,
+        check_in,
         day_patterns,
         trip_day_pattern,
         trip_quality,
@@ -233,7 +246,16 @@ impl Source for PackedTrips<'_> {
             no_boarding: bits(&self.no_boarding),
             no_alighting: bits(&self.no_alighting),
             regular: window_of(&self.regular_departure, trip.first_event),
+            check_in: window_of(&self.check_in, trip.first_event),
         }
+    }
+
+    fn change_minutes(&self, station: usize) -> u8 {
+        self.change_minutes[station]
+    }
+
+    fn check_in_minutes(&self, station: usize) -> u8 {
+        self.check_in_minutes[station]
     }
 
     fn day_patterns(&self) -> impl Iterator<Item = ServiceDays> {
@@ -355,15 +377,20 @@ fn sequence_stations(codes: &[u8], count: usize, station_count: usize) -> Result
 
 /// Every event's bit but those of the rare departures, each given as the distance to the one before.
 fn regular_departures(rare_distances: &[u8], event_count: usize) -> Vec<u64> {
-    let mut regular = vec![!0; event_count.div_ceil(64)];
+    events(rare_distances, event_count).into_iter().map(|word| !word).collect()
+}
+
+/// A bit per event, set for those given, each as the distance to the one before.
+fn events(distances: &[u8], event_count: usize) -> Vec<u64> {
+    let mut events = vec![0u64; event_count.div_ceil(64)];
     let mut event = 0;
-    for distance in numbers(rare_distances) {
+    for distance in numbers(distances) {
         event += distance as usize;
-        if let Some(word) = regular.get_mut(event / 64) {
-            *word &= !(1 << (event % 64));
+        if let Some(word) = events.get_mut(event / 64) {
+            *word |= 1 << (event % 64);
         }
     }
-    regular
+    events
 }
 
 struct Profiles {

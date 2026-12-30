@@ -89,7 +89,8 @@ pub struct ServerSearch {
 
 /// Copies the server's store columns ([`railradius_timetable_build`] then builds from them): `trip_first_event`
 /// has one entry more than there are trips, the event columns one per event, `pattern_word_start` one more than
-/// there are day patterns. It only copies, so Java may hand it heap arrays without letting the GC run meanwhile.
+/// there are day patterns, the change and check-in minutes one per station. It only copies, so Java may hand it heap
+/// arrays without letting the GC run meanwhile.
 ///
 /// # Safety
 /// Each pointer points to as many values as its length says, and stays valid during the call.
@@ -105,6 +106,7 @@ pub unsafe extern "C" fn railradius_store_columns(
     pattern_first_word: *const i32, pattern_word_start: *const i32, pattern_count: i64,
     pattern_words: *const u64, pattern_words_len: i64,
     every_day_patterns: *const i32, every_day_len: i64,
+    change_minutes: *const u8, check_in_minutes: *const u8, check_in: *const u64, check_in_len: i64,
 ) -> *mut Columns {
     let copied_columns = guarded(|| {
         let trip_count = trip_bound_count - 1;
@@ -125,6 +127,9 @@ pub unsafe extern "C" fn railradius_store_columns(
                 trip_day_pattern: copied(trip_day_pattern, trip_count),
                 trip_quality: copied(trip_quality, trip_count),
                 regular_departure: copied(regular_departure, regular_departure_len),
+                change_minutes: copied(change_minutes, station_count),
+                check_in_minutes: copied(check_in_minutes, station_count),
+                check_in: copied(check_in, check_in_len),
             }
         })
     });
@@ -390,6 +395,7 @@ mod tests {
         let (trip_day_pattern, trip_quality, regular_departure) = ([0], [0u8], [0b11u64]);
         let (no_boarding, no_alighting) = ([0u64], [0u64]);
         let (first_words, word_start, every_day) = ([0], [0, 0], [0]);
+        let (change_minutes, check_in_minutes, check_in) = ([0u8; 2], [0u8; 2], [0u64]);
         // SAFETY: each pointer has the length passed with it
         unsafe {
             let columns = railradius_store_columns(2, trip_first_event.as_ptr(), 2, ev_station.as_ptr(),
@@ -398,7 +404,8 @@ mod tests {
                                                    trip_day_pattern.as_ptr(), trip_quality.as_ptr(),
                                                    regular_departure.as_ptr(), 1, first_words.as_ptr(),
                                                    word_start.as_ptr(), 1, [0u64; 0].as_ptr(), 0, every_day.as_ptr(),
-                                                   1);
+                                                   1, change_minutes.as_ptr(), check_in_minutes.as_ptr(),
+                                                   check_in.as_ptr(), 1);
             railradius_timetable_build(columns, b"live".as_ptr(), 4, b"4w".as_ptr(), 2, 20_000, 2)
         }
     }

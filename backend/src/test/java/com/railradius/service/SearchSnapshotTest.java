@@ -45,6 +45,7 @@ class SearchSnapshotTest {
                 List.of("alpha", "beta", "testamerica"),
                 List.of("alpha-fast-train", "beta"),
                 List.of("beta", "mu"),
+                List.of("channel"),
                 List.of("epsilon"),
                 List.of("eta"),
                 List.of("france", "switzerland"),

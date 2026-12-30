@@ -44,7 +44,8 @@ final class ParsedFeedFile {
     private record Details(Instant parsedAt, ParsedFeed.BuildDays days, List<FeedWarnings.Warning> warnings,
                            List<AppliedStationOverride> appliedOverrides, FeedTimespan timespan, int minRunningDays,
                            List<Station> stations, List<SeatTransfers.Pair> seatTransfers,
-                           List<RemovedStation> removed, LinkedHashMap<String, List<String>> translatedNames) {}
+                           List<RemovedStation> removed, LinkedHashMap<String, List<String>> translatedNames,
+                           Map<String, Integer> changeMinutes) {}
 
     private ParsedFeedFile() {
     }
@@ -55,7 +56,7 @@ final class ParsedFeedFile {
         feed.translatedNames().forEach((id, stationNames) -> names.put(id, List.copyOf(stationNames)));
         Details details = new Details(entry.parsedAt(), feed.days(), entry.warnings(), feed.appliedOverrides(),
                 feed.timespan().orElse(null), feed.minRunningDays(), feed.trips().stations(),
-                feed.trips().seatTransfers(), feed.removed(), names);
+                feed.trips().seatTransfers(), feed.removed(), names, feed.changeMinutes());
         try (BinaryBlocks.Writer out = new BinaryBlocks.Writer(file, FORMAT_VERSION, key)) {
             out.bytes(JSON.writeValueAsBytes(details));
             writeColumns(out, feed.trips().columns());
@@ -84,7 +85,7 @@ final class ParsedFeedFile {
             ParsedFeed feed = new ParsedFeed(details.appliedOverrides(), Optional.ofNullable(details.timespan()),
                     details.minRunningDays(),
                     new FeedTrips(details.stations(), columns, edges, details.seatTransfers()), details.removed(),
-                    names, details.days());
+                    names, details.changeMinutes(), details.days());
             return Optional.of(new Entry(feed, details.parsedAt(), details.warnings()));
         }
     }

@@ -1,0 +1,184 @@
+# today 2026-01-01
+## channel:CA maxTransfers 0
+channel:CA	0	0	channel:CA		every day	-
+channel:CG	0	32	channel:CA channel:CG	channel:CA 39480 channel:CG 41400	every day	-
+## channel:CA maxTransfers 1
+channel:CA	0	0	channel:CA		every day	-
+channel:CG	0	32	channel:CA channel:CG	channel:CA 39480 channel:CG 41400	every day	-
+## channel:CA maxTransfers 2
+channel:CA	0	0	channel:CA		every day	-
+channel:CG	0	32	channel:CA channel:CG	channel:CA 39480 channel:CG 41400	every day	-
+## channel:CA maxTransfers 3
+channel:CA	0	0	channel:CA		every day	-
+channel:CG	0	32	channel:CA channel:CG	channel:CA 39480 channel:CG 41400	every day	-
+## channel:CA maxTransfers 4
+channel:CA	0	0	channel:CA		every day	-
+channel:CG	0	32	channel:CA channel:CG	channel:CA 39480 channel:CG 41400	every day	-
+## channel:CA maxTransfers 5
+channel:CA	0	0	channel:CA		every day	-
+channel:CG	0	32	channel:CA channel:CG	channel:CA 39480 channel:CG 41400	every day	-
+## channel:CB maxTransfers 0
+channel:CA	0	36	channel:CB channel:CA	channel:CB 36240 channel:CA 38400	every day	-
+channel:CB	0	0	channel:CB		every day	-
+channel:CL	0	90	channel:CB channel:CL	channel:CB 37800 channel:CL 43200	every day	-
+## channel:CB maxTransfers 1
+channel:CA	0	36	channel:CB channel:CA	channel:CB 36240 channel:CA 38400	every day	-
+channel:CB	0	0	channel:CB		every day	-
+channel:CC	1	160	channel:CB channel:CL channel:CC	channel:CB 39600 channel:CL 45000 | channel:CL 46200 channel:CC 49200	every day	-
+channel:CG	1	86	channel:CB channel:CA channel:CG	channel:CB 36240 channel:CA 38400 | channel:CA 39480 channel:CG 41400	every day	-
+channel:CL	0	90	channel:CB channel:CL	channel:CB 37800 channel:CL 43200	every day	-
+## channel:CB maxTransfers 2
+channel:CA	0	36	channel:CB channel:CA	channel:CB 36240 channel:CA 38400	every day	-
+channel:CB	0	0	channel:CB		every day	-
+channel:CC	1	160	channel:CB channel:CL channel:CC	channel:CB 39600 channel:CL 45000 | channel:CL 46200 channel:CC 49200	every day	-
+channel:CG	1	86	channel:CB channel:CA channel:CG	channel:CB 36240 channel:CA 38400 | channel:CA 39480 channel:CG 41400	every day	-
+channel:CL	0	90	channel:CB channel:CL	channel:CB 37800 channel:CL 43200	every day	-
+## channel:CB maxTransfers 3
+channel:CA	0	36	channel:CB channel:CA	channel:CB 36240 channel:CA 38400	every day	-
+channel:CB	0	0	channel:CB		every day	-
+channel:CC	1	160	channel:CB channel:CL channel:CC	channel:CB 39600 channel:CL 45000 | channel:CL 46200 channel:CC 49200	every day	-
+channel:CG	1	86	channel:CB channel:CA channel:CG	channel:CB 36240 channel:CA 38400 | channel:CA 39480 channel:CG 41400	every day	-
+channel:CL	0	90	channel:CB channel:CL	channel:CB 37800 channel:CL 43200	every day	-
+## channel:CB maxTransfers 4
+channel:CA	0	36	channel:CB channel:CA	channel:CB 36240 channel:CA 38400	every day	-
+channel:CB	0	0	channel:CB		every day	-
+channel:CC	1	160	channel:CB channel:CL channel:CC	channel:CB 39600 channel:CL 45000 | channel:CL 46200 channel:CC 49200	every day	-
+channel:CG	1	86	channel:CB channel:CA channel:CG	channel:CB 36240 channel:CA 38400 | channel:CA 39480 channel:CG 41400	every day	-
+channel:CL	0	90	channel:CB channel:CL	channel:CB 37800 channel:CL 43200	every day	-
+## channel:CB maxTransfers 5
+channel:CA	0	36	channel:CB channel:CA	channel:CB 36240 channel:CA 38400	every day	-
+channel:CB	0	0	channel:CB		every day	-
+channel:CC	1	160	channel:CB channel:CL channel:CC	channel:CB 39600 channel:CL 45000 | channel:CL 46200 channel:CC 49200	every day	-
+channel:CG	1	86	channel:CB channel:CA channel:CG	channel:CB 36240 channel:CA 38400 | channel:CA 39480 channel:CG 41400	every day	-
+channel:CL	0	90	channel:CB channel:CL	channel:CB 37800 channel:CL 43200	every day	-
+## channel:CC maxTransfers 0
+channel:CC	0	0	channel:CC		every day	-
+## channel:CC maxTransfers 1
+channel:CC	0	0	channel:CC		every day	-
+## channel:CC maxTransfers 2
+channel:CC	0	0	channel:CC		every day	-
+## channel:CC maxTransfers 3
+channel:CC	0	0	channel:CC		every day	-
+## channel:CC maxTransfers 4
+channel:CC	0	0	channel:CC		every day	-
+## channel:CC maxTransfers 5
+channel:CC	0	0	channel:CC		every day	-
+## channel:CD maxTransfers 0
+channel:CD	0	0	channel:CD		every day	-
+## channel:CD maxTransfers 1
+channel:CD	0	0	channel:CD		every day	-
+## channel:CD maxTransfers 2
+channel:CD	0	0	channel:CD		every day	-
+## channel:CD maxTransfers 3
+channel:CD	0	0	channel:CD		every day	-
+## channel:CD maxTransfers 4
+channel:CD	0	0	channel:CD		every day	-
+## channel:CD maxTransfers 5
+channel:CD	0	0	channel:CD		every day	-
+## channel:CF maxTransfers 0
+channel:CD	0	115	channel:CF channel:CD	channel:CF 32700 channel:CD 39600	every day	-
+channel:CF	0	0	channel:CF		every day	-
+## channel:CF maxTransfers 1
+channel:CD	0	115	channel:CF channel:CD	channel:CF 32700 channel:CD 39600	every day	-
+channel:CF	0	0	channel:CF		every day	-
+## channel:CF maxTransfers 2
+channel:CD	0	115	channel:CF channel:CD	channel:CF 32700 channel:CD 39600	every day	-
+channel:CF	0	0	channel:CF		every day	-
+## channel:CF maxTransfers 3
+channel:CD	0	115	channel:CF channel:CD	channel:CF 32700 channel:CD 39600	every day	-
+channel:CF	0	0	channel:CF		every day	-
+## channel:CF maxTransfers 4
+channel:CD	0	115	channel:CF channel:CD	channel:CF 32700 channel:CD 39600	every day	-
+channel:CF	0	0	channel:CF		every day	-
+## channel:CF maxTransfers 5
+channel:CD	0	115	channel:CF channel:CD	channel:CF 32700 channel:CD 39600	every day	-
+channel:CF	0	0	channel:CF		every day	-
+## channel:CG maxTransfers 0
+channel:CG	0	0	channel:CG		every day	-
+## channel:CG maxTransfers 1
+channel:CG	0	0	channel:CG		every day	-
+## channel:CG maxTransfers 2
+channel:CG	0	0	channel:CG		every day	-
+## channel:CG maxTransfers 3
+channel:CG	0	0	channel:CG		every day	-
+## channel:CG maxTransfers 4
+channel:CG	0	0	channel:CG		every day	-
+## channel:CG maxTransfers 5
+channel:CG	0	0	channel:CG		every day	-
+## channel:CK maxTransfers 0
+channel:CB	0	120	channel:CK channel:CB	channel:CK 28800 channel:CB 36000	every day	-
+channel:CK	0	0	channel:CK		every day	-
+## channel:CK maxTransfers 1
+channel:CA	1	170	channel:CK channel:CB channel:CA	channel:CK 28800 channel:CB 36000 | channel:CB 36300 channel:CA 39000	every day	-
+channel:CB	0	120	channel:CK channel:CB	channel:CK 28800 channel:CB 36000	every day	-
+channel:CK	0	0	channel:CK		every day	-
+channel:CL	1	270	channel:CK channel:CB channel:CL	channel:CK 28800 channel:CB 36000 | channel:CB 39600 channel:CL 45000	every day	-
+## channel:CK maxTransfers 2
+channel:CA	1	170	channel:CK channel:CB channel:CA	channel:CK 28800 channel:CB 36000 | channel:CB 36300 channel:CA 39000	every day	-
+channel:CB	0	120	channel:CK channel:CB	channel:CK 28800 channel:CB 36000	every day	-
+channel:CC	2	340	channel:CK channel:CB channel:CL channel:CC	channel:CK 28800 channel:CB 36000 | channel:CB 39600 channel:CL 45000 | channel:CL 46200 channel:CC 49200	every day	-
+channel:CG	2	217	channel:CK channel:CB channel:CA channel:CG	channel:CK 28800 channel:CB 36000 | channel:CB 36300 channel:CA 39000 | channel:CA 39900 channel:CG 41820	every day	-
+channel:CK	0	0	channel:CK		every day	-
+channel:CL	1	270	channel:CK channel:CB channel:CL	channel:CK 28800 channel:CB 36000 | channel:CB 39600 channel:CL 45000	every day	-
+## channel:CK maxTransfers 3
+channel:CA	1	170	channel:CK channel:CB channel:CA	channel:CK 28800 channel:CB 36000 | channel:CB 36300 channel:CA 39000	every day	-
+channel:CB	0	120	channel:CK channel:CB	channel:CK 28800 channel:CB 36000	every day	-
+channel:CC	2	340	channel:CK channel:CB channel:CL channel:CC	channel:CK 28800 channel:CB 36000 | channel:CB 39600 channel:CL 45000 | channel:CL 46200 channel:CC 49200	every day	-
+channel:CG	2	217	channel:CK channel:CB channel:CA channel:CG	channel:CK 28800 channel:CB 36000 | channel:CB 36300 channel:CA 39000 | channel:CA 39900 channel:CG 41820	every day	-
+channel:CK	0	0	channel:CK		every day	-
+channel:CL	1	270	channel:CK channel:CB channel:CL	channel:CK 28800 channel:CB 36000 | channel:CB 39600 channel:CL 45000	every day	-
+## channel:CK maxTransfers 4
+channel:CA	1	170	channel:CK channel:CB channel:CA	channel:CK 28800 channel:CB 36000 | channel:CB 36300 channel:CA 39000	every day	-
+channel:CB	0	120	channel:CK channel:CB	channel:CK 28800 channel:CB 36000	every day	-
+channel:CC	2	340	channel:CK channel:CB channel:CL channel:CC	channel:CK 28800 channel:CB 36000 | channel:CB 39600 channel:CL 45000 | channel:CL 46200 channel:CC 49200	every day	-
+channel:CG	2	217	channel:CK channel:CB channel:CA channel:CG	channel:CK 28800 channel:CB 36000 | channel:CB 36300 channel:CA 39000 | channel:CA 39900 channel:CG 41820	every day	-
+channel:CK	0	0	channel:CK		every day	-
+channel:CL	1	270	channel:CK channel:CB channel:CL	channel:CK 28800 channel:CB 36000 | channel:CB 39600 channel:CL 45000	every day	-
+## channel:CK maxTransfers 5
+channel:CA	1	170	channel:CK channel:CB channel:CA	channel:CK 28800 channel:CB 36000 | channel:CB 36300 channel:CA 39000	every day	-
+channel:CB	0	120	channel:CK channel:CB	channel:CK 28800 channel:CB 36000	every day	-
+channel:CC	2	340	channel:CK channel:CB channel:CL channel:CC	channel:CK 28800 channel:CB 36000 | channel:CB 39600 channel:CL 45000 | channel:CL 46200 channel:CC 49200	every day	-
+channel:CG	2	217	channel:CK channel:CB channel:CA channel:CG	channel:CK 28800 channel:CB 36000 | channel:CB 36300 channel:CA 39000 | channel:CA 39900 channel:CG 41820	every day	-
+channel:CK	0	0	channel:CK		every day	-
+channel:CL	1	270	channel:CK channel:CB channel:CL	channel:CK 28800 channel:CB 36000 | channel:CB 39600 channel:CL 45000	every day	-
+## channel:CL maxTransfers 0
+channel:CC	0	50	channel:CL channel:CC	channel:CL 43800 channel:CC 46800	every day	-
+channel:CL	0	0	channel:CL		every day	-
+## channel:CL maxTransfers 1
+channel:CC	0	50	channel:CL channel:CC	channel:CL 43800 channel:CC 46800	every day	-
+channel:CL	0	0	channel:CL		every day	-
+## channel:CL maxTransfers 2
+channel:CC	0	50	channel:CL channel:CC	channel:CL 43800 channel:CC 46800	every day	-
+channel:CL	0	0	channel:CL		every day	-
+## channel:CL maxTransfers 3
+channel:CC	0	50	channel:CL channel:CC	channel:CL 43800 channel:CC 46800	every day	-
+channel:CL	0	0	channel:CL		every day	-
+## channel:CL maxTransfers 4
+channel:CC	0	50	channel:CL channel:CC	channel:CL 43800 channel:CC 46800	every day	-
+channel:CL	0	0	channel:CL		every day	-
+## channel:CL maxTransfers 5
+channel:CC	0	50	channel:CL channel:CC	channel:CL 43800 channel:CC 46800	every day	-
+channel:CL	0	0	channel:CL		every day	-
+## channel:CP maxTransfers 0
+channel:CF	0	60	channel:CP channel:CF	channel:CP 28800 channel:CF 32400	every day	-
+channel:CP	0	0	channel:CP		every day	-
+## channel:CP maxTransfers 1
+channel:CD	1	180	channel:CP channel:CF channel:CD	channel:CP 28800 channel:CF 32400 | channel:CF 32700 channel:CD 39600	every day	-
+channel:CF	0	60	channel:CP channel:CF	channel:CP 28800 channel:CF 32400	every day	-
+channel:CP	0	0	channel:CP		every day	-
+## channel:CP maxTransfers 2
+channel:CD	1	180	channel:CP channel:CF channel:CD	channel:CP 28800 channel:CF 32400 | channel:CF 32700 channel:CD 39600	every day	-
+channel:CF	0	60	channel:CP channel:CF	channel:CP 28800 channel:CF 32400	every day	-
+channel:CP	0	0	channel:CP		every day	-
+## channel:CP maxTransfers 3
+channel:CD	1	180	channel:CP channel:CF channel:CD	channel:CP 28800 channel:CF 32400 | channel:CF 32700 channel:CD 39600	every day	-
+channel:CF	0	60	channel:CP channel:CF	channel:CP 28800 channel:CF 32400	every day	-
+channel:CP	0	0	channel:CP		every day	-
+## channel:CP maxTransfers 4
+channel:CD	1	180	channel:CP channel:CF channel:CD	channel:CP 28800 channel:CF 32400 | channel:CF 32700 channel:CD 39600	every day	-
+channel:CF	0	60	channel:CP channel:CF	channel:CP 28800 channel:CF 32400	every day	-
+channel:CP	0	0	channel:CP		every day	-
+## channel:CP maxTransfers 5
+channel:CD	1	180	channel:CP channel:CF channel:CD	channel:CP 28800 channel:CF 32400 | channel:CF 32700 channel:CD 39600	every day	-
+channel:CF	0	60	channel:CP channel:CF	channel:CP 28800 channel:CF 32400	every day	-
+channel:CP	0	0	channel:CP		every day	-

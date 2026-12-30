@@ -33,6 +33,8 @@ struct Stop {
     /// Whether passengers may get on and off there
     may_board: bool,
     may_alight: bool,
+    /// Whether a change onto its departure takes the station's check-in
+    check_in: bool,
 }
 
 /// A train with the epoch days it runs on; None for a feed without calendar, whose trains run every day.
@@ -72,9 +74,19 @@ struct Timetable {
     whole: bool,
     // How many days from today on the reference looks at journeys of: after them all repeats
     reference_days: i32,
+    // Per station the least minutes of a change there, and of one onto its departures with check-in; empty for none
+    change_minutes: Vec<u8>,
+    check_in_minutes: Vec<u8>,
 }
 
 impl Timetable {
+    /// The least minutes a change onto the departure from the stop takes: the search's, or its station's.
+    fn least_wait(&self, stop: &Stop) -> i32 {
+        let of = |minutes: &[u8]| i32::from(minutes.get(stop.station).copied().unwrap_or(0));
+        let check_in = if stop.check_in { of(&self.check_in_minutes) } else { 0 };
+        self.min_wait_minutes.max(of(&self.change_minutes)).max(check_in)
+    }
+
     /// Whether a search in its mode rides the train.
     fn rides(&self, train: &Train) -> bool {
         self.mode == Mode::Theoretical || train.quality & 0b100 == 0
@@ -143,6 +155,9 @@ impl Timetable {
             trip_day_pattern: (0..self.trains.len() as i32).collect(),
             trip_quality: self.trains.iter().map(|train| train.quality).collect(),
             regular_departure: bits(|stop| stop.regular),
+            change_minutes: self.change_minutes.clone(),
+            check_in_minutes: self.check_in_minutes.clone(),
+            check_in: bits(|stop| stop.check_in),
         }
     }
 }
@@ -214,7 +229,7 @@ fn fastest(timetable: &Timetable, max_changes: usize) -> Vec<Vec<Option<i64>>> {
                     Some(0).filter(|_| station == timetable.start && day >= timetable.today)
                 } else {
                     let from = departure - i64::from(timetable.max_wait_minutes) * 60;
-                    let to = departure - i64::from(timetable.min_wait_minutes) * 60;
+                    let to = departure - i64::from(timetable.least_wait(&train.stops[stop])) * 60;
                     let first = arrivals[station].partition_point(|&(arrival, ..)| arrival < from);
                     arrivals[station][first..]
                         .iter()
@@ -309,7 +324,7 @@ fn journey(timetable: &Timetable, rides: &[Taken], station: usize) -> Result<(i6
             let shift_before = day_shift;
             let waits = |shift: i32| departure + i64::from(shift) * DAY - arrived;
             let fits = |shift: &i32| {
-                waits(*shift) >= i64::from(timetable.min_wait_minutes) * 60
+                waits(*shift) >= i64::from(timetable.least_wait(board)) * 60
                     && waits(*shift) <= i64::from(timetable.max_wait_minutes) * 60
             };
             day_shift = (day_shift - 9..=day_shift + 9).find(fits).ok_or("No wait within the limits")?;
@@ -441,6 +456,7 @@ fn random_timetable(random: &mut Random) -> Timetable {
                 regular: random.below(40) != 0,
                 may_board,
                 may_alight,
+                check_in: false,
             });
             seconds += 60 * (1 + random.below(slowest_hop) as i32) + half_minute(random);
         }
@@ -467,6 +483,23 @@ fn random_timetable(random: &mut Random) -> Timetable {
         today: TODAY,
         whole: false,
         reference_days: HORIZON_DAYS,
+        change_minutes: Vec::new(),
+        check_in_minutes: Vec::new(),
+    }
+}
+
+/// Stations that need more than the search's wait at a change, and in half of them some departures with check-in.
+fn add_change_times(timetable: &mut Timetable, others: &mut Random) {
+    let minutes = |others: &mut Random, most: u64| {
+        if others.below(2) == 0 { 0 } else { 1 + others.below(most) as u8 }
+    };
+    timetable.change_minutes = (0..timetable.stations).map(|_| minutes(others, 40)).collect();
+    if others.below(2) == 0 {
+        return;
+    }
+    timetable.check_in_minutes = (0..timetable.stations).map(|_| minutes(others, 90)).collect();
+    for stop in timetable.trains.iter_mut().flat_map(|train| &mut train.stops) {
+        stop.check_in = others.below(3) == 0 && timetable.check_in_minutes[stop.station] > 0;
     }
 }
 
@@ -532,18 +565,19 @@ fn clock(seconds: i32) -> String {
 }
 
 fn print(timetable: &Timetable) -> String {
-    let mut text = format!("start {}, wait {}-{} min, {:?}, {:?}, whole {}\n", timetable.start,
-                           timetable.min_wait_minutes, timetable.max_wait_minutes, timetable.mode, timetable.horizon,
-                           timetable.whole);
+    let mut text = format!("start {}, wait {}-{} min, {:?}, {:?}, whole {}, change {:?}, check-in {:?}\n",
+                           timetable.start, timetable.min_wait_minutes, timetable.max_wait_minutes, timetable.mode,
+                           timetable.horizon, timetable.whole, timetable.change_minutes, timetable.check_in_minutes);
     for train in &timetable.trains {
         let days = train.days.as_ref().map(|days| days.iter().map(|day| day - timetable.today).collect::<Vec<_>>());
         let days = days.map(|days| days.into_iter().take(40).collect::<Vec<_>>());
         text.push_str(&format!("  quality {} days {days:?}:", train.quality));
         for stop in &train.stops {
-            text.push_str(&format!("  {} {}/{}{}{}{}", stop.station, clock(stop.arrival), clock(stop.departure),
+            text.push_str(&format!("  {} {}/{}{}{}{}{}", stop.station, clock(stop.arrival), clock(stop.departure),
                                    if stop.regular { "" } else { "(rare)" },
                                    if stop.may_board { "" } else { "(no boarding)" },
-                                   if stop.may_alight { "" } else { "(no leaving)" }));
+                                   if stop.may_alight { "" } else { "(no leaving)" },
+                                   if stop.check_in { "(check-in)" } else { "" }));
         }
         text.push('\n');
     }
@@ -754,6 +788,9 @@ fn varied(numbers: &mut Random, others: &mut Random, index: usize) -> Timetable 
         let wait = 10 * others.below(2) as i32;
         (timetable.min_wait_minutes, timetable.max_wait_minutes) = (wait, wait);
     }
+    if others.below(3) == 0 {
+        add_change_times(&mut timetable, others);
+    }
     timetable
 }
 
@@ -942,13 +979,15 @@ fn plain() -> Timetable {
         today: TODAY,
         whole: false,
         reference_days: HORIZON_DAYS,
+        change_minutes: Vec::new(),
+        check_in_minutes: Vec::new(),
     }
 }
 
 /// A train that runs every day, with its stops' stations, arrivals and departures.
 fn daily(stops: &[(usize, i32, i32)]) -> Train {
     let stops = stops.iter().map(|&(station, arrival, departure)| {
-        Stop { station, arrival, departure, regular: true, may_board: true, may_alight: true }
+        Stop { station, arrival, departure, regular: true, may_board: true, may_alight: true, check_in: false }
     });
     Train { stops: stops.collect(), days: Some((TODAY..TODAY + HORIZON_DAYS).collect()), quality: 0 }
 }
@@ -1318,4 +1357,31 @@ fn the_days_of_a_later_train_of_the_service_day_before_count_for_the_day_after()
     // Not in the night in which the clocks change, 23 days after TODAY: 14 days are left of the 15, then 13 of the 14
     assert_eq!(minutes_shown_after_a_change(&[on_days(fast.clone(), 12..27)], slow), 100);
     assert_eq!(minutes_shown_after_a_change(&[on_days(fast, 13..27)], slow), 120);
+}
+
+/// Train 0 reaches station 1 at 09:00, where a change takes 15 minutes, and 45 onto a departure with check-in: too soon
+/// for the 09:10 to station 2 and for the 09:30 with check-in to station 3, not for the 09:50.
+#[test]
+fn a_change_takes_the_stations_minutes_and_onto_check_in_the_longer_ones() {
+    let clock = |hours: i32, minutes: i32| (hours * 60 + minutes) * 60;
+    let onward = |departs, to, arrives| daily(&[(1, NO_LEG, departs), (to, arrives, NO_LEG)]);
+    let mut trains = vec![
+        daily(&[(0, NO_LEG, clock(8, 0)), (1, clock(9, 0), NO_LEG)]),
+        onward(clock(9, 10), 2, clock(10, 0)),
+        onward(clock(9, 30), 3, clock(10, 0)),
+        onward(clock(9, 50), 3, clock(10, 30)),
+    ];
+    for train in &mut trains[2..] {
+        train.stops[0].check_in = true;
+    }
+    let timetable = Timetable { stations: 4, trains, change_minutes: vec![0, 15, 0, 0],
+                                check_in_minutes: vec![0, 45, 0, 0], ..plain() };
+    assert!(differences(&timetable, 1).is_empty());
+    for horizon in [Horizon::FourWeeks, Horizon::WholeTimetable] {
+        let table = timetable.table(horizon, &timetable.columns());
+        let mut scratch = Scratch::new(&table, 1);
+        run(&table, &mut scratch, timetable.query(1, None));
+        assert_eq!(scratch.path(2, 1).map(|path| path.minutes), None, "{horizon:?}");
+        assert_eq!(scratch.path(3, 1).map(|path| path.minutes), Some(150), "{horizon:?}");
+    }
 }

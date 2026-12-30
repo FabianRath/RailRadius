@@ -50,11 +50,13 @@ final class BrowserDataReader {
         int[] tripDayPattern = readTwoByteNumbers(in.bytes());
         byte[] tripQuality = in.bytes();
         long[] regularDeparture = regularDepartures(times.evDepSec(), in.bytes());
+        ChangeTimes changeTimes = new ChangeTimes(in.bytes(), in.bytes(),
+                events(times.evDepSec().length, in.bytes()));
         in.checkAllRead();
         StationTable stationTable = StationTable.of(stations.stream().map(Station::getId).toList());
         TimetableStore store = TimetableStore.of(withoutTripNames(stationTable,
                 tripFirstEvent, evStation, times.evDepSec(), times.evArrSec(), access, dayPatterns,
-                tripDayPattern, tripQuality), regularDeparture);
+                tripDayPattern, tripQuality), regularDeparture).withChangeTimes(changeTimes);
         return new BrowserData(stations, store, notice);
     }
 
@@ -133,6 +135,17 @@ final class BrowserDataReader {
     private static int[] readTwoByteNumbers(byte[] bytes) {
         ByteBuffer twoBytes = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
         return IntStream.range(0, bytes.length / Character.BYTES).map(i -> twoBytes.getChar()).toArray();
+    }
+
+    /** A bit for each event given as the distance to the one before. */
+    private static long[] events(int eventCount, byte[] distances) {
+        BitSet events = new BitSet(eventCount);
+        int event = 0;
+        for (int distance : VarIntReader.numbers(distances)) {
+            event += distance;
+            events.set(event);
+        }
+        return Arrays.copyOf(events.toLongArray(), Math.ceilDiv(eventCount, Long.SIZE));
     }
 
     /** Every event with a departure but the rare ones as a bit, as the store takes them. */

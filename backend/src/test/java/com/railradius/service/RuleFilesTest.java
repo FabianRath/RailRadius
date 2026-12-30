@@ -26,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 class RuleFilesTest {
 
     private static final Map<String, Class<?>> READERS = Map.ofEntries(
+            Map.entry("change-times.txt", ChangeTimeRules.class),
             Map.entry("feed-quality.txt", FeedQualities.class),
             Map.entry("not-rail.txt", NotRailRules.class),
             Map.entry("operator-short-names.txt", JoinedTrainInfo.class),

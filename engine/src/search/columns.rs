@@ -7,7 +7,8 @@ use super::build::{Source, SourceTrip, StopBits, Times, window_of};
 use crate::days::ServiceDays;
 
 /// The store's columns: trip `t` has the events `trip_first_event[t]` up to `trip_first_event[t + 1]`, each with its
-/// station and departure and arrival seconds ([`crate::time::NO_LEG`] without one), and bits per event.
+/// station and departure and arrival seconds ([`crate::time::NO_LEG`] without one), and bits per event. Each station
+/// has the least minutes of a change there, and of one onto its departures with check-in.
 #[cfg_attr(test, derive(Default))]
 pub struct Columns {
     pub station_count: usize,
@@ -23,6 +24,10 @@ pub struct Columns {
     pub trip_quality: Vec<u8>,
     // Departures that run regularly
     pub regular_departure: Vec<u64>,
+    pub change_minutes: Vec<u8>,
+    pub check_in_minutes: Vec<u8>,
+    // Departures with check-in
+    pub check_in: Vec<u64>,
 }
 
 /// The columns with each stop sequence once.
@@ -108,7 +113,16 @@ impl Source for ColumnsSource<'_> {
             no_boarding: window_of(&self.columns.no_boarding, trip.first_event),
             no_alighting: window_of(&self.columns.no_alighting, trip.first_event),
             regular: window_of(&self.columns.regular_departure, trip.first_event),
+            check_in: window_of(&self.columns.check_in, trip.first_event),
         }
+    }
+
+    fn change_minutes(&self, station: usize) -> u8 {
+        self.columns.change_minutes.get(station).copied().unwrap_or(0)
+    }
+
+    fn check_in_minutes(&self, station: usize) -> u8 {
+        self.columns.check_in_minutes.get(station).copied().unwrap_or(0)
     }
 
     fn day_patterns(&self) -> impl Iterator<Item = ServiceDays> {
