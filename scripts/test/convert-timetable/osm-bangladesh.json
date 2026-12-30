@@ -1,0 +1,7 @@
+{"elements": [
+  {"type": "node", "id": 1, "lat": 23.0, "lon": 90.0,
+    "tags": {"name": "আলফা", "name:en": "Alpha Railway Station", "railway": "station"}},
+  {"type": "node", "id": 2, "lat": 23.2, "lon": 90.0, "tags": {"name": "Beta Bazar Junction", "railway": "station"}},
+  {"type": "node", "id": 3, "lat": 23.6, "lon": 90.0,
+    "tags": {"name": "গামা", "name:en": "Gamma", "railway": "halt"}}
+]}
