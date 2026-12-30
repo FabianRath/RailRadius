@@ -12,6 +12,8 @@ use super::rides::Ride;
 use super::timetable::{KnownRides, Timetable};
 use super::window::Arrival;
 use crate::days::{DAYS_PER_WORD, Horizon};
+#[cfg(doc)]
+use crate::days::DayMoves;
 use crate::time::days_to_departure;
 
 /// A journey this much slower than the fastest can still be shown for a station, if it runs more often.
@@ -56,6 +58,17 @@ impl Timetable {
             left @ 0..DAYS_PER_WORD => (1 << left) - 1,
             _ => u64::MAX,
         }
+    }
+
+    /// A word of the dates on which the clocks change between a train that runs `day_shift` days after the journey's
+    /// first one and one that runs `waits_days` after that: no journey changes over that night ([`DayMoves`]).
+    fn dates_over_clock_change(&self, word: usize, day_shift: i32, waits_days: i32) -> u64 {
+        let earlier = day_shift + waits_days.min(0);
+        let first_date = (word as u32 * DAYS_PER_WORD) as i32;
+        self.clock_changes.iter()
+            .flat_map(|day| (1..=waits_days.abs()).map(move |days| day - earlier - days - first_date))
+            .filter(|date| (0..DAYS_PER_WORD as i32).contains(date))
+            .fold(0, |dates, date| dates | 1 << date)
     }
 
     /// On how many dates at least a journey with these days runs: over the whole timetable, days in common are not yet
@@ -176,7 +189,8 @@ impl Chooser {
             ride,
             word: word as u8,
             day_shift: before.day_shift + waits_days as i8,
-            dates: before.dates & self.known_rides.dates(table, boarded, left_at as usize, from_day),
+            dates: before.dates & self.known_rides.dates(table, boarded, left_at as usize, from_day)
+                & !table.dates_over_clock_change(word, i32::from(before.day_shift), waits_days),
         };
         self.known_dates[slot] = known;
         known

@@ -34,9 +34,8 @@ public enum SearchHorizon {
         return this == FOUR_WEEKS ? "4w" : "all";
     }
 
-    /** The days from today on that the horizon holds: those the search compares, and the journey shows. */
-    ServiceDays upcoming(ServiceDays days, int todayEpochDay) {
-        ServiceDays fromToday = days.from(todayEpochDay);
-        return this == FOUR_WEEKS ? fromToday.before(todayEpochDay + FOUR_WEEKS_DAYS) : fromToday;
+    /** The days up to the last one of the horizon, as of today: with those from today on, the ones the journey shows. */
+    ServiceDays upTo(ServiceDays days, int todayEpochDay) {
+        return this == FOUR_WEEKS ? days.before(todayEpochDay + FOUR_WEEKS_DAYS) : days;
     }
 }

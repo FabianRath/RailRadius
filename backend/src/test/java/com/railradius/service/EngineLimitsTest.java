@@ -108,7 +108,7 @@ class EngineLimitsTest {
     /** A trip that leaves its stops 0, 1, 2, … at these seconds, as soon as it has come there. */
     private static Trip trip(int... seconds) {
         TripColumns columns = new TripColumns();
-        columns.add("x:trip", new TripInfo(null, null, null), "R", null, DataQuality.EXACT.bits(false),
+        columns.add("x:trip", new TripInfo(null, null, null), "R", null, DataQuality.EXACT.bits(false, ClockPhase.TOGETHER),
                 ServiceDays.EVERY_DAY);
         for (int stop = 0; stop < seconds.length; stop++) {
             columns.addStop(stop, stop == 0 ? TimetableStore.NO_LEG : seconds[stop],

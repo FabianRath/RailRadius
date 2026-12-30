@@ -17,7 +17,7 @@ class TripColumnsTest {
         TripColumns columns = new TripColumns();
         for (int trip = 0; trip < MANY; trip++) {
             columns.add("x:Ü" + trip, new TripInfo("N" + trip % 7, null, "Operator"), "R" + trip % 3,
-                    trip % 2 == 0 ? "run" + trip : null, DataQuality.EXACT.bits(false), ServiceDays.EVERY_DAY);
+                    trip % 2 == 0 ? "run" + trip : null, DataQuality.EXACT.bits(false, ClockPhase.TOGETHER), ServiceDays.EVERY_DAY);
             for (int stop = 0; stop < 2 + trip % 4; stop++) columns.addStop(stop, trip, trip + 1, StopAccess.OPEN);
         }
 

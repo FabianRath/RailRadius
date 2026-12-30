@@ -2,6 +2,13 @@ package com.railradius.util;
 
 import org.junit.jupiter.api.Test;
 
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.Month;
+import java.time.temporal.TemporalAdjusters;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class GtfsTimeTest {
@@ -46,6 +53,23 @@ class GtfsTimeTest {
         assertThat(GtfsTime.diffMinutes(departure, arrival) + GtfsTime.diffMinutes(arrival, onwards)
                 + GtfsTime.diffMinutes(onwards, end)).isEqualTo(9);
         assertThat(GtfsTime.diffMinutes(GtfsTime.parseSeconds("23:59:30"), 30)).isEqualTo(1);
+    }
+
+    // The search engine takes the last Sundays of March and October (engine/src/time.rs): if the EU changes its rule,
+    // this fails with the first Java that knows, and the engine has to follow
+    @Test
+    void theClocksChangeOnTheLastSundaysOfMarchAndOctober() {
+        int first = (int) LocalDate.of(2026, 1, 1).toEpochDay();
+        int last = (int) LocalDate.of(2036, 12, 31).toEpochDay();
+
+        assertThat(GtfsTime.clockChangeDays(first, last).mapToObj(LocalDate::ofEpochDay))
+                .containsExactlyElementsOf(IntStream.rangeClosed(2026, 2036).boxed()
+                        .flatMap(year -> Stream.of(Month.MARCH, Month.OCTOBER).map(month -> LocalDate.of(year, month, 1)
+                                .with(TemporalAdjusters.lastInMonth(DayOfWeek.SUNDAY)))).toList());
+        int change = (int) LocalDate.of(2027, 3, 28).toEpochDay();
+        assertThat(GtfsTime.clockChangeDays(change, change)).containsExactly(change);
+        assertThat(GtfsTime.clockChangeDays(change + 1, change + 7)).isEmpty();
+        assertThat(GtfsTime.clockChangeDays(change - 7, change - 1)).isEmpty();
     }
 
     @Test

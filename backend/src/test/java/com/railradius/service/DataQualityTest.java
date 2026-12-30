@@ -77,10 +77,17 @@ class DataQualityTest {
     @Test
     void theTierFitsTheLowBitsAndTheThirdBitMarksATheoreticalTrip() {
         for (DataQuality quality : DataQuality.values()) {
-            assertThat(DataQuality.ofBits(quality.bits(false))).isEqualTo(quality);
-            assertThat(DataQuality.ofBits(quality.bits(true))).isEqualTo(quality);
-            assertThat(DataQuality.isTheoretical(quality.bits(false))).isFalse();
-            assertThat(DataQuality.isTheoretical(quality.bits(true))).isTrue();
+            assertThat(DataQuality.ofBits(quality.bits(false, ClockPhase.TOGETHER))).isEqualTo(quality);
+            assertThat(DataQuality.ofBits(quality.bits(true, ClockPhase.TOGETHER))).isEqualTo(quality);
+            assertThat(DataQuality.isTheoretical(quality.bits(false, ClockPhase.TOGETHER))).isFalse();
+            assertThat(DataQuality.isTheoretical(quality.bits(true, ClockPhase.TOGETHER))).isTrue();
+            for (ClockPhase phase : ClockPhase.values()) {
+                byte bits = quality.bits(true, phase);
+                assertThat(DataQuality.ofBits(bits)).isEqualTo(quality);
+                assertThat(DataQuality.isTheoretical(bits)).isTrue();
+                assertThat(DataQuality.phaseBits(bits)).isEqualTo(phase.ordinal());
+                assertThat(DataQuality.MANUAL.in(bits)).isEqualTo(DataQuality.MANUAL.bits(true, phase));
+            }
         }
     }
 

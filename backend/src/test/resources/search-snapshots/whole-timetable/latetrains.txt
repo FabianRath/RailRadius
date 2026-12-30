@@ -8,31 +8,31 @@ latetrains:Y1	0	0	latetrains:Y1		every day	-
 latetrains:Y2	0	30	latetrains:Y1 latetrains:Y2	latetrains:YT1 latetrains:Y1 1800 latetrains:Y2 3600	20454-20541	weekdays 1,2,3,4,5,6,7 of 88 days
 latetrains:Y4	1	150	latetrains:Y1 latetrains:Y2 latetrains:Y4	latetrains:YT1 latetrains:Y1 1800 latetrains:Y2 3600 | latetrains:YT2 latetrains:Y2 90600 latetrains:Y4 97200	20456,20463,20470,20477,20484,20491,20498,20505,20512,20519,20526,20533,20540	weekdays 6 of 13 days
 latetrains:Y6	0	120	latetrains:Y1 latetrains:Y6	latetrains:YT4 latetrains:Y1 72000 latetrains:Y6 79200	20454-20541	weekdays 1,2,3,4,5,6,7 of 88 days
-latetrains:Y7	1	360	latetrains:Y1 latetrains:Y6 latetrains:Y7	latetrains:YT5 latetrains:Y1 75600 latetrains:Y6 82800 | latetrains:YT5 latetrains:Y6 3600 latetrains:Y7 10800	20454-20540	weekdays 1,2,3,4,5,6,7 of 87 days
+latetrains:Y7	1	360	latetrains:Y1 latetrains:Y6 latetrains:Y7	latetrains:YT5 latetrains:Y1 75600 latetrains:Y6 82800 | latetrains:YT5 latetrains:Y6 3600 latetrains:Y7 10800	20454-20539	weekdays 1,2,3,4,5,6,7 of 86 days
 ## latetrains:Y1 maxTransfers 2
 latetrains:Y1	0	0	latetrains:Y1		every day	-
 latetrains:Y2	0	30	latetrains:Y1 latetrains:Y2	latetrains:YT1 latetrains:Y1 1800 latetrains:Y2 3600	20454-20541	weekdays 1,2,3,4,5,6,7 of 88 days
 latetrains:Y4	1	150	latetrains:Y1 latetrains:Y2 latetrains:Y4	latetrains:YT1 latetrains:Y1 1800 latetrains:Y2 3600 | latetrains:YT2 latetrains:Y2 90600 latetrains:Y4 97200	20456,20463,20470,20477,20484,20491,20498,20505,20512,20519,20526,20533,20540	weekdays 6 of 13 days
 latetrains:Y6	0	120	latetrains:Y1 latetrains:Y6	latetrains:YT4 latetrains:Y1 72000 latetrains:Y6 79200	20454-20541	weekdays 1,2,3,4,5,6,7 of 88 days
-latetrains:Y7	1	360	latetrains:Y1 latetrains:Y6 latetrains:Y7	latetrains:YT5 latetrains:Y1 75600 latetrains:Y6 82800 | latetrains:YT5 latetrains:Y6 3600 latetrains:Y7 10800	20454-20540	weekdays 1,2,3,4,5,6,7 of 87 days
+latetrains:Y7	1	360	latetrains:Y1 latetrains:Y6 latetrains:Y7	latetrains:YT5 latetrains:Y1 75600 latetrains:Y6 82800 | latetrains:YT5 latetrains:Y6 3600 latetrains:Y7 10800	20454-20539	weekdays 1,2,3,4,5,6,7 of 86 days
 ## latetrains:Y1 maxTransfers 3
 latetrains:Y1	0	0	latetrains:Y1		every day	-
 latetrains:Y2	0	30	latetrains:Y1 latetrains:Y2	latetrains:YT1 latetrains:Y1 1800 latetrains:Y2 3600	20454-20541	weekdays 1,2,3,4,5,6,7 of 88 days
 latetrains:Y4	1	150	latetrains:Y1 latetrains:Y2 latetrains:Y4	latetrains:YT1 latetrains:Y1 1800 latetrains:Y2 3600 | latetrains:YT2 latetrains:Y2 90600 latetrains:Y4 97200	20456,20463,20470,20477,20484,20491,20498,20505,20512,20519,20526,20533,20540	weekdays 6 of 13 days
 latetrains:Y6	0	120	latetrains:Y1 latetrains:Y6	latetrains:YT4 latetrains:Y1 72000 latetrains:Y6 79200	20454-20541	weekdays 1,2,3,4,5,6,7 of 88 days
-latetrains:Y7	1	360	latetrains:Y1 latetrains:Y6 latetrains:Y7	latetrains:YT5 latetrains:Y1 75600 latetrains:Y6 82800 | latetrains:YT5 latetrains:Y6 3600 latetrains:Y7 10800	20454-20540	weekdays 1,2,3,4,5,6,7 of 87 days
+latetrains:Y7	1	360	latetrains:Y1 latetrains:Y6 latetrains:Y7	latetrains:YT5 latetrains:Y1 75600 latetrains:Y6 82800 | latetrains:YT5 latetrains:Y6 3600 latetrains:Y7 10800	20454-20539	weekdays 1,2,3,4,5,6,7 of 86 days
 ## latetrains:Y1 maxTransfers 4
 latetrains:Y1	0	0	latetrains:Y1		every day	-
 latetrains:Y2	0	30	latetrains:Y1 latetrains:Y2	latetrains:YT1 latetrains:Y1 1800 latetrains:Y2 3600	20454-20541	weekdays 1,2,3,4,5,6,7 of 88 days
 latetrains:Y4	1	150	latetrains:Y1 latetrains:Y2 latetrains:Y4	latetrains:YT1 latetrains:Y1 1800 latetrains:Y2 3600 | latetrains:YT2 latetrains:Y2 90600 latetrains:Y4 97200	20456,20463,20470,20477,20484,20491,20498,20505,20512,20519,20526,20533,20540	weekdays 6 of 13 days
 latetrains:Y6	0	120	latetrains:Y1 latetrains:Y6	latetrains:YT4 latetrains:Y1 72000 latetrains:Y6 79200	20454-20541	weekdays 1,2,3,4,5,6,7 of 88 days
-latetrains:Y7	1	360	latetrains:Y1 latetrains:Y6 latetrains:Y7	latetrains:YT5 latetrains:Y1 75600 latetrains:Y6 82800 | latetrains:YT5 latetrains:Y6 3600 latetrains:Y7 10800	20454-20540	weekdays 1,2,3,4,5,6,7 of 87 days
+latetrains:Y7	1	360	latetrains:Y1 latetrains:Y6 latetrains:Y7	latetrains:YT5 latetrains:Y1 75600 latetrains:Y6 82800 | latetrains:YT5 latetrains:Y6 3600 latetrains:Y7 10800	20454-20539	weekdays 1,2,3,4,5,6,7 of 86 days
 ## latetrains:Y1 maxTransfers 5
 latetrains:Y1	0	0	latetrains:Y1		every day	-
 latetrains:Y2	0	30	latetrains:Y1 latetrains:Y2	latetrains:YT1 latetrains:Y1 1800 latetrains:Y2 3600	20454-20541	weekdays 1,2,3,4,5,6,7 of 88 days
 latetrains:Y4	1	150	latetrains:Y1 latetrains:Y2 latetrains:Y4	latetrains:YT1 latetrains:Y1 1800 latetrains:Y2 3600 | latetrains:YT2 latetrains:Y2 90600 latetrains:Y4 97200	20456,20463,20470,20477,20484,20491,20498,20505,20512,20519,20526,20533,20540	weekdays 6 of 13 days
 latetrains:Y6	0	120	latetrains:Y1 latetrains:Y6	latetrains:YT4 latetrains:Y1 72000 latetrains:Y6 79200	20454-20541	weekdays 1,2,3,4,5,6,7 of 88 days
-latetrains:Y7	1	360	latetrains:Y1 latetrains:Y6 latetrains:Y7	latetrains:YT5 latetrains:Y1 75600 latetrains:Y6 82800 | latetrains:YT5 latetrains:Y6 3600 latetrains:Y7 10800	20454-20540	weekdays 1,2,3,4,5,6,7 of 87 days
+latetrains:Y7	1	360	latetrains:Y1 latetrains:Y6 latetrains:Y7	latetrains:YT5 latetrains:Y1 75600 latetrains:Y6 82800 | latetrains:YT5 latetrains:Y6 3600 latetrains:Y7 10800	20454-20539	weekdays 1,2,3,4,5,6,7 of 86 days
 ## latetrains:Y2 maxTransfers 0
 latetrains:Y2	0	0	latetrains:Y2		every day	-
 latetrains:Y4	0	110	latetrains:Y2 latetrains:Y4	latetrains:YT2 latetrains:Y2 90600 latetrains:Y4 97200	20455,20462,20469,20476,20483,20490,20497,20504,20511,20518,20525,20532,20539	weekdays 5 of 13 days

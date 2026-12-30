@@ -47,7 +47,7 @@ public class AdminLandscapeView {
     private AdminLandscape build(ServedGraph served) {
         long startMs = System.currentTimeMillis();
         StationTable table = served.store().stations();
-        DailyTrains trains = DailyTrains.of(served.store(), served.feeds());
+        DailyTrains trains = DailyTrains.of(served.store(), served.feeds(), transitGraph.todayEpochDay());
         List<Station> stations = new ArrayList<>();
         List<StationPeak> peaks = new ArrayList<>();
         int[] position = new int[table.size()];

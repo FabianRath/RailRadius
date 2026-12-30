@@ -382,7 +382,7 @@ class ThroughTrainLinksTest {
     private Trip trip(String id, String number, String calls, ServiceDays days, int minRunningDays, byte firstAccess,
                       boolean theoretical) {
         List<String[]> parsed = Arrays.stream(calls.split(", ")).map(call -> call.split(" ")).toList();
-        int index = columns.add(id, new TripInfo(number, null, null), "R", null, DataQuality.EXACT.bits(theoretical),
+        int index = columns.add(id, new TripInfo(number, null, null), "R", null, DataQuality.EXACT.bits(theoretical, ClockPhase.TOGETHER),
                 days);
         for (int i = 0; i < parsed.size(); i++) {
             columns.addStop(station(parsed.get(i)[0]),

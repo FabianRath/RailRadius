@@ -108,7 +108,7 @@ final class ThroughTrains {
         String tripId = sections.stream().map(section -> section.trip().tripId())
                 .collect(Collectors.joining(PART_SEPARATOR));
         int index = joinedTrips.add(tripId, info(sections), first.routeName(), null,
-                quality.bits(first.isTheoretical()), days);
+                quality.in(first.qualityBits()), days);
         addStops(index, sections);
         return new Trip(joinedTrips, index, minRunningDays);
     }

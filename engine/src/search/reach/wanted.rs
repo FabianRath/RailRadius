@@ -124,7 +124,7 @@ impl Turn {
                     break;
                 }
                 let days = departures.days(arrival + limits.min_wait, arrival + limits.max_wait);
-                *waited |= table.horizon.moved(days, -day_shift);
+                *waited |= table.day_moves.moved(days, -day_shift);
             }
         }
         for ((&(position, place), &(_, days)), &waited) in self.places.iter().zip(&self.arrivals).zip(&self.waited) {

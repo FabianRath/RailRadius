@@ -38,17 +38,19 @@ record DailyTrains(double[] atStation, Map<IndexPair, Double> between) {
         }
     }
 
-    static DailyTrains of(TimetableStore store, List<FeedTimespan> feeds) {
+    /** Counts the days from today on: of those before it, a store only holds the night trains' ({@link PastDays}). */
+    static DailyTrains of(TimetableStore store, List<FeedTimespan> feeds, int todayEpochDay) {
         Map<String, Integer> endBySource = new HashMap<>();
         feeds.forEach(feed -> endBySource.put(feed.source(), (int) feed.validity().lastDay().toEpochDay() + 1));
-        Map<String, Integer> feedDayCounts = feedDayCounts(store, endBySource);
+        Map<String, Integer> feedDayCounts = feedDayCounts(store, endBySource, todayEpochDay);
         double[] atStation = new double[store.stations().size()];
         int[] lastTripAt = new int[atStation.length];
         Arrays.fill(lastTripAt, NO_TRIP);
         Map<IndexPair, Double> between = new HashMap<>();
         for (int trip = 0; trip < store.tripCount(); trip++) {
             if (!store.ridesIn(NetworkMode.LIVE, trip)) continue;
-            double perDay = perDay(store, trip, feedDayCounts, endBySource);
+            double perDay = perDay(days(store, trip, endBySource, todayEpochDay), feedDayCounts,
+                    StopIds.source(store.tripId(trip)));
             for (int event = store.firstEvent(trip); event < store.endEvent(trip); event++) {
                 int station = store.station(event);
                 if (lastTripAt[station] != trip) atStation[station] += perDay;
@@ -61,10 +63,11 @@ record DailyTrains(double[] atStation, Map<IndexPair, Double> between) {
     }
 
     /** Per source the number of days on which any of its live trips runs, without those that run every day. */
-    private static Map<String, Integer> feedDayCounts(TimetableStore store, Map<String, Integer> endBySource) {
+    private static Map<String, Integer> feedDayCounts(TimetableStore store, Map<String, Integer> endBySource,
+                                                      int todayEpochDay) {
         Map<String, ServiceDays> feedDays = new HashMap<>();
         for (int trip = 0; trip < store.tripCount(); trip++) {
-            ServiceDays days = days(store, trip, endBySource);
+            ServiceDays days = days(store, trip, endBySource, todayEpochDay);
             if (days == ServiceDays.EVERY_DAY || !store.ridesIn(NetworkMode.LIVE, trip)) continue;
             feedDays.merge(StopIds.source(store.tripId(trip)), days, ServiceDays::union);
         }
@@ -73,17 +76,16 @@ record DailyTrains(double[] atStation, Map<IndexPair, Double> between) {
         return counts;
     }
 
-    private static double perDay(TimetableStore store, int trip, Map<String, Integer> feedDayCounts,
-                                 Map<String, Integer> endBySource) {
-        ServiceDays days = days(store, trip, endBySource);
+    private static double perDay(ServiceDays days, Map<String, Integer> feedDayCounts, String source) {
         if (days == ServiceDays.EVERY_DAY) return 1;
         if (days.isEmpty()) return 0;
-        return (double) days.dayCount() / feedDayCounts.get(StopIds.source(store.tripId(trip)));
+        return (double) days.dayCount() / feedDayCounts.get(source);
     }
 
-    /** The trip's days up to its feed's last one; endBySource has the epoch day after that. */
-    private static ServiceDays days(TimetableStore store, int trip, Map<String, Integer> endBySource) {
-        ServiceDays days = store.dayPatterns().days(store.dayPattern(trip));
+    /** The trip's days from today on up to its feed's last one; endBySource has the epoch day after that. */
+    private static ServiceDays days(TimetableStore store, int trip, Map<String, Integer> endBySource,
+                                    int todayEpochDay) {
+        ServiceDays days = store.dayPatterns().days(store.dayPattern(trip)).from(todayEpochDay);
         Integer end = endBySource.get(StopIds.source(store.tripId(trip)));
         return end == null ? days : days.before(end);
     }

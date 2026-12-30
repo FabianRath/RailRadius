@@ -86,7 +86,7 @@ final class TestNetwork {
                 .orElseGet(() -> Station.builder().id(id).name(id).build())).toList();
         TripColumns columns = new TripColumns();
         String routeName = trip.legs().isEmpty() ? null : trip.legs().getFirst().routeName();
-        columns.add(tripId, trip.info(), routeName, null, trip.quality().bits(false),
+        columns.add(tripId, trip.info(), routeName, null, trip.quality().bits(false, ClockPhase.TOGETHER),
                 services.getOrDefault(trip.serviceId(), ServiceDays.EVERY_DAY));
         StationEdges edges = new StationEdges();
         Optional<Leg> arriving = Optional.empty();

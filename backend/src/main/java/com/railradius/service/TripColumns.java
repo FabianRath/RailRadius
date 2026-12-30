@@ -331,7 +331,7 @@ final class TripColumns {
 
     /** Of what {@link #isAlike} compares. */
     int alikeHash(int trip) {
-        int hash = DataQuality.isTheoretical(quality[trip]) ? 1 : 0;
+        int hash = DataQuality.group(quality[trip]);
         for (int stop = firstStop[trip]; stop < firstStop[trip + 1]; stop++) {
             hash = 31 * (31 * (31 * hash + station[stop]) + arrival[stop]) + departure[stop];
         }
@@ -339,8 +339,8 @@ final class TripColumns {
     }
 
     /**
-     * Whether the trip has the same stations, access and times as the other one, and both or neither are only for the
-     * theoretical mode ({@link NetworkMode}).
+     * Whether the trip has the same stations, access and times as the other one, and both are of one
+     * {@link DataQuality#group}.
      */
     boolean isAlike(int trip, TripColumns other, int otherTrip) {
         int from = firstStop[trip];
@@ -351,6 +351,6 @@ final class TripColumns {
                 && Arrays.equals(departure, from, to, other.departure, otherFrom, otherTo)
                 && Arrays.equals(arrival, from, to, other.arrival, otherFrom, otherTo)
                 && Arrays.equals(access, from, to, other.access, otherFrom, otherTo)
-                && DataQuality.isTheoretical(quality[trip]) == DataQuality.isTheoretical(other.quality[otherTrip]);
+                && DataQuality.group(quality[trip]) == DataQuality.group(other.quality[otherTrip]);
     }
 }

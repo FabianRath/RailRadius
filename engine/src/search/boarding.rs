@@ -11,7 +11,7 @@ use super::rides::{Boarding, LastRides, Ride};
 use super::state::{At, TripStates};
 use super::timetable::Timetable;
 use super::window::{Arrival, START_SECONDS_BITS, Waits, Window, day_shifts, preferred};
-use crate::days::Horizon;
+use crate::days::DayMoves;
 use crate::time::{SECONDS_PER_MINUTE, days_to_departure};
 
 /// What a round only reads while it looks at stations, so that several threads can.
@@ -82,8 +82,8 @@ pub struct Boarder {
 }
 
 impl Boarder {
-    pub fn start_search(&mut self, limits: &Limits, horizon: Horizon) {
-        self.waits = Waits { max_seconds: limits.max_wait, day_shift: 0, horizon };
+    pub fn start_search(&mut self, limits: &Limits, day_moves: DayMoves) {
+        self.waits = Waits { max_seconds: limits.max_wait, day_shift: 0, day_moves };
     }
 
     /// Empties a window per number of service days with which a departure, between these seconds, can be caught.
