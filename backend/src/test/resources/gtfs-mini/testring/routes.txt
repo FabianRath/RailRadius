@@ -1,0 +1,4 @@
+route_id,agency_id,route_short_name,route_long_name,route_type
+R,RG,R,Ring,109
+OB,RG,OB,Out and back,109
+FL,RG,FL,Flat loop,109

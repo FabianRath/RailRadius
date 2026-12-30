@@ -1,0 +1,20 @@
+route_id,service_id,trip_id,trip_short_name,trip_headsign
+R,WD,K1,4101,Clockwise K1
+R,WD,K2,4103,Clockwise K2
+R,ALL,K3,4105,Clockwise K3
+R,WD,K4,4107,Clockwise K4
+R,ALL,A1,4201,
+R,ALL,A2,4203,
+R,ALL,N1,4301,Night
+R,ALL,N2,4303,Night
+R,ALL,L1,4401,Late
+R,ALL,L2,4403,Late
+R,ALL,V1,4501,Turns round
+R,ALL,W1,4503,Turns round
+R,WD,G1,4801,Two arrive
+R,ALL,G2,4803,Two arrive
+R,ALL,H,4805,Two arrive
+OB,ALL,O1,4601,Out and back
+OB,ALL,O2,4603,Out and back
+FL,ALL,F1,4701,Flat
+FL,ALL,F2,4703,Flat
