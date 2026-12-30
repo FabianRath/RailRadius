@@ -3,8 +3,9 @@
 // MapLibre. Alpha Central reaches Beta City with one change (backend/src/test/resources/gtfs-mini/README.md).
 import { expect, test } from '@playwright/test';
 import {
-    DESTINATION, engineLoaded, expectStationsReached, holdBack, JOURNEY_URL, openJourneyToDestination, openPage,
-    searchFromStart, searchOnServer, START_ID, START_NAME, STREAM_PATH, watchSearches
+    DESTINATION, engineLoaded, expectMap, expectStationsReached, holdBack, JOURNEY_URL, openForm,
+    openJourneyToDestination, openPage, searchFromStart, searchOnServer, START_ID, START_NAME, STREAM_PATH,
+    watchSearches
 } from './helpers.js';
 
 const OTHER_START_NAME = 'Alpha West';
@@ -491,3 +492,66 @@ test('a visitor over the search limit reads how long to wait', async ({ page }) 
 
     await expect(page.locator('#statusMessage')).toContainText('try again in 42 s');
 });
+
+// The map's style, tiles and fonts
+const MAP_HOST = 'https://tiles.openfreemap.org/**';
+
+/** The list that opened by itself holds the destination, whose journey opens. */
+async function expectListedJourney(page) {
+    await expect(page.locator('#mapNotice')).toBeVisible();
+    await page.locator('#resultListRows .result-row', { hasText: DESTINATION }).click();
+    await expect(page.locator('#stationDetailsBody .journey-dest')).toContainText(DESTINATION);
+}
+
+test('with the map host blocked, a shared link lists what it reaches and opens a journey', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.route(MAP_HOST, route => route.abort());
+
+    await openForm(page, `/?from=${START_ID}&transfers=2`);
+
+    await expect(page.locator('#mapNotice')).toContainText('The map can\'t be shown');
+    await expectListedJourney(page);
+    // The buttons of the map's corner, and the legal link of its attribution, wait in the notice
+    await expect(page.locator('#mapNotice #aboutOpen')).toBeVisible();
+    await expect(page.locator('#mapNotice a[href="legal.html"]')).toBeVisible();
+    expect(errors).toEqual([]);
+});
+
+test('without WebGL the form still searches and lists the stations', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; });
+    await openForm(page);
+    await expect(page.locator('#mapNotice')).toBeVisible();
+    const searched = page.waitForEvent('console', message => message.text().startsWith('Search done'));
+
+    await searchFromStart(page);
+
+    await searched;
+    // The list says what the hint over the map would
+    await expect(page.locator('#clickHint')).toBeHidden();
+    await expectListedJourney(page);
+    expect(errors).toEqual([]);
+});
+
+test('a search runs before the map is there, is listed when it stays away, and shows on it once it comes',
+    async ({ page }) => {
+        await page.clock.install();
+        const sendStyle = await holdBack(page, '**/styles/dark');
+        await openForm(page);
+        await searchFromStart(page);
+        await expectStationsReached(page);
+        await expect(page.locator('#mapLoading')).toBeVisible();
+        await expect(page.locator('#resultList')).toBeHidden();
+
+        await page.clock.fastForward('00:20');
+        await expect(page.locator('#resultList')).toBeVisible();
+        await expect(page.locator('#mapNotice')).toBeVisible();
+
+        await sendStyle();
+        await expectMap(page);
+        await expect(page.locator('.start-marker')).toBeVisible();
+        await expect(page.locator('#mapNotice')).toBeHidden();
+    });
+

@@ -23,7 +23,7 @@ function setTheme(theme, button) {
     applyThemeColors();
 }
 
-/** Adds the toggle to the map controls; call after the map has loaded. */
+/** Adds the toggle to the map controls. */
 export function initThemeToggle() {
     const button = document.getElementById('themeToggle');
     addMapButton(button);

@@ -4,6 +4,7 @@ import { cssVar, hasCoordinates, MAX_TRANSFER_LEVEL, transferLevel } from './uti
 import { pointFeature, pointSource, setPaint } from './map-base.js';
 import { addHoverLabel, openPopup } from './map-popups.js';
 import { addJourneyLineLayers, applyJourneyLineColors, setJourneyLines } from './map-journey-lines.js';
+import { onMap } from './map-loading.js';
 
 // The reachable stations have a source and a dot layer per transfer level: a round of the search reaches one level, so
 // only that round's stations are copied to MapLibre's workers and laid out, not all found so far
@@ -229,15 +230,17 @@ function areaLayerId(level) {
 
 /** Shows or hides the reach areas drawn around the reachable stations, with smaller dots while they are shown. */
 export function setAreasVisible(visible) {
-    const strokeWidth = dotStrokeWidthExpression(visible ? AREA_DOT_STROKE_WIDTH_PX : DOT_STROKE_WIDTH_PX);
-    for (const level of LEVELS) {
-        map.setLayoutProperty(areaLayerId(level), 'visibility', visible ? 'visible' : 'none');
-        for (const set of STATION_SETS) {
-            map.setPaintProperty(dotLayerId(set, level), 'circle-radius',
-                dotRadiusExpression(level, visible ? AREA_DOT_SCALE : 1));
-            map.setPaintProperty(dotLayerId(set, level), 'circle-stroke-width', strokeWidth);
+    onMap(() => {
+        const strokeWidth = dotStrokeWidthExpression(visible ? AREA_DOT_STROKE_WIDTH_PX : DOT_STROKE_WIDTH_PX);
+        for (const level of LEVELS) {
+            map.setLayoutProperty(areaLayerId(level), 'visibility', visible ? 'visible' : 'none');
+            for (const set of STATION_SETS) {
+                map.setPaintProperty(dotLayerId(set, level), 'circle-radius',
+                    dotRadiusExpression(level, visible ? AREA_DOT_SCALE : 1));
+                map.setPaintProperty(dotLayerId(set, level), 'circle-stroke-width', strokeWidth);
+            }
         }
-    }
+    });
 }
 
 function dotStrokeWidthExpression(widthPx) {
@@ -246,25 +249,29 @@ function dotStrokeWidthExpression(widthPx) {
 
 /** Adds streamed stations; a level is redrawn at most once per frame however many batches arrive. */
 export function addReachableStations(stations) {
-    for (const s of stations) {
-        if (!hasCoordinates(s.latitude, s.longitude)) continue;
-        const level = transferLevel(s.transfers);
-        const estimatedOnly = s.estimatedOnly === true;
-        reachableFeatures[level].push(pointFeature(s.longitude, s.latitude,
-            estimatedOnly ? { stopId: s.stopId, estimatedOnly } : { stopId: s.stopId }));
-        scheduleReachableRender(level);
-    }
+    onMap(() => {
+        for (const s of stations) {
+            if (!hasCoordinates(s.latitude, s.longitude)) continue;
+            const level = transferLevel(s.transfers);
+            const estimatedOnly = s.estimatedOnly === true;
+            reachableFeatures[level].push(pointFeature(s.longitude, s.latitude,
+                estimatedOnly ? { stopId: s.stopId, estimatedOnly } : { stopId: s.stopId }));
+            scheduleReachableRender(level);
+        }
+    });
 }
 
 export function clearReachableStations() {
-    for (const level of LEVELS) {
-        if (reachableFeatures[level].length === 0) continue;
-        reachableFeatures[level] = [];
-        scheduleReachableRender(level);
-    }
-    // Hidden dots stay so until their source holds the new search's
-    removeJourney();
-    setHoveredStation(null);
+    onMap(() => {
+        for (const level of LEVELS) {
+            if (reachableFeatures[level].length === 0) continue;
+            reachableFeatures[level] = [];
+            scheduleReachableRender(level);
+        }
+        // Hidden dots stay so until their source holds the new search's
+        removeJourney();
+        setHoveredStation(null);
+    });
 }
 
 function scheduleReachableRender(level) {
@@ -292,17 +299,21 @@ function renderJourneyStops() {
 
 /** Draws the journey's lines (see setJourneyLines) and hides every station not in stopIds. */
 export function showJourney({ stopIds, lines }) {
-    setJourneyLines(map, lines);
-    showOnlyStations(stopIds);
+    onMap(() => {
+        setJourneyLines(map, lines);
+        showOnlyStations(stopIds);
+    });
 }
 
 export function clearJourney() {
-    // A new search has removed it already, and its see-through dots wait for the new ones
-    if (shownStopIds === null) return;
-    removeJourney();
-    // The dots are still the search's own: back at once
-    pendingLevels.clear();
-    for (const level of LEVELS) setSeeThrough(level, false);
+    onMap(() => {
+        // A new search has removed it already, and its see-through dots wait for the new ones
+        if (shownStopIds === null) return;
+        removeJourney();
+        // The dots are still the search's own: back at once
+        pendingLevels.clear();
+        for (const level of LEVELS) setSeeThrough(level, false);
+    });
 }
 
 function removeJourney() {
@@ -313,9 +324,11 @@ function removeJourney() {
 
 /** Enlarges the station's dot like a hovered one, so the journey's destination stands out; null ends it. */
 export function markStation(stopId) {
-    if (markedStopId !== null) setStationState(markedStopId, { marked: false });
-    markedStopId = stopId;
-    if (stopId !== null) setStationState(stopId, { marked: true });
+    onMap(() => {
+        if (markedStopId !== null) setStationState(markedStopId, { marked: false });
+        markedStopId = stopId;
+        if (stopId !== null) setStationState(stopId, { marked: true });
+    });
 }
 
 /** Draws only the stations in stopIds; null shows all again. */
@@ -348,8 +361,10 @@ function setSeeThrough(level, seeThrough) {
 
 /** Each station needs lat, lon, color, radius; all its fields become feature properties for the popup. */
 export function setDebugStations(stations) {
-    const features = stations.map(s => pointFeature(s.lon, s.lat, s));
-    map.getSource('debug').setData({ type: 'FeatureCollection', features });
+    onMap(() => {
+        const features = stations.map(s => pointFeature(s.lon, s.lat, s));
+        map.getSource('debug').setData({ type: 'FeatureCollection', features });
+    });
 }
 
 /** Calls callback(featureProperties) when a station's dot is clicked. */
@@ -362,10 +377,10 @@ export function onStationClick(callback) {
 
 /** Shows a popup with buildHtml(featureProperties) when a debug dot is clicked. */
 export function onDebugStationPopup(buildHtml) {
-    map.on('click', DEBUG_LAYER, e => {
+    onMap(() => map.on('click', DEBUG_LAYER, e => {
         const feature = nearestFeature(e.features, e.point);
         openPopup(map, feature.geometry.coordinates, buildHtml(feature.properties));
-    });
+    }));
 }
 
 /** Calls callback when the map is clicked anywhere but on a point. */

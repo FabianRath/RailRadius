@@ -2,10 +2,10 @@ import { isUpdatingTimetables } from './server-status.js';
 import { initMap, jumpToBounds, onUntimedLinesShown } from './map.js';
 import { onEmptyMapClick, onStationClick, setAreasVisible } from './map-stations.js';
 import { closeStationDetails, endJourney, initStationDetails, openStationDetails } from './station-details.js';
-import { initResultList, refreshResultList, renderIfStale } from './result-list.js';
+import { initResultList, openListByItself, refreshResultList, renderIfStale } from './result-list.js';
 import { initSearch, isStationTyped, prefillStation, setStation, settleStation } from './search.js';
 import { applyQuery, initQueryForm } from './query-form.js';
-import { calculate, getJourney, getStation, initReachability } from './reachability.js';
+import { calculate, getJourney, getStation, initReachability, shownStart } from './reachability.js';
 import { startBrowserEngine } from './browser-engine.js';
 import { initDevAuth } from './dev-auth.js';
 import { showStatus } from './util.js';
@@ -23,6 +23,9 @@ import { setStationNames, stationName } from './station-names.js';
 import { initStationLabels } from './station-labels.js';
 import { coveredHomeCountry, exampleStation, guessHomeCountry } from './home-country.js';
 import { centreOf } from './region-rules.js';
+
+// After this long without the map, results open as a list (#420); a map that comes later still shows them
+const MAP_PATIENCE_MS = 20_000;
 
 // The admin panel's module, loaded and set up at the first dev login
 let adminPanel;
@@ -65,18 +68,11 @@ const coveredCountries = fetchCoverage()
 const homeCountry = coveredCountries.then(countries => coveredHomeCountry(countries,
     guessHomeCountry(Intl.DateTimeFormat().resolvedOptions().timeZone, navigator.languages)));
 applyInitialTheme();
-await initMap('map', fetchRailTiles(), stopId => stationName(stopId, getStation(stopId)?.stopName));
-// After the map, so the first view keeps the bandwidth
-initStationLabels(stationNamesLoaded);
-// The map's key (#247): the dashed line of the rail lines without timetable, shown only while one is in view
-onUntimedLinesShown(shown => { document.getElementById('mapKey').hidden = !shown; });
 initAbout();
 initThemeToggle();
 initLanguagePicker();
 initStationDetails(renderIfStale);
 initClickHint();
-onStationClick(({ stopId }) => openStation(stopId));
-onEmptyMapClick(closeStationDetails);
 // Picked from the list, the station may be anywhere: the map moves to its journey
 initResultList(stopId => openStation(stopId, true));
 
@@ -108,15 +104,47 @@ Promise.all([linkedStation, homeCountry]).then(([station, home]) => {
 });
 // The form may be invalid (B52), so the link's search may not run
 const searchedFromLink = linkedStation.then(station => station != null && calculate(station, true));
-// A linked search fits the view to its results, so a late coverage reply must not jump away from them
+const mapSettled = loadMap();
+// A search fits the view to its results, so a late coverage reply must not jump away from them
 Promise.all([coveredCountries, homeCountry, linkedStation, searchedFromLink])
-    .then(([countries, home, station, searched]) => {
+    .then(([countries, home, station]) => {
         const bounds = boundsOfCountries(home ? [home] : countries);
-        if (bounds && !searched) jumpToBounds(bounds);
-        // Most visitors pick a station after the engine is ready: it loads the linked station's region, else the
-        // first view's
-        startBrowserEngine(station ?? centreOf(bounds));
+        if (bounds && !shownStart()) jumpToBounds(bounds);
+        // After the map, so the first view keeps the bandwidth. Most visitors pick a station after the engine is
+        // ready: it loads the region searched or linked, else the first view's
+        mapSettled.then(() => startBrowserEngine(shownStart() ?? station ?? centreOf(bounds)));
     });
+
+/** Loads the map beside the form, which works meanwhile; without a map the results show as a list (#420). */
+async function loadMap() {
+    const patience = setTimeout(showWithoutMap, MAP_PATIENCE_MS);
+    try {
+        await initMap('map', fetchRailTiles(), stopId => stationName(stopId, getStation(stopId)?.stopName));
+        showWithMap();
+    } catch (error) {
+        console.error('The map did not load:', error);
+        showWithoutMap();
+    }
+    clearTimeout(patience);
+}
+
+function showWithoutMap() {
+    document.getElementById('mapLoading').hidden = true;
+    document.getElementById('mapNotice').hidden = false;
+    openListByItself(true);
+}
+
+function showWithMap() {
+    document.getElementById('mapLoading').hidden = true;
+    document.getElementById('mapNotice').hidden = true;
+    openListByItself(false);
+    // After the map, so the first view keeps the bandwidth
+    initStationLabels(stationNamesLoaded);
+    // The map's key (#247): the dashed line of the rail lines without timetable, shown only while one is in view
+    onUntimedLinesShown(shown => { document.getElementById('mapKey').hidden = !shown; });
+    onStationClick(({ stopId }) => openStation(stopId));
+    onEmptyMapClick(closeStationDetails);
+}
 
 /**
  * Fills the form with the search a shared link describes; answers its station, or null if it doesn't exist or the

@@ -22,10 +22,21 @@ export function watchSearches(page) {
     return seen;
 }
 
-/** Opens the page and waits until it listens: main.js wires the form once the map has loaded and shows its buttons. */
+/** Waits until the map is there: only then do its buttons sit on it. */
+export async function expectMap(page) {
+    await expect(page.locator('.maplibregl-ctrl-top-right #themeToggle')).toBeVisible({ timeout: MAP_LOAD_TIMEOUT_MS });
+}
+
+/** Opens the page and waits for its map. */
 export async function openPage(page, path = '/') {
     await page.goto(path);
-    await expect(page.locator('#themeToggle')).toBeVisible({ timeout: MAP_LOAD_TIMEOUT_MS });
+    await expectMap(page);
+}
+
+/** Opens the page and waits until its form listens, which it does before the map is there: Go is enabled by then. */
+export async function openForm(page, path = '/') {
+    await page.goto(path);
+    await expect(page.locator('#calculateBtn')).toBeEnabled();
 }
 
 /** Without the engine's data the page searches on the server. */
