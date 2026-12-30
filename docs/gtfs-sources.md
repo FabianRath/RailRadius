@@ -149,12 +149,14 @@ Each station's minimum change time (#422) is what its country's railway publishe
 | Sweden, Norway | `sweden`: `transfers.txt` | CC0 |
 | Denmark | `denmark`: `transfers.txt` | CC BY 4.0 |
 | Belgium, Luxembourg | `belgien`, `luxembourg`: `transfers.txt` | CC BY 4.0 |
-| Spain | `spain-ouigo` (10–30 minutes, at its large stations, for all trains there) and `spain-euskotren`: `transfers.txt` | Spanish NAP licence (`spain-ouigo`), CC BY 4.0 (`spain-euskotren`) |
+| Spain | `spain-ouigo` (10–30 minutes at its large stations, for a change onto an OUIGO train only) and `spain-euskotren`: `transfers.txt` | Spanish NAP licence (`spain-ouigo`), CC BY 4.0 (`spain-euskotren`) |
 | North Macedonia | `northmacedonia`: `transfers.txt` | CC0 |
 | United States, Canada | `mbta`, `south-shore`, `west-coast-express`: `transfers.txt` | MassDOT Developers License Agreement (not read), unclear, TransLink GTFS terms |
 | Netherlands | NS, the IFF timetable's `stations.dat` (data.ndovloket.nl, read 2026-12-23) | CC0 (`LICENTIE-CC0.TXT` there) |
 | Austria | ÖBB-Infrastruktur, "Mindestübergangszeiten 2027" (PDF, read 2026-12-23): the stations not at 5 minutes | **none stated**; the document is public |
 | Channel trains' check-in | The `eurostar` feed's `routes.txt` column `checkin_duration` (45 minutes) as the default; per station London 75, Paris Nord 35, Lille and Rotterdam and Amsterdam 40, Bruxelles-Midi 42 minutes, as ÖBB's journey planner and Trainline note them (read 2026-12-23) | the feed's Etalab 2.0; the planner notes are facts with no licence |
+
+One value is ours, not the published one: Boden C takes 9 minutes where `sweden` publishes 10, the minutes between the train from Finland and the night train south (`change-times.txt`, `decisions.md`).
 
 No value is published, so 5 minutes apply, for Great Britain (the values are in the Rail Delivery Group's station file, which needs a registered account), France (SNCF's `transfers.txt` is empty; the Swiss feed's values are used where it has one), Italy (mostly), Poland, Czechia, Hungary and others.
 

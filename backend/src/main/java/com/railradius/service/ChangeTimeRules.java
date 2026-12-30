@@ -15,9 +15,10 @@ import java.util.Set;
 /**
  * Gives a store its {@link ChangeTimes} (#422) as change-times.txt says. A change at a station takes at least the value
  * its country's railway publishes (the feeds the file names, or a value of its own for what no feed has), else
- * {@link #UNPUBLISHED_MINUTES}. Boarding a train to or from Great Britain across the Channel takes check-in: a train
- * that calls in Great Britain and on the continent, at its stops before it first calls on the other side. Ireland is
- * neither, so trains between Belfast and Dublin have none.
+ * {@link #UNPUBLISHED_MINUTES}. Two kinds of departures take longer, as check-in does ({@link ChangeTimes}): a train
+ * to or from Great Britain across the Channel, one that calls in Great Britain and on the continent, at its stops
+ * before it first calls on the other side (Ireland is neither, so trains between Belfast and Dublin have none); and a
+ * train of a feed whose values hold for its own trains only, such as OUIGO España's.
  */
 @Slf4j
 final class ChangeTimeRules {
@@ -32,8 +33,9 @@ final class ChangeTimeRules {
     private static final byte BRITAIN = 1;
     private static final byte CONTINENT = 2;
 
-    // Per feed the countries whose stations it gives the minimum of
+    // Per feed the countries whose stations it gives the minimum of, for every train or for its own trains only
     private final Map<String, Set<String>> countriesBySource = new HashMap<>();
+    private final Map<String, Set<String>> ownTrainCountries = new HashMap<>();
     // By station ID, and the check-in also for every other station under "default"
     private final Map<String, Integer> stationMinutes = new HashMap<>();
     private final Map<String, Integer> checkInMinutes = new HashMap<>();
@@ -45,12 +47,14 @@ final class ChangeTimeRules {
         }
     }
 
-    // Format: feed;source;countries  station;stop ID;minutes  check-in;stop ID or default;minutes
+    // Format: feed;source;countries  own-trains;source;countries  station;stop ID;minutes
+    // check-in;stop ID or default;minutes
     private void add(String line) {
         List<String> fields = ResourceLines.fields(line);
         if (fields.size() != 3) throw new IllegalStateException("Invalid change time: " + line);
         switch (fields.get(0)) {
             case "feed" -> countriesBySource.put(fields.get(1), Set.of(fields.get(2).split(",")));
+            case "own-trains" -> ownTrainCountries.put(fields.get(1), Set.of(fields.get(2).split(",")));
             case "station" -> stationMinutes.put(fields.get(1), Integer.parseInt(fields.get(2)));
             case "check-in" -> checkInMinutes.put(fields.get(1), Integer.parseInt(fields.get(2)));
             default -> throw new IllegalStateException("Invalid change time: " + line);
@@ -62,6 +66,7 @@ final class ChangeTimeRules {
         ChangeTimes times = ChangeTimes.none(store.stations().size(), store.eventCount());
         fillStationMinutes(store, network, times.stationMinutes());
         BitSet departures = fillCheckIn(store, network, times.checkInMinutes());
+        markOwnTrains(store, network, times, departures);
         long[] words = departures.toLongArray();
         System.arraycopy(words, 0, times.checkInDepartures(), 0, words.length);
         log.info("Departures with check-in: {}", departures.cardinality());
@@ -69,7 +74,7 @@ final class ChangeTimeRules {
     }
 
     private void fillStationMinutes(TimetableStore store, RailNetwork network, byte[] minutes) {
-        int[] published = publishedMinutes(store, network);
+        int[] published = publishedMinutes(store, network, countriesBySource);
         stationMinutes.forEach((stopId, value) -> {
             int station = indexOf(store, network, stopId);
             if (station >= 0) published[station] = value;
@@ -83,8 +88,9 @@ final class ChangeTimeRules {
                 Arrays.stream(published).filter(value -> value > UNPUBLISHED_MINUTES).count(), UNPUBLISHED_MINUTES);
     }
 
-    /** Per station the largest value a feed publishes of one of its stops, 0 without one. */
-    private int[] publishedMinutes(TimetableStore store, RailNetwork network) {
+    /** Per station the largest value of one of its stops that a feed listed for its country publishes, else 0. */
+    private static int[] publishedMinutes(TimetableStore store, RailNetwork network,
+                                          Map<String, Set<String>> countriesBySource) {
         int[] published = new int[store.stations().size()];
         network.publishedChangeMinutes().forEach((stopId, value) -> {
             int station = store.stations().indexOf(network.stationOf(stopId)).orElse(-1);
@@ -119,6 +125,26 @@ final class ChangeTimeRules {
             }
         }
         return departures;
+    }
+
+    /**
+     * Marks, as departures with check-in, those of the trains of each feed whose values hold for its own trains only,
+     * at the stations it publishes one for.
+     */
+    private void markOwnTrains(TimetableStore store, RailNetwork network, ChangeTimes times, BitSet departures) {
+        ownTrainCountries.forEach((source, countries) -> {
+            int[] own = publishedMinutes(store, network, Map.of(source, countries));
+            for (int trip = 0; trip < store.tripCount(); trip++) {
+                if (!StopIds.source(store.tripId(trip)).equals(source)) continue;
+                for (int event = store.firstEvent(trip); event < store.endEvent(trip); event++) {
+                    int station = store.station(event);
+                    if (own[station] == 0 || !store.hasLeg(event)) continue;
+                    departures.set(event);
+                    int minutes = Math.max(times.checkInMinutes(station), own[station]);
+                    times.checkInMinutes()[station] = (byte) Math.min(ChangeTimes.MAX_MINUTES, minutes);
+                }
+            }
+        });
     }
 
     /** The trip's first event on the other side of the Channel than its stops before; its first if it never crosses. */

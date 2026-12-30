@@ -1,6 +1,7 @@
 # The tests' change times (#422): on the test classpath this file comes first and replaces the app's. For gtfs-mini's
-# channel feed, whose stations lie in the made-up countries of borders.geojson.
+# channel and lowcost feeds, whose stations lie in the made-up countries of borders.geojson.
 feed;channel;GB
+own-trains;lowcost;BE
 station;channel:CA;12
 check-in;default;45
 check-in;channel:CB;50

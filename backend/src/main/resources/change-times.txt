@@ -3,7 +3,9 @@
 # licences: docs/gtfs-sources.md.
 # Takes effect at the next load from the zips (admin panel: Reload GTFS), not on a start from the binary cache.
 # Format: feed;source;countries        the feed's transfers.txt gives the values of its stations in these countries
-#     or: station;stop ID;minutes      a value no feed has, which replaces one; any ID of the station's stops
+#     or: own-trains;source;countries  as feed, but its values count only for a change onto one of its own trains
+#     or: station;stop ID;minutes      a value no feed has, or an exception of ours, which replaces one; any ID of the
+#                                      station's stops
 #     or: check-in;stop ID;minutes     check-in of a Channel train there; default for every other station
 
 ## Feeds that publish a station's minimum (transfers.txt, transfer_type 2)
@@ -13,12 +15,15 @@ feed;sweden;SE,NO
 feed;denmark;DK
 feed;belgien;BE
 feed;luxembourg;LU
-feed;spain-ouigo;ES
 feed;spain-euskotren;ES
 feed;northmacedonia;MK
 feed;mbta;US
 feed;south-shore;US
 feed;west-coast-express;CA
+
+## OUIGO España's minutes are how early its own trains are boarded, not the station's: at Barcelona-Sants 30, where a
+## Renfe or local train is changed onto as anywhere else
+own-trains;spain-ouigo;ES
 
 ## Check-in of Channel trains: what the Eurostar feed gives its Channel routes (checkin_duration 2700 s) as the
 ## default, and per station what OeBB's journey planner and Trainline note (observed 2026-12-23)
@@ -29,6 +34,10 @@ check-in;france:StopArea:OCE87223263;40
 check-in;belgien:gs:nmbssncb:S8814001;42
 check-in;netherlands:stoparea:17894;40
 check-in;netherlands:stoparea:18188;40
+
+## Our exception, not the published value (docs/decisions.md): Sweden publishes 10 minutes for Boden C, where the
+## only train from Finland arrives 9 minutes before the night train leaves
+station;sweden:740000150;9
 
 ## Austria: OeBB-Infrastruktur, Mindestuebergangszeiten 2027; every other station there takes 5 minutes
 station;austria:Pat:43:3622;4

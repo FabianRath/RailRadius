@@ -17,7 +17,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * gtfs-mini's channel feed (#422): its transfers.txt has 15 minutes for Channel London (GB) and Channel Brussels (BE),
  * the tests' change-times.txt counts only the GB one, gives Channel Antwerp 12 minutes and Channel Brussels 50 minutes
- * of check-in (45 anywhere else). A visitor may wait 0 to 180 minutes unless a test says otherwise.
+ * of check-in (45 anywhere else). The lowcost feed leaves Channel Antwerp too and has 30 minutes for it, which count
+ * for a change onto its own trains only. A visitor may wait 0 to 180 minutes unless a test says otherwise.
  */
 class ChangeTimesTest {
 
@@ -29,6 +30,7 @@ class ChangeTimesTest {
     private static final String CAMBRIDGE = "channel:CC";
     private static final String PORTADOWN = "channel:CP";
     private static final String DUBLIN = "channel:CD";
+    private static final String OSTEND = "lowcost:LO";
     private static final int MAX_WAIT_MINUTES = 180;
 
     @TempDir
@@ -37,7 +39,7 @@ class ChangeTimesTest {
 
     @BeforeAll
     static void load() throws IOException {
-        graph = GtfsTestFixtures.load(tempDir, "channel");
+        graph = GtfsTestFixtures.load(tempDir, "channel", "lowcost");
     }
 
     @Test
@@ -82,6 +84,14 @@ class ChangeTimesTest {
     }
 
     @Test
+    void onlyAChangeOntoTheOperatorsOwnTrainTakesItsMinutes() {
+        // From 09:50 in Antwerp the lowcost 10:10 leaves too soon for its 30 minutes, the 10:25 does not
+        assertThat(minutes(graph, COLOGNE, OSTEND, 0)).isEqualTo(255);
+        // The other train there needs the station's 12 only
+        assertThat(minutes(graph, COLOGNE, GHENT, 0)).isEqualTo(217);
+    }
+
+    @Test
     void theStoreReadBackFindsTheSame() throws IOException {
         TransitGraph readBack = TransitGraph.withToday(GtfsTestFixtures.TODAY);
         readBack.serve(GtfsTestFixtures.binaryCacheStore(tempDir).load().orElseThrow());
@@ -114,6 +124,10 @@ class ChangeTimesTest {
         // 10 minutes at London, which takes 15
         assertThatThrownBy(() -> journeys.journey(GtfsTestFixtures.VISITOR, request(version,
                 ride("channel:E2", BRUSSELS, LONDON), ride("channel:G2", LONDON, CAMBRIDGE))))
+                .isInstanceOf(SearchRefusal.class).hasMessageContaining("outside the allowed wait");
+        // 20 minutes before the lowcost 10:10, which takes its operator's 30
+        assertThatThrownBy(() -> journeys.journey(GtfsTestFixtures.VISITOR, request(version,
+                ride("channel:D1", BRUSSELS, ANTWERP), ride("lowcost:L1", ANTWERP, OSTEND))))
                 .isInstanceOf(SearchRefusal.class).hasMessageContaining("outside the allowed wait");
         assertThat(journeys.journey(GtfsTestFixtures.VISITOR, request(version,
                 ride("channel:E2", BRUSSELS, LONDON), ride("channel:G3", LONDON, CAMBRIDGE)))).isPresent();

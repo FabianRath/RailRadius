@@ -2,21 +2,27 @@
 ## channel:CA maxTransfers 0
 channel:CA	0	0	channel:CA		every day	-
 channel:CG	0	32	channel:CA channel:CG	channel:D2 channel:CA 39480 channel:CG 41400	every day	-
+lowcost:LO	0	50	channel:CA lowcost:LO	lowcost:L1 channel:CA 40200 lowcost:LO 43200	every day	-
 ## channel:CA maxTransfers 1
 channel:CA	0	0	channel:CA		every day	-
 channel:CG	0	32	channel:CA channel:CG	channel:D2 channel:CA 39480 channel:CG 41400	every day	-
+lowcost:LO	0	50	channel:CA lowcost:LO	lowcost:L1 channel:CA 40200 lowcost:LO 43200	every day	-
 ## channel:CA maxTransfers 2
 channel:CA	0	0	channel:CA		every day	-
 channel:CG	0	32	channel:CA channel:CG	channel:D2 channel:CA 39480 channel:CG 41400	every day	-
+lowcost:LO	0	50	channel:CA lowcost:LO	lowcost:L1 channel:CA 40200 lowcost:LO 43200	every day	-
 ## channel:CA maxTransfers 3
 channel:CA	0	0	channel:CA		every day	-
 channel:CG	0	32	channel:CA channel:CG	channel:D2 channel:CA 39480 channel:CG 41400	every day	-
+lowcost:LO	0	50	channel:CA lowcost:LO	lowcost:L1 channel:CA 40200 lowcost:LO 43200	every day	-
 ## channel:CA maxTransfers 4
 channel:CA	0	0	channel:CA		every day	-
 channel:CG	0	32	channel:CA channel:CG	channel:D2 channel:CA 39480 channel:CG 41400	every day	-
+lowcost:LO	0	50	channel:CA lowcost:LO	lowcost:L1 channel:CA 40200 lowcost:LO 43200	every day	-
 ## channel:CA maxTransfers 5
 channel:CA	0	0	channel:CA		every day	-
 channel:CG	0	32	channel:CA channel:CG	channel:D2 channel:CA 39480 channel:CG 41400	every day	-
+lowcost:LO	0	50	channel:CA lowcost:LO	lowcost:L1 channel:CA 40200 lowcost:LO 43200	every day	-
 ## channel:CB maxTransfers 0
 channel:CA	0	36	channel:CB channel:CA	channel:D0 channel:CB 36240 channel:CA 38400	every day	-
 channel:CB	0	0	channel:CB		every day	-
@@ -27,30 +33,35 @@ channel:CB	0	0	channel:CB		every day	-
 channel:CC	1	160	channel:CB channel:CL channel:CC	channel:E2 channel:CB 39600 channel:CL 45000 | channel:G3 channel:CL 46200 channel:CC 49200	every day	-
 channel:CG	1	86	channel:CB channel:CA channel:CG	channel:D0 channel:CB 36240 channel:CA 38400 | channel:D2 channel:CA 39480 channel:CG 41400	every day	-
 channel:CL	0	90	channel:CB channel:CL	channel:E1 channel:CB 37800 channel:CL 43200	every day	-
+lowcost:LO	1	116	channel:CB channel:CA lowcost:LO	channel:D0 channel:CB 36240 channel:CA 38400 | lowcost:L1 channel:CA 40200 lowcost:LO 43200	every day	-
 ## channel:CB maxTransfers 2
 channel:CA	0	36	channel:CB channel:CA	channel:D0 channel:CB 36240 channel:CA 38400	every day	-
 channel:CB	0	0	channel:CB		every day	-
 channel:CC	1	160	channel:CB channel:CL channel:CC	channel:E2 channel:CB 39600 channel:CL 45000 | channel:G3 channel:CL 46200 channel:CC 49200	every day	-
 channel:CG	1	86	channel:CB channel:CA channel:CG	channel:D0 channel:CB 36240 channel:CA 38400 | channel:D2 channel:CA 39480 channel:CG 41400	every day	-
 channel:CL	0	90	channel:CB channel:CL	channel:E1 channel:CB 37800 channel:CL 43200	every day	-
+lowcost:LO	1	116	channel:CB channel:CA lowcost:LO	channel:D0 channel:CB 36240 channel:CA 38400 | lowcost:L1 channel:CA 40200 lowcost:LO 43200	every day	-
 ## channel:CB maxTransfers 3
 channel:CA	0	36	channel:CB channel:CA	channel:D0 channel:CB 36240 channel:CA 38400	every day	-
 channel:CB	0	0	channel:CB		every day	-
 channel:CC	1	160	channel:CB channel:CL channel:CC	channel:E2 channel:CB 39600 channel:CL 45000 | channel:G3 channel:CL 46200 channel:CC 49200	every day	-
 channel:CG	1	86	channel:CB channel:CA channel:CG	channel:D0 channel:CB 36240 channel:CA 38400 | channel:D2 channel:CA 39480 channel:CG 41400	every day	-
 channel:CL	0	90	channel:CB channel:CL	channel:E1 channel:CB 37800 channel:CL 43200	every day	-
+lowcost:LO	1	116	channel:CB channel:CA lowcost:LO	channel:D0 channel:CB 36240 channel:CA 38400 | lowcost:L1 channel:CA 40200 lowcost:LO 43200	every day	-
 ## channel:CB maxTransfers 4
 channel:CA	0	36	channel:CB channel:CA	channel:D0 channel:CB 36240 channel:CA 38400	every day	-
 channel:CB	0	0	channel:CB		every day	-
 channel:CC	1	160	channel:CB channel:CL channel:CC	channel:E2 channel:CB 39600 channel:CL 45000 | channel:G3 channel:CL 46200 channel:CC 49200	every day	-
 channel:CG	1	86	channel:CB channel:CA channel:CG	channel:D0 channel:CB 36240 channel:CA 38400 | channel:D2 channel:CA 39480 channel:CG 41400	every day	-
 channel:CL	0	90	channel:CB channel:CL	channel:E1 channel:CB 37800 channel:CL 43200	every day	-
+lowcost:LO	1	116	channel:CB channel:CA lowcost:LO	channel:D0 channel:CB 36240 channel:CA 38400 | lowcost:L1 channel:CA 40200 lowcost:LO 43200	every day	-
 ## channel:CB maxTransfers 5
 channel:CA	0	36	channel:CB channel:CA	channel:D0 channel:CB 36240 channel:CA 38400	every day	-
 channel:CB	0	0	channel:CB		every day	-
 channel:CC	1	160	channel:CB channel:CL channel:CC	channel:E2 channel:CB 39600 channel:CL 45000 | channel:G3 channel:CL 46200 channel:CC 49200	every day	-
 channel:CG	1	86	channel:CB channel:CA channel:CG	channel:D0 channel:CB 36240 channel:CA 38400 | channel:D2 channel:CA 39480 channel:CG 41400	every day	-
 channel:CL	0	90	channel:CB channel:CL	channel:E1 channel:CB 37800 channel:CL 43200	every day	-
+lowcost:LO	1	116	channel:CB channel:CA lowcost:LO	channel:D0 channel:CB 36240 channel:CA 38400 | lowcost:L1 channel:CA 40200 lowcost:LO 43200	every day	-
 ## channel:CC maxTransfers 0
 channel:CC	0	0	channel:CC		every day	-
 ## channel:CC maxTransfers 1
@@ -120,6 +131,7 @@ channel:CC	2	340	channel:CK channel:CB channel:CL channel:CC	channel:F1 channel:
 channel:CG	2	217	channel:CK channel:CB channel:CA channel:CG	channel:F1 channel:CK 28800 channel:CB 36000 | channel:D1 channel:CB 36300 channel:CA 39000 | channel:D3 channel:CA 39900 channel:CG 41820	every day	-
 channel:CK	0	0	channel:CK		every day	-
 channel:CL	1	270	channel:CK channel:CB channel:CL	channel:F1 channel:CK 28800 channel:CB 36000 | channel:E2 channel:CB 39600 channel:CL 45000	every day	-
+lowcost:LO	2	255	channel:CK channel:CB channel:CA lowcost:LO	channel:F1 channel:CK 28800 channel:CB 36000 | channel:D1 channel:CB 36300 channel:CA 39000 | lowcost:L2 channel:CA 41100 lowcost:LO 44100	every day	-
 ## channel:CK maxTransfers 3
 channel:CA	1	170	channel:CK channel:CB channel:CA	channel:F1 channel:CK 28800 channel:CB 36000 | channel:D1 channel:CB 36300 channel:CA 39000	every day	-
 channel:CB	0	120	channel:CK channel:CB	channel:F1 channel:CK 28800 channel:CB 36000	every day	-
@@ -127,6 +139,7 @@ channel:CC	2	340	channel:CK channel:CB channel:CL channel:CC	channel:F1 channel:
 channel:CG	2	217	channel:CK channel:CB channel:CA channel:CG	channel:F1 channel:CK 28800 channel:CB 36000 | channel:D1 channel:CB 36300 channel:CA 39000 | channel:D3 channel:CA 39900 channel:CG 41820	every day	-
 channel:CK	0	0	channel:CK		every day	-
 channel:CL	1	270	channel:CK channel:CB channel:CL	channel:F1 channel:CK 28800 channel:CB 36000 | channel:E2 channel:CB 39600 channel:CL 45000	every day	-
+lowcost:LO	2	255	channel:CK channel:CB channel:CA lowcost:LO	channel:F1 channel:CK 28800 channel:CB 36000 | channel:D1 channel:CB 36300 channel:CA 39000 | lowcost:L2 channel:CA 41100 lowcost:LO 44100	every day	-
 ## channel:CK maxTransfers 4
 channel:CA	1	170	channel:CK channel:CB channel:CA	channel:F1 channel:CK 28800 channel:CB 36000 | channel:D1 channel:CB 36300 channel:CA 39000	every day	-
 channel:CB	0	120	channel:CK channel:CB	channel:F1 channel:CK 28800 channel:CB 36000	every day	-
@@ -134,6 +147,7 @@ channel:CC	2	340	channel:CK channel:CB channel:CL channel:CC	channel:F1 channel:
 channel:CG	2	217	channel:CK channel:CB channel:CA channel:CG	channel:F1 channel:CK 28800 channel:CB 36000 | channel:D1 channel:CB 36300 channel:CA 39000 | channel:D3 channel:CA 39900 channel:CG 41820	every day	-
 channel:CK	0	0	channel:CK		every day	-
 channel:CL	1	270	channel:CK channel:CB channel:CL	channel:F1 channel:CK 28800 channel:CB 36000 | channel:E2 channel:CB 39600 channel:CL 45000	every day	-
+lowcost:LO	2	255	channel:CK channel:CB channel:CA lowcost:LO	channel:F1 channel:CK 28800 channel:CB 36000 | channel:D1 channel:CB 36300 channel:CA 39000 | lowcost:L2 channel:CA 41100 lowcost:LO 44100	every day	-
 ## channel:CK maxTransfers 5
 channel:CA	1	170	channel:CK channel:CB channel:CA	channel:F1 channel:CK 28800 channel:CB 36000 | channel:D1 channel:CB 36300 channel:CA 39000	every day	-
 channel:CB	0	120	channel:CK channel:CB	channel:F1 channel:CK 28800 channel:CB 36000	every day	-
@@ -141,6 +155,7 @@ channel:CC	2	340	channel:CK channel:CB channel:CL channel:CC	channel:F1 channel:
 channel:CG	2	217	channel:CK channel:CB channel:CA channel:CG	channel:F1 channel:CK 28800 channel:CB 36000 | channel:D1 channel:CB 36300 channel:CA 39000 | channel:D3 channel:CA 39900 channel:CG 41820	every day	-
 channel:CK	0	0	channel:CK		every day	-
 channel:CL	1	270	channel:CK channel:CB channel:CL	channel:F1 channel:CK 28800 channel:CB 36000 | channel:E2 channel:CB 39600 channel:CL 45000	every day	-
+lowcost:LO	2	255	channel:CK channel:CB channel:CA lowcost:LO	channel:F1 channel:CK 28800 channel:CB 36000 | channel:D1 channel:CB 36300 channel:CA 39000 | lowcost:L2 channel:CA 41100 lowcost:LO 44100	every day	-
 ## channel:CL maxTransfers 0
 channel:CC	0	50	channel:CL channel:CC	channel:G1 channel:CL 43800 channel:CC 46800	every day	-
 channel:CL	0	0	channel:CL		every day	-
@@ -182,3 +197,15 @@ channel:CP	0	0	channel:CP		every day	-
 channel:CD	1	180	channel:CP channel:CF channel:CD	channel:B0 channel:CP 28800 channel:CF 32400 | channel:B1 channel:CF 32700 channel:CD 39600	every day	-
 channel:CF	0	60	channel:CP channel:CF	channel:B0 channel:CP 28800 channel:CF 32400	every day	-
 channel:CP	0	0	channel:CP		every day	-
+## lowcost:LO maxTransfers 0
+lowcost:LO	0	0	lowcost:LO		every day	-
+## lowcost:LO maxTransfers 1
+lowcost:LO	0	0	lowcost:LO		every day	-
+## lowcost:LO maxTransfers 2
+lowcost:LO	0	0	lowcost:LO		every day	-
+## lowcost:LO maxTransfers 3
+lowcost:LO	0	0	lowcost:LO		every day	-
+## lowcost:LO maxTransfers 4
+lowcost:LO	0	0	lowcost:LO		every day	-
+## lowcost:LO maxTransfers 5
+lowcost:LO	0	0	lowcost:LO		every day	-

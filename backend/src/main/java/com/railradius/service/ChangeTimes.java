@@ -4,8 +4,10 @@ import java.io.IOException;
 
 /**
  * The least minutes the changes of a {@link TimetableStore} take besides the visitor's own minimum wait (#422): each
- * station's minimum, and for the departures with check-in a longer one, event e's in bit e % 64 of word e / 64. The
- * minutes are unsigned bytes by station index, 0 where none is needed; the arrays are not copied.
+ * station's minimum, and for the departures with check-in a longer one, event e's in bit e % 64 of word e / 64. Those
+ * are the Channel trains' and, with their operator's minutes, the trains of a feed whose values hold for its own trains
+ * only ({@link ChangeTimeRules}). The minutes are unsigned bytes by station index, 0 where none is needed; the arrays
+ * are not copied.
  */
 record ChangeTimes(byte[] stationMinutes, byte[] checkInMinutes, long[] checkInDepartures) {
 

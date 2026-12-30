@@ -488,7 +488,9 @@ fn random_timetable(random: &mut Random) -> Timetable {
     }
 }
 
-/// Stations that need more than the search's wait at a change, and in half of them some departures with check-in.
+/// Stations that need more than the search's wait at a change, and in half of them some departures with check-in: of
+/// single stops, as a train's to Great Britain are before it crosses, or of all stops of some trains, as those of an
+/// operator whose minutes count for its own trains only.
 fn add_change_times(timetable: &mut Timetable, others: &mut Random) {
     let minutes = |others: &mut Random, most: u64| {
         if others.below(2) == 0 { 0 } else { 1 + others.below(most) as u8 }
@@ -498,8 +500,13 @@ fn add_change_times(timetable: &mut Timetable, others: &mut Random) {
         return;
     }
     timetable.check_in_minutes = (0..timetable.stations).map(|_| minutes(others, 90)).collect();
-    for stop in timetable.trains.iter_mut().flat_map(|train| &mut train.stops) {
-        stop.check_in = others.below(3) == 0 && timetable.check_in_minutes[stop.station] > 0;
+    let whole_trains = others.below(2) == 0;
+    for train in &mut timetable.trains {
+        let of_the_operator = whole_trains && others.below(3) == 0;
+        for stop in &mut train.stops {
+            let checks_in = of_the_operator || !whole_trains && others.below(3) == 0;
+            stop.check_in = checks_in && timetable.check_in_minutes[stop.station] > 0;
+        }
     }
 }
 
@@ -1360,7 +1367,8 @@ fn the_days_of_a_later_train_of_the_service_day_before_count_for_the_day_after()
 }
 
 /// Train 0 reaches station 1 at 09:00, where a change takes 15 minutes, and 45 onto a departure with check-in: too soon
-/// for the 09:10 to station 2 and for the 09:30 with check-in to station 3, not for the 09:50.
+/// for the 09:10 to station 2 and for the 09:30 with check-in to station 3, not for the 09:50 or for the 09:30 without
+/// check-in to station 4.
 #[test]
 fn a_change_takes_the_stations_minutes_and_onto_check_in_the_longer_ones() {
     let clock = |hours: i32, minutes: i32| (hours * 60 + minutes) * 60;
@@ -1370,12 +1378,13 @@ fn a_change_takes_the_stations_minutes_and_onto_check_in_the_longer_ones() {
         onward(clock(9, 10), 2, clock(10, 0)),
         onward(clock(9, 30), 3, clock(10, 0)),
         onward(clock(9, 50), 3, clock(10, 30)),
+        onward(clock(9, 30), 4, clock(10, 0)),
     ];
-    for train in &mut trains[2..] {
+    for train in &mut trains[2..4] {
         train.stops[0].check_in = true;
     }
-    let timetable = Timetable { stations: 4, trains, change_minutes: vec![0, 15, 0, 0],
-                                check_in_minutes: vec![0, 45, 0, 0], ..plain() };
+    let timetable = Timetable { stations: 5, trains, change_minutes: vec![0, 15, 0, 0, 0],
+                                check_in_minutes: vec![0, 45, 0, 0, 0], ..plain() };
     assert!(differences(&timetable, 1).is_empty());
     for horizon in [Horizon::FourWeeks, Horizon::WholeTimetable] {
         let table = timetable.table(horizon, &timetable.columns());
@@ -1383,5 +1392,6 @@ fn a_change_takes_the_stations_minutes_and_onto_check_in_the_longer_ones() {
         run(&table, &mut scratch, timetable.query(1, None));
         assert_eq!(scratch.path(2, 1).map(|path| path.minutes), None, "{horizon:?}");
         assert_eq!(scratch.path(3, 1).map(|path| path.minutes), Some(150), "{horizon:?}");
+        assert_eq!(scratch.path(4, 1).map(|path| path.minutes), Some(120), "{horizon:?}");
     }
 }
