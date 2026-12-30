@@ -19,8 +19,9 @@ stub mvn '[[ -z "${MVN_FAIL:-}" ]] || exit 1
 mkdir -p backend/target; echo jar > backend/target/railradius-backend-0.0.1-SNAPSHOT.jar'
 # scripts/engine.sh builds the browser engine
 stub "$repo/scripts/engine.sh" 'mkdir -p frontend/engine; echo wasm > frontend/engine/search.wasm'
-# gh finds the tests run of the released commit and downloads its engine library; GH_NO_RUN: none passed
-stub gh 'if [[ "$1 $2" == "run list" ]]; then [[ -n "${GH_NO_RUN:-}" ]] || echo 42; fi
+# gh finds a commit's tests run, whose number here is the commit's, and downloads its engine library. GH_PASSED: the
+# commits whose run passed, if not all
+stub gh 'if [[ "$1 $2" == "run list" && "${GH_PASSED-$6}" == *"$6"* ]]; then echo "$6"; fi
 if [[ "$1 $2" == "run download" ]]; then echo so > "${@: -1}/librailradius_engine.so"; fi'
 # ssh runs the status script on the fake server's data folder in place of /opt/railradius/data, and finds the server's
 # other files under fs/
@@ -65,13 +66,38 @@ grep -qx 'mvn -q -f backend/pom.xml clean package' "$calls" || fail "jar not bui
 built=$(grep -nx 'engine.sh build' "$calls" | head -n 1 | cut -d: -f1)
 packaged=$(grep -nx 'mvn -q -f backend/pom.xml clean package' "$calls" | cut -d: -f1)
 [[ -n $built && $built -lt $packaged ]] || fail "engine not built before the jar's tests"
-grep -q "^gh run list --workflow tests.yml --commit $(git -C "$repo" rev-parse main) " "$calls" \
-  || fail "engine library not looked up for the released commit"
-grep -qx 'gh run download 42 --name engine-linux-x86_64 --dir .*' "$calls" || fail "engine library not downloaded"
+engine_from() { grep -qx "gh run download $1 --name engine-linux-x86_64 --dir .*" "$calls"; }
+engine_from "$(git -C "$repo" rev-parse main)" || fail "engine library not taken from the released commit's tests"
 swapped || fail "swap script not run after the jar upload"
 
-if GH_NO_RUN=1 run jar > /dev/null 2>&1; then fail "jar deployed without the engine library"; fi
+if GH_PASSED="" run jar > /dev/null 2>&1; then fail "jar deployed without the engine library"; fi
 [[ -z $(uploaded) ]] || fail "a jar deploy without engine library uploaded: $(uploaded)"
+
+# A release of dev as it is takes the library from dev's tests, without waiting for main's own (#427)
+repo_git() { git -C "$repo" -c user.name=t -c user.email=t@t "$@"; }
+release_dev() { # release_dev <page of dev>: merges dev with that page into main, as a pull request does
+  repo_git switch -q dev
+  echo "$1" > "$repo/frontend/index.html"
+  repo_git commit -qam "$1"
+  repo_git switch -q main
+  repo_git merge -q --no-ff -m release dev
+  repo_git push -q origin main
+  dev=$(git -C "$repo" rev-parse dev) main=$(git -C "$repo" rev-parse main)
+}
+repo_git branch dev
+release_dev 'page 2'
+GH_PASSED=$dev run jar > /dev/null || fail "waited for main's tests although dev's passed with the same files"
+engine_from "$dev" && swapped || fail "engine library not taken from dev's tests"
+GH_PASSED=$main run jar > /dev/null || fail "refused main's tests where dev's did not pass"
+engine_from "$main" || fail "engine library not taken from main's tests"
+# With a fix that only main has, dev's tests ran on other files
+echo 'pom 2' > "$repo/backend/pom.xml"
+repo_git commit -qam fix
+release_dev 'page 3'
+if GH_PASSED=$dev run jar > /dev/null 2>&1; then fail "took the engine library of dev's other files"; fi
+[[ -z $(uploaded) ]] || fail "a jar deploy with dev's other files uploaded: $(uploaded)"
+run jar > /dev/null
+engine_from "$main" || fail "engine library not taken from main's tests although dev has other files"
 
 run frontend > /dev/null
 [[ $(uploaded) == "SHA256SUMS frontend.tar " ]] || fail "frontend deploy uploaded: $(uploaded)"

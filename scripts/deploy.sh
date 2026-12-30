@@ -3,7 +3,8 @@
 # the server's swap script (scripts/deploy-swap.sh), which keeps the replaced files as .prev, restarts the app, waits
 # for /api/health and rolls back by itself if it does not come up.
 #   scripts/deploy.sh jar        the backend, built with its tests, and the search engine's Linux library (#273),
-#                                which the tests workflow on GitHub built for the released commit (needs gh)
+#                                which the tests workflow on GitHub built for the released commit, or for dev's with
+#                                the same files (needs gh)
 #   scripts/deploy.sh frontend   frontend/ as tracked in git, plus the browser engine built into frontend/engine/
 #   scripts/deploy.sh data       backend/data/: rail-tracks.bin, rail-tiles.pmtiles, untimed-lines.json,
 #                                station-names.json and build info
@@ -162,11 +163,16 @@ if $jar; then
     jars=(backend/target/railradius-backend-*.jar)
     (( ${#jars[@]} == 1 )) && [[ -f "${jars[0]}" ]] || die "expected one jar in backend/target, found: ${jars[*]}"
     cp "${jars[0]}" "$out/railradius.jar"
-    say "taking the search engine from the tests of $released on GitHub"
-    run_id=$(gh run list --workflow tests.yml --commit "$released" --event push --status success --limit 1 \
-        --json databaseId --jq '.[0].databaseId')
+    # A release merges dev as it is, so the same files have passed on dev already: no wait for main's own run (#427)
+    for tested in $(git rev-parse -q --verify "$released^2") "$released"; do
+        [[ $(git rev-parse "$tested^{tree}") == $(git rev-parse "$released^{tree}") ]] || continue
+        run_id=$(gh run list --workflow tests.yml --commit "$tested" --event push --status success --limit 1 \
+            --json databaseId --jq '.[0].databaseId')
+        [[ -z "$run_id" || "$run_id" == null ]] || break
+    done
     [[ -n "$run_id" && "$run_id" != null ]] \
         || die "no passed tests run of $released on GitHub, whose engine library the server needs; wait for it"
+    say "taking the search engine from the tests of $tested on GitHub"
     gh run download "$run_id" --name engine-linux-x86_64 --dir "$out" \
         || die "could not download the engine library of run $run_id; after 90 days, run the tests workflow again"
     [[ -f "$out/librailradius_engine.so" ]] || die "run $run_id has no engine library"
