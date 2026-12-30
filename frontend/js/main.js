@@ -104,7 +104,8 @@ Promise.all([linkedStation, homeCountry]).then(([station, home]) => {
 });
 // The form may be invalid (B52), so the link's search may not run
 const searchedFromLink = linkedStation.then(station => station != null && calculate(station, true));
-const mapSettled = loadMap();
+// Resolves once, when the page waits for the map no longer: it is there, it has failed, or the patience is over
+const mapAwaited = new Promise(waitOver => loadMap(waitOver));
 // A search fits the view to its results, so a late coverage reply must not jump away from them
 Promise.all([coveredCountries, homeCountry, linkedStation, searchedFromLink])
     .then(([countries, home, station]) => {
@@ -112,12 +113,19 @@ Promise.all([coveredCountries, homeCountry, linkedStation, searchedFromLink])
         if (bounds && !shownStart()) jumpToBounds(bounds);
         // After the map, so the first view keeps the bandwidth. Most visitors pick a station after the engine is
         // ready: it loads the region searched or linked, else the first view's
-        mapSettled.then(() => startBrowserEngine(shownStart() ?? station ?? centreOf(bounds)));
+        mapAwaited.then(() => startBrowserEngine(shownStart() ?? station ?? centreOf(bounds)));
     });
 
-/** Loads the map beside the form, which works meanwhile; without a map the results show as a list (#420). */
-async function loadMap() {
-    const patience = setTimeout(showWithoutMap, MAP_PATIENCE_MS);
+/**
+ * Loads the map beside the form, which works meanwhile; without a map the results show as a list (#420). waitOver() is
+ * called when the patience is over, so that a map host that never answers holds back nothing for good, and again when
+ * the map has loaded or failed.
+ */
+async function loadMap(waitOver) {
+    const patience = setTimeout(() => {
+        showWithoutMap();
+        waitOver();
+    }, MAP_PATIENCE_MS);
     try {
         await initMap('map', fetchRailTiles(), stopId => stationName(stopId, getStation(stopId)?.stopName));
         showWithMap();
@@ -126,6 +134,7 @@ async function loadMap() {
         showWithoutMap();
     }
     clearTimeout(patience);
+    waitOver();
 }
 
 function showWithoutMap() {
