@@ -9,6 +9,7 @@ import com.railradius.dto.RideListJourneyRequest;
 import com.railradius.dto.StationSearchResult;
 import com.railradius.model.Station;
 import com.railradius.service.BrowserDataManifest;
+import com.railradius.service.LinkedStations;
 import com.railradius.service.NetworkMode;
 import com.railradius.service.ReachabilityService;
 import com.railradius.service.RideListJourneys;
@@ -41,7 +42,6 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 @RestController
 @RequestMapping("/api")
@@ -59,6 +59,7 @@ public class RailRadiusController {
 
     private final ReachabilityService reachabilityService;
     private final TransitGraph transitGraph;
+    private final LinkedStations linkedStations;
     private final StationSearchIndex stationSearchIndex;
     private final ServedSummaries servedSummaries;
     private final AsyncTaskExecutor taskExecutor;
@@ -70,13 +71,15 @@ public class RailRadiusController {
 
     // With @EnableScheduling the task scheduler is an AsyncTaskExecutor too; SSE streams use the task executor
     public RailRadiusController(ReachabilityService reachabilityService, TransitGraph transitGraph,
-                               StationSearchIndex stationSearchIndex, ServedSummaries servedSummaries,
+                               LinkedStations linkedStations, StationSearchIndex stationSearchIndex,
+                               ServedSummaries servedSummaries,
                                @Qualifier("applicationTaskExecutor") AsyncTaskExecutor taskExecutor,
                                AdminAccess adminAccess, SearchAdmission admission,
                                BrowserDataManifest browserDataManifest, RideListJourneys rideListJourneys,
                                UsageCounts usageCounts) {
         this.reachabilityService = reachabilityService;
         this.transitGraph = transitGraph;
+        this.linkedStations = linkedStations;
         this.stationSearchIndex = stationSearchIndex;
         this.servedSummaries = servedSummaries;
         this.taskExecutor = taskExecutor;
@@ -210,9 +213,10 @@ public class RailRadiusController {
                 .toList();
     }
 
+    /** An ID its feed has changed since gives the station it stands for now, whose ID the page goes on with (#424). */
     @GetMapping("/stations/{id}")
     public ResponseEntity<Station> getStation(@PathVariable String id) {
-        return ResponseEntity.of(Optional.ofNullable(transitGraph.getStation(id)));
+        return ResponseEntity.of(linkedStations.find(id));
     }
     
     @GetMapping("/stats")

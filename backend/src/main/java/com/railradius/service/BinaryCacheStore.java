@@ -24,12 +24,14 @@ import java.util.Set;
 @Slf4j
 public class BinaryCacheStore {
 
+    static final String FILE_SETTING = "${railradius.gtfs.store-file:data/gtfs-store.bin}";
+
     private static final long BYTES_PER_MB = 1024 * 1024;
     private static final String HASH_ALGORITHM = "SHA-256";
 
     private final Path file;
 
-    BinaryCacheStore(@Value("${railradius.gtfs.store-file:data/gtfs-store.bin}") String storeFile) {
+    BinaryCacheStore(@Value(FILE_SETTING) String storeFile) {
         this.file = Path.of(storeFile).toAbsolutePath();
     }
 
