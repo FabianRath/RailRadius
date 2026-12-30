@@ -192,6 +192,7 @@ pub enum Mode {
 }
 
 const THEORETICAL_BIT: u8 = 0b100;
+const CLOCK_PHASE_SHIFT: u32 = 3;
 const TIER_BITS: u8 = 0b11;
 const EXACT_TIER: u8 = 0;
 
@@ -214,6 +215,12 @@ impl Mode {
 /// Whether a trip's quality byte marks it as only the theoretical mode's.
 pub fn is_theoretical(quality_bits: u8) -> bool {
     quality_bits & THEORETICAL_BIT != 0
+}
+
+/// Which clocks show summer time while the trip runs, its feed's, the reference clock or both (Java's `ClockPhase`,
+/// #395): a trip of another phase with the same times is another train, an hour before or after it.
+pub fn clock_phase(quality_bits: u8) -> u8 {
+    quality_bits >> CLOCK_PHASE_SHIFT
 }
 
 /// Whether a trip's days are estimated: not an exact feed's, or a theoretical trip's made-up calendar (#259, #280).

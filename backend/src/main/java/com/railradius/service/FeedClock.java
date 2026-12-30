@@ -39,7 +39,7 @@ final class FeedClock {
     static final FeedClock REFERENCE = new FeedClock(GtfsTime.REFERENCE_ZONE, 0);
 
     /** The days, on the reference clock, of a trip whose times move by {@code shiftSeconds}. */
-    record Part(int shiftSeconds, ServiceDays days) {}
+    record Part(int shiftSeconds, ServiceDays days, ClockPhase phase) {}
 
     private final ZoneId zone;
     // The day whose amount a trip without calendar days moves by
@@ -122,7 +122,8 @@ final class FeedClock {
             // On the reference clock nothing moves on any day, and its one instance is shared by the parse threads
             if (!zone.equals(GtfsTime.REFERENCE_ZONE)) usedToday = true;
             Move move = move(todayEpochDay, firstDepartureSeconds);
-            return List.of(new Part(move.shiftSeconds(), days.movedBack(todayEpochDay - move.referenceDay())));
+            return List.of(new Part(move.shiftSeconds(), days.movedBack(todayEpochDay - move.referenceDay()),
+                    phase(move.shiftSeconds())));
         }
         int dayBeforeFirst = days.firstEpochDay() - 1;
         Map<Integer, BitSet> daysByShift = new TreeMap<>();
@@ -134,11 +135,22 @@ final class FeedClock {
             dayEarlier |= move.referenceDay() < day;
         }
         if (daysByShift.size() == 1 && !dayEarlier) {
-            return List.of(new Part(daysByShift.keySet().iterator().next(), days));
+            int shift = daysByShift.keySet().iterator().next();
+            return List.of(new Part(shift, days, phase(shift)));
         }
         return daysByShift.entrySet().stream()
-                .map(entry -> new Part(entry.getKey(), ServiceDays.of(entry.getValue(), dayBeforeFirst)))
+                .map(entry -> new Part(entry.getKey(), ServiceDays.of(entry.getValue(), dayBeforeFirst),
+                        phase(entry.getKey())))
                 .toList();
+    }
+
+    /** The phase of the clocks while times move by this much, whether to the same day or to the one before. */
+    private ClockPhase phase(int shiftSeconds) {
+        Instant today = noon(zone, todayEpochDay).toInstant();
+        int standardShift = GtfsTime.REFERENCE_ZONE.getRules().getStandardOffset(today).getTotalSeconds()
+                - zone.getRules().getStandardOffset(today).getTotalSeconds();
+        int halfDay = GtfsTime.SECONDS_PER_DAY / 2;
+        return ClockPhase.of(Math.floorMod(shiftSeconds - standardShift + halfDay, GtfsTime.SECONDS_PER_DAY) - halfDay);
     }
 
     /** How far a service day's times move, and its day on the reference clock: the same or the one before. */

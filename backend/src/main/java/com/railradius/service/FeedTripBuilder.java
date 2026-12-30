@@ -193,22 +193,22 @@ final class FeedTripBuilder {
         boolean isSplit = parts.size() > 1;
         for (FeedClock.Part part : parts) {
             addToColumns(trip, isSplit ? tripId + SeatTransfers.PART_SEPARATOR + part.shiftSeconds() : tripId,
-                    isSplit ? null : vehicleRun, part.days(), first, last, shiftSeconds + part.shiftSeconds());
+                    isSplit ? null : vehicleRun, part, first, last, shiftSeconds + part.shiftSeconds());
         }
     }
 
     /** The amounts a run's times move by to the reference clock, each with the days it does so on. */
     private List<FeedClock.Part> clockPartsOf(ServiceDays days, int earliestSeconds) {
-        if (!movesTimes) return List.of(new FeedClock.Part(0, days));
+        if (!movesTimes) return List.of(new FeedClock.Part(0, days, ClockPhase.TOGETHER));
         return clockParts.computeIfAbsent(new ClockMove(days, earliestSeconds),
                 move -> tables.clock().parts(move.days(), move.earliestSeconds()));
     }
 
-    /** last is the trip's last stop with a station. */
-    private void addToColumns(RailTrip trip, String tripId, String vehicleRun, ServiceDays days, int first, int last,
-                              int shiftSeconds) {
+    /** last is the trip's last stop with a station; shiftSeconds holds the part's too. */
+    private void addToColumns(RailTrip trip, String tripId, String vehicleRun, FeedClock.Part part, int first,
+                              int last, int shiftSeconds) {
         columns.add(tripId, trip.info(), tables.routes().get(trip.routeId()).name(), vehicleRun,
-                trip.quality().bits(tables.theoretical()), days);
+                trip.quality().bits(tables.theoretical(), part.phase()), part.days());
         boolean isFirst = true;
         for (int i = first; i <= last; i++) {
             if (inHand.stop[i].station() == null) continue;

@@ -40,7 +40,8 @@ struct Stop {
 struct Train {
     stops: Vec<Stop>,
     days: Option<Vec<i32>>,
-    // The trip's quality byte: 0 exact, 1 estimated, 0b100 only in the theoretical network
+    // The trip's quality byte: 0 exact, 1 estimated, 0b100 only in the theoretical network, 0b1000 and 0b10000 the two
+    // other phases of the clocks
     quality: u8,
 }
 
@@ -247,7 +248,7 @@ fn direct(timetable: &Timetable, station: usize, limit: Option<i32>) -> Option<T
                 continue;
             }
             let Some(minutes) = ride_minutes(stops, board, alight) else { continue };
-            let dates = timetable.first_days().filter(|&day| runs(timetable, from, to, day)).count();
+            let dates = timetable.first_days().filter(|&day| runs(timetable, train, from, to, day)).count();
             let own = timetable.first_days().any(|day| timetable.trains[train].runs_on(day));
             if own && limit.is_none_or(|limit| minutes <= i64::from(limit)) {
                 rides.push((minutes, from.departure, Taken { train, board, alight }, dates));
@@ -307,24 +308,26 @@ fn journey(timetable: &Timetable, rides: &[Taken], station: usize) -> Result<(i6
         minutes += ridden;
         arrived = Some((i64::from(alight.arrival) + i64::from(day_shift) * DAY, ride.train));
         at = alight.station;
-        legs.push((board, alight, day_shift));
+        legs.push((ride.train, board, alight, day_shift));
     }
     if at != station {
         return Err(format!("Ends at {at}"));
     }
     let days = timetable.first_days()
-        .filter(|day| legs.iter().all(|&(board, alight, shift)| {
-            timetable.first_days().contains(&(day + shift)) && runs(timetable, board, alight, day + shift)
+        .filter(|day| legs.iter().all(|&(train, board, alight, shift)| {
+            timetable.first_days().contains(&(day + shift)) && runs(timetable, train, board, alight, day + shift)
         }))
-        .filter(|day| legs.windows(2).all(|two| !over_clock_change(day + two[0].2, day + two[1].2)))
+        .filter(|day| legs.windows(2).all(|two| !over_clock_change(day + two[0].3, day + two[1].3)))
         .collect();
     Ok((minutes, days))
 }
 
-/// Whether a train of the mode leaves the board stop's station when it does and is then at the alight stop's
-/// when it is, and passengers may get on and off there.
-fn runs(timetable: &Timetable, board: &Stop, alight: &Stop, day: i32) -> bool {
-    timetable.trains.iter().filter(|train| timetable.rides(train) && train.runs_on(day)).any(|train| {
+/// Whether a train of the mode and of the ridden one's phase of the clocks leaves the board stop's station when it does
+/// and is then at the alight stop's when it is, and passengers may get on and off there.
+fn runs(timetable: &Timetable, ridden: usize, board: &Stop, alight: &Stop, day: i32) -> bool {
+    let phase = timetable.trains[ridden].quality >> 3;
+    let of_phase = timetable.trains.iter().filter(|train| train.quality >> 3 == phase);
+    of_phase.filter(|train| timetable.rides(train) && train.runs_on(day)).any(|train| {
         // The ridden train itself counts at any visit
         if [board, alight].iter().all(|call| train.stops.iter().any(|stop| std::ptr::eq(stop, *call))) {
             return true;
@@ -678,7 +681,7 @@ fn differences(timetable: &Timetable, threads: usize) -> Vec<Difference> {
                     add(Fault::OtherRide, format!("{rides:?}, not {expected:?}"));
                 }
             }
-            let estimated = rides.iter().any(|ride| timetable.trains[ride.train].quality != 0);
+            let estimated = rides.iter().any(|ride| timetable.trains[ride.train].quality & 0b111 != 0);
             if scratch.is_estimated(&table, path) != estimated {
                 add(Fault::BrokenPath, format!("{rides:?} marked estimated: {}", !estimated));
             }
@@ -708,11 +711,20 @@ fn varied(numbers: &mut Random, others: &mut Random, index: usize) -> Timetable 
         if others.below(4) == 0 {
             train.quality = [1, 2, 0b101][others.below(3) as usize];
         }
+        if others.below(6) == 0 {
+            train.quality |= [0b1000, 0b10000][others.below(2) as usize];
+        }
         vary_times(&mut train.stops, others);
         if let Some(days) = train.days.as_mut().filter(|_| others.below(8) == 0) {
             // Days before today, and after the last a journey can begin on
             days.extend([TODAY - 1 - others.below(3) as i32, TODAY + HORIZON_DAYS + others.below(12) as i32]);
         }
+    }
+    if index % 3 == 1 {
+        // The clocks change 23 days after TODAY, when few of the trains that run on one day do
+        timetable.today += BEFORE_CLOCK_CHANGE;
+        timetable.trains.iter_mut().filter_map(|train| train.days.as_mut()).flatten()
+            .for_each(|day| *day += BEFORE_CLOCK_CHANGE);
     }
     if index % 5 == 4 {
         weekly(&mut timetable, others);
@@ -769,6 +781,8 @@ fn vary_times(stops: &mut [Stop], others: &mut Random) {
         }
     }
 }
+
+const BEFORE_CLOCK_CHANGE: i32 = 21;
 
 // The first Monday after TODAY, and the days the whole timetable tells apart from it on
 const MONDAY: i32 = TODAY + 3;

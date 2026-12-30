@@ -27,6 +27,7 @@ pub struct Timetable {
     pub trip_id: Vec<u32>,
     pub trip_event: Vec<u32>,
     pub trip_pattern: Vec<u16>,
+    pub trip_phase: Vec<u8>,
     // Per day pattern the days a search compares, as the horizon's mask
     pub pattern_days: Vec<u64>,
     // Its dates from today on, this many words of 64 days each: those a journey can begin on and its later rides run on
@@ -159,10 +160,11 @@ impl Timetable {
     }
 
     /// A word of the dates of the ride between two list positions: its trip's and those of every trip with a ride at
-    /// the same times.
+    /// the same times and in the same phase of the clocks.
     fn ride_dates(&self, departure: usize, arrival: usize, boards: Range<usize>, alights: Range<usize>, word: usize)
                   -> u64 {
         let (own_board, own_alight) = (self.departures.place(departure), self.arrivals.place(arrival));
+        let phase = self.trip_phase[trip_of(own_board)];
         // The trip itself counts also when it passes the alight station before
         let mut dates = self.dates(trip_of(own_board), word);
         let mut count = |board: u32, alight: u32| {
@@ -170,7 +172,8 @@ impl Timetable {
             let (trip, other) = (trip_of(board), trip_of(alight));
             if other.wrapping_sub(trip) < usize::from(u8::MAX) && board != own_board && self.same_train(trip, other)
                 // A ride without a new date is not walked
-                && self.dates(trip, word) & !dates != 0 && self.first_visit(board, alight)
+                && self.dates(trip, word) & !dates != 0 && self.trip_phase[trip] == phase
+                && self.first_visit(board, alight)
             {
                 dates |= self.dates(trip, word);
             }
@@ -226,7 +229,7 @@ impl Timetable {
     }
 }
 
-/// Dates of rides asked for lately: every train with a ride at the same times has the same.
+/// Dates of rides asked for lately: every train with a ride at the same times in the same phase has the same.
 #[derive(Default)]
 pub struct KnownRides {
     rides: Vec<KnownRide>,
@@ -234,7 +237,8 @@ pub struct KnownRides {
 
 #[derive(Clone, Copy)]
 struct KnownRide {
-    // Where the events at the ride's times start in the departures and arrivals, and which word it is
+    // Where the events at the ride's times start in the departures and arrivals, which word it is and in which phase
+    // of the clocks
     board: u32,
     alight: u32,
     word: u32,
@@ -276,7 +280,8 @@ impl KnownRides {
         if table.returns(trip) {
             return table.ride_dates(departure, arrival, boards, alights, word);
         }
-        let (board, alight, word_index) = (boards.start as u32, alights.start as u32, word as u32);
+        let (board, alight) = (boards.start as u32, alights.start as u32);
+        let word_index = word as u32 | u32::from(table.trip_phase[trip]) << 4;
         let slot = (board.wrapping_mul(31) ^ alight ^ word_index << 8) as usize & (self.rides.len() - 1);
         let known = self.rides[slot];
         if (known.board, known.alight, known.word) == (board, alight, word_index) {

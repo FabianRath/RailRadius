@@ -4,13 +4,20 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -66,6 +73,35 @@ class ClockChangeTest {
 
         assertThat(GtfsTestFixtures.journeys(search(graph, SearchHorizon.FOUR_WEEKS)).keySet())
                 .contains("feed:" + MIDTOWN).doesNotContain("feed:" + END);
+    }
+
+    // By the reference clock the 19:55 leaves in the last two weeks of March, when only American clocks have changed,
+    // when the 18:55 does in the rest of the year, and in the summer months in Tokyo an hour later than in winter
+    @ParameterizedTest
+    @ValueSource(strings = {"America/New_York", "Asia/Tokyo"})
+    void trainsAnHourApartKeepTheirOwnNumberAndDays(String zone) throws IOException {
+        LocalDate today = LocalDate.of(2027, 3, 1);
+        List<Train> trains = Stream.of("17:55:00", "18:55:00", "19:55:00")
+                .map(departure -> new Train(departure, "s", departure, MIDTOWN,
+                        LocalTime.parse(departure).plusMinutes(20) + ":00", today, today.plusDays(60))).toList();
+        TransitGraph graph = load(today, zone, trains.toArray(Train[]::new));
+        TimetableStore store = graph.timetableStore();
+
+        Map<String, Set<LocalDate>> daysByNumber = new TreeMap<>();
+        for (int trip = 0; trip < store.tripCount(); trip++) {
+            int departure = store.firstEvent(trip);
+            String number = graph.served().tripInfo(trip).orElseThrow().trainNumber();
+            store.rideDays(departure, departure + 1, NetworkMode.LIVE).epochDays().forEach(day -> {
+                ZonedDateTime leaves = FeedClock.startOfReferenceDay(day)
+                        .plusSeconds(store.departureSeconds(departure)).atZone(ZoneId.of(zone));
+                assertThat(leaves.toLocalTime()).as("train %s on %s", number, leaves).hasToString(number.substring(0, 5));
+                daysByNumber.computeIfAbsent(number, k -> new TreeSet<>()).add(leaves.toLocalDate());
+            });
+        }
+
+        assertThat(daysByNumber.keySet()).containsExactly("17:55:00", "18:55:00", "19:55:00");
+        assertThat(daysByNumber.values()).allSatisfy(days ->
+                assertThat(days).containsExactlyElementsOf(today.datesUntil(today.plusDays(61)).toList()));
     }
 
     private static List<LocalDate> dates(TransitGraph graph, SearchHorizon horizon) {

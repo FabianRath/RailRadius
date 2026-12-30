@@ -31,7 +31,7 @@ import java.util.stream.IntStream;
  * of one feed, of the one with most days left, as some feeds number a train anew every few weeks. The other trips' IDs
  * are dropped: nothing reads them. Trains of two numbers are merged only after the parts of cut trains
  * are joined ({@link ThroughTrains}). A theoretical trip (#280) is never merged with one of the live network, whose
- * days the live mode must keep apart.
+ * days the live mode must keep apart, nor are trips of two {@link ClockPhase}s, which are trains an hour apart.
  *
  * @param stationIndexes by the network's number of a station, the one it has here
  * @param stationIds     the stations' IDs by their number here
@@ -102,6 +102,11 @@ record MergedTrips(List<Trip> trips, int[] stationIndexes, List<String> stationI
         /** The vehicle's run it belongs to in its feed; null if it has none or its feed's are not kept. */
         String vehicleRun() {
             return columns.vehicleRun(index);
+        }
+
+        /** Its byte in a store: its columns' with the quality of all trips it stands for. */
+        byte qualityBits() {
+            return quality.in(columns.qualityBits(index));
         }
 
         /** Whether only the theoretical mode rides it ({@link NetworkMode}). */

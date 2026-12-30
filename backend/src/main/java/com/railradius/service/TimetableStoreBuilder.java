@@ -43,7 +43,7 @@ final class TimetableStoreBuilder {
         int[] tripDayPattern = trips.stream().mapToInt(trip -> dayPatterns.intern(trip.days())).toArray();
         byte[] tripQuality = new byte[trips.size()];
         for (int trip = 0; trip < tripQuality.length; trip++) {
-            tripQuality[trip] = trips.get(trip).quality().bits(trips.get(trip).isTheoretical());
+            tripQuality[trip] = trips.get(trip).qualityBits();
         }
         StringTable routeNames = new StringTable();
         int[] tripRouteName = trips.stream().mapToInt(trip -> routeNames.index(line(trip))).toArray();

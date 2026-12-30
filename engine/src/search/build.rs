@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 use super::lists::{EventList, MAX_STOPS, MAX_TRIPS, OFF_CLOCK, Shadow, place};
 use super::timetable::{NOT_LEFT, Timetable};
-use crate::days::{DAYS_PER_WORD, DayMoves, HORIZON_DAYS, Horizon, Mode, ServiceDays, is_estimated};
+use crate::days::{DAYS_PER_WORD, DayMoves, HORIZON_DAYS, Horizon, Mode, ServiceDays, clock_phase, is_estimated};
 use crate::time::{NO_LEG, SECONDS_PER_MINUTE, clock_change_days, diff_minutes};
 
 // Dates are kept this many days beyond those a journey can begin on, for its later rides
@@ -476,6 +476,7 @@ impl<S: Source> Builder<'_, S> {
             table.trip_id.push(trip.index as u32);
             table.trip_event.push((trip.first_event + stop) as u32);
             table.trip_pattern.push(trip.day_pattern as u16);
+            table.trip_phase.push(clock_phase(trip.quality));
             table.trip_stations.push(first + stop as u32);
         }
     }
@@ -522,6 +523,7 @@ impl Timetable {
         let trips = ridden + ridden / 16;
         self.stop_count.reserve_exact(trips);
         self.trip_pattern.reserve_exact(trips);
+        self.trip_phase.reserve_exact(trips);
         for column in [&mut self.trip_id, &mut self.trip_event, &mut self.trip_stations] {
             column.reserve_exact(trips);
         }
@@ -535,6 +537,7 @@ impl Timetable {
     fn shrink(&mut self) {
         self.stop_count.shrink_to_fit();
         self.trip_pattern.shrink_to_fit();
+        self.trip_phase.shrink_to_fit();
         self.sequence_minutes.shrink_to_fit();
         for column in [&mut self.trip_id, &mut self.trip_event, &mut self.trip_stations, &mut self.sequence_station,
                        &mut self.sequence_start, &mut self.gaps] {

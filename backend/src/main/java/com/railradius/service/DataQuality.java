@@ -8,7 +8,7 @@ import java.util.Locale;
  * <p>
  * A store keeps it as one byte per trip ({@link #bits}): bits 0–1 hold the tier, bit 2 is set for a trip that only
  * the theoretical mode rides (#241, #280: an expired feed on its rolling calendar), so that mode needs no new file
- * format.
+ * format. Bits 3–4 hold which clocks show summer time while it runs ({@link ClockPhase}, #395), for the same reason.
  */
 enum DataQuality {
     /** A dated GTFS feed: the days are the operator's. */
@@ -20,6 +20,7 @@ enum DataQuality {
 
     private static final int TIER_BITS = 0b11;
     private static final int THEORETICAL_BIT = 0b100;
+    private static final int CLOCK_SHIFT = 3;
     private static final DataQuality[] TIERS = values();
 
     /** The tier of a store's byte. */
@@ -42,9 +43,27 @@ enum DataQuality {
         return moreExact(a, b) == a ? b : a;
     }
 
-    /** A store's byte: the tier, with {@link #isTheoretical} set if theoretical. */
-    byte bits(boolean theoretical) {
-        return (byte) (theoretical ? ordinal() | THEORETICAL_BIT : ordinal());
+    /** A store's byte: the tier, with {@link #isTheoretical} set if theoretical, and the phase. */
+    byte bits(boolean theoretical, ClockPhase phase) {
+        return (byte) (ordinal() | (theoretical ? THEORETICAL_BIT : 0) | phase.ordinal() << CLOCK_SHIFT);
+    }
+
+    /** The store's byte with this tier instead of its own. */
+    byte in(byte bits) {
+        return (byte) (group(bits) | ordinal());
+    }
+
+    /**
+     * What of a store's byte keeps two trips apart that have the same stations and times: whether they are theoretical,
+     * and the phase of the clocks.
+     */
+    static int group(byte bits) {
+        return bits & ~TIER_BITS;
+    }
+
+    /** The {@link ClockPhase} in a store's byte, for comparing it with another's. */
+    static int phaseBits(byte bits) {
+        return bits >> CLOCK_SHIFT;
     }
 
     /** Whether a store's byte marks a trip that only the theoretical mode rides ({@link NetworkMode}). */

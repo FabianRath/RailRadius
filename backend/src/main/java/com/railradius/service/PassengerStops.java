@@ -38,7 +38,7 @@ final class PassengerStops {
         calls.set(0, calls.getFirst().withAccess(StopAccess.OPEN));
         calls.set(calls.size() - 1, calls.getLast().withAccess(StopAccess.OPEN));
         int index = shortened.add(trip.tripId(), trip.info(), trip.columns().legRouteName(trip.index(),
-                calls.getFirst().to()), trip.vehicleRun(), trip.quality().bits(trip.isTheoretical()), trip.days());
+                calls.getFirst().to()), trip.vehicleRun(), trip.qualityBits(), trip.days());
         List<String> legRouteNames = new ArrayList<>(calls.size() - 1);
         for (int i = 0; i < calls.size(); i++) {
             Call call = calls.get(i);
