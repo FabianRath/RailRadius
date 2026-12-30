@@ -63,6 +63,11 @@ export function getStation(stopId) {
     return results.get(stopId);
 }
 
+/** Where the shown query starts, undefined before the first search. */
+export function shownStart() {
+    return shown?.start;
+}
+
 /** How far ahead the shown query's trains' days count (#274). */
 export function shownHorizon() {
     return shown?.query.horizon ?? HORIZONS.fourWeeks;

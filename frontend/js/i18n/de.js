@@ -144,6 +144,8 @@ export default {
     'theme.toLight': 'Zur hellen Karte wechseln',
     'theme.toDark': 'Zur dunklen Karte wechseln',
     'map.legal': 'Impressum & Datenschutz',
+    'map.loading': 'Karte wird geladen …',
+    'map.unavailable': 'Die Karte kann gerade nicht angezeigt werden. Erreichte Stationen stehen in der Liste.',
     'map.zoomIn': 'Vergrößern',
     'map.zoomOut': 'Verkleinern',
 

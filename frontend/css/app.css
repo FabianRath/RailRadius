@@ -69,6 +69,16 @@ body {
     flex-direction: column;
 }
 
+/* Under the map, which covers it once drawn (#420) */
+.map-loading {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+    font-size: 15px;
+}
+
 /* The corner no map control uses: the dev footer above the map key, so neither covers the other and the key, which
    every visitor sees, keeps the corner (#301) */
 .map-corner {
@@ -631,6 +641,11 @@ body {
     border-top-color: var(--danger);
 }
 
+/* js/early.js, for a visitor who has dismissed it */
+.is-intro-dismissed .intro-hint {
+    display: none;
+}
+
 /* A callout hanging from the From field, its notch pointing at the box; below the station results (z-index 20) */
 .intro-hint {
     position: absolute;
@@ -750,6 +765,42 @@ input[type="number"]::-webkit-inner-spin-button {
 .status-error {
     border-left-color: var(--danger);
     color: var(--danger);
+}
+
+/* Without a map (#420): the buttons that sit under its zoom buttons, and the legal link of its attribution */
+.map-notice-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-top: 8px;
+}
+
+.map-notice-buttons {
+    display: flex;
+    gap: 8px;
+}
+
+.map-notice a {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+/* The list is open without a map and says the same, and on phones the hint would slide under it */
+.map-notice:not([hidden]) ~ .click-hint {
+    display: none;
+}
+
+/* No room to its left here, unlike under the zoom buttons */
+.map-notice .language-menu {
+    right: auto;
+    left: 0;
+    top: calc(100% + 6px);
+}
+
+/* Above the journey column, which on phones covers the map up to the notices */
+.map-notices:has(.language-menu:not([hidden])) {
+    z-index: 9;
 }
 
 .click-hint {

@@ -94,6 +94,11 @@ export function isListShown() {
     return !panel.hidden && !list.hidden;
 }
 
+/** Whether the column shows, with a journey or the list. */
+export function isColumnShown() {
+    return !panel.hidden;
+}
+
 function showView(eyebrowText, label, closeLabel, listView) {
     eyebrow.textContent = eyebrowText;
     panel.setAttribute('aria-label', label);
