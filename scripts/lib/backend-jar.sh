@@ -18,11 +18,12 @@ check_area() {
 # The path as Java reads it: with its drive letter on Windows
 native_path() { cygpath -m "$1" 2> /dev/null || echo "$1"; }
 
-# java_tool <jar> <class of com.railradius.service> "<JVM options>" <arguments>...: runs a tool of the backend
+# java_tool <jar> <class of com.railradius.service> "<JVM options>" <arguments>...: runs a tool of the backend, which
+# ends with exit code 124 after JAVA_LIMIT, if that is set
 java_tool() {
   local jar=$1 class=$2 options=$3
   shift 3
-  java $options -cp "$(native_path "$jar")" -Dloader.main="com.railradius.service.$class" \
+  ${JAVA_LIMIT:+timeout "$JAVA_LIMIT"} java $options -cp "$(native_path "$jar")" -Dloader.main="com.railradius.service.$class" \
     org.springframework.boot.loader.launch.PropertiesLauncher "$@"
 }
 
