@@ -69,6 +69,12 @@ final class GtfsTestFixtures {
         return load(tempDir, TODAY, feedFolders);
     }
 
+    /** The countries the graph covers in the mode today. */
+    static List<String> countries(TransitGraph graph, NetworkMode mode) {
+        int today = graph.todayEpochDay();
+        return CoverageService.on(today, CoverageService.lastDays(graph.served(), today).get(mode)).getCountries();
+    }
+
     /** The IDs of the stations the graph's station search finds for the query. */
     static List<String> found(TransitGraph graph, String query) {
         return new StationSearchIndex(graph).search(query, StationSearchIndex.MAX_LIMIT, NetworkMode.LIVE).stream()

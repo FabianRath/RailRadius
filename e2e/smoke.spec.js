@@ -149,6 +149,20 @@ test('the arrow keys mark a result and Enter picks it', async ({ page }) => {
     await expect(page.locator('#stationResults .station-item')).toHaveCount(0);
 });
 
+test('a search from a station whose timetable has run out says so, one the form limits does not', async ({ page }) => {
+    // mu's trains ran until the end of 2025 (gtfs-mini/README.md)
+    await openPage(page, '/?from=mu:M2&transfers=1');
+    await expect(page.locator('#reachableCount')).toHaveText('0');
+    await expect(page.locator('#statusMessage')).toContainText('December 31, 2025');
+
+    const answered = page.waitForResponse('**/timetable-end*');
+    // Its only train takes 40 minutes
+    await openPage(page, `/?from=${OTHER_START_ID}&transfers=0&hours=0.5`);
+    expect(await (await answered).json()).toMatchObject({ lastDay: null });
+    await expect(page.locator('#reachableCount')).toHaveText('0');
+    await expect(page.locator('#statusMessage')).toBeHidden();
+});
+
 test('a single station reached is counted in the singular', async ({ page }) => {
     await openPage(page, '/?from=iota:I1&transfers=0');
 

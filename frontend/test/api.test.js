@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
     askBrowserData, downloadFeed, fetchBrowserData, fetchCoverage, fetchRailTiles, fetchStationLabels,
-    searchStations,
+    fetchTimetableEnd, searchStations,
 } from '../js/api.js';
 
 function answerWith(context, response) {
@@ -49,6 +49,14 @@ test('the countries asked for are those of the mode', async context => {
     await fetchCoverage('network');
     assert.deepEqual(fetch.mock.calls.map(call => call.arguments[0]),
         ['/api/coverage', '/api/coverage?mode=network']);
+});
+
+test('a timetable\'s end is asked for the station in the searched mode', async context => {
+    const fetch = context.mock.method(globalThis, 'fetch', async () => Response.json({ lastDay: null, country: null }));
+    await fetchTimetableEnd('alpha:A 1');
+    await fetchTimetableEnd('alpha:A1', 'theoretical');
+    assert.deepEqual(fetch.mock.calls.map(call => call.arguments[0]),
+        ['/api/stations/alpha%3AA%201/timetable-end', '/api/stations/alpha%3AA1/timetable-end?mode=theoretical']);
 });
 
 test('browser data is asked for once at a time, and no answer or failure is kept', async context => {
