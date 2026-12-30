@@ -555,3 +555,25 @@ test('a search runs before the map is there, is listed when it stays away, and s
         await expect(page.locator('#mapNotice')).toBeHidden();
     });
 
+test('when the map host never answers, the browser engine starts once the wait for the map is over', async ({ page }) => {
+    const engineWorkers = [];
+    page.on('worker', worker => {
+        if (worker.url().endsWith('/engine-worker.js')) engineWorkers.push(worker);
+    });
+    await page.clock.install();
+    await holdBack(page, '**/styles/dark');
+    const loaded = engineLoaded(page);
+    const searches = watchSearches(page);
+    await openForm(page);
+    // A map that may still come has the bandwidth to itself
+    await page.waitForTimeout(1000);
+    expect(engineWorkers).toHaveLength(0);
+
+    await page.clock.fastForward('00:20');
+    await loaded;
+    await searchFromStart(page);
+
+    await expectStationsReached(page);
+    expect(searches).toEqual({ stream: 0, browser: 1 });
+});
+
