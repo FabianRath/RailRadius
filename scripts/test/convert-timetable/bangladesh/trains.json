@@ -1,0 +1,11 @@
+{"date": "2027-01-04", "trains": [
+  {"number": "701", "days": ["Fri", "Sat", "Sun", "Tue", "Wed", "Thu"], "routes": [
+    {"city": "Alpha", "arrival_time": null, "departure_time": "11:30 pm BST"},
+    {"city": "Beta_Bazar", "arrival_time": "12:05 am BST", "departure_time": "12:10 am BST"},
+    {"city": "Gamma", "arrival_time": "01:15 am BST", "departure_time": null}
+  ]},
+  {"number": "702", "days": ["Mon"], "routes": [
+    {"city": "GAMMA", "arrival_time": null, "departure_time": "12:00 pm BST"},
+    {"city": "Beta_Bazar", "arrival_time": "01:00 pm BST", "departure_time": null}
+  ]}
+]}

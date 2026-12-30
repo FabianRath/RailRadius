@@ -1,7 +1,8 @@
 // Finds the OSM station of each station name of a converted timetable (#245), as such timetables have names but no
-// positions. A name matches an OSM railway station or halt of the source's country by its name, Vietnamese tone marks
-// and a leading "Ga " (station) ignored. station-matches.txt names the OSM element, or gives a position, for the names
-// that find none or several.
+// positions. A name matches an OSM railway station or halt of the source's country by its name, also in the OSM tags
+// of the language the source writes, with tone marks and a leading "Ga " (station) ignored, and OSM's trailing
+// "station" or "junction" too. station-matches.txt names the OSM element, or gives a position, for the names that
+// find none or several.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { countryArea, overpass } from '../lib/http.mjs';
@@ -14,6 +15,7 @@ const SAME_STATION_M = 1000;
 const EARTH_RADIUS_M = 6_371_000;
 const ELEMENT = /^(node|way|relation)\/(\d+)$/;
 const POSITION = /^(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)$/;
+const OSM_SUFFIX = /( (railway|rail))? (station|junction)$/;
 
 /** The lines of a rules file with fields split by ';', blank lines and # comments left out: [{ line, fields }]. */
 export function ruleLines(file) {
@@ -71,14 +73,14 @@ export async function overpassAnswer(query, cacheFile, refresh) {
 
 /**
  * The station of each name: { lat, lon, zone, osm } (osm: the element, or 'position' for one from the matches file),
- * and the misses: [{ name, reason }] for the names that need a line in the matches file.
+ * and the misses: [{ name, reason }] for the names that need a line in the matches file. nameTags: the OSM tags
+ * besides name that hold the source's spelling.
  */
-export function matchStations(names, answer, matches) {
+export function matchStations(names, answer, matches, nameTags) {
   const elements = new Map(answer.elements.map(element => [`${element.type}/${element.id}`, element]));
   const byName = new Map();
   for (const element of answer.elements.filter(isRailStation)) {
-    for (const name of namesOf(element)) {
-      const key = normalizeName(name);
+    for (const key of namesOf(element, nameTags).flatMap(name => [...keysOf(name)])) {
       if (!byName.has(key)) byName.set(key, new Map());
       byName.get(key).set(`${element.type}/${element.id}`, element);
     }
@@ -121,6 +123,13 @@ export function slugOf(name) {
   return normalizeName(name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
+// The keys an OSM name is found by: as it is, and without a trailing "station" or "junction", which a timetable leaves
+// out; the timetable's own names keep theirs, as "Bhanga" and "Bhanga Junction" are two stations
+function keysOf(osmName) {
+  const name = normalizeName(osmName);
+  return new Set([name, name.replace(OSM_SUFFIX, '')]);
+}
+
 /** The straight-line distance between two stations in metres. */
 export function distanceMeters(a, b) {
   const rad = Math.PI / 180;
@@ -136,9 +145,10 @@ function isRailStation(element) {
     && tags['construction:railway'] === undefined;
 }
 
-function namesOf(element) {
+function namesOf(element, nameTags) {
   const { tags } = element;
-  return [tags.name, tags['name:vi'], tags.official_name, ...(tags.alt_name?.split(';') ?? [])].filter(Boolean);
+  return [tags.name, ...nameTags.map(tag => tags[tag]), tags.official_name, ...(tags.alt_name?.split(';') ?? [])]
+    .filter(Boolean);
 }
 
 // The one station the candidates are: all of them close together, a node preferred (the station's point, not its

@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Checks scripts/convert-timetable/convert.mjs (#245) on the made-up Vietnam timetables and OSM stations in
-# convert-timetable/: Alpha is found as the station node, not its building or the metro station of its name; Bêta as
+# Checks scripts/convert-timetable/convert.mjs (#245) on the made-up Vietnam and Bangladesh timetables and OSM
+# stations in convert-timetable/. Vietnam: Alpha is found as the station node, not its building or the metro station of
+# its name; Bêta as
 # OSM's Beta, tone marks ignored; Gamma, abroad, through station-matches.txt, its China time moved onto the feed's
 # clock; times past midnight run on past 24:00; T2, whose times run backwards, is left out; the calendar runs every day
 # from the compilation's day for 90 days; every trip is CONVERTED. running-days.txt sets a train's days, and a line
 # with a last station adds the train's part up to there on other days; a part on a day of its whole train fails. A
-# station without a match, or matched far from where the timetable's distances put it, stops the run. Needs Node,
-# unzip and the JDK's jar.
+# station without a match, or matched far from where the timetable's distances put it, stops the run. Bangladesh: what
+# differs is said above its part. Needs Node, unzip and the JDK's jar.
 # Usage: scripts/test/convert-timetable-test.sh
 source "$(dirname "$0")/lib.sh"
 fixture=scripts/test/convert-timetable
@@ -129,5 +130,63 @@ node scripts/convert-timetable/convert.mjs vietnam --input "$dir/night" --osm "$
 [[ "$(night stop_times.txt)" == $'T9,23:30:00,23:30:00,gamma,1\nT9,23:45:00,23:45:00,beta,2' ]] \
   || fail "the short night train's times differ: $(night stop_times.txt)"
 printf 'other;T2;Mo\n' > "$dir/days.txt"
+
+# Bangladesh's answers (bangladesh/trains.json): '_' in a name is a space; OSM stations are found through name:en and
+# without their "Railway Station" or "Junction"; 12-hour times, past midnight too; the days as given; a hop too long
+# for its time, as there are no kilometres, stops the run
+bd() {
+  node scripts/convert-timetable/convert.mjs bangladesh --input "$fixture/bangladesh" --osm "$1" \
+    --matches "$dir/matches.txt" --days "$dir/days.txt" --out "$dir/gtfs_bangladesh.zip"
+}
+: > "$dir/matches.txt"
+bd "$fixture/osm-bangladesh.json" > /dev/null 2> "$dir/err.txt" || fail "Bangladesh stopped: $(cat "$dir/err.txt")"
+bdfile() { unzip -p "$dir/gtfs_bangladesh.zip" "$1" | tr -d '\r' | sed 1d; }
+expected='701,23:30:00,23:30:00,alpha,1
+701,24:05:00,24:10:00,beta-bazar,2
+701,25:15:00,25:15:00,gamma,3
+702,12:00:00,12:00:00,gamma,1
+702,13:00:00,13:00:00,beta-bazar,2'
+[[ "$(bdfile stop_times.txt)" == "$expected" ]] || fail "Bangladesh's stop times differ:"$'\n'"$(bdfile stop_times.txt)"
+expected='days-0111111,0,1,1,1,1,1,1,20270104,20270404
+days-1000000,1,0,0,0,0,0,0,20270104,20270404'
+[[ "$(bdfile calendar.txt)" == "$expected" ]] || fail "Bangladesh's calendar differs:"$'\n'"$(bdfile calendar.txt)"
+sed 's/23\.6/25.0/' "$fixture/osm-bangladesh.json" > "$dir/far.json"
+bd "$dir/far.json" > /dev/null 2> "$dir/err.txt" && fail "a hop too long for its time did not stop the run"
+[[ "$(grep -c 'lie 200 km apart' "$dir/err.txt")" == 1 ]] \
+  && grep -q 'Beta Bazar – Gamma lie 200 km apart, too far for 65 min at 110 km/h' "$dir/err.txt" \
+  || fail "the long hop was not named once: $(cat "$dir/err.txt")"
+# One train that takes a minute for a hop another takes an hour for has a wrong time, not a misplaced station; a time
+# two hours before the one before it is not one 22 hours after it
+mkdir "$dir/bd-odd"
+bdodd() {
+  sed "s/\"01:00 pm BST\"/\"$1\"/" "$fixture/bangladesh/trains.json" > "$dir/bd-odd/trains.json"
+  node scripts/convert-timetable/convert.mjs bangladesh --input "$dir/bd-odd" --osm "$fixture/osm-bangladesh.json" \
+    --matches "$dir/matches.txt" --days "$dir/days.txt" --out "$dir/gtfs_odd.zip" > /dev/null 2> "$dir/err.txt" \
+    || fail "one odd time stopped the run: $(cat "$dir/err.txt")"
+}
+bdodd '12:01 pm BST'
+bdodd '10:00 am BST'
+grep -q 'Left out 702: its times run backwards at Beta Bazar' "$dir/err.txt" \
+  || fail "the time out of order was not left out: $(cat "$dir/err.txt")"
+
+# The download asks every number and keeps those a train answers; too few answers leave the last timetable in place
+node --input-type=module - "$dir/bd-work" > /dev/null 2> "$dir/err.txt" <<'JS' \
+  || fail "Bangladesh's download: $(cat "$dir/err.txt")"
+import { bangladesh } from './scripts/convert-timetable/bangladesh.mjs';
+const work = process.argv[2];
+globalThis.setTimeout = done => done();
+let answered = 90;
+globalThis.fetch = async (url, { body }) => {
+  const running = Number(JSON.parse(body).model) <= 700 + answered;
+  const routes = running ? [{ city: 'Alpha', arrival_time: null, departure_time: '01:00 pm BST' }] : [];
+  return Response.json({ data: { days: running ? ['Mon'] : [], routes } });
+};
+const folder = await bangladesh.download(work, false);
+const read = () => bangladesh.read(folder).trains.length;
+if (read() !== 90) throw new Error(`${read()} trains, not 90`);
+answered = 3;
+const message = await bangladesh.download(work, true).then(() => 'no error', error => error.message);
+if (!message.includes('answered only 3 trains') || read() !== 90) throw new Error(`${message}; ${read()} trains`);
+JS
 
 echo "convert-timetable: OK"

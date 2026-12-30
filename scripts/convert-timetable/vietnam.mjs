@@ -15,6 +15,7 @@ const HEADER = ['station', 'distance', 'arrive', 'depart'];
 
 export const vietnam = {
   country: 'VN',
+  nameTags: ['name:vi'],
   agency: { id: 'vnr', name: 'Vietnam Railways', url: 'https://dsvn.vn/', timezone: 'Asia/Ho_Chi_Minh', lang: 'vi' },
   publisher: { name: 'Vietnam Railways timetables compiled by elpwc (CC BY 4.0), converted by RailRadius',
     url: 'https://github.com/elpwc/VietnamRailwayData' },

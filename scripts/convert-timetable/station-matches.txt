@@ -16,3 +16,108 @@ vietnam;Hoành Dương;node/582293535;Asia/Shanghai
 vietnam;Trường Sa;node/317113112;Asia/Shanghai
 vietnam;Trịnh Châu;node/269806844;Asia/Shanghai
 vietnam;Bắc Kinh Tây;node/7780210950;Asia/Shanghai
+
+## Bangladesh
+# Dhaka's main station is mapped as Kamalapur, the airport's as Dhaka Airport
+bangladesh;Dhaka;node/4774174062
+bangladesh;Biman Bandar;node/5798601925
+# The service still calls the station Sadanandapur after its village, the official timetable Shahid M Monsur Ali
+bangladesh;Sadanandapur;relation/7113406
+# The town's station, on the line to Dewanganj and to Tarakandi
+bangladesh;Jamalpur Town;node/2671771171
+# The junction 5 km from Bhanga's station, mapped in Bengali only
+bangladesh;Bhanga Junction;node/11919655322
+# Three OSM stations of this name; the one on the Parbatipur–Rangpur line
+bangladesh;Badarganj;node/2381262696
+# Noakhali's station is at Sonapur, the line's end, and mapped under that name
+bangladesh;Noakhali;node/2544500337
+# OSM spells the name otherwise, in name:en or only in Bengali
+bangladesh;Ahsanganj;node/2088158295
+bangladesh;Azim Nagar;node/10925899530
+bangladesh;Bamondanga;node/2571223722
+bangladesh;Barkhata;way/542017027
+bangladesh;Bonar Para;node/2543913699
+bangladesh;Brahmanbaria;node/318758616
+bangladesh;Chandradighalia;node/7858222190
+bangladesh;Chapainawabganj;way/528317410
+bangladesh;Chitoshi Road;node/2571319154
+bangladesh;Choto Bahirbag;node/5998340998
+bangladesh;Choumuhani;node/2571330813
+bangladesh;Dewanganj Bazar;node/2311123761
+bangladesh;Gouripur Myn;node/2410010595
+bangladesh;Gunabati;node/6887820126
+bangladesh;Hi-Tech City;node/7743879735
+bangladesh;Jagannathgonj Bazar;node/7472697575
+bangladesh;Jamtail;node/2571440313
+bangladesh;Janali Hat;node/2568274941
+bangladesh;Jhikargacha;relation/8159201
+bangladesh;Kankina;node/7780472522
+bangladesh;Kishorganj;way/591628993
+bangladesh;Kotchandpur;way/1408317377
+bangladesh;Kulaura;node/2338253014
+bangladesh;Kumira;way/517512359
+bangladesh;Laksam;way/1205403453
+bangladesh;Madhnagar;node/10796613077
+bangladesh;Maijdi Court;node/2571507697
+bangladesh;Manikkhali;node/2571694486
+bangladesh;Melandah Bazar;node/2571654830
+bangladesh;Methikanda;node/11738295269
+bangladesh;Mirzapur;node/5647374047
+bangladesh;Modhu Road;node/7752573779
+bangladesh;Montola;node/399602847
+bangladesh;Mukundapur;node/399602851
+bangladesh;Muladhuli;node/6185338150
+bangladesh;Narsingdi;way/610603355
+bangladesh;Natherpetua;node/9655483827
+bangladesh;Nayapara;node/5876122517
+bangladesh;Netrakona;way/337545446
+bangladesh;Padma;node/9822264805
+bangladesh;Paksey;node/3219870277
+bangladesh;Patiya;node/2412035423
+bangladesh;Quasba;node/2571343421
+bangladesh;Soydabad;node/306469779
+bangladesh;Sholoshohor;node/2568262632
+bangladesh;Shyamgonj;node/1472157684
+bangladesh;Sonatola;node/2572045057
+bangladesh;Teesta Junction;way/540961107
+bangladesh;Tushbhandar;node/1430007005
+bangladesh;Ullapara;node/2545379113
+# OSM names these only in Bengali
+bangladesh;Amirabad;node/7517284168
+bangladesh;Badherhat;node/7455967015
+bangladesh;Badiakhali;node/7521827328
+bangladesh;Boalmari Bazar;node/2577347608
+bangladesh;Boral Bridge;node/7520900159
+bangladesh;Darshana Halt;way/1151984163
+bangladesh;Dhalarchar;node/7455967013
+bangladesh;Dublia;node/7455967020
+bangladesh;Jashore;relation/8158971
+bangladesh;Kashinathpur;node/7455967017
+bangladesh;Lohagora;node/8737709419
+bangladesh;Mahimaganj;node/7521827324
+bangladesh;Majhgram;node/6018702589
+bangladesh;Mawa;node/8737668782
+bangladesh;Mirpur;node/7455839040
+bangladesh;Muksudpur;node/8737709417
+bangladesh;Naliagram;node/7472900665
+bangladesh;Narail;node/8737709420
+bangladesh;Raghabpur;node/7455967021
+bangladesh;Rajbari;node/7537269457
+bangladesh;Sardah Road;node/2572513555
+bangladesh;Sathia Rajapur;node/7455967018
+bangladesh;Setabganj;node/7757193547
+bangladesh;Shibchar;node/8737664414
+bangladesh;Sirajganjraipur;node/7472684596
+bangladesh;Talora;node/7520976319
+bangladesh;Tantibandha;node/7455967019
+bangladesh;Thakurgaon Road;node/13676714654
+# No OSM station: the position Wikidata gives (CC0; items Q60473964, Q60454777, Q63185496, Q87151193, Q60433098,
+# Q60473984, Q87722564 and Q60473927), each within 25 m of an OSM rail line
+bangladesh;Baura;26.24204,89.08639
+bangladesh;Bhomradah;25.93330,88.36726
+bangladesh;Bidyaganj;24.82414,90.25939
+bangladesh;Jaforshahi;24.81298,89.85855
+bangladesh;Kakonhat;24.50704,88.47167
+bangladesh;Kendua Bazar;24.85675,89.90673
+bangladesh;Khatra;22.98494,89.83778
+bangladesh;Lolitnagar;24.56282,88.43497

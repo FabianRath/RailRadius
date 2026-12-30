@@ -1,6 +1,6 @@
-# Running days of converted trains that don't run every day (convert.mjs, running-days.mjs, #245). A train not listed
-# runs daily, as its source gives no days. List only what the operator or a report quoting it says, with the link
-# and the day it was checked on the comment line above.
+# Running days of converted trains that don't run every day (convert.mjs, running-days.mjs, #245), for sources that
+# give none: a train not listed runs on its source's days (Bangladesh), else daily. List only what the operator or a
+# report quoting it says, with the link and the day it was checked on the comment line above.
 # Format: source;train;days[;last station], days as Mo,Tu,We,Th,Fr,Sa,Su or ranges such as Mo-Fr. With a last
 # station the line is a trip of the train up to there, on days its whole run doesn't take.
 

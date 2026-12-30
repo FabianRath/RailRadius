@@ -1,10 +1,11 @@
 // Builds the GTFS files of a converted timetable (#245) and zips them, so the backend's loader reads it like any feed.
 // Times: a timetable gives clock times without days, so a time earlier than the one before it is on the next day; a
 // station abroad whose times are in its own zone (station-matches.txt) is moved onto the feed's clock, as GTFS times
-// are all in the agency's zone. Days: a train without running days (running-days.mjs) runs every day. The calendar runs
-// from the day the source was compiled for the days the source counts as current (#241: a source without dates
-// repeats its weekday pattern over real dates); once that has passed the loader takes the feed as expired, and the
-// feed alert mail warns of it beforehand like of any feed's end. Every trip is marked CONVERTED (DataQuality, #259).
+// are all in the agency's zone. Days: a train without running days, from its source or running-days.mjs, runs every
+// day. The calendar runs from the day the source was compiled for the days the source counts as current (#241: a
+// source without dates repeats its weekday pattern over real dates); once that has passed the loader takes the feed as
+// expired, and the feed alert mail warns of it beforehand like of any feed's end. Every trip is marked CONVERTED
+// (DataQuality, #259).
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,10 +14,14 @@ import { csvField } from '../gtfs-zip.mjs';
 import { distanceMeters, slugOf } from './stations.mjs';
 
 const SECONDS_PER_MINUTE = 60;
+const SECONDS_PER_HOUR = 3600;
 const SECONDS_PER_DAY = 86_400;
 const MS_PER_DAY = 86_400_000;
 // GtfsTime's overnight rule: a time this much earlier than the one before is on the next day; less is an error
 const OVERNIGHT_MIN_SECONDS = 60 * SECONDS_PER_MINUTE;
+// No train goes this long without a time: a longer step is a time out of order that the overnight rule took for the
+// next day's
+const MAX_STEP_SECONDS = 12 * 60 * SECONDS_PER_MINUTE;
 const EVERY_DAY = [true, true, true, true, true, true, true];
 const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 const GTFS_ROUTE_TYPE_RAIL = 2;
@@ -125,23 +130,45 @@ function stopIdsOf(stations) {
 }
 
 /**
- * The hops whose stations lie farther apart than the timetable's distance between them, which only a station found
- * in the wrong place causes, each once: ['A – B lie 80 km apart, the train runs 12 km'].
+ * The pairs of neighbouring stations that lie farther apart than a train can run between them, which only a station
+ * found in the wrong place causes, each once: ['A – B lie 80 km apart, the train runs 12 km']. The run is the
+ * timetable's distance or, where it gives none, what maxKmh covers in the longest time any train takes between the two
+ * (one train's wrong time is not a misplaced station), which holds for a source in one time zone.
  */
-export function distanceErrors(timetable, stations) {
-  const errors = new Set();
-  for (const train of timetable.trains) {
-    for (let i = 1; i < train.stops.length; i++) {
-      const [from, to] = [train.stops[i - 1], train.stops[i]];
-      if (from.km === undefined || to.km === undefined) continue;
-      const straightKm = distanceMeters(stations.get(from.name), stations.get(to.name)) / METERS_PER_KM;
-      if (straightKm > to.km - from.km + DISTANCE_SLACK_KM) {
-        errors.add(`${from.name} – ${to.name} lie ${Math.round(straightKm)} km apart, the train runs `
-          + `${to.km - from.km} km`);
-      }
+export function distanceErrors(timetable, stations, maxKmh) {
+  const hops = timetable.trains.flatMap(train => train.stops.slice(1).map((to, i) => [train.stops[i], to]));
+  const longest = longestHops(hops);
+  const errors = new Map();
+  for (const [from, to] of hops) {
+    const measured = from.km !== undefined && to.km !== undefined;
+    const pair = pairOf(from, to);
+    // Without a distance, a pair no train takes any time between can't be judged: such a train is left out as broken
+    if (!measured && !(maxKmh && longest.get(pair) > 0)) continue;
+    const runKm = measured ? to.km - from.km : maxKmh * longest.get(pair) / SECONDS_PER_HOUR;
+    const straightKm = distanceMeters(stations.get(from.name), stations.get(to.name)) / METERS_PER_KM;
+    if (straightKm > runKm + DISTANCE_SLACK_KM && !errors.has(pair)) {
+      errors.set(pair, `${from.name} – ${to.name} lie ${Math.round(straightKm)} km apart, `
+        + (measured ? `the train runs ${runKm} km`
+          : `too far for ${longest.get(pair) / SECONDS_PER_MINUTE} min at ${maxKmh} km/h`));
     }
   }
-  return [...errors];
+  return [...errors.values()];
+}
+
+// Each pair's longest time in seconds, in either direction; times running backwards count as none
+function longestHops(hops) {
+  const longest = new Map();
+  for (const [from, to] of hops) {
+    let seconds = clockSeconds(to.arrival) - clockSeconds(from.departure);
+    if (seconds < -OVERNIGHT_MIN_SECONDS) seconds += SECONDS_PER_DAY;
+    const pair = pairOf(from, to);
+    longest.set(pair, Math.max(longest.get(pair) ?? 0, seconds));
+  }
+  return longest;
+}
+
+function pairOf(from, to) {
+  return [from.name, to.name].sort().join('|');
 }
 
 // { times, startsDayBefore }: each stop's arrival and departure in seconds on the feed's clock from the trip's first
@@ -161,7 +188,7 @@ function tripTimes(train, stations, feedOffset, date) {
       previous = seconds;
     }
     while (seconds < previous - OVERNIGHT_MIN_SECONDS) seconds += SECONDS_PER_DAY;
-    if (seconds < previous) return null;
+    if (seconds < previous || seconds - previous > MAX_STEP_SECONDS) return null;
     previous = seconds;
     return seconds;
   };

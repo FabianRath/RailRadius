@@ -15,6 +15,32 @@ Companion to [`gtfs-sources.md`](gtfs-sources.md) and [`gtfs-sources-world.md`](
 - **Only by hand:** small networks that publish timetables as web pages or PDFs (Kenya, Tanzania SGR, Uruguay, Zimbabwe, PeruRail, Chepe, Journey Beyond, KiwiRail, PNR, Cambodia, Nepal, Iraq, Tajikistan's end-point table).
 - **Corrections to the GTFS survey:** Tri-Rail's feed is current (its calendar runs to 2027-12-31; only `feed_info` says 2026-10-20); the Alaska Railroad publishes a new official GTFS (2026-04-10); Northstar stopped running on 2026-01-04; Malaysia's official feed on data.gov.my also covers Singapore's only mainline train (Shuttle Tebrau).
 
+## Sources left for converters, checked again (2026-12-30, #245)
+
+Each was opened from the dev machine in Germany, without account or key. This corrects the rows below where they differ.
+
+| Source | Answers | Age | Licence or terms stated | Running days and stop times | Result |
+|---|---|---|---|---|---|
+| Bangladesh: Bangladesh Railway's e-ticket service, https://eticket.railway.gov.bd/train-information ; official timetable https://railway.gov.bd/ | route per train number: 200, JSON, no key | live; the official PDFs are Time Table No. 54 (in force since 2025-03-10), files last changed 2026-01-01 | no licence. The ticket terms (https://eticket.railway.gov.bd/terms-and-conditions) are about tickets and say nothing on reuse or automated access; the website's `robots.txt` disallows every robot, the API host's (`railspaapi.shohoz.com`) disallows nothing | weekdays, and every stop with arrival and departure | **converted** (`bangladesh.mjs`) |
+| Myanmar: https://github.com/shinkhantmaung/myanmar-railway-transit-data | yes | last commit 2024-01-09 | CC BY-SA 4.0 (`LICENSE.txt`) | 59 trains with arrival and departure at every stop; 47 daily, 8 on one weekday, 4 on alternate days without a start date; positions for 81 of 283 stations | allowed, but three years old: expired on arrival |
+| Turkmenistan: https://railway.gov.tm/schedule | 200 | live booking site, terms of 2026-06-10 | no licence; terms of the ticket service forbid mass bookings and disruption, say nothing on reuse; `robots.txt` allows the schedule | departure per weekday at the first station, duration, and every stop's km and dwell time, but no arrival time at any of the 364 stops listed | times would have to be worked out from the km: not converted |
+| Uzbekistan: https://eticket.uzrailpass.uz/ru/pages/schedule | station names: 200 without token | live | public offer for ticket buyers | train list: 403 `RISK_FLOW_REQUIRED` (`NO_TOKEN`); a train's route and a station's timetable: 401 | behind bot protection and login: out |
+| Egypt: https://github.com/eslam-abdelqader/egtrain | yes | data revision 73 of 2026-12-30 | no licence in the repository | 1,350 runs, 865 of them with their stops; days only as Friday notes | the freshest source, but needs the author's permission |
+| India | NTES (enquiry.indianrail.gov.in): connection times out; data.gov.in: 200 | the data.gov.in set was last updated 2018-01-24; github.com/Neo2308/indianrailways-gtfs committed 2026-08-30 | data.gov.in: GODL-India; Neo2308: none; railpull's README warns that bulk collection may go against NTES's terms | not opened (too old, or no licence) | out |
+| Tajikistan: https://www.railway.tj/tj/passengers/schedule | 200 | page updated 2026-09-16, timetable "from 2023" | "all rights reserved"; the privacy page is a placeholder | 14 trains with weekdays, times at the end points only | no stop times: out |
+
+**Bangladesh as converted, and what it was checked against** (2026-12-30):
+- 122 trains answered; 113 are converted, at 210 stations. Nine (771, 772, 774, 783, 784, 799, 800, 809, 810) are left out because the service's own times run backwards, and with them 15 stations only they serve (Madhukhali–Gopalganj–Gobra, Jaforshahi and Jagannathgonj–Bhuapur).
+- Official Time Table 54, West zone list: 59 of 64 trains have the same off-day, departure and arrival (not 779, 807, 808, 809, 810). East zone list (a scan, its first page): 38 of 42 (711 and 712 are off a day later in the service, 721 and 722 run on to Cox's Bazar).
+- 721 and 722 match the extension to Cox's Bazar of 26 October 2026 in times, stops and Sunday off-day (United News of Bangladesh: https://unb.com.bd/category/Bangladesh/bangladesh-railway-launches-third-train-pair-to-coxs-bazar-to-meet-surging-tourist-demand/198822).
+- Positions: 201 stations lie within 1 km of a rail station in Wikidata. The other nine are on the Cox's Bazar line, which Wikidata lacks, or on the Padma line, where it differs by some kilometres; the positions used (OSM) are on a rail line in all nine.
+- Faults in the source that stay in: train 755 takes one minute from Pukuria to Talma (10 km).
+
+Open questions that only the owner can put to someone:
+- **Egypt:** Eslam Abdelqader (EG.Train's author, through the repository): may RailRadius convert and serve `data.json`, under which licence and credit?
+- **Bangladesh:** Bangladesh Railway (the contacts on railway.gov.bd): may its timetable be shown with credit, and is reading the e-ticket service's train routes about once a quarter acceptable?
+- **Turkmenistan:** Türkmendemirýollary (admin@railway.gov.tm): arrival times at the stops in between.
+
 ## Best additions (prioritised across regions)
 
 Ranked by connection to what we load, licence, and effort.
@@ -130,7 +156,7 @@ Bhutan, Maldives, Brunei, Timor-Leste, Macau (Light Rail only), Afghanistan (Hai
 1. **Malaysia KTMB (data.gov.my GTFS)** – keyless, CC BY 4.0, daily, tiny, and already contains Shuttle Tebrau to Singapore. Joins Thailand (Padang Besar). Zero conversion effort.
 2. **Vietnam VNR (elpwc CSVs)** – CC BY 4.0, 52 trains, current (Sept 2026). Converted (#245): stations from OSM, daily service assumed, linked to China by the Hanoi–Beijing train through Đồng Đăng.
 3. **India (railpull crawl of NTES)** – biggest network in the region (~9,300 trains), connects Nepal and Bangladesh. Licence risk: no open licence, NTES terms unclear; the Neo2308 GTFS (same NTES origin) has expired. Medium effort (hours of crawling, regenerate every few weeks).
-4. **Bangladesh (Rail Sheba / Shohoz train-routes API)** – keyless JSON per train, ~100+ intercity trains, links to India. Terms unknown. Low–medium effort (iterate train numbers, OSM coordinates).
+4. **Bangladesh (Rail Sheba / Shohoz train-routes API)** – keyless JSON per train, ~100+ intercity trains, links to India (suspended since 2024-07-18). No licence. Converted (#245): stations from OSM, running days as the service gives them.
 5. **Japan ODPT / Korea data.go.kr / Taiwan TDX** – only worth it over existing GTFS if licence clarity matters; Korea and Taiwan already have good GTFS.
 6. **Hand-entered small networks** – Journey Beyond, QR Travel, KiwiRail Great Journeys, PNR, Cambodia, Nepal: few trains each, PDF/web, © operators. Low value per hour, but cheap.
 7. **Myanmar (CC BY-SA JSON, 2024)** – usable licence, stale and isolated.
