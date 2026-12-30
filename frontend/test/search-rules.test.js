@@ -105,6 +105,13 @@ test('the only result counts too where the text begins a word of its name or is 
     assert.equal(matchOf('Köln Hauptbahnhof', KOELN), KOELN);
 });
 
+test('the only result is not taken when none of the typed words is in its name', () => {
+    const ondres = station('france:4', 'Ondres', 43.56, -1.44, 24);
+    const frankfurt = station('germany:5', 'Frankfurt (Main) Hauptbahnhof', 50.11, 8.66, 7238);
+    assert.equal(matchOf('Londres', ondres), null);
+    assert.equal(matchOf('Frankfurt Hbf', frankfurt), frankfurt);
+});
+
 test('several results without the text as whole words stand for no station', () => {
     const portogruaro = station('italy:3', 'Portogruaro Caorle', 45.78, 12.83, 192);
     const portofino = station('italy:4', 'S.Margherita Ligure Portofino', 44.34, 9.22, 275);

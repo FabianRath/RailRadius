@@ -22,11 +22,12 @@ export function isSearchable(text) {
 
 /**
  * The station a typed text stands for, of its search's results ({ id, name, latitude, longitude, connections }, the
- * one with the most next stations first): the one with exactly this name, else the first with the text as whole words
- * in its name, else the only result. None where the visitor has to choose, because the text may as well mean a
- * station of another town or a better connected one of this town, and none if nothing matches, the search failed
- * (stations null) or the text has changed since it was searched. The results alone don't tell: the search finds
- * Venice for "Nice", Béthune for "Thun" and only Kırkikievler for "Kiev".
+ * best fit first, then the one with the most next stations): the one with exactly this name, else the first with the
+ * text as whole words in its name, else the only result. None where the visitor has to choose, because the text may as
+ * well mean a station of another town or a better connected one of this town, and none if nothing matches, the search
+ * failed (stations null) or the text has changed since it was searched. The results alone don't tell: the search finds
+ * Venice for "Nice", Béthune for "Thun", only Kırkikievler for "Kiev" and, as a typing error, only Ondres for
+ * "Londres".
  */
 export function bestMatch(stations, searchedText, text) {
     if (!stations || searchedText !== text) return null;
@@ -36,7 +37,7 @@ export function bestMatch(stations, searchedText, text) {
     const alike = fitting(isExact ? FITS.name : FITS.words);
     const others = fitting(isExact ? FITS.otherName : FITS.wordStart);
     const [best] = alike;
-    if (!best) return stations.length === 1 ? others[0] ?? null : null;
+    if (!best) return stations.length === 1 ? others.find(station => sharesBeginning(typed, station)) ?? null : null;
     const elsewhere = station => distanceKm(station, best) > SAME_TOWN_KM;
     const isAmbiguous = alike.some(station => elsewhere(station)
             && station.connections * CLEARLY_BIGGER > best.connections)
@@ -53,6 +54,12 @@ function fitOf(typed, station) {
     if (names.some(name => ` ${name} `.includes(` ${typed} `))) return FITS.words;
     if (!names.some(name => name.includes(typed))) return FITS.otherName;
     return names.some(name => ` ${name}`.includes(` ${typed}`)) ? FITS.wordStart : FITS.insideWord;
+}
+
+/** Whether a word of the station's names begins with one of the typed words. */
+function sharesBeginning(typed, station) {
+    const names = ` ${words(station.name)} ${words(stationName(station.id, station.name))}`;
+    return typed.split(' ').some(word => names.includes(` ${word}`));
 }
 
 /** The text in lower case without accents and signs, its words apart by single spaces. */
