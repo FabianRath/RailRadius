@@ -9,7 +9,7 @@ use std::ops::Range;
 
 use super::common::is_set;
 use super::lists::{EventList, place, stop_of, trip_of};
-use crate::days::{DAYS_PER_WORD, DayMoves, Horizon};
+use crate::days::{DAYS_PER_WORD, DayMoves, Horizon, PAST_DAYS};
 
 /// Marks a stop of a sequence that a ride does not get to, or where passengers may not leave the trip.
 pub const NOT_LEFT: u32 = 1 << 31;
@@ -28,9 +28,12 @@ pub struct Timetable {
     pub trip_event: Vec<u32>,
     pub trip_pattern: Vec<u16>,
     pub trip_phase: Vec<u8>,
-    // Per day pattern the days a search compares, as the horizon's mask
+    // Per day pattern the days a search compares, as the horizon's mask, and those of them a journey can begin on. A
+    // pattern of trains that pass midnight has days before today too
     pub pattern_days: Vec<u64>,
-    // Its dates from today on, this many words of 64 days each: those a journey can begin on and its later rides run on
+    pub pattern_first_days: Vec<u64>,
+    // Its dates from PAST_DAYS before today on, this many words of 64 days each: those a journey can begin on and its
+    // later rides run on
     pub pattern_dates: Vec<u64>,
     pub date_words: usize,
     // Where the trip's stations are in the sequences
@@ -75,12 +78,17 @@ impl Timetable {
         self.pattern_days[usize::from(self.trip_pattern[trip])]
     }
 
-    /// The words of the day pattern's dates from today on.
+    /// The days on which a journey can begin with the trip.
+    pub fn first_days(&self, trip: usize) -> u64 {
+        self.pattern_first_days[usize::from(self.trip_pattern[trip])]
+    }
+
+    /// The words of the day pattern's dates from [`PAST_DAYS`] before today on.
     pub fn pattern_words(&self, pattern: usize) -> &[u64] {
         &self.pattern_dates[pattern * self.date_words..(pattern + 1) * self.date_words]
     }
 
-    /// A word of the trip's dates from today on.
+    /// A word of the trip's dates from [`PAST_DAYS`] before today on.
     fn dates(&self, trip: usize, word: usize) -> u64 {
         self.pattern_dates[usize::from(self.trip_pattern[trip]) * self.date_words + word]
     }
@@ -257,10 +265,11 @@ impl KnownRides {
     }
 
     /// The dates of the ride between two list positions, one word's worth from this many days after today on: its
-    /// trip's and those of every trip with a ride at the same times. Days before today have none.
+    /// trip's and those of every trip with a ride at the same times. Days before today have those of trains that may
+    /// still run ([`PAST_DAYS`]).
     pub fn dates(&mut self, table: &Timetable, departure: usize, arrival: usize, from_day: i32) -> u64 {
-        let per_word = DAYS_PER_WORD as i32;
-        let (word, shift) = (from_day.div_euclid(per_word), from_day.rem_euclid(per_word) as u32);
+        let (per_word, from) = (DAYS_PER_WORD as i32, from_day + PAST_DAYS);
+        let (word, shift) = (from.div_euclid(per_word), from.rem_euclid(per_word) as u32);
         let mut known = |word: i32| {
             let word = usize::try_from(word).ok().filter(|&word| word < table.date_words);
             word.map_or(0, |word| self.word(table, departure, arrival, word))

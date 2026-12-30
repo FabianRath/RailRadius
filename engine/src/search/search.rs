@@ -276,7 +276,7 @@ impl<'a> Search<'a> {
             Boarding {
                 ride: Ride { departure: position, previous: NO_RIDE, left_at: 0, start },
                 place,
-                days: table.days(trip_of(place)),
+                days: table.first_days(trip_of(place)),
             }
         }));
     }

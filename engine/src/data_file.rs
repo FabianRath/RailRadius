@@ -236,10 +236,6 @@ impl Source for PackedTrips<'_> {
         }
     }
 
-    fn day_pattern_count(&self) -> usize {
-        VarInts::new(self.day_patterns.first_words).count()
-    }
-
     fn day_patterns(&self) -> impl Iterator<Item = ServiceDays> {
         let days = &self.day_patterns;
         // Ascending

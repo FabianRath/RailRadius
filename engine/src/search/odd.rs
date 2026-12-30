@@ -181,10 +181,6 @@ impl Source for Whole<'_> {
         self.0.stops(trip)
     }
 
-    fn day_pattern_count(&self) -> usize {
-        self.0.day_pattern_count()
-    }
-
     fn day_patterns(&self) -> impl Iterator<Item = ServiceDays> {
         self.0.day_patterns()
     }

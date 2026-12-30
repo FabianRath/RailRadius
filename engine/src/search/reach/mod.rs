@@ -183,7 +183,7 @@ impl Reach {
             let lanes = if round == 0 {
                 let cut = self.add_cuts(1);
                 self.cuts[cut].catches.extend(table.departures.range(start).map(|position| {
-                    let days = table.days(trip_of(table.departures.place(position)));
+                    let days = table.first_days(trip_of(table.departures.place(position)));
                     Catch { position: position as u32, days }
                 }));
                 1

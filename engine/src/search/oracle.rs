@@ -14,7 +14,7 @@ use super::random::Random;
 use super::search::{Path, Query, Rounds, Scratch};
 use super::tests::{STOPS_PER_TRIP, TODAY as LARGE_TODAY, columns, long_columns, run};
 use super::timetable::Timetable as Table;
-use crate::days::{HORIZON_DAYS, Horizon, Mode, ServiceDays};
+use crate::days::{HORIZON_DAYS, Horizon, Mode, PAST_DAYS, ServiceDays};
 use crate::result::ResultColumns;
 use crate::time::{NO_LEG, clock_change_days};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -49,6 +49,12 @@ impl Train {
     fn runs_on(&self, day: i32) -> bool {
         self.days.as_ref().is_none_or(|days| days.contains(&day))
     }
+
+    /// How many days before today it can have set off on and still be caught today: one per midnight it passes.
+    fn past_days(&self) -> i32 {
+        let last = self.stops.iter().map(|stop| stop.departure).max().unwrap();
+        (last / DAY as i32).clamp(0, PAST_DAYS)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -75,6 +81,11 @@ impl Timetable {
     /// The days a journey can begin on.
     fn first_days(&self) -> std::ops::Range<i32> {
         self.today..self.today + HORIZON_DAYS
+    }
+
+    /// The days on which a journey can ride the train: also before today, if it runs past midnight (#445).
+    fn days_of(&self, train: &Train) -> std::ops::Range<i32> {
+        self.today - train.past_days()..self.first_days().end
     }
 
     fn table(&self, horizon: Horizon, columns: &Columns) -> Table {
@@ -175,7 +186,7 @@ fn fastest(timetable: &Timetable, max_changes: usize) -> Vec<Vec<Option<i64>>> {
     let mut runs: Vec<Run> = Vec::new();
     for (train, _) in trains.iter().enumerate().filter(|(_, train)| timetable.rides(train)) {
         // Like the search, no ride of a service day beyond those a journey can begin on
-        for day in timetable.first_days().filter(|&day| trains[train].runs_on(day)) {
+        for day in timetable.days_of(&trains[train]).filter(|&day| trains[train].runs_on(day)) {
             runs.push(Run { train, day, minutes: vec![None; trains[train].stops.len()] });
         }
     }
@@ -198,7 +209,7 @@ fn fastest(timetable: &Timetable, max_changes: usize) -> Vec<Vec<Option<i64>>> {
                 let (train, day) = (&trains[runs[index].train], runs[index].day);
                 let departure = at(&runs[index], train.stops[stop].departure);
                 let before = if round == 0 {
-                    Some(0).filter(|_| station == timetable.start)
+                    Some(0).filter(|_| station == timetable.start && day >= timetable.today)
                 } else {
                     let from = departure - i64::from(timetable.max_wait_minutes) * 60;
                     let to = departure - i64::from(timetable.min_wait_minutes) * 60;
@@ -315,7 +326,8 @@ fn journey(timetable: &Timetable, rides: &[Taken], station: usize) -> Result<(i6
     }
     let days = timetable.first_days()
         .filter(|day| legs.iter().all(|&(train, board, alight, shift)| {
-            timetable.first_days().contains(&(day + shift)) && runs(timetable, train, board, alight, day + shift)
+            timetable.days_of(&timetable.trains[train]).contains(&(day + shift))
+                && runs(timetable, train, board, alight, day + shift)
         }))
         .filter(|day| legs.windows(2).all(|two| !over_clock_change(day + two[0].3, day + two[1].3)))
         .collect();
@@ -715,9 +727,9 @@ fn varied(numbers: &mut Random, others: &mut Random, index: usize) -> Timetable 
             train.quality |= [0b1000, 0b10000][others.below(2) as usize];
         }
         vary_times(&mut train.stops, others);
-        if let Some(days) = train.days.as_mut().filter(|_| others.below(8) == 0) {
+        if let Some(days) = train.days.as_mut().filter(|_| others.below(4) == 0) {
             // Days before today, and after the last a journey can begin on
-            days.extend([TODAY - 1 - others.below(3) as i32, TODAY + HORIZON_DAYS + others.below(12) as i32]);
+            days.extend([TODAY - 1 - others.below(5) as i32, TODAY + HORIZON_DAYS + others.below(12) as i32]);
         }
     }
     if index % 3 == 1 {

@@ -9,13 +9,13 @@ use std::collections::HashMap;
 
 use super::lists::{EventList, MAX_STOPS, MAX_TRIPS, OFF_CLOCK, Shadow, place};
 use super::timetable::{NOT_LEFT, Timetable};
-use crate::days::{DAYS_PER_WORD, DayMoves, HORIZON_DAYS, Horizon, Mode, ServiceDays, clock_phase, is_estimated};
-use crate::time::{NO_LEG, SECONDS_PER_MINUTE, clock_change_days, diff_minutes};
+use crate::days::{DAYS_PER_WORD, DayMoves, HORIZON_DAYS, Horizon, Mode, PAST_DAYS, ServiceDays, clock_phase, is_estimated};
+use crate::time::{NO_LEG, SECONDS_PER_DAY, SECONDS_PER_MINUTE, clock_change_days, diff_minutes};
 
 // Dates are kept this many days beyond those a journey can begin on, for its later rides
 const LONGEST_DAY_SHIFT: u32 = 11;
 // Dates of the four weeks and of the later rides of their journeys
-const FOUR_WEEKS_DATES: u64 = (1 << (HORIZON_DAYS as u32 + LONGEST_DAY_SHIFT)) - 1;
+const FOUR_WEEKS_DATES: u64 = (1 << ((PAST_DAYS + HORIZON_DAYS) as u32 + LONGEST_DAY_SHIFT)) - 1;
 // A trip names its days in two bytes
 const MAX_DAY_PATTERNS: usize = 1 << u16::BITS;
 // A leg or dwell of a sequence no ride's seconds are known of yet
@@ -36,7 +36,6 @@ pub trait Source {
     fn times(&self, trip: &SourceTrip, times: &mut Times);
     /// What passengers can do at the trip's stops, a bit per stop; those after its last don't matter.
     fn stops(&self, trip: &SourceTrip) -> StopBits;
-    fn day_pattern_count(&self) -> usize;
     /// The days of each day pattern.
     fn day_patterns(&self) -> impl Iterator<Item = ServiceDays>;
 }
@@ -191,6 +190,8 @@ struct Builder<'a, S: Source> {
     // The other variants of the sequences, by where their rides can be left
     variants: HashMap<(u32, u128), u32>,
     times: Times,
+    // Per trip its day pattern in the table: its own, or for a train that passes midnight one with days before today
+    trip_patterns: Vec<u16>,
 }
 
 /// The timetable of the trips the mode rides and that run in the horizon. Fails if one has more stops or a later time
@@ -198,16 +199,11 @@ struct Builder<'a, S: Source> {
 pub fn build(source: &impl Source, today: i32, mode: Mode, horizon: Horizon) -> Result<Timetable, String> {
     let mut table = Timetable::empty(source.station_count(), horizon);
     table.day_moves = DayMoves::new(horizon, today);
-    let dates = horizon.days_ahead() + LONGEST_DAY_SHIFT;
-    table.clock_changes = clock_change_days(today..today + dates as i32).map(|day| day - today).collect();
-    table.date_words = dates.div_ceil(DAYS_PER_WORD) as usize;
-    table.pattern_days.reserve_exact(source.day_pattern_count());
-    table.pattern_dates.reserve_exact(source.day_pattern_count() * table.date_words);
-    for days in source.day_patterns() {
-        table.pattern_days.push(horizon.mask(&days, today));
-        let word = |word| days.dates_from(today + word as i32 * DAYS_PER_WORD as i32);
-        table.pattern_dates.extend((0..table.date_words).map(word));
-    }
+    let last_date = today + (horizon.days_ahead() + LONGEST_DAY_SHIFT) as i32;
+    table.clock_changes = clock_change_days(today - PAST_DAYS..last_date).map(|day| day - today).collect();
+    table.date_words = (last_date - today + PAST_DAYS).unsigned_abs().div_ceil(DAYS_PER_WORD) as usize;
+    let mut times = Times::new();
+    let trip_patterns = add_patterns(&mut table, source, today, &mut times);
     if table.pattern_days.len() > MAX_DAY_PATTERNS {
         return Err(format!("The timetable has more than the {MAX_DAY_PATTERNS} day patterns the search takes"));
     }
@@ -217,13 +213,58 @@ pub fn build(source: &impl Source, today: i32, mode: Mode, horizon: Horizon) -> 
         table,
         sequences: vec![Sequence::default(); source.sequence_count()],
         variants: HashMap::new(),
-        times: Times::new(),
+        times,
+        trip_patterns,
     };
     builder.build().ok_or("The timetable has more or longer trips than the search takes")?;
     Ok(builder.table)
 }
 
+/// Adds the source's day patterns, with the days from today on, and after them those with the days before today from
+/// which a train is still caught after as many midnights. Answers each trip's.
+fn add_patterns(table: &mut Timetable, source: &impl Source, today: i32, times: &mut Times) -> Vec<u16> {
+    let patterns: Vec<ServiceDays> = source.day_patterns().collect();
+    let horizon = table.horizon;
+    let mut add = |days: &ServiceDays, past_days: i32| {
+        table.pattern_first_days.push(horizon.mask(days, today, 0));
+        table.pattern_days.push(horizon.mask(days, today, past_days));
+        table.pattern_dates.push(days.recent_dates(today, past_days));
+        let word = |word| days.dates_from(today - PAST_DAYS + word as i32 * DAYS_PER_WORD as i32);
+        table.pattern_dates.extend((1..table.date_words).map(word));
+    };
+    patterns.iter().for_each(|days| add(days, 0));
+    let ran_since = |pattern: usize, past_days: i32| {
+        patterns[pattern].recent_dates(today, past_days) != patterns[pattern].recent_dates(today, 0)
+    };
+    let has_past: Vec<bool> = (0..patterns.len()).map(|pattern| ran_since(pattern, PAST_DAYS)).collect();
+    let mut count = patterns.len();
+    let mut late = HashMap::new();
+    source.trips().map(|trip| {
+        let pattern = trip.day_pattern;
+        if !has_past[pattern] || trip.stop_count >= MAX_STOPS {
+            return pattern as u16;
+        }
+        source.times(&trip, times);
+        let last_departure = bits_of(times.leaves).map(|stop| times.departures[stop]).max();
+        let midnights = last_departure.map_or(0, |seconds| (seconds / SECONDS_PER_DAY).min(PAST_DAYS));
+        *late.entry((pattern, midnights)).or_insert_with(|| {
+            // Without room for another pattern the train is caught from today's service day on only
+            if !ran_since(pattern, midnights) || count >= MAX_DAY_PATTERNS {
+                return pattern as u16;
+            }
+            add(&patterns[pattern], midnights);
+            count += 1;
+            (count - 1) as u16
+        })
+    }).collect()
+}
+
 impl<S: Source> Builder<'_, S> {
+    /// The trip's day pattern in the table.
+    fn pattern(&self, trip: &SourceTrip) -> usize {
+        usize::from(self.trip_patterns[trip.index])
+    }
+
     fn build(&mut self) -> Option<()> {
         let parts = self.count()?;
         if parts >= MAX_TRIPS {
@@ -252,12 +293,12 @@ impl<S: Source> Builder<'_, S> {
     }
 
     fn is_ridden(&self, trip: &SourceTrip) -> bool {
-        self.table.pattern_days[trip.day_pattern] != 0 && self.mode.rides(trip.quality) && trip.stop_count > 0
+        self.table.pattern_days[self.pattern(trip)] != 0 && self.mode.rides(trip.quality) && trip.stop_count > 0
     }
 
     /// Whether the trip runs on a day one of the search's journeys may.
     fn runs_with_journeys(&self, trip: &SourceTrip) -> bool {
-        let dates = self.table.pattern_words(trip.day_pattern);
+        let dates = self.table.pattern_words(self.pattern(trip));
         match self.table.horizon {
             Horizon::FourWeeks => dates[0] & FOUR_WEEKS_DATES != 0,
             Horizon::WholeTimetable => dates.iter().any(|&word| word != 0),
@@ -457,6 +498,7 @@ impl<S: Source> Builder<'_, S> {
     /// Adds a trip's columns, a row per part of a ridden trip.
     fn add_trip(&mut self, trip: &SourceTrip, stops: &Stops, ridden: bool) {
         let (first, returns) = self.sequence_of(trip, stops.arrives);
+        let pattern = self.trip_patterns[trip.index];
         let table = &mut self.table;
         let estimated = is_estimated(trip.quality);
         let mut starts = bits_of(if ridden { stops.starts_part } else { 1 }).peekable();
@@ -475,7 +517,7 @@ impl<S: Source> Builder<'_, S> {
             table.stop_count.push((end - stop) as u8);
             table.trip_id.push(trip.index as u32);
             table.trip_event.push((trip.first_event + stop) as u32);
-            table.trip_pattern.push(trip.day_pattern as u16);
+            table.trip_pattern.push(pattern);
             table.trip_phase.push(clock_phase(trip.quality));
             table.trip_stations.push(first + stop as u32);
         }

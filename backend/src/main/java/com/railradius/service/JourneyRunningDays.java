@@ -33,7 +33,8 @@ final class JourneyRunningDays {
     }
 
     /**
-     * The days of one ride, from today on: those of its trip and its twins, counted on its service day.
+     * The days of one ride, those on which it is boarded from today on: its trip's and its twins', counted on its service
+     * day.
      * breaksCommonDay is true for the ride that runs on none of the days on which all rides before it run, so the
      * journey has no common day from it on.
      */
@@ -55,11 +56,14 @@ final class JourneyRunningDays {
                           SearchHorizon horizon, NetworkMode mode) {
         int dayShift = before == SoFar.START ? 0 : before.dayShift()
                 + GtfsTime.daysToDeparture(before.arrivalSeconds(), store.departureSeconds(boardEvent));
-        ServiceDays rideDays = store.rideDays(boardEvent, alightEvent, mode);
-        ServiceDays upcoming = horizon.upcoming(rideDays, graph.todayEpochDay());
-        // The first train's days from today on set the journey's dates (B31). A later train's past days don't count
-        // either: a store loaded today doesn't hold them ({@link PastDays})
-        ServiceDays days = before == SoFar.START ? upcoming : rideDays.from(graph.todayEpochDay());
+        int today = graph.todayEpochDay();
+        // The first train's service days from today on set the journey's dates (B31). A later one can have set off on a
+        // day before and be boarded after as many midnights (#445)
+        int firstDay = before == SoFar.START
+                ? today : today - store.departureSeconds(boardEvent) / GtfsTime.SECONDS_PER_DAY;
+        ServiceDays rideDays = store.rideDays(boardEvent, alightEvent, mode).from(firstDay);
+        ServiceDays upcoming = horizon.upTo(rideDays, today);
+        ServiceDays days = before == SoFar.START ? upcoming : rideDays;
         ServiceDays together = before.days().intersect(days, dayShift);
         SoFar after = new SoFar(together.minus(daysOverClockChange(together, before.dayShift(), dayShift)), dayShift,
                 store.arrivalSeconds(alightEvent));

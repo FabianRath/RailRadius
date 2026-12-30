@@ -111,10 +111,6 @@ impl Source for ColumnsSource<'_> {
         }
     }
 
-    fn day_pattern_count(&self) -> usize {
-        self.columns.day_patterns.len()
-    }
-
     fn day_patterns(&self) -> impl Iterator<Item = ServiceDays> {
         self.columns.day_patterns.iter().cloned()
     }

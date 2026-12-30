@@ -45,6 +45,11 @@ impl ServiceDays {
         if bit == 0 { low } else { low | self.word_at(word + 1) << (WORD_DAYS - bit) }
     }
 
+    /// The 64 days from [`PAST_DAYS`] before today on, of those before today only the last few.
+    pub fn recent_dates(&self, today: i32, past_days: i32) -> u64 {
+        self.dates_from(today - PAST_DAYS) & u64::MAX << (PAST_DAYS - past_days)
+    }
+
     fn word_at(&self, word: i32) -> u64 {
         let i = word - self.first_word;
         if i >= 0 && (i as usize) < self.words.len() { self.words[i as usize] } else { 0 }
@@ -59,9 +64,12 @@ pub enum Horizon {
     WholeTimetable,
 }
 
-/// How many days from today on the default horizon tells apart, one bit per date.
+/// How many days from today on the default horizon tells apart, one bit per date, after those of [`PAST_DAYS`].
 pub const HORIZON_DAYS: i32 = 28;
-pub const HORIZON_ALL: u64 = (1 << HORIZON_DAYS) - 1;
+/// How many days before today a train can have set off on that is still caught today, or later (#445). It leaves such a
+/// day's midnight behind for each of them; no train of our feeds is under way for longer (Java's `PastDays`).
+pub const PAST_DAYS: i32 = 4;
+const HORIZON_ALL: u64 = (1 << (PAST_DAYS + HORIZON_DAYS)) - 1;
 pub const DAYS_PER_WEEK: i32 = 7;
 const WEEKS_PER_PERIOD: i32 = 6;
 const PERIODS: i32 = 9;
@@ -100,20 +108,22 @@ impl Horizon {
         }
     }
 
-    /// The search's day mask of the service's days as of today: a bit per date of the 4 weeks, or per weekday of
-    /// each 6-week period of the whole timetable.
-    pub fn mask(self, days: &ServiceDays, today: i32) -> u64 {
+    /// The search's day mask of the service's days as of today and of as many days before it: a bit per date of the 4
+    /// weeks, or per weekday of each 6-week period of the whole timetable.
+    pub fn mask(self, days: &ServiceDays, today: i32, past_days: i32) -> u64 {
         match self {
-            Horizon::FourWeeks => days.dates_from(today) & HORIZON_ALL,
+            Horizon::FourWeeks => days.recent_dates(today, past_days) & HORIZON_ALL,
             Horizon::WholeTimetable => {
                 if days.every_day {
                     return PERIOD_ALL;
                 }
                 let periods_start = today - weekday(today);
                 days.epoch_days()
-                    .filter(|&day| day >= today && day < periods_start + PERIOD_HORIZON_DAYS)
+                    .filter(|&day| day >= today - past_days && day < periods_start + PERIOD_HORIZON_DAYS)
                     .fold(0, |mask, day| {
-                        let offset = day - periods_start;
+                        // A day of the week before today's counts as that weekday of the first period, as a Monday's
+                        // day before does (moved)
+                        let offset = if day < periods_start { day + DAYS_PER_WEEK } else { day } - periods_start;
                         mask | 1 << (offset / DAYS_PER_PERIOD * DAYS_PER_WEEK + offset % DAYS_PER_WEEK)
                     })
             }
@@ -147,15 +157,16 @@ impl Horizon {
 #[derive(Clone, Copy, Default)]
 pub struct DayMoves {
     horizon: Horizon,
-    // How many days after today the clocks change, if it is within the 4 weeks (#444). The masks of the whole timetable
-    // have no dates: there only the dates a journey is counted and shown on leave the night out
+    // Which bit is of the day on which the clocks change, if it is within the 4 weeks (#444). The masks of the whole
+    // timetable have no dates: there only the dates a journey is counted and shown on leave the night out
     clock_change: Option<i32>,
 }
 
 impl DayMoves {
     pub fn new(horizon: Horizon, today: i32) -> DayMoves {
-        let first = || clock_change_days(today..today + HORIZON_DAYS).next();
-        let clock_change = if horizon == Horizon::FourWeeks { first().map(|day| day - today) } else { None };
+        let first_day = today - PAST_DAYS;
+        let first = || clock_change_days(first_day..today + HORIZON_DAYS).next();
+        let clock_change = if horizon == Horizon::FourWeeks { first().map(|day| day - first_day) } else { None };
         DayMoves { horizon, clock_change }
     }
 
@@ -264,8 +275,11 @@ mod tests {
     #[test]
     fn four_weeks_mask_has_a_bit_per_date_from_today() {
         let days = days_of(&[999, 1000, 1027, 1028]);
-        assert_eq!(Horizon::FourWeeks.mask(&days, 1000), 1 | 1 << 27);
-        assert_eq!(Horizon::FourWeeks.moved(1 << 27 | 1, 1), 2);
+        assert_eq!(Horizon::FourWeeks.mask(&days, 1000, 0), (1 | 1 << 27) << PAST_DAYS);
+        // With the days before today from which a night train may still run
+        assert_eq!(Horizon::FourWeeks.mask(&days, 1000, 1), (1 | 1 << 27) << PAST_DAYS | 1 << (PAST_DAYS - 1));
+        assert_eq!(Horizon::FourWeeks.mask(&days, 1002, 2), 0b100 | 1 << (PAST_DAYS + 25) | 1 << (PAST_DAYS + 26));
+        assert_eq!(Horizon::FourWeeks.moved(1 << (PAST_DAYS + 27) | 1, 1), 2);
         assert_eq!(Horizon::FourWeeks.moved(1 | 1 << 5, -2), 1 << 3);
     }
 
@@ -280,7 +294,8 @@ mod tests {
 
     #[test]
     fn the_days_that_move_into_a_mask_are_the_mask_moved_back() {
-        for (horizon, days) in [(Horizon::FourWeeks, HORIZON_DAYS), (Horizon::WholeTimetable, PERIODS * DAYS_PER_WEEK)] {
+        for (horizon, days) in
+            [(Horizon::FourWeeks, PAST_DAYS + HORIZON_DAYS), (Horizon::WholeTimetable, PERIODS * DAYS_PER_WEEK)] {
             for (day_shift, into) in (-3..=3).flat_map(|shift| (0..days).map(move |into| (shift, into))) {
                 let expected = (0..days).filter(|&day| horizon.moved(1 << day, day_shift) & 1 << into != 0);
                 let expected = expected.fold(0, |mask, day| mask | 1 << day);
@@ -293,17 +308,19 @@ mod tests {
     fn no_day_moves_over_a_clock_change() {
         // 2027-03-28 is 10 days after
         let moves = DayMoves::new(Horizon::FourWeeks, 20_895);
+        let (change, days) = (PAST_DAYS + 10, 0..PAST_DAYS + HORIZON_DAYS);
         for day_shift in -3..=3 {
-            for day in 0..HORIZON_DAYS {
+            for day in days.clone() {
                 let other = day + day_shift;
-                let expected = if (day < 10) == (other < 10) && (0..HORIZON_DAYS).contains(&other) { 1 << other } else { 0 };
+                let stays = (day < change) == (other < change) && days.contains(&other);
+                let expected = if stays { 1 << other } else { 0 };
                 assert_eq!(moves.moved(1 << day, day_shift), expected, "{day} by {day_shift}");
                 // And back, as the search asks which arrivals a departure waits for
                 assert_eq!(moves.moved(expected, -day_shift), if expected == 0 { 0 } else { 1 << day });
             }
         }
         // None in the 4 weeks, and the whole timetable's masks have no dates
-        for (horizon, today) in [(Horizon::FourWeeks, 20_906), (Horizon::WholeTimetable, 20_895)] {
+        for (horizon, today) in [(Horizon::FourWeeks, 20_910), (Horizon::WholeTimetable, 20_895)] {
             for day_shift in -3..=3 {
                 assert_eq!(DayMoves::new(horizon, today).moved(1 << 10, day_shift), horizon.moved(1 << 10, day_shift));
             }
@@ -317,17 +334,21 @@ mod tests {
     fn whole_timetable_mask_has_a_bit_per_weekday_of_each_period_from_today() {
         // Thursday and Monday of period 0, Monday of period 1
         let days = days_of(&[THURSDAY, THURSDAY + 4, THURSDAY + 39]);
-        assert_eq!(Horizon::WholeTimetable.mask(&days, THURSDAY), 1 << 3 | 1 | 1 << DAYS_PER_WEEK);
+        assert_eq!(Horizon::WholeTimetable.mask(&days, THURSDAY, 0), 1 << 3 | 1 | 1 << DAYS_PER_WEEK);
         // The day before today, and the Monday after the last period
         let outside = days_of(&[THURSDAY - 1, THURSDAY - 3 + PERIOD_HORIZON_DAYS]);
-        assert_eq!(Horizon::WholeTimetable.mask(&outside, THURSDAY), 0);
+        assert_eq!(Horizon::WholeTimetable.mask(&outside, THURSDAY, 0), 0);
+        // For a night train that day counts too, and on a Monday the Sunday before as the first period's
+        assert_eq!(Horizon::WholeTimetable.mask(&outside, THURSDAY, 1), 1 << 2);
+        assert_eq!(Horizon::WholeTimetable.mask(&days_of(&[THURSDAY - 4]), THURSDAY - 3, 1), 1 << SUNDAY);
     }
 
     #[test]
     fn a_service_without_calendar_runs_on_every_day_of_the_horizon() {
-        assert_eq!(Horizon::FourWeeks.mask(&ServiceDays::every_day(), THURSDAY), HORIZON_ALL);
-        assert_eq!(HORIZON_ALL.count_ones(), HORIZON_DAYS as u32);
-        assert_eq!(Horizon::WholeTimetable.mask(&ServiceDays::every_day(), THURSDAY), PERIOD_ALL);
+        let days = Horizon::FourWeeks.mask(&ServiceDays::every_day(), THURSDAY, 0);
+        assert_eq!((days.count_ones(), days.trailing_zeros()), (HORIZON_DAYS as u32, PAST_DAYS as u32));
+        assert_eq!(Horizon::FourWeeks.mask(&ServiceDays::every_day(), THURSDAY, PAST_DAYS), HORIZON_ALL);
+        assert_eq!(Horizon::WholeTimetable.mask(&ServiceDays::every_day(), THURSDAY, 0), PERIOD_ALL);
     }
 
     #[test]

@@ -6,9 +6,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -69,6 +71,43 @@ class PastDaysTest {
                         .isEqualTo(inRegion);
             }
         }
+    }
+
+    // DAY arrives at 00:15, and NIGHT, which set off the evening before, goes on at 24:31: today's journey changes to
+    // yesterday's train, which the store loaded today must still hold (#445)
+    @Test
+    void aJourneyThatCatchesATrainOfYesterdayEveningRunsToday() throws IOException {
+        LocalDate today = LocalDate.of(2026, 1, 10);
+        Files.move(GtfsTestFixtures.zipOf(tempDir, Map.of(
+                "stops.txt", "stop_id,stop_name,stop_lat,stop_lon\nA,Start,47.1,17.1\nB,Midtown,47.4,17.4\n"
+                        + "C,Far,47.0,17.9\nD,End,47.7,17.7\n",
+                "routes.txt", "route_id,route_short_name,route_type\nR,R9,2\n",
+                "trips.txt", "route_id,service_id,trip_id\nR,S,DAY\nR,S,NIGHT\n",
+                "calendar.txt", "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,"
+                        + "end_date\nS,1,1,1,1,1,1,1,20260101,20260331\n",
+                "stop_times.txt", """
+                        trip_id,arrival_time,departure_time,stop_id,stop_sequence
+                        DAY,00:05:00,00:05:00,A,1
+                        DAY,00:15:00,00:15:00,B,2
+                        NIGHT,22:00:00,22:00:00,C,1
+                        NIGHT,24:30:00,24:31:00,B,2
+                        NIGHT,25:00:00,25:00:00,D,3
+                        """)), Files.createDirectories(tempDir.resolve("gtfs")).resolve("gtfs_feed.zip"));
+        TransitGraph graph = GtfsTestFixtures.load(tempDir, today);
+
+        for (SearchHorizon horizon : SearchHorizon.values()) {
+            CompactResult.RideList rides = GtfsTestFixtures.search(graph)
+                    .search(new SearchOptions("feed:A", 1, 5, 180, NetworkMode.LIVE, horizon),
+                            NativeReachabilitySearch.NO_DEADLINE, round -> { }).rideList("feed:D");
+
+            assertThat(LocalDate.ofEpochDay(rides.runningDays().firstEpochDay())).as("%s", horizon).isEqualTo(today);
+            // Its own days too: it is boarded today, after midnight
+            assertThat(rides.rideDays().getLast().days().firstEpochDay()).isEqualTo((int) today.toEpochDay() - 1);
+        }
+        // A journey's own first train still sets off today at the earliest (B31)
+        CompactResult fromTheNightTrain = GtfsTestFixtures.liveResult(graph, "feed:C", 0);
+        assertThat(LocalDate.ofEpochDay(fromTheNightTrain.rideList("feed:D").runningDays().firstEpochDay()))
+                .isEqualTo(today);
     }
 
     @Test
