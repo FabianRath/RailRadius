@@ -166,7 +166,7 @@ rm "$served/station-names.json" "$served/station-names.json.build.json"
 data_set planet.rail.osm.pbf europe.rail.osm.pbf
 echo planet > "$repo/backend/data/rail-tiles.pmtiles"
 # What provision.sh installs; the server has an older refresh script and no crash mail
-mkdir -p "$repo/deploy"
+mkdir -p "$repo/deploy" "$repo/scripts/lib"
 installed() { # installed <file here> <file on the server>
   echo "$1" > "$repo/$1"
   mkdir -p "$(dirname "$fs$2")"
@@ -174,7 +174,7 @@ installed() { # installed <file here> <file on the server>
 }
 installed scripts/deploy-swap.sh /usr/local/sbin/railradius-deploy-swap
 installed scripts/server-refresh.sh /usr/local/sbin/railradius-refresh
-for f in data-refresh.sh send-mail.sh crash-mail.sh; do installed "scripts/$f" "/opt/railradius/$f"; done
+for f in data-refresh.sh send-mail.sh crash-mail.sh lib/work-lock.sh; do installed "scripts/$f" "/opt/railradius/$f"; done
 for f in railradius-refresh.service railradius-refresh.timer; do installed "deploy/$f" "/etc/systemd/system/$f"; done
 installed deploy/journald.conf /etc/systemd/journald.conf.d/railradius.conf
 installed deploy/sshd.conf /etc/ssh/sshd_config.d/10-railradius.conf

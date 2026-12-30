@@ -20,7 +20,7 @@ description: Release RailRadius to the live server, railradius.de (dev into main
 git fetch origin
 git log --oneline --no-merges origin/main..origin/dev
 git diff --stat origin/main...origin/dev
-git diff --stat origin/main...origin/dev -- deploy scripts/provision.sh scripts/deploy-swap.sh
+git diff --stat origin/main...origin/dev -- deploy scripts/provision.sh scripts/deploy-swap.sh scripts/lib/work-lock.sh
 scripts/deploy.sh status
 ```
 

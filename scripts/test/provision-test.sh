@@ -91,6 +91,9 @@ called "chown root:root $root/var/lib/railradius-deploy" || fail "deploy state n
 same scripts/server-refresh.sh /usr/local/sbin/railradius-refresh
 same scripts/data-refresh.sh /opt/railradius/data-refresh.sh
 same scripts/send-mail.sh /opt/railradius/send-mail.sh
+# What the deploy swap and the refresh share; root sources it, so it must be root's
+same scripts/lib/work-lock.sh /opt/railradius/lib/work-lock.sh
+called "chown root:root $root/opt/railradius/lib/work-lock.sh" || fail "the shared lock script is not root's"
 same deploy/railradius-refresh.service /etc/systemd/system/railradius-refresh.service
 same deploy/railradius-refresh.timer /etc/systemd/system/railradius-refresh.timer
 same deploy/railradius-refresh.env /etc/railradius-refresh/paths.env

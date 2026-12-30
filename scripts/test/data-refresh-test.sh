@@ -84,18 +84,16 @@ grep -qx "accept serbia" "$CALLS" || fail "accept not passed on"
 run 1 accept
 run 1 something
 
-mkdir "$dir/lock"
 # This test's own name holds "data-refresh" too
-echo $$ > "$dir/lock/pid"
+echo $$ > "$dir/lock"
 code=0
 PATH="$work/bin:$PATH" scripts/data-refresh.sh feeds > /dev/null 2>&1 || code=$?
-[[ $code == 1 && -d "$dir/lock" ]] || fail "two runs at once"
-echo 999999 > "$dir/lock/pid"
+[[ $code == 1 && $(cat "$dir/lock") == $$ ]] || fail "two runs at once"
+echo 999999 > "$dir/lock"
 run 0 feeds
 # The number of a run that was cut off can belong to another program by now
-mkdir "$dir/lock"
 sleep 20 > /dev/null 2>&1 & other=$!
-echo $other > "$dir/lock/pid"
+echo $other > "$dir/lock"
 run 0 feeds
 kill $other
 

@@ -21,6 +21,7 @@
 # RAILRADIUS_REFRESH_COMMAND what the report tells the reader to start the commands above with (default this script)
 # RAILRADIUS_SERVED_STORE    the store that is served, to compare with (default: the newest in stores/)
 set -euo pipefail
+source "$(dirname "$0")/lib/work-lock.sh"
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
 dir=${RAILRADIUS_REFRESH_DIR:-$repo/backend/data/refresh}
@@ -59,13 +60,6 @@ step() { # step <command> [argument]...
 }
 
 newest_store() { find "$dir/stores" -mindepth 1 -maxdepth 1 -type d | sort | sed -n '$s|$|/gtfs-store.bin|p'; }
-
-lock_holder_runs() {
-    local pid
-    pid=$(cat "$dir/lock/pid" 2> /dev/null) || return 1
-    # Its number may belong to another program by now
-    { tr '\0' ' ' < "/proc/$pid/cmdline"; } 2> /dev/null | grep -q data-refresh
-}
 
 feeds() {
     say "checking the feeds for new versions"
@@ -115,12 +109,8 @@ release() {
 
 mkdir -p "$dir/gtfs" "$dir/stores" "$dir/reports"
 # One run at a time: the timer's and one by hand would replace each other's zips
-if ! mkdir "$dir/lock" 2> /dev/null; then
-    ! lock_holder_runs || die "another run is going on"
-    say "removing the lock of a run that was cut off"
-fi
-echo $$ > "$dir/lock/pid"
-trap 'rm -rf "$dir/lock"' EXIT
+take_lock "$dir/lock" data-refresh || die "another run is going on and holds $dir/lock"
+trap 'rm -f "$dir/lock"' EXIT
 # Only this run's lines: feed names and counts, never a download URL
 : > "$dir/refresh.log"
 command -v java > /dev/null || die "java not found"

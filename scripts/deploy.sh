@@ -36,6 +36,7 @@ data_files="gtfs-store.bin $map_files"
 installed="scripts/deploy-swap.sh:$swap
     scripts/server-refresh.sh:/usr/local/sbin/railradius-refresh
     scripts/data-refresh.sh:/opt/railradius/data-refresh.sh
+    scripts/lib/work-lock.sh:/opt/railradius/lib/work-lock.sh
     scripts/send-mail.sh:/opt/railradius/send-mail.sh
     scripts/crash-mail.sh:/opt/railradius/crash-mail.sh
     deploy/railradius-refresh.service:/etc/systemd/system/railradius-refresh.service
