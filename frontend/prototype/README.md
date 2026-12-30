@@ -3,7 +3,7 @@
 Never merge. The question was how a visitor switches between the three pages; five answers run on the real page as
 `?variant=A` to `E`. **A was chosen**: a strip with tabs on top, a sideways slide, and the visitor's station comes along.
 B was too hidden, D looked like three styles of one map instead of three pages, E was fun but not practical, C put a
-second bar under the phone's journey sheet. The plan for the real pages is in `issues.md`.
+second bar under the phone's journey sheet. The plan for the real pages is issue #463.
 
 ## Start it
 1. Put the zips of a few neighbouring countries with current timetables into `backend/data/gtfs-proto/`. The screenshots
