@@ -55,8 +55,7 @@ jobs:
             run: bash scripts/engine.sh check-browser
           - name: Guideline checks
             run: bash scripts/check-guidelines.sh
-          # scripts/deploy.sh jar takes the server's library from the run of the commit it deploys: no Rust on the
-          # server
+          # scripts/deploy.sh jar takes the server's library from here, from dev's run or main's: no Rust on the server
           - name: Keep the server's engine library
             uses: actions/upload-artifact@v7
             with:
