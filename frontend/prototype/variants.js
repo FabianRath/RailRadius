@@ -2,6 +2,7 @@
 //   build(shell)            puts the navigation on the page
 //   move(from, to, show)    optional: how the switch looks; show() changes the page
 //   picked(station)         optional: a station was picked on the landscape or graph
+//   carries                 whether the landscape and graph open at the station the visitor searched or picked
 import { icon } from '../js/icons.js';
 import { chosenStation, setStation } from '../js/search.js';
 import { initDropdown } from '../js/dropdown.js';
@@ -28,18 +29,44 @@ function navigation(shell, className) {
     return nav;
 }
 
+/** Slides the pages past each other, in the order of the navigation. Over once the new page is there, not once it rests. */
+async function slide(from, to, show) {
+    if (!document.startViewTransition || calm()) {
+        show();
+        return;
+    }
+    document.documentElement.dataset.unfolds = NAMES.indexOf(to) > NAMES.indexOf(from) ? 'left' : 'right';
+    // Not awaited inside: a view that still loads shows its picture meanwhile
+    const transition = document.startViewTransition(() => { show(); });
+    // A switch during the slide ends it early, which is no error
+    transition.ready.catch(() => {});
+    await transition.updateCallbackDone;
+}
+
+/** The station is then ready in the search form too. */
+function fillSearch({ id, name, country, longitude, latitude }) {
+    if (chosenStation()?.id !== id) setStation({ id, name, country, longitude, latitude });
+}
+
 const picture = (shell, name) => `<img src="${shell.pictureOf(name)}" alt="">`;
 
 /* A: a masthead over the page, as a newspaper names its sections */
 const masthead = {
     name: 'Masthead',
-    idea: 'Sections in a strip on top. Always visible, one click.',
+    idea: 'Sections in a strip on top. Switching slides like turning a page, and your station comes along.',
+    move: slide,
+    picked: fillSearch,
+    carries: true,
     build(shell) {
         const nav = navigation(shell, 'pp-mast');
         nav.append(shell.brand.querySelector('.board-wordmark'));
         const tabs = document.createElement('div');
         tabs.className = 'pp-mast-tabs';
-        tabs.append(...NAMES.map(name => shell.link(name, 'pp-mast-tab', shell.say(name))));
+        tabs.append(...NAMES.map(name => {
+            const tab = shell.link(name, 'pp-mast-tab', shell.say(name));
+            tab.dataset.label = shell.say(name);
+            return tab;
+        }));
         nav.append(tabs);
         shell.addTools(nav);
         shell.app.before(nav);
@@ -99,9 +126,7 @@ const projections = {
         shell.main.append(nav);
         shell.addTools(shell.main);
     },
-    picked({ id, name, country, longitude, latitude }) {
-        if (chosenStation()?.id !== id) setStation({ id, name, country, longitude, latitude });
-    },
+    picked: fillSearch,
     async move(from, to, show) {
         const { views } = this.shell;
         const station = chosenStation();
@@ -151,6 +176,7 @@ function turned(map, camera) {
 const folds = {
     name: 'Folding map',
     idea: 'Pages lie side by side; the closed ones show a strip of themselves. A click unfolds one.',
+    move: slide,
     build(shell) {
         for (const name of NAMES) {
             const fold = shell.link(name, `pp-fold pp-fold-${name}`, `${picture(shell, name)}
@@ -158,15 +184,6 @@ const folds = {
             document.body.append(fold);
         }
         shell.addTools(shell.main);
-    },
-    async move(from, to, show) {
-        if (!document.startViewTransition || calm()) {
-            await show();
-            return;
-        }
-        document.documentElement.dataset.unfolds = NAMES.indexOf(to) > NAMES.indexOf(from) ? 'left' : 'right';
-        // Not awaited inside: a view that still loads shows its picture meanwhile
-        await document.startViewTransition(() => { show(); }).finished;
     },
 };
 

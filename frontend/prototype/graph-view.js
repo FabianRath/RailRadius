@@ -68,9 +68,12 @@ export function initGraph(stage, shownChanged) {
     new MutationObserver(requestDraw).observe(document.documentElement, { attributeFilter: ['data-theme'] });
 }
 
-export async function openGraph() {
+/** Opens at the station's neighbourhood if one is given, else as it was left, at first on the whole network. */
+export async function openGraph(stationId = null) {
     await prefetchGraph();
-    if (!shown) showWhole();
+    const node = stationId === null ? -1 : nodeOf(stationId);
+    if (node >= 0) showStation(node);
+    else if (!shown) showWhole();
     performance.mark('graph-drawn');
 }
 

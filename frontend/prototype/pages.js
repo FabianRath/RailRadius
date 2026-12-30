@@ -4,6 +4,8 @@
 import { findStations } from '../js/network-graph-rules.js';
 import { LEVELS } from '../js/landscape-field.js';
 import { onMap } from '../js/map-loading.js';
+import { shownStart } from '../js/reachability.js';
+import { chosenStation } from '../js/search.js';
 import { fmtNumber, t } from '../js/i18n.js';
 import { icon } from '../js/icons.js';
 import { escapeHtml, fmtChanges, normalized } from '../js/util.js';
@@ -15,6 +17,8 @@ import { VARIANTS } from './variants.js';
 export const PAGES = ['search', 'landscape', 'graph'];
 const SUGGESTIONS = 12;
 const PREFETCH_DELAY_MS = 1500;
+// The landscape flies to a station that came along once its page lies still (the slide in pages.css)
+const SLIDE_MS = 400;
 
 const app = document.querySelector('.app');
 const main = document.querySelector('.board-main');
@@ -28,7 +32,13 @@ const params = new URLSearchParams(location.search);
 const variantKey = VARIANTS[params.get('variant')] ? params.get('variant') : 'A';
 const variant = VARIANTS[variantKey];
 let page = PAGES.includes(params.get('page')) ? params.get('page') : 'search';
+// The page asked for last; a running switch goes on to it
+let wanted = page;
 let switching = false;
+// Whether the visitor chose the station in the search form, rather than the page its example
+let isStationChosen = false;
+// The station each page was last opened at, so that coming back leaves its view alone
+const openedAt = {};
 
 /** What a variant gets to work with. */
 const shell = {
@@ -73,16 +83,49 @@ function urlOf(name) {
 }
 
 async function goTo(name, { push = true } = {}) {
-    if (name === page || switching) return;
+    if (name === wanted) return;
+    wanted = name;
+    if (push) history.pushState(null, '', urlOf(name));
+    if (switching) return;
     switching = true;
-    const from = page;
     try {
-        if (push) history.pushState(null, '', urlOf(name));
-        if (variant.move) await variant.move(from, name, () => reveal(name));
-        else reveal(name);
+        while (page !== wanted) {
+            const to = wanted;
+            if (variant.move) await variant.move(page, to, () => reveal(to));
+            else reveal(to);
+        }
     } finally {
         switching = false;
+        wanted = page;
     }
+}
+
+/** The visitor's station if the page has not been opened at it yet, else null. */
+function stationFor(name) {
+    const station = variant.carries && (isStationChosen || shownStart()) ? chosenStation() : null;
+    if (!station || station.id === openedAt[name]) return null;
+    openedAt[name] = station.id;
+    return station;
+}
+
+/** A station picked on the landscape or the graph. */
+function pick(name, station) {
+    openedAt[name] = station.id;
+    if (!variant.picked) return;
+    isStationChosen = true;
+    // The folded form (phones) names the search that ran, so it opens to show the new station
+    if (chosenStation()?.id !== station.id) searchBar.classList.remove('is-folded');
+    variant.picked(station);
+}
+
+async function showLandscape() {
+    const station = stationFor('landscape');
+    const view = await openLandscape(views.landscape.querySelector('.pp-map'));
+    if (!station) return;
+    // One without live trains has no mountain
+    const here = view.stations.find(({ id }) => id === station.id);
+    shell.fields.landscape.input.value = here?.name ?? '';
+    if (here) setTimeout(() => view.flyTo(here), SLIDE_MS);
 }
 
 /** Shows the page and starts its view; the view's own loading goes on behind its picture. */
@@ -98,8 +141,8 @@ function reveal(name) {
     });
     if (tagline) tagline.textContent = say(`${name}Hint`);
     variant.shown?.(name);
-    if (name === 'landscape') return openLandscape(views.landscape.querySelector('.pp-map'));
-    if (name === 'graph') return openGraph();
+    if (name === 'landscape') return showLandscape();
+    if (name === 'graph') return openGraph(stationFor('graph')?.id);
     return undefined;
 }
 
@@ -165,7 +208,7 @@ function prefetchLandscapeNames(bar, view) {
         return { stations, weights: stations.map(station => station.trainsPerDay),
             detail: station => say('trains')(fmtNumber(Math.round(station.trainsPerDay))) };
     }, async station => {
-        variant.picked?.(station);
+        pick('landscape', station);
         (await view()).flyTo(station);
     });
 }
@@ -192,13 +235,13 @@ function buildGraphBar() {
         return { stations, weights: degrees,
             detail: (station, node) => say('linked')(fmtNumber(degrees[node])) };
     }, station => {
-        variant.picked?.(station);
+        pick('graph', station);
         showStation(nodeOf(station.id));
     });
     initGraph(views.graph, (station, count) => {
         bar.querySelector('.board-digits').textContent = fmtNumber(count);
         bar.querySelector('.station-search-input').value = station?.name ?? '';
-        if (station) variant.picked?.(station);
+        if (station) pick('graph', station);
     });
 }
 
@@ -297,6 +340,7 @@ function buildBand() {
     document.body.prepend(band);
 }
 
+document.getElementById('searchInput').addEventListener('input', () => { isStationChosen = true; });
 document.body.dataset.variant = variantKey;
 document.body.dataset.page = page;
 buildViews();
