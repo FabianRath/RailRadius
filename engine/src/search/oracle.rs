@@ -953,6 +953,40 @@ fn daily(stops: &[(usize, i32, i32)]) -> Train {
     Train { stops: stops.collect(), days: Some((TODAY..TODAY + HORIZON_DAYS).collect()), quality: 0 }
 }
 
+/// Of feeders whose journeys started at the same time the latest to arrive is changed from, whatever else arrives: a
+/// search with a change more also keeps a feeder of other weeks, which only its path to station 4 needs, and has to show
+/// the same way to station 2, as it answers for the search with fewer changes (#460).
+#[test]
+fn of_equally_late_starts_the_latest_feeder_is_changed_from_whatever_else_arrives() {
+    let clock = |hours: i32, minutes: i32| (hours * 60 + minutes) * 60;
+    let (weeks, later) = (TODAY..TODAY + 21, TODAY + 21..TODAY + HORIZON_DAYS);
+    let train = |from: usize, departs: i32, to: usize, arrives: i32, days: std::ops::Range<i32>| {
+        let train = daily(&[(from, NO_LEG, departs), (to, arrives, NO_LEG)]);
+        Train { days: Some(days.collect()), ..train }
+    };
+    let trains = vec![
+        train(0, clock(10, 0), 1, clock(10, 30), weeks.clone()),
+        train(0, clock(10, 0), 1, clock(10, 50), weeks.clone()),
+        train(1, clock(11, 30), 2, clock(12, 0), weeks),
+        train(0, clock(10, 0), 1, clock(10, 55), later.clone()),
+        train(1, clock(11, 35), 3, clock(11, 50), later.clone()),
+        train(3, clock(12, 0), 4, clock(12, 30), later),
+        // Station 3 without a change, too long before the train to station 4 to change to it
+        daily(&[(0, NO_LEG, clock(7, 0)), (3, clock(7, 30), NO_LEG)]),
+    ];
+    let timetable = Timetable { stations: 5, trains, ..plain() };
+    let table = timetable.table(Horizon::FourWeeks, &timetable.columns());
+    for max_transfers in [1, 2] {
+        let mut scratch = Scratch::new(&table, 1);
+        run(&table, &mut scratch, timetable.query(max_transfers, None));
+        let path = scratch.path(2, 1).expect("a path to station 2");
+        let taken: Vec<u32> = scratch.rides_back(path)
+            .map(|(ride, _)| table.trip_id[trip_of(table.departures.place(ride.departure as usize))]).collect();
+        // The train to station 2 and, before it, the feeder that arrives at 10:50
+        assert_eq!(taken, [2, 1], "{max_transfers} changes");
+    }
+}
+
 /// A train that left the evening before and calls at 25:10, reached at 01:00 of the next service day.
 #[test]
 fn a_night_train_that_left_the_evening_before_is_caught_after_midnight() {
