@@ -44,6 +44,8 @@ pub struct Turn {
     // The last round's arrivals by time, position and place of each, and its seconds and days
     pub places: Vec<(u32, u32)>,
     pub arrivals: Vec<(i32, u64)>,
+    // Those as the departures of one phase of the clocks may change from them (`Phases`): their days moved already
+    of_phase: Vec<(i32, u64)>,
     // The departures arrivals are wanted for, by time
     pub waiting: Vec<(i32, u64)>,
     pub waited: Vec<u64>,
@@ -114,19 +116,22 @@ pub fn for_each_open(words: &[AtomicU64], range: Range<usize>, mut action: impl 
     }
 }
 
-/// The days on which other trains than the trip's run arrive in time for a departure of it, given the arrivals and
-/// their places.
-fn days_of_others(round: &Round, arrivals: &[(i32, u64)], places: &[(u32, u32)], trip: usize, seconds: i32,
-                  shifts: RangeInclusive<i32>) -> u64 {
-    let limits = round.limits;
+/// The days on which other trains than the trip's run arrive in time for a departure of it at the station, given the
+/// arrivals and their places.
+fn days_of_others(round: &Round, arrivals: &[(i32, u64)], places: &[(u32, u32)], station: usize, trip: usize,
+                  seconds: i32, shifts: RangeInclusive<i32>) -> u64 {
+    let (table, limits) = (round.table, round.limits);
+    let phase = Some(table.trip_phase[trip]);
     let days_of_shift = |day_shift: i32| {
         let departure = seconds + day_shift * SECONDS_PER_DAY;
         let waits = departure - limits.max_wait..=departure - limits.min_wait;
-        let days = arrivals.iter().zip(places).filter(|&(&(arrived, _), &(_, place))| {
+        arrivals.iter().zip(places).filter(|&(&(arrived, _), &(_, place))| {
             // The trip's run of another service day is another train
-            waits.contains(&arrived) && !(day_shift == 0 && round.table.same_train(trip, trip_of(place)))
-        }).fold(0, |all, (&(_, days), _)| all | days);
-        round.table.day_moves.moved(days, day_shift)
+            waits.contains(&arrived) && !(day_shift == 0 && table.same_train(trip, trip_of(place)))
+        }).fold(0, |all, (&(_, days), &(_, place))| {
+            let changes = table.change_days(station, trip_of(place), phase, day_shift);
+            all | table.day_moves.moved(days, day_shift) & changes
+        })
     };
     shifts.fold(0, |all, day_shift| all | days_of_shift(day_shift))
 }
@@ -146,20 +151,29 @@ impl Turn {
         let (first, last) = (seconds(&self.departures[0]), seconds(&self.departures[count - 1]));
         let Some((first_arrival, last_arrival)) = self.find_arrivals(round, station, first, last) else { return };
         let shifts = day_shifts((first, last), (first_arrival, last_arrival), limits.min_wait, limits.max_wait);
-        for day_shift in shifts.clone() {
-            // Few departures are early or late enough to be waited for across service days
-            let shifted = day_shift * SECONDS_PER_DAY;
-            let from = self.departures.partition_point(|departure| {
-                seconds(departure) + shifted - limits.min_wait < first_arrival
-            });
-            let mut arrivals = Sliding::over(&self.arrivals, &mut self.from_each_on);
-            for departure in &mut self.departures[from..] {
-                let seconds = list.seconds(departure.0 as usize) + shifted;
-                if seconds - limits.max_wait > last_arrival {
-                    break;
+        for phase in table.phases.of_departures(station, table.date_words) {
+            for day_shift in shifts.clone() {
+                // Few departures are early or late enough to be waited for across service days
+                let shifted = day_shift * SECONDS_PER_DAY;
+                let from = self.departures.partition_point(|departure| {
+                    seconds(departure) + shifted - limits.min_wait < first_arrival
+                });
+                if let Some(phase) = phase {
+                    self.restrict_arrivals(round, station, phase, day_shift);
                 }
-                let days = arrivals.days(seconds - limits.max_wait, seconds - limits.min_wait);
-                departure.2 |= table.day_moves.moved(days, day_shift);
+                let events = if phase.is_some() { &self.of_phase } else { &self.arrivals };
+                let mut arrivals = Sliding::over(events, &mut self.from_each_on);
+                for departure in &mut self.departures[from..] {
+                    let seconds = list.seconds(departure.0 as usize) + shifted;
+                    if seconds - limits.max_wait > last_arrival {
+                        break;
+                    }
+                    if phase.is_some_and(|phase| table.trip_phase[trip_of(departure.1)] != phase) {
+                        continue;
+                    }
+                    let days = arrivals.days(seconds - limits.max_wait, seconds - limits.min_wait);
+                    departure.2 |= if phase.is_some() { days } else { table.day_moves.moved(days, day_shift) };
+                }
             }
         }
         let mut kept = 0;
@@ -167,13 +181,25 @@ impl Turn {
             let (position, place, mut days) = self.departures[i];
             if days != 0 && table.may_meet_itself(trip_of(place), |trip| is_set(&round.last.has, trip)) {
                 let seconds = list.seconds(position as usize);
-                days = days_of_others(round, &self.arrivals, &self.places, trip_of(place), seconds, shifts.clone());
+                let trip = trip_of(place);
+                days = days_of_others(round, &self.arrivals, &self.places, station, trip, seconds, shifts.clone());
             }
             self.departures[kept] = (position, place, days);
             kept += usize::from(days != 0);
         }
         self.departures.truncate(kept);
         self.catch(round, catches);
+    }
+
+    /// Fills `of_phase` with the arrivals as a departure of the phase `day_shift` service days later may change from
+    /// them.
+    fn restrict_arrivals(&mut self, round: &Round, station: usize, phase: u8, day_shift: i32) {
+        let table = round.table;
+        self.of_phase.clear();
+        self.of_phase.extend(self.arrivals.iter().zip(&self.places).map(|(&(seconds, days), &(_, place))| {
+            let changes = table.change_days(station, trip_of(place), Some(phase), day_shift);
+            (seconds, table.day_moves.moved(days, day_shift) & changes)
+        }));
     }
 
     /// Lists the departures with days not settled at their next stop, and closes those without. A loop of its own: its

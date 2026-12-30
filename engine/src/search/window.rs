@@ -56,12 +56,14 @@ pub struct Window {
 }
 
 /// Which waits a window is for: up to so many seconds, between trains whose service days are `day_shift` apart, the
-/// departures' the later one (1 for a wait past midnight), and how the days move by as many.
+/// departures' the later one (1 for a wait past midnight), and how the days move by as many. At a station with trains of
+/// several phases of the clocks, also for the departures of which one (`Phases`).
 #[derive(Clone, Copy, Default)]
 pub struct Waits {
     pub max_seconds: i32,
     pub day_shift: i32,
     pub day_moves: DayMoves,
+    pub phase: Option<u8>,
 }
 
 const NO_HEAD: usize = usize::MAX;
@@ -81,9 +83,11 @@ impl Window {
         self.next = 0;
     }
 
-    /// Moves to a departure: of the arrivals, by time, those up to the latest and none that waits too long.
-    pub fn move_to(&mut self, arrivals: &[(i32, Arrival)], latest_seconds: i32, departure_seconds: i32) {
-        let Waits { max_seconds, day_shift, day_moves } = self.waits;
+    /// Moves to a departure: of the arrivals, by time, those up to the latest and none that waits too long, each with
+    /// those of its days on which `change_days` lets it change.
+    pub fn move_to(&mut self, arrivals: &[(i32, Arrival)], latest_seconds: i32, departure_seconds: i32,
+                   change_days: impl Fn(&Arrival) -> u64) {
+        let Waits { max_seconds, day_shift, day_moves, .. } = self.waits;
         let shift_seconds = day_shift * SECONDS_PER_DAY;
         let earliest = departure_seconds - max_seconds + shift_seconds;
         self.expire(earliest);
@@ -94,6 +98,14 @@ impl Window {
             self.next += 1;
             if arrival.seconds >= earliest {
                 arrival.days = day_moves.moved(arrival.days, day_shift);
+                let changes = change_days(&arrival);
+                // One that may change to no train of this window's is none of its arrivals
+                if changes != u64::MAX {
+                    arrival.days &= changes;
+                    if arrival.days == 0 {
+                        continue;
+                    }
+                }
                 self.enter(start, arrival);
             }
         }

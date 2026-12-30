@@ -8,6 +8,7 @@
 use std::collections::HashMap;
 
 use super::lists::{EventList, MAX_STOPS, MAX_TRIPS, OFF_CLOCK, Shadow, place};
+use super::phases::Phases;
 use super::timetable::{NOT_LEFT, Timetable};
 use crate::days::{DAYS_PER_WORD, DayMoves, HORIZON_DAYS, Horizon, Mode, PAST_DAYS, ServiceDays, clock_phase, is_estimated};
 use crate::time::{NO_LEG, SECONDS_PER_DAY, SECONDS_PER_MINUTE, clock_change_days, diff_minutes};
@@ -198,6 +199,7 @@ struct Builder<'a, S: Source> {
 /// than the lists can hold, or if there are too many.
 pub fn build(source: &impl Source, today: i32, mode: Mode, horizon: Horizon) -> Result<Timetable, String> {
     let mut table = Timetable::empty(source.station_count(), horizon);
+    table.today = today;
     table.day_moves = DayMoves::new(horizon, today);
     let last_date = today + (horizon.days_ahead() + LONGEST_DAY_SHIFT) as i32;
     table.clock_changes = clock_change_days(today - PAST_DAYS..last_date).map(|day| day - today).collect();
@@ -217,7 +219,11 @@ pub fn build(source: &impl Source, today: i32, mode: Mode, horizon: Horizon) -> 
         trip_patterns,
     };
     builder.build().ok_or("The timetable has more or longer trips than the search takes")?;
-    Ok(builder.table)
+    let mut table = builder.table;
+    if horizon == Horizon::WholeTimetable {
+        table.phases = Phases::of(&table);
+    }
+    Ok(table)
 }
 
 /// Adds the source's day patterns, with the days from today on, and after them those with the days before today from

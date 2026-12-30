@@ -104,13 +104,81 @@ class ClockChangeTest {
                 assertThat(days).containsExactlyElementsOf(today.datesUntil(today.plusDays(61)).toList()));
     }
 
+    // Trains of the weeks in which only American clocks have changed are other parts of a zone's trains than those of
+    // the rest of the year: over the whole timetable their weekdays in a 6-week period must not join them (#454)
+    @ParameterizedTest
+    @CsvSource({"2027-03-01, 2027-03-13, 12:30:00, 2027-03-14, 2027-03-27",
+            "2027-03-14, 2027-03-27, 11:30:00, 2027-03-28, 2027-04-10"})
+    void trainsThatNeverRunOnTheSameDateAreNotJoined(LocalDate first, LocalDate firstEnd, String change,
+            LocalDate second, LocalDate secondEnd) throws IOException {
+        TransitGraph graph = load(LocalDate.of(2027, 3, 1), "America/New_York",
+                new Train("1", "s", "10:00:00", MIDTOWN, "11:00:00", first, firstEnd),
+                new Train("2", MIDTOWN, change, END, "14:30:00", second, secondEnd));
+
+        for (SearchHorizon horizon : SearchHorizon.values()) {
+            assertThat(GtfsTestFixtures.journeys(search(graph, horizon)).keySet()).as("%s", horizon)
+                    .contains("feed:" + MIDTOWN).doesNotContain("feed:" + END);
+        }
+    }
+
+    // The second train leaves at 3:30 on the Sunday on which American clocks go forward, 2:40 after the first one
+    // arrives: a change from a train of one phase of the clocks to one of another
+    @Test
+    void aChangeInTheNightInWhichAmericanClocksChangeIsStillFound() throws IOException {
+        LocalDate saturday = LocalDate.of(2027, 3, 13);
+        TransitGraph graph = load(LocalDate.of(2027, 3, 1), "America/New_York",
+                new Train("1", "s", "23:00:00", MIDTOWN, "23:50:00", saturday.minusWeeks(2), saturday),
+                new Train("2", MIDTOWN, "03:30:00", END, "04:30:00", saturday.plusDays(1), saturday.plusWeeks(2)));
+
+        for (SearchHorizon horizon : SearchHorizon.values()) {
+            assertThat(dates(graph, horizon)).as("%s", horizon).containsExactly(saturday);
+        }
+    }
+
+    // The weeks of the two trains only meet over the night to 28 March, in which Europe's clocks change and no journey
+    // changes from one service day to the next (#444, #454)
+    @Test
+    void norOverTheOneNightBetweenTwoPhasesInWhichTheClocksChange() throws IOException {
+        LocalDate sunday = LocalDate.of(2027, 3, 28);
+        TransitGraph graph = load(LocalDate.of(2027, 3, 1), "America/New_York",
+                new Train("1", "s", "08:00:00", MIDTOWN, "23:00:00", sunday.minusWeeks(2), sunday.minusDays(1)),
+                new Train("2", MIDTOWN, "00:30:00", END, "01:30:00", sunday, sunday.plusWeeks(2)));
+
+        for (SearchHorizon horizon : SearchHorizon.values()) {
+            assertThat(GtfsTestFixtures.journeys(search(graph, horizon)).keySet()).as("%s", horizon)
+                    .contains("feed:" + MIDTOWN).doesNotContain("feed:" + END);
+        }
+    }
+
+    // Turkey keeps its clocks all year, Bulgaria changes them with Europe's: in summer a change between them is one
+    // between two phases of the clocks on every date (#454)
+    @ParameterizedTest
+    @CsvSource({"Europe/Sofia, Europe/Istanbul", "Europe/Istanbul, Europe/Sofia"})
+    void aChangeAcrossABorderBetweenTwoClockRulesIsStillFound(String firstZone, String secondZone) throws IOException {
+        LocalDate today = LocalDate.of(2027, 6, 1);
+        writeFeed("first", firstZone, new Train("1", "s", "10:00:00", MIDTOWN, "11:00:00", today, today.plusDays(60)));
+        writeFeed("second", secondZone,
+                new Train("2", MIDTOWN, "11:30:00", END, "12:30:00", today, today.plusDays(60)));
+        TransitGraph graph = GtfsTestFixtures.load(tempDir, today);
+
+        for (SearchHorizon horizon : SearchHorizon.values()) {
+            assertThat(search(graph, "first:s", horizon).rideList("second:" + END).runningDays().epochDays())
+                    .as("%s", horizon)
+                    .contains((int) today.toEpochDay(), (int) today.plusDays(27).toEpochDay());
+        }
+    }
+
     private static List<LocalDate> dates(TransitGraph graph, SearchHorizon horizon) {
         return search(graph, horizon).rideList("feed:" + END).runningDays().epochDays()
                 .mapToObj(LocalDate::ofEpochDay).toList();
     }
 
     private static CompactResult search(TransitGraph graph, SearchHorizon horizon) {
-        return GtfsTestFixtures.search(graph).search(new SearchOptions("feed:s", 1, 5, 180, NetworkMode.LIVE, horizon),
+        return search(graph, "feed:s", horizon);
+    }
+
+    private static CompactResult search(TransitGraph graph, String startId, SearchHorizon horizon) {
+        return GtfsTestFixtures.search(graph).search(new SearchOptions(startId, 1, 5, 180, NetworkMode.LIVE, horizon),
                 NativeReachabilitySearch.NO_DEADLINE, round -> { });
     }
 
@@ -119,7 +187,12 @@ class ClockChangeTest {
                          LocalDate lastDay) {}
 
     private TransitGraph load(LocalDate today, String zone, Train... trains) throws IOException {
-        Files.move(GtfsTestFixtures.zipOf(Files.createDirectory(tempDir.resolve("feed")), Map.of(
+        writeFeed("feed", zone, trains);
+        return GtfsTestFixtures.load(tempDir, today);
+    }
+
+    private void writeFeed(String source, String zone, Train... trains) throws IOException {
+        Files.move(GtfsTestFixtures.zipOf(Files.createDirectory(tempDir.resolve(source)), Map.of(
                 "agency.txt", "agency_id,agency_name,agency_url,agency_timezone\nA,Rail,https://example.org," + zone
                         + "\n",
                 "stops.txt", "stop_id,stop_name,stop_lat,stop_lon\ns,Start,47.1,17.1\nm,Midtown,47.4,17.4\n"
@@ -133,8 +206,7 @@ class ClockChangeTest {
                 "stop_times.txt", lines("trip_id,arrival_time,departure_time,stop_id,stop_sequence", trains, train ->
                         "%1$s,%2$s,%2$s,%3$s,1\n%1$s,%4$s,%4$s,%5$s,2".formatted(train.number(), train.departure(),
                                 train.from(), train.arrival(), train.to())))),
-                Files.createDirectories(tempDir.resolve("gtfs")).resolve("gtfs_feed.zip"));
-        return GtfsTestFixtures.load(tempDir, today);
+                Files.createDirectories(tempDir.resolve("gtfs")).resolve("gtfs_" + source + ".zip"));
     }
 
     private static String gtfsDate(LocalDate date) {
