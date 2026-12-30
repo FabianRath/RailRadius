@@ -54,6 +54,8 @@ Roma Tiburtina = 41.9110 12.5310
 Ljubljana = 46.0587 14.5129
 Verona Porta Nuova = 45.4287 10.9827
 Berlin Hbf = 52.5256 13.3695
+Berlin Jungfernheide = 52.5305 13.2991
+Berlin Westhafen = 52.5361 13.3435
 Hamburg Hbf = 53.5527 10.0069
 Köln Hbf = 50.9430 6.9587
 Dresden Hbf = 51.0406 13.7320
@@ -209,6 +211,8 @@ Tokyo = 35.6812 139.7671
 Shin-Osaka = 34.7336 135.5000
 Hakata = 33.5898 130.4207
 Shin-Hakodate-Hokuto = 41.9047 140.6484
+Gotanda = 35.6262 139.7236
+Shinagawa = 35.6285 139.7388
 New York Penn = 40.7506 -73.9939
 Washington Union = 38.8973 -77.0063
 Boston South = 42.3519 -71.0553
@@ -319,6 +323,7 @@ Berlin Hbf - Praha hl.n.: at most 4:45, at least 6 a day | EC, cd.cz
 Berlin Hbf - Warszawa Centralna: at most 5:55, at least 4 a day | EC, intercity.pl
 Berlin Hbf - Amsterdam Centraal: at most 7:15, at least 4 a day | IC/ICE, 6:00 without the works at Lehrte (until 11 Dec 2027), bahn.de
 Berlin Hbf - Paris Est: at most 8:40, at least 1 a day | ICE since Dec 2024, bahn.de
+Berlin Jungfernheide - Berlin Westhafen: at most 0:06, at least 100 a day | S41/S42 past Beusselstraße, where the feed ends each lap, sbahn.berlin
 Hamburg Hbf - København H: at most 5:20, at least 4 a day | EC, dsb.dk
 Hamburg Hbf - Zürich HB: at most 9:45, at least 1 a day | ICE, bahn.de
 Köln Hbf - Bruxelles-Midi: at most 2:10, at least 8 a day | ICE and Eurostar, bahn.de
@@ -482,6 +487,7 @@ Kyiv - Lviv: at most 8:30, at least 6 a day | uz.gov.ua
 Tokyo - Shin-Osaka: at most 2:40, at least 80 a day | Tokaido Shinkansen, global.jr-central.co.jp
 Tokyo - Hakata: at most 5:20, at least 20 a day | Tokaido-Sanyo Shinkansen, global.jr-central.co.jp
 Tokyo - Shin-Hakodate-Hokuto: at most 4:40, at least 8 a day | Hayabusa, jreast.co.jp
+Gotanda - Shinagawa: at most 0:09, at least 160 a day | Yamanote past Osaki, where the feed ends each lap, timetables.jreast.co.jp
 New York Penn - Washington Union: at most 3:45, at least 18 a day | Amtrak, amtrak.com
 New York Penn - Boston South: at most 4:40, at least 10 a day | Amtrak, amtrak.com
 New York Penn - Chicago Union: at most 21:30, at least 1 a day | Lake Shore Limited, amtrak.com
