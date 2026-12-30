@@ -38,7 +38,7 @@ class MergedTripsTest {
         trip("phi:1", "100", "x:A", "x:B", 3600);
         trip("phi:2", "200", "x:A", "x:B", 3600);
         trip("chi:1", "300", "x:B", "x:C", 7200);
-        network.built().addSeatTransfers(List.of(new SeatTransfers.Pair("phi:2", "chi:1")));
+        network.built().addSeatTransfers(List.of(new SeatTransfers.Pair("phi:2", "chi:1", false)));
 
         assertThat(merged()).containsExactlyInAnyOrder("phi:1", "phi:2+chi:1");
     }

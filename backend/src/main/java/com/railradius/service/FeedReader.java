@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.zip.ZipFile;
 
 /**
@@ -100,7 +101,10 @@ final class FeedReader {
                 stops.translations(), stops.byId(), rawToCanonical, stations);
         RareTrainFilter.dropRareTrains(
                 stopTimes.firstDepartures(), trips.byId(), calendar, rawToCanonical, minRunningDays);
-        List<SeatTransfers.Pair> seatTransfers = SeatTransfers.load(zipFile, source, trips.byId().keySet());
+        List<SeatTransfers.Pair> seatTransfers = Stream.concat(
+                SeatTransfers.load(zipFile, source, trips.byId().keySet()).stream(),
+                rules.throughPlaces().pairs(new ThroughPlaces.Feed(source, stopTimes, trips.byId(), trips.routes(),
+                        stops.byId())).stream()).toList();
         boolean expired = timespan.isPresent()
                 && timespan.get().validity().lastDay().toEpochDay() < todayEpochDay;
         Map<String, ServiceDays> services = expired ? rolling(calendar, timespan.get(), todayEpochDay) : calendar;

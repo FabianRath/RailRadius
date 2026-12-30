@@ -33,9 +33,11 @@ final class RailTripReader {
 
     /**
      * {@code category} is set only where {@link TrainCategories} prefixes the route's bare train numbers;
-     * {@code name} is null where the feed has none to show, {@code agencyId} where routes.txt leaves it out.
+     * {@code name} is null where the feed has none to show, {@code agencyId} and {@code longName} (route_long_name as
+     * the feed has it) where routes.txt leaves them out.
      */
-    record RailRoute(String name, String direction, String operator, String category, String agencyId) {}
+    record RailRoute(String name, String direction, String operator, String category, String agencyId,
+                     String longName) {}
 
     /**
      * {@code serviceId} and {@code blockId} are the raw IDs from trips.txt, null if missing. {@code feedNumber} is the
@@ -92,13 +94,14 @@ final class RailTripReader {
                 String id = csv.text(idCol);
                 if (id == null) continue;
                 String shortName = csv.text(shortNameCol);
-                String feedName = shortName != null ? shortName : csv.text(longNameCol);
+                String longName = csv.text(longNameCol);
+                String feedName = shortName != null ? shortName : longName;
                 String operator = names.english(source,
                         agencyId != null ? agencyNames.get(agencyId) : singleAgencyName);
                 String category = type != null
                         ? trainCategories.of(source, operator, type, shortName).orElse(null) : null;
                 routes.put(id, new RailRoute(NAME_RULES.name(source, feedName),
-                        NAME_RULES.direction(source, feedName), operator, category, agencyId));
+                        NAME_RULES.direction(source, feedName), operator, category, agencyId, longName));
             }
         }
         log.info("  Routes: {} total, {} rail routes selected", totalRoutes, routes.size());

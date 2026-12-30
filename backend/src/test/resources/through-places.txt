@@ -1,0 +1,4 @@
+# The tests' places where trains go on (ThroughPlaces): on the test classpath this file comes first and replaces the
+# app's. testplaces only (see gtfs-mini's README).
+testplaces;PC;block;T1,T2
+testplaces;PL;line;RE 7

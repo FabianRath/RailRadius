@@ -149,7 +149,7 @@ record MergedTrips(List<Trip> trips, int[] stationIndexes, List<String> stationI
     /** What became of the trips from one place in the list to another ({@link #usable}). */
     private record UsableTrips(List<Trip> trips, List<String> leftOut, int closedStops, int uselessTrips) {}
 
-    private record SeatedPlaces(int from, int to) {}
+    private record SeatedPlaces(int from, int to, boolean atPlace) {}
 
     private static final String NO_NUMBER = "";
     // Enough for every thread to have several, whatever the trips in them take
@@ -205,7 +205,9 @@ record MergedTrips(List<Trip> trips, int[] stationIndexes, List<String> stationI
         for (SeatTransfers.Pair pair : network.seatTransfers()) {
             OptionalInt from = order.placeOf(pair.fromTripId());
             OptionalInt to = order.placeOf(pair.toTripId());
-            if (from.isPresent() && to.isPresent()) pairs.add(new SeatedPlaces(from.getAsInt(), to.getAsInt()));
+            if (from.isPresent() && to.isPresent()) {
+                pairs.add(new SeatedPlaces(from.getAsInt(), to.getAsInt(), pair.atPlace()));
+            }
         }
         return pairs;
     }
@@ -223,7 +225,8 @@ record MergedTrips(List<Trip> trips, int[] stationIndexes, List<String> stationI
         List<ThroughTrainLinks.SeatPair> pairs = new ArrayList<>();
         for (SeatedPlaces pair : seatedPairs) {
             pairs.add(new ThroughTrainLinks.SeatPair(placeInList.get(mergedOfSeated.get(pair.from())),
-                    order.days(pair.from()), placeInList.get(mergedOfSeated.get(pair.to())), order.days(pair.to())));
+                    order.days(pair.from()), placeInList.get(mergedOfSeated.get(pair.to())), order.days(pair.to()),
+                    pair.atPlace()));
         }
         return pairs;
     }

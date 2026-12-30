@@ -354,7 +354,7 @@ class ThroughTrainLinksTest {
     }
 
     private ThroughTrainLinks.SeatPair seat(Trip from, Trip to, ServiceDays toDays) {
-        return new ThroughTrainLinks.SeatPair(trips.indexOf(from), from.days(), trips.indexOf(to), toDays);
+        return new ThroughTrainLinks.SeatPair(trips.indexOf(from), from.days(), trips.indexOf(to), toDays, false);
     }
 
     private static ServiceDays days(int first, int count) {

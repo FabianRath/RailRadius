@@ -15,7 +15,7 @@ class PlaceholderTripsTest {
     @Test
     void aRouteWithoutAnAgencyKeepsItsTrips() {
         Map<String, RailTrip> trips = new HashMap<>(Map.of("T1", new RailTrip("R1", "S", null, null, null, null)));
-        Map<String, RailRoute> routes = Map.of("R1", new RailRoute("R9", null, null, null, null));
+        Map<String, RailRoute> routes = Map.of("R1", new RailRoute("R9", null, null, null, null, null));
 
         new PlaceholderTrips().dropFrom(trips, routes, "testthai");
 

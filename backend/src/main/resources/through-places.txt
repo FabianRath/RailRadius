@@ -1,0 +1,32 @@
+# Places where a feed ends a train in the middle of its line and lets it go on as another trip (ThroughPlaces, #396):
+# passengers stay on board, so the two trips are joined into one ride. A place belongs here only once the operator's
+# timetable shows these lines running through it as one train, since a wrong line here joins two trains.
+# Not listed, though the Swiss feed cuts them alike, as SBB's journey data has a change there on some runs: Burgdorf
+# (S 44, evenings) and Davos Platz (RE 1, the World Economic Forum's week). Biberbrugg (IR 32) is a real change too.
+# Takes effect at the next load from the zips (admin panel: Reload GTFS), not on a start from the binary cache.
+# Format: source;stop;how;lines
+#   stop:  the feed's parent_station, else its stop_id
+#   how:   block, the next trip of the same block_id within 10 min; or line, in a feed without blocks, one of the same
+#          line and operator within 3 min
+#   lines: as routes.txt names them, route_short_name or route_long_name, separated by commas
+#
+# Sydney, checked against Transport for NSW's line timetables valid from 30 October 2026
+tfnsw;200060;block;T1,T2,T3,T8,T9
+# Hamburg, checked against DB's departure board of Buxtehude valid from 13 December 2026: S5, and S3 on weekend nights
+germany;de:02000:41951;block;S3,S5
+# Switzerland, checked on 30 December 2026 against SBB's journey data (transport.opendata.ch), which has every run the
+# feed cuts here as one train
+# Kerzers, where the S52 also divides for Murten and Neuchâtel
+switzerland;8504400;line;S 5,S 52
+# Wolhusen
+switzerland;8508215;line;RE 7
+# Ilanz
+switzerland;8509171;line;RE 7
+# Schaffhausen
+switzerland;8503424;line;S 24
+# Sonceboz-Sombeval
+switzerland;8504304;line;R 41
+# Spiez
+switzerland;8507483;line;RE 1
+# Le Day
+switzerland;8501104;line;R 4

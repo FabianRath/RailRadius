@@ -15,15 +15,19 @@ import java.util.stream.Stream;
 /**
  * Joins the trains that feeds cut in parts, at a border or where the line changes: in the search each cut would be a
  * change, and one the minimum change time mostly forbids. {@link ThroughTrainLinks} finds which trip runs on as which.
- * The joined train runs on the days both parts run; each part keeps its other days as a trip of its own.
+ * The joined train runs on the days both parts run; each part keeps its other days as a trip of its own. Where a train
+ * goes on with a copy of the next trip's first stops only (a link's {@code copiedStops}), that trip runs as ever and
+ * nobody boards in the copy, so no ride is offered twice.
  */
 final class ThroughTrains {
 
     private static final int MAX_PARTS = 8;
     static final String PART_SEPARATOR = "+";
+    /** Between a train's ID and that of the trip it goes on with a copy of ({@link DailyTrains} counts no copy). */
+    static final String COPY_SEPARATOR = ">";
 
     /** A part of a joined train: the trip from stop first to stop end, dayShift days after the first part's. */
-    private record Section(Trip trip, int first, int end, int dayShift) {}
+    private record Section(Trip trip, int first, int end, int dayShift, boolean isCopy) {}
 
     /** A trip taken so far for a train, dayShift days after the train began. */
     private record Taken(int trip, int dayShift) {}
@@ -52,6 +56,7 @@ final class ThroughTrains {
 
     private void addLink(Link link) {
         linksFrom.computeIfAbsent(link.from(), k -> new ArrayList<>()).add(link);
+        if (link.isCopy()) return;
         ServiceDays days = link.days().movedLater(link.dayShift());
         ServiceDays known = daysAsLaterPart[link.to()];
         daysAsLaterPart[link.to()] = known == null ? days : known.union(days);
@@ -80,6 +85,14 @@ final class ThroughTrains {
             Taken onward = new Taken(next.to(), taken.getLast().dayShift() + next.dayShift());
             // Links in a ring, of trips that take no time, would run round on the same days without end
             if (common.isEmpty() || taken.contains(onward)) continue;
+            if (next.isCopy()) {
+                // The train ends in the copy; where it can't be joined, both run as they are
+                if (parts.size() < MAX_PARTS && next.keptStops() > last.joinStop() + 1) {
+                    rest = rest.minus(common);
+                    result.add(train(Stream.concat(parts.stream(), Stream.of(next)).toList(), common));
+                }
+                continue;
+            }
             List<Taken> takenOn = Stream.concat(taken.stream(), Stream.of(onward)).toList();
             if (parts.size() == MAX_PARTS || next.keptStops() <= last.joinStop() + 1) {
                 // Not joined here, but the later part must still run on these days
@@ -105,8 +118,9 @@ final class ThroughTrains {
                 .reduce(DataQuality::lessExact).orElseThrow();
         int minRunningDays = sections.stream().mapToInt(section -> section.trip().minRunningDays()).min()
                 .orElseThrow();
-        String tripId = sections.stream().map(section -> section.trip().tripId())
-                .collect(Collectors.joining(PART_SEPARATOR));
+        String tripId = sections.getFirst().trip().tripId() + sections.stream().skip(1)
+                .map(part -> (part.isCopy() ? COPY_SEPARATOR : PART_SEPARATOR) + part.trip().tripId())
+                .collect(Collectors.joining());
         int index = joinedTrips.add(tripId, info(sections), first.routeName(), null,
                 quality.in(first.qualityBits()), days);
         addStops(index, sections);
@@ -121,8 +135,9 @@ final class ThroughTrains {
             Link link = links.get(i);
             Trip trip = trips.get(link.to());
             dayShift += link.dayShift();
-            int end = (i + 1 < links.size() ? links.get(i + 1).keptStops() : trip.stopCount()) - 1;
-            sections.add(new Section(trip, link.joinStop(), end, dayShift));
+            int stops = link.isCopy() ? link.copiedStops() : trip.stopCount();
+            int end = (i + 1 < links.size() ? links.get(i + 1).keptStops() : stops) - 1;
+            sections.add(new Section(trip, link.joinStop(), end, dayShift, link.isCopy()));
         }
         return sections;
     }
@@ -147,14 +162,20 @@ final class ThroughTrains {
                     access = accessAtCut(before.trip(), before.end(), trip, stop);
                 }
                 joinedTrips.addStop(trip.station(stop), arrival,
-                        later(trip.departureSeconds(stop), part.dayShift()), access);
+                        later(trip.departureSeconds(stop), part.dayShift()), inPart(part, access));
                 arrival = later(trip.arrivalSeconds(stop + 1), part.dayShift());
                 legRouteNames.add(trip.routeName());
             }
         }
-        Trip last = sections.getLast().trip();
-        joinedTrips.addStop(last.lastStation(), arrival, TimetableStore.NO_LEG, last.access(last.stopCount() - 1));
+        Section tail = sections.getLast();
+        joinedTrips.addStop(tail.trip().station(tail.end()), arrival, TimetableStore.NO_LEG,
+                inPart(tail, tail.trip().access(tail.end())));
         joinedTrips.setLegRouteNames(joined, legRouteNames);
+    }
+
+    /** Nobody boards in a copy: who is there boards the trip itself. */
+    private static byte inPart(Section part, byte access) {
+        return part.isCopy() ? (byte) (access | StopAccess.NO_BOARDING) : access;
     }
 
     /** Where a train was cut, passengers leave as the earlier part allows it and board as the later one does. */
