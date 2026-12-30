@@ -100,6 +100,18 @@ test('a name typed before a deep link\'s station came in is not replaced by it',
     await expectStationsReached(page);
 });
 
+test('a link with a station\'s old ID searches from its present one, which the address then shows', async ({ page }) => {
+    const oldId = 'alpha:OLD';
+    await page.route(`**/api/stations/${encodeURIComponent(oldId)}`, route => route.continue({
+        url: route.request().url().replace(encodeURIComponent(oldId), encodeURIComponent(START_ID))
+    }));
+    await openPage(page, `/?from=${oldId}&transfers=2`);
+
+    await expect(page.locator('#searchInput')).toHaveValue(START_NAME);
+    await expect(page).toHaveURL(new RegExp(`from=${START_ID}&`));
+    await expectStationsReached(page);
+});
+
 test('Enter and Go search from the station the field names, and Go from none without a match', async ({ page }) => {
     await openPage(page);
     const field = page.locator('#searchInput');
@@ -147,6 +159,20 @@ test('the arrow keys mark a result and Enter picks it', async ({ page }) => {
 
     await expect(field).toHaveValue(name);
     await expect(page.locator('#stationResults .station-item')).toHaveCount(0);
+});
+
+test('a search from a station whose timetable has run out says so, one the form limits does not', async ({ page }) => {
+    // mu's trains ran until the end of 2025 (gtfs-mini/README.md)
+    await openPage(page, '/?from=mu:M2&transfers=1');
+    await expect(page.locator('#reachableCount')).toHaveText('0');
+    await expect(page.locator('#statusMessage')).toContainText('December 31, 2025');
+
+    const answered = page.waitForResponse('**/timetable-end*');
+    // Its only train takes 40 minutes
+    await openPage(page, `/?from=${OTHER_START_ID}&transfers=0&hours=0.5`);
+    expect(await (await answered).json()).toMatchObject({ lastDay: null });
+    await expect(page.locator('#reachableCount')).toHaveText('0');
+    await expect(page.locator('#statusMessage')).toBeHidden();
 });
 
 test('a single station reached is counted in the singular', async ({ page }) => {

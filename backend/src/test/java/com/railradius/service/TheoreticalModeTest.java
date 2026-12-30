@@ -154,8 +154,8 @@ class TheoreticalModeTest {
                 .replace("47.3000,17.7000", "50.5000,30.6000"));
 
         assertThat(graph.isDataLoaded()).isTrue();
-        assertThat(CoverageService.byMode(graph.served()).get(NetworkMode.LIVE).getCountries()).isEmpty();
-        assertThat(CoverageService.byMode(graph.served()).get(NetworkMode.THEORETICAL).getCountries())
+        assertThat(GtfsTestFixtures.countries(graph, NetworkMode.LIVE)).isEmpty();
+        assertThat(GtfsTestFixtures.countries(graph, NetworkMode.THEORETICAL))
                 .containsExactly("KA");
     }
 

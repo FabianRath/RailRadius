@@ -1,7 +1,7 @@
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    hasEstimatedDays, runningDaysText, showsTrainDays, timetableToday, trainDaysText
+    hasEstimatedDays, runningDaysText, showsTrainDays, timetableEndText, timetableToday, trainDaysText
 } from '../js/running-days.js';
 import { FALLBACK_LANGUAGE, setLanguage } from '../js/i18n.js';
 
@@ -30,6 +30,17 @@ function runs(weekdays, { first = TODAY, last = '2027-01-20', without = [], also
 function textOf(runningDays) {
     return runningDaysText(runningDays, false, '4w', TODAY);
 }
+
+test('an ended timetable is told with its last day, of a whole country by its name', () => {
+    assert.equal(timetableEndText({ lastDay: '2026-12-31', country: 'GR' }),
+        'Greece: the timetable ended on December 31, 2026. We have no newer one yet.');
+    assert.match(timetableEndText({ lastDay: '2026-12-31', country: null }),
+        /^Our timetable has no trains from this station after December 31, 2026\./);
+    setLanguage('de');
+    assert.equal(timetableEndText({ lastDay: '2026-12-31', country: 'TR' }),
+        'Türkei: Der Fahrplan endete am 31. Dezember 2026. Einen neueren haben wir noch nicht.');
+    assert.match(timetableEndText({ lastDay: '2026-12-31', country: null }), /nach dem 31\. Dezember 2026\./);
+});
 
 test('three or more consecutive weekdays become a range', () => {
     assert.equal(textOf(runs([1, 2, 3, 4, 5])), 'Departs Mon–Fri · within the next 4 weeks');

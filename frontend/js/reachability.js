@@ -1,11 +1,11 @@
-import { fetchJourney, openReachabilityStream } from './api.js';
+import { fetchJourney, fetchTimetableEnd, openReachabilityStream } from './api.js';
 import { labelsWith } from './station-labels.js';
 import { stationsOfEvent } from './stream-rules.js';
 import { fitToPoints, setStartStation } from './map.js';
 import { addReachableStations, clearReachableStations } from './map-stations.js';
 import { checkQuery, readQuery } from './query-form.js';
 import { hasTimes, HORIZONS, requestParamsOf } from './query.js';
-import { timetableToday } from './running-days.js';
+import { timetableEndText, timetableToday } from './running-days.js';
 import { clearStatus, fmtChanges, hasCoordinates, showStatus } from './util.js';
 import { isUpdatingTimetables } from './server-status.js';
 import { dismissIntroHint } from './intro-hint.js';
@@ -127,6 +127,7 @@ export function calculate(station, fromLink = false) {
         const stations = cached.replay();
         addResults(stations);
         fitToResults(stations);
+        if (stations.length === 0) explainNothingFound(shown);
         return true;
     }
     setLoadingState(true);
@@ -210,8 +211,20 @@ function finishSearch(key, info, inBrowser) {
     // Fit once at the end, so the view doesn't jump with every round of the search
     fitToResults(all);
     if (info.total > 0) offerClickHint();
+    else explainNothingFound(shown);
     console.log('Search done:', info.total, 'stations in', `${info.calculationTimeMs}ms`,
         inBrowser ? '(in the browser)' : '(on the server)');
+}
+
+/** Says so if nothing was found because the start's trains have all run (#401), not because of the form's limits. */
+async function explainNothingFound(asked) {
+    try {
+        const end = await fetchTimetableEnd(asked.start.id, asked.params.mode);
+        // Another search may have started meanwhile
+        if (end.lastDay && shown === asked) showStatus('info', timetableEndText(end));
+    } catch (error) {
+        console.warn('Timetable end lookup failed:', error);
+    }
 }
 
 function addResults(stations) {

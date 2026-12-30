@@ -86,7 +86,8 @@ layers:
         include_when:
           __all__:
             - railway: construction
-            - construction: [rail, narrow_gauge]
+            # '': the many without the tag, which are railways too (#358)
+            - construction: ['', rail, narrow_gauge]
             - usage: [main, branch]
         exclude_when:
           service: __any__

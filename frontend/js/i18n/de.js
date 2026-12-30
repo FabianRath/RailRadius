@@ -64,6 +64,9 @@ export default {
 
     'status.journeyFailed': 'Die Verbindung zu diesem Bahnhof konnte nicht geladen werden',
     'status.linkedStationMissing': 'Bahnhof aus dem Link nicht gefunden',
+    'status.countryTimetableEnded': '{country}: Der Fahrplan endete am {date}. Einen neueren haben wir noch nicht.',
+    'status.stationTimetableEnded': 'Unser Fahrplan enthält ab diesem Bahnhof keine Züge nach dem {date}.'
+        + ' Neuere fehlen womöglich.',
     'status.searchFailed': 'Suche fehlgeschlagen: {reason}',
     'status.backendUnreachable': 'Suche fehlgeschlagen: Server nicht erreichbar',
     'status.cancelled': 'Abgebrochen',

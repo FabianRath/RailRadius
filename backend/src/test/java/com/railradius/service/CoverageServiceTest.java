@@ -26,7 +26,7 @@ class CoverageServiceTest {
         TransitGraph graph = GtfsTestFixtures.load(tempDir, "kappa", "lambda");
 
         // kappa's K4 lies in LA but stays a kappa station; it must not make LA kappa's country
-        assertThat(CoverageService.byMode(graph.served()).get(NetworkMode.LIVE).getCountries())
+        assertThat(GtfsTestFixtures.countries(graph, NetworkMode.LIVE))
                 .containsExactly("KA", "LA");
     }
 
@@ -41,11 +41,11 @@ class CoverageServiceTest {
         TransitGraph graph = GtfsTestFixtures.load(tempDir, LocalDate.of(2026, 1, 1), "kappa");
 
         assertThat(graph.getAllStations()).containsKey("lambda:L2");
-        assertThat(CoverageService.byMode(graph.served()).get(NetworkMode.LIVE).getCountries()).containsExactly("KA");
+        assertThat(GtfsTestFixtures.countries(graph, NetworkMode.LIVE)).containsExactly("KA");
     }
 
     @Test
     void emptyGraphCoversNoCountry() {
-        assertThat(CoverageService.byMode(new TransitGraph().served()).get(NetworkMode.LIVE).getCountries()).isEmpty();
+        assertThat(GtfsTestFixtures.countries(new TransitGraph(), NetworkMode.LIVE)).isEmpty();
     }
 }

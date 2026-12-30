@@ -71,6 +71,22 @@ class TrackNetworkExtractTest {
                         TrackNetwork.Kind.CONSTRUCTION);
     }
 
+    // As between Wyszków and Ostrołęka, where trains run while the line is rebuilt (#358)
+    @Test
+    void aMainLineUnderConstructionThatNamesNoKindIsTakenButNoNewMetroLine() throws IOException {
+        byte[] nodes = dense(new long[] {1, 2, 3},
+                new long[] {480_000_000, 480_000_000, 480_000_000},
+                new long[] {160_000_000, 161_000_000, 162_000_000});
+        byte[] ways = concat(
+                way(10, new int[] {RAILWAY, USAGE}, new int[] {CONSTRUCTION, MAIN}, 1, 2),
+                way(11, new int[] {RAILWAY, CONSTRUCTION, USAGE}, new int[] {CONSTRUCTION, SUBWAY, MAIN}, 2, 3));
+
+        TrackNetwork network = network(write("unnamed.osm.pbf", nodes, ways));
+
+        assertThat(network.pointCount()).as("nodes 1 and 2, not 3 of the metro line").isEqualTo(2);
+        assertThat(network.kind(0)).isEqualTo(TrackNetwork.Kind.CONSTRUCTION);
+    }
+
     @Test
     void trackInTwoExtractsIsOneTrack() throws IOException {
         TrackNetwork network = network(extract("a.osm.pbf"), extract("b.osm.pbf"));
