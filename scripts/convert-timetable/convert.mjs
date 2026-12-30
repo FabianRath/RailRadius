@@ -13,9 +13,10 @@ import { parseArgs } from 'node:util';
 import { buildFeed, currentUntil, distanceErrors, writeZip } from './gtfs.mjs';
 import { applyRunningDays, readRunningDays } from './running-days.mjs';
 import { matchStations, overpassAnswer, readMatches, stationQuery } from './stations.mjs';
+import { bangladesh } from './bangladesh.mjs';
 import { vietnam } from './vietnam.mjs';
 
-const SOURCES = { vietnam };
+const SOURCES = { bangladesh, vietnam };
 
 const { positionals: [name], values: options } = parseArgs({ allowPositionals: true, options: {
   refresh: { type: 'boolean' }, input: { type: 'string' }, osm: { type: 'string' }, matches: { type: 'string' },
@@ -35,13 +36,13 @@ const timetable = applyRunningDays(source.read(options.input ?? await source.dow
 const names = [...new Set(timetable.trains.flatMap(train => train.stops.map(stop => stop.name)))];
 const answer = options.osm ? JSON.parse(readFileSync(options.osm, 'utf8'))
   : await overpassAnswer(stationQuery(source.country, matches), join(workDir, 'osm-stations.json'), options.refresh);
-const { stations, misses } = matchStations(names, answer, matches);
+const { stations, misses } = matchStations(names, answer, matches, source.nameTags);
 if (misses.length > 0) {
   console.error(`${misses.length} stations need a line in station-matches.txt:`);
   for (const miss of misses) console.error(`  ${name};${miss.name}: ${miss.reason}`);
   process.exit(1);
 }
-const errors = distanceErrors(timetable, stations);
+const errors = distanceErrors(timetable, stations, source.maxKmh);
 if (errors.length > 0) {
   console.error('Stations found in the wrong place: fix them in station-matches.txt');
   for (const error of errors) console.error(`  ${error}`);

@@ -271,9 +271,10 @@ record MergedTrips(List<Trip> trips, int[] stationIndexes, List<String> stationI
         List<Trip> usable = parts.stream().flatMap(part -> part.trips().stream()).toList();
         TripGroups groups = TripGroups.ofAlike(usable.size(), i -> usable.get(i).columns(),
                 i -> usable.get(i).index());
-        return numbered(IntStream.range(0, groups.size()).parallel().mapToObj(group -> groups.trips(group)
+        List<Trip> merged = IntStream.range(0, groups.size()).parallel().mapToObj(group -> groups.trips(group)
                 .mapToObj(usable::get).reduce((first, same) -> mergedUsable(first, same, todayEpochDay))
-                .orElseThrow()).toList(), network);
+                .orElseThrow()).toList();
+        return numbered(RingLaps.continued(merged, network), network);
     }
 
     private static UsableTrips usablePart(List<Trip> trips, RailNetwork network) {
