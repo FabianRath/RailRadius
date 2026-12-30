@@ -32,10 +32,10 @@ done
 cat > "$dir/take.sh" <<'RUN'
 source scripts/lib/work-lock.sh
 round=$1 runs=$2
-together() { # together <what>: waits until every run has come this far
+together() { # together <what>: waits until every run has come this far. Without a pause, which would spread the starts
   local there
   echo > "$round/$1.$$"
-  until there=("$round/$1".*); (( ${#there[@]} == runs )); do sleep 0.01; done
+  until there=("$round/$1".*); (( ${#there[@]} == runs )); do :; done
 }
 together started
 ! take_lock "$round/lock" take.sh || echo $$ >> "$round/got"
