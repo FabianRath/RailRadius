@@ -41,12 +41,7 @@ import java.util.stream.Collectors;
 @Slf4j
 public class StationSanity {
 
-    // Faster than any scheduled train (the fastest run ~350 km/h)
-    private static final double MAX_SPEED_KMH = 400;
-    // Shorter edges are left alone: a few minutes off in the times or a zero-minute hop make any short edge "fast"
-    private static final double MIN_SPEED_CHECK_DISTANCE_METERS = 20_000;
     private static final double METERS_PER_KM = 1000;
-    private static final double SECONDS_PER_HOUR = 3600;
     private static final double MAX_LATITUDE_DEG = 90;
     private static final double MAX_LONGITUDE_DEG = 180;
 
@@ -143,7 +138,7 @@ public class StationSanity {
             Station from = network.station(edges.from(i));
             Station to = network.station(edges.to(i));
             distanceMeters[i] = from.metersTo(to);
-            if (distanceMeters[i] >= MIN_SPEED_CHECK_DISTANCE_METERS) leftByLongEdge.set(edges.from(i));
+            if (distanceMeters[i] >= TrainSpeed.MIN_CHECKED_METERS) leftByLongEdge.set(edges.from(i));
         }
         Map<Integer, IntList> runSeconds = new TreeMap<>();
         for (TripColumns trips : network.trips()) {
@@ -152,7 +147,7 @@ public class StationSanity {
                     if (!leftByLongEdge.get(trips.station(stop - 1))) continue;
                     int edge = edges.numberOf(trips.station(stop - 1), trips.station(stop));
                     if (edge == StationEdges.UNKNOWN) continue;
-                    if (distanceMeters[edge] < MIN_SPEED_CHECK_DISTANCE_METERS) continue;
+                    if (distanceMeters[edge] < TrainSpeed.MIN_CHECKED_METERS) continue;
                     runSeconds.computeIfAbsent(edge, k -> new IntList())
                             .add(trips.arrivalSeconds(stop) - trips.departureSeconds(stop - 1));
                 }
@@ -164,25 +159,12 @@ public class StationSanity {
             Arrays.sort(sorted);
             int medianSeconds = sorted[sorted.length / 2];
             if (medianSeconds < 0) return;
-            double speedKmh = speedKmh(distanceMeters[edge], medianSeconds);
-            if (speedKmh <= MAX_SPEED_KMH) return;
+            double speedKmh = TrainSpeed.kmh(distanceMeters[edge], medianSeconds);
+            if (speedKmh <= TrainSpeed.MAX_KMH) return;
             fast.add(new Edge(network.station(edges.from(edge)), network.station(edges.to(edge)),
                     distanceMeters[edge], speedKmh));
         });
         return fast;
-    }
-
-    /**
-     * Whether a train covering the distance in that time runs faster than any train, by the same limits as the
-     * {@code speed} rule; the loader drops a trip with such a hop (#244: placeholder times of one minute per stop).
-     */
-    static boolean fasterThanAnyTrain(double distanceMeters, int seconds) {
-        return distanceMeters >= MIN_SPEED_CHECK_DISTANCE_METERS && seconds >= 0
-                && speedKmh(distanceMeters, seconds) > MAX_SPEED_KMH;
-    }
-
-    private static double speedKmh(double distanceMeters, int seconds) {
-        return seconds == 0 ? Double.POSITIVE_INFINITY : distanceMeters / METERS_PER_KM / (seconds / SECONDS_PER_HOUR);
     }
 
     /**

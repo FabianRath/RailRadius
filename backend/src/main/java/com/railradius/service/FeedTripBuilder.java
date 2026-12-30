@@ -213,8 +213,8 @@ final class FeedTripBuilder {
         for (int i = first; i <= last; i++) {
             if (inHand.stop[i].station() == null) continue;
             columns.addStop(inHand.stop[i].number(),
-                    isFirst ? TimetableStore.NO_LEG : inHand.arrivals[i] + shiftSeconds,
-                    i == last ? TimetableStore.NO_LEG : inHand.departures[i] + shiftSeconds, inHand.access[i]);
+                    isFirst ? TripColumns.NO_LEG : inHand.arrivals[i] + shiftSeconds,
+                    i == last ? TripColumns.NO_LEG : inHand.departures[i] + shiftSeconds, inHand.access[i]);
             isFirst = false;
         }
     }
@@ -222,9 +222,12 @@ final class FeedTripBuilder {
     private void logSummary() {
         log.info("  Trips: {}, edges: {}", tripCount, legsAdded);
         if (droppedTooFast > 0) {
-            log.warn("  {} trips dropped for placeholder times (hops faster than any train)", droppedTooFast);
+            FeedWarnings.warn(log,
+                    "  {} trips dropped for placeholder times (hops faster than any train)", droppedTooFast);
         }
-        if (skippedNoStation > 0) log.warn("  {} stop times without a station left out", skippedNoStation);
+        if (skippedNoStation > 0) {
+            FeedWarnings.warn(log, "  {} stop times without a station left out", skippedNoStation);
+        }
         logCoachTrips();
     }
 
@@ -233,7 +236,7 @@ final class FeedTripBuilder {
         for (NotRailRules.Rule rule : notRailRules.coachStopRules(tables.source())) {
             Integer dropped = coachTrips.get(rule);
             if (dropped == null) {
-                log.warn("  not-rail rule {} dropped no trip", rule.text());
+                FeedWarnings.warn(log, "  not-rail rule {} dropped no trip", rule.text());
             } else {
                 log.info("  not-rail rule {} dropped {} trips", rule.text(), dropped);
             }

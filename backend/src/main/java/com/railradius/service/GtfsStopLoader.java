@@ -9,6 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.IOException;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -115,17 +116,8 @@ public class GtfsStopLoader {
                 .build();
     }
 
-    void reportUnusedOverrides(RailNetwork network, List<String> loadedSources) {
-        Set<String> appliedIds = new HashSet<>();
-        network.appliedOverrides().forEach(applied -> appliedIds.add(applied.getStopId()));
-        List<String> unused = overrides.all().stream()
-                .filter(override -> loadedSources.contains(override.source()))
-                .filter(override -> !appliedIds.contains(canonicaliseStopId(override.rawStopId(), override.source())))
-                .map(override -> override.source() + ":" + override.rawStopId())
-                .sorted()
-                .toList();
-        unused.forEach(id -> log.warn("Station override for {} matched no stop", id));
-        network.setUnusedOverrides(unused);
+    Collection<StationOverrides.Fix> stationOverrides() {
+        return overrides.all();
     }
 
     static boolean hasCoordinates(GtfsStop stop) {

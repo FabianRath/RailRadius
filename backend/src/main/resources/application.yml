@@ -71,6 +71,10 @@ railradius:
     # How many zips a load parses at once; they are added to the graph one by one in file-name order, so the result
     # is the same for any count. Each parsing feed holds its tables, so more threads raise the peak heap
     parse-threads: 4
+    # true keeps every parsed feed in parsed/ beside the zips, so a load parses only the feeds of which something
+    # changed (#417). Off, as it pays only where stores are built again and again: start.bat turns it on for the full
+    # data. A server that serves a finished store never parses, and the data refresh never keeps any
+    keep-parsed-feeds: false
 
   browser-data:
     # Where the gzipped timetable for browsers (#9) is written after each load; only the newest file is kept

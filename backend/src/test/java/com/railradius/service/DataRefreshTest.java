@@ -101,6 +101,8 @@ class DataRefreshTest {
                 .flatMap(constructor -> Stream.of(constructor.getParameterTypes()))
                 .filter(type -> AnnotatedElementUtils.hasAnnotation(type, Component.class)))
                 .isNotEmpty().isSubsetOf(beans);
+        // The server parses every feed every time: little to gain there, and a stale feed would go live unseen
+        assertThat(beans).doesNotContain(ParsedFeedCache.class);
     }
 
     @Test

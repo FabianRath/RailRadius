@@ -19,7 +19,12 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.zip.ZipFile;
 
-/** Reads the rail part of one feed's zip into a {@link ParsedFeed}, without touching the network. */
+/**
+ * Reads the rail part of one feed's zip into a {@link ParsedFeed}, without touching the network. {@link
+ * ParsedFeedCache} keeps the result, so it may depend only on what {@link FeedKey} holds and on the build day
+ * ({@link ParsedFeed.BuildDays}): no other clock, setting or file, which {@code FeedKeyTest} checks as far as it can.
+ * It and the classes it uses warn through {@link FeedWarnings}, so that a kept feed still has its warnings.
+ */
 @Slf4j
 @RequiredArgsConstructor
 final class FeedReader {
@@ -44,7 +49,7 @@ final class FeedReader {
             log.info("  Loaded {} rail routes, {} stops, {} rail trips ({} of not-rail agencies and routes dropped)",
                     trips.routes().size(), stops.byId().size(), trips.byId().size(), trips.notRail().size());
             if (stops.byId().values().stream().noneMatch(GtfsStopLoader::hasCoordinates)) {
-                log.error("  No stops with coordinates! Check stops.txt format");
+                FeedWarnings.error(log, "  No stops with coordinates! Check stops.txt format");
                 return ParsedFeed.unusable(stops.appliedOverrides());
             }
             return build(zipFile, source, clock, stops, trips, todayEpochDay);
@@ -83,7 +88,9 @@ final class FeedReader {
         Optional<FeedTimespan> timespan = FeedTimespans.of(source, calendar, trips.counter().services());
         int minRunningDays = timespan.map(FeedTimespan::validity).map(RareTrainFilter::minRunningDays)
                 .orElse(RareTrainFilter.MIN_RUNNING_DAYS);
-        if (GtfsCsvReader.findEntry(zipFile, "stop_times.txt").isEmpty()) log.warn("  No stop_times.txt found");
+        if (GtfsCsvReader.findEntry(zipFile, "stop_times.txt").isEmpty()) {
+            FeedWarnings.warn(log, "  No stop_times.txt found");
+        }
         RailStopTimes stopTimes = RailStopTimes.read(zipFile, trips.byId().keySet(), trips.notRail().keySet());
         // Stations only for the stops these trips call at: most of a large feed's stops are of buses
         Map<String, Station> stations = new HashMap<>();
@@ -105,15 +112,20 @@ final class FeedReader {
                 rules.numberFeeds().needsBlocks(source), seatTransfers);
         translatedNames.keySet()
                 .retainAll(built.trips().stations().stream().map(Station::getId).collect(Collectors.toSet()));
+        // Asked after the trips, which the clock moves
+        ParsedFeed.BuildDays days = expired || clock.usedToday() ? ParsedFeed.BuildDays.only(todayEpochDay)
+                : ParsedFeed.BuildDays.upTo(timespan
+                        .map(span -> (int) span.validity().lastDay().toEpochDay()).orElse(Integer.MAX_VALUE));
         return new ParsedFeed(stops.appliedOverrides(), timespan, minRunningDays, built.trips(), built.removed(),
-                translatedNames);
+                translatedNames, days);
     }
 
     private static void warnOfUnknownServices(Map<String, ServiceDays> services, Map<String, RailTrip> trips) {
         long tripsWithoutService = trips.values().stream()
                 .filter(trip -> !services.containsKey(trip.serviceId())).count();
         if (tripsWithoutService > 0) {
-            log.warn("  {} of {} rail trips have no service in calendar.txt/calendar_dates.txt; they run every day",
+            FeedWarnings.warn(log,
+                    "  {} of {} rail trips have no service in calendar.txt/calendar_dates.txt; they run every day",
                     tripsWithoutService, trips.size());
         }
     }

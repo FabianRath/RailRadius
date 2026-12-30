@@ -36,7 +36,7 @@ RailRadius/
     ├── src/test/resources/gtfs-mini/          # hand-written fixture feeds (see its README)
     ├── src/test/resources/search-snapshots/   # search oracle recordings of gtfs-mini, one per feed combination (strict; same-result/ for same result; theoretical/ for the theoretical mode, #280; whole-timetable/ only where that differs from strict, #274)
     └── data/                                  # GITIGNORED
-        ├── gtfs/            # gtfs_<country>.zip, previous/ (zips replaced by the update center), broken/, list.txt (old download list), maps
+        ├── gtfs/            # gtfs_<country>.zip, previous/ (zips replaced by the update center), broken/, parsed/ (parsed feeds kept between loads, #417), list.txt (old download list), maps
         ├── gtfs-dev/        # 3 small feeds for the dev profile
         ├── gtfs-mini/       # gtfs-mini test feeds zipped by scripts/mini-data.sh for the mini profile (#21)
         ├── snapshots/       # search oracle dumps of dev and full data

@@ -44,6 +44,7 @@ final class FeedClock {
     private final ZoneId zone;
     // The day whose amount a trip without calendar days moves by
     private final int todayEpochDay;
+    private boolean usedToday;
     // What slotOf found for a day, in the slot of its lowest bits
     private final int[] keptDay = new int[DAYS_KEPT];
     private final int[] keptShift = new int[DAYS_KEPT];
@@ -66,7 +67,7 @@ final class FeedClock {
             log.info("  Time zone: {}", zone.get());
             return new FeedClock(zone.get(), todayEpochDay);
         }
-        log.warn("  No known agency_timezone: times are taken as {} times", GtfsTime.REFERENCE_ZONE);
+        FeedWarnings.warn(log, "  No known agency_timezone: times are taken as {} times", GtfsTime.REFERENCE_ZONE);
         return REFERENCE;
     }
 
@@ -75,13 +76,18 @@ final class FeedClock {
         try {
             return Optional.of(ZoneId.of(zoneId));
         } catch (DateTimeException _) {
-            log.warn("  Unknown time zone '{}'", zoneId);
+            FeedWarnings.warn(log, "  Unknown time zone '{}'", zoneId);
             return Optional.empty();
         }
     }
 
     ZoneId zone() {
         return zone;
+    }
+
+    /** Whether {@link #parts} moved a trip by today's amount, so that its result holds on this day only. */
+    boolean usedToday() {
+        return usedToday;
     }
 
     /**
@@ -113,6 +119,8 @@ final class FeedClock {
      */
     List<Part> parts(ServiceDays days, int firstDepartureSeconds) {
         if (days == ServiceDays.EVERY_DAY || days.isEmpty()) {
+            // On the reference clock nothing moves on any day, and its one instance is shared by the parse threads
+            if (!zone.equals(GtfsTime.REFERENCE_ZONE)) usedToday = true;
             Move move = move(todayEpochDay, firstDepartureSeconds);
             return List.of(new Part(move.shiftSeconds(), days.movedBack(todayEpochDay - move.referenceDay())));
         }

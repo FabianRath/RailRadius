@@ -74,7 +74,9 @@ final class ServiceCalendarReader {
     static Map<String, ServiceDays> load(ZipFile zipFile) throws IOException {
         Services services = new Services();
         int malformedRows = readWeeklyPatterns(zipFile, services) + readExceptions(zipFile, services);
-        if (malformedRows > 0) log.warn("  Calendar: {} rows with a malformed date skipped", malformedRows);
+        if (malformedRows > 0) {
+            FeedWarnings.warn(log, "  Calendar: {} rows with a malformed date skipped", malformedRows);
+        }
         Map<String, ServiceDays> result = new HashMap<>(services.byId.size() * 2);
         services.byId.forEach((id, days) -> result.put(id, ServiceDays.of(days.bits, days.baseDay)));
         log.info("  Calendar: {} services", result.size());

@@ -17,41 +17,44 @@ import java.util.Map;
  * ({@link ThroughTrains}, {@link PassengerStops}).
  * <p>
  * Trip t stops at the stops {@code firstStop(t)} up to {@code endStop(t)}. It arrives at a stop and leaves it at
- * seconds of its service day, {@link TimetableStore#NO_LEG} where it has no leg there: before its first stop and after
+ * seconds of its service day, {@link #NO_LEG} where it has no leg there: before its first stop and after
  * its last one. Stations are numbers, whose meaning is up to the owner: a feed's own, then the network's
  * ({@link RailNetwork}).
  */
 final class TripColumns {
 
+    static final int NO_LEG = -1;
+
     private static final int INITIAL_CAPACITY = 16;
     private static final int NO_STRING = -1;
 
-    private int tripCount;
+    // Package-private: ParsedFeedFile writes and reads the columns as they are
+    int tripCount;
     // Trip IDs as UTF-8, one after the other
-    private byte[] idBytes = new byte[INITIAL_CAPACITY];
-    private int[] idStart = new int[INITIAL_CAPACITY + 1];
+    byte[] idBytes = new byte[INITIAL_CAPACITY];
+    int[] idStart = new int[INITIAL_CAPACITY + 1];
     // Each string of the columns below once
-    private final List<String> strings = new ArrayList<>();
-    private final Map<String, Integer> stringNumbers = new HashMap<>();
-    private int[] trainNumber = new int[INITIAL_CAPACITY];
-    private int[] headsign = new int[INITIAL_CAPACITY];
-    private int[] operator = new int[INITIAL_CAPACITY];
-    private int[] routeName = new int[INITIAL_CAPACITY];
-    private int[] vehicleRun = new int[INITIAL_CAPACITY];
+    final List<String> strings = new ArrayList<>();
+    final Map<String, Integer> stringNumbers = new HashMap<>();
+    int[] trainNumber = new int[INITIAL_CAPACITY];
+    int[] headsign = new int[INITIAL_CAPACITY];
+    int[] operator = new int[INITIAL_CAPACITY];
+    int[] routeName = new int[INITIAL_CAPACITY];
+    int[] vehicleRun = new int[INITIAL_CAPACITY];
     // DataQuality.bits
-    private byte[] quality = new byte[INITIAL_CAPACITY];
-    private final DayPatterns.Builder dayPatterns;
-    private int[] dayPattern = new int[INITIAL_CAPACITY];
+    byte[] quality = new byte[INITIAL_CAPACITY];
+    final DayPatterns.Builder dayPatterns;
+    int[] dayPattern = new int[INITIAL_CAPACITY];
     // Only joined trains have any (JoinedTrainInfo)
-    private final Map<Integer, List<EarlierHeadsign>> earlierHeadsigns = new HashMap<>();
+    final Map<Integer, List<EarlierHeadsign>> earlierHeadsigns = new HashMap<>();
     // Per leg, only of trips joined from several lines
-    private final Map<Integer, List<String>> legRouteNames = new HashMap<>();
+    final Map<Integer, List<String>> legRouteNames = new HashMap<>();
 
-    private int[] firstStop = new int[INITIAL_CAPACITY + 1];
-    private int[] station = new int[INITIAL_CAPACITY];
-    private int[] arrival = new int[INITIAL_CAPACITY];
-    private int[] departure = new int[INITIAL_CAPACITY];
-    private byte[] access = new byte[INITIAL_CAPACITY];
+    int[] firstStop = new int[INITIAL_CAPACITY + 1];
+    int[] station = new int[INITIAL_CAPACITY];
+    int[] arrival = new int[INITIAL_CAPACITY];
+    int[] departure = new int[INITIAL_CAPACITY];
+    byte[] access = new byte[INITIAL_CAPACITY];
 
     TripColumns() {
         this(new DayPatterns.Builder());

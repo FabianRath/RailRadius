@@ -59,7 +59,7 @@ Package `com.railradius.<sub>` lives in `backend/src/main/java/com/railradius/<s
 | `NodePositions` | service | OSM nodes by ascending ID with their positions, filled from one or more extracts (`TrackNetworkExtract`, `TrainRoutes`) |
 | `TrackRegions` | service | The boxes of `scripts/track-regions.txt`, the parts of the planet whose track the network takes (#202) |
 | `BuildStamp` | service | What a build tool's files were made from, `<first file>.stamp`: the code (`CodeVersion`), the values, and name, size, time and SHA-256 of the files it read and wrote, with the last day it holds. A tool whose stamp is unchanged is skipped (#416) |
-| `CodeVersion` | service | A hash of the tool's class, the classes and resources of ours it reaches through the constant pools, the library jars' names and the Java version (#416) |
+| `CodeVersion` | service | A hash of the tool's class, the classes and resources of ours it reaches through the constant pools, the library jars' names and the Java version (#416); of several classes and without named resources for `FeedKey` (#417) |
 | `BuildLock` | service | One process at a time builds a file: a `FileChannel` lock on `<file>.lock`, held until the build closes it or the process ends (#416) |
 | `RailTilesBuild` | service | Main class run by `scripts/rail-tiles.sh`: runs `UntimedLinesExtract` and the two layers side by side and joins them (#416) into `rail-tiles.pmtiles.part`, moved over `data/rail-tiles.pmtiles` at the end, then its `BuildInfo` |
 | `PlanetilerLayer` | service | One tile layer as a PMTiles archive of its own, built by Planetiler in its own process when its source, schema, jar or bounds changed (#416), kept next to the extract as `<extract>.rail-layer.pmtiles` or `<extract>.untimed-layer.pmtiles` |

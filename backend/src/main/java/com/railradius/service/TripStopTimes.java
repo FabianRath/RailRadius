@@ -14,7 +14,7 @@ import java.util.function.IntFunction;
 final class TripStopTimes {
 
     private static final int MAX_TOO_FAST_HOPS = 2;
-    // Two stops this near are less than 19 km apart, too short a hop to be too fast (StationSanity)
+    // Two stops this near are less than 19 km apart, too short a hop to be too fast (TrainSpeed)
     private static final double SHORT_HOP_DEG = 0.12;
 
     /**
@@ -139,7 +139,7 @@ final class TripStopTimes {
                     to.getLatitude(), to.getLongitude(), SHORT_HOP_DEG)) {
                 continue;
             }
-            if (StationSanity.fasterThanAnyTrain(from.metersTo(to), arrivals[i] - departures[i - 1])
+            if (TrainSpeed.fasterThanAnyTrain(from.metersTo(to), arrivals[i] - departures[i - 1])
                     && ++tooFastHops > MAX_TOO_FAST_HOPS) {
                 return true;
             }

@@ -12,7 +12,12 @@ if not errorlevel 1 (
 )
 
 set "PROFILE_ARG="
-if /i "%~1"=="dev" set "PROFILE_ARG=-Dspring-boot.run.profiles=dev"
+rem Full data only: a reload then parses just the zips of which something changed (parsed/ beside them)
+set "KEEP_ARG=-Drailradius.gtfs.keep-parsed-feeds=true"
+if /i "%~1"=="dev" (
+    set "PROFILE_ARG=-Dspring-boot.run.profiles=dev"
+    set "KEEP_ARG="
+)
 rem Same token as the dev profile, so Dev login works on the full data too. Safe locally: HostCheckFilter answers only
 rem requests addressed to localhost, so other devices cannot reach the admin API.
 if not defined RAILRADIUS_ADMIN_TOKEN set "RAILRADIUS_ADMIN_TOKEN=dev"
@@ -35,5 +40,5 @@ if errorlevel 1 (
 cd /d "%~dp0backend"
 echo Starting RailRadius. Close this window to stop the server.
 rem Room to reload the full data in the admin panel while the old data is served.
-call .\mvnw.cmd -q spring-boot:run %PROFILE_ARG% "-Dspring-boot.run.jvmArguments=-Xmx5g -XX:+UseCompactObjectHeaders"
+call .\mvnw.cmd -q spring-boot:run %PROFILE_ARG% "-Dspring-boot.run.jvmArguments=-Xmx5g -XX:+UseCompactObjectHeaders %KEEP_ARG%"
 if errorlevel 1 pause

@@ -53,7 +53,7 @@ final class WrongTimes {
     static BitSet trips(TripColumns trips, List<Station> stations, StationEdges edges) {
         BitSet wrong = new WrongTimes(trips, stations, edges).wrongTrips();
         if (!wrong.isEmpty()) {
-            log.warn("  Dropped {} trips with a wrong time: faster than any train where others are not",
+            FeedWarnings.warn(log, "  Dropped {} trips with a wrong time: faster than any train where others are not",
                     wrong.cardinality());
         }
         return wrong;
@@ -88,6 +88,6 @@ final class WrongTimes {
     }
 
     private boolean isTooFast(int edge, int seconds) {
-        return StationSanity.fasterThanAnyTrain(metersByEdge[edge], seconds);
+        return TrainSpeed.fasterThanAnyTrain(metersByEdge[edge], seconds);
     }
 }
