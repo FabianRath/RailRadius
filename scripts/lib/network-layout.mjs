@@ -1,31 +1,76 @@
-// Where each station of the whole network lies (#488): each connected part laid out by the graph page's forces and the
-// parts side by side. The one place that decides the picture; scripts/graph-layout.mjs reads and writes around it.
-// The layout is the admin panel's from before #469, which #490 is to replace.
-import { adjacencyOf, boxOf, degreesOf } from '../../frontend/js/network-embedding.js';
-import { createLayout, isSettled, LINK_DISTANCE, stepLayout } from '../../frontend/js/network-layout.js';
+// Where each station of the whole network lies in its picture, a metro map of the world's railways (#488, #490). The
+// one place that decides the picture; scripts/graph-layout.mjs reads and writes around it. Each connected part starts
+// from where its stations lie on the map, its links are drawn to about the same length (`network-forces.mjs`) and its
+// lines turned to multiples of 45 degrees (`metro-lines.mjs`), then the parts are put next to each other
+// (`place-parts.mjs`). The same input gives the same picture.
+import { adjacencyOf, degreesOf, scaleToLinkDistance, startPositions } from '../../frontend/js/network-embedding.js';
+import { straightenLines } from './metro-lines.mjs';
+import { evenOutLinks } from './network-forces.mjs';
+import { middleOf, placeParts } from './place-parts.mjs';
+import { railLinks } from './rail-links.mjs';
 
-// The whole network has too many stations to be untangled: the forces only tidy its start positions
-const START_ALPHA = 0.05;
-// Packed parts lie in rows about this much wider than high, like the canvas.
-const PACKING_ASPECT = 1.6;
-// Space between packed parts, in links: wide enough that parts never read as linked.
-const PART_GAP_LINKS = 6;
+// The length of a link in the picture, as in the graph page's own layout, whose size of dots fits it. The file's whole
+// numbers turn half of the links by less than 0.4 degrees, which can't be told from none, zoomed in or not.
+const LINK_LENGTH = 30;
 
-/** `edges` holds each link as two consecutive station indices. Returns { x, y }, the same for the same input. */
-export function layOutNetwork(nodeCount, edges) {
-    const x = new Float64Array(nodeCount);
-    const y = new Float64Array(nodeCount);
-    const parts = partsOf(nodeCount, edges);
+/**
+ * `edges` holds each link as two consecutive station indices, `coordinates` each station's place on the map
+ * ({ latitude, longitude }), undefined where it has none. Returns { x, y }.
+ */
+export function layOutNetwork(edges, coordinates) {
+    const x = new Float64Array(coordinates.length);
+    const y = new Float64Array(coordinates.length);
+    const parts = partsOf(coordinates.length, railLinks(edges, coordinates));
     for (const { nodes, links } of parts) {
-        const layout = createLayout(nodes.length, links, START_ALPHA);
-        while (!isSettled(layout)) stepLayout(layout);
+        const part = layOutPart(links, nodes.map(node => coordinates[node]));
         nodes.forEach((node, index) => {
-            x[node] = layout.x[index];
-            y[node] = layout.y[index];
+            x[node] = part.x[index];
+            y[node] = part.y[index];
         });
     }
-    packParts(parts.map(part => part.nodes), x, y);
+    placeParts(parts, coordinates, x, y);
+    return { x: x.map(place => place * LINK_LENGTH), y: y.map(place => place * LINK_LENGTH) };
+}
+
+function layOutPart(links, coordinates) {
+    const adjacency = adjacencyOf(degreesOf(coordinates.length, links), links);
+    const { x, y } = placesOnMap(adjacency, coordinates);
+    scaleToLinkDistance(adjacency, x, y, 1);
+    evenOutLinks(links, x, y);
+    scaleToLinkDistance(adjacency, x, y, 1);
+    straightenLines(links, x, y);
+    scaleToLinkDistance(adjacency, x, y, 1);
     return { x, y };
+}
+
+/** Where the part's stations lie on the map, one without coordinates in the middle of its neighbours; a part wholly
+ * without starts from its links alone. */
+function placesOnMap(adjacency, coordinates) {
+    const middle = middleOf(coordinates);
+    if (!middle) return startPositions(adjacency, coordinates.length, 1);
+    const eastPerDegree = Math.cos(middle.latitude * Math.PI / 180);
+    const x = Float64Array.from(coordinates, place => place ? place.longitude * eastPerDegree : NaN);
+    const y = Float64Array.from(coordinates, place => place ? -place.latitude : NaN);
+    let missing = [...x.keys()].filter(node => !coordinates[node]);
+    while (missing.length > 0) {
+        const placed = missing.map(node => [node, placedNeighbours(adjacency, node, x)])
+            .filter(([, neighbours]) => neighbours.length > 0);
+        const places = placed.map(([node, neighbours]) => [node, mean(neighbours, x), mean(neighbours, y)]);
+        for (const [node, atX, atY] of places) {
+            x[node] = atX;
+            y[node] = atY;
+        }
+        missing = missing.filter(node => Number.isNaN(x[node]));
+    }
+    return { x, y };
+}
+
+function placedNeighbours({ offsets, neighbours }, node, x) {
+    return [...neighbours.subarray(offsets[node], offsets[node + 1])].filter(other => !Number.isNaN(x[other]));
+}
+
+function mean(nodes, values) {
+    return nodes.reduce((sum, node) => sum + values[node], 0) / nodes.length;
 }
 
 /**
@@ -55,34 +100,4 @@ function partsOf(nodeCount, edges) {
         parts[partOf[edges[link]]].links.push(indexOf[edges[link]], indexOf[edges[link + 1]]);
     }
     return parts.sort((a, b) => b.nodes.length - a.nodes.length);
-}
-
-/** Moves the parts into rows, left to right and largest first, PART_GAP_LINKS links apart, centred on the origin. */
-function packParts(parts, x, y) {
-    const gap = PART_GAP_LINKS * LINK_DISTANCE;
-    const boxes = parts.map(nodes => boxOf(nodes, x, y));
-    const area = boxes.reduce((sum, box) => sum + (box.maxX - box.minX + gap) * (box.maxY - box.minY + gap), 0);
-    const rowWidth = boxes.reduce((widest, box) => Math.max(widest, box.maxX - box.minX),
-        Math.sqrt(area * PACKING_ASPECT));
-    let left = 0;
-    let top = 0;
-    let rowHeight = 0;
-    const shifts = boxes.map(box => {
-        const width = box.maxX - box.minX;
-        if (left > 0 && left + width > rowWidth) {
-            left = 0;
-            top += rowHeight + gap;
-            rowHeight = 0;
-        }
-        const shift = { dx: left - box.minX, dy: top - box.minY };
-        left += width + gap;
-        rowHeight = Math.max(rowHeight, box.maxY - box.minY);
-        return shift;
-    });
-    parts.forEach((nodes, part) => {
-        for (const node of nodes) {
-            x[node] += shifts[part].dx - rowWidth / 2;
-            y[node] += shifts[part].dy - (top + rowHeight) / 2;
-        }
-    });
 }

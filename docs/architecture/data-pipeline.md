@@ -96,9 +96,19 @@ for (let y = 0, i = 0; y < height; y++) {
 
 **Stations** (`/api/landscape/<version>.json`): `{"stations": [[id, name, longitude, latitude, trainsPerDay, aloneKm], …], "stretches": [[trainsPerDay, [lon, lat, lon, lat, …]], …]}`. The stations are busiest first, `aloneKm` the distance to the nearest busier one (999 without one nearby); coordinates have 5 decimals, the tracks' 4 and without points closer together than the full grid's cells; trains and km have 1.
 
-## The whole network's layout (#488)
+## The whole network's layout (#488, #490)
 
-Laying out the whole network takes too long for the server and needs Node, so `scripts/graph-layout.mjs` does it on the dev machine: it reads `/api/graph` from a running server (`http://localhost:8080` or its first argument; it refuses an answer without stations), lays it out and writes `data/graph-layout.tsv.gz` (or its second argument), gzipped lines of `station ID, tab, x, tab, y` in whole numbers. The layout itself is `scripts/lib/network-layout.mjs`, the same for the same graph: each connected part by the graph page's start positions and forces (`network-embedding`, `-layout`), started cool (alpha 0.05, 170 steps) as so many stations only get their start positions tidied, then the parts in rows, largest first, 6 links apart.
+Laying out the whole network takes too long for the server and needs Node, so `scripts/graph-layout.mjs` does it on the dev machine: it reads `/api/graph` and, for the coordinates, `/api/station-labels` from a running server (`http://localhost:8080` or its first argument; it refuses an answer without stations), lays the network out and writes `data/graph-layout.tsv.gz` (or its second argument), gzipped lines of `station ID, tab, x, tab, y` in whole numbers.
+
+The picture is a metro map, decided by `layOutNetwork` in `scripts/lib/network-layout.mjs`, the same for the same input:
+
+1. **Links that skip stops are left out** (`rail-links.mjs`): those beside which a chain of shorter links joins the same stations, at most 1.35 times as far plus 1 km. The page still draws them. Of the full data's 72,818 links 50,023 stay. The rest works on each connected part alone.
+2. **Start from the map:** each station where its coordinates put it, one without in the middle of its neighbours. A part wholly without starts from its links alone, as the graph page does (`startPositions`).
+3. **Links of about the same length** (`network-forces.mjs`, `repulsion.mjs`): linked stations pull, all push each other apart with the square of the distance. A part of more than 8,000 stations is laid out coarse to fine, its stations merged in pairs.
+4. **Lines at multiples of 45°** (`metro-lines.mjs`, `metro-fit.mjs`): 100 rounds that give each link the direction of its stretch of line, rounded, and move the stations to where the links fit best. On the full data 97 % of the links left end within 5° of such a direction.
+5. **The parts next to each other** (`place-parts.mjs`), largest first and 10 links apart: beside the placed station nearest on the map, or, more than 600 km away, in its compass direction, up to 60° off it where that keeps the picture smaller. A part without coordinates goes below.
+
+A link is about 30 units long, the median over all links, with those that skip stops, is 36.
 
 The server reads the file whenever it builds the graph of a new load (`NetworkLayouts`), so the file outlives the weekly data refresh:
 
