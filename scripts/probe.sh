@@ -38,10 +38,10 @@ sse_error() {
   result $ok "event:error  $path"
 }
 
-# <path> <header regex>...
+# <path> <header regex>..., asking with the browsers' Accept-Encoding, which gets the stored .br files where there are
 headers() {
   local path=$1 head; shift
-  head=$(curl -s -D - -o /dev/null -m 10 "$BASE$path" | tr -d '\r' || true)
+  head=$(curl -s -D - -o /dev/null -m 10 -H "Accept-Encoding: gzip, deflate, br" "$BASE$path" | tr -d '\r' || true)
   local want
   for want in "$@"; do
     local ok=false; grep -qiE "^$want" <<< "$head" && ok=true
@@ -117,6 +117,15 @@ check 403 /api/health -H "Sec-Fetch-Site: cross-site"
 check "400|404" /tiles/rail/../../application.yml
 check 400 /tiles/rail/a/b/c.pbf
 check "400|404" "/tiles/rail/4/%2e%2e/metadata.json.pbf"
+check 400 /tiles/rail/0/a/b/c.pbf
+check "400|404" "/tiles/rail/0/4/%2e%2e/metadata.json.pbf"
+# Where tiles are built: kept for a year under the file's version only (#476), never under another
+tiles=$(curl -s -m 10 "$BASE/tiles/rail/tiles.json" | sed -nE 's/.*"tiles":\["([^"]+)".*/\1/p')
+if [[ -n "$tiles" ]]; then
+  tile=${tiles/'{z}/{x}/{y}'/0/0/0}
+  headers "$tile" "Cache-Control: max-age=31536000, public, immutable" "Cross-Origin-Resource-Policy: same-origin"
+  headers "$(sed -E 's#/rail/[^/]+/#/rail/0/#' <<< "$tile")" "Cache-Control: no-store"
+fi
 
 # Security headers (B47); HSTS comes from the proxy only (S38)
 for path in / /api/health; do
@@ -125,7 +134,8 @@ for path in / /api/health; do
     "Cross-Origin-Opener-Policy: same-origin" "Cross-Origin-Embedder-Policy: require-corp" \
     "Permissions-Policy: camera=()"
 done
-if $PUBLIC; then headers / "Strict-Transport-Security: max-age="; fi
+# The deploy puts .br files beside the page's (#476); the app run from the repo has none
+if $PUBLIC; then headers / "Strict-Transport-Security: max-age=" "Content-Encoding: br"; fi
 
 echo "$failed failed"
 [[ $failed -eq 0 ]]

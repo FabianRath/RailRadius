@@ -96,4 +96,4 @@ Code conventions: [docs/CODING_GUIDELINES.md](docs/CODING_GUIDELINES.md).
 
 The RailRadius code is licensed under the [GNU Affero General Public License v3.0](LICENSE). If you run a modified version as a public service, you must publish your changes under the same licence.
 
-Bundled third-party code keeps its own licence: MapLibre GL JS and the fonts in `frontend/vendor/`, and the Lucide icons in the header of `frontend/js/icons.js`.
+Bundled third-party code keeps its own licence: MapLibre GL JS and the fonts in `frontend/vendor/` (Source Serif 4 and Noto Sans, both SIL OFL 1.1), and the Lucide icons in the header of `frontend/js/icons.js`.

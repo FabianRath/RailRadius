@@ -4,6 +4,7 @@
 //! path. Rides count with the shortest legs of their stop sequence, waits with the shortest wait, so nothing needed is
 //! left out.
 
+use super::starts::Starts;
 use super::timetable::{NOT_LEFT, Timetable};
 
 // Leads nowhere, however short the journey was
@@ -18,7 +19,7 @@ pub struct Bounds {
     limit: i32,
     min_wait_minutes: i32,
     max_transfers: usize,
-    start: usize,
+    starts: Vec<usize>,
     // Worked out, as a round before had many rides; until then only the limit counts
     active: bool,
     // The stop sequences a journey within the limit can get to, by where they start and end
@@ -33,14 +34,16 @@ pub struct Bounds {
 }
 
 impl Bounds {
-    /// For a search from the station whose journeys take at most these minutes.
-    pub fn start(&mut self, table: &Timetable, start: usize, min_wait_minutes: i32, limit: i32, max_transfers: usize) {
-        (self.start, self.min_wait_minutes, self.max_transfers) = (start, min_wait_minutes, max_transfers);
+    /// For a search from the starts whose journeys take at most these minutes.
+    pub fn start(&mut self, table: &Timetable, starts: &Starts, min_wait_minutes: i32, limit: i32,
+                 max_transfers: usize) {
+        self.starts = starts.stations().collect();
+        (self.min_wait_minutes, self.max_transfers) = (min_wait_minutes, max_transfers);
         self.limit = limit.min(LONGEST_LIMIT);
         self.active = false;
         self.path.clear();
         self.path.resize(table.station_count, self.limit as i16);
-        self.path[start] = NEVER;
+        starts.stations().for_each(|start| self.path[start] = NEVER);
     }
 
     pub fn is_open(&self, station: usize) -> bool {
@@ -75,7 +78,7 @@ impl Bounds {
         self.feed.resize(table.station_count, NEVER);
         for rides_after in (0..=self.max_transfers - round).rev() {
             self.go_back_a_ride(table);
-            self.feed[self.start] = NEVER;
+            self.starts.iter().for_each(|&start| self.feed[start] = NEVER);
             if rides_after > 0 {
                 let mut changed = false;
                 for ((arrive, &feed), &path) in self.arrive.iter_mut().zip(&self.feed).zip(&self.path) {
@@ -117,11 +120,11 @@ impl Bounds {
         let mut before = shortest.clone();
         for round in 0..=self.max_transfers {
             let wait = if round == 0 {
-                before[self.start] = 0;
+                self.starts.iter().for_each(|&start| before[start] = 0);
                 0
             } else {
                 before.clone_from(&shortest);
-                before[self.start] = i16::MAX;
+                self.starts.iter().for_each(|&start| before[start] = i16::MAX);
                 self.min_wait_minutes
             };
             for sequence in table.sequence_start.windows(2) {

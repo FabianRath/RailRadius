@@ -8,6 +8,7 @@ use super::{Catch, Cut, FEW_TRIPS, Limits, Reach, raise};
 use crate::search::common::{PART_TRIPS, PART_WORDS, make_room, set};
 use crate::search::lists::{stop_of, trip_of};
 use crate::search::pool::{Pool, lock};
+use crate::search::starts::Starts;
 use crate::search::timetable::Timetable;
 use crate::search::window::day_shifts;
 use crate::time::SECONDS_PER_DAY;
@@ -19,7 +20,7 @@ fn clear(values: &mut [AtomicU8]) {
 impl Reach {
     /// Drops the catches that no path to a station in the round that found it needs, and lists the first departures one
     /// needs.
-    pub fn keep_wanted(&mut self, table: &Timetable, pool: &mut Pool, start: usize, limits: &Limits) {
+    pub fn keep_wanted(&mut self, table: &Timetable, pool: &mut Pool, starts: &Starts, limits: &Limits) {
         let rounds = self.round_cuts.len() - 1;
         clear(&mut self.wanted_until);
         for (part, wanted) in self.parts.iter().zip(self.wanted_until.chunks_mut(PART_TRIPS)) {
@@ -55,7 +56,8 @@ impl Reach {
             std::mem::swap(&mut self.wanted_until, &mut self.wanted_before);
         }
         self.first_departures.clear();
-        self.first_departures.extend(table.departures.range(start).map(|position| position as u32).filter(|&position| {
+        let positions = table.first_departures(starts).map(|position| position as u32);
+        self.first_departures.extend(positions.filter(|&position| {
             let place = table.departures.place(position as usize);
             stop_of(place) < usize::from(self.wanted_until[trip_of(place)].load(Relaxed))
         }));

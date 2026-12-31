@@ -1,5 +1,5 @@
 // Map labels in Latin script only (#12): the base style adds a place's local script (Cyrillic, Greek, Georgian, …) as
-// a second line, which makes the browser fetch a font range per script, about 0.4 MB on a first view of Europe.
+// a second line, which most visitors can't read and whose letters the page would have to draw or get too.
 
 const NON_LATIN_NAME = 'name:nonlatin';
 

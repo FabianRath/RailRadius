@@ -2,13 +2,45 @@
 // names that differ from a station's own: cities translated ("Vienna Meidling"), names without Latin letters
 // romanized. DOM-free, so node --test can import it.
 let namesById = new Map();
+// The two answers they are of: the timetables' stations, and those that only lines without timetable serve (#297)
+let timetableNames = {};
+let untimedNames = {};
+// The load of the second, once asked for; null again after a failure
+let untimedLoad = null;
 
 /** Takes the server's answer, station ID → name in the interface language. */
 export function setStationNames(byId) {
-    namesById = new Map(Object.entries(byId));
+    timetableNames = byId;
+    joinNames();
 }
 
-/** The names set last, by stop id. Each setStationNames makes a new Map, so comparing identity shows a change. */
+/**
+ * Loads the names of the stations without timetable, far more than the others, which only the network reach shows:
+ * fetchNames answers them. Once per page, and again at the next call after a failure. Resolves once it has ended.
+ */
+export function loadUntimedStationNames(fetchNames) {
+    untimedLoad ??= fetchNames()
+        .then(byId => {
+            untimedNames = byId;
+            joinNames();
+        })
+        .catch(error => {
+            untimedLoad = null;
+            console.warn('Stations without timetable keep their own names:', error);
+        });
+    return untimedLoad;
+}
+
+/** Resolves once the load of those names has ended; at once if none was asked for. */
+export function untimedStationNamesSettled() {
+    return untimedLoad ?? Promise.resolve();
+}
+
+function joinNames() {
+    namesById = new Map([...Object.entries(timetableNames), ...Object.entries(untimedNames)]);
+}
+
+/** The names set last, by stop id. Each answer that comes makes a new Map, so comparing identity shows a change. */
 export function stationNames() {
     return namesById;
 }

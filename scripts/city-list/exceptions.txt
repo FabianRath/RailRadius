@@ -1,0 +1,28 @@
+# Where the rule for a city's stations (CityStationRule, #423) goes wrong, for scripts/city-list.sh. It gives a station
+# to the city whose centre is nearest, which at a border can be the neighbour. Checked against OSM's municipal borders
+# on 31 December 2026 for every station in the list that doesn't carry its city's name.
+# Format: elsewhere;station ID;name;where it is, and left-out;a city's name in OSM;why.
+
+left-out;Greenwich;a borough of London
+left-out;Kawaguchi;one station of its own that adds something, the next ones are Tokyo's
+left-out;Osasco;one station of its own that adds something, the next ones are São Paulo's
+left-out;Mannheim;one station of its own that adds something, the next ones are Ludwigshafen's
+elsewhere;china:XWQ;Guangzhouxintang;Guangzhou City, not Dongguan
+elsewhere;china:YTE;Yantan;Zigong, not Fushun
+elsewhere;brazil:18890;Corinthians-itaquera;São Paulo, not Guarulhos
+elsewhere;brazil:1814711;Eng. Goulart;São Paulo, not Guarulhos
+elsewhere;japan:2895;Hanaten;Osaka, not Higashiosaka
+elsewhere;great-britain:910GNHOL;New Holland;North Lincolnshire, not Hull
+elsewhere;japan:1746;Funabashihoten;Funabashi, not Ichikawa
+elsewhere;china:CNQ;Chaoyang;Shantou, not Jieyang
+elsewhere;japan:8746;Obata;Nagoya, not Kasugai
+elsewhere;exo:MTL57A;Gare Saint-Michel-Montréal-Nord;Montreal, not Laval
+elsewhere;china:HQA;Hengqin;Zhuhai, not 澳門 Macau
+elsewhere;china:QXQ;Qianshan;Zhuhai, not 澳門 Macau
+elsewhere;china:HSO;Haishiwan;Lanzhou Prefecture, not Minhe
+elsewhere;japan:2783;Yamashina;Kyoto, not Otsu
+elsewhere;japan:9386;Kishinosatotamade;Osaka, not Sakai
+elsewhere;japan:4081;Mojiko;Kitakyushu, not Shimonoseki
+elsewhere;japan:10135;Sonoda;Amagasaki, not Toyonaka
+elsewhere;japan:8745;Hyotanyama;Nagoya, not Kasugai
+elsewhere;japan:4118;Komorie;Kitakyushu, not Shimonoseki

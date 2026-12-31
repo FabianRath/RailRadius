@@ -1,0 +1,12 @@
+# The tests' cities (#423): on the test classpath this file comes first and replaces the app's. For gtfs-mini's cityham
+# feed; of Ghosttown only one station is served, of Nowhere none.
+city;cityham;Cityham
+station;cityham:C1;Cityham North
+station;cityham:C2;Cityham South
+station;cityham:C3;Cityham Harbour
+city;ghosttown;Ghosttown
+station;cityham:D1;Dale
+station;cityham:GONE;Ghosttown Central
+city;nowhere;Nowhere
+station;nowhere:N1;Nowhere West
+station;nowhere:N2;Nowhere East

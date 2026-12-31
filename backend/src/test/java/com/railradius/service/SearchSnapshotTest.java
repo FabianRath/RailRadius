@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -46,6 +47,7 @@ class SearchSnapshotTest {
                 List.of("alpha-fast-train", "beta"),
                 List.of("beta", "mu"),
                 List.of("channel", "lowcost"),
+                List.of("cityham"),
                 List.of("epsilon"),
                 List.of("eta"),
                 List.of("france", "switzerland"),
@@ -177,7 +179,9 @@ class SearchSnapshotTest {
 
     static String dump(TransitGraph graph, SearchSnapshot.RideFormat rideFormat, NetworkMode mode,
                        SearchHorizon horizon) throws IOException {
-        return dump(graph, rideFormat, mode, horizon, graph.getAllStations().keySet().stream().sorted().toList());
+        Stream<String> cities = graph.served().cities().all().stream().map(City::id);
+        return dump(graph, rideFormat, mode, horizon,
+                Stream.concat(graph.getAllStations().keySet().stream(), cities).sorted().toList());
     }
 
     /** The dump of the searches in the mode over the horizon from these starts only. */

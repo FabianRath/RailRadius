@@ -17,6 +17,7 @@ use super::lists::trip_of;
 use super::pool::{Pool, into_lanes, lock, unpoisoned};
 use super::reach::{Limits, Reach};
 use super::rides::{Boarding, LastRides, MAX_RIDES, Ride};
+use super::starts::Starts;
 use super::state::TripStates;
 use super::timetable::Timetable;
 use crate::time::SECONDS_PER_MINUTE;
@@ -30,8 +31,8 @@ const STATIONS_AT_ONCE: usize = if cfg!(test) { 2 } else { 32 };
 // to the system, and getting it again costs more than it is worth
 const GIVES_BACK: bool = cfg!(target_arch = "wasm32");
 
-/// What to search: from which station, waiting how long at each change, with how many changes at most, and how many
-/// minutes a journey may take if there is a limit.
+/// What to search: from which station or city ([`Timetable::starts`]), waiting how long at each change, with how many
+/// changes at most, and how many minutes a journey may take if there is a limit.
 #[derive(Clone, Copy)]
 pub struct Query {
     pub start: usize,
@@ -65,6 +66,7 @@ pub struct Work {
 /// Everything a search writes, sized for one timetable and kept for the next search.
 pub struct Scratch {
     pub pool: Pool,
+    pub starts: Starts,
     // Made for the first search that needs it
     reach: Option<Reach>,
     pub bounds: Bounds,
@@ -90,6 +92,7 @@ impl Scratch {
         work.resize_with(pool.threads(), Mutex::default);
         Scratch {
             pool,
+            starts: Starts::default(),
             reach: None,
             bounds: Bounds::default(),
             arrived: vec![0; table.station_count.div_ceil(64)],
@@ -215,10 +218,13 @@ impl<'a> Search<'a> {
             scratch.rides = Vec::new();
         }
         scratch.rides.clear();
+        scratch.starts = table.starts(query.start);
         let mut search = Search { table, scratch, query, round: 0 };
         match query.max_journey_minutes {
-            Some(limit) => search.scratch.bounds.start(table, query.start, query.min_wait_minutes, limit,
-                                                       query.max_transfers),
+            Some(limit) => {
+                let Scratch { bounds, starts, .. } = &mut *search.scratch;
+                bounds.start(table, starts, query.min_wait_minutes, limit, query.max_transfers);
+            }
             None => search.find_wanted(&limits),
         }
         let scratch = &mut *search.scratch;
@@ -235,11 +241,11 @@ impl<'a> Search<'a> {
     }
 
     fn find_wanted(&mut self, limits: &Limits) {
-        let (table, Query { start, max_transfers, .. }) = (self.table, self.query);
-        let Scratch { pool, reach, .. } = &mut *self.scratch;
+        let table = self.table;
+        let Scratch { pool, starts, reach, .. } = &mut *self.scratch;
         let reach = reach.get_or_insert_with(|| Reach::new(table, pool));
-        reach.run(table, pool, start, limits, max_transfers);
-        reach.keep_wanted(table, pool, start, limits);
+        reach.run(table, pool, starts, limits, self.query.max_transfers);
+        reach.keep_wanted(table, pool, starts, limits);
         if GIVES_BACK {
             reach.give_back();
         }
@@ -274,7 +280,7 @@ impl<'a> Search<'a> {
         self.find_wanted_paths()
     }
 
-    /// Boards the first ride's departures, all from the start.
+    /// Boards the first ride's departures, all from the starts.
     pub fn board_first(&mut self, positions: impl Iterator<Item = u32>) {
         let table = self.table;
         self.scratch.boardings[0].all.extend(positions.map(|position| {
@@ -293,8 +299,8 @@ impl<'a> Search<'a> {
         let table = self.table;
         let cuts = self.scratch.reach.as_ref().expect("a first pass").round_cuts(self.round).len();
         for cut in 0..cuts {
-            let Scratch { reach, states, rides, last, work, boardings, .. } = &mut *self.scratch;
-            let round = self.query.round(table, last, rides, Some(states));
+            let Scratch { starts, reach, states, rides, last, work, boardings, .. } = &mut *self.scratch;
+            let round = self.query.round(table, starts, last, rides, Some(states));
             let work = unpoisoned(&mut work[0]);
             let cuts = reach.as_ref().expect("a first pass").round_cuts(self.round);
             cuts[cut].for_each_wanted(table, |catches, awaited| {
@@ -307,9 +313,9 @@ impl<'a> Search<'a> {
     /// Finds the round's boardings, a cut of its stations at a time, each into its own list.
     fn board_wanted(&mut self) {
         let table = self.table;
-        let Scratch { pool, reach, rides, last, work, boardings, .. } = &mut *self.scratch;
+        let Scratch { pool, starts, reach, rides, last, work, boardings, .. } = &mut *self.scratch;
         let cuts = reach.as_ref().expect("a first pass").round_cuts(self.round);
-        let round = self.query.round(table, last, rides, None);
+        let round = self.query.round(table, starts, last, rides, None);
         board_cuts(pool, work, boardings, cuts, |boarder, cut, boardings| {
             cut.for_each_wanted(table, |catches, awaited| boarder.board_wanted(&round, catches, awaited, boardings));
         });
@@ -369,10 +375,10 @@ impl<'a> Search<'a> {
 
     /// Gives the stations the first pass found in this round their path.
     fn find_wanted_paths(&mut self) -> Vec<u32> {
-        let start = self.query.start;
-        let reach = self.scratch.reach.as_ref().expect("a first pass");
+        let Scratch { starts, reach, .. } = &*self.scratch;
+        let found = reach.as_ref().expect("a first pass").found_in(self.round);
         let stations: Vec<u32> =
-            reach.found_in(self.round).filter(|&station| station != start).map(|station| station as u32).collect();
+            found.filter(|&station| !starts.contains(station)).map(|station| station as u32).collect();
         self.find_paths(&stations)
     }
 
@@ -381,8 +387,8 @@ impl<'a> Search<'a> {
     pub fn find_paths(&mut self, stations: &[u32]) -> Vec<u32> {
         let (table, transfers) = (self.table, self.round as u8);
         let arrivals: usize = stations.iter().map(|&station| table.arrivals.range(station as usize).len()).sum();
-        let Scratch { pool, rides, last, paths, work, .. } = &mut *self.scratch;
-        let round = self.query.round(table, last, rides, None);
+        let Scratch { pool, starts, rides, last, paths, work, .. } = &mut *self.scratch;
+        let round = self.query.round(table, starts, last, rides, None);
         let mut chosen = vec![NO_PATH; stations.len()];
         let items = stations.chunks(STATIONS_AT_ONCE).zip(chosen.chunks_mut(STATIONS_AT_ONCE));
         pool.for_each(arrivals < FEW_ARRIVALS, items, |thread, (stations, paths)| {
@@ -429,10 +435,11 @@ impl Query {
     }
 
     /// What a round reads while it looks at stations.
-    pub fn round<'b>(&self, table: &'b Timetable, last: &'b LastRides, rides: &'b [Ride],
+    pub fn round<'b>(&self, table: &'b Timetable, starts: &'b Starts, last: &'b LastRides, rides: &'b [Ride],
                      reached: Option<&'b TripStates>) -> Round<'b> {
         Round {
             table,
+            starts,
             last,
             rides,
             min_wait: self.min_wait_minutes * SECONDS_PER_MINUTE,
