@@ -7,15 +7,20 @@
 // Web Workers of thread-worker.js, run it on the same memory and wait there for work. A browser shares memory only on a
 // cross-origin isolated page (SecurityHeadersFilter); elsewhere load throws, and the page searches on the server.
 // Without helpers it searches on the calling thread alone.
+//
+// The memory must not grow while helpers run (#473): older versions of V8 (13.6 in Chrome 136 and Node 24, no more in
+// Chrome 161) tell the other threads late that it has, and one that copies into the new part until then stops with
+// `memory access out of bounds`. So all of it is taken before the first helper starts, and a browser that refuses that
+// much searches on one thread, whose memory may grow. Memory that nothing was written to takes none of the computer's.
 // scripts/engine.sh copies this file and those it needs next to search.wasm in frontend/engine/.
 import { wasi } from './wasi.js';
 
 const ERROR = -1;
 const MAX_THREADS = 4;
-// In pages of 64 KiB, as the module asks for (scripts/engine.sh): 4 MiB, and 2 GiB that it can never grow beyond, or less
-// where a browser refuses that much
+// As the module asks for (scripts/engine.sh): 4 MiB, and 512 MiB that it can never grow beyond
+const PAGE_BYTES = 65_536;
 const INITIAL_MEMORY_PAGES = 64;
-const MAX_MEMORY_PAGES = [32_768, 16_384, 8_192];
+const MAX_MEMORY_PAGES = 8_192;
 const HELPER_START_TIMEOUT_MS = 5000;
 // Per helper: whether it has a thread to run, and that thread's number and argument
 const SLOT_INTS = 3;
@@ -27,32 +32,33 @@ function sensibleThreads() {
   return Math.max(1, Math.min(MAX_THREADS, (navigator.hardwareConcurrency ?? 1) - 1));
 }
 
-function sharedMemory() {
-  let refusal;
-  for (const maximum of MAX_MEMORY_PAGES) {
-    try {
-      return new WebAssembly.Memory({ initial: INITIAL_MEMORY_PAGES, maximum, shared: true });
-    } catch (error) {
-      refusal = error;
-    }
-  }
-  throw refusal;
+/**
+ * Grows the memory to its maximum, so that it can't grow any more; answers whether the browser gave that much. In one
+ * large step, as Windows sets the whole memory aside once more for a moment at every step. The engine's allocator asks
+ * for what it lacks, in whole pages: once it had to grow for some room, it grows for more by exactly the difference.
+ */
+function takeWholeMemory(wasm, memory) {
+  const left = () => MAX_MEMORY_PAGES * PAGE_BYTES - memory.buffer.byteLength;
+  const firstRoom = memory.buffer.byteLength;
+  return wasm.reserve_memory(firstRoom) && wasm.reserve_memory(firstRoom + left()) && left() === 0;
 }
 
-/** Starts a helper; done once it waits for threads. */
-async function startWorker(data) {
+/** Starts a helper; done once it waits for threads. watchHelper gets the port on which it says that it stopped. */
+async function startWorker(data, watchHelper) {
   const helper = new Worker(new URL('./thread-worker.js', import.meta.url), { type: 'module' });
+  const { port1, port2 } = new MessageChannel();
   try {
     await new Promise((resolve, reject) => {
       helper.onmessage = resolve;
       helper.onerror = event => reject(new Error(event.message || 'it stopped'));
       setTimeout(() => reject(new Error('it did not answer')), HELPER_START_TIMEOUT_MS);
-      helper.postMessage(data);
+      helper.postMessage({ ...data, stopped: port1 }, [port1]);
     });
   } catch (error) {
     helper.terminate();
     throw error;
   }
+  watchHelper(port2);
 }
 
 /**
@@ -79,10 +85,11 @@ function helperThreads(count) {
   }
 
   /** Starts the helpers on the module and its memory; answers on how many threads the engine can then search. */
-  async function start(module, memory, startHelper) {
+  async function start(module, memory, startHelper, watchHelper) {
     await Promise.all(Array.from({ length: count - 1 }, async (_, slot) => {
       try {
-        await startHelper({ module, memory, slots: slots.subarray(slot * SLOT_INTS, (slot + 1) * SLOT_INTS) });
+        await startHelper({ module, memory, slots: slots.subarray(slot * SLOT_INTS, (slot + 1) * SLOT_INTS) },
+            watchHelper);
         helpers.push(slot);
       } catch (error) {
         console.warn('The browser engine searches without a helper:', error);
@@ -177,17 +184,22 @@ function apiOf({ call, pass, passText, output }, host) {
 /**
  * Instantiates the engine's bytes; answers `{ exports, threads }`: the engine's calls, and on how many threads it
  * searches.
- * startHelper starts one of thread-worker.js with the data it needs, and fails if that doesn't run.
+ * startHelper starts one of thread-worker.js with the data it needs, and fails if that doesn't run. watchHelper gets a
+ * MessagePort per helper, for a thread that doesn't search: a message on it says that the helper stopped. The search
+ * then never ends, as the calling thread waits for the helper's work, and so this thread can't tell.
  */
-export async function load(bytes, { startHelper = startWorker } = {}) {
-  const helpers = helperThreads(sensibleThreads());
+export async function load(bytes, { startHelper = startWorker, watchHelper = () => {} } = {}) {
+  const wantedThreads = sensibleThreads();
+  const helpers = helperThreads(wantedThreads);
   const host = { onRound: () => {}, panicMessage: null };
   const module = await WebAssembly.compile(bytes);
-  const memory = sharedMemory();
+  const memory = new WebAssembly.Memory(
+      { initial: INITIAL_MEMORY_PAGES, maximum: MAX_MEMORY_PAGES, shared: true });
   // Before the helpers: the first instance on the memory sets up its data
   const { exports: wasm } = await WebAssembly.instantiate(module, importsOf(module, memory, helpers.spawn, host));
   wasm._initialize();
-  const threads = await helpers.start(module, memory, startHelper);
+  const mayHelp = wantedThreads > 1 && takeWholeMemory(wasm, memory);
+  const threads = mayHelp ? await helpers.start(module, memory, startHelper, watchHelper) : 1;
   wasm.use_threads(threads);
   return { threads, exports: apiOf(callsOf(wasm, memory, host), host) };
 }

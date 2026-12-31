@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 use std::sync::Once;
 
-use crate::engine::{Engine, Options};
+use crate::engine::{Engine, Options, grow_memory};
 
 #[link(wasm_import_module = "engine")]
 unsafe extern "C" {
@@ -44,6 +44,12 @@ pub extern "C" fn output_ptr() -> *const u8 {
 #[unsafe(no_mangle)]
 pub extern "C" fn output_len() -> usize {
     OUTPUT.with_borrow(String::len)
+}
+
+/// Takes this much memory ahead, for all later calls; answers whether the browser gave it.
+#[unsafe(no_mangle)]
+pub extern "C" fn reserve_memory(bytes: usize) -> bool {
+    grow_memory(bytes)
 }
 
 /// Searches on this many threads, the calling one included, from the next load on: as many as the page can run.

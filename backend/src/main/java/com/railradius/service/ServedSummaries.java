@@ -22,6 +22,7 @@ import java.io.UncheckedIOException;
 import java.lang.ref.WeakReference;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,7 +32,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /**
  * The public answers that go over every station: built once per served graph, as they change only with it, and not
@@ -81,11 +81,12 @@ public class ServedSummaries {
 
     // The graph they were built for, which a reload replaces as a whole; weakly, so that a replaced one can go
     // countryLastDays from CoverageService; stationNames by language of the name data, romanizedNames for any other
-    // language
+    // language, and the same two of the stations that only lines without timetable serve
     private record Summaries(WeakReference<ServedGraph> graph, Map<String, Object> stats,
                              Map<NetworkMode, Map<String, Integer>> countryLastDays,
                              Map<String, JsonFile> regionLabels, Map<String, JsonFile> stationNames,
-                             JsonFile romanizedNames) {}
+                             JsonFile romanizedNames, Map<String, JsonFile> untimedStationNames,
+                             JsonFile romanizedUntimedNames) {}
 
     /**
      * Builds the summaries of the served graph off the caller's thread, so the first visitor after a start or reload
@@ -197,6 +198,15 @@ public class ServedSummaries {
         return known.stationNames().getOrDefault(language, known.romanizedNames());
     }
 
+    /**
+     * {@link #stationNames(String)} of the stations that only lines without timetable serve (#297): far more names than
+     * all others, and only the network reach shows them.
+     */
+    public JsonFile untimedStationNames(String language) {
+        Summaries known = current();
+        return known.untimedStationNames().getOrDefault(language, known.romanizedUntimedNames());
+    }
+
     private Summaries current() {
         Summaries known = summaries;
         if (known != null && known.graph().get() == transitGraph.served()) return known;
@@ -211,14 +221,18 @@ public class ServedSummaries {
         // Built from the graph served now; should a reload replace it meanwhile, the next call builds again
         long startMs = System.currentTimeMillis();
         StationNameLocalizer localizer = nameLocalizer.get();
+        Collection<Station> untimed = graph.lines().addedStations();
         Map<String, JsonFile> stationNames = new HashMap<>();
+        Map<String, JsonFile> untimedNames = new HashMap<>();
         for (String language : localizer.languages()) {
-            stationNames.put(language, stationNamesFile(graph, localizer, language));
+            stationNames.put(language, stationNamesFile(graph.stations().values(), localizer, language));
+            untimedNames.put(language, stationNamesFile(untimed, localizer, language));
         }
         Summaries built = new Summaries(new WeakReference<>(graph), TransitGraph.statsOf(graph),
                 CoverageService.lastDays(graph, transitGraph.todayEpochDay()),
                 regionLabels(graph, StationLabels.of(graph)), Map.copyOf(stationNames),
-                stationNamesFile(graph, localizer, ROMANIZED_ONLY));
+                stationNamesFile(graph.stations().values(), localizer, ROMANIZED_ONLY), Map.copyOf(untimedNames),
+                stationNamesFile(untimed, localizer, ROMANIZED_ONLY));
         summaries = built;
         log.info("Served summaries built in {} ms", System.currentTimeMillis() - startMs);
         return built;
@@ -231,10 +245,7 @@ public class ServedSummaries {
                 entry -> jsonFile(jsonMapper.writeValueAsBytes(entry.getValue()))));
     }
 
-    private JsonFile stationNamesFile(ServedGraph graph, StationNameLocalizer localizer, String language) {
-        // Also the stations only lines without timetable serve (#297), which the network reach shows
-        List<Station> stations = Stream.concat(graph.stations().values().stream(),
-                graph.lines().addedStations().stream()).toList();
+    private JsonFile stationNamesFile(Collection<Station> stations, StationNameLocalizer localizer, String language) {
         return jsonFile(jsonMapper.writeValueAsBytes(localizer.names(stations, language)));
     }
 
