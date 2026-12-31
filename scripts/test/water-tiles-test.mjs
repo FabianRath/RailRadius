@@ -23,14 +23,18 @@ test('the sea is water, its islands and the land beside it are not', () => {
     assert.equal(mask.filter(cell => cell > 0).length, 30 * 30 - 5 * 5);
 });
 
-test('large lakes are water, small ones and rivers are not', () => {
-    const mask = waterMask(GRID, [tileOf([
+test('large water is water, small water and rivers are not', () => {
+    const water = tileOf([
         { kind: 'lake', rings: [square(2, 2, 10)] },
         { kind: 'lake', rings: [square(20, 2, 5)] },
-        { kind: 'river', rings: [square(40, 2, 10)] },
-    ])]);
+        // Nothing tells it from a lake: a corner of the sea that the grid cuts off
+        { kind: 'ocean', rings: [square(20, 20, 5)] },
+    ]);
+    const rivers = vectorTile([{ kind: 'river', rings: [square(40, 2, 10)] }], 'river_pond');
+    const mask = waterMask(GRID, [{ ...TILE, bytes: Buffer.concat([water.bytes, rivers]) }]);
     assert.ok(isWater(mask, 5, 5));
     assert.ok(!isWater(mask, 22, 4));
+    assert.ok(!isWater(mask, 22, 22));
     assert.ok(!isWater(mask, 45, 5));
 });
 
@@ -40,6 +44,15 @@ test('a lake cut in two by the tiles is measured whole', () => {
     ]);
     assert.ok(isWater(mask, 4, 4));
     assert.ok(isWater(mask, 10, 4));
+});
+
+test('water at the two ends of a row is not one', () => {
+    const mask = waterMask(GRID, [tileOf([
+        { kind: 'lake', rings: [square(0, 2, 6)] },
+        { kind: 'lake', rings: [square(58, 1, 6)] },
+    ])]);
+    assert.ok(!isWater(mask, 2, 4));
+    assert.ok(!isWater(mask, 60, 4));
 });
 
 test('water reaching beyond the grid ends at its edge', () => {
