@@ -413,13 +413,13 @@
         </header>
 
         <main class="board-main graph-view" data-page="graph" hidden>
-            <canvas class="network-graph-canvas" id="graphCanvas" role="img"
+            <canvas class="graph-canvas" id="graphCanvas" role="img"
                     data-i18n-aria-label="graph.canvas"></canvas>
             <div class="page-tools"></div>
             <div class="notice graph-message" id="graphMessage" role="status" hidden></div>
             <div class="graph-footer" id="graphFooter">
                 <div class="graph-about">
-                    <ul class="network-graph-legend" id="graphLegend" data-i18n-aria-label="graph.countries"></ul>
+                    <ul class="graph-legend" id="graphLegend" data-i18n-aria-label="graph.countries"></ul>
                     <div class="graph-caption" id="graphCaption" role="status"></div>
                 </div>
                 <a class="graph-legal" href="legal.html" data-i18n-href="about.legalPage"
@@ -693,8 +693,6 @@
                 <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-tab="alerts">Alerts</button>
                 <button type="button" class="dialog-tab" role="tab" aria-selected="false"
                     data-tab="stations">Stations</button>
-                <button type="button" class="dialog-tab" role="tab" aria-selected="false"
-                    data-tab="network">Network</button>
             </div>
             <section class="admin-view" data-view="tools" role="tabpanel">
                 <div class="admin-group">
@@ -798,32 +796,6 @@
                         </thead>
                         <tbody id="sanityFlagRows"></tbody>
                     </table>
-                </div>
-            </section>
-            <section class="admin-view admin-network-view" id="networkView" data-view="network" role="tabpanel"
-                hidden>
-                <div class="admin-buttons">
-                    <button type="button" class="admin-btn" id="networkFullscreen">Fullscreen</button>
-                </div>
-                <div class="network-pane">
-                    <div class="admin-buttons network-graph-controls">
-                        <label class="network-graph-depth">Height
-                            <input type="range" class="landscape-height" id="landscapeHeight" min="0" max="3" step="0.1"
-                                value="1">
-                        </label>
-                        <button type="button" class="admin-btn" id="landscapeHome">Reset view</button>
-                        <button type="button" class="admin-btn" id="landscapeRefresh">Reload data</button>
-                    </div>
-                    <div class="feed-summary" id="landscapeStatus" role="status"></div>
-                    <p class="network-graph-hint">Peaks are stations, ridges are the tracks between them: four times the
-                        trains is twice the height. Between two stops a train is drawn on its likely route. The mountains
-                        grow as the map zooms out, so compare heights within one zoom level only. Countries whose
-                        timetable has expired are flat. Drag to pan, drag with the right button to tilt and turn.</p>
-                    <div class="network-graph-stage">
-                        <div class="landscape-map" id="landscapeMap"></div>
-                        <ul class="network-graph-legend" id="landscapeLegend" aria-label="Trains per average day"
-                            hidden></ul>
-                    </div>
                 </div>
             </section>
         </dialog>

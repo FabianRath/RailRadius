@@ -1,6 +1,5 @@
 package com.railradius.service;
 
-import com.railradius.dto.AdminLandscape;
 import com.railradius.dto.LandscapeFileInfo;
 import com.railradius.dto.LandscapeInfo;
 import com.railradius.service.LandscapeField.Grid;
@@ -46,7 +45,7 @@ public class LandscapeStore {
     private record Built(WeakReference<ServedGraph> source, PublishedFiles files) {}
 
     private final TransitGraph graph;
-    private final AdminLandscapeView network;
+    private final TrackLines trackLines;
     private final ObjectMapper json;
     private final Path directory;
     private final Path waterMask;
@@ -55,17 +54,17 @@ public class LandscapeStore {
     private volatile Built built;
 
     @Autowired
-    LandscapeStore(TransitGraph graph, AdminLandscapeView network, ObjectMapper json,
+    LandscapeStore(TransitGraph graph, TrackLines trackLines, ObjectMapper json,
                    @Value("${railradius.landscape.directory:data/landscape}") String directory,
                    @Value("${railradius.landscape.water-mask-file:data/water-mask.bin}") String waterMask) {
-        this(graph, network, json, Path.of(directory), Path.of(waterMask), LandscapeField.MAX_CELLS);
+        this(graph, trackLines, json, Path.of(directory), Path.of(waterMask), LandscapeField.MAX_CELLS);
     }
 
     /** maxCells: the most cells along the grid's longer side; fewer in tests. */
-    LandscapeStore(TransitGraph graph, AdminLandscapeView network, ObjectMapper json, Path directory,
+    LandscapeStore(TransitGraph graph, TrackLines trackLines, ObjectMapper json, Path directory,
                    Path waterMask, int maxCells) {
         this.graph = graph;
-        this.network = network;
+        this.trackLines = trackLines;
         this.json = json;
         this.directory = directory.toAbsolutePath();
         this.waterMask = waterMask.toAbsolutePath();
@@ -84,12 +83,12 @@ public class LandscapeStore {
             Files.createDirectories(directory);
             // Of a build whose process was killed
             VersionedGzipFiles.delete(directory, FILE_PREFIX + "*" + PartFiles.SUFFIX, Set.of());
-            AdminLandscape landscape = network.get();
-            if (landscape.getStations().isEmpty()) {
+            LandscapeNetwork network = LandscapeNetwork.of(served, graph.todayEpochDay(), trackLines);
+            if (network.stations().isEmpty()) {
                 log.info("No landscape files: no trains in Europe");
                 return;
             }
-            PublishedFiles files = write(landscape);
+            PublishedFiles files = write(network);
             if (graph.served() != served) {
                 log.info("Landscape files not published: another graph is served by now");
                 return;
@@ -132,15 +131,15 @@ public class LandscapeStore {
     }
 
     /** One after the other, so that as few arrays of the grid's size as can be are held at once. */
-    private PublishedFiles write(AdminLandscape landscape) throws IOException {
-        Grid grid = LandscapeField.gridAround(landscape.getStations(), landscape.getStretches(), maxCells)
+    private PublishedFiles write(LandscapeNetwork network) throws IOException {
+        Grid grid = LandscapeField.gridAround(network.stations(), network.stretches(), maxCells)
                 .roundedUp(LandscapeFile.COARSE_FACTOR);
         VersionedFile stations = VersionedGzipFiles.write(directory, FILE_PREFIX, STATIONS_SUFFIX,
-                out -> LandscapeFile.writeStations(out, landscape, grid.cellKm(), json));
+                out -> LandscapeFile.writeStations(out, network, grid.cellKm(), json));
         Heights full = new Heights(grid,
-                LandscapeField.heights(grid, landscape.getStations(), landscape.getStretches()));
-        flattenWater(full, landscape);
-        double busiest = LandscapeField.busiest(landscape.getStations());
+                LandscapeField.heights(grid, network.stations(), network.stretches()));
+        flattenWater(full, network);
+        double busiest = LandscapeField.busiest(network.stations());
         VersionedFile fullFile = VersionedGzipFiles.write(directory, FILE_PREFIX, HEIGHTS_SUFFIX,
                 out -> LandscapeFile.writeHeights(out, full, busiest));
         Heights coarse = LandscapeFile.coarse(full);
@@ -150,10 +149,10 @@ public class LandscapeStore {
         return new PublishedFiles(coarseFile, fullFile, stations);
     }
 
-    private void flattenWater(Heights heights, AdminLandscape landscape) {
+    private void flattenWater(Heights heights, LandscapeNetwork network) {
         try {
             boolean[] water = WaterMask.over(waterMask, heights.grid());
-            LandscapeField.flattenWater(heights.grid(), heights.values(), water, landscape.getStations());
+            LandscapeField.flattenWater(heights.grid(), heights.values(), water, network.stations());
         } catch (IOException e) {
             log.warn("The landscape keeps slopes on the water, as there is no water mask (scripts/water-mask.mjs): {}",
                     e.toString());

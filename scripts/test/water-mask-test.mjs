@@ -8,7 +8,7 @@ import { BOX, encodeWaterMask, maskGrid } from '../water-mask.mjs';
 const root = new URL('../../', import.meta.url);
 
 test('the mask reaches beyond the box of the landscape on every side', async () => {
-    const java = await readFile(new URL('backend/src/main/java/com/railradius/service/AdminLandscapeView.java', root),
+    const java = await readFile(new URL('backend/src/main/java/com/railradius/service/LandscapeNetwork.java', root),
         'utf8');
     const limit = name => Number(java.match(new RegExp(`${name} = (-?[\\d.]+);`))[1]);
 

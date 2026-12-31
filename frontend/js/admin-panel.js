@@ -10,7 +10,6 @@ import { initDebugOverlay, startDebugPolling, stopDebugPolling } from './debug.j
 import { initFeeds, refreshFeedStorage, refreshFeeds } from './feeds.js';
 import { initFeedAlerts, refreshFeedAlerts } from './feed-alerts.js';
 import { initStationSanity, refreshStationSanity } from './station-sanity.js';
-import { initNetworkLandscape, showNetworkLandscape } from './network-landscape.js';
 import { closeOnBackdropClick, fmtSeconds, initTabs } from './util.js';
 
 const JSON_INDENT = 2;
@@ -42,8 +41,6 @@ const ACTIONS = {
 const openButton = document.getElementById('adminOpen');
 const dialog = document.getElementById('adminPanel');
 const actionButtons = dialog.querySelectorAll('[data-action]');
-const networkView = document.getElementById('networkView');
-const fullscreenButton = document.getElementById('networkFullscreen');
 const output = document.getElementById('adminOutput');
 const progress = document.getElementById('adminProgress');
 const progressBar = document.getElementById('adminProgressBar');
@@ -62,11 +59,6 @@ export function initAdminPanel() {
     initFeeds();
     initFeedAlerts();
     initStationSanity();
-    initNetworkLandscape();
-    fullscreenButton.addEventListener('click', toggleFullscreen);
-    document.addEventListener('fullscreenchange', () => {
-        fullscreenButton.textContent = document.fullscreenElement === networkView ? 'Exit fullscreen' : 'Fullscreen';
-    });
 }
 
 export function showAdminEntry() {
@@ -84,15 +76,6 @@ function loadTab(name) {
     if (name === 'feeds') refreshFeeds();
     if (name === 'alerts') refreshFeedAlerts();
     if (name === 'stations') refreshStationSanity();
-    if (name === 'network') showNetworkLandscape();
-}
-
-function toggleFullscreen() {
-    if (document.fullscreenElement) {
-        document.exitFullscreen();
-    } else {
-        networkView.requestFullscreen().catch(error => console.warn('Fullscreen is not available:', error));
-    }
 }
 
 async function runAction(button) {

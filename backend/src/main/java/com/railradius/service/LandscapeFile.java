@@ -1,10 +1,9 @@
 package com.railradius.service;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import com.railradius.dto.AdminLandscape;
-import com.railradius.dto.AdminLandscape.StationPeak;
-import com.railradius.dto.AdminLandscape.TrackStretch;
 import com.railradius.service.LandscapeField.Grid;
+import com.railradius.service.LandscapeNetwork.Peak;
+import com.railradius.service.LandscapeNetwork.Track;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
@@ -109,28 +108,28 @@ final class LandscapeFile {
     }
 
     /** The stations as {@code withAloneKm} leaves them, and the stretches without points closer than cellKm. */
-    static void writeStations(OutputStream out, AdminLandscape landscape, double cellKm, ObjectMapper json) {
-        List<Station> stations = LandscapeField.withAloneKm(landscape.getStations()).stream()
+    static void writeStations(OutputStream out, LandscapeNetwork network, double cellKm, ObjectMapper json) {
+        List<Station> stations = LandscapeField.withAloneKm(network.stations()).stream()
                 .map(named -> station(named.station(), named.aloneKm()))
                 .toList();
-        List<Stretch> stretches = landscape.getStretches().stream()
+        List<Stretch> stretches = network.stretches().stream()
                 .map(stretch -> stretch(stretch, cellKm))
                 .toList();
         json.writeValue(out, new Stations(stations, stretches));
     }
 
-    private static Station station(StationPeak station, double aloneKm) {
-        return new Station(station.getId(), station.getName(), rounded(station.getLongitude(), DEGREE_STEPS),
-                rounded(station.getLatitude(), DEGREE_STEPS), rounded(station.getTrainsPerDay(), TENTHS),
+    private static Station station(Peak station, double aloneKm) {
+        return new Station(station.id(), station.name(), rounded(station.longitude(), DEGREE_STEPS),
+                rounded(station.latitude(), DEGREE_STEPS), rounded(station.trainsPerDay(), TENTHS),
                 rounded(aloneKm, TENTHS));
     }
 
-    private static Stretch stretch(TrackStretch stretch, double cellKm) {
-        double[] points = LandscapeField.thinned(stretch.getPoints(), cellKm).stream()
+    private static Stretch stretch(Track stretch, double cellKm) {
+        double[] points = LandscapeField.thinned(stretch.points(), cellKm).stream()
                 .flatMapToDouble(point -> Arrays.stream(new double[] {
                         rounded(point[0], TRACK_DEGREE_STEPS), rounded(point[1], TRACK_DEGREE_STEPS)}))
                 .toArray();
-        return new Stretch(rounded(stretch.getTrainsPerDay(), TENTHS), points);
+        return new Stretch(rounded(stretch.trainsPerDay(), TENTHS), points);
     }
 
     private static double rounded(double value, double steps) {

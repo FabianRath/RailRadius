@@ -1,7 +1,7 @@
-// The admin landscape's MapLibre style (#349): the painted relief draped over the height tiles, with water, borders,
+// The landscape's MapLibre style (#349, #465): the painted relief draped over the height tiles, with water, borders,
 // tracks and station names from the map's tiles on top. DOM-free, so node --test can import it.
 import { MAP_GLYPHS_URL, MAP_TILES_URL } from './config.js';
-import { TILE_SIZE, heightScale } from './landscape-field.js';
+import { TILE_SIZE } from './landscape-field.js';
 
 export const LANDSCAPE_PROTOCOL = 'landscape';
 export const HEIGHT_SOURCE = 'heights';
@@ -47,11 +47,10 @@ export function stationData(stations, heightOf) {
 }
 
 /**
- * relief: a canvas covering bounds; colours by name: land, water, rail, … The stations and tracks may follow later, by
+ * relief: a canvas covering bounds; colours by name: land, water, rail, … The tracks and stations follow later, as
  * trackData and stationData.
  */
-export function landscapeStyle({ stations = [], stretches = [], bounds, relief, colours }) {
-    const heightOf = heightScale(stations);
+export function landscapeStyle({ bounds, relief, colours }) {
     return {
         version: 8,
         glyphs: MAP_GLYPHS_URL,
@@ -62,8 +61,8 @@ export function landscapeStyle({ stations = [], stretches = [], bounds, relief, 
             [HEIGHT_SOURCE]: { type: 'raster-dem', tiles: [`${LANDSCAPE_PROTOCOL}://{z}/{x}/{y}`], tileSize: TILE_SIZE,
                 maxzoom: HEIGHT_MAX_ZOOM, encoding: 'terrarium' },
             relief: reliefSource(relief, bounds),
-            tracks: { type: 'geojson', data: trackData(stretches, heightOf) },
-            stations: { type: 'geojson', data: stationData(stations, heightOf), buffer: STATION_TILE_BUFFER_PX },
+            tracks: { type: 'geojson', data: collection([]) },
+            stations: { type: 'geojson', data: collection([]), buffer: STATION_TILE_BUFFER_PX },
         },
         layers: [
             { id: 'land', type: 'background', paint: { 'background-color': colours.land } },

@@ -1,23 +1,26 @@
 // Writes backend/data/water-mask.bin, the sea and large lakes under the landscape (#464), from the z6 tiles of the map
 // (OpenFreeMap), so the server builds its terrain without another host. The coast moves little: run it when
-// frontend/js/water-tiles.js changes, then deploy it with scripts/deploy.sh data.
+// lib/water-tiles.mjs changes, then deploy it with scripts/deploy.sh data.
 // Usage: node scripts/water-mask.mjs [file]
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { MAP_TILES_URL } from '../frontend/js/config.js';
-import { mercatorX, mercatorY } from '../frontend/js/landscape-field.js';
 import { EARTH_KM } from '../frontend/js/region-rules.js';
-import { waterMask, waterTilesOver } from '../frontend/js/water-tiles.js';
+import { waterMask, waterTilesOver } from './lib/water-tiles.mjs';
 
 const FORMAT = 1;
 const HEADER_BYTES = 36;
-// The landscape's box (AdminLandscapeView) with room for the terrain's margin and tracks that swing out
+// The landscape's box (LandscapeNetwork) with room for the terrain's margin and tracks that swing out
 export const BOX = { west: -13, east: 42, south: 34.5, north: 73.5 };
 // In Mercator units: about 0.7 km in the middle of the box, finer than the terrain's cells of about 1 km
 const CELL = 1 / 32768;
 const PARALLEL_DOWNLOADS = 8;
+
+// Web Mercator from 0 to 1 over the world, y southwards, as the server's grid lies (LandscapeField)
+const mercatorX = longitude => (longitude + 180) / 360;
+const mercatorY = latitude => 0.5 - Math.log(Math.tan(Math.PI / 4 + latitude * Math.PI / 360)) / (2 * Math.PI);
 
 /** The mask's grid over the box. */
 export function maskGrid() {

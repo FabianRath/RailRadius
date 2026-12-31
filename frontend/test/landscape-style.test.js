@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { exaggerationAt, heightTileOf, landscapeStyle } from '../js/landscape-style.js';
+import {
+    exaggerationAt, heightTileOf, landscapeStyle, stationData, trackData,
+} from '../js/landscape-style.js';
 
 test('the mountains grow as the map zooms out, up to a limit', () => {
     assert.equal(exaggerationAt(1, 8), exaggerationAt(1, 7));
@@ -18,12 +20,17 @@ test('reads the tile out of its URL', () => {
 });
 
 test('every layer has its source and the relief covers the bounds', () => {
-    const style = landscapeStyle({
-        stations: [{ name: 'Wien', longitude: 16.4, latitude: 48.2, trainsPerDay: 400, aloneKm: 999 }],
-        stretches: [{ trainsPerDay: 100, onTrack: true, points: [[16.4, 48.2], [16.5, 48.3]] }],
-        bounds: [[9, 46], [17, 49]], relief: null, colours: {},
-    });
+    const style = landscapeStyle({ bounds: [[9, 46], [17, 49]], relief: null, colours: {} });
     for (const { source } of style.layers.filter(layer => layer.source)) assert.ok(style.sources[source], source);
     assert.deepEqual(style.sources.relief.coordinates, [[9, 49], [17, 49], [17, 46], [9, 46]]);
-    assert.equal(style.sources.tracks.data.features[0].properties.height, 0.5);
+});
+
+test('tracks and stations stand as high as their trains say', () => {
+    const heightOf = trainsPerDay => trainsPerDay / 400;
+    const [track] = trackData([{ trainsPerDay: 100, points: [[16.4, 48.2], [16.5, 48.3]] }], heightOf).features;
+    const [station] = stationData(
+        [{ name: 'Wien', longitude: 16.4, latitude: 48.2, trainsPerDay: 400, aloneKm: 999 }], heightOf).features;
+
+    assert.equal(track.properties.height, 0.25);
+    assert.deepEqual(station.properties, { name: 'Wien', height: 1, aloneKm: 999 });
 });

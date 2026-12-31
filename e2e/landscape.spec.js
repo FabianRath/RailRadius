@@ -22,7 +22,7 @@ async function openLandscape(page, path = '/landscape') {
     });
     await page.goto(path);
     await expect(page.locator('#landscapeStation')).toBeEnabled({ timeout: 30_000 });
-    await expect.poll(() => painted.length).toBe(2);
+    await expect.poll(() => painted.length, { timeout: 30_000 }).toBe(2);
     return painted;
 }
 
