@@ -1,11 +1,16 @@
 // The rules of the graph page (#466): its network, address, colours and gestures. DOM-free, for node --test.
 import { adjacencyOf, degreesOf } from './network-embedding.js';
-import { zoomAt } from './network-graph-rules.js';
+import { neighbourhood, zoomAt } from './network-graph-rules.js';
 
 export const DEFAULT_LINKS_AWAY = 3;
 // Around the worst station of 16,000 in Germany and its neighbours, 5 links are 5,400 stations and 2.5 s of layout on
 // a computer, several times that on a phone; 6 links are 7,200 stations and 3.5 s (decisions.md)
 export const MAX_LINKS_AWAY = 5;
+
+// Around the station the page opens at by itself lie about this many at the default links away, give or take the
+// tolerance: enough for a network, few enough to read (#491)
+const OPENING_STATIONS = 200;
+const OPENING_TOLERANCE = 0.25;
 
 const STATION_PARAM = 'from';
 // A country linked to another weighs far more against sharing its colour than one a country further away
@@ -28,9 +33,24 @@ export function parseGraph({ stations, links }) {
     };
 }
 
-/** The station with the most links, where the page opens when it knows no better one. */
-export function bestLinked(degrees) {
-    return degrees.reduce((best, degree, node) => degree > degrees[best] ? node : best, 0);
+/**
+ * Where the page opens when no station is asked for: the country's station with the most links among those with about
+ * OPENING_STATIONS around them. In a network too small for that, about as many as its largest surroundings will do.
+ * The best-linked station of all for a country without stations.
+ */
+export function openingStation({ stations, degrees, adjacency }, country) {
+    const byLinks = [...stations.keys()].sort((a, b) => degrees[b] - degrees[a]);
+    const atHome = country ? byLinks.filter(node => stations[node].country === country) : [];
+    const counted = [];
+    // Most links first, so the first that fits is the answer and the others' surroundings are never counted
+    for (const node of atHome) {
+        const around = neighbourhood(adjacency, node, DEFAULT_LINKS_AWAY).nodes.length;
+        if (Math.abs(around - OPENING_STATIONS) <= OPENING_TOLERANCE * OPENING_STATIONS) return node;
+        counted.push({ node, around });
+    }
+    const largest = Math.max(...counted.map(({ around }) => around));
+    const enough = (1 - OPENING_TOLERANCE) * Math.min(OPENING_STATIONS, largest);
+    return counted.find(({ around }) => around >= enough)?.node ?? byLinks[0];
 }
 
 /** The station the address asks for, or null. */
