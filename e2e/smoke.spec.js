@@ -362,7 +362,7 @@ test('a search whose helper thread stops goes to the server at once', async ({ p
             wasm = { ...wasm, search() {
                 helpers.spawn(0);
                 Atomics.wait(new Int32Array(memory.buffer), 0, 0);
-            } };`).replace('const { wasm, memory,', 'let { wasm, memory,') });
+            } };`).replace('const { module, wasm,', 'let { module, wasm,') });
     });
     const loaded = engineLoaded(page);
     await openPage(page);
