@@ -168,6 +168,10 @@ function apiOf({ call, pass, passText, output }, host) {
       const data = new Uint8Array(file.buffer, file.byteOffset, file.byteLength);
       call('load', ...pass(data), ...passText(today));
     },
+    /** The same of what `unpack` made of a region's packed file. */
+    loadUnpacked(file, today) {
+      call('load_unpacked', ...pass(file), ...passText(today));
+    },
     /**
      * Each round's newly shown stations go to roundRows as a Uint32Array of its own, seven numbers each: the station's
      * place in stations(), its transfers, its minutes, 1 if its path is only estimated, and how often it is reached
@@ -207,7 +211,7 @@ async function instantiate(bytes, mostThreads, { startHelper = startWorker, watc
   wasm._initialize();
   const mayHelp = wantedThreads > 1 && takeWholeMemory(wasm, memory);
   const threads = mayHelp ? await helpers.start(module, memory, startHelper, watchHelper) : 1;
-  return { wasm, memory, host, threads, end: helpers.end };
+  return { wasm, memory, host, threads, helpers };
 }
 
 /**
@@ -218,7 +222,7 @@ async function instantiate(bytes, mostThreads, { startHelper = startWorker, watc
  * then never ends, as the calling thread waits for the helper's work, and so this thread can't tell.
  */
 export async function load(bytes, options = {}) {
-  const { wasm, memory, host, threads } = await instantiate(bytes, MAX_THREADS, options);
+  const { wasm, memory, host, threads, helpers } = await instantiate(bytes, MAX_THREADS, options);
   wasm.use_threads(threads);
   return { threads, exports: apiOf(callsOf(wasm, memory, host), host) };
 }
@@ -229,12 +233,12 @@ export async function load(bytes, options = {}) {
  * never end instead, so check the file's hash first.
  */
 export async function unpack(unpackerBytes, packed, options = {}) {
-  const { wasm, memory, host, threads, end } = await instantiate(unpackerBytes, MAX_UNPACK_THREADS, options);
+  const { wasm, memory, host, threads, helpers } = await instantiate(unpackerBytes, MAX_UNPACK_THREADS, options);
   try {
     const { call, pass } = callsOf(wasm, memory, host);
     call('unpack', ...pass(packed), threads);
     return new Uint8Array(memory.buffer, wasm.output_ptr(), wasm.output_len()).slice();
   } finally {
-    end();
+    helpers.end();
   }
 }

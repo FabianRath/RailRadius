@@ -103,6 +103,10 @@ class BrowserDataFileTest {
             String name = combination + "." + region.name();
             Files.createDirectories(ENGINE_CHECK_DIR);
             Files.copy(packedPath(file), ENGINE_CHECK_DIR.resolve(name + ".bin"), StandardCopyOption.REPLACE_EXISTING);
+            // For the unpacker in WebAssembly, which must make the same file of the packed one (#486)
+            Files.copy(file.resolveSibling(file.getFileName() + ".pack"), ENGINE_CHECK_DIR.resolve(name + ".pack"),
+                    StandardCopyOption.REPLACE_EXISTING);
+            Files.copy(unpacked, ENGINE_CHECK_DIR.resolve(name + ".unpacked"), StandardCopyOption.REPLACE_EXISTING);
             for (CheckedSearch checked : CHECKED_SEARCHES) {
                 checkAndLeaveForTheEngine(server, browser, region, checked, name + checked.infix());
             }

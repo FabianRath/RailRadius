@@ -36,6 +36,19 @@ pub unsafe extern "C" fn load(file_ptr: *mut u8, file_len: usize, today_ptr: *mu
     answer(ENGINE.with_borrow_mut(|engine| engine.load(file, &today)).map(|()| (0, String::new())))
 }
 
+/// [`load`] of the browser timetable file that unpack.wasm made.
+///
+/// # Safety
+/// As [`load`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn load_unpacked(file_ptr: *mut u8, file_len: usize, today_ptr: *mut u8,
+                                       today_len: usize) -> i32 {
+    // SAFETY: the caller's contract
+    let (file, today) = unsafe { (taken(file_ptr, file_len).into_vec(), text(today_ptr, today_len)) };
+    let loaded = ENGINE.with_borrow_mut(|engine| engine.load_unpacked(file, &today));
+    answer(loaded.map(|()| (0, String::new())))
+}
+
 /// Hands each round's stations to the page as rows of four numbers; answers how many there are in all.
 ///
 /// # Safety

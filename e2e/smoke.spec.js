@@ -346,7 +346,7 @@ test('a search whose helper thread stops goes to the server at once', async ({ p
             wasm = { ...wasm, search() {
                 helpers.spawn(0);
                 Atomics.wait(new Int32Array(memory.buffer), 0, 0);
-            } };`).replace('const { exports: wasm } =', 'let { exports: wasm } =') });
+            } };`).replace('const { wasm, memory,', 'let { wasm, memory,') });
     });
     const loaded = engineLoaded(page);
     await openPage(page);
@@ -382,6 +382,40 @@ test('a damaged data file leaves the searches to the server', async ({ page }) =
 
     expect(seen.stream).toBeGreaterThan(0);
     expect(seen.browser).toBe(0);
+});
+
+test('asked for it in the address, the page searches on the packed timetable', async ({ page }) => {
+    const seen = watchSearches(page);
+    const loaded = engineLoaded(page);
+    await openPage(page, '/?timetable=packed');
+
+    expect((await loaded).text()).toContain('from the packed file');
+    await searchFromStart(page);
+    await expectStationsReached(page);
+    await openJourneyToDestination(page);
+
+    expect(seen.browser).toBeGreaterThan(0);
+    expect(seen.stream).toBe(0);
+});
+
+test('a damaged packed timetable is not unpacked: the page takes the quick file', async ({ page }) => {
+    const seen = watchSearches(page);
+    await page.context().route('**/api/browser-data/*.pack', async route => {
+        const response = await route.fetch();
+        const file = await response.body();
+        file[file.length - 1] ^= 1;
+        await route.fulfill({ response, body: file });
+    });
+    const refused = page.waitForEvent('console', message => message.text().includes('The packed file is damaged'));
+    const loaded = engineLoaded(page);
+    await openPage(page, '/?timetable=packed');
+    await refused;
+
+    expect((await loaded).text()).not.toContain('from the packed file');
+    await searchFromStart(page);
+    await expectStationsReached(page);
+
+    expect(seen.browser).toBeGreaterThan(0);
 });
 
 test('a search the browser engine has outdated data for goes to the server', async ({ page }) => {

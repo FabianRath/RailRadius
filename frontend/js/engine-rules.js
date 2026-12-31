@@ -68,6 +68,19 @@ export function stationsOfRows(rows, regionStations) {
     return stations;
 }
 
+/**
+ * Whether the page's address asks for the packed timetable file (#486), half the size of the quick one and slower to
+ * unpack. Until the page chooses by the connection (#487), only the address can ask for it.
+ */
+export function wantsPackedTimetable(search) {
+    return new URLSearchParams(search).get('timetable') === 'packed';
+}
+
+/** The content version a file's path names, as in /api/browser-data/{version}.pack. */
+export function versionOfPath(path) {
+    return path.slice(path.lastIndexOf('/') + 1).split('.')[0];
+}
+
 /** The content version of bytes as the server names files: the first 8 bytes of their SHA-256 in hex. */
 export async function contentVersionOf(bytes) {
     const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
