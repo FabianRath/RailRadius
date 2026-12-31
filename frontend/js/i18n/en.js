@@ -66,7 +66,7 @@ export default {
     'landscape.title': 'Landscape',
     'landscape.find': 'Station',
     'landscape.height': 'Mountain height',
-    'landscape.whole': 'Whole map',
+    'landscape.whole': 'Overview',
     'landscape.scale': 'Trains per day',
     'landscape.map': '3D map of Europe’s train traffic: the higher the mountain, the more trains a day.',
     'landscape.north': 'Turn the map north',
