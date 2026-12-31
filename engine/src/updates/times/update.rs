@@ -3,7 +3,7 @@
 //! the same time or shifted, and then the others as a sequence's trips are told (`trips`).
 
 use super::*;
-use crate::packed::UPDATE_KINDS;
+use crate::updates::UPDATE_KINDS;
 
 const UPDATE: usize = UPDATE_KINDS;
 const SHIFT: usize = UPDATE_KINDS + 1;
@@ -29,7 +29,7 @@ pub struct New {
     pub profile: u32,
     /// The gone trip it takes the place of, or `NONE`.
     pub instead: u32,
-    /// Which trip of the new file it is; packing only.
+    /// Which trip of the new file it is; writing only.
     pub truth: u32,
 }
 
@@ -102,7 +102,7 @@ impl<'a> Known<'a> {
     }
 }
 
-/// How large the table of departures is: as many as the older and the new trips have. Packing only.
+/// How large the table of departures is: as many as the older and the new trips have. Writing only.
 fn departure_count(net: &Net, before: &Before, truth: &[New], profiles: &[Vec<i32>]) -> usize {
     let mut keys = Vec::new();
     for (i, &sequence) in before.trip_sequence.iter().enumerate() {
@@ -120,7 +120,7 @@ fn departure_count(net: &Net, before: &Before, truth: &[New], profiles: &[Vec<i3
 /// What both sides keep as they go from sequence to sequence.
 struct NewTrips<'a, 'n> {
     before: &'a Before<'a>,
-    /// The new trips' profiles; packing only.
+    /// The new trips' profiles; writing only.
     true_profiles: &'a [Vec<i32>],
     known: Known<'n>,
     made: Vec<New>,
@@ -132,7 +132,7 @@ struct NewTrips<'a, 'n> {
     taken_before: u32,
 }
 
-/// The new trips. `truth`: they, when packing, by sequence, first those that take the place of a gone one in the order
+/// The new trips. `truth`: they, when writing, by sequence, first those that take the place of a gone one in the order
 /// of these, then the others by time; the timetable's profiles are theirs then. Answers them, all profiles, and which
 /// of these each of the older file's is.
 #[inline(never)]
@@ -146,7 +146,7 @@ pub fn code_new<B: Bits>(
     let is_known = |sequence: u32| (sequence as usize) < before.known_sequences;
     let known_order: Vec<u32> = order.iter().copied().filter(|&sequence| is_known(sequence)).collect();
     let net = Net::new(&sequences);
-    let departures = if B::UNPACKS { 0 } else { departure_count(&net, before, truth, &c.profiles) };
+    let departures = if B::DECODES { 0 } else { departure_count(&net, before, truth, &c.profiles) };
     let departure_bits = table_bits(m, departures);
     let profile_bits = table_bits(m, before.profiles.len() + c.profiles.len());
     let mut known = Known::new(&net, c, departure_bits, profile_bits);
@@ -306,7 +306,7 @@ impl NewTrips<'_, '_> {
     fn tell<B: Bits>(
         &mut self, m: &mut Model<B>, trips: &mut Trips, sequence: u32, base: i32, instead: u32, new: Option<New>,
     ) {
-        if let (false, Some(new)) = (B::UNPACKS, new) {
+        if let (false, Some(new)) = (B::DECODES, new) {
             trips.true_times(&self.true_profiles[new.profile as usize]);
         }
         trips.times(m, base, &mut self.known);

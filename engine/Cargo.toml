@@ -9,8 +9,8 @@ description = "RailRadius's search, for the browser and the server (#273)"
 [dependencies]
 
 [features]
-# Builds the unpacker's WebAssembly module (engine/src/unpacker.rs) in place of the search's
-unpacker = []
+# Builds the WebAssembly module that applies updates (engine/src/updater.rs) in place of the search's
+updater = []
 
 [lib]
 # No "rlib" beside it: cargo then skips link-time optimisation for both builds, without a word

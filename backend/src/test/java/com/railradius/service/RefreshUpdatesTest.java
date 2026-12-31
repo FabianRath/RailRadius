@@ -18,7 +18,7 @@ import java.util.zip.ZipOutputStream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** The updates as the data refresh makes them and the app takes them. */
-class RefreshPackingTest {
+class RefreshUpdatesTest {
 
     @TempDir
     Path tempDir;
@@ -28,11 +28,11 @@ class RefreshPackingTest {
         Store served = store("served", "alpha");
         Store built = store("built", "alpha", "beta");
 
-        pack(served, built);
+        make(served, built);
 
         BrowserDataStore.Published before = published("before", served, missing());
         BrowserDataStore.Published after = published("after", built, bundleOf(built));
-        assertThat(after.updates()).extracting(PackedTimetables.Update::from).containsExactly(before.version());
+        assertThat(after.updates()).extracting(TimetableUpdates.Update::from).containsExactly(before.version());
         Path unpacked = tempDir.resolve("unpacked.bin");
         GtfsTestFixtures.nativeEngine().applyUpdate(kept(before), after.updates().getFirst().file(), unpacked);
         assertThat(BrowserDataReader.read(unpacked).stations())
@@ -43,8 +43,8 @@ class RefreshPackingTest {
     void keepsOnlyTheVersionsOfStoresThatWereServed() throws IOException {
         Store served = store("served", "alpha", "beta");
 
-        pack(served, store("held", "beta", "gamma"));
-        pack(served, store("next", "alpha", "gamma"));
+        make(served, store("held", "beta", "gamma"));
+        make(served, store("next", "alpha", "gamma"));
 
         assertThat(filesIn(tempDir.resolve("refresh/served-versions")))
                 .containsExactly("other-" + published("before", served, missing()).version() + ".bin.gz");
@@ -54,11 +54,11 @@ class RefreshPackingTest {
     void makesNoUpdatesWithoutAServedStore() throws IOException {
         Store built = store("built", "alpha", "beta");
 
-        pack(new Store(tempDir.resolve("none/gtfs-store.bin"), null), built);
+        make(new Store(tempDir.resolve("none/gtfs-store.bin"), null), built);
 
         assertThat(published("after", built, bundleOf(built)).updates()).isEmpty();
         // Nothing left of the work
-        assertThat(filesIn(built.file().getParent())).noneMatch(name -> name.startsWith("packing-"));
+        assertThat(filesIn(built.file().getParent())).noneMatch(name -> name.startsWith("updates-"));
     }
 
     // The app serves a store for a week or more, and starts anew on any day of it
@@ -66,7 +66,7 @@ class RefreshPackingTest {
     void theAppOffersThemOnLaterDaysToo() throws IOException {
         Store served = store("served", "alpha");
         Store built = store("built", "alpha", "beta");
-        pack(served, built);
+        make(served, built);
         TransitGraph later = TransitGraph.withToday(GtfsTestFixtures.TODAY.plusDays(20));
         later.serve(new BinaryCacheStore(built.file().toString()).load().orElseThrow());
 
@@ -77,7 +77,7 @@ class RefreshPackingTest {
     void theAppOffersNoUpdatesWithoutOnesThatFitAndMakesNone() throws IOException {
         Store served = store("served", "alpha");
         Store built = store("built", "alpha", "beta");
-        pack(served, built);
+        make(served, built);
 
         // None with the store, and those of another store
         assertThat(published("without", built, missing()).updates()).isEmpty();
@@ -118,10 +118,10 @@ class RefreshPackingTest {
         return new Store(Path.of(GtfsTestFixtures.binaryCacheStore(directory).path()), graph);
     }
 
-    private void pack(Store served, Store built) throws IOException {
+    private void make(Store served, Store built) throws IOException {
         Path refresh = Files.createDirectories(tempDir.resolve("refresh"));
-        new RefreshPacking(GtfsTestFixtures.nativeEngine(), refresh)
-                .pack(served.file(), built.file(), GtfsTestFixtures.TODAY);
+        new RefreshUpdates(GtfsTestFixtures.nativeEngine(), refresh)
+                .make(served.file(), built.file(), GtfsTestFixtures.TODAY);
     }
 
     private BrowserDataStore.Published published(String name, Store store, Path bundle) throws IOException {
@@ -135,7 +135,7 @@ class RefreshPackingTest {
     }
 
     private static Path bundleOf(Store store) {
-        return store.file().resolveSibling(PackedBundle.FILE_NAME);
+        return store.file().resolveSibling(UpdateBundle.FILE_NAME);
     }
 
     private static List<String> filesIn(Path directory) throws IOException {

@@ -142,7 +142,7 @@ impl Places {
     #[inline(never)]
     pub fn moved<B: Bits>(&mut self, m: &mut Model<B>, c: &mut Timetable, station: usize) {
         let has = self.rows[station] != NONE;
-        let truth = if B::UNPACKS { (NONE, NONE) } else { place_in(c, station) };
+        let truth = if B::DECODES { (NONE, NONE) } else { place_in(c, station) };
         let (row, column, _) =
             self.patch(m, truth.0, truth.1, if has { station } else { self.last_placed }, None, true);
         let (y, x) = degrees(row, column);
@@ -214,11 +214,11 @@ impl Places {
     #[inline(never)]
     pub fn place<B: Bits>(&mut self, m: &mut Model<B>, c: &mut Timetable, before: Option<u32>, second: Option<u32>) {
         let station = self.rows.len();
-        if B::UNPACKS {
+        if B::DECODES {
             c.latitudes.push(f32::NAN.to_bits());
             c.longitudes.push(f32::NAN.to_bits());
         }
-        let (mut row, mut column) = if B::UNPACKS { (NONE, NONE) } else { place_in(c, station) };
+        let (mut row, mut column) = if B::DECODES { (NONE, NONE) } else { place_in(c, station) };
         let has = m.decide(HAS, 1, u32::from(row != NONE), &[context!(before.is_some())], 0) == 1;
         let mut ring = 0;
         if has {
@@ -246,7 +246,7 @@ impl Places {
     )
             -> (i32, i32, usize) {
         let ahead = way.map_or((1.0, 0.0), |way| (way.x / way.length, way.y / way.length));
-        let (mut ring, mut sector) = if B::UNPACKS { (0, 0) } else { self.ring_and_sector(row, column, base, ahead) };
+        let (mut ring, mut sector) = if B::DECODES { (0, 0) } else { self.ring_and_sector(row, column, base, ahead) };
         let known = if start { 200 } else { way.map_or(0, |way| 1 + self.ring_of(way.length)) };
         let before = u32::from(self.rings[base]);
         let contexts = [context!(start), context!(known), context!(known / 2, before / 2)];
@@ -259,7 +259,7 @@ impl Places {
         (row, column, ring)
     }
 
-    /// In which ring and sector a grid point lies; packing only.
+    /// In which ring and sector a grid point lies; writing only.
     fn ring_and_sector(&self, row: i32, column: i32, base: usize, ahead: (f64, f64)) -> (usize, usize) {
         let y = f64::from(row - self.rows[base]) * ROW_M;
         let x = (f64::from(column) * ROW_DEGREES - self.longitudes[base]) * row_scale(row);
@@ -362,7 +362,7 @@ impl Patch {
         self.columns(above).iter().map(|(from, to)| (to - from) as u64).sum()
     }
 
-    /// Whether the grid point is in it; packing only.
+    /// Whether the grid point is in it; writing only.
     fn has(&self, row: i32, column: i32) -> bool {
         let (low, high) = self.rows();
         (low..high).contains(&(row - self.row)) && self.columns(row - self.row).iter().any(

@@ -17,7 +17,7 @@ pub unsafe extern "C" fn railradius_update_file(old: *const u8, old_len: i64, ne
     // SAFETY: the caller's contract
     let (old, new, to) = unsafe { (text(old, old_len), text(new, new_len), text(to, to_len)) };
     let done = guarded(|| {
-        let update = super::update::make(&read(&old)?, &read(&new)?, today)?;
+        let update = super::changes::make(&read(&old)?, &read(&new)?, today)?;
         fs::write(&to, update).map_err(|error| format!("Could not write {to}: {error}"))
     });
     if done.is_ok() { 0 } else { FAILED }
@@ -33,7 +33,7 @@ pub unsafe extern "C" fn railradius_apply_update_file(old: *const u8, old_len: i
     // SAFETY: the caller's contract
     let (old, update, to) = unsafe { (text(old, old_len), text(update, update_len), text(to, to_len)) };
     let done = guarded(|| {
-        let new = super::update::apply(&read(&old)?, &read(&update)?)?;
+        let new = super::changes::apply(&read(&old)?, &read(&update)?)?;
         fs::write(&to, new).map_err(|error| format!("Could not write {to}: {error}"))
     });
     if done.is_ok() { 0 } else { FAILED }

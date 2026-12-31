@@ -141,7 +141,7 @@ pub fn move_stations(c: &mut Timetable, order: &[usize]) {
     }
 }
 
-/// The browser timetable file of the unpacked timetable, in whatever order its stations and trips are.
+/// The browser timetable file of the timetable, in whatever order its stations and trips are.
 pub fn into_file(mut c: Timetable) -> Result<Vec<u8>, String> {
     c.restore_profiles()?;
     let mut by_id: Vec<usize> = (0..c.ids.len()).collect();

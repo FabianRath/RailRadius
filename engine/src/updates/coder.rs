@@ -1,29 +1,29 @@
 //! An adaptive binary coder for numbers and texts: every value is a few yes/no decisions, each predicted from what
 //! followed the same contexts before, the predictions mixed by a small online-trained network. The same model code
-//! packs and unpacks: [`Pack`] writes the decisions it is given, [`Unpack`] answers the ones it reads.
+//! writes and reads: [`Encoder`] writes the decisions it is given, [`Decoder`] answers the ones it reads.
 //!
-//! Only basic f32 arithmetic and tables made of it, which every machine rounds alike: the server packs natively what
-//! the browser unpacks in WebAssembly.
+//! Only basic f32 arithmetic and tables made of it, which every machine rounds alike: the server writes natively what
+//! the browser reads in WebAssembly.
 
 /// One end of the coder: takes a decision and the probability that it is 1 (of 65,536), and answers the decision.
 pub trait Bits {
-    const UNPACKS: bool;
+    const DECODES: bool;
     fn bit(&mut self, bit: u32, one_of_65536: u32) -> u32;
 }
 
-pub struct Pack {
+pub struct Encoder {
     low: u32,
     high: u32,
     pub bytes: Vec<u8>,
 }
 
-impl Default for Pack {
+impl Default for Encoder {
     fn default() -> Self {
-        Pack { low: 0, high: u32::MAX, bytes: Vec::new() }
+        Encoder { low: 0, high: u32::MAX, bytes: Vec::new() }
     }
 }
 
-impl Pack {
+impl Encoder {
     /// The last bytes: enough to tell the final range from every other.
     pub fn finish(mut self) -> Vec<u8> {
         self.bytes.extend_from_slice(&self.high.to_be_bytes()[..2]);
@@ -31,8 +31,8 @@ impl Pack {
     }
 }
 
-impl Bits for Pack {
-    const UNPACKS: bool = false;
+impl Bits for Encoder {
+    const DECODES: bool = false;
 
     #[inline(always)]
     fn bit(&mut self, bit: u32, one: u32) -> u32 {
@@ -47,7 +47,7 @@ impl Bits for Pack {
     }
 }
 
-pub struct Unpack<'a> {
+pub struct Decoder<'a> {
     low: u32,
     high: u32,
     value: u32,
@@ -55,13 +55,13 @@ pub struct Unpack<'a> {
     at: usize,
 }
 
-impl<'a> Unpack<'a> {
+impl<'a> Decoder<'a> {
     pub fn new(bytes: &'a [u8]) -> Self {
-        let mut unpack = Unpack { low: 0, high: u32::MAX, value: 0, bytes, at: 0 };
+        let mut decoder = Decoder { low: 0, high: u32::MAX, value: 0, bytes, at: 0 };
         for _ in 0..4 {
-            unpack.value = unpack.value << 8 | unpack.next_byte();
+            decoder.value = decoder.value << 8 | decoder.next_byte();
         }
-        unpack
+        decoder
     }
 
     /// Zeros past the end: a cut file decodes to nonsense, which the checksum of the whole tells.
@@ -71,8 +71,8 @@ impl<'a> Unpack<'a> {
     }
 }
 
-impl Bits for Unpack<'_> {
-    const UNPACKS: bool = true;
+impl Bits for Decoder<'_> {
+    const DECODES: bool = true;
 
     #[inline(always)]
     fn bit(&mut self, _: u32, one: u32) -> u32 {
@@ -213,8 +213,8 @@ pub fn among(context: u32, number: u32) -> (u32, u32) {
 macro_rules! context {
     ($first:expr $(, $rest:expr)* $(,)?) => {{
         #[allow(unused_mut)]
-        let mut hashed = $crate::packed::coder::hash(0x1234_5678, $first as u32);
-        $(hashed = $crate::packed::coder::hash(hashed, $rest as u32);)*
+        let mut hashed = $crate::updates::coder::hash(0x1234_5678, $first as u32);
+        $(hashed = $crate::updates::coder::hash(hashed, $rest as u32);)*
         hashed
     }};
 }
@@ -268,7 +268,7 @@ impl<B: Bits> Model<B> {
     /// Counts one lookup or one decision without one against what the model may still spend.
     #[inline(always)]
     fn spend(&mut self) {
-        if B::UNPACKS {
+        if B::DECODES {
             self.lookups_left = self.lookups_left.checked_sub(1).expect("The update is damaged");
         }
     }
@@ -284,7 +284,7 @@ impl<B: Bits> Model<B> {
     fn lines_of(&mut self, kind: usize, group: u32, contexts: &[u32]) -> Lines {
         self.spend();
         let mut found = [0u32; MAX_CONTEXTS];
-        assert!(B::UNPACKS || contexts.len() <= MAX_CONTEXTS, "too many contexts");
+        assert!(B::DECODES || contexts.len() <= MAX_CONTEXTS, "too many contexts");
         let groups = contexts.len().div_ceil(LANES).min(GROUPS);
         for (found, &context) in found.iter_mut().zip(contexts) { *found = context; }
         let seed = hash(group, kind as u32);
@@ -468,7 +468,7 @@ impl<B: Bits> Model<B> {
     #[inline(never)]
     pub fn number(&mut self, kind: usize, value: u32, contexts: &[u32], choice: u32) -> u32 {
         let value = value.wrapping_add(1); // so that 0 has a digit too; u32::MAX is not allowed
-        let digits = if B::UNPACKS { 0 } else { 32 - value.leading_zeros() };
+        let digits = if B::DECODES { 0 } else { 32 - value.leading_zeros() };
         let mut lines = self.lines_of(kind, 0, contexts);
         let mut length = 1;
         while self.decide_on(
@@ -507,7 +507,7 @@ impl<B: Bits> Model<B> {
 
     /// The decisions from a tree's root to one of its leaves, a number with the highest bit set. Each inner node has
     /// the two next ones; seven nodes in a row share a line (see [`in_lines`]). way: the decisions, the first one
-    /// highest, when packing.
+    /// highest, when writing.
     #[inline(never)]
     pub fn leaf(
         &mut self, kind: usize, nodes: &[[u32; 2]], way: u32, mut length: u32, contexts: &[u32], choice: u32,

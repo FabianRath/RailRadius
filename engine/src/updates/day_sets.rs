@@ -181,7 +181,7 @@ impl Teller {
         }
     }
 
-    /// A pattern not met before; truth is its days when packing. `older` is, in an update, the days the trip had
+    /// A pattern not met before; truth is its days when writing. `older` is, in an update, the days the trip had
     /// before, and the day after the last one of its feed then.
     pub fn tell<B: Bits>(
         &mut self, m: &mut Model<B>, around: &Around, patterns: &Patterns, lists: [&[u16]; 3], older: Option<(

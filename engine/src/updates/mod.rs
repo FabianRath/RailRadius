@@ -1,6 +1,6 @@
 //! The updates of the browser timetable file (#486, `update`) and what tells them: each value coded by what is known of
-//! the timetable so far, the older file's first. Every part's code runs both ways: with a packing [`Model`](coder::Model)
-//! it writes its columns, with an unpacking one it fills them in, so the two can't drift apart.
+//! the timetable so far, the older file's first. Every part's code runs both ways: with a writing [`Model`](coder::Model)
+//! it writes its columns, with a reading one it fills them in, so the two can't drift apart.
 //!
 //! The server writes an update and the browser applies it: both use nothing but basic `f32` and integer arithmetic,
 //! which the native library and WebAssembly round alike. The checksum of the newer file tells if they ever did not.
@@ -26,7 +26,7 @@ mod table;
 mod tests;
 mod times;
 mod timetable;
-pub(crate) mod update;
+pub(crate) mod changes;
 
 
 

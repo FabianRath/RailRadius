@@ -51,7 +51,7 @@ class BrowserDataStoreTest {
         TransitGraph graph = GtfsTestFixtures.load(tempDir.resolve("load"), "alpha", "beta");
         Path directory = tempDir.resolve("browser-data");
         BrowserDataStore store = new BrowserDataStore(graph, directory, GtfsTestFixtures.nativeEngine(),
-                BrotliToolTest.fake("copy", Duration.ofMinutes(1)), tempDir.resolve(PackedBundle.FILE_NAME), true);
+                BrotliToolTest.fake("copy", Duration.ofMinutes(1)), tempDir.resolve(UpdateBundle.FILE_NAME), true);
         Files.createDirectories(directory);
         Files.writeString(directory.resolve("browser-data-0000000000000000.bin.br"), "of an earlier graph");
 
@@ -100,7 +100,7 @@ class BrowserDataStoreTest {
 
         BrowserDataStore.Published published = store.current().getFirst();
         assertThat(store.current()).hasSize(1);
-        List<Path> current = new ArrayList<>(published.updates().stream().map(PackedTimetables.Update::file).toList());
+        List<Path> current = new ArrayList<>(published.updates().stream().map(TimetableUpdates.Update::file).toList());
         current.add(published.file());
         current.add(published.file().resolveSibling("versions"));
         assertThat(filesIn(published.file().getParent())).containsExactlyInAnyOrderElementsOf(current);

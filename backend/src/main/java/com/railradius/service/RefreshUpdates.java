@@ -17,7 +17,7 @@ import java.util.Map;
 
 /**
  * The data refresh's updates (#486): for each region of the built store the updates from the versions that were served,
- * in one zip beside the store ({@link PackedBundle}). Those versions are taken from the
+ * in one zip beside the store ({@link UpdateBundle}). Those versions are taken from the
  * served store at each run and kept in the refresh's own folder, so a store that is held or never deployed pushes none
  * out, and one deployed from another computer counts too.
  * <p>
@@ -25,7 +25,7 @@ import java.util.Map;
  */
 @Slf4j
 @RequiredArgsConstructor
-class RefreshPacking {
+class RefreshUpdates {
 
     private static final String VERSIONS = "served-versions";
 
@@ -38,16 +38,16 @@ class RefreshPacking {
         void take(String region, VersionedFile quick, Path unpacked) throws IOException;
     }
 
-    void pack(Path servedStore, Path builtStore, LocalDate today) throws IOException {
-        Path work = Files.createTempDirectory(builtStore.toAbsolutePath().getParent(), "packing-");
+    void make(Path servedStore, Path builtStore, LocalDate today) throws IOException {
+        Path work = Files.createTempDirectory(builtStore.toAbsolutePath().getParent(), "updates-");
         try {
-            PackedTimetables timetables = new PackedTimetables(engine, directory.resolve(VERSIONS), work);
-            keepServed(servedStore, today, work, timetables);
-            List<PackedBundle.Region> regions = new ArrayList<>();
+            TimetableUpdates updates = new TimetableUpdates(engine, directory.resolve(VERSIONS), work);
+            keepServed(servedStore, today, work, updates);
+            List<UpdateBundle.Region> regions = new ArrayList<>();
             forEachRegion(builtStore, today, work, (region, quick, unpacked) -> regions.add(
-                    new PackedBundle.Region(region, quick.version(), timetables.make(
+                    new UpdateBundle.Region(region, quick.version(), updates.make(
                             region, quick.version(), quick.sizeBytes(), unpacked, (int) today.toEpochDay()))));
-            PackedBundle.write(builtStore.resolveSibling(PackedBundle.FILE_NAME), regions);
+            UpdateBundle.write(builtStore.resolveSibling(UpdateBundle.FILE_NAME), regions);
             log.info("Updates of {} regions: {}", regions.size(),
                     regions.stream().mapToInt(region -> region.updates().size()).sum());
         } finally {
@@ -56,13 +56,13 @@ class RefreshPacking {
     }
 
     /** Without them there is nothing to update from, which costs browsers a download, not the release. */
-    private void keepServed(Path servedStore, LocalDate today, Path work, PackedTimetables timetables) {
+    private void keepServed(Path servedStore, LocalDate today, Path work, TimetableUpdates updates) {
         if (!Files.exists(servedStore)) return;
         try {
             forEachRegion(servedStore, today, work,
-                    (region, quick, unpacked) -> timetables.store(region, quick.version(), unpacked));
+                    (region, quick, unpacked) -> updates.store(region, quick.version(), unpacked));
         } catch (IOException | RuntimeException e) {
-            log.warn("The served store's timetables are not kept: no updates from them", e);
+            log.warn("The served store's versions are not kept: no updates from them", e);
         }
     }
 

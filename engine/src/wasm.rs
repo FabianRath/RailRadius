@@ -36,7 +36,7 @@ pub unsafe extern "C" fn load(file_ptr: *mut u8, file_len: usize, today_ptr: *mu
     answer(ENGINE.with_borrow_mut(|engine| engine.load(file, &today)).map(|()| (0, String::new())))
 }
 
-/// [`load`] of the browser timetable file that unpack.wasm made.
+/// [`load`] of a browser timetable file already unpacked: one the page kept, or one an update made.
 ///
 /// # Safety
 /// As [`load`].

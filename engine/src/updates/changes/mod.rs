@@ -21,7 +21,7 @@ macro_rules! rows {
 }
 
 mod kept;
-mod packer;
+mod truth;
 mod sequences;
 mod staying;
 mod stations;
@@ -32,7 +32,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::UPDATE_KINDS;
 use super::choice::{Choice, HASHED};
-use super::coder::{Bits, LEAST_LINE_BITS, MOST_LINE_BITS, Model, Pack, Unpack};
+use super::coder::{Bits, LEAST_LINE_BITS, MOST_LINE_BITS, Model, Encoder, Decoder};
 use super::day_sets::{self, Around, Patterns, Set, has};
 use super::days::{self, NO_PATTERN, Now, Older, differ, hash_of, to_set};
 use super::order::{self, feeds, with_trips};
@@ -41,11 +41,11 @@ use super::rides::{NO_EVENT, Was};
 use super::table::Table;
 use super::times::{self, Before, NONE, New};
 use super::timetable::{NO_TIME, Timetable, bits};
-use super::{VERSION, lookups, sequences as packed_sequences, stations as packed_stations};
+use super::{VERSION, lookups, sequences as told_sequences, stations as told_stations};
 use crate::quick::{self, checksum};
 
 use kept::{Known, OldTrips, OlderFile};
-use packer::{Truth, feeds_now, matching, new_trips};
+use truth::{Truth, feeds_now, matching, new_trips};
 use sequences::Sequences;
 use stations::{Numbers, Stations};
 use staying::Staying;
@@ -81,7 +81,7 @@ pub fn make(old: &[u8], new: &[u8], today: i32) -> Result<Vec<u8>, String> {
     let (old, new): (Vec<u8>, Vec<u8>) = (canonical(old)?, canonical(new)?);
     let (before, _) = prepared(&old)?;
     let (after, every_day) = prepared(&new)?;
-    let mut model = model_for(&before, Pack::default());
+    let mut model = model_for(&before, Encoder::default());
     code(&mut model, &before, &Truth::of(&before, &after), today);
     let mut update = [&MAGIC[..], &VERSION.to_le_bytes(), &checksum(&old), &checksum(&new)].concat();
     update.push(u8::from(every_day));
@@ -107,7 +107,7 @@ pub fn apply(old: &[u8], update: &[u8]) -> Result<Vec<u8>, String> {
         return Err("The update is of another file".to_string());
     }
     let (old, _) = prepared(old)?;
-    let mut model = model_for(&old, Unpack::new(stream));
+    let mut model = model_for(&old, Decoder::new(stream));
     model.give_up_after(lookups(stream.len()) + LOOKUPS_PER_TRIP * old.trip_sequence.len() as u64);
     let mut new = code(&mut model, &old, &Truth::default(), 0);
     if every_day != 0 {
@@ -134,7 +134,7 @@ fn log(number: u32) -> u32 {
     u32::BITS - number.leading_zeros()
 }
 
-/// The update, told from the older timetable: answers the newer one when unpacking, nothing when packing.
+/// The update, told from the older timetable: answers the newer one when reading, nothing when writing.
 fn code<B: Bits>(m: &mut Model<B>, old: &Timetable, truth: &Truth, today: i32) -> Timetable {
     let new = &truth.new;
     let today = m.number(TEXT, today as u32, &[context!(2)], 0) as i32;
@@ -162,7 +162,7 @@ fn code<B: Bits>(m: &mut Model<B>, old: &Timetable, truth: &Truth, today: i32) -
     stations::rest_of_stations(m, &mut c, old, truth, &mut stations, so_far);
     let times = trips::new_times(m, &mut c, old, new, &sequences, &before.trips, &staying);
     trips::assemble(m, &mut c, old, truth, before, staying, times, feeds);
-    if !B::UNPACKS {
+    if !B::DECODES {
         return Timetable::default();
     }
     let mut gone = stations.gone;

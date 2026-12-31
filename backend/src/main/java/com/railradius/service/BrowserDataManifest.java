@@ -28,7 +28,7 @@ public class BrowserDataManifest {
     private static final String DATA_PATH = "/api/browser-data/";
     // The data file's path ends in it, after the version
     public static final String DATA_SUFFIX = ".bin";
-    public static final String UPDATE_SUFFIX = PackedTimetables.UPDATE_SUFFIX;
+    public static final String UPDATE_SUFFIX = TimetableUpdates.UPDATE_SUFFIX;
     // Relative to the frontend's static location, where scripts/engine.sh builds it
     private static final String ENGINE_PATH = "engine/search.wasm";
     // The region the top-level fields describe, as before regions had their own files
@@ -83,7 +83,7 @@ public class BrowserDataManifest {
         return dataStore.current().stream()
                 .flatMap(published -> published.updates().stream())
                 .filter(update -> update.version().equals(version))
-                .map(PackedTimetables.Update::file)
+                .map(TimetableUpdates.Update::file)
                 .findFirst();
     }
 

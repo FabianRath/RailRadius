@@ -24,25 +24,25 @@ import java.util.zip.ZipOutputStream;
  * {@code <region>.<version>.<from>.update}.
  */
 @Slf4j
-final class PackedBundle {
+final class UpdateBundle {
 
-    static final String FILE_NAME = "packed-timetables.zip";
+    static final String FILE_NAME = "timetable-updates.zip";
     private static final Pattern UPDATE = Pattern.compile("([a-z0-9-]+)\\.([0-9a-f]+)\\.([0-9a-f]+)\\.update");
 
     /** A region's version and the updates to it. */
-    record Region(String region, String version, List<PackedTimetables.Update> updates) {}
+    record Region(String region, String version, List<TimetableUpdates.Update> updates) {}
 
-    private PackedBundle() {
+    private UpdateBundle() {
     }
 
     static void write(Path zip, List<Region> regions) throws IOException {
-        Path part = Files.createTempFile(zip.getParent(), "packed-", PartFiles.SUFFIX);
+        Path part = Files.createTempFile(zip.getParent(), "updates-", PartFiles.SUFFIX);
         try {
             try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(part))) {
                 for (Region region : regions) {
-                    for (PackedTimetables.Update update : region.updates()) {
+                    for (TimetableUpdates.Update update : region.updates()) {
                         add(out, region.region() + "." + region.version() + "." + update.from()
-                                + PackedTimetables.UPDATE_SUFFIX, update.file());
+                                + TimetableUpdates.UPDATE_SUFFIX, update.file());
                     }
                 }
             }
@@ -54,20 +54,20 @@ final class PackedBundle {
 
     /**
      * Writes into the directory what the zip holds for these versions, by region, in a format the engine of this build
-     * reads ({@link PackedTimetables#isReadable}). A region without an update that fits is left out; so is all of a zip
+     * reads ({@link TimetableUpdates#isReadable}). A region without an update that fits is left out; so is all of a zip
      * that is missing.
      */
-    static Map<String, List<PackedTimetables.Update>> extract(Path zip, Map<String, String> versions, Path directory)
+    static Map<String, List<TimetableUpdates.Update>> extract(Path zip, Map<String, String> versions, Path directory)
             throws IOException {
-        Map<String, List<PackedTimetables.Update>> updates = new HashMap<>();
+        Map<String, List<TimetableUpdates.Update>> updates = new HashMap<>();
         if (!Files.isRegularFile(zip)) return updates;
         try (ZipFile in = new ZipFile(zip.toFile())) {
             for (ZipEntry entry : in.stream().toList()) {
                 Matcher name = UPDATE.matcher(entry.getName());
                 if (!name.matches() || !name.group(2).equals(versions.get(name.group(1)))) continue;
-                PackedTimetables.Kept update = file(in, entry, directory);
+                TimetableUpdates.Kept update = file(in, entry, directory);
                 if (update == null) continue;
-                updates.computeIfAbsent(name.group(1), region -> new ArrayList<>()).add(new PackedTimetables.Update(
+                updates.computeIfAbsent(name.group(1), region -> new ArrayList<>()).add(new TimetableUpdates.Update(
                         name.group(3), update.version(), update.file(), update.sizeBytes()));
             }
         }
@@ -81,17 +81,17 @@ final class PackedBundle {
     }
 
     /** The entry as a file named by its content; null if the engine can't read it. */
-    private static PackedTimetables.Kept file(ZipFile zip, ZipEntry entry, Path directory) throws IOException {
+    private static TimetableUpdates.Kept file(ZipFile zip, ZipEntry entry, Path directory) throws IOException {
         Path part = Files.createTempFile(directory, "browser-data-", PartFiles.SUFFIX);
         try {
             try (InputStream in = zip.getInputStream(entry); OutputStream out = Files.newOutputStream(part)) {
                 in.transferTo(out);
             }
-            if (!PackedTimetables.isReadable(part)) {
+            if (!TimetableUpdates.isReadable(part)) {
                 log.warn("{} is of another format than this build reads", entry.getName());
                 return null;
             }
-            return PackedTimetables.keep(part, directory);
+            return TimetableUpdates.keep(part, directory);
         } finally {
             Files.deleteIfExists(part);
         }

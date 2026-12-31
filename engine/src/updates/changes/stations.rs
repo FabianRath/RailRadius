@@ -17,7 +17,7 @@ pub(super) struct Stations {
 /// What the newer file's new stations are numbered by while they are told.
 pub(super) struct Numbers {
     pub(super) old_count: usize,
-    /// Each of the newer file's stations' number in the timetable of both, `NONE` until it has one; packing only.
+    /// Each of the newer file's stations' number in the timetable of both, `NONE` until it has one; writing only.
     pub(super) number_of: Vec<u32>,
     /// The newer file's stations that are new, in the order numbered.
     added: Vec<u32>,
@@ -35,7 +35,7 @@ impl Numbers {
         Numbers { old_count, number_of, added: Vec::new() }
     }
 
-    /// Numbers a new station of the newer file next; packing only.
+    /// Numbers a new station of the newer file next; writing only.
     pub(super) fn add(&mut self, c: &mut Timetable, new: &Timetable, at: u32) {
         self.number_of[at as usize] = (self.old_count + self.added.len()) as u32;
         self.added.push(at);
@@ -107,7 +107,7 @@ fn successors<B: Bits>(
         now[i] = match before {
             0 => NONE,
             1 => {
-                if !B::UNPACKS {
+                if !B::DECODES {
                     numbers.add(c, &truth.new, successor);
                 }
                 let station = (old_count + instead.len()) as u32;
@@ -128,7 +128,7 @@ fn moves<B: Bits>(
     m: &mut Model<B>, c: &mut Timetable, old: &Timetable, truth: &Truth, places: &mut Places, gone: &[bool],
 ) {
     let staying = || (0..old.ids.len()).filter(|&i| !gone[i]);
-    if !B::UNPACKS {
+    if !B::DECODES {
         for i in staying() {
             let at = truth.station[i] as usize;
             (c.latitudes[i], c.longitudes[i]) = (truth.new.latitudes[at], truth.new.longitudes[at]);
@@ -163,7 +163,7 @@ pub(super) fn rest_of_stations<B: Bits>(
         places.place(m, c, None, None);
     }
     instead.resize(c.latitudes.len() - old_count, NONE);
-    if !B::UNPACKS {
+    if !B::DECODES {
         for i in (0..old_count).filter(|&i| !gone[i]) {
             let at = truth.station[i] as usize;
             (c.names[i], c.countries[i]) = (new.names[at].clone(), new.countries[at].clone());
@@ -178,5 +178,5 @@ pub(super) fn rest_of_stations<B: Bits>(
             c.check_in_minutes.push(new.check_in_minutes[at]);
         }
     }
-    packed_stations::code_new(m, c, old_count, instead, gone, old);
+    told_stations::code_new(m, c, old_count, instead, gone, old);
 }

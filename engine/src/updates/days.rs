@@ -535,7 +535,7 @@ fn span(days: &[Days]) -> (i32, i32) {
 /// Codes which days there are: the Monday the sets begin with, and what tells patterns.
 #[inline(never)]
 pub fn weeks<B: Bits>(m: &mut Model<B>, days: &[Days], feeds: usize) -> (i32, day_sets::Teller) {
-    let (first, last) = if B::UNPACKS { (0, 0) } else { span(days) };
+    let (first, last) = if B::DECODES { (0, 0) } else { span(days) };
     let first = m.signed(COUNT, first, &[1], 1);
     let monday = first - (first + 3).rem_euclid(WEEK as i32); // the epoch day 0 was a Thursday
     let weeks = m.count(COUNT, ((last - monday) as u32).div_ceil(WEEK as u32) as usize, &[2], 2);
@@ -544,7 +544,7 @@ pub fn weeks<B: Bits>(m: &mut Model<B>, days: &[Days], feeds: usize) -> (i32, da
 }
 
 impl Told {
-    /// A pattern's number; packing only.
+    /// A pattern's number; writing only.
     fn number(&self, set: &[u64]) -> Option<u16> {
         let number = self.whole.get(hash_of(set.len(), |at| set[at])).checked_sub(1)? as usize;
         // Rarely, two patterns have one place in the table
@@ -561,10 +561,10 @@ impl Told {
 }
 
 impl Teller {
-    /// The days of a trip. truth: they, when packing.
+    /// The days of a trip. truth: they, when writing.
     fn tell<B: Bits>(&mut self, m: &mut Model<B>, c: &mut Timetable, trip: usize, truth: &[u64]) {
         let Teller { told, weeks, choices, .. } = self;
-        let true_days = if B::UNPACKS { None } else { told.number(truth) };
+        let true_days = if B::DECODES { None } else { told.number(truth) };
         told.look(c, trip);
         let mut answer = NEW;
         for further in [false, true] {
@@ -572,7 +572,7 @@ impl Teller {
             told.weigh(c, trip, further);
             let from = if further { told.near } else { 0 };
             let candidates = &told.candidates[from..];
-            let place = if B::UNPACKS { 0 } else {
+            let place = if B::DECODES { 0 } else {
                 true_days.map_or(
                     candidates.len() + 1,
                     |days| candidates.iter().position(|candidate| candidate.days == days).unwrap_or(candidates.len()),
@@ -606,7 +606,7 @@ impl Teller {
             // One of the feed's others, the last used first, or another feed's by its number
             let true_days = true_days.unwrap_or(0);
             let recent = &told.recent[told.around.feed];
-            let place = if B::UNPACKS { None } else { recent.iter().position(|&other| other == true_days) };
+            let place = if B::DECODES { None } else { recent.iter().position(|&other| other == true_days) };
             let contexts = [context!(told.around.feed), context!(log(recent.len() as u32)), context!(told.around.left)];
             answer = match m.number(OTHER, place.map_or(0, |place| place as u32 + 1), &contexts, 0) {
                 0 => m.symbol(OTHER + 1, u32::from(true_days), 16, &[0], 0) as u16,
@@ -617,7 +617,7 @@ impl Teller {
             older.now.add(told.around.feed, older.of[trip], answer);
         }
         assert!(
-            B::UNPACKS || told.patterns.get(usize::from(answer)) == truth,
+            B::DECODES || told.patterns.get(usize::from(answer)) == truth,
             "two patterns with one hash: {truth:?} {:?}",
             told.patterns.get(usize::from(answer)),
         );
@@ -639,7 +639,7 @@ impl Teller {
     }
 
     /// The days of the trips not known. The known ones are gone through as well, sequence by sequence, so that the
-    /// models know them as they know the trips they tell. `truth` answers each trip's days, when packing.
+    /// models know them as they know the trips they tell. `truth` answers each trip's days, when writing.
     #[inline(never)]
     pub fn others<'t, B: Bits>(&mut self, m: &mut Model<B>, c: &mut Timetable, truth: impl Fn(usize) -> &'t [u64]) {
         let trips = c.trip_sequence.len();
@@ -662,7 +662,7 @@ impl Teller {
     /// The columns' patterns, and what is told per trip or stop once the days are known.
     pub fn finish<B: Bits>(&mut self, m: &mut Model<B>, c: &mut Timetable, was: &Was) {
         let patterns = &self.told.patterns;
-        if B::UNPACKS {
+        if B::DECODES {
             c.days = (0..patterns.len()).map(|pattern| to_days(patterns.get(pattern), self.monday)).collect();
         }
         let starts = c.event_starts();

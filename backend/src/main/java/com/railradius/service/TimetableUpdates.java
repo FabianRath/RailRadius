@@ -32,10 +32,10 @@ import java.util.zip.GZIPOutputStream;
  */
 @RequiredArgsConstructor
 @Slf4j
-final class PackedTimetables {
+final class TimetableUpdates {
 
     static final String UPDATE_SUFFIX = ".update";
-    // The version of the engine's models (MODELS_VERSION in engine/src/packed/mod.rs), which the head of an update
+    // The version of the engine's models (MODELS_VERSION in engine/src/updates/mod.rs), which the head of an update
     // names beside the columns' format. A test holds it to the engine's
     static final int MODELS_VERSION = 2;
     private static final int HEAD_VERSION = BrowserDataFile.FORMAT_VERSION << 8 | MODELS_VERSION;
@@ -117,7 +117,7 @@ final class PackedTimetables {
     private List<Path> kept(String region) throws IOException {
         try (Stream<Path> files = Files.list(versions)) {
             return files.filter(file -> versionOf(region, file) != null)
-                    .sorted(Comparator.comparing(PackedTimetables::writtenAt).reversed())
+                    .sorted(Comparator.comparing(TimetableUpdates::writtenAt).reversed())
                     .toList();
         }
     }

@@ -128,7 +128,7 @@ final class NativeEngine {
     }
 
     /**
-     * Writes the update (engine/src/packed/update/) that makes of an older {@link BrowserDataFile} the newer one,
+     * Writes the update (engine/src/updates/changes/) that makes of an older {@link BrowserDataFile} the newer one,
      * built for today (an epoch day), and checks it by applying it. It works on the calling thread.
      */
     void update(Path older, Path newer, int today, Path update) {

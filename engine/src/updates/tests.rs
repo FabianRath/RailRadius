@@ -28,30 +28,30 @@ fn newer_file() -> Vec<u8> {
 fn an_update_makes_the_newer_file_of_the_older_one() {
     let (old, new) = (file(), newer_file());
     let quick = |file: &[u8]| quick::unpack(&quick::pack(file).unwrap()).unwrap();
-    let update = update::make(&old, &new, 20_000).unwrap();
-    assert_eq!(update::apply(&quick(&old), &update).unwrap(), quick(&new));
+    let update = changes::make(&old, &new, 20_000).unwrap();
+    assert_eq!(changes::apply(&quick(&old), &update).unwrap(), quick(&new));
 }
 
 #[test]
 fn an_update_is_not_applied_to_another_file() {
-    let update = update::make(&file(), &newer_file(), 20_000).unwrap();
-    assert_eq!(update::apply(&newer_file(), &update).err(), Some("The update is of another file".to_string()));
+    let update = changes::make(&file(), &newer_file(), 20_000).unwrap();
+    assert_eq!(changes::apply(&newer_file(), &update).err(), Some("The update is of another file".to_string()));
 }
 
 #[test]
 fn a_damaged_update_ends() {
     let old = file();
-    let update = update::make(&old, &newer_file(), 20_000).unwrap();
+    let update = changes::make(&old, &newer_file(), 20_000).unwrap();
     for length in 0..update.len() {
-        assert!(catch_unwind(AssertUnwindSafe(|| update::apply(&old, &update[..length]))).is_ok_and(|r| r.is_err())
+        assert!(catch_unwind(AssertUnwindSafe(|| changes::apply(&old, &update[..length]))).is_ok_and(|r| r.is_err())
             || length > 24, "cut at {length}");
     }
     for at in 0..update.len() {
         let mut damaged = update.clone();
         damaged[at] ^= 0x10;
-        let applied = catch_unwind(AssertUnwindSafe(|| update::apply(&old, &damaged)));
+        let applied = catch_unwind(AssertUnwindSafe(|| changes::apply(&old, &damaged)));
         if let Ok(Ok(new)) = applied {
-            assert_eq!(new, update::apply(&old, &update).unwrap(), "changed at {at}");
+            assert_eq!(new, changes::apply(&old, &update).unwrap(), "changed at {at}");
         }
     }
 }
@@ -131,8 +131,8 @@ fn an_update_carries_new_gone_and_changed_stations_and_trips_both_ways() {
     let (older, newer) = two_versions();
     let quick = |file: &[u8]| quick::unpack(&quick::pack(file).unwrap()).unwrap();
     for (from, to) in [(&older, &newer), (&newer, &older)] {
-        let update = update::make(from, to, TODAY).unwrap();
-        assert_eq!(update::apply(&quick(from), &update).unwrap(), quick(to));
+        let update = changes::make(from, to, TODAY).unwrap();
+        assert_eq!(changes::apply(&quick(from), &update).unwrap(), quick(to));
     }
 }
 
@@ -140,7 +140,7 @@ fn an_update_carries_new_gone_and_changed_stations_and_trips_both_ways() {
 #[test]
 fn a_change_of_the_models_raises_their_version() {
     let (older, newer) = two_versions();
-    let update = update::make(&older, &newer, TODAY).unwrap();
+    let update = changes::make(&older, &newer, TODAY).unwrap();
     assert_eq!(
         (MODELS_VERSION, checksum(&update)),
         (2, [224, 233, 126, 87, 232, 106, 78, 48]),

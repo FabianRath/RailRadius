@@ -15,8 +15,8 @@ pub(super) fn new_times<B: Bits>(
 ) -> NewTimes {
     let gone: Vec<bool> =
         (0..staying.kept.len()).map(|i| !staying.kept[i] && trips.days[i] != NO_PATTERN).collect();
-    let truth = if B::UNPACKS { Vec::new() } else { new_trips(new, trips, &staying.matched, &gone, &sequences.new) };
-    if !B::UNPACKS {
+    let truth = if B::DECODES { Vec::new() } else { new_trips(new, trips, &staying.matched, &gone, &sequences.new) };
+    if !B::DECODES {
         c.profiles.clone_from(&new.profiles);
         c.trip_sequence = truth.iter().map(|trip| trip.sequence).collect();
         c.trip_profile = truth.iter().map(|trip| trip.profile).collect();
@@ -67,7 +67,7 @@ pub(super) fn assemble<B: Bits>(
         now: staying.now_days,
     };
     let starts = old.event_starts();
-    // Which of the newer file's trips each one is; packing only
+    // Which of the newer file's trips each one is; writing only
     let mut true_order: Vec<usize> = Vec::new();
     for source in order {
         let (sequence, base, profile, days, from, true_trip) = match source {
@@ -96,11 +96,11 @@ pub(super) fn assemble<B: Bits>(
         older.of.push(old_days);
         was.first_event.push(event);
         was.quality.push(quality);
-        if !B::UNPACKS {
+        if !B::DECODES {
             true_order.push(true_trip as usize);
         }
     }
-    if !B::UNPACKS {
+    if !B::DECODES {
         // What the newer file has at these trips and their stops
         let ordered = with_trips(new, &true_order);
         c.unusual = ordered.unusual;
@@ -110,10 +110,10 @@ pub(super) fn assemble<B: Bits>(
     }
     let mut teller = days::Teller::after(c, feeds + 1, weeks, monday, &staying.told.patterns, older);
     teller.others(m, c, |trip| {
-        if B::UNPACKS { &[][..] } else { &staying.true_sets[usize::from(new.trip_days[true_order[trip]])] }
+        if B::DECODES { &[][..] } else { &staying.true_sets[usize::from(new.trip_days[true_order[trip]])] }
     });
     teller.finish(m, c, &was);
-    packed_stations::unusual(m, c);
+    told_stations::unusual(m, c);
 }
 
 /// The staying and the new trips, by sequence, then by their first time; of two alike the older first.

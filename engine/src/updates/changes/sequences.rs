@@ -10,7 +10,7 @@ pub(super) struct Sequences {
     pub(super) now: Vec<u32>,
     /// Whether it has a station that is gone for good.
     pub(super) lost: Vec<bool>,
-    /// Each of the newer file's sequences' number in the timetable of both; packing only.
+    /// Each of the newer file's sequences' number in the timetable of both; writing only.
     pub(super) new: Vec<u32>,
 }
 
@@ -31,7 +31,7 @@ pub(super) fn known<B: Bits>(c: &mut Timetable, old: &Timetable, new: &Timetable
         })
     }).collect();
     let known = c.sequences.len();
-    let new_sequence = if B::UNPACKS {
+    let new_sequence = if B::DECODES {
         Vec::new()
     } else {
         new.sequences.iter().map(|stops| {
@@ -55,7 +55,7 @@ pub(super) fn feeds<B: Bits>(
     for (i, &sequence) in sequences.now.iter().enumerate() {
         old_feed[sequence as usize] = old.sequence_feed[i];
     }
-    let successors = if B::UNPACKS {
+    let successors = if B::DECODES {
         Vec::new()
     } else {
         feeds_now(old_feeds, feeds, &old_feed, &sequences.new, &new.sequence_feed)
@@ -82,9 +82,9 @@ pub(super) fn moved_feeds<B: Bits>(
     for (i, &kept) in kept.iter().enumerate() {
         has_kept[trips.sequence[i] as usize] |= kept;
     }
-    // Of those the newer file still has; packing only
+    // Of those the newer file still has; writing only
     let mut true_feed = Vec::new();
-    if !B::UNPACKS {
+    if !B::DECODES {
         true_feed.clone_from(&c.sequence_feed);
         for (i, &sequence) in sequences.new.iter().enumerate() {
             if sequence != NONE {
@@ -94,7 +94,7 @@ pub(super) fn moved_feeds<B: Bits>(
     }
     for sequence in 0..sequences.known {
         let feed = c.sequence_feed[sequence];
-        let moved = u32::from(!B::UNPACKS && true_feed[sequence] != feed);
+        let moved = u32::from(!B::DECODES && true_feed[sequence] != feed);
         // Nearly none moves, and those that do are of few feeds
         if ask(m, FEED, 40, moved, &rows![(feed)], 0) == 1 {
             let truth = true_feed.get(sequence).map_or(0, |&feed| feed.into());
@@ -115,14 +115,14 @@ pub(super) fn new_sequences<B: Bits>(
         of_feed[usize::from(c.sequence_feed[sequence])].push(sequence as u32);
     }
     let placed = stations.numbers.old_count + stations.instead.len();
-    let order = if B::UNPACKS {
+    let order = if B::DECODES {
         vec![Vec::new(); feeds]
     } else {
         order_of_new(c, new, sequences, &mut stations.numbers, &of_feed[..feeds], placed)
     };
     let numbers = &stations.numbers;
     let mut met = vec![u32::MAX; placed];
-    let mut teller = packed_sequences::Teller::default();
+    let mut teller = told_sequences::Teller::default();
     teller.know(c, placed);
     for feed in 0..feeds {
         let count = m.number(FEED, order[feed].len() as u32, &[4], 3) as usize;
@@ -169,7 +169,7 @@ fn reached(of_feed: &[u32], sequences: &[Vec<u32>], met: &mut [u32], feed: u32) 
 }
 
 /// Per feed the newer file's new sequences in the order they are told in; numbers their new stations in the order
-/// reached, then the newer file's other new ones. Packing only.
+/// reached, then the newer file's other new ones. Writing only.
 fn order_of_new(
     c: &mut Timetable, new: &Timetable, sequences: &Sequences, numbers: &mut Numbers, of_feed: &[Vec<u32>],
     placed: usize,

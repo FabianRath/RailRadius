@@ -24,7 +24,7 @@ impl<'a> Trips<'a> {
             let mut guess = self.guess(&to, base, known);
             while guess.sure(&to, known) {
                 path.push((to, guess));
-                if !B::UNPACKS && hits { hits = self.true_pair(to.stop) == guess.expected; }
+                if !B::DECODES && hits { hits = self.true_pair(to.stop) == guess.expected; }
                 self.set(&to, guess.expected);
                 sources |= !guess.missing & 3;
                 self.slots[to.stop] = guess.slot;
@@ -45,7 +45,7 @@ impl<'a> Trips<'a> {
                 if w.stop == last { break; }
             }
             // A leg by itself
-            let truth = if B::UNPACKS { NO_PAIR } else { self.true_pair(w.stop) };
+            let truth = if B::DECODES { NO_PAIR } else { self.true_pair(w.stop) };
             let took = self.leg(m, truth, &w, &guess, failed, known);
             if took != guess.expected { missed = (missed + 1).min(3); }
             self.set(&w, took);
@@ -93,7 +93,7 @@ impl<'a> Trips<'a> {
     pub(super) fn first_miss<B: Bits>(&self, m: &mut Model<B>, path: &[(Walk, Guess)], sources: u32) -> usize {
         let (mut from, mut to) = (0, path.len());
         let misses = |(w, guess): &(Walk, Guess)| self.true_pair(w.stop) != guess.expected;
-        let first = if B::UNPACKS { 0 } else { path.iter().position(misses).unwrap_or(0) };
+        let first = if B::DECODES { 0 } else { path.iter().position(misses).unwrap_or(0) };
         while to - from > 1 {
             let middle = (from + to) / 2;
             let length = (to - from) as i32;

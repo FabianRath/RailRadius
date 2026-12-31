@@ -82,10 +82,10 @@ async function startEngine(limits) {
 
 async function checkUpdate() {
   const file = name => new Uint8Array(readFileSync(join(checkDir, name)));
-  const newer = await update(readFileSync(join(engineDir, "unpack.wasm")), file("update.older"), file("update.changes"));
+  const newer = await update(readFileSync(join(engineDir, "update.wasm")), file("update.older"), file("update.changes"));
   if (Buffer.compare(newer, file("update.newer")) === 0) return;
   failures++;
-  console.log("DIFF unpack.wasm applies the update to other bytes than the file it was made to");
+  console.log("DIFF update.wasm applies the update to other bytes than the file it was made to");
 }
 
 function canGrow(memory) {

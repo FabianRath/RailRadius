@@ -20,7 +20,7 @@ pub(super) struct Staying {
     pub(super) told: Known,
     /// Which of them took the place of each older one.
     pub(super) now_days: Now,
-    /// The newer file's patterns as sets of days, and which of its trips each older one is; packing only.
+    /// The newer file's patterns as sets of days, and which of its trips each older one is; writing only.
     pub(super) true_sets: Vec<Set>,
     pub(super) matched: Vec<u32>,
 }
@@ -58,7 +58,7 @@ pub(super) fn staying<B: Bits>(
 ) -> Staying {
     let OlderFile { monday, weeks, patterns: older, trips, ends } = before;
     let true_sets: Vec<Set> = new.days.iter().map(|days| to_set(days, *monday, i32::MIN)).collect();
-    let matched = if B::UNPACKS {
+    let matched = if B::DECODES {
         Vec::new()
     } else {
         matching(old, new, trips, &older.patterns, &true_sets, &sequences.new, &c.sequence_feed, ends)
@@ -99,7 +99,7 @@ pub(super) fn staying<B: Bits>(
             continue;
         }
         kept[i] = true;
-        let true_set = if B::UNPACKS { &[][..] } else { &true_sets[usize::from(new.trip_days[matched[i] as usize])] };
+        let true_set = if B::DECODES { &[][..] } else { &true_sets[usize::from(new.trip_days[matched[i] as usize])] };
         match walk.now_days.of(feed, trips.days[i]).first().copied() {
             Some(usual) => {
                 if walk.runs_as_usual(m, i, feed, usual, true_set) {
@@ -119,7 +119,7 @@ impl Walk<'_> {
         let trips = self.trips;
         let sequence = trips.sequence[from];
         let count = trips.sequence[from..].partition_point(|&other| other == sequence);
-        let truth = !B::UNPACKS && self.all_stay_as_usual(from..from + count, feed);
+        let truth = !B::DECODES && self.all_stay_as_usual(from..from + count, feed);
         let (size, days, before) = (log(count as u32), trips.days[from], self.calm_before[feed]);
         // A feed is republished as a whole or not at all, and its changes come in runs of sequences; long sequences
         // and some days, such as a summer timetable's, change more often
@@ -131,7 +131,7 @@ impl Walk<'_> {
         calm
     }
 
-    /// Packing only.
+    /// Writing only.
     fn all_stay_as_usual(&self, group: std::ops::Range<usize>, feed: usize) -> bool {
         // Old days met here for the first time, with what they become
         let mut first: Vec<(u16, u32)> = Vec::new();
@@ -166,7 +166,7 @@ impl Walk<'_> {
                 (feed), (feed, days), (feed, history & 0x3ff), (sequence), (feed, self.recent[feed] & 0xff),
                 (feed, days, history & 7, twin),
             ];
-            let truth = u32::from(!B::UNPACKS && self.matched[i] != NONE);
+            let truth = u32::from(!B::DECODES && self.matched[i] != NONE);
             ask(m, TRIP, 1, truth, &contexts, history & 15) == 1
         };
         self.history = history << 2 | u32::from(stays) << 1;
@@ -184,7 +184,7 @@ impl Walk<'_> {
                 (feed), (feed, days), (feed, history & 0x3ff), (trips.sequence[i]), (days, history & 15, feed),
                 (feed, days, trips.base[i] / 3600),
             ];
-            let truth = u32::from(!B::UNPACKS && self.told.patterns.get(usize::from(usual)) == truth);
+            let truth = u32::from(!B::DECODES && self.told.patterns.get(usize::from(usual)) == truth);
             ask(m, TRIP, 2, truth, &contexts, history & 15) == 1
         };
         self.history |= u32::from(as_usual);
@@ -200,7 +200,7 @@ impl Walk<'_> {
         let before_set = self.older.patterns.get(usize::from(days));
         let candidates = self.candidates(feed, before_set);
         let traits = self.traits(feed, before_set, &candidates);
-        let truth_place = if B::UNPACKS || truth == before_set {
+        let truth_place = if B::DECODES || truth == before_set {
             0
         } else {
             let known = self.told.find(truth);
@@ -224,7 +224,7 @@ impl Walk<'_> {
             }
         };
         assert!(
-            B::UNPACKS || self.told.patterns.get(usize::from(pattern)) == truth,
+            B::DECODES || self.told.patterns.get(usize::from(pattern)) == truth,
             "Two day patterns have one hash: {truth:?} and {:?}",
             self.told.patterns.get(usize::from(pattern)),
         );

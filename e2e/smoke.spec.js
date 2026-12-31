@@ -500,7 +500,7 @@ test('a damaged kept file is replaced by the quick file', async ({ page }) => {
     await expect.poll(async () => await loadedOnVisit(page)).toContain('from the kept file');
 });
 
-// The mini data has one version only, so the update is made up: unpack.wasm refuses its bytes, and the stand-in for
+// The mini data has one version only, so the update is made up: update.wasm refuses its bytes, and the stand-in for
 // engine.js's update answers the file it is given, as the update of a week without changes would
 for (const [what, stoodIn, how, downloaded] of [
     ['applies', true, 'from the updated file', ['update']],
@@ -519,7 +519,7 @@ for (const [what, stoodIn, how, downloaded] of [
                 const real = 'export async function update(';
                 expect(loader).toContain(real);
                 await route.fulfill({ response, body: loader.replace(real, 'async function unused(')
-                    + 'export async function update(unpacker, older) { return older; }' });
+                    + 'export async function update(updater, older) { return older; }' });
             });
         }
         await loadedOnVisit(page);

@@ -14,7 +14,7 @@ import { keepTimetable, keptTimetable } from './timetable-cache.js';
 import { takeTimetable } from './timetable-source.js';
 
 const ENGINE_URL = new URL('../engine/search.wasm', import.meta.url).href;
-const UNPACKER_URL = new URL('../engine/unpack.wasm', import.meta.url).href;
+const UPDATER_URL = new URL('../engine/update.wasm', import.meta.url).href;
 
 let engine = null;
 // The content version of the engine's bytes, so the page can check it is the one the server names
@@ -67,7 +67,7 @@ function timetableIo(id) {
         fetchBytes,
         // The module is fetched only here, side by side with the update itself, which is still coming
         update: async (file, changes) => {
-            const [code, changesBytes] = await Promise.all([fetchBytes(UNPACKER_URL), changes]);
+            const [code, changesBytes] = await Promise.all([fetchBytes(UPDATER_URL), changes]);
             return update(code, file, changesBytes);
         },
         updating: on => postMessage({ id, type: 'updating', on })

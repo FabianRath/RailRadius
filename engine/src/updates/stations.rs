@@ -25,11 +25,11 @@ fn station<B: Bits>(
     countries: &mut Words, feeds: &mut Words,
 ) {
     let country = countries.code(m, COUNTRY, i, &mut c.countries[i], near, 0);
-    let mut feed_text = if B::UNPACKS { Vec::new() } else { c.ids[i][..feed_end(&c.ids[i])].to_vec() };
+    let mut feed_text = if B::DECODES { Vec::new() } else { c.ids[i][..feed_end(&c.ids[i])].to_vec() };
     let feed = feeds.code(m, COUNTRY + 1, i, &mut feed_text, near, country);
     name(m, names, i, near, country);
     id(m, ids, i, near, feeds, &names.texts[i], feed);
-    if B::UNPACKS {
+    if B::DECODES {
         for &letter in &names.texts[i] { write_letter(&mut c.names[i], letter); }
         for &letter in &ids.texts[i] { write_letter(&mut feed_text, letter); }
         c.ids[i] = feed_text;
@@ -49,13 +49,13 @@ struct Around {
 
 /// In an update: the names, IDs and what else is told of the new stations, those after the first `known`, and what
 /// changed of those. `instead`: which station each new one takes the place of, or `u32::MAX`. `before`: the older
-/// file's timetable; `c` has the new names when packing.
+/// file's timetable; `c` has the new names when writing.
 #[inline(never)]
 pub fn code_new<B: Bits>(
     m: &mut Model<B>, c: &mut Timetable, known: usize, instead: &[u32], gone: &[bool], before: &Timetable,
 ) {
     let count = c.latitudes.len();
-    if B::UNPACKS {
+    if B::DECODES {
         c.ids.resize(count, Vec::new());
         c.names.resize(count, Vec::new());
         c.countries.resize(count, Vec::new());
@@ -88,13 +88,13 @@ impl Around {
         let mut names = Letters { texts, alphabet: Alphabet::default() };
         let texts = c.ids.iter().map(|id| letters(&id[feed_end(id)..])).collect();
         let mut ids = Letters { texts, alphabet: Alphabet::default() };
-        let mut told: Vec<Vec<u32>> = if B::UNPACKS { Vec::new() } else { names.texts[known..].to_vec() };
-        if !B::UNPACKS {
+        let mut told: Vec<Vec<u32>> = if B::DECODES { Vec::new() } else { names.texts[known..].to_vec() };
+        if !B::DECODES {
             let renamed = (0..known).filter(|&i| !gone[i] && before.names[i] != c.names[i]);
             told.extend(renamed.map(|i| letters(&c.names[i])));
         }
         names.alphabet = Alphabet::code(m, LETTERS, &told);
-        ids.alphabet = Alphabet::code(m, LETTERS, if B::UNPACKS { &[] } else { &ids.texts[known..] });
+        ids.alphabet = Alphabet::code(m, LETTERS, if B::DECODES { &[] } else { &ids.texts[known..] });
         let (mut countries, mut feeds) = (Words::new(count), Words::new(count));
         for i in 0..known {
             countries.know(i, &before.countries[i]);
@@ -155,9 +155,9 @@ fn renamed<B: Bits>(
     around.names.texts[older] = letters(&before.names[i]);
     let mut near = around.places.nearest(i as u32);
     near.add(older as u32, -1.0);
-    around.names.texts[i] = if B::UNPACKS { Vec::new() } else { letters(&c.names[i]) };
+    around.names.texts[i] = if B::DECODES { Vec::new() } else { letters(&c.names[i]) };
     name(m, &mut around.names, i, &near, around.countries.of[i].into());
-    if B::UNPACKS {
+    if B::DECODES {
         c.names[i].clear();
         for &letter in &around.names.texts[i] {
             write_letter(&mut c.names[i], letter);
@@ -199,7 +199,7 @@ fn text<B: Bits>(m: &mut Model<B>, kind: usize, text: &mut Vec<u8>) {
         let contexts = [context!(before), context!(before, second)];
         let byte = m.symbol(kind, text.get(i).map_or(0, |&byte| u32::from(byte)), 8, &contexts, 0);
         if byte == 0 && kind != BYTE { break; }
-        if B::UNPACKS { text.push(byte as u8); }
+        if B::DECODES { text.push(byte as u8); }
         (second, before) = (before, byte);
     }
 }
@@ -236,7 +236,7 @@ impl Words {
         let alike = near.all().iter().filter(|&&near| u32::from(self.of[near as usize]) == usual).count();
         let contexts =
             [context!(given), context!(usual, given), context!(usual, around(1), given), context!(usual, alike, given)];
-        let own = if B::UNPACKS {
+        let own = if B::DECODES {
             0
         } else { self.known.iter().position(|known| known == word).unwrap_or(self.known.len()) as u32 };
         let mut number = usual;
@@ -247,7 +247,7 @@ impl Words {
                 self.known.push(word.clone());
             }
         }
-        if B::UNPACKS { *word = self.known.get(number as usize).cloned().unwrap_or_default(); }
+        if B::DECODES { *word = self.known.get(number as usize).cloned().unwrap_or_default(); }
         self.of[station] = number as u8;
         number
     }
@@ -289,7 +289,7 @@ fn name<B: Bits>(m: &mut Model<B>, names: &mut Letters, i: usize, near: &Near, c
             context!(guess, other, back(1)), context!(nearest, at.min(3)), context!(shape, back(1))];
         let letter = names.alphabet.letter(m, NAME, text.get(at).copied().unwrap_or(END), &contexts, 8 * votes + place);
         if letter == END { break; }
-        if B::UNPACKS { text.push(letter); }
+        if B::DECODES { text.push(letter); }
         word = context!(word, letter);
         if !is_letter(letter) { (word, word_start) = (0, at + 1); }
     }
@@ -342,7 +342,7 @@ fn id<B: Bits>(m: &mut Model<B>, ids: &mut Letters, i: usize, near: &Near, feeds
         }
         let digit = letter.wrapping_sub(u32::from('0'));
         if digit < 10 { sums = (sums.1 + 2 * digit - if digit > 4 { 9 } else { 0 }, sums.0 + digit); }
-        if B::UNPACKS { text.push(letter); }
+        if B::DECODES { text.push(letter); }
     }
     ids.texts[i] = text;
 }

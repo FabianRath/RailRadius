@@ -67,7 +67,7 @@ pub fn rare<B: Bits>(
     m: &mut Model<B>, c: &mut Timetable, departures: &ByStation, starts: &[usize], patterns: &Patterns, was: &Was,
 ) {
     let events = starts[starts.len() - 1];
-    let is_rare = bits(&c.rare, if B::UNPACKS { 0 } else { events });
+    let is_rare = bits(&c.rare, if B::DECODES { 0 } else { events });
     let mut rare = vec![0u64; events.div_ceil(64)];
     let mut before = vec![2u8; c.trip_sequence.len()]; // what the trip's last asked departure was
     let mut days = Set::new();
@@ -99,7 +99,7 @@ pub fn rare<B: Bits>(
                 let is = m.decide(
                     RARE,
                     1,
-                    u32::from(!B::UNPACKS && has(&is_rare, starts[trip] + stop_of(ride))),
+                    u32::from(!B::DECODES && has(&is_rare, starts[trip] + stop_of(ride))),
                     &contexts,
                     count,
                 );
@@ -112,7 +112,7 @@ pub fn rare<B: Bits>(
         }
     }
     // Where the rule is another one than thought here
-    let wrong: Vec<usize> = if B::UNPACKS {
+    let wrong: Vec<usize> = if B::DECODES {
         Vec::new()
     } else { (0..events).filter(|&event| has(&rare, event) != has(&is_rare, event)).collect() };
     let count = m.number(COUNT, wrong.len() as u32, &[5], 5) as usize;
@@ -132,7 +132,7 @@ fn events_of(bits: &[u64]) -> Vec<u32> {
 /// trip before with the same stops.
 pub fn access<B: Bits>(m: &mut Model<B>, c: &mut Timetable, starts: &[usize], was: &Was) {
     let events = starts[starts.len() - 1];
-    let check_in = bits(&c.check_in, if B::UNPACKS { 0 } else { events });
+    let check_in = bits(&c.check_in, if B::DECODES { 0 } else { events });
     let mut told = [const { Vec::new() }; 3];
     for (kind, truth) in [&c.no_boarding, &c.no_alighting, &check_in].into_iter().enumerate() {
         let told = &mut told[kind];
@@ -145,7 +145,7 @@ pub fn access<B: Bits>(m: &mut Model<B>, c: &mut Timetable, starts: &[usize], wa
             let feed = c.sequence_feed[sequence as usize];
                 let stops = &c.sequences[sequence as usize];
             let end = trip + c.trip_sequence[trip..].iter().take_while(|&&other| other == sequence).count();
-            let any = !B::UNPACKS && (starts[trip]..starts[end]).any(|event| has(truth, event));
+            let any = !B::DECODES && (starts[trip]..starts[end]).any(|event| has(truth, event));
             let (first, last) = (stops[0], stops[stops.len() - 1]);
             let any_was = (trip..end).fold(
                 2,
@@ -178,7 +178,7 @@ pub fn access<B: Bits>(m: &mut Model<B>, c: &mut Timetable, starts: &[usize], wa
                 );
                 let first = trip == group && older.is_none();
                 let known = older.is_some();
-                let same = !B::UNPACKS && (0..stops.len()).all(|i| has(truth, from + i) == above(told, i));
+                let same = !B::DECODES && (0..stops.len()).all(|i| has(truth, from + i) == above(told, i));
                 let contexts = [
                     context!(kind, first, known),
                     context!(kind, feed, first, known),
@@ -205,7 +205,7 @@ pub fn access<B: Bits>(m: &mut Model<B>, c: &mut Timetable, starts: &[usize], wa
             }
         }
     }
-    if !B::UNPACKS { return; }
+    if !B::DECODES { return; }
     let [mut no_boarding, mut no_alighting, check_in] = told;
     for words in [&mut no_boarding, &mut no_alighting] { while words.last() == Some(&0) { words.pop(); } }
     c.no_boarding = no_boarding;

@@ -350,7 +350,7 @@ impl Teller {
         (self.feed, self.reached, self.at) = (feed, stations, 0);
     }
 
-    /// The next sequence, number i. truth: its stops when packing.
+    /// The next sequence, number i. truth: its stops when writing.
     pub fn tell<B: Bits>(
         &mut self, m: &mut Model<B>, c: &mut Timetable, i: usize, feed: u16, truth: &[u32],
     ) -> Vec<u32> {
@@ -358,9 +358,9 @@ impl Teller {
         let mut stops: Vec<u32> = Vec::new();
         let mut likes = [Like::default(); 2];
         loop {
-            // When packing, the answer that is right
+            // When writing, the answer that is right
             let is = match truth.get(stops.len()) {
-                _ if B::UNPACKS => 0,
+                _ if B::DECODES => 0,
                 None => END,
                 Some(&stop) if stop as usize == told.met.len() => NEW,
                 Some(&stop) => stop,

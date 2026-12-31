@@ -105,7 +105,7 @@ fn units<B: Bits>(m: &mut Model<B>, c: &Timetable, feeds: &[u16]) -> Vec<i32> {
     // 60: no other times than whole minutes
     const UNITS: [i32; 8] = [60, 30, 20, 15, 10, 6, 5, 1];
     let mut fits = vec![[0u32; UNITS.len()]; feeds.iter().max().map_or(0, |&feed| feed as usize + 1)];
-    let mut met = vec![false; if B::UNPACKS { 0 } else { c.profiles.len() }];
+    let mut met = vec![false; if B::DECODES { 0 } else { c.profiles.len() }];
     for (trip, &sequence) in c.trip_sequence.iter().enumerate() {
         let profile = c.trip_profile[trip] as usize;
         let times: &[i32] = if std::mem::replace(&mut met[profile], true) { &[] } else { &c.profiles[profile] };

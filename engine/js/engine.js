@@ -1,5 +1,5 @@
 // Loads the browser engine (#273), engine/ built to WebAssembly as search.wasm, and gives it the API the page's
-// worker, the build check and the browser bench call: load, search, rides and stations. Its second module, unpack.wasm,
+// worker, the build check and the browser bench call: load, search, rides and stations. Its second module, update.wasm,
 // applies an update of the timetable file (#486) for `update`, on the same kind of memory. Strings go into the module's
 // memory as UTF-8 and come back from its output buffer; a call the engine refuses throws its message. A panic traps
 // the module, so the engine is then broken and every later call throws.
@@ -222,13 +222,13 @@ export async function load(bytes, { startHelper = startWorker, watchHelper = () 
 }
 
 /**
- * The newer timetable file of an older one (both Uint8Arrays) and an update from it, with the bytes of unpack.wasm.
+ * The newer timetable file of an older one (both Uint8Arrays) and an update from it, with the bytes of update.wasm.
  * Throws for any other file than the one the update was made from; damaged bytes may never end instead, so check the
  * update's hash first.
  */
-export async function update(unpackerBytes, older, changes) {
+export async function update(updaterBytes, older, changes) {
   // It asks for no thread
-  const { wasm, memory, host } = await instantiate(unpackerBytes, helperThreads(1).spawn);
+  const { wasm, memory, host } = await instantiate(updaterBytes, helperThreads(1).spawn);
   const { call, pass, copy } = callsOf(wasm, memory, host);
   call('update', ...pass(older), ...pass(changes));
   return copy(wasm.output_ptr(), wasm.output_len());

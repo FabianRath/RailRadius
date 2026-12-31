@@ -11,18 +11,18 @@ pub const END: u32 = 0;
 pub struct Alphabet {
     // The code's tree: each inner node's two next ones; a leaf is a letter plus LEAF, NONE an end that no code has
     nodes: Vec<[u32; 2]>,
-    codes: BTreeMap<u32, (u32, u32)>, // each letter's code and its length; packing only
+    codes: BTreeMap<u32, (u32, u32)>, // each letter's code and its length; writing only
 }
 
 const LEAF: u32 = 1 << 31;
 const NONE: u32 = LEAF | END;
 
 impl Alphabet {
-    /// Codes the alphabet itself; texts: what it is for, when packing.
+    /// Codes the alphabet itself; texts: what it is for, when writing.
     #[inline(never)]
     pub fn code<B: Bits>(m: &mut Model<B>, kind: usize, texts: &[Vec<u32>]) -> Alphabet {
         // Each letter with its code's length above it
-        let mut letters: Vec<u64> = if B::UNPACKS { Vec::new() } else { code_lengths(texts) };
+        let mut letters: Vec<u64> = if B::DECODES { Vec::new() } else { code_lengths(texts) };
         let count = m.count(kind, letters.len(), &[1, 1], 0);
         letters.resize(count, 0);
         let (mut before, mut length) = (0, 0);
@@ -52,7 +52,7 @@ impl Alphabet {
                 assert!(alphabet.nodes[node][bit] & LEAF == 0, "The update is damaged");
                 node = alphabet.nodes[node][bit] as usize;
             }
-            if !B::UNPACKS { alphabet.codes.insert(letter, (code, length)); }
+            if !B::DECODES { alphabet.codes.insert(letter, (code, length)); }
             code = code.wrapping_add(1);
         }
         alphabet.nodes = in_lines(&alphabet.nodes);
@@ -61,12 +61,12 @@ impl Alphabet {
 
     /// One letter of the texts the alphabet is for.
     pub fn letter<B: Bits>(&self, m: &mut Model<B>, kind: usize, letter: u32, contexts: &[u32], choice: u32) -> u32 {
-        let (code, length) = if B::UNPACKS { (0, 0) } else { self.codes[&letter] };
+        let (code, length) = if B::DECODES { (0, 0) } else { self.codes[&letter] };
         m.leaf(kind, &self.nodes, code, length, contexts, choice) & !LEAF
     }
 }
 
-/// How long each letter's code is, by Huffman's method; packing only.
+/// How long each letter's code is, by Huffman's method; writing only.
 fn code_lengths(texts: &[Vec<u32>]) -> Vec<u64> {
     let mut counts = BTreeMap::<u32, u32>::from([(END, texts.len() as u32)]);
     for &letter in texts.iter().flatten() { *counts.entry(letter).or_default() += 1; }

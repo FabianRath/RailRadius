@@ -1,4 +1,4 @@
-//! What only the packer of an update knows: which of the newer file's stations and trips each older one is. The models
+//! What only the writer of an update knows: which of the newer file's stations and trips each older one is. The models
 //! are told these; a wrong match costs bytes, never a wrong timetable.
 
 use super::*;
@@ -16,7 +16,7 @@ const NEAR_SECONDS: i32 = 30 * 60;
 /// How often trips are matched again, each time knowing better what the days of others have become.
 const ROUNDS: usize = 3;
 
-/// What the packer knows of the newer file, in the numbers of the timetable of both.
+/// What the writer knows of the newer file, in the numbers of the timetable of both.
 #[derive(Default)]
 pub(super) struct Truth {
     pub(super) new: Timetable,
