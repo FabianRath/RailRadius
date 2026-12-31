@@ -67,9 +67,18 @@ fn station<B: Bits>(
     minutes(m, MINUTES + 1, &mut c.check_in_minutes, i, near.get(0), feed);
 }
 
+/// The older stations as an update knows them before it tells the new ones: their countries, feeds, names and IDs.
+struct Around {
+    places: Places,
+    names: Letters,
+    ids: Letters,
+    countries: Words,
+    feeds: Words,
+}
+
 /// In an update: the names, IDs and what else is told of the new stations, those after the first `known`, and what
-/// changed of those. instead: which station each new one takes the place of, or u32::MAX. names_before: the names of
-/// the known ones; the columns have the new ones when packing.
+/// changed of those. `instead`: which station each new one takes the place of, or `u32::MAX`. `before`: the older
+/// file's timetable; `c` has the new names when packing.
 #[inline(never)]
 pub fn code_new<B: Bits>(
     m: &mut Model<B>, c: &mut Timetable, known: usize, instead: &[u32], gone: &[bool], before: &Timetable,
@@ -82,28 +91,55 @@ pub fn code_new<B: Bits>(
         c.change_minutes.resize(count, 0);
         c.check_in_minutes.resize(count, 0);
     }
-    let mut places = Places::default();
-    places.first(c, count);
-    // The known ones' as they were until they are told
-    let mut names = Letters {
-        texts: before.names[..known].iter().chain(&c.names[known..]).map(|name| letters(name)).collect(),
-        alphabet: Alphabet::default()
-    };
-    let mut ids =
-        Letters { texts: c.ids.iter().map(|id| letters(&id[feed_end(id)..])).collect(), alphabet: Alphabet::default() };
-    let is_other = |i: usize| before.names[i] != c.names[i];
-    let mut told: Vec<Vec<u32>> = if B::UNPACKS { Vec::new() } else { names.texts[known..].to_vec() };
-    if !B::UNPACKS { told.extend((0..known).filter(|&i| !gone[i] && is_other(i)).map(|i| letters(&c.names[i]))); }
-    names.alphabet = Alphabet::code(m, LETTERS, &told);
-    ids.alphabet = Alphabet::code(m, LETTERS, if B::UNPACKS { &[] } else { &ids.texts[known..] });
-    let (mut countries, mut feeds) = (Words::new(count), Words::new(count));
-    for i in 0..known {
-        countries.know(i, &before.countries[i]);
-        feeds.know(i, &before.ids[i][..feed_end(&before.ids[i])]);
+    let mut around = Around::of(m, c, known, gone, before);
+    changes(m, c, known, gone, before, &mut around);
+    let Around { places, names, ids, countries, feeds } = &mut around;
+    for i in known..count {
+        let mut near = places.nearest(i as u32);
+        let from = instead[i - known];
+        if from != u32::MAX {
+            // Its likeliest model: the one it takes the place of
+            near.add(from, -1.0);
+        }
         places.show(i as u32);
+        station(m, c, i, &near, names, ids, countries, feeds);
     }
-    // What changed of those known: name, country, minutes
-    names.texts.push(Vec::new());
+}
+
+impl Around {
+    /// Tells the alphabets of the names and IDs still to come, and learns the older stations'.
+    fn of<B: Bits>(m: &mut Model<B>, c: &Timetable, known: usize, gone: &[bool], before: &Timetable) -> Around {
+        let count = c.latitudes.len();
+        let mut places = Places::default();
+        places.first(c, count);
+        // The known ones' as they were until they are told
+        let texts = before.names[..known].iter().chain(&c.names[known..]).map(|name| letters(name)).collect();
+        let mut names = Letters { texts, alphabet: Alphabet::default() };
+        let texts = c.ids.iter().map(|id| letters(&id[feed_end(id)..])).collect();
+        let mut ids = Letters { texts, alphabet: Alphabet::default() };
+        let mut told: Vec<Vec<u32>> = if B::UNPACKS { Vec::new() } else { names.texts[known..].to_vec() };
+        if !B::UNPACKS {
+            let renamed = (0..known).filter(|&i| !gone[i] && before.names[i] != c.names[i]);
+            told.extend(renamed.map(|i| letters(&c.names[i])));
+        }
+        names.alphabet = Alphabet::code(m, LETTERS, &told);
+        ids.alphabet = Alphabet::code(m, LETTERS, if B::UNPACKS { &[] } else { &ids.texts[known..] });
+        let (mut countries, mut feeds) = (Words::new(count), Words::new(count));
+        for i in 0..known {
+            countries.know(i, &before.countries[i]);
+            feeds.know(i, &before.ids[i][..feed_end(&before.ids[i])]);
+            places.show(i as u32);
+        }
+        Around { places, names, ids, countries, feeds }
+    }
+}
+
+/// What changed of the older stations that stay: name, country and the minutes of a change and of a check-in.
+fn changes<B: Bits>(
+    m: &mut Model<B>, c: &mut Timetable, known: usize, gone: &[bool], before: &Timetable, around: &mut Around,
+) {
+    // A name of its own for the older one of a station being renamed, which its new one is told after
+    around.names.texts.push(Vec::new());
     let mut history = 0u32;
     for i in (0..known).filter(|&i| !gone[i]) {
         let differs = [
@@ -112,48 +148,49 @@ pub fn code_new<B: Bits>(
             c.change_minutes[i] != before.change_minutes[i],
             c.check_in_minutes[i] != before.check_in_minutes[i],
         ];
-        let feed = u32::from(feeds.of[i]);
-        let any = m.decide(
-            CHANGED,
-            0,
-            u32::from(differs.contains(&true)),
-            &[context!(feed), context!(history & 7), context!(feed, history & 1)],
-            0,
-        );
+        let feed = u32::from(around.feeds.of[i]);
+        // A feed renames or retimes many of its stations at once, and they follow each other by ID
+        let contexts = [context!(feed), context!(history & 7), context!(feed, history & 1)];
+        let any = m.decide(CHANGED, 0, u32::from(differs.contains(&true)), &contexts, 0);
         history = history << 1 | any;
-        if any == 0 { continue; }
-        let is = std::array::from_fn::<bool, 4, _>(
-            |which| m.decide(
-                CHANGED,
-                1 + which as u32,
-                u32::from(differs[which]),
-                &[context!(which), context!(which, feed)],
-                1,
-            ) == 1
-        );
-        let mut near = places.nearest(i as u32);
+        if any == 0 {
+            continue;
+        }
+        let is = std::array::from_fn::<bool, 4, _>(|which| {
+            let contexts = [context!(which), context!(which, feed)];
+            m.decide(CHANGED, 1 + which as u32, u32::from(differs[which]), &contexts, 1) == 1
+        });
         if is[0] {
-            *names.texts.last_mut().unwrap() = letters(&before.names[i]);
-            near.add(count as u32, -1.0);
-            names.texts[i] = if B::UNPACKS { Vec::new() } else { letters(&c.names[i]) };
-            name(m, &mut names, i, &near, countries.of[i].into());
-            if B::UNPACKS {
-                c.names[i].clear();
-                for &letter in &names.texts[i] { write_letter(&mut c.names[i], letter); }
+            renamed(m, c, i, before, around);
+        }
+        let near = around.places.nearest(i as u32);
+        if is[1] {
+            around.countries.code(m, COUNTRY, i, &mut c.countries[i], &near, 1);
+        }
+        for (which, all) in [&mut c.change_minutes, &mut c.check_in_minutes].into_iter().enumerate() {
+            if is[2 + which] {
+                all[i] = m.symbol(MINUTES + which, all[i].into(), 8, &[0, context!(feed)], 1) as u8;
             }
         }
-        let near = places.nearest(i as u32);
-        if is[1] { countries.code(m, COUNTRY, i, &mut c.countries[i], &near, 1); }
-        for (which, all) in [&mut c.change_minutes, &mut c.check_in_minutes].into_iter().enumerate() {
-            if is[2 + which] { all[i] = m.symbol(MINUTES + which, all[i].into(), 8, &[0, context!(feed)], 1) as u8; }
-        }
     }
-    for i in known..count {
-        let mut near = places.nearest(i as u32);
-        let from = instead[i - known];
-        if from != u32::MAX { near.add(from, -1.0); }
-        places.show(i as u32);
-        station(m, c, i, &near, &mut names, &mut ids, &mut countries, &mut feeds);
+}
+
+/// A renamed station's new name, told with its older one as the likeliest model.
+fn renamed<B: Bits>(
+    m: &mut Model<B>, c: &mut Timetable, i: usize, before: &Timetable, around: &mut Around,
+) {
+    // The slot after all stations, which `changes` made
+    let older = c.latitudes.len();
+    around.names.texts[older] = letters(&before.names[i]);
+    let mut near = around.places.nearest(i as u32);
+    near.add(older as u32, -1.0);
+    around.names.texts[i] = if B::UNPACKS { Vec::new() } else { letters(&c.names[i]) };
+    name(m, &mut around.names, i, &near, around.countries.of[i].into());
+    if B::UNPACKS {
+        c.names[i].clear();
+        for &letter in &around.names.texts[i] {
+            write_letter(&mut c.names[i], letter);
+        }
     }
 }
 

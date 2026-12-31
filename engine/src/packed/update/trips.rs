@@ -3,105 +3,130 @@
 use super::*;
 
 pub(super) struct NewTimes {
-    pub(super) made: Vec<New>,
+    made: Vec<New>,
     /// Each older profile's number now.
-    pub(super) numbers: Vec<u32>,
+    numbers: Vec<u32>,
 }
 
-/// The new trips, their times told by the models that learned the older ones.
+/// The new trips' times, told by the models that have learned the older trips'.
 pub(super) fn new_times<B: Bits>(
     m: &mut Model<B>, c: &mut Timetable, old: &Timetable, new: &Timetable, sequences: &Sequences, trips: &OldTrips,
     staying: &Staying,
 ) -> NewTimes {
-    let Sequences { known: known_sequences, new: new_sequence, .. } = sequences;
-    let known_sequences = *known_sequences;
-    let Staying { kept, matched, .. } = staying;
-    // New trips
-    let is_gone: Vec<bool> = (0..kept.len()).map(|i| !kept[i] && trips.days[i] != NO_PATTERN).collect();
-    let true_new = if B::UNPACKS { Vec::new() } else { new_trips(new, &trips, &matched, &is_gone, &new_sequence) };
+    let gone: Vec<bool> =
+        (0..staying.kept.len()).map(|i| !staying.kept[i] && trips.days[i] != NO_PATTERN).collect();
+    let truth = if B::UNPACKS { Vec::new() } else { new_trips(new, trips, &staying.matched, &gone, &sequences.new) };
     if !B::UNPACKS {
         c.profiles.clone_from(&new.profiles);
-        c.trip_sequence = true_new.iter().map(|trip| trip.sequence).collect();
-        c.trip_profile = true_new.iter().map(|trip| trip.profile).collect();
-        c.trip_base = true_new.iter().map(|trip| trip.base).collect();
+        c.trip_sequence = truth.iter().map(|trip| trip.sequence).collect();
+        c.trip_profile = truth.iter().map(|trip| trip.profile).collect();
+        c.trip_base = truth.iter().map(|trip| trip.base).collect();
     }
     let before = Before {
-        known_sequences,
+        known_sequences: sequences.known,
         feeds: c.sequence_feed.clone(),
         trip_sequence: &trips.sequence,
         trip_base: &trips.base,
         trip_profile: &trips.profile,
         profiles: &old.profiles,
-        gone: &is_gone,
+        gone: &gone,
     };
-    let (made, profiles, numbers) = times::code_new(m, c, &before, &true_new);
+    let (made, profiles, numbers) = times::code_new(m, c, &before, &truth);
     c.profiles = profiles;
     NewTimes { made, numbers }
 }
 
-/// All trips by sequence and time, with their days, qualities and marks: those that stay as they were told, the new
-/// ones now.
+/// A trip of the newer timetable: one that stays, by its place in `OldTrips`, or a new one, by its place among those.
+#[derive(Clone, Copy)]
+enum Source {
+    Kept(usize),
+    Made(usize),
+}
+
+/// All trips by sequence and time, with their days, qualities and marks: those that stay as they were told, the others
+/// now.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn assemble<B: Bits>(
     m: &mut Model<B>, c: &mut Timetable, old: &Timetable, truth: &Truth, before: OlderFile, staying: Staying,
     times: NewTimes, feeds: usize,
 ) {
     let new = &truth.new;
-    let OlderFile { monday, weeks, patterns: older, trips, ends } = before;
-    let Staying { kept, days_known, told, now_days, true_sets, matched, .. } = staying;
+    let OlderFile { monday, weeks, trips, ends, .. } = before;
     let NewTimes { made, numbers } = times;
-    // All trips by sequence and time
-    let mut keys: Vec<u64> = Vec::new();
-    let mut add = |sequence: u32, base: i32, number: usize| keys.push(
-        u64::from(sequence) << 44 | ((base + (1 << 22)) as u64) << 21 | number as u64
-    );
-    for i in 0..kept.len() { if kept[i] { add(trips.sequence[i], trips.base[i], i); } }
-    for (i, trip) in made.iter().enumerate() { add(trip.sequence, trip.base, i | 1 << 20); }
-    keys.sort_unstable();
+    let order = by_sequence_and_time(&trips, &staying.kept, &made);
     (c.trip_sequence, c.trip_profile, c.trip_base, c.trip_days) = Default::default();
-    let mut was = Was {
-        rare: bits(&old.rare, old.event_count()),
-        access: [old.no_boarding.clone(), old.no_alighting.clone(), bits(&old.check_in, old.event_count())],
-        ..Default::default()
+    let access = [old.no_boarding.clone(), old.no_alighting.clone(), bits(&old.check_in, old.event_count())];
+    let mut was = Was { rare: bits(&old.rare, old.event_count()), access, ..Default::default() };
+    // What the days models know of the older trips; `usual` marks the new ones, which may run as usual
+    let mut older = Older {
+        patterns: before.patterns.patterns,
+        of: Vec::new(),
+        known: Vec::new(),
+        usual: Vec::new(),
+        ends,
+        now: staying.now_days,
     };
-    let mut of =
-        Older { patterns: older.patterns, of: Vec::new(), known: Vec::new(), usual: Vec::new(), ends, now: now_days };
     let starts = old.event_starts();
-    let mut true_order: Vec<u32> = Vec::new();
-    for key in keys {
-        let i = key as usize & 0xf_ffff;
-        let is_new = key >> 20 & 1 == 1;
-        let from = if is_new { made[i].instead } else { i as u32 };
-        c.trip_sequence.push((key >> 44) as u32);
-        c.trip_base.push((key >> 21 & 0x7f_ffff) as i32 - (1 << 22));
-        c.trip_profile.push(if is_new { made[i].profile } else { numbers[trips.profile[i] as usize] });
-        let days = if is_new { NO_PATTERN } else { days_known[i] };
+    // Which of the newer file's trips each one is; packing only
+    let mut true_order: Vec<usize> = Vec::new();
+    for source in order {
+        let (sequence, base, profile, days, from, true_trip) = match source {
+            Source::Kept(i) => {
+                let profile = numbers[trips.profile[i] as usize];
+                let matched = staying.matched.get(i).copied().unwrap_or(NONE);
+                (trips.sequence[i], trips.base[i], profile, staying.days_known[i], i as u32, matched)
+            }
+            Source::Made(i) => {
+                let trip = made[i];
+                (trip.sequence, trip.base, trip.profile, NO_PATTERN, trip.instead, trip.truth)
+            }
+        };
+        c.trip_sequence.push(sequence);
+        c.trip_base.push(base);
+        c.trip_profile.push(profile);
         c.trip_days.push(if days == NO_PATTERN { 0 } else { days });
-        of.known.push(days != NO_PATTERN);
-        of.usual.push(is_new);
-        let (old_days, event, quality) = if from == NONE { (NO_PATTERN, NO_EVENT, 0) } else {
+        older.known.push(days != NO_PATTERN);
+        older.usual.push(matches!(source, Source::Made(_)));
+        let (old_days, event, quality) = if from == NONE {
+            (NO_PATTERN, NO_EVENT, 0)
+        } else {
             let trip = trips.trip[from as usize] as usize;
             (trips.days[from as usize], starts[trip] as u32, old.trip_quality[trip])
         };
-        of.of.push(old_days);
+        older.of.push(old_days);
         was.first_event.push(event);
         was.quality.push(quality);
-        if !B::UNPACKS { true_order.push(if is_new { made[i].truth } else { matched[i] }); }
+        if !B::UNPACKS {
+            true_order.push(true_trip as usize);
+        }
     }
     if !B::UNPACKS {
-        // What the new file has at these trips and their stops
-        let trips: Vec<usize> = true_order.iter().map(|&trip| trip as usize).collect();
-        let ordered = with_trips(new, &trips);
+        // What the newer file has at these trips and their stops
+        let ordered = with_trips(new, &true_order);
         c.unusual = ordered.unusual;
-        (c.trip_quality, c.rare, c.no_boarding, c.no_alighting, c.check_in) = (
-            ordered.trip_quality, ordered.rare, ordered.no_boarding, ordered.no_alighting, ordered.check_in,
-        );
+        c.trip_quality = ordered.trip_quality;
+        c.rare = ordered.rare;
+        (c.no_boarding, c.no_alighting, c.check_in) = (ordered.no_boarding, ordered.no_alighting, ordered.check_in);
     }
-    let mut teller = days::Teller::after(&c, feeds + 1, weeks, monday, &told.patterns, of);
-    teller.others(
-        m,
-        c,
-        |trip| if B::UNPACKS { &[][..] } else { &true_sets[usize::from(new.trip_days[true_order[trip] as usize])] },
-    );
+    let mut teller = days::Teller::after(c, feeds + 1, weeks, monday, &staying.told.patterns, older);
+    teller.others(m, c, |trip| {
+        if B::UNPACKS { &[][..] } else { &staying.true_sets[usize::from(new.trip_days[true_order[trip]])] }
+    });
     teller.finish(m, c, &was);
     packed_stations::unusual(m, c);
+}
+
+/// The staying and the new trips, by sequence, then by their first time; of two alike the older first.
+fn by_sequence_and_time(trips: &OldTrips, kept: &[bool], made: &[New]) -> Vec<Source> {
+    let staying = (0..kept.len()).filter(|&i| kept[i]).map(|i| (trips.sequence[i], trips.base[i], Source::Kept(i)));
+    let new = made.iter().enumerate().map(|(i, trip)| (trip.sequence, trip.base, Source::Made(i)));
+    let mut all: Vec<(u32, i32, Source)> = staying.chain(new).collect();
+    all.sort_by_key(|&(sequence, base, source)| {
+        let order = match source {
+            Source::Kept(i) => (false, i),
+            Source::Made(i) => (true, i),
+        };
+        (sequence, base, order)
+    });
+    all.into_iter().map(|(_, _, source)| source).collect()
 }
