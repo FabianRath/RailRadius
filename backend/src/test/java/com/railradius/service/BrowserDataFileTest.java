@@ -96,6 +96,8 @@ class BrowserDataFileTest {
             write(server.served(), region, file);
             Path unpacked = packAndUnpack(file);
             assertSameButForPlaces(unpacked, file);
+            // Also the engine's order of content is the server's: the unpacker numbers stations and trips itself (#486)
+            assertThat(packSmallAndUnpack(file)).hasSameBinaryContentAs(unpacked);
             TransitGraph browser = TransitGraph.withToday(GtfsTestFixtures.TODAY);
             BrowserDataReader.serve(browser, BrowserDataReader.read(unpacked));
             String name = combination + "." + region.name();
@@ -345,6 +347,14 @@ class BrowserDataFileTest {
         Path unpacked = file.resolveSibling(file.getFileName() + ".unpacked");
         GtfsTestFixtures.nativeEngine().pack(file, packedPath(file));
         GtfsTestFixtures.nativeEngine().unpack(packedPath(file), unpacked);
+        return unpacked;
+    }
+
+    private static Path packSmallAndUnpack(Path file) {
+        Path packed = file.resolveSibling(file.getFileName() + ".pack");
+        Path unpacked = file.resolveSibling(file.getFileName() + ".unpacked-pack");
+        GtfsTestFixtures.nativeEngine().packSmall(file, packed);
+        GtfsTestFixtures.nativeEngine().unpackSmall(packed, unpacked);
         return unpacked;
     }
 
