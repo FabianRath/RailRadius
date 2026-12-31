@@ -17,6 +17,8 @@ const OTHER: usize = DAY_KINDS + 12;
 // A feed's calendar holds a few years at most
 const MOST_WEEKS: usize = 1 << 11;
 const TRAITS: usize = 15;
+// So many of the patterns that took an older one's place are candidates
+const SUCCESSORS: usize = 6;
 const MOST_OTHERS: usize = 1000;
 const NEAR_SECONDS: i32 = 7 * 60;
 const STATION_RECENT: usize = 12;
@@ -106,7 +108,7 @@ pub fn to_set(days: &Days, from: i32, first: i32) -> Set {
 }
 
 #[inline(never)]
-pub fn to_days(set: &[u64], from: i32) -> Days {
+fn to_days(set: &[u64], from: i32) -> Days {
     let mut days = Days::default();
     for day in (0..64 * set.len()).filter(|&day| has(set, day)) {
         let day = from + day as i32;
@@ -120,11 +122,16 @@ pub fn to_days(set: &[u64], from: i32) -> Days {
 
 /// What an update knows of its trips' days in the older file.
 pub struct Older {
+    /// The older file's patterns, the days that have passed cut off.
     pub patterns: Patterns,
-    pub of: Vec<u16>, // each trip's, or NO_PATTERN
-    pub known: Vec<bool>, // the trips whose days are told already
-    pub usual: Vec<bool>, // whether the others may be as usual
-    pub ends: Vec<usize>, // the day after the last one of each feed there
+    /// Each trip's there, or `NO_PATTERN` for a trip that had none to take over.
+    pub of: Vec<u16>,
+    /// The trips whose days the update has told already.
+    pub known: Vec<bool>,
+    /// The new trips, which take a gone one's days most of the time.
+    pub usual: Vec<bool>,
+    /// The day after the last one of each feed's older trips.
+    pub ends: Vec<usize>,
     pub now: Now,
 }
 
@@ -301,15 +308,19 @@ impl Told {
             let candidate = self.consider(trip, c.trip_days[other as usize]);
             candidate.near = candidate.near.min((seconds / 60) as u8);
         }
-        if let Some(older) = self.older.take() {
-            if older.of[trip] != NO_PATTERN {
-                for &days in older.now.of(self.around.feed, older.of[trip]).iter().take(6) {
-                    self.consider(trip, days);
-                }
-            }
-            self.older = Some(older);
-        }
+        self.consider_successors(trip);
         self.near = self.candidates.len();
+    }
+
+    /// In an update, a trip that had other days is a candidate for what those days have become for other trips.
+    fn consider_successors(&mut self, trip: usize) {
+        let Some(older) = self.older.take() else { return };
+        if older.of[trip] != NO_PATTERN {
+            for &days in older.now.of(self.around.feed, older.of[trip]).iter().take(SUCCESSORS) {
+                self.consider(trip, days);
+            }
+        }
+        self.older = Some(older);
     }
 
     /// Adds what was used last at the trip's ends and in the feed.
@@ -346,6 +357,7 @@ impl Told {
         let first = u32::from(self.group.is_empty());
         let in_group = self.group.len().min(7) as u32;
         self.traits.clear();
+        // In an update: the trip's older days, what they have become for others, their feed's end, and whether new
         let older = self.older.as_ref().filter(|older| older.of[trip] != NO_PATTERN).map(|older| {
             let now = older.now.of(feed, older.of[trip]);
             (older.patterns.get(usize::from(older.of[trip])), now, older.ends[feed], u32::from(older.usual[trip]))
@@ -435,6 +447,8 @@ impl Told {
                 ]
             };
             self.traits.extend(traits.map(|number| number as u16));
+            // A republished timetable mostly keeps a train's days and runs it longer: how the candidate differs from
+            // the older days before their feed's end, and whether other trips' days became it, speak for it
             self.traits.push(older.map_or(0, |(before, now, end, usual)| {
                 let place = now.iter().position(|&other| other == candidate.days).unwrap_or(6).min(6) as u32;
                 1 + (differ(set, before, end) | place << 2 | usual << 5 | u32::from(further) << 6)
@@ -505,8 +519,8 @@ impl Told {
 
 /// Tells the days of one trip after the other.
 pub struct Teller {
-    pub told: Told,
-    pub weeks: day_sets::Teller,
+    told: Told,
+    weeks: day_sets::Teller,
     choices: [Choice<TRAITS>; 2],
     monday: i32, // the epoch day the sets begin with
 }
@@ -576,6 +590,7 @@ impl Teller {
             let feed = told.around.feed;
             let (first, last) =
                 (told.recent_first[told.around.first as usize], told.recent_last[told.around.last as usize]);
+            // A new pattern of a trip that had days is mostly those days, longer
             let older = told.older.as_ref().filter(|older| older.of[trip] != NO_PATTERN);
             let older = older.map(|older| (older.patterns.get(usize::from(older.of[trip])), older.ends[feed]));
             let set = weeks.tell(
@@ -643,7 +658,8 @@ impl Teller {
         Teller { told, weeks, choices: [Choice::<TRAITS>::new(), Choice::<TRAITS>::new()], monday }
     }
 
-    /// The days of the trips not known. truth: each trip's, when packing.
+    /// The days of the trips not known. The known ones are gone through as well, sequence by sequence, so that the
+    /// models know them as they know the trips they tell. `truth` answers each trip's days, when packing.
     #[inline(never)]
     pub fn others<'t, B: Bits>(&mut self, m: &mut Model<B>, c: &mut Timetable, truth: impl Fn(usize) -> &'t [u64]) {
         let trips = c.trip_sequence.len();
@@ -677,7 +693,7 @@ impl Teller {
 }
 
 impl Told {
-    /// Enough of `look` for `learn`, where nothing is told.
+    /// Enough of `look` for `learn`, where nothing is told: a sequence without any trip to tell is most of them.
     fn look_shortly(&mut self, c: &Timetable, trip: usize) {
         let sequence = c.trip_sequence[trip];
         if trip == 0 || c.trip_sequence[trip - 1] != sequence { self.group.clear(); }

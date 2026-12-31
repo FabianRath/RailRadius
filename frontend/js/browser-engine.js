@@ -3,8 +3,8 @@
 // instead.
 import { askBrowserData, countBrowserSearch, fetchBrowserData, fetchRideJourney } from './api.js';
 import {
-    ENGINE_SEARCH_TIMEOUT_MS, PACKED_LOAD_TIMEOUT_MS, engineWaitMs, matchesServer, mayRunEngine, maxJourneyMinutesOf, stationsOfRows,
-    timeLimited, wantsPackedTimetable
+    ENGINE_SEARCH_TIMEOUT_MS, PACKED_LOAD_TIMEOUT_MS, engineWaitMs, matchesServer, mayRunEngine, maxJourneyMinutesOf,
+    stationsOfRows, timeLimited, wantsPackedTimetable
 } from './engine-rules.js';
 import { mainStation } from './city-rules.js';
 import { hasCoordinates, readStored, store } from './util.js';

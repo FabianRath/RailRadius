@@ -5,11 +5,13 @@
 //!
 //! Both sides build one timetable of both files (stations and stop sequences: the older one's, then the new ones), fill
 //! it in, and drop what is gone; [`order::into_file`](super::order::into_file) then puts it into the file's order.
+//! [`code`] names the phases. Each runs both ways, as every model does: the packer also has a [`Truth`], the newer
+//! timetable in the numbers of the timetable of both, and asks it what to tell; the unpacker's is empty.
 //!
-//! The file: magic, the versions (as the packed file's), a checksum of the older file and one of the newer, then one
-//! stream.
+//! The file: magic, the versions (as the packed file's), a checksum of the older file and one of the newer, whether a
+//! trip of the newer one runs every day, then one stream.
 
-/// Rows of up to four numbers that together are a context each.
+/// Rows of up to four numbers that together are a context each, as [`ask`] takes them.
 macro_rules! rows {
     ($(($($number:expr),+)),+ $(,)?) => { [$({
         let given = [$($number as u32),+];
@@ -19,20 +21,20 @@ macro_rules! rows {
     }),+] };
 }
 
-/// One decision, predicted by such contexts: here, as each would take its code where it is asked.
 mod kept;
 mod packer;
 mod sequences;
+mod staying;
 mod stations;
 mod text;
 mod trips;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::UPDATE_KINDS;
 use super::choice::{Choice, HASHED};
 use super::coder::{Bits, LEAST_LINE_BITS, MOST_LINE_BITS, Model, Pack, Unpack};
-use super::day_sets::{Around, Patterns, Set, has};
+use super::day_sets::{self, Around, Patterns, Set, has};
 use super::days::{self, NO_PATTERN, Now, Older, differ, hash_of, to_set};
 use super::order::{self, feeds, with_trips};
 use super::places::Places;
@@ -43,10 +45,11 @@ use super::timetable::{NO_TIME, Timetable, bits};
 use super::{VERSION, lookups, sequences as packed_sequences, stations as packed_stations};
 use crate::quick::{self, checksum};
 
-use kept::{OldTrips, OlderFile, Staying};
+use kept::{Known, OldTrips, OlderFile};
 use packer::{Truth, feeds_now, matching, new_trips};
 use sequences::Sequences;
-use stations::Stations;
+use stations::{Numbers, Stations};
+use staying::Staying;
 use text::text;
 
 const MAGIC: &[u8; 4] = b"RRPU";
@@ -57,18 +60,10 @@ const FEED: usize = UPDATE_KINDS + 4;
 const STATION: usize = UPDATE_KINDS + 5;
 const TEXT: usize = UPDATE_KINDS + 6;
 
-const DAY_SECONDS: i32 = 86_400;
-/// `PastDays.MAX_KEPT`.
-const MAX_KEPT: i32 = 4;
-/// Among so many of a feed's patterns one is looked for that takes an older one's place.
-const FEED_LISTED: usize = 48;
-const TRAITS: usize = 7;
-
 /// One with a table that suits the region's size.
 fn model_for<B: Bits>(old: &Timetable, end: B) -> Model<B> {
     Model::with_lines(end, ((old.trip_sequence.len() as u32 | 1).ilog2() + 2).clamp(LEAST_LINE_BITS, MOST_LINE_BITS))
 }
-
 
 /// A browser timetable file as both sides of an update take it, and whether it has trips that run every day.
 fn prepared(file: &[u8]) -> Result<(Timetable, bool), String> {
@@ -126,10 +121,13 @@ pub fn apply(old: &[u8], update: &[u8]) -> Result<Vec<u8>, String> {
     Ok(new)
 }
 
+/// One decision, predicted by such contexts: here, as each place that asks would take its own copy of the hashing.
 #[inline(never)]
 fn ask<B: Bits>(m: &mut Model<B>, kind: usize, node: u32, bit: u32, rows: &[[u32; 4]], choice: u32) -> u32 {
     let mut contexts = [0; 8];
-    for (context, row) in contexts.iter_mut().zip(rows) { *context = context!(row[0], row[1], row[2], row[3]); }
+    for (context, row) in contexts.iter_mut().zip(rows) {
+        *context = context!(row[0], row[1], row[2], row[3]);
+    }
     m.decide(kind, node, bit, &contexts[..rows.len()], choice)
 }
 
@@ -137,15 +135,20 @@ fn log(number: u32) -> u32 {
     u32::BITS - number.leading_zeros()
 }
 
+/// The update, told from the older timetable: answers the newer one when unpacking, nothing when packing.
 fn code<B: Bits>(m: &mut Model<B>, old: &Timetable, truth: &Truth, today: i32) -> Timetable {
     let new = &truth.new;
     let today = m.number(TEXT, today as u32, &[context!(2)], 0) as i32;
-    let mut c = Timetable { ids: old.ids.clone(), names: old.names.clone(), countries: old.countries.clone(),
+    let mut c = Timetable {
+        ids: old.ids.clone(),
+        names: old.names.clone(),
+        countries: old.countries.clone(),
         latitudes: old.latitudes.clone(),
         longitudes: old.longitudes.clone(),
         change_minutes: old.change_minutes.clone(),
         check_in_minutes: old.check_in_minutes.clone(),
-        ..Default::default() };
+        ..Default::default()
+    };
     for (block, (before, new)) in c.copied.iter_mut().zip(old.copied.iter().zip(&new.copied)) {
         *block = text(m, before, new);
     }
@@ -154,7 +157,7 @@ fn code<B: Bits>(m: &mut Model<B>, old: &Timetable, truth: &Truth, today: i32) -
     let mut sequences = sequences::known::<B>(&mut c, old, new, &stations);
     let feeds = sequences::feeds(m, &mut c, old, new, &sequences);
     let mut before = kept::old_trips(m, &c, old, new, &sequences.now, feeds, today);
-    let staying = kept::staying(m, &c, old, new, &sequences, &mut before, feeds);
+    let staying = staying::staying(m, &c, old, new, &sequences, &mut before, feeds);
     let has_kept = sequences::moved_feeds(m, &mut c, new, &sequences, &before.trips, &staying.kept);
     let so_far = sequences::new_sequences(m, &mut c, new, &mut sequences, &mut stations, &has_kept, feeds);
     stations::rest_of_stations(m, &mut c, old, truth, &mut stations, so_far);
