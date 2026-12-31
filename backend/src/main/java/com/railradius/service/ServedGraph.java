@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -21,22 +22,25 @@ import java.util.stream.Stream;
  * @param tripInfos train number, headsign and operator of each store trip
  * @param feeds how long each feed runs, sorted by source
  * @param lines what the network reach rides: the store's trips and the lines without timetable (#297)
+ * @param cities the cities that are one start (#423); a city is not among the stations
  */
 record ServedGraph(Map<String, Station> stations, TripInfos tripInfos, TimetableStore store, List<FeedTimespan> feeds,
-                   StationSearchIndex.Index searchIndex, LineNetwork lines) {
+                   StationSearchIndex.Index searchIndex, LineNetwork lines, Cities cities) {
 
     static final ServedGraph EMPTY = empty(TimetableStore.empty());
 
     private static ServedGraph empty(TimetableStore store) {
         return new ServedGraph(Map.of(), TripInfos.EMPTY, store, List.of(), StationSearchIndex.Index.EMPTY,
-                LineNetwork.timetabled(store));
+                LineNetwork.timetabled(store), Cities.NONE);
     }
 
     /**
      * @param lines on the store of data
      * @param localizer gives the names the page shows (#205), which find their station too
+     * @param movedStations the station each old ID stands for ({@link MovedStations})
      */
-    static ServedGraph of(BinaryCacheStore.BinaryCacheData data, LineNetwork lines, StationNameLocalizer localizer) {
+    static ServedGraph of(BinaryCacheStore.BinaryCacheData data, LineNetwork lines, StationNameLocalizer localizer,
+                          Map<String, String> movedStations) {
         Map<String, Station> stations = new HashMap<>();
         data.stations().forEach(station -> stations.put(station.getId(), station));
         TimetableStore store = data.store();
@@ -49,24 +53,33 @@ record ServedGraph(Map<String, Station> stations, TripInfos tripInfos, Timetable
             searchNames.add(station.getName());
             translatedNames.put(stopId, searchNames);
         });
-        addShownNames(translatedNames, stations.values(), lines, localizer);
+        Cities cities = Cities.of(new CityRules(), stations, store, movedStations);
+        addShownNames(translatedNames, stations.values(), lines, cities, localizer);
         return new ServedGraph(Collections.unmodifiableMap(stations), data.tripInfos(), store, data.feeds(),
-                StationSearchIndex.build(stations.values(), translatedNames, lines), lines);
+                StationSearchIndex.build(stations.values(), translatedNames, lines, cities), lines, cities);
     }
 
     private static void addShownNames(Map<String, Set<String>> searchNames, Collection<Station> stations,
-                                      LineNetwork lines, StationNameLocalizer localizer) {
-        List<Station> named = Stream.concat(stations.stream(), lines.addedStations().stream()).toList();
+                                      LineNetwork lines, Cities cities, StationNameLocalizer localizer) {
+        List<Station> named = Stream.of(stations.stream(), lines.addedStations().stream(),
+                cities.all().stream().map(City::place)).flatMap(Function.identity()).toList();
         for (String language : localizer.languages()) {
             localizer.names(named, language).forEach((stopId, name) -> searchNames.merge(stopId, Set.of(name),
                     (known, added) -> Stream.concat(known.stream(), added.stream()).collect(Collectors.toSet())));
         }
     }
 
-    /** The station, also one only lines without timetable serve; null for an unknown one. */
+    /** The station, also one only lines without timetable serve, or the city's place; null for an unknown ID. */
     Station station(String stopId) {
         Station station = stations.get(stopId);
-        return station != null ? station : lines.addedStation(stopId).orElse(null);
+        if (station != null) return station;
+        return lines.addedStation(stopId).or(() -> cities.find(stopId).map(City::place)).orElse(null);
+    }
+
+    /** The IDs of the stations a search from the start begins at: all of a city's, else the start itself. */
+    List<String> startStationIds(String startId) {
+        return cities.find(startId).map(city -> city.stations().stream().map(Station::getId).toList())
+                .orElse(List.of(startId));
     }
 
     /** Empty for a trip the graph has no info of. */

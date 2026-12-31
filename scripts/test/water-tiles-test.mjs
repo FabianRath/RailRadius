@@ -2,46 +2,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { waterMask, waterTilesOver } from '../lib/water-tiles.mjs';
+import { square, vectorTile } from './mvt-fixture.mjs';
 
-const EXTENT = 4096;
 const TILE = { z: 6, x: 34, y: 20 };
 // 64 x 64 cells of 1 km over the tile
 const GRID = { left: TILE.x / 64, top: TILE.y / 64, cell: 1 / 64 / 64, width: 64, height: 64, cellKm: 1 };
 
-function varint(number) {
-    const bytes = [];
-    for (; number > 127; number = Math.floor(number / 128)) bytes.push(number % 128 + 128);
-    return [...bytes, number];
-}
-const message = (field, content) => [...varint(field * 8 + 2), ...varint(content.length), ...content];
-const text = (field, string) => message(field, [...new TextEncoder().encode(string)]);
-const zigzag = number => number < 0 ? -2 * number - 1 : 2 * number;
-
-/** A closed ring through the points, in cells of GRID, as vector tile commands; pen: where the last one ended. */
-function ringCommands(points, pen) {
-    const steps = points.map(([x, y]) => {
-        const to = [x * EXTENT / 64, y * EXTENT / 64];
-        const step = [zigzag(to[0] - pen[0]), zigzag(to[1] - pen[1])];
-        [pen[0], pen[1]] = to;
-        return step;
-    });
-    return [9, ...steps[0], (points.length - 1) * 8 + 2, ...steps.slice(1).flat(), 15];
-}
-
-/** areas: { kind, rings } with the class of the water and rings of points in cells. */
-function tileOf(areas, layer = 'water') {
-    const features = areas.map(({ rings }, index) => {
-        const pen = [0, 0];
-        const geometry = rings.flatMap(ring => ringCommands(ring, pen)).flatMap(varint);
-        return message(2, [...varint(8), 1, ...message(2, [0, index]), ...varint(24), 3, ...message(4, geometry)]);
-    });
-    const content = [...text(1, layer), ...features.flat(), ...text(3, 'class'),
-        ...areas.flatMap(({ kind }) => message(4, text(1, kind))), ...varint(40), ...varint(EXTENT)];
-    return { ...TILE, bytes: new Uint8Array(message(3, content)) };
-}
-
-const square = (left, top, size) =>
-    [[left, top], [left + size, top], [left + size, top + size], [left, top + size]];
+/** areas: { kind, rings } with the class of the water and rings of points in cells of GRID. */
+const tileOf = (areas, layer) => ({ ...TILE, bytes: vectorTile(areas, layer) });
 
 function isWater(mask, column, row) {
     return mask[row * GRID.width + column] > 0;

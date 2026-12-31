@@ -157,7 +157,7 @@ class DataRefreshTest {
     @Test
     void comparisonWithAProblemHoldsTheStoreAndSaysHowToReleaseIt() {
         StoreComparison comparison = new StoreComparison(List.of("3 of 10 stations are gone"), List.of(), List.of(),
-                List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+                List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
         RefreshReport report = new RefreshReport(TODAY, "refresh", new RefreshState(Map.of()), List.of(), List.of(),
                 comparison, List.of(), List.of(), List.of());
 
@@ -427,6 +427,21 @@ class DataRefreshTest {
         // Under its new ID the station is neither gone nor new, and as many are reached from the start
         assertThat(report()).contains("Stations reached with 2 changes: 1", "Swiss Start: 3 -> 3")
                 .doesNotContain("Stations gone", "New stations");
+    }
+
+    // In the tests' cities.txt one of Ghosttown's two stations is served; Cityham's Harbour has a new ID in this store
+    @Test
+    void stationsOfACityThatAreGoneAreReportedButNotRenamedOnes() throws Exception {
+        Path served = Files.createDirectories(tempDir.resolve("served"));
+        GtfsTestFixtures.load(served, "cityham");
+        Path built = Files.createDirectories(tempDir.resolve("new"));
+        GtfsTestFixtures.loadEdited(built, "cityham", text -> text.replaceAll("\\bC3\\b", "C3N"));
+        ReflectionTestUtils.setField(refresh, "servedStore", served.resolve("gtfs-store.bin"));
+        ReflectionTestUtils.setField(refresh, "engineDirectory", "../engine/target/release");
+
+        refresh.check(TODAY);
+
+        assertThat(report()).contains("Ghosttown: cityham:GONE").doesNotContain("Cityham: ");
     }
 
     // The served store already has the start under a new ID, which the build before noted beside it

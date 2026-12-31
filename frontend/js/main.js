@@ -3,9 +3,12 @@ import { onEmptyMapClick, onStationClick, setAreasVisible } from './map-stations
 import {
     closeStationDetails, endJourney, initStationDetails, openStationDetails, sheetCover
 } from './station-details.js';
-import { initResultList, openListByItself, refreshResultList, renderIfStale } from './result-list.js';
+import {
+    initResultList, openListByItself, redrawResultList, refreshResultList, renderIfStale
+} from './result-list.js';
 import { fillStation, initSearch, isStationTyped, prefillStation, setStation, settleStation } from './search.js';
 import { applyQuery, initQueryForm } from './query-form.js';
+import { MODES } from './query.js';
 import {
     calculate, getJourney, getStation, initReachability, searchSettled, shownStart
 } from './reachability.js';
@@ -19,7 +22,7 @@ import { keepShownAddress } from './page-address.js';
 import { initPageView } from './page-view.js';
 import { initPageSwitch } from './page-switch.js';
 import { carry } from './station-carry.js';
-import { initMap, jumpToBounds, onUntimedLinesShown, whenMapIdle } from './map.js';
+import { initMap, onUntimedLinesShown, showFirstView, whenMapIdle } from './map.js';
 import { initAbout } from './about.js';
 import { applyInitialTheme, initThemeToggle } from './theme.js';
 import { initIntroHint } from './intro-hint.js';
@@ -32,7 +35,9 @@ import { boundsOfCountries } from './country-bounds.js';
 import { readDeepLink } from './deep-link.js';
 import { applyInitialLanguage, initLanguagePicker } from './language.js';
 import { getLanguage, t } from './i18n.js';
-import { setStationNames, stationName } from './station-names.js';
+import {
+    loadUntimedStationNames, setStationNames, stationName, untimedStationNamesSettled
+} from './station-names.js';
 import { initStationLabels } from './station-labels.js';
 import { coveredHomeCountry, exampleStation, guessHomeCountry } from './home-country.js';
 import { centreOf } from './region-rules.js';
@@ -111,6 +116,12 @@ function showReached(stations) {
     refreshResultList(stations);
 }
 
+/** The network reach also shows stations without timetable, whose names come only now (#297). */
+function loadNamesOfMode(mode) {
+    if (mode !== MODES.network) return;
+    loadUntimedStationNames(() => fetchStationNames(getLanguage(), true)).then(redrawResultList);
+}
+
 /** `stationId` is that of a station which came along from another page, if the search opens at one. */
 function startSearchPage(stationId) {
     initStationDetails(renderIfStale);
@@ -119,7 +130,7 @@ function startSearchPage(stationId) {
     initResultList(stopId => openStation(stopId, true));
     initIntroHint(firstPage === 'search');
     initSearch();
-    initQueryForm(setAreasVisible);
+    initQueryForm(setAreasVisible, loadNamesOfMode);
     initSearchFold();
     initReachability(settleStation, showReached, sheetCover);
     initDevAuth(openAdminPanel, closeAdminPanel);
@@ -132,22 +143,23 @@ function startSearchPage(stationId) {
         if (!station) prefillStation(exampleStation(home));
     });
     // The form may be invalid (B52), so the link's search may not run. A station that came along waits for Go
-    const searchedFromLink = linkedStation.then(station => deepLink != null && station != null
-        && calculate(station, true));
+    const searchedFromLink = deepLink
+        ? linkedStation.then(station => station != null && calculate(station, true))
+        : Promise.resolve(false);
     // Resolves once, when the page waits for the map no longer: it is there, it has failed, or the patience is over
     const mapAwaited = new Promise(waitOver => loadMap(waitOver));
-    // A search fits the view to its results, so a late coverage reply must not jump away from them
-    Promise.all([coveredCountries, homeCountry, linkedStation, searchedFromLink])
-        .then(([countries, home, station]) => {
-            const bounds = boundsOfCountries(home ? [home] : countries);
-            if (bounds && !shownStart()) jumpToBounds(bounds);
-            // After the map, so the first view keeps the bandwidth. Most visitors pick a station after the engine is
-            // ready: it loads the region searched or linked, else the first view's
-            mapAwaited.then(() => {
-                startBrowserEngine(shownStart() ?? station ?? centreOf(bounds));
-                loadAhead();
-            });
-        });
+    const homeBounds = Promise.all([coveredCountries, homeCountry])
+        .then(([countries, home]) => boundsOfCountries(home ? [home] : countries));
+    // A search fits the view to its results, so the map waits for those of a link's search instead
+    Promise.all([homeBounds, searchedFromLink]).then(([bounds]) => {
+        if (!shownStart()) showFirstView(bounds);
+    });
+    // After the map, so the first view keeps the bandwidth. Most visitors pick a station after the engine is ready: it
+    // loads the region searched or linked, else the first view's
+    Promise.all([homeBounds, linkedStation, mapAwaited]).then(([bounds, station]) => {
+        startBrowserEngine(shownStart() ?? station ?? centreOf(bounds));
+        loadAhead();
+    });
 }
 
 /** The pending /api/graph, asked once; again after a failure. */
@@ -269,6 +281,9 @@ async function fillFormFromLink({ stationId, query }) {
     }
     if (isStationTyped()) return null;
     applyQuery(query);
+    // The field, and the search that follows, name the station at once, also one without timetable
+    await untimedStationNamesSettled();
+    if (isStationTyped()) return null;
     setStation(station);
     return station;
 }

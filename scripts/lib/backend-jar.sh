@@ -15,6 +15,25 @@ check_area() {
   esac
 }
 
+# fetch <url> <file>: downloads to a .part file first, so an interrupted download is never taken for a finished one
+fetch() {
+  [[ -f "$2" ]] && return
+  echo "Downloading $1"
+  curl -fL --retry 3 -o "$2.part" "$1"
+  mv "$2.part" "$2"
+}
+
+# extract_bounds <extract>...: the tiles' bounds, the union of the extracts' header boxes (needs osmium-tool). osmium
+# merge writes no box, and Planetiler would then take the whole world, so MapLibre would ask for tiles far outside the
+# data. Cut to Web Mercator's latitudes: the planet's box reaches ±90°, which MapLibre can't project, and it then draws
+# no basemap at all (#104)
+extract_bounds() {
+  local extract
+  for extract; do osmium fileinfo -g header.boxes "$extract"; done | tr -d '()\r' | awk -F, '
+    NR == 1 || $1 < w { w = $1 } NR == 1 || $2 < s { s = $2 } NR == 1 || $3 > e { e = $3 } NR == 1 || $4 > n { n = $4 }
+    END { m = 85.0511; print w "," (s < -m ? -m : s) "," e "," (n > m ? m : n) }'
+}
+
 # The path as Java reads it: with its drive letter on Windows
 native_path() { cygpath -m "$1" 2> /dev/null || echo "$1"; }
 

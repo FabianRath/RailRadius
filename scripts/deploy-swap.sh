@@ -45,7 +45,7 @@ health_timeout=${DEPLOY_HEALTH_TIMEOUT:-60}
 poll_seconds=${DEPLOY_POLL_SECONDS:-2}
 # The base map, about 11 GB: moved where the others are copied, and only one old copy of it is kept
 base_tiles=base-tiles.pmtiles
-data_files="gtfs-store.bin moved-stations.tsv rail-tracks.bin rail-tiles.pmtiles untimed-lines.json station-names.json water-mask.bin $base_tiles"
+data_files="gtfs-store.bin moved-stations.tsv rail-tracks.bin rail-tiles.pmtiles untimed-lines.json station-names.json water-mask.bin graph-layout.tsv.gz $base_tiles"
 # The refresh runs as a user of its own, who must not be able to install code
 refreshed_files="gtfs-store.bin gtfs-store.bin.build.json moved-stations.tsv"
 # Root's, as provision.sh installs it, like the folder it is in

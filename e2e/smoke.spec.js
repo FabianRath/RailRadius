@@ -3,7 +3,7 @@
 // MapLibre. Alpha Central reaches Beta City with one change (backend/src/test/resources/gtfs-mini/README.md).
 import { expect, test } from '@playwright/test';
 import {
-    DESTINATION, engineLoaded, expectMap, expectStationsReached, holdBack, JOURNEY_URL, openForm,
+    DESTINATION, engineLoaded, expectMap, expectStationsReached, holdBack, JOURNEY_URL, MAP_HOST, openForm,
     openJourneyToDestination, openPage, searchFromStart, searchOnServer, START_ID, START_NAME, STREAM_PATH,
     watchSearches
 } from './helpers.js';
@@ -331,6 +331,36 @@ test('the changes go up to 10, which a phone shows whole', async ({ page }) => {
     await expectNoWiderThanTheScreen(page);
 });
 
+test('a search whose helper thread stops goes to the server at once', async ({ page }) => {
+    const seen = watchSearches(page);
+    const warnings = [];
+    page.on('console', message => { if (message.type() === 'warning') warnings.push(message.text()); });
+    // The mini data is too small for the helpers to get work, so this engine hands one a thread that isn't there, which
+    // stops it as an error in a search would, and waits for it forever
+    await page.route('**/engine/engine.js', async route => {
+        const response = await route.fetch();
+        const loader = await response.text();
+        const ready = 'wasm.use_threads(threads);';
+        expect(loader).toContain(ready);
+        await route.fulfill({ response, body: loader.replace(ready, `${ready}
+            wasm = { ...wasm, search() {
+                helpers.spawn(0);
+                Atomics.wait(new Int32Array(memory.buffer), 0, 0);
+            } };`).replace('const { exports: wasm } =', 'let { exports: wasm } =') });
+    });
+    const loaded = engineLoaded(page);
+    await openPage(page);
+    await loaded;
+
+    await searchFromStart(page);
+    // Within expect's 5 s, not the 30 s an engine may take
+    await expectStationsReached(page);
+
+    expect(warnings.join()).toContain('A helper of the browser engine stopped');
+    expect(seen.stream).toBeGreaterThan(0);
+    expect(seen.browser).toBe(0);
+});
+
 test('a search the browser engine has outdated data for goes to the server', async ({ page }) => {
     const loaded = engineLoaded(page);
     const seen = watchSearches(page);
@@ -495,9 +525,6 @@ test('a visitor over the search limit reads how long to wait', async ({ page }) 
     await expect(page.locator('#statusMessage')).toContainText('try again in 42 s');
 });
 
-// The map's style, tiles and fonts
-const MAP_HOST = 'https://tiles.openfreemap.org/**';
-
 /** The list that opened by itself holds the destination, whose journey opens. */
 async function expectListedJourney(page) {
     await expect(page.locator('#mapNotice')).toBeVisible();
@@ -508,7 +535,7 @@ async function expectListedJourney(page) {
 test('with the map host blocked, a shared link lists what it reaches and opens a journey', async ({ page }) => {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.route(MAP_HOST, route => route.abort());
+    await page.route(`${MAP_HOST}/**`, route => route.abort());
 
     await openForm(page, `/?from=${START_ID}&transfers=2`);
 

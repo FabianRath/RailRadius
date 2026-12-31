@@ -2,7 +2,8 @@
 // it answers { id, type: 'round', rows } per round of a search (the engine's rows of numbers, handed over without a
 // copy; their stations are the ones a load answers, as JSON), then { id, type: 'done', result } or
 // { id, type: 'failed', message, download }. It holds one region's timetable at a time (#258): a load replaces the one
-// before.
+// before. Each of the engine's helper threads comes as { type: 'helper', port }, on which the helper says that it
+// stopped (#473): this worker then waits for it forever.
 // Without a built engine (frontend/engine/, scripts/engine.sh) the import fails and the page searches on the server.
 import { load } from '../engine/engine.js';
 import { contentVersionOf } from './engine-rules.js';
@@ -44,7 +45,8 @@ async function loadTimetable({ path, today }) {
 async function loadEngine() {
     const bytes = await fetchBytes(ENGINE_URL);
     engineVersion = await contentVersionOf(bytes);
-    ({ exports: engine, threads } = await load(bytes));
+    ({ exports: engine, threads } = await load(bytes,
+        { watchHelper: port => postMessage({ type: 'helper', port }, [port]) }));
 }
 
 /** A failure is marked as the download's: the engine is fine, and a later load asks again. */

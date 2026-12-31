@@ -44,7 +44,7 @@ class EngineLimits {
             if (!mode.hasTimes()) continue;
             for (SearchHorizon horizon : SearchHorizon.values()) {
                 Step<Void> check = Step.start("store-check-" + mode + "-" + horizon, () -> {
-                    engine.timetable(store, mode, horizon, todayEpochDay).close();
+                    engine.timetable(store, Cities.NONE, mode, horizon, todayEpochDay).close();
                     return null;
                 });
                 checks.add(check);

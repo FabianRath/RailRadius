@@ -41,7 +41,7 @@ public class StationSearchIndex {
      * Searchable stations best connected first, and the words of their names. The first liveCount stations have a live
      * train; after them come those only an expired feed's trains leave, which only the modes that ride those trains
      * search (#280), up to timedCount; and last those only lines without timetable serve, which only the network reach
-     * searches (#297).
+     * searches (#297). A city that is a start (#423) stands among them as a station with its stations' next ones.
      * @param nextStations how many next stations each station with a live train has
      */
     record Index(List<Station> ranked, StationWordIndex words, int[] nextStations, int liveCount, int timedCount) {
@@ -53,15 +53,18 @@ public class StationSearchIndex {
 
     private record RankedStation(Station station, int nextStationCount) {}
 
-    /** The index of these stations, by the variants of their names and translated names. */
-    static Index build(Collection<Station> stations, Map<String, Set<String>> translatedNames, LineNetwork lines) {
+    /** The index of these stations and the cities, by the variants of their names and translated names. */
+    static Index build(Collection<Station> stations, Map<String, Set<String>> translatedNames, LineNetwork lines,
+                       Cities cities) {
         TimetableStore store = lines.store();
-        Map<Boolean, List<Station>> byLive = stations.stream()
+        ToIntFunction<Station> liveNext = ofStart(cities, store::nextStationCount);
+        ToIntFunction<Station> theoreticalNext = ofStart(cities, stopId -> store.stations().indexOf(stopId).stream()
+                .map(store::theoreticalNextStationCount).findFirst().orElse(0));
+        Map<Boolean, List<Station>> byLive = Stream.concat(cities.all().stream().map(City::place), stations.stream())
                 .filter(s -> s.getName() != null)
-                .collect(Collectors.partitioningBy(s -> store.nextStationCount(s.getId()) > 0));
-        List<Station> live = bestConnectedFirst(byLive.get(true), s -> store.nextStationCount(s.getId()));
-        List<Station> expiredOnly = bestConnectedFirst(byLive.get(false), s -> store.stations().indexOf(s.getId())
-                .stream().map(store::theoreticalNextStationCount).findFirst().orElse(0));
+                .collect(Collectors.partitioningBy(s -> liveNext.applyAsInt(s) > 0));
+        List<Station> live = bestConnectedFirst(byLive.get(true), liveNext);
+        List<Station> expiredOnly = bestConnectedFirst(byLive.get(false), theoreticalNext);
         List<Station> ranked = Stream.of(live, expiredOnly, lines.addedStations()).flatMap(List::stream).toList();
         // Folding and romanizing every name is most of the index's work
         StationWordIndex words = StationWordIndex.of(
@@ -70,16 +73,24 @@ public class StationSearchIndex {
         log.info("Station search index built: {} stations ({} only in the theoretical network, {} only on "
                         + "lines without timetable), {} words", ranked.size(), expiredOnly.size(),
                 lines.addedStations().size(), words.words().size());
-        int[] nextStations = live.stream().mapToInt(s -> store.nextStationCount(s.getId())).toArray();
+        int[] nextStations = live.stream().mapToInt(liveNext).toArray();
         return new Index(ranked, words, nextStations, live.size(), live.size() + expiredOnly.size());
     }
 
-    /** The stations with a next station, most next stations first. */
+    /** A station's count as a start's: a city has its stations' together, so it comes before each of them. */
+    private static ToIntFunction<Station> ofStart(Cities cities, ToIntFunction<String> ofStation) {
+        return start -> cities.find(start.getId())
+                .map(city -> city.stations().stream().map(Station::getId).mapToInt(ofStation).sum())
+                .orElseGet(() -> ofStation.applyAsInt(start.getId()));
+    }
+
+    /** The stations with a next station, most next stations first, of equal ones a city. */
     private static List<Station> bestConnectedFirst(List<Station> stations, ToIntFunction<Station> nextStationCount) {
         return stations.stream()
                 .map(station -> new RankedStation(station, nextStationCount.applyAsInt(station)))
                 .filter(ranked -> ranked.nextStationCount() > 0)
                 .sorted(Comparator.comparingInt(RankedStation::nextStationCount).reversed()
+                        .thenComparing(ranked -> !ranked.station().getId().startsWith(City.ID_PREFIX))
                         .thenComparing(ranked -> ranked.station().getId()))
                 .map(RankedStation::station)
                 .toList();

@@ -63,12 +63,8 @@ final class NodeColumns {
 
     /** Marks the nodes with these IDs for a copy. */
     void want(IdSet set, int copy) {
-        if (count == 0) return;
-        int node = 0;
-        for (int i = set.firstFrom(ids[0]); i < set.size() && set.get(i) <= ids[count - 1]; i++) {
-            long id = set.get(i);
-            while (ids[node] < id) node++;
-            if (ids[node] == id) want(node, copy);
+        for (int node = 0; node < count; node++) {
+            if (set.contains(ids[node])) want(node, copy);
         }
     }
 

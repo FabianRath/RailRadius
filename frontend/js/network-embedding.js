@@ -120,7 +120,7 @@ function project(distances, size, index, axis) {
 }
 
 /** Scales by the median link: long lines would make the mean too long and squash the dense parts. */
-function scaleToLinkDistance({ offsets, neighbours }, x, y, linkDistance) {
+export function scaleToLinkDistance({ offsets, neighbours }, x, y, linkDistance) {
     const lengths = [];
     for (let node = 0; node < x.length; node++) {
         for (let edge = offsets[node]; edge < offsets[node + 1]; edge++) {

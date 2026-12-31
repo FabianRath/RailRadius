@@ -278,6 +278,82 @@ test('"show more" gives the rows shown the names that have loaded since', async 
     await expect(names.last()).toHaveText('Last');
 });
 
+// A station only a line without timetable serves (#297): the mini data has none, so the server's answers are made up
+const UNTIMED = { id: 'osm:1', name: 'Мост', country: 'RS', latitude: 48.21, longitude: 16.1, connections: 1 };
+const UNTIMED_REACHED = { stopId: UNTIMED.id, stopName: UNTIMED.name, transfers: 0, untimed: true };
+const UNTIMED_NAMES = '**/api/station-names?*untimed=true';
+
+/** Chooses the network in its dropdown. */
+async function chooseMode(page, mode) {
+    await page.locator('#networkToggle').click();
+    await page.locator(`input[name="networkMode"][value="${mode}"]`).check();
+    await page.keyboard.press('Escape');
+}
+
+test('the names of stations without timetable are asked for when the network reach is chosen', async ({ page }) => {
+    await streamStations(page, [UNTIMED_REACHED]);
+    let asked = 0;
+    let answerNames;
+    const namesAnswered = new Promise(resolve => { answerNames = resolve; });
+    await page.route(UNTIMED_NAMES, async route => {
+        asked++;
+        // The first request fails
+        if (asked === 1) return route.abort();
+        await namesAnswered;
+        return route.fulfill({ json: { [UNTIMED.id]: 'Most' } });
+    });
+    await openPage(page);
+    await searchFromStart(page);
+    await expectStationsReached(page);
+    expect(asked).toBe(0);
+
+    const failed = page.waitForEvent('requestfailed', request => request.url().includes('untimed=true'));
+    await chooseMode(page, 'network');
+    await failed;
+    await chooseMode(page, 'live');
+    await chooseMode(page, 'network');
+    // A search before the names are there: its list is written again when they come
+    await page.locator('#calculateBtn').click();
+    await page.locator('#resultsSection').click();
+    const names = page.locator('#resultListRows .result-name');
+    await expect(names).toHaveText([UNTIMED.name]);
+    answerNames();
+    await expect(names).toHaveText(['Most']);
+
+    await chooseMode(page, 'theoretical');
+    await chooseMode(page, 'network');
+    expect(asked).toBe(2);
+});
+
+test('a link to the network reach names its station without timetable and the search matches', async ({ page }) => {
+    await streamStations(page, [{ ...UNTIMED_REACHED, stopId: 'osm:2', stopName: 'Нови Сад' }]);
+    await page.route('**/api/stations/osm%3A1', route => route.fulfill({ json: UNTIMED }));
+    await page.route('**/api/stations/search?*', route => route.fulfill({ json: [UNTIMED] }));
+    let answerNames;
+    const namesAnswered = new Promise(resolve => { answerNames = resolve; });
+    let asked = 0;
+    await page.route(UNTIMED_NAMES, async route => {
+        asked++;
+        await namesAnswered;
+        await route.fulfill({ json: { 'osm:1': 'Most', 'osm:2': 'Novi Sad' } });
+    });
+    const stationAnswered = page.waitForResponse('**/api/stations/osm%3A1');
+    await openPage(page, `/?from=${UNTIMED.id}&transfers=2&mode=network`);
+    await stationAnswered;
+    const field = page.locator('#searchInput');
+    await expect(field).toHaveValue('');
+
+    answerNames();
+
+    await expect(field).toHaveValue('Most');
+    await expectStationsReached(page);
+    await page.locator('#resultsSection').click();
+    await expect(page.locator('#resultListRows .result-name')).toHaveText(['Novi Sad']);
+    await field.fill('Mos');
+    await expect(page.locator('#stationResults .station-item')).toContainText('Most');
+    expect(asked).toBe(1);
+});
+
 test('the list is sorted by journey time, or by changes', async ({ page }) => {
     // The mini trains' fastest stations are also those with the fewest changes, so two made up ones
     const stations = [

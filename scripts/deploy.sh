@@ -8,7 +8,8 @@
 #   scripts/deploy.sh frontend   frontend/ as tracked in git, plus the browser engine built into frontend/engine/,
 #                                its text, engine and binary files also in Brotli (.br, #476)
 #   scripts/deploy.sh data       backend/data/: rail-tracks.bin, rail-tiles.pmtiles, untimed-lines.json,
-#                                station-names.json and build info, and water-mask.bin (scripts/water-mask.mjs);
+#                                station-names.json and build info, water-mask.bin (scripts/water-mask.mjs) and
+#                                graph-layout.tsv.gz (scripts/graph-layout.mjs);
 #                                also the base map's base-tiles.pmtiles (#482), if it is here and the server's is
 #                                another. It is about 11 GB: after a break, the same command goes on where it stopped
 #   scripts/deploy.sh store      backend/data/gtfs-store.bin and its build info. Only with a jar that reads another
@@ -33,7 +34,7 @@ incoming=/var/lib/railradius-deploy/incoming
 swap=/usr/local/sbin/railradius-deploy-swap
 served=/opt/railradius/data
 data=${RAILRADIUS_DATA_DIR:-backend/data}
-map_files="rail-tracks.bin rail-tiles.pmtiles untimed-lines.json station-names.json water-mask.bin"
+map_files="rail-tracks.bin rail-tiles.pmtiles untimed-lines.json station-names.json water-mask.bin graph-layout.tsv.gz"
 data_files="gtfs-store.bin $map_files"
 # Far larger than the others, so it goes up on its own, only when it differs, and in a way that can be resumed
 base_tiles=base-tiles.pmtiles

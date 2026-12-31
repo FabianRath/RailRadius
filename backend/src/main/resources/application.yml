@@ -93,6 +93,11 @@ railradius:
     # The sea and large lakes under it, which scripts/water-mask.mjs writes. Without it the water keeps slopes
     water-mask-file: data/water-mask.bin
 
+  graph:
+    # Where the whole network's stations lie (#488), which scripts/graph-layout.mjs writes, read after each load.
+    # Without it /api/graph/layout answers 404
+    layout-file: data/graph-layout.tsv.gz
+
   rail-tiles:
     # The rail-only basemap tiles that scripts/rail-tiles.sh builds (#93), one PMTiles file (#173), served at
     # /tiles/rail/. Without it the map keeps OpenFreeMap's rail layers, which start at z8

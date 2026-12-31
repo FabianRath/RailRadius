@@ -39,37 +39,42 @@ pub struct Frequency {
     pub departures: u16,
 }
 
-/// The departures from the start that get to a station.
+/// The departures from the starts that get to a station. Two trains that leave two stations of a city in the same
+/// minute are two; of one station they count as one (#423).
 #[derive(Default)]
 pub struct Departures {
-    // Per minute of the first train's service day the days on which one leaves then
+    // Per minute of the first train's service day, start by start, the days on which one leaves there then
     days: Vec<u64>,
-    // Bits: the minutes with any
-    minutes: Vec<u64>,
+    // Bits: those with any
+    leaves: Vec<u64>,
+    // How many starts there are
+    starts: usize,
 }
 
 impl Departures {
-    fn add(&mut self, minute: usize, days: u64) {
-        if minute >= self.days.len() {
-            self.minutes.resize(minute / 64 + 1, 0);
-            self.days.resize(self.minutes.len() * 64, 0);
+    fn add(&mut self, minute: usize, start: usize, days: u64) {
+        let place = minute * self.starts + start;
+        if place >= self.days.len() {
+            self.leaves.resize(place / 64 + 1, 0);
+            self.days.resize(self.leaves.len() * 64, 0);
         }
-        self.days[minute] |= days;
-        set(&mut self.minutes, minute);
+        self.days[place] |= days;
+        set(&mut self.leaves, place);
     }
 
-    fn minutes(&self) -> impl Iterator<Item = usize> {
-        self.minutes.iter().enumerate().flat_map(|(word, &bits)| bits_of(word, bits))
+    /// The places in `days` with any.
+    fn places(&self) -> impl Iterator<Item = usize> {
+        self.leaves.iter().enumerate().flat_map(|(word, &bits)| bits_of(word, bits))
     }
 
     /// Counts what leaves on the first of the four weeks' days.
     fn count(&self, first_days: i32) -> Frequency {
         let among = ((1 << first_days) - 1) << PAST_DAYS;
         let (mut all_days, mut count) = (0, 0);
-        for minute in self.minutes() {
-            let days = self.days[minute] & among;
-            let just_before = minute.saturating_sub(SAME_DEPARTURE_MINUTES)..minute;
-            let just_left = self.days[just_before].iter().fold(0, |left, days| left | days);
+        for place in self.places() {
+            let days = self.days[place] & among;
+            let before = |minutes: usize| place.checked_sub(minutes * self.starts).map_or(0, |place| self.days[place]);
+            let just_left = (1..=SAME_DEPARTURE_MINUTES).fold(0, |left, minutes| left | before(minutes));
             all_days |= days;
             count += (days & !just_left).count_ones();
         }
@@ -93,8 +98,8 @@ impl Departures {
                 frequency = covered;
             }
         }
-        for (word, bits) in self.minutes.iter_mut().enumerate() {
-            bits_of(word, std::mem::take(bits)).for_each(|minute| self.days[minute] = 0);
+        for (word, bits) in self.leaves.iter_mut().enumerate() {
+            bits_of(word, std::mem::take(bits)).for_each(|place| self.days[place] = 0);
         }
         frequency
     }
@@ -120,7 +125,8 @@ impl Chooser {
 
     /// Lists the latest departure to each train that arrives in time, with the days on which it is that.
     fn find_departures(&mut self, round: &Round) {
-        let table = round.table;
+        let Round { table, starts, .. } = *round;
+        self.departures.starts = starts.count();
         let most_minutes = most_minutes(self.fastest_minutes).min(round.most_minutes);
         for (&(position, place), _) in
             self.places.iter().zip(&self.least_minutes).filter(|&(_, &least)| least <= most_minutes)
@@ -131,9 +137,11 @@ impl Chooser {
                 if !ride.calls_at(stop_of(place)) || ride.days & !later == 0 {
                     continue;
                 }
-                let (minute, day_shift) = start_of(round, ride.number());
+                let (departure, day_shift) = first_departure(round, ride.number());
                 let days = ride.days | days_after_the_weeks(round, ride.number(), day_shift);
-                self.departures.add(minute as usize, table.horizon.moved(days & !later, -day_shift));
+                let minute = table.departures.minute(departure) as usize;
+                let first_days = table.horizon.moved(days & !later, -day_shift);
+                self.departures.add(minute, starts.of_departure(departure), first_days);
                 later |= days;
             }
         }
@@ -157,12 +165,9 @@ fn rides_back<'a>(round: &Round<'a>, last: u32) -> impl Iterator<Item = (Ride, i
     })
 }
 
-/// The minute the ride's journey starts at, and how many service days after its first train the ride's train runs.
-fn start_of(round: &Round, ride: u32) -> (i32, i32) {
-    let start = |(_, day_shift), (ride, days): (Ride, i32)| {
-        (round.table.departures.minute(ride.departure as usize), day_shift + days)
-    };
-    rides_back(round, ride).fold((0, 0), start)
+/// The departure the ride's journey starts with, and how many service days after its first train the ride's train runs.
+fn first_departure(round: &Round, ride: u32) -> (usize, i32) {
+    rides_back(round, ride).fold((0, 0), |(_, day_shift), (ride, days)| (ride.departure as usize, day_shift + days))
 }
 
 /// The days after the four weeks on which the ride's train still takes on a journey that began within them. The search
@@ -200,12 +205,19 @@ mod tests {
     use super::*;
 
     fn frequency(departures: &[(usize, std::ops::Range<i32>)], covered_days: i32) -> (u8, u8, u16) {
-        let mut all = Departures::default();
-        for (minute, days) in departures {
-            all.add(*minute, days.clone().fold(0, |mask, day| mask | 1 << (PAST_DAYS + day)));
+        let of_one_station: Vec<_> = departures.iter().map(|(minute, days)| (*minute, 0, days.clone())).collect();
+        frequency_from(1, &of_one_station, covered_days)
+    }
+
+    /// With the start each departure leaves.
+    fn frequency_from(starts: usize, departures: &[(usize, usize, std::ops::Range<i32>)], covered_days: i32)
+                      -> (u8, u8, u16) {
+        let mut all = Departures { starts, ..Departures::default() };
+        for (minute, start, days) in departures {
+            all.add(*minute, *start, days.clone().fold(0, |mask, day| mask | 1 << (PAST_DAYS + day)));
         }
         let Frequency { days, covered_days, departures } = all.take_frequency(covered_days);
-        assert_eq!(all.minutes().count(), 0);
+        assert_eq!(all.places().count(), 0);
         (days, covered_days, departures)
     }
 
@@ -218,6 +230,14 @@ mod tests {
     fn another_feeds_copy_a_minute_or_two_later_is_no_departure_of_its_own() {
         // The copy also runs on two days the first one does not
         assert_eq!(frequency(&[(480, 0..2), (482, 0..4), (485, 0..1)], 28), (4, 28, 5));
+    }
+
+    #[test]
+    fn trains_that_leave_two_stations_of_a_city_in_the_same_minute_are_two_departures() {
+        assert_eq!(frequency_from(2, &[(480, 0, 0..3), (480, 1, 0..3)], 28), (3, 28, 6));
+        // A minute later a train is a copy of its own station's, not of the other one's
+        assert_eq!(frequency_from(2, &[(0, 0, 0..3), (1, 1, 0..3)], 28), (3, 28, 6));
+        assert_eq!(frequency_from(2, &[(0, 1, 0..3), (1, 1, 0..3)], 28), (3, 28, 3));
     }
 
     #[test]

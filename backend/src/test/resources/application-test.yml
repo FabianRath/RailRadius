@@ -9,6 +9,8 @@ railradius:
   landscape:
     directory: target/test-data-none/landscape
     water-mask-file: target/test-data-none/water-mask.bin
+  graph:
+    layout-file: target/test-data-none/graph-layout.tsv.gz
   rail-tiles:
     file: target/test-data-none/rail-tiles.pmtiles
   base-tiles:

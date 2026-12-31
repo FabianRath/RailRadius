@@ -66,6 +66,7 @@ class LinkedStationsTest {
     }
 
     private String stationOf(String id) {
-        return new LinkedStations(graph, file).find(id).map(Station::getId).orElse(null);
+        return new LinkedStations(graph, file.resolveSibling("gtfs-store.bin").toString()).find(id)
+                .map(Station::getId).orElse(null);
     }
 }

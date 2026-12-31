@@ -114,6 +114,8 @@ final class RefreshReport {
                 LINES_SHOWN);
         section("New stations, busiest first", comparison.gainedStations().stream().map(RefreshReport::station)
                 .toList(), LINES_SHOWN);
+        section("Stations of cities.txt that are gone, so a search from the city leaves them out",
+                comparison.cityStationsMissing(), LINES_SHOWN);
         section("One station became several", comparison.splits(), LINES_SHOWN);
         section("Several stations became one", comparison.fusions(), LINES_SHOWN);
         section("Trains a day in the store", comparison.feedChanges().stream()

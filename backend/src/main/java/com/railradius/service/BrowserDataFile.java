@@ -25,6 +25,7 @@ import java.util.stream.IntStream;
  * region, ODbL and the feeds it comes from); how many bytes each station ID shares with the one before, then the rest
  * of each ID, the names and the countries, each as all their text, each one ended by a zero byte (and empty for a
  * missing name or country); latitudes and longitudes as float bits (NaN if missing), the lowest bytes of all first;
+ * the {@link Cities} a search can start from (#423): their IDs, how many stations each has, and those;
  * the distinct stop sequences, as each one's stop count and their stations, mostly by their place among the neighbours
  * of the one before ({@link #stationCodes}), and each trip's sequence (#48: many trips stop at the same stations, so
  * each sequence is stored once); the trips' times ({@link BrowserTripTimes}); where nobody may board and leave
@@ -46,7 +47,7 @@ import java.util.stream.IntStream;
 final class BrowserDataFile {
 
     /** Bump on every change of the layout: a browser with another version searches on the server. */
-    static final int FORMAT_VERSION = 11;
+    static final int FORMAT_VERSION = 12;
 
     private static final String ODBL_URL = "https://opendatacommons.org/licenses/odbl/1-0/";
     // What two bytes hold; the search engine takes no more either (EngineLimits)
@@ -68,6 +69,7 @@ final class BrowserDataFile {
         try (BinaryBlocks.Writer out = new BinaryBlocks.Writer(file, FORMAT_VERSION, NO_HASH)) {
             out.bytes(notice(region.name(), feeds).getBytes(StandardCharsets.UTF_8));
             writeStations(served, region, out);
+            writeCities(served, region, out);
             int[] tripSequence = writeSequences(store, region, out);
             BrowserTripTimes.write(store, region.firstTrip(), tripSequence, out);
             EventAccess access = store.access().range(region.firstEvent(), region.eventCount());
@@ -121,6 +123,17 @@ final class BrowserDataFile {
         writeTexts(countries, out);
         out.bytes(lowestBytesFirst(latitudeBits));
         out.bytes(lowestBytesFirst(longitudeBits));
+    }
+
+    private static void writeCities(ServedGraph served, StoreRegion region, BinaryBlocks.Writer out)
+            throws IOException {
+        StationTable table = served.store().stations();
+        List<City> cities = served.cities().all().stream()
+                .filter(city -> StoreRegion.regionOf(city.place()).equals(region.name())).toList();
+        writeTexts(cities.stream().map(City::id).toList(), out);
+        out.bytes(VarInts.bytes(cities.stream().mapToInt(city -> city.stations().size())));
+        out.bytes(VarInts.bytes(cities.stream().flatMap(city -> city.stations().stream())
+                .mapToInt(station -> region.stationOf(table.indexOf(station.getId()).orElseThrow()))));
     }
 
     /** Each text as how many bytes it shares with the one before, then as the rest: IDs share their feed and more. */
