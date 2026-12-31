@@ -6,8 +6,8 @@ import { contentVersionOf, versionOfPath } from './engine-rules.js';
  * The region's unpacked timetable as { file, how }, how being 'kept', 'updated' or 'packed'; null where only the quick
  * file is left. `timetable` is the region of /api/browser-data, `ways` what may be tried beside the kept file
  * ({ update, packed }), `io` what it works with: kept(region) as timetable-cache's, fetchBytes(path, init),
- * unpack(packed) and update(file, update), which fail on anything but what the server made, and updating(isUnderWay),
- * told before and after the update is tried.
+ * unpack(packed) and update(file, changes), which fail on anything but what the server made, `changes` being the
+ * update's bytes still under way, and updating(isUnderWay), told before and after the update is tried.
  */
 export async function takeTimetable({ region, version, packed }, ways, io) {
     const kept = await io.kept(region);
@@ -16,7 +16,7 @@ export async function takeTimetable({ region, version, packed }, ways, io) {
     if (update) {
         io.updating(true);
         try {
-            return { file: await io.update(kept.file, await fetchChecked(update.path, io)), how: 'updated' };
+            return { file: await io.update(kept.file, fetchChecked(update.path, io)), how: 'updated' };
         } catch (error) {
             console.warn('The update of the timetable did not apply, loading it whole:', error);
         } finally {

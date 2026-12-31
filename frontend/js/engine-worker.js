@@ -73,7 +73,11 @@ function timetableIo(id) {
         kept: keptTimetable,
         fetchBytes,
         unpack: async packed => unpack(await unpackerBytes(), packed, { watchHelper }),
-        update: async (file, changes) => update(await unpackerBytes(), file, changes),
+        update: async (file, changes) => {
+            // Side by side with the update itself, which is still coming
+            const [unpackerCode, changesBytes] = await Promise.all([unpackerBytes(), changes]);
+            return update(unpackerCode, file, changesBytes);
+        },
         updating: on => postMessage({ id, type: 'updating', on })
     };
 }

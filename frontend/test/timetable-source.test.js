@@ -36,7 +36,7 @@ async function world(overrides = {}) {
             return answers.length > 1 ? answers.shift() : answers[0];
         },
         unpack: async file => bytes(`unpacked ${new TextDecoder().decode(file)}`),
-        update: async (old, update) => bytes(`updated with ${new TextDecoder().decode(update)}`),
+        update: async (old, update) => bytes(`updated with ${new TextDecoder().decode(await update)}`),
         ...overrides
     };
     return { timetable, io, served, stored, asked, told, packPath, updatePath };
@@ -76,7 +76,9 @@ for (const [what, breakIt] of [
     ['is missing', ({ served, updatePath }) => served.delete(updatePath)],
     ['is cut short', ({ served, updatePath }) => served.set(updatePath, [UPDATE.slice(1)])],
     ['has a changed byte', ({ served, updatePath }) => served.set(updatePath, [bytes('updatE')])],
-    ['does not apply', ({ io }) => { io.update = async () => { throw new Error('The update is of another file'); }; }],
+    ['does not apply', ({ io }) => {
+        io.update = async (old, update) => { await update; throw new Error('The update is of another file'); };
+    }],
     ['never arrives, as on a lost connection', ({ io }) => {
         io.fetchBytes = async () => { throw new TypeError('lost'); };
     }]
