@@ -1,7 +1,8 @@
 // Before the first paint, so that no page flashes light or English, or jumps, while the modules load: a classic script
 // in the head, as the CSP allows no inline one. It shows a stored dark theme at once, leaves out a dismissed intro
-// hint, and hides the page until language.js has translated it (css/app.css) if it will not stay English. Its keys and
-// languages must be those of theme.js, intro-hint.js, language.js and i18n.js (test/early.test.js).
+// hint, and hides the page until language.js has translated it (css/app.css) if it will not stay English or is not the
+// search, which the markup shows until main.js has picked the page. Its keys, languages and addresses must be those of
+// theme.js, intro-hint.js, language.js, i18n.js and pages.js (test/early.test.js).
 (function () {
     // A page whose modules fail to load shows in English after all
     const SHOW_ANYWAY_AFTER_MS = 3000;
@@ -20,7 +21,7 @@
     const isKnown = code => code === 'en' || TRANSLATIONS.includes(code);
     const language = [stored('railradius.language'), ...navigator.languages.map(tag => tag.toLowerCase().split('-')[0])]
         .find(isKnown);
-    if (TRANSLATIONS.includes(language)) {
+    if (TRANSLATIONS.includes(language) || !['/', '/index.html'].includes(location.pathname)) {
         root.classList.add('is-untranslated');
         setTimeout(() => root.classList.remove('is-untranslated'), SHOW_ANYWAY_AFTER_MS);
     }

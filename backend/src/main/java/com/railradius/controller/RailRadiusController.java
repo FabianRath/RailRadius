@@ -258,6 +258,16 @@ public class RailRadiusController {
         return jsonFileResponse(servedSummaries.stationNames(lang), acceptEncoding);
     }
 
+    /**
+     * The stations of the served graph and the links between them (#466), which the graph page draws; built once per
+     * served graph and sent like the station labels.
+     */
+    @GetMapping("/graph")
+    public ResponseEntity<byte[]> graph(
+            @RequestHeader(value = HttpHeaders.ACCEPT_ENCODING, defaultValue = "") String acceptEncoding) {
+        return jsonFileResponse(servedSummaries.networkGraph(), acceptEncoding);
+    }
+
     /** No-cache with its version as the ETag, so a browser that has it gets a 304; gzipped where the client takes it. */
     private static ResponseEntity<byte[]> jsonFileResponse(ServedSummaries.JsonFile file, String acceptEncoding) {
         ResponseEntity.BodyBuilder response = ResponseEntity.ok()

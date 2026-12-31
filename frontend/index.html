@@ -13,6 +13,9 @@
     <link rel="stylesheet" href="css/app.css">
     <script src="js/early.js"></script>
     <link rel="modulepreload" href="js/main.js">
+    <link rel="modulepreload" href="js/pages.js">
+    <link rel="modulepreload" href="js/page-view.js">
+    <link rel="modulepreload" href="js/combobox.js">
     <link rel="modulepreload" href="js/server-status.js">
     <link rel="modulepreload" href="js/map.js">
     <link rel="modulepreload" href="js/map-loading.js">
@@ -64,7 +67,7 @@
 </head>
 <body>
     <div class="app">
-        <header class="board-bar">
+        <header class="board-bar" data-page="search">
             <div class="board-brand">
                 <h1 class="board-wordmark">Rail<span>radius</span></h1>
                 <div class="board-tagline" data-i18n="board.tagline">Where can a train take you?</div>
@@ -202,7 +205,7 @@
             </button>
         </header>
 
-        <main class="board-main">
+        <main class="board-main" data-page="search">
             <div class="map-area">
                 <!-- Until the map is drawn over it (#420) -->
                 <div class="map-loading" id="mapLoading" data-i18n="map.loading">Loading the map…</div>
@@ -302,6 +305,60 @@
                 </div>
                 <div id="stationDetailsBody"></div>
             </section>
+        </main>
+
+        <header class="board-bar graph-bar" data-page="graph" hidden>
+            <div class="board-brand">
+                <h1 class="board-wordmark">Rail<span>radius</span></h1>
+                <div class="board-tagline" data-i18n="graph.tagline">Which stations does a train link?</div>
+            </div>
+
+            <div class="board-field board-from">
+                <label class="board-label" for="graphStation" data-i18n="graph.find">Station</label>
+                <div class="board-from-row">
+                    <span class="board-from-icon" data-icon="search"></span>
+                    <input type="text" id="graphStation" class="board-value station-search-input"
+                           placeholder="Search a station" data-i18n-placeholder="board.searchPlaceholder"
+                           autocomplete="off" maxlength="100" role="combobox" aria-expanded="false"
+                           aria-autocomplete="list" aria-controls="graphStationList">
+                    <small id="graphCountry" class="board-country"></small>
+                </div>
+                <div id="graphResults" class="station-results"></div>
+            </div>
+
+            <div class="board-field board-changes">
+                <span class="board-label" id="graphDepthLabel" data-i18n="graph.linksAway">Links away</span>
+                <div class="stepper">
+                    <button type="button" class="stepper-btn" id="graphDepthMinus" aria-label="Fewer links away"
+                            data-i18n-aria-label="graph.fewerLinks">−</button>
+                    <input type="number" id="graphDepth" class="stepper-value" min="1" step="1"
+                           aria-labelledby="graphDepthLabel">
+                    <button type="button" class="stepper-btn" id="graphDepthPlus" aria-label="More links away"
+                            data-i18n-aria-label="graph.moreLinks">+</button>
+                </div>
+            </div>
+
+            <div class="board-count graph-count">
+                <span class="board-count-row">
+                    <b id="graphCount" class="board-digits">—</b>
+                    <span class="board-count-unit" id="graphCountUnit" data-i18n="board.stations">stations</span>
+                </span>
+            </div>
+        </header>
+
+        <main class="board-main graph-view" data-page="graph" hidden>
+            <canvas class="network-graph-canvas" id="graphCanvas" role="img"
+                    data-i18n-aria-label="graph.canvas"></canvas>
+            <div class="page-tools"></div>
+            <div class="notice graph-message" id="graphMessage" role="status" hidden></div>
+            <div class="graph-footer" id="graphFooter">
+                <div class="graph-about">
+                    <ul class="network-graph-legend" id="graphLegend" data-i18n-aria-label="graph.countries"></ul>
+                    <div class="graph-caption" id="graphCaption" role="status"></div>
+                </div>
+                <a class="graph-legal" href="legal.html" data-i18n-href="about.legalPage"
+                   data-i18n="map.legal">Legal notice &amp; privacy</a>
+            </div>
         </main>
 
         <!-- Hidden until about.js moves it to the map's buttons, so it doesn't flash at the page's foot -->

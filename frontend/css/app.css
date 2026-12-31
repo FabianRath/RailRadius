@@ -13,7 +13,8 @@
     outline-offset: 2px;
 }
 
-/* js/early.js, until the page is in the visitor's language; the theme's background still shows */
+/* js/early.js, until the page is in the visitor's language and, if not the search, picked; the theme's background
+   still shows */
 .is-untranslated body {
     visibility: hidden;
 }
@@ -1776,6 +1777,99 @@ input[type="number"]::-webkit-inner-spin-button {
 .graph-swatch-6 { background: var(--graph-7); }
 .graph-swatch-7 { background: var(--graph-other); }
 
+/* ── Graph page (#466) ── */
+.board-count.graph-count {
+    cursor: default;
+}
+
+/* The canvas fills the view; the buttons and the footer lie over it */
+.graph-view .network-graph-canvas {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+}
+
+.page-tools {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 5;
+    display: grid;
+    gap: 10px;
+    justify-items: end;
+}
+
+/* At the top, as it may stay over a graph; clear of the buttons beside it */
+.graph-message {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: min(360px, calc(100% - 112px));
+}
+
+.graph-footer {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    flex-wrap: wrap-reverse;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px 12px 4px;
+    pointer-events: none;
+}
+
+.graph-about {
+    display: grid;
+    justify-items: start;
+    gap: 8px;
+}
+
+/* In the footer rather than the admin graph's corner over the canvas, so the graph is fitted above it */
+.graph-footer .network-graph-legend {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+    max-height: none;
+    pointer-events: auto;
+}
+
+.graph-footer .legend-count {
+    padding-left: 0;
+}
+
+.graph-caption {
+    padding: 6px 10px;
+    background: var(--overlay);
+    border: 1px solid var(--line);
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.graph-caption:empty {
+    display: none;
+}
+
+.graph-caption strong {
+    display: block;
+    color: var(--text);
+    font-size: 16px;
+}
+
+.graph-legal {
+    margin-left: auto;
+    font-size: 11px;
+    color: var(--muted);
+    pointer-events: auto;
+}
+
 .landscape-map {
     flex: 1;
     border: 1px solid var(--line);
@@ -2234,6 +2328,14 @@ body.legal-page {
     .board-options { grid-area: options; }
     .board-network { grid-area: network; }
     .board-go { grid-area: go; }
+
+    /* The graph page's bar has fewer cells */
+    .board-bar.graph-bar {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            "brand count"
+            "from changes";
+    }
 
     .board-brand,
     .board-field,

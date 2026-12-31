@@ -4,7 +4,7 @@ import {
     anchoredView, feedColours, findStations, fittedView, linksByColour, neighbourhood, subgraphEdges, zoomAt,
 } from './network-graph-rules.js';
 import { legendHtml, stationDescriptionHtml, stationItemHtml } from './network-graph-html.js';
-import { FEED_COLOURS, drawPart, drawProgress, nodeAt, screenX, screenY } from './network-graph-canvas.js';
+import { GRAPH_COLOURS, drawPart, drawProgress, nodeAt, screenX, screenY } from './network-graph-canvas.js';
 import { normalized, selectForMouse } from './util.js';
 
 const NEIGHBOURHOOD_START_ALPHA = 1;
@@ -241,8 +241,8 @@ function showWhenLaidOut(part) {
 function layOut(part, startAlpha) {
     part.degrees = degreesOf(part.nodes.length, part.edges);
     part.adjacency = adjacencyOf(part.degrees, part.edges);
-    Object.assign(part, feedColours(part.nodes.map(node => network.stations[node].id), FEED_COLOURS.length));
-    part.linkGroups = linksByColour(part.edges, part.colours, FEED_COLOURS.length);
+    Object.assign(part, feedColours(part.nodes.map(node => network.stations[node].id), GRAPH_COLOURS.length));
+    part.linkGroups = linksByColour(part.edges, part.colours, GRAPH_COLOURS.length);
     part.positions = null;
     part.progress = 0;
     part.view = null;

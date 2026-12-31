@@ -1,7 +1,6 @@
 // The info button under the zoom buttons: which countries the data covers, that connections may be wrong, and a
 // Sources tab crediting every feed's publisher and licence.
 import { fetchCoverage } from './api.js';
-import { addMapButton } from './map.js';
 import { closeOnBackdropClick, initTabs } from './util.js';
 import { getLanguage, regionName, t } from './i18n.js';
 import { readQuery } from './query-form.js';
@@ -14,10 +13,11 @@ const sourceList = dialog.querySelector('.about-sources');
 // The mode whose countries the list shows (#280): undefined for the live network, null before any are loaded
 let countriesMode = null;
 
-export function initAbout() {
+/** `addButton` puts the info button where the shown page has its buttons. */
+export function initAbout(addButton) {
     const openButton = document.getElementById('aboutOpen');
     sortSources();
-    addMapButton(openButton);
+    addButton(openButton);
     openButton.hidden = false;
     openButton.addEventListener('click', () => {
         dialog.showModal();

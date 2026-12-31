@@ -49,6 +49,8 @@ class PageViewFilterTest {
         load("GET", "/js/main.js", 200);
         load("GET", "/legal.html", 200);
         load("GET", "/api/health", 200);
+        // Not counted: the owner has yet to decide (#466)
+        load("GET", "/graph", 200);
         load("HEAD", "/", 200);
         // A foreign Host header (HostCheckFilter)
         load("GET", "/", 421);

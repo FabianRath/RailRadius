@@ -1,5 +1,5 @@
 import { searchStations } from './api.js';
-import { countryBadgeHtml, escapeHtml, selectForMouse } from './util.js';
+import { escapeHtml, selectForMouse } from './util.js';
 import { icon } from './icons.js';
 import { isUpdatingTimetables } from './server-status.js';
 import { t } from './i18n.js';
@@ -7,11 +7,12 @@ import { pickExampleStation } from './home-country.js';
 import { stationName } from './station-names.js';
 import { readQuery } from './query-form.js';
 import { requestModeOf } from './query.js';
-import { bestMatch, isSearchable, nextMarked } from './search-rules.js';
+import { bestMatch, isSearchable } from './search-rules.js';
+import {
+    closeOnOutsideClick, listboxHtml, markedOption, markOption, onComboboxKey, optionHtml, showList
+} from './combobox.js';
 
 const SEARCH_DEBOUNCE_MS = 300;
-// The keyCode of a key an input method took
-const INPUT_METHOD_KEY = 229;
 
 const searchInput = document.getElementById('searchInput');
 const searchCountry = document.getElementById('searchCountry');
@@ -32,7 +33,7 @@ export function initSearch() {
     searchInput.addEventListener('input', () => {
         labelField();
         keepsSelection = false;
-        markItem(-1);
+        markOption(searchInput, stationResults, -1);
         clearTimeout(debounceTimer);
         debounceTimer = setTimeout(() => runSearch(searchInput.value), SEARCH_DEBOUNCE_MS);
     });
@@ -49,28 +50,10 @@ export function initSearch() {
         const item = e.target.closest('.station-item');
         if (item) pickItem(item);
     });
-    searchInput.addEventListener('keydown', onSearchKey);
-    document.addEventListener('click', e => {
-        if (!searchCell.contains(e.target)) closeResults();
-    });
-}
-
-// The list covers the map, so it closes like a dropdown; stopPropagation keeps Escape from also closing the journey
-function onSearchKey(e) {
-    // While an input method composes a word (Japanese), its keys are not for the list. In Safari until 2026 the
-    // Enter that ends the word came after the composition, told only by its keyCode (WebKit bug 165004)
-    if (e.isComposing || e.keyCode === INPUT_METHOD_KEY) return;
-    if (e.key === 'Escape') {
-        e.stopPropagation();
-        closeResults();
-    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        const items = resultItems();
-        if (items.length === 0) return;
-        e.preventDefault();
-        markItem(nextMarked(items.indexOf(markedItem()), e.key === 'ArrowDown' ? 1 : -1, items.length));
-    } else if (e.key === 'Enter') {
-        settleStation();
-    }
+    // The list covers the map, so it closes like a dropdown; Escape stops there, so it doesn't close the journey too
+    searchInput.addEventListener('keydown', e => onComboboxKey(e, searchInput, stationResults,
+        { close: closeResults, enter: settleStation }));
+    closeOnOutsideClick(searchCell, closeResults);
 }
 
 /**
@@ -79,7 +62,7 @@ function onSearchKey(e) {
  * then the list asks for the choice or says why there is none, or an unsearchable text gets the focus.
  */
 export async function settleStation() {
-    const marked = markedItem();
+    const marked = markedOption(stationResults);
     if (marked) {
         pickItem(marked);
         return chosen?.station ?? null;
@@ -135,27 +118,7 @@ function closeResults() {
 }
 
 function showResults(html) {
-    stationResults.innerHTML = html;
-    searchInput.setAttribute('aria-expanded', String(resultItems().length > 0));
-    searchInput.removeAttribute('aria-activedescendant');
-}
-
-function resultItems() {
-    return [...stationResults.querySelectorAll('.station-item')];
-}
-
-function markedItem() {
-    return stationResults.querySelector('.station-item[aria-selected="true"]');
-}
-
-/** Marks the result at the index for Enter, -1 for none. */
-function markItem(index) {
-    const items = resultItems();
-    items.forEach((item, i) => item.setAttribute('aria-selected', String(i === index)));
-    searchInput.removeAttribute('aria-activedescendant');
-    if (!items[index]) return;
-    items[index].scrollIntoView({ block: 'nearest' });
-    searchInput.setAttribute('aria-activedescendant', items[index].id);
+    showList(searchInput, stationResults, html);
 }
 
 /** Selects the example's station (`exampleStation`), unless the user has started typing meanwhile. */
@@ -201,7 +164,7 @@ async function runSearch(query) {
         const updating = stations.length === 0 && await isUpdatingTimetables();
         if (search !== latestSearch) return null;
         // Marked on the list of an earlier text while this answer was on its way
-        const markedId = markedItem()?.dataset.id;
+        const markedId = markedOption(stationResults)?.dataset.id;
         stationsById.clear();
         stations.forEach(s => stationsById.set(s.id, s));
         if (updating) {
@@ -209,10 +172,8 @@ async function runSearch(query) {
         } else {
             showResults(stations.length === 0
                 ? `<div class="no-results">${escapeHtml(t('search.noResults'))}</div>`
-                : '<div class="station-list" role="listbox" id="stationList"'
-                    + ` aria-label="${escapeHtml(t('board.from'))}">`
-                    + `${stations.map(stationItemHtml).join('')}</div>`);
-            markItem(stations.findIndex(station => station.id === markedId));
+                : listboxHtml('stationList', t('board.from'), stations.map(stationOptionHtml)));
+            markOption(searchInput, stationResults, stations.findIndex(station => station.id === markedId));
         }
         return stations;
     } catch (error) {
@@ -225,12 +186,11 @@ async function runSearch(query) {
     }
 }
 
-function stationItemHtml(station, index) {
-    const detail = t('search.connections', { count: station.connections });
+function stationOptionHtml(station, index) {
     const name = stationName(station.id, station.name);
-    return `<div class="station-item" role="option" id="station-${index}" aria-selected="false"`
-        + ` data-id="${escapeHtml(station.id)}" data-name="${escapeHtml(name)}">`
-        + `<div class="station-name">${escapeHtml(name)}${countryBadgeHtml(station.country)}</div>`
-        + `<div class="station-id">${escapeHtml(detail)}</div>`
-        + '</div>';
+    return optionHtml({
+        id: `station-${index}`, name, country: station.country,
+        detail: t('search.connections', { count: station.connections }),
+        data: { id: station.id, name },
+    });
 }

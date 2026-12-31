@@ -11,8 +11,8 @@ const MIN_NODE_RADIUS_PX = 1;
 // Below this a station is drawn as a square without outline: much cheaper than an arc and the same at that size.
 const ROUND_NODE_RADIUS_PX = 2;
 const NODE_OUTLINE_PX = 1.5;
-// The feeds with their own colour; the others share --graph-other.
-export const FEED_COLOURS = ['--graph-1', '--graph-2', '--graph-3', '--graph-4', '--graph-5', '--graph-6', '--graph-7'];
+// The groups (feeds, countries) with a colour of their own; the others share --graph-other.
+export const GRAPH_COLOURS = ['--graph-1', '--graph-2', '--graph-3', '--graph-4', '--graph-5', '--graph-6', '--graph-7'];
 const OTHER_FEEDS_COLOUR = '--graph-other';
 const CENTRE_RING_PX = 3;
 const HOVER_GLOW_PX = 14;
@@ -70,7 +70,7 @@ function drawLinks(context, part, focus) {
 
 /** The feed colours in the order of `feedColours`, the shared one last. */
 function paletteOf() {
-    return [...FEED_COLOURS, OTHER_FEEDS_COLOUR].map(cssVar);
+    return [...GRAPH_COLOURS, OTHER_FEEDS_COLOUR].map(cssVar);
 }
 
 /** Strokes the links given as consecutive index pairs in one path. */
@@ -160,7 +160,7 @@ function drawCentre(context, part) {
  * would overlap one with more priority: the hovered station, the centre, then by links. */
 function drawLabels(context, part, focus, visible, nameOf) {
     const candidates = focus ? [...focus.nodes]
-        : part.view.scale >= LABEL_MIN_SCALE ? labelledNodes(visible, part.degrees, MAX_LABELS) : [];
+        : part.view.scale >= (part.labelMinScale ?? LABEL_MIN_SCALE) ? labelledNodes(visible, part.degrees, MAX_LABELS) : [];
     const first = focus ? focus.node : part.centre;
     if (first >= 0 && !candidates.includes(first)) candidates.push(first);
     candidates.sort((a, b) => (b === first) - (a === first) || part.degrees[b] - part.degrees[a]);
@@ -208,10 +208,10 @@ export function screenY({ positions, view }, node) {
     return positions[2 * node + (view.turned ? 0 : 1)] * view.scale + view.offsetY;
 }
 
-/** The part's station under the canvas point, else -1. */
-export function nodeAt({ positions, view }, point) {
+/** The part's station within `hitPx` of the canvas point, else -1. */
+export function nodeAt({ positions, view }, point, hitPx = HIT_DISTANCE_PX) {
     const across = (point.x - view.offsetX) / view.scale;
     const down = (point.y - view.offsetY) / view.scale;
     return nearestNode(positions, view.turned ? down : across, view.turned ? across : down,
-        HIT_DISTANCE_PX / view.scale);
+        hitPx / view.scale);
 }
