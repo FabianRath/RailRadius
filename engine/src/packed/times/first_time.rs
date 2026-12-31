@@ -20,7 +20,8 @@ impl<'a> Trips<'a> {
         }
         let base = base.unwrap_or(0);
         if i > 0 {
-            let in_an_hour = self.bases.iter().rev().take_while(|&&time| time > before - HOUR).last();
+            // By halves, as the times are sorted: damaged bytes can make a sequence of very many trips
+            let in_an_hour = self.bases.get(self.bases.partition_point(|&time| time <= before - HOUR));
             let hourly = in_an_hour.map_or(NO_TIME, |&time| time + HOUR);
             let known = |n: usize| leaving.get(next + n).map_or(NO_TIME, |&time| time as i32);
             let mut asks = Asks::from(0);

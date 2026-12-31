@@ -8,6 +8,7 @@ use super::SEQUENCE_KINDS;
 use super::choice::{Choice, HASHED};
 use super::coder::{Bits, Model};
 use super::timetable::Timetable;
+use crate::search::lists::MAX_STOPS;
 use super::places::{Places, Way};
 use super::table::Table;
 
@@ -412,6 +413,8 @@ impl Teller {
                     }
                 );
             }
+            // As the search engine takes none longer; damaged bytes would go on for ever
+            assert!(stops.len() < MAX_STOPS, "The packed file is damaged");
             stops.push(answer);
             let station = answer as usize;
             told.met[station] += 1;

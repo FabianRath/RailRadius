@@ -17,6 +17,7 @@ const OTHER: usize = DAY_KINDS + 12;
 // A feed's calendar holds a few years at most
 const MOST_WEEKS: usize = 1 << 11;
 const TRAITS: usize = 14;
+const MOST_OTHERS: usize = 1000;
 const NEAR_SECONDS: i32 = 7 * 60;
 const STATION_RECENT: usize = 12;
 const POPULAR: usize = 96;
@@ -220,7 +221,9 @@ impl Told {
             let Some(time) = time else { continue; };
             if leg + 1 >= stops.len() || legs[..i].contains(&leg) { continue; }
             near(&self.departures, trip, stops[leg], stops[leg + 1], time, NEAR_SECONDS, &mut |other, seconds| {
-                if self.others.iter().any(|&(_, known)| known == other as u32) { return; }
+                // Far more than leave together anywhere; damaged bytes can make trips of one second without end
+                let is_noted = self.others.iter().any(|&(_, known)| known == other as u32);
+                if is_noted || self.others.len() >= MOST_OTHERS { return; }
                 self.others.push((seconds.abs(), other as u32));
             });
         }

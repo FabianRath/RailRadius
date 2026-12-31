@@ -10,8 +10,8 @@
 //!
 //! The packer is the server's and the unpacker the browser's: both use nothing but basic `f32` and integer arithmetic,
 //! which the native library and WebAssembly round alike. The checksum tells if they ever did not. Damaged bytes can
-//! send the unpacker on for ever, so the page checks the file's hash first, and every model gives up after far more
-//! decisions than its bytes can hold.
+//! send the unpacker on for ever, so the page checks the file's hash first, every model gives up after far more
+//! decisions than its bytes can hold, and what costs more than a decision each is bounded where it grows.
 
 #[macro_use]
 mod coder;
