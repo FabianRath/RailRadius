@@ -167,7 +167,6 @@ function showAround(node) {
     worker?.terminate();
     worker = new Worker(new URL('./network-layout-worker.js', import.meta.url), { type: 'module' });
     worker.onmessage = ({ data }) => {
-        if (!data.positions) return;
         worker.terminate();
         show(partOf(nodes, edges, data.positions));
     };
@@ -175,7 +174,7 @@ function showAround(node) {
         console.error('Graph layout failed:', event.message);
         showMessage(t('graph.failed'));
     };
-    worker.postMessage({ nodeCount: nodes.length, edges, startAlpha: 1 });
+    worker.postMessage({ nodeCount: nodes.length, edges });
 }
 
 /** A part as network-graph-canvas draws it; the station it is around comes first among its nodes. */
@@ -187,8 +186,6 @@ function partOf(nodes, edges, positions) {
         nodes, edges, positions, degrees, colours, centre: 0, view: null,
         adjacency: adjacencyOf(degrees, edges),
         linkGroups: linksByColour(edges, colours, GRAPH_COLOURS.length),
-        // Without hover, names are how a station is told apart: at every zoom where they fit
-        labelMinScale: 0,
     };
 }
 

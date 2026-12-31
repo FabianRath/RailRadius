@@ -1,10 +1,8 @@
 package com.railradius.controller;
 
 import com.railradius.dto.AdminLandscape;
-import com.railradius.dto.AdminNetworkGraph;
 import com.railradius.dto.DebugStation;
 import com.railradius.service.AdminLandscapeView;
-import com.railradius.service.AdminNetworkGraphView;
 import com.railradius.service.DebugStations;
 import com.railradius.service.TransitGraph;
 import lombok.RequiredArgsConstructor;
@@ -27,7 +25,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class AdminDebugController {
 
     private final TransitGraph transitGraph;
-    private final AdminNetworkGraphView adminNetworkGraphView;
     private final AdminLandscapeView adminLandscapeView;
 
     private final AtomicBoolean debugShowAllStations = new AtomicBoolean(false);
@@ -63,12 +60,6 @@ public class AdminDebugController {
         List<DebugStation> stations = DebugStations.of(transitGraph);
         log.info("Debug stations requested — returning {} connected rail stations", stations.size());
         return Map.of("stations", stations);
-    }
-
-    /** The unique station pairs in the loaded timetable graph for the admin visualization. */
-    @GetMapping("/network")
-    public AdminNetworkGraph debugNetwork() {
-        return adminNetworkGraphView.get();
     }
 
     /** Europe's stations and tracks with their trains per day; the first call after a load takes about 10 s. */

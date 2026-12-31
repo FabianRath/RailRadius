@@ -1,6 +1,6 @@
 import { normalized } from './util.js';
 
-// View maths of the admin network graph (#325). Positions are a Float32Array of x, y pairs from the layout;
+// View maths of the graph page's graph (#466). Positions are a Float32Array of x, y pairs from the layout;
 // a view maps them to the canvas as `position * scale + offset`, with x and y swapped when it is `turned`.
 
 export function boundsOf(positions) {
@@ -20,7 +20,6 @@ export function boundsOf(positions) {
 const TURN_GAIN = 1.15;
 // Fitting a few stations stops at this scale instead of spreading them over the whole canvas.
 const MAX_FIT_SCALE = 4;
-const FIT_PADDING_PX = 40;
 
 /**
  * Fits the layout into the canvas, at most at MAX_FIT_SCALE, turned a quarter (`turned`: x and y swapped) when that
@@ -36,23 +35,6 @@ export function fitView(bounds, width, height, padding) {
     const centreX = turned ? (bounds.minY + bounds.maxY) / 2 : (bounds.minX + bounds.maxX) / 2;
     const centreY = turned ? (bounds.minX + bounds.maxX) / 2 : (bounds.minY + bounds.maxY) / 2;
     return { scale, turned, offsetX: width / 2 - centreX * scale, offsetY: height / 2 - centreY * scale };
-}
-
-/** The view of a canvas of that size that shows all the positions. */
-export function fittedView(positions, { width, height }) {
-    return fitView(boundsOf(positions), width, height, FIT_PADDING_PX);
-}
-
-/**
- * The view of a new layout when the visitor clicked a station at the canvas point `anchor` at `scale`: that station,
- * at layout point `point`, stays under the pointer. The zoom stays too, or goes in to that of `fitted`, the view of
- * the whole layout, when that is closer, so a click never zooms out.
- */
-export function anchoredView(fitted, scale, point, anchor) {
-    const kept = Math.max(scale, fitted.scale);
-    const across = fitted.turned ? point.y : point.x;
-    const down = fitted.turned ? point.x : point.y;
-    return { scale: kept, turned: fitted.turned, offsetX: anchor.x - across * kept, offsetY: anchor.y - down * kept };
 }
 
 /** Zooms by `factor` within the scale limits, keeping the point under the canvas position (x, y) in place. */
@@ -134,7 +116,7 @@ export function findStations(foldedNames, degrees, query, limit) {
 }
 
 /** The feed of a station ID, `<source>:<raw id>`. */
-export function sourceOf(stationId) {
+function sourceOf(stationId) {
     return stationId.slice(0, stationId.indexOf(':'));
 }
 

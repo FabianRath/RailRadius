@@ -1,9 +1,9 @@
-// Paints a laid-out part of the admin network graph on its canvas (#325) and finds what a pointer is on. A part
-// brings its stations' degrees, colours, links and positions, and the view that places them.
+// Paints a laid-out part of the graph page's graph (#466) on its canvas and finds what a pointer is on. A part
+// brings its stations' degrees, colours, links and positions, the view that places them and the station it is
+// around (`centre`).
 import { labelledNodes, nearestNode, uncrowdedLabels } from './network-graph-rules.js';
 import { cssVar } from './util.js';
 
-const HIT_DISTANCE_PX = 8;
 // A station's radius is NODE_RADIUS + NODE_RADIUS_PER_LINK * √links, so hubs stand out from through stations.
 const NODE_RADIUS = 2.5;
 const NODE_RADIUS_PER_LINK = 1.8;
@@ -11,15 +11,14 @@ const MIN_NODE_RADIUS_PX = 1;
 // Below this a station is drawn as a square without outline: much cheaper than an arc and the same at that size.
 const ROUND_NODE_RADIUS_PX = 2;
 const NODE_OUTLINE_PX = 1.5;
-// The groups (feeds, countries) with a colour of their own; the others share --graph-other.
+// The colours of the groups of stations, the countries; those of no group are drawn in --graph-other.
 export const GRAPH_COLOURS = ['--graph-1', '--graph-2', '--graph-3', '--graph-4', '--graph-5', '--graph-6', '--graph-7'];
-const OTHER_FEEDS_COLOUR = '--graph-other';
+const OTHER_COLOUR = '--graph-other';
 const CENTRE_RING_PX = 3;
 const HOVER_GLOW_PX = 14;
 const LINK_ALPHA = 0.5;
 const DIMMED_ALPHA = 0.08;
 const FOCUS_LINK_PX = 1.5;
-const LABEL_MIN_SCALE = 0.6;
 const MAX_LABELS = 300;
 const LABEL_GAP_PX = 3;
 const LABEL_HALO_PX = 3;
@@ -39,16 +38,6 @@ export function drawPart(context, size, part, hoveredNode, nameOf) {
     drawLabels(context, part, focus, visible, nameOf);
 }
 
-/** Nothing laid out yet, as on the first visit to the tab: the layout's progress in the middle of the canvas. */
-export function drawProgress(context, size, laying) {
-    context.textAlign = 'center';
-    context.textBaseline = 'middle';
-    context.font = `14px ${cssVar('--font-ui')}`;
-    context.fillStyle = cssVar('--muted');
-    context.fillText(`Laying out ${laying.nodes.length.toLocaleString()} stations… `
-        + `${Math.round(100 * laying.progress)} %`, size.width / 2, size.height / 2);
-}
-
 /** The node a pointer is on with its neighbours, which stay bright while everything else dims. */
 function focusOf(part, node) {
     if (node < 0) return null;
@@ -57,7 +46,7 @@ function focusOf(part, node) {
 }
 
 function drawLinks(context, part, focus) {
-    // A link inside one feed takes its colour, a link between feeds the neutral link colour
+    // A link inside one group takes its colour, a link between groups the neutral link colour
     const palette = [cssVar('--graph-link'), ...paletteOf()];
     part.linkGroups.forEach((pairs, group) => {
         strokeLinks(context, part, pairs, palette[group], focus ? DIMMED_ALPHA : LINK_ALPHA, 1);
@@ -68,9 +57,9 @@ function drawLinks(context, part, focus) {
     }
 }
 
-/** The feed colours in the order of `feedColours`, the shared one last. */
+/** The groups' colours in order, that of the stations without one last. */
 function paletteOf() {
-    return [...GRAPH_COLOURS, OTHER_FEEDS_COLOUR].map(cssVar);
+    return [...GRAPH_COLOURS, OTHER_COLOUR].map(cssVar);
 }
 
 /** Strokes the links given as consecutive index pairs in one path. */
@@ -148,7 +137,6 @@ function fillStations(context, part, nodes, colour, outline, alpha) {
 
 function drawCentre(context, part) {
     const { centre } = part;
-    if (centre < 0) return;
     context.beginPath();
     context.arc(screenX(part, centre), screenY(part, centre), radiusOf(part, centre) + CENTRE_RING_PX, 0, 2 * Math.PI);
     context.strokeStyle = cssVar('--text');
@@ -159,10 +147,10 @@ function drawCentre(context, part) {
 /** Names the hovered station and its neighbours, else the best-linked stations in view, skipping any name that
  * would overlap one with more priority: the hovered station, the centre, then by links. */
 function drawLabels(context, part, focus, visible, nameOf) {
-    const candidates = focus ? [...focus.nodes]
-        : part.view.scale >= (part.labelMinScale ?? LABEL_MIN_SCALE) ? labelledNodes(visible, part.degrees, MAX_LABELS) : [];
+    // Named at every zoom: without hover, names are how a station is told apart
+    const candidates = focus ? [...focus.nodes] : labelledNodes(visible, part.degrees, MAX_LABELS);
     const first = focus ? focus.node : part.centre;
-    if (first >= 0 && !candidates.includes(first)) candidates.push(first);
+    if (!candidates.includes(first)) candidates.push(first);
     candidates.sort((a, b) => (b === first) - (a === first) || part.degrees[b] - part.degrees[a]);
     const font = cssVar('--font-ui');
     const labels = candidates.map(node => {
@@ -200,16 +188,16 @@ function radiusOf(part, node) {
     return Math.max(MIN_NODE_RADIUS_PX, radius * Math.min(1, part.view.scale));
 }
 
-export function screenX({ positions, view }, node) {
+function screenX({ positions, view }, node) {
     return positions[2 * node + (view.turned ? 1 : 0)] * view.scale + view.offsetX;
 }
 
-export function screenY({ positions, view }, node) {
+function screenY({ positions, view }, node) {
     return positions[2 * node + (view.turned ? 0 : 1)] * view.scale + view.offsetY;
 }
 
 /** The part's station within `hitPx` of the canvas point, else -1. */
-export function nodeAt({ positions, view }, point, hitPx = HIT_DISTANCE_PX) {
+export function nodeAt({ positions, view }, point, hitPx) {
     const across = (point.x - view.offsetX) / view.scale;
     const down = (point.y - view.offsetY) / view.scale;
     return nearestNode(positions, view.turned ? down : across, view.turned ? across : down,

@@ -1,14 +1,10 @@
-// Start positions of the admin network graph's layout (#325). A force layout started from random places tangles a
-// network of tens of thousands of stations beyond repair, so each connected part is first laid out by its hop
+// Start positions of the graph page's layout (#466). A force layout started from random places tangles a network of
+// thousands of stations beyond repair, so the graph is first laid out by its hop
 // distances to a few pivot stations, projected onto their two main axes (Brandes and Pich's pivot MDS). That
 // draws the network's shape from its links alone; the forces then only tidy it. DOM-free, for the worker and tests.
 
 const PIVOTS = 40;
 const POWER_ITERATIONS = 100;
-// Packed parts lie in rows about this much wider than high, like the canvas.
-const PACKING_ASPECT = 1.6;
-// Space between packed parts, in links: wide enough that parts never read as linked.
-const PART_GAP_LINKS = 6;
 
 export function degreesOf(nodeCount, edges) {
     const degrees = new Uint32Array(nodeCount);
@@ -29,63 +25,30 @@ export function adjacencyOf(degrees, edges) {
     return { offsets, neighbours };
 }
 
-/** Lays out each connected part with links about `linkDistance` long and packs the parts side by side (`packParts`).
- * Returns { x, y, parts }: parts as lists of nodes, largest first. */
+/** Lays out a graph in which every node is linked to every other, maybe over more, with links about `linkDistance`
+ * long. Returns { x, y }. */
 export function startPositions(adjacency, nodeCount, linkDistance) {
     const x = new Float64Array(nodeCount);
     const y = new Float64Array(nodeCount);
-    const parts = partsOf(adjacency, nodeCount);
-    const indexOf = new Int32Array(nodeCount);
-    parts.forEach(nodes => embedPart(adjacency, nodes, indexOf, x, y, linkDistance));
-    packParts(parts, x, y, linkDistance);
-    return { x, y, parts };
-}
-
-/** The connected parts as lists of nodes, largest first; the BFS order puts linked nodes near each other. */
-function partsOf({ offsets, neighbours }, nodeCount) {
-    const seen = new Uint8Array(nodeCount);
-    const parts = [];
-    for (let start = 0; start < nodeCount; start++) {
-        if (seen[start]) continue;
-        seen[start] = 1;
-        const nodes = [start];
-        for (let index = 0; index < nodes.length; index++) {
-            for (let edge = offsets[nodes[index]]; edge < offsets[nodes[index] + 1]; edge++) {
-                if (seen[neighbours[edge]]) continue;
-                seen[neighbours[edge]] = 1;
-                nodes.push(neighbours[edge]);
-            }
-        }
-        parts.push(nodes);
-    }
-    return parts.sort((a, b) => b.length - a.length);
-}
-
-function embedPart(adjacency, nodes, indexOf, x, y, linkDistance) {
-    if (nodes.length < 3) {
-        nodes.forEach((node, index) => {
-            x[node] = index * linkDistance;
-            y[node] = 0;
-        });
+    if (nodeCount < 3) {
+        for (let node = 0; node < nodeCount; node++) x[node] = node * linkDistance;
     } else {
-        const distances = pivotDistances(adjacency, nodes, indexOf);
-        const pivotCount = distances.length / nodes.length;
-        const axes = mainAxes(distances, nodes.length, pivotCount);
-        nodes.forEach((node, index) => {
-            x[node] = project(distances, nodes.length, index, axes[0]);
-            y[node] = project(distances, nodes.length, index, axes[1]);
-        });
-        scaleToLinkDistance(adjacency, nodes, x, y, linkDistance);
+        const distances = pivotDistances(adjacency, nodeCount);
+        const pivotCount = distances.length / nodeCount;
+        const axes = mainAxes(distances, nodeCount, pivotCount);
+        for (let node = 0; node < nodeCount; node++) {
+            x[node] = project(distances, nodeCount, node, axes[0]);
+            y[node] = project(distances, nodeCount, node, axes[1]);
+        }
+        scaleToLinkDistance(adjacency, x, y, linkDistance);
     }
+    return { x, y };
 }
 
 /** Hop distances from up to PIVOTS pivots, each the node farthest from those before, centred per pivot:
- * `distances[pivot * nodes.length + index]` for the node `nodes[index]`. Writes those indices into `indexOf`; a part's
- * links stay inside it, so what other parts left there is never read. */
-function pivotDistances({ offsets, neighbours }, nodes, indexOf) {
-    const size = nodes.length;
+ * `distances[pivot * size + node]`. */
+function pivotDistances({ offsets, neighbours }, size) {
     const pivotCount = Math.min(PIVOTS, size);
-    nodes.forEach((node, index) => { indexOf[node] = index; });
     const distances = new Float64Array(pivotCount * size);
     const nearestPivot = new Float64Array(size).fill(Infinity);
     const queue = new Int32Array(size);
@@ -96,22 +59,21 @@ function pivotDistances({ offsets, neighbours }, nodes, indexOf) {
         column[pivot] = 0;
         queue[0] = pivot;
         for (let head = 0, tail = 1; head < tail; head++) {
-            const index = queue[head];
-            const node = nodes[index];
+            const node = queue[head];
             for (let edge = offsets[node]; edge < offsets[node + 1]; edge++) {
-                const next = indexOf[neighbours[edge]];
+                const next = neighbours[edge];
                 if (column[next] >= 0) continue;
-                column[next] = column[index] + 1;
+                column[next] = column[node] + 1;
                 queue[tail++] = next;
             }
         }
         let mean = 0;
-        for (let index = 0; index < size; index++) {
-            nearestPivot[index] = Math.min(nearestPivot[index], column[index]);
-            if (nearestPivot[index] > nearestPivot[pivot]) pivot = index;
-            mean += column[index] / size;
+        for (let node = 0; node < size; node++) {
+            nearestPivot[node] = Math.min(nearestPivot[node], column[node]);
+            if (nearestPivot[node] > nearestPivot[pivot]) pivot = node;
+            mean += column[node] / size;
         }
-        for (let index = 0; index < size; index++) column[index] -= mean;
+        for (let node = 0; node < size; node++) column[node] -= mean;
     }
     return distances;
 }
@@ -158,16 +120,16 @@ function project(distances, size, index, axis) {
 }
 
 /** Scales by the median link: long lines would make the mean too long and squash the dense parts. */
-function scaleToLinkDistance({ offsets, neighbours }, nodes, x, y, linkDistance) {
+function scaleToLinkDistance({ offsets, neighbours }, x, y, linkDistance) {
     const lengths = [];
-    for (const node of nodes) {
+    for (let node = 0; node < x.length; node++) {
         for (let edge = offsets[node]; edge < offsets[node + 1]; edge++) {
             lengths.push(Math.hypot(x[neighbours[edge]] - x[node], y[neighbours[edge]] - y[node]));
         }
     }
     const median = lengths.sort((a, b) => a - b)[lengths.length >> 1];
     const scale = median > 0 ? linkDistance / median : 1;
-    for (const node of nodes) {
+    for (let node = 0; node < x.length; node++) {
         x[node] *= scale;
         y[node] *= scale;
     }
@@ -182,38 +144,4 @@ export function boxOf(nodes, x, y) {
         box.maxY = Math.max(box.maxY, y[node]);
     }
     return box;
-}
-
-/**
- * Moves the parts where they are now into rows, left to right and largest first, PART_GAP_LINKS links apart and the
- * whole centred on the origin. Run after every layout step too, so the forces can't push one part into another.
- */
-export function packParts(parts, x, y, linkDistance) {
-    const gap = PART_GAP_LINKS * linkDistance;
-    const boxes = parts.map(nodes => boxOf(nodes, x, y));
-    const area = boxes.reduce((sum, box) => sum + (box.maxX - box.minX + gap) * (box.maxY - box.minY + gap), 0);
-    const rowWidth = Math.max(...boxes.map(box => box.maxX - box.minX), Math.sqrt(area * PACKING_ASPECT));
-    let left = 0;
-    let top = 0;
-    let rowHeight = 0;
-    const shifts = boxes.map(box => {
-        const width = box.maxX - box.minX;
-        if (left > 0 && left + width > rowWidth) {
-            left = 0;
-            top += rowHeight + gap;
-            rowHeight = 0;
-        }
-        const shift = { dx: left - box.minX, dy: top - box.minY };
-        left += width + gap;
-        rowHeight = Math.max(rowHeight, box.maxY - box.minY);
-        return shift;
-    });
-    const centreX = rowWidth / 2;
-    const centreY = (top + rowHeight) / 2;
-    parts.forEach((nodes, part) => {
-        for (const node of nodes) {
-            x[node] += shifts[part].dx - centreX;
-            y[node] += shifts[part].dy - centreY;
-        }
-    });
 }

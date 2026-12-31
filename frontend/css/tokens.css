@@ -73,7 +73,7 @@
     --debug-mid: #1d4ed8;
     --debug-high: #a8321f;
 
-    /* Admin network graph (#325): one colour per timetable feed in view, the rest in --graph-other */
+    /* Graph page (#466): the countries' colours, the stations of an unknown one in --graph-other */
     --graph-1: #a8321f;
     --graph-2: #0f766e;
     --graph-3: #1d4ed8;

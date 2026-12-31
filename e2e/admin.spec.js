@@ -5,7 +5,7 @@ import { openPage, START_NAME } from './helpers.js';
 
 // The mini profile's default (application-mini.yml)
 const TOKEN = process.env.RAILRADIUS_ADMIN_TOKEN ?? 'dev';
-// The first network graph and landscape of a server take a while
+// The first landscape of a server takes a while
 const BUILD_TIMEOUT_MS = 30_000;
 
 async function logIn(page, token) {
@@ -47,63 +47,11 @@ test('the dev login opens the admin panel, whose every tab loads', async ({ page
     await tab('stations');
     await expect(page.locator('#sanitySummary')).toContainText(/Checked at the load|No load from the zips/);
     await tab('network');
-    const graphStatus = page.locator('#networkGraphStatus');
-    await expect(graphStatus).toContainText('links', { timeout: BUILD_TIMEOUT_MS });
-    // A station's neighbourhood is laid out by a worker of its own, anew each time
-    const station = page.locator('#networkGraphStation');
-    for (let visit = 0; visit < 2; visit++) {
-        await station.fill(START_NAME);
-        await station.press('Enter');
-        // Ends in the link count once it is drawn; while laid out, in the progress
-        await expect(graphStatus).toHaveText(new RegExp(`^${START_NAME} and the .* links$`));
-        await page.locator('#networkGraphClear').click();
-        await expect(graphStatus).toContainText('Whole network');
-    }
-    await page.locator('[data-network-view="landscape"]').click();
     await expect(page.locator('#landscapeStatus')).toContainText('stations,', { timeout: BUILD_TIMEOUT_MS });
 
     await page.locator('#adminClose').click();
     await page.locator('#devToggle').click();
     await expect(page.locator('#adminOpen')).toBeHidden();
-    expect(errors).toEqual([]);
-});
-
-test('the network graph survives failed reloads, an empty network and a reshow while loading', async ({ page }) => {
-    const errors = [];
-    page.on('pageerror', error => errors.push(error.message));
-    let asked = 0;
-    let answer;
-    await page.route('**/api/admin/debug/network', route => { asked++; return answer(route); });
-    let release;
-    const released = new Promise(resolve => { release = resolve; });
-    answer = async route => { await released; await route.continue(); };
-    await openPage(page);
-    await logIn(page, TOKEN);
-    await page.locator('#adminOpen').click();
-    const tab = name => page.locator(`#adminPanel [data-tab="${name}"]`).click();
-    await tab('network');
-    await tab('feeds');
-    await tab('network');
-    release();
-    const status = page.locator('#networkGraphStatus');
-    await expect(status).toContainText('links', { timeout: BUILD_TIMEOUT_MS });
-    expect(asked).toBe(1);
-
-    await page.locator('#networkGraphStation').fill(START_NAME);
-    await page.locator('#networkGraphStation').press('Enter');
-    await expect(status).toHaveText(new RegExp(`^${START_NAME} and the .* links$`));
-    answer = route => route.abort();
-    const reload = page.locator('#networkGraphRefresh');
-    for (let attempt = 0; attempt < 2; attempt++) {
-        await reload.click();
-        await expect(status).toContainText('failed to load');
-        await expect(reload).toBeEnabled();
-    }
-
-    answer = route => route.fulfill({ json: { stations: [], connections: [] } });
-    await reload.click();
-    await expect(status).toHaveText('No stations are loaded.');
-    await page.locator('#networkGraphWhole').click();
     expect(errors).toEqual([]);
 });
 
@@ -130,16 +78,16 @@ test('a landscape whose map cannot be made says so', async ({ page }) => {
     await openPage(page);
     await logIn(page, TOKEN);
     await page.locator('#adminOpen').click();
-    await page.locator('#adminPanel [data-tab="network"]').click();
-    await page.locator('[data-network-view="landscape"]').click();
-    // Built while its pane is hidden, so the map is made when it is shown again; without WebGL by then
-    await page.locator('[data-network-view="graph"]').click();
+    const tab = name => page.locator(`#adminPanel [data-tab="${name}"]`).click();
+    await tab('network');
+    // Built while its tab is hidden, so the map is made when it is shown again; without WebGL by then
+    await tab('feeds');
     release();
     const status = page.locator('#landscapeStatus');
     await expect(status).toContainText('stations,', { timeout: BUILD_TIMEOUT_MS });
     await page.evaluate(() => { HTMLCanvasElement.prototype.getContext = () => null; });
 
-    await page.locator('[data-network-view="landscape"]').click();
+    await tab('network');
 
     await expect(status).toContainText('Landscape failed to load');
     expect(errors).toEqual([]);
