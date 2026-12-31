@@ -378,19 +378,20 @@ The engine's processor time per search in ms, without what sending takes: mean o
 Before rides were pruned per day and the whole timetable got the first pass (`docs/decisions.md`, 26 December): 192 with 5 transfers over the 4 weeks, 833 within 24 h, 1,119 over the whole timetable, 4,494 with 10. Memory in the browser after 6 searches, with the timetable's 79 MiB: 168 MiB with 5 transfers over the 4 weeks (before 146), 230 over the whole timetable with 10 (496), 193 with 10 within 8 h (153), and 647 with 10 within 24 h (343), the most a search takes. Since 29 December a search within a limit drops the rides nothing leads back to (`docs/decisions.md`): on one thread the module peaks at 390 MiB instead of 711 within 24 h with 10 transfers, and at 449 instead of 713 within 48 h, now the most a search takes.
 
 ## Landscape files (#464)
-Built by `LandscapeStore` after each start or reload, after the browser data, on one thread (`landscape-1`). The log names the time and sizes: `AdminLandscapeView : Landscape: <n> stations, <n> stretches in <ms> ms` (counting and routing), `LandscapeStore : Landscape grid <w> x <h> of <km> km` and `Landscape files built in <ms> ms: coarse … (<MB>), full … (<MB>), stations … (<MB>)` (the whole build, counting included). Heap: while it builds, at most the counts and routed stretches, two floats per cell of the grid (about 100 MB for Europe's 13 million cells) and, while the water is flattened, one float and one byte more per cell in place of one of them. On the dev data (3,035 stations, 3,200 stretches, 11.4 million cells) the build took 12 s on the dev machine, other work running beside it, and the files were 0.12, 1.04 and 0.21 MB.
+Built by `LandscapeStore` after each start or reload, after the browser data, on one thread (`landscape-1`). The log names the time and sizes: `AdminLandscapeView : Landscape: <n> stations, <n> stretches in <ms> ms` (counting and routing), `LandscapeStore : Landscape grid <w> x <h> of <km> km` and `Landscape files built in <ms> ms: coarse … (<MB>), full … (<MB>), stations … (<MB>)` (the whole build, counting included). Heap: while it builds, at most the counts and routed stretches, two floats per cell of the grid (about 120 MB for Europe's 15 million cells) and, while the water is flattened, one float and one byte more per cell in place of one of them. On the dev data (3,035 stations, 3,200 stretches, 11.4 million cells) the build took 12 s on the dev machine, other work running beside it, and the files were 0.12, 1.04 and 0.21 MB.
 
-**Full data (to be measured, `-Xmx2g`):**
+**Full data (2026-12-31, `-Xmx2g`, limited to 4 logical cores of the dev machine):**
 
 | What | Value |
 |---|---|
-| Counting and routing | _to be measured_ |
-| The whole build | _to be measured_ |
-| Coarse heights, gzipped | _to be measured_ |
-| Full heights, gzipped | _to be measured_ |
-| Stations and tracks, gzipped | _to be measured_ |
-| Heap: peak while building / after a full GC once built | _to be measured_ |
-| Search times while it builds | _to be measured_ |
+| Stations, stretches, cells of the grid | 32,864, 35,358, 3,620 x 4,096 of 0.88 km |
+| Counting and routing | 12 s |
+| The whole build | 24 to 27 s |
+| Coarse heights, gzipped | 0.31 MB |
+| Full heights, gzipped | 2.93 MB |
+| Stations and tracks, gzipped | 2.03 MB |
+| Heap: highest while building / after a full GC once built | 1,050 MB / 550 MB |
+| Search times while it builds (2 changes, five large stations) | median 145 ms, at rest 143 ms |
 
 ## Browser data file (#9, 2026-11-24)
 The timetable browsers search on (`BrowserDataFile`), built from the served graph after each load and served gzipped (level 9, JDK). Dev machine, full data unless noted. Variants measured once with a throwaway program; Brotli with Node's zlib (window 24).
