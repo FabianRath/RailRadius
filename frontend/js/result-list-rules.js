@@ -40,7 +40,8 @@ function comparatorOf(sort) {
     const byTime = (a, b) => durationOf(a) - durationOf(b);
     const byChanges = (a, b) => a.transfers - b.transfers;
     const [first, second] = sort === SORT_ORDERS.changes ? [byChanges, byTime] : [byTime, byChanges];
-    return (a, b) => first(a, b) || second(a, b);
+    // Two stations without a time differ by NaN, which counts as equal here
+    return (a, b) => first(a, b) || second(a, b) || 0;
 }
 
 function durationOf(station) {

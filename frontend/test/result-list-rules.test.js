@@ -100,3 +100,10 @@ test('a filter text looks at every name, and so does a list that shows them all'
     assert.deepEqual(ids(namelessFor(reached, SORT_ORDERS.time, 'gr', 1)), ['a', 'b']);
     assert.deepEqual(ids(namelessFor(reached, SORT_ORDERS.time, ' ', 2)), ['a', 'b']);
 });
+
+test('the stations of the network reach, without journey times, tie by their changes alone', () => {
+    const reached = [station('a', undefined, undefined, 0), station('b', undefined, undefined, 0),
+        station('c', undefined, undefined, 1)];
+
+    assert.deepEqual(ids(namelessFor(reached, SORT_ORDERS.changes, '', 1)), ['a', 'b']);
+});
