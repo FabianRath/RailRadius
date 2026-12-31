@@ -448,6 +448,29 @@ for (const [what, answer] of [
     });
 }
 
+test('a packed timetable that never comes is given up for the quick file', async ({ page }) => {
+    const seen = watchSearches(page);
+    await page.clock.install();
+    let askedFor;
+    const asked = new Promise(resolve => { askedFor = resolve; });
+    // Never answered; the engine's worker asks, so the route is the context's
+    await page.context().route('**/api/browser-data/*.pack', () => askedFor());
+    const givenUp = page.waitForEvent('console',
+        message => message.text().includes('The packed timetable did not load within'));
+    const loaded = engineLoaded(page);
+    await openPage(page, '/?timetable=packed');
+    await asked;
+
+    // PACKED_LOAD_TIMEOUT_MS (js/engine-rules.js)
+    await page.clock.fastForward('01:00');
+    await givenUp;
+
+    expect((await loaded).text()).not.toContain('file');
+    await searchFromStart(page);
+    await expectStationsReached(page);
+    expect(seen.browser).toBeGreaterThan(0);
+});
+
 test('a search the browser engine has outdated data for goes to the server', async ({ page }) => {
     const loaded = engineLoaded(page);
     const seen = watchSearches(page);
