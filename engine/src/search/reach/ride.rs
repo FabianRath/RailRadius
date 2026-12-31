@@ -7,6 +7,7 @@ use super::{Catch, FEW_TRIPS, Reach};
 use crate::search::common::{PART_TRIPS, PART_WORDS, bits_of, make_room, set, unset};
 use crate::search::lists::{stop_of, trip_of};
 use crate::search::pool::{Pool, into_lanes, sort_into_lanes};
+use crate::search::starts::Starts;
 use crate::search::timetable::{NOT_LEFT, Timetable};
 
 /// Days a trip was first reached on in a round, over the stops from `from` up to before `to`.
@@ -69,7 +70,7 @@ impl Part {
 impl Reach {
     /// The trips take what the stations caught, in order, then settle what the round reached and list it by trip.
     pub(super) fn ride_and_settle(
-        &mut self, table: &Timetable, pool: &mut Pool, start: usize, round: usize, count: usize,
+        &mut self, table: &Timetable, pool: &mut Pool, starts: &Starts, round: usize, count: usize,
     ) {
         let cuts = &self.cuts[self.round_cuts[round]..self.round_cuts[round + 1]];
         let by_lane = &self.by_lane;
@@ -101,11 +102,13 @@ impl Reach {
                 }
             }
             for part in &mut parts {
-                part.settle(table, found_in, start, round as u8, arrived);
+                part.settle(table, found_in, starts, round as u8, arrived);
             }
         });
-        // The start is never changed at
-        self.arrived.iter_mut().for_each(|arrived| unset(arrived, start));
+        // The starts are never changed at
+        for arrived in &mut self.arrived {
+            starts.stations().for_each(|start| unset(arrived, start));
+        }
     }
 }
 
@@ -132,7 +135,7 @@ struct PartRound<'a> {
 
 impl PartRound<'_> {
     /// Settles what the round reached, and lists it by trip.
-    fn settle(&mut self, table: &Timetable, found_in: &[AtomicU8], start: usize, round: u8, arrived: &mut [u64]) {
+    fn settle(&mut self, table: &Timetable, found_in: &[AtomicU8], starts: &Starts, round: u8, arrived: &mut [u64]) {
         let Part { pieces, rows, row_start } = &mut *self.reached;
         row_start.push(rows.len());
         for (word, touched) in self.touched.iter_mut().enumerate() {
@@ -152,7 +155,7 @@ impl PartRound<'_> {
                             continue;
                         }
                         set(arrived, station);
-                        if found_in[station].load(Relaxed) >= round && station != start {
+                        if found_in[station].load(Relaxed) >= round && !starts.contains(station) {
                             found_in[station].store(round, Relaxed);
                             target = stop;
                         }

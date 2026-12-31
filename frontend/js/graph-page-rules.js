@@ -1,13 +1,22 @@
 // The rules of the graph page (#466): its network, address, colours and gestures. DOM-free, for node --test.
 import { adjacencyOf, degreesOf } from './network-embedding.js';
-import { zoomAt } from './network-graph-rules.js';
+import { neighbourhood, zoomAt } from './network-graph-rules.js';
 
 export const DEFAULT_LINKS_AWAY = 3;
 // Around the worst station of 16,000 in Germany and its neighbours, 5 links are 5,400 stations and 2.5 s of layout on
 // a computer, several times that on a phone; 6 links are 7,200 stations and 3.5 s (decisions.md)
 export const MAX_LINKS_AWAY = 5;
 
+// Around the station the page opens at by itself lie about this many at the default links away, give or take the
+// tolerance: enough for a network, few enough to read (#491)
+const OPENING_STATIONS = 200;
+const OPENING_TOLERANCE = 0.25;
+
 const STATION_PARAM = 'from';
+const VIEW_PARAM = 'view';
+const WHOLE_VIEW = 'whole';
+// The query, without its "?", of the page at the whole network
+export const WHOLE_QUERY = `${VIEW_PARAM}=${WHOLE_VIEW}`;
 // A country linked to another weighs far more against sharing its colour than one a country further away
 const NEIGHBOUR_WEIGHT = 1000;
 const SECOND_NEIGHBOUR_WEIGHT = 10;
@@ -18,24 +27,52 @@ export function clampLinksAway(value) {
 }
 
 /** The answer of /api/graph as the page's network: the stations as objects, the links with degrees and neighbours. */
-export function parseGraph({ stations, links }) {
+export function parseGraph({ stations, links, version }) {
     const edges = Int32Array.from(links);
     const degrees = degreesOf(stations.length, edges);
     return {
         stations: stations.map(([id, name, country]) => ({ id, name, country })),
         indexOfId: new Map(stations.map(([id], index) => [id, index])),
-        edges, degrees, adjacency: adjacencyOf(degrees, edges),
+        edges, degrees, adjacency: adjacencyOf(degrees, edges), version,
     };
 }
 
-/** The station with the most links, where the page opens when it knows no better one. */
-export function bestLinked(degrees) {
-    return degrees.reduce((best, degree, node) => degree > degrees[best] ? node : best, 0);
+/**
+ * The positions of /api/graph/layout's answer, or null if they belong to another graph than the page's, as after a
+ * reload of the timetables.
+ */
+export function layoutPositions({ graph, positions }, version, stationCount) {
+    return graph === version && positions.length === 2 * stationCount ? Float32Array.from(positions) : null;
+}
+
+/**
+ * Where the page opens when no station is asked for: the country's station with the most links among those with about
+ * OPENING_STATIONS around them. In a network too small for that, about as many as its largest surroundings will do.
+ * The best-linked station of all for a country without stations.
+ */
+export function openingStation({ stations, degrees, adjacency }, country) {
+    const byLinks = [...stations.keys()].sort((a, b) => degrees[b] - degrees[a]);
+    const atHome = country ? byLinks.filter(node => stations[node].country === country) : [];
+    const counted = [];
+    // Most links first, so the first that fits is the answer and the others' surroundings are never counted
+    for (const node of atHome) {
+        const around = neighbourhood(adjacency, node, DEFAULT_LINKS_AWAY).nodes.length;
+        if (Math.abs(around - OPENING_STATIONS) <= OPENING_TOLERANCE * OPENING_STATIONS) return node;
+        counted.push({ node, around });
+    }
+    const largest = Math.max(...counted.map(({ around }) => around));
+    const enough = (1 - OPENING_TOLERANCE) * Math.min(OPENING_STATIONS, largest);
+    return counted.find(({ around }) => around >= enough)?.node ?? byLinks[0];
 }
 
 /** The station the address asks for, or null. */
 export function stationOfAddress(search) {
     return new URLSearchParams(search).get(STATION_PARAM) || null;
+}
+
+/** Whether the address asks for the whole network. */
+export function asksForWhole(search) {
+    return new URLSearchParams(search).get(VIEW_PARAM) === WHOLE_VIEW;
 }
 
 /** The query, without its "?", of the page at a station; stop IDs are full of colons, which it may hold as they are. */
@@ -105,6 +142,20 @@ export function countriesShown(stations, nodes, colourOf, otherColour) {
     return [...counts]
         .map(([country, count]) => ({ country, count, colour: colourOf.get(country) ?? otherColour }))
         .sort((a, b) => b.count - a.count || String(a.country).localeCompare(String(b.country)));
+}
+
+/**
+ * The legend's `entries`, most stations first, cut to the `limit` largest and the rest, with the stations of the rest
+ * and how many countries they are (an entry of an unknown country is none). A rest of one is shown as it is.
+ */
+export function shortLegend(entries, limit) {
+    if (entries.length <= limit + 1) return { top: entries, rest: [], restCountries: 0, restStations: 0 };
+    const rest = entries.slice(limit);
+    return {
+        top: entries.slice(0, limit), rest,
+        restCountries: rest.filter(entry => entry.country !== null).length,
+        restStations: rest.reduce((sum, entry) => sum + entry.count, 0),
+    };
 }
 
 /**

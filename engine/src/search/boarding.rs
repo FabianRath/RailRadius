@@ -8,6 +8,7 @@ use super::lists::{stop_of, trip_of};
 use super::pool::sort_into_lanes;
 use super::reach::{Catch, Limits};
 use super::rides::{Boarding, LastRides, Ride};
+use super::starts::Starts;
 use super::state::{At, TripStates};
 use super::timetable::Timetable;
 use super::window::{Arrival, START_SECONDS_BITS, Waits, Window, day_shifts, preferred};
@@ -18,6 +19,7 @@ use crate::time::{SECONDS_PER_MINUTE, days_to_departure};
 #[derive(Clone, Copy)]
 pub struct Round<'a> {
     pub table: &'a Timetable,
+    pub starts: &'a Starts,
     pub last: &'a LastRides,
     pub rides: &'a [Ride],
     pub min_wait: i32,

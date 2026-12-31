@@ -1,6 +1,6 @@
 // What the page's map shows of a search: the reachable stations' areas and dots, a shown journey (its lines:
 // map-journey-lines), the debug dots, and what the mouse and clicks hit of them.
-import { cssVar, hasCoordinates, MAX_TRANSFER_LEVEL, transferLevel } from './util.js';
+import { cssVar, hasCoordinates, isTouchScreen, MAX_TRANSFER_LEVEL, transferLevel } from './util.js';
 import { pointFeature, pointSource, setPaint } from './map-base.js';
 import { addHoverLabel, openPopup } from './map-popups.js';
 import { addJourneyLineLayers, applyJourneyLineColors, setJourneyLines } from './map-journey-lines.js';
@@ -109,10 +109,6 @@ function addHitLayer(set, level) {
             'circle-radius': isTouchScreen() ? TOUCH_HIT_RADIUS_PX : DOT_RADIUS_BY_LEVEL_PX[level],
             'circle-opacity': 0
         } });
-}
-
-function isTouchScreen() {
-    return matchMedia('(pointer: coarse)').matches;
 }
 
 function sourceId(set, level) {

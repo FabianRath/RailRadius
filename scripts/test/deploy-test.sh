@@ -32,7 +32,8 @@ fi'
 stub scp 'args=("$@"); n=${#args[@]}; cp "${args[@]:1:n-2}" "'"$server"'/"'
 
 data_set() { # data_set <tiles input> <tracks input> [<station names input> [<untimed lines input>]]
-  for f in gtfs-store.bin rail-tracks.bin rail-tiles.pmtiles untimed-lines.json station-names.json water-mask.bin; do
+  for f in gtfs-store.bin rail-tracks.bin rail-tiles.pmtiles untimed-lines.json station-names.json water-mask.bin \
+    graph-layout.tsv.gz; do
     echo "$f" > "$repo/backend/data/$f"
   done
   echo "{\"inputs\": [\"$1\"]}" > "$repo/backend/data/rail-tiles.pmtiles.build.json"
@@ -121,7 +122,7 @@ tar -xf "$server/frontend.tar" -C "$dir/unpacked"
 
 data_set europe.rail.osm.pbf europe.rail.osm.pbf
 run data > /dev/null
-expected="SHA256SUMS rail-tiles.pmtiles rail-tiles.pmtiles.build.json"
+expected="SHA256SUMS graph-layout.tsv.gz rail-tiles.pmtiles rail-tiles.pmtiles.build.json"
 expected="$expected rail-tracks.bin rail-tracks.bin.build.json station-names.json station-names.json.build.json "
 expected="${expected}untimed-lines.json untimed-lines.json.build.json water-mask.bin "
 [[ $(uploaded) == "$expected" ]] || fail "data deploy uploaded: $(uploaded)"

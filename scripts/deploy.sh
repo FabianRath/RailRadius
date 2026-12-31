@@ -8,7 +8,8 @@
 #   scripts/deploy.sh frontend   frontend/ as tracked in git, plus the browser engine built into frontend/engine/,
 #                                its text, engine and binary files also in Brotli (.br, #476)
 #   scripts/deploy.sh data       backend/data/: rail-tracks.bin, rail-tiles.pmtiles, untimed-lines.json,
-#                                station-names.json and build info, and water-mask.bin (scripts/water-mask.mjs)
+#                                station-names.json and build info, water-mask.bin (scripts/water-mask.mjs) and
+#                                graph-layout.tsv.gz (scripts/graph-layout.mjs)
 #   scripts/deploy.sh store      backend/data/gtfs-store.bin and its build info. Only with a jar that reads another
 #                                format: the server builds a newer store every week (docs/HOSTING.md, Data refresh)
 #   scripts/deploy.sh all        all four; several can be named, e.g. jar frontend
@@ -31,7 +32,7 @@ incoming=/var/lib/railradius-deploy/incoming
 swap=/usr/local/sbin/railradius-deploy-swap
 served=/opt/railradius/data
 data=${RAILRADIUS_DATA_DIR:-backend/data}
-map_files="rail-tracks.bin rail-tiles.pmtiles untimed-lines.json station-names.json water-mask.bin"
+map_files="rail-tracks.bin rail-tiles.pmtiles untimed-lines.json station-names.json water-mask.bin graph-layout.tsv.gz"
 data_files="gtfs-store.bin $map_files"
 # What provision.sh installs from the repo as it is and every user can read, as <file here>:<file on the server>
 installed="scripts/deploy-swap.sh:$swap

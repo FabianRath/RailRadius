@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-    bestLinked, clampLinksAway, countriesShown, countryColours, DEFAULT_LINKS_AWAY, MAX_LINKS_AWAY,
-    linkedIndex, parseGraph, pinchedView, queryOfStation, stationOfAddress,
+    asksForWhole, clampLinksAway, countriesShown, countryColours, DEFAULT_LINKS_AWAY, layoutPositions, linkedIndex,
+    MAX_LINKS_AWAY, openingStation, parseGraph, pinchedView, queryOfStation, shortLegend, stationOfAddress, WHOLE_QUERY,
 } from '../js/graph-page-rules.js';
 
 /** A graph of stations named after their countries, as /api/graph answers it. */
@@ -27,8 +27,43 @@ test('the links away stay within 1 and the limit', () => {
     assert.equal(clampLinksAway('x'), DEFAULT_LINKS_AWAY);
 });
 
-test('the best-linked station is the one with the most links', () => {
-    assert.equal(bestLinked(graphOf(['AT', 'AT', 'AT'], [0, 1, 1, 2]).degrees), 1);
+/**
+ * Hubs that share no link, each with `links` lines of `length` stations: 1 + links * length stations lie at most 3
+ * links from it, for a length of up to 3.
+ */
+function hubsOf(...hubs) {
+    const countries = [];
+    const edges = [];
+    const places = hubs.map(({ country = 'DE', links, length = 1 }) => {
+        const hub = countries.push(country) - 1;
+        for (let line = 0; line < links; line++) {
+            for (let step = 0; step < length; step++) {
+                const station = countries.push(country) - 1;
+                edges.push(step === 0 ? hub : station - 1, station);
+            }
+        }
+        return hub;
+    });
+    return { network: graphOf(countries, edges), places };
+}
+
+test('the page opens at the best-linked station of the country with about 200 stations around it', () => {
+    const { network, places } = hubsOf({ links: 999 }, { links: 100, length: 2 }, { links: 159 }, { links: 300 });
+
+    assert.equal(openingStation(network, 'DE'), places[2]);
+});
+
+test('in a smaller network, the best-linked station with nearly as many around it as any has', () => {
+    const { network, places } = hubsOf({ country: 'AT', links: 900 }, { links: 9 }, { links: 30, length: 3 },
+        { links: 80 }, { links: 60 });
+
+    assert.equal(openingStation(network, 'DE'), places[3]);
+});
+
+test('a country without stations, or an unknown one, gets the best-linked station of all', () => {
+    const { network, places } = hubsOf({ country: null, links: 199 }, { country: 'AT', links: 300 });
+
+    for (const country of ['PE', null]) assert.equal(openingStation(network, country), places[1]);
 });
 
 test('an address holds the station, with its colons as they are', () => {
@@ -101,4 +136,38 @@ test('a linked station is found by its ID, or by the one its feed has since give
     assert.equal(await linkedIndex('a:old', indexOfId, fetchStation), 3);
     assert.equal(await linkedIndex('a:x', indexOfId, fetchStation), undefined);
     assert.equal(await linkedIndex('a:x', indexOfId, async () => { throw new Error('HTTP 404'); }), undefined);
+});
+
+test('the whole network has an address of its own, which names no station', () => {
+    assert.equal(asksForWhole(`?${WHOLE_QUERY}`), true);
+    assert.equal(stationOfAddress(`?${WHOLE_QUERY}`), null);
+    assert.equal(asksForWhole(''), false);
+    assert.equal(asksForWhole(`?${queryOfStation('austria:at:1')}`), false);
+});
+
+test('positions are taken only for the graph they were given for', () => {
+    const answer = { graph: 'abc', positions: [0, 1, 2, 3] };
+
+    assert.deepEqual(layoutPositions(answer, 'abc', 2), Float32Array.of(0, 1, 2, 3));
+    assert.equal(layoutPositions(answer, 'def', 2), null);
+    assert.equal(layoutPositions(answer, null, 2), null);
+    assert.equal(layoutPositions(answer, 'abc', 3), null);
+});
+
+test('a long legend keeps its largest countries and sums up the others', () => {
+    const entries = [50, 40, 30, 20, 10].map((count, i) => ({ country: i === 3 ? null : `C${i}`, count }));
+
+    const { top, rest, restCountries, restStations } = shortLegend(entries, 2);
+
+    assert.deepEqual(top, entries.slice(0, 2));
+    assert.deepEqual(rest, entries.slice(2));
+    // The entry of the unknown country counts its stations, but is no country
+    assert.equal(restCountries, 2);
+    assert.equal(restStations, 60);
+});
+
+test('a legend one longer than the limit is shown whole, as one other entry would save nothing', () => {
+    const entries = [{ country: 'AT', count: 2 }, { country: 'HU', count: 1 }];
+
+    assert.deepEqual(shortLegend(entries, 1), { top: entries, rest: [], restCountries: 0, restStations: 0 });
 });

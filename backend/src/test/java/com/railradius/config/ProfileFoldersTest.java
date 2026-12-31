@@ -25,8 +25,9 @@ class ProfileFoldersTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"railradius.usage.file", "railradius.usage.start-file"})
-    void testSearchesOfTheLocalProfilesStayOutOfTheRealCounts(String key) {
+    @ValueSource(strings = {"railradius.usage.file", "railradius.usage.start-file", "railradius.graph.layout-file"})
+    void eachProfileHasDataFilesOfItsOwn(String key) {
+        // Test searches stay out of the real counts, and the full data's picture away from the small profiles'
         List<String> files = Stream.of("application.yml", "application-dev.yml", "application-mini.yml")
                 .map(file -> property(file, key))
                 .toList();

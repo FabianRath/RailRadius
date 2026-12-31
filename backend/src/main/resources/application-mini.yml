@@ -13,6 +13,10 @@ railradius:
   landscape:
     directory: data/landscape-mini
 
+  # Not the full data's picture, which scripts/graph-layout.mjs writes to the default file
+  graph:
+    layout-file: data/graph-layout-mini.tsv.gz
+
   # Never written: the real lines without timetable don't belong between made-up stations
   untimed-lines:
     file: data/untimed-lines-mini.json

@@ -237,7 +237,8 @@ class DataRefresh {
         Set<String> gone = before.idsNotIn(after);
         log.info("Old station IDs: {} now, {} of {} gone ones found again", moved.size(),
                 gone.stream().filter(moved::containsKey).count(), gone.size());
-        return StoreComparison.of(before, after, feeds, moved);
+        return StoreComparison.of(before, after, feeds, moved)
+                .withCityStationsMissing(new CityRules().stationsNotServed(built, moved));
     }
 
     /** On its own, so that the served store is let go of before the new one is read. */

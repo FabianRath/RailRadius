@@ -67,8 +67,9 @@ rm "$dir/unhealthy"
 [[ $(cat "$app/data/gtfs-store.bin") == 'new store' ]] || fail "store touched by a jar-only deploy"
 
 # Rollback by hand undoes the last deploy only
-upload railradius.jar 'newer jar' rail-tracks.bin 'tracks'
+upload railradius.jar 'newer jar' rail-tracks.bin 'tracks' graph-layout.tsv.gz 'layout'
 run > /dev/null
+[[ $(cat "$app/data/graph-layout.tsv.gz") == 'layout' ]] || fail "network layout not installed"
 run rollback > /dev/null
 [[ $(cat "$app/railradius.jar") == 'new jar' ]] || fail "rollback did not restore the jar"
 [[ ! -e "$app/data/rail-tracks.bin" ]] || fail "rollback kept a file that did not exist before"

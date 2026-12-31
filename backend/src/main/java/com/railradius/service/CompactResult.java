@@ -236,9 +236,13 @@ final class CompactResult {
         return new RideList(rides, days.days(), rideDays);
     }
 
-    /** The stations the rides pass from startId on, each stop once: the journey's path. */
+    /**
+     * The stations the rides pass, each stop once: the journey's path. It begins where the first ride is boarded, in a
+     * search from a city (#423) at one of its stations; without a ride it is the start alone.
+     */
     static List<String> stationIds(LineNetwork lines, String startId, List<Ride> rides) {
-        List<String> stationIds = new ArrayList<>(List.of(startId));
+        List<String> stationIds = new ArrayList<>();
+        stationIds.add(rides.isEmpty() ? startId : lines.stationId(lines.station(rides.getFirst().boardEvent())));
         for (Ride ride : rides) {
             for (int event = ride.boardEvent(); event < ride.alightEvent(); event++) {
                 stationIds.add(lines.stationId(lines.station(event + 1)));
