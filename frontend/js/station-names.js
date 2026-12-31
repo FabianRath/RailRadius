@@ -2,6 +2,8 @@
 // names that differ from a station's own: cities translated ("Vienna Meidling"), names without Latin letters
 // romanized. DOM-free, so node --test can import it.
 let namesById = new Map();
+// By the key of a station a numbered answer names (#481): their names come with the files of names by area
+const numberedNames = new Map();
 // The two answers they are of: the timetables' stations, and those that only lines without timetable serve (#297)
 let timetableNames = {};
 let untimedNames = {};
@@ -45,13 +47,17 @@ export function stationNames() {
     return namesById;
 }
 
+export function setNumberedName(key, name) {
+    numberedNames.set(key, name);
+}
+
 /** The name to show for a station: in the interface language, else the name it was given. */
 export function stationName(id, name) {
-    return namesById.get(id) ?? name;
+    return numberedNames.get(id) ?? namesById.get(id) ?? name;
 }
 
 /** The station's own name, as on signs and tickets, when the name shown differs from it; else null. */
 export function localStationName(id, name) {
-    const shown = namesById.get(id);
+    const shown = numberedNames.get(id) ?? namesById.get(id);
     return shown !== undefined && shown !== name ? name : null;
 }

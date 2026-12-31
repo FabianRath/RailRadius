@@ -85,6 +85,21 @@ test.describe('in Austria', () => {
         await expect(page).toHaveURL(new RegExp(`from=${OTHER_START_ID}`));
         await expectStationsReached(page);
     });
+
+    test('station names that failed to load at the start are asked for again once the map moves', async ({ page }) => {
+        // At a known country the map starts near enough to name stations.
+        // No region list, so one request for the names of every region
+        await page.route('**/api/browser-data**', route => route.abort());
+        let asked = 0;
+        await page.route(LABELS_URL, route => ++asked === 1 ? route.abort() : route.continue());
+        await openPage(page);
+        await expect.poll(() => asked).toBe(1);
+
+        await expect.poll(async () => {
+            await page.locator('.maplibregl-ctrl-zoom-in').click();
+            return asked;
+        }).toBeGreaterThan(1);
+    });
 });
 
 test('a name typed before a deep link\'s station came in is not replaced by it', async ({ page }) => {
@@ -494,44 +509,6 @@ test('a new search closes the open journey and drops one still loading', async (
 
     await expect(page.locator('#resultList')).toBeVisible();
     await expect(page.locator('#stationDetailsBody')).toBeHidden();
-});
-
-test('the server streams stations whole until the page has their names, then by ID', async ({ page }) => {
-    // An engine the page doesn't have, so it searches on the server but still knows the regions
-    await page.route('**/api/browser-data', async route => {
-        const response = await route.fetch();
-        await route.fulfill({ response, json: { ...await response.json(), engineVersion: 'newer' } });
-    });
-    const sendLabels = await holdBack(page, LABELS_URL);
-    await openPage(page);
-    await searchFromStart(page);
-    await expectStationsReached(page);
-    await sendLabels();
-
-    await page.locator('#transferInput').fill('3');
-    const secondStream = page.waitForRequest(request => request.url().includes(`${STREAM_PATH}?`));
-    await page.locator('#calculateBtn').click();
-    // Asked for again, as WebKit keeps no body of a stream the page has closed
-    const events = await (await page.request.get((await secondStream).url())).text();
-
-    expect(events).toContain('"ids":[');
-    expect(events).not.toContain(DESTINATION);
-    await expectStationsReached(page);
-    await openJourneyToDestination(page);
-});
-
-test('station names that failed to load at the start are asked for again once the map moves', async ({ page }) => {
-    // No region list, so one request for the names of every region
-    await page.route('**/api/browser-data**', route => route.abort());
-    let asked = 0;
-    await page.route(LABELS_URL, route => ++asked === 1 ? route.abort() : route.continue());
-    await openPage(page);
-    await expect.poll(() => asked).toBe(1);
-
-    await expect.poll(async () => {
-        await page.locator('.maplibregl-ctrl-zoom-in').click();
-        return asked;
-    }).toBeGreaterThan(1);
 });
 
 test('a visitor over the search limit reads how long to wait', async ({ page }) => {

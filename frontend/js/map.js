@@ -161,12 +161,12 @@ function addStationLabelTier(index) {
 }
 
 /**
- * Calls back with the view's bounds ([[west, south], [east, north]]) now and after each move, as long as the view is
- * zoomed in far enough to name stations.
+ * Calls back with the view's bounds ([[west, south], [east, north]]) and zoom now and after each move, as long as the
+ * view is zoomed in far enough to name stations.
  */
 export function onStationLabelView(callback) {
     function report() {
-        if (map.getZoom() >= STATION_LABEL_MIN_ZOOM) callback(map.getBounds().toArray());
+        if (map.getZoom() >= STATION_LABEL_MIN_ZOOM) callback(map.getBounds().toArray(), map.getZoom());
     }
     map.on('moveend', report);
     report();

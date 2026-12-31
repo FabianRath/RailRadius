@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
     askBrowserData, downloadFeed, fetchBrowserData, fetchCoverage, fetchNetworkGraph, fetchRailTiles,
-    fetchStationLabels, fetchTimetableEnd, hasGraphLayout, searchStations,
+    fetchNameFiles, fetchNameJson, fetchStationLabels, fetchTimetableEnd, hasGraphLayout, searchStations,
 } from '../js/api.js';
 
 function answerWith(context, response) {
@@ -19,12 +19,21 @@ test('rail tiles are null while none are built and when they cannot be had', asy
     assert.deepEqual(await fetchRailTiles(), { tiles: [] });
 });
 
-test('the station labels\' version is read from the ETag, however the answer was compressed', async context => {
-    const fetch = answerWith(context, Response.json([], { headers: { ETag: 'W/"0123456789abcdef-gzip"' } }));
-    assert.deepEqual(await fetchStationLabels(), { version: '0123456789abcdef', labels: [] });
+test('the station labels of a region are asked for by name, of all regions without one', async context => {
+    const fetch = answerWith(context, Response.json([]));
+    assert.deepEqual(await fetchStationLabels(), []);
     fetch.mock.mockImplementation(async () => Response.json([]));
-    assert.deepEqual(await fetchStationLabels('europe'), { version: null, labels: [] });
+    await fetchStationLabels('europe');
     assert.equal(fetch.mock.calls[1].arguments[0], '/api/station-labels?region=europe');
+});
+
+test('the names files\' version is their folder, and none while the server builds them', async context => {
+    const fetch = answerWith(context, Response.json({ names: '/tiles/names/0123456789abcdef/' }));
+    assert.equal(await fetchNameFiles(), '0123456789abcdef');
+    fetch.mock.mockImplementation(async () => new Response(null, { status: 204 }));
+    assert.equal(await fetchNameFiles(), null);
+    fetch.mock.mockImplementation(async () => new Response(null, { status: 410 }));
+    await assert.rejects(fetchNameJson('/gone'), { status: 410 });
 });
 
 test('the graph comes with the version of its ETag, and HEAD tells whether there is a layout', async context => {

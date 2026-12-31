@@ -1,49 +1,23 @@
-// What the page knows of the names by area (#481): each region's table as far as it is unpacked, the places known by
-// number, and the numbered answer being read. All of one version of the files, as each numbers the stations anew.
+// The tables of the names by area (#481) as far as they are unpacked, in the worker: a region's blocks, the places
+// known by number, and the numbered answer being read. One NameTables per version of the files, as each numbers the
+// stations anew.
 import { cellOfBlock, FIRST_CELL_BLOCK, gridOf, HUB_BLOCK, hubsOf, NEXT_BLOCK } from './label-grid.js';
 import { NumberedAnswer } from './numbered-answer.js';
 import { Box, cellBox, partsOf, Table } from './station-table.js';
 import { unsealed } from './table-coder.js';
 
-/**
- * The stream's parameters by which the server answers with numbers of the files of this version ('' for none yet),
- * and what was told with them, which NameTables.readAnswer needs; blocks: those of the region whose places are known.
- */
-export function numberedRequest(version, region, blocks) {
-    const params = blocks.length > 0 ? { numbers: version, known: `${region}:${bitsOf(blocks)}` }
-        : { numbers: version };
-    return { params, told: { version, region, blocks } };
-}
-
-/** A bit per number, eight to a byte, in base64url. */
-function bitsOf(numbers) {
-    const bytes = new Uint8Array((Math.max(...numbers) >> 3) + 1);
-    numbers.forEach(number => { bytes[number >> 3] |= 1 << (number & 7); });
-    return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
-}
-
 export class NameTables {
-    version = null;
     // Region -> { table, grid, firstNumbers }, once its hubs and next zooms are unpacked
     regions = new Map();
     // Region -> { places: number -> { latitude, longitude }, blocks: those whose places are all there }
     known = new Map();
     answer = null;
 
-    /** Goes on with the files of this version; drops what is of another, whose numbers mean other stations. */
-    use(version) {
-        if (version === this.version) return;
-        this.version = version;
-        this.regions.clear();
-        this.known.clear();
-    }
-
     /**
      * Unpacks a region's hubs file (parsed) and the file of its next zooms: the stations of both by number, each
      * block's first number and the end, and the blocks whose places are now known.
      */
-    start(version, region, hubsFile, nextBytes) {
-        this.expect(version);
+    start(region, hubsFile, nextBytes) {
         const hubs = hubsOf(hubsFile);
         const [head, places, texts] = partsOf(unsealed(nextBytes));
         const { bounds } = hubsFile;
@@ -64,8 +38,7 @@ export class NameTables {
     }
 
     /** The stations of a cell's block by number, once its region has started. */
-    unpack(version, region, block, bytes) {
-        this.expect(version);
+    unpack(region, block, bytes) {
         const { table, grid, firstNumbers } = this.regions.get(region);
         const [places, texts] = partsOf(unsealed(bytes));
         const { cell, half } = cellOfBlock(block);
@@ -77,27 +50,21 @@ export class NameTables {
     }
 
     /**
-     * The stations of a numbered answer's event ({ table, packed, transfers }), in the events' order, and the version
-     * and region they are numbers of. table comes with a search's first packed event; told is what that search's
-     * request told (numberedRequest), which counts, not what files that came meanwhile have brought.
+     * The stations of a numbered answer's event ({ table, packed, transfers }), in the events' order, and the blocks
+     * whose places are now known. table comes with a search's first packed event; told is what that search's request
+     * told (numberedRequest), which counts, not what files that came meanwhile have brought.
      */
     readAnswer({ table, packed, transfers }, told, timed) {
         if (table) {
-            this.use(table.version);
             const { places } = this.knownOf(table.region);
             const heeded = told.version === table.version && told.region === table.region ? told.blocks : [];
             const reader = new NumberedAnswer({ bounds: table.bounds, timed, places, known: new Set(heeded) });
-            this.answer = { version: table.version, region: table.region, reader };
+            this.answer = { region: table.region, reader };
         }
-        const { version, region, reader } = this.answer;
+        const { region, reader } = this.answer;
         const bytes = Uint8Array.from(atob(packed), letter => letter.charCodeAt(0));
         const stations = reader.read(unsealed(bytes), transfers);
-        const known = version === this.version ? this.remember(region, reader.known, []) : [];
-        return { version, region, stations, known };
-    }
-
-    expect(version) {
-        if (version !== this.version) throw new Error(`The names files of version ${version} are outdated`);
+        return { stations, known: this.remember(region, reader.known, []) };
     }
 
     knownOf(region) {
@@ -111,4 +78,19 @@ export class NameTables {
         blocks.forEach(block => known.blocks.add(block));
         return [...known.blocks];
     }
+}
+
+/** What the worker answers: { type: 'start' | 'unpack' | 'answer', version, ... }, each with its NameTables. */
+export function nameService() {
+    const tables = new Map();
+    return request => {
+        if (!tables.has(request.version)) tables.set(request.version, new NameTables());
+        const own = tables.get(request.version);
+        switch (request.type) {
+            case 'start': return own.start(request.region, request.hubsFile, request.bytes);
+            case 'unpack': return own.unpack(request.region, request.block, request.bytes);
+            case 'answer': return own.readAnswer(request.event, request.told, request.timed);
+            default: throw new Error(`Unknown request ${request.type}`);
+        }
+    };
 }

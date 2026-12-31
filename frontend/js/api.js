@@ -14,7 +14,9 @@ let pendingBrowserData = null;
 /** alsoAccepted: a status outside 2xx whose answer the caller reads. */
 async function request(path, init = {}, alsoAccepted = null) {
     const response = await fetch(API_BASE + path, init);
-    if (!response.ok && response.status !== alsoAccepted) throw new Error(`HTTP ${response.status} for ${path}`);
+    if (!response.ok && response.status !== alsoAccepted) {
+        throw Object.assign(new Error(`HTTP ${response.status} for ${path}`), { status: response.status });
+    }
     return response;
 }
 
@@ -150,18 +152,29 @@ export function fetchStationNames(language, untimed = false) {
 
 /**
  * The stations the map names ({ id, name, country, latitude, longitude, importance }) of the region as
- * /api/browser-data names it, of every region without one (#108, #258), and the version of that list, null if the
- * answer names none.
+ * /api/browser-data names it, of every region without one (#108, #258).
  */
-export async function fetchStationLabels(region = null) {
-    const response = await request(region ? `/api/station-labels?${new URLSearchParams({ region })}`
-        : '/api/station-labels');
-    return { version: versionOf(response), labels: await response.json() };
+export function fetchStationLabels(region = null) {
+    return requestJson(region ? `/api/station-labels?${new URLSearchParams({ region })}` : '/api/station-labels');
 }
 
-/** One reachable station with its journey; params are the stream's plus targetId. */
+/** One reachable station with its journey; params are the stream's plus targetId, or targetNumber and numbers. */
 export function fetchJourney(params) {
     return requestJson(`/api/reachability/journey?${new URLSearchParams(params)}`);
+}
+
+/** The version of the files of station names by area (#481), null while the server builds them (HTTP 204). */
+export async function fetchNameFiles() {
+    const response = await request('/tiles/names/files.json');
+    return response.status === HTTP_NO_CONTENT ? null : (await response.json()).names.split('/').at(-2);
+}
+
+export function fetchNameJson(path) {
+    return requestJson(path);
+}
+
+export async function fetchNameBytes(path) {
+    return new Uint8Array(await (await request(path)).arrayBuffer());
 }
 
 /**

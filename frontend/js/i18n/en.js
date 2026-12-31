@@ -145,6 +145,7 @@ export default {
     'resultList.sortChanges': 'Changes',
     'resultList.matching': '{count} of {total} stations',
     'resultList.noMatch': 'No reached station matches.',
+    'resultList.loadingNames': 'Loading station names…',
     'resultList.showMore': 'Show {count} more',
 
     'frequency.perDay': { one: 'once a day', other: '{count} a day' },
