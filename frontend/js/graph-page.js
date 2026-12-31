@@ -1,18 +1,17 @@
 // The graph page (#466): a station and its surroundings as a graph of the stations linked by a train without a stop
 // between, coloured by country. A click or tap on a station moves to its surroundings.
-import { fetchStation, hasAdminToken, searchStations } from './api.js';
+import { fetchStation, hasAdminToken } from './api.js';
 import {
     boundsOf, feedColours, fitView, linksByColour, neighbourhood, subgraphEdges, zoomAt,
 } from './network-graph-rules.js';
 import { adjacencyOf, degreesOf } from './network-embedding.js';
 import { GRAPH_COLOURS, drawPart, nodeAt } from './network-graph-canvas.js';
 import {
-    bestLinked, clampLinksAway, countriesShown, countryColours, DEFAULT_LINKS_AWAY, MAX_LINKS_AWAY,
-    linkedIndex, parseGraph, pinchedView, queryOfStation, stationOfAddress,
+    clampLinksAway, countriesShown, countryColours, DEFAULT_LINKS_AWAY, MAX_LINKS_AWAY,
+    linkedIndex, openingStation, parseGraph, pinchedView, queryOfStation, stationOfAddress,
 } from './graph-page-rules.js';
 import { stationMatcher } from './station-field-rules.js';
 import { initStationField } from './station-field.js';
-import { exampleStation, pickExampleStation } from './home-country.js';
 import { isUpdatingTimetables } from './server-status.js';
 import { stationName } from './station-names.js';
 import { fmtNumber, regionName, t } from './i18n.js';
@@ -123,34 +122,21 @@ export function showGraphStation(stationId) {
     setPageQuery('graph', queryOfStation(stationId));
 }
 
-/** Opens at the station that came along, else the address's, else the example. */
+/** Opens at the station that came along, else the address's, else a large one of the visitor's country. */
 async function open(homeCountry) {
     const linked = stationOfAddress(queryOf(pageAddress('graph')));
     const found = linked === null ? undefined : await linkedIndex(linked, network.indexOfId, fetchStation);
-    const fallback = found ?? await openingStation(homeCountry);
-    // The visitor may have picked one while the example was looked up
+    const country = await homeCountry;
+    // The visitor may have picked one meanwhile
     if (centre >= 0) return;
     const carried = network.indexOfId.get(arrived);
-    const node = carried ?? fallback;
+    const node = carried ?? found ?? openingStation(network, country);
     showAround(node);
     showMessage(carried === undefined && linked !== null && found === undefined
         ? t('graph.notFound', { name: nameOf(node) }) : '');
     if (carried !== undefined) setPageQuery('graph', queryOfStation(arrived));
     // A shared link names a station on purpose, so it goes on to the other pages too
     else if (found !== undefined) carry.chose('graph', network.stations[found].id);
-}
-
-/** The example station of the visitor's country, as the search picks it, else the best-linked one. */
-async function openingStation(homeCountry) {
-    try {
-        const example = exampleStation(await homeCountry);
-        const station = pickExampleStation(await searchStations(example.name), example);
-        const node = network.indexOfId.get(station?.id);
-        if (node !== undefined) return node;
-    } catch (error) {
-        console.error('Example station lookup failed:', error);
-    }
-    return bestLinked(network.degrees);
 }
 
 function initControls() {
