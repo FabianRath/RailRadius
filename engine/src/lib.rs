@@ -11,6 +11,9 @@ mod days;
 mod engine;
 // The server only packs and the page only unpacks
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+mod packed;
+// The server only packs and the page only unpacks
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 mod quick;
 mod search;
 mod stations;
