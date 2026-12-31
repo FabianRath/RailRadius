@@ -2,6 +2,7 @@ package com.railradius.service;
 
 import com.railradius.util.ResourceLines;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -17,7 +18,12 @@ record CityRules(List<ListedCity> cities) {
     record ListedCity(String id, String name, List<String> stationIds) {}
 
     CityRules() {
-        this(parse(ResourceLines.read(RESOURCE)));
+        this(parse(ResourceLines.read(RESOURCE), RESOURCE));
+    }
+
+    /** From a file of the same format, for the tool that writes the list ({@link CityListBuild}). */
+    static CityRules read(Path file) {
+        return new CityRules(parse(ResourceLines.read(file), file.toString()));
     }
 
     /**
@@ -32,20 +38,20 @@ record CityRules(List<ListedCity> cities) {
     }
 
     // Format: city;ID;name, then a line station;ID;name for the reader for each of its stations
-    private static List<ListedCity> parse(List<String> lines) {
+    private static List<ListedCity> parse(List<String> lines, String from) {
         List<ListedCity> cities = new ArrayList<>();
         for (String line : lines) {
             List<String> fields = ResourceLines.fields(line);
-            if (fields.size() != 3) throw new IllegalStateException("Not three fields in " + RESOURCE + ": " + line);
+            if (fields.size() != 3) throw new IllegalStateException("Not three fields in " + from + ": " + line);
             switch (fields.getFirst()) {
                 case CITY -> cities.add(new ListedCity(City.ID_PREFIX + fields.get(1), fields.get(2),
                         new ArrayList<>()));
                 case STATION -> cities.getLast().stationIds().add(fields.get(1));
-                default -> throw new IllegalStateException("Neither a city nor a station in " + RESOURCE + ": " + line);
+                default -> throw new IllegalStateException("Neither a city nor a station in " + from + ": " + line);
             }
         }
         if (cities.stream().map(ListedCity::id).distinct().count() < cities.size()) {
-            throw new IllegalStateException("A city is listed twice in " + RESOURCE);
+            throw new IllegalStateException("A city is listed twice in " + from);
         }
         return cities;
     }
