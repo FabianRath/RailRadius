@@ -87,6 +87,10 @@ railradius:
     # Where the gzipped timetable for browsers (#9) is written after each load; only the newest file is kept
     directory: data/browser-data
 
+  map-names:
+    # Where the files of station names by area (#481) are written after each load; the version before is kept too
+    directory: data/map-names
+
   landscape:
     # Where the landscape's terrain (#464) is written after each load; only the newest files are kept
     directory: data/landscape
@@ -102,6 +106,11 @@ railradius:
     # The rail-only basemap tiles that scripts/rail-tiles.sh builds (#93), one PMTiles file (#173), served at
     # /tiles/rail/. Without it the map keeps OpenFreeMap's rail layers, which start at z8
     file: data/rail-tiles.pmtiles
+
+  base-tiles:
+    # The base map, the world to zoom 14 (#482, about 11 GB), one PMTiles file with Brotli tiles, served at
+    # /tiles/base/. Without it the server takes the small one in the jar, the world to zoom 5
+    file: data/base-tiles.pmtiles
 
   tracks:
     # The track network that scripts/rail-tracks.sh builds (#110), read at start. Journeys' TRAIN legs follow its

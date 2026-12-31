@@ -15,8 +15,8 @@ import java.util.Arrays;
 import java.util.Optional;
 
 /**
- * A gzipped file named by its version: it never changes, so browsers may keep it as long as caches allow. Sent gzipped
- * to every client, as browsers all take that, unless a Brotli file of it is there for a client that takes that.
+ * A file named by its version: it never changes, so browsers may keep it as long as caches allow. A gzipped one is
+ * sent gzipped to every client, as browsers all take that, unless a Brotli file of it is there for one that takes that.
  */
 final class VersionedFileResponse {
 
@@ -28,10 +28,22 @@ final class VersionedFileResponse {
     private VersionedFileResponse() {
     }
 
-    /** 404 without a file, which is any version but a current one. */
+    /** The gzipped file; 404 without one, which is any version but a current one. */
     static ResponseEntity<Resource> of(Optional<Path> file, MediaType type) throws IOException {
+        return respond(file, type, true);
+    }
+
+    /** The same for a file that is not gzipped. */
+    static ResponseEntity<Resource> plain(Optional<Path> file, MediaType type) throws IOException {
+        return respond(file, type, false);
+    }
+
+    private static ResponseEntity<Resource> respond(Optional<Path> file, MediaType type, boolean gzipped)
+            throws IOException {
         if (file.isEmpty()) return ResponseEntity.notFound().build();
-        return encoded(ResponseEntity.ok(), file.get(), GZIP, type);
+        ResponseEntity.BodyBuilder response = ResponseEntity.ok();
+        if (gzipped) response.header(HttpHeaders.CONTENT_ENCODING, GZIP);
+        return send(response, file.get(), type);
     }
 
     /**
@@ -45,14 +57,14 @@ final class VersionedFileResponse {
         String encoding = takesBrotli ? BROTLI : GZIP;
         ResponseEntity.BodyBuilder response = ResponseEntity.ok()
                 .varyBy(HttpHeaders.ACCEPT_ENCODING)
-                .eTag(version + "-" + encoding);
-        return encoded(response, takesBrotli ? brotli.get() : gzipped.get(), encoding, type);
+                .eTag(version + "-" + encoding)
+                .header(HttpHeaders.CONTENT_ENCODING, encoding);
+        return send(response, takesBrotli ? brotli.get() : gzipped.get(), type);
     }
 
-    private static ResponseEntity<Resource> encoded(ResponseEntity.BodyBuilder response, Path file, String encoding,
-                                                    MediaType type) throws IOException {
+    private static ResponseEntity<Resource> send(ResponseEntity.BodyBuilder response, Path file, MediaType type)
+            throws IOException {
         return response
-                .header(HttpHeaders.CONTENT_ENCODING, encoding)
                 .cacheControl(A_YEAR)
                 .contentType(type)
                 .contentLength(Files.size(file))
