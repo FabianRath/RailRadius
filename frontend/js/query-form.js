@@ -50,9 +50,15 @@ let transferTimeLimitEnabled = defaultQuery().waitLimited;
 let mode = defaultQuery().mode;
 // Set by initQueryForm: opens or closes the Wait cell's dropdown
 let setOptionsOpen;
+// Set by initQueryForm: called with each mode set
+let onModeSet = () => {};
 
-/** onAreasToggle(visible) runs now and whenever the "areas" option changes; the browser may restore it on reload. */
-export function initQueryForm(onAreasToggle) {
+/**
+ * onAreasToggle(visible) runs now and whenever the "areas" option changes; the browser may restore it on reload.
+ * modeSet(mode) runs now and whenever a mode is chosen, also by a link.
+ */
+export function initQueryForm(onAreasToggle, modeSet) {
+    onModeSet = modeSet;
     initFields();
     transferMinus.addEventListener('click', () => { transferInput.stepDown(); updateStepperButtons(); });
     transferPlus.addEventListener('click', () => { transferInput.stepUp(); updateStepperButtons(); });
@@ -144,6 +150,7 @@ function setTransferTimeLimitEnabled(enabled) {
 // Sets every radio, also at the start: the browser may restore another one on reload, which the mode doesn't follow
 function setMode(newMode) {
     mode = newMode;
+    onModeSet(mode);
     modeInputs.forEach(input => { input.checked = input.value === mode; });
     networkValue.textContent = t(MODE_NAME_KEYS[mode]);
     const timed = hasTimes(readQuery());

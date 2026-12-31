@@ -102,6 +102,12 @@ export function refreshResultList(reached) {
     }, REFRESH_DEBOUNCE_MS);
 }
 
+/** Writes the rows again with the names known now: at once if the list is shown, else when it next shows. */
+export function redrawResultList() {
+    stale = true;
+    if (isListShown()) render();
+}
+
 /** Brings the list up to date before it shows, if results changed while it was hidden. */
 export function renderIfStale() {
     if (stale) render();
