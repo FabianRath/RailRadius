@@ -5,7 +5,6 @@ import { forgetKeptTimetables, keepTimetable, keptTimetable } from '../js/timeta
 import { takeTimetable } from '../js/timetable-source.js';
 
 const bytes = text => new TextEncoder().encode(text);
-const PACKED = bytes('packed');
 const UPDATE = bytes('update');
 const KEPT = bytes('old timetable');
 
@@ -13,16 +12,11 @@ async function pathOf(file, suffix) {
     return `/api/browser-data/${await contentVersionOf(file)}${suffix}`;
 }
 
-const UPDATES = { update: true, packed: false };
-const WITH_PACKED = { update: true, packed: true };
-
-/** What takeTimetable works with: a server with the region's files, a store, and an unpacker that names its input. */
+/** What takeTimetable works with: a server with the region's update, a store, and an update that names its input. */
 async function world(overrides = {}) {
-    const packPath = await pathOf(PACKED, '.pack');
     const updatePath = await pathOf(UPDATE, '.update');
-    const timetable = { region: 'europe', version: 'v2',
-        packed: { path: packPath, updates: [{ from: 'v1', path: updatePath }] } };
-    const served = new Map([[packPath, [PACKED]], [updatePath, [UPDATE]]]);
+    const timetable = { region: 'europe', version: 'v2', updates: [{ from: 'v1', path: updatePath }] };
+    const served = new Map([[updatePath, [UPDATE]]]);
     const stored = new Map();
     const asked = [];
     const told = [];
@@ -35,11 +29,10 @@ async function world(overrides = {}) {
             if (!answers) throw new Error(`HTTP 404 for ${path}`);
             return answers.length > 1 ? answers.shift() : answers[0];
         },
-        unpack: async file => bytes(`unpacked ${new TextDecoder().decode(file)}`),
         update: async (old, update) => bytes(`updated with ${new TextDecoder().decode(await update)}`),
         ...overrides
     };
-    return { timetable, io, served, stored, asked, told, packPath, updatePath };
+    return { timetable, io, served, stored, asked, told, updatePath };
 }
 
 const textOf = ({ file }) => new TextDecoder().decode(file);
@@ -47,7 +40,7 @@ const textOf = ({ file }) => new TextDecoder().decode(file);
 test('without a kept file only the quick file is left, and no other file is loaded', async () => {
     const { timetable, io, asked, told } = await world();
 
-    assert.equal(await takeTimetable(timetable, UPDATES, io), null);
+    assert.equal(await takeTimetable(timetable, true, io), null);
     assert.deepEqual(asked, []);
     assert.deepEqual(told, []);
 });
@@ -56,7 +49,7 @@ test('the kept file of the same version is taken without a download', async () =
     const { timetable, io, stored, asked } = await world();
     stored.set('europe', { version: 'v2', file: KEPT });
 
-    assert.equal((await takeTimetable(timetable, UPDATES, io)).how, 'kept');
+    assert.equal((await takeTimetable(timetable, true, io)).how, 'kept');
     assert.deepEqual(asked, []);
 });
 
@@ -64,7 +57,7 @@ test('a kept file of an earlier version is updated, saying so before and after',
     const { timetable, io, stored, asked, told, updatePath } = await world();
     stored.set('europe', { version: 'v1', file: KEPT });
 
-    const taken = await takeTimetable(timetable, UPDATES, io);
+    const taken = await takeTimetable(timetable, true, io);
 
     assert.equal(taken.how, 'updated');
     assert.equal(textOf(taken), 'updated with update');
@@ -89,7 +82,7 @@ for (const [what, breakIt] of [
         made.stored.set('europe', { version: 'v1', file: KEPT });
         breakIt(made);
 
-        assert.equal(await takeTimetable(made.timetable, UPDATES, made.io), null);
+        assert.equal(await takeTimetable(made.timetable, true, made.io), null);
         assert.deepEqual(made.told, [true, false]);
     });
 }
@@ -98,48 +91,28 @@ test('after an update took too long none is tried', async () => {
     const { timetable, io, stored, asked } = await world();
     stored.set('europe', { version: 'v1', file: KEPT });
 
-    assert.equal(await takeTimetable(timetable, { update: false, packed: false }, io), null);
+    assert.equal(await takeTimetable(timetable, false, io), null);
     assert.deepEqual(asked, []);
 });
 
-test('a kept version the server has no update from, or no packed file for, leaves the quick file', async () => {
+test('a kept version the server has no update from leaves the quick file', async () => {
     const { timetable, io, stored, asked } = await world();
     stored.set('europe', { version: 'v0', file: KEPT });
 
-    assert.equal(await takeTimetable(timetable, UPDATES, io), null);
-    assert.equal(await takeTimetable({ ...timetable, packed: undefined }, WITH_PACKED, io), null);
+    assert.equal(await takeTimetable(timetable, true, io), null);
+    assert.equal(await takeTimetable({ ...timetable, updates: undefined }, true, io), null);
     assert.deepEqual(asked, []);
 });
 
-test('a page asked for the packed file takes it before the quick one', async () => {
-    const { timetable, io, asked, packPath } = await world();
-
-    const taken = await takeTimetable(timetable, WITH_PACKED, io);
-
-    assert.equal(taken.how, 'packed');
-    assert.equal(textOf(taken), 'unpacked packed');
-    assert.deepEqual(asked, [`${packPath} default`]);
-});
-
-test('a file damaged the first time only is asked for again, past the cache', async context => {
+test('an update damaged the first time only is asked for again, past the cache', async context => {
     context.mock.method(console, 'warn', () => {});
-    const { timetable, io, served, asked, packPath } = await world();
-    served.set(packPath, [bytes('packeD'), PACKED]);
+    const { timetable, io, served, stored, asked, updatePath } = await world();
+    stored.set('europe', { version: 'v1', file: KEPT });
+    served.set(updatePath, [bytes('updatE'), UPDATE]);
 
-    assert.equal((await takeTimetable(timetable, WITH_PACKED, io)).how, 'packed');
-    assert.deepEqual(asked, [`${packPath} default`, `${packPath} reload`]);
+    assert.equal((await takeTimetable(timetable, true, io)).how, 'updated');
+    assert.deepEqual(asked, [`${updatePath} default`, `${updatePath} reload`]);
 });
-
-for (const [what, answers] of [['missing', null], ['cut short', [PACKED.slice(1)]], ['changed', [bytes('packeD')]]]) {
-    test(`a packed file that is ${what} fails, and nothing is unpacked`, async context => {
-        context.mock.method(console, 'warn', () => {});
-        const { timetable, io, served, packPath } = await world({ unpack: async () => assert.fail() });
-        if (answers) served.set(packPath, answers);
-        else served.delete(packPath);
-
-        await assert.rejects(takeTimetable(timetable, WITH_PACKED, io), /HTTP 404|Damaged/);
-    });
-}
 
 /** A Cache API in memory, which refuses everything where `refuses` says so. */
 function fakeCaches(entries, refuses = false) {

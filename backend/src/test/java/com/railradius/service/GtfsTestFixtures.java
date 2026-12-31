@@ -306,14 +306,14 @@ final class GtfsTestFixtures {
 
     /** The browser data store a {@link #dataService} in tempDir builds into, on the caller's thread (no Spring). */
     static BrowserDataStore browserDataStore(Path tempDir, TransitGraph graph) {
-        // Packing itself, as on the mini profile
-        return browserDataStore(tempDir, graph, tempDir.resolve(PackedBundle.FILE_NAME), true);
+        // Making the updates itself, as on the mini profile
+        return browserDataStore(tempDir, graph, tempDir.resolve(UpdateBundle.FILE_NAME), true);
     }
 
-    static BrowserDataStore browserDataStore(Path tempDir, TransitGraph graph, Path bundle, boolean packAtLoad) {
+    static BrowserDataStore browserDataStore(Path tempDir, TransitGraph graph, Path bundle, boolean updatesAtLoad) {
         // No Brotli tool, as on a developer's Windows: the files are gzipped only
         return new BrowserDataStore(graph, tempDir.resolve("browser-data"), EngineHolder.ENGINE,
-                new BrotliTool(List.of("no-such-brotli"), Duration.ofSeconds(1)), bundle, packAtLoad);
+                new BrotliTool(List.of("no-such-brotli"), Duration.ofSeconds(1)), bundle, updatesAtLoad);
     }
 
     /** The served graph's landscape, without track data. */

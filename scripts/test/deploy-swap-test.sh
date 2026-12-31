@@ -143,7 +143,7 @@ out=$root/var/lib/railradius-refresh/outgoing
 refreshed() { # refreshed <store> [other name]: what scripts/data-refresh.sh leaves
     rm -rf "$out"; mkdir -p "$out"
     echo "$1" > "$out/gtfs-store.bin"; echo '{}' > "$out/gtfs-store.bin.build.json"; echo "ids $1" > "$out/moved-stations.tsv"
-    echo "packs $1" > "$out/packed-timetables.zip"
+    echo "updates $1" > "$out/timetable-updates.zip"
     [[ -z "${2:-}" ]] || echo planted > "$out/$2"
     (cd "$out" && sha256sum -- * > "$dir/sums" && mv "$dir/sums" SHA256SUMS)
 }
@@ -152,17 +152,17 @@ touch -d '1 minute ago' "$app/railradius.jar" "$app/data/gtfs-store.bin"
 refreshed 'weekly store'
 run refresh > /dev/null
 [[ $(store) == 'weekly store' && $(cat "$app/data/moved-stations.tsv") == 'ids weekly store' ]] || fail "refresh not installed"
-packs() { cat "$app/data/packed-timetables.zip"; }
-[[ $(packs) == 'packs weekly store' ]] || fail "packed timetables not installed with their store"
+updates() { cat "$app/data/timetable-updates.zip"; }
+[[ $(updates) == 'updates weekly store' ]] || fail "timetable updates not installed with their store"
 refused "served already" || fail "installed the same store again"
 run rollback-data > /dev/null
-[[ $(store) == 'store 2' && ! -e "$app/data/packed-timetables.zip" ]] || fail "refresh not rolled back"
-# A refresh that could not pack brings the store alone
-refreshed 'store without packs'; rm "$out/packed-timetables.zip"; (cd "$out" && sha256sum gtfs-store.bin* moved* > SHA256SUMS)
-run refresh > /dev/null || fail "a store without packed timetables not installed"
-[[ $(store) == 'store without packs' ]] || fail "store without packed timetables not installed"
+[[ $(store) == 'store 2' && ! -e "$app/data/timetable-updates.zip" ]] || fail "refresh not rolled back"
+# A refresh that could not make updates brings the store alone
+refreshed 'store without updates'; rm "$out/timetable-updates.zip"; (cd "$out" && sha256sum gtfs-store.bin* moved* > SHA256SUMS)
+run refresh > /dev/null || fail "a store without timetable updates not installed"
+[[ $(store) == 'store without updates' ]] || fail "store without timetable updates not installed"
 run rollback-data > /dev/null
-[[ $(store) == 'store 2' ]] || fail "store without packed timetables not rolled back"
+[[ $(store) == 'store 2' ]] || fail "store without timetable updates not rolled back"
 for name in railradius.jar frontend.tar rail-tiles.pmtiles; do
     refreshed 'weekly store' "$name"
     refused "does not come from the data refresh" || fail "the refresh could install $name"

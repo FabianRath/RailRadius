@@ -103,7 +103,7 @@ impl Engine {
         self.load_unpacked(quick::unpack(&{ file })?, today)
     }
 
-    /// As [`load`](Self::load), of the browser timetable file itself, as the unpacker makes it of a packed file.
+    /// As [`load`](Self::load), of the browser timetable file itself, as the page keeps it or an update makes it.
     pub fn load_unpacked(&mut self, file: Vec<u8>, today: &str) -> Result<(), String> {
         self.loaded = None;
         let today = parse_date(today)?;

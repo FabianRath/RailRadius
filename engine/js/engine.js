@@ -1,6 +1,6 @@
 // Loads the browser engine (#273), engine/ built to WebAssembly as search.wasm, and gives it the API the page's
-// worker, the build check and the browser bench call: load, search, rides and stations. Its second module, unpack.wasm,
-// unpacks the packed timetable file (#486) for `unpack`, on the same kind of memory and helpers. Strings go into the module's
+// worker, the build check and the browser bench call: load, search, rides and stations. Its second module, update.wasm,
+// applies an update of the timetable file (#486) for `update`, on the same kind of memory. Strings go into the module's
 // memory as UTF-8 and come back from its output buffer; a call the engine refuses throws its message. A panic traps
 // the module, so the engine is then broken and every later call throws.
 //
@@ -18,8 +18,6 @@ import { wasi } from './wasi.js';
 
 const ERROR = -1;
 const MAX_THREADS = 4;
-// The packed file's parts: its stop sequences, its stations and at most five groups of trips
-const MAX_UNPACK_THREADS = 6;
 // As the module asks for (scripts/engine.sh): 4 MiB, and 512 MiB that it can never grow beyond
 const PAGE_BYTES = 65_536;
 const INITIAL_MEMORY_PAGES = 64;
@@ -30,9 +28,9 @@ const SLOT_INTS = 3;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-/** Processors less one, for the page and its map, and no more than asked for. */
-function sensibleThreads(most) {
-  return Math.max(1, Math.min(most, (navigator.hardwareConcurrency ?? 1) - 1));
+/** Processors less one, for the page and its map, and no more than four: more bring little. */
+function sensibleThreads() {
+  return Math.max(1, Math.min(MAX_THREADS, (navigator.hardwareConcurrency ?? 1) - 1));
 }
 
 /**
@@ -46,10 +44,7 @@ function takeWholeMemory(wasm, memory) {
   return wasm.reserve_memory(firstRoom) && wasm.reserve_memory(firstRoom + left()) && left() === 0;
 }
 
-/**
- * Starts a helper; done once it waits for threads, and answers how to end it. watchHelper gets the port on which it
- * says that it stopped.
- */
+/** Starts a helper; done once it waits for threads. watchHelper gets the port on which it says that it stopped. */
 async function startWorker(data, watchHelper) {
   const helper = new Worker(new URL('./thread-worker.js', import.meta.url), { type: 'module' });
   const { port1, port2 } = new MessageChannel();
@@ -65,7 +60,6 @@ async function startWorker(data, watchHelper) {
     throw error;
   }
   watchHelper(port2);
-  return () => helper.terminate();
 }
 
 /**
@@ -75,7 +69,6 @@ async function startWorker(data, watchHelper) {
 function helperThreads(count) {
   const slots = new Int32Array(new SharedArrayBuffer(count * SLOT_INTS * Int32Array.BYTES_PER_ELEMENT));
   const helpers = [];
-  const enders = [];
   let lastThread = 0;
 
   /** Hands the thread to a helper that has none: the engine asks for no more than there are. */
@@ -96,8 +89,8 @@ function helperThreads(count) {
   async function start(module, memory, startHelper, watchHelper) {
     await Promise.all(Array.from({ length: count - 1 }, async (_, slot) => {
       try {
-        enders.push(await startHelper({ module, memory,
-            slots: slots.subarray(slot * SLOT_INTS, (slot + 1) * SLOT_INTS) }, watchHelper));
+        await startHelper({ module, memory, slots: slots.subarray(slot * SLOT_INTS, (slot + 1) * SLOT_INTS) },
+            watchHelper);
         helpers.push(slot);
       } catch (error) {
         console.warn('The browser engine searches without a helper:', error);
@@ -106,12 +99,7 @@ function helperThreads(count) {
     return helpers.length + 1;
   }
 
-  /** Ends the helpers, which otherwise wait for threads for as long as the page's worker lives. */
-  function end() {
-    enders.forEach(end => end?.());
-  }
-
-  return { spawn, start, end };
+  return { spawn, start };
 }
 
 // Text in shared memory can't be decoded there
@@ -170,7 +158,7 @@ function apiOf({ call, pass, passText, output, copy }, host) {
       const data = new Uint8Array(file.buffer, file.byteOffset, file.byteLength);
       call('load', ...pass(data), ...passText(today));
     },
-    /** The same of what `unpack` made of a region's packed file. */
+    /** The same of a file already unpacked: one the page kept, or one an update made. */
     loadUnpacked(file, today) {
       call('load_unpacked', ...pass(file), ...passText(today));
     },
@@ -204,20 +192,16 @@ function apiOf({ call, pass, passText, output, copy }, host) {
   };
 }
 
-/** Instantiates a module's bytes on a shared memory of its own, with up to `mostThreads` threads. */
-async function instantiate(bytes, mostThreads, { startHelper = startWorker, watchHelper = () => {} }) {
-  const wantedThreads = sensibleThreads(mostThreads);
-  const helpers = helperThreads(wantedThreads);
+/** Instantiates a module's bytes on a shared memory of its own; spawn is what it asks for a thread with. */
+async function instantiate(bytes, spawn) {
   const host = { onRound: () => {}, panicMessage: null };
   const module = await WebAssembly.compile(bytes);
   const memory = new WebAssembly.Memory(
       { initial: INITIAL_MEMORY_PAGES, maximum: MAX_MEMORY_PAGES, shared: true });
   // Before the helpers: the first instance on the memory sets up its data
-  const { exports: wasm } = await WebAssembly.instantiate(module, importsOf(module, memory, helpers.spawn, host));
+  const { exports: wasm } = await WebAssembly.instantiate(module, importsOf(module, memory, spawn, host));
   wasm._initialize();
-  const mayHelp = wantedThreads > 1 && takeWholeMemory(wasm, memory);
-  const threads = mayHelp ? await helpers.start(module, memory, startHelper, watchHelper) : 1;
-  return { wasm, memory, host, threads, helpers };
+  return { module, wasm, memory, host };
 }
 
 /**
@@ -227,34 +211,24 @@ async function instantiate(bytes, mostThreads, { startHelper = startWorker, watc
  * MessagePort per helper, for a thread that doesn't search: a message on it says that the helper stopped. The search
  * then never ends, as the calling thread waits for the helper's work, and so this thread can't tell.
  */
-export async function load(bytes, options = {}) {
-  const { wasm, memory, host, threads, helpers } = await instantiate(bytes, MAX_THREADS, options);
+export async function load(bytes, { startHelper = startWorker, watchHelper = () => {} } = {}) {
+  const wantedThreads = sensibleThreads();
+  const helpers = helperThreads(wantedThreads);
+  const { module, wasm, memory, host } = await instantiate(bytes, helpers.spawn);
+  const mayHelp = wantedThreads > 1 && takeWholeMemory(wasm, memory);
+  const threads = mayHelp ? await helpers.start(module, memory, startHelper, watchHelper) : 1;
   wasm.use_threads(threads);
   return { threads, exports: apiOf(callsOf(wasm, memory, host), host) };
 }
 
 /**
- * The timetable file (a Uint8Array of its own) of a packed file, unpacked with the bytes of unpack.wasm, whose memory
- * and helpers go once it is done. The options are load's. Throws if the file can't be unpacked; damaged bytes may
- * never end instead, so check the file's hash first.
+ * The newer timetable file of an older one (both Uint8Arrays) and an update from it, with the bytes of update.wasm.
+ * Throws for any other file than the one the update was made from; damaged bytes may never end instead, so check the
+ * update's hash first.
  */
-export async function unpack(unpackerBytes, packed, options = {}) {
-  const { wasm, memory, host, threads, helpers } = await instantiate(unpackerBytes, MAX_UNPACK_THREADS, options);
-  try {
-    const { call, pass, copy } = callsOf(wasm, memory, host);
-    call('unpack', ...pass(packed), threads);
-    return copy(wasm.output_ptr(), wasm.output_len());
-  } finally {
-    helpers.end();
-  }
-}
-
-/**
- * The newer timetable file of an older one (both Uint8Arrays) and an update from it, with the bytes of unpack.wasm.
- * Throws for any other file than the one the update was made from. Check the update's hash first, as for unpack.
- */
-export async function update(unpackerBytes, older, changes) {
-  const { wasm, memory, host } = await instantiate(unpackerBytes, 1, {});
+export async function update(updaterBytes, older, changes) {
+  // It asks for no thread
+  const { wasm, memory, host } = await instantiate(updaterBytes, helperThreads(1).spawn);
   const { call, pass, copy } = callsOf(wasm, memory, host);
   call('update', ...pass(older), ...pass(changes));
   return copy(wasm.output_ptr(), wasm.output_len());

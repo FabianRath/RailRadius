@@ -3,8 +3,8 @@
 //! through Java's FFM API (`native`). `scripts/engine.sh` builds both and checks that the browser engine shows what the
 //! server shows (#10).
 
-// The unpacker takes from the search only what reads and writes the timetable file
-#![cfg_attr(feature = "unpacker", allow(dead_code, unused_imports))]
+// The updater takes from the search only what reads and writes the timetable file
+#![cfg_attr(feature = "updater", allow(dead_code, unused_imports))]
 
 mod blocks;
 mod data_file;
@@ -14,22 +14,22 @@ mod days;
 mod engine;
 // The server only packs and the page only unpacks
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-mod packed;
-// The server only packs and the page only unpacks
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 mod quick;
 mod search;
 mod stations;
 mod time;
+// The server only writes updates and the page only applies them
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+mod updates;
 
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
 #[cfg(not(target_arch = "wasm32"))]
 mod result;
-// The page's two modules: the search's, and the unpacker's of the packed timetable file
-#[cfg(all(target_arch = "wasm32", feature = "unpacker"))]
-mod unpacker;
-#[cfg(all(target_arch = "wasm32", not(feature = "unpacker")))]
+// The page's two modules: the search's, and the updater's, which applies updates
+#[cfg(all(target_arch = "wasm32", feature = "updater"))]
+mod updater;
+#[cfg(all(target_arch = "wasm32", not(feature = "updater")))]
 mod wasm;
 #[cfg(target_arch = "wasm32")]
 mod wasm_io;

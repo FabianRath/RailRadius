@@ -1,6 +1,5 @@
 package com.railradius.service;
 
-import com.railradius.util.ContentVersion;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -52,7 +51,7 @@ class BrowserDataStoreTest {
         TransitGraph graph = GtfsTestFixtures.load(tempDir.resolve("load"), "alpha", "beta");
         Path directory = tempDir.resolve("browser-data");
         BrowserDataStore store = new BrowserDataStore(graph, directory, GtfsTestFixtures.nativeEngine(),
-                BrotliToolTest.fake("copy", Duration.ofMinutes(1)), tempDir.resolve(PackedBundle.FILE_NAME), true);
+                BrotliToolTest.fake("copy", Duration.ofMinutes(1)), tempDir.resolve(UpdateBundle.FILE_NAME), true);
         Files.createDirectories(directory);
         Files.writeString(directory.resolve("browser-data-0000000000000000.bin.br"), "of an earlier graph");
 
@@ -64,25 +63,7 @@ class BrowserDataStoreTest {
             assertThat(brotli).hasBinaryContent(in.readAllBytes());
         }
         assertThat(filesIn(directory)).containsExactlyInAnyOrder(published.file(), brotli,
-                published.packed().packed().file(), directory.resolve("versions"));
-    }
-
-    @Test
-    void addsAPackedFileThatUnpacksToTheSameAsTheQuickOne() throws IOException {
-        TransitGraph graph = GtfsTestFixtures.loadWithWorldBorders(tempDir.resolve("load"), "alpha", "beta",
-                "testamerica");
-        BrowserDataStore store = GtfsTestFixtures.browserDataStore(tempDir, graph);
-
-        store.buildServed();
-
-        for (BrowserDataStore.Published published : store.current()) {
-            PackedTimetables.Packed packed = published.packed().packed();
-            assertThat(packed.version()).isEqualTo(ContentVersion.of(Files.readAllBytes(packed.file())));
-            assertThat(packed.sizeBytes()).isEqualTo(Files.size(packed.file()));
-            Path unpacked = tempDir.resolve(published.region() + ".bin");
-            GtfsTestFixtures.nativeEngine().unpackSmall(packed.file(), unpacked);
-            assertThat(BrowserDataReader.read(unpacked).stations()).isEqualTo(read(published).stations());
-        }
+                directory.resolve("versions"));
     }
 
     @Test
@@ -119,7 +100,7 @@ class BrowserDataStoreTest {
 
         BrowserDataStore.Published published = store.current().getFirst();
         assertThat(store.current()).hasSize(1);
-        List<Path> current = new ArrayList<>(published.packed().files().toList());
+        List<Path> current = new ArrayList<>(published.updates().stream().map(TimetableUpdates.Update::file).toList());
         current.add(published.file());
         current.add(published.file().resolveSibling("versions"));
         assertThat(filesIn(published.file().getParent())).containsExactlyInAnyOrderElementsOf(current);
