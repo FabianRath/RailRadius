@@ -28,15 +28,14 @@ async function watchMap(page) {
     });
 }
 
-async function journeyTo(page, stationId) {
-    const query = new URLSearchParams({ stationId: START_ID, maxTransfers: '2', targetId: stationId });
-    return (await page.request.get(`/api/reachability/journey?${query}`)).json();
+/** Where the station lies, asked by name: the list knows one the server sent by number (#481) by a key, not its ID. */
+async function placeOf(page, name) {
+    return (await (await page.request.get('/api/station-labels')).json()).find(station => station.name === name);
 }
 
-/** Where the station's drawn dot lies on the screen, once the map has come to rest with it. */
-async function dotPosition(page, stationId) {
-    // The journey says where the station lies: the station lookup knows only those trains leave from
-    const station = await journeyTo(page, stationId);
+/** Where the station's drawn dot lies on the screen, once the map has come to rest with it; key: its dot's. */
+async function dotPosition(page, name, key) {
+    const station = await placeOf(page, name);
     const find = () => page.evaluate(({ lngLat, id }) => {
         const map = window.testMap;
         const point = map.project(lngLat);
@@ -45,7 +44,7 @@ async function dotPosition(page, stationId) {
                 && feature.layer.paint['circle-opacity'] !== 0);
         const box = map.getCanvas().getBoundingClientRect();
         return drawn ? { x: box.left + point.x, y: box.top + point.y } : null;
-    }, { lngLat: [station.longitude, station.latitude], id: stationId });
+    }, { lngLat: [station.longitude, station.latitude], id: key });
     await expect.poll(find).not.toBeNull();
     return find();
 }
@@ -79,7 +78,7 @@ test('the map draws the results and the journey, names a hovered dot and opens a
     await expect(column).toBeHidden();
     await expect.poll(() => drawnDataLines(page)).toBe(0);
 
-    const dot = await dotPosition(page, stationId);
+    const dot = await dotPosition(page, DESTINATION, stationId);
     await page.mouse.move(dot.x, dot.y);
     await expect(page.locator('.station-hover')).toHaveText(DESTINATION);
     await page.mouse.click(dot.x, dot.y);
@@ -109,7 +108,7 @@ test('an open journey draws only its own stops, and closing it brings the others
         return drawn.includes(shownId) && !drawn.includes(otherId);
     }).toBe(true);
 
-    const hidden = await journeyTo(page, otherId);
+    const hidden = await placeOf(page, DESTINATION);
     const at = await page.evaluate(({ longitude, latitude }) => {
         const point = window.testMap.project([longitude, latitude]);
         const box = window.testMap.getCanvas().getBoundingClientRect();
@@ -175,6 +174,8 @@ test('the list filters and sorts, and Back, Close and Escape leave the journey c
     const rows = page.locator('#resultListRows .result-row');
     const filter = page.locator('#resultFilter');
     await page.locator('#resultsSection').click();
+    // The rows come once their names are there
+    await expect(rows.first()).toBeVisible();
     const all = await rows.count();
 
     await filter.fill(DESTINATION);
