@@ -89,10 +89,11 @@ pub struct ServerSearch {
     result: ResultColumns,
 }
 
-/// Copies the server's store columns ([`railradius_timetable_build`] then builds from them): `trip_first_event`
-/// has one entry more than there are trips, the event columns one per event, `pattern_word_start` one more than
-/// there are day patterns, the change and check-in minutes one per station, the feeds' columns one per run of a feed's
-/// trips. It only copies, so Java may hand it heap arrays without letting the GC run meanwhile.
+/// Copies the server's store columns ([`railradius_timetable_build`] then builds from them): `trip_first_event` has one
+/// entry more than there are trips, the event columns one per event, `pattern_word_start` one more than there are day
+/// patterns, the change and check-in minutes one per station, the feeds' columns one per run of a feed's trips,
+/// `city_start` one more than there are cities. It only copies, so Java may hand it heap arrays without letting the GC
+/// run meanwhile.
 ///
 /// # Safety
 /// Each pointer points to as many values as its length says, and stays valid during the call.
@@ -110,6 +111,7 @@ pub unsafe extern "C" fn railradius_store_columns(
     every_day_patterns: *const i32, every_day_len: i64,
     change_minutes: *const u8, check_in_minutes: *const u8, check_in: *const u64, check_in_len: i64,
     feed_first_trip: *const i32, feed_last_day: *const i32, feed_len: i64,
+    city_start: *const i32, city_start_len: i64, city_stations: *const i32, city_stations_len: i64,
 ) -> *mut Columns {
     let copied_columns = guarded(|| {
         let trip_count = trip_bound_count - 1;
@@ -133,6 +135,8 @@ pub unsafe extern "C" fn railradius_store_columns(
                 change_minutes: copied(change_minutes, station_count),
                 check_in_minutes: copied(check_in_minutes, station_count),
                 check_in: copied(check_in, check_in_len),
+                city_start: copied(city_start, city_start_len),
+                city_stations: copied(city_stations, city_stations_len),
                 feed_first_trip: copied(feed_first_trip, feed_len),
                 feed_last_day: copied(feed_last_day, feed_len),
             }
@@ -175,10 +179,10 @@ pub unsafe extern "C" fn railradius_timetable_free(timetable: *const ServerTimet
     drop(unsafe { Arc::from_raw(timetable) });
 }
 
-/// Starts a search from the station index ([`NO_START`] for a start the store doesn't know: it finds nothing), for
-/// journeys of at most so many minutes ([`crate::engine::NO_JOURNEY_LIMIT`]: any). It stops once `deadline_nanos` from
-/// now have passed (`i64::MAX`: never). `kept_scratches` is how many searches the caller runs at once: a scratch of
-/// another timetable is dropped only to stay within that. Null if it can't start.
+/// Starts a search from the station index, or a city's, numbered on after the stations ([`NO_START`] for a start the
+/// store doesn't know: it finds nothing), for journeys of at most so many minutes ([`crate::engine::NO_JOURNEY_LIMIT`]:
+/// any). It stops once `deadline_nanos` from now have passed (`i64::MAX`: never). `kept_scratches` is how many searches
+/// the caller runs at once: a scratch of another timetable is dropped only to stay within that. Null if it can't start.
 ///
 /// # Safety
 /// `timetable` is live.
@@ -414,7 +418,8 @@ mod tests {
                                                    regular_departure.as_ptr(), 1, first_words.as_ptr(),
                                                    word_start.as_ptr(), 1, [0u64; 0].as_ptr(), 0, every_day.as_ptr(),
                                                    1, change_minutes.as_ptr(), check_in_minutes.as_ptr(),
-                                                   check_in.as_ptr(), 1, [0].as_ptr(), [20_003].as_ptr(), 1);
+                                                   check_in.as_ptr(), 1, [0].as_ptr(), [20_003].as_ptr(), 1,
+                                                   [0, 2].as_ptr(), 2, [0, 1].as_ptr(), 2);
             railradius_timetable_build(columns, b"live".as_ptr(), 4, b"4w".as_ptr(), 2, 20_000, 2)
         }
     }

@@ -47,6 +47,13 @@ spring:
         cachecontrol:
           # Browsers revalidate on every load, so they never run a stale copy of an edited file
           no-cache: true
+      chain:
+        # A file's .br neighbour, which scripts/deploy.sh frontend makes (#476), goes to browsers that take Brotli in
+        # its place; without one, as in development, nothing changes
+        enabled: true
+        compressed: true
+        # It would remember which files there are, and fail for one that a deploy has taken away
+        cache: false
   # SMTP server for the feed alert mail (railradius.feeds.alerts). Without a host nothing is mailed. Never set the login
   # here: use the gitignored backend/config/application.yml or env vars (SPRING_MAIL_HOST, SPRING_MAIL_USERNAME,
   # SPRING_MAIL_PASSWORD; for Gmail: host smtp.gmail.com and an app password)
@@ -85,6 +92,11 @@ railradius:
     directory: data/landscape
     # The sea and large lakes under it, which scripts/water-mask.mjs writes. Without it the water keeps slopes
     water-mask-file: data/water-mask.bin
+
+  graph:
+    # Where the whole network's stations lie (#488), which scripts/graph-layout.mjs writes, read after each load.
+    # Without it /api/graph/layout answers 404
+    layout-file: data/graph-layout.tsv.gz
 
   rail-tiles:
     # The rail-only basemap tiles that scripts/rail-tiles.sh builds (#93), one PMTiles file (#173), served at

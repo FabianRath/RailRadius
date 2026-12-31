@@ -189,6 +189,10 @@ impl Source for Whole<'_> {
         self.0.check_in_minutes(station)
     }
 
+    fn cities(&self) -> impl Iterator<Item = Vec<u32>> {
+        self.0.cities()
+    }
+
     fn day_patterns(&self) -> impl Iterator<Item = ServiceDays> {
         self.0.day_patterns()
     }

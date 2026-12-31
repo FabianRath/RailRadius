@@ -18,7 +18,7 @@ async function openLandscape(page, path = '/landscape') {
     const painted = [];
     page.on('request', request => {
         const { pathname } = new URL(request.url());
-        if (pathname.endsWith('.bin')) painted.push(pathname);
+        if (pathname.startsWith('/api/') && pathname.endsWith('.bin')) painted.push(pathname);
     });
     await page.goto(path);
     await expect(page.locator('#landscapeStation')).toBeEnabled({ timeout: 30_000 });
@@ -138,5 +138,17 @@ test.describe('on a phone', () => {
             await expect(page.locator('.station-hover')).toContainText(NAME, { timeout: 500 });
         }).toPass();
         await expect(page.locator('#landscapeStation')).toHaveValue(NAME);
+    });
+
+    test('Enter leaves the station field, so that the keyboard doesn\'t cover the map', async ({ page }) => {
+        await openLandscape(page);
+        const field = page.locator('#landscapeStation');
+
+        await field.tap();
+        await field.fill(NAME);
+        await page.keyboard.press('Enter');
+
+        await expect(page.locator('.station-hover')).toContainText(NAME);
+        await expect(field).not.toBeFocused();
     });
 });

@@ -20,7 +20,8 @@ import java.util.Optional;
  */
 final class VersionedFileResponse {
 
-    private static final Duration MAX_AGE = Duration.ofDays(365);
+    /** For what is named by its version and so never changes. */
+    static final CacheControl A_YEAR = CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable();
     static final String GZIP = "gzip";
     private static final String BROTLI = "br";
 
@@ -52,7 +53,7 @@ final class VersionedFileResponse {
                                                     MediaType type) throws IOException {
         return response
                 .header(HttpHeaders.CONTENT_ENCODING, encoding)
-                .cacheControl(CacheControl.maxAge(MAX_AGE).cachePublic().immutable())
+                .cacheControl(A_YEAR)
                 .contentType(type)
                 .contentLength(Files.size(file))
                 .body(new FileSystemResource(file));

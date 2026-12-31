@@ -1,6 +1,7 @@
 // The landscape page's MapLibre map (#465). The library is loaded first, by map-loading's loadMapLibrary.
 import { addProtocol, Map, NavigationControl } from './map-loading.js';
 import { addHoverLabel, POPUP_MAX_WIDTH } from './map-popups.js';
+import { retryLettersOnMove } from './map-glyphs.js';
 import { LEVELS } from './landscape-field.js';
 import { exaggerationAt, HEIGHT_SOURCE, LANDSCAPE_PROTOCOL, reliefSource } from './landscape-style.js';
 import { cssVar, hexToRgb } from './util.js';
@@ -40,6 +41,7 @@ export function createLandscapeMap(container, {
         maxZoom: LANDSCAPE_MAX_ZOOM, maxPitch: LANDSCAPE_MAX_PITCH_DEG,
         attributionControl: { compact: false, customAttribution: attribution }, locale });
     landscape.addControl(new NavigationControl({ visualizePitch: true }), 'top-right');
+    retryLettersOnMove(landscape);
     let exaggeration = null;
     function applyHeight() {
         const next = exaggerationAt(heightFactor(), landscape.getZoom());

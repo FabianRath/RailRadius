@@ -20,10 +20,10 @@ use crate::blocks::{BlockReader, BlockWriter, VarInts};
 use crate::data_file::{self, FORMAT_VERSION};
 
 /// The blocks of the quick file, in order: first those taken over as they are.
-const KEPT: [usize; 15] = [
-    raw::NOTICE, raw::ID_SHARED, raw::ID_RESTS, raw::NAMES, raw::COUNTRIES, raw::STOP_COUNTS, raw::STATION_CODES,
-    raw::TRIP_SEQUENCE, raw::QUALITY, raw::RARE, raw::CHANGE_MINUTES, raw::CHECK_IN_MINUTES, raw::CHECK_IN,
-    raw::FEED_TRIPS, raw::FEED_DAYS,
+const KEPT: [usize; 18] = [
+    raw::NOTICE, raw::ID_SHARED, raw::ID_RESTS, raw::NAMES, raw::COUNTRIES, raw::CITY_IDS, raw::CITY_SIZES,
+    raw::CITY_STATIONS, raw::STOP_COUNTS, raw::STATION_CODES, raw::TRIP_SEQUENCE, raw::QUALITY, raw::RARE,
+    raw::CHANGE_MINUTES, raw::CHECK_IN_MINUTES, raw::CHECK_IN, raw::FEED_TRIPS, raw::FEED_DAYS,
 ];
 
 /// The blocks of the unpacked file, in the order Java writes them.
@@ -35,27 +35,30 @@ mod raw {
     pub const COUNTRIES: usize = 4;
     pub const LATITUDES: usize = 5;
     pub const LONGITUDES: usize = 6;
-    pub const STOP_COUNTS: usize = 7;
-    pub const STATION_CODES: usize = 8;
-    pub const TRIP_SEQUENCE: usize = 9;
-    pub const DIFFERENCES: usize = 10;
-    pub const PROFILE_CODES: usize = 11;
-    pub const TRIP_BASE: usize = 12;
-    pub const NO_BOARDING: usize = 13;
-    pub const NO_ALIGHTING: usize = 14;
-    pub const FIRST_WORDS: usize = 15;
-    pub const WORD_COUNTS: usize = 16;
-    pub const WORDS: usize = 17;
-    pub const EVERY_DAY: usize = 18;
-    pub const TRIP_DAYS: usize = 19;
-    pub const QUALITY: usize = 20;
-    pub const RARE: usize = 21;
-    pub const CHANGE_MINUTES: usize = 22;
-    pub const CHECK_IN_MINUTES: usize = 23;
-    pub const CHECK_IN: usize = 24;
-    pub const FEED_TRIPS: usize = 25;
-    pub const FEED_DAYS: usize = 26;
-    pub const COUNT: usize = 27;
+    pub const CITY_IDS: usize = 7;
+    pub const CITY_SIZES: usize = 8;
+    pub const CITY_STATIONS: usize = 9;
+    pub const STOP_COUNTS: usize = 10;
+    pub const STATION_CODES: usize = 11;
+    pub const TRIP_SEQUENCE: usize = 12;
+    pub const DIFFERENCES: usize = 13;
+    pub const PROFILE_CODES: usize = 14;
+    pub const TRIP_BASE: usize = 15;
+    pub const NO_BOARDING: usize = 16;
+    pub const NO_ALIGHTING: usize = 17;
+    pub const FIRST_WORDS: usize = 18;
+    pub const WORD_COUNTS: usize = 19;
+    pub const WORDS: usize = 20;
+    pub const EVERY_DAY: usize = 21;
+    pub const TRIP_DAYS: usize = 22;
+    pub const QUALITY: usize = 23;
+    pub const RARE: usize = 24;
+    pub const CHANGE_MINUTES: usize = 25;
+    pub const CHECK_IN_MINUTES: usize = 26;
+    pub const CHECK_IN: usize = 27;
+    pub const FEED_TRIPS: usize = 28;
+    pub const FEED_DAYS: usize = 29;
+    pub const COUNT: usize = 30;
     /// Those of 8-byte words; the others are bytes.
     pub const LONGS: [usize; 3] = [NO_BOARDING, NO_ALIGHTING, WORDS];
 }
@@ -87,6 +90,8 @@ pub fn pack(file: &[u8]) -> Result<Vec<u8>, String> {
     for (index, block) in blocks.iter_mut().enumerate() {
         *block = if raw::LONGS.contains(&index) { reader.longs()?.bytes() } else { reader.bytes()? };
     }
+    // A block that Java writes and this list lacks would not come back
+    reader.check_all_read()?;
     let trips = trips::Sequences::read(blocks[raw::STOP_COUNTS], blocks[raw::STATION_CODES],
                                        blocks[raw::ID_SHARED], blocks[raw::TRIP_SEQUENCE])?;
     let mut out = BlockWriter::new(FORMAT_VERSION);

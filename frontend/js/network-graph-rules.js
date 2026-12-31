@@ -23,14 +23,14 @@ const MAX_FIT_SCALE = 4;
 
 /**
  * Fits the layout into the canvas, at most at MAX_FIT_SCALE, turned a quarter (`turned`: x and y swapped) when that
- * shows it larger.
+ * shows it larger and it may be.
  */
-export function fitView(bounds, width, height, padding) {
+export function fitView(bounds, width, height, padding, mayTurn = true) {
     const scaleOf = (spanX, spanY) => Math.min(Math.max(1, width - 2 * padding) / Math.max(1, spanX),
         Math.max(1, height - 2 * padding) / Math.max(1, spanY));
     const spanX = bounds.maxX - bounds.minX;
     const spanY = bounds.maxY - bounds.minY;
-    const turned = scaleOf(spanY, spanX) > TURN_GAIN * scaleOf(spanX, spanY);
+    const turned = mayTurn && scaleOf(spanY, spanX) > TURN_GAIN * scaleOf(spanX, spanY);
     const scale = Math.min(MAX_FIT_SCALE, turned ? scaleOf(spanY, spanX) : scaleOf(spanX, spanY));
     const centreX = turned ? (bounds.minY + bounds.maxY) / 2 : (bounds.minX + bounds.maxX) / 2;
     const centreY = turned ? (bounds.minX + bounds.maxX) / 2 : (bounds.minY + bounds.maxY) / 2;
@@ -42,6 +42,18 @@ export function zoomAt(view, x, y, factor, minScale, maxScale) {
     const scale = Math.min(maxScale, Math.max(minScale, view.scale * factor));
     const applied = scale / view.scale;
     return { ...view, scale, offsetX: x - (x - view.offsetX) * applied, offsetY: y - (y - view.offsetY) * applied };
+}
+
+/**
+ * Where a picture of the canvas of `size`, taken at the view `from`, lies at the view `to`, which is turned the same
+ * way.
+ */
+export function movedPicture(from, to, { width, height }) {
+    const factor = to.scale / from.scale;
+    return {
+        x: to.offsetX - from.offsetX * factor, y: to.offsetY - from.offsetY * factor,
+        width: width * factor, height: height * factor,
+    };
 }
 
 /** The node nearest the layout point (x, y) within `maxDistance`, else -1. */
@@ -63,6 +75,18 @@ export function nearestNode(positions, x, y, maxDistance) {
 /** The `limit` best-linked of the given nodes, which get a label. */
 export function labelledNodes(nodes, degrees, limit) {
     return nodes.length <= limit ? nodes : nodes.sort((a, b) => degrees[b] - degrees[a]).slice(0, limit);
+}
+
+/**
+ * The nodes to name, in order of priority: the hovered one (`focus`, { node, nodes } with its neighbours) and its
+ * neighbours, else the best-linked of those in view. The hovered one comes first, else `centre`, which is named even
+ * beyond the limit; a part may have no centre (-1).
+ */
+export function labelCandidates(visible, degrees, focus, centre, limit) {
+    const candidates = focus ? [...focus.nodes] : labelledNodes(visible, degrees, limit);
+    const first = focus ? focus.node : centre;
+    if (first >= 0 && !candidates.includes(first)) candidates.push(first);
+    return candidates.sort((a, b) => (b === first) - (a === first) || degrees[b] - degrees[a]);
 }
 
 /** The stations at most `maxDepth` links from `centre`. Returns the nodes, centre first, and the distance reached:
@@ -155,14 +179,15 @@ export function linksByColour(edges, colours, colourCount) {
 }
 
 /**
- * Which labels to draw: `boxes` ({ left, top, right, bottom }) in order of priority, each kept unless it overlaps
- * one kept before it. Returns the kept indices.
+ * Which labels to draw: `boxes` ({ left, top, right, bottom }) in order of priority, each kept unless it comes within
+ * `clearance` of one kept before it, without one unless they overlap. Returns the kept indices.
  */
-export function uncrowdedLabels(boxes) {
+export function uncrowdedLabels(boxes, clearance = 0) {
     const kept = [];
     boxes.forEach((box, index) => {
-        const overlaps = kept.some(other => box.left < boxes[other].right && boxes[other].left < box.right
-            && box.top < boxes[other].bottom && boxes[other].top < box.bottom);
+        const overlaps = kept.some(other => box.left < boxes[other].right + clearance
+            && boxes[other].left < box.right + clearance && box.top < boxes[other].bottom + clearance
+            && boxes[other].top < box.bottom + clearance);
         if (!overlaps) kept.push(index);
     });
     return kept;

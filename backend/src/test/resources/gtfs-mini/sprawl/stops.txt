@@ -1,0 +1,24 @@
+stop_id,stop_name,stop_lat,stop_lon
+N1,Sprawl North,30.0300,10.0000
+M1,Market,30.0100,10.0100
+E1,Sprawl East,30.0000,10.0400
+W1,Sprawl West,30.0000,9.9600
+A1,Sprawl Airport,30.0200,9.9700
+H1,Hill,30.0000,10.0550
+F1,Sprawl Outer,30.1500,10.0000
+K1,Sprawl South,30.0000,14.0000
+K2,Sprawl Pier,30.0100,14.0300
+X1,Xfield One,32.0000,11.0000
+X2,Xfield Two,32.0000,12.0000
+X3,Xfield Three,32.0000,13.0000
+X4,Xfield Four,32.0000,14.0000
+Y1,Yford One,33.0000,11.0000
+Y2,Yford Two,33.0000,12.0000
+Y3,Yford Three,33.0000,13.0000
+Q1,Quay One,34.0000,11.0000
+Q2,Quay Two,34.0000,12.0000
+Q3,Quay Three,34.0000,13.0000
+U1,Upton One,35.0000,11.0000
+U2,Upton Two,35.0000,12.0000
+U3,Upton Three,35.0000,13.0000
+Z1,Zell,36.0000,10.0000

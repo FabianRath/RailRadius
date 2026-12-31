@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import { isUpdatingTimetables } from './server-status.js';
 import { t } from './i18n.js';
 import { pickExampleStation } from './home-country.js';
-import { stationName } from './station-names.js';
+import { stationName, untimedStationNamesSettled } from './station-names.js';
 import { readQuery } from './query-form.js';
 import { requestModeOf } from './query.js';
 import { bestMatch, isSearchable } from './search-rules.js';
@@ -13,6 +13,7 @@ import {
 } from './combobox.js';
 import { openSearchForm } from './search-fold.js';
 import { carry } from './station-carry.js';
+import { mainStation, startStations } from './city-rules.js';
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -99,8 +100,14 @@ function askToPick() {
 function labelField() {
     const isNamed = searchInput.value === chosen?.name;
     searchCountry.textContent = isNamed ? chosen.station.country ?? '' : '';
-    // The field fits 99 % of the names; the rest are cut off with an ellipsis
-    searchInput.title = isNamed ? chosen.name : '';
+    searchInput.title = isNamed ? titleOf(chosen) : '';
+}
+
+/** The full name, as the field cuts off 1 % of them; of a city the stations a search starts at. */
+function titleOf({ station, name }) {
+    if (!station.cityStations) return name;
+    const names = startStations(station).map(({ id, name: ownName }) => stationName(id, ownName));
+    return t('search.startsAt', { stations: names.join(', ') });
 }
 
 /** Forgets the search that waits or runs, so its answer doesn't open the list. */
@@ -118,7 +125,7 @@ function pickItem(item) {
 /** A station the visitor picked or typed, which comes along to the other pages (#467). */
 function chooseStation(station) {
     setStation(station);
-    carry.chose('search', station.id);
+    carry.chose('search', station.id, mainStation(station).id);
 }
 
 function closeResults() {
@@ -187,7 +194,9 @@ async function runSearch(query) {
         return [];
     }
     try {
-        const stations = await searchStations(query, requestModeOf(readQuery()));
+        // The network reach's matches are written with their names, which may still be loading
+        const [stations] = await Promise.all([
+            searchStations(query, requestModeOf(readQuery())), untimedStationNamesSettled()]);
         // During a reload the index is empty; the notice explains that better than "No stations found"
         const updating = stations.length === 0 && await isUpdatingTimetables();
         if (search !== latestSearch) return null;
@@ -218,7 +227,8 @@ function stationOptionHtml(station, index) {
     const name = stationName(station.id, station.name);
     return optionHtml({
         id: `station-${index}`, name, country: station.country,
-        detail: t('search.connections', { count: station.connections }),
+        detail: station.cityStations ? t('search.wholeCity', { count: station.cityStations.length })
+            : t('search.connections', { count: station.connections }),
         data: { id: station.id, name },
     });
 }

@@ -90,7 +90,7 @@ final class StationWords {
         return SIGNS.splitAsStream(text).filter(word -> !word.isEmpty());
     }
 
-    private static String withoutApostrophes(String text) {
+    static String withoutApostrophes(String text) {
         return APOSTROPHES.matcher(text).replaceAll("");
     }
 }

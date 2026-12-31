@@ -23,7 +23,9 @@ const ALPHA_DECAY = 1 - Math.pow(ALPHA_MIN, 1 / 300);
 const MAX_TREE_DEPTH = 32;
 const JIGGLE = 1e-6;
 
-/** `edges` holds each link as two consecutive node indices, and links every node to every other, maybe over more. */
+/**
+ * `edges` holds each link as two consecutive node indices, and links every node to every other, maybe over more.
+ */
 export function createLayout(nodeCount, edges) {
     const degrees = degreesOf(nodeCount, edges);
     const linkCount = edges.length / 2;
@@ -198,7 +200,7 @@ function buildQuad(layout, start, end, left, top, size, depth) {
 }
 
 /** Moves the nodes whose coordinate is below `pivot` to the front of the range; returns where the rest start. */
-function partition(order, start, end, coordinates, pivot) {
+export function partition(order, start, end, coordinates, pivot) {
     let split = start;
     for (let position = start; position < end; position++) {
         const node = order[position];

@@ -96,6 +96,61 @@ for (let y = 0, i = 0; y < height; y++) {
 
 **Stations** (`/api/landscape/<version>.json`): `{"stations": [[id, name, longitude, latitude, trainsPerDay, aloneKm], …], "stretches": [[trainsPerDay, [lon, lat, lon, lat, …]], …]}`. The stations are busiest first, `aloneKm` the distance to the nearest busier one (999 without one nearby); coordinates have 5 decimals, the tracks' 4 and without points closer together than the full grid's cells; trains and km have 1.
 
+## The base map's tiles (#479)
+
+`scripts/base-tiles.sh` builds the base map the pages will draw in place of OpenFreeMap's (#482, #483): `data/base-tiles.pmtiles`, zoom 0 to 14. Planetiler runs its OpenMapTiles profile, the one OpenFreeMap runs, with `scripts/base-tiles/BaseMapTiles.java` around it, which leaves out what no page draws.
+
+**The file's contract with server and page:**
+- PMTiles v3: tiles are Mapbox Vector Tiles of extent 4096 compressed with **brotli** (header's tile compression 3), directories gzipped, a root directory in the first 16 KB and one level of leaf directories. The same bytes (open sea) are stored once.
+- The world file has zoom 0 to 14 and the bounds -180, -85.0511, 180, 85.0511; the small one (`base-tiles-small.pmtiles`) zoom 0 to 5 and the same bounds; the dev area's zoom 0 to 14 and the dev area's bounds.
+- **A tile without an entry** within the file's zoom levels is empty land: nothing to draw, so the server answers 204 (#482). The sea always has a tile; the build fails where one is missing, which the server could not notice. A tile outside the zoom levels or the grid is not in the file: 404. The dev area's file has no tiles beyond its bounds, which `tiles.json` names, so the page does not ask there.
+- Its metadata names the layers. A page draws each without a filter:
+
+| Layer | Geometry | What |
+|---|---|---|
+| `water` | polygon | sea and lakes, which lie flat in the landscape |
+| `river_pond` | polygon | rivers, ponds, docks and pools, which follow the terrain |
+| `waterway` | line | rivers, canals and streams |
+| `glacier`, `ice_shelf` | polygon | ice, up to zoom 7 |
+| `state` | line | borders between states of a country (admin level 4), on land and at sea |
+| `country` | line | borders between countries on land; below zoom 5 without the claimed ones |
+| `country_sea` | line | borders between countries at sea (OpenStreetMap's `maritime`) |
+| `city`, `city_large` | point | cities of rank over 3, and of rank 3 and less (up to zoom 11) |
+| `country_minor`, `country_major` | point | countries of rank 2 and more, and of rank 1 and less (up to zoom 5) |
+
+Only the four label layers have an attribute, `name`: the text shown (Latin letters, English where the place has it). The order of the features in a tile is OpenFreeMap's, which decides which of two colliding labels is drawn.
+
+**The build:**
+- **Input:** `planet.base.osm.pbf` (about 12 GB), which `scripts/rail-extract.sh` writes from the planet with `EXTRACT_BASE_MAP` set; Planetiler's sea polygons and Natural Earth.
+- **Zoom 0 to 5** come from one build of the borders and places (`osmium tags-filter`), with one thread, so that the small file is the same bytes on every build.
+- **Zoom 6 to 14** are built in the 14 areas of `scripts/base-tiles/areas.txt`, rectangles of zoom 6 tiles that together hold the world once: `osmium extract` cuts each, Planetiler builds it (2 GB heap). A finished area is kept with a record (`*.from`) of the extract, the profile and its box, so an interrupted build goes on where it stopped.
+- **Joining** (`join.mjs`, 2 threads): each tile from the area that holds its zoom 6 tile, written by rising tile ID, the index to a file beside it, so memory does not grow with the tiles.
+- **Checks before the file gets its name:** every area is there (else its tiles are named); 2,000 tiles read back through the index are the areas' own; and no hole in the sea (`check.mjs`): a missing tile must not have water on half or more of its quarter of the tile above. That tile is checked against its own parent, so a missing sea is found at any level; the message names the coarsest tiles missing, not all below them. Missing water within a tile that is there is not looked for.
+- `compare.mjs` compares a file with stored OpenFreeMap tiles (not part of the build).
+
+## The whole network's layout (#488, #490)
+
+Laying out the whole network takes too long for the server and needs Node, so `scripts/graph-layout.mjs` does it on the dev machine: it reads `/api/graph` and, for the coordinates, `/api/station-labels` from a running server (`http://localhost:8080` or its first argument; it refuses an answer without stations), lays the network out and writes `data/graph-layout.tsv.gz` (or its second argument), gzipped lines of `station ID, tab, x, tab, y` in whole numbers.
+
+The picture is a metro map, decided by `layOutNetwork` in `scripts/lib/network-layout.mjs`, the same for the same input:
+
+1. **Links that skip stops are left out** (`rail-links.mjs`): those beside which a chain of shorter links joins the same stations, at most 1.35 times as far plus 1 km. The page still draws them. Of the full data's 72,818 links 50,023 stay. The rest works on each connected part alone.
+2. **Start from the map:** each station where its coordinates put it, one without in the middle of its neighbours. A part wholly without starts from its links alone, as the graph page does (`startPositions`).
+3. **Links of about the same length** (`network-forces.mjs`, `repulsion.mjs`): linked stations pull, all push each other apart with the square of the distance. A part of more than 8,000 stations is laid out coarse to fine, its stations merged in pairs.
+4. **Lines at multiples of 45°** (`metro-lines.mjs`, `metro-fit.mjs`): 100 rounds that give each link the direction of its stretch of line, rounded, and move the stations to where the links fit best. On the full data 97 % of the links left end within 5° of such a direction.
+5. **The parts next to each other** (`place-parts.mjs`), largest first and 10 links apart: beside the placed station nearest on the map, or, more than 600 km away, in its compass direction, up to 60° off it where that keeps the picture smaller. A part without coordinates goes below.
+
+A link is about 30 units long, the median over all links, with those that skip stops, is 36.
+
+The server reads the file whenever it builds the graph of a new load (`NetworkLayouts`), so the file outlives the weekly data refresh:
+
+- A station takes the position of its ID, else that of an ID in the file that `moved-stations.tsv` says stands for it now.
+- A station of the file that the graph doesn't have is left out.
+- A new station goes one link (the median length of the links with both ends in the file) from the middle of its placed neighbours, in a direction its ID gives; then its own new neighbours beside it, ring by ring.
+- A connected part with no station in the file, such as a new country's, becomes a disc with its stations on a spiral in the order of their links, below the picture, the largest part first. Such a part has no shape of its own until the script runs again.
+
+The file has no build info.
+
 ## Source files
 
 Package `com.railradius.<sub>` lives in `backend/src/main/java/com/railradius/<sub>/`.
@@ -108,6 +163,7 @@ Package `com.railradius.<sub>` lives in `backend/src/main/java/com/railradius/<s
 | `LandscapeField` | service | The grid, the height field, the water's flattening, the stations' `aloneKm` and the thinned tracks |
 | `LandscapeFile` | service | The formats above: the coarse size, the quantised heights and the stations' JSON |
 | `WaterMask` | service | Reads `water-mask.bin` and samples it on the grid |
+| `NetworkLayouts` | service | Reads the whole network's layout file and places the stations of a graph (above) |
 | `LandscapeConfig` | config | The landscape's thread |
 | `VersionedGzipFiles` | service | Writes a gzipped file named by the hash of its bytes and deletes the old ones, for `BrowserDataStore` and `LandscapeStore` |
 | `RailNetwork` | service | The merged network while the zips are loaded (S21): stations with their numbers, translated names, edges (`StationEdges`), every feed's trips as `TripColumns`, the in-seat transfers, each feed's `FeedTimespan`, and the stops `not-rail.txt` removed (`RemovedStation`, #129). A merged station keeps its number, and `mergeStations` moves trips and edges to the other one's. The station merging reads and remaps it; `servedData` then builds the `TimetableStore` from it, and it is dropped |
@@ -196,8 +252,8 @@ Package `com.railradius.<sub>` lives in `backend/src/main/java/com/railradius/<s
 | `DataRefresh`, `RefreshState`, `RefreshReport` | service | The steps of `scripts/data-refresh.sh`, what it remembers per feed (`state.json`), and its report. There is something new when the zips' hash is not the one in the served store's build info, also if no feed changed: a store may not have been deployed, or undone (`HashedZips`, so most runs read no zip for this). Of several versions of a feed since the served store, `previous/` keeps the one that is in it. The report's new station flags are those the released store's sanity report lacks (kept as `released-store-sanity.json`; before the first release, the one beside the served store). The trips the build left out go from `build` to the report in `left-out-trips.txt` beside the store, its station merges to `check` in `merged-stations.tsv` there |
 | `RefreshDownloads` | service | What the `feeds` step does with each zip, and `accept`: up to 4 servers are asked at once (the authority of a feed's first URL names its server), the one with the most bytes in use first, the feeds of one server one after the other in the list's order; `FeedDownloader` also lets a fallback URL wait for its server. Judging and swapping in is one feed at a time. `state.json` keeps the list's order and is written after each feed. The threads are the `feedDownloadExecutor`'s (a thread per server, daemon, never interrupted); the executor is a bean of the refresh only, not of the app. A failure that ends the run lets the downloads under way finish and starts no further one |
 | `HashedZips` | service | The SHA-256 of the zips with each one's name, size and time, in `hashed-zips.json` of the refresh's folder, written by `build` and by `feeds` when it had to read the zips. `feeds` reads them again only if names, sizes or times differ, and not either if the hash kept is the served store's and the zips' total size is another. A zip replaced by one of the same size and time goes unnoticed |
-| `StoreSummary`, `StoreComparison` | service | A new store against the served one, each read once: trains a day per feed, stations lost, split and fused, reach and minutes with 2 changes from the starts in `refresh-starts.txt` (`RefreshStarts`). Held: a feed under 70 % of its trains (unless it lost fewer than 5 a day and still has some), over 2 % of the stations gone, over 50 stations with a second one of like name beside them, a start reaching under 90 %, or over 40 % of its stations more than an hour slower |
-| `MovedStations` | service | Station IDs that are gone and the station each stands for now, from `moved-stations.tsv` next to the store (written by the refresh), so the next comparison finds a start station whose ID has changed, and old shared links their station (`LinkedStations`, `api.md`) |
+| `StoreSummary`, `StoreComparison` | service | A new store against the served one, each read once: trains a day per feed, stations lost, split and fused, reach and minutes with 2 changes from the starts in `refresh-starts.txt` (`RefreshStarts`). Held: a feed under 70 % of its trains (unless it lost fewer than 5 a day and still has some), over 2 % of the stations gone, over 50 stations with a second one of like name beside them, a start reaching under 90 %, or over 40 % of its stations more than an hour slower. The stations of `cities.txt` that the new store lacks, also under a new ID, are named in the report (#423) |
+| `MovedStations` | service | Station IDs that are gone and the station each stands for now, from `moved-stations.tsv` next to the store (written by the refresh), so the next comparison finds a start station whose ID has changed, old shared links their station (`LinkedStations`, `api.md`) and `cities.txt` its stations (`Cities`, `search.md`) |
 | `ThinningCheck` | service | Whether a feed has thinned out (#365): one of the next 4 weeks has at most `feeds.thinned-out-share` (0.35) of the trains of its busiest week, from 120 days ago to 4 weeks ahead. Only whole weeks up to the feed's last day count, so a feed that simply ends is expiring instead. Used for the state of a zip, for downloads and for the alert mail; `outlook` gives the numbers shown with it (`TrainOutlook`) |
 | `FeedTimespan` | service | How long a feed's trains run: its `FeedValidity`, its `EarlyEndingOperators` and its trains on each day (`RailServices`, #365); `trainsEnd` is the last day, or the earlier last day of the first early-ending operator; `lastTrainDay` the last day with a train, which buses can outlast. Worked out by `FeedTimespans`, per zip for `FeedUpdateCenter` and on each load by `FeedReader` (from the whole calendar, before the rare-train filter), and stored in the binary cache, so a server without zips has it too. None for a feed without a calendar |
 | `FeedAlerts` | service | Feed alert mail (F29): at `feeds.alerts.cron` (daily 08:00), if turned on, one mail to `feeds.alerts.to` listing every served feed (`TransitGraph.feedTimespans`) whose trains end within `feeds.alerts.days` (14) or already have, or that has thinned out (`ThinningCheck`), minus paused ones; nothing when none is due. On/off and the pauses (source → the `trainsEnd` it was paused at) are kept in `feeds.alerts.settings-file` (JSON), so they survive restarts; a pause only applies while the feed's `trainsEnd` is still that day, so new data for it ends the pause. Off until turned on. Sends through Spring's `JavaMailSender` (only there when `spring.mail.host` is set); a test mail goes out whether on or off |

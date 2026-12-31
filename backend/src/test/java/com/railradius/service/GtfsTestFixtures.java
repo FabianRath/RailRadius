@@ -324,7 +324,12 @@ final class GtfsTestFixtures {
     /** Summaries without name data, built on the caller's thread (no Spring). */
     static ServedSummaries servedSummaries(TransitGraph graph) {
         return new ServedSummaries(graph, new JsonMapper(),
-                () -> new StationNameLocalizer(StationNameData.EMPTY));
+                () -> new StationNameLocalizer(StationNameData.EMPTY), noNetworkLayout());
+    }
+
+    static NetworkLayouts noNetworkLayout() {
+        return new NetworkLayouts(Path.of("target/test-data-none/graph-layout.tsv.gz"),
+                Path.of("target/test-data-none/moved-stations.tsv"));
     }
 
     /** A ReachabilityService wired like in the app, without warming. */

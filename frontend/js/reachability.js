@@ -1,7 +1,8 @@
 import { fetchJourney, fetchTimetableEnd, openReachabilityStream } from './api.js';
 import { labelsWith } from './station-labels.js';
 import { stationsOfEvent } from './stream-rules.js';
-import { fitToPoints, setStartStation } from './map.js';
+import { mainStation, startStations } from './city-rules.js';
+import { fitToPoints, setStartStations } from './map.js';
 import { addReachableStations, clearReachableStations } from './map-stations.js';
 import { checkQuery, readQuery } from './query-form.js';
 import { hasTimes, HORIZONS, requestParamsOf } from './query.js';
@@ -70,10 +71,9 @@ export function searchSettled() {
     return settled;
 }
 
-/** A reachable station, or the start station: journeys begin there though the stream never sends it. */
+/** A reachable station, or one the search starts at: journeys begin there though the stream never sends it. */
 export function getStation(stopId) {
-    if (shown && stopId === shown.start.id) return shown.start;
-    return results.get(stopId);
+    return results.get(stopId) ?? (shown && startStations(shown.start).find(station => station.id === stopId));
 }
 
 /** Where the shown query starts, undefined before the first search. */
@@ -103,10 +103,10 @@ export async function getJourney(stopId) {
     return journey;
 }
 
-async function fetchShownJourney({ params, inBrowser }, stopId) {
+async function fetchShownJourney({ params, start, inBrowser }, stopId) {
     if (inBrowser) {
         try {
-            return await fetchBrowserJourney(params, stopId);
+            return await fetchBrowserJourney(start, params, stopId);
         } catch (error) {
             console.warn('Journey of the browser search failed, asking the server:', error);
         }
@@ -134,11 +134,11 @@ export function calculate(station, fromLink = false) {
     clearStatus();
     dismissIntroHint();
     writeDeepLink(station.id, query);
-    carry.chose('search', station.id);
+    carry.chose('search', station.id, mainStation(station).id);
     awaitStations(station, query);
     shown = { params, query, start: station, inBrowser: false, journeys: new Map() };
     clearResults();
-    setStartStation(station);
+    setStartStations(startStations(station));
     maxTransfersUsed.textContent = t('board.maxChanges', { changes: fmtChanges(query.maxTransfers) });
 
     const cached = localResultsCache.get(key);
@@ -172,7 +172,7 @@ async function runSearch(station, params, key, fromLink, withTimes) {
         return;
     }
     try {
-        const info = await searchInBrowser(params, stations => {
+        const info = await searchInBrowser(station, params, stations => {
             if (!search.cancelled) addRoundStations(stations);
         });
         if (search.cancelled) return;
@@ -187,7 +187,7 @@ async function runSearch(station, params, key, fromLink, withTimes) {
 }
 
 function streamResults(station, params, key) {
-    const labels = labelsWith(station.id);
+    const labels = labelsWith(mainStation(station).id);
     const stream = openReachabilityStream(labels?.version ? { ...params, labels: labels.version } : params);
     activeSearch = { cancel: () => stream.close() };
 
@@ -270,7 +270,7 @@ function clearResults() {
 
 function fitToResults(stations) {
     // The start too, so a search that reaches nothing still shows where it started
-    const points = [shown.start, ...stations]
+    const points = [...startStations(shown.start), ...stations]
         .filter(s => hasCoordinates(s.latitude, s.longitude))
         .map(s => [s.longitude, s.latitude]);
     fitToPoints(points, { bottom: sheetCover() });

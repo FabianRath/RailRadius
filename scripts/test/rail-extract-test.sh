@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Checks scripts/rail-extract.sh (#140, #205, #247) on the fixture rail-extract.osm: the rail-only copy keeps railway
 # ways with all their tags and the train routes with their members, and drops other ways, relations and nodes; the
-# names copy keeps place and station nodes with their tags; both keep the header but for its generator. Then when the
-# copies are written again, and what is refused. Needs Java 25, Maven and, to make and read the files, osmium-tool.
+# names copy keeps place and station nodes with their tags; both keep the header but for its generator. The base map's
+# copy (#479) is written only when asked for, and takes no member relations. Then when the copies are written again, and what is refused. Needs Java 25, Maven and, to make and read the files, osmium-tool.
 # Usage: scripts/test/rail-extract-test.sh
 source "$(dirname "$0")/lib.sh"
 # "sort" marks the file as sorted, which the script asks for
@@ -11,6 +11,7 @@ osmium sort scripts/test/rail-extract.osm --output="$dir/test.osm.pbf" --no-prog
   --output-header=osmosis_replication_sequence_number=4567 \
   --output-header=osmosis_replication_base_url=https://download.geofabrik.de/europe/test-updates
 scripts/rail-extract.sh "$dir/test.osm.pbf"
+[[ ! -e "$dir/test.base.osm.pbf" ]] || fail "wrote the base map's copy unasked"
 
 header() { osmium fileinfo "$1" | sed -n '/^Header:/,/^\[/p' | grep -v generator=; }
 opl() { osmium cat "$1" --output-format=opl --no-progress | tr -d '\r'; }
@@ -34,6 +35,12 @@ names='n7 v1 dV c0 t i0 u Trailway=station,name=Teststadt x16.7 y47.7
 n8 v1 dV c0 t i0 u Tplace=town,name=Teststadt,name:en=Testtown,wikidata=Q123 x16.8 y47.8'
 actual=$(opl "$dir/test.names.osm.pbf")
 [[ "$actual" == "$names" ]] || fail "names copy differs:"$'\n'"$actual"
+
+[[ "$(EXTRACT_BASE_MAP=1 scripts/rail-extract.sh "$dir/test.osm.pbf")" == "Writing $dir/test.base.osm.pbf" ]] \
+  || fail "not only the base map's copy written"
+base=$(opl "$dir/test.base.osm.pbf" | cut -d ' ' -f 1 | tr '\n' ' ')
+[[ "$base" == "n8 n30 n31 n32 n33 n34 w30 w31 r22 " ]] || fail "base map's copy differs: $base"
+[[ -z "$(EXTRACT_BASE_MAP=1 scripts/rail-extract.sh "$dir/test.osm.pbf")" ]] || fail "base map's copy written again"
 
 # Up to date: not written again
 [[ -z "$(scripts/rail-extract.sh "$dir/test.osm.pbf")" ]] || fail "rewritten although up to date"

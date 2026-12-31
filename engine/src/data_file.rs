@@ -10,7 +10,7 @@ use crate::search::build::{Source, SourceTrip, StopBits, Times, window, window_o
 use crate::time::{NO_LEG, SECONDS_PER_MINUTE};
 
 /// The layout version the server writes (`BrowserDataFile.FORMAT_VERSION`).
-pub(crate) const FORMAT_VERSION: i32 = 12;
+pub(crate) const FORMAT_VERSION: i32 = 13;
 // How many of the last used profiles of each stop sequence a trip can name by their place
 pub(crate) const RECENT_PROFILES: usize = 8;
 const NO_TIME_CODE: u32 = 0;
@@ -33,6 +33,10 @@ pub struct Stations<'a> {
     // A float each, the lowest bytes of all stations first
     latitudes: &'a [u8],
     longitudes: &'a [u8],
+    // The cities that are a start (#423): their IDs, how many stations each has, and those
+    city_ids: PackedStrings<'a>,
+    city_sizes: &'a [u8],
+    city_stations: &'a [u8],
 }
 
 /// The file's trips: each one's stop sequence, and its times as a profile of differences and a base (#49).
@@ -57,6 +61,7 @@ pub struct PackedTrips<'a> {
     change_minutes: &'a [u8],
     check_in_minutes: &'a [u8],
     check_in: Vec<u64>,
+    cities: Vec<Vec<u32>>,
     day_patterns: PackedDays<'a>,
     // Two bytes each
     trip_day_pattern: &'a [u8],
@@ -149,6 +154,7 @@ pub fn read(bytes: &[u8]) -> Result<PackedTrips<'_>, String> {
         change_minutes,
         check_in_minutes,
         check_in,
+        cities: stations.cities()?,
         day_patterns,
         trip_day_pattern,
         trip_quality,
@@ -262,6 +268,10 @@ impl Source for PackedTrips<'_> {
         self.check_in_minutes[station]
     }
 
+    fn cities(&self) -> impl Iterator<Item = Vec<u32>> {
+        self.cities.iter().cloned()
+    }
+
     fn day_patterns(&self) -> impl Iterator<Item = ServiceDays> {
         let days = &self.day_patterns;
         // Ascending
@@ -296,6 +306,9 @@ impl<'a> Stations<'a> {
             countries: PackedStrings::read(reader)?,
             latitudes: reader.bytes()?,
             longitudes: reader.bytes()?,
+            city_ids: PackedStrings::read(reader)?,
+            city_sizes: reader.bytes()?,
+            city_stations: reader.bytes()?,
             count: 0,
         };
         let count = stations.latitudes.len() / COORDINATE_BYTES;
@@ -312,10 +325,26 @@ impl<'a> Stations<'a> {
         self.count
     }
 
-    /// The number of the first station with the ID.
+    /// The number of the first station with the ID, or of the city, which are numbered on after the stations.
     pub fn index_of(&self, id: &str) -> Option<usize> {
         let mut ids = self.ids.clone();
-        (0..self.count).position(|_| ids.next().is_ok_and(|next| next == id))
+        let mut city_ids = self.city_ids.clone();
+        (0..self.count).position(|_| ids.next().is_ok_and(|next| next == id)).or_else(|| {
+            let city = (0..city_ids.len()).position(|_| city_ids.next().is_ok_and(|next| next == id))?;
+            Some(self.count + city)
+        })
+    }
+
+    /// The stations of each city.
+    fn cities(&self) -> Result<Vec<Vec<u32>>, String> {
+        let mut stations = numbers(self.city_stations).map(|station| station as u32);
+        let cities: Vec<Vec<u32>> =
+            numbers(self.city_sizes).map(|size| stations.by_ref().take(size as usize).collect()).collect();
+        let is_known = |&station: &u32| (station as usize) < self.count;
+        if cities.len() != self.city_ids.len() || !cities.iter().flatten().all(is_known) {
+            return Err("A city names an unknown station".to_string());
+        }
+        Ok(cities)
     }
 
     /// How much text the stations have.

@@ -30,6 +30,8 @@ pub struct Timetable {
     pub check_in_minutes: Vec<u8>,
     // The places of the ridden departures with check-in, ascending
     pub check_in_places: Vec<u32>,
+    // The stations of each city that is a start (`Starts`)
+    pub cities: Vec<Vec<u32>>,
     pub ridden_trips: usize,
     pub stop_count: Vec<u8>,
     // The file's trip and the event of the first stop

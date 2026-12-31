@@ -18,6 +18,9 @@ fn timetable(latitude: f32) -> Vec<u8> {
         b"AT\0AT\0\0".to_vec(),
         planes([latitude, 48.5, f32::NAN]),
         planes([16.25, -73.75, f32::NAN]),
+        b"c:Xdorf\0".to_vec(),
+        numbers(&[2]),
+        numbers(&[0, 1]),
         numbers(&[3, 2]),
         numbers(&[0, 3, 3, 1, 5]),
         numbers(&[0, 0, 2, 2]),
@@ -102,9 +105,9 @@ fn damage_the_checksum_does_not_see_never_panics() {
 #[test]
 fn a_file_of_another_format_version_is_refused_by_its_head() {
     let mut old = timetable(48.25);
-    old[4..8].copy_from_slice(&11i32.to_le_bytes());
-    let refusal = Some("The file has format version 11, expected 12".to_string());
+    old[4..8].copy_from_slice(&12i32.to_le_bytes());
+    let refusal = Some("The file has format version 12, expected 13".to_string());
     assert_eq!(unpack(&old).err(), refusal);
     // As the engine before refuses the quick file
-    assert_eq!(pack(&timetable(48.25)).unwrap()[4..8], 12i32.to_le_bytes());
+    assert_eq!(pack(&timetable(48.25)).unwrap()[4..8], 13i32.to_le_bytes());
 }

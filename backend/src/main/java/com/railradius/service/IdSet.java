@@ -1,75 +1,51 @@
 package com.railradius.service;
 
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.List;
 
-/** Sorted OSM IDs: 8 bytes each, where a bit set over all of the planet's node IDs would take 1.7 GB. */
+/**
+ * OSM IDs as bits, in pieces of 64 KB that exist only where an ID is (larger ones would each fill a heap region): at
+ * most 1.7 GB, when they lie all over the planet's nodes. The base map's copy keeps about a billion nodes (#479),
+ * which as sorted numbers would take 8 GB, and 16 while they are sorted.
+ */
 final class IdSet {
 
-    private final long[] ids;
+    private static final int PIECE_BITS = 19;
+    private static final int PIECE_LONGS = 1 << (PIECE_BITS - Long.numberOfTrailingZeros(Long.SIZE));
 
-    private IdSet(long[] ids) {
-        this.ids = ids;
+    private final long[][] pieces;
+
+    private IdSet(long[][] pieces) {
+        this.pieces = pieces;
     }
 
     /** Collects IDs in any order, with repeats. */
     static final class Builder {
-        private static final int PIECE = 1 << 20;
-
-        private final List<long[]> full = new ArrayList<>();
-        private long[] piece = new long[PIECE];
-        private int count;
+        private long[][] pieces = new long[0][];
 
         void add(long id) {
             // Only in files of editors before the upload; osmium takes the number without its sign
             if (id < 0) throw new IllegalStateException("A reference to a negative ID: " + id);
-            if (count == PIECE) {
-                full.add(piece);
-                piece = new long[PIECE];
-                count = 0;
-            }
-            piece[count++] = id;
+            int piece = (int) (id >>> PIECE_BITS);
+            if (piece >= pieces.length) pieces = Arrays.copyOf(pieces, piece + piece / 4 + 1);
+            if (pieces[piece] == null) pieces[piece] = new long[PIECE_LONGS];
+            pieces[piece][word(id)] |= 1L << id;
         }
 
-        /** Ends the collection, whose memory is freed on the way. */
         IdSet build() {
-            long[] all = new long[full.size() * PIECE + count];
-            for (int i = 0; i < full.size(); i++) System.arraycopy(full.set(i, null), 0, all, i * PIECE, PIECE);
-            System.arraycopy(piece, 0, all, full.size() * PIECE, count);
-            full.clear();
-            piece = null;
-            Arrays.parallelSort(all);
-            int distinct = 0;
-            for (int i = 0; i < all.length; i++) {
-                if (i == 0 || all[i] != all[i - 1]) all[distinct++] = all[i];
-            }
-            return new IdSet(Arrays.copyOf(all, distinct));
+            return new IdSet(pieces);
         }
     }
 
-    int size() {
-        return ids.length;
+    boolean isEmpty() {
+        return pieces.length == 0;
     }
 
-    long get(int index) {
-        return ids[index];
+    boolean contains(long id) {
+        int piece = (int) (id >>> PIECE_BITS);
+        return piece < pieces.length && pieces[piece] != null && (pieces[piece][word(id)] & 1L << id) != 0;
     }
 
-    /** The index of the first ID that is not smaller; the size when all are. */
-    int firstFrom(long id) {
-        int index = Arrays.binarySearch(ids, id);
-        return index < 0 ? -index - 1 : index;
-    }
-
-    /** Looks up rising IDs, such as a file's, by walking along. */
-    final class Walk {
-        private int at = -1;
-
-        boolean contains(long id) {
-            if (at < 0) at = firstFrom(id);
-            while (at < ids.length && ids[at] < id) at++;
-            return at < ids.length && ids[at] == id;
-        }
+    private static int word(long id) {
+        return (int) (id >>> Integer.numberOfTrailingZeros(Long.SIZE)) & PIECE_LONGS - 1;
     }
 }

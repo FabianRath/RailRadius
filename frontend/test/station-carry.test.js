@@ -16,6 +16,15 @@ test('the station chosen on one page comes along to the others, once', () => {
     assert.equal(carry.arriving('graph'), null);
 });
 
+test('a city stays the search\'s start, and its main station comes along to the other pages', () => {
+    const carry = createCarry();
+    carry.chose('search', 'city:a', 'a1');
+
+    assert.equal(carry.arriving('graph'), 'a1');
+    assert.equal(carry.arriving('landscape'), 'a1');
+    assert.equal(carry.arriving('search'), null);
+});
+
 test('a page takes a station again only when another came along since', () => {
     const carry = createCarry();
     carry.chose('search', 'a');

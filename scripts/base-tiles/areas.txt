@@ -1,0 +1,18 @@
+# The areas the world's base map is built in (#479, scripts/base-tiles.sh): one area per line, as its name and the zoom 6
+# tiles it holds, first and last column (0 to 63 from 180° west) and first and last row (0 to 63 from the north). Every
+# zoom 6 tile must be in exactly one. Each has at most 134 million nodes of the base extract of 23 November 2026, the
+# most that was built with 2 GB of heap being 147 million.
+alaska                    0 12   0 19
+pacific-east              0 12  20 63
+arctic                   13 63   0 15
+far-north                13 63  16 17
+canada-britain           13 30  18 20
+north-europe             31 45  18 20
+north-america-central    13 16  21 27
+north-america-east       17 20  21 27
+atlantic-western-europe  21 33  21 27
+eastern-europe-levant    34 45  21 27
+asia                     46 63  18 27
+america-west             13 22  28 63
+atlantic-south           23 38  28 63
+indian-ocean-australia   39 63  28 63

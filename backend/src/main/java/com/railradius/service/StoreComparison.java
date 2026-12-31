@@ -1,6 +1,7 @@
 package com.railradius.service;
 
 import com.railradius.util.GtfsTime;
+import lombok.With;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -16,11 +17,13 @@ import java.util.TreeSet;
  * A new store against the served one: what {@link FeedGate} can't see in one feed, such as a zip that did not load,
  * stations that no longer merge, or journeys that got much slower.
  *
- * @param problems why the new store must not be deployed without a look; empty if it may
+ * @param problems            why the new store must not be deployed without a look; empty if it may
+ * @param cityStationsMissing the stations of cities.txt that the new store lacks (#423)
  */
 record StoreComparison(List<String> problems, List<ServedPlace> lostStations, List<ServedPlace> gainedStations,
                        List<String> splits, List<String> fusions, List<FeedChange> feedChanges,
-                       List<StartChange> starts, List<JourneyChange> slower, List<JourneyChange> faster) {
+                       List<StartChange> starts, List<JourneyChange> slower, List<JourneyChange> faster,
+                       @With List<String> cityStationsMissing) {
 
     private static final double MIN_FEED_TRAINS_SHARE = 0.7;
     private static final int MIN_FEED_TRAINS_LOST = 5;
@@ -92,13 +95,13 @@ record StoreComparison(List<String> problems, List<ServedPlace> lostStations, Li
             if (least.minutesBefore() - least.minutesAfter() > MUCH_SLOWER_MINUTES) faster.add(least);
         });
         return new StoreComparison(problems, lost, gained, splits, crowded(after, before), feedChanges, starts,
-                slower, faster);
+                slower, faster, List.of());
     }
 
     /** A comparison that could not be made, which holds the new store like any other problem. */
     static StoreComparison notCompared(String problem) {
         return new StoreComparison(List.of(problem), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(),
-                List.of(), List.of());
+                List.of(), List.of(), List.of());
     }
 
     private static List<FeedChange> feedChanges(StoreSummary before, StoreSummary after, Collection<String> feeds,

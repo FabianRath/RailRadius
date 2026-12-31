@@ -70,7 +70,8 @@ final class NativeEngine {
                 FunctionDescriptor.of(ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS, ADDRESS, JAVA_LONG,
                         ADDRESS, ADDRESS, JAVA_LONG,
                         ADDRESS, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG,
-                        ADDRESS, JAVA_LONG, ADDRESS, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS, JAVA_LONG),
+                        ADDRESS, JAVA_LONG, ADDRESS, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS, JAVA_LONG,
+                        ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG),
                 Linker.Option.critical(true));
         this.timetableBuild = handle(linker, library, "railradius_timetable_build",
                 FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG, JAVA_INT, JAVA_INT));
@@ -131,15 +132,18 @@ final class NativeEngine {
     }
 
     /**
-     * The timetable of the store for searches in the mode and over the horizon, as of today. The engine copies the
+     * The timetable of the store for searches in the mode and over the horizon, as of today, which can start from the
+     * cities ({@link Cities#startIndex}) as from any station. The engine copies the
      * columns it is built from and lets them go. A search on it spreads its large rounds over as many threads as the
      * JVM sees processors.
      */
-    Timetable timetable(TimetableStore store, NetworkMode mode, SearchHorizon horizon, int todayEpochDay) {
+    Timetable timetable(TimetableStore store, Cities cities, NetworkMode mode, SearchHorizon horizon,
+                        int todayEpochDay) {
         TimetableStore.SearchColumns columns = store.searchColumns();
         DayPatterns.Columns patterns = columns.dayPatterns();
         ChangeTimes times = columns.changeTimes();
         FeedEnds ends = columns.feedEnds();
+        Cities.Columns starts = cities.columns(store.stations());
         MemorySegment copied = (MemorySegment) invoke(storeColumns, (long) columns.stationCount(),
                 heap(columns.tripFirstEvent()), (long) columns.tripFirstEvent().length,
                 heap(columns.evStation()), heap(columns.evDepSec()), heap(columns.evArrSec()),
@@ -153,7 +157,9 @@ final class NativeEngine {
                 heap(patterns.everyDayPatterns()), (long) patterns.everyDayPatterns().length,
                 MemorySegment.ofArray(times.stationMinutes()), MemorySegment.ofArray(times.checkInMinutes()),
                 MemorySegment.ofArray(times.checkInDepartures()), (long) times.checkInDepartures().length,
-                heap(ends.firstTrip()), heap(ends.lastDay()), (long) ends.firstTrip().length);
+                heap(ends.firstTrip()), heap(ends.lastDay()), (long) ends.firstTrip().length,
+                heap(starts.cityStart()), (long) starts.cityStart().length, heap(starts.stations()),
+                (long) starts.stations().length);
         checked(copied);
         try (Arena arena = Arena.ofConfined()) {
             byte[] modeName = mode.paramValue().getBytes(StandardCharsets.UTF_8);

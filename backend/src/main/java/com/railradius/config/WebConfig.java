@@ -8,6 +8,7 @@ import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.web.servlet.resource.EncodedResourceResolver;
 
 import java.time.Duration;
 import java.util.List;
@@ -49,6 +50,9 @@ public class WebConfig implements WebMvcConfigurer {
         }
         registry.addResourceHandler("/" + VENDOR_PATH + "**")
                 .addResourceLocations(vendorLocations)
-                .setCacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable());
+                .setCacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable())
+                // A file's .br neighbour, as spring.web.resources.chain has it for the page's other files
+                .resourceChain(false)
+                .addResolver(new EncodedResourceResolver());
     }
 }
