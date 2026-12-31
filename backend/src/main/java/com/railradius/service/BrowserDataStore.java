@@ -29,6 +29,10 @@ import java.util.stream.Stream;
  * the format does and a browser can cache it for good. They are published only while the graph they were built from is
  * still served: after a reload, nothing is published until all the new graph's files are ready, so a browser never
  * searches on data the server no longer has.
+ * <p>
+ * The packed files and updates (#486) come with the store, as the data refresh made them ({@link PackedBundle}): those
+ * that don't fit the served versions are not offered. Only where {@code pack-at-load} says so, as for the small data of
+ * development, are they made here.
  * A separate bean so that {@code @Async} goes through Spring's proxy.
  */
 @Component
@@ -80,19 +84,27 @@ public class BrowserDataStore {
     private final Path directory;
     private final NativeEngine engine;
     private final BrotliTool brotli;
+    private final Path bundle;
+    private final boolean packAtLoad;
     // Null until the first build has finished
     private volatile Built built;
 
     @Autowired
     BrowserDataStore(TransitGraph graph,
                      @Value("${railradius.browser-data.directory:data/browser-data}") String directory,
-                     @Value("${railradius.search.engine-dir:../engine/target/release}") String engineDirectory) {
+                     @Value("${railradius.search.engine-dir:../engine/target/release}") String engineDirectory,
+                     @Value(BinaryCacheStore.FILE_SETTING) String storeFile,
+                     @Value("${railradius.browser-data.pack-at-load:false}") boolean packAtLoad) {
         this(graph, Path.of(directory), NativeEngine.required(engineDirectory),
-                new BrotliTool(List.of("brotli"), BROTLI_TIMEOUT));
+                new BrotliTool(List.of("brotli"), BROTLI_TIMEOUT),
+                Path.of(storeFile).resolveSibling(PackedBundle.FILE_NAME), packAtLoad);
     }
 
-    BrowserDataStore(TransitGraph graph, Path directory, NativeEngine engine, BrotliTool brotli) {
+    BrowserDataStore(TransitGraph graph, Path directory, NativeEngine engine, BrotliTool brotli, Path bundle,
+                     boolean packAtLoad) {
         this.graph = graph;
+        this.bundle = bundle.toAbsolutePath();
+        this.packAtLoad = packAtLoad;
         this.directory = directory.toAbsolutePath();
         this.engine = engine;
         this.brotli = brotli;
@@ -122,8 +134,9 @@ public class BrowserDataStore {
                     .map(region -> String.format("%s %s (%.1f MB gzipped)", region.published().region(),
                             region.published().version(), region.published().sizeBytes() / 1e6))
                     .collect(Collectors.joining(", ")));
+            if (!packAtLoad) addBundledFiles(regions);
             writeBrotliFiles(served, regions);
-            writePackedFiles(served, regions);
+            if (packAtLoad) writePackedFiles(served, regions);
         } catch (IOException | RuntimeException e) {
             log.error("Failed to build the browser data in {}", directory, e);
         }
@@ -138,6 +151,17 @@ public class BrowserDataStore {
             Published published = region.published();
             if (published.brotliFile().isEmpty()) brotli.compress(published.file(), published.brotliPath());
         }
+    }
+
+    /** The packed files and updates that came with the store, for the regions whose version they are of. */
+    private void addBundledFiles(List<BuiltRegion> regions) throws IOException {
+        Map<String, String> versions = regions.stream().collect(Collectors.toMap(
+                region -> region.published().region(), region -> region.published().version()));
+        Map<String, PackedTimetables.Made> made = PackedBundle.extract(bundle, versions, directory);
+        regions.stream().map(BuiltRegion::published)
+                .filter(published -> made.containsKey(published.region()))
+                .forEach(published -> publish(published.with(made.get(published.region()))));
+        log.info("Packed browser data of {} of {} regions came with the store", made.size(), regions.size());
     }
 
     /**
@@ -167,8 +191,11 @@ public class BrowserDataStore {
         Path raw = Files.createTempFile(directory, FILE_PREFIX, PartFiles.SUFFIX);
         try {
             BrowserDataFile.write(served, region.region(), feeds, raw);
-            return new PackedTimetables(engine, directory.resolve(VERSIONS), directory).make(
+            PackedTimetables timetables = new PackedTimetables(engine, directory.resolve(VERSIONS), directory);
+            PackedTimetables.Made made = timetables.make(
                     region.published().region(), region.published().version(), raw, graph.todayEpochDay());
+            timetables.store(region.published().region(), region.published().version(), raw);
+            return made;
         } finally {
             Files.deleteIfExists(raw);
         }
@@ -234,16 +261,26 @@ public class BrowserDataStore {
 
     private Published write(ServedGraph served, StoreRegion region, List<FeedTimespan> feeds) throws IOException {
         Path raw = Files.createTempFile(directory, FILE_PREFIX, PartFiles.SUFFIX);
-        Path packed = Files.createTempFile(directory, FILE_PREFIX, PartFiles.SUFFIX);
         try {
             BrowserDataFile.write(served, region, feeds, raw);
-            engine.pack(raw, packed);
-            VersionedFile file = VersionedGzipFiles.write(directory, FILE_PREFIX, FILE_SUFFIX,
-                    out -> Files.copy(packed, out));
+            VersionedFile file = writeQuick(engine, raw, directory);
             return new Published(region.name(), file.version(), file.file(), file.sizeBytes(), region.bounds(served),
                     null);
         } finally {
             Files.deleteIfExists(raw);
+        }
+    }
+
+    /**
+     * The quick file of an unpacked one, as browsers get it, in the directory. Its version is the region's, by which
+     * the data refresh names what it packs.
+     */
+    static VersionedFile writeQuick(NativeEngine engine, Path raw, Path directory) throws IOException {
+        Path packed = Files.createTempFile(directory, FILE_PREFIX, PartFiles.SUFFIX);
+        try {
+            engine.pack(raw, packed);
+            return VersionedGzipFiles.write(directory, FILE_PREFIX, FILE_SUFFIX, out -> Files.copy(packed, out));
+        } finally {
             Files.deleteIfExists(packed);
         }
     }

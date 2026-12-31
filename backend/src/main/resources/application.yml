@@ -86,6 +86,9 @@ railradius:
   browser-data:
     # Where the gzipped timetable for browsers (#9) is written after each load; only the newest file is kept
     directory: data/browser-data
+    # The packed timetables and their updates (#486) come with the store, from the data refresh. true makes them after
+    # each load instead: up to a minute of one processor and 340 MB beside the heap for the full data
+    pack-at-load: false
 
   map-names:
     # Where the files of station names by area (#481) are written after each load; the version before is kept too

@@ -34,11 +34,16 @@ class PackedTimetablesTest {
         for (int i = 0; i < feeds.size(); i++) {
             files.add(europeFile("v" + i, feeds.get(i)));
             made = packing.make("europe", "000" + i, files.get(i), (int) GtfsTestFixtures.TODAY.toEpochDay());
+            packing.store("europe", "000" + i, files.get(i));
             // Later than the one before also on a coarse clock
             Files.setLastModifiedTime(versions.resolve("europe-000" + i + ".bin.gz"), FileTime.fromMillis(i * 1000L));
         }
 
         assertThat(filesIn(versions)).hasSize(4);
+        // Else MODELS_VERSION here is not the engine's
+        assertThat(PackedTimetables.isReadable(made.packed().file(), PackedTimetables.PACKED_SUFFIX)).isTrue();
+        assertThat(PackedTimetables.isReadable(made.updates().getFirst().file(), PackedTimetables.UPDATE_SUFFIX))
+                .isTrue();
         // A browser applies each to what it kept: the file as the quick one unpacks, and gets the new one so
         Path newest = canonical(files.getLast());
         long half = made.packed().sizeBytes() / 2;
@@ -57,16 +62,15 @@ class PackedTimetablesTest {
         Path versions = tempDir.resolve("versions");
         PackedTimetables packing = new PackedTimetables(engine, versions, tempDir.resolve("out"));
         Path file = europeFile("one", List.of("alpha", "beta"));
-        int today = (int) GtfsTestFixtures.TODAY.toEpochDay();
         for (int i = 0; i < 4; i++) {
-            packing.make("europe", "000" + i, file, today);
+            packing.store("europe", "000" + i, file);
             // Long ago, and each later than the one before
             Files.setLastModifiedTime(versions.resolve("europe-000" + i + ".bin.gz"), FileTime.fromMillis(i * 1000L));
         }
 
         // A rollback to the oldest, then new data
-        packing.make("europe", "0000", file, today);
-        packing.make("europe", "0004", file, today);
+        packing.store("europe", "0000", file);
+        packing.store("europe", "0004", file);
 
         assertThat(filesIn(versions)).extracting(kept -> kept.getFileName().toString())
                 .containsExactlyInAnyOrder("europe-0000.bin.gz", "europe-0002.bin.gz", "europe-0003.bin.gz",
@@ -79,6 +83,7 @@ class PackedTimetablesTest {
         Path file = europeFile("same", List.of("alpha", "beta"));
         int today = (int) GtfsTestFixtures.TODAY.toEpochDay();
         packing.make("europe", "0001", file, today);
+        packing.store("europe", "0001", file);
 
         assertThat(packing.make("europe", "0001", file, today).updates()).isEmpty();
     }

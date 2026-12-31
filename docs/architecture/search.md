@@ -175,6 +175,8 @@ The unpacker is a WebAssembly module of its own, `frontend/engine/unpack.wasm` (
 
 What a browser that kept an earlier version loads instead of the whole file: who of its stations, stop sequences and trips stays, on which days they run now, and the new ones, told by the packed file's models, which learn the kept file first (`update/`). Both sides hold one timetable of the old and the new file, fill it in and drop what is gone; `order.rs` puts it into the file's order, so the result is the newer file as its packed file unpacks to, byte for byte. The head holds the versions and a checksum of the older file, which another file is refused by before anything is learned from it, and one of the newer. The server applies every update before it offers it. Days that have passed are dropped from the old patterns first, so a week without changes costs under a kilobyte. Europe between two real versions one to three months apart: 144 KB, made in 7 s and applied natively in 2.4 s; Japan 1.7 KB.
 
+The packed files and updates are made by the data refresh when it releases a store, not by the app (`store.md`: `RefreshPacking`, `PackedBundle`); a store that came without them, as one deployed from the dev machine, is served with the quick files alone. The dev and mini profiles make them at each load (`pack-at-load`).
+
 A page that takes the packed file keeps the unpacked one of each region in the Cache API (`timetable-cache`) with the server's version and a hash of its bytes. On the next visit (`timetable-source`): the same version needs no download; an update from the kept version is loaded, its hash checked, and applied; else the packed file; and whatever fails, the quick file, as it does when all that takes more than a minute.
 
 ### Builds and bindings

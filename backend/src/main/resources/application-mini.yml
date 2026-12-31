@@ -9,6 +9,8 @@ railradius:
 
   browser-data:
     directory: data/browser-data-mini
+    # No data refresh makes the packed timetables here
+    pack-at-load: true
 
   map-names:
     directory: data/map-names-mini
