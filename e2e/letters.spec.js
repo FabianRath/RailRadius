@@ -22,7 +22,7 @@ test('both maps draw their labels from the page\'s own files, each asked for onc
 
     await openPage(page);
     await expect.poll(() => asked.own.toSorted()).toEqual(LATIN_FILES);
-    await openPage(page, '/landscape');
+    await page.goto('/landscape');
     await expect.poll(() => asked.own.length).toBe(2 * LATIN_FILES.length);
 
     expect(asked.host).toEqual([]);

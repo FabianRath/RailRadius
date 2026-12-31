@@ -11,14 +11,8 @@ const loads = new Map();
 const failed = new Set();
 
 self.onmessage = async ({ data: { first, files } }) => {
-    const loaded = Promise.all(files.map(load));
-    // The first message only asks for files ahead of the map
-    if (first === undefined) {
-        loaded.catch(() => {});
-        return;
-    }
     try {
-        const outlines = new Map((await loaded).flatMap(letters => [...letters]));
+        const outlines = new Map((await Promise.all(files.map(load))).flatMap(letters => [...letters]));
         const letters = glyphFile(Array.from({ length: RANGE_LENGTH }, (_, i) => first + i)
             .filter(code => outlines.has(code))
             .map(code => ({ code, ...drawGlyph(outlines.get(code)) })));

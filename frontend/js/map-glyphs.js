@@ -10,38 +10,49 @@ const FILES_BY_RANGE = new Map([
     ...[0, 256, 512, 7680, 8192].map(first => [first, LATIN_FILES]),
     [1024, ['cyrillic.bin']],
 ]);
+// What a first view of Europe asks for: Latin, and the Romanian Ș and Ț in the third
+const FIRST_VIEW_RANGES = [0, 256, 512];
 
 let worker = null;
 let workerFailed = false;
-// First character of a range -> the resolve and reject of the answers waited for
-const waiting = new Map();
-// Ranges drawn with the device's font only because their files did not load
+// By a range's first character: { letters: a promise of MapLibre's file, resolve, reject }
+const answers = new Map();
+// Ranges left to the device's font only because their files did not load
 let missed = new Set();
 
-/** Answers MapLibre's requests for letters from now on; the worker asks for the Latin files at once. */
-export function registerLetters(addProtocol) {
+/**
+ * Starts the worker and has it draw what the map will ask for first, which takes a phone about as long as the library
+ * takes to arrive.
+ */
+export function startLetters() {
     if (worker) return;
     worker = new Worker(new URL('./glyph-worker.js', import.meta.url), { type: 'module' });
-    worker.postMessage({ files: LATIN_FILES });
     worker.onmessage = ({ data: { first, letters, error } }) => {
-        const answers = waiting.get(first) ?? [];
-        waiting.delete(first);
-        for (const { resolve, reject } of answers) {
-            // A copy each, as MapLibre may hand its data on to its own worker
-            if (letters) resolve({ data: letters.slice(0) });
-            else reject(new Error(error));
+        const answer = answers.get(first);
+        if (letters) {
+            answer.resolve(letters);
+            return;
         }
-        if (error) missed.add(first);
+        answers.delete(first);
+        missed.add(first);
+        answer.reject(new Error(error));
     };
     // Its script did not load: nothing would ever answer
     worker.onerror = () => {
         workerFailed = true;
-        for (const answers of waiting.values()) {
-            answers.forEach(({ reject }) => reject(new Error('No worker for letters')));
-        }
-        waiting.clear();
+        answers.forEach(({ reject }) => reject(new Error('No worker for letters')));
     };
-    addProtocol(PROTOCOL, ({ url }) => draw(Number.parseInt(url.slice(url.lastIndexOf('/') + 1), 10)));
+    // The map is told when it asks
+    FIRST_VIEW_RANGES.forEach(first => draw(first).catch(() => {}));
+}
+
+/** Answers MapLibre's requests for letters from now on. */
+export function registerLetters(addProtocol) {
+    addProtocol(PROTOCOL, async ({ url }) => {
+        const letters = await draw(Number.parseInt(url.slice(url.lastIndexOf('/') + 1), 10));
+        // A copy, as MapLibre may hand its data on to its own worker
+        return { data: letters.slice(0) };
+    });
 }
 
 /**
@@ -63,14 +74,15 @@ export function retryLettersOnMove(map) {
     });
 }
 
+/** A range's letters as MapLibre's file, drawn once. */
 function draw(first) {
     const files = FILES_BY_RANGE.get(first);
     if (!files || workerFailed) return Promise.reject(new Error(`No letters of our own from ${first}`));
-    return new Promise((resolve, reject) => {
-        if (!waiting.has(first)) {
-            waiting.set(first, []);
-            worker.postMessage({ first, files });
-        }
-        waiting.get(first).push({ resolve, reject });
-    });
+    if (!answers.has(first)) {
+        const answer = {};
+        answer.letters = new Promise((resolve, reject) => Object.assign(answer, { resolve, reject }));
+        answers.set(first, answer);
+        worker.postMessage({ first, files });
+    }
+    return answers.get(first).letters;
 }
