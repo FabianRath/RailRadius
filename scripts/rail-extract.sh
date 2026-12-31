@@ -76,7 +76,8 @@ want() {
 
 want "$rail" "${RAIL_FILTER[@]}"
 want "$names" "${NAMES_FILTER[@]}"
-heap=3g
+# The IDs of the planet's rail nodes alone can take 1.7 GB as bits (IdSet)
+heap=4g
 if [[ -n "${EXTRACT_BASE_MAP:-}" ]] && stale "$map" "${BASE_FILTER[@]}"; then
   want "$map" "${BASE_FILTER[@]}"
   heap=6g
