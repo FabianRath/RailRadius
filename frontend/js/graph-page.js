@@ -287,9 +287,10 @@ function show(part) {
     painter.redraw();
 }
 
-/** The whole part in the canvas above the footer. */
+/** The whole part in the canvas above the footer. The whole network keeps north up, so it is never turned. */
 function fitted(part) {
-    return fitView(boundsOf(part.positions), size.width, size.height - footer.offsetHeight, FIT_PADDING_PX);
+    return fitView(boundsOf(part.positions), size.width, size.height - footer.offsetHeight, FIT_PADDING_PX,
+        part.centre >= 0);
 }
 
 /**

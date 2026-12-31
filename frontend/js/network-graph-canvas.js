@@ -24,6 +24,8 @@ const MAX_LABELS = 300;
 const LABEL_GAP_PX = 3;
 const LABEL_HALO_PX = 3;
 const LABEL_LINE_PX = 15;
+// The whole network's names keep this far apart, else they cover its picture; zooming in makes room for more (#489).
+const WHOLE_LABEL_CLEARANCE_PX = 60;
 // A station with this many links or more, and the centre, are named in bold.
 const HUB_DEGREE = 4;
 
@@ -168,7 +170,9 @@ function drawLabels(context, part, focus, visible, nameOf) {
     context.lineWidth = LABEL_HALO_PX;
     context.strokeStyle = cssVar('--board');
     context.fillStyle = cssVar('--text');
-    for (const index of uncrowdedLabels(labels.map(label => label.box))) {
+    // A hovered station's neighbours are asked for, so all that fit are named
+    const clearance = part.centre < 0 && !focus ? WHOLE_LABEL_CLEARANCE_PX : 0;
+    for (const index of uncrowdedLabels(labels.map(label => label.box), clearance)) {
         const { node, name, x, y } = labels[index];
         context.font = labelFont(part, node, font);
         context.strokeText(name, x, y);

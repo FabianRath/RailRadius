@@ -23,14 +23,14 @@ const MAX_FIT_SCALE = 4;
 
 /**
  * Fits the layout into the canvas, at most at MAX_FIT_SCALE, turned a quarter (`turned`: x and y swapped) when that
- * shows it larger.
+ * shows it larger and it may be.
  */
-export function fitView(bounds, width, height, padding) {
+export function fitView(bounds, width, height, padding, mayTurn = true) {
     const scaleOf = (spanX, spanY) => Math.min(Math.max(1, width - 2 * padding) / Math.max(1, spanX),
         Math.max(1, height - 2 * padding) / Math.max(1, spanY));
     const spanX = bounds.maxX - bounds.minX;
     const spanY = bounds.maxY - bounds.minY;
-    const turned = scaleOf(spanY, spanX) > TURN_GAIN * scaleOf(spanX, spanY);
+    const turned = mayTurn && scaleOf(spanY, spanX) > TURN_GAIN * scaleOf(spanX, spanY);
     const scale = Math.min(MAX_FIT_SCALE, turned ? scaleOf(spanY, spanX) : scaleOf(spanX, spanY));
     const centreX = turned ? (bounds.minY + bounds.maxY) / 2 : (bounds.minX + bounds.maxX) / 2;
     const centreY = turned ? (bounds.minX + bounds.maxX) / 2 : (bounds.minY + bounds.maxY) / 2;
@@ -179,14 +179,15 @@ export function linksByColour(edges, colours, colourCount) {
 }
 
 /**
- * Which labels to draw: `boxes` ({ left, top, right, bottom }) in order of priority, each kept unless it overlaps
- * one kept before it. Returns the kept indices.
+ * Which labels to draw: `boxes` ({ left, top, right, bottom }) in order of priority, each kept unless it comes within
+ * `clearance` of one kept before it, without one unless they overlap. Returns the kept indices.
  */
-export function uncrowdedLabels(boxes) {
+export function uncrowdedLabels(boxes, clearance = 0) {
     const kept = [];
     boxes.forEach((box, index) => {
-        const overlaps = kept.some(other => box.left < boxes[other].right && boxes[other].left < box.right
-            && box.top < boxes[other].bottom && boxes[other].top < box.bottom);
+        const overlaps = kept.some(other => box.left < boxes[other].right + clearance
+            && boxes[other].left < box.right + clearance && box.top < boxes[other].bottom + clearance
+            && boxes[other].top < box.bottom + clearance);
         if (!overlaps) kept.push(index);
     });
     return kept;

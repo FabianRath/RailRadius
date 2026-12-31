@@ -123,3 +123,20 @@ test('a picture of the canvas follows the view it was taken at to a panned and z
     // The layout's origin lay at (10, 20) on the picture and lies at (80, 40) now
     assert.deepEqual(picture, { x: 60, y: 0, width: 200, height: 100 });
 });
+
+test('a layout that may not turn stays upright where turning would show it larger', () => {
+    const bounds = boundsOf(new Float32Array([0, 0, 400, 100]));
+
+    assert.equal(fitView(bounds, 200, 500, 0).turned, true);
+    const upright = fitView(bounds, 200, 500, 0, false);
+
+    assert.deepEqual([upright.turned, upright.scale], [false, 0.5]);
+});
+
+test('with a clearance a label also gives way to one it only comes close to', () => {
+    const boxes = [{ left: 0, top: 0, right: 10, bottom: 10 }, { left: 30, top: 0, right: 40, bottom: 10 }];
+
+    assert.deepEqual(uncrowdedLabels(boxes), [0, 1]);
+    assert.deepEqual(uncrowdedLabels(boxes, 30), [0]);
+    assert.deepEqual(uncrowdedLabels(boxes, 20), [0, 1]);
+});
