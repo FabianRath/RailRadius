@@ -272,6 +272,43 @@ test('a long legend shows the largest countries and opens to all of them', async
     await expect(entries).toHaveCount(6);
 });
 
+for (const locale of ['en-GB', 'de-DE']) {
+    test.describe(`the open legend on a small phone in ${locale}`, () => {
+        test.use({ locale, viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
+
+        test('leaves the legal link clear of the buttons in the corner', async ({ page }) => {
+            const countries = ['AT', 'BE', 'CH', 'CZ', 'DE', 'DK', 'ES', 'FR', 'GB', 'HR', 'HU', 'IT', 'LU', 'NL',
+                'NO', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK', 'AL', 'BA', 'BG', 'BY', 'EE', 'FI', 'GR', 'IE', 'LT', 'LV',
+                'MD', 'ME', 'MK', 'RS', 'RU', 'TR', 'UA', 'US', 'CA', 'MX', 'BR', 'AU', 'NZ', 'JP', 'CN', 'KR', 'IN'];
+            await offerLayout(page);
+            await page.route('**/api/graph', route => route.fulfill({
+                headers: { ETag: '"0123456789abcdef"' },
+                json: {
+                    stations: countries.map((country, i) => [`alpha:A${i + 1}`,
+                        `Station ${i + 1} with a name that takes two lines of the caption`, country]),
+                    links: countries.slice(1).flatMap((_, i) => [0, i + 1]),
+                },
+            }));
+            await page.goto('/graph?from=alpha:A1');
+            await expect(page.locator('#graphWhole')).toBeVisible();
+            await page.locator('#graphLegend button').click();
+
+            for (const height of [740, 640]) {
+                await page.setViewportSize({ width: 360, height });
+                const link = await page.locator('.graph-legal').boundingBox();
+                const buttons = await page.locator('.page[data-page="graph"] .page-tools button:visible').all();
+                expect(buttons.length).toBeGreaterThanOrEqual(3);
+                for (const button of buttons) {
+                    const box = await button.boundingBox();
+                    const apart = link.x >= box.x + box.width || box.x >= link.x + link.width
+                        || link.y >= box.y + box.height || box.y >= link.y + link.height;
+                    expect(apart, `at ${height}px`).toBe(true);
+                }
+            }
+        });
+    });
+}
+
 test.describe('on a phone', () => {
     test.use({ viewport: { width: 384, height: 660 }, hasTouch: true, isMobile: true });
 

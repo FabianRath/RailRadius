@@ -2509,6 +2509,10 @@ body.legal-page {
 
     .graph-bar .board-go { height: 40px; }
 
+    /* What the bar, the corner's buttons, the caption and the legal link leave, so that the open legend pushes the
+       link under none of the buttons */
+    .graph-legend.is-open { max-height: max(6rem, calc(100dvh - 33rem)); }
+
     :root {
         --strip-height: 48px;
     }
