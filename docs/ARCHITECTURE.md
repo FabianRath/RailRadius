@@ -13,7 +13,7 @@ _They describe the code as it is now. Update the topic a change touches in the s
 | [store.md](architecture/store.md) | What is served: the startup from the binary cache, `TransitGraph`, the `TimetableStore`, the browser data files, rail tiles, track network and station name sources |
 | [search.md](architecture/search.md) | The round-based search, admission and caching, streaming, journeys and running days, the network reach, the search semantics contract |
 | [api.md](architecture/api.md) | The REST endpoints (public, rail tiles, admin), the request guards and filters, the actuator's meters, the DTOs |
-| [frontend.md](architecture/frontend.md) | The page's files, the ES modules, the admin network graph and landscape |
+| [frontend.md](architecture/frontend.md) | The page's files, the ES modules, the graph page and the admin landscape |
 | [configuration.md](architecture/configuration.md) | The `railradius.*` config keys and their defaults, the profiles |
 
 Each backend class has its row in the Source files table of its topic (running, data pipeline, store, search, API); the frontend modules are in `frontend.md`. A new class goes into the table of the topic it serves.

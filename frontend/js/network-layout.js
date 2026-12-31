@@ -1,8 +1,8 @@
-// Force-directed layout of the admin network graph (#325), after d3-force: links pull their stations to
+// Force-directed layout of the graph page's graph (#466), after d3-force: links pull their stations to
 // LINK_DISTANCE and every station pushes every other away (Barnes-Hut quadtree, so ~n log n per tick). It starts
 // from `network-embedding`'s positions, so the forces only tidy the shape. DOM-free, for the worker and the tests.
 
-import { adjacencyOf, boxOf, degreesOf, packParts, startPositions } from './network-embedding.js';
+import { adjacencyOf, boxOf, degreesOf, startPositions } from './network-embedding.js';
 
 const LINK_DISTANCE = 30;
 const CHARGE = -30;
@@ -23,12 +23,8 @@ const ALPHA_DECAY = 1 - Math.pow(ALPHA_MIN, 1 / 300);
 const MAX_TREE_DEPTH = 32;
 const JIGGLE = 1e-6;
 
-/**
- * `edges` holds each link as two consecutive node indices. `startAlpha` is how hot the forces start, 1 at most: hot
- * untangles a neighbourhood, while the whole network has too many stations for that and only gets its start
- * positions tidied.
- */
-export function createLayout(nodeCount, edges, startAlpha) {
+/** `edges` holds each link as two consecutive node indices, and links every node to every other, maybe over more. */
+export function createLayout(nodeCount, edges) {
     const degrees = degreesOf(nodeCount, edges);
     const linkCount = edges.length / 2;
     const strength = new Float64Array(linkCount);
@@ -40,13 +36,12 @@ export function createLayout(nodeCount, edges, startAlpha) {
         strength[link] = 1 / Math.sqrt(Math.min(from, to));
         bias[link] = from / (from + to);
     }
-    const { x, y, parts } = startPositions(adjacencyOf(degrees, edges), nodeCount, LINK_DISTANCE);
+    const { x, y } = startPositions(adjacencyOf(degrees, edges), nodeCount, LINK_DISTANCE);
     return {
-        nodeCount, edges, strength, bias, x, y, parts,
+        nodeCount, edges, strength, bias, x, y,
         vx: new Float64Array(nodeCount),
         vy: new Float64Array(nodeCount),
-        startAlpha,
-        alpha: startAlpha,
+        alpha: 1,
         order: Int32Array.from({ length: nodeCount }, (_, node) => node),
         tree: newTree(Math.max(16, 2 * nodeCount)),
         stack: new Int32Array(4 * MAX_TREE_DEPTH + 4),
@@ -55,12 +50,6 @@ export function createLayout(nodeCount, edges, startAlpha) {
 
 export function isSettled(layout) {
     return layout.alpha < ALPHA_MIN;
-}
-
-/** How far the layout has cooled from its start to settled, 0 to 1: alpha falls by the same factor every step. */
-export function layoutProgress({ alpha, startAlpha }) {
-    if (alpha <= ALPHA_MIN) return 1;
-    return Math.log(startAlpha / alpha) / Math.log(startAlpha / ALPHA_MIN);
 }
 
 export function stepLayout(layout) {
@@ -74,7 +63,6 @@ export function stepLayout(layout) {
         x[node] += vx[node];
         y[node] += vy[node];
     }
-    packParts(layout.parts, x, y, LINK_DISTANCE);
 }
 
 function applyLinks({ edges, strength, bias, x, y, vx, vy, alpha }) {

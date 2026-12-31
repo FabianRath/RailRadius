@@ -10,7 +10,6 @@ import { initDebugOverlay, startDebugPolling, stopDebugPolling } from './debug.j
 import { initFeeds, refreshFeedStorage, refreshFeeds } from './feeds.js';
 import { initFeedAlerts, refreshFeedAlerts } from './feed-alerts.js';
 import { initStationSanity, refreshStationSanity } from './station-sanity.js';
-import { initNetworkGraph, showNetworkGraph } from './network-graph.js';
 import { initNetworkLandscape, showNetworkLandscape } from './network-landscape.js';
 import { closeOnBackdropClick, fmtSeconds, initTabs } from './util.js';
 
@@ -43,14 +42,12 @@ const ACTIONS = {
 const openButton = document.getElementById('adminOpen');
 const dialog = document.getElementById('adminPanel');
 const actionButtons = dialog.querySelectorAll('[data-action]');
-const networkButtons = dialog.querySelectorAll('[data-network-view]');
-const networkPanes = dialog.querySelectorAll('[data-network-pane]');
+const networkView = document.getElementById('networkView');
+const fullscreenButton = document.getElementById('networkFullscreen');
 const output = document.getElementById('adminOutput');
 const progress = document.getElementById('adminProgress');
 const progressBar = document.getElementById('adminProgressBar');
 const progressText = document.getElementById('adminProgressText');
-
-let networkView = 'graph';
 
 export function initAdminPanel() {
     openButton.addEventListener('click', () => {
@@ -65,10 +62,11 @@ export function initAdminPanel() {
     initFeeds();
     initFeedAlerts();
     initStationSanity();
-    initNetworkGraph();
     initNetworkLandscape();
-    networkButtons.forEach(button =>
-        button.addEventListener('click', () => showNetworkView(button.dataset.networkView)));
+    fullscreenButton.addEventListener('click', toggleFullscreen);
+    document.addEventListener('fullscreenchange', () => {
+        fullscreenButton.textContent = document.fullscreenElement === networkView ? 'Exit fullscreen' : 'Fullscreen';
+    });
 }
 
 export function showAdminEntry() {
@@ -86,17 +84,15 @@ function loadTab(name) {
     if (name === 'feeds') refreshFeeds();
     if (name === 'alerts') refreshFeedAlerts();
     if (name === 'stations') refreshStationSanity();
-    if (name === 'network') showNetworkView(networkView);
+    if (name === 'network') showNetworkLandscape();
 }
 
-/** The Network tab shows the network as a graph (#325) or as a landscape (#349); each loads when first shown. */
-function showNetworkView(name) {
-    networkView = name;
-    networkButtons.forEach(button =>
-        button.setAttribute('aria-pressed', String(button.dataset.networkView === name)));
-    networkPanes.forEach(pane => { pane.hidden = pane.dataset.networkPane !== name; });
-    if (name === 'graph') showNetworkGraph();
-    else showNetworkLandscape();
+function toggleFullscreen() {
+    if (document.fullscreenElement) {
+        document.exitFullscreen();
+    } else {
+        networkView.requestFullscreen().catch(error => console.warn('Fullscreen is not available:', error));
+    }
 }
 
 async function runAction(button) {
