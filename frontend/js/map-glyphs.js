@@ -21,8 +21,8 @@ const answers = new Map();
 let missed = new Set();
 
 /**
- * Starts the worker and has it draw what the map will ask for first, which takes a phone about as long as the library
- * takes to arrive.
+ * Starts the worker and has it draw what the map will ask for first: a slow phone needs half a second for that, which
+ * then passes while the library and the style arrive.
  */
 export function startLetters() {
     if (worker) return;
