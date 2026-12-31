@@ -1,8 +1,8 @@
 package com.railradius.service;
 
-import com.railradius.dto.AdminLandscape;
 import com.railradius.dto.LandscapeFileInfo;
 import com.railradius.dto.LandscapeInfo;
+import com.railradius.model.Station;
 import com.railradius.service.LandscapeField.Grid;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -17,6 +17,7 @@ import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
@@ -76,10 +77,10 @@ class LandscapeStoreTest {
         store.buildServed();
 
         Decoded full = decode(store.heights(store.current().orElseThrow().getFull().getVersion()).orElseThrow());
-        AdminLandscape landscape = new AdminLandscapeView(graph, GtfsTestFixtures.NO_TRACK_LINES).get();
-        double cellKm = LandscapeField.gridAround(landscape.getStations(), landscape.getStretches(), 64).cellKm();
+        LandscapeNetwork network = GtfsTestFixtures.landscapeNetwork(graph);
+        double cellKm = LandscapeField.gridAround(network.stations(), network.stretches(), 64).cellKm();
         Grid grid = new Grid(full.left(), full.top(), full.cell(), full.width(), full.height(), cellKm);
-        float[] built = LandscapeField.heights(grid, landscape.getStations(), landscape.getStretches());
+        float[] built = LandscapeField.heights(grid, network.stations(), network.stretches());
         for (int i = 0; i < built.length; i++) {
             assertThat(full.heights()[i]).isCloseTo(built[i], within(1f / 4095));
         }
@@ -139,12 +140,12 @@ class LandscapeStoreTest {
                 GtfsTestFixtures.binaryCacheStore(tempDir.resolve("load")).load().orElseThrow();
         TransitGraph graph = TransitGraph.withToday(GtfsTestFixtures.TODAY);
         graph.serve(data);
-        AdminLandscapeView servesAnother = new AdminLandscapeView(graph, GtfsTestFixtures.NO_TRACK_LINES) {
+        // Asked for the tracks in the middle of the build
+        TrackLines servesAnother = new TrackLines((TrackNetwork) null, 1) {
             @Override
-            public synchronized AdminLandscape get() {
-                AdminLandscape landscape = super.get();
+            Optional<float[][]> lineBetween(Station from, Station to) {
                 graph.serve(data);
-                return landscape;
+                return Optional.empty();
             }
         };
         LandscapeStore store = new LandscapeStore(graph, servesAnother, new ObjectMapper(),

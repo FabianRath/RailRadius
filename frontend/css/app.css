@@ -1638,75 +1638,6 @@ input[type="number"]::-webkit-inner-spin-button {
     overflow-y: auto;
 }
 
-.admin-network-view {
-    gap: 8px;
-}
-
-/* The admin's landscape */
-.network-pane {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    gap: 8px;
-    min-height: 0;
-}
-
-.network-graph-controls {
-    align-items: center;
-}
-
-.network-graph-depth {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--muted);
-}
-
-.network-graph-hint {
-    color: var(--muted);
-}
-
-.network-graph-stage {
-    position: relative;
-    flex: 1;
-    min-height: 300px;
-    display: flex;
-}
-
-/* The legend lies over the landscape, so that it keeps all of the panel's height; the graph page's moves to its
-   footer */
-.network-graph-legend {
-    position: absolute;
-    top: 12px;
-    left: 12px;
-    padding: 6px 10px;
-    background: var(--overlay);
-    border: 1px solid var(--line);
-    display: grid;
-    align-content: start;
-    gap: 2px;
-    max-height: calc(100% - 80px);
-    overflow-y: auto;
-    list-style: none;
-    font-size: 13px;
-}
-
-.network-graph-legend:empty {
-    display: none;
-}
-
-.network-graph-legend li {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.network-graph-legend .legend-count {
-    margin-left: auto;
-    padding-left: 12px;
-    color: var(--muted);
-}
-
 .graph-swatch {
     width: 10px;
     height: 10px;
@@ -1728,7 +1659,7 @@ input[type="number"]::-webkit-inner-spin-button {
 }
 
 /* The canvas fills the view; the buttons and the footer lie over it */
-.network-graph-canvas {
+.graph-canvas {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -1778,18 +1709,32 @@ input[type="number"]::-webkit-inner-spin-button {
     gap: 8px;
 }
 
-/* In the footer rather than the admin graph's corner over the canvas, so the graph is fitted above it */
-.graph-footer .network-graph-legend {
-    position: static;
+/* In the footer, so the graph is fitted above it */
+.graph-legend {
     display: flex;
     flex-wrap: wrap;
     gap: 2px 14px;
-    max-height: none;
+    padding: 6px 10px;
+    background: var(--overlay);
+    border: 1px solid var(--line);
+    list-style: none;
+    font-size: 13px;
     pointer-events: auto;
 }
 
-.graph-footer .legend-count {
-    padding-left: 0;
+.graph-legend:empty {
+    display: none;
+}
+
+.graph-legend li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.graph-legend .legend-count {
+    margin-left: auto;
+    color: var(--muted);
 }
 
 .graph-caption {
@@ -1817,19 +1762,8 @@ input[type="number"]::-webkit-inner-spin-button {
     pointer-events: auto;
 }
 
-.landscape-map {
-    flex: 1;
-    border: 1px solid var(--line);
-    background: var(--landscape-0);
-}
-
 .landscape-height {
     accent-color: var(--accent);
-}
-
-.landscape-swatch {
-    width: 18px;
-    height: 12px;
 }
 
 .landscape-swatch-0 { background: var(--landscape-0); }
@@ -1923,21 +1857,11 @@ input[type="number"]::-webkit-inner-spin-button {
     display: none;
 }
 
-/* Fullscreen keeps the controls and gives the landscape the rest of the screen */
-.admin-network-view:fullscreen {
-    padding: 16px;
-    background: var(--board);
-}
-
-.admin-network-view:fullscreen .network-graph-hint {
-    display: none;
-}
-
-.network-graph-canvas.is-panning {
+.graph-canvas.is-panning {
     cursor: grabbing;
 }
 
-.network-graph-canvas.is-hovering {
+.graph-canvas.is-hovering {
     cursor: pointer;
 }
 

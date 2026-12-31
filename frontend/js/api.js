@@ -181,11 +181,6 @@ export function fetchDebugStations() {
     return adminJson('/api/admin/debug/stations');
 }
 
-/** The landscape's JSON (AdminLandscape) as bytes: 17 MB for Europe, which only its worker should parse. */
-export async function fetchAdminLandscape() {
-    return (await request('/api/admin/debug/landscape', adminInit('GET'))).arrayBuffer();
-}
-
 export function setDebugTrigger() {
     return adminJson('/api/admin/debug/trigger', 'POST');
 }

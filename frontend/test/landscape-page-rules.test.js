@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { elevationTile, heightAt, mercatorX, mercatorY, reliefPixels } from '../js/landscape-field.js';
+import { elevationTile, reliefPixels } from '../js/landscape-field.js';
 import { decodeHeights, parseLandscape, reliefBounds, stationLabel, trainsText } from '../js/landscape-page-rules.js';
 import { setLanguage } from '../js/i18n.js';
 
 // The server's test writes exactly this file (LandscapeFileTest)
 const SAMPLE = '../../backend/src/test/resources/landscape-heights-sample.json';
+
+// Web Mercator from 0 to 1 over the world, as the grid lies
+const mercatorX = longitude => (longitude + 180) / 360;
+const mercatorY = latitude => 0.5 - Math.log(Math.tan(Math.PI / 4 + latitude * Math.PI / 360)) / (2 * Math.PI);
 
 async function sample() {
     const recording = JSON.parse(await readFile(new URL(SAMPLE, import.meta.url), 'utf8'));
@@ -27,13 +31,12 @@ test('a file of another format is refused', () => {
 });
 
 test('heights held in steps read as the heights they are', async () => {
-    const { field, values } = await sample();
+    const { field } = await sample();
     const floats = { ...field, unit: 1, heights: Float32Array.from(field.heights, q => q * field.unit) };
 
-    assert.ok(Math.abs(heightAt(field, 1, 1) - values[5]) < 1e-3);
     const colours = Array.from({ length: 7 }, (_, level) => [level * 30, 100, 200 - level * 20]);
     const heightOf = trains => Math.sqrt(trains / field.busiest);
-    assert.deepEqual(reliefPixels(field, colours, heightOf), reliefPixels(floats, colours, heightOf));
+    assert.deepEqual(reliefPixels(field, colours, heightOf, 0, 3), reliefPixels(floats, colours, heightOf, 0, 3));
     assert.deepEqual(elevationTile(field, 0, 0, 0), elevationTile(floats, 0, 0, 0));
 });
 
@@ -43,7 +46,7 @@ test('a relief painted in parts is the relief painted at once', async () => {
     const heightOf = trains => Math.sqrt(trains / field.busiest);
     const parts = [reliefPixels(field, colours, heightOf, 0, 2), reliefPixels(field, colours, heightOf, 2, 1)];
 
-    assert.deepEqual(Uint8ClampedArray.from([...parts[0], ...parts[1]]), reliefPixels(field, colours, heightOf));
+    assert.deepEqual(Uint8ClampedArray.from([...parts[0], ...parts[1]]), reliefPixels(field, colours, heightOf, 0, 3));
 });
 
 test('the picture starts half a cell before the first sample, so both sizes lie alike', () => {

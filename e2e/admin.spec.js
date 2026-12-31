@@ -5,8 +5,6 @@ import { openPage, START_NAME } from './helpers.js';
 
 // The mini profile's default (application-mini.yml)
 const TOKEN = process.env.RAILRADIUS_ADMIN_TOKEN ?? 'dev';
-// The first landscape of a server takes a while
-const BUILD_TIMEOUT_MS = 30_000;
 
 async function logIn(page, token) {
     await page.locator('#devToggle').click();
@@ -46,8 +44,6 @@ test('the dev login opens the admin panel, whose every tab loads', async ({ page
     await expect(page.locator('#alertRows tr')).not.toHaveCount(0);
     await tab('stations');
     await expect(page.locator('#sanitySummary')).toContainText(/Checked at the load|No load from the zips/);
-    await tab('network');
-    await expect(page.locator('#landscapeStatus')).toContainText('stations,', { timeout: BUILD_TIMEOUT_MS });
 
     await page.locator('#adminClose').click();
     await page.locator('#devToggle').click();
@@ -67,28 +63,4 @@ test('the debug overlay shows every station while it is switched on', async ({ p
     await expect(page.locator('#debugBannerText')).toContainText('stations in memory', { timeout: 10_000 });
     await page.locator('#debugClear').click();
     await expect(page.locator('#debugBanner')).toBeHidden();
-});
-
-test('a landscape whose map cannot be made says so', async ({ page }) => {
-    const errors = [];
-    page.on('pageerror', error => errors.push(error.message));
-    let release;
-    const released = new Promise(resolve => { release = resolve; });
-    await page.route('**/api/admin/debug/landscape', async route => { await released; await route.continue(); });
-    await openPage(page);
-    await logIn(page, TOKEN);
-    await page.locator('#adminOpen').click();
-    const tab = name => page.locator(`#adminPanel [data-tab="${name}"]`).click();
-    await tab('network');
-    // Built while its tab is hidden, so the map is made when it is shown again; without WebGL by then
-    await tab('feeds');
-    release();
-    const status = page.locator('#landscapeStatus');
-    await expect(status).toContainText('stations,', { timeout: BUILD_TIMEOUT_MS });
-    await page.evaluate(() => { HTMLCanvasElement.prototype.getContext = () => null; });
-
-    await tab('network');
-
-    await expect(status).toContainText('Landscape failed to load');
-    expect(errors).toEqual([]);
 });

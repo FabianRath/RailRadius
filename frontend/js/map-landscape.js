@@ -1,5 +1,4 @@
-// The landscape's MapLibre map, of the landscape page (#465) and, until #469, the admin panel's Network tab (#349).
-// The library is loaded first, by map-loading's loadMapLibrary (on the admin panel's page its search map has).
+// The landscape page's MapLibre map (#465). The library is loaded first, by map-loading's loadMapLibrary.
 import { addProtocol, Map, NavigationControl } from './map-loading.js';
 import { addHoverLabel, POPUP_MAX_WIDTH } from './map-popups.js';
 import { LEVELS } from './landscape-field.js';
@@ -34,7 +33,7 @@ export function reliefColours() {
  * text, station }, or null. A click or tap pins the label there and calls onPick(station).
  */
 export function createLandscapeMap(container, {
-    style, home, loadTile, heightFactor, labelAt, onPick = () => {}, attribution, locale,
+    style, home, loadTile, heightFactor, labelAt, onPick, attribution, locale,
 }) {
     addProtocol(LANDSCAPE_PROTOCOL, async ({ url }) => ({ data: await loadTile(url) }));
     const landscape = new Map({ container, style, bounds: home, fitBoundsOptions: LANDSCAPE_VIEW,
@@ -107,9 +106,6 @@ export function createLandscapeMap(container, {
                 landscape.getSource(relief).pause();
                 applyColours(landscape, colours);
             });
-        },
-        remove() {
-            landscape.remove();
         },
     };
 }

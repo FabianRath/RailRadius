@@ -307,9 +307,14 @@ final class GtfsTestFixtures {
         return new BrowserDataStore(graph, tempDir.resolve("browser-data").toString());
     }
 
+    /** The served graph's landscape, without track data. */
+    static LandscapeNetwork landscapeNetwork(TransitGraph graph) {
+        return LandscapeNetwork.of(graph.served(), graph.todayEpochDay(), NO_TRACK_LINES);
+    }
+
     /** With a grid of few cells, as every load builds the landscape; without a water mask. */
     static LandscapeStore landscapeStore(Path tempDir, TransitGraph graph) {
-        return new LandscapeStore(graph, new AdminLandscapeView(graph, NO_TRACK_LINES), new ObjectMapper(),
+        return new LandscapeStore(graph, NO_TRACK_LINES, new ObjectMapper(),
                 tempDir.resolve("landscape"), tempDir.resolve("water-mask.bin"), TEST_LANDSCAPE_CELLS);
     }
 

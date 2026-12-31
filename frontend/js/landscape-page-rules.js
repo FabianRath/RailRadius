@@ -1,10 +1,13 @@
 // The rules of the landscape page (#465): the server's files (data-pipeline.md "The landscape's files"), where the
 // painted relief lies and what a station says. DOM-free, for node --test.
-import { boundsOf } from './landscape-field.js';
 import { t } from './i18n.js';
 
 const FORMAT = 1;
 const HEADER_BYTES = 56;
+
+// Web Mercator from 0 to 1 over the world, y southwards, back to degrees
+const longitudeOf = x => x * 360 - 180;
+const latitudeOf = y => Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180 / Math.PI;
 
 /**
  * A heights file as the grid that landscape-field's reliefPixels and elevationTile read. The heights stay as the
@@ -37,11 +40,15 @@ export function decodeHeights(buffer) {
 }
 
 /**
- * The box of the painted relief. A sample lies at left + column * cell, but a pixel of the picture covers a whole
- * cell around it, so the box starts half a cell up and left, else the full picture would shift against the coarse one.
+ * The box of the painted relief as [[west, south], [east, north]]. A sample lies at left + column * cell, but a pixel
+ * of the picture covers a whole cell around it, so the box starts half a cell up and left, else the full picture would
+ * shift against the coarse one.
  */
-export function reliefBounds(grid) {
-    return boundsOf({ ...grid, left: grid.left - grid.cell / 2, top: grid.top - grid.cell / 2 });
+export function reliefBounds({ left, top, cell, width, height }) {
+    const west = left - cell / 2;
+    const north = top - cell / 2;
+    return [[longitudeOf(west), latitudeOf(north + height * cell)],
+        [longitudeOf(west + width * cell), latitudeOf(north)]];
 }
 
 /** The stations file: stations busiest first, and the stretches of track with their points as [lon, lat]. */

@@ -1,7 +1,7 @@
 package com.railradius.service;
 
-import com.railradius.dto.AdminLandscape.StationPeak;
-import com.railradius.dto.AdminLandscape.TrackStretch;
+import com.railradius.service.LandscapeNetwork.Peak;
+import com.railradius.service.LandscapeNetwork.Track;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -12,10 +12,8 @@ import java.util.Map;
 import java.util.function.BiConsumer;
 
 /**
- * The landscape's height field (#349, #464): stations as peaks, tracks as ridges, on a Web Mercator grid. Does what
- * {@code heightField}, {@code flattenWater}, {@code withAloneKm} and {@code thinned} of
- * {@code frontend/js/landscape-field.js} do, with its rounding: weights and heights are floats, computed in double.
- * {@code LandscapeFieldTest} holds the two together.
+ * The landscape's height field (#349, #464): stations as peaks, tracks as ridges, on a Web Mercator grid. Weights and
+ * heights are floats, computed in double.
  */
 final class LandscapeField {
 
@@ -60,7 +58,7 @@ final class LandscapeField {
         }
     }
 
-    record NamedPeak(StationPeak station, double aloneKm) {}
+    record NamedPeak(Peak station, double aloneKm) {}
 
     /** Weights around a point, over a square of side 2 * radius + 1. */
     private record Kernel(int radius, float[] weights) {}
@@ -82,11 +80,11 @@ final class LandscapeField {
     }
 
     /** The Mercator box around the stations and tracks, with room for the mountains at its edges. */
-    static Grid gridAround(List<StationPeak> stations, List<TrackStretch> stretches, int maxCells) {
+    static Grid gridAround(List<Peak> stations, List<Track> stretches, int maxCells) {
         double[] box = {1, 0, 1, 0};
-        stations.forEach(station -> include(box, station.getLongitude(), station.getLatitude()));
-        for (TrackStretch stretch : stretches) {
-            for (float[] point : stretch.getPoints()) include(box, point[0], point[1]);
+        stations.forEach(station -> include(box, station.longitude(), station.latitude()));
+        for (Track stretch : stretches) {
+            for (float[] point : stretch.points()) include(box, point[0], point[1]);
         }
         double kmPerUnit = EARTH_KM * Math.cos(latitudeOf((box[2] + box[3]) / 2) * Math.PI / 180);
         double margin = KERNEL_SIGMAS * PEAK_SIGMA_KM / kmPerUnit;
@@ -110,29 +108,29 @@ final class LandscapeField {
     }
 
     /** The trains a day at height 1: the busiest station's. */
-    static double busiest(List<StationPeak> stations) {
-        return stations.stream().mapToDouble(StationPeak::getTrainsPerDay).max().orElse(0);
+    static double busiest(List<Peak> stations) {
+        return stations.stream().mapToDouble(Peak::trainsPerDay).max().orElse(0);
     }
 
     /**
      * The height of each sample, 0 to 1 and a little above where busy stations are close: a square root of the trains
      * a day, or the busiest station would flatten everything else.
      */
-    static float[] heights(Grid grid, List<StationPeak> stations, List<TrackStretch> stretches) {
+    static float[] heights(Grid grid, List<Peak> stations, List<Track> stretches) {
         double busiest = busiest(stations);
         float[] heights = new float[grid.width * grid.height];
         Kernel peak = kernel(PEAK_SIGMA_KM / grid.cellKm);
-        for (StationPeak station : stations) {
-            double top = Math.sqrt(station.getTrainsPerDay() / busiest);
-            stamp(grid, grid.column(station.getLongitude()), grid.row(station.getLatitude()), peak,
+        for (Peak station : stations) {
+            double top = Math.sqrt(station.trainsPerDay() / busiest);
+            stamp(grid, grid.column(station.longitude()), grid.row(station.latitude()), peak,
                     (index, weight) -> heights[index] = (float) (heights[index] + Math.pow(top * weight, JOIN_POWER)));
         }
         // A plain maximum among the ridges: the stamps along one line overlap and must not add up
         float[] ridges = new float[heights.length];
         Kernel ridge = kernel(RIDGE_SIGMA_KM / grid.cellKm);
-        for (TrackStretch stretch : stretches) {
-            double top = RIDGE_SHARE * Math.sqrt(stretch.getTrainsPerDay() / busiest);
-            along(grid, stretch.getPoints(), (x, y) -> stamp(grid, x, y, ridge, (index, weight) -> {
+        for (Track stretch : stretches) {
+            double top = RIDGE_SHARE * Math.sqrt(stretch.trainsPerDay() / busiest);
+            along(grid, stretch.points(), (x, y) -> stamp(grid, x, y, ridge, (index, weight) -> {
                 if (top * weight > ridges[index]) ridges[index] = (float) (top * weight);
             }));
         }
@@ -146,7 +144,7 @@ final class LandscapeField {
      * Lowers the heights to 0 on the water and, over COAST_KM, towards it. A station's own cell always counts as land,
      * as a station on a pier or quay may lie in a cell of water.
      */
-    static void flattenWater(Grid grid, float[] heights, boolean[] water, List<StationPeak> stations) {
+    static void flattenWater(Grid grid, float[] heights, boolean[] water, List<Peak> stations) {
         int width = grid.width;
         double reach = COAST_KM / grid.cellKm;
         float[] shares = new float[heights.length];
@@ -162,9 +160,9 @@ final class LandscapeField {
             forCellsAround(grid, i % width, i / width, reach + 1, (index, distance) ->
                     shares[index] = (float) Math.min(shares[index], Math.max(0, distance - 1) / reach));
         }
-        for (StationPeak station : stations) {
-            int x = (int) Math.round(grid.column(station.getLongitude()));
-            int y = (int) Math.round(grid.row(station.getLatitude()));
+        for (Peak station : stations) {
+            int x = (int) Math.round(grid.column(station.longitude()));
+            int y = (int) Math.round(grid.row(station.latitude()));
             forCellsAround(grid, x, y, reach, (index, distance) -> {
                 if (distance == 0 || !water[index]) {
                     shares[index] = (float) Math.max(shares[index], 1 - distance / reach);
@@ -239,14 +237,14 @@ final class LandscapeField {
      * The stations, busiest first, each with the distance to the nearest busier one; the page names a station once
      * that is far enough for its zoom.
      */
-    static List<NamedPeak> withAloneKm(List<StationPeak> stations) {
-        Map<Integer, List<StationPeak>> busierByCell = new HashMap<>();
+    static List<NamedPeak> withAloneKm(List<Peak> stations) {
+        Map<Integer, List<Peak>> busierByCell = new HashMap<>();
         return stations.stream()
-                .sorted(Comparator.comparingDouble(StationPeak::getTrainsPerDay).reversed())
+                .sorted(Comparator.comparingDouble(Peak::trainsPerDay).reversed())
                 .map(station -> {
                     NamedPeak named = new NamedPeak(station, nearestKm(station, busierByCell));
-                    int cell = degreeCell((int) Math.floor(station.getLongitude()),
-                            (int) Math.floor(station.getLatitude()));
+                    int cell = degreeCell((int) Math.floor(station.longitude()),
+                            (int) Math.floor(station.latitude()));
                     busierByCell.computeIfAbsent(cell, key -> new ArrayList<>()).add(station);
                     return named;
                 })
@@ -254,18 +252,18 @@ final class LandscapeField {
     }
 
     /** Searches rings of 1° cells around the station until no nearer one can follow. */
-    private static double nearestKm(StationPeak station, Map<Integer, List<StationPeak>> stationsByCell) {
-        int x = (int) Math.floor(station.getLongitude());
-        int y = (int) Math.floor(station.getLatitude());
+    private static double nearestKm(Peak station, Map<Integer, List<Peak>> stationsByCell) {
+        int x = (int) Math.floor(station.longitude());
+        int y = (int) Math.floor(station.latitude());
         double nearest = FAR_KM;
         for (int ring = 0; ring <= MAX_RINGS && (ring - 1) * MIN_KM_PER_CELL_DEGREE < nearest; ring++) {
             for (int dx = -ring; dx <= ring; dx++) {
                 // Only the ring's edge: its top and bottom between the two sides
                 int step = Math.abs(dx) == ring ? 1 : 2 * ring;
                 for (int dy = -ring; dy <= ring; dy += step) {
-                    for (StationPeak other : stationsByCell.getOrDefault(degreeCell(x + dx, y + dy), List.of())) {
-                        nearest = Math.min(nearest, distanceKm(station.getLongitude(), station.getLatitude(),
-                                other.getLongitude(), other.getLatitude()));
+                    for (Peak other : stationsByCell.getOrDefault(degreeCell(x + dx, y + dy), List.of())) {
+                        nearest = Math.min(nearest, distanceKm(station.longitude(), station.latitude(),
+                                other.longitude(), other.latitude()));
                     }
                 }
             }

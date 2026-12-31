@@ -1,5 +1,5 @@
-// Where the admin landscape's sea and large lakes lie (#371), from the `water` layer of the map's own vector tiles, so
-// the flat water ends at the coast the map draws. DOM-free, so the worker and node --test can import it.
+// Where the landscape's sea and large lakes lie (#371), from the `water` layer of the map's own vector tiles, so the
+// flat water ends at the coast the map draws. For scripts/water-mask.mjs.
 
 // The coarsest tiles that keep København and Helsingborg on land; about 110 of them cover Europe
 const WATER_ZOOM = 6;

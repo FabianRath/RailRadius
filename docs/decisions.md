@@ -2,6 +2,7 @@
 
 Short log of notable choices, newest first. Format: date — decision — why.
 
+- **2026-12-31 — The admin panel's landscape and everything that built it in the browser are gone; the Java code is the only one that makes the terrain (#469).** The page at `/landscape` shows the same from files built ahead. The recording that held Java to the JavaScript stays as the Java code's expected result, and the JavaScript's tests of the terrain's behaviour are ported.
 - **2026-12-31 — The landscape page shows the painted coarse relief first and asks for the full one only then, painted by a worker of its own (#465).** A worker busy painting 15 million cells answers no height tile, and cutting 35,000 stretches of track into tiles holds up MapLibre's workers: with both at once the first view took 2.2 to 3 s on the dev machine, one after the other about 1 s. The stations and tracks therefore join a moment after the mountains.
 - **2026-12-31 — The landscape page opens on central Europe on computers and phones alike (#465).** All of Europe leaves the mountains too small to see, on a phone's screen even more so.
 - **2026-12-31 — Loads of `/landscape` and `/graph` count into the same daily page views as the map page (owner's choice, #465).** One number, nothing about the visitor; the privacy policy names the three pages.
