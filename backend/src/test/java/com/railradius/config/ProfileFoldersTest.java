@@ -13,9 +13,10 @@ import org.springframework.core.io.ClassPathResource;
 class ProfileFoldersTest {
 
     @ParameterizedTest
-    @ValueSource(strings = {"railradius.browser-data.directory", "railradius.landscape.directory"})
+    @ValueSource(strings = {"railradius.browser-data.directory", "railradius.landscape.directory",
+            "railradius.map-names.directory"})
     void eachProfileWritesItsBuiltFilesToAFolderOfItsOwn(String key) {
-        // BrowserDataStore and LandscapeStore delete every file of their folder they didn't just write, so a shared
+        // BrowserDataStore, LandscapeStore and MapNamesStore delete every file of their folder they didn't just write, so a shared
         // folder loses the other profile's files on each start (#335)
         List<String> directories = Stream.of("application.yml", "application-dev.yml", "application-mini.yml")
                 .map(file -> property(file, key))

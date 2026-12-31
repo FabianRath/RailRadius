@@ -91,7 +91,7 @@ class ReachabilityStreamTest {
                 new ReachabilityWarmer(null, admission, false, 0, WARM_CLIENT_INTERVAL_SECONDS,
                         new SimpleMeterRegistry()),
                 new JourneyLegBuilder(), GtfsTestFixtures.NO_TRACK_LINES, new SearchRequestValidator(gtfs), gtfs,
-                counts, Runnable::run);
+                counts, GtfsTestFixtures.noMapNames(gtfs), Runnable::run);
         stream(service, request("alpha:A1", 10, 0, SearchOptions.MAX_TRANSFER_WAIT_MINUTES, null));
 
         RecordingEmitter refused = stream(service, streamRequest("alpha:A2", 5));
@@ -175,7 +175,7 @@ class ReachabilityStreamTest {
         ReachabilityService service = serviceSendingOnTheSearchThread(cache, GtfsTestFixtures.gate(1, 0));
         GoneClientEmitter emitter = new GoneClientEmitter("event:stations");
 
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, emitter);
+        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, null, emitter);
 
         assertThat(emitter.sendAttempts).isEqualTo(1);
         assertThat(cache.contains(liveOptions("alpha:A1", 3))).isFalse();
@@ -196,7 +196,7 @@ class ReachabilityStreamTest {
             }
         };
 
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, emitter);
+        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, null, emitter);
 
         assertThat(emitter.texts).noneMatch(text -> text.contains("event:error"));
         assertThat(emitter.completed).isTrue();
@@ -212,7 +212,7 @@ class ReachabilityStreamTest {
         SseEmitter emitter = new SseEmitter();
         emitter.complete();
 
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, emitter);
+        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, null, emitter);
 
         assertThat(cache.contains(liveOptions("alpha:A1", 3))).isFalse();
         assertThat(gate.runIfFree(() -> true)).isPresent();
@@ -226,7 +226,7 @@ class ReachabilityStreamTest {
         StalledClientEmitter emitter = new StalledClientEmitter();
 
         Thread stream = Thread.ofVirtual().start(
-                () -> service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, emitter));
+                () -> service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, null, emitter));
         try {
             assertThat(emitter.firstSendWaits.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
             // While the first round's send still waits (GHSA-9rg5-w5wc-3q94)
@@ -253,7 +253,7 @@ class ReachabilityStreamTest {
 
         try (HeldPermit _ = new HeldPermit(gate)) {
             Thread stream = Thread.ofVirtual().start(() -> service.calculateReachabilityStreaming(VISITOR,
-                    streamRequest("alpha:A1", 1), null, emitter));
+                    streamRequest("alpha:A1", 1), null, null, emitter));
             assertThat(stream.join(TIMEOUT)).isTrue();
         }
     }
@@ -277,9 +277,9 @@ class ReachabilityStreamTest {
             throw new IllegalArgumentException("No stations for this one");
         });
 
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 1), null, failing);
+        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 1), null, null, failing);
         assertThat(completedWhenWarmed).isEmpty();
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 1), null, succeeding);
+        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 1), null, null, succeeding);
 
         assertThat(completedWhenWarmed).containsExactly(true);
         assertThat(cache.contains(liveOptions("alpha:A1", 3))).isTrue();
@@ -293,7 +293,7 @@ class ReachabilityStreamTest {
         RecordingEmitter emitter = new RecordingEmitter();
 
         try (HeldPermit _ = new HeldPermit(gate)) {
-            service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 1), null, emitter);
+            service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 1), null, null, emitter);
         }
 
         assertEndedWithErrorEvent(emitter);
@@ -324,9 +324,9 @@ class ReachabilityStreamTest {
         stream(service, big);
 
         RecordingEmitter searched = new RecordingEmitter();
-        service.calculateReachabilityStreaming(admin, streamRequest("alpha:A2", 0), null, searched);
+        service.calculateReachabilityStreaming(admin, streamRequest("alpha:A2", 0), null, null, searched);
         RecordingEmitter stored = new RecordingEmitter();
-        service.calculateReachabilityStreaming(admin, big, null, stored);
+        service.calculateReachabilityStreaming(admin, big, null, null, stored);
 
         assertThat(searched.done().get("total")).isEqualTo(searched.streamedStopIds().size());
         assertThat(stored.done().get("total")).isEqualTo(stored.streamedStopIds().size());
@@ -340,7 +340,7 @@ class ReachabilityStreamTest {
             throw new OutOfMemoryError("Java heap space");
         });
 
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, emitter);
+        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 3), null, null, emitter);
 
         assertEndedWithErrorEvent(emitter);
         RecordingEmitter next = stream(service, streamRequest("alpha:A1", 3));
@@ -382,7 +382,7 @@ class ReachabilityStreamTest {
             throw new IllegalArgumentException("Journey too long for the search: -36 minutes");
         });
 
-        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 1), null, emitter);
+        service.calculateReachabilityStreaming(VISITOR, streamRequest("alpha:A1", 1), null, null, emitter);
 
         assertEndedWithErrorEvent(emitter);
         assertThat(emitter.texts).noneMatch(text -> text.contains("-36 minutes"));
@@ -390,7 +390,7 @@ class ReachabilityStreamTest {
 
     private static RecordingEmitter stream(ReachabilityService service, SearchRequest request) {
         RecordingEmitter emitter = new RecordingEmitter();
-        service.calculateReachabilityStreaming(VISITOR, request, null, emitter);
+        service.calculateReachabilityStreaming(VISITOR, request, null, null, emitter);
         return emitter;
     }
 

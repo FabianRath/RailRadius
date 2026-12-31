@@ -87,6 +87,10 @@ railradius:
     # Where the gzipped timetable for browsers (#9) is written after each load; only the newest file is kept
     directory: data/browser-data
 
+  map-names:
+    # Where the files of station names by area (#481) are written after each load; the version before is kept too
+    directory: data/map-names
+
   landscape:
     # Where the landscape's terrain (#464) is written after each load; only the newest files are kept
     directory: data/landscape

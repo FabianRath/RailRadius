@@ -1,0 +1,343 @@
+{
+ "language": "de",
+ "shown": {
+  "a:1": "Vienna Hauptbahnhof",
+  "a:3": "Vienna Meidling",
+  "a:9": "Tel Aviv HaHagana"
+ },
+ "regions": {
+  "world": [
+   [
+    "a:1",
+    "Wien Hauptbahnhof",
+    "AT",
+    48.185,
+    16.3747,
+    14
+   ],
+   [
+    "a:2",
+    "Quito Central",
+    null,
+    0.0012,
+    39.9988,
+    13
+   ],
+   [
+    "a:3",
+    "Wien Meidling",
+    "AT",
+    48.17469,
+    16.3336,
+    9
+   ],
+   [
+    "a:4",
+    "Equator East",
+    null,
+    -0.001,
+    39.9999,
+    8
+   ],
+   [
+    "a:5",
+    "Wiener Neustadt Hbf",
+    "AT",
+    47.8115,
+    16.2335,
+    6
+   ],
+   [
+    "a:6",
+    "Wien Praterstern",
+    "AT",
+    48.21847,
+    16.39239,
+    5
+   ],
+   [
+    "a:7",
+    "Wien Simmering",
+    "AT",
+    48.17019,
+    16.42059,
+    3
+   ],
+   [
+    "a:8",
+    "Wien Simmering Süd",
+    "AT",
+    48.17019,
+    16.42059,
+    0
+   ],
+   [
+    "a:9",
+    "תל אביב ההגנה",
+    "IL",
+    32.0543,
+    34.7842,
+    7
+   ],
+   [
+    "a:10",
+    "Θεσσαλονίκη",
+    "GR",
+    40.6444,
+    22.9295,
+    2
+   ],
+   [
+    "a:11",
+    "東京駅",
+    null,
+    -28.5,
+    0.5,
+    1
+   ],
+   [
+    "a:12",
+    "Bratislava hlavná stanica",
+    "SK",
+    48.1589,
+    17.1064,
+    11
+   ]
+  ],
+  "no-hubs": [
+   [
+    "b:1",
+    "Tel Aviv Savidor",
+    "IL",
+    32.0837,
+    34.7982,
+    9
+   ],
+   [
+    "b:2",
+    "Tel Aviv University",
+    "IL",
+    32.1036,
+    34.8044,
+    5
+   ],
+   [
+    "b:3",
+    "Lod",
+    "IL",
+    31.9454,
+    34.8738,
+    2
+   ]
+  ]
+ },
+ "answers": {
+  "world": [
+   {
+    "transfers": 0,
+    "stations": [
+     {
+      "id": "a:1",
+      "minutes": 25,
+      "estimated": false,
+      "untimed": false,
+      "days": 28,
+      "departures": 410,
+      "coveredDays": 28
+     },
+     {
+      "id": "a:3",
+      "minutes": 31,
+      "estimated": false,
+      "untimed": false,
+      "days": 28,
+      "departures": 388,
+      "coveredDays": 28
+     },
+     {
+      "id": "a:6",
+      "minutes": 35,
+      "estimated": true,
+      "untimed": false,
+      "days": 20,
+      "departures": 120,
+      "coveredDays": 21
+     }
+    ]
+   },
+   {
+    "transfers": 1,
+    "stations": [
+     {
+      "id": "a:2",
+      "minutes": 900,
+      "estimated": false,
+      "untimed": false,
+      "days": 4,
+      "departures": 4,
+      "coveredDays": 28
+     },
+     {
+      "id": "a:4",
+      "minutes": 905,
+      "estimated": false,
+      "untimed": true,
+      "days": 4,
+      "departures": 4,
+      "coveredDays": 28
+     },
+     {
+      "id": "a:5",
+      "minutes": 72,
+      "estimated": false,
+      "untimed": false,
+      "days": 28,
+      "departures": 300,
+      "coveredDays": 28
+     },
+     {
+      "id": "a:7",
+      "minutes": 44,
+      "estimated": false,
+      "untimed": false,
+      "days": 27,
+      "departures": 95,
+      "coveredDays": 28
+     },
+     {
+      "id": "a:8",
+      "minutes": 46,
+      "estimated": false,
+      "untimed": false,
+      "days": 27,
+      "departures": 95,
+      "coveredDays": 28
+     },
+     {
+      "id": "a:11",
+      "minutes": 1400,
+      "estimated": false,
+      "untimed": false,
+      "days": 1,
+      "departures": 1,
+      "coveredDays": 28
+     }
+    ]
+   }
+  ],
+  "no-hubs": [
+   {
+    "transfers": 0,
+    "stations": [
+     {
+      "id": "b:2",
+      "minutes": 12,
+      "estimated": false,
+      "untimed": false,
+      "days": 0,
+      "departures": 0,
+      "coveredDays": 0
+     },
+     {
+      "id": "b:1",
+      "minutes": 8,
+      "estimated": false,
+      "untimed": false,
+      "days": 0,
+      "departures": 0,
+      "coveredDays": 0
+     }
+    ]
+   }
+  ]
+ },
+ "packed": {
+  "no-hubs": {
+   "files": {
+    "0-10.bin": "AAAFAAAD2jcFE+AqEWl5E8cZ",
+    "0-8.bin": "AAAFAAAI2b+cwHAVek10RFUEhF2OBbI=",
+    "hubs-de.json": {
+     "bounds": [
+      34.0,
+      31.0,
+      35.0,
+      33.0
+     ],
+     "names": "",
+     "countries": "",
+     "importance": [],
+     "latitudes": [],
+     "longitudes": [],
+     "shown": {}
+    },
+    "names-de.json": {},
+    "next.bin": "AAATAAAFDcqjHv0ZWLrhxMemm1Lb1TCmRakzFPyAqXyq8oy6+maq6Rnb/E4I"
+   },
+   "answer": [
+    "wVM9/DNfGWPehqw31yzXG0c="
+   ],
+   "bounds": [
+    34.0,
+    31.0,
+    35.0,
+    33.0
+   ],
+   "answerWithKnownPlaces": [
+    "wV3FbiUMLifM"
+   ]
+  },
+  "world": {
+   "files": {
+    "0-10.bin": "AAAFAAAEQ+vLTNBepRoHH+/gJg==",
+    "272-8.bin": "AAAFAAAO2aw5cMARFJHsZkC68/URE0WinJG9X6Y=",
+    "313-10.bin": "AAAFAAAMmolXW1AQ6/SCfDGq6cRhrgg26Smd",
+    "345-10.bin": "AAAFAAANZxoPBKsLRFOHP+E4HpVBloBBLUEFJQ==",
+    "345-8.bin": "AAAJAAASa8CkZzGs/zkqBtFk9Gx6K5+rcfSJobx/gyGBGp6yFg==",
+    "hubs-de.json": {
+     "bounds": [
+      0.0,
+      -29.0,
+      40.0,
+      49.0
+     ],
+     "names": "Wien Hauptbahnhof\nQuito Central",
+     "countries": "ATZZ",
+     "importance": [
+      14,
+      13
+     ],
+     "latitudes": [
+      48.185,
+      0.0012
+     ],
+     "longitudes": [
+      16.3747,
+      39.9988
+     ],
+     "shown": {
+      "0": "Vienna Hauptbahnhof"
+     }
+    },
+    "names-de.json": {
+     "3": "Vienna Meidling",
+     "6": "Tel Aviv HaHagana"
+    },
+    "next.bin": "AAA7AAARBPO6Zh9gfXv/PZTbXMPoTXWT/BIW47J8oe4FILB5jqRW0XDb00TEzGA7mhv8G9NsK03YNEX6wDljmdi7/677jSoMBHtS9k+xaFN4kA6cj3jBluv5vrG+f11gyV2jg1TFSTpwHPWbLOAmBgHi1S6FbrmE"
+   },
+   "answer": [
+    "a5XQ5sJlE0lx/y5QBsxDFmfLUVdQpBBcCjCVA7fkgiOBxfzTdo0J+wv4nuPga+jsp6EgxWvW",
+    "2Gv20PV1KJFH6zCsapklMJjTZKhFzVIcMJ1ARrc0S8F9bNjSrgsyHWvm3WFEWrpOZoxL1N1Y4Q=="
+   ],
+   "bounds": [
+    0.0,
+    -29.0,
+    40.0,
+    49.0
+   ],
+   "answerWithKnownPlaces": [
+    "a5Hk/wGOrpv341iiXpni4iftTFRyv3SxdlBVOg==",
+    "2Gv2z2OSBzZS9JGXrwA5pA5F0Css4RhOtIbbuew="
+   ]
+  }
+ }
+}

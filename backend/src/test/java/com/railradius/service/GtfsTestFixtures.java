@@ -200,6 +200,7 @@ final class GtfsTestFixtures {
                 binaryCacheStore(tempDir), reachabilityCache, search(graph), loadProgress,
                 servedSummaries(graph), browserDataStore(tempDir, graph),
                 landscapeStore(tempDir, graph),
+                mapNamesStore(tempDir, graph),
                 NO_TRACK_LINES,
                 new UntimedLines(UntimedLineData.EMPTY, countryLocator),
                 new GtfsDirectory(gtfsDir.toString()));
@@ -319,6 +320,12 @@ final class GtfsTestFixtures {
                 tempDir.resolve("landscape"), tempDir.resolve("water-mask.bin"), TEST_LANDSCAPE_CELLS);
     }
 
+    /** The names by area a {@link #dataService} in tempDir builds, without name data, on the caller's thread. */
+    static MapNamesStore mapNamesStore(Path tempDir, TransitGraph graph) {
+        return new MapNamesStore(graph, new JsonMapper(), tempDir.resolve("map-names"),
+                () -> new StationNameLocalizer(StationNameData.EMPTY));
+    }
+
     /** Summaries without name data, built on the caller's thread (no Spring). */
     static ServedSummaries servedSummaries(TransitGraph graph) {
         return new ServedSummaries(graph, new JsonMapper(),
@@ -359,9 +366,29 @@ final class GtfsTestFixtures {
 
     static ReachabilityService reachabilityService(TransitGraph graph, SearchAdmission admission,
                                                    ReachabilityWarmer warmer, Executor roundSender) {
+        return reachabilityService(graph, admission, warmer, noMapNames(graph), roundSender);
+    }
+
+    private static ReachabilityService reachabilityService(TransitGraph graph, SearchAdmission admission,
+                                                           ReachabilityWarmer warmer, MapNamesStore mapNames,
+                                                           Executor roundSender) {
         return new ReachabilityService(admission, warmer, new JourneyLegBuilder(), NO_TRACK_LINES,
                 new SearchRequestValidator(graph), graph,
-                usageCounts(graph, unlimitedRateLimiter(), UNSAVED_USAGE_FILE), roundSender);
+                usageCounts(graph, unlimitedRateLimiter(), UNSAVED_USAGE_FILE), mapNames, roundSender);
+    }
+
+    /** A ReachabilityService as {@link #reachabilityService(TransitGraph)}, numbering stations by these files. */
+    static ReachabilityService reachabilityService(TransitGraph graph, MapNamesStore mapNames) {
+        ReachabilityCache cache = reachabilityCache(graph);
+        SearchAdmission admission = admission(graph, cache);
+        ReachabilityWarmer warmer = new ReachabilityWarmer(cache, admission, false, 0, WARM_CLIENT_INTERVAL_SECONDS,
+                new SimpleMeterRegistry());
+        return reachabilityService(graph, admission, warmer, mapNames, Runnable::run);
+    }
+
+    /** The names by area of a server that has built none. */
+    static MapNamesStore noMapNames(TransitGraph graph) {
+        return mapNamesStore(Path.of("target/test-data-none"), graph);
     }
 
     /** Usage counts saved to usageFile when a test calls save, with start counts that are never saved. */

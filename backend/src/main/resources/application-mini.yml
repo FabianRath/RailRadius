@@ -10,6 +10,9 @@ railradius:
   browser-data:
     directory: data/browser-data-mini
 
+  map-names:
+    directory: data/map-names-mini
+
   landscape:
     directory: data/landscape-mini
 
