@@ -464,6 +464,32 @@ Measured on the dev machine (12 threads, 16 GB) on 2026-12-28: `scripts/map-file
 - **Copies:** `planet.rail.osm.pbf` 593 MB, `planet.names.osm.pbf` 90 MB, the same bytes after the header block as `osmium tags-filter` 1.19.1 wrote from the same file, and the tiles, the lines without timetable, the track network (but for its header hash) and the station names built from them are the same.
 - **Before:** osmium read the file four times since the train routes came (#247), about 34 min (file times of one run on 2026-12-18).
 
+## Base map tiles (#479)
+
+`scripts/base-tiles.sh world` on the dev machine (12 threads, 16 GB), about every three months. The world's build has not run yet: **fill in the four values of the table after it.**
+
+| `base-tiles.pmtiles` to zoom 14 | |
+|---|---|
+| Size of the file | _to fill in_ (estimated: about 11 GB) |
+| Time, from the base extract | _to fill in_ (estimated: one night) |
+| Peak memory | _to fill in_ (Planetiler's heap is 2 GB per area) |
+| Index entries | _to fill in_ (estimated: about 25 million) |
+
+From PowerShell, in the repository (`<folder>` holds `planet.base.osm.pbf` and Planetiler's two downloads):
+
+```powershell
+& "C:\Program Files\Git\bin\bash.exe" scripts/base-tiles.sh world --sources <folder>
+Get-Content backend\data\osm-rail\base-tiles\base-tiles.log -Tail 5 -Wait   # how far it is, in a second window
+```
+
+It ends with `DONE in …` or with `STOPPED …` and the reason. Ctrl+C or a restart of the computer loses only the area in work: the same command goes on. Keep the computer from sleeping.
+
+Test builds of 2026-12-31 on a busy machine (Fiji, the date line, Korea, the dev area): cutting an area from the extract 15 to 25 min (2 to 6 min on an idle one, 2026-12-31 morning), building it 2 min for these (17 to 37 min for the dense areas of Europe), joining and checking about 4,500 stored tiles a second in under 400 MB. The dev area to zoom 14: 55 MB, 108,070 tiles.
+
+- Needs 80 GB of free disk for its work files (checked before it starts) and, if `planet.base.osm.pbf` has to be written first, the 96 GB planet and 6 GB of heap for that read.
+- The server does not serve it yet, so nothing is uploaded (#482).
+- The world to zoom 5 (`base-tiles.sh small`) is about 2.7 MB.
+
 ## Japan, the first feed of world data phase 1 (#244, 2026-12-13)
 
 Full data (51 zips as downloaded by 2026-12-12) without and with `gtfs_japan.zip` (jbb all-Japan, 45 MB), each parsed fresh by the jar of PR #271 (`japan-jbb` at 51e641f), today 2026-12-13, compact object headers, warmer off, dev machine with nothing else running. Search times are the stream's `calculationTimeMs`, one search each, `-Xmx3g`.
