@@ -1,7 +1,7 @@
 // Paints a laid-out part of the graph page's graph (#466) on its canvas and finds what a pointer is on. A part
 // brings its stations' degrees, colours, links and positions, the view that places them and the station it is
-// around (`centre`).
-import { labelledNodes, nearestNode, uncrowdedLabels } from './network-graph-rules.js';
+// around (`centre`, -1 for the whole network, which is around none).
+import { labelCandidates, nearestNode, uncrowdedLabels } from './network-graph-rules.js';
 import { cssVar } from './util.js';
 
 // A station's radius is NODE_RADIUS + NODE_RADIUS_PER_LINK * √links, so hubs stand out from through stations.
@@ -138,6 +138,7 @@ function fillStations(context, part, nodes, colour, outline, alpha) {
 
 function drawCentre(context, part) {
     const { centre } = part;
+    if (centre < 0) return;
     context.beginPath();
     context.arc(screenX(part, centre), screenY(part, centre), radiusOf(part, centre) + CENTRE_RING_PX, 0, 2 * Math.PI);
     context.strokeStyle = cssVar('--text');
@@ -149,10 +150,7 @@ function drawCentre(context, part) {
  * would overlap one with more priority: the hovered station, the centre, then by links. */
 function drawLabels(context, part, focus, visible, nameOf) {
     // Named at every zoom: without hover, names are how a station is told apart
-    const candidates = focus ? [...focus.nodes] : labelledNodes(visible, part.degrees, MAX_LABELS);
-    const first = focus ? focus.node : part.centre;
-    if (!candidates.includes(first)) candidates.push(first);
-    candidates.sort((a, b) => (b === first) - (a === first) || part.degrees[b] - part.degrees[a]);
+    const candidates = labelCandidates(visible, part.degrees, focus, part.centre, MAX_LABELS);
     const font = cssVar('--font-ui');
     const labels = candidates.map(node => {
         context.font = labelFont(part, node, font);

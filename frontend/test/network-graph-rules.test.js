@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    boundsOf, feedColours, findStations, fitView, labelledNodes, linksByColour, nearestNode,
-    neighbourhood, subgraphEdges, uncrowdedLabels, zoomAt,
+    boundsOf, feedColours, findStations, labelCandidates, fitView, labelledNodes, linksByColour, movedPicture,
+    nearestNode, neighbourhood, subgraphEdges, uncrowdedLabels, zoomAt,
 } from '../js/network-graph-rules.js';
 
 test('fitted view puts the layout inside the padded canvas', () => {
@@ -99,4 +99,27 @@ test('links are grouped by their colour, those between two colours apart, in the
     const groups = linksByColour(edges, Uint8Array.from([0, 0, 1, 1, 2]), 2);
 
     assert.deepEqual(groups.map(pairs => [...pairs]), [[1, 2, 3, 4], [0, 1, 1, 0], [2, 3], []]);
+});
+
+test('a part without a centre names its best-linked stations in view, and nothing else', () => {
+    const degrees = [1, 5, 3, 2];
+
+    assert.deepEqual(labelCandidates([0, 2, 3], degrees, null, -1, 2), [2, 3]);
+});
+
+test('the centre is named first also beyond the limit, and the hovered station instead of it', () => {
+    const degrees = [1, 5, 3, 2];
+
+    assert.deepEqual(labelCandidates([1, 2, 3], degrees, null, 0, 2), [0, 1, 2]);
+    assert.deepEqual(labelCandidates([1, 2, 3], degrees, { node: 3, nodes: new Set([3, 1]) }, -1, 2), [3, 1]);
+});
+
+test('a picture of the canvas follows the view it was taken at to a panned and zoomed one', () => {
+    const from = { scale: 1, offsetX: 10, offsetY: 20 };
+    const to = zoomAt({ ...from, offsetX: 40 }, 0, 0, 2, 0.1, 10);
+
+    const picture = movedPicture(from, to, { width: 100, height: 50 });
+
+    // The layout's origin lay at (10, 20) on the picture and lies at (80, 40) now
+    assert.deepEqual(picture, { x: 60, y: 0, width: 200, height: 100 });
 });

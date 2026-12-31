@@ -148,6 +148,130 @@ test('without the dev login the graph offers no colours by feed', async ({ page 
     await expect(page.locator('#graphFeeds')).toBeHidden();
 });
 
+/** Answers /api/graph/layout for the graph the server serves, its stations in a grid; `graph` names another one. */
+async function offerLayout(page, graph = null) {
+    await page.route('**/api/graph/layout', async route => {
+        const served = await page.request.get('/api/graph');
+        const { stations } = await served.json();
+        const version = served.headers().etag.match(/[0-9a-f]{16}/)[0];
+        const columns = Math.ceil(Math.sqrt(stations.length));
+        const positions = stations.flatMap((_, i) => [100 * (i % columns), 100 * Math.floor(i / columns)]);
+        await route.fulfill({ json: { graph: graph ?? version, positions } });
+    });
+}
+
+test('the whole network shows every station, and a click leads back to one', async ({ page }) => {
+    await offerLayout(page);
+    const requests = [];
+    page.on('request', request => requests.push(`${request.method()} ${new URL(request.url()).pathname}`));
+    await openGraph(page);
+    const count = page.locator('#graphCount');
+    const caption = page.locator('#graphCaption strong');
+    const button = page.locator('#graphWhole');
+    const around = await count.textContent();
+    await expect(button).toBeVisible();
+    expect(requests).not.toContain('GET /api/graph/layout');
+
+    await button.click();
+
+    await expect(caption).toHaveText('Whole network');
+    await expect(page).toHaveURL(/\/graph\?view=whole$/);
+    await expect(page.locator('#graphStation')).toHaveValue('');
+    const all = (await (await page.request.get('/api/graph')).json()).stations.length;
+    await expect(count).toHaveText(String(all));
+
+    const before = await findStation(page, OTHER_NAME);
+    await page.mouse.move(before.x + 60, before.y + 60);
+    await page.mouse.wheel(0, -200);
+    const zoomed = await findStation(page, OTHER_NAME);
+    expect(Math.hypot(zoomed.x - before.x, zoomed.y - before.y)).toBeGreaterThan(5);
+    // The picture of the whole network follows a drag while the button is still down
+    await page.mouse.move(zoomed.x, zoomed.y + 60);
+    await page.mouse.down();
+    await page.mouse.move(zoomed.x + 60, zoomed.y + 60, { steps: 4 });
+    const panned = { x: zoomed.x + 60, y: zoomed.y };
+    await expect.poll(() => page.locator('#graphCanvas').evaluate((canvas, { x, y }) => {
+        const box = canvas.getBoundingClientRect();
+        const ratio = canvas.width / box.width;
+        return canvas.getContext('2d').getImageData((x - box.left) * ratio, (y - box.top) * ratio, 1, 1).data[3];
+    }, panned)).toBe(255);
+    await page.mouse.up();
+    await page.mouse.click(panned.x, panned.y);
+
+    await expect(caption).toHaveText(OTHER_NAME);
+    await expect(page).toHaveURL(/from=alpha:A4$/);
+
+    await button.click();
+    await expect(caption).toHaveText('Whole network');
+    await page.locator('#graphDepthMinus').click();
+
+    await expect(caption).toHaveText(OTHER_NAME);
+    await expect(page).toHaveURL(/from=alpha:A4$/);
+    await expect(page.locator('#graphDepth')).toHaveValue('2');
+    await expect(count).not.toHaveText(around);
+    expect(requests.filter(request => request === 'GET /api/graph/layout')).toHaveLength(1);
+});
+
+test('a link to the whole network opens it, and the station field leads out of it', async ({ page }) => {
+    await offerLayout(page);
+    await page.goto('/graph?view=whole');
+    await expect(page.locator('#graphCaption strong')).toHaveText('Whole network');
+    await expect(page.locator('#graphWhole')).toBeVisible();
+
+    await page.locator('#graphStation').fill(OTHER_NAME);
+    await page.keyboard.press('Enter');
+
+    await expect(page.locator('#graphCaption strong')).toHaveText(OTHER_NAME);
+    await expect(page).toHaveURL(/from=alpha:A4$/);
+});
+
+test('without positions on the server there is no button', async ({ page }) => {
+    await page.route('**/api/graph/layout', route => route.fulfill({ status: 404 }));
+    const answered = page.waitForResponse('**/api/graph/layout');
+
+    await openGraph(page);
+    await (await answered).finished();
+
+    await expect(page.locator('#graphWhole')).toBeHidden();
+});
+
+test('positions of other timetables are not drawn', async ({ page }) => {
+    await offerLayout(page, '0000000000000000');
+    await openGraph(page);
+
+    await page.locator('#graphWhole').click();
+
+    await expect(page.locator('#graphMessage')).toContainText('Reload the page');
+    await expect(page.locator('#graphCaption strong')).toHaveText(START_NAME);
+    await expect(page).toHaveURL(new RegExp(`from=${START_ID}$`));
+});
+
+test('a long legend shows the largest countries and opens to all of them', async ({ page }) => {
+    const countries = ['AT', 'BE', 'CH', 'CZ', 'DE', 'DK', 'ES', 'FR'];
+    await page.route('**/api/graph', route => route.fulfill({
+        headers: { ETag: '"0123456789abcdef"' },
+        json: {
+            stations: countries.map((country, i) => [`alpha:A${i + 1}`, `Station ${i + 1}`, country]),
+            links: countries.slice(1).flatMap((_, i) => [0, i + 1]),
+        },
+    }));
+    await page.goto('/graph?from=alpha:A1');
+    const entries = page.locator('#graphLegend li');
+    const more = page.locator('#graphLegend button');
+    await expect(entries).toHaveCount(6);
+    await expect(more).toContainText('3 more countries');
+
+    await more.press('Enter');
+
+    await expect(entries).toHaveCount(9);
+    await expect(more).toHaveText('Show fewer');
+    await expect(more).toBeFocused();
+    await expect(more).toHaveAttribute('aria-expanded', 'true');
+
+    await more.press('Enter');
+    await expect(entries).toHaveCount(6);
+});
+
 test.describe('on a phone', () => {
     test.use({ viewport: { width: 384, height: 660 }, hasTouch: true, isMobile: true });
 

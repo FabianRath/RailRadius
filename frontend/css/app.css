@@ -1849,6 +1849,25 @@ input[type="number"]::-webkit-inner-spin-button {
     color: var(--muted);
 }
 
+/* All countries of the whole network are more than the view holds */
+.graph-legend.is-open {
+    max-height: 40vh;
+    overflow-y: auto;
+}
+
+.graph-legend-more {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    background: none;
+    border: 0;
+    color: var(--text);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
 .graph-caption {
     padding: 6px 10px;
     background: var(--overlay);
@@ -2371,9 +2390,11 @@ body.legal-page {
 
     /* The other pages' bars have fewer cells */
     .board-bar.graph-bar {
-        grid-template-columns: minmax(0, 1fr) auto auto;
-        grid-template-areas: "from changes count";
+        grid-template-columns: minmax(0, 1fr) auto auto auto;
+        grid-template-areas: "from changes count go";
     }
+
+    .graph-bar .board-go { height: auto; }
 
     .board-bar.landscape-bar {
         grid-template-columns: minmax(0, 1fr) auto;
@@ -2476,6 +2497,17 @@ body.legal-page {
             "network count count"
             "go go go";
     }
+
+    /* The button, once offered, gets a row of its own, so that no station name is cut short beside it */
+    .board-bar.graph-bar {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            "from from"
+            "changes count"
+            "go go";
+    }
+
+    .graph-bar .board-go { height: 40px; }
 
     :root {
         --strip-height: 48px;
@@ -2611,13 +2643,6 @@ body.legal-page {
     .board-field,
     .board-count {
         padding: 6px 12px;
-    }
-
-    .board-bar.graph-bar {
-        grid-template-columns: minmax(0, 1fr) auto;
-        grid-template-areas:
-            "from from"
-            "changes count";
     }
 
     .board-label {

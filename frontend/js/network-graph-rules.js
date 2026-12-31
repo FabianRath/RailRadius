@@ -44,6 +44,18 @@ export function zoomAt(view, x, y, factor, minScale, maxScale) {
     return { ...view, scale, offsetX: x - (x - view.offsetX) * applied, offsetY: y - (y - view.offsetY) * applied };
 }
 
+/**
+ * Where a picture of the canvas of `size`, taken at the view `from`, lies at the view `to`, which is turned the same
+ * way.
+ */
+export function movedPicture(from, to, { width, height }) {
+    const factor = to.scale / from.scale;
+    return {
+        x: to.offsetX - from.offsetX * factor, y: to.offsetY - from.offsetY * factor,
+        width: width * factor, height: height * factor,
+    };
+}
+
 /** The node nearest the layout point (x, y) within `maxDistance`, else -1. */
 export function nearestNode(positions, x, y, maxDistance) {
     let nearest = -1;
@@ -63,6 +75,18 @@ export function nearestNode(positions, x, y, maxDistance) {
 /** The `limit` best-linked of the given nodes, which get a label. */
 export function labelledNodes(nodes, degrees, limit) {
     return nodes.length <= limit ? nodes : nodes.sort((a, b) => degrees[b] - degrees[a]).slice(0, limit);
+}
+
+/**
+ * The nodes to name, in order of priority: the hovered one (`focus`, { node, nodes } with its neighbours) and its
+ * neighbours, else the best-linked of those in view. The hovered one comes first, else `centre`, which is named even
+ * beyond the limit; a part may have no centre (-1).
+ */
+export function labelCandidates(visible, degrees, focus, centre, limit) {
+    const candidates = focus ? [...focus.nodes] : labelledNodes(visible, degrees, limit);
+    const first = focus ? focus.node : centre;
+    if (first >= 0 && !candidates.includes(first)) candidates.push(first);
+    return candidates.sort((a, b) => (b === first) - (a === first) || degrees[b] - degrees[a]);
 }
 
 /** The stations at most `maxDepth` links from `centre`. Returns the nodes, centre first, and the distance reached:
