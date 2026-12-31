@@ -8,10 +8,12 @@
 //! the hash in its head is a checksum of all that follows, so that a damaged file ends with an error.
 
 mod days;
+mod hash;
 mod marks;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
 mod places;
+mod profiles;
 mod trips;
 
 use crate::blocks::{BlockReader, BlockWriter, VarInts};

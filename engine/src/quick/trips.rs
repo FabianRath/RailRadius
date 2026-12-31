@@ -4,13 +4,13 @@
 //! else to the last one that rode the leg. Unpacking numbers profiles and day patterns as first used by the trips in
 //! their own order again, as Java does.
 
-use std::collections::HashMap;
 
-use super::{Numbers, raw, zigzag};
+use super::hash::FastMap;
+use super::profiles::{Legs, NONE, Times, read_profiles, residual, time_code, time_of};
+use super::{Numbers, raw};
 use crate::blocks::{BlockReader, BlockWriter, NewOrKnown, VarInts};
 use crate::data_file::{self, RECENT_PROFILES, time_difference};
 use crate::search::lists::MAX_STOPS;
-use crate::time::SECONDS_PER_MINUTE;
 
 // The blocks of the quick file, in order
 const FIRST_BASE: usize = 0;
@@ -18,17 +18,16 @@ const BASE: usize = 1;
 const PROFILE: usize = 2;
 const DAYS: usize = 3;
 const OTHER_DAYS: usize = 4;
-const FIRST_TIMES: usize = 5;
-const RUN: usize = 6;
-const DWELL: usize = 7;
-const NEW_RUN: usize = 8;
-const NEW_DWELL: usize = 9;
-const BLOCKS: usize = 10;
+pub(super) const FIRST_TIMES: usize = 5;
+pub(super) const RUN: usize = 6;
+pub(super) const DWELL: usize = 7;
+pub(super) const NEW_RUN: usize = 8;
+pub(super) const NEW_DWELL: usize = 9;
+const OTHER_PROFILE: usize = 10;
+const BLOCKS: usize = 11;
 
 // How many of the profiles and day patterns a sequence used last a trip can name by their place
 const SEQUENCE_LIST: usize = 128;
-// A time of a profile where the trip has none (Java's `NO_TIME`)
-const NONE: i32 = i32::MIN;
 
 /// The stop sequences, and which one each trip runs on.
 pub(super) struct Sequences {
@@ -69,8 +68,7 @@ impl Sequences {
             of_trip.push(sequence as u32);
             first_event.push(events);
         }
-        let mut grouped: Vec<u32> = (0..of_trip.len() as u32).collect();
-        grouped.sort_by_key(|&trip| of_trip[trip as usize]);
+        let grouped = by_sequence(&of_trip, starts.len() - 1);
         Ok(Sequences { starts, stations, of_trip, first_event, grouped })
     }
 
@@ -101,17 +99,26 @@ impl Sequences {
             .collect();
         let mut codes: [Numbers; BLOCKS] = Default::default();
         let mut state = State::default();
-        let mut number = HashMap::new();
+        // Each profile's and pattern's number in the quick file, as it first comes there
+        let mut profile_numbers = vec![u32::MAX; profiles.times.len()];
+        let mut next_profile = 0;
+        let mut number = FastMap::default();
         let mut patterns = Vec::new();
         for (trip, _, first) in self.grouped() {
             state.begin(first);
             codes[if first { FIRST_BASE } else { BASE }].put(time_code(bases[trip].wrapping_sub(state.base)));
             state.base = bases[trip];
             let (profile, times) = (profiles.of_trip[trip], &profiles.times[profiles.of_trip[trip] as usize]);
+            let known = profile_numbers[profile as usize];
             if let Some(place) = state.profiles.iter().position(|&other| other == profile) {
-                codes[PROFILE].put(place as u64 + 1);
+                codes[PROFILE].put(place as u64 + 2);
+            } else if known != u32::MAX {
+                codes[PROFILE].put(1);
+                codes[OTHER_PROFILE].put(u64::from(next_profile - known));
             } else {
                 codes[PROFILE].put(0);
+                profile_numbers[profile as usize] = next_profile;
+                next_profile += 1;
                 let stations = self.stations_of(trip);
                 if times.len() != 2 * stations.len() {
                     return Err("A time profile of another length than its trip".to_string());
@@ -153,7 +160,9 @@ impl Sequences {
         }
         let trips = self.of_trip.len();
         let (mut bases, mut trip_profile, mut trip_days) = (vec![0; trips], vec![0; trips], vec![0; trips]);
-        let (mut state, mut profiles, mut pattern_count) = (State::default(), Profiles::default(), 0u32);
+        let (mut state, mut profiles, mut pattern_count) = (State::default(), Times::new(), 0u32);
+        // The profiles in the sequence's list are numbers of `profiles`, not of the trips' own file
+        let mut usual = Vec::new();
         for (trip, _, first) in self.grouped() {
             state.begin(first);
             let code = codes[if first { FIRST_BASE } else { BASE }].next()?;
@@ -162,15 +171,22 @@ impl Sequences {
             trip_profile[trip] = match codes[PROFILE].next()? {
                 0 => {
                     let stations = self.stations_of(trip);
-                    let last = state.profiles.first().map(|&last| &profiles.times[last as usize][..]);
-                    let mut times = Vec::with_capacity(2 * stations.len());
-                    for (usual, block) in state.legs.usual(stations, last) {
-                        times.push(time_of(codes[block].next()?, usual));
+                    let last = state.profiles.first().map(|&last| profiles.get(last));
+                    usual.clear();
+                    usual.extend(state.legs.usual(stations, last));
+                    for &(usual, block) in &usual {
+                        profiles.values.push(time_of(codes[block].next()?, usual));
                     }
-                    state.legs.learn(stations, &times);
-                    profiles.number(times)
+                    let number = profiles.close()?;
+                    state.legs.learn(stations, profiles.get(number));
+                    number
                 }
-                place => *state.profiles.get(place as usize - 1).ok_or("A trip names an unknown time profile")?,
+                1 => {
+                    let below = codes[OTHER_PROFILE].next()?;
+                    let number = (profiles.count() as u64).checked_sub(below).filter(|_| below > 0);
+                    number.ok_or("A trip names an unknown time profile")? as u32
+                }
+                place => *state.profiles.get(place as usize - 2).ok_or("A trip names an unknown time profile")?,
             };
             to_front(&mut state.profiles, trip_profile[trip]);
             trip_days[trip] = match codes[DAYS].next()? {
@@ -196,7 +212,7 @@ impl Sequences {
         for block in codes {
             block.check_all_read()?;
         }
-        let order = self.write_profiles(&profiles.times, &trip_profile, blocks);
+        let order = self.write_profiles(&profiles, &trip_profile, blocks);
         blocks[raw::PROFILE_CODES] = order;
         blocks[raw::TRIP_BASE] = base_differences(&bases);
         write_days(&trip_days, pattern_count, blocks)
@@ -204,17 +220,17 @@ impl Sequences {
 
     /// Writes the profiles, numbered as the trips first use them, and answers each trip's code (Java's
     /// `profileCodes`).
-    fn write_profiles(&self, times: &[Vec<i32>], trip_profile: &[u32], blocks: &mut [Vec<u8>]) -> Vec<u8> {
+    fn write_profiles(&self, profiles: &Times, trip_profile: &[u32], blocks: &mut [Vec<u8>]) -> Vec<u8> {
         let mut differences = Numbers::default();
         let mut codes = Numbers::default();
-        let mut number = vec![u32::MAX; times.len()];
+        let mut number = vec![u32::MAX; profiles.count()];
         let mut recent = vec![Vec::new(); self.starts.len() - 1];
         let mut next = 0;
         for (&sequence, &profile) in self.of_trip.iter().zip(trip_profile) {
             let new = number[profile as usize] == u32::MAX;
             if new {
                 number[profile as usize] = next;
-                for &time in &times[profile as usize] {
+                for &time in profiles.get(profile) {
                     differences.put(if time == NONE { 0 } else { time_code(time) + 1 });
                 }
             }
@@ -304,103 +320,20 @@ fn to_front(list: &mut Vec<u32>, value: u32) {
     list.truncate(SEQUENCE_LIST);
 }
 
-/// The run and the dwell of the last new profile that rode from a station to the next.
-#[derive(Default)]
-struct Legs(HashMap<(u32, u32), (i32, i32)>);
-
-impl Legs {
-    /// What each time of a new profile is likely to be, and the block its difference to that goes to: as in the
-    /// sequence's last profile, or else as the last one that rode the leg.
-    fn usual(&self, stations: &[u32], last: Option<&[i32]>) -> impl Iterator<Item = (i32, usize)> {
-        let last = last.filter(|last| last.len() == 2 * stations.len());
-        (0..2 * stations.len()).map(move |time| {
-            let (stop, departure) = (time / 2, time % 2 == 1);
-            if stop == 0 {
-                return (if departure { 0 } else { NONE }, FIRST_TIMES);
-            }
-            if departure && stop + 1 == stations.len() {
-                return (NONE, FIRST_TIMES);
-            }
-            let known = last.map(|last| last[time]).or_else(|| {
-                let leg = self.0.get(&(stations[stop - 1], stations[stop]))?;
-                Some(if departure { leg.1 } else { leg.0 })
-            });
-            match known {
-                Some(usual) => (usual, if departure { DWELL } else { RUN }),
-                None => (NONE, if departure { NEW_DWELL } else { NEW_RUN }),
-            }
-        })
+/// The trips by sequence, those of one in their own order: counted, then each put at its sequence's next place.
+fn by_sequence(of_trip: &[u32], sequences: usize) -> Vec<u32> {
+    let mut next = vec![0; sequences];
+    of_trip.iter().for_each(|&sequence| next[sequence as usize] += 1);
+    let mut start = 0;
+    for place in &mut next {
+        start += std::mem::replace(place, start);
     }
-
-    fn learn(&mut self, stations: &[u32], times: &[i32]) {
-        for stop in 1..stations.len() {
-            let leg = self.0.entry((stations[stop - 1], stations[stop])).or_default();
-            leg.0 = times[2 * stop];
-            if stop + 1 < stations.len() {
-                leg.1 = times[2 * stop + 1];
-            }
-        }
+    let mut grouped = vec![0; of_trip.len()];
+    for (trip, &sequence) in of_trip.iter().enumerate() {
+        grouped[next[sequence as usize] as usize] = trip as u32;
+        next[sequence as usize] += 1;
     }
-}
-
-/// A time as told against the usual one: 0 if it is that, 1 if there is none, else its difference plus 2.
-fn residual(time: i32, usual: i32) -> u64 {
-    if time == usual {
-        0
-    } else if time == NONE {
-        1
-    } else {
-        time_code(time.wrapping_sub(if usual == NONE { 0 } else { usual })) + 2
-    }
-}
-
-fn time_of(residual: u64, usual: i32) -> i32 {
-    match residual {
-        0 => usual,
-        1 => NONE,
-        code => time_difference((code - 2) as u32).wrapping_add(if usual == NONE { 0 } else { usual }),
-    }
-}
-
-/// Java's `BrowserTripTimes.code`: whole minutes as an even number, seconds as an odd one.
-fn time_code(seconds: i32) -> u64 {
-    if seconds % SECONDS_PER_MINUTE == 0 {
-        zigzag(seconds / SECONDS_PER_MINUTE) << 1
-    } else {
-        zigzag(seconds) << 1 | 1
-    }
-}
-
-/// The distinct time profiles, and each trip's.
-#[derive(Default)]
-struct Profiles {
-    times: Vec<Vec<i32>>,
-    of_trip: Vec<u32>,
-    known: HashMap<Vec<i32>, u32>,
-}
-
-impl Profiles {
-    fn number(&mut self, times: Vec<i32>) -> u32 {
-        *self.known.entry(times).or_insert_with_key(|times| {
-            self.times.push(times.clone());
-            self.times.len() as u32 - 1
-        })
-    }
-}
-
-fn read_profiles(sequence_start: &[u32], blocks: &[&[u8]]) -> Result<Profiles, String> {
-    let differences = blocks[raw::DIFFERENCES];
-    let read = data_file::profiles(sequence_start, blocks[raw::TRIP_SEQUENCE], blocks[raw::PROFILE_CODES],
-                                   differences)?;
-    // A profile's numbers end where the next one's begin
-    let starts: Vec<usize> = read.starts.iter().map(|&start| (start >> 1) as usize).chain([differences.len()]).collect();
-    let times = starts.windows(2).map(|bounds| {
-        let mut codes = VarInts::new(&differences[bounds[0]..bounds[1]]);
-        std::iter::from_fn(|| codes.has_next().then(|| codes.next()))
-            .map(|code| code.map(|code| if code == 0 { NONE } else { time_difference((code - 1) as u32) }))
-            .collect::<Result<Vec<_>, _>>()
-    }).collect::<Result<_, _>>()?;
-    Ok(Profiles { times, of_trip: read.trip_profile, known: HashMap::new() })
+    grouped
 }
 
 /// Each trip's first time, from its difference to the trip's before.

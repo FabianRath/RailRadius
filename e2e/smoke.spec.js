@@ -361,6 +361,29 @@ test('a search whose helper thread stops goes to the server at once', async ({ p
     expect(seen.browser).toBe(0);
 });
 
+test('a damaged data file leaves the searches to the server', async ({ page }) => {
+    const seen = watchSearches(page);
+    await page.context().route('**/api/browser-data/*.bin', async route => {
+        const response = await route.fetch();
+        const file = await response.body();
+        file[file.length - 1] ^= 1;
+        // The body comes unzipped, so no encoding any more
+        const headers = { ...response.headers() };
+        delete headers['content-encoding'];
+        delete headers['content-length'];
+        await route.fulfill({ status: 200, headers, body: file });
+    });
+    const failed = page.waitForEvent('console', message => message.text().includes('its checksum is another'));
+    await openPage(page);
+    await failed;
+
+    await searchFromStart(page);
+    await expectStationsReached(page);
+
+    expect(seen.stream).toBeGreaterThan(0);
+    expect(seen.browser).toBe(0);
+});
+
 test('a search the browser engine has outdated data for goes to the server', async ({ page }) => {
     const loaded = engineLoaded(page);
     const seen = watchSearches(page);
