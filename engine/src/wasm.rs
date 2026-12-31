@@ -1,49 +1,18 @@
 //! The engine's WebAssembly interface, which `engine/js/engine.js` wraps for the page and Node. Strings go in as
-//! UTF-8 the page writes into memory from [`alloc`]; text comes back in the output buffer ([`output_ptr`],
-//! [`output_len`]). A function answers -1 on an error, its message then in the output buffer. A panic reports its
-//! message through the imported `panicked` before the module traps.
+//! UTF-8, and text comes back, as `wasm_io` says.
 
 use std::cell::RefCell;
-use std::sync::Once;
 
 use crate::engine::{Engine, Options, grow_memory};
-
+use crate::wasm_io::{answer as answer_bytes, taken};
 #[link(wasm_import_module = "engine")]
 unsafe extern "C" {
     /// Hands the page a round's newly shown stations as rows of four numbers (`Scratch::rows`).
     fn on_round(ptr: *const u32, len: usize);
-    fn panicked(ptr: *const u8, len: usize);
 }
-
-const ERROR: i32 = -1;
-static PANIC_HOOK: Once = Once::new();
 
 thread_local! {
     static ENGINE: RefCell<Engine> = RefCell::new(Engine::default());
-    static OUTPUT: RefCell<String> = const { RefCell::new(String::new()) };
-}
-
-/// Room for `len` bytes the page writes a string or file into; the call it is passed to frees it.
-#[unsafe(no_mangle)]
-pub extern "C" fn alloc(len: usize) -> *mut u8 {
-    PANIC_HOOK.call_once(|| {
-        std::panic::set_hook(Box::new(|info| {
-            let message = info.to_string();
-            // SAFETY: the page reads the message from memory before the module traps
-            unsafe { panicked(message.as_ptr(), message.len()) }
-        }));
-    });
-    Box::into_raw(vec![0u8; len].into_boxed_slice()).cast()
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn output_ptr() -> *const u8 {
-    OUTPUT.with_borrow(|output| output.as_ptr())
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn output_len() -> usize {
-    OUTPUT.with_borrow(String::len)
 }
 
 /// Takes this much memory ahead, for all later calls; answers whether the browser gave it.
@@ -103,23 +72,8 @@ pub extern "C" fn stations() -> i32 {
     answer(ENGINE.with_borrow_mut(Engine::stations).map(|json| (0, json)))
 }
 
-/// The value, with its text in the output buffer; or [`ERROR`], with the message there.
 fn answer(result: Result<(i32, String), String>) -> i32 {
-    let (value, output) = match result {
-        Ok(answer) => answer,
-        Err(message) => (ERROR, message),
-    };
-    OUTPUT.with_borrow_mut(|buffer| *buffer = output);
-    value
-}
-
-/// The bytes the page wrote into memory from [`alloc`], which this frees when done.
-///
-/// # Safety
-/// As [`load`].
-unsafe fn taken(ptr: *mut u8, len: usize) -> Box<[u8]> {
-    // SAFETY: alloc made exactly this slice, and the page passes it to one call only
-    unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(ptr, len)) }
+    answer_bytes(result.map(|(value, output)| (value, output.into_bytes())))
 }
 
 /// # Safety
