@@ -18,6 +18,11 @@ async function request(path, init = {}, alsoAccepted = null) {
     return response;
 }
 
+/** The content version an answer's ETag names, null if it names none. */
+function versionOf(response) {
+    return response.headers.get('ETag')?.match(CONTENT_VERSION)?.[0] ?? null;
+}
+
 async function requestJson(path, init = {}) {
     return (await request(path, init)).json();
 }
@@ -84,9 +89,23 @@ export function fetchStation(stationId) {
     return requestJson(`/api/stations/${encodeURIComponent(stationId)}`);
 }
 
-/** The stations of the served graph and the links between them, as graph-page-rules' parseGraph reads them (#466). */
-export function fetchNetworkGraph() {
-    return requestJson('/api/graph');
+/**
+ * The stations of the served graph and the links between them, as graph-page-rules' parseGraph reads them (#466), with
+ * the answer's content version.
+ */
+export async function fetchNetworkGraph() {
+    const response = await request('/api/graph');
+    return { ...await response.json(), version: versionOf(response) };
+}
+
+/** Whether the server has positions of the whole network (#489), without loading them. */
+export async function hasGraphLayout() {
+    return (await request('/api/graph/layout', { method: 'HEAD' }, HTTP_NOT_FOUND)).ok;
+}
+
+/** The positions of the whole network's stations and the version of the graph they belong to. */
+export function fetchGraphLayout() {
+    return requestJson('/api/graph/layout');
 }
 
 /** The landscape's files (#464), each with its path; null while there are none (HTTP 404). */
@@ -137,8 +156,7 @@ export function fetchStationNames(language, untimed = false) {
 export async function fetchStationLabels(region = null) {
     const response = await request(region ? `/api/station-labels?${new URLSearchParams({ region })}`
         : '/api/station-labels');
-    const version = response.headers.get('ETag')?.match(CONTENT_VERSION)?.[0] ?? null;
-    return { version, labels: await response.json() };
+    return { version: versionOf(response), labels: await response.json() };
 }
 
 /** One reachable station with its journey; params are the stream's plus targetId. */
