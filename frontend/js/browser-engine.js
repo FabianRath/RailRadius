@@ -213,16 +213,19 @@ function optionsOf(params) {
 
 function startWorker() {
     const started = new Worker(new URL('./engine-worker.js', import.meta.url), { type: 'module' });
-    started.onmessage = onWorkerMessage;
+    started.onmessage = event => {
+        if (event.data.type === 'helper') watchHelper(started, event.data.port);
+        else onWorkerMessage(event);
+    };
     // The engine failed to load (not built, no WebAssembly) or the worker crashed, e.g. out of memory
     started.onerror = event => giveUp(new Error(event.message || 'The browser engine stopped'));
     return started;
 }
 
 /**
- * An engine failure (out of memory, an error in the search, no answer within timeoutMs) gives the rest of the visit
- * to the server; a worker stopped on purpose (stopWorker) is no failure, nor is a download that failed. Without
- * timeoutMs it waits as long as it takes: a load's download depends on the connection.
+ * An engine failure (out of memory, an error in the search, a helper that stopped, no answer within timeoutMs) gives
+ * the rest of the visit to the server; a worker stopped on purpose (stopWorker) is no failure, nor is a download that
+ * failed. Without timeoutMs it waits as long as it takes: a load's download depends on the connection.
  */
 async function callEngine(request, onRound = () => {}, timeoutMs = null) {
     const caller = worker;
@@ -239,6 +242,13 @@ async function callEngine(request, onRound = () => {}, timeoutMs = null) {
         if (worker === caller && !error.download) giveUp(error);
         throw error;
     }
+}
+
+/** Gives up as soon as a helper of the worker stops, as its engine would wait for that helper forever (#473). */
+function watchHelper(ofWorker, port) {
+    port.onmessage = ({ data }) => {
+        if (worker === ofWorker) giveUp(new Error(`A helper of the browser engine stopped: ${data}`));
+    };
 }
 
 function onWorkerMessage({ data }) {

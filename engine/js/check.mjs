@@ -5,6 +5,9 @@
 // (<combination>.<region>.theoretical.txt, #280) and for the live one over the whole timetable (.all, #274). This runs
 // each snapshot's searches in the compiled engine as the page does (search, rides, #12), in each network mode and
 // horizon, and checks they show each station once, with the rides of its first path within the max journey time.
+// It does so twice: on several threads, and as in a browser that refuses the memory these take ahead, where the engine
+// must go on without helpers. On several threads the memory must not be able to grow once the helpers are there (#473):
+// gtfs-mini is too small to give them work, so that it did not grow in these searches would prove nothing.
 // Usage: node check.mjs <engine dir> <check dir>
 import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -26,10 +29,13 @@ const MAX_WAIT_MINUTES = 180;
 // No limit, and one that leaves out some paths
 const MAX_JOURNEY_MINUTES = [NO_JOURNEY_LIMIT_MINUTES, 60];
 
+// So that the engine wants helpers on any machine
+const PROCESSORS = 8;
+// 128 MiB: enough for gtfs-mini, less than the engine takes before it starts a helper
+const REFUSING_BROWSER_PAGES = 2_048;
+
 const [engineDir, checkDir] = process.argv.slice(2).map(dir => resolve(dir));
 const { load } = await import(pathToFileURL(join(engineDir, "engine.js")).href);
-const { exports: engine } = await load(readFileSync(join(engineDir, "search.wasm")),
-    { startHelper: startNodeHelper(engineDir) });
 
 const combinations = readdirSync(checkDir).filter(name => name.endsWith(".bin"))
     .map(name => name.slice(0, -".bin".length)).sort();
@@ -37,32 +43,74 @@ if (combinations.length === 0) {
   console.error(`Nothing to check in ${checkDir}: run the backend tests first`);
   process.exit(1);
 }
+Object.defineProperty(navigator, "hardwareConcurrency", { value: PROCESSORS });
+let engine;
 let failures = 0;
-for (const combination of combinations) {
-  for (const { mode, horizon, infix } of NETWORK_MODES) {
-    const want = readFileSync(join(checkDir, `${combination}${infix}.txt`), "utf8").split("\n");
-    // The snapshot pins today, which decides the running days
-    engine.load(new Int8Array(readFileSync(join(checkDir, `${combination}.bin`))),
-        want[0].slice(TODAY_PREFIX.length));
-    const stations = JSON.parse(engine.stations());
-    const searches = sections(want);
-    const unknown = unknownStationDiff(searches[0].start, mode, horizon);
-    const upwards = searches.flatMap(section => MAX_JOURNEY_MINUTES.map(limit => ({ section, limit })));
-    // Downwards with one limit at a time, the engine answers from its last search
-    const downwards = MAX_JOURNEY_MINUTES.flatMap(limit => searches.toReversed().map(section => ({ section, limit })));
-    const diff = unknown ?? [...upwards, ...downwards]
-        .map(({ section, limit }) => searchDiff(section, limit, mode, horizon, stations)).find(found => found);
-    if (diff) {
-      failures++;
-      console.log(`DIFF ${combination} ${mode} ${horizon}: ${diff}`);
-    } else {
-      console.log(`OK   ${combination} ${mode} ${horizon}: ${want.length} lines`);
-    }
+const several = await startEngine();
+if (several.threads === 1 || canGrow(several.memory)) {
+  failures++;
+  console.log(`DIFF the memory can grow while helpers run, or none runs: ${several.threads} threads`);
+}
+checkCombinations("");
+const refused = await startEngine({ maximum: REFUSING_BROWSER_PAGES });
+if (refused.threads !== 1) {
+  failures++;
+  console.log(`DIFF ${refused.threads} threads in a browser that refuses the memory`);
+}
+checkCombinations(" without helpers");
+console.log(failures === 0 ? "The browser engine shows what the server shows" : `${failures} checks failed`);
+process.exit(failures === 0 ? 0 : 1);
+
+/** Loads the engine; answers its threads and its memory, which is made with these limits in place of its own. */
+async function startEngine(limits) {
+  const { Memory } = WebAssembly;
+  let memory;
+  WebAssembly.Memory = function (descriptor) {
+    memory = new Memory({ ...descriptor, ...limits });
+    return memory;
+  };
+  const { exports, threads } = await load(readFileSync(join(engineDir, "search.wasm")),
+      { startHelper: startNodeHelper(engineDir) });
+  WebAssembly.Memory = Memory;
+  engine = exports;
+  return { threads, memory };
+}
+
+function canGrow(memory) {
+  try {
+    memory.grow(1);
+    return true;
+  } catch {
+    return false;
   }
 }
-console.log(failures === 0 ? "The browser engine shows what the server shows"
-    : `${failures} of ${combinations.length * NETWORK_MODES.length} combinations and modes differ`);
-process.exit(failures === 0 ? 0 : 1);
+
+function checkCombinations(how) {
+  for (const combination of combinations) {
+    for (const networkMode of NETWORK_MODES) checkCombination(combination, networkMode, how);
+  }
+}
+
+function checkCombination(combination, { mode, horizon, infix }, how) {
+  const want = readFileSync(join(checkDir, `${combination}${infix}.txt`), "utf8").split("\n");
+  // The snapshot pins today, which decides the running days
+  engine.load(new Int8Array(readFileSync(join(checkDir, `${combination}.bin`))),
+      want[0].slice(TODAY_PREFIX.length));
+  const stations = JSON.parse(engine.stations());
+  const searches = sections(want);
+  const unknown = unknownStationDiff(searches[0].start, mode, horizon);
+  const upwards = searches.flatMap(section => MAX_JOURNEY_MINUTES.map(limit => ({ section, limit })));
+  // Downwards with one limit at a time, the engine answers from its last search
+  const downwards = MAX_JOURNEY_MINUTES.flatMap(limit => searches.toReversed().map(section => ({ section, limit })));
+  const diff = unknown ?? [...upwards, ...downwards]
+      .map(({ section, limit }) => searchDiff(section, limit, mode, horizon, stations)).find(found => found);
+  if (diff) {
+    failures++;
+    console.log(`DIFF ${combination} ${mode} ${horizon}${how}: ${diff}`);
+  } else {
+    console.log(`OK   ${combination} ${mode} ${horizon}${how}: ${want.length} lines`);
+  }
+}
 
 /** A station the file lacks, as the page's labels may name one: a search from it finds nothing, it has no rides. */
 function unknownStationDiff(knownStart, networkMode, horizon) {

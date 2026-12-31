@@ -331,6 +331,36 @@ test('the changes go up to 10, which a phone shows whole', async ({ page }) => {
     await expectNoWiderThanTheScreen(page);
 });
 
+test('a search whose helper thread stops goes to the server at once', async ({ page }) => {
+    const seen = watchSearches(page);
+    const warnings = [];
+    page.on('console', message => { if (message.type() === 'warning') warnings.push(message.text()); });
+    // The mini data is too small for the helpers to get work, so this engine hands one a thread that isn't there, which
+    // stops it as an error in a search would, and waits for it forever
+    await page.route('**/engine/engine.js', async route => {
+        const response = await route.fetch();
+        const loader = await response.text();
+        const ready = 'wasm.use_threads(threads);';
+        expect(loader).toContain(ready);
+        await route.fulfill({ response, body: loader.replace(ready, `${ready}
+            wasm = { ...wasm, search() {
+                helpers.spawn(0);
+                Atomics.wait(new Int32Array(memory.buffer), 0, 0);
+            } };`).replace('const { exports: wasm } =', 'let { exports: wasm } =') });
+    });
+    const loaded = engineLoaded(page);
+    await openPage(page);
+    await loaded;
+
+    await searchFromStart(page);
+    // Within expect's 5 s, not the 30 s an engine may take
+    await expectStationsReached(page);
+
+    expect(warnings.join()).toContain('A helper of the browser engine stopped');
+    expect(seen.stream).toBeGreaterThan(0);
+    expect(seen.browser).toBe(0);
+});
+
 test('a search the browser engine has outdated data for goes to the server', async ({ page }) => {
     const loaded = engineLoaded(page);
     const seen = watchSearches(page);
