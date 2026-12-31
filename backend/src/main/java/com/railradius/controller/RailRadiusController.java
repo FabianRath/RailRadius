@@ -247,12 +247,15 @@ public class RailRadiusController {
     /**
      * Station ID → its name in the interface language {@code lang}, for each station whose name differs there
      * (#205): city names translated, names without Latin letters romanized. Built once per served graph and sent like
-     * the station labels.
+     * the station labels. With {@code untimed} those of the stations that only lines without timetable serve instead
+     * (#297), which only the network reach shows.
      */
     @GetMapping("/station-names")
     public ResponseEntity<byte[]> stationNames(@RequestParam(defaultValue = "") String lang,
+            @RequestParam(defaultValue = "false") boolean untimed,
             @RequestHeader(value = HttpHeaders.ACCEPT_ENCODING, defaultValue = "") String acceptEncoding) {
-        return jsonFileResponse(servedSummaries.stationNames(lang), acceptEncoding);
+        return jsonFileResponse(untimed ? servedSummaries.untimedStationNames(lang)
+                : servedSummaries.stationNames(lang), acceptEncoding);
     }
 
     /**

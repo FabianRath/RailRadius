@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import { isUpdatingTimetables } from './server-status.js';
 import { t } from './i18n.js';
 import { pickExampleStation } from './home-country.js';
-import { stationName } from './station-names.js';
+import { stationName, untimedStationNamesSettled } from './station-names.js';
 import { readQuery } from './query-form.js';
 import { requestModeOf } from './query.js';
 import { bestMatch, isSearchable } from './search-rules.js';
@@ -187,7 +187,9 @@ async function runSearch(query) {
         return [];
     }
     try {
-        const stations = await searchStations(query, requestModeOf(readQuery()));
+        // The network reach's matches are written with their names, which may still be loading
+        const [stations] = await Promise.all([
+            searchStations(query, requestModeOf(readQuery())), untimedStationNamesSettled()]);
         // During a reload the index is empty; the notice explains that better than "No stations found"
         const updating = stations.length === 0 && await isUpdatingTimetables();
         if (search !== latestSearch) return null;

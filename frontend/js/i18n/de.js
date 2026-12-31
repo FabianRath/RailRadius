@@ -67,7 +67,7 @@ export default {
     'landscape.title': 'Landschaft',
     'landscape.find': 'Bahnhof',
     'landscape.height': 'Höhe der Berge',
-    'landscape.whole': 'Ganze Karte',
+    'landscape.whole': 'Übersicht',
     'landscape.scale': 'Züge pro Tag',
     'landscape.map': '3D-Karte des Zugverkehrs in Europa: Je höher der Berg, desto mehr Züge am Tag.',
     'landscape.north': 'Karte nach Norden drehen',
