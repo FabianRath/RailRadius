@@ -36,3 +36,12 @@ test('the base style loses its clutter and keeps the rail and the names to find 
 
     assert.deepEqual(shown.layers.map(layer => layer.id), kept);
 });
+
+test('the base style asks for no sprite, and its cities for no icon', () => {
+    const city = { id: 'place_city', type: 'symbol', layout: { 'icon-image': 'circle-11', 'text-size': 10 } };
+
+    const shown = boardStyle({ ...style(city), sprite: 'https://tiles.example/sprites/ofm' });
+
+    assert.equal('sprite' in shown, false);
+    assert.deepEqual(shown.layers[0].layout, { 'text-size': 10 });
+});
