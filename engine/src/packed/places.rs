@@ -224,7 +224,10 @@ impl Places {
         if has {
             if self.last_placed == usize::MAX {
                 // The first one anywhere on Earth
-                row = m.even(i64::from(row).wrapping_add(HALF_ROWS) as u64, 2 * HALF_ROWS as u64) as i32 - HALF_ROWS as i32;
+                row = m.even(
+                    i64::from(row).wrapping_add(HALF_ROWS) as u64,
+                    2 * HALF_ROWS as u64,
+                ) as i32 - HALF_ROWS as i32;
                 column = m.even(i64::from(column).wrapping_add(HALF_COLUMNS) as u64, 2 * HALF_COLUMNS as u64) as i32
                     - HALF_COLUMNS as i32;
             } else {
@@ -238,7 +241,9 @@ impl Places {
         self.add(row, column, ring);
     }
 
-    fn patch<B: Bits>(&self, m: &mut Model<B>, mut row: i32, mut column: i32, base: usize, way: Option<Way>, start: bool)
+    fn patch<B: Bits>(
+        &self, m: &mut Model<B>, mut row: i32, mut column: i32, base: usize, way: Option<Way>, start: bool,
+    )
             -> (i32, i32, usize) {
         let ahead = way.map_or((1.0, 0.0), |way| (way.x / way.length, way.y / way.length));
         let (mut ring, mut sector) = if B::UNPACKS { (0, 0) } else { self.ring_and_sector(row, column, base, ahead) };
@@ -360,7 +365,9 @@ impl Patch {
     /// Whether the grid point is in it; packing only.
     fn has(&self, row: i32, column: i32) -> bool {
         let (low, high) = self.rows();
-        (low..high).contains(&(row - self.row)) && self.columns(row - self.row).iter().any(|&(from, to)| (from..to).contains(&column))
+        (low..high).contains(&(row - self.row)) && self.columns(row - self.row).iter().any(
+            |&(from, to)| (from..to).contains(&column)
+        )
     }
 
     /// Codes one of its points, all as likely: a block of rows by the points of its middle row, the row, the column.
@@ -378,11 +385,18 @@ impl Patch {
         let place = row.wrapping_sub(self.row + low);
         let blocks = (high - low - 1) / block + 1;
         // One more, as a block without points in its middle may have some at its edge
-        let first = low + block * sums(m, blocks, place / block, &|i| 1 + self.count(low + i * block + block / 2) * block as u64);
+        let first = low + block * sums(
+            m,
+            blocks,
+            place / block,
+            &|i| 1 + self.count(low + i * block + block / 2) * block as u64,
+        );
         let above = first + sums(m, block, place % block, &|i| self.count(first + i));
         let [one, other] = self.columns(above);
         let points = (one.1 - one.0) as u64;
-        let index = if (one.0..one.1).contains(&column) { (column - one.0) as u64 } else { points.wrapping_add(column.wrapping_sub(other.0) as u64) };
+        let index = if (one.0..one.1).contains(&column) {
+            (column - one.0) as u64
+        } else { points.wrapping_add(column.wrapping_sub(other.0) as u64) };
         let index = m.even(index, self.count(above).max(1));
         (self.row + above, if index < points { one.0 + index as i32 } else { other.0 + (index - points) as i32 })
     }

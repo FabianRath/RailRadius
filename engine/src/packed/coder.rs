@@ -211,7 +211,7 @@ pub fn among(context: u32, number: u32) -> (u32, u32) {
 
 /// A context of several numbers.
 macro_rules! context {
-    ($first:expr $(, $rest:expr)*) => {{
+    ($first:expr $(, $rest:expr)* $(,)?) => {{
         #[allow(unused_mut)]
         let mut hashed = $crate::packed::coder::hash(0x1234_5678, $first as u32);
         $(hashed = $crate::packed::coder::hash(hashed, $rest as u32);)*
@@ -360,8 +360,13 @@ impl<B: Bits> Model<B> {
                 met |= u32::from(seen[lane].times > 0) << (g * LANES + lane);
                 often |= u32::from(seen[lane].times > 3) << (g * LANES + lane);
             }
-            let odds = |Seen { one, times, .. }: Seen| self.stretch[usize::from(one >> 4)] * self.confidence[usize::from(times)];
-            let after = |past: usize| self.stretch[usize::from(self.past_odds[past % (KINDS * MAX_CONTEXTS * 256)] >> 4)];
+            let odds = |Seen {
+                one,
+                times,
+                ..
+            }: Seen| self.stretch[usize::from(one >> 4)] * self.confidence[usize::from(times)];
+            let after =
+                |past: usize| self.stretch[usize::from(self.past_odds[past % (KINDS * MAX_CONTEXTS * 256)] >> 4)];
             inputs[g] = [seen.map(odds), pasts[g].map(after)];
         }
         // The last contexts are the most special ones by convention: the last one that was met, and whether often
@@ -375,10 +380,14 @@ impl<B: Bits> Model<B> {
         let mut sums = [0f32; LANES];
         for set in sets {
             if self.set_steps[set] == 0 {
-                self.weights[set].0[..groups].fill([[0.25 / (groups * LANES) as f32; LANES], [0.25 / (groups * LANES) as f32; LANES]]);
+                self.weights[set].0[..groups].fill(
+                    [[0.25 / (groups * LANES) as f32; LANES], [0.25 / (groups * LANES) as f32; LANES]]
+                );
             }
             for (weights, inputs) in self.weights[set].0[..groups].iter().zip(&inputs[..groups]) {
-                for lane in 0..LANES { sums[lane] += weights[0][lane] * inputs[0][lane] + weights[1][lane] * inputs[1][lane]; }
+                for lane in 0..LANES {
+                    sums[lane] += weights[0][lane] * inputs[0][lane] + weights[1][lane] * inputs[1][lane];
+                }
             }
         }
         // In steps of 1/128
@@ -462,7 +471,9 @@ impl<B: Bits> Model<B> {
         let digits = if B::UNPACKS { 0 } else { 32 - value.leading_zeros() };
         let mut lines = self.lines_of(kind, 0, contexts);
         let mut length = 1;
-        while self.decide_on(kind, &lines, (length - 1) % NODES_IN_LINE + 1, length.min(31), u32::from(length < digits), choice) == 1 {
+        while self.decide_on(
+            kind, &lines, (length - 1) % NODES_IN_LINE + 1, length.min(31), u32::from(length < digits), choice,
+        ) == 1 {
             length += 1;
             if length % (LINE as u32 - 1) == 1 { lines = self.lines_of(kind, length / (LINE as u32 - 1), contexts); }
         }
@@ -498,7 +509,9 @@ impl<B: Bits> Model<B> {
     /// the two next ones; seven nodes in a row share a line (see [`in_lines`]). way: the decisions, the first one
     /// highest, when packing.
     #[inline(never)]
-    pub fn leaf(&mut self, kind: usize, nodes: &[[u32; 2]], way: u32, mut length: u32, contexts: &[u32], choice: u32) -> u32 {
+    pub fn leaf(
+        &mut self, kind: usize, nodes: &[[u32; 2]], way: u32, mut length: u32, contexts: &[u32], choice: u32,
+    ) -> u32 {
         let mut node = 0;
         let mut lines = NO_LINES;
         let mut group = u32::MAX;

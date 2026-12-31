@@ -3,7 +3,8 @@
 //! both ways: with a packing [`Model`] it writes its columns, with an unpacking one it fills them in, so the two can't
 //! drift apart. [`unpack`] answers what [`quick::unpack`](crate::quick::unpack) answers for the same timetable.
 //!
-//! The file: magic, the columns' format version and the models' version, a checksum of the unpacked file, how many groups the trips are in,
+//! The file: magic, the columns' format version and the models' version, a checksum of the unpacked file, how many
+//! groups the trips are in,
 //! per group where its sequences end, per stream its length, then the streams: the stop sequences with the stations'
 //! places, the stations' texts, and each group's times and days.
 //!

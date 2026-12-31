@@ -41,7 +41,9 @@ pub fn quality<B: Bits>(m: &mut Model<B>, c: &mut Timetable) {
 /// days in the file as any feed asks for are regular.
 const ENOUGH_DAYS: u32 = 8;
 
-pub fn rare<B: Bits>(m: &mut Model<B>, c: &mut Timetable, departures: &ByStation, starts: &[usize], patterns: &Patterns) {
+pub fn rare<B: Bits>(
+    m: &mut Model<B>, c: &mut Timetable, departures: &ByStation, starts: &[usize], patterns: &Patterns,
+) {
     let events = starts[starts.len() - 1];
     let is_rare = bits(&c.rare, if B::UNPACKS { 0 } else { events });
     let mut rare = vec![0u64; events.div_ceil(64)];
@@ -62,7 +64,13 @@ pub fn rare<B: Bits>(m: &mut Model<B>, c: &mut Timetable, departures: &ByStation
                 let trip = trip_of(ride);
                 let contexts = [context!(feed(ride), count), context!(feed(ride), count, before[trip]),
                     context!(feed(ride), pattern(ride)), context!(before[trip], count, at_once.len())];
-                let is = m.decide(RARE, 1, u32::from(!B::UNPACKS && has(&is_rare, starts[trip] + stop_of(ride))), &contexts, count);
+                let is = m.decide(
+                    RARE,
+                    1,
+                    u32::from(!B::UNPACKS && has(&is_rare, starts[trip] + stop_of(ride))),
+                    &contexts,
+                    count,
+                );
                 for &other in at_once.iter().filter(|&&other| feed(other) == feed(ride)) {
                     before[trip_of(other)] = is as u8;
                     let event = starts[trip_of(other)] + stop_of(other);
@@ -72,7 +80,9 @@ pub fn rare<B: Bits>(m: &mut Model<B>, c: &mut Timetable, departures: &ByStation
         }
     }
     // Where the rule is another one than thought here
-    let wrong: Vec<usize> = if B::UNPACKS { Vec::new() } else { (0..events).filter(|&event| has(&rare, event) != has(&is_rare, event)).collect() };
+    let wrong: Vec<usize> = if B::UNPACKS {
+        Vec::new()
+    } else { (0..events).filter(|&event| has(&rare, event) != has(&is_rare, event)).collect() };
     let count = m.number(COUNT, wrong.len() as u32, &[5], 5) as usize;
     let mut event = 0;
     for i in 0..count {
@@ -105,7 +115,8 @@ pub fn access<B: Bits>(m: &mut Model<B>, c: &mut Timetable, starts: &[usize]) {
             let end = trip + c.trip_sequence[trip..].iter().take_while(|&&other| other == sequence).count();
             let any = !B::UNPACKS && (starts[trip]..starts[end]).any(|event| has(truth, event));
             let (first, last) = (stops[0], stops[stops.len() - 1]);
-            let contexts = [context!(kind, feed, any_before), context!(kind, any_before & 3), context!(kind, feed, first),
+            let contexts =
+                [context!(kind, feed, any_before), context!(kind, any_before & 3), context!(kind, feed, first),
                 context!(kind, feed, last)];
             let any = m.decide(ACCESS, 1, any.into(), &contexts, kind as u32);
             any_before = (any_before << 1 | any) & 15;
@@ -128,7 +139,11 @@ pub fn access<B: Bits>(m: &mut Model<B>, c: &mut Timetable, starts: &[usize]) {
                     let is_above = u32::from(above(told, i));
                     if same { last = is_above; } else {
                         let place = i.min(2) * 4 + (stops.len() - 1 - i).min(2);
-                        let contexts = [context!(kind, place, last), context!(kind, feed, place, last), context!(kind, stop, is_above), context!(kind, is_above, last, place), context!(kind, feed, stop, place)];
+                        let contexts = [
+                            context!(kind, place, last), context!(kind, feed, place, last),
+                            context!(kind, stop, is_above), context!(kind, is_above, last, place),
+                            context!(kind, feed, stop, place),
+                        ];
                         last = m.decide(STOP, 1, has(truth, from + i).into(), &contexts, kind as u32);
                     }
                     told[(from + i) / 64] |= u64::from(last) << ((from + i) % 64);

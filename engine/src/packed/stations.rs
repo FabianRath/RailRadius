@@ -48,7 +48,10 @@ pub fn code<B: Bits>(m: &mut Model<B>, c: &mut Timetable) {
 
 #[allow(clippy::too_many_arguments)]
 #[inline(never)]
-fn station<B: Bits>(m: &mut Model<B>, c: &mut Timetable, i: usize, near: &Near, names: &mut Letters, ids: &mut Letters, countries: &mut Words, feeds: &mut Words) {
+fn station<B: Bits>(
+    m: &mut Model<B>, c: &mut Timetable, i: usize, near: &Near, names: &mut Letters, ids: &mut Letters,
+    countries: &mut Words, feeds: &mut Words,
+) {
     let country = countries.code(m, COUNTRY, i, &mut c.countries[i], near, 0);
     let mut feed_text = if B::UNPACKS { Vec::new() } else { c.ids[i][..feed_end(&c.ids[i])].to_vec() };
     let feed = feeds.code(m, COUNTRY + 1, i, &mut feed_text, near, country);
@@ -119,12 +122,17 @@ impl Words {
     }
 
     #[inline(never)]
-    fn code<B: Bits>(&mut self, m: &mut Model<B>, kind: usize, station: usize, word: &mut Vec<u8>, near: &Near, given: u32) -> u32 {
+    fn code<B: Bits>(
+        &mut self, m: &mut Model<B>, kind: usize, station: usize, word: &mut Vec<u8>, near: &Near, given: u32,
+    ) -> u32 {
         let around = |place: usize| near.get(place).map_or(255, |near| u32::from(self.of[near]));
         let usual = around(0);
         let alike = near.all().iter().filter(|&&near| u32::from(self.of[near as usize]) == usual).count();
-        let contexts = [context!(given), context!(usual, given), context!(usual, around(1), given), context!(usual, alike, given)];
-        let own = if B::UNPACKS { 0 } else { self.known.iter().position(|known| known == word).unwrap_or(self.known.len()) as u32 };
+        let contexts =
+            [context!(given), context!(usual, given), context!(usual, around(1), given), context!(usual, alike, given)];
+        let own = if B::UNPACKS {
+            0
+        } else { self.known.iter().position(|known| known == word).unwrap_or(self.known.len()) as u32 };
         let mut number = usual;
         if m.decide(kind, 0, u32::from(own == usual), &contexts, 0) == 0 {
             number = m.symbol(kind, own, 7, &contexts, 1);
@@ -148,7 +156,9 @@ struct Letters {
 impl Letters {
     #[inline(never)]
     fn new<B: Bits>(m: &mut Model<B>, all: &[Vec<u8>], start: fn(&[u8]) -> usize) -> Letters {
-        let texts = if B::UNPACKS { vec![Vec::new(); all.len()] } else { all.iter().map(|text| letters(&text[start(text)..])).collect() };
+        let texts = if B::UNPACKS {
+            vec![Vec::new(); all.len()]
+        } else { all.iter().map(|text| letters(&text[start(text)..])).collect() };
         Letters { alphabet: Alphabet::code(m, LETTERS, &texts), texts }
     }
 }
@@ -177,7 +187,8 @@ fn name<B: Bits>(m: &mut Model<B>, names: &mut Letters, i: usize, near: &Near, c
         let nearest = near.get(0).map_or(0, |near| following(&names.texts[near], &text[..at], true));
         let place = (at - word_start).min(7) as u32;
         let votes = votes.min(3);
-        let contexts = [context!(country, place == 0), context!(country, two), context!(country, three), context!(word, country),
+        let contexts =
+            [context!(country, place == 0), context!(country, two), context!(country, three), context!(word, country),
             context!(folded(back(1)), folded(back(2)), folded(back(3)), folded(back(4))),
             context!(guess, other, back(1)), context!(nearest, at.min(3)), context!(shape, back(1))];
         let letter = names.alphabet.letter(m, NAME, text.get(at).copied().unwrap_or(END), &contexts, 8 * votes + place);
@@ -193,7 +204,9 @@ fn name<B: Bits>(m: &mut Model<B>, names: &mut Letters, i: usize, near: &Near, c
 fn id<B: Bits>(m: &mut Model<B>, ids: &mut Letters, i: usize, near: &Near, feeds: &Words, name: &[u32], feed: u32) {
     let mut text = std::mem::take(&mut ids.texts[i]);
     // The two nearest stations of the feed
-    let mut same = near.all().iter().filter(|&&near| u32::from(feeds.of[near as usize]) == feed).map(|&near| &ids.texts[near as usize][..]);
+    let mut same = near.all().iter().filter(
+        |&&near| u32::from(feeds.of[near as usize]) == feed
+    ).map(|&near| &ids.texts[near as usize][..]);
     let (first, second) = (same.next().unwrap_or(&[]), same.next().unwrap_or(&[]));
     let (mut alike, mut alike2) = (!first.is_empty(), true);
     let mut in_name = 0; // the place in the name of the letters the ID took from it
@@ -207,8 +220,13 @@ fn id<B: Bits>(m: &mut Model<B>, ids: &mut Letters, i: usize, near: &Near, feeds
         // While it is the first one's, one decision says that it goes on so
         let mut letter = above;
         if !alike || {
-            let contexts = [context!(feed, at), context!(feed, above), context!(feed, at, above), context!(feed, at, above == above2, alike2),
-                context!(two, above)];
+            let contexts = [
+                context!(feed, at),
+                context!(feed, above),
+                context!(feed, at, above),
+                context!(feed, at, above == above2, alike2),
+                context!(two, above),
+            ];
             m.decide(ID_SAME, 1, u32::from(own == above), &contexts, u32::from(alike2)) == 0
         } {
             let next = |ahead: usize| name.get(in_name + ahead).map_or(0, |&letter| folded(letter));
@@ -221,7 +239,10 @@ fn id<B: Bits>(m: &mut Model<B>, ids: &mut Letters, i: usize, near: &Near, feeds
         alike &= letter == above;
         alike2 &= letter == above2;
         for step in 0..5 {
-            if name.get(in_name + step).is_some_and(|&other| folded(other) == folded(letter)) { in_name += step + 1; break; }
+            if name.get(in_name + step).is_some_and(|&other| folded(other) == folded(letter)) {
+                in_name += step + 1;
+                break;
+            }
         }
         let digit = letter.wrapping_sub(u32::from('0'));
         if digit < 10 { sums = (sums.1 + 2 * digit - if digit > 4 { 9 } else { 0 }, sums.0 + digit); }

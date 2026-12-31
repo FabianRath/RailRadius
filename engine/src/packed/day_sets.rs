@@ -27,7 +27,16 @@ impl Patterns {
     pub fn push(&mut self, set: &[u64]) {
         let first = set.iter().position(|&word| word != 0).map_or(0, |at| 64 * at as u32 + set[at].trailing_zeros());
         let last = 64 * set.len() as u32 - set.last().map_or(0, |word| 1 + word.leading_zeros());
-        self.about.push(About { at: self.words.len() as u32, words: set.len() as u16, days: count(set) as u16, first: first as u16, last: last as u16, uses: 0 });
+        self.about.push(
+            About {
+                at: self.words.len() as u32,
+                words: set.len() as u16,
+                days: count(set) as u16,
+                first: first as u16,
+                last: last as u16,
+                uses: 0
+            }
+        );
         self.words.extend(set);
     }
 
@@ -116,7 +125,9 @@ struct Followed {
 
 impl Followed {
     fn of(self, key: u32) -> [(u32, u32); FOLLOWED] {
-        if self.check != key as u16 { [(0, 0); FOLLOWED] } else { self.weeks.map(|(week, times)| (week.into(), times.into())) }
+        if self.check != key as u16 {
+            [(0, 0); FOLLOWED]
+        } else { self.weeks.map(|(week, times)| (week.into(), times.into())) }
     }
 
     fn add(&mut self, key: u32, week: u32) {
@@ -157,19 +168,43 @@ pub struct Teller {
 
 impl Teller {
     pub fn new(feeds: usize, weeks: usize, first_day: usize) -> Self {
-        Teller { weeks, first_day, habits: vec![[0; 2]; feeds * weeks * WEEK], before: vec![Set::new(); feeds], followed: vec![Followed::default(); 1 << FOLLOWED_BITS], learn_from: [0; 4], choice: Choice::new(), weeks_known: Vec::new(), traits: Vec::new() }
+        Teller {
+            weeks,
+            first_day,
+            habits: vec![[0; 2]; feeds * weeks * WEEK],
+            before: vec![Set::new(); feeds],
+            followed: vec![Followed::default(); 1 << FOLLOWED_BITS],
+            learn_from: [0; 4],
+            choice: Choice::new(),
+            weeks_known: Vec::new(),
+            traits: Vec::new(),
+        }
     }
 
     /// A pattern not met before; truth is its days when packing.
-    pub fn tell<B: Bits>(&mut self, m: &mut Model<B>, around: &Around, patterns: &Patterns, lists: [&[u16]; 3], truth: &[u64]) -> Set {
+    pub fn tell<B: Bits>(
+        &mut self, m: &mut Model<B>, around: &Around, patterns: &Patterns, lists: [&[u16]; 3], truth: &[u64],
+    ) -> Set {
         let feed = around.feed;
         let start = self.first_day / WEEK;
         let truth_start = (start..self.weeks).find(|&week| week_from(truth, week * WEEK) != 0).unwrap_or(start);
-        let rest_start = (start..start + 40).find(|&week| week_from(&around.rest, week * WEEK) & !week_from(&around.same, week * WEEK) != 0).unwrap_or(99);
-        let before_start = (start..start + 40).find(|&week| week_from(&self.before[feed], week * WEEK) != 0).unwrap_or(99);
+        let rest_start = (start..start + 40).find(
+            |&week| week_from(&around.rest, week * WEEK) & !week_from(&around.same, week * WEEK) != 0
+        ).unwrap_or(99);
+        let before_start =
+            (start..start + 40).find(|&week| week_from(&self.before[feed], week * WEEK) != 0).unwrap_or(99);
         let line = context!(around.first.min(around.last), around.first.max(around.last));
         let state = u32::from(around.same.is_empty()) | u32::from(around.near.is_empty()) << 1 | around.left << 2;
-        let contexts = [context!(feed), context!(feed, state), context!(rest_start), context!(feed, rest_start, before_start), context!(feed, before_start), context!(around.first), context!(around.last), context!(around.sequence)];
+        let contexts = [
+            context!(feed),
+            context!(feed, state),
+            context!(rest_start),
+            context!(feed, rest_start, before_start),
+            context!(feed, before_start),
+            context!(around.first),
+            context!(around.last),
+            context!(around.sequence),
+        ];
         let start = start + m.number(FIRST_WEEK, (truth_start - start) as u32, &contexts, state & 3) as usize;
         let mut set = vec![0u64; (self.weeks * WEEK).div_ceil(64)];
         let mut history = 0u32; // whether the last weeks were as expected
@@ -178,7 +213,8 @@ impl Teller {
             let last = if monday >= WEEK { week_from(&set, monday - WEEK) } else { 0 };
             let second = if monday >= 2 * WEEK { week_from(&set, monday - 2 * WEEK) } else { 0 };
             let third = if monday >= 3 * WEEK { week_from(&set, monday - 3 * WEEK) } else { 0 };
-            let (same, near, rest) = (week_from(&around.same, monday), week_from(&around.near, monday), week_from(&around.rest, monday));
+            let (same, near, rest) =
+                (week_from(&around.same, monday), week_from(&around.near, monday), week_from(&around.rest, monday));
             let above = week_from(&self.before[feed], monday);
             // What the days are if nothing changes, but for what the feed's other trains did on them
             let mut guess = 0u32;
@@ -190,7 +226,8 @@ impl Teller {
             }
             guess &= !same;
             if monday < self.first_day { guess = guess >> (self.first_day - monday) << (self.first_day - monday); }
-            let over = truth.len() <= monday / 64 || word_from(truth, monday) == 0 && truth.iter().skip(monday / 64 + 1).all(|&word| word == 0);
+            let over = truth.len() <= monday / 64 || word_from(truth, monday) == 0
+                && truth.iter().skip(monday / 64 + 1).all(|&word| word == 0);
             let truth = week_from(truth, monday);
             let mut told = 0;
             let mut known = None;
@@ -207,12 +244,18 @@ impl Teller {
                         if word_from(other, from) & mask == past { *like = week_from(other, monday); break; }
                     }
                 }
-                let keys = [context!(feed, week, last), context!(line, week, last), context!(feed, week, last, second), context!(around.sequence, week)];
+                let keys = [
+                    context!(feed, week, last), context!(line, week, last), context!(feed, week, last, second),
+                    context!(around.sequence, week),
+                ];
                 let seen = keys.map(|key| self.followed[key as usize >> (32 - FOLLOWED_BITS)].of(key));
                 self.weeks_known.clear();
                 let first_seen = seen.iter().flatten().filter(|&&(_, times)| times > 0).map(|&(week, _)| week);
                 for other in [guess, last].into_iter().chain(like).chain(first_seen).chain([0, second, above & !same]) {
-                    if other < 128 && !tried[other as usize] { tried[other as usize] = true; self.weeks_known.push(other); }
+                    if other < 128 && !tried[other as usize] {
+                        tried[other as usize] = true;
+                        self.weeks_known.push(other);
+                    }
                 }
                 if last == 0 { self.weeks_known.push(OVER); }
                 self.weeks_known.push(NO_WEEK);
@@ -224,13 +267,23 @@ impl Teller {
                 let totals = seen.map(|seen| log(seen.iter().map(|&(_, times)| times).sum()).min(7));
                 for &other in &self.weeks_known {
                     let kind = match other { NO_WEEK => 3, OVER => 2, 0 => 1, _ => 0 };
-                    let times = [0, 1, 2, 3].map(|i| log(seen[i].iter().find(|&&(week, _)| week == other).map_or(0, |&(_, times)| times)).min(7));
-                    let place = |i: usize| seen[i].iter().position(|&(week, times)| week == other && times > 0).unwrap_or(3) as u32;
+                    let times = [0, 1, 2, 3].map(
+                        |i| log(seen[i].iter().find(|&&(week, _)| week == other).map_or(0, |&(_, times)| times)).min(7)
+                    );
+                    let place = |i: usize| seen[i].iter().position(
+                        |&(week, times)| week == other && times > 0
+                    ).unwrap_or(3) as u32;
                     let is = |one: u32| u32::from(one == other);
                     let real = other < 128;
-                    let clash = if real { (other & same).count_ones().min(2) | u32::from(other & near != 0) << 2 | u32::from(rest & !same & !other != 0) << 3 } else { 16 | u32::from(rest & !same != 0) };
+                    let clash = if real {
+                        (other & same).count_ones().min(2) | u32::from(other & near != 0) << 2 | u32::from(
+                            rest & !same & !other != 0
+                        ) << 3
+                    } else { 16 | u32::from(rest & !same != 0) };
                     let equal = is(guess) | is(last) << 1 | is(second) << 2 | is(above) << 3;
-                    let likes = is(like[0]) | is(like[1]) << 1 | is(like[2]) << 2 | u32::from(like[0] == NO_WEEK) << 3 | u32::from(like[1] == NO_WEEK) << 4 | u32::from(like[2] == NO_WEEK) << 5;
+                    let likes = is(like[0]) | is(like[1]) << 1 | is(like[2]) << 2 | u32::from(
+                        like[0] == NO_WEEK
+                    ) << 3 | u32::from(like[1] == NO_WEEK) << 4 | u32::from(like[2] == NO_WEEK) << 5;
                     self.traits.extend([
                         times[0] | totals[0] << 3 | place(0) << 6 | kind << 9 | is(guess) << 11,
                         times[1] | totals[1] << 3 | place(1) << 6 | kind << 9 | is(guess) << 11,
@@ -267,7 +320,9 @@ impl Teller {
                     let ran = weeks_before(&set, at);
                     let bit = |week: u32| week >> i & 1;
                     let yesterday = if i > 0 { told >> (i - 1) & 1 } else { last >> (WEEK - 1) };
-                    let covered = bit(same) | bit(near) << 1 | bit(rest) << 2 | u32::from(at >= WEEK && has(&around.same, at - WEEK)) << 3;
+                    let covered = bit(same) | bit(near) << 1 | bit(rest) << 2 | u32::from(
+                        at >= WEEK && has(&around.same, at - WEEK)
+                    ) << 3;
                     let so_far = told | 1 << i;
                     let differs = u32::from(told != guess & ((1 << i) - 1)) | u32::from(week == start) << 1;
                     let contexts = [

@@ -4,7 +4,8 @@
 /// one, by both ends alike.
 pub struct Table {
     places: Vec<(u32, u32)>,
-    /// A bit for each of eight times as many places: most keys asked for are not there, and this says so from less memory.
+    /// A bit for each of eight times as many places: most keys asked for are not there, and this says so from less
+    /// memory.
     met: Vec<u64>,
     used: usize,
 }

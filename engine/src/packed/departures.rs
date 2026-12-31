@@ -12,7 +12,9 @@ const EARLIEST: i32 = -100_000;
 
 /// Whether the numbers have room for the timetable: over a million trips or 65,536 stations they do not.
 pub fn fits(c: &Timetable) -> bool {
-    c.trip_sequence.len() < 1 << TRIP_BITS && c.latitudes.len() < 1 << STATION_BITS && c.sequences.iter().all(|stops| stops.len() <= 1 << STOP_BITS)
+    c.trip_sequence.len() < 1 << TRIP_BITS && c.latitudes.len() < 1 << STATION_BITS && c.sequences.iter().all(
+        |stops| stops.len() <= 1 << STOP_BITS
+    )
 }
 
 pub fn seconds_of(departure: u64) -> i32 {
@@ -48,7 +50,10 @@ pub fn departures(c: &Timetable) -> ByStation {
     ByStation::new(c.latitudes.len(), &|add| for trip in 0..c.trip_sequence.len() {
         let stops = &c.sequences[c.trip_sequence[trip] as usize];
         times(c, trip, &mut |stop, seconds| {
-            add(stops[stop], number(seconds, trip) | u64::from(stops.get(stop + 1).copied().unwrap_or(0)) << STOP_BITS | stop as u64);
+            add(
+                stops[stop],
+                number(seconds, trip) | u64::from(stops.get(stop + 1).copied().unwrap_or(0)) << STOP_BITS | stop as u64,
+            );
         });
     })
 }
@@ -56,10 +61,15 @@ pub fn departures(c: &Timetable) -> ByStation {
 /// Calls with each other trip that goes from the one station to the other within so many seconds of the time, and the
 /// difference.
 #[inline(never)]
-pub fn near(departures: &ByStation, trip: usize, station: u32, to: u32, time: i32, within: i32, found: &mut dyn FnMut(usize, i32)) {
+pub fn near(
+    departures: &ByStation, trip: usize, station: u32, to: u32, time: i32, within: i32,
+    found: &mut dyn FnMut(usize, i32),
+) {
     let (all, first) = departures.from(station as usize, number(time - within, 0));
     let end = number(time + within + 1, 0);
     for &departure in all[first..].iter().take_while(|&&departure| departure < end) {
-        if (departure >> STOP_BITS) as u32 & ((1 << STATION_BITS) - 1) == to && trip_of(departure) != trip { found(trip_of(departure), seconds_of(departure) - time); }
+        if (departure >> STOP_BITS) as u32 & ((1 << STATION_BITS) - 1) == to && trip_of(departure) != trip {
+            found(trip_of(departure), seconds_of(departure) - time);
+        }
     }
 }

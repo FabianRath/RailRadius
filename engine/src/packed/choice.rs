@@ -10,7 +10,8 @@ pub const TRAIT_BITS: u32 = 15;
 /// the processor's cache.
 pub const HASHED: u32 = 32 - 13;
 
-/// Weights of traits. A trait is a number below 2^TRAIT_BITS of the caller's; each place of a trait has weights of its own.
+/// Weights of traits. A trait is a number below 2^TRAIT_BITS of the caller's; each place of a trait has weights of its
+/// own.
 pub struct Choice<const TRAITS: usize> {
     weights: Vec<Each>,
     steps: Vec<Each>, // how far each moves: the less, the more it was moved so far
@@ -32,7 +33,11 @@ fn power(x: f32) -> f32 {
 
 impl<const TRAITS: usize> Choice<TRAITS> {
     pub fn new() -> Self {
-        Choice { weights: vec![[0.0; 1 << TRAIT_BITS]; TRAITS], steps: vec![[FIRST_STEP; 1 << TRAIT_BITS]; TRAITS], chances: Vec::new(), sums: Vec::new() }
+        Choice {
+            weights: vec![[0.0; 1 << TRAIT_BITS]; TRAITS], steps: vec![
+                [FIRST_STEP; 1 << TRAIT_BITS]; TRAITS
+            ], chances: Vec::new(), sums: Vec::new()
+        }
     }
 
     /// Tells which of the candidates (all: the traits of each in turn, of at least one) it is, and learns from it.
