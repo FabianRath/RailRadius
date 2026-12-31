@@ -10,7 +10,9 @@ import { clearStatus, fmtChanges, hasCoordinates, showStatus } from './util.js';
 import { isUpdatingTimetables } from './server-status.js';
 import { dismissIntroHint } from './intro-hint.js';
 import { writeDeepLink } from './deep-link.js';
+import { carry } from './station-carry.js';
 import { offerClickHint } from './click-hint.js';
+import { awaitStations, foldForStations, openSearchForm } from './search-fold.js';
 import { CATALOGUES, fmtNumber, t } from './i18n.js';
 import {
     fetchBrowserJourney, isBrowserDataCached, searchInBrowser, startBrowserEngine, waitForBrowserEngine
@@ -35,16 +37,22 @@ let shown = null;
 let activeSearch = null;
 // Until the first round's stations arrive, the overlay shows elapsed time
 let elapsedTimer = null;
+// Resolves once no search runs
+let settled = Promise.resolve();
+let settle = () => {};
 const ELAPSED_TICK_MS = 1000;
 let onResultsChange = () => {};
+let sheetCover = () => 0;
 
 /**
  * getSelectedStation resolves to the station the form names (id, latitude, longitude, …) or null; resultsChanged
  * receives the shown query's stations by stop id each time they change, also while its search still runs. It is the
  * live map: read it, don't keep a copy of it per call, as a search with full data streams tens of thousands of stations.
+ * coveredPx gives how far a bottom sheet covers the map, which the view after a search keeps clear of.
  */
-export function initReachability(getSelectedStation, resultsChanged) {
+export function initReachability(getSelectedStation, resultsChanged, coveredPx) {
     onResultsChange = resultsChanged;
+    sheetCover = coveredPx;
     calculateBtn.addEventListener('click', async () => {
         if (activeSearch) {
             cancelQuery();
@@ -55,6 +63,11 @@ export function initReachability(getSelectedStation, resultsChanged) {
     });
     // Not only once a station is chosen: a name typed before the example station came in is searched too
     calculateBtn.disabled = false;
+}
+
+/** Resolves once the running search has ended; at once without one. */
+export function searchSettled() {
+    return settled;
 }
 
 /** A reachable station, or the start station: journeys begin there though the stream never sends it. */
@@ -121,6 +134,8 @@ export function calculate(station, fromLink = false) {
     clearStatus();
     dismissIntroHint();
     writeDeepLink(station.id, query);
+    carry.chose('search', station.id);
+    awaitStations(station, query);
     shown = { params, query, start: station, inBrowser: false, journeys: new Map() };
     clearResults();
     setStartStation(station);
@@ -188,6 +203,7 @@ function streamResults(station, params, key) {
         console.error('SSE error:', e, e.data);
         endSearch();
         showPartialCount();
+        openSearchForm();
         const asked = shown;
         // Another search may have started while the server's health was asked
         if (await isUpdatingTimetables() || shown !== asked) return;
@@ -215,8 +231,13 @@ function finishSearch(key, info, inBrowser) {
     localResultsCache.set(key, { replay: info.replay ?? (() => all), inBrowser });
     // Fit once at the end, so the view doesn't jump with every round of the search
     fitToResults(all);
-    if (info.total > 0) offerClickHint();
-    else explainNothingFound(shown);
+    if (info.total > 0) {
+        offerClickHint();
+    } else {
+        // A browser search that failed may have folded the form before the server found nothing
+        openSearchForm();
+        explainNothingFound(shown);
+    }
     console.log('Search done:', info.total, 'stations in', `${info.calculationTimeMs}ms`,
         inBrowser ? '(in the browser)' : '(on the server)');
 }
@@ -237,6 +258,8 @@ function addResults(stations) {
     addReachableStations(stations);
     showCount(results.size);
     onResultsChange(results);
+    // Before the view is fitted, so that it fits the room the folded form leaves
+    foldForStations(results.size);
 }
 
 function clearResults() {
@@ -250,7 +273,7 @@ function fitToResults(stations) {
     const points = [shown.start, ...stations]
         .filter(s => hasCoordinates(s.latitude, s.longitude))
         .map(s => [s.longitude, s.latitude]);
-    fitToPoints(points);
+    fitToPoints(points, { bottom: sheetCover() });
 }
 
 function endSearch() {
@@ -282,7 +305,12 @@ function setLoadingState(active) {
     loadingOverlay.classList.toggle('visible', active);
     clearInterval(elapsedTimer);
     elapsedTimer = null;
-    if (active) startElapsedTimer();
+    if (!active) {
+        settle();
+        return;
+    }
+    settled = new Promise(resolve => { settle = resolve; });
+    startElapsedTimer();
 }
 
 function startElapsedTimer() {

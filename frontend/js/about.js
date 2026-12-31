@@ -1,11 +1,11 @@
 // The info button under the zoom buttons: which countries the data covers, that connections may be wrong, and a
 // Sources tab crediting every feed's publisher and licence.
 import { fetchCoverage } from './api.js';
-import { addMapButton } from './map.js';
 import { closeOnBackdropClick, initTabs } from './util.js';
 import { getLanguage, regionName, t } from './i18n.js';
 import { readQuery } from './query-form.js';
 import { requestModeOf } from './query.js';
+import { pageOf } from './pages.js';
 
 const dialog = document.getElementById('aboutPanel');
 const countryList = document.getElementById('aboutCountries');
@@ -17,11 +17,10 @@ let countriesMode = null;
 export function initAbout() {
     const openButton = document.getElementById('aboutOpen');
     sortSources();
-    addMapButton(openButton);
-    openButton.hidden = false;
     openButton.addEventListener('click', () => {
         dialog.showModal();
-        const mode = requestModeOf(readQuery());
+        // The other pages show the live network, whatever the search's form says
+        const mode = pageOf(location.pathname) === 'search' ? requestModeOf(readQuery()) : undefined;
         if (mode !== countriesMode) loadCountries(mode);
     });
     document.getElementById('aboutClose').addEventListener('click', () => dialog.close());

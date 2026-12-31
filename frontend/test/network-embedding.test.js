@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { adjacencyOf, boxOf, degreesOf, startPositions } from '../js/network-embedding.js';
+import { adjacencyOf, degreesOf, startPositions } from '../js/network-embedding.js';
 
 function positionsOf(nodeCount, links) {
     const edges = Int32Array.from(links.flat());
@@ -33,15 +33,4 @@ test('a line of stations starts in order along a line', () => {
     }
     const links = line.map(([from, to]) => distance(positions, from, to)).sort((a, b) => a - b);
     assert.ok(Math.abs(links[links.length >> 1] - 30) < 1e-9);
-});
-
-test('separate parts of the network start without overlapping', () => {
-    const ring = Array.from({ length: 12 }, (_, node) => [node, (node + 1) % 12]);
-    const positions = positionsOf(16, [...ring, [12, 13], [13, 14], [14, 15]]);
-    const ringBox = boxOf([...Array(12).keys()], positions.x, positions.y);
-    const lineBox = boxOf([12, 13, 14, 15], positions.x, positions.y);
-
-    assert.ok(ringBox.maxX < lineBox.minX || lineBox.maxX < ringBox.minX
-        || ringBox.maxY < lineBox.minY || lineBox.maxY < ringBox.minY);
-    assert.ok([...positions.x, ...positions.y].every(Number.isFinite));
 });

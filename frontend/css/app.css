@@ -13,7 +13,8 @@
     outline-offset: 2px;
 }
 
-/* js/early.js, until the page is in the visitor's language; the theme's background still shows */
+/* js/early.js, until the page is in the visitor's language and, if not the search, picked; the theme's background
+   still shows */
 .is-untranslated body {
     visibility: hidden;
 }
@@ -30,9 +31,137 @@ body {
 /* ── Page layout: board bar on top, map below, journey column on the right ── */
 .app {
     display: grid;
-    grid-template-rows: var(--bar-height) 1fr;
-    height: 100%;
+    grid: minmax(0, 1fr) / minmax(0, 1fr);
+    height: calc(100% - var(--strip-height));
 }
+
+/* The pages lie on top of each other: a hidden one keeps its size, so its map and canvas stay as they were */
+.page {
+    grid-area: 1 / 1;
+    display: grid;
+    grid-template-rows: var(--bar-height) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+}
+
+.page[inert] {
+    visibility: hidden;
+}
+
+/* ── The strip on top: the logo, the pages' tabs (#467) and the buttons ── */
+.site-strip {
+    display: flex;
+    align-items: stretch;
+    height: var(--strip-height);
+    padding-left: 20px;
+    border-bottom: 1px solid var(--line);
+    background: var(--board-2);
+    position: relative;
+    z-index: 30;
+}
+
+.site-strip .board-wordmark {
+    align-self: center;
+}
+
+.site-tabs {
+    display: flex;
+    margin-left: 28px;
+}
+
+.site-tab {
+    position: relative;
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    font-size: 17px;
+    color: var(--muted);
+    text-decoration: none;
+}
+
+.site-tab:hover {
+    color: var(--text);
+    background: var(--board-3);
+}
+
+.site-tab[aria-current] {
+    color: var(--text);
+    background: var(--board);
+}
+
+/* Glides to the other tab while the pages slide */
+.site-tab[aria-current]::before {
+    content: '';
+    position: absolute;
+    right: 0;
+    bottom: -1px;
+    left: 0;
+    height: 3px;
+    background: var(--accent);
+    view-transition-name: site-mark;
+}
+
+.site-strip .site-tools {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+    padding-right: 10px;
+}
+
+.site-strip .maplibregl-ctrl-group {
+    border: 0;
+    background: none;
+    box-shadow: none;
+}
+
+.site-strip .language-menu {
+    top: calc(100% + 8px);
+    right: 0;
+}
+
+/* ── The slide between pages (page-switch.js) ── */
+/* Only the pages slide. Whatever has a name is shown as a picture, which takes no clicks: the whole page by default,
+   the tabs included */
+:root {
+    view-transition-name: none;
+}
+
+.app {
+    background: var(--board);
+    view-transition-name: page;
+}
+
+::view-transition {
+    pointer-events: none;
+}
+
+::view-transition-group(*) {
+    animation-duration: 0.4s;
+    animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+::view-transition-group(page) {
+    overflow: hidden;
+}
+
+::view-transition-old(page),
+::view-transition-new(page) {
+    animation-duration: 0.4s;
+    animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+    animation-fill-mode: both;
+    mix-blend-mode: normal;
+}
+
+[data-slide="left"]::view-transition-old(page) { animation-name: page-to-left; }
+[data-slide="left"]::view-transition-new(page) { animation-name: page-from-right; }
+[data-slide="right"]::view-transition-old(page) { animation-name: page-to-right; }
+[data-slide="right"]::view-transition-new(page) { animation-name: page-from-left; }
+
+@keyframes page-to-left { to { transform: translateX(-100%); } }
+@keyframes page-from-right { from { transform: translateX(100%); } }
+@keyframes page-to-right { to { transform: translateX(100%); } }
+@keyframes page-from-left { from { transform: translateX(-100%); } }
 
 .board-bar {
     display: flex;
@@ -123,16 +252,6 @@ body {
 }
 
 /* ── Board cells ── */
-.board-brand {
-    flex: none;
-    width: 210px;
-    padding: 16px 20px;
-    border-right: 1px solid var(--line);
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-}
-
 .board-wordmark {
     font: italic 700 26px/1 var(--font-ui);
     color: var(--text);
@@ -140,13 +259,6 @@ body {
 
 .board-wordmark span {
     font-weight: 400;
-}
-
-.board-tagline {
-    margin-top: 4px;
-    font-size: 13px;
-    font-style: italic;
-    color: var(--muted);
 }
 
 .board-field {
@@ -223,7 +335,7 @@ body {
     color: var(--accent);
 }
 
-/* The station search's field and its results, on the page and in the admin panel's Network tab */
+/* The station search's field and its results, on every page */
 .station-search-input {
     flex: 1;
     width: 100%;
@@ -641,6 +753,11 @@ body {
     border-top-color: var(--danger);
 }
 
+/* The folded form's line, shown on phones only (#468) */
+.board-summary {
+    display: none;
+}
+
 /* js/early.js, for a visitor who has dismissed it */
 .is-intro-dismissed .intro-hint {
     display: none;
@@ -776,11 +893,6 @@ input[type="number"]::-webkit-inner-spin-button {
     margin-top: 8px;
 }
 
-.map-notice-buttons {
-    display: flex;
-    gap: 8px;
-}
-
 .map-notice a {
     color: var(--muted);
     font-size: 12px;
@@ -789,18 +901,6 @@ input[type="number"]::-webkit-inner-spin-button {
 /* The list is open without a map and says the same, and on phones the hint would slide under it */
 .map-notice:not([hidden]) ~ .click-hint {
     display: none;
-}
-
-/* No room to its left here, unlike under the zoom buttons */
-.map-notice .language-menu {
-    right: auto;
-    left: 0;
-    top: calc(100% + 6px);
-}
-
-/* Above the journey column, which on phones covers the map up to the notices */
-.map-notices:has(.language-menu:not([hidden])) {
-    z-index: 9;
 }
 
 .click-hint {
@@ -1632,135 +1732,6 @@ input[type="number"]::-webkit-inner-spin-button {
     overflow-y: auto;
 }
 
-.admin-network-view {
-    gap: 8px;
-}
-
-/* The graph or the landscape, whichever the tab shows */
-.network-pane {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    gap: 8px;
-    min-height: 0;
-}
-
-.network-graph-controls {
-    align-items: center;
-}
-
-.network-graph-search {
-    position: relative;
-    width: 320px;
-}
-
-/* The box around it is the field, as in the page's search; the input itself has no box of its own */
-.network-graph-search .station-search-input {
-    padding: 4px 0;
-    background: transparent;
-    border: 0;
-    font: 600 16px var(--font-ui);
-    color: var(--text);
-    caret-color: var(--accent);
-}
-
-.network-graph-clear {
-    display: flex;
-    padding: 2px;
-    background: none;
-    border: 0;
-    color: var(--muted);
-    cursor: pointer;
-}
-
-.network-graph-clear:hover {
-    color: var(--accent);
-}
-
-.network-graph-depth {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--muted);
-}
-
-.network-graph-hint {
-    color: var(--muted);
-}
-
-.network-graph-stage {
-    position: relative;
-    flex: 1;
-    min-height: 300px;
-    display: flex;
-}
-
-.network-graph-canvas {
-    flex: 1;
-    width: 100%;
-    min-height: 0;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: radial-gradient(circle at center, var(--board) 0%, var(--board-2) 100%);
-    cursor: grab;
-    touch-action: none;
-}
-
-/* The legend and the hovered station lie over the canvas, so the graph keeps all of the panel's height */
-.network-graph-legend,
-.network-graph-hover {
-    position: absolute;
-    top: 12px;
-    padding: 6px 10px;
-    background: var(--overlay);
-    border: 1px solid var(--line);
-}
-
-.network-graph-legend {
-    left: 12px;
-    display: grid;
-    align-content: start;
-    gap: 2px;
-    max-height: calc(100% - 80px);
-    overflow-y: auto;
-    list-style: none;
-    font-size: 13px;
-}
-
-/* The row of the feeds without a colour of their own opens the list of them */
-.legend-others {
-    cursor: pointer;
-}
-
-.legend-others:hover {
-    color: var(--accent);
-}
-
-.legend-others.is-open .icon {
-    transform: rotate(90deg);
-}
-
-.network-graph-legend .legend-other-feed {
-    padding-left: 18px;
-    color: var(--muted);
-}
-
-.network-graph-legend:empty {
-    display: none;
-}
-
-.network-graph-legend li {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.network-graph-legend .legend-count {
-    margin-left: auto;
-    padding-left: 12px;
-    color: var(--muted);
-}
-
 .graph-swatch {
     width: 10px;
     height: 10px;
@@ -1776,19 +1747,129 @@ input[type="number"]::-webkit-inner-spin-button {
 .graph-swatch-6 { background: var(--graph-7); }
 .graph-swatch-7 { background: var(--graph-other); }
 
-.landscape-map {
-    flex: 1;
+/* ── Graph page (#466) ── */
+.board-count.page-count {
+    cursor: default;
+}
+
+/* The canvas fills the view; the buttons and the footer lie over it */
+.graph-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    background: radial-gradient(circle at center, var(--board) 0%, var(--board-2) 100%);
+    cursor: grab;
+    touch-action: none;
+}
+
+/* Where the buttons go on phones; above the journey column, which covers the map from below */
+.page-tools {
+    position: absolute;
+    top: 12px;
+    right: 10px;
+    z-index: 9;
+    display: grid;
+    justify-items: end;
+    gap: 10px;
+}
+
+/* Under the search map's zoom buttons */
+.page[data-page="search"] .page-tools {
+    top: 80px;
+}
+
+.page-tools .site-tools {
+    display: grid;
+    gap: 10px;
+    justify-items: end;
+}
+
+/* At the top, as it may stay over a graph; clear of the buttons beside it */
+.graph-message {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: min(360px, calc(100% - 112px));
+}
+
+.graph-footer {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    flex-wrap: wrap-reverse;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px 12px 4px;
+    pointer-events: none;
+}
+
+.graph-about {
+    display: grid;
+    justify-items: start;
+    gap: 8px;
+}
+
+/* In the footer, so the graph is fitted above it */
+.graph-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+    padding: 6px 10px;
+    background: var(--overlay);
     border: 1px solid var(--line);
-    background: var(--landscape-0);
+    list-style: none;
+    font-size: 13px;
+    pointer-events: auto;
+}
+
+.graph-legend:empty {
+    display: none;
+}
+
+.graph-legend li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.graph-legend .legend-count {
+    margin-left: auto;
+    color: var(--muted);
+}
+
+.graph-caption {
+    padding: 6px 10px;
+    background: var(--overlay);
+    border: 1px solid var(--line);
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.graph-caption:empty {
+    display: none;
+}
+
+.graph-caption strong {
+    display: block;
+    color: var(--text);
+    font-size: 16px;
+}
+
+.graph-legal {
+    margin-left: auto;
+    font-size: 11px;
+    color: var(--muted);
+    pointer-events: auto;
 }
 
 .landscape-height {
     accent-color: var(--accent);
-}
-
-.landscape-swatch {
-    width: 18px;
-    height: 12px;
 }
 
 .landscape-swatch-0 { background: var(--landscape-0); }
@@ -1799,36 +1880,94 @@ input[type="number"]::-webkit-inner-spin-button {
 .landscape-swatch-5 { background: var(--landscape-5); }
 .landscape-swatch-6 { background: var(--landscape-6); }
 
-/* The hovered station, at the top across from the legend */
-.network-graph-hover {
-    right: 12px;
-    max-width: 60%;
-    color: var(--muted);
+/* ── Landscape page (#465) ── */
+.board-height {
+    flex: none;
+}
+
+.landscape-stage {
+    position: absolute;
+    inset: 0;
+}
+
+/* MapLibre's own class would make the stage relative */
+.landscape-stage.maplibregl-map {
+    position: absolute;
+}
+
+/* Under the zoom buttons and the compass */
+.landscape-view .page-tools {
+    top: 112px;
+    right: 10px;
+}
+
+/* The scale with its remarks, and what the page has to say under it */
+.landscape-key {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    z-index: 5;
+    display: grid;
+    justify-items: start;
+    gap: 8px;
+    max-width: min(300px, calc(100% - 64px));
+    max-height: calc(100% - 64px);
+    overflow-y: auto;
+}
+
+.landscape-card {
+    padding: 6px 10px;
+    background: var(--overlay);
+    border: 1px solid var(--line);
     font-size: 13px;
-    text-align: right;
-    pointer-events: none;
 }
 
-.network-graph-hover strong {
-    color: var(--text);
-    font-size: 15px;
+.landscape-scale {
+    display: grid;
+    grid-template-columns: repeat(7, 36px);
+    list-style: none;
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--muted);
 }
 
-/* Fullscreen keeps the controls and gives the graph the rest of the screen */
-.admin-network-view:fullscreen {
-    padding: 16px;
-    background: var(--board);
+.landscape-scale .landscape-swatch {
+    display: block;
+    width: 100%;
+    height: 10px;
 }
 
-.admin-network-view:fullscreen .network-graph-hint {
+.landscape-about summary {
+    margin-top: 4px;
+    cursor: pointer;
+}
+
+.landscape-about p {
+    width: 252px;
+    margin-top: 4px;
+    color: var(--muted);
+}
+
+/* Only without a map, whose attribution else has the link */
+.landscape-legal {
+    position: absolute;
+    right: 12px;
+    bottom: 4px;
+    padding: 0 4px;
+    background: var(--overlay);
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.landscape-stage.maplibregl-map ~ .landscape-legal {
     display: none;
 }
 
-.network-graph-canvas.is-panning {
+.graph-canvas.is-panning {
     cursor: grabbing;
 }
 
-.network-graph-canvas.is-hovering {
+.graph-canvas.is-hovering {
     cursor: pointer;
 }
 
@@ -2195,38 +2334,27 @@ body.legal-page {
 }
 
 /* ── Narrower screens: each block also applies to all widths below it ── */
-/* The bar wraps into rows, from 1280px down as the Network cell (#281) leaves the From cell too narrow in one row;
-   the dropdowns and panels anchor to the bar so they span its width */
-@media (width < 1280px) {
-    .board-tagline {
-        display: none;
-    }
-
-    .board-brand {
-        width: auto;
-    }
-
+/* The bar wraps into rows, from 1200px down, where one row leaves the From field too narrow for a usual name in
+   German (#467); the dropdowns and panels anchor to the bar so they span its width */
+@media (width < 1200px) {
     .board-value {
         font-size: 20px;
     }
 
-    .app {
-        grid-template-rows: auto 1fr;
+    .page {
+        grid-template-rows: auto minmax(0, 1fr);
     }
 
     .board-bar {
         display: grid;
         grid-template-columns: repeat(4, 1fr);
-        /* The count with its list icon is wider than a quarter of the bar; the wordmark needs less */
         grid-template-areas:
-            "brand count count count"
-            "from from from from"
+            "from from from count"
             "changes maxtime network options"
             "go go go go";
         gap: 0;
     }
 
-    .board-brand { grid-area: brand; }
     .board-count { grid-area: count; }
     .board-from { grid-area: from; }
     .board-changes { grid-area: changes; }
@@ -2235,7 +2363,22 @@ body.legal-page {
     .board-network { grid-area: network; }
     .board-go { grid-area: go; }
 
-    .board-brand,
+    /* The other pages' bars have fewer cells */
+    .board-bar.graph-bar {
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        grid-template-areas: "from changes count";
+    }
+
+    .board-bar.landscape-bar {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            "from count"
+            "height go";
+    }
+
+    .board-height { grid-area: height; }
+    .landscape-bar .board-go { height: auto; }
+
     .board-field,
     .board-count {
         border-right: 0;
@@ -2246,10 +2389,6 @@ body.legal-page {
     .board-count {
         margin-left: 0;
         border-left: 0;
-    }
-
-    .board-wordmark {
-        font-size: 18px;
     }
 
     .board-digits {
@@ -2317,15 +2456,110 @@ body.legal-page {
 
 /* The journey column becomes a bottom sheet over the full-size map */
 @media (width < 768px) {
+    /* The landscape's brand and count share the first row with less height */
+    .landscape-bar .board-count .board-digits {
+        font-size: 22px;
+    }
+
     /* Four cells don't fit a phone-wide row: the Network cell gets a row of its own */
     .board-bar {
         grid-template-columns: repeat(3, 1fr);
         grid-template-areas:
-            "brand count count"
             "from from from"
             "changes maxtime options"
-            "network network network"
+            "network count count"
             "go go go";
+    }
+
+    :root {
+        --strip-height: 48px;
+    }
+
+    .site-strip {
+        padding-left: 12px;
+    }
+
+    .site-strip .board-wordmark {
+        font-size: 19px;
+    }
+
+    .site-tabs {
+        margin-left: 8px;
+    }
+
+    .site-tab {
+        padding: 0 9px;
+        font-size: 15px;
+    }
+
+    /* Until page-view.js has moved the buttons over the page's view */
+    .site-strip .site-tools {
+        display: none;
+    }
+
+    /* The form folded into one line after a search (#468): the line and the station count */
+    .board-bar.is-folded {
+        display: flex;
+        /* Else the line's whole name would widen the page */
+        min-width: 0;
+    }
+
+    .board-bar.is-folded > :not(.board-summary, .board-count) {
+        display: none;
+    }
+
+    /* The line has no field to mark as focused; the focus lands on the bar itself when the form opens */
+    .board-bar:focus {
+        outline: none;
+    }
+
+    .is-folded .board-summary {
+        display: flex;
+        flex: 1;
+        align-items: center;
+        gap: 5px;
+        min-width: 0;
+        min-height: 44px;
+        padding: 4px 10px;
+        background: transparent;
+        border: 0;
+        color: var(--text);
+        font: 400 14px var(--font-ui);
+        white-space: nowrap;
+        cursor: pointer;
+    }
+
+    /* Only the name gives way, never the changes */
+    .board-summary-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-size: 16px;
+        font-weight: 600;
+    }
+
+    .board-summary-details {
+        flex: none;
+        color: var(--muted);
+    }
+
+    .board-summary-details::before {
+        content: '· ';
+    }
+
+    /* Narrow, as the name beside it needs the room */
+    .is-folded .board-count {
+        padding: 4px 10px;
+        border-left: 1px solid var(--line);
+        border-bottom: 0;
+    }
+
+    .is-folded :is(.board-count-unit, .board-count .board-label) {
+        display: none;
+    }
+
+    .is-folded .board-digits {
+        min-width: 0;
+        font-size: 20px;
     }
 
     .journey {
@@ -2368,10 +2602,16 @@ body.legal-page {
 
 /* Phones: a shorter bar leaves the map most of the screen; touch targets grow to 44px */
 @media (width < 480px) {
-    .board-brand,
     .board-field,
     .board-count {
         padding: 6px 12px;
+    }
+
+    .board-bar.graph-bar {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            "from from"
+            "changes count";
     }
 
     .board-label {

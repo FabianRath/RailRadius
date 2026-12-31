@@ -22,9 +22,10 @@ export function watchSearches(page) {
     return seen;
 }
 
-/** Waits until the map is there: only then do its buttons sit on it. */
+/** Waits until the map is there. */
 export async function expectMap(page) {
-    await expect(page.locator('.maplibregl-ctrl-top-right #themeToggle')).toBeVisible({ timeout: MAP_LOAD_TIMEOUT_MS });
+    await expect(page.locator('#mapLoading')).toBeHidden({ timeout: MAP_LOAD_TIMEOUT_MS });
+    await expect(page.locator('.maplibregl-ctrl-zoom-in')).toBeVisible();
 }
 
 /** Opens the page and waits for its map. */

@@ -1,0 +1,7 @@
+{
+  "grid": {"left": 0.5, "top": 0.25, "cell": 0.001, "width": 4, "height": 3, "cellKm": 1.5},
+  "busiest": 800,
+  "values": [0, 0.25, 1.0, 0, 0.5, 1.5, 0.125, 1.0, 0, 0, 0.75, 0.0009765625],
+  "steps": [0, 1024, 4095, 0, 2048, 6143, 512, 4095, 0, 0, 3071, 4],
+  "file": "AQAAAAQAAAADAAAA/w8AAAAAAAAAAOA/AAAAAAAA0D/8qfHSTWJQPwAAAAAAAPg/AAAAAAAAiUAAAP8BAP8C/gAB/gYABAvwCAveHfjwIeY="
+}

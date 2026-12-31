@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -46,9 +47,10 @@ public class ServedSummaries {
     // Asked once per build and not kept, as the name data is needed only then
     private final Supplier<StationNameLocalizer> nameLocalizer;
     private volatile Summaries summaries;
-    private LabelsFile allLabels;
+    private GraphFile allLabels;
+    private GraphFile networkGraph;
 
-    private record LabelsFile(WeakReference<ServedGraph> graph, JsonFile file) {}
+    private record GraphFile(WeakReference<ServedGraph> graph, JsonFile file) {}
 
     @Autowired
     public ServedSummaries(TransitGraph transitGraph, JsonMapper jsonMapper,
@@ -84,6 +86,7 @@ public class ServedSummaries {
     @Async
     public CompletableFuture<Void> prepare() {
         current();
+        networkGraph();
         return CompletableFuture.completedFuture(null);
     }
 
@@ -122,12 +125,22 @@ public class ServedSummaries {
     public synchronized JsonFile stationLabels() {
         // The other summaries first, as for every other request: the regions' labels versions come with them
         current();
-        ServedGraph served = transitGraph.served();
-        if (allLabels == null || allLabels.graph().get() != served) {
-            allLabels = new LabelsFile(new WeakReference<>(served),
-                    jsonFile(jsonMapper.writeValueAsBytes(StationLabels.of(served))));
-        }
+        allLabels = ofServedGraph(allLabels, StationLabels::of);
         return allLabels.file();
+    }
+
+    /** The {@link NetworkGraphs graph} of stations and links (#466), several MB of JSON on the full data. */
+    public synchronized JsonFile networkGraph() {
+        networkGraph = ofServedGraph(networkGraph, NetworkGraphs::of);
+        return networkGraph.file();
+    }
+
+    /** The file if it is of the served graph, else its content built anew. */
+    private GraphFile ofServedGraph(GraphFile known, Function<ServedGraph, Object> content) {
+        ServedGraph served = transitGraph.served();
+        if (known != null && known.graph().get() == served) return known;
+        return new GraphFile(new WeakReference<>(served),
+                jsonFile(jsonMapper.writeValueAsBytes(content.apply(served))));
     }
 
     /**

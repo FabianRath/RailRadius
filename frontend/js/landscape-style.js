@@ -1,7 +1,7 @@
-// The admin landscape's MapLibre style (#349): the painted relief draped over the height tiles, with water, borders,
+// The landscape's MapLibre style (#349, #465): the painted relief draped over the height tiles, with water, borders,
 // tracks and station names from the map's tiles on top. DOM-free, so node --test can import it.
 import { MAP_GLYPHS_URL, MAP_TILES_URL } from './config.js';
-import { TILE_SIZE, heightScale } from './landscape-field.js';
+import { TILE_SIZE } from './landscape-field.js';
 
 export const LANDSCAPE_PROTOCOL = 'landscape';
 export const HEIGHT_SOURCE = 'heights';
@@ -12,6 +12,8 @@ const RELIEF_EXAGGERATION = 2.6;
 const GROWTH_ZOOM = 6.2;
 const MAX_GROWTH = 4;
 const WATER_OPACITY = 0.75;
+// As map-base's point sources: MapLibre's 128 px around each tile cost 80 MB with Europe's 33,000 stations
+const STATION_TILE_BUFFER_PX = 1;
 // A station is named once it is the busiest for this many km around; the km below zoom 4, then pairs of zoom and km
 const NAMED_FROM_KM = [190, 4, 120, 5, 70, 6, 38, 7, 18, 8, 8, 9, 0];
 
@@ -25,10 +27,30 @@ export function heightTileOf(url) {
     return url.split('://')[1].split('/').map(Number);
 }
 
-/** relief: a canvas covering bounds ([[west, south], [east, north]]); colours by name: land, water, rail, … */
-export function landscapeStyle({ stations, stretches, bounds, relief, colours }) {
-    const heightOf = heightScale(stations);
-    const [[west, south], [east, north]] = bounds;
+/** The canvas source of a painted relief, covering bounds ([[west, south], [east, north]]). */
+export function reliefSource(canvas, [[west, south], [east, north]]) {
+    return { type: 'canvas', canvas, animate: false,
+        coordinates: [[west, north], [east, north], [east, south], [west, south]] };
+}
+
+/** The data of the style's tracks, as high as heightOf says for their trains per day. */
+export function trackData(stretches, heightOf) {
+    return collection(stretches.map(({ points, trainsPerDay }) =>
+        feature({ type: 'LineString', coordinates: points }, { height: heightOf(trainsPerDay) })));
+}
+
+/** The data of the style's station names. */
+export function stationData(stations, heightOf) {
+    return collection(stations.map(station => feature(
+        { type: 'Point', coordinates: [station.longitude, station.latitude] },
+        { name: station.name, height: heightOf(station.trainsPerDay), aloneKm: station.aloneKm })));
+}
+
+/**
+ * relief: a canvas covering bounds; colours by name: land, water, rail, … The tracks and stations follow later, as
+ * trackData and stationData.
+ */
+export function landscapeStyle({ bounds, relief, colours }) {
     return {
         version: 8,
         glyphs: MAP_GLYPHS_URL,
@@ -38,13 +60,9 @@ export function landscapeStyle({ stations, stretches, bounds, relief, colours })
             base: { type: 'vector', url: MAP_TILES_URL },
             [HEIGHT_SOURCE]: { type: 'raster-dem', tiles: [`${LANDSCAPE_PROTOCOL}://{z}/{x}/{y}`], tileSize: TILE_SIZE,
                 maxzoom: HEIGHT_MAX_ZOOM, encoding: 'terrarium' },
-            relief: { type: 'canvas', canvas: relief, animate: false,
-                coordinates: [[west, north], [east, north], [east, south], [west, south]] },
-            tracks: { type: 'geojson', data: collection(stretches.map(({ points, trainsPerDay }) => feature(
-                { type: 'LineString', coordinates: points }, { height: heightOf(trainsPerDay) }))) },
-            stations: { type: 'geojson', data: collection(stations.map(station => feature(
-                { type: 'Point', coordinates: [station.longitude, station.latitude] },
-                { name: station.name, height: heightOf(station.trainsPerDay), aloneKm: station.aloneKm }))) },
+            relief: reliefSource(relief, bounds),
+            tracks: { type: 'geojson', data: collection([]) },
+            stations: { type: 'geojson', data: collection([]), buffer: STATION_TILE_BUFFER_PX },
         },
         layers: [
             { id: 'land', type: 'background', paint: { 'background-color': colours.land } },

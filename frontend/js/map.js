@@ -34,15 +34,6 @@ let map;
 let startMarker = null;
 let placePopup = null;
 
-/** Adds a button under the zoom buttons, styled like them; until the map is there, it waits in its notice. */
-export function addMapButton(button) {
-    const group = document.createElement('div');
-    group.className = 'maplibregl-ctrl maplibregl-ctrl-group';
-    group.append(button);
-    document.getElementById('noMapButtons').append(group);
-    onMap(() => map.addControl({ onAdd: () => group, onRemove: () => group.remove() }, 'top-right'));
-}
-
 /**
  * Loads MapLibre and draws the page's map; fails without WebGL or without the map's files and style. railTiles: a
  * promise of the rail tiles' TileJSON, or of null to keep OpenFreeMap's rail layers. stationLabel(stopId) gives the
@@ -92,6 +83,15 @@ function firstDrawing() {
         map.once('style.load', () => map.off('error', fail));
         map.once('load', resolve);
     });
+}
+
+/** Resolves once the map has drawn its view; never without a map. */
+export function whenMapIdle() {
+    return new Promise(resolve => onMap(() => {
+        map.once('idle', resolve);
+        // A map at rest already would fire nothing
+        map.triggerRepaint();
+    }));
 }
 
 /** Re-reads every map colour from the CSS variables; call after the theme changed. */
@@ -198,6 +198,8 @@ export function setStartStation(station) {
 export function fitToPoints(points, cover = {}) {
     if (points.length === 0) return;
     onMap(() => {
+        // The map may have changed size in this same task, such as by the form folding (#468), and hears of it later
+        map.resize();
         const bounds = points.reduce((b, p) => b.extend(p), new LngLatBounds(points[0], points[0]));
         map.fitBounds(bounds, { padding: fitPadding(mapSize(), cover), maxZoom: FIT_MAX_ZOOM });
     });

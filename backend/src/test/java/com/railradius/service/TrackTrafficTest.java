@@ -1,8 +1,8 @@
 package com.railradius.service;
 
-import com.railradius.dto.AdminLandscape.TrackStretch;
 import com.railradius.model.Station;
 import com.railradius.service.DailyTrains.IndexPair;
+import com.railradius.service.LandscapeNetwork.Track;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -30,34 +30,32 @@ class TrackTrafficTest {
     void anExpressAddsToTheLineOfTheStationsItPasses() {
         Station nextToTheTrack = station("t:M", M_LAT + ABOUT_200_M_DEG, M_LON);
 
-        List<TrackStretch> stretches = TrackTraffic.of(List.of(A, nextToTheTrack, C),
+        List<Track> stretches = TrackTraffic.of(List.of(A, nextToTheTrack, C),
                 Map.of(pair(0, 1), 4.0, pair(1, 2), 2.0, pair(0, 2), 1.5), BEND);
 
-        assertThat(stretches).allMatch(TrackStretch::isOnTrack);
-        assertThat(stretches).extracting(TrackStretch::getTrainsPerDay).containsExactlyInAnyOrder(5.5, 3.5);
+        assertThat(stretches).extracting(Track::trainsPerDay).containsExactlyInAnyOrder(5.5, 3.5);
     }
 
     @Test
     void aStationAwayFromTheTrackDoesNotCutTheLine() {
         Station awayFromTheTrack = station("t:M", M_LAT + ABOUT_1_KM_DEG, M_LON);
 
-        List<TrackStretch> stretches = TrackTraffic.of(List.of(A, awayFromTheTrack, C), Map.of(pair(0, 2), 1.5), BEND);
+        List<Track> stretches = TrackTraffic.of(List.of(A, awayFromTheTrack, C), Map.of(pair(0, 2), 1.5), BEND);
 
         assertThat(stretches).singleElement().satisfies(stretch -> {
-            assertThat(stretch.getTrainsPerDay()).isEqualTo(1.5);
-            assertThat(stretch.getPoints()).isDeepEqualTo(
+            assertThat(stretch.trainsPerDay()).isEqualTo(1.5);
+            assertThat(stretch.points()).isDeepEqualTo(
                     new float[][] {point(A_LON, A_LAT), point(M_LON, M_LAT), point(C_LON, C_LAT)});
         });
     }
 
     @Test
     void aPairWithoutTrackIsAStraightLine() {
-        List<TrackStretch> stretches = TrackTraffic.of(List.of(A, C), Map.of(pair(0, 1), 1.0),
+        List<Track> stretches = TrackTraffic.of(List.of(A, C), Map.of(pair(0, 1), 1.0),
                 GtfsTestFixtures.NO_TRACK_LINES);
 
         assertThat(stretches).singleElement().satisfies(stretch -> {
-            assertThat(stretch.isOnTrack()).isFalse();
-            assertThat(stretch.getPoints()).isDeepEqualTo(
+            assertThat(stretch.points()).isDeepEqualTo(
                     new float[][] {point(A_LON, A_LAT), point(C_LON, C_LAT)});
         });
     }

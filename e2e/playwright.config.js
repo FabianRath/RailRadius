@@ -1,5 +1,6 @@
 // Starts the backend on the offline mini profile (scripts/mini-data.sh, engine built by scripts/engine.sh) unless one
-// already runs on the port, then drives the page in Chromium. Firefox and WebKit stay a manual check (decisions.md).
+// already runs on the port, then drives the page in Chromium. Firefox and WebKit stay a manual check (decisions.md)
+// apart from the switching between the pages, which also runs in WebKit on demand.
 import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 8080;
@@ -22,7 +23,12 @@ export default defineConfig({
         locale: 'en-GB',
         trace: 'on-first-retry'
     },
-    projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+    // WEBKIT=1 adds the switching between the pages in WebKit (#467), after `npx playwright install webkit`
+    projects: [
+        { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+        ...process.env.WEBKIT
+            ? [{ name: 'webkit', testMatch: 'pages.spec.js', use: { ...devices['Desktop Safari'] } }] : [],
+    ],
     webServer: {
         // spring-boot:run would compile the backend's tests first, which this test runs none of
         command: 'mvn -q -f backend/pom.xml spring-boot:run -Dspring-boot.run.profiles=mini '

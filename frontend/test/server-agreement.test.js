@@ -74,7 +74,7 @@ test('the page has words for every reason the server refuses or fails a search w
     assert.deepEqual(reasons.filter(reason => !english.includes(`'refusal.${reason}':`)), []);
 });
 
-test('every change level has a dot size and a colour in both themes, every landscape level a colour', async () => {
+test('every change level has a dot size and every change and landscape level a colour in both themes', async () => {
     const [map, tokens, css] = await Promise.all(
         ['js/map-stations.js', 'css/tokens.css', 'css/app.css'].map(file => read(`frontend/${file}`)));
     const levels = upTo(MAX_TRANSFER_LEVEL + 1);
@@ -82,7 +82,7 @@ test('every change level has a dot size and a colour in both themes, every lands
     assert.equal(declared([map], /const DOT_RADIUS_BY_LEVEL_PX = \[([^\]]+)\]/).split(',').length, levels.length);
     assert.deepEqual(indices(tokens, /--transfer-(\d+):/g), levels.flatMap(level => [level, level]));
     assert.deepEqual(indices(css, /\.level-(\d+) \{/g), levels);
-    assert.deepEqual(indices(tokens, /--landscape-(\d+):/g), upTo(LEVELS.length));
+    assert.deepEqual(indices(tokens, /--landscape-(\d+):/g), upTo(LEVELS.length).flatMap(level => [level, level]));
     assert.deepEqual(indices(css, /\.landscape-swatch-(\d+) \{/g), upTo(LEVELS.length));
 });
 
