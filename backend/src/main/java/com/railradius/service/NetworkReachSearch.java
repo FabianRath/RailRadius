@@ -37,7 +37,7 @@ public class NetworkReachSearch {
                          Consumer<Map<String, CompactResult.PathSummary>> roundPaths) {
         long startNanos = System.nanoTime();
         ServedGraph served = graph.served();
-        Reach reach = new Reach(served.lines().stopPatterns());
+        Reach reach = new Reach(served.lines().stopPatterns(graph.todayEpochDay()));
         served.startStationIds(startId).stream().flatMapToInt(id -> served.lines().stationIndex(id).stream())
                 .forEach(reach::startAt);
         for (int transfers = 0; transfers <= maxTransfers && reach.hasFrontier(); transfers++) {
