@@ -421,6 +421,30 @@ The timetable browsers search on (`BrowserDataFile`), built from the served grap
 - In Node, 11 fresh processes each: loading Europe takes 325 ms (321–336) instead of 320 (319–336), unzipping 27 instead of 40, and the loaded engine 79 instead of 84 MiB.
 - Tried and no smaller: arrivals and departures apart, times against the last profile of the same stop sequence, a trip's base against the last one of its sequence or profile. Coordinates as differences of 5 decimals would save another 25 kB.
 
+**The quick file (#485, 2026-12-31).** Browsers get the columns as differences (search.md), gzipped and, with the server's `brotli` tool, in Brotli. Full data of 31 December (format 10 columns, feed ends added), sizes compressed here with Node at gzip 9 and Brotli 11:
+
+| Region | Columns, gzip | Quick file, gzip | Quick file, Brotli |
+|---|--:|--:|--:|
+| europe | 2,903 KB | 2,521 KB | 2,207 KB |
+| japan | 917 KB | 828 KB | 723 KB |
+| east-asia | 316 KB | 266 KB | 230 KB |
+| north-america | 106 KB | 94 KB | 79 KB |
+| oceania | 103 KB | 91 KB | 78 KB |
+
+- Server, the app on the full store (`-Xmx2g`, 3 processors): all eight browser files built in 8 s; their Brotli files follow within about 45 s, one `brotli` at a time, at most 100 MB beside the heap. Packing Europe's file takes about 1 s and about 70 MB outside the heap.
+- Browser, a page of its own that loads the engine and Europe's file and searches from Wien Hauptbahnhof with 2 changes, through one line of that speed (no latency), median; the dev machine with a game running, so rough:
+
+| Until the search is done | 1.6 Mbit/s | 9 Mbit/s | 50 Mbit/s |
+|---|--:|--:|--:|
+| Chromium, before | 18.0 s | 4.6 s | 1.4 s |
+| Chromium, quick file, gzip | 16.3 s | 4.4 s | 1.6 s |
+| Chromium, quick file, Brotli | 14.5 s | 4.0 s | 1.5 s |
+| Firefox, before | 20.8 s | 6.5 s | 3.9 s |
+| Firefox, quick file, gzip | 18.7 s | 6.5 s | 3.9 s |
+| Firefox, quick file, Brotli | 16.2 s | 5.9 s | 4.2 s |
+
+- Loading the file into the engine takes 0.25 to 0.6 s longer than before, which is the unpacking. The renderer's peak memory is as before (Chromium 247 against 245 MB). The engine's code grew from 141 to 151 KB gzipped.
+
 ## China, the first feed outside Europe (#202, #104, 2026-11-29)
 
 Full data with and without `gtfs_china.zip` (3,250 stops, 11,569 trains), the same jar, `-Xmx1280m`, compact object headers, warmer off, on the dev machine. The store without China was built at 21:11 UTC, before 20 zips were downloaded again; the one with China at 22:43 UTC from the newer zips. So the search times and reached stations differ by those feed updates too (reached stations by ±0.3 % per European search, both ways), not by China alone.
