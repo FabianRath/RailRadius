@@ -9,6 +9,7 @@ import {
     setPaint, UNTIMED_LAYER
 } from './map-base.js';
 import { openPopup } from './map-popups.js';
+import { retryLettersOnMove } from './map-glyphs.js';
 import { addStationLayers, applyStationColors } from './map-stations.js';
 import { fitPadding } from './fit-rules.js';
 import { stationName } from './station-names.js';
@@ -72,6 +73,7 @@ async function drawBaseMap(containerId) {
     map.setStyle(MAP_STYLE_URL, { transformStyle: (previous, next) => boardStyle(next) });
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
     await firstDrawing();
+    retryLettersOnMove(map);
 }
 
 /** Until the first view is drawn; fails if the style can't be fetched, as 'load' would never come then. */

@@ -4,7 +4,7 @@
 
 import { adjacencyOf, boxOf, degreesOf, startPositions } from './network-embedding.js';
 
-const LINK_DISTANCE = 30;
+export const LINK_DISTANCE = 30;
 const CHARGE = -30;
 const THETA_SQUARED = 0.81;
 const MIN_DISTANCE_SQUARED = 1;
@@ -23,8 +23,12 @@ const ALPHA_DECAY = 1 - Math.pow(ALPHA_MIN, 1 / 300);
 const MAX_TREE_DEPTH = 32;
 const JIGGLE = 1e-6;
 
-/** `edges` holds each link as two consecutive node indices, and links every node to every other, maybe over more. */
-export function createLayout(nodeCount, edges) {
+/**
+ * `edges` holds each link as two consecutive node indices, and links every node to every other, maybe over more.
+ * `startAlpha` is how hot the forces start, 1 at most: the whole network (#488, `scripts/lib/`) has too many stations
+ * to be untangled and only gets its start positions tidied.
+ */
+export function createLayout(nodeCount, edges, startAlpha = 1) {
     const degrees = degreesOf(nodeCount, edges);
     const linkCount = edges.length / 2;
     const strength = new Float64Array(linkCount);
@@ -41,7 +45,7 @@ export function createLayout(nodeCount, edges) {
         nodeCount, edges, strength, bias, x, y,
         vx: new Float64Array(nodeCount),
         vy: new Float64Array(nodeCount),
-        alpha: 1,
+        alpha: startAlpha,
         order: Int32Array.from({ length: nodeCount }, (_, node) => node),
         tree: newTree(Math.max(16, 2 * nodeCount)),
         stack: new Int32Array(4 * MAX_TREE_DEPTH + 4),

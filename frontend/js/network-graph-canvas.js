@@ -1,7 +1,7 @@
 // Paints a laid-out part of the graph page's graph (#466) on its canvas and finds what a pointer is on. A part
 // brings its stations' degrees, colours, links and positions, the view that places them and the station it is
-// around (`centre`).
-import { labelledNodes, nearestNode, uncrowdedLabels } from './network-graph-rules.js';
+// around (`centre`, -1 for the whole network, which is around none).
+import { labelCandidates, nearestNode, uncrowdedLabels } from './network-graph-rules.js';
 import { cssVar } from './util.js';
 
 // A station's radius is NODE_RADIUS + NODE_RADIUS_PER_LINK * √links, so hubs stand out from through stations.
@@ -24,6 +24,8 @@ const MAX_LABELS = 300;
 const LABEL_GAP_PX = 3;
 const LABEL_HALO_PX = 3;
 const LABEL_LINE_PX = 15;
+// The whole network's names keep this far apart, else they cover its picture; zooming in makes room for more (#489).
+const WHOLE_LABEL_CLEARANCE_PX = 60;
 // A station with this many links or more, and the centre, are named in bold.
 const HUB_DEGREE = 4;
 
@@ -138,6 +140,7 @@ function fillStations(context, part, nodes, colour, outline, alpha) {
 
 function drawCentre(context, part) {
     const { centre } = part;
+    if (centre < 0) return;
     context.beginPath();
     context.arc(screenX(part, centre), screenY(part, centre), radiusOf(part, centre) + CENTRE_RING_PX, 0, 2 * Math.PI);
     context.strokeStyle = cssVar('--text');
@@ -149,10 +152,7 @@ function drawCentre(context, part) {
  * would overlap one with more priority: the hovered station, the centre, then by links. */
 function drawLabels(context, part, focus, visible, nameOf) {
     // Named at every zoom: without hover, names are how a station is told apart
-    const candidates = focus ? [...focus.nodes] : labelledNodes(visible, part.degrees, MAX_LABELS);
-    const first = focus ? focus.node : part.centre;
-    if (!candidates.includes(first)) candidates.push(first);
-    candidates.sort((a, b) => (b === first) - (a === first) || part.degrees[b] - part.degrees[a]);
+    const candidates = labelCandidates(visible, part.degrees, focus, part.centre, MAX_LABELS);
     const font = cssVar('--font-ui');
     const labels = candidates.map(node => {
         context.font = labelFont(part, node, font);
@@ -170,7 +170,9 @@ function drawLabels(context, part, focus, visible, nameOf) {
     context.lineWidth = LABEL_HALO_PX;
     context.strokeStyle = cssVar('--board');
     context.fillStyle = cssVar('--text');
-    for (const index of uncrowdedLabels(labels.map(label => label.box))) {
+    // A hovered station's neighbours are asked for, so all that fit are named
+    const clearance = part.centre < 0 && !focus ? WHOLE_LABEL_CLEARANCE_PX : 0;
+    for (const index of uncrowdedLabels(labels.map(label => label.box), clearance)) {
         const { node, name, x, y } = labels[index];
         context.font = labelFont(part, node, font);
         context.strokeText(name, x, y);
