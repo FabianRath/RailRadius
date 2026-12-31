@@ -2,7 +2,7 @@ use super::*;
 
 /// A browser timetable file as Java writes it: three stations, two stop sequences and four trips, one of them without
 /// its last times, one with seconds, on days of two patterns. The first station lies at this latitude.
-fn timetable(latitude: f32) -> Vec<u8> {
+pub(crate) fn timetable(latitude: f32) -> Vec<u8> {
     let numbers = |list: &[u64]| {
         let mut all = Numbers::default();
         list.iter().for_each(|&number| all.put(number));

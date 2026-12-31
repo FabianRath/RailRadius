@@ -4,13 +4,15 @@
 import { askBrowserData, countBrowserSearch, fetchBrowserData, fetchRideJourney } from './api.js';
 import {
     ENGINE_SEARCH_TIMEOUT_MS, engineWaitMs, matchesServer, mayRunEngine, maxJourneyMinutesOf, stationsOfRows,
-    timeLimited
+    timeLimited, wantsPackedTimetable
 } from './engine-rules.js';
 import { mainStation } from './city-rules.js';
 import { hasCoordinates, readStored, store } from './util.js';
 import { HORIZONS, MODES } from './query.js';
 import { regionsOf, regionToLoad, staleVersionKeys, versionKey } from './region-rules.js';
 
+// Read once: the address changes with the first search
+const takesPacked = wantsPackedTimetable(location.search);
 let worker = null;
 // What the worker searches with ({ region, version, engineVersion, today }, named like /api/browser-data, stations: the
 // region's stations in the order the engine numbers them); null until it is loaded, while a new one loads, and after a
@@ -152,8 +154,9 @@ async function loadData(place) {
     if (!worker) worker = startWorker();
     // The worker holds one region: searches go to the server while it replaces the one it had
     loaded = null;
-    const answer = await callEngine({ type: 'load', path: region.path, today: server.today });
-    const { engineVersion, threads } = answer;
+    const packedPath = takesPacked ? region.packed?.path : undefined;
+    const answer = await callEngine({ type: 'load', path: region.path, packedPath, today: server.today });
+    const { engineVersion, threads, packed } = answer;
     if (engineVersion !== server.engineVersion) {
         // The page holds another engine than the server names (a deploy since it loaded): a new worker fetches it
         stopWorker();
@@ -166,7 +169,7 @@ async function loadData(place) {
     // For isBrowserDataCached; with storage blocked the next link simply searches on the server
     store(versionKey(region.region), region.version);
     console.log('Searches now run in the browser, region', region.region, 'data version', region.version, 'threads',
-        threads);
+        threads, ...packed ? ['from the packed file'] : []);
 }
 
 async function checkMatchesServer() {

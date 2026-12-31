@@ -451,6 +451,20 @@ The timetable browsers search on (`BrowserDataFile`), built from the served grap
 
 - Unpacking makes the engine's load about 0.3 s longer. The renderer's peak memory is as before (Chromium 246 and 242 MB). The engine's code is about 11 KB larger gzipped.
 
+**The packed file (#486, 2026-12-31).** A second file per region, far smaller and slow to unpack (search.md); the page takes it only where asked. Same full data:
+
+| Region | Quick file, Brotli | Packed file |
+|---|--:|--:|
+| europe | 1,979 KB | 1,203 KB |
+| japan | 626 KB | 364 KB |
+| east-asia | 234 KB | 152 KB |
+| north-america | 75 KB | 47 KB |
+| oceania | 66 KB | 39 KB |
+
+- Server (`-Xmx2g`, 3 processors): after the Brotli files, the packed ones are made on one thread, Europe's in 14 s, all regions in 19 s, with up to 240 MB beside the heap for that time (the process went from 1.29 to 1.52 GB). Searches during it were no slower beyond the noise. It happens at every start and reload; moving it into the data refresh is the next step (#486).
+- Unpacking Europe's file in WebAssembly under Node: 11.7 s on 1 thread, 4.6 on 4, 3.3 on 7; natively 7.9, 3.2 and 2.6 (the dev machine with other programs running). Chromium, from the load's start to the engine ready, over a local line: 6.6 s with one thread and 4.3 to 8.4 with six, the quick file 0.7 to 1.7; the renderer's peak 650 MB against 580 after the same 48 searches. Both files find the same: the unpacker writes the very file the quick one unpacks to, checked for all eight regions.
+- `unpack.wasm` is 105 KB in Brotli (129 gzipped); `search.wasm` holds none of it.
+
 ## China, the first feed outside Europe (#202, #104, 2026-11-29)
 
 Full data with and without `gtfs_china.zip` (3,250 stops, 11,569 trains), the same jar, `-Xmx1280m`, compact object headers, warmer off, on the dev machine. The store without China was built at 21:11 UTC, before 20 zips were downloaded again; the one with China at 22:43 UTC from the newer zips. So the search times and reached stations differ by those feed updates too (reached stations by ±0.3 % per European search, both ways), not by China alone.

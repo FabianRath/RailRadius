@@ -15,6 +15,7 @@ export function startNodeHelper(engineDir) {
     });
     // It waits for threads until the process ends
     helper.unref();
+    return () => helper.terminate();
   };
 }
 

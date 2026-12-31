@@ -12,7 +12,7 @@ import java.util.function.IntFunction;
  * which keeps the first of equally good rides, finds the same after a feed was published with other IDs or in another
  * order. The browser's side must be able to bring a region's file into this order, so the order takes only what that
  * file holds ({@link BrowserDataFile}), and whoever changes it changes the engine's side too
- * (engine/src/data_file.rs).
+ * (engine/src/packed/order.rs).
  * <p>
  * Stations: by region, then by their IDs' UTF-8 bytes, compared unsigned. A file holds one region. Places play no part,
  * as the browser's file may hold them less exactly than the store.

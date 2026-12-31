@@ -30,7 +30,7 @@ const BLOCKS: usize = 11;
 const SEQUENCE_LIST: usize = 128;
 
 /// The stop sequences, and which one each trip runs on.
-pub(super) struct Sequences {
+pub(crate) struct Sequences {
     // Where each sequence's stations begin, and one more
     starts: Vec<u32>,
     stations: Vec<u32>,
@@ -42,7 +42,7 @@ pub(super) struct Sequences {
 }
 
 impl Sequences {
-    pub(super) fn read(stop_counts: &[u8], station_codes: &[u8], id_shared: &[u8], trip_sequence: &[u8])
+    pub(crate) fn read(stop_counts: &[u8], station_codes: &[u8], id_shared: &[u8], trip_sequence: &[u8])
                        -> Result<Sequences, String> {
         let mut starts = vec![0u32];
         let mut counts = VarInts::new(stop_counts);
@@ -220,7 +220,7 @@ impl Sequences {
 
     /// Writes the profiles, numbered as the trips first use them, and answers each trip's code (Java's
     /// `profileCodes`).
-    fn write_profiles(&self, profiles: &Times, trip_profile: &[u32], blocks: &mut [Vec<u8>]) -> Vec<u8> {
+    pub(crate) fn write_profiles(&self, profiles: &Times, trip_profile: &[u32], blocks: &mut [Vec<u8>]) -> Vec<u8> {
         let mut differences = Numbers::default();
         let mut codes = Numbers::default();
         let mut number = vec![u32::MAX; profiles.count()];
@@ -252,7 +252,7 @@ impl Sequences {
 }
 
 /// Writes each trip's day pattern, numbered as the trips first use them; answers each pattern's number.
-fn write_days(trip_days: &[u32], pattern_count: u32, blocks: &mut [Vec<u8>]) -> Result<Vec<u32>, String> {
+pub(crate) fn write_days(trip_days: &[u32], pattern_count: u32, blocks: &mut [Vec<u8>]) -> Result<Vec<u32>, String> {
     if pattern_count > u32::from(u16::MAX) + 1 {
         return Err("Too many day patterns".to_string());
     }
@@ -348,7 +348,7 @@ fn read_bases(differences: &[u8]) -> Result<Vec<i32>, String> {
         .collect()
 }
 
-fn base_differences(bases: &[i32]) -> Vec<u8> {
+pub(crate) fn base_differences(bases: &[i32]) -> Vec<u8> {
     let mut codes = Numbers::default();
     let mut before = 0;
     for &base in bases {
