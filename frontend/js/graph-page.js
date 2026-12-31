@@ -1,14 +1,14 @@
 // The graph page (#466): a station and its surroundings as a graph of the stations linked by a train without a stop
 // between, coloured by country. A click or tap on a station moves to its surroundings.
-import { fetchStation, hasAdminToken, searchStations } from './api.js';
+import { fetchStation, hasAdminToken } from './api.js';
 import {
     boundsOf, feedColours, fitView, linksByColour, neighbourhood, subgraphEdges,
 } from './network-graph-rules.js';
 import { adjacencyOf, degreesOf } from './network-embedding.js';
 import { GRAPH_COLOURS, drawPart } from './network-graph-canvas.js';
 import {
-    asksForWhole, bestLinked, clampLinksAway, countryColours, DEFAULT_LINKS_AWAY, MAX_LINKS_AWAY,
-    linkedIndex, parseGraph, queryOfStation, stationOfAddress, WHOLE_QUERY,
+    asksForWhole, clampLinksAway, countryColours, DEFAULT_LINKS_AWAY, MAX_LINKS_AWAY,
+    linkedIndex, openingStation, parseGraph, queryOfStation, stationOfAddress, WHOLE_QUERY,
 } from './graph-page-rules.js';
 import { initGraphGestures } from './graph-gestures.js';
 import { createPainter } from './graph-painter.js';
@@ -16,7 +16,6 @@ import { showLegend } from './graph-legend.js';
 import { initWholeButton, wholePositions } from './graph-whole.js';
 import { stationMatcher } from './station-field-rules.js';
 import { initStationField } from './station-field.js';
-import { exampleStation, pickExampleStation } from './home-country.js';
 import { isUpdatingTimetables } from './server-status.js';
 import { stationName } from './station-names.js';
 import { fmtNumber, regionName, t } from './i18n.js';
@@ -125,16 +124,19 @@ export function showGraphStation(stationId) {
     setPageQuery('graph', queryOfStation(stationId));
 }
 
-/** Opens at the station that came along, else the address's station or whole network, else the example. */
+/**
+ * Opens at the station that came along, else the address's station or whole network, else a large one of the visitor's
+ * country.
+ */
 async function open(homeCountry) {
     const query = queryOf(pageAddress('graph'));
     const linked = stationOfAddress(query);
     const found = linked === null ? undefined : await linkedIndex(linked, network.indexOfId, fetchStation);
-    const fallback = found ?? await openingStation(homeCountry);
-    // The visitor may have picked one while the example was looked up
+    const country = await homeCountry;
+    // The visitor may have picked one meanwhile
     if (centre >= 0) return;
     const carried = network.indexOfId.get(arrived);
-    const node = carried ?? fallback;
+    const node = carried ?? found ?? openingStation(network, country);
     if (carried === undefined && asksForWhole(query)) {
         // Where the stepper leads from there
         centre = node;
@@ -147,19 +149,6 @@ async function open(homeCountry) {
     if (carried !== undefined) setPageQuery('graph', queryOfStation(arrived));
     // A shared link names a station on purpose, so it goes on to the other pages too
     else if (found !== undefined) carry.chose('graph', network.stations[found].id);
-}
-
-/** The example station of the visitor's country, as the search picks it, else the best-linked one. */
-async function openingStation(homeCountry) {
-    try {
-        const example = exampleStation(await homeCountry);
-        const station = pickExampleStation(await searchStations(example.name), example);
-        const node = network.indexOfId.get(station?.id);
-        if (node !== undefined) return node;
-    } catch (error) {
-        console.error('Example station lookup failed:', error);
-    }
-    return bestLinked(network.degrees);
 }
 
 function initControls() {

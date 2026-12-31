@@ -247,12 +247,15 @@ public class RailRadiusController {
     /**
      * Station ID → its name in the interface language {@code lang}, for each station whose name differs there
      * (#205): city names translated, names without Latin letters romanized. Built once per served graph and sent like
-     * the station labels.
+     * the station labels. With {@code untimed} those of the stations that only lines without timetable serve instead
+     * (#297), which only the network reach shows.
      */
     @GetMapping("/station-names")
     public ResponseEntity<byte[]> stationNames(@RequestParam(defaultValue = "") String lang,
+            @RequestParam(defaultValue = "false") boolean untimed,
             @RequestHeader(value = HttpHeaders.ACCEPT_ENCODING, defaultValue = "") String acceptEncoding) {
-        return jsonFileResponse(servedSummaries.stationNames(lang), acceptEncoding);
+        return jsonFileResponse(untimed ? servedSummaries.untimedStationNames(lang)
+                : servedSummaries.stationNames(lang), acceptEncoding);
     }
 
     /**
@@ -263,6 +266,18 @@ public class RailRadiusController {
     public ResponseEntity<byte[]> graph(
             @RequestHeader(value = HttpHeaders.ACCEPT_ENCODING, defaultValue = "") String acceptEncoding) {
         return jsonFileResponse(servedSummaries.networkGraph(), acceptEncoding);
+    }
+
+    /**
+     * A position for each station of {@link #graph} in the picture of the whole network (#488), naming the version of
+     * that answer; sent like it. 404 without the layout file.
+     */
+    @GetMapping("/graph/layout")
+    public ResponseEntity<byte[]> graphLayout(
+            @RequestHeader(value = HttpHeaders.ACCEPT_ENCODING, defaultValue = "") String acceptEncoding) {
+        return servedSummaries.networkLayout()
+                .map(layout -> jsonFileResponse(layout, acceptEncoding))
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     /** No-cache with its version as the ETag, so a browser that has it gets a 304; gzipped where the client takes it. */

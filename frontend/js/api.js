@@ -140,9 +140,12 @@ export async function fetchRailTiles() {
     }
 }
 
-/** Station ID → its name in the language, for the stations whose name differs there (#205). */
-export function fetchStationNames(language) {
-    return requestJson(`/api/station-names?${new URLSearchParams({ lang: language })}`);
+/**
+ * Station ID → its name in the language, for the stations whose name differs there (#205); untimed: of those that only
+ * lines without timetable serve (#297).
+ */
+export function fetchStationNames(language, untimed = false) {
+    return requestJson(`/api/station-names?${new URLSearchParams({ lang: language, ...(untimed && { untimed }) })}`);
 }
 
 /**

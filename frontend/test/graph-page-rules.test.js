@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-    asksForWhole, bestLinked, clampLinksAway, countriesShown, countryColours, DEFAULT_LINKS_AWAY, layoutPositions,
-    linkedIndex, MAX_LINKS_AWAY, parseGraph, pinchedView, queryOfStation, shortLegend, stationOfAddress, WHOLE_QUERY,
+    asksForWhole, clampLinksAway, countriesShown, countryColours, DEFAULT_LINKS_AWAY, layoutPositions, linkedIndex,
+    MAX_LINKS_AWAY, openingStation, parseGraph, pinchedView, queryOfStation, shortLegend, stationOfAddress, WHOLE_QUERY,
 } from '../js/graph-page-rules.js';
 
 /** A graph of stations named after their countries, as /api/graph answers it. */
@@ -27,8 +27,43 @@ test('the links away stay within 1 and the limit', () => {
     assert.equal(clampLinksAway('x'), DEFAULT_LINKS_AWAY);
 });
 
-test('the best-linked station is the one with the most links', () => {
-    assert.equal(bestLinked(graphOf(['AT', 'AT', 'AT'], [0, 1, 1, 2]).degrees), 1);
+/**
+ * Hubs that share no link, each with `links` lines of `length` stations: 1 + links * length stations lie at most 3
+ * links from it, for a length of up to 3.
+ */
+function hubsOf(...hubs) {
+    const countries = [];
+    const edges = [];
+    const places = hubs.map(({ country = 'DE', links, length = 1 }) => {
+        const hub = countries.push(country) - 1;
+        for (let line = 0; line < links; line++) {
+            for (let step = 0; step < length; step++) {
+                const station = countries.push(country) - 1;
+                edges.push(step === 0 ? hub : station - 1, station);
+            }
+        }
+        return hub;
+    });
+    return { network: graphOf(countries, edges), places };
+}
+
+test('the page opens at the best-linked station of the country with about 200 stations around it', () => {
+    const { network, places } = hubsOf({ links: 999 }, { links: 100, length: 2 }, { links: 159 }, { links: 300 });
+
+    assert.equal(openingStation(network, 'DE'), places[2]);
+});
+
+test('in a smaller network, the best-linked station with nearly as many around it as any has', () => {
+    const { network, places } = hubsOf({ country: 'AT', links: 900 }, { links: 9 }, { links: 30, length: 3 },
+        { links: 80 }, { links: 60 });
+
+    assert.equal(openingStation(network, 'DE'), places[3]);
+});
+
+test('a country without stations, or an unknown one, gets the best-linked station of all', () => {
+    const { network, places } = hubsOf({ country: null, links: 199 }, { country: 'AT', links: 300 });
+
+    for (const country of ['PE', null]) assert.equal(openingStation(network, country), places[1]);
 });
 
 test('an address holds the station, with its colons as they are', () => {

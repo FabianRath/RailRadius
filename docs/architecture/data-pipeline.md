@@ -96,6 +96,19 @@ for (let y = 0, i = 0; y < height; y++) {
 
 **Stations** (`/api/landscape/<version>.json`): `{"stations": [[id, name, longitude, latitude, trainsPerDay, aloneKm], …], "stretches": [[trainsPerDay, [lon, lat, lon, lat, …]], …]}`. The stations are busiest first, `aloneKm` the distance to the nearest busier one (999 without one nearby); coordinates have 5 decimals, the tracks' 4 and without points closer together than the full grid's cells; trains and km have 1.
 
+## The whole network's layout (#488)
+
+Laying out the whole network takes too long for the server and needs Node, so `scripts/graph-layout.mjs` does it on the dev machine: it reads `/api/graph` from a running server (`http://localhost:8080` or its first argument; it refuses an answer without stations), lays it out and writes `data/graph-layout.tsv.gz` (or its second argument), gzipped lines of `station ID, tab, x, tab, y` in whole numbers. The layout itself is `scripts/lib/network-layout.mjs`, the same for the same graph: each connected part by the graph page's start positions and forces (`network-embedding`, `-layout`), started cool (alpha 0.05, 170 steps) as so many stations only get their start positions tidied, then the parts in rows, largest first, 6 links apart.
+
+The server reads the file whenever it builds the graph of a new load (`NetworkLayouts`), so the file outlives the weekly data refresh:
+
+- A station takes the position of its ID, else that of an ID in the file that `moved-stations.tsv` says stands for it now.
+- A station of the file that the graph doesn't have is left out.
+- A new station goes one link (the median length of the links with both ends in the file) from the middle of its placed neighbours, in a direction its ID gives; then its own new neighbours beside it, ring by ring.
+- A connected part with no station in the file, such as a new country's, becomes a disc with its stations on a spiral in the order of their links, below the picture, the largest part first. Such a part has no shape of its own until the script runs again.
+
+The file has no build info.
+
 ## Source files
 
 Package `com.railradius.<sub>` lives in `backend/src/main/java/com/railradius/<sub>/`.
@@ -108,6 +121,7 @@ Package `com.railradius.<sub>` lives in `backend/src/main/java/com/railradius/<s
 | `LandscapeField` | service | The grid, the height field, the water's flattening, the stations' `aloneKm` and the thinned tracks |
 | `LandscapeFile` | service | The formats above: the coarse size, the quantised heights and the stations' JSON |
 | `WaterMask` | service | Reads `water-mask.bin` and samples it on the grid |
+| `NetworkLayouts` | service | Reads the whole network's layout file and places the stations of a graph (above) |
 | `LandscapeConfig` | config | The landscape's thread |
 | `VersionedGzipFiles` | service | Writes a gzipped file named by the hash of its bytes and deletes the old ones, for `BrowserDataStore` and `LandscapeStore` |
 | `RailNetwork` | service | The merged network while the zips are loaded (S21): stations with their numbers, translated names, edges (`StationEdges`), every feed's trips as `TripColumns`, the in-seat transfers, each feed's `FeedTimespan`, and the stops `not-rail.txt` removed (`RemovedStation`, #129). A merged station keeps its number, and `mergeStations` moves trips and edges to the other one's. The station merging reads and remaps it; `servedData` then builds the `TimetableStore` from it, and it is dropped |
