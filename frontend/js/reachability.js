@@ -100,8 +100,14 @@ export async function nameReached(stations) {
         await nameStations(stations);
     } catch (error) {
         console.warn('Station names did not load, asking for the stations whole:', error);
-        await replaceByWhole(asked);
+        await replaceAfterSearch(asked);
     }
+}
+
+/** replaceByWhole once the search has ended, as its later rounds would add the stations by number again. */
+async function replaceAfterSearch(asked) {
+    await settled;
+    await replaceByWhole(asked);
 }
 
 /** Where the shown query starts, undefined before the first search. */
@@ -155,7 +161,7 @@ async function fetchNumberedJourney(asked, { number, version, region, latitude, 
         journey = await fetchJourney({ ...asked.params, targetNumber: number, numbers: version });
     } catch (error) {
         if (error.status !== HTTP_GONE) throw error;
-        await replaceByWhole(asked);
+        await replaceAfterSearch(asked);
         const whole = [...results.values()].find(station => station.number === undefined
             && distanceKm(station, { latitude, longitude }) < SAME_PLACE_KM);
         if (!whole) throw error;
@@ -298,13 +304,15 @@ function streamResults(station, params, key) {
         if (stopped) return;
         console.warn('The stations sent by number could not be read, asking for them whole:', error);
         stop();
+        const retry = { cancelled: false, cancel() { this.cancelled = true; } };
+        activeSearch = retry;
         try {
             await replaceByWhole(asked);
         } catch (failure) {
-            showStreamError(failure);
+            if (!retry.cancelled) showStreamError(failure);
             return;
         }
-        if (shown === asked) finishSearch(key, { total: results.size }, false);
+        if (!retry.cancelled && shown === asked) finishSearch(key, { total: results.size }, false);
     }
 
     stream.addEventListener('stations', e => {
