@@ -178,10 +178,10 @@ take_upload() {
         # Before the copy too, which would wait for a pipe's writer for ever
         [[ -f "$path" && ! -L "$path" ]] || die "$name is not a regular file"
         if [[ "$name" == "$base_tiles" ]]; then
-            # A copy would take the disk space twice and minutes. A second name of another file must not be moved, as
-            # that file would get the permissions of this one
-            [[ $(stat -c %h "$path") == 1 ]] || die "$name has another name elsewhere"
+            # A copy would take the disk space twice and minutes. Not one that has a second name, as the file there
+            # would get the permissions of this one; asked in stage/, where only root can change it any more
             mv -T "$path" "$stage/$name"
+            [[ $(stat -c %h "$stage/$name") == 1 ]] || die "$name has another name elsewhere"
         else
             # With its date: a refreshed store's is when it was built
             cp -P --preserve=timestamps "$path" "$stage/$name"
