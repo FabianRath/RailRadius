@@ -194,7 +194,14 @@ pub fn code_new<B: Bits>(
             // A new sequence has at least one
             let new = true_trips.next();
             if i == 0 && (sequence as usize) < count
-                && m.decide(UPDATE, 6, new.is_some().into(), &[context!(feed), context!(gone.min(5)), context!(feed, trips.recent.len().min(4))], 0) == 0 { break; }
+                && {
+                    let few = trips.recent.len().min(4);
+                    let contexts = [context!(feed), context!(gone.min(5)), context!(feed, few)];
+                    m.decide(UPDATE, 6, new.is_some().into(), &contexts, 0) == 0
+                }
+            {
+                break;
+            }
             let Some(base) = trips.base(m, new.map(|new| new.base), &leaving, &gone_leaving) else { break };
             tell(m, &mut trips, &mut known, base, NONE, new);
             trips.bases.push(base);

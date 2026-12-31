@@ -106,8 +106,12 @@ pub fn code_new<B: Bits>(
     names.texts.push(Vec::new());
     let mut history = 0u32;
     for i in (0..known).filter(|&i| !gone[i]) {
-        let differs = [c.names[i] != before.names[i], c.countries[i] != before.countries[i], c.change_minutes[i] != before.change_minutes[i],
-            c.check_in_minutes[i] != before.check_in_minutes[i]];
+        let differs = [
+            c.names[i] != before.names[i],
+            c.countries[i] != before.countries[i],
+            c.change_minutes[i] != before.change_minutes[i],
+            c.check_in_minutes[i] != before.check_in_minutes[i],
+        ];
         let feed = u32::from(feeds.of[i]);
         let any = m.decide(
             CHANGED,

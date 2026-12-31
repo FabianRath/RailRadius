@@ -152,7 +152,9 @@ pub fn access<B: Bits>(m: &mut Model<B>, c: &mut Timetable, starts: &[usize], wa
                 |any,
                 trip| was.event(trip).map_or(
                     any,
-                    |event| any & 1 | u32::from((event..event + stops.len()).any(|event| has(&was.access[kind], event))),
+                    |event| any & 1 | u32::from(
+                        (event..event + stops.len()).any(|event| has(&was.access[kind], event))
+                    ),
                 ),
             );
             let contexts = [
@@ -177,8 +179,13 @@ pub fn access<B: Bits>(m: &mut Model<B>, c: &mut Timetable, starts: &[usize], wa
                 let first = trip == group && older.is_none();
                 let known = older.is_some();
                 let same = !B::UNPACKS && (0..stops.len()).all(|i| has(truth, from + i) == above(told, i));
-                let contexts = [context!(kind, first, known), context!(kind, feed, first, known), context!(kind, sequence, before), context!(kind, before, first, known),
-                    context!(kind, feed, c.trip_days[trip])];
+                let contexts = [
+                    context!(kind, first, known),
+                    context!(kind, feed, first, known),
+                    context!(kind, sequence, before),
+                    context!(kind, before, first, known),
+                    context!(kind, feed, c.trip_days[trip]),
+                ];
                 let same = !first && m.decide(ACCESS, 3, same.into(), &contexts, before) == 1;
                 before = u32::from(same);
                 let mut last = 0;
