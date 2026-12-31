@@ -195,32 +195,36 @@ function stamp({ width, height }, [x, y], { radius, size, weights }, add) {
     }
 }
 
-/** The height at a fractional grid position; 0 outside the grid. */
-export function heightAt({ width, height, heights }, x, y) {
+/**
+ * The height at a fractional grid position; 0 outside the grid. A grid may hold its heights in steps, `unit` of a
+ * height each.
+ */
+export function heightAt({ width, height, heights, unit = 1 }, x, y) {
     if (!(x >= 0 && y >= 0 && x < width - 1 && y < height - 1)) return 0;
     const left = Math.floor(x);
     const top = Math.floor(y);
     const right = x - left;
     const down = y - top;
     const i = top * width + left;
-    return (heights[i] * (1 - right) + heights[i + 1] * right) * (1 - down)
-        + (heights[i + width] * (1 - right) + heights[i + width + 1] * right) * down;
+    return unit * ((heights[i] * (1 - right) + heights[i + 1] * right) * (1 - down)
+        + (heights[i + width] * (1 - right) + heights[i + width + 1] * right) * down);
 }
 
 /**
  * The field seen from above as RGBA pixels, one per cell: colours ([r, g, b] per LEVELS entry) blended by height, light
- * from the north-west, and a contour at each level.
+ * from the north-west, and a contour at each level. `rows` rows from `fromRow` on, so a large one can be painted in
+ * parts.
  */
-export function reliefPixels(field, colours, heightOf) {
-    const { width, height, heights, cellKm } = field;
-    const pixels = new Uint8ClampedArray(4 * width * height);
+export function reliefPixels(field, colours, heightOf, fromRow = 0, rows = field.height - fromRow) {
+    const { width, height, heights, cellKm, unit = 1 } = field;
+    const pixels = new Uint8ClampedArray(4 * width * rows);
     const levelHeights = LEVELS.map(heightOf);
     const last = LEVELS.length - 1;
-    for (let y = 0, i = 0; y < height; y++) {
-        for (let x = 0; x < width; x++, i++) {
-            const here = heights[i];
-            const east = (heights[x < width - 1 ? i + 1 : i] - heights[x > 0 ? i - 1 : i]) / 2;
-            const south = (heights[y < height - 1 ? i + width : i] - heights[y > 0 ? i - width : i]) / 2;
+    for (let y = fromRow, i = fromRow * width, pixel = 0; y < fromRow + rows; y++) {
+        for (let x = 0; x < width; x++, i++, pixel += 4) {
+            const here = heights[i] * unit;
+            const east = (heights[x < width - 1 ? i + 1 : i] - heights[x > 0 ? i - 1 : i]) * unit / 2;
+            const south = (heights[y < height - 1 ? i + width : i] - heights[y > 0 ? i - width : i]) * unit / 2;
             let level = last;
             while (level > 0 && here < levelHeights[level]) level--;
             const upper = Math.min(level + 1, last);
@@ -233,9 +237,9 @@ export function reliefPixels(field, colours, heightOf) {
             const slopeToLight = 2 * (east + south) / cellKm;
             const light = Math.max(MIN_LIGHT, Math.min(MAX_LIGHT, 1 + slopeToLight * LIGHT_STRENGTH)) * (1 - ink);
             for (let c = 0; c < 3; c++) {
-                pixels[4 * i + c] = (colours[level][c] * (1 - share) + colours[upper][c] * share) * light;
+                pixels[pixel + c] = (colours[level][c] * (1 - share) + colours[upper][c] * share) * light;
             }
-            pixels[4 * i + 3] = 255;
+            pixels[pixel + 3] = 255;
         }
     }
     return pixels;

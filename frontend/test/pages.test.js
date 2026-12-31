@@ -10,6 +10,7 @@ test('an address names its page, and any other the search', () => {
     assert.equal(pageOf('/'), 'search');
     assert.equal(pageOf('/index.html'), 'search');
     assert.equal(pageOf('/graph'), 'graph');
+    assert.equal(pageOf('/landscape'), 'landscape');
     assert.equal(pageOf('/graph/'), 'search');
     assert.equal(pageOf('/anything'), 'search');
 });

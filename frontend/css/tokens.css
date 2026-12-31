@@ -84,7 +84,7 @@
     --graph-other: #8a7f6c;
     --graph-link: #9c8f78;
 
-    /* Admin landscape (#349), painted once and the same in both themes: valley to summit, one colour per level */
+    /* Landscape (#349, #465): valley to summit, one colour per level */
     --landscape-0: #7a9970;
     --landscape-1: #a7b87a;
     --landscape-2: #ded08f;
@@ -156,4 +156,19 @@
     --graph-7: #a3c96b;
     --graph-other: #8c8273;
     --graph-link: #6b6152;
+
+    --landscape-0: #2b3527;
+    --landscape-1: #47522f;
+    --landscape-2: #7a6c38;
+    --landscape-3: #9a6a33;
+    --landscape-4: #8a4a2c;
+    --landscape-5: #6d3a33;
+    --landscape-6: #e6dfd0;
+    --landscape-water: #213a48;
+    --landscape-rail: #d8cdb6;
+    --landscape-border: #a993b4;
+    --landscape-label: #f3eee2;
+    --landscape-label-halo: #1b1814;
+    --landscape-sky: #11151d;
+    --landscape-horizon: #2c333d;
 }

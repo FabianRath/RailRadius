@@ -13,7 +13,7 @@ import java.net.http.HttpResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// A real server, as the forward of /graph to the page and Tomcat's compression would not show with MockMvc
+// A real server, as the forward of /graph and /landscape to the page and Tomcat's compression would not show with MockMvc
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 class GraphEndpointTest {
@@ -34,8 +34,18 @@ class GraphEndpointTest {
 
     @Test
     void theGraphPageIsThePageOfTheSearchWithTheSameHeadersAndCaching() throws Exception {
+        assertIsTheSearchsPage("/graph");
+    }
+
+    @Test
+    void theLandscapePageIsThatPageToo() throws Exception {
+        assertIsTheSearchsPage("/landscape");
+        assertThat(get("/landscape/").statusCode()).isEqualTo(404);
+    }
+
+    private void assertIsTheSearchsPage(String path) throws IOException, InterruptedException {
         HttpResponse<String> search = get("/");
-        HttpResponse<String> graph = get("/graph");
+        HttpResponse<String> graph = get(path);
 
         assertThat(graph.statusCode()).isEqualTo(200);
         assertThat(graph.body()).isEqualTo(search.body()).contains("<title>RailRadius</title>");

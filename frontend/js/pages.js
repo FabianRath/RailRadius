@@ -2,6 +2,7 @@
 
 export const PAGES = [
     { name: 'search', paths: ['/', '/index.html'] },
+    { name: 'landscape', paths: ['/landscape'], titleKey: 'landscape.title' },
     { name: 'graph', paths: ['/graph'], titleKey: 'graph.title' },
 ];
 

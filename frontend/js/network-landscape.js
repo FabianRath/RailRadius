@@ -3,9 +3,8 @@
 import { fetchAdminLandscape } from './api.js';
 import { LEVELS, nearestStation } from './landscape-field.js';
 import { heightTileOf, landscapeStyle } from './landscape-style.js';
-import { createLandscapeMap } from './map-landscape.js';
+import { createLandscapeMap, landscapeColours, reliefColours } from './map-landscape.js';
 import { distanceKm } from './region-rules.js';
-import { cssVar, hexToRgb } from './util.js';
 
 const HIT_DISTANCE_PX = 14;
 // All of Europe at once leaves the mountains too small to see, so a wide landscape opens on its busiest part
@@ -94,8 +93,7 @@ function buildTerrain(answer) {
             else if (data.stations) resolve(data);
             else status.textContent = `Building the terrain… ${Math.round(100 * data.progress)} %`;
         };
-        worker.postMessage({ answer, colours: LEVELS.map((level, index) => hexToRgb(cssVar(`--landscape-${index}`))) },
-            [answer]);
+        worker.postMessage({ answer, colours: reliefColours() }, [answer]);
     });
 }
 
@@ -130,21 +128,13 @@ function createMap() {
     canvas.height = relief.height;
     canvas.getContext('bitmaprenderer').transferFromImageBitmap(relief);
     map = createLandscapeMap(stage, {
-        style: landscapeStyle({ stations, stretches, bounds, relief: canvas, colours: styleColours() }),
+        style: landscapeStyle({ stations, stretches, bounds, relief: canvas, colours: landscapeColours() }),
         home: homeOf(bounds),
         loadTile: loadHeightTile,
         heightFactor: () => Number(heightInput.value),
         labelAt: (place, kmPerPx) => labelOf(nearestStation(stations, place, HIT_DISTANCE_PX * kmPerPx)),
     });
     legend.hidden = false;
-}
-
-function styleColours() {
-    const colour = name => cssVar(`--landscape-${name}`);
-    return {
-        land: colour(0), water: colour('water'), rail: colour('rail'), border: colour('border'),
-        label: colour('label'), labelHalo: colour('label-halo'), sky: colour('sky'), horizon: colour('horizon'),
-    };
 }
 
 function homeOf(bounds) {
@@ -159,5 +149,5 @@ function labelOf(station) {
     const trains = Math.round(station.trainsPerDay);
     const text = trains === 0 ? 'less than one train a day'
         : `${trains.toLocaleString()} ${trains === 1 ? 'train' : 'trains'} a day`;
-    return { longitude: station.longitude, latitude: station.latitude, text: `${station.name}: ${text}` };
+    return { longitude: station.longitude, latitude: station.latitude, text: `${station.name}: ${text}`, station };
 }

@@ -35,13 +35,15 @@ class PageViewFilterTest {
     }
 
     @Test
-    void eachLoadOfTheMapPageCountsOneView() throws Exception {
+    void eachLoadOfAPageCountsOneView() throws Exception {
         load("GET", "/", 200);
         load("GET", "/index.html", 200);
+        load("GET", "/landscape", 200);
+        load("GET", "/graph", 200);
         // A reload the browser answers from its cache after asking the server
         load("GET", "/", 304);
 
-        assertThat(views()).isEqualTo(3);
+        assertThat(views()).isEqualTo(5);
     }
 
     @Test
@@ -49,8 +51,8 @@ class PageViewFilterTest {
         load("GET", "/js/main.js", 200);
         load("GET", "/legal.html", 200);
         load("GET", "/api/health", 200);
-        // Not counted: the owner has yet to decide (#466)
-        load("GET", "/graph", 200);
+        // No page: a 404
+        load("GET", "/graph/", 404);
         load("HEAD", "/", 200);
         // A foreign Host header (HostCheckFilter)
         load("GET", "/", 421);

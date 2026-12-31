@@ -315,6 +315,64 @@
             </section>
         </main>
 
+        <header class="board-bar landscape-bar" data-page="landscape" hidden>
+            <div class="board-brand">
+                <h1 class="board-wordmark">Rail<span>radius</span></h1>
+                <div class="board-tagline" data-i18n="landscape.tagline">Where do the most trains run?</div>
+            </div>
+
+            <div class="board-field board-from">
+                <label class="board-label" for="landscapeStation" data-i18n="landscape.find">Station</label>
+                <div class="board-from-row">
+                    <span class="board-from-icon" data-icon="search"></span>
+                    <input type="text" id="landscapeStation" class="board-value station-search-input"
+                           placeholder="Search a station" data-i18n-placeholder="board.searchPlaceholder"
+                           autocomplete="off" maxlength="100" role="combobox" aria-expanded="false"
+                           aria-autocomplete="list" aria-controls="landscapeStationList" disabled>
+                </div>
+                <div id="landscapeResults" class="station-results"></div>
+            </div>
+
+            <div class="board-field board-height">
+                <label class="board-label" for="landscapeSlider" data-i18n="landscape.height">Mountain height</label>
+                <input type="range" class="landscape-height" id="landscapeSlider" min="0" max="3" step="0.1" value="1"
+                       disabled>
+            </div>
+
+            <div class="board-count page-count">
+                <span class="board-count-row">
+                    <b id="landscapeCount" class="board-digits">—</b>
+                    <span class="board-count-unit" id="landscapeCountUnit" data-i18n="board.stations">stations</span>
+                </span>
+            </div>
+
+            <button type="button" class="board-go" id="landscapeWhole" data-i18n="landscape.whole" disabled>
+                Whole map
+            </button>
+        </header>
+
+        <main class="board-main landscape-view" data-page="landscape" hidden>
+            <div class="landscape-stage" id="landscapeStage"></div>
+            <div class="landscape-key">
+                <div class="landscape-card">
+                    <div class="board-label" id="landscapeScaleLabel" data-i18n="landscape.scale">Trains per day</div>
+                    <ol class="landscape-scale" id="landscapeScale" aria-labelledby="landscapeScaleLabel"></ol>
+                    <details class="landscape-about">
+                        <summary data-i18n="landscape.about">About this map</summary>
+                        <p data-i18n="landscape.aboutScope">It covers Europe and shows only trains in current
+                            timetables. A country whose timetable has run out is flat.</p>
+                        <p data-i18n="landscape.aboutCounts">Some counts are known to be off: Paris is too low without
+                            its suburban trains, and some trains across a border count twice.</p>
+                    </details>
+                </div>
+                <div class="notice" id="landscapeMessage" role="status" hidden></div>
+            </div>
+            <div class="page-tools"></div>
+            <!-- The map's attribution holds it too, once there is a map -->
+            <a class="landscape-legal" href="legal.html" data-i18n-href="about.legalPage"
+               data-i18n="map.legal">Legal notice &amp; privacy</a>
+        </main>
+
         <header class="board-bar graph-bar" data-page="graph" hidden>
             <div class="board-brand">
                 <h1 class="board-wordmark">Rail<span>radius</span></h1>
@@ -346,7 +404,7 @@
                 </div>
             </div>
 
-            <div class="board-count graph-count">
+            <div class="board-count page-count">
                 <span class="board-count-row">
                     <b id="graphCount" class="board-digits">—</b>
                     <span class="board-count-unit" id="graphCountUnit" data-i18n="board.stations">stations</span>
