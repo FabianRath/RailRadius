@@ -169,7 +169,7 @@ async function loadData(place) {
     // For isBrowserDataCached; with storage blocked the next link simply searches on the server
     store(versionKey(region.region), region.version);
     console.log('Searches now run in the browser, region', region.region, 'data version', region.version, 'threads',
-        threads, packed ? 'from the packed file' : '');
+        threads, ...packed ? ['from the packed file'] : []);
 }
 
 async function checkMatchesServer() {
