@@ -83,6 +83,11 @@ export function fetchStation(stationId) {
     return requestJson(`/api/stations/${encodeURIComponent(stationId)}`);
 }
 
+/** The stations of the served graph and the links between them, as graph-page-rules' parseGraph reads them (#466). */
+export function fetchNetworkGraph() {
+    return requestJson('/api/graph');
+}
+
 /** Opens the SSE stream; the caller attaches the 'stations', 'done' and 'error' listeners. */
 export function openReachabilityStream(params) {
     return new EventSource(`${API_BASE}/api/reachability/stations?${new URLSearchParams(params)}`);

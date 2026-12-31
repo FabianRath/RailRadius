@@ -1,5 +1,5 @@
 import { otherTheme, resolveTheme } from './theme-rules.js';
-import { addMapButton, applyThemeColors } from './map.js';
+import { applyThemeColors } from './map.js';
 import { icon } from './icons.js';
 import { t } from './i18n.js';
 import { readStored, store } from './util.js';
@@ -23,10 +23,10 @@ function setTheme(theme, button) {
     applyThemeColors();
 }
 
-/** Adds the toggle to the map controls. */
-export function initThemeToggle() {
+/** Adds the toggle to the shown page's buttons, by `addButton`. */
+export function initThemeToggle(addButton) {
     const button = document.getElementById('themeToggle');
-    addMapButton(button);
+    addButton(button);
     button.hidden = false;
     setTheme(currentTheme(), button);
     button.addEventListener('click', () => {

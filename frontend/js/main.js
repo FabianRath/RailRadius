@@ -1,5 +1,4 @@
 import { isUpdatingTimetables } from './server-status.js';
-import { initMap, jumpToBounds, onUntimedLinesShown } from './map.js';
 import { onEmptyMapClick, onStationClick, setAreasVisible } from './map-stations.js';
 import {
     closeStationDetails, endJourney, initStationDetails, openStationDetails, sheetCover
@@ -13,11 +12,14 @@ import { startBrowserEngine } from './browser-engine.js';
 import { initDevAuth } from './dev-auth.js';
 import { showStatus } from './util.js';
 import { renderStaticIcons } from './icons.js';
+import { pageOf } from './pages.js';
+import { addPageButton, showPage } from './page-view.js';
+import { addMapButton, initMap, jumpToBounds, onUntimedLinesShown } from './map.js';
 import { initAbout } from './about.js';
 import { applyInitialTheme, initThemeToggle } from './theme.js';
 import { initIntroHint } from './intro-hint.js';
 import { initClickHint } from './click-hint.js';
-import { fetchCoverage, fetchRailTiles, fetchStation, fetchStationNames } from './api.js';
+import { fetchCoverage, fetchNetworkGraph, fetchRailTiles, fetchStation, fetchStationNames } from './api.js';
 import { boundsOfCountries } from './country-bounds.js';
 import { readDeepLink } from './deep-link.js';
 import { applyInitialLanguage, initLanguagePicker } from './language.js';
@@ -53,7 +55,9 @@ function closeAdminPanel() {
     adminPanel?.then(admin => admin.hideAdminPanel());
 }
 
+const page = pageOf(location.pathname);
 applyInitialLanguage();
+showPage(page);
 isUpdatingTimetables();
 // Small and needed for every name the page shows, so requested first; without it names stay as the feeds write them
 const stationNamesLoaded = fetchStationNames(getLanguage())
@@ -71,13 +75,11 @@ const coveredCountries = fetchCoverage()
 const homeCountry = coveredCountries.then(countries => coveredHomeCountry(countries,
     guessHomeCountry(Intl.DateTimeFormat().resolvedOptions().timeZone, navigator.languages)));
 applyInitialTheme();
-initAbout();
-initThemeToggle();
-initLanguagePicker();
-initStationDetails(renderIfStale);
-initClickHint();
-// Picked from the list, the station may be anywhere: the map moves to its journey
-initResultList(stopId => openStation(stopId, true));
+// The search's buttons sit on its map, which only that page loads
+const addButton = page === 'search' ? addMapButton : addPageButton;
+initAbout(addButton);
+initThemeToggle(addButton);
+initLanguagePicker(addButton);
 
 async function openStation(stopId, fitMap = false) {
     try {
@@ -95,30 +97,46 @@ function showReached(stations) {
     refreshResultList(stations);
 }
 
-initIntroHint();
-initSearch();
-initQueryForm(setAreasVisible);
-initSearchFold();
-initReachability(settleStation, showReached, sheetCover);
+function startSearchPage() {
+    initStationDetails(renderIfStale);
+    initClickHint();
+    // Picked from the list, the station may be anywhere: the map moves to its journey
+    initResultList(stopId => openStation(stopId, true));
+    initIntroHint();
+    initSearch();
+    initQueryForm(setAreasVisible);
+    initSearchFold();
+    initReachability(settleStation, showReached, sheetCover);
+    initDevAuth(openAdminPanel, closeAdminPanel);
 
-const deepLink = readDeepLink();
-const linkedStation = deepLink ? fillFormFromLink(deepLink) : Promise.resolve(null);
-Promise.all([linkedStation, homeCountry]).then(([station, home]) => {
-    if (!station) prefillStation(exampleStation(home));
-});
-// The form may be invalid (B52), so the link's search may not run
-const searchedFromLink = linkedStation.then(station => station != null && calculate(station, true));
-// Resolves once, when the page waits for the map no longer: it is there, it has failed, or the patience is over
-const mapAwaited = new Promise(waitOver => loadMap(waitOver));
-// A search fits the view to its results, so a late coverage reply must not jump away from them
-Promise.all([coveredCountries, homeCountry, linkedStation, searchedFromLink])
-    .then(([countries, home, station]) => {
-        const bounds = boundsOfCountries(home ? [home] : countries);
-        if (bounds && !shownStart()) jumpToBounds(bounds);
-        // After the map, so the first view keeps the bandwidth. Most visitors pick a station after the engine is
-        // ready: it loads the region searched or linked, else the first view's
-        mapAwaited.then(() => startBrowserEngine(shownStart() ?? station ?? centreOf(bounds)));
+    const deepLink = readDeepLink();
+    const linkedStation = deepLink ? fillFormFromLink(deepLink) : Promise.resolve(null);
+    Promise.all([linkedStation, homeCountry]).then(([station, home]) => {
+        if (!station) prefillStation(exampleStation(home));
     });
+    // The form may be invalid (B52), so the link's search may not run
+    const searchedFromLink = linkedStation.then(station => station != null && calculate(station, true));
+    // Resolves once, when the page waits for the map no longer: it is there, it has failed, or the patience is over
+    const mapAwaited = new Promise(waitOver => loadMap(waitOver));
+    // A search fits the view to its results, so a late coverage reply must not jump away from them
+    Promise.all([coveredCountries, homeCountry, linkedStation, searchedFromLink])
+        .then(([countries, home, station]) => {
+            const bounds = boundsOfCountries(home ? [home] : countries);
+            if (bounds && !shownStart()) jumpToBounds(bounds);
+            // After the map, so the first view keeps the bandwidth. Most visitors pick a station after the engine is
+            // ready: it loads the region searched or linked, else the first view's
+            mapAwaited.then(() => startBrowserEngine(shownStart() ?? station ?? centreOf(bounds)));
+        });
+}
+
+/** The graph page's modules are loaded only for it; its data is asked for meanwhile. */
+async function startGraphPage() {
+    const graph = fetchNetworkGraph();
+    // Caught by the page once its modules are there
+    graph.catch(() => {});
+    const { initGraphPage } = await import('./graph-page.js');
+    initGraphPage(graph, stationNamesLoaded, homeCountry);
+}
 
 /**
  * Loads the map beside the form, which works meanwhile; without a map the results show as a list (#420). waitOver() is
@@ -178,4 +196,5 @@ async function fillFormFromLink({ stationId, query }) {
     return station;
 }
 
-initDevAuth(openAdminPanel, closeAdminPanel);
+if (page === 'graph') startGraphPage();
+else startSearchPage();

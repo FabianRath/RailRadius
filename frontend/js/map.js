@@ -34,11 +34,17 @@ let map;
 let startMarker = null;
 let placePopup = null;
 
-/** Adds a button under the zoom buttons, styled like them; until the map is there, it waits in its notice. */
-export function addMapButton(button) {
+/** A button wrapped to look like the map's zoom buttons. */
+export function controlGroup(button) {
     const group = document.createElement('div');
     group.className = 'maplibregl-ctrl maplibregl-ctrl-group';
     group.append(button);
+    return group;
+}
+
+/** Adds a button under the zoom buttons, styled like them; until the map is there, it waits in its notice. */
+export function addMapButton(button) {
+    const group = controlGroup(button);
     document.getElementById('noMapButtons').append(group);
     onMap(() => map.addControl({ onAdd: () => group, onRemove: () => group.remove() }, 'top-right'));
 }
