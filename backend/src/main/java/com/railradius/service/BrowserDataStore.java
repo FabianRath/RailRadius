@@ -1,7 +1,6 @@
 package com.railradius.service;
 
-import com.railradius.util.BestGzipOutputStream;
-import com.railradius.util.ContentVersion;
+import com.railradius.service.VersionedGzipFiles.VersionedFile;
 import com.railradius.util.PartFiles;
 import com.railradius.util.Step;
 import lombok.extern.slf4j.Slf4j;
@@ -10,19 +9,15 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.lang.ref.WeakReference;
-import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.DigestOutputStream;
-import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
 /**
@@ -38,7 +33,8 @@ import java.util.stream.Collectors;
 public class BrowserDataStore {
 
     private static final String FILE_PREFIX = "browser-data-";
-    private static final String FILE_SUFFIX = ".bin.gz";
+    private static final String FILE_SUFFIX = ".bin";
+    private static final String FILES = FILE_PREFIX + "*" + FILE_SUFFIX + ".gz";
 
     /**
      * A built file: its region's name, version, where it is, its gzipped size and the region's west, south, east and
@@ -67,21 +63,22 @@ public class BrowserDataStore {
 
     /**
      * Builds the files of the graph served now and publishes them, unless another graph is served by then. One build at
-     * a time: the end of an earlier one would delete the files of a later one and take over what is published.
+     * a time: the end of an earlier one would delete the files of a later one and take over what is published. The
+     * returned future is done once the build has ended, well or not.
      */
     @Async
-    public synchronized void buildServed() {
+    public synchronized CompletableFuture<Void> buildServed() {
         ServedGraph served = graph.served();
         long startMs = System.currentTimeMillis();
         try {
             List<BuiltRegion> regions = writeAll(served);
             if (graph.served() != served) {
                 log.info("Browser data of {} regions not published: another graph is served by now", regions.size());
-                return;
+                return CompletableFuture.completedFuture(null);
             }
             built = new Built(new WeakReference<>(served), regions);
             // Those of earlier graphs. A file a client is still downloading may stay until the next build
-            deleteFiles(FILE_PREFIX + "*" + FILE_SUFFIX,
+            VersionedGzipFiles.delete(directory, FILES,
                     regions.stream().map(region -> region.published().file()).collect(Collectors.toSet()));
             log.info("Browser data built in {} ms: {}", System.currentTimeMillis() - startMs, regions.stream()
                     .map(region -> String.format("%s %s (%.1f MB gzipped)", region.published().region(),
@@ -90,6 +87,7 @@ public class BrowserDataStore {
         } catch (IOException | RuntimeException e) {
             log.error("Failed to build the browser data in {}", directory, e);
         }
+        return CompletableFuture.completedFuture(null);
     }
 
     /** The files of the graph served now, in store order; empty while they are built, or if their build failed. */
@@ -121,7 +119,7 @@ public class BrowserDataStore {
     private List<BuiltRegion> writeAll(ServedGraph served) throws IOException {
         Files.createDirectories(directory);
         // Of a build whose process was killed
-        deleteFiles(FILE_PREFIX + "*" + PartFiles.SUFFIX, Set.of());
+        VersionedGzipFiles.delete(directory, FILE_PREFIX + "*" + PartFiles.SUFFIX, Set.of());
         List<StoreRegion> regions = StoreRegion.of(served);
         Map<StoreRegion, List<FeedTimespan>> feeds = StoreRegion.feedsByRegion(served, regions);
         List<Step<BuiltRegion>> writing = regions.stream()
@@ -143,42 +141,13 @@ public class BrowserDataStore {
 
     private Published write(ServedGraph served, StoreRegion region, List<FeedTimespan> feeds) throws IOException {
         Path raw = Files.createTempFile(directory, FILE_PREFIX, PartFiles.SUFFIX);
-        Path gzipped = Files.createTempFile(directory, FILE_PREFIX, FILE_SUFFIX + PartFiles.SUFFIX);
         try {
             BrowserDataFile.write(served, region, feeds, raw);
-            String version = gzip(raw, gzipped);
-            Path file = directory.resolve(FILE_PREFIX + version + FILE_SUFFIX);
-            PartFiles.moveOver(gzipped, file);
-            return new Published(region.name(), version, file, Files.size(file), region.bounds(served));
+            VersionedFile file = VersionedGzipFiles.write(directory, FILE_PREFIX, FILE_SUFFIX,
+                    out -> Files.copy(raw, out));
+            return new Published(region.name(), file.version(), file.file(), file.sizeBytes(), region.bounds(served));
         } finally {
             Files.deleteIfExists(raw);
-            Files.deleteIfExists(gzipped);
-        }
-    }
-
-    /** Gzips from into to and returns the version of the gzipped bytes. */
-    private static String gzip(Path from, Path to) throws IOException {
-        MessageDigest digest = ContentVersion.digest();
-        try (InputStream in = Files.newInputStream(from);
-             OutputStream out = new BestGzipOutputStream(new DigestOutputStream(Files.newOutputStream(to), digest))) {
-            in.transferTo(out);
-        }
-        return ContentVersion.of(digest);
-    }
-
-    /** Deletes the files of the directory that match the glob, but not those to keep. */
-    private void deleteFiles(String glob, Set<Path> keep) {
-        try (DirectoryStream<Path> files = Files.newDirectoryStream(directory, glob)) {
-            for (Path file : files) {
-                if (keep.contains(file)) continue;
-                try {
-                    Files.deleteIfExists(file);
-                } catch (IOException e) {
-                    log.debug("Could not delete {} yet", file, e);
-                }
-            }
-        } catch (IOException e) {
-            log.warn("Could not delete old browser data in {}", directory, e);
         }
     }
 }

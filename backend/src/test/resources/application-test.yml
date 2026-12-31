@@ -6,6 +6,9 @@ railradius:
     store-file: target/test-gtfs-store-none.bin
   browser-data:
     directory: target/test-data-none/browser-data
+  landscape:
+    directory: target/test-data-none/landscape
+    water-mask-file: target/test-data-none/water-mask.bin
   rail-tiles:
     file: target/test-data-none/rail-tiles.pmtiles
   tracks:

@@ -80,6 +80,12 @@ railradius:
     # Where the gzipped timetable for browsers (#9) is written after each load; only the newest file is kept
     directory: data/browser-data
 
+  landscape:
+    # Where the landscape's terrain (#464) is written after each load; only the newest files are kept
+    directory: data/landscape
+    # The sea and large lakes under it, which scripts/water-mask.mjs writes. Without it the water keeps slopes
+    water-mask-file: data/water-mask.bin
+
   rail-tiles:
     # The rail-only basemap tiles that scripts/rail-tiles.sh builds (#93), one PMTiles file (#173), served at
     # /tiles/rail/. Without it the map keeps OpenFreeMap's rail layers, which start at z8

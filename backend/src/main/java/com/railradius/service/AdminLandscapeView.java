@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.lang.ref.SoftReference;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -15,7 +16,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Builds the admin panel's landscape (#349) from the served graph and keeps it until a load replaces the graph. */
+/**
+ * The landscape's stations and stretches of track with their trains per day (#349), built from the served graph and
+ * kept until a load replaces it or the memory is needed: for {@link LandscapeStore} (#464) and the admin panel.
+ */
 @Service
 @Slf4j
 @RequiredArgsConstructor
@@ -32,16 +36,18 @@ public class AdminLandscapeView {
     private final TrackLines trackLines;
     // Weak, as a replaced graph would otherwise stay in memory until the next request, which may never come
     private WeakReference<ServedGraph> builtFrom = new WeakReference<>(null);
-    private AdminLandscape landscape;
+    private SoftReference<AdminLandscape> landscape = new SoftReference<>(null);
 
-    /** The first call for a graph routes every connection, about 10 s on the full data; calls meanwhile wait for it. */
+    /** The first call for a graph routes every connection on its own thread; calls meanwhile wait for it. */
     public synchronized AdminLandscape get() {
         ServedGraph served = transitGraph.served();
-        if (builtFrom.get() != served) {
-            landscape = build(served);
+        AdminLandscape kept = landscape.get();
+        if (builtFrom.get() != served || kept == null) {
+            kept = build(served);
+            landscape = new SoftReference<>(kept);
             builtFrom = new WeakReference<>(served);
         }
-        return landscape;
+        return kept;
     }
 
     private AdminLandscape build(ServedGraph served) {

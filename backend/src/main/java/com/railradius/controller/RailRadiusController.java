@@ -10,6 +10,7 @@ import com.railradius.dto.StationSearchResult;
 import com.railradius.dto.TimetableEnd;
 import com.railradius.model.Station;
 import com.railradius.service.BrowserDataManifest;
+import com.railradius.service.BrowserDataStore;
 import com.railradius.service.LinkedStations;
 import com.railradius.service.NetworkMode;
 import com.railradius.service.ReachabilityService;
@@ -22,7 +23,6 @@ import com.railradius.service.TransitGraph;
 import com.railradius.service.UsageCounts;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.http.CacheControl;
@@ -40,7 +40,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
-import java.time.Duration;
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 
@@ -52,9 +52,6 @@ public class RailRadiusController {
     // sending the result to a slow client. A timed out stream fails its next send, so its search stops and frees its
     // permit like a gone client's (S36)
     private static final double STREAM_TIMEOUT_FACTOR = 2.5;
-    // A version's file never changes, so browsers may keep it as long as caches allow
-    private static final Duration BROWSER_DATA_MAX_AGE = Duration.ofDays(365);
-    private static final String GZIP = "gzip";
     // The gzipped bytes are another representation than the plain ones, so they need an ETag of their own
     private static final String GZIP_ETAG_SUFFIX = "-gz";
 
@@ -274,10 +271,10 @@ public class RailRadiusController {
                 .cacheControl(CacheControl.noCache())
                 .varyBy(HttpHeaders.ACCEPT_ENCODING)
                 .contentType(MediaType.APPLICATION_JSON);
-        if (!acceptEncoding.contains(GZIP)) return response.eTag(file.version()).body(file.json());
+        if (!acceptEncoding.contains(VersionedFileResponse.GZIP)) return response.eTag(file.version()).body(file.json());
         // Tomcat's compression leaves an answer alone that has a Content-Encoding already
         return response.eTag(file.version() + GZIP_ETAG_SUFFIX)
-                .header(HttpHeaders.CONTENT_ENCODING, GZIP)
+                .header(HttpHeaders.CONTENT_ENCODING, VersionedFileResponse.GZIP)
                 .body(file.gzipped());
     }
 
@@ -298,15 +295,9 @@ public class RailRadiusController {
 
     /** The gzipped file of that version; 404 for any version but the served graph's. */
     @GetMapping("/browser-data/{version}" + BrowserDataManifest.DATA_SUFFIX)
-    public ResponseEntity<Resource> browserDataFile(@PathVariable String version) {
-        return browserDataManifest.file(version)
-                .map(published -> ResponseEntity.ok()
-                        .header(HttpHeaders.CONTENT_ENCODING, GZIP)
-                        .cacheControl(CacheControl.maxAge(BROWSER_DATA_MAX_AGE).cachePublic().immutable())
-                        .contentType(MediaType.APPLICATION_OCTET_STREAM)
-                        .contentLength(published.sizeBytes())
-                        .body((Resource) new FileSystemResource(published.file())))
-                .orElseGet(() -> ResponseEntity.notFound().build());
+    public ResponseEntity<Resource> browserDataFile(@PathVariable String version) throws IOException {
+        return VersionedFileResponse.of(browserDataManifest.file(version).map(BrowserDataStore.Published::file),
+                MediaType.APPLICATION_OCTET_STREAM);
     }
 
     /** 503 while no data is loaded, so an uptime check on the status code alone notices (#2). */
