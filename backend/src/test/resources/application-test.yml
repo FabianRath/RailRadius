@@ -13,6 +13,8 @@ railradius:
     layout-file: target/test-data-none/graph-layout.tsv.gz
   rail-tiles:
     file: target/test-data-none/rail-tiles.pmtiles
+  base-tiles:
+    file: target/test-data-none/base-tiles.pmtiles
   tracks:
     file: target/test-data-none/rail-tracks.bin
   untimed-lines:

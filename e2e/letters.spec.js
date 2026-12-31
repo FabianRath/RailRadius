@@ -30,11 +30,13 @@ test('both maps draw their labels from the page\'s own files, each asked for onc
 
 test('without the files the map comes all the same, and asks for them again when it is moved', async ({ page }) => {
     const asked = watchLetters(page);
-    await page.route(OWN_FILES, route => route.fulfill({ status: 503 }));
+    let failing = true;
+    // Switched over instead of page.unroute, which now and then never returned while the page loaded
+    await page.route(OWN_FILES, route => failing ? route.fulfill({ status: 503 }) : route.continue());
 
     await openPage(page);
     await expect.poll(() => asked.own.length).toBeGreaterThanOrEqual(LATIN_FILES.length);
-    await page.unroute(OWN_FILES);
+    failing = false;
     const before = asked.own.length;
     const answered = page.waitForResponse(response => response.url().endsWith('/more.bin') && response.ok());
     await page.locator('.maplibregl-ctrl-zoom-in').click();
