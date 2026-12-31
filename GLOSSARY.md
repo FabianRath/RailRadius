@@ -32,5 +32,8 @@ _Avoid_: route (a GTFS route is a line), connection (one leg between two stops).
 **Running days**: the exact days, from today on and within the search's horizon, on which a whole path can be travelled: every ride runs on them and each transfer is caught. Shown with a label such as "Departs daily". In code: `ServiceDays`, worked out by `JourneyRunningDays`.
 _Avoid_: service days (a trip's own days, before the journey's are worked out), calendar.
 
+**Frequency**: how often a station can be reached the way its path shows: on how many of the next 28 days there is a journey with as many transfers at most a quarter slower than the fastest, or 30 minutes if that is more, and how many departures those days have together. Where a timetable the path needs ends sooner, only the days it covers count. The page says it as "7 a day" or "on 14 of 28 days". In code: `Frequency`, counted by the engine.
+_Avoid_: running days (those of the one path shown).
+
 **Same result**: what a change to the search or its data must keep. For every start and number of transfers, each station has the same paths with the same transfers, minutes, stations, rides boarded and left at the same stations and times, and the same running days. Which of two trains with the same stops and times a ride names may differ. Checked by the "same result" mode of the search oracle; the strict mode also wants the same trains. In code: `SearchSnapshot.RideFormat.STATIONS_AND_TIMES`.
 _Avoid_: identical results, byte-identical (that is the strict mode).

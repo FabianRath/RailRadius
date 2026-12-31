@@ -191,6 +191,7 @@ test('a search streamed by the server lists its stations and opens a journey', a
     await searchFromStart(page);
     await expectStationsReached(page);
     await openJourneyToDestination(page);
+    await expect(page.locator('#stationDetailsBody')).toContainText('Trips like this: once a day');
 
     expect(seen.stream).toBeGreaterThan(0);
     expect(seen.browser).toBe(0);
@@ -230,6 +231,7 @@ test('a search in the browser engine lists its stations and opens a journey', as
     await searchFromStart(page);
     await expectStationsReached(page);
     await openJourneyToDestination(page);
+    await expect(page.locator('#stationDetailsBody')).toContainText('Trips like this: once a day');
 
     expect(seen.browser).toBeGreaterThan(0);
     expect(seen.stream).toBe(0);

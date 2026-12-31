@@ -31,7 +31,8 @@ import java.util.stream.IntStream;
  * ({@link EventAccess}); the day patterns ({@link DayPatterns.Columns}, with lengths in place of offsets); each trip's
  * day pattern in two bytes; each trip's {@link DataQuality#bits} (#259); the departures that are not regular
  * ({@link TimetableStore#isRegularDeparture}), each as the distance to the one before; the {@link ChangeTimes} (#422):
- * each station's minutes, its minutes of check-in and the departures with check-in, as the distances too.
+ * each station's minutes, its minutes of check-in and the departures with check-in, as the distances too; the
+ * {@link FeedEnds} (#421): the first trip of each run of a feed's trips, and the epoch days the feeds end on.
  * <p>
  * The rare departures are shipped, not derived again, because they count days the file may leave out (#47): the server
  * works them out from every day of the feeds. Fewer than 3 in 100 are rare.
@@ -45,7 +46,7 @@ import java.util.stream.IntStream;
 final class BrowserDataFile {
 
     /** Bump on every change of the layout: a browser with another version searches on the server. */
-    static final int FORMAT_VERSION = 10;
+    static final int FORMAT_VERSION = 11;
 
     private static final String ODBL_URL = "https://opendatacommons.org/licenses/odbl/1-0/";
     // What two bytes hold; the search engine takes no more either (EngineLimits)
@@ -76,6 +77,10 @@ final class BrowserDataFile {
             out.bytes(tripQualities(store, region));
             out.bytes(rareDepartures(store, region));
             writeChangeTimes(store.changeTimes(), region, out);
+            FeedEnds ends =
+                    store.feedEnds().within(region.firstTrip(), region.firstTrip() + region.tripCount());
+            out.bytes(VarInts.bytes(Arrays.stream(ends.firstTrip())));
+            out.bytes(VarInts.bytes(Arrays.stream(ends.lastDay())));
         }
     }
 

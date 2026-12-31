@@ -115,7 +115,7 @@ impl Timetable {
 
     /// Whether the clocks change between the service days this many days after today, so that they are not 24 hours
     /// apart for each day between.
-    fn clocks_change_between(&self, day: i32, other: i32) -> bool {
+    pub fn clocks_change_between(&self, day: i32, other: i32) -> bool {
         self.clock_changes.iter().any(|&change| change > day.min(other) && change <= day.max(other))
     }
 }

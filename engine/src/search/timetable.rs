@@ -68,6 +68,9 @@ pub struct Timetable {
     pub shadow_arrivals: EventList,
     // Places no leg leads to, though not a trip's first
     pub gaps: Vec<u32>,
+    // Where the file's trips of a feed start, and how many days after today the last is on which it has trains; empty
+    // if none ends within the four weeks
+    pub feed_ends: Vec<(u32, i32)>,
 }
 
 impl Timetable {
@@ -128,6 +131,11 @@ impl Timetable {
     /// A word of the trip's dates from [`PAST_DAYS`] before today on.
     fn dates(&self, trip: usize, word: usize) -> u64 {
         self.pattern_dates[usize::from(self.trip_pattern[trip]) * self.date_words + word]
+    }
+
+    /// Whether the trip runs so many days after today, within the dates' first word.
+    pub fn runs_on(&self, trip: usize, day: i32) -> bool {
+        self.dates(trip, 0) >> (day + PAST_DAYS) & 1 != 0
     }
 
     /// The minute the departure leaves at, on its trip's running minutes.

@@ -22,6 +22,11 @@ public class FoundStations {
     private List<String> ids;
     // One per ID; left out in the network reach (#281), which has no times
     private List<Integer> minutes;
+    // One per ID, as in ReachableStationSummary (#421): left out over the whole timetable and in the network reach, the
+    // covered days also when they are all 28 for each
+    private List<Integer> days;
+    private List<Integer> departures;
+    private List<Integer> coveredDays;
     // Places in ids: paths that have a train with estimated days (#259), and that ride a line without timetable (#297)
     private List<Integer> estimated;
     private List<Integer> untimed;

@@ -15,6 +15,15 @@ test('a found station gets its name, country and place from the labels', () => {
     ]);
 });
 
+test('a found station gets how often it is reached, and out of how many days if a timetable ends', () => {
+    const event = { transfers: 0, ids: ['x:1', 'x:2'], minutes: [10, 20], days: [28, 5], departures: [90, 9] };
+
+    const [, second] = stationsOfEvent(event, labels);
+    assert.deepEqual([second.days, second.departures], [5, 9]);
+    assert.ok(!('coveredDays' in second));
+    assert.equal(stationsOfEvent({ ...event, coveredDays: [28, 6] }, labels)[1].coveredDays, 6);
+});
+
 test('the network reach has no minutes and marks stations on lines without timetable', () => {
     const [found] = stationsOfEvent({ transfers: 0, ids: ['x:1'], untimed: [0] }, labels);
 

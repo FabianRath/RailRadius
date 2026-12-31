@@ -38,9 +38,25 @@ class StationBatchesTest {
     }
 
     @Test
+    void howOftenEachStationIsReachedIsSentPerStation() {
+        Found daily = found("alpha:A2", new PathSummary(0, 30, false, false, new Frequency(28, 196, 28)));
+        Found ending = found("alpha:A4", new PathSummary(0, 60, false, false, new Frequency(5, 10, 5)));
+
+        assertThat(batches(daily, ending)).singleElement().satisfies(batch -> {
+            assertThat(batch.getDays()).containsExactly(28, 5);
+            assertThat(batch.getDepartures()).containsExactly(196, 10);
+            assertThat(batch.getCoveredDays()).containsExactly(28, 5);
+        });
+        // The usual 28 days go without saying
+        assertThat(batches(daily)).singleElement().returns(null, FoundStations::getCoveredDays);
+        assertThat(shown.summary(daily).getCoveredDays()).isNull();
+        assertThat(shown.summary(ending).getCoveredDays()).isEqualTo(5);
+    }
+
+    @Test
     void estimatedAndUntimedPathsAreNamedByTheirPlace() {
-        FoundStations batch = batches(found("alpha:A2", 0, 30), found("alpha:A4", new PathSummary(0, 60, true, false)),
-                found("beta:B1", new PathSummary(0, 90, false, true))).getFirst();
+        FoundStations batch = batches(found("alpha:A2", 0, 30), found("alpha:A4", path(0, 60, true, false)),
+                found("beta:B1", path(0, 90, false, true))).getFirst();
 
         assertThat(batch.getEstimated()).containsExactly(1);
         assertThat(batch.getUntimed()).containsExactly(2);
@@ -52,7 +68,7 @@ class StationBatchesTest {
 
         // As a stored result names the path of an estimated train
         FoundStations batch = StationBatches.of(network, REGION,
-                List.of(found("alpha:A2", new PathSummary(0, 0, true, false)))).getFirst();
+                List.of(found("alpha:A2", path(0, 0, true, false)))).getFirst();
 
         assertThat(batch.getMinutes()).isNull();
         assertThat(batch.getEstimated()).isEmpty();
@@ -61,7 +77,7 @@ class StationBatchesTest {
     @Test
     void aStationThePageHasNoLabelForIsSentWhole() {
         Station onUntimedLines = Station.builder().id("osm:2").latitude(48.0).longitude(16.0).build();
-        Found notListed = new Found(onUntimedLines, new PathSummary(0, 0, false, false), false);
+        Found notListed = new Found(onUntimedLines, path(0, 0, false, false), false);
 
         assertThat(batches(found("alpha:A2", 0, 30), notListed)).singleElement().satisfies(batch -> {
             assertThat(batch.getIds()).containsExactly("alpha:A2");
@@ -101,7 +117,11 @@ class StationBatchesTest {
     }
 
     private static Found found(String stopId, int transfers, int minutes) {
-        return found(stopId, new PathSummary(transfers, minutes, false, false));
+        return found(stopId, path(transfers, minutes, false, false));
+    }
+
+    private static PathSummary path(int transfers, int minutes, boolean estimated, boolean untimed) {
+        return new PathSummary(transfers, minutes, estimated, untimed, Frequency.NONE);
     }
 
     private static Found found(String stopId, PathSummary path) {

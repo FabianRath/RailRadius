@@ -89,14 +89,19 @@ function sections(lines) {
     if (header) {
       found.push({ start: header[1], maxTransfers: Number(header[2]), paths: new Map() });
     } else if (found.length > 0 && line !== "") {
-      const [station, transfers, minutes, rides, , , estimated] = line.split("\t");
+      const [station, transfers, minutes, rides, , , ...rest] = line.split("\t");
       const paths = found.at(-1).paths;
       if (!paths.has(station)) paths.set(station, []);
       paths.get(station).push({ transfers: Number(transfers), minutes: Number(minutes),
-        estimated: estimated === "estimated", rides });
+        estimated: rest[0] === "estimated", frequency: rest.at(-1), rides });
     }
   }
   return found;
+}
+
+/** How often a station is reached (#421), as the snapshot writes it. */
+function frequencyOf({ days = 0, departures = 0, coveredDays = 0 }) {
+  return `${days} days ${departures} departures ${coveredDays} covered`;
 }
 
 /** How the engine's search differs from the stations the server's stream shows; undefined if it doesn't. */
@@ -105,8 +110,10 @@ function searchDiff({ start, maxTransfers, paths }, maxJourneyMinutes, networkMo
   const shown = [];
   const total = engine.search(start, maxTransfers, MIN_WAIT_MINUTES, MAX_WAIT_MINUTES, networkMode, horizon,
       maxJourneyMinutes, rows => shown.push(...stationsOfRows(rows, stations)
-          .map(({ stopId, transfers, totalDurationMinutes, estimatedOnly }) =>
-              ({ id: stopId, transfers, minutes: totalDurationMinutes, estimated: estimatedOnly === true }))));
+          .map(({ stopId, transfers, totalDurationMinutes, estimatedOnly, ...station }) => ({
+            id: stopId, transfers, minutes: totalDurationMinutes, estimated: estimatedOnly === true,
+            frequency: frequencyOf(station)
+          }))));
   const want = new Map([...paths].filter(([station]) => station !== start)
       .map(([station, stationPaths]) => [station, stationPaths.find(path => path.minutes <= maxJourneyMinutes)])
       .filter(([, path]) => path));
@@ -117,7 +124,12 @@ function searchDiff({ start, maxTransfers, paths }, maxJourneyMinutes, networkMo
     if (!want.has(id)) return `${name}: ${id} shown twice or not by the server`;
     const rides = JSON.parse(engine.rides(id))
         .map(ride => `${ride.trip} ${ride.boardEvent} ${ride.alightEvent}`).join(" | ");
-    const [server, browser] = [want.get(id), { ...station, rides }].map(path => JSON.stringify(path));
+    const { frequency, ...path } = want.get(id);
+    // The snapshot's searches had no limit, which leaves out some of the journeys counted
+    const ofNoLimit = maxJourneyMinutes === NO_JOURNEY_LIMIT_MINUTES;
+    const [server, browser] = [{ ...path, frequency: ofNoLimit ? frequency : station.frequency }, { ...station, rides }]
+        .map(({ transfers, minutes, estimated, frequency, rides }) =>
+            JSON.stringify({ transfers, minutes, estimated, frequency, rides }));
     if (browser !== server) return `${name}: ${id}\n  server  ${server}\n  browser ${browser}`;
     want.delete(id);
   }

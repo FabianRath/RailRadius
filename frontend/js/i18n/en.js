@@ -138,6 +138,10 @@ export default {
     'resultList.noMatch': 'No reached station matches.',
     'resultList.showMore': 'Show {count} more',
 
+    'frequency.perDay': { one: 'once a day', other: '{count} a day' },
+    'frequency.onDays': 'on {count} of {total} days',
+    'frequency.timetableUntil': '{often}, timetable until {date}',
+
     'journey.panel': 'Connection details',
     'journey.eyebrow': 'Connection',
     'journey.close': 'Close connection details',
@@ -175,6 +179,8 @@ export default {
     'journey.estimatedTitle': 'This train\'s days come from a timetable without dates, so they are estimated',
     'journey.breaksCommonDay': 'no day in common with the trains before',
     'journey.withinHorizon': 'within the next 4 weeks',
+    'journey.tripsLikeThis': 'Trips like this: {often}',
+    'journey.tripsLikeThisTitle': 'Trips with as many changes, at most a quarter or 30 minutes longer than the fastest',
 
     'changes': { one: '{count} change', other: '{count} changes' },
     'duration.hoursMinutes': '{hours}h {minutes}m',

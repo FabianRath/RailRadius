@@ -21,13 +21,14 @@ final class CompactResult {
     /** The label before a first ride, and that of the start's empty path. */
     static final int NO_LABEL = -1;
 
-    private static final PathSummary START_PATH = new PathSummary(0, 0, false, false);
+    private static final PathSummary START_PATH = new PathSummary(0, 0, false, false, Frequency.NONE);
 
     /**
      * A path's transfers and duration, whether one of its trains has estimated days ({@link DataQuality}, #259), and
-     * whether it rides a line without timetable, as only a network reach path can (#297): all the stream sends of it.
+     * whether it rides a line without timetable, as only a network reach path can (#297), and how often there is one
+     * like it (#421): all the stream sends of it.
      */
-    record PathSummary(int transfers, int durationMinutes, boolean estimated, boolean untimed) {}
+    record PathSummary(int transfers, int durationMinutes, boolean estimated, boolean untimed, Frequency frequency) {}
 
     /** A path from startId: its rides with their days, and its duration. */
     record Journey(String startId, RideList rideList, int durationMinutes) {}
@@ -66,10 +67,13 @@ final class CompactResult {
     private final Labels labels;
     // Per station in the LineNetwork, or the store only for a timed search: its path's last label, or NO_LABEL
     private final int[] labelOfStation;
+    // Per station Frequency.ofPacked's number; empty for the network reach
+    private final int[] frequencyOfStation;
     private final int maxTransfers;
 
     CompactResult(ServedGraph served, TransitGraph graph, int searchedOnEpochDay, SearchHorizon horizon,
-                  NetworkMode mode, String startId, Labels labels, int[] labelOfStation, int maxTransfers) {
+                  NetworkMode mode, String startId, Labels labels, int[] labelOfStation, int[] frequencyOfStation,
+                  int maxTransfers) {
         this.served = served;
         this.lines = served.lines();
         this.graph = graph;
@@ -79,6 +83,7 @@ final class CompactResult {
         this.startId = startId;
         this.labels = labels;
         this.labelOfStation = labelOfStation;
+        this.frequencyOfStation = frequencyOfStation;
         this.maxTransfers = maxTransfers;
     }
 
@@ -93,15 +98,14 @@ final class CompactResult {
         for (int station = 0; station < labelOfStation.length; station++) {
             if (!hasPathWithin(station)) continue;
             String stationId = lines.stationId(station);
-            if (wanted.test(stationId)) action.accept(stationId, summary(labelOfStation[station]));
+            if (wanted.test(stationId)) action.accept(stationId, summary(station));
         }
     }
 
     /** The station's path; empty if it has none. */
     Optional<PathSummary> path(String stationId) {
-        OptionalInt label = labelWithin(stationId);
-        if (label.isEmpty()) return Optional.empty();
-        return Optional.of(label.getAsInt() == NO_LABEL ? START_PATH : summary(label.getAsInt()));
+        if (stationId.equals(startId)) return Optional.of(START_PATH);
+        return stationWithin(stationId).stream().mapToObj(this::summary).findFirst();
     }
 
     /**
@@ -145,7 +149,7 @@ final class CompactResult {
      */
     CompactResult withMaxTransfers(int transfers) {
         return new CompactResult(served, graph, searchedOnEpochDay, horizon, mode, startId, labels, labelOfStation,
-                Math.min(transfers, maxTransfers));
+                frequencyOfStation, Math.min(transfers, maxTransfers));
     }
 
     String startId() {
@@ -173,12 +177,16 @@ final class CompactResult {
 
     /** Bytes of the arrays; a view shares them with the result it was cut from. */
     long sizeBytes() {
-        return labels.sizeBytes() + (long) labelOfStation.length * Integer.BYTES;
+        return labels.sizeBytes() + (long) (labelOfStation.length + frequencyOfStation.length) * Integer.BYTES;
     }
 
-    private PathSummary summary(int label) {
+    /** The path of a station that has one. */
+    private PathSummary summary(int station) {
+        int label = labelOfStation[station];
+        Frequency frequency =
+                mode.hasTimes() ? Frequency.ofPacked(frequencyOfStation[station]) : Frequency.NONE;
         return new PathSummary(labels.transfers()[label], labels.durationMinutes()[label],
-                ridesTrip(label, lines::isEstimated), ridesTrip(label, lines::isUntimed));
+                ridesTrip(label, lines::isEstimated), ridesTrip(label, lines::isUntimed), frequency);
     }
 
     // Worked out from the rides when asked, so a label needs no column for it
@@ -196,18 +204,19 @@ final class CompactResult {
 
     /** The label of the station's path's last ride, or {@link #NO_LABEL} for the start's empty path. */
     private int label(String stationId) {
-        return labelWithin(stationId).orElseThrow(() -> new IllegalArgumentException("No path to " + stationId));
+        if (stationId.equals(startId)) return NO_LABEL;
+        return labelOfStation[stationWithin(stationId)
+                .orElseThrow(() -> new IllegalArgumentException("No path to " + stationId))];
     }
 
-    /** {@link #label}, empty if the station has no path. */
-    private OptionalInt labelWithin(String stationId) {
-        if (stationId.equals(startId)) return OptionalInt.of(NO_LABEL);
+    /** The station's index, empty if it has no path. */
+    private OptionalInt stationWithin(String stationId) {
         OptionalInt station = lines.stationIndex(stationId);
         // A timed search's result has no entries for the stations only lines without timetable serve
         if (station.isEmpty() || station.getAsInt() >= labelOfStation.length || !hasPathWithin(station.getAsInt())) {
             return OptionalInt.empty();
         }
-        return OptionalInt.of(labelOfStation[station.getAsInt()]);
+        return station;
     }
 
     /**

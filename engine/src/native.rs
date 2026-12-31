@@ -37,6 +37,8 @@ const COLUMN_BOARD_INDEX: i32 = 3;
 const COLUMN_ALIGHT_INDEX: i32 = 4;
 const COLUMN_TRANSFERS: i32 = 5;
 const COLUMN_LABEL_OF: i32 = 6;
+// Per station how often it is reached, packed (`ResultColumns::frequency`)
+const COLUMN_FREQUENCY: i32 = 7;
 
 thread_local! {
     static LAST_ERROR: RefCell<String> = const { RefCell::new(String::new()) };
@@ -89,8 +91,8 @@ pub struct ServerSearch {
 
 /// Copies the server's store columns ([`railradius_timetable_build`] then builds from them): `trip_first_event`
 /// has one entry more than there are trips, the event columns one per event, `pattern_word_start` one more than
-/// there are day patterns, the change and check-in minutes one per station. It only copies, so Java may hand it heap
-/// arrays without letting the GC run meanwhile.
+/// there are day patterns, the change and check-in minutes one per station, the feeds' columns one per run of a feed's
+/// trips. It only copies, so Java may hand it heap arrays without letting the GC run meanwhile.
 ///
 /// # Safety
 /// Each pointer points to as many values as its length says, and stays valid during the call.
@@ -107,6 +109,7 @@ pub unsafe extern "C" fn railradius_store_columns(
     pattern_words: *const u64, pattern_words_len: i64,
     every_day_patterns: *const i32, every_day_len: i64,
     change_minutes: *const u8, check_in_minutes: *const u8, check_in: *const u64, check_in_len: i64,
+    feed_first_trip: *const i32, feed_last_day: *const i32, feed_len: i64,
 ) -> *mut Columns {
     let copied_columns = guarded(|| {
         let trip_count = trip_bound_count - 1;
@@ -130,6 +133,8 @@ pub unsafe extern "C" fn railradius_store_columns(
                 change_minutes: copied(change_minutes, station_count),
                 check_in_minutes: copied(check_in_minutes, station_count),
                 check_in: copied(check_in, check_in_len),
+                feed_first_trip: copied(feed_first_trip, feed_len),
+                feed_last_day: copied(feed_last_day, feed_len),
             }
         })
     });
@@ -240,8 +245,7 @@ pub unsafe extern "C" fn railradius_search_next_round(search: *mut ServerSearch)
     })
 }
 
-/// The paths of the last round, four values each: station, transfers, minutes, 1 if one of its trains has
-/// estimated days.
+/// The paths of the last round, seven values each ([`Scratch::rows`]).
 ///
 /// # Safety
 /// `search` is live; the values last until its next call.
@@ -262,7 +266,11 @@ pub unsafe extern "C" fn railradius_search_result(search: *mut ServerSearch) -> 
     let ServerSearch { owner, running, result, .. } = unsafe { &mut *search };
     let worked_out = guarded(|| {
         Ok(running.as_ref().map_or_else(
-            || ResultColumns { label_of: vec![NO_LABEL; owner.table.station_count], ..ResultColumns::default() },
+            || ResultColumns {
+                label_of: vec![NO_LABEL; owner.table.station_count],
+                frequency: vec![0; owner.table.station_count],
+                ..ResultColumns::default()
+            },
             |(_, scratch)| ResultColumns::of(&owner.table, scratch)))
     });
     match worked_out {
@@ -295,6 +303,7 @@ pub unsafe extern "C" fn railradius_result_column(search: *const ServerSearch, c
         COLUMN_ALIGHT_INDEX => (result.alight_idx.as_ptr().cast(), result.alight_idx.len()),
         COLUMN_TRANSFERS => (result.transfers.as_ptr().cast(), result.transfers.len()),
         COLUMN_LABEL_OF => (result.label_of.as_ptr().cast(), result.label_of.len()),
+        COLUMN_FREQUENCY => (result.frequency.as_ptr().cast(), result.frequency.len()),
         _ => return std::ptr::null(),
     };
     // SAFETY: the caller's contract
@@ -405,7 +414,7 @@ mod tests {
                                                    regular_departure.as_ptr(), 1, first_words.as_ptr(),
                                                    word_start.as_ptr(), 1, [0u64; 0].as_ptr(), 0, every_day.as_ptr(),
                                                    1, change_minutes.as_ptr(), check_in_minutes.as_ptr(),
-                                                   check_in.as_ptr(), 1);
+                                                   check_in.as_ptr(), 1, [0].as_ptr(), [20_003].as_ptr(), 1);
             railradius_timetable_build(columns, b"live".as_ptr(), 4, b"4w".as_ptr(), 2, 20_000, 2)
         }
     }
@@ -419,7 +428,8 @@ mod tests {
             let search = railradius_search_start(timetable, 0, 2, 0, 180, NO_JOURNEY_LIMIT, NO_DEADLINE, 1);
             railradius_timetable_free(timetable);
             assert_eq!(railradius_search_next_round(search), 1);
-            assert_eq!(std::slice::from_raw_parts(railradius_search_round_paths(search), 4), [1, 0, 20, 0]);
+            // The train has no calendar: it goes on though its feed's timetable ends
+            assert_eq!(std::slice::from_raw_parts(railradius_search_round_paths(search), 7), [1, 0, 20, 0, 28, 28, 28]);
             while railradius_search_next_round(search) != NO_ROUND {
                 assert!((*search).round_paths.is_empty());
             }
@@ -431,6 +441,7 @@ mod tests {
             };
             assert_eq!((column(COLUMN_TRIP), column(COLUMN_DURATION_MINUTES)), (&[0][..], &[20][..]));
             assert_eq!(column(COLUMN_LABEL_OF), [NO_LABEL, 0]);
+            assert_eq!(column(COLUMN_FREQUENCY), [0, 28 << 16 | 28 << 8 | 28]);
             // The last search of a freed timetable takes its scratch with it
             railradius_search_close(search);
             assert!(scratches().idle.iter().all(|&(of, _)| of != serial));

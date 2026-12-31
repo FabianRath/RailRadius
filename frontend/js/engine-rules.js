@@ -6,7 +6,7 @@ const MIN_DEVICE_MEMORY_GB = 8;
 export const NO_JOURNEY_LIMIT_MINUTES = 2147483647;
 const MINUTES_PER_HOUR = 60;
 const VERSION_BYTES = 8;
-const ROW_LENGTH = 4;
+const ROW_LENGTH = 7;
 // How long a browser search may run, like the server's search.deadline-ms: a worker that hangs or dies without an
 // error (some browsers kill one silently when it runs out of memory) must not keep a search waiting forever
 export const ENGINE_SEARCH_TIMEOUT_MS = 30000;
@@ -52,14 +52,17 @@ export function matchesServer(loaded, region, server) {
 }
 
 /**
- * A round's stations as the server's stream sends them, from the engine's rows of four numbers each: the station's
- * place in the region's stations, its transfers, its minutes, and 1 if its path is only estimated.
+ * A round's stations as the server's stream sends them, from the engine's rows of seven numbers each: the station's
+ * place in the region's stations, its transfers, its minutes, 1 if its path is only estimated, and how often it can be
+ * reached like that (#421): on how many days, with how many departures, out of how many days, which is 0 where that is
+ * not counted.
  */
 export function stationsOfRows(rows, regionStations) {
     const stations = [];
     for (let i = 0; i < rows.length; i += ROW_LENGTH) {
         const station = { ...regionStations[rows[i]], transfers: rows[i + 1], totalDurationMinutes: rows[i + 2] };
         if (rows[i + 3] === 1) station.estimatedOnly = true;
+        if (rows[i + 6] > 0) [station.days, station.departures, station.coveredDays] = rows.subarray(i + 4, i + 7);
         stations.push(station);
     }
     return stations;

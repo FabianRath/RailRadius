@@ -149,9 +149,9 @@ function apiOf({ call, pass, passText, output }, host) {
       call('load', ...pass(data), ...passText(today));
     },
     /**
-     * Each round's newly shown stations go to roundRows as a Uint32Array of its own, four numbers each: the station's
-     * place in stations(), its transfers, its minutes, and 1 if its path is only estimated. Answers how many it
-     * showed.
+     * Each round's newly shown stations go to roundRows as a Uint32Array of its own, seven numbers each: the station's
+     * place in stations(), its transfers, its minutes, 1 if its path is only estimated, and how often it is reached
+     * like that: on how many days, with how many departures, out of how many days. Answers how many it showed.
      */
     search(startId, maxTransfers, minTransferMins, maxTransferMins, mode, horizon, maxJourneyMins, roundRows) {
       host.onRound = roundRows;

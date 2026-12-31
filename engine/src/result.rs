@@ -1,5 +1,6 @@
 //! What the server reads of a finished search (`native`): the found paths' rides as shared labels, in columns.
 
+use crate::search::frequency::Frequency;
 use crate::search::lists::trip_of;
 use crate::search::search::Scratch;
 use crate::search::timetable::Timetable;
@@ -16,6 +17,9 @@ pub struct ResultColumns {
     pub alight_idx: Vec<i16>,
     pub transfers: Vec<u8>,
     pub label_of: Vec<i32>,
+    // Per station: the days it is reached on like that in the low byte, those they are out of in the next, and the
+    // departures above
+    pub frequency: Vec<i32>,
 }
 
 impl ResultColumns {
@@ -54,6 +58,8 @@ impl ResultColumns {
                 previous = columns.trip.len() as i32 - 1;
             }
             columns.label_of.push(previous);
+            let Frequency { days, covered_days, departures } = path.frequency;
+            columns.frequency.push(i32::from(departures) << 16 | i32::from(covered_days) << 8 | i32::from(days));
         }
         columns
     }

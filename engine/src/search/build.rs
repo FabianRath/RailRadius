@@ -43,6 +43,8 @@ pub trait Source {
     fn check_in_minutes(&self, station: usize) -> u8;
     /// The days of each day pattern.
     fn day_patterns(&self) -> impl Iterator<Item = ServiceDays>;
+    /// The trips by feed: the first one of each run of a feed's trips, and the epoch day its timetable ends on.
+    fn feed_ends(&self) -> impl Iterator<Item = (u32, i32)>;
 }
 
 /// A trip as its source knows it.
@@ -211,6 +213,10 @@ pub fn build(source: &impl Source, today: i32, mode: Mode, horizon: Horizon) -> 
     table.day_moves = DayMoves::new(horizon, today);
     let last_date = today + (horizon.days_ahead() + LONGEST_DAY_SHIFT) as i32;
     table.clock_changes = clock_change_days(today - PAST_DAYS..last_date).map(|day| day - today).collect();
+    table.feed_ends = source.feed_ends().map(|(first_trip, day)| (first_trip, day.saturating_sub(today))).collect();
+    if table.feed_ends.iter().all(|&(_, days)| days >= HORIZON_DAYS + LONGEST_DAY_SHIFT as i32) {
+        table.feed_ends.clear();
+    }
     table.date_words = (last_date - today + PAST_DAYS).unsigned_abs().div_ceil(DAYS_PER_WORD) as usize;
     let mut times = Times::new();
     let trip_patterns = add_patterns(&mut table, source, today, &mut times);

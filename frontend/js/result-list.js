@@ -5,6 +5,7 @@ import { isColumnShown, isListShown, showStationList } from './station-details.j
 import {
     changesText, countryBadgeHtml, durationText, escapeHtml, transferLevel, untimedBadgeHtml
 } from './util.js';
+import { frequencyText } from './frequency.js';
 import { t } from './i18n.js';
 import { localStationName, stationName, stationNames } from './station-names.js';
 import { shownWithTimes } from './reachability.js';
@@ -162,6 +163,7 @@ function dotHtml(station, level) {
 function rowHtml(station) {
     const level = transferLevel(station.transfers);
     const local = localStationName(station.stopId, station.stopName);
+    const often = frequencyText(station);
     return `<button type="button" class="result-row" data-id="${escapeHtml(station.stopId)}">`
         + dotHtml(station, level)
         + '<span class="result-station">'
@@ -169,6 +171,7 @@ function rowHtml(station) {
         + countryBadgeHtml(station.country)
         + untimedBadgeHtml(station.untimed)
         + (local === null ? '' : `<span class="journey-local-name">${escapeHtml(local)}</span>`)
+        + (often ? `<span class="result-often">${escapeHtml(often)}</span>` : '')
         + '</span>'
         + '<span class="result-side">'
         + `<span class="result-duration">${escapeHtml(durationText(station.totalDurationMinutes))}</span>`

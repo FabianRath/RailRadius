@@ -28,6 +28,9 @@ pub struct Columns {
     pub check_in_minutes: Vec<u8>,
     // Departures with check-in
     pub check_in: Vec<u64>,
+    // The first trip of each run of a feed's trips, and the epoch day its timetable ends on
+    pub feed_first_trip: Vec<i32>,
+    pub feed_last_day: Vec<i32>,
 }
 
 /// The columns with each stop sequence once.
@@ -127,6 +130,11 @@ impl Source for ColumnsSource<'_> {
 
     fn day_patterns(&self) -> impl Iterator<Item = ServiceDays> {
         self.columns.day_patterns.iter().cloned()
+    }
+
+    fn feed_ends(&self) -> impl Iterator<Item = (u32, i32)> {
+        let Columns { feed_first_trip, feed_last_day, .. } = self.columns;
+        feed_first_trip.iter().map(|&trip| trip as u32).zip(feed_last_day.iter().copied())
     }
 }
 

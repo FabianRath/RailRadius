@@ -7,6 +7,7 @@
 
 use super::boarding::Round;
 use super::common::NO_RIDE;
+use super::frequency::Departures;
 use super::lists::{stop_of, trip_of};
 use super::rides::Ride;
 use super::timetable::{KnownRides, Timetable};
@@ -30,13 +31,17 @@ const KNOWN_DATES_PER_TRIP: usize = 4;
 #[derive(Default)]
 pub struct Chooser {
     // Where the last round's trips arrive at the station, and the least minutes each can take there
-    places: Vec<(u32, u32)>,
-    least_minutes: Vec<i32>,
+    pub places: Vec<(u32, u32)>,
+    pub least_minutes: Vec<i32>,
+    // Those of the ride that arrives fastest
+    pub fastest_minutes: i32,
     candidates: Vec<(i32, Arrival)>,
     known_dates: Vec<KnownDates>,
     known_rides: KnownRides,
     // Per ride on how many dates it is boarded; UNKNOWN until worked out
     date_counts: Vec<u16>,
+    // For `Chooser::frequency`, empty between stations
+    pub departures: Departures,
 }
 
 /// A word of the dates on which a journey reaches a ride, and how many days after its first train that ride runs, below
@@ -110,6 +115,7 @@ impl Chooser {
             (a.0, a.1.ride).cmp(&(b.0, b.1.ride)).then_with(|| place(&a.1).cmp(&place(&b.1)))
         };
         let first = candidates.iter().min_by(|a, b| order(a, b)).copied()?;
+        self.fastest_minutes = first.0;
         if table.least_dates(first.1.days) * MIN_DAY_SHARE_DIVISOR >= table.horizon.days_ahead() {
             return Some(first);
         }

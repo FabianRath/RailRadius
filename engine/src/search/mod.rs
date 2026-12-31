@@ -11,6 +11,7 @@ mod choice;
 #[cfg(any(test, not(target_arch = "wasm32")))]
 pub mod columns;
 pub mod common;
+pub mod frequency;
 pub mod lists;
 mod phases;
 mod pool;

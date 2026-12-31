@@ -34,12 +34,13 @@ final class NativeEngine {
     /** The start index of a start the store doesn't know. */
     static final int NO_START = -1;
     /** Values per path of {@link Search#roundPaths}. */
-    static final int VALUES_PER_ROUND_PATH = 4;
+    static final int VALUES_PER_ROUND_PATH = 7;
 
     private static final String LIBRARY_NAME = "railradius_engine";
     private static final int FAILED = -3;
 
-    // railradius_result_column's columns, in CompactResult.Labels order, then per station its path's last label
+    // railradius_result_column's columns, in CompactResult.Labels order, then per station its path's last label and how
+    // often it is reached like that (Frequency.ofPacked)
     private static final int COLUMN_TRIP = 0;
     private static final int COLUMN_PREVIOUS = 1;
     private static final int COLUMN_DURATION_MINUTES = 2;
@@ -47,6 +48,7 @@ final class NativeEngine {
     private static final int COLUMN_ALIGHT_INDEX = 4;
     private static final int COLUMN_TRANSFERS = 5;
     private static final int COLUMN_LABEL_OF = 6;
+    private static final int COLUMN_FREQUENCY = 7;
 
     private final MethodHandle storeColumns;
     private final MethodHandle timetableBuild;
@@ -66,7 +68,7 @@ final class NativeEngine {
                 FunctionDescriptor.of(ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS, ADDRESS, JAVA_LONG,
                         ADDRESS, ADDRESS, JAVA_LONG,
                         ADDRESS, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG,
-                        ADDRESS, JAVA_LONG, ADDRESS, ADDRESS, ADDRESS, JAVA_LONG),
+                        ADDRESS, JAVA_LONG, ADDRESS, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS, JAVA_LONG),
                 Linker.Option.critical(true));
         this.timetableBuild = handle(linker, library, "railradius_timetable_build",
                 FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG, JAVA_INT, JAVA_INT));
@@ -109,6 +111,7 @@ final class NativeEngine {
         TimetableStore.SearchColumns columns = store.searchColumns();
         DayPatterns.Columns patterns = columns.dayPatterns();
         ChangeTimes times = columns.changeTimes();
+        FeedEnds ends = columns.feedEnds();
         MemorySegment copied = (MemorySegment) invoke(storeColumns, (long) columns.stationCount(),
                 heap(columns.tripFirstEvent()), (long) columns.tripFirstEvent().length,
                 heap(columns.evStation()), heap(columns.evDepSec()), heap(columns.evArrSec()),
@@ -121,7 +124,8 @@ final class NativeEngine {
                 MemorySegment.ofArray(patterns.words()), (long) patterns.words().length,
                 heap(patterns.everyDayPatterns()), (long) patterns.everyDayPatterns().length,
                 MemorySegment.ofArray(times.stationMinutes()), MemorySegment.ofArray(times.checkInMinutes()),
-                MemorySegment.ofArray(times.checkInDepartures()), (long) times.checkInDepartures().length);
+                MemorySegment.ofArray(times.checkInDepartures()), (long) times.checkInDepartures().length,
+                heap(ends.firstTrip()), heap(ends.lastDay()), (long) ends.firstTrip().length);
         checked(copied);
         try (Arena arena = Arena.ofConfined()) {
             byte[] modeName = mode.paramValue().getBytes(StandardCharsets.UTF_8);
@@ -174,8 +178,8 @@ final class NativeEngine {
         }
 
         /**
-         * The paths the last round added, four values each: station, transfers, minutes, and 1 if one of its trains
-         * has estimated days.
+         * The paths the last round added, seven values each: station, transfers, minutes, 1 if one of its trains has
+         * estimated days, then the {@link Frequency}'s days, departures and covered days.
          */
         int[] roundPaths(int count) {
             MemorySegment paths = (MemorySegment) invoke(searchRoundPaths, pointer);
@@ -190,7 +194,7 @@ final class NativeEngine {
                     ValueLayout.JAVA_SHORT), column(COLUMN_ALIGHT_INDEX, ValueLayout.JAVA_SHORT).toArray(
                     ValueLayout.JAVA_SHORT), column(COLUMN_TRANSFERS, ValueLayout.JAVA_BYTE).toArray(
                     ValueLayout.JAVA_BYTE));
-            return new Result(labels, ints(COLUMN_LABEL_OF));
+            return new Result(labels, ints(COLUMN_LABEL_OF), ints(COLUMN_FREQUENCY));
         }
 
         @Override
@@ -212,7 +216,7 @@ final class NativeEngine {
     }
 
     /** What a search found, as {@link CompactResult} is made of. */
-    record Result(CompactResult.Labels labels, int[] labelOfStation) {}
+    record Result(CompactResult.Labels labels, int[] labelOfStation, int[] frequencyOfStation) {}
 
     private static MemorySegment heap(int[] values) {
         return MemorySegment.ofArray(values);

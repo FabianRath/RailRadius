@@ -12,6 +12,7 @@ use super::boarding::{Boarder, Boardings, Round};
 use super::bounds::Bounds;
 use super::choice::Chooser;
 use super::common::{NO_RIDE, PART_TRIPS, PART_WORDS, make_room};
+use super::frequency::Frequency;
 use super::lists::trip_of;
 use super::pool::{Pool, into_lanes, lock, unpoisoned};
 use super::reach::{Limits, Reach};
@@ -40,16 +41,19 @@ pub struct Query {
     pub max_journey_minutes: Option<i32>,
 }
 
-/// A station's path: its last ride, where it is left, and its minutes.
+/// A station's path: its last ride, where it is left, its minutes, and how often there is one like it.
 #[derive(Clone, Copy)]
 pub struct Path {
     pub ride: u32,
     pub arrival: u32,
     pub minutes: u16,
     pub transfers: u8,
+    pub frequency: Frequency,
 }
 
-const NO_PATH: Path = Path { ride: NO_RIDE, arrival: 0, minutes: 0, transfers: u8::MAX };
+const NO_FREQUENCY: Frequency = Frequency { days: 0, covered_days: 0, departures: 0 };
+const NO_PATH: Path =
+    Path { ride: NO_RIDE, arrival: 0, minutes: 0, transfers: u8::MAX, frequency: NO_FREQUENCY };
 
 /// One thread's room for a station.
 #[derive(Default)]
@@ -115,12 +119,15 @@ impl Scratch {
         })
     }
 
-    /// The stations' rows, as the server's and the browser's interfaces hand them out, four numbers each: station,
-    /// transfers, minutes, and 1 if its path is only estimated.
+    /// The stations' rows, as the server's and the browser's interfaces hand them out, seven numbers each: station,
+    /// transfers, minutes, 1 if its path is only estimated, and how often there is one like it ([`Frequency`]): days,
+    /// departures, and the days these are out of.
     pub fn rows(&self, table: &Timetable, stations: &[u32]) -> Vec<u32> {
         stations.iter().flat_map(|&station| {
             let path = self.paths[station as usize];
-            [station, u32::from(path.transfers), u32::from(path.minutes), u32::from(self.is_estimated(table, path))]
+            let Frequency { days, covered_days, departures } = path.frequency;
+            [station, u32::from(path.transfers), u32::from(path.minutes), u32::from(self.is_estimated(table, path)),
+             u32::from(days), u32::from(departures), u32::from(covered_days)]
         }).collect()
     }
 
@@ -382,7 +389,14 @@ impl<'a> Search<'a> {
             let mut work = lock(&work[thread]);
             for (&station, path) in stations.iter().zip(paths) {
                 if let Some((minutes, arrival)) = work.chooser.choose_ride(&round, station as usize) {
-                    *path = Path { ride: arrival.ride, arrival: arrival.position, minutes: minutes as u16, transfers };
+                    let frequency = work.chooser.frequency(&round, &arrival);
+                    *path = Path {
+                        ride: arrival.ride,
+                        arrival: arrival.position,
+                        minutes: minutes as u16,
+                        transfers,
+                        frequency,
+                    };
                 }
             }
         });
