@@ -6,7 +6,6 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -34,7 +33,7 @@ class TileLayersTest {
         PmTiles joined = join(List.of(tile(100, "rail a"), tile(101, "rail b"), tile(103, "rail d")),
                 List.of(tile(101, "untimed b"), tile(102, "untimed c")));
 
-        assertThat(joined.entries()).extracting(PmTiles.Entry::tileId).containsExactly(100L, 101L, 102L, 103L);
+        assertThat(entries(joined)).extracting(PmTiles.Entry::tileId).containsExactly(100L, 101L, 102L, 103L);
         assertThat(texts(joined))
                 .containsExactly("rail a", "rail buntimed b", "untimed c", "rail d");
         assertThat(joined.minZoom()).isEqualTo(MIN_ZOOM);
@@ -47,8 +46,8 @@ class TileLayersTest {
         PmTiles joined = join(List.of(new PmTilesFixture.Tile(100, 5, gzip(bytes("rail")))),
                 List.of(tile(102, "untimed")));
 
-        assertThat(joined.entries()).extracting(PmTiles.Entry::tileId).containsExactly(100L, 102L, 103L);
-        assertThat(joined.entries()).extracting(PmTiles.Entry::runLength).containsExactly(2L, 1L, 2L);
+        assertThat(entries(joined)).extracting(PmTiles.Entry::tileId).containsExactly(100L, 102L, 103L);
+        assertThat(entries(joined)).extracting(PmTiles.Entry::runLength).containsExactly(2L, 1L, 2L);
         assertThat(texts(joined))
                 .containsExactly("rail", "railuntimed", "rail");
     }
@@ -60,7 +59,7 @@ class TileLayersTest {
 
         PmTiles joined = join(rail, List.of(tile(rail.get(7).tileId(), " untimed")));
 
-        assertThat(joined.entries()).hasSize(MANY_TILES);
+        assertThat(entries(joined)).hasSize(MANY_TILES);
         assertThat(texts(joined))
                 .containsExactlyElementsOf(IntStream.range(0, MANY_TILES)
                         .mapToObj(i -> "rail " + i + (i == 7 ? " untimed" : "")).toList());
@@ -72,27 +71,32 @@ class TileLayersTest {
         Path upperFile = Files.write(tempDir.resolve("untimed.pmtiles"),
                 PmTilesFixture.write(MIN_ZOOM, MAX_ZOOM, BOUNDS, false, upper));
         TileLayers.join(lowerFile, upperFile, joinedFile());
-        try (FileChannel channel = FileChannel.open(joinedFile())) {
-            return PmTiles.read(channel);
-        }
+        return PmTiles.read(joinedBytes());
     }
 
     private Path joinedFile() {
         return tempDir.resolve("joined.pmtiles");
     }
 
-    /** The text of the joined archive's every tile entry, read through one channel. */
+    private PmTiles.Source joinedBytes() throws IOException {
+        return PmTiles.Source.of(Files.readAllBytes(joinedFile()));
+    }
+
+    private List<PmTiles.Entry> entries(PmTiles archive) throws IOException {
+        return archive.entries(joinedBytes());
+    }
+
+    /** The text of the joined archive's every tile entry. */
     private List<String> texts(PmTiles archive) throws IOException {
-        try (FileChannel channel = FileChannel.open(joinedFile())) {
-            List<String> texts = new ArrayList<>();
-            for (PmTiles.Entry entry : archive.entries()) {
-                byte[] gzipped = archive.bytes(channel, entry);
-                try (GZIPInputStream in = new GZIPInputStream(new ByteArrayInputStream(gzipped))) {
-                    texts.add(new String(in.readAllBytes(), StandardCharsets.UTF_8));
-                }
+        PmTiles.Source source = joinedBytes();
+        List<String> texts = new ArrayList<>();
+        for (PmTiles.Entry entry : entries(archive)) {
+            byte[] gzipped = archive.bytes(source, entry);
+            try (GZIPInputStream in = new GZIPInputStream(new ByteArrayInputStream(gzipped))) {
+                texts.add(new String(in.readAllBytes(), StandardCharsets.UTF_8));
             }
-            return texts;
         }
+        return texts;
     }
 
     private static PmTilesFixture.Tile tile(long id, String text) {

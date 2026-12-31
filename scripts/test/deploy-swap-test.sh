@@ -185,4 +185,39 @@ rm "$bin/tar"
 run rollback > /dev/null || fail "a failed deploy wiped the way back"
 [[ $(cat "$app/railradius.jar") != 'good jar' ]] || fail "rollback did not undo the good deploy"
 
+# The base map (#482): moved, with its checksum and build info, and one old copy of it whatever way it came
+base_deploy() {
+  upload base-tiles.pmtiles "$1" base-tiles.pmtiles.sha256 "sum of $1" base-tiles.pmtiles.build.json "{$1}"
+  run > /dev/null
+}
+base() { cat "$app/data/base-tiles.pmtiles"; }
+old_copies() { find "$app/data" "$root/var/lib/railradius-deploy/data-releases" -name 'base-tiles.pmtiles' -o \
+  -name 'base-tiles.pmtiles.prev' | grep -v "^$app/data/base-tiles.pmtiles$" | wc -l; }
+echo 'half' > "$incoming/base-tiles.pmtiles.0123.part"
+base_deploy 'world 1'
+[[ $(base) == 'world 1' && $(cat "$app/data/base-tiles.pmtiles.sha256") == 'sum of world 1' ]] || fail "base map not installed"
+[[ -f "$incoming/base-tiles.pmtiles.0123.part" ]] || fail "a deploy removed a partial upload"
+base_deploy 'world 2'
+upload railradius.jar 'jar 3' base-tiles.pmtiles 'world 3'
+run > /dev/null
+[[ $(base) == 'world 3' && $(old_copies) == 1 ]] || fail "not one old copy after a code deploy: $(old_copies)"
+run rollback > /dev/null
+[[ $(base) == 'world 2' ]] || fail "base map not rolled back with the code"
+base_deploy 'world 4'
+base_deploy 'world 5'
+[[ $(old_copies) == 1 ]] || fail "more than one old copy of the base map: $(old_copies)"
+run rollback-data > /dev/null
+[[ $(base) == 'world 4' && $(cat "$app/data/base-tiles.pmtiles.sha256") == 'sum of world 4' ]] \
+  || fail "base map not rolled back"
+run rollback-data > /dev/null
+[[ $(base) == 'world 4' ]] || fail "a rollback without an older copy changed the base map"
+# A second name of another file is not moved, which would hand that file's permissions to the app
+echo 'other file' > "$dir/other"
+rm -f "$incoming"/*
+ln "$dir/other" "$incoming/base-tiles.pmtiles"
+(cd "$incoming" && sha256sum base-tiles.pmtiles > SHA256SUMS)
+! run > /dev/null 2>&1 || fail "installed a second name of another file"
+[[ $(base) == 'world 4' ]] || fail "the refused base map was installed"
+rm -f "$incoming"/*
+
 echo "deploy-swap: all checks passed"

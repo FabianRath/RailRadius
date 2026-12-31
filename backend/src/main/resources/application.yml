@@ -98,6 +98,11 @@ railradius:
     # /tiles/rail/. Without it the map keeps OpenFreeMap's rail layers, which start at z8
     file: data/rail-tiles.pmtiles
 
+  base-tiles:
+    # The base map, the world to zoom 14 (#482, about 11 GB), one PMTiles file with Brotli tiles, served at
+    # /tiles/base/. Without it the server takes the small one in the jar, the world to zoom 5
+    file: data/base-tiles.pmtiles
+
   tracks:
     # The track network that scripts/rail-tracks.sh builds (#110), read at start. Journeys' TRAIN legs follow its
     # tracks (JourneyLeg.track); without the file they keep straight lines between the stops

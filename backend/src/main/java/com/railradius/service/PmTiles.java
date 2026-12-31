@@ -1,30 +1,32 @@
 package com.railradius.service;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+
 import java.io.ByteArrayInputStream;
+import java.io.Closeable;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.FileChannel;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.IntStream;
 import java.util.zip.GZIPInputStream;
 
 /**
- * The index of a PMTiles v3 archive (#173, https://github.com/protomaps/PMTiles/blob/main/spec/v3/spec.md): its
- * header and every tile entry of its directories, flattened into one list in the file's order, which the spec makes
- * ascending by tile ID. The tile bytes stay in the file and are read per tile.
- *
- * @param header      the file's first {@value HEADER_BYTES} bytes, to tell whether the file was replaced
- * @param boundsDeg   west, south, east, north
- * @param tileIds     the entries' tile IDs, for the binary search; the other arrays hold the rest of each entry, as
- *                    columns: the server keeps the index of a world file, a third of a million entries, as long as it
- *                    runs
+ * A PMTiles v3 archive (#173, https://github.com/protomaps/PMTiles/blob/main/spec/v3/spec.md): its header and root
+ * directory, and the leaf directories as they are asked for, of which the last used stay in a bounded cache (#482: the
+ * world's base map has some 25 million entries, too many to hold). The tile bytes stay in the file and are read per
+ * tile. Every read goes through a {@link Source} of the same bytes, which the caller opens.
  */
-record PmTiles(byte[] header, int minZoom, int maxZoom, List<Double> boundsDeg,
-               long tileDataOffset, long[] tileIds, long[] offsets, int[] lengths, long[] runLengths) {
+final class PmTiles {
 
     static final int HEADER_BYTES = 127;
     // Where the header holds the offset and length of the root directory, then of the metadata, the leaf directories
@@ -32,8 +34,11 @@ record PmTiles(byte[] header, int minZoom, int maxZoom, List<Double> boundsDeg,
     static final int ROOT_OFFSET = 8;
     static final int METADATA_OFFSET = 24;
     private static final int ROOT_LENGTH = 16;
+    private static final int METADATA_LENGTH = 32;
     private static final int LEAF_DIRS_OFFSET = 40;
+    private static final int LEAF_DIRS_LENGTH = 48;
     private static final int TILE_DATA_OFFSET = 56;
+    private static final int ENTRY_COUNT = 80;
     private static final int DIRECTORY_COMPRESSION = 97;
     private static final int TILE_COMPRESSION = 98;
     private static final int MIN_ZOOM_BYTE = 100;
@@ -42,69 +47,124 @@ record PmTiles(byte[] header, int minZoom, int maxZoom, List<Double> boundsDeg,
     private static final byte[] MAGIC = {'P', 'M', 'T', 'i', 'l', 'e', 's', 3};
     private static final int COMPRESSION_NONE = 1;
     private static final int COMPRESSION_GZIP = 2;
+    private static final int COMPRESSION_BROTLI = 3;
     private static final double E7 = 1e7;
     // A tile ID must fit a long; deeper zooms do not occur in web maps
     private static final int MAX_ZOOM = 26;
+    // The spec has a root and one level of leaf directories; a file that points deeper is damaged, or points in a circle
+    private static final int MAX_DIRECTORY_DEPTH = 4;
+    // Entries of leaf directories kept per archive, 24 bytes each: 12 MB, which is every entry of the rail tiles and
+    // some 60 leaf directories of the world's base map
+    private static final int CACHED_LEAF_ENTRIES = 500_000;
+    private static final int HASH_BUFFER_BYTES = 1 << 16;
+    private static final int VERSION_BYTES = 8;
 
-    /** Reads the header and every directory; IOException when the file is no PMTiles v3 archive this can read. */
-    static PmTiles read(FileChannel channel) throws IOException {
-        byte[] header = readHeader(channel);
+    private final byte[] header;
+    private final ByteBuffer fields;
+    private final boolean directoriesGzipped;
+    private final String contentEncoding;
+    private final Directory root;
+    private final Cache<Long, Directory> leaves = Caffeine.newBuilder()
+            .maximumWeight(CACHED_LEAF_ENTRIES)
+            .weigher((Long offset, Directory leaf) -> leaf.size())
+            .build();
+
+    private PmTiles(Source source, byte[] header) throws IOException {
         if (!Arrays.equals(header, 0, MAGIC.length, MAGIC, 0, MAGIC.length)) {
             throw new IOException("Not a PMTiles v3 file");
         }
-        ByteBuffer h = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN);
-        boolean internalGzipped = isDirectoryGzipped(h.get(DIRECTORY_COMPRESSION));
-        // Served as stored, with Content-Encoding: gzip; scripts/rail-tiles.sh writes no other
-        byte tileCompression = h.get(TILE_COMPRESSION);
-        if (tileCompression != COMPRESSION_GZIP) {
-            throw new IOException("Unsupported tile compression " + tileCompression);
-        }
-        List<Entry> entries = new ArrayList<>();
-        readDirectory(channel, internalGzipped, h.getLong(ROOT_OFFSET), h.getLong(ROOT_LENGTH),
-                h.getLong(LEAF_DIRS_OFFSET), entries);
-        List<Double> bounds = IntStream.range(0, 4).mapToObj(i -> h.getInt(BOUNDS + i * Integer.BYTES) / E7).toList();
-        return new PmTiles(header, h.get(MIN_ZOOM_BYTE), h.get(MAX_ZOOM_BYTE), bounds, h.getLong(TILE_DATA_OFFSET),
-                entries.stream().mapToLong(Entry::tileId).toArray(),
-                entries.stream().mapToLong(Entry::offset).toArray(),
-                entries.stream().mapToInt(Entry::length).toArray(),
-                entries.stream().mapToLong(Entry::runLength).toArray());
+        this.header = header;
+        this.fields = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN);
+        this.directoriesGzipped = isDirectoryGzipped(fields.get(DIRECTORY_COMPRESSION));
+        this.contentEncoding = encodingOfTiles(fields.get(TILE_COMPRESSION));
+        this.root = directory(source, fields.getLong(ROOT_OFFSET), fields.getLong(ROOT_LENGTH));
     }
 
-    int entryCount() {
-        return tileIds.length;
+    /** Reads the header and the root directory; IOException when this is no PMTiles v3 archive this can read. */
+    static PmTiles read(Source source) throws IOException {
+        return new PmTiles(source, readHeader(source));
     }
 
-    Entry entry(int i) {
-        return new Entry(tileIds[i], offsets[i], lengths[i], runLengths[i]);
+    static byte[] readHeader(Source source) throws IOException {
+        return source.read(0, HEADER_BYTES);
     }
 
-    /** Every entry, in the file's order. */
-    List<Entry> entries() {
-        return IntStream.range(0, entryCount()).mapToObj(this::entry).toList();
+    /** The file's first {@value HEADER_BYTES} bytes, to tell whether the file was replaced. */
+    byte[] header() {
+        return header;
     }
 
-    static byte[] readHeader(FileChannel channel) throws IOException {
-        return readBytes(channel, 0, HEADER_BYTES);
+    int minZoom() {
+        return fields.get(MIN_ZOOM_BYTE);
     }
 
-    /** The tile's bytes as stored, gzipped; empty where the archive has none. */
-    Optional<byte[]> tile(FileChannel channel, int zoom, int x, int y) throws IOException {
-        if (zoom < 0 || zoom > Math.min(maxZoom, MAX_ZOOM) || x < 0 || y < 0 || x >= 1 << zoom || y >= 1 << zoom) {
-            return Optional.empty();
-        }
+    int maxZoom() {
+        return fields.get(MAX_ZOOM_BYTE);
+    }
+
+    /** West, south, east, north. */
+    List<Double> boundsDeg() {
+        return IntStream.range(0, 4).mapToObj(i -> fields.getInt(BOUNDS + i * Integer.BYTES) / E7).toList();
+    }
+
+    /** How the tiles are stored, by the name a Content-Encoding header has for it. */
+    String contentEncoding() {
+        return contentEncoding;
+    }
+
+    /** As the header counts them; 0 where its writer did not. */
+    long entryCount() {
+        return fields.getLong(ENTRY_COUNT);
+    }
+
+    /**
+     * Names this build: a hash of the header, of every directory, so of each tile's ID and length, and of the metadata.
+     * Browsers keep a tile under it for a year, so another build must get another version, and the same file uploaded
+     * again the same. Reads all leaf directories once, in pieces.
+     */
+    String version(Source source) throws IOException {
+        MessageDigest digest = sha256();
+        digest.update(header);
+        hash(source, digest, fields.getLong(ROOT_OFFSET), fields.getLong(ROOT_LENGTH));
+        hash(source, digest, fields.getLong(LEAF_DIRS_OFFSET), fields.getLong(LEAF_DIRS_LENGTH));
+        hash(source, digest, fields.getLong(METADATA_OFFSET), fields.getLong(METADATA_LENGTH));
+        return HexFormat.of().formatHex(digest.digest(), 0, VERSION_BYTES);
+    }
+
+    /** Whether the tile lies in the zooms the archive covers, and in the grid of its zoom. */
+    boolean covers(int zoom, int x, int y) {
+        return zoom >= minZoom() && zoom <= Math.min(maxZoom(), MAX_ZOOM)
+                && x >= 0 && y >= 0 && x < 1 << zoom && y < 1 << zoom;
+    }
+
+    /** The tile's bytes as stored; empty where the archive has none. */
+    Optional<byte[]> tile(Source source, int zoom, int x, int y) throws IOException {
+        if (!covers(zoom, x, y)) return Optional.empty();
         long tileId = tileId(zoom, x, y);
-        int i = Arrays.binarySearch(tileIds, tileId);
-        // Not an entry's first tile: the entry before may cover it by its run length
-        if (i < 0) i = -i - 2;
-        if (i < 0) return Optional.empty();
-        Entry entry = entry(i);
-        if (tileId >= entry.tileId() + entry.runLength()) return Optional.empty();
-        return Optional.of(bytes(channel, entry));
+        Directory directory = root;
+        for (int depth = 0; depth < MAX_DIRECTORY_DEPTH; depth++) {
+            int i = directory.entryAt(tileId);
+            if (i < 0) return Optional.empty();
+            Entry entry = directory.entry(i);
+            if (!entry.isLeafDirectory()) {
+                if (tileId >= entry.tileId() + entry.runLength()) return Optional.empty();
+                return Optional.of(bytes(source, entry));
+            }
+            directory = leaf(source, entry);
+        }
+        throw new IOException("PMTiles directories nested deeper than " + MAX_DIRECTORY_DEPTH);
     }
 
     /** The bytes of the entry's tiles as stored. */
-    byte[] bytes(FileChannel channel, Entry entry) throws IOException {
-        return readBytes(channel, tileDataOffset + entry.offset(), entry.length());
+    byte[] bytes(Source source, Entry entry) throws IOException {
+        return source.read(fields.getLong(TILE_DATA_OFFSET) + entry.offset(), entry.length());
+    }
+
+    /** Every tile entry, in the file's order: the whole index at once, for builds only. */
+    List<Entry> entries(Source source) throws IOException {
+        List<Entry> into = new ArrayList<>();
+        addEntries(source, root, 1, into);
+        return into;
     }
 
     /** The tile's position on the Hilbert curve of its zoom, after all tiles of the lower zooms (spec, "Tile IDs"). */
@@ -135,31 +195,73 @@ record PmTiles(byte[] header, int minZoom, int maxZoom, List<Double> boundsDeg,
         throw new IOException("Unsupported directory compression " + compression);
     }
 
-    /** Adds the directory's tile entries and, depth first, those of the leaf directories it points to. */
-    private static void readDirectory(FileChannel channel, boolean gzipped, long offset, long length,
-                                      long leafDirsOffset, List<Entry> into) throws IOException {
-        byte[] bytes = readBytes(channel, offset, Math.toIntExact(length));
-        ProtobufCursor dir = new ProtobufCursor(gzipped ? gunzip(bytes, 0, bytes.length) : bytes);
+    // Served as stored: scripts/rail-tiles.sh writes gzip, the base map's tiles are in Brotli (#482)
+    private static String encodingOfTiles(byte compression) throws IOException {
+        if (compression == COMPRESSION_GZIP) return "gzip";
+        if (compression == COMPRESSION_BROTLI) return "br";
+        throw new IOException("Unsupported tile compression " + compression);
+    }
+
+    private Directory leaf(Source source, Entry pointer) throws IOException {
+        try {
+            return leaves.get(pointer.offset(), offset -> {
+                try {
+                    return directory(source, fields.getLong(LEAF_DIRS_OFFSET) + offset, pointer.length());
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            });
+        } catch (UncheckedIOException e) {
+            throw e.getCause();
+        }
+    }
+
+    private Directory directory(Source source, long offset, long length) throws IOException {
+        byte[] bytes = source.read(offset, Math.toIntExact(length));
+        ProtobufCursor dir = new ProtobufCursor(directoriesGzipped ? gunzip(bytes, 0, bytes.length) : bytes);
         int count = Math.toIntExact(dir.varint());
         long[] ids = new long[count];
         long[] offsets = new long[count];
-        long[] lengths = new long[count];
+        int[] lengths = new int[count];
         long[] runs = new long[count];
         long id = 0;
         for (int i = 0; i < count; i++) ids[i] = id += dir.varint();
         for (int i = 0; i < count; i++) runs[i] = dir.varint();
-        for (int i = 0; i < count; i++) lengths[i] = dir.varint();
+        for (int i = 0; i < count; i++) lengths[i] = Math.toIntExact(dir.varint());
         for (int i = 0; i < count; i++) {
             long value = dir.varint();
             // 0 means right after the previous entry
             offsets[i] = value == 0 && i > 0 ? offsets[i - 1] + lengths[i - 1] : value - 1;
         }
-        for (int i = 0; i < count; i++) {
-            if (runs[i] == 0) {
-                readDirectory(channel, gzipped, leafDirsOffset + offsets[i], lengths[i], leafDirsOffset, into);
+        return new Directory(ids, offsets, lengths, runs);
+    }
+
+    private void addEntries(Source source, Directory directory, int depth, List<Entry> into) throws IOException {
+        if (depth > MAX_DIRECTORY_DEPTH) {
+            throw new IOException("PMTiles directories nested deeper than " + MAX_DIRECTORY_DEPTH);
+        }
+        for (int i = 0; i < directory.size(); i++) {
+            Entry entry = directory.entry(i);
+            if (entry.isLeafDirectory()) {
+                Directory leaf = directory(source, fields.getLong(LEAF_DIRS_OFFSET) + entry.offset(), entry.length());
+                addEntries(source, leaf, depth + 1, into);
             } else {
-                into.add(new Entry(ids[i], offsets[i], Math.toIntExact(lengths[i]), runs[i]));
+                into.add(entry);
             }
+        }
+    }
+
+    private static void hash(Source source, MessageDigest digest, long offset, long length) throws IOException {
+        for (long done = 0; done < length; done += HASH_BUFFER_BYTES) {
+            digest.update(source.read(offset + done, (int) Math.min(HASH_BUFFER_BYTES, length - done)));
+        }
+    }
+
+    private static MessageDigest sha256() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("No SHA-256", e);
         }
     }
 
@@ -169,17 +271,73 @@ record PmTiles(byte[] header, int minZoom, int maxZoom, List<Double> boundsDeg,
         }
     }
 
-    private static byte[] readBytes(FileChannel channel, long position, int length) throws IOException {
-        ByteBuffer buffer = ByteBuffer.allocate(length);
-        while (buffer.hasRemaining()) {
-            if (channel.read(buffer, position + buffer.position()) < 0) {
-                throw new IOException("PMTiles file ends before byte " + (position + length));
-            }
+    /** The archive's bytes: an open file, or a file held in memory. */
+    interface Source extends Closeable {
+
+        /** IOException when the archive ends before position + length. */
+        byte[] read(long position, int length) throws IOException;
+
+        @Override
+        default void close() throws IOException {
         }
-        return buffer.array();
+
+        /** Closes the channel with the source. */
+        static Source of(FileChannel channel) {
+            return new Source() {
+                @Override
+                public byte[] read(long position, int length) throws IOException {
+                    ByteBuffer buffer = ByteBuffer.allocate(length);
+                    while (buffer.hasRemaining()) {
+                        if (channel.read(buffer, position + buffer.position()) < 0) throw endsBefore(position + length);
+                    }
+                    return buffer.array();
+                }
+
+                @Override
+                public void close() throws IOException {
+                    channel.close();
+                }
+            };
+        }
+
+        static Source of(byte[] file) {
+            return (position, length) -> {
+                if (position < 0 || position + length > file.length) throw endsBefore(position + length);
+                return Arrays.copyOfRange(file, (int) position, (int) position + length);
+            };
+        }
+
+        private static IOException endsBefore(long end) {
+            return new IOException("PMTiles file ends before byte " + end);
+        }
     }
 
-    /** Tiles tileId to tileId + runLength - 1 (the same bytes), at offset in the tile data. */
+    /**
+     * Tiles tileId to tileId + runLength - 1 (the same bytes), at offset in the tile data; with a run length of 0, the
+     * leaf directory at offset in the leaf directories, for the tiles from tileId on.
+     */
     record Entry(long tileId, long offset, int length, long runLength) {
+
+        boolean isLeafDirectory() {
+            return runLength == 0;
+        }
+    }
+
+    /** A directory's entries as columns, ascending by tile ID. */
+    private record Directory(long[] tileIds, long[] offsets, int[] lengths, long[] runLengths) {
+
+        int size() {
+            return tileIds.length;
+        }
+
+        Entry entry(int i) {
+            return new Entry(tileIds[i], offsets[i], lengths[i], runLengths[i]);
+        }
+
+        /** The last entry that starts at or before the tile, which alone can cover it; -1 when all start after it. */
+        int entryAt(long tileId) {
+            int i = Arrays.binarySearch(tileIds, tileId);
+            return i >= 0 ? i : -i - 2;
+        }
     }
 }

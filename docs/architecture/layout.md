@@ -55,6 +55,7 @@ RailRadius/
         ├── osm-rail/        # Geofabrik extracts and the planet (#104), their rail-only copies (*.rail.osm.pbf, #140; the dev area's merged into dev.rail.osm.pbf, #173), their names copies (*.names.osm.pbf, #205), each copy's record (*.filter), what the tile build keeps next to an extract (its train routes, *.routes; its two layers, *.pmtiles; its rail lines without timetable, *.untimed-lines.geojson, #247; their stamps, *.stamp) and the pinned Planetiler jar for scripts/rail-tiles.sh (downloaded, #93)
         ├── *.stamp, *.lock  # next to the built files: what each was built from, and the lock held while it is built (#416)
         ├── rail-tiles.pmtiles # the rail-only basemap tiles, one PMTiles v3 file with gzipped tiles (built by scripts/rail-tiles.sh, #93, #173)
+        ├── base-tiles.pmtiles # the base map's tiles, the world to zoom 14, one PMTiles v3 file with Brotli tiles (#479, #482); base-tiles.pmtiles.sha256 beside it is scripts/deploy.sh's note of its checksum
         ├── rail-tracks.bin  # the track network journeys are routed on (built by scripts/rail-tracks.sh, #110)
         ├── not-rail-stops/  # per country, the OSM routes, stations and tracks scripts/not-rail-stops/generate.mjs makes a feed's not-rail stop and edge rules from, and each feed's stop classes for review (#244)
         ├── converted/       # per converted source (#245): its downloaded timetable (source/) and the Overpass answer for its stations (osm-stations.json), read by scripts/convert-timetable/convert.mjs

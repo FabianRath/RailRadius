@@ -11,6 +11,8 @@ railradius:
     water-mask-file: target/test-data-none/water-mask.bin
   rail-tiles:
     file: target/test-data-none/rail-tiles.pmtiles
+  base-tiles:
+    file: target/test-data-none/base-tiles.pmtiles
   tracks:
     file: target/test-data-none/rail-tracks.bin
   untimed-lines:

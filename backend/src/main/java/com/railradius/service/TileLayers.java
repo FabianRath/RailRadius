@@ -46,21 +46,20 @@ final class TileLayers {
     private record Archive(PmTiles index, byte[] file, List<PmTiles.Entry> tiles) {
 
         static Archive read(Path path) throws IOException {
-            try (FileChannel channel = FileChannel.open(path, StandardOpenOption.READ)) {
-                PmTiles index = PmTiles.read(channel);
-                List<PmTiles.Entry> tiles = new ArrayList<>(index.entryCount());
-                for (PmTiles.Entry entry : index.entries()) {
-                    for (long run = 0; run < entry.runLength(); run++) {
-                        tiles.add(new PmTiles.Entry(entry.tileId() + run, entry.offset(), entry.length(), 1));
-                    }
+            byte[] file = Files.readAllBytes(path);
+            PmTiles.Source source = PmTiles.Source.of(file);
+            PmTiles index = PmTiles.read(source);
+            List<PmTiles.Entry> tiles = new ArrayList<>();
+            for (PmTiles.Entry entry : index.entries(source)) {
+                for (long run = 0; run < entry.runLength(); run++) {
+                    tiles.add(new PmTiles.Entry(entry.tileId() + run, entry.offset(), entry.length(), 1));
                 }
-                return new Archive(index, Files.readAllBytes(path), tiles);
             }
+            return new Archive(index, file, tiles);
         }
 
-        byte[] stored(PmTiles.Entry tile) {
-            int from = Math.toIntExact(index.tileDataOffset() + tile.offset());
-            return Arrays.copyOfRange(file, from, from + tile.length());
+        byte[] stored(PmTiles.Entry tile) throws IOException {
+            return index.bytes(PmTiles.Source.of(file), tile);
         }
 
         JsonNode metadata() throws IOException {
@@ -107,9 +106,9 @@ final class TileLayers {
     }
 
     private static byte[] bytes(JoinedTile tile, Archive lower, Archive upper) {
-        if (tile.upper == null) return lower.stored(tile.lower);
-        if (tile.lower == null) return upper.stored(tile.upper);
         try {
+            if (tile.upper == null) return lower.stored(tile.lower);
+            if (tile.lower == null) return upper.stored(tile.upper);
             byte[] below = lower.stored(tile.lower), above = upper.stored(tile.upper);
             ByteArrayOutputStream both = new ByteArrayOutputStream();
             both.writeBytes(PmTiles.gunzip(below, 0, below.length));
