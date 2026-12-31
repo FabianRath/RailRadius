@@ -42,11 +42,11 @@ class BrowserDataManifestTest {
             assertThat(region.getPath()).isEqualTo("/api/browser-data/" + published.version() + ".bin");
             assertThat(region.getSizeBytes()).isEqualTo(published.sizeBytes());
             assertThat(region.getBounds()).isEqualTo(published.bounds());
-            String packedPath = "/api/browser-data/" + published.packed().version() + ".pack";
+            String packedPath = "/api/browser-data/" + published.packed().packed().version() + ".pack";
             assertThat(region.getPacked())
-                    .isEqualTo(new BrowserDataPacked(packedPath, published.packed().sizeBytes()));
-            assertThat(manifest(store, graph).packedFile(published.packed().version()))
-                    .contains(published.packed().file());
+                    .isEqualTo(new BrowserDataPacked(packedPath, published.packed().packed().sizeBytes()));
+            assertThat(manifest(store, graph).packedFile(published.packed().packed().version()))
+                    .contains(published.packed().packed().file());
         }
         assertThat(info.getEngineVersion()).isEqualTo(ContentVersion.of(ENGINE));
         assertThat(info.getToday()).isEqualTo(LocalDate.ofEpochDay(graph.todayEpochDay()).toString());

@@ -64,6 +64,8 @@ final class NativeEngine {
     private final MethodHandle unpackFile;
     private final MethodHandle packPackedFile;
     private final MethodHandle unpackPackedFile;
+    private final MethodHandle updateFile;
+    private final MethodHandle applyUpdateFile;
 
     private NativeEngine(SymbolLookup library) {
         Linker linker = Linker.nativeLinker();
@@ -96,6 +98,10 @@ final class NativeEngine {
         this.unpackFile = handle(linker, library, "railradius_unpack_file", files);
         this.packPackedFile = handle(linker, library, "railradius_pack_packed_file", files);
         this.unpackPackedFile = handle(linker, library, "railradius_unpack_packed_file", files);
+        this.updateFile = handle(linker, library, "railradius_update_file",
+                FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG, JAVA_INT, ADDRESS, JAVA_LONG));
+        this.applyUpdateFile = handle(linker, library, "railradius_apply_update_file",
+                FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG));
     }
 
     /**
@@ -138,13 +144,49 @@ final class NativeEngine {
         convert(unpackPackedFile, packed, file);
     }
 
+    /**
+     * Writes the update (engine/src/packed/update.rs) that makes of an older {@link BrowserDataFile} the newer one,
+     * built for today (an epoch day), and checks it by applying it. It works on the calling thread.
+     */
+    void update(Path older, Path newer, int today, Path update) {
+        try (Arena arena = Arena.ofConfined()) {
+            Name olderName = Name.of(arena, older);
+            Name newerName = Name.of(arena, newer);
+            Name updateName = Name.of(arena, update);
+            done((int) invoke(updateFile, olderName.bytes(), olderName.length(), newerName.bytes(),
+                    newerName.length(), today, updateName.bytes(), updateName.length()));
+        }
+    }
+
+    /** The newer file of an older one and an update, as a browser makes it; the tests read it back. */
+    void applyUpdate(Path older, Path update, Path newer) {
+        try (Arena arena = Arena.ofConfined()) {
+            Name olderName = Name.of(arena, older);
+            Name updateName = Name.of(arena, update);
+            Name newerName = Name.of(arena, newer);
+            done((int) invoke(applyUpdateFile, olderName.bytes(), olderName.length(), updateName.bytes(),
+                    updateName.length(), newerName.bytes(), newerName.length()));
+        }
+    }
+
+    /** A file's name in native memory, as the engine takes it. */
+    private record Name(MemorySegment bytes, long length) {
+
+        static Name of(Arena arena, Path file) {
+            byte[] name = file.toString().getBytes(StandardCharsets.UTF_8);
+            return new Name(arena.allocateFrom(ValueLayout.JAVA_BYTE, name), name.length);
+        }
+    }
+
+    private void done(int answer) {
+        if (answer != 0) throw failure();
+    }
+
     private void convert(MethodHandle handle, Path from, Path to) {
         try (Arena arena = Arena.ofConfined()) {
-            byte[] fromName = from.toString().getBytes(StandardCharsets.UTF_8);
-            byte[] toName = to.toString().getBytes(StandardCharsets.UTF_8);
-            int answer = (int) invoke(handle, arena.allocateFrom(ValueLayout.JAVA_BYTE, fromName),
-                    (long) fromName.length, arena.allocateFrom(ValueLayout.JAVA_BYTE, toName), (long) toName.length);
-            if (answer != 0) throw failure();
+            Name fromName = Name.of(arena, from);
+            Name toName = Name.of(arena, to);
+            done((int) invoke(handle, fromName.bytes(), fromName.length(), toName.bytes(), toName.length()));
         }
     }
 

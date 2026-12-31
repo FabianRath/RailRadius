@@ -74,15 +74,15 @@ public class BrowserDataManifest {
     /** The packed file of that version, if it is a current one. */
     public Optional<Path> packedFile(String version) {
         return dataStore.current().stream().map(BrowserDataStore.Published::packed)
-                .filter(packed -> packed != null && packed.version().equals(version))
-                .map(BrowserDataStore.Packed::file)
+                .filter(made -> made != null && made.packed().version().equals(version))
+                .map(made -> made.packed().file())
                 .findFirst();
     }
 
     private static BrowserDataPacked packedOf(BrowserDataStore.Published published) {
-        BrowserDataStore.Packed packed = published.packed();
-        return packed == null ? null
-                : new BrowserDataPacked(DATA_PATH + packed.version() + PACKED_SUFFIX, packed.sizeBytes());
+        PackedTimetables.Made made = published.packed();
+        if (made == null) return null;
+        return new BrowserDataPacked(DATA_PATH + made.packed().version() + PACKED_SUFFIX, made.packed().sizeBytes());
     }
 
     private static String path(BrowserDataStore.Published published) {
