@@ -1,0 +1,3 @@
+route_id,service_id,trip_id,trip_short_name,trip_headsign
+L,ALL,L1,,Lowcost Ostend
+L,ALL,L2,,Lowcost Ostend

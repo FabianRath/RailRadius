@@ -36,6 +36,7 @@ final class TimetableStore {
 
     private final Parts data;
     private final long[] regularDeparture;
+    private final ChangeTimes changeTimes;
     // Derived: per station, how many stations its trips run to without a stop between
     private final int[] nextStationCount;
     // Derived: per station, how many trips stop there
@@ -46,10 +47,29 @@ final class TimetableStore {
     private TimetableStore(Parts data, long[] regularDeparture) {
         this.data = data;
         this.regularDeparture = regularDeparture;
+        this.changeTimes = ChangeTimes.none(data.stations().size(), data.evStation().length);
         StationCounts counts = StationCounts.of(data);
         this.nextStationCount = counts.nextStationCount();
         this.stoppingTripCount = counts.stoppingTripCount();
         this.theoreticalCounts = StationCounts.ofTheoretical(data);
+    }
+
+    private TimetableStore(TimetableStore other, ChangeTimes changeTimes) {
+        this.data = other.data;
+        this.regularDeparture = other.regularDeparture;
+        this.changeTimes = changeTimes;
+        this.nextStationCount = other.nextStationCount;
+        this.stoppingTripCount = other.stoppingTripCount;
+        this.theoreticalCounts = other.theoreticalCounts;
+    }
+
+    /** The same trips, with these change times. */
+    TimetableStore withChangeTimes(ChangeTimes times) {
+        return new TimetableStore(this, times);
+    }
+
+    ChangeTimes changeTimes() {
+        return changeTimes;
     }
 
     /** Its size in words and numbers, for the log. */
@@ -78,12 +98,13 @@ final class TimetableStore {
         Parts parts = new Parts(StationTable.readFrom(in), in.ints(), in.ints(), in.ints(), in.ints(),
                 new EventAccess(in.longs(), in.longs()), DayPatterns.readFrom(in), in.ints(), in.bytes(),
                 PackedStrings.readFrom(in), in.ints(), PackedStrings.readFrom(in), in.ints(), in.ints());
-        return new TimetableStore(parts, in.longs());
+        long[] regularDeparture = in.longs();
+        return new TimetableStore(parts, regularDeparture).withChangeTimes(ChangeTimes.readFrom(in));
     }
 
     /**
      * The parts in {@link Parts} order, then the regular departures, which a store without past days can't derive
-     * ({@link PastDays}).
+     * ({@link PastDays}), then the change times.
      */
     void writeTo(BinaryBlocks.Writer out) throws IOException {
         data.stations().writeTo(out);
@@ -102,20 +123,22 @@ final class TimetableStore {
         out.ints(data.depStart());
         out.ints(data.depEvent());
         out.longs(regularDeparture);
+        changeTimes.writeTo(out);
     }
 
     /**
      * What the Rust engine derives its own store from (#273), not copied: the stations' count, the trips' events,
-     * the events' stations, times and access, the trips' day patterns and qualities, and the regular departures.
+     * the events' stations, times and access, the trips' day patterns and qualities, the regular departures and the
+     * change times.
      */
     record SearchColumns(int stationCount, int[] tripFirstEvent, int[] evStation, int[] evDepSec, int[] evArrSec,
                          EventAccess access, DayPatterns.Columns dayPatterns, int[] tripDayPattern, byte[] tripQuality,
-                         long[] regularDeparture) {}
+                         long[] regularDeparture, ChangeTimes changeTimes) {}
 
     SearchColumns searchColumns() {
         return new SearchColumns(data.stations().size(), data.tripFirstEvent(), data.evStation(), data.evDepSec(),
                 data.evArrSec(), data.access(), data.dayPatterns().columns(), data.tripDayPattern(),
-                data.tripQuality(), regularDeparture);
+                data.tripQuality(), regularDeparture, changeTimes);
     }
 
     StationTable stations() {
@@ -319,7 +342,8 @@ final class TimetableStore {
                 + data.depStart().length + data.depEvent().length + nextStationCount.length
                 + stoppingTripCount.length + 2L * data.stations().size() + data.access().noBoarding().length * 4L;
         return intArrays * Integer.BYTES + data.tripQuality().length
-                + (long) regularDeparture.length * Long.BYTES
+                + (long) (regularDeparture.length + changeTimes.checkInDepartures().length) * Long.BYTES
+                + changeTimes.stationMinutes().length + changeTimes.checkInMinutes().length
                 + data.stations().sizeBytes()
                 + data.dayPatterns().sizeBytes() + data.routeNames().sizeBytes() + data.tripIds().sizeBytes();
     }

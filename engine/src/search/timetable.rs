@@ -11,6 +11,7 @@ use super::common::is_set;
 use super::lists::{EventList, place, stop_of, trip_of};
 use super::phases::Phases;
 use crate::days::{DAYS_PER_WORD, DayMoves, Horizon, PAST_DAYS};
+use crate::time::SECONDS_PER_MINUTE;
 
 /// Marks a stop of a sequence that a ride does not get to, or where passengers may not leave the trip.
 pub const NOT_LEFT: u32 = 1 << 31;
@@ -24,6 +25,11 @@ pub struct Timetable {
     // How many days after today the clocks change, on each day a journey may run on
     pub clock_changes: Vec<i32>,
     pub station_count: usize,
+    // Per station the least minutes a change there takes, and onto its departures with check-in; 0 where none
+    pub change_minutes: Vec<u8>,
+    pub check_in_minutes: Vec<u8>,
+    // The places of the ridden departures with check-in, ascending
+    pub check_in_places: Vec<u32>,
     pub ridden_trips: usize,
     pub stop_count: Vec<u8>,
     // The file's trip and the event of the first stop
@@ -74,6 +80,33 @@ impl Timetable {
             arrivals: EventList::counting(station_count),
             ..Timetable::default()
         }
+    }
+
+    /// The least seconds a change at the station takes, in a search that waits at least `min_wait`.
+    #[inline(always)]
+    pub fn change_wait(&self, station: usize, min_wait: i32) -> i32 {
+        min_wait.max(i32::from(self.change_minutes[station]) * SECONDS_PER_MINUTE)
+    }
+
+    /// As [`Self::change_wait`], onto the station's departure at the place: longer if that one has check-in.
+    #[inline(always)]
+    pub fn wait_onto(&self, station: usize, place: u32, min_wait: i32) -> i32 {
+        if self.check_in_minutes[station] != 0 && self.check_in_places.binary_search(&place).is_ok() {
+            self.check_in_wait(station, min_wait)
+        } else {
+            self.change_wait(station, min_wait)
+        }
+    }
+
+    fn check_in_wait(&self, station: usize, min_wait: i32) -> i32 {
+        self.change_wait(station, min_wait).max(i32::from(self.check_in_minutes[station]) * SECONDS_PER_MINUTE)
+    }
+
+    /// The waits [`Self::wait_onto`] answers for the station's departures, each once: the change's, and the check-in's
+    /// where that is longer.
+    pub fn waits_at(&self, station: usize, min_wait: i32) -> impl Iterator<Item = i32> + Clone {
+        let (change, check_in) = (self.change_wait(station, min_wait), self.check_in_wait(station, min_wait));
+        [Some(change), Some(check_in).filter(|&wait| wait > change)].into_iter().flatten()
     }
 
     /// The days the search compares the trip by.

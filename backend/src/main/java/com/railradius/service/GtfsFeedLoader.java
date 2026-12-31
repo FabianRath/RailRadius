@@ -79,6 +79,7 @@ public class GtfsFeedLoader {
         network.addTrips(feed.trips());
         addRemovedStations(feed, network);
         feed.translatedNames().forEach(network::addTranslatedNames);
+        network.addPublishedChangeMinutes(feed.changeMinutes());
         return feed.trips().legCount();
     }
 

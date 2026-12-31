@@ -71,8 +71,8 @@ struct Departure {
 /// One thread's room for a station's turn.
 #[derive(Default)]
 pub struct Boarder {
-    // One per number of service days between the trains, and per phase of the departures where the station has several,
-    // the station's first `used`
+    // One per number of service days between the trains, per phase of the departures where the station has several and
+    // per least wait of its departures, the station's first `used`
     windows: Vec<Window>,
     used: usize,
     // The search's waits, for each window to take with its number of days
@@ -84,7 +84,7 @@ pub struct Boarder {
 
 impl Boarder {
     pub fn start_search(&mut self, limits: &Limits, day_moves: DayMoves) {
-        self.waits = Waits { max_seconds: limits.max_wait, day_shift: 0, day_moves, phase: None };
+        self.waits = Waits { max_seconds: limits.max_wait, day_shift: 0, day_moves, phase: None, min_seconds: 0 };
     }
 
     /// Empties a window per number of service days with which a departure of the station, between these seconds, can be
@@ -92,15 +92,19 @@ impl Boarder {
     fn open_windows(&mut self, round: &Round, station: usize, departures: (i32, i32)) {
         let arrivals = (self.arrivals[0].1.seconds, self.arrivals[self.arrivals.len() - 1].1.seconds);
         self.used = 0;
-        for day_shift in preferred(day_shifts(departures, arrivals, round.min_wait, self.waits.max_seconds)) {
-            for phase in round.table.phases.of_departures(station, round.table.date_words) {
-                if self.used == self.windows.len() {
-                    self.windows.push(Window::default());
+        let table = round.table;
+        let min_wait = table.change_wait(station, round.min_wait);
+        for day_shift in preferred(day_shifts(departures, arrivals, min_wait, self.waits.max_seconds)) {
+            for phase in table.phases.of_departures(station, table.date_words) {
+                for min_seconds in table.waits_at(station, round.min_wait) {
+                    if self.used == self.windows.len() {
+                        self.windows.push(Window::default());
+                    }
+                    let window = &mut self.windows[self.used];
+                    window.restart();
+                    window.waits = Waits { day_shift, phase, min_seconds, ..self.waits };
+                    self.used += 1;
                 }
-                let window = &mut self.windows[self.used];
-                window.restart();
-                window.waits = Waits { day_shift, phase, ..self.waits };
-                self.used += 1;
             }
         }
     }
@@ -249,13 +253,16 @@ impl Boarder {
         let seconds = table.departures.seconds(position);
         let trip = trip_of(departure.place);
         let phase = table.trip_phase[trip];
+        let min_wait = table.wait_onto(station, departure.place, round.min_wait);
         let windows = &mut self.windows[..self.used];
-        let mine = |window: &&mut Window| window.waits.phase.is_none_or(|of| of == phase);
+        let mine = |window: &&mut Window| {
+            window.waits.min_seconds == min_wait && window.waits.phase.is_none_or(|of| of == phase)
+        };
         // The latest start of any window, on the clock of the departure; i32::MIN if all are empty
         let mut latest = i32::MIN;
         for window in windows.iter_mut().filter(mine) {
             let Waits { day_shift, phase, .. } = window.waits;
-            window.move_to(&self.arrivals, seconds - round.min_wait, seconds, |arrival| {
+            window.move_to(&self.arrivals, seconds - min_wait, seconds, |arrival| {
                 let arriving = trip_of(table.arrivals.place(arrival.position as usize));
                 table.change_days(station, arriving, phase, day_shift)
             });

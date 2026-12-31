@@ -56,13 +56,15 @@ pub struct Window {
 
 /// Which waits a window is for: up to so many seconds, between trains whose service days are `day_shift` apart, the
 /// departures' the later one (1 for a wait past midnight), and how the days move by as many. At a station with trains of
-/// several phases of the clocks, also for the departures of which one (`Phases`).
+/// several phases of the clocks, also for the departures of which one (`Phases`), and at one with check-in, for those of
+/// which least wait (`Timetable::waits_at`).
 #[derive(Clone, Copy, Default)]
 pub struct Waits {
     pub max_seconds: i32,
     pub day_shift: i32,
     pub day_moves: DayMoves,
     pub phase: Option<u8>,
+    pub min_seconds: i32,
 }
 
 impl Window {

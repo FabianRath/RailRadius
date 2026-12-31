@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.IntPredicate;
 import java.util.stream.IntStream;
 
 /**
@@ -29,7 +30,8 @@ import java.util.stream.IntStream;
  * each sequence is stored once); the trips' times ({@link BrowserTripTimes}); where nobody may board and leave
  * ({@link EventAccess}); the day patterns ({@link DayPatterns.Columns}, with lengths in place of offsets); each trip's
  * day pattern in two bytes; each trip's {@link DataQuality#bits} (#259); the departures that are not regular
- * ({@link TimetableStore#isRegularDeparture}), each as the distance to the one before.
+ * ({@link TimetableStore#isRegularDeparture}), each as the distance to the one before; the {@link ChangeTimes} (#422):
+ * each station's minutes, its minutes of check-in and the departures with check-in, as the distances too.
  * <p>
  * The rare departures are shipped, not derived again, because they count days the file may leave out (#47): the server
  * works them out from every day of the feeds. Fewer than 3 in 100 are rare.
@@ -43,7 +45,7 @@ import java.util.stream.IntStream;
 final class BrowserDataFile {
 
     /** Bump on every change of the layout: a browser with another version searches on the server. */
-    static final int FORMAT_VERSION = 9;
+    static final int FORMAT_VERSION = 10;
 
     private static final String ODBL_URL = "https://opendatacommons.org/licenses/odbl/1-0/";
     // What two bytes hold; the search engine takes no more either (EngineLimits)
@@ -73,6 +75,7 @@ final class BrowserDataFile {
             writeDayPatterns(store, region, out);
             out.bytes(tripQualities(store, region));
             out.bytes(rareDepartures(store, region));
+            writeChangeTimes(store.changeTimes(), region, out);
         }
     }
 
@@ -212,14 +215,25 @@ final class BrowserDataFile {
         return qualities;
     }
 
+    private static void writeChangeTimes(ChangeTimes times, StoreRegion region, BinaryBlocks.Writer out)
+            throws IOException {
+        out.bytes(Arrays.copyOfRange(times.stationMinutes(), region.firstStation(), region.endStation()));
+        out.bytes(Arrays.copyOfRange(times.checkInMinutes(), region.firstStation(), region.endStation()));
+        out.bytes(distances(region, times::hasCheckIn));
+    }
+
     /** The region's departures that are not regular, each as the distance to the one before, the first to event 0. */
     private static byte[] rareDepartures(TimetableStore store, StoreRegion region) {
+        return distances(region, event -> store.departureSeconds(event) != TimetableStore.NO_LEG
+                && !store.isRegularDeparture(event));
+    }
+
+    /** The region's events that the test holds for, by store event: each as the distance to the one before. */
+    private static byte[] distances(StoreRegion region, IntPredicate holds) {
         VarInts.Writer distances = new VarInts.Writer();
         int before = 0;
         for (int event = 0; event < region.eventCount(); event++) {
-            int storeEvent = region.firstEvent() + event;
-            if (store.departureSeconds(storeEvent) == TimetableStore.NO_LEG) continue;
-            if (store.isRegularDeparture(storeEvent)) continue;
+            if (!holds.test(region.firstEvent() + event)) continue;
             distances.add(event - before);
             before = event;
         }

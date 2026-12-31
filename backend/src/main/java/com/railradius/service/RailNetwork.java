@@ -45,6 +45,8 @@ final class RailNetwork {
     private final List<SeatTransfers.Pair> seatTransfers = new ArrayList<>();
     // source -> how long its trains run
     private final Map<String, FeedTimespan> feedTimespans = new ConcurrentHashMap<>();
+    // feed's stop ID -> the minutes its transfers.txt gives a change there (#422), of merged stops too
+    private final Map<String, Integer> publishedChangeMinutes = new HashMap<>();
     private final Map<String, Integer> minRunningDaysBySource = new ConcurrentHashMap<>();
     // What station-overrides.txt changed, and its lines that matched no stop; for the station sanity report
     private final List<AppliedStationOverride> appliedOverrides = new ArrayList<>();
@@ -90,6 +92,19 @@ final class RailNetwork {
         return neighbors;
     }
 
+    void addPublishedChangeMinutes(Map<String, Integer> minutesByStopId) {
+        publishedChangeMinutes.putAll(minutesByStopId);
+    }
+
+    Map<String, Integer> publishedChangeMinutes() {
+        return Collections.unmodifiableMap(publishedChangeMinutes);
+    }
+
+    /** The sources of the feeds with a calendar. */
+    Set<String> loadedSources() {
+        return Collections.unmodifiableSet(feedTimespans.keySet());
+    }
+
     void addSeatTransfers(Collection<SeatTransfers.Pair> pairs) {
         seatTransfers.addAll(pairs);
     }
@@ -126,7 +141,7 @@ final class RailNetwork {
         LaidOutTrips laidOut = layOutTrips(todayEpochDay);
         TimetableStoreBuilder.LaidOut built = laidOut.columns();
         PastDays.Pruned pruned = PastDays.dropped(built, todayEpochDay);
-        TimetableStore store = pruned.store();
+        TimetableStore store = pruned.store().withChangeTimes(new ChangeTimeRules().of(pruned.store(), this));
         log.info("Timetable store built in {} ms: {}", System.currentTimeMillis() - startMs, store.summary());
         log.info("Past days dropped: {} of {} trips and {} of {} stop events kept, {} of {} day patterns",
                 store.tripCount(), built.parts().tripDayPattern().length, store.eventCount(),

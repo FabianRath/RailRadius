@@ -18,11 +18,12 @@ import java.util.Set;
  * @param removed      the stations only dropped trips served, in the order they were found; reported unless a kept
  *                     trip's station has the same ID by the time this feed is applied
  * @param translatedNames the other names of the trips' stations, by canonical ID, in the order they are added
+ * @param changeMinutes   the least minutes a change takes at the trips' stations that the feed publishes (#422)
  * @param days         the build days on which parsing the zip gives this
  */
 record ParsedFeed(List<AppliedStationOverride> appliedOverrides, Optional<FeedTimespan> timespan, int minRunningDays,
                   FeedTrips trips, List<RemovedStation> removed, Map<String, Set<String>> translatedNames,
-                  BuildDays days) {
+                  Map<String, Integer> changeMinutes, BuildDays days) {
 
     /** Build days as epoch days, both included. */
     record BuildDays(int first, int last) {
@@ -45,6 +46,6 @@ record ParsedFeed(List<AppliedStationOverride> appliedOverrides, Optional<FeedTi
     /** A feed that adds nothing but the station overrides it applied before it was found to be unusable. */
     static ParsedFeed unusable(List<AppliedStationOverride> appliedOverrides) {
         return new ParsedFeed(appliedOverrides, Optional.empty(), RareTrainFilter.MIN_RUNNING_DAYS, FeedTrips.NONE,
-                List.of(), Map.of(), BuildDays.upTo(Integer.MAX_VALUE));
+                List.of(), Map.of(), Map.of(), BuildDays.upTo(Integer.MAX_VALUE));
     }
 }

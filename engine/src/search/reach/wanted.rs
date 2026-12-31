@@ -107,6 +107,8 @@ impl Turn {
     fn want_arrivals(&mut self, round: &Round, station: usize, catches: &[Catch], wanted: &[AtomicU8],
                      arrivals: &mut Vec<u32>) {
         let (table, limits) = (round.table, round.limits);
+        // No departure here waits less; those with check-in wait longer, which the boarding sees to
+        let min_wait = table.change_wait(station, limits.min_wait);
         let seconds = |caught: &Catch| table.departures.seconds(caught.position as usize);
         let (first, last) = (seconds(&catches[0]), seconds(&catches[catches.len() - 1]));
         self.waiting.clear();
@@ -115,15 +117,15 @@ impl Turn {
         // Per arrival the days of its trip with which one of the catches waits for it
         self.waited.clear();
         self.waited.resize(self.arrivals.len(), 0);
-        for day_shift in day_shifts((first, last), ends, limits.min_wait, limits.max_wait) {
+        for day_shift in day_shifts((first, last), ends, min_wait, limits.max_wait) {
             let shifted = day_shift * SECONDS_PER_DAY;
             let mut departures = Sliding::over(&self.waiting, &mut self.from_each_on);
             for (&(seconds, _), waited) in self.arrivals.iter().zip(&mut self.waited) {
                 let arrival = seconds - shifted;
-                if arrival + limits.min_wait > last {
+                if arrival + min_wait > last {
                     break;
                 }
-                let days = departures.days(arrival + limits.min_wait, arrival + limits.max_wait);
+                let days = departures.days(arrival + min_wait, arrival + limits.max_wait);
                 *waited |= table.day_moves.moved(days, -day_shift);
             }
         }
