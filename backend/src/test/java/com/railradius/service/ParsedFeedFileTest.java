@@ -39,7 +39,7 @@ class ParsedFeedFileTest {
                 Optional.of(filled(FeedTimespan.class)), 5,
                 new FeedTrips(List.of(station), new TripColumns(), new StationEdges(),
                         List.of(filled(SeatTransfers.Pair.class))),
-                List.of(filled(RemovedStation.class)), Map.of("a:1", Set.of("Name")),
+                List.of(filled(RemovedStation.class)), Map.of("a:1", Set.of("Name")), Map.of("a:1", 7),
                 filled(ParsedFeed.BuildDays.class));
         ParsedFeedFile.Entry entry = new ParsedFeedFile.Entry(feed, Instant.ofEpochSecond(7),
                 List.of(filled(FeedWarnings.Warning.class)));

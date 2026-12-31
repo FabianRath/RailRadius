@@ -66,7 +66,7 @@ final class NativeEngine {
                 FunctionDescriptor.of(ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS, ADDRESS, JAVA_LONG,
                         ADDRESS, ADDRESS, JAVA_LONG,
                         ADDRESS, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG,
-                        ADDRESS, JAVA_LONG),
+                        ADDRESS, JAVA_LONG, ADDRESS, ADDRESS, ADDRESS, JAVA_LONG),
                 Linker.Option.critical(true));
         this.timetableBuild = handle(linker, library, "railradius_timetable_build",
                 FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG, JAVA_INT, JAVA_INT));
@@ -108,6 +108,7 @@ final class NativeEngine {
     Timetable timetable(TimetableStore store, NetworkMode mode, SearchHorizon horizon, int todayEpochDay) {
         TimetableStore.SearchColumns columns = store.searchColumns();
         DayPatterns.Columns patterns = columns.dayPatterns();
+        ChangeTimes times = columns.changeTimes();
         MemorySegment copied = (MemorySegment) invoke(storeColumns, (long) columns.stationCount(),
                 heap(columns.tripFirstEvent()), (long) columns.tripFirstEvent().length,
                 heap(columns.evStation()), heap(columns.evDepSec()), heap(columns.evArrSec()),
@@ -118,7 +119,9 @@ final class NativeEngine {
                 MemorySegment.ofArray(columns.regularDeparture()), (long) columns.regularDeparture().length,
                 heap(patterns.firstWords()), heap(patterns.wordStart()), (long) patterns.firstWords().length,
                 MemorySegment.ofArray(patterns.words()), (long) patterns.words().length,
-                heap(patterns.everyDayPatterns()), (long) patterns.everyDayPatterns().length);
+                heap(patterns.everyDayPatterns()), (long) patterns.everyDayPatterns().length,
+                MemorySegment.ofArray(times.stationMinutes()), MemorySegment.ofArray(times.checkInMinutes()),
+                MemorySegment.ofArray(times.checkInDepartures()), (long) times.checkInDepartures().length);
         checked(copied);
         try (Arena arena = Arena.ofConfined()) {
             byte[] modeName = mode.paramValue().getBytes(StandardCharsets.UTF_8);

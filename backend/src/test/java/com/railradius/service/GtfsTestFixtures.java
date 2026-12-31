@@ -48,7 +48,8 @@ final class GtfsTestFixtures {
     private static final int PARSE_THREADS = 3;
     private static final Executor PARALLEL_PARSE =
             Executors.newFixedThreadPool(PARSE_THREADS, Thread.ofPlatform().daemon().factory());
-    // Made-up countries KA and LA around the kappa and lambda feeds; every other feed lies outside them
+    // Made-up countries KA and LA around the kappa and lambda feeds, and DE, BE, GB and IE around the channel feed;
+    // every other feed lies outside them
     private static final String BORDERS_FILE = "gtfs-mini/borders.geojson";
     // Before every fixture's first service day, so no day counts as past (B31)
     static final LocalDate TODAY = LocalDate.of(2026, 1, 1);

@@ -37,6 +37,10 @@ pub trait Source {
     fn times(&self, trip: &SourceTrip, times: &mut Times);
     /// What passengers can do at the trip's stops, a bit per stop; those after its last don't matter.
     fn stops(&self, trip: &SourceTrip) -> StopBits;
+    /// The least minutes a change at the station takes, 0 if none.
+    fn change_minutes(&self, station: usize) -> u8;
+    /// Those onto its departures with check-in ([`StopBits::check_in`]), 0 without any.
+    fn check_in_minutes(&self, station: usize) -> u8;
     /// The days of each day pattern.
     fn day_patterns(&self) -> impl Iterator<Item = ServiceDays>;
 }
@@ -64,6 +68,8 @@ pub struct StopBits {
     pub no_alighting: u128,
     // Departures that run regularly
     pub regular: u128,
+    // Departures that a change can only catch after their station's check-in
+    pub check_in: u128,
 }
 
 /// A trip's arrival and departure seconds, [`NO_LEG`] where it has none.
@@ -200,6 +206,8 @@ struct Builder<'a, S: Source> {
 pub fn build(source: &impl Source, today: i32, mode: Mode, horizon: Horizon) -> Result<Timetable, String> {
     let mut table = Timetable::empty(source.station_count(), horizon);
     table.today = today;
+    table.change_minutes = (0..source.station_count()).map(|station| source.change_minutes(station)).collect();
+    table.check_in_minutes = (0..source.station_count()).map(|station| source.check_in_minutes(station)).collect();
     table.day_moves = DayMoves::new(horizon, today);
     let last_date = today + (horizon.days_ahead() + LONGEST_DAY_SHIFT) as i32;
     table.clock_changes = clock_change_days(today - PAST_DAYS..last_date).map(|day| day - today).collect();
@@ -363,9 +371,11 @@ impl<S: Source> Builder<'_, S> {
     fn add_ridden(&mut self, trip: &SourceTrip, next_departure: &mut [u32], next_arrival: &mut [u32]) -> Option<bool> {
         let source = self.source;
         source.times(trip, &mut self.times);
-        let stops = Stops::of(trip, self.source.stops(trip), self.times.leaves);
+        let bits = self.source.stops(trip);
+        let stops = Stops::of(trip, bits, self.times.leaves);
         let first_part = self.table.trip_id.len();
         self.add_trip(trip, &stops, true);
+        self.add_check_in(&stops, first_part, bits.check_in);
         let odd = stops.is_odd(trip);
         if !self.times.steady || stops.starts_part != 1 {
             self.put_parts(trip, &stops, first_part, next_departure, next_arrival)?;
@@ -389,6 +399,15 @@ impl<S: Source> Builder<'_, S> {
             }
         }
         Some(odd)
+    }
+
+    /// Lists the trip's ridden departures with check-in by the places of its parts, in their order.
+    fn add_check_in(&mut self, stops: &Stops, first_part: usize, check_in: u128) {
+        for stop in bits_of(stops.departs & check_in) {
+            let started = stops.starts_part & first_bits(stop + 1);
+            let part = first_part + started.count_ones() as usize - 1;
+            self.table.check_in_places.push(place(part, stop - started.ilog2() as usize));
+        }
     }
 
     /// Puts the events of a trip in their stations' places that is ridden in parts, misses times or runs against the

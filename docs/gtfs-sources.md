@@ -138,6 +138,28 @@ Not needed: Liechtenstein and Monaco, covered by neighbours' feeds (checked 2026
 - ¹⁰ Metlink's developer portal (opendata.metlink.org.nz/getting-started) licenses its open data under CC BY 4.0, credited to GWRC. Its GTFS page (metlink.org.nz/legal/general-transit-feed-specification) says that clicking the download link means agreeing to its Terms of Use, which only disclaim liability and allow the feed to change or stop. The owner accepted that (#244).
 - **unclear**: no licence found anywhere. These are the jbb feeds that Transitous lists without a licence (Bulgaria, Greece, Ukraine), Serbia's GitLab feed, Cotral and Northern Ireland's zip on disk (a busmaps.com derivative whose licence page is gone; its replacement in `gtfs-feeds.txt` is CC BY 4.0).
 
+## Minimum change times and check-in
+
+Each station's minimum change time (#422) is what its country's railway publishes, else 5 minutes (`change-times.txt`, `ChangeTimeRules`). The values come from these sources; the licence of a feed is in the tables above, and the About dialog credits every feed.
+
+| Countries | Values from | Licence |
+|---|---|---|
+| Germany | `germany` (DELFI): `transfers.txt` | CC BY 4.0 |
+| Switzerland, Liechtenstein, and stations of France and Italy | `switzerland`: `transfers.txt` | opentransportdata.swiss terms |
+| Sweden, Norway | `sweden`: `transfers.txt` | CC0 |
+| Denmark | `denmark`: `transfers.txt` | CC BY 4.0 |
+| Belgium, Luxembourg | `belgien`, `luxembourg`: `transfers.txt` | CC BY 4.0 |
+| Spain | `spain-ouigo` (10–30 minutes at its large stations, for a change onto an OUIGO train only) and `spain-euskotren`: `transfers.txt` | Spanish NAP licence (`spain-ouigo`), CC BY 4.0 (`spain-euskotren`) |
+| North Macedonia | `northmacedonia`: `transfers.txt` | CC0 |
+| United States, Canada | `mbta`, `south-shore`, `west-coast-express`: `transfers.txt` | MassDOT Developers License Agreement (not read), unclear, TransLink GTFS terms |
+| Netherlands | NS, the IFF timetable's `stations.dat` (data.ndovloket.nl, read 2026-12-23) | CC0 (`LICENTIE-CC0.TXT` there) |
+| Austria | ÖBB-Infrastruktur, "Mindestübergangszeiten 2027" (PDF, read 2026-12-23): the stations not at 5 minutes | **none stated**; the document is public |
+| Channel trains' check-in | The `eurostar` feed's `routes.txt` column `checkin_duration` (45 minutes) as the default; per station London 75, Paris Nord 35, Lille and Rotterdam and Amsterdam 40, Bruxelles-Midi 42 minutes, as ÖBB's journey planner and Trainline note them (read 2026-12-23) | the feed's Etalab 2.0; the planner notes are facts with no licence |
+
+One value is ours, not the published one: Boden C takes 9 minutes where `sweden` publishes 10, the minutes between the train from Finland and the night train south (`change-times.txt`, `decisions.md`).
+
+No value is published, so 5 minutes apply, for Great Britain (the values are in the Rail Delivery Group's station file, which needs a registered account), France (SNCF's `transfers.txt` is empty; the Swiss feed's values are used where it has one), Italy (mostly), Poland, Czechia, Hungary and others.
+
 ## Also worth knowing
 
 - transitpdf's file hosts stopped resolving on 2026-10-05 and 2026-10-06; transitpdf.com no longer offers the files. jbb (host of several of our feeds) has rail feeds for Bulgaria, Greece, Romania, Serbia, Montenegro and Slovenia, which are the fallbacks in `gtfs-feeds.txt`.

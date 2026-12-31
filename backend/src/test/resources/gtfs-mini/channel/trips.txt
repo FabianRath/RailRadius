@@ -1,0 +1,14 @@
+route_id,service_id,trip_id,trip_short_name,trip_headsign
+F,ALL,F1,,Channel Brussels
+D,ALL,D0,,Channel Antwerp
+D,ALL,D1,,Channel Antwerp
+D,ALL,D2,,Channel Ghent
+D,ALL,D3,,Channel Ghent
+E,ALL,E1,,Channel London
+E,ALL,E3,,Channel London
+E,ALL,E2,,Channel London
+G,ALL,G1,,Channel Cambridge
+G,ALL,G2,,Channel Cambridge
+G,ALL,G3,,Channel Cambridge
+N,ALL,B0,,Channel Belfast
+N,ALL,B1,,Channel Dublin

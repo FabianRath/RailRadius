@@ -1,0 +1,6 @@
+route_id,route_short_name,route_long_name,route_type
+F,F1,Feeder,2
+E,ES,Channel,101
+D,IC,Domestic,2
+G,GB,Cambridge,2
+N,EN,Enterprise,2

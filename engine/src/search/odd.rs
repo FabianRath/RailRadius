@@ -181,6 +181,14 @@ impl Source for Whole<'_> {
         self.0.stops(trip)
     }
 
+    fn change_minutes(&self, station: usize) -> u8 {
+        self.0.change_minutes(station)
+    }
+
+    fn check_in_minutes(&self, station: usize) -> u8 {
+        self.0.check_in_minutes(station)
+    }
+
     fn day_patterns(&self) -> impl Iterator<Item = ServiceDays> {
         self.0.day_patterns()
     }

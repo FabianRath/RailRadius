@@ -105,7 +105,9 @@ public class RideListJourneys {
                 }
                 int arrivalSeconds = store.arrivalSeconds(previous.alightEvent());
                 int departureSeconds = store.departureSeconds(ride.boardEvent());
-                if (!catches(arrivalSeconds, departureSeconds, options)) {
+                int leastMinutes = store.changeTimes()
+                        .leastMinutes(store.station(ride.boardEvent()), ride.boardEvent());
+                if (!catches(arrivalSeconds, departureSeconds, leastMinutes, options)) {
                     throw SearchRefusal.invalid("A wait at a change is outside the allowed wait");
                 }
                 minutes += GtfsTime.waitMinutes(arrivalSeconds, departureSeconds);
@@ -118,10 +120,13 @@ public class RideListJourneys {
         return minutes;
     }
 
-    /** Whether the search boards the departure from the arrival: within the wait, whatever its service day. */
-    private static boolean catches(int arrivalSeconds, int departureSeconds, SearchOptions options) {
+    /**
+     * Whether the search boards the departure from the arrival: within the wait, at least what the station and the
+     * departure take ({@link ChangeTimes}), whatever its service day.
+     */
+    private static boolean catches(int arrivalSeconds, int departureSeconds, int leastMinutes, SearchOptions options) {
         int waitSeconds = GtfsTime.waitSeconds(arrivalSeconds, departureSeconds);
-        return waitSeconds >= options.minTransferMins() * GtfsTime.SECONDS_PER_MINUTE
+        return waitSeconds >= Math.max(options.minTransferMins(), leastMinutes) * GtfsTime.SECONDS_PER_MINUTE
                 && waitSeconds <= options.maxTransferMins() * GtfsTime.SECONDS_PER_MINUTE;
     }
 }

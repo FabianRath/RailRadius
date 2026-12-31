@@ -1,0 +1,10 @@
+stop_id,stop_name,stop_lat,stop_lon,parent_station
+CK,Channel Cologne,60.5000,33.5000,
+CB,Channel Brussels,60.5000,34.5000,
+CA,Channel Antwerp,60.7000,34.5000,
+CG,Channel Ghent,60.3000,34.5000,
+CL,Channel London,60.5000,35.3000,
+CC,Channel Cambridge,60.7000,35.3000,
+CP,Channel Portadown,60.3000,35.7000,
+CF,Channel Belfast,60.5000,35.7000,
+CD,Channel Dublin,60.5000,36.5000,

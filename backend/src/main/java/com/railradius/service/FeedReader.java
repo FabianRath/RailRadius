@@ -114,14 +114,16 @@ final class FeedReader {
                 trips.frequencies(), expired);
         FeedTripBuilder.Result built = FeedTripBuilder.build(tables, stopTimes, rules.notRail(),
                 rules.numberFeeds().needsBlocks(source), seatTransfers);
-        translatedNames.keySet()
-                .retainAll(built.trips().stations().stream().map(Station::getId).collect(Collectors.toSet()));
+        Map<String, Integer> changeMinutes = StationTransferTimes.load(zipFile, rawToCanonical);
+        Set<String> tripStations = built.trips().stations().stream().map(Station::getId).collect(Collectors.toSet());
+        translatedNames.keySet().retainAll(tripStations);
+        changeMinutes.keySet().retainAll(tripStations);
         // Asked after the trips, which the clock moves
         ParsedFeed.BuildDays days = expired || clock.usedToday() ? ParsedFeed.BuildDays.only(todayEpochDay)
                 : ParsedFeed.BuildDays.upTo(timespan
                         .map(span -> (int) span.validity().lastDay().toEpochDay()).orElse(Integer.MAX_VALUE));
         return new ParsedFeed(stops.appliedOverrides(), timespan, minRunningDays, built.trips(), built.removed(),
-                translatedNames, days);
+                translatedNames, changeMinutes, days);
     }
 
     private static void warnOfUnknownServices(Map<String, ServiceDays> services, Map<String, RailTrip> trips) {

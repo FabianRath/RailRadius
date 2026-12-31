@@ -1,0 +1,2 @@
+agency_name,agency_url,agency_timezone
+Channel Rail,https://channel.example,Europe/London

@@ -239,6 +239,8 @@ impl Turn {
     /// days on which they do.
     fn feed(&mut self, leads: &Leads, station: usize) {
         let (table, limits) = (leads.table, leads.limits);
+        // No departure here waits less; those with check-in wait longer, which the boarding sees to
+        let min_wait = table.change_wait(station, limits.min_wait);
         self.waiting.clear();
         for_each_open(leads.departure_open, table.departures.range(station), |position| {
             let place = table.departures.place(position);
@@ -253,13 +255,13 @@ impl Turn {
             return;
         }
         let ends = (table.arrivals.seconds(range.start), table.arrivals.seconds(range.end - 1));
-        for day_shift in day_shifts((first, last), ends, limits.min_wait, limits.max_wait) {
+        for day_shift in day_shifts((first, last), ends, min_wait, limits.max_wait) {
             let shift = day_shift * SECONDS_PER_DAY;
             let mut departures = Sliding::over(&self.waiting, &mut self.from_each_on);
             let from = table.arrivals.first_at(station, (first + shift - limits.max_wait).max(0));
             for position in from..range.end {
                 let seconds = table.arrivals.seconds(position) - shift;
-                if seconds + limits.min_wait > last {
+                if seconds + min_wait > last {
                     break;
                 }
                 let place = table.arrivals.place(position);
@@ -269,7 +271,7 @@ impl Turn {
                 if is_within && known_days == trip_days {
                     continue;
                 }
-                let waiting = departures.days(seconds + limits.min_wait, seconds + limits.max_wait);
+                let waiting = departures.days(seconds + min_wait, seconds + limits.max_wait);
                 let days = trip_days & table.day_moves.moved(waiting, -day_shift);
                 if is_within && days & !known_days == 0 {
                     continue;
@@ -307,6 +309,7 @@ mod tests {
             trip_day_pattern: vec![0, 0],
             trip_quality: vec![0, 0],
             regular_departure: vec![u64::MAX],
+            ..Columns::default()
         };
         let table = build(&ColumnsSource::new(&columns), 20_000, Mode::Live, Horizon::FourWeeks).unwrap();
         let mut pool = Pool::new(1);

@@ -1,0 +1,12 @@
+# The tests' change times (#422): on the test classpath this file comes first and replaces the app's. For gtfs-mini's
+# channel and lowcost feeds, whose stations lie in the made-up countries of borders.geojson.
+feed;channel;GB
+own-trains;lowcost;BE
+station;channel:CA;12
+check-in;default;45
+check-in;channel:CB;50
+# Stations whose tests change in under 5 minutes: epsilon's Y2 to Y3 in 2, halfminute's UT1 to UT3 in 4.5, and the two
+# parts of JourneyLegBuilderTest's cut train in 1
+station;epsilon:E3;2
+station;halfminute:U4;4
+station;cut:S2;1

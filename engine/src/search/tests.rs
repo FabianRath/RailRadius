@@ -72,6 +72,7 @@ fn random_columns(seed: u64, trips: usize, stops_per_trip: usize) -> Columns {
         trip_day_pattern,
         trip_quality: vec![0; trips],
         regular_departure: vec![u64::MAX; event_count.div_ceil(64)],
+        ..Columns::default()
     }
 }
 
@@ -234,6 +235,7 @@ fn over_the_whole_timetable_the_days_it_looks_ahead_count() {
         trip_day_pattern: vec![0, 1],
         trip_quality: vec![0; 2],
         regular_departure: vec![u64::MAX],
+        ..Columns::default()
     }, Horizon::WholeTimetable);
     let mut scratch = Scratch::new(&table, 1);
     run(&table, &mut scratch, query(0, 0, None));
