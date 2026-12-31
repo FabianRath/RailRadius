@@ -1,34 +1,30 @@
-// Where the timetable of a page that takes the packed file comes from (#486): the file kept at an earlier visit, that
-// file and the update from its version, or the region's packed file. Whatever fails here, the worker then takes the
-// quick file.
+// Where the unpacked timetable comes from without its quick file (#486): the file kept at an earlier visit, or that
+// file and the update from its version. A page asked for the packed file takes that one before the quick file.
 import { contentVersionOf, versionOfPath } from './engine-rules.js';
 
 /**
- * The region's unpacked timetable as { file, how }, how being 'kept', 'updated' or 'packed'. `timetable` is the
- * region's { region, version, packed } of /api/browser-data, `io` what it works with: kept(region) and
- * keep(region, version, file) as timetable-cache's, fetchBytes(path, init), and unpack(packed) and
- * update(file, update), which fail on anything but what the server made.
+ * The region's unpacked timetable as { file, how }, how being 'kept', 'updated' or 'packed'; null where only the quick
+ * file is left. `timetable` is the region of /api/browser-data, `ways` what may be tried beside the kept file
+ * ({ update, packed }), `io` what it works with: kept(region) as timetable-cache's, fetchBytes(path, init),
+ * unpack(packed) and update(file, changes), which fail on anything but what the server made, `changes` being the
+ * update's bytes still under way, and updating(isUnderWay), told before and after the update is tried.
  */
-export async function takeTimetable({ region, version, packed }, io) {
+export async function takeTimetable({ region, version, packed }, ways, io) {
     const kept = await io.kept(region);
     if (kept?.version === version) return { file: kept.file, how: 'kept' };
-    if (!packed) throw new Error('No packed file of this region yet');
-    let file = null;
-    let how = 'updated';
-    const update = kept && packed.updates?.find(listed => listed.from === kept.version);
+    const update = ways.update && kept && packed?.updates?.find(listed => listed.from === kept.version);
     if (update) {
+        io.updating(true);
         try {
-            file = await io.update(kept.file, await fetchChecked(update.path, io));
+            return { file: await io.update(kept.file, fetchChecked(update.path, io)), how: 'updated' };
         } catch (error) {
             console.warn('The update of the timetable did not apply, loading it whole:', error);
+        } finally {
+            io.updating(false);
         }
     }
-    if (!file) {
-        file = await io.unpack(await fetchChecked(packed.path, io));
-        how = 'packed';
-    }
-    await io.keep(region, version, file);
-    return { file, how };
+    if (!ways.packed || !packed) return null;
+    return { file: await io.unpack(await fetchChecked(packed.path, io)), how: 'packed' };
 }
 
 /**

@@ -1,6 +1,6 @@
 //! The WebAssembly interface of the unpacker, a module of its own (`frontend/engine/unpack.wasm`, built with the
 //! `unpacker` feature): the browser timetable file of a packed file (`packed`), which the search engine then loads.
-//! Only a page that takes the packed file downloads it.
+//! Only a page that takes the packed file or applies an update downloads it.
 
 use crate::engine::grow_memory;
 use crate::packed;

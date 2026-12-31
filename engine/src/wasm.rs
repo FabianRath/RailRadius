@@ -49,6 +49,17 @@ pub unsafe extern "C" fn load_unpacked(file_ptr: *mut u8, file_len: usize, today
     answer(loaded.map(|()| (0, String::new())))
 }
 
+/// Where the loaded timetable file is, unpacked, until the next load; [`file_len`] says how long.
+#[unsafe(no_mangle)]
+pub extern "C" fn file_ptr() -> *const u8 {
+    ENGINE.with_borrow(|engine| engine.file().as_ptr())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn file_len() -> usize {
+    ENGINE.with_borrow(|engine| engine.file().len())
+}
+
 /// Hands each round's stations to the page as rows of four numbers; answers how many there are in all.
 ///
 /// # Safety

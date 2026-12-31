@@ -136,6 +136,8 @@ function importsOf(module, memory, spawn, host) {
 function callsOf(wasm, memory, host) {
   let broken = null;
   const output = () => textAt(memory, wasm.output_ptr(), wasm.output_len());
+  /** A copy of the engine's memory that outlives it, outside the shared memory. */
+  const copy = (ptr, len) => new Uint8Array(memory.buffer, ptr, len).slice();
 
   /** Copies bytes into memory the engine frees: its address and length. */
   function pass(data) {
@@ -157,11 +159,11 @@ function callsOf(wasm, memory, host) {
     return value;
   }
 
-  return { call, pass, passText: text => pass(encoder.encode(text)), output };
+  return { call, pass, passText: text => pass(encoder.encode(text)), output, copy };
 }
 
 /** The API load answers, on the engine's calls. */
-function apiOf({ call, pass, passText, output }, host) {
+function apiOf({ call, pass, passText, output, copy }, host) {
   return {
     /** Loads an unzipped region file (an Int8Array or Uint8Array) for today (yyyy-mm-dd). */
     load(file, today) {
@@ -171,6 +173,10 @@ function apiOf({ call, pass, passText, output }, host) {
     /** The same of what `unpack` made of a region's packed file. */
     loadUnpacked(file, today) {
       call('load_unpacked', ...pass(file), ...passText(today));
+    },
+    /** A copy of the loaded timetable file, unpacked, whichever way it was loaded. */
+    file() {
+      return copy(call('file_ptr'), call('file_len'));
     },
     /**
      * Each round's newly shown stations go to roundRows as a Uint32Array of its own, seven numbers each: the station's
@@ -235,9 +241,9 @@ export async function load(bytes, options = {}) {
 export async function unpack(unpackerBytes, packed, options = {}) {
   const { wasm, memory, host, threads, helpers } = await instantiate(unpackerBytes, MAX_UNPACK_THREADS, options);
   try {
-    const { call, pass } = callsOf(wasm, memory, host);
+    const { call, pass, copy } = callsOf(wasm, memory, host);
     call('unpack', ...pass(packed), threads);
-    return new Uint8Array(memory.buffer, wasm.output_ptr(), wasm.output_len()).slice();
+    return copy(wasm.output_ptr(), wasm.output_len());
   } finally {
     helpers.end();
   }
@@ -249,7 +255,7 @@ export async function unpack(unpackerBytes, packed, options = {}) {
  */
 export async function update(unpackerBytes, older, changes) {
   const { wasm, memory, host } = await instantiate(unpackerBytes, 1, {});
-  const { call, pass } = callsOf(wasm, memory, host);
+  const { call, pass, copy } = callsOf(wasm, memory, host);
   call('update', ...pass(older), ...pass(changes));
-  return new Uint8Array(memory.buffer, wasm.output_ptr(), wasm.output_len()).slice();
+  return copy(wasm.output_ptr(), wasm.output_len());
 }

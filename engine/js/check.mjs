@@ -8,6 +8,7 @@
 // It does so twice: on several threads, and as in a browser that refuses the memory these take ahead, where the engine
 // must go on without helpers. On several threads the memory must not be able to grow once the helpers are there (#473):
 // gtfs-mini is too small to give them work, so that it did not grow in these searches would prove nothing.
+// What the engine gives back of a loaded quick file must be that unpacked file too, which the page keeps (#486).
 // The unpacker's module (#486) must make of each region's packed file (.pack) what the native library made (.unpacked),
 // and of the older file and the update (update.older, update.changes) the newer one (update.newer).
 // Usage: node check.mjs <engine dir> <check dir>
@@ -117,6 +118,10 @@ function checkCombination(combination, { mode, horizon, infix }, how) {
   // The snapshot pins today, which decides the running days
   engine.load(new Int8Array(readFileSync(join(checkDir, `${combination}.bin`))),
       want[0].slice(TODAY_PREFIX.length));
+  if (Buffer.compare(engine.file(), readFileSync(join(checkDir, `${combination}.unpacked`))) !== 0) {
+    failures++;
+    console.log(`DIFF ${combination}${how}: the engine gives another file back than the native library unpacks to`);
+  }
   const stations = JSON.parse(engine.stations());
   const searches = sections(want);
   const unknown = unknownStationDiff(searches[0].start, mode, horizon);

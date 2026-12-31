@@ -2,6 +2,7 @@
 // frontend/test/ can't reach, i.e. the modules that touch the page, the stream over HTTP, the engine's worker and
 // MapLibre. Alpha Central reaches Beta City with one change (backend/src/test/resources/gtfs-mini/README.md).
 import { expect, test } from '@playwright/test';
+import { createHash } from 'node:crypto';
 import {
     DESTINATION, engineLoaded, expectMap, expectStationsReached, holdBack, JOURNEY_URL, MAP_HOST, openForm,
     openJourneyToDestination, openPage, searchFromStart, searchOnServer, START_ID, START_NAME, STREAM_PATH,
@@ -399,17 +400,145 @@ test('a damaged data file leaves the searches to the server', async ({ page }) =
     expect(seen.browser).toBe(0);
 });
 
-test('asked for it in the address, the page searches on the packed timetable and keeps it', async ({ page }) => {
-    const seen = watchSearches(page);
+/** The downloads of timetable files by name from now on, the workers' included. */
+function watchTimetableDownloads(page) {
     const downloads = [];
     page.on('request', request => {
         const path = new URL(request.url()).pathname;
         if (/^\/api\/browser-data\/./.test(path)) downloads.push(path);
     });
-    let loaded = engineLoaded(page);
-    await openPage(page, '/?timetable=packed');
+    return downloads;
+}
 
-    expect((await loaded).text()).toContain('from the packed file');
+/** Opens the page and answers what the engine said it loaded, once it has. */
+async function loadedOnVisit(page, path = '/') {
+    const loaded = engineLoaded(page);
+    await openPage(page, path);
+    return (await loaded).text();
+}
+
+/** The version of the kept timetable, null before one is kept: keeping goes on after the engine is ready. */
+function keptVersion(page) {
+    return page.evaluate(async () => {
+        const [kept] = await (await caches.open('railradius-timetables')).keys();
+        if (!kept) return null;
+        return (await caches.match(kept)).headers.get('x-timetable-version');
+    });
+}
+
+/** Changes what is kept: the file's last byte, or the version it says it is of. */
+function changeKept(page, { damaged, version }) {
+    return page.evaluate(async ({ damaged, version }) => {
+        const cache = await caches.open('railradius-timetables');
+        const [kept] = await cache.keys();
+        const response = await cache.match(kept);
+        const file = new Uint8Array(await response.arrayBuffer());
+        const headers = new Headers(response.headers);
+        if (damaged) file[file.length - 1] ^= 1;
+        if (version) headers.set('x-timetable-version', version);
+        await cache.put(kept, new Response(file, { headers }));
+    }, { damaged, version });
+}
+
+test('a first visit keeps the timetable, and the next one downloads none', async ({ page }) => {
+    const seen = watchSearches(page);
+    const downloads = watchTimetableDownloads(page);
+    expect(await loadedOnVisit(page)).not.toContain('file');
+    expect(downloads).toEqual([expect.stringMatching(/\.bin$/)]);
+    await expect.poll(() => keptVersion(page)).not.toBeNull();
+
+    downloads.length = 0;
+    expect(await loadedOnVisit(page)).toContain('from the kept file');
+
+    expect(downloads).toEqual([]);
+    await searchFromStart(page);
+    await expectStationsReached(page);
+    await openJourneyToDestination(page);
+    expect(seen.browser).toBeGreaterThan(0);
+    expect(seen.stream).toBe(0);
+});
+
+test('a browser that refuses storage loads the quick file on every visit', async ({ page }) => {
+    const seen = watchSearches(page);
+    // In the page and its worker alike
+    await page.context().route('**/js/timetable-cache.js', async route => {
+        const response = await route.fetch();
+        const refused = `Object.defineProperty(globalThis, 'caches', { get() {
+            throw new DOMException('no storage', 'SecurityError'); } });`;
+        await route.fulfill({ response, body: refused + await response.text() });
+    });
+
+    expect(await loadedOnVisit(page)).not.toContain('file');
+    expect(await loadedOnVisit(page)).not.toContain('file');
+
+    await searchFromStart(page);
+    await expectStationsReached(page);
+    expect(seen.browser).toBeGreaterThan(0);
+});
+
+test('a damaged kept file is replaced by the quick file', async ({ page }) => {
+    await loadedOnVisit(page);
+    await expect.poll(() => keptVersion(page)).not.toBeNull();
+    await changeKept(page, { damaged: true });
+
+    expect(await loadedOnVisit(page)).not.toContain('file');
+
+    // Kept anew
+    await expect.poll(async () => await loadedOnVisit(page)).toContain('from the kept file');
+});
+
+// The mini data has one version only, so the update is made up: unpack.wasm refuses its bytes, and the stand-in for
+// engine.js's update answers the file it is given, as the update of a week without changes would
+for (const [what, stoodIn, how, downloaded] of [
+    ['applies', true, 'from the updated file', ['update']],
+    ['does not apply', false, null, ['update', 'bin']]
+]) {
+    test(`an update from the kept version that ${what} is followed by a kept timetable`, async ({ page }) => {
+        const update = Buffer.from('made up');
+        const path = `/api/browser-data/${createHash('sha256').update(update).digest('hex').slice(0, 16)}.update`;
+        const downloads = watchTimetableDownloads(page);
+        // Set up before the page opens: later it would wait for the engine's helpers, which sleep between searches
+        await page.context().route(`**${path}`, route => route.fulfill({ body: update }));
+        await page.context().route('**/api/browser-data', async route => {
+            const response = await route.fetch();
+            const server = await response.json();
+            server.regions.forEach(region => {
+                region.packed = { ...region.packed, updates: [{ from: 'earlier', path }] };
+            });
+            await route.fulfill({ response, json: server });
+        });
+        if (stoodIn) {
+            await page.context().route('**/engine/engine.js', async route => {
+                const response = await route.fetch();
+                const loader = await response.text();
+                const real = 'export async function update(';
+                expect(loader).toContain(real);
+                await route.fulfill({ response, body: loader.replace(real, 'async function unused(')
+                    + 'export async function update(unpacker, older) { return older; }' });
+            });
+        }
+        await loadedOnVisit(page);
+        await expect.poll(() => keptVersion(page)).not.toBeNull();
+        const current = await keptVersion(page);
+        await changeKept(page, { version: 'earlier' });
+        downloads.length = 0;
+
+        const loaded = await loadedOnVisit(page);
+
+        if (how) expect(loaded).toContain(how);
+        else expect(loaded).not.toContain('file');
+        expect(downloads.map(name => name.split('.').at(-1))).toEqual(downloaded);
+        await expect.poll(() => keptVersion(page)).toBe(current);
+        await searchFromStart(page);
+        await expectStationsReached(page);
+    });
+}
+
+test('asked for it in the address, the page searches on the packed timetable and keeps it', async ({ page }) => {
+    const seen = watchSearches(page);
+    const downloads = watchTimetableDownloads(page);
+
+    expect(await loadedOnVisit(page, '/?timetable=packed')).toContain('from the packed file');
     await searchFromStart(page);
     await expectStationsReached(page);
     await openJourneyToDestination(page);
@@ -417,10 +546,7 @@ test('asked for it in the address, the page searches on the packed timetable and
     expect(seen.stream).toBe(0);
 
     downloads.length = 0;
-    loaded = engineLoaded(page);
-    await openPage(page, '/?timetable=packed');
-
-    expect((await loaded).text()).toContain('from the kept file');
+    expect(await loadedOnVisit(page, '/?timetable=packed')).toContain('from the kept file');
     expect(downloads).toEqual([]);
 });
 
@@ -456,7 +582,7 @@ test('a packed timetable that never comes is given up for the quick file', async
     // Never answered; the engine's worker asks, so the route is the context's
     await page.context().route('**/api/browser-data/*.pack', () => askedFor());
     const givenUp = page.waitForEvent('console',
-        message => message.text().includes('The packed timetable did not load within'));
+        message => message.text().includes('The timetable did not load within'));
     const loaded = engineLoaded(page);
     await openPage(page, '/?timetable=packed');
     await asked;
