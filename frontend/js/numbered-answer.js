@@ -3,7 +3,7 @@
 // how often they are reached.
 import { cellOfBlock, FIRST_CELL_BLOCK, gridOf, HUB_BLOCK } from './label-grid.js';
 import { Box, cellBox, readPlaces } from './station-table.js';
-import { Coder, hash } from './table-coder.js';
+import { Coder, hash, log2 } from './table-coder.js';
 
 const FREQUENCY = 0, BLOCK = 1, COUNT = 3, YES_OR_NO = 4, FOUND = 5, MINUTES = 6, STEP = 7;
 // The weights' sets of the three numbers of a frequency, which share a kind
@@ -12,7 +12,6 @@ const DAYS = 0, DEPARTURES = 1, COVERED_DAYS = 2;
 const SAME_DAYS = 3, EXPECTED = 4, EXPECTED_DAYS = 5;
 const TABLE_BITS = 16;
 
-const log2 = number => 31 - Math.clz32(number);
 // A count with its two digits after the first, as a context: the counts near it predict alike
 const rough = count => count < 4 ? count : log2(count) << 2 | count >> log2(count) - 2 & 3;
 

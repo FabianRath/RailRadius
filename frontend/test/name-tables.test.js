@@ -149,6 +149,25 @@ test('files of another version are refused and forget what was known', () => {
     assert.throws(() => tables.start(VERSION, 'world', files['hubs-de.json'], bytesOf(files['next.bin'])), /outdated/);
 });
 
+// The server computes exactly what the unpacking modules compute, so they use nothing a browser may round its own way:
+// bytes unpacked a little differently give other names, which no CRC notices
+test('the unpacking modules use only arithmetic every browser computes alike', async () => {
+    const exact = new Set(['abs', 'ceil', 'clz32', 'floor', 'imul', 'max', 'min', 'round']);
+    const modules = ['name-tables.js'];
+    for (const module of modules) {
+        const source = await readFile(new URL(`../js/${module}`, import.meta.url), 'utf8');
+        const code = source.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
+        for (const [, imported] of code.matchAll(/from '\.\/([\w-]+\.js)'/g)) {
+            if (!modules.includes(imported)) modules.push(imported);
+        }
+        const approximated = [...code.matchAll(/\*\*|\bMath\.(\w+)|\b(?:toFixed|toPrecision|Intl|localeCompare)\b/g)]
+            .filter(([, name]) => !exact.has(name))
+            .map(([found]) => found);
+        assert.deepEqual(approximated, [], module);
+    }
+    assert.ok(modules.includes('table-coder.js') && modules.length >= 5);
+});
+
 test('a request tells the version and, a bit each, the blocks whose places the page has', () => {
     assert.deepEqual(numberedRequest('', null, []).params, { numbers: '' });
     // Blocks 0, 1 and 9

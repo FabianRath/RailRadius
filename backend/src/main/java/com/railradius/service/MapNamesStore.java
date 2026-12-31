@@ -70,7 +70,7 @@ public class MapNamesStore {
     private final Path directory;
     private final Supplier<StationNameLocalizer> nameLocalizer;
     // The numbered stations of a version before, read once from its file
-    private final Map<Path, List<String>> numbersRead = new ConcurrentHashMap<>();
+    private final Map<Path, NumberedIds> numbersRead = new ConcurrentHashMap<>();
     // Null until the first build has finished
     private volatile Published published;
 
@@ -137,13 +137,17 @@ public class MapNamesStore {
         return VERSION.matcher(version).matches() && Files.isRegularFile(directory.resolve(version).resolve(COMPLETE));
     }
 
-    /** A region's station IDs by number in that version; empty for a version or region that is not there. */
-    Optional<List<String>> stationIds(String version, String region) {
+    /** A region's numbered station IDs in that version; empty for a version or region that is not there. */
+    Optional<NumberedIds> stationIds(String version, String region) {
         if (!has(version) || !REGION.matcher(region).matches()) return Optional.empty();
+        Published now = published;
+        if (now != null && now.version().equals(version)) {
+            return Optional.ofNullable(now.regions().get(region)).map(StationNumbering::numberedIds);
+        }
         Path file = directory.resolve(version).resolve(region).resolve(NUMBERS_FILE);
         if (!Files.isRegularFile(file)) return Optional.empty();
         return Optional.of(numbersRead.computeIfAbsent(file,
-                path -> List.of(json.readValue(path.toFile(), String[].class))));
+                path -> NumberedIds.of(List.of(json.readValue(path.toFile(), String[].class)))));
     }
 
     /**

@@ -2,7 +2,7 @@
 // countries and importance, in blocks a view loads as it needs them. The hubs come as plain JSON, the other blocks
 // packed. A cell's block can be unpacked alone once the hubs and the block of the next zooms have taught the coder.
 import { CELL_HEIGHT_DEGREES, CELL_WIDTH_DEGREES, countryOf } from './label-grid.js';
-import { Coder, hash } from './table-coder.js';
+import { Coder, hash, log2 } from './table-coder.js';
 
 const NAME = 1, SPLIT = 2, COUNTRY = 3, IMPORTANCE = 4, COUNT = 5, LETTER = 6, NEW_COUNTRY = 7;
 const TABLE_BITS = 18;
@@ -79,7 +79,7 @@ export function readPlaces(coder, count, box, tier, out, before = 0) {
     }
     const high = rows >= columns;
     const half = Math.floor((high ? rows : columns) / 2);
-    const size = Math.floor(Math.log2(Math.max(rows, columns)));
+    const size = log2(Math.max(rows, columns));
     const near = count === 1 ? 1 - coder.even(0, 2) : readSplit(coder, count, size, before, tier);
     const next = (before * 3 + (near === 0 || near === count ? 1 : 2)) % 27;
     readPlaces(coder, near, high ? { row, column, rows: half, columns } : { row, column, rows, columns: half },
@@ -90,7 +90,7 @@ export function readPlaces(coder, count, box, tier, out, before = 0) {
 
 /** How many of the points are in the first half. */
 function readSplit(coder, count, size, before, tier) {
-    const few = count < 16 ? count : 16 + Math.floor(Math.log2(count));
+    const few = count < 16 ? count : 16 + log2(count);
     const contexts = [hash(few, 0), hash(few, before), hash(few, hash(size, 1)), hash(few, hash(size, before)),
         hash(few, hash(before % 3, tier))];
     if (coder.decide(SPLIT, 1, 0, contexts)) return coder.bit(0, 0.5) ? 0 : count;
@@ -270,9 +270,9 @@ function alphabetOf(lengths) {
     const codes = new Map();
     let code = 0, lengthBefore = lengths[0]?.[1] ?? 0;
     lengths.forEach(([letter, length], place) => {
-        code = place === 0 ? 0 : (code + 1) * 2 ** (length - lengthBefore);
+        code = place === 0 ? 0 : (code + 1) << length - lengthBefore;
         lengthBefore = length;
-        const bits = Array.from({ length }, (_, i) => Math.floor(code / 2 ** (length - 1 - i)) & 1);
+        const bits = Array.from({ length }, (_, i) => code >>> length - 1 - i & 1);
         let node = 0;
         bits.forEach((bit, i) => {
             if (i === length - 1) { nodes[node][bit] = -1 - place; return; }

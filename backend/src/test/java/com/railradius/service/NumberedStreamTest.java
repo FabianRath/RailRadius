@@ -85,7 +85,8 @@ class NumberedStreamTest {
     @Test
     void aJourneyAskedByNumberNamesThePathsStationsByNumber() {
         String version = names.currentVersion().orElseThrow();
-        List<String> ids = names.stationIds(version, StoreRegion.regionOf(gtfs.served(), "alpha:A1")).orElseThrow();
+        List<String> ids = names.stationIds(version, StoreRegion.regionOf(gtfs.served(), "alpha:A1")).orElseThrow()
+                .ids();
 
         ReachableStation journey = service.journey(VISITOR, request("alpha:A1", 3, 0, 180, null),
                 ids.indexOf("alpha:A2"), version).orElseThrow();

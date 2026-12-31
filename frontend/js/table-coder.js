@@ -1,6 +1,6 @@
 // Unpacks numbers the server packed (NumberCoder, with which it must compute the same doubles): each is a few yes/no
 // decisions, each predicted from what followed the same contexts before. Doubles and 32-bit integers only and no
-// Math.exp, so that every browser computes alike.
+// function the standard leaves approximated (Math.exp, Math.log2, **, …), so that every browser computes alike.
 const LIMIT = 11;
 const STEPS = 4096;
 const CRC_BYTES = 4;
@@ -46,6 +46,9 @@ export function unsealed(bytes) {
     if (end < 0 || (crc ^ 0xFFFFFFFF) >>> 0 !== sealed) throw new Error('The packed data is damaged or cut');
     return bytes.subarray(0, end);
 }
+
+/** How often a number of 1 or more can be halved, rounded down; Math.log2 may be off by a little. */
+export const log2 = number => 31 - Math.clz32(number);
 
 export function hash(a, b) {
     const mixed = Math.imul(a ^ (b << 16 | b >>> 16), 0x9E3779B1) ^ Math.imul(b, 0x85EBCA6B);
@@ -179,10 +182,10 @@ export class Coder {
     number(kind, taught, contexts, choice = 0) {
         const value = taught + 1;
         let digits = 1;
-        while (this.decide(kind, digits, value >= 2 ** digits ? 1 : 0, contexts, choice)) digits++;
+        while (this.decide(kind, digits, value >>> digits ? 1 : 0, contexts, choice)) digits++;
         let read = 1;
         for (let digit = digits - 2; digit >= 0; digit--) {
-            const bit = Math.floor(value / 2 ** digit) & 1;
+            const bit = value >>> digit & 1;
             read = read * 2 + this.decide(kind, 32 + (digits << 7 | Math.min(read, 63)), bit, contexts, choice);
         }
         return read - 1;

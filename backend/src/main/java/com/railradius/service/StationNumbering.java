@@ -2,9 +2,7 @@ package com.railradius.service;
 
 import com.railradius.dto.StationLabel;
 
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * A region's stations by the numbers of its names files of one version ({@link RegionNames}).
@@ -14,17 +12,14 @@ import java.util.Map;
  * @param stations     by number, at the places the files have them
  */
 record StationNumbering(String version, String region, double[] bounds, int[] firstNumbers,
-                        List<StationLabel> stations, Map<String, Integer> numbers) {
-
-    static final int NO_NUMBER = -1;
+                        List<StationLabel> stations, NumberedIds numberedIds) {
 
     static StationNumbering of(String version, String region, RegionNames.Built built) {
-        Map<String, Integer> numbers = HashMap.newHashMap(built.stations().size());
-        built.stations().forEach(station -> numbers.put(station.getId(), numbers.size()));
-        return new StationNumbering(version, region, built.bounds(), built.firstNumbers(), built.stations(), numbers);
+        NumberedIds ids = NumberedIds.of(built.stations().stream().map(StationLabel::getId).toList());
+        return new StationNumbering(version, region, built.bounds(), built.firstNumbers(), built.stations(), ids);
     }
 
     int numberOf(String stationId) {
-        return numbers.getOrDefault(stationId, NO_NUMBER);
+        return numberedIds.numberOf(stationId);
     }
 }

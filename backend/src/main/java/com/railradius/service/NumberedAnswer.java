@@ -77,7 +77,7 @@ final class NumberedAnswer {
 
     /** Whether the station has a number, so that {@link #pack} takes it. */
     boolean has(Found found) {
-        return found.listed() && numbering.numberOf(found.station().getId()) != StationNumbering.NO_NUMBER;
+        return found.listed() && numbering.numberOf(found.station().getId()) != NumberedIds.NO_NUMBER;
     }
 
     private record Numbered(int number, Found found) {}

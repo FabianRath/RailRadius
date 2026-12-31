@@ -14,7 +14,6 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.io.IOException;
 import java.util.Base64;
 import java.util.BitSet;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -90,16 +89,12 @@ public class ReachabilityService {
                                               String version) {
         SearchOptions search = validator.validate(request);
         if (!mapNames.has(version)) throw new ResponseStatusException(HttpStatus.GONE, "These names files are gone");
-        List<String> ids = mapNames.stationIds(version, StoreRegion.regionOf(graph.served(), search.startId()))
-                .orElse(List.of());
-        if (targetNumber < 0 || targetNumber >= ids.size()) return Optional.empty();
-        Optional<ReachableStation> found = journey(client, request, ids.get(targetNumber));
-        found.ifPresent(station -> {
-            Map<String, Integer> numbers = HashMap.newHashMap(ids.size());
-            ids.forEach(id -> numbers.put(id, numbers.size()));
-            station.setPathNumbers(station.getPath().stream()
-                    .map(id -> numbers.getOrDefault(id, StationNumbering.NO_NUMBER)).toList());
-        });
+        NumberedIds numbered = mapNames.stationIds(version, StoreRegion.regionOf(graph.served(), search.startId()))
+                .orElseGet(() -> NumberedIds.of(List.of()));
+        if (targetNumber < 0 || targetNumber >= numbered.ids().size()) return Optional.empty();
+        Optional<ReachableStation> found = journey(client, request, numbered.ids().get(targetNumber));
+        found.ifPresent(station -> station.setPathNumbers(
+                station.getPath().stream().map(numbered::numberOf).toList()));
         return found;
     }
 

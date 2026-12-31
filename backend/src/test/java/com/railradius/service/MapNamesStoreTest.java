@@ -32,7 +32,7 @@ class MapNamesStoreTest {
         String version = store.currentVersion().orElseThrow();
 
         StationNumbering numbering = store.numbering(graph.served(), region).orElseThrow();
-        assertThat(store.stationIds(version, region).orElseThrow())
+        assertThat(store.stationIds(version, region).orElseThrow().ids())
                 .containsExactlyElementsOf(numbering.stations().stream().map(station -> station.getId()).toList());
         assertThat(store.file(version, region, "next.bin")).isPresent();
         // A language without names of its own shows the romanized ones
@@ -53,7 +53,7 @@ class MapNamesStoreTest {
         String current = restarted.currentVersion().orElseThrow();
         assertThat(current).isNotEqualTo(first);
         assertThat(restarted.has(first)).isTrue();
-        assertThat(restarted.stationIds(first, region).orElseThrow()).contains("alpha:A1");
+        assertThat(restarted.stationIds(first, region).orElseThrow().ids()).contains("alpha:A1");
 
         MapNamesStore third = store(GtfsTestFixtures.load(dir.resolve("third"), "alpha", "beta"));
         third.buildServed();
