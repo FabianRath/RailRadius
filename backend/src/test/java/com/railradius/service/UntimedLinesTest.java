@@ -106,7 +106,7 @@ class UntimedLinesTest {
         assertThat(journey.getPath()).containsExactly("beta:B1", "beta:B2", "osm:3", "osm:2");
         assertThat(journey.getLegs()).extracting(JourneyLeg::getType, JourneyLeg::getTrainName,
                         JourneyLeg::getHeadsign, JourneyLeg::getOperator, JourneyLeg::getUntimed)
-                .containsExactly(tuple("TRAIN", "IC5", "Beta City", "Beta Rail", null),
+                .containsExactly(tuple("TRAIN", "EN", "Beta City", "Beta Night", null),
                         tuple("TRANSFER", null, null, null, null),
                         tuple("TRAIN", "Museum line", "Fern Hill", null, true),
                         tuple("TRANSFER", null, null, null, null),

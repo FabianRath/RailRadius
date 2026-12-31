@@ -306,7 +306,9 @@ final class GtfsTestFixtures {
 
     /** The browser data store a {@link #dataService} in tempDir builds into, on the caller's thread (no Spring). */
     static BrowserDataStore browserDataStore(Path tempDir, TransitGraph graph) {
-        return new BrowserDataStore(graph, tempDir.resolve("browser-data").toString());
+        // No Brotli tool, as on a developer's Windows: the files are gzipped only
+        return new BrowserDataStore(graph, tempDir.resolve("browser-data"), EngineHolder.ENGINE,
+                new BrotliTool(List.of("no-such-brotli"), Duration.ofSeconds(1)));
     }
 
     /** The served graph's landscape, without track data. */
@@ -458,6 +460,10 @@ final class GtfsTestFixtures {
     /** A live search over the next 4 weeks with the API's default waits (0-180 min). */
     static SearchOptions liveOptions(String startId, int maxTransfers) {
         return new SearchOptions(startId, maxTransfers, 0, 180, NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS);
+    }
+
+    static NativeEngine nativeEngine() {
+        return EngineHolder.ENGINE;
     }
 
     static EngineLimits engineLimits() {

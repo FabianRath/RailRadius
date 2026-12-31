@@ -1,6 +1,7 @@
 package com.railradius.service;
 
 import java.util.Arrays;
+import java.util.Objects;
 
 /** A growable list of ints without boxing. */
 final class IntList {
@@ -13,6 +14,11 @@ final class IntList {
     void add(int value) {
         if (size == values.length) values = Arrays.copyOf(values, size * 2);
         values[size++] = value;
+    }
+
+    void set(int index, int value) {
+        Objects.checkIndex(index, size);
+        values[index] = value;
     }
 
     int get(int index) {

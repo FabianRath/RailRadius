@@ -3,6 +3,7 @@
 
 use crate::data_file;
 use crate::days::{Horizon, Mode};
+use crate::quick;
 use crate::search::build::build;
 use crate::search::lists::trip_of;
 use crate::search::search::{Query, Rounds, Scratch};
@@ -94,11 +95,13 @@ impl Engine {
         self.threads = threads;
     }
 
-    /// Loads an unzipped browser timetable file in place of the one loaded before, which it drops first, so two regions
+    /// Loads an unzipped quick file (`quick`) in place of the one loaded before, which it drops first, so two regions
     /// are never in memory at once; today (yyyy-mm-dd) says which days are past.
     pub fn load(&mut self, file: Vec<u8>, today: &str) -> Result<(), String> {
         self.loaded = None;
         let today = parse_date(today)?;
+        // The quick file goes as soon as it is unpacked, before the timetable takes its memory
+        let file = quick::unpack(&{ file })?;
         let trips = data_file::read(&file)?;
         grow_memory(trips.event_count() * LOADED_BYTES_PER_EVENT);
         let table = build(&trips, today, Mode::Live, Horizon::FourWeeks)?;

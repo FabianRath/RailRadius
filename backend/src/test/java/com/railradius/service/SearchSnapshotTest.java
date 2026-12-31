@@ -107,16 +107,16 @@ class SearchSnapshotTest {
     }
 
     @Test
-    void sameResultIgnoresWhichOfTwoEquallyGoodTrainsARideUses() throws IOException {
+    void theSearchTakesTheSameOfTwoEquallyGoodTrainsWhateverTheirTripIds() throws IOException {
         TransitGraph original = GtfsTestFixtures.load(tempDir.resolve("original"), "theta");
-        // Trips are numbered in trip ID order, so QT1 renamed to QT3 now comes after QT2
+        // Trips are numbered by what they are (ContentOrder), so QT1 keeps its place before QT2 as QT3 too
         TransitGraph renamed = GtfsTestFixtures.loadEdited(tempDir.resolve("renamed"), "theta",
                 feed -> feed.replace("QT1", "QT3"));
 
         assertThat(linesWith(dump(original, SearchSnapshot.RideFormat.TRIP_IDS), START_TO_HUB))
                 .allMatch(line -> line.contains("theta:QT1 " + START_TO_HUB));
         assertThat(linesWith(dump(renamed, SearchSnapshot.RideFormat.TRIP_IDS), START_TO_HUB))
-                .allMatch(line -> line.contains("theta:QT2 " + START_TO_HUB));
+                .allMatch(line -> line.contains("theta:QT3 " + START_TO_HUB));
         assertThat(dump(renamed, SearchSnapshot.RideFormat.STATIONS_AND_TIMES))
                 .isEqualTo(dump(original, SearchSnapshot.RideFormat.STATIONS_AND_TIMES));
     }

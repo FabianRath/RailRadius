@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -77,6 +78,35 @@ class NetworkReachSearchTest {
                 entry("beta:B1", 0), entry("mu:M1", 0), entry("mu:M2", 1), entry("mu:M3", 2));
     }
 
+    // ZT1 leaves Z1 at 08:00, first in the store's order, and ZT7 at 08:30 over the same stops
+    @Test
+    void aLineIsNamedAfterItsTripWithTheMostDaysNotTheFirstOfTheDay() throws IOException {
+        TransitGraph graph = GtfsTestFixtures.loadEdited(tempDir, "zeta", text -> text
+                .replace("ZR,WD,ZT1", "ZR,WE,ZT1").replace("ZR,WE,ZT7", "ZR,WD,ZT7"));
+
+        assertThat(namingTrip(graph, "zeta:Z1", "zeta:Z2")).isEqualTo("zeta:ZT7");
+    }
+
+    // The expired copy's ZT1 leaves an hour before zeta's and, on its rolling calendar, runs on more days
+    @Test
+    void aLineIsNamedAfterALiveTripBeforeATheoreticalOne() throws IOException {
+        Path gtfsDir = Files.createDirectories(tempDir.resolve("gtfs"));
+        Files.move(GtfsTestFixtures.editedZip(tempDir, "zeta", (file, text) -> text), gtfsDir.resolve("gtfs_zeta.zip"));
+        Files.move(GtfsTestFixtures.editedZip(tempDir, "zeta", (file, text) -> text.replace("2026", "2025")
+                        .replace("ZR,WD,ZT1", "ZR,ALL,ZT1").replace("ZT1,08:00:00,08:00:00", "ZT1,07:00:00,07:00:00")),
+                gtfsDir.resolve("gtfs_zold.zip"));
+        // No folders: the data service loads the zips already in tempDir/gtfs
+        TransitGraph graph = GtfsTestFixtures.load(tempDir);
+
+        assertThat(namingTrip(graph, "zeta:Z1", "zeta:Z2")).isEqualTo("zeta:ZT1");
+    }
+
+    /** The trip whose ride the network reach shows from the start to a station without a change. */
+    private static String namingTrip(TransitGraph graph, String startId, String stationId) {
+        CompactResult result = new NetworkReachSearch(graph).search(startId, 0, round -> { });
+        return graph.served().store().tripId(result.rideList(stationId).rides().getFirst().trip());
+    }
+
     @Test
     void theStreamSendsReachedStationsWithTheirChangesOnly() throws IOException {
         TransitGraph graph = GtfsTestFixtures.load(tempDir, "beta", "mu");
@@ -108,7 +138,7 @@ class NetworkReachSearchTest {
                         JourneyLeg::getToStopId, JourneyLeg::getTrainName)
                 .containsExactly(tuple("TRAIN", "alpha:A1", "beta:B1", "RE1"),
                         tuple("TRANSFER", "beta:B1", "beta:B1", null),
-                        tuple("TRAIN", "beta:B1", "beta:B2", "IC5"));
+                        tuple("TRAIN", "beta:B1", "beta:B2", "EN"));
         assertThat(journey.getTotalDurationMinutes()).isNull();
         assertThat(journey.getRunningDays()).isNull();
         assertThat(journey.getLegs()).allSatisfy(leg -> {

@@ -51,6 +51,18 @@ class ServiceDaysTest {
         assertThat(ServiceDays.EVERY_DAY.isEmpty()).isFalse();
     }
 
+    // The order of trips that are alike but for their days (ContentOrder)
+    @Test
+    void theServiceThatRunsOnTheFirstDayOnlyOneHasComesFirst() {
+        assertThat(days(5, 200).compareFirstToRun(days(5, 300))).isNegative();
+        assertThat(days(5, 300).compareFirstToRun(days(5, 200))).isPositive();
+        assertThat(days(63).compareFirstToRun(days(64))).isNegative();
+        assertThat(days(200).compareFirstToRun(days(5, 200))).isPositive();
+        assertThat(days(5, 200).compareFirstToRun(days(5, 200))).isZero();
+        assertThat(ServiceDays.EVERY_DAY.compareFirstToRun(days(5))).isNegative();
+        assertThat(days(5).compareFirstToRun(ServiceDays.EVERY_DAY)).isPositive();
+    }
+
     @Test
     void fromKeepsTheDaysOnAndAfterTheGivenDay() {
         assertThat(days(5, 127, 128, 200).from(128).epochDays()).containsExactly(128, 200);

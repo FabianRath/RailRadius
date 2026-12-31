@@ -1,6 +1,13 @@
 //! Reading the browser's timetable file of one region, as Java's `BrowserDataFile` and `BrowserTripTimes` write it
 //! (the tests' `BrowserDataReader` reads it in Java). Its trips, events and stations are numbered from 0
 //! within the region.
+//!
+//! Stations and trips stand in an order that follows from the values in the file alone (Java's `ContentOrder`, #486):
+//! stations by the UTF-8 bytes of their IDs; trips by their stations' numbers (a trip that ends first first), then
+//! arrival and departure of stop after stop (none before every time), the quality byte, stop by stop no boarding, then
+//! no alighting, and the days (first the trip that runs on the first day only one of the two has, "every day" before
+//! all). No two trips are alike in all of these. No coordinate takes part. Nothing here relies on the order yet; an
+//! unpacker that numbers trips itself has to follow it.
 
 use std::ops::Range;
 
@@ -10,9 +17,9 @@ use crate::search::build::{Source, SourceTrip, StopBits, Times, window, window_o
 use crate::time::{NO_LEG, SECONDS_PER_MINUTE};
 
 /// The layout version the server writes (`BrowserDataFile.FORMAT_VERSION`).
-const FORMAT_VERSION: i32 = 12;
+pub(crate) const FORMAT_VERSION: i32 = 13;
 // How many of the last used profiles of each stop sequence a trip can name by their place
-const RECENT_PROFILES: usize = 8;
+pub(crate) const RECENT_PROFILES: usize = 8;
 const NO_TIME_CODE: u32 = 0;
 const COORDINATE_BYTES: usize = 4;
 
@@ -381,7 +388,7 @@ fn numbers(bytes: &[u8]) -> impl Iterator<Item = u64> {
 /// far, in the order met. Else as their count plus the difference to the one before. The sequences run on, the first
 /// stop after station 0.
 #[inline(never)]
-fn sequence_stations(codes: &[u8], count: usize, station_count: usize) -> Result<Vec<u32>, String> {
+pub(crate) fn sequence_stations(codes: &[u8], count: usize, station_count: usize) -> Result<Vec<u32>, String> {
     let mut codes = VarInts::new(codes);
     let mut stations = Vec::with_capacity(count);
     let mut neighbours = vec![Vec::new(); station_count];
@@ -430,10 +437,10 @@ fn events(distances: &[u8], event_count: usize) -> Vec<u64> {
     events
 }
 
-struct Profiles {
+pub(crate) struct Profiles {
     // Per profile the byte its differences start at << 1 | whether it has every time a trip can have
-    starts: Vec<u32>,
-    trip_profile: Vec<u32>,
+    pub(crate) starts: Vec<u32>,
+    pub(crate) trip_profile: Vec<u32>,
     // How many events the trips have
     event_count: usize,
 }
@@ -442,7 +449,7 @@ struct Profiles {
 /// profiles its stop sequence's trips ran last, the last one first; else [`RECENT_PROFILES`] + how far it is below the
 /// next new one. Fails if a trip names an unknown stop sequence or profile, or the differences don't match the trips.
 /// A profile has the stops of its first trip.
-fn profiles(sequence_start: &[u32], trip_sequence: &[u8], codes: &[u8], differences: &[u8])
+pub(crate) fn profiles(sequence_start: &[u32], trip_sequence: &[u8], codes: &[u8], differences: &[u8])
             -> Result<Profiles, String> {
     let mut sequences = NewOrKnown::new(trip_sequence);
     // An empty place names no profile
@@ -498,9 +505,9 @@ fn profile_start(at: &mut usize, count: usize, differences: &[u8]) -> Result<u32
 
 /// A coded difference in seconds: whole minutes are an even number, seconds an odd one.
 #[inline(always)]
-fn time_difference(code: u32) -> i32 {
+pub(crate) fn time_difference(code: u32) -> i32 {
     let difference = unzigzag(u64::from(code >> 1));
-    if code & 1 == 0 { difference * SECONDS_PER_MINUTE } else { difference }
+    if code & 1 == 0 { difference.wrapping_mul(SECONDS_PER_MINUTE) } else { difference }
 }
 
 #[cfg(test)]

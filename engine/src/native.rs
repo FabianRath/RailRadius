@@ -359,7 +359,7 @@ fn take<T>(idle: &mut Vec<(u64, T)>, serial: u64, lent: usize, kept: usize) -> (
 }
 
 /// The value; or, on an error or a panic, the message kept as the thread's last error.
-fn guarded<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, ()> {
+pub(crate) fn guarded<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, ()> {
     let message = match catch_unwind(AssertUnwindSafe(work)) {
         Ok(Ok(value)) => return Ok(value),
         Ok(Err(message)) => message,
@@ -392,7 +392,7 @@ unsafe fn copied<T: Clone>(ptr: *const T, len: i64) -> Vec<T> {
 
 /// # Safety
 /// As [`slice`].
-unsafe fn text(ptr: *const u8, len: i64) -> String {
+pub(crate) unsafe fn text(ptr: *const u8, len: i64) -> String {
     // SAFETY: the caller's contract
     String::from_utf8_lossy(unsafe { slice(ptr, len) }).into_owned()
 }
