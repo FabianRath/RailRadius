@@ -515,7 +515,7 @@ test('with the map host blocked, a shared link lists what it reaches and opens a
     await expect(page.locator('#mapNotice')).toContainText('The map can\'t be shown');
     await expectListedJourney(page);
     // The buttons of the map's corner, and the legal link of its attribution, wait in the notice
-    await expect(page.locator('#mapNotice #aboutOpen')).toBeVisible();
+    await expect(page.locator('#aboutOpen')).toBeVisible();
     await expect(page.locator('#mapNotice a[href="legal.html"]')).toBeVisible();
     expect(errors).toEqual([]);
 });

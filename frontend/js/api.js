@@ -2,6 +2,7 @@ import { API_BASE } from './config.js';
 
 const SEARCH_LIMIT = 50;
 const HTTP_NO_CONTENT = 204;
+const HTTP_NOT_FOUND = 404;
 const HTTP_CONFLICT = 409;
 // In an ETag, which also says how the answer was compressed
 const CONTENT_VERSION = /[0-9a-f]{16}/;
@@ -83,6 +84,27 @@ export function fetchStation(stationId) {
     return requestJson(`/api/stations/${encodeURIComponent(stationId)}`);
 }
 
+/** The stations of the served graph and the links between them, as graph-page-rules' parseGraph reads them (#466). */
+export function fetchNetworkGraph() {
+    return requestJson('/api/graph');
+}
+
+/** The landscape's files (#464), each with its path; null while there are none (HTTP 404). */
+export async function fetchLandscape() {
+    const response = await request('/api/landscape', {}, HTTP_NOT_FOUND);
+    return response.status === HTTP_NOT_FOUND ? null : response.json();
+}
+
+/** The landscape's heights of one size, as bytes for landscape-page-rules' decodeHeights. */
+export async function fetchLandscapeHeights(path) {
+    return (await request(path)).arrayBuffer();
+}
+
+/** The landscape's stations and tracks, as landscape-page-rules' parseLandscape reads them. */
+export function fetchLandscapeStations(path) {
+    return requestJson(path);
+}
+
 /** Opens the SSE stream; the caller attaches the 'stations', 'done' and 'error' listeners. */
 export function openReachabilityStream(params) {
     return new EventSource(`${API_BASE}/api/reachability/stations?${new URLSearchParams(params)}`);
@@ -157,15 +179,6 @@ export function fetchDebugStatus() {
 
 export function fetchDebugStations() {
     return adminJson('/api/admin/debug/stations');
-}
-
-export function fetchAdminNetworkGraph() {
-    return adminJson('/api/admin/debug/network');
-}
-
-/** The landscape's JSON (AdminLandscape) as bytes: 17 MB for Europe, which only its worker should parse. */
-export async function fetchAdminLandscape() {
-    return (await request('/api/admin/debug/landscape', adminInit('GET'))).arrayBuffer();
 }
 
 export function setDebugTrigger() {

@@ -11,6 +11,9 @@ railradius:
   browser-data:
     directory: data/browser-data-dev
 
+  landscape:
+    directory: data/landscape-dev
+
   # A fresh checkout starts without zips: download these in the admin panel (Feeds tab), then reload GTFS
   feeds:
     sources: austria,hungary,slovakia

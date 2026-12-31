@@ -67,7 +67,6 @@ const ICONS = {
         + '<path d="m19.07 4.93-1.41 1.41"/>',
     'triangle-alert': '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/>'
         + '<path d="M12 9v4"/><path d="M12 17h.01"/>',
-    x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
 };
 
 /** Inline SVG markup; it draws in `currentColor`, so the surrounding CSS colours it. */

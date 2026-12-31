@@ -1,4 +1,6 @@
 import { defaultQuery, parseLinkedQuery, requestParamsOf } from './query.js';
+import { pageAddress, setPageQuery } from './page-address.js';
+import { queryOf } from './pages.js';
 
 const STATION_PARAM = 'from';
 const TRANSFERS_PARAM = 'transfers';
@@ -11,14 +13,14 @@ const OPTION_PARAMS = {
     horizon: 'horizon'
 };
 
-/** The search in the page's URL as { stationId, query }, or null without a start station. */
+/** The search in the search page's address as { stationId, query }, or null without a start station. */
 export function readDeepLink() {
-    return parseLink(location.search);
+    return parseLink(queryOf(pageAddress('search')));
 }
 
-/** Puts the search into the URL without a history entry, so the URL always shows the last search that ran. */
+/** Puts the search into its page's address without a history entry, so it always shows the last search that ran. */
 export function writeDeepLink(stationId, query) {
-    history.replaceState(null, '', `${location.pathname}?${formatLink(stationId, query)}${location.hash}`);
+    setPageQuery('search', formatLink(stationId, query));
 }
 
 /** The search in a URL's query string as { stationId, query }, or null without a start station. */

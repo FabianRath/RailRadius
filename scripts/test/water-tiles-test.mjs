@@ -1,6 +1,7 @@
+// Checks scripts/lib/water-tiles.mjs (#371), the water under the landscape, on tiles made here.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { waterMask, waterTilesOver } from '../js/water-tiles.js';
+import { waterMask, waterTilesOver } from '../lib/water-tiles.mjs';
 
 const EXTENT = 4096;
 const TILE = { z: 6, x: 34, y: 20 };

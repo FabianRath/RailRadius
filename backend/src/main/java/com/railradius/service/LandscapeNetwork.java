@@ -1,25 +1,21 @@
 package com.railradius.service;
 
-import com.railradius.dto.AdminLandscape;
-import com.railradius.dto.AdminLandscape.StationPeak;
 import com.railradius.model.Station;
 import com.railradius.service.DailyTrains.IndexPair;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Service;
 
-import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Builds the admin panel's landscape (#349) from the served graph and keeps it until a load replaces the graph. */
-@Service
+/**
+ * What {@link LandscapeStore} makes the landscape of (#349, #464): the stations of Europe with a train and the
+ * stretches of track between them, each with its trains per day.
+ */
 @Slf4j
-@RequiredArgsConstructor
-public class AdminLandscapeView {
+record LandscapeNetwork(List<Peak> stations, List<Track> stretches) {
 
     // The box around Europe; leaves out Morocco, Israel and the Caucasus
     private static final double MIN_LAT = 36;
@@ -28,28 +24,18 @@ public class AdminLandscapeView {
     private static final double MAX_LON = 40;
     private static final int LEFT_OUT = -1;
 
-    private final TransitGraph transitGraph;
-    private final TrackLines trackLines;
-    // Weak, as a replaced graph would otherwise stay in memory until the next request, which may never come
-    private WeakReference<ServedGraph> builtFrom = new WeakReference<>(null);
-    private AdminLandscape landscape;
+    record Peak(String id, String name, double latitude, double longitude, double trainsPerDay) {}
 
-    /** The first call for a graph routes every connection, about 10 s on the full data; calls meanwhile wait for it. */
-    public synchronized AdminLandscape get() {
-        ServedGraph served = transitGraph.served();
-        if (builtFrom.get() != served) {
-            landscape = build(served);
-            builtFrom = new WeakReference<>(served);
-        }
-        return landscape;
-    }
+    /** Track between two neighbouring stations, the trains of both directions together; points are [lon, lat] each. */
+    record Track(double trainsPerDay, float[][] points) {}
 
-    private AdminLandscape build(ServedGraph served) {
+    /** Routes every connection of the served graph on the caller's thread, which takes seconds on full data. */
+    static LandscapeNetwork of(ServedGraph served, int todayEpochDay, TrackLines trackLines) {
         long startMs = System.currentTimeMillis();
         StationTable table = served.store().stations();
-        DailyTrains trains = DailyTrains.of(served.store(), served.feeds(), transitGraph.todayEpochDay());
+        DailyTrains trains = DailyTrains.of(served.store(), served.feeds(), todayEpochDay);
         List<Station> stations = new ArrayList<>();
-        List<StationPeak> peaks = new ArrayList<>();
+        List<Peak> peaks = new ArrayList<>();
         int[] position = new int[table.size()];
         Arrays.fill(position, LEFT_OUT);
         for (int index = 0; index < position.length; index++) {
@@ -57,8 +43,8 @@ public class AdminLandscapeView {
             if (trains.atStation()[index] == 0 || !isInEurope(station)) continue;
             position[index] = stations.size();
             stations.add(station);
-            peaks.add(new StationPeak(station.getId(), station.getName(), station.getLatitude(),
-                    station.getLongitude(), trains.atStation()[index]));
+            peaks.add(new Peak(station.getId(), station.getName(), station.getLatitude(), station.getLongitude(),
+                    trains.atStation()[index]));
         }
         Map<IndexPair, Double> between = new HashMap<>();
         trains.between().forEach((pair, perDay) -> {
@@ -66,10 +52,10 @@ public class AdminLandscapeView {
             int second = position[pair.second()];
             if (first != LEFT_OUT && second != LEFT_OUT) between.put(IndexPair.of(first, second), perDay);
         });
-        AdminLandscape built = new AdminLandscape(peaks, TrackTraffic.of(stations, between, trackLines));
-        log.info("Landscape: {} stations, {} stretches in {} ms", peaks.size(), built.getStretches().size(),
+        LandscapeNetwork network = new LandscapeNetwork(peaks, TrackTraffic.of(stations, between, trackLines));
+        log.info("Landscape: {} stations, {} stretches in {} ms", peaks.size(), network.stretches().size(),
                 System.currentTimeMillis() - startMs);
-        return built;
+        return network;
     }
 
     private static boolean isInEurope(Station station) {

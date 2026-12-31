@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { boxOf } from '../js/network-embedding.js';
-import { createLayout, isSettled, layoutProgress, stepLayout } from '../js/network-layout.js';
+import { createLayout, isSettled, stepLayout } from '../js/network-layout.js';
 
 function distance(layout, a, b) {
     return Math.hypot(layout.x[a] - layout.x[b], layout.y[a] - layout.y[b]);
@@ -15,8 +14,8 @@ function settle(layout) {
 }
 
 test('linked stations end up closer than unlinked ones', () => {
-    // Two lines of four stations each, not linked to each other.
-    const layout = createLayout(8, new Int32Array([0, 1, 1, 2, 2, 3, 4, 5, 5, 6, 6, 7]), 1);
+    // A line of eight stations
+    const layout = createLayout(8, new Int32Array([0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7]));
 
     settle(layout);
 
@@ -26,35 +25,11 @@ test('linked stations end up closer than unlinked ones', () => {
 });
 
 test('stations on top of each other are pushed apart', () => {
-    const layout = createLayout(3, new Int32Array(0), 1);
+    const layout = createLayout(3, new Int32Array([0, 1, 1, 2]));
     layout.x.fill(5);
     layout.y.fill(5);
 
     settle(layout);
 
     assert.ok(distance(layout, 0, 1) > 1 && distance(layout, 1, 2) > 1);
-});
-
-test('separate parts stay apart while the layout runs', () => {
-    // A star of nine stations and a line of three, not linked to each other
-    const star = Array.from({ length: 8 }, (_, leaf) => [0, leaf + 1]);
-    const layout = createLayout(12, Int32Array.from([...star, [9, 10], [10, 11]].flat()), 1);
-
-    settle(layout);
-
-    const starBox = boxOf([...Array(9).keys()], layout.x, layout.y);
-    const lineBox = boxOf([9, 10, 11], layout.x, layout.y);
-    const gapX = Math.max(lineBox.minX - starBox.maxX, starBox.minX - lineBox.maxX);
-    const gapY = Math.max(lineBox.minY - starBox.maxY, starBox.minY - lineBox.maxY);
-    assert.ok(Math.max(gapX, gapY) >= 6 * 30 - 1e-9);
-});
-
-test('progress runs from 0 at the start to 1 once settled, half way after half the steps', () => {
-    const layout = createLayout(2, Int32Array.from([0, 1]), 1);
-
-    assert.equal(layoutProgress(layout), 0);
-    for (let tick = 0; tick < 150; tick++) stepLayout(layout);
-    assert.ok(Math.abs(layoutProgress(layout) - 0.5) < 0.01);
-    settle(layout);
-    assert.equal(layoutProgress(layout), 1);
 });

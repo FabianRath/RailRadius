@@ -4,6 +4,7 @@ import com.railradius.model.Station;
 import com.railradius.service.SearchRequestValidator.SearchRequest;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -59,6 +60,7 @@ final class GtfsTestFixtures {
     static final long WARM_CLIENT_INTERVAL_SECONDS = 200;
     // Journeys with legs as they are: no track network (#110)
     static final TrackLines NO_TRACK_LINES = new TrackLines((TrackNetwork) null, 1);
+    private static final int TEST_LANDSCAPE_CELLS = 64;
     private static final int UNLIMITED_SEARCH_BUDGET = 1_000_000;
     // Tests never save the usage counts: only the app does, on a schedule and at shutdown
     private static final String UNSAVED_USAGE_FILE = "never-saved-usage-counts.json";
@@ -197,6 +199,7 @@ final class GtfsTestFixtures {
                         engineLimits(), binaryCacheStore(tempDir)),
                 binaryCacheStore(tempDir), reachabilityCache, search(graph), loadProgress,
                 servedSummaries(graph), browserDataStore(tempDir, graph),
+                landscapeStore(tempDir, graph),
                 NO_TRACK_LINES,
                 new UntimedLines(UntimedLineData.EMPTY, countryLocator),
                 new GtfsDirectory(gtfsDir.toString()));
@@ -303,6 +306,17 @@ final class GtfsTestFixtures {
     /** The browser data store a {@link #dataService} in tempDir builds into, on the caller's thread (no Spring). */
     static BrowserDataStore browserDataStore(Path tempDir, TransitGraph graph) {
         return new BrowserDataStore(graph, tempDir.resolve("browser-data").toString());
+    }
+
+    /** The served graph's landscape, without track data. */
+    static LandscapeNetwork landscapeNetwork(TransitGraph graph) {
+        return LandscapeNetwork.of(graph.served(), graph.todayEpochDay(), NO_TRACK_LINES);
+    }
+
+    /** With a grid of few cells, as every load builds the landscape; without a water mask. */
+    static LandscapeStore landscapeStore(Path tempDir, TransitGraph graph) {
+        return new LandscapeStore(graph, NO_TRACK_LINES, new ObjectMapper(),
+                tempDir.resolve("landscape"), tempDir.resolve("water-mask.bin"), TEST_LANDSCAPE_CELLS);
     }
 
     /** Summaries without name data, built on the caller's thread (no Spring). */

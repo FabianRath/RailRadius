@@ -13,6 +13,12 @@
     <link rel="stylesheet" href="css/app.css">
     <script src="js/early.js"></script>
     <link rel="modulepreload" href="js/main.js">
+    <link rel="modulepreload" href="js/pages.js">
+    <link rel="modulepreload" href="js/page-view.js">
+    <link rel="modulepreload" href="js/page-address.js">
+    <link rel="modulepreload" href="js/page-switch.js">
+    <link rel="modulepreload" href="js/station-carry.js">
+    <link rel="modulepreload" href="js/combobox.js">
     <link rel="modulepreload" href="js/server-status.js">
     <link rel="modulepreload" href="js/map.js">
     <link rel="modulepreload" href="js/map-loading.js">
@@ -26,6 +32,8 @@
     <link rel="modulepreload" href="js/query-form.js">
     <link rel="modulepreload" href="js/dropdown.js">
     <link rel="modulepreload" href="js/reachability.js">
+    <link rel="modulepreload" href="js/search-fold.js">
+    <link rel="modulepreload" href="js/search-fold-rules.js">
     <link rel="modulepreload" href="js/browser-engine.js">
     <link rel="modulepreload" href="js/dev-auth.js">
     <link rel="modulepreload" href="js/util.js">
@@ -64,264 +72,392 @@
     <script type="module" src="js/main.js"></script>
 </head>
 <body>
+    <header class="site-strip">
+        <h1 class="board-wordmark">Rail<span>radius</span></h1>
+        <nav class="site-tabs" aria-label="Pages" data-i18n-aria-label="pages.nav">
+            <a class="site-tab" href="/" data-goto="search" data-i18n="pages.search">Search</a>
+            <a class="site-tab" href="/landscape" data-goto="landscape" data-i18n="pages.landscape">Landscape</a>
+            <a class="site-tab" href="/graph" data-goto="graph" data-i18n="pages.graph">Graph</a>
+        </nav>
+        <!-- On phones js/page-view.js moves these over the shown page's view -->
+        <div class="site-tools" id="siteTools">
+            <div class="maplibregl-ctrl-group">
+                <button type="button" class="about-open" id="aboutOpen" aria-label="About the data"
+                        data-i18n-aria-label="about.open" aria-haspopup="dialog"><span data-icon="info"></span></button>
+            </div>
+            <div class="maplibregl-ctrl-group">
+                <button type="button" id="themeToggle"></button>
+            </div>
+            <div class="maplibregl-ctrl-group">
+                <!-- js/language.js lists the languages in the menu -->
+                <div class="language-pick" id="languagePicker">
+                    <button type="button" id="languageToggle" aria-expanded="false" aria-controls="languageMenu"
+                            aria-label="Language" title="Language" data-i18n-aria-label="language.pick"
+                            data-i18n-title="language.pick"><span data-icon="languages"></span></button>
+                    <div class="language-menu" id="languageMenu" hidden>
+                        <div class="board-label" data-i18n="language.pick">Language</div>
+                        <div id="languageOptions"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
     <div class="app">
-        <header class="board-bar">
-            <div class="board-brand">
-                <h1 class="board-wordmark">Rail<span>radius</span></h1>
-                <div class="board-tagline" data-i18n="board.tagline">Where can a train take you?</div>
-            </div>
-
-            <div class="board-field board-from">
-                <label class="board-label" for="searchInput" data-i18n="board.from">From</label>
-                <div class="board-from-row">
-                    <span class="board-from-icon" data-icon="search"></span>
-                    <input type="text" id="searchInput" class="board-value station-search-input" placeholder="Search a station"
-                           data-i18n-placeholder="board.searchPlaceholder"
-                           autocomplete="off" maxlength="100"
-                           role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="stationList">
-                    <small id="searchCountry" class="board-country"></small>
-                </div>
-                <div id="stationResults" class="station-results"></div>
-                <div class="intro-hint" id="introHint">
-                    <p data-i18n="intro.hint">Pick a station and a number of changes: the map shows every station you can reach by train.</p>
-                    <button type="button" class="board-close" id="introHintClose" aria-label="Dismiss hint"
-                            data-i18n-aria-label="intro.dismiss">×</button>
-                </div>
-            </div>
-
-            <div class="board-field board-changes">
-                <span class="board-label" id="transferLabel" data-i18n="board.changes">Changes</span>
-                <div class="stepper" title="0 = direct trains only" data-i18n-title="board.directOnly">
-                    <button type="button" class="stepper-btn" id="transferMinus" aria-label="Fewer changes"
-                            data-i18n-aria-label="board.fewerChanges">−</button>
-                    <input type="number" id="transferInput" class="stepper-value" step="1"
-                           aria-labelledby="transferLabel" aria-describedby="transferHint">
-                    <button type="button" class="stepper-btn" id="transferPlus" aria-label="More changes"
-                            data-i18n-aria-label="board.moreChanges">+</button>
-                </div>
-                <span id="transferHint" data-i18n="board.directOnly" hidden>0 = direct trains only</span>
-            </div>
-
-            <div class="board-field board-maxtime">
-                <label class="board-label" for="maxJourneyTime" data-i18n="board.maxJourney">Max journey</label>
-                <div class="board-maxtime-row">
-                    <input type="number" id="maxJourneyTime" class="board-value" placeholder="any"
-                           step="0.5" title="Leave empty for no time limit" data-i18n-placeholder="board.anyTime"
-                           data-i18n-title="board.noTimeLimit">
-                    <span class="board-unit" data-i18n="board.hoursUnit">h</span>
-                </div>
-            </div>
-
-            <div class="board-field board-network">
-                <button type="button" class="board-options-toggle" id="networkToggle"
-                        aria-expanded="false" aria-controls="networkPanel">
-                    <span class="board-label" id="networkLabel" data-i18n="board.network">Network</span>
-                    <span class="board-value"><span id="networkValue" data-i18n="board.networkLive">Live</span>
-                        <span class="board-caret">▾</span></span>
-                </button>
-                <div id="networkPanel" class="options-panel" hidden>
-                    <fieldset class="panel-modes" aria-labelledby="networkLabel">
-                        <label class="panel-check panel-mode">
-                            <input type="radio" name="networkMode" value="live" checked aria-describedby="liveHint">
-                            <span><span data-i18n="options.live">Live</span>
-                                <span class="panel-mode-hint" id="liveHint" data-i18n="options.liveHint">Current timetables: what you can book</span></span>
-                        </label>
-                        <label class="panel-check panel-mode">
-                            <input type="radio" name="networkMode" value="theoretical" aria-describedby="theoreticalHint">
-                            <span><span data-i18n="options.theoretical">Theoretical network</span>
-                                <span class="panel-mode-hint" id="theoreticalHint" data-i18n="options.theoreticalHint">Adds expired timetables: where the network reaches in principle, not what you can book</span></span>
-                        </label>
-                        <label class="panel-check panel-mode">
-                            <input type="radio" name="networkMode" value="network" aria-describedby="networkHint">
-                            <span><span data-i18n="options.network">Network reach</span>
-                                <span class="panel-mode-hint" id="networkHint" data-i18n="options.networkHint">Every line, without times: where the tracks connect, not whether a train runs</span></span>
-                        </label>
-                    </fieldset>
-                    <div class="panel-group">
-                        <hr class="panel-rule">
-                        <label class="panel-check panel-mode" id="wholeTimetableLabel">
-                            <input type="checkbox" id="wholeTimetable" aria-describedby="wholeTimetableHint wholeTimetableUnused">
-                            <span><span data-i18n="options.wholeTimetable">Search the whole timetable</span>
-                                <span class="panel-mode-hint" id="wholeTimetableHint" data-i18n="options.wholeTimetableHint">Also trains that only run later than the next 4 weeks. Slower</span>
-                                <span class="panel-mode-hint" id="wholeTimetableUnused" data-i18n="options.wholeTimetableUnused" hidden>Network reach has no times, so the timetable horizon doesn't apply</span></span>
-                        </label>
+        <div class="page" data-page="search">
+            <header class="board-bar">
+                <div class="board-field board-from">
+                    <label class="board-label" for="searchInput" data-i18n="board.from">From</label>
+                    <div class="board-from-row">
+                        <span class="board-from-icon" data-icon="search"></span>
+                        <input type="text" id="searchInput" class="board-value station-search-input" placeholder="Search a station"
+                               data-i18n-placeholder="board.searchPlaceholder"
+                               autocomplete="off" maxlength="100"
+                               role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="stationList">
+                        <small id="searchCountry" class="board-country"></small>
                     </div>
-                </div>
-            </div>
-
-            <div class="board-field board-options">
-                <button type="button" class="board-options-toggle" id="optionsToggle"
-                        aria-expanded="false" aria-controls="optionsPanel">
-                    <span class="board-label" data-i18n="board.waitAtChanges">Wait at changes</span>
-                    <span class="board-value"><span id="transferTimeToggleHint"></span>
-                        <span class="board-caret">▾</span></span>
-                </button>
-                <div id="optionsPanel" class="options-panel" hidden>
-                    <p class="panel-muted" id="waitUnused" data-i18n="options.waitUnused" hidden>Network reach ignores waits at changes</p>
-                    <div class="panel-group" id="waitSettings">
-                        <div class="panel-row">
-                            <span class="panel-title" data-i18n="options.limitWait">Limit wait at changes</span>
-                            <button type="button" class="toggle is-on" id="transferTimeToggle"
-                                    role="switch" aria-checked="true" aria-label="Limit transfer wait time"
-                                    data-i18n-aria-label="options.limitWaitSwitch"></button>
-                        </div>
-                        <div class="panel-range" id="transferTimeInputWrap">
-                            <label class="panel-range-field">
-                                <span class="board-label" data-i18n="options.min">Min</span>
-                                <input type="number" id="minTransferTime" class="panel-input" step="1">
-                            </label>
-                            <span class="panel-muted">–</span>
-                            <label class="panel-range-field">
-                                <span class="board-label" data-i18n="options.max">Max</span>
-                                <input type="number" id="maxTransferTime" class="panel-input" step="1">
-                            </label>
-                            <span class="panel-muted" data-i18n="options.minutesUnit">min</span>
-                        </div>
-                        <p class="panel-error" id="transferTimeError" role="alert" data-i18n="options.waitRangeError" hidden>Min wait must not be above max wait</p>
-                    </div>
-                    <hr class="panel-rule">
-                    <label class="panel-check">
-                        <input type="checkbox" id="showMergedZones">
-                        <span data-i18n="options.areas">Show reach as areas</span>
-                    </label>
-                </div>
-            </div>
-
-            <button type="button" class="board-count" id="resultsSection" aria-controls="stationDetails" disabled>
-                <span class="board-count-row">
-                    <b id="reachableCount" class="board-digits">—</b>
-                    <span class="board-count-unit" id="reachableUnit" data-i18n="board.stations">stations</span>
-                    <span class="board-count-icon" data-icon="list"></span>
-                </span>
-                <span class="board-label" id="maxTransfersUsed"></span>
-            </button>
-
-            <button class="board-go" id="calculateBtn" disabled>
-                <span class="btn-label btn-go" data-i18n="board.go">Go</span>
-                <span class="btn-label btn-pick" data-i18n="board.pickStationFirst">Pick a station first</span>
-                <span class="btn-busy"><span class="spinner spinner-small"></span><span data-i18n="board.stop">Stop</span></span>
-            </button>
-        </header>
-
-        <main class="board-main">
-            <div class="map-area">
-                <!-- Until the map is drawn over it (#420) -->
-                <div class="map-loading" id="mapLoading" data-i18n="map.loading">Loading the map…</div>
-                <div id="map"></div>
-
-                <div class="map-notices">
-                    <!-- Without a map: what it would have shown is listed, and its buttons wait here -->
-                    <div class="notice map-notice" id="mapNotice" role="status" hidden>
-                        <p data-i18n="map.unavailable">The map can't be shown right now. Reached stations are listed
-                            instead.</p>
-                        <div class="map-notice-actions">
-                            <div class="map-notice-buttons" id="noMapButtons"></div>
-                            <a href="legal.html" data-i18n-href="about.legalPage"
-                                data-i18n="map.legal">Legal notice &amp; privacy</a>
-                        </div>
-                    </div>
-                    <div class="notice" id="updatingNotice" role="status" data-i18n="notice.updating" hidden>
-                        Updating timetables. Search works again in a moment.
-                    </div>
-                    <div class="notice" id="statusMessage" role="status" hidden></div>
-                    <div class="notice click-hint" id="clickHint" role="status" hidden>
-                        <p>
-                            <span class="click-hint-mouse" data-i18n="clickHint.click">Click a station to see how to get there.</span>
-                            <span class="click-hint-touch" data-i18n="clickHint.tap">Tap a station to see how to get there.</span>
-                        </p>
-                        <button type="button" class="board-close" id="clickHintClose" aria-label="Dismiss hint"
-                                data-i18n-aria-label="clickHint.dismiss">×</button>
+                    <div id="stationResults" class="station-results"></div>
+                    <div class="intro-hint" id="introHint">
+                        <p data-i18n="intro.hint">Pick a station and a number of changes: the map shows every station you can reach by train.</p>
+                        <button type="button" class="board-close" id="introHintClose" aria-label="Dismiss hint"
+                                data-i18n-aria-label="intro.dismiss">×</button>
                     </div>
                 </div>
 
-                <div id="loadingOverlay">
-                    <div class="loading-pulse"></div>
-                    <div class="loading-text" data-i18n="loading.calculating">Calculating…</div>
-                    <div class="loading-count" id="loadingCount"></div>
-                    <div class="spinner"></div>
-                </div>
-
-                <div class="debug-banner" id="debugBanner" hidden>
-                    <span><span data-icon="bug"></span> DEBUG MODE</span>
-                    <span id="debugBannerText">Loading stations…</span>
-                    <span class="debug-separator">|</span>
-                    <button type="button" class="debug-clear" id="debugClear">clear</button>
-                    <span class="debug-command">scripts/api.sh debug-off</span>
-                </div>
-
-                <div class="map-corner">
-                    <div class="dev-footer" id="devFooter" hidden>
-                        <div class="dev-actions">
-                            <button type="button" class="dev-toggle" id="devToggle">Dev login</button>
-                            <button type="button" class="dev-toggle" id="adminOpen" hidden>Admin panel</button>
-                        </div>
-                        <form class="dev-login" id="devLoginForm" hidden>
-                            <input type="password" class="panel-input" id="devToken" placeholder="Admin token"
-                                   aria-label="Admin token" autocomplete="current-password" required>
-                            <button type="submit" class="dev-toggle">Log in</button>
-                        </form>
-                        <div class="dev-error" id="devError" role="alert" hidden></div>
+                <div class="board-field board-changes">
+                    <span class="board-label" id="transferLabel" data-i18n="board.changes">Changes</span>
+                    <div class="stepper" title="0 = direct trains only" data-i18n-title="board.directOnly">
+                        <button type="button" class="stepper-btn" id="transferMinus" aria-label="Fewer changes"
+                                data-i18n-aria-label="board.fewerChanges">−</button>
+                        <input type="number" id="transferInput" class="stepper-value" step="1"
+                               aria-labelledby="transferLabel" aria-describedby="transferHint">
+                        <button type="button" class="stepper-btn" id="transferPlus" aria-label="More changes"
+                                data-i18n-aria-label="board.moreChanges">+</button>
                     </div>
-                    <div class="map-key" id="mapKey" data-i18n-title="mapKey.untimedHint" hidden
-                         title="In OpenStreetMap, but none of the timetables used here covers it">
-                        <span class="map-key-untimed" aria-hidden="true"></span>
-                        <span data-i18n="mapKey.untimed">Rail line without timetable</span>
+                    <span id="transferHint" data-i18n="board.directOnly" hidden>0 = direct trains only</span>
+                </div>
+
+                <div class="board-field board-maxtime">
+                    <label class="board-label" for="maxJourneyTime" data-i18n="board.maxJourney">Max journey</label>
+                    <div class="board-maxtime-row">
+                        <input type="number" id="maxJourneyTime" class="board-value" placeholder="any"
+                               step="0.5" title="Leave empty for no time limit" data-i18n-placeholder="board.anyTime"
+                               data-i18n-title="board.noTimeLimit">
+                        <span class="board-unit" data-i18n="board.hoursUnit">h</span>
                     </div>
                 </div>
-            </div>
 
-            <section class="journey" id="stationDetails" aria-label="Connection details"
-                 data-i18n-aria-label="journey.panel" hidden>
-                <div class="journey-head">
-                    <button type="button" class="journey-back" id="stationDetailsBack" aria-label="Back to the list of stations"
-                            data-i18n-aria-label="journey.backLabel" hidden>
-                        <span data-icon="arrow-left"></span><span data-i18n="journey.back">List</span>
+                <div class="board-field board-network">
+                    <button type="button" class="board-options-toggle" id="networkToggle"
+                            aria-expanded="false" aria-controls="networkPanel">
+                        <span class="board-label" id="networkLabel" data-i18n="board.network">Network</span>
+                        <span class="board-value"><span id="networkValue" data-i18n="board.networkLive">Live</span>
+                            <span class="board-caret">▾</span></span>
                     </button>
-                    <div class="journey-eyebrow" id="stationDetailsEyebrow" data-i18n="journey.eyebrow">Connection</div>
-                    <button type="button" class="board-close" id="stationDetailsClose" aria-label="Close connection details"
-                        data-i18n-aria-label="journey.close">×</button>
-                </div>
-                <div class="result-list" id="resultList" hidden>
-                    <div class="result-list-controls">
-                        <label class="result-filter">
-                            <span data-icon="search"></span>
-                            <input type="text" id="resultFilter" autocomplete="off" spellcheck="false"
-                                   placeholder="Station or country" data-i18n-placeholder="resultList.filter"
-                                   aria-label="Filter by station or country" data-i18n-aria-label="resultList.filterLabel">
-                        </label>
-                        <div class="result-sort" role="group" aria-labelledby="resultSortLabel">
-                            <span class="board-label" id="resultSortLabel" data-i18n="resultList.sortBy">Sort by</span>
-                            <button type="button" class="result-sort-btn" data-sort="time" aria-pressed="true"
-                                    data-i18n="resultList.sortTime">Journey time</button>
-                            <button type="button" class="result-sort-btn" data-sort="changes" aria-pressed="false"
-                                    data-i18n="resultList.sortChanges">Changes</button>
+                    <div id="networkPanel" class="options-panel" hidden>
+                        <fieldset class="panel-modes" aria-labelledby="networkLabel">
+                            <label class="panel-check panel-mode">
+                                <input type="radio" name="networkMode" value="live" checked aria-describedby="liveHint">
+                                <span><span data-i18n="options.live">Live</span>
+                                    <span class="panel-mode-hint" id="liveHint" data-i18n="options.liveHint">Current timetables: what you can book</span></span>
+                            </label>
+                            <label class="panel-check panel-mode">
+                                <input type="radio" name="networkMode" value="theoretical" aria-describedby="theoreticalHint">
+                                <span><span data-i18n="options.theoretical">Theoretical network</span>
+                                    <span class="panel-mode-hint" id="theoreticalHint" data-i18n="options.theoreticalHint">Adds expired timetables: where the network reaches in principle, not what you can book</span></span>
+                            </label>
+                            <label class="panel-check panel-mode">
+                                <input type="radio" name="networkMode" value="network" aria-describedby="networkHint">
+                                <span><span data-i18n="options.network">Network reach</span>
+                                    <span class="panel-mode-hint" id="networkHint" data-i18n="options.networkHint">Every line, without times: where the tracks connect, not whether a train runs</span></span>
+                            </label>
+                        </fieldset>
+                        <div class="panel-group">
+                            <hr class="panel-rule">
+                            <label class="panel-check panel-mode" id="wholeTimetableLabel">
+                                <input type="checkbox" id="wholeTimetable" aria-describedby="wholeTimetableHint wholeTimetableUnused">
+                                <span><span data-i18n="options.wholeTimetable">Search the whole timetable</span>
+                                    <span class="panel-mode-hint" id="wholeTimetableHint" data-i18n="options.wholeTimetableHint">Also trains that only run later than the next 4 weeks. Slower</span>
+                                    <span class="panel-mode-hint" id="wholeTimetableUnused" data-i18n="options.wholeTimetableUnused" hidden>Network reach has no times, so the timetable horizon doesn't apply</span></span>
+                            </label>
                         </div>
-                        <div class="result-list-count board-label" id="resultListCount" aria-live="polite"></div>
                     </div>
-                    <div id="resultListRows"></div>
-                    <button type="button" class="result-more" id="resultListMore" hidden></button>
                 </div>
-                <div id="stationDetailsBody"></div>
-            </section>
-        </main>
 
-        <!-- Hidden until about.js moves it to the map's buttons, so it doesn't flash at the page's foot -->
-        <button type="button" class="about-open" id="aboutOpen" aria-label="About the data"
-                data-i18n-aria-label="about.open"
-                aria-haspopup="dialog" hidden><span data-icon="info"></span></button>
+                <div class="board-field board-options">
+                    <button type="button" class="board-options-toggle" id="optionsToggle"
+                            aria-expanded="false" aria-controls="optionsPanel">
+                        <span class="board-label" data-i18n="board.waitAtChanges">Wait at changes</span>
+                        <span class="board-value"><span id="transferTimeToggleHint"></span>
+                            <span class="board-caret">▾</span></span>
+                    </button>
+                    <div id="optionsPanel" class="options-panel" hidden>
+                        <p class="panel-muted" id="waitUnused" data-i18n="options.waitUnused" hidden>Network reach ignores waits at changes</p>
+                        <div class="panel-group" id="waitSettings">
+                            <div class="panel-row">
+                                <span class="panel-title" data-i18n="options.limitWait">Limit wait at changes</span>
+                                <button type="button" class="toggle is-on" id="transferTimeToggle"
+                                        role="switch" aria-checked="true" aria-label="Limit transfer wait time"
+                                        data-i18n-aria-label="options.limitWaitSwitch"></button>
+                            </div>
+                            <div class="panel-range" id="transferTimeInputWrap">
+                                <label class="panel-range-field">
+                                    <span class="board-label" data-i18n="options.min">Min</span>
+                                    <input type="number" id="minTransferTime" class="panel-input" step="1">
+                                </label>
+                                <span class="panel-muted">–</span>
+                                <label class="panel-range-field">
+                                    <span class="board-label" data-i18n="options.max">Max</span>
+                                    <input type="number" id="maxTransferTime" class="panel-input" step="1">
+                                </label>
+                                <span class="panel-muted" data-i18n="options.minutesUnit">min</span>
+                            </div>
+                            <p class="panel-error" id="transferTimeError" role="alert" data-i18n="options.waitRangeError" hidden>Min wait must not be above max wait</p>
+                        </div>
+                        <hr class="panel-rule">
+                        <label class="panel-check">
+                            <input type="checkbox" id="showMergedZones">
+                            <span data-i18n="options.areas">Show reach as areas</span>
+                        </label>
+                    </div>
+                </div>
 
-        <!-- Hidden until theme.js moves it to the map's buttons -->
-        <button type="button" id="themeToggle" hidden></button>
+                <!-- On phones, in place of the form once a search has reached stations (#468, search-fold.js) -->
+                <button type="button" class="board-summary" id="searchSummary" aria-expanded="false">
+                    <span class="board-summary-name" id="searchSummaryName"></span>
+                    <span class="board-summary-details" id="searchSummaryDetails"></span>
+                </button>
 
-        <!-- Hidden until language.js moves it to the map's buttons and lists the languages in the menu -->
-        <div class="language-pick" id="languagePicker" hidden>
-            <button type="button" id="languageToggle" aria-expanded="false" aria-controls="languageMenu"
-                    aria-label="Language" title="Language" data-i18n-aria-label="language.pick"
-                    data-i18n-title="language.pick"><span data-icon="languages"></span></button>
-            <div class="language-menu" id="languageMenu" hidden>
-                <div class="board-label" data-i18n="language.pick">Language</div>
-                <div id="languageOptions"></div>
-            </div>
+                <button type="button" class="board-count" id="resultsSection" aria-controls="stationDetails" disabled>
+                    <span class="board-count-row">
+                        <b id="reachableCount" class="board-digits">—</b>
+                        <span class="board-count-unit" id="reachableUnit" data-i18n="board.stations">stations</span>
+                        <span class="board-count-icon" data-icon="list"></span>
+                    </span>
+                    <span class="board-label" id="maxTransfersUsed"></span>
+                </button>
+
+                <button class="board-go" id="calculateBtn" disabled>
+                    <span class="btn-label btn-go" data-i18n="board.go">Go</span>
+                    <span class="btn-label btn-pick" data-i18n="board.pickStationFirst">Pick a station first</span>
+                    <span class="btn-busy"><span class="spinner spinner-small"></span><span data-i18n="board.stop">Stop</span></span>
+                </button>
+            </header>
+
+            <main class="board-main">
+                <div class="map-area">
+                    <!-- Until the map is drawn over it (#420) -->
+                    <div class="map-loading" id="mapLoading" data-i18n="map.loading">Loading the map…</div>
+                    <div id="map"></div>
+
+                    <!-- On phones, the language, theme and info buttons under the zoom buttons -->
+                    <div class="page-tools"></div>
+
+                    <div class="map-notices">
+                        <!-- Without a map: what it would have shown is listed -->
+                        <div class="notice map-notice" id="mapNotice" role="status" hidden>
+                            <p data-i18n="map.unavailable">The map can't be shown right now. Reached stations are listed
+                                instead.</p>
+                            <div class="map-notice-actions">
+                                <a href="legal.html" data-i18n-href="about.legalPage"
+                                    data-i18n="map.legal">Legal notice &amp; privacy</a>
+                            </div>
+                        </div>
+                        <div class="notice" id="updatingNotice" role="status" data-i18n="notice.updating" hidden>
+                            Updating timetables. Search works again in a moment.
+                        </div>
+                        <div class="notice" id="statusMessage" role="status" hidden></div>
+                        <div class="notice click-hint" id="clickHint" role="status" hidden>
+                            <p>
+                                <span class="click-hint-mouse" data-i18n="clickHint.click">Click a station to see how to get there.</span>
+                                <span class="click-hint-touch" data-i18n="clickHint.tap">Tap a station to see how to get there.</span>
+                            </p>
+                            <button type="button" class="board-close" id="clickHintClose" aria-label="Dismiss hint"
+                                    data-i18n-aria-label="clickHint.dismiss">×</button>
+                        </div>
+                    </div>
+
+                    <div id="loadingOverlay">
+                        <div class="loading-pulse"></div>
+                        <div class="loading-text" data-i18n="loading.calculating">Calculating…</div>
+                        <div class="loading-count" id="loadingCount"></div>
+                        <div class="spinner"></div>
+                    </div>
+
+                    <div class="debug-banner" id="debugBanner" hidden>
+                        <span><span data-icon="bug"></span> DEBUG MODE</span>
+                        <span id="debugBannerText">Loading stations…</span>
+                        <span class="debug-separator">|</span>
+                        <button type="button" class="debug-clear" id="debugClear">clear</button>
+                        <span class="debug-command">scripts/api.sh debug-off</span>
+                    </div>
+
+                    <div class="map-corner">
+                        <div class="dev-footer" id="devFooter" hidden>
+                            <div class="dev-actions">
+                                <button type="button" class="dev-toggle" id="devToggle">Dev login</button>
+                                <button type="button" class="dev-toggle" id="adminOpen" hidden>Admin panel</button>
+                            </div>
+                            <form class="dev-login" id="devLoginForm" hidden>
+                                <input type="password" class="panel-input" id="devToken" placeholder="Admin token"
+                                       aria-label="Admin token" autocomplete="current-password" required>
+                                <button type="submit" class="dev-toggle">Log in</button>
+                            </form>
+                            <div class="dev-error" id="devError" role="alert" hidden></div>
+                        </div>
+                        <div class="map-key" id="mapKey" data-i18n-title="mapKey.untimedHint" hidden
+                             title="In OpenStreetMap, but none of the timetables used here covers it">
+                            <span class="map-key-untimed" aria-hidden="true"></span>
+                            <span data-i18n="mapKey.untimed">Rail line without timetable</span>
+                        </div>
+                    </div>
+                </div>
+
+                <section class="journey" id="stationDetails" aria-label="Connection details"
+                     data-i18n-aria-label="journey.panel" hidden>
+                    <div class="journey-head">
+                        <button type="button" class="journey-back" id="stationDetailsBack" aria-label="Back to the list of stations"
+                                data-i18n-aria-label="journey.backLabel" hidden>
+                            <span data-icon="arrow-left"></span><span data-i18n="journey.back">List</span>
+                        </button>
+                        <div class="journey-eyebrow" id="stationDetailsEyebrow" data-i18n="journey.eyebrow">Connection</div>
+                        <button type="button" class="board-close" id="stationDetailsClose" aria-label="Close connection details"
+                            data-i18n-aria-label="journey.close">×</button>
+                    </div>
+                    <div class="result-list" id="resultList" hidden>
+                        <div class="result-list-controls">
+                            <label class="result-filter">
+                                <span data-icon="search"></span>
+                                <input type="text" id="resultFilter" autocomplete="off" spellcheck="false"
+                                       placeholder="Station or country" data-i18n-placeholder="resultList.filter"
+                                       aria-label="Filter by station or country" data-i18n-aria-label="resultList.filterLabel">
+                            </label>
+                            <div class="result-sort" role="group" aria-labelledby="resultSortLabel">
+                                <span class="board-label" id="resultSortLabel" data-i18n="resultList.sortBy">Sort by</span>
+                                <button type="button" class="result-sort-btn" data-sort="time" aria-pressed="true"
+                                        data-i18n="resultList.sortTime">Journey time</button>
+                                <button type="button" class="result-sort-btn" data-sort="changes" aria-pressed="false"
+                                        data-i18n="resultList.sortChanges">Changes</button>
+                            </div>
+                            <div class="result-list-count board-label" id="resultListCount" aria-live="polite"></div>
+                        </div>
+                        <div id="resultListRows"></div>
+                        <button type="button" class="result-more" id="resultListMore" hidden></button>
+                    </div>
+                    <div id="stationDetailsBody"></div>
+                </section>
+            </main>
+        </div>
+
+        <div class="page" data-page="landscape" inert>
+            <header class="board-bar landscape-bar">
+                <div class="board-field board-from">
+                    <label class="board-label" for="landscapeStation" data-i18n="landscape.find">Station</label>
+                    <div class="board-from-row">
+                        <span class="board-from-icon" data-icon="search"></span>
+                        <input type="text" id="landscapeStation" class="board-value station-search-input"
+                               placeholder="Search a station" data-i18n-placeholder="board.searchPlaceholder"
+                               autocomplete="off" maxlength="100" role="combobox" aria-expanded="false"
+                               aria-autocomplete="list" aria-controls="landscapeStationList" disabled>
+                    </div>
+                    <div id="landscapeResults" class="station-results"></div>
+                </div>
+
+                <div class="board-field board-height">
+                    <label class="board-label" for="landscapeSlider" data-i18n="landscape.height">Mountain height</label>
+                    <input type="range" class="landscape-height" id="landscapeSlider" min="0" max="3" step="0.1" value="1"
+                           disabled>
+                </div>
+
+                <div class="board-count page-count">
+                    <span class="board-count-row">
+                        <b id="landscapeCount" class="board-digits">—</b>
+                        <span class="board-count-unit" id="landscapeCountUnit" data-i18n="board.stations">stations</span>
+                    </span>
+                </div>
+
+                <button type="button" class="board-go" id="landscapeWhole" data-i18n="landscape.whole" disabled>
+                    Whole map
+                </button>
+            </header>
+
+            <main class="board-main landscape-view">
+                <div class="landscape-stage" id="landscapeStage"></div>
+                <div class="landscape-key">
+                    <div class="landscape-card">
+                        <div class="board-label" id="landscapeScaleLabel" data-i18n="landscape.scale">Trains per day</div>
+                        <ol class="landscape-scale" id="landscapeScale" aria-labelledby="landscapeScaleLabel"></ol>
+                        <details class="landscape-about">
+                            <summary data-i18n="landscape.about">About this map</summary>
+                            <p data-i18n="landscape.aboutScope">It covers Europe and shows only trains in current
+                                timetables. A country whose timetable has run out is flat.</p>
+                            <p data-i18n="landscape.aboutCounts">Some counts are known to be off: Paris is too low without
+                                its suburban trains, and some trains across a border count twice.</p>
+                        </details>
+                    </div>
+                    <div class="notice" id="landscapeMessage" role="status" hidden></div>
+                </div>
+                <div class="page-tools"></div>
+                <!-- The map's attribution holds it too, once there is a map -->
+                <a class="landscape-legal" href="legal.html" data-i18n-href="about.legalPage"
+                   data-i18n="map.legal">Legal notice &amp; privacy</a>
+            </main>
+        </div>
+
+        <div class="page" data-page="graph" inert>
+            <header class="board-bar graph-bar">
+                <div class="board-field board-from">
+                    <label class="board-label" for="graphStation" data-i18n="graph.find">Station</label>
+                    <div class="board-from-row">
+                        <span class="board-from-icon" data-icon="search"></span>
+                        <input type="text" id="graphStation" class="board-value station-search-input"
+                               placeholder="Search a station" data-i18n-placeholder="board.searchPlaceholder"
+                               autocomplete="off" maxlength="100" role="combobox" aria-expanded="false"
+                               aria-autocomplete="list" aria-controls="graphStationList">
+                        <small id="graphCountry" class="board-country"></small>
+                    </div>
+                    <div id="graphResults" class="station-results"></div>
+                </div>
+
+                <div class="board-field board-changes">
+                    <span class="board-label" id="graphDepthLabel" data-i18n="graph.linksAway">Links away</span>
+                    <div class="stepper">
+                        <button type="button" class="stepper-btn" id="graphDepthMinus" aria-label="Fewer links away"
+                                data-i18n-aria-label="graph.fewerLinks">−</button>
+                        <input type="number" id="graphDepth" class="stepper-value" min="1" step="1"
+                               aria-labelledby="graphDepthLabel">
+                        <button type="button" class="stepper-btn" id="graphDepthPlus" aria-label="More links away"
+                                data-i18n-aria-label="graph.moreLinks">+</button>
+                    </div>
+                </div>
+
+                <div class="board-count page-count">
+                    <span class="board-count-row">
+                        <b id="graphCount" class="board-digits">—</b>
+                        <span class="board-count-unit" id="graphCountUnit" data-i18n="board.stations">stations</span>
+                    </span>
+                </div>
+            </header>
+
+            <main class="board-main graph-view">
+                <canvas class="graph-canvas" id="graphCanvas" role="img"
+                        data-i18n-aria-label="graph.canvas"></canvas>
+                <div class="page-tools">
+                    <!-- Shown after the dev login, for checking the data (#469) -->
+                    <div class="dev-footer" id="graphFeedsBox" hidden>
+                        <button type="button" class="dev-toggle" id="graphFeeds" aria-pressed="false">Colour by feed</button>
+                    </div>
+                </div>
+                <div class="notice graph-message" id="graphMessage" role="status" hidden></div>
+                <div class="graph-footer" id="graphFooter">
+                    <div class="graph-about">
+                        <ul class="graph-legend" id="graphLegend" data-i18n-aria-label="graph.countries"></ul>
+                        <div class="graph-caption" id="graphCaption" role="status"></div>
+                    </div>
+                    <a class="graph-legal" href="legal.html" data-i18n-href="about.legalPage"
+                       data-i18n="map.legal">Legal notice &amp; privacy</a>
+                </div>
+            </main>
         </div>
 
         <dialog class="about-panel" id="aboutPanel" aria-labelledby="aboutTitle">
@@ -571,8 +707,6 @@
                 <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-tab="alerts">Alerts</button>
                 <button type="button" class="dialog-tab" role="tab" aria-selected="false"
                     data-tab="stations">Stations</button>
-                <button type="button" class="dialog-tab" role="tab" aria-selected="false"
-                    data-tab="network">Network</button>
             </div>
             <section class="admin-view" data-view="tools" role="tabpanel">
                 <div class="admin-group">
@@ -676,71 +810,6 @@
                         </thead>
                         <tbody id="sanityFlagRows"></tbody>
                     </table>
-                </div>
-            </section>
-            <section class="admin-view admin-network-view" id="networkGraphView" data-view="network" role="tabpanel"
-                hidden>
-                <div class="admin-buttons" role="group" aria-label="View of the network">
-                    <button type="button" class="admin-btn" data-network-view="graph"
-                        aria-pressed="true">Graph</button>
-                    <button type="button" class="admin-btn" data-network-view="landscape"
-                        aria-pressed="false">Landscape</button>
-                    <button type="button" class="admin-btn" id="networkGraphFullscreen">Fullscreen</button>
-                </div>
-                <div class="network-pane" data-network-pane="graph">
-                    <form class="admin-buttons network-graph-controls" id="networkGraphForm">
-                        <div class="network-graph-search">
-                            <div class="board-from-row">
-                                <span class="board-from-icon" data-icon="search"></span>
-                                <input type="text" class="station-search-input" id="networkGraphStation"
-                                    placeholder="Search a station" autocomplete="off" aria-label="Station in the centre">
-                                <button type="button" class="network-graph-clear" id="networkGraphClear" hidden
-                                    aria-label="Back to the whole network" title="Back to the whole network"><span
-                                    data-icon="x"></span></button>
-                            </div>
-                            <div class="station-results" id="networkGraphResults"></div>
-                        </div>
-                        <label class="network-graph-depth">Links away
-                            <input type="number" class="panel-input" id="networkGraphDepth" min="1" max="1000" value="3">
-                        </label>
-                        <button type="submit" class="admin-btn">Show</button>
-                        <button type="button" class="admin-btn" id="networkGraphWhole">Whole network</button>
-                        <button type="button" class="admin-btn" id="networkGraphFit">Fit</button>
-                        <button type="button" class="admin-btn" id="networkGraphRefresh">Reload data</button>
-                    </form>
-                    <div class="feed-summary" id="networkGraphStatus" role="status">Open this tab to load the graph.</div>
-                    <p class="network-graph-hint">Each dot is a station, each line links two stations a train runs between
-                        without stopping. Positions come from the links alone, not from geography; separate parts of the
-                        network lie apart in rows, largest first. Colours are the timetable feeds, bigger dots have more
-                        links. Click a station to see its neighbourhood, × or "Whole network" to go back. Drag to pan, use
-                        the mouse wheel to zoom, closer in for names.</p>
-                    <div class="network-graph-stage">
-                        <canvas class="network-graph-canvas" id="networkGraphCanvas" aria-label="Rail network station graph"
-                                tabindex="0"></canvas>
-                        <ul class="network-graph-legend" id="networkGraphLegend" aria-label="Timetable feeds"></ul>
-                        <div class="network-graph-hover" id="networkGraphHover" role="status">Hover over a station for
-                            details.</div>
-                    </div>
-                </div>
-                <div class="network-pane" data-network-pane="landscape" hidden>
-                    <div class="admin-buttons network-graph-controls">
-                        <label class="network-graph-depth">Height
-                            <input type="range" class="landscape-height" id="landscapeHeight" min="0" max="3" step="0.1"
-                                value="1">
-                        </label>
-                        <button type="button" class="admin-btn" id="landscapeHome">Reset view</button>
-                        <button type="button" class="admin-btn" id="landscapeRefresh">Reload data</button>
-                    </div>
-                    <div class="feed-summary" id="landscapeStatus" role="status"></div>
-                    <p class="network-graph-hint">Peaks are stations, ridges are the tracks between them: four times the
-                        trains is twice the height. Between two stops a train is drawn on its likely route. The mountains
-                        grow as the map zooms out, so compare heights within one zoom level only. Countries whose
-                        timetable has expired are flat. Drag to pan, drag with the right button to tilt and turn.</p>
-                    <div class="network-graph-stage">
-                        <div class="landscape-map" id="landscapeMap"></div>
-                        <ul class="network-graph-legend" id="landscapeLegend" aria-label="Trains per average day"
-                            hidden></ul>
-                    </div>
                 </div>
             </section>
         </dialog>

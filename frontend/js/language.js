@@ -1,8 +1,7 @@
 // Puts the interface language (i18n.js) on the page: picked at start from the stored choice or the browser's
-// languages, written into the [data-i18n] markup, and offered in the menu of the map's language button, which reloads
+// languages, written into the [data-i18n] markup, and offered in the menu of the language button, which reloads
 // the page in the picked language rather than redrawing every text a module has already written.
 import { CATALOGUES, getLanguage, pickLanguage, regionName, setLanguage, t } from './i18n.js';
-import { addMapButton } from './map.js';
 import { icon } from './icons.js';
 import { initDropdown } from './dropdown.js';
 import { readStored, store } from './util.js';
@@ -21,14 +20,11 @@ export function applyInitialLanguage() {
     document.documentElement.classList.remove('is-untranslated');
 }
 
-/** Adds the picker to the map controls. */
 export function initLanguagePicker() {
     const picker = document.getElementById('languagePicker');
     const toggle = document.getElementById('languageToggle');
     const menu = document.getElementById('languageMenu');
     document.getElementById('languageOptions').replaceChildren(...Object.keys(CATALOGUES).map(languageOption));
-    addMapButton(picker);
-    picker.hidden = false;
     initDropdown(picker, toggle, menu);
 }
 
@@ -48,7 +44,7 @@ function languageOption(language) {
     option.addEventListener('click', () => {
         if (language === getLanguage()) return;
         store(STORAGE_KEY, language);
-        // The URL holds the last search (deep-link.js), so the reloaded page shows it again
+        // The URL holds the shown page's state (page-address.js), so the reloaded page shows it again
         location.reload();
     });
     return option;

@@ -2,10 +2,10 @@
 // form works, and the calls to the map made meanwhile, so a search and its list don't wait for it.
 
 // MapLibre's classes, for the other map modules once loadMapLibrary() has answered
-export let Map, Marker, Popup, LngLatBounds, NavigationControl;
+export let Map, Marker, Popup, LngLatBounds, NavigationControl, addProtocol;
 
 export async function loadMapLibrary() {
-    ({ Map, Marker, Popup, LngLatBounds, NavigationControl }
+    ({ Map, Marker, Popup, LngLatBounds, NavigationControl, addProtocol }
         = await import('../vendor/v2/maplibre-gl/maplibre-gl.mjs'));
 }
 
