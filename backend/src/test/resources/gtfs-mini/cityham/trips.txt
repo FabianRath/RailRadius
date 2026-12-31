@@ -1,0 +1,8 @@
+route_id,service_id,trip_id,trip_headsign
+R,ALL,CT1,Dale
+R,ALL,CT2,Dale
+R,ALL,CT3,Elm
+R,ALL,CT4,Fen
+R,ALL,CT5,Glen
+R,ALL,CT6,Cityham Harbour
+R,ALL,CT7,Elm

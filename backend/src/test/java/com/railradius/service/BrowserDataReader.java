@@ -12,9 +12,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /**
  * Reads a file of {@link BrowserDataFile} back, so the tests can check that every value comes back and search it. The
@@ -27,8 +29,12 @@ final class BrowserDataReader {
     private BrowserDataReader() {
     }
 
-    /** What a browser reads: the stations by store index, the store, and the notice. */
-    record BrowserData(List<Station> stations, TimetableStore store, String notice) {}
+    /**
+     * What a browser reads: the stations by store index, the cities a search can start from (#423) with their stations
+     * by index, the store, and the notice.
+     */
+    record BrowserData(List<Station> stations, Map<String, List<Integer>> cities, TimetableStore store,
+                       String notice) {}
 
     static BrowserData read(Path file) throws IOException {
         try (BinaryBlocks.Reader in = new BinaryBlocks.Reader(file, BrowserDataFile.FORMAT_VERSION)) {
@@ -39,6 +45,7 @@ final class BrowserDataReader {
     private static BrowserData read(BinaryBlocks.Reader in) throws IOException {
         String notice = new String(in.bytes(), StandardCharsets.UTF_8);
         List<Station> stations = readStations(in);
+        Map<String, List<Integer>> cities = readCities(in);
         int[] sequenceStopCounts = VarIntReader.numbers(in.bytes());
         int[] sequenceStations = readStationCodes(in.bytes());
         int[] tripSequence = VarIntReader.readNewOrKnown(in.bytes());
@@ -59,7 +66,7 @@ final class BrowserDataReader {
         TimetableStore store = TimetableStore.of(withoutTripNames(stationTable,
                 tripFirstEvent, evStation, times.evDepSec(), times.evArrSec(), access, dayPatterns,
                 tripDayPattern, tripQuality), regularDeparture, ends).withChangeTimes(changeTimes);
-        return new BrowserData(stations, store, notice);
+        return new BrowserData(stations, cities, store, notice);
     }
 
     private static List<Station> readStations(BinaryBlocks.Reader in) throws IOException {
@@ -79,6 +86,17 @@ final class BrowserDataReader {
                     .build());
         }
         return stations;
+    }
+
+    private static Map<String, List<Integer>> readCities(BinaryBlocks.Reader in) throws IOException {
+        List<String> ids = readTexts(in);
+        int[] sizes = VarIntReader.numbers(in.bytes());
+        Iterator<Integer> stations = Arrays.stream(VarIntReader.numbers(in.bytes())).iterator();
+        Map<String, List<Integer>> cities = new HashMap<>();
+        for (int city = 0; city < sizes.length; city++) {
+            cities.put(ids.get(city), Stream.generate(stations::next).limit(sizes[city]).toList());
+        }
+        return cities;
     }
 
     private static List<String> readFrontCoded(BinaryBlocks.Reader in) throws IOException {

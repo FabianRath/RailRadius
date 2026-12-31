@@ -1,0 +1,1608 @@
+# Cities a search can start from as a whole (#423, CityRules): from all the stations listed here at once.
+# Written by scripts/city-list.sh: don't edit it here, but scripts/city-list/by-hand.txt for a city whose
+# stations are to be chosen by hand, and exceptions.txt beside it.
+# Read at each start: a change here needs a new jar, not a new store. A feed may change a station's ID: the
+# search then finds it by moved-stations.tsv, and the data refresh's report names a station that is gone.
+# Format: city;ID;name as its stations are named, then its stations, the main one first: station;ID;name for
+# the reader.
+
+city;adelaide;Adelaide
+station;adelaide-metro:6665;Adelaide
+station;victoria.10:sa:rail:ADE;Adelaide
+
+city;akashi;Akashi
+station;japan:2854;Nishi-Akashi
+station;japan:10263;Sanyoakashi
+station;japan:2853;Akashi
+
+city;amagasaki;Amagasaki
+station;japan:2798;尼崎(ＪＲ)
+station;japan:10054;Amagasaki
+station;japan:10136;Tsukaguchi
+
+city;amsterdam;Amsterdam
+station;netherlands:stoparea:18188;Amsterdam Centraal
+station;netherlands:stoparea:18146;Amsterdam Zuid
+
+city;anaheim;Anaheim
+station;amtrak:ANA;Anaheim
+station;metrolink:171;Anaheim Canyon
+
+city;ankang;Ankang
+station;china:AKY;Ankang
+station;china:APY;Ankangxi
+
+city;anqing;Anqing
+station;china:AQH;Anqing
+station;china:AIU;Anqingxi
+
+city;anshan;Anshan
+station;china:AXT;Anshanxi
+station;china:AST;Anshan
+
+city;anshun;Anshun
+station;china:ASE;Anshunxi
+station;china:ASW;Anshun
+
+city;anyang;Anyang
+station;china:ADF;Anyangdong
+station;china:AYF;Anyang
+
+city;aomori;Aomori
+station;japan:544;Aomori
+station;japan:859;Shin-Aomori
+
+city;auckland;Auckland
+station;auckland:133-08da14b5;Waitemata
+station;auckland:135-b78afdd1;The Strand
+
+city;baishan;Baishan
+station;china:BDL;Baishandong
+station;china:HJL;Baishanshi
+
+city;baiyin;Baiyin
+station;china:BVJ;Baiyinnan
+station;china:BXJ;Baiyinxi
+
+city;baltimore;Baltimore
+station;amtrak:BAL;Baltimore Penn Station
+station;marc:12006;CAMDEN
+
+city;baoding;Baoding
+station;china:BMP;Baodingdong
+station;china:BDP;Baoding
+
+city;baoji;Baoji
+station;china:BBY;Baojinan
+station;china:BJY;Baoji
+
+city;barcelona;Barcelona
+station;spain:71801;Barcelona-Sants
+station;spain-cercanias:71802;Barcelona-Passeig de Gràcia
+station;spain-cercanias:78805;Barcelona Plaça de Catalunya
+station;spain-cercanias:79400;Barcelona Estació de França
+station;spain-fgc:PE;Barcelona - Plaça Espanya
+
+city;basel;Basel
+station;switzerland:8500010;Basel SBB
+station;germany:ch:1:sloid:90;Basel Bad Bf
+
+city;beijing;Beijing
+station;china:BXP;Beijingxi
+station;china:VNP;Beijingnan
+station;china:FTP;Beijingfengtai
+station;china:BJP;Beijing
+station;china:IFP;Beijingchaoyang
+station;china:VAP;Beijingbei
+
+city;bengbu;Bengbu
+station;china:BMH;Bengbunan
+station;china:BBH;Bengbu
+
+city;berlin;Berlin
+station;germany:de:11000:900003200;Berlin Hauptbahnhof
+station;germany:de:11000:900058101;Berlin Südkreuz
+station;germany:de:11000:900007102;Berlin Gesundbrunnen
+station;germany:de:11000:900120005;Berlin Ostbahnhof
+station;germany:de:11000:900120003;Berlin Ostkreuz
+station;germany:de:11000:900160004;Berlin Lichtenberg
+station;germany:de:11000:900029101;Berlin Spandau
+station;germany:de:11000:900023201;Berlin Zoologischer Garten
+
+city;bilbao;Bilbao
+station;spain-cercanias:13200;Bilbao-Intermod. Abando Indalecio Prieto
+station;spain-cercanias:05451;Bilbao la Concordia
+station;spain-euskotren:ES:Euskotren:StopPlace:2577:;Zazpikaleak/Casco Viejo-Bilbao
+
+city;birmingham;Birmingham
+station;great-britain:910GBHAMNWS;Birmingham New Street
+station;great-britain:910GBHAMMRS;Birmingham Moor Street
+station;great-britain:910GBHAMSNH;Birmingham Snow Hill
+
+city;bochum;Bochum
+station;germany:de:05911:5194;Bochum Hbf
+station;germany:de:05911:5418;Bochum Dahlhausen
+
+city;bonn;Bonn
+station;germany:de:05314:61101;Bonn Hbf
+station;germany:de:05314:65101;Bonn Beuel
+
+city;boston;Boston
+station;mbta:place-sstat;South Station
+station;mbta:place-north;North Station
+station;mbta:place-bbsta;Back Bay
+
+city;bozhou;Bozhou
+station;china:BNU;Bozhounan
+station;china:BZH;Bozhou
+
+city;bradford;Bradford
+station;great-britain:910GBRADIN;Bradford Interchange
+station;great-britain:910GBRADFS;Bradford Forster Square
+
+city;brampton;Brampton
+station;go-transit:BE;Bramalea
+station;via-rail:322;Brampton
+
+city;bratislava;Bratislava
+station;slovakia:5613206;Bratislava hl.st.
+station;slovakia:5614616;Bratislava-N.Mesto
+station;slovakia:5614576;Bratislava-Petržalka
+
+city;bruxelles;Bruxelles
+station;belgien:gs:nmbssncb:S8814001;Bruxelles-Midi
+station;belgien:gs:nmbssncb:S8813003;Bruxelles-Central
+station;belgien:gs:nmbssncb:S8812005;Bruxelles-Nord
+station;belgien:gs:nmbssncb:S8811304;Bruxelles-Luxembourg
+
+city;bucuresti;București
+station;romania:10017;București Nord Gr.A
+station;romania:80036;București Băneasa
+station;romania:10079;București Basarab
+station;romania:80074;București Obor
+
+city;budapest;Budapest
+station;hungary:267;Budapest-Keleti
+station;hungary:269;Budapest-Nyugati
+station;hungary:3639;Budapest-Déli
+station;hungary:3640;Budapest-Kelenföld
+
+city;busan;Busan
+station;south-korea:busan;Busan
+station;south-korea:bujeon;Bujeon
+
+city;cangzhou;Cangzhou
+station;china:COP;Cangzhou
+station;china:CBP;Cangzhouxi
+
+city;caoxian;Cao Xian
+station;china:CXK;Caoxian
+station;china:CCK;Caoxianxi
+
+city;casablanca;Casablanca
+station;morocco:200;Casa Voyageurs
+station;morocco:206;Casa Port
+station;morocco:191;Casa Oasis
+
+city;changchun;Changchun
+station;china:CCT;Changchun
+station;china:CRT;Changchunxi
+
+city;changsha;Changsha
+station;china:CWQ;Changshanan
+station;china:CSQ;Changsha
+
+city;changxing;Changxing
+station;china:CBH;Changxing
+station;china:CFH;Changxingnan
+
+city;changzhi;Changzhi
+station;china:CUF;Changzhidong
+station;china:CBF;Changzhibei
+
+city;changzhou;Changzhou
+station;china:CZH;Changzhou
+station;china:ESH;Changzhoubei
+
+city;chaohu;Chaohu
+station;china:GUH;Chaohudong
+station;china:CIH;Chaohu
+
+city;chengde;Chengde
+station;china:IVP;Chengdenan
+station;china:CDP;Chengde
+
+city;chengdu;Chengdu
+station;china:ICW;Chengdudong
+station;china:CEE;Chengdulongquanyi
+station;china:CMW;Chengduxi
+
+city;chenzhou;Chenzhou
+station;china:ICQ;Chenzhouxi
+station;china:CZQ;Chenzhou
+
+city;cheonan;Cheonan
+station;south-korea:cheonan;Cheonan
+station;south-korea:cheonan_asan;Cheonan-Asan
+
+city;chiba;Chiba
+station;japan:1636;Chiba
+station;japan:5840;Chibachuo
+station;japan:5264;Chiba New Town Chuo
+station;japan:1675;Soga
+
+city;chibi;Chibi
+station;china:CIN;Chibibei
+station;china:CBN;Chibi
+
+city;chicago;Chicago
+station;amtrak:CHI;Chicago Union Station
+station;metra:OTC;Chicago OTC
+station;metra:MILLENNIUM;Millennium Station
+station;metra:LSS;LaSalle Street
+
+city;chifeng;Chifeng
+station;china:CID;Chifeng
+station;china:CFD;Chifengnan
+
+city;chongqing;Chongqing
+station;china:CUW;Chongqingbei
+station;china:CXW;Chongqingxi
+station;china:COE;Chongqingdong
+
+city;chuzhou;Chuzhou
+station;china:CUH;Chuzhoubei
+station;china:CXH;Chuzhou
+
+city;daejeon;Daejeon
+station;south-korea:daejeon;Daejeon
+station;south-korea:seodaejeon;Seodaejeon
+
+city;dalian;Dalian
+station;china:DFT;Dalianbei
+station;china:DLT;Dalian
+
+city;danyang;Danyang
+station;china:DYH;Danyang
+station;china:EXH;Danyangbei
+
+city;daqing;Daqing
+station;china:RHX;Daqingxi
+station;china:LFX;Daqingdong
+
+city;datong;Datong
+station;china:DMV;Datongnan
+station;china:DTV;Datong
+
+city;dengzhou;Dengzhou
+station;china:DDF;Dengzhoudong
+station;china:DOF;Dengzhou
+
+city;denhaag;Den Haag
+station;netherlands:stoparea:18217;Den Haag Centraal
+station;netherlands:stoparea:17971;Den Haag HS
+
+city;dezhou;Dezhou
+station;china:DIP;Dezhoudong
+station;china:DZP;Dezhou
+
+city;dingzhou;Dingzhou
+station;china:DXP;Dingzhou
+station;china:DOP;Dingzhoudong
+
+city;dongguan;Dongguan
+station;china:RTQ;东莞
+station;china:IUQ;Humen
+station;china:WGQ;Dongguanxi
+
+city;dresden;Dresden
+station;germany:de:14612:28;Dresden Hauptbahnhof
+station;germany:de:14612:16;Dresden Bahnhof Neustadt
+
+city;dublin;Dublin
+station;ireland:8220IR0007;Connolly
+station;ireland:8220IR0132;Dublin Heuston
+station;ireland:8220IR0134;Dublin Pearse
+
+city;duyun;Duyun
+station;china:KJW;Duyundong
+station;china:RYW;Douyun
+
+city;fengcheng;Fengcheng
+station;china:FCG;Fengcheng
+station;china:FIG;Fengchengdong
+
+city;firenze;Firenze
+station;italy:IT::StopPlace:otherTRENITALIA:830006421;Firenze S.Maria Novella
+station;italy:IT::StopPlace:railTRENITALIA:830006900;Firenze Campo Marte
+station;italy:IT::StopPlace:otherTRENITALIA:830006420;Firenze Rifredi
+
+city;foshan;Foshan
+station;china:FOQ;Foshanxi
+station;china:FSQ;Foshan
+
+city;frankfurt;Frankfurt
+station;germany:de:06412:10;Frankfurt (Main) Hauptbahnhof
+station;germany:de:06412:912;Frankfurt (Main) Südbahnhof
+
+city;fuchu;Fuchu
+station;japan:5950;Bubaigawara
+station;japan:1912;Fuchuhommachi
+station;japan:5784;Shiraitodai
+
+city;fukuoka;Fukuoka
+station;japan:4102;Hakata
+station;japan:10630;Yakuin
+station;japan:4173;Meinohama
+station;japan:4151;Uminonakamichi
+station;japan:10689;Kaizuka
+
+city;funabashi;Funabashi
+station;japan:1630;Funabashi
+station;japan:5790;Keisei-Funabashi
+station;japan:1661;Minami-Funabashi
+
+city;fuxin;Fuxin
+station;china:FOT;Fuxin
+station;china:FXD;Fuxinnan
+
+city;fuyang;Fuyang
+station;china:FXU;Fuyangxi
+station;china:FYH;Fuyang
+
+city;fuzhou;Fuzhou
+station;china:FZS;Fuzhou
+station;china:FYS;Fuzhounan
+
+city;ganzhou;Ganzhou
+station;china:GOG;Ganzhouxi
+station;china:GZG;Ganzhou
+
+city;gaomi;Gaomi
+station;china:GMK;Gaomi
+station;china:GVK;Gaomibei
+
+city;gelsenkirchen;Gelsenkirchen
+station;germany:de:05513:5613;Gelsenkirchen Hbf
+station;germany:de:05513:7421;Gelsenkirchen Hassel
+station;germany:de:05513:6772;Gelsenkirchen Zoo
+
+city;genova;Genova
+station;italy:IT::StopPlace:otherTRENITALIA:830004702;Genova Brignole
+station;italy:IT::StopPlace:otherTRENITALIA:830004700;Genova Piazza Principe
+
+city;gifu;Gifu
+station;japan:8639;Meitetsugifu
+station;japan:2402;Gifu
+station;japan:2417;Gifu-Hashima
+
+city;glasgow;Glasgow
+station;great-britain:910GGLGC;Glasgow Central
+station;great-britain:910GGLGQHL;Glasgow Queen Street
+
+city;gongyi;Gongyi
+station;china:GYF;Gongyinan
+station;china:GXF;Gongyi
+
+city;goyang;Goyang
+station;south-korea:haengsin;Haengsin
+station;south-korea:wolleung;Wolleung
+
+city;guangzhou;Guangzhou
+station;china:IZQ;Guangzhounan
+station;china:GGQ;Guangzhoudong
+station;china:GBA;Guangzhoubaiyun
+station;china:GZQ;Guangzhou
+
+city;guilin;Guilin
+station;china:GBZ;Guilinbei
+station;china:GEZ;Guilinxi
+station;china:GLZ;Guilin
+
+city;guiyang;Guiyang
+station;china:KQW;Guiyangbei
+station;china:GIW;Guiyang
+station;china:KEW;Guiyangdong
+
+city;gwangju;Gwangju
+station;south-korea:gwangju_songjeong;Gwangju Songjeong
+station;south-korea:gwangju;Gwangju
+
+city;hachioji;Hachioji
+station;japan:1811;Hachioji
+station;japan:1813;Takao
+
+city;haidong;Haidong
+station;china:LVO;Haidong
+station;china:LDO;Ledu
+
+city;haikou;Haikou
+station;china:VUQ;Haikou
+station;china:HMQ;Haikoudong
+
+city;hamamatsu;Hamamatsu
+station;japan:2218;Hamamatsu
+station;japan:8558;Enshukomatsu
+
+city;hamburg;Hamburg
+station;germany:de:02000:10950;Hamburg Hbf
+station;germany:de:02000:8002553;Hamburg-Altona
+station;germany:de:02000:8002548;Hamburg Dammtor
+station;germany:de:02000:8000147;Hamburg-Harburg
+
+city;handan;Handan
+station;china:HPP;Handandong
+station;china:HDP;Handan
+
+city;hangzhou;Hangzhou
+station;china:HGH;Hangzhoudong
+station;china:HVU;Hangzhouxi
+station;china:HZH;Hangzhou
+station;china:XHH;Hangzhounan
+
+city;harbin;Harbin
+station;china:BAI;哈尔滨
+station;china:VAB;Haerbinxi
+station;china:VBB;Haerbindong
+
+city;hebi;Hebi
+station;china:HFF;Hebidong
+station;china:HAF;Hebi
+
+city;hefei;Hefei
+station;china:ENH;Hefeinan
+station;china:HBI;合肥
+
+city;hengshui;Hengshui
+station;china:HOI;Hengshuinan
+station;china:HSP;Hengshui
+station;china:IHP;Hengshuibei
+
+city;hengyang;Hengyang
+station;china:HVQ;Hengyangdong
+station;china:HYQ;Hengyang
+
+city;heyuan;Heyuan
+station;china:HEA;Heyuandong
+station;china:VIQ;Heyuan
+
+city;heze;Heze
+station;china:KDK;Hezedong
+station;china:HIK;Heze
+
+city;higashiosaka;Higashiosaka
+station;japan:9484;Fuse
+station;japan:2894;Tokuan
+station;japan:8219;ＪＲ河内永和
+
+city;himeji;Himeji
+station;japan:2863;Himeji
+station;japan:10286;Shikama
+
+city;huaian;Huai'an
+station;china:HAU;Huaiandong
+station;china:AUH;Huaian
+
+city;huaibei;Huaibei
+station;china:KBU;Huaibeixi
+station;china:HRH;Huaibei
+
+city;huaihua;Huaihua
+station;china:KAQ;Huaihuanan
+station;china:HHQ;Huaihua
+
+city;huainan;Huainan
+station;china:HNU;Huainannan
+station;china:HAH;Huainan
+station;china:HOH;Huainandong
+
+city;huanggang;Huanggang
+station;china:KAN;Huanggangdong
+station;china:KXN;Huanggangxi
+
+city;huangshan;Huangshan
+station;china:NYH;Huangshanbei
+station;china:HKH;Huangshan
+
+city;huangshi;Huangshi
+station;china:KSN;Huangshibei
+station;china:HSN;Huangshi
+
+city;huidong;Huidong
+station;china:KDA;Huidong
+station;china:KDQ;Huidongnan
+
+city;huizhou;Huizhou
+station;china:HUA;Huizhoubei
+station;china:HCQ;Huizhou
+station;china:KNA;Huizhounan
+
+city;huludao;Huludao
+station;china:HPD;Huludaobei
+station;china:HLD;Huludao
+
+city;huzhou;Huzhou
+station;china:VZH;Huzhou
+station;china:HKU;Huzhoudong
+
+city;iasi;Iași
+station;romania:60921;Iași
+station;romania:61016;Socola
+
+city;ibaraki;Ibaraki
+station;japan:2791;Ibaraki
+station;japan:10100;Ibarakishi
+
+city;ichikawa;Ichikawa
+station;japan:1626;Ichikawa
+station;japan:5808;Keisei-Yawata
+station;japan:1745;Ichikawaono
+
+city;ichinomiya;Ichinomiya
+station;japan:8629;Meitetsuichinomiya
+station;japan:2400;Owari-Ichinomiya
+
+city;istanbul;İstanbul
+station;turkey:1325;İstanbul(Söğütlüçeşme)
+station;turkey:992;İstanbul(Halkalı)
+station;turkey:1328;İstanbul(Bakırköy)
+station;turkey:48;İstanbul(Pendik)
+
+city;jakarta;Jakarta
+station;indonesia:MRI;Manggarai
+station;indonesia:THB;Tanah Abang
+station;indonesia:DU;Duri
+
+city;jian;Ji'an
+station;china:JIG;Jianxi
+station;china:VAG;Jian
+
+city;jiaozuo;Jiaozuo
+station;china:JOF;Jiaozuo
+station;china:JIF;Jiaozuoxi
+
+city;jiaxing;Jiaxing
+station;china:EPH;Jiaxingnan
+station;china:JXH;Jiaxing
+
+city;jiayuguan;Jiayuguan
+station;china:JBJ;Jiayuguannan
+station;china:JGJ;Jiayuguan
+
+city;jinan;Jinan
+station;china:JGK;Jinanxi
+station;china:EEI;济南
+station;china:MDK;Jinandong
+station;china:JAK;Daminghu
+
+city;jincheng;Jincheng
+station;china:JGF;Jinchengdong
+station;china:JCF;Jincheng
+
+city;jingdezhen;Jingdezhen
+station;china:JDG;Jingdezhenbei
+station;china:JCG;Jingdezhen
+
+city;jingmen;Jingmen
+station;china:MXN;Jingmenxi
+station;china:JMN;Jingmen
+
+city;jinhua;Jinhua
+station;china:JBH;Jinhua
+station;china:RNH;Jinhuanan
+
+city;jining;Jining
+station;china:MIK;Jiningbei
+station;china:JIK;Jining
+station;china:MNK;Jiningdong
+
+city;jinzhong;Jinzhong
+station;china:JZV;Jinzhong
+station;china:YCV;Yuci
+
+city;jinzhou;Jinzhou
+station;china:JOD;Jinzhounan
+station;china:JZD;Jinzhou
+station;china:JFT;Jinzhoubei
+
+city;jishou;Jishou
+station;china:JDA;Jishoudong
+station;china:JIQ;Jishou
+
+city;jiujiang;Jiujiang
+station;china:JJG;Jiujiang
+station;china:LSG;Lushan
+
+city;jiuquan;Jiuquan
+station;china:JNJ;Jiuquannan
+station;china:JQJ;Jiuquan
+
+city;jixi;Jixi
+station;china:JAB;Jixixi
+station;china:JXB;Jixi
+
+city;junan;Junan
+station;china:VNK;Junanbei
+station;china:JOK;Junan
+
+city;juye;Juye
+station;china:MYK;Juyebei
+station;china:JYK;Juye
+
+city;kaifeng;Kaifeng
+station;china:KFF;Kaifeng
+station;china:KBF;Kaifengbei
+
+city;kaili;Kaili
+station;china:QKW;Kailinan
+station;china:KLW;Kaili
+
+city;kakogawa;Kakogawa
+station;japan:2859;Kakogawa
+station;japan:10276;Onoenomatsu
+
+city;kanazawa;Kanazawa
+station;japan:2663;Kanazawa
+station;japan:9103;Shinnishikanazawa
+station;japan:9095;Mitsuya
+
+city;karlsruhe;Karlsruhe
+station;germany:de:08212:90;Karlsruhe Hauptbahnhof
+station;germany:de:08212:7;Karlsruhe Tullastraße/Alter Schlachthof
+station;germany:de:08212:39;Karlsruhe Mühlburger Tor (Kaiserallee)
+
+city;kashiwa;Kashiwa
+station;japan:1883;Kashiwa
+station;japan:8180;Kashiwanoha-Campus
+
+city;kasugai;Kasugai
+station;japan:6701;Kachigawa
+station;japan:8760;Kasugai
+
+city;kawagoe;Kawagoe
+station;japan:5511;Kawagoe
+station;japan:5760;Hon-Kawagoe
+
+city;kawasaki;Kawasaki
+station;japan:1757;Kawasaki
+station;japan:5855;Musashi-Kosugi
+station;japan:6034;Keikyu Kawasaki
+
+city;kirikkale;Kırıkkale
+station;turkey:168;Kırıkkale
+station;turkey:1346;Kırıkkale YHT
+
+city;kobe;Kobe
+station;japan:2808;Motomachi
+station;japan:2807;Sannomiya
+station;japan:10316;Shinkaichi
+station;japan:2816;Shin-Kobe
+station;japan:10077;Kobe-Sannomiya
+
+city;kobenhavn;København
+station;denmark:000008600626;København H
+station;denmark:000000001466;Hellerup
+
+city;koln;Köln
+station;germany:de:05315:11201;Köln Hbf
+station;germany:de:05315:11901;Köln Messe/Deutz
+
+city;koshigaya;Koshigaya
+station;japan:5528;Shin-Koshigaya
+station;japan:2049;Minami-Koshigaya
+
+city;kumamoto;Kumamoto
+station;japan:4446;Kumamoto
+station;japan:10801;Kitakumamoto
+
+city;kunming;Kunming
+station;china:KOM;Kunmingnan
+station;china:KMM;Kunming
+
+city;kunshan;Kunshan
+station;china:KNH;Kunshannan
+station;china:KSH;Kunshan
+
+city;kurashiki;Kurashiki
+station;japan:3452;Kurashiki
+station;japan:3506;Kimi
+
+city;kurume;Kurume
+station;japan:4113;Kurume
+station;japan:10655;Hanabatake
+
+city;kyoto;Kyoto
+station;japan:2784;Kyoto
+station;japan:10013;Demachiyanagi
+station;japan:10117;Kyoto-Kawaramachi
+
+city;laibin;Laibin
+station;china:UCZ;Laibinbei
+station;china:UBZ;Laibin
+
+city;laixi;Laixi
+station;china:LBK;Laixi
+station;china:LXK;Laixinan
+
+city;langfang;Langfang
+station;china:LJP;Langfang
+station;china:LFP;Guangyang
+station;china:LBI;Langfangbei
+
+city;lankao;Lankao
+station;china:LUF;Lankaonan
+station;china:LKF;Lankao
+
+city;lanzhou;Lanzhou
+station;china:LAJ;Lanzhouxi
+station;china:LZJ;Lanzhou
+
+city;leipzig;Leipzig
+station;germany:de:14713:10811::06_G;Leipzig Hbf
+station;germany:de:14713:10824::03;Leipzig Messe
+
+city;leiyang;Leiyang
+station;china:LPQ;Leiyangxi
+station;china:LYQ;Leiyang
+
+city;lhospitaletdellobregat;l'Hospitalet de Llobregat
+station;spain-cercanias:71708;Bellvitge - Gornal
+station;spain-cercanias:72305;L'Hospitalet de Llobregat
+
+city;liaocheng;Liaocheng
+station;china:VXK;Liaochengxi
+station;china:UCK;Liaocheng
+
+city;liling;Liling
+station;china:UKQ;Lilingdong
+station;china:LLG;醴陵
+
+city;lille;Lille
+station;france:StopArea:OCE87286005;Lille Flandres
+station;france:StopArea:OCE87223263;Lille Europe
+
+city;linfen;Linfen
+station;china:LXV;Linfenxi
+station;china:LFV;Linfen
+
+city;linqing;Linqing
+station;china:VVK;Linqingdong
+station;china:UQK;Linqing
+
+city;linyi;Linyi
+station;china:UMK;Linyibei
+station;china:LVK;Linyi
+station;china:UYK;Linyidong
+
+city;lisboa;Lisboa
+station;portugal:94_31039;Lisboa Oriente
+station;portugal:94_30007;Lisboa Santa Apolonia
+station;portugal:94_66050;Entrecampos
+station;portugal:94_66076;Sete Rios
+station;portugal:94_59006;Lisboa Rossio
+station;portugal:94_69005;Cais do Sodre
+
+city;liverpool;Liverpool
+station;great-britain:910GLVRPLSH;Liverpool Lime Street
+station;great-britain:910GLVRPLCH;Liverpool Central
+
+city;lodz;Łódź
+station;poland:46458;Łódź Fabryczna
+station;poland:46409;Łódź Widzew
+station;poland:46706;Łódź Kaliska
+station;poland:46565;Łódź Chojny
+
+city;london;London
+station;great-britain:910GSTPX;London St Pancras
+station;great-britain:910GKNGX;London Kings Cross
+station;great-britain:910GEUSTON;London Euston
+station;great-britain:910GPADTON;London Paddington
+station;great-britain:910GLIVST;London Liverpool Street
+station;great-britain:910GVICTRIA;London Victoria
+station;great-britain:910GLNDNBDC;London Bridge
+station;great-britain:910GWATRLMN;London Waterloo
+station;great-britain:910GMARYLBN;London Marylebone
+station;great-britain:910GCHRX;London Charing Cross
+station;great-britain:910GFENCHRS;London Fenchurch Street
+station;great-britain:910GCANONST;London Cannon Street
+station;great-britain:910GBLFR;London Blackfriars
+
+city;longchuan;Longchuan
+station;china:LCA;Longchuanxi
+station;china:LUQ;Longchuan
+
+city;loudi;Loudi
+station;china:UOQ;Loudinan
+station;china:LDQ;Loudi
+
+city;luohe;Luohe
+station;china:LBN;Luohexi
+station;china:LON;Luohe
+
+city;luoyang;Luoyang
+station;china:LLF;Luoyanglongmen
+station;china:LYF;Luoyang
+
+city;lyon;Lyon
+station;france:StopArea:OCE87723197;Lyon Part Dieu
+station;france:StopArea:OCE87722025;Lyon Perrache
+
+city;maanshan;Ma'anshan
+station;china:OMH;Maanshandong
+station;china:MAH;Maanshan
+
+city;macheng;Macheng
+station;china:MCN;Macheng
+station;china:MBN;Machengbei
+
+city;machida;Machida
+station;japan:5301;Machida
+station;japan:5932;Tsukushino
+
+city;madrid;Madrid
+station;spain:60000;Madrid-Puerta de Atocha-Almudena Grandes
+station;spain-cercanias:18000;Madrid-Atocha Cercanías
+station;spain:17000;Madrid-Chamartín-Clara Campoamor
+station;spain-cercanias:10000;Madrid-Príncipe Pío
+
+city;maebashi;Maebashi
+station;japan:1395;Shim-Maebashi
+station;japan:5127;Shinzokekkancenter
+
+city;malaga;Málaga
+station;spain-cercanias:54517;Málaga-Centro Alameda
+station;spain:54413;Málaga María Zambrano
+
+city;manchester;Manchester
+station;great-britain:910GMNCRPIC;Manchester Piccadilly
+station;great-britain:910GMNCRVIC;Manchester Victoria
+station;great-britain:910GMNCROXR;Manchester Oxford Road
+
+city;maoming;Maoming
+station;china:MDQ;Maoming
+station;china:MRQ;Maomingnan
+
+city;matsudo;Matsudo
+station;japan:1878;Matsudo
+station;japan:5257;Higashi-Matsudo
+station;japan:5267;Mabashi
+
+city;matsuyama;Matsuyama
+station;japan:3622;Matsuyama
+station;japan:10502;Matsuyama City Station
+
+city;meishan;Meishan
+station;china:IUW;Meishandong
+station;china:MSW;Meishan
+station;china:PPW;Pengshanbei
+station;china:PSW;Pengshan
+
+city;melbourne;Melbourne
+station;victoria.1:vic:rail:SSS;Melbourne (Southern Cross)
+station;victoria.1:vic:rail:FSY;Footscray
+
+city;miami;Miami
+station;amtrak:MIA;Miami Amtrak Station
+station;brightline:EKW;Miami
+
+city;milano;Milano
+station;italy:IT::StopPlace:otherTRENITALIA:830001700;Milano Centrale
+station;italy:IT::StopPlace:railTRENITALIA:830001645;Milano Porta Garibaldi
+station;italy-trenord:S01066;Milano Cadorna
+station;italy:IT::StopPlace:railTRENITALIA:830001820;Milano Rogoredo
+station;italy-trenord:S01701;Milano Lambrate
+
+city;montpellier;Montpellier
+station;france:StopArea:OCE87773002;Montpellier Saint-Roch
+station;france:StopArea:OCE87688887;Montpellier Sud de France
+
+city;montreal;Montréal
+station;via-rail:226;Montréal
+station;exo:MTL3A;Lucien-L'Allier
+
+city;munchen;München
+station;germany:de:09162:100;München Hbf
+station;germany:de:09162:5;München Ostbahnhof
+
+city;nagoya;Nagoya
+station;japan:2396;Nagoya
+station;japan:8615;Meitetsunagoya
+station;japan:9728;Kintetsunagoya
+
+city;nanchang;Nanchang
+station;china:NXG;Nanchangxi
+station;china:NCG;Nanchang
+station;china:NUG;Nanchangdong
+
+city;nanchong;Nanchong
+station;china:NCW;Nanchong
+station;china:NCE;Nanchongbei
+
+city;nanjing;Nanjing
+station;china:NKH;Nanjingnan
+station;china:NJH;Nanjing
+
+city;nanning;Nanning
+station;china:NFZ;Nanningdong
+station;china:NNZ;Nanning
+
+city;nanping;Nanping
+station;china:NOS;Nanpingshi
+station;china:JYS;Jianyang
+
+city;nantong;Nantong
+station;china:NXU;Nantongxi
+station;china:NUH;Nantong
+station;china:NWH;Nantongdong
+
+city;nanyang;Nanyang
+station;china:NOF;Nanyangdong
+station;china:NFF;Nanyang
+
+city;napoli;Napoli
+station;italy:IT::StopPlace:otherTRENITALIA:830009218;Napoli Centrale
+station;italy-eav:6003;Napoli P. Garibaldi
+station;italy-eav:6001;Napoli Porta Nolana
+station;italy-eav:6801;Napoli Montesanto
+
+city;nara;Nara
+station;japan:9559;Yamatosaidaiji
+station;japan:2981;Nara
+
+city;neijiang;Neijiang
+station;china:NKW;Neijiangbei
+station;china:NJW;Neijiang
+
+city;newcastle;Newcastle
+station;tfnsw:230310;Hamilton
+station;tfnsw:229210;Broadmeadow
+
+city;newyork;New York
+station;amtrak:NYP;New York Penn Station
+station;mta-metro-north:1;Grand Central
+station;mta-lirr:241;Atlantic Terminal
+
+city;nishinomiya;Nishinomiya
+station;japan:2801;西宮(ＪＲ)
+station;japan:10059;Koshien
+station;japan:2832;Nishinomiya-Najio
+station;japan:10138;Nishinomiyakitaguchi
+
+city;nurnberg;Nürnberg
+station;germany:de:09564:510;Nürnberg Hbf
+station;germany:de:09564:1335;Nürnberg Nordost
+
+city;okazaki;Okazaki
+station;japan:8592;Higashiokazaki
+station;japan:2388;Okazaki
+
+city;orlando;Orlando
+station;amtrak:ORL;Orlando
+station;brightline:MCO;Orlando
+
+city;osaka;Osaka
+station;japan:2796;Osaka
+station;japan:2815;Shin-Osaka
+station;japan:10046;Osaka-Umeda
+station;japan:9529;Osaka-Namba
+station;japan:9481;Osaka-Uehommachi
+station;japan:9589;Osakaabenobashi
+station;japan:9381;Namba
+station;japan:2993;Tennoji
+
+city;ostrava;Ostrava
+station;czechia:czptt:stop:CZ:34364;Ostrava hlavní nádraží
+station;czechia:czptt:stop:CZ:34434;Ostrava-Svinov
+
+city;otsu;Otsu
+station;japan:2782;Otsu
+station;japan:2919;Hieizan-Sakamoto
+station;japan:10024;Biwako-Hamaotsu
+
+city;paris;Paris
+station;france:StopArea:OCE87271007;Paris Gare du Nord
+station;france:StopArea:OCE87113001;Paris Est
+station;france:StopArea:OCE87686006;Paris Gare de Lyon
+station;france:StopArea:OCE87391003;Paris Montparnasse
+station;france:StopArea:OCE87547000;Paris Austerlitz
+station;france:StopArea:OCE87384008;Paris Saint-Lazare
+station;france:StopArea:OCE87686667;Paris Bercy Bourgogne - Pays d'Auvergne
+
+city;pingdingshan;Pingdingshan
+station;china:PDF;Pingdingshanxi
+station;china:PEN;Pingdingshan
+
+city;pingxiang;Pingxiang
+station;china:PBG;Pingxiangbei
+station;china:PXG;Pingxiang
+
+city;porto;Porto
+station;portugal:94_2006;Porto Campanha
+station;portugal:94_1008;Porto Sao Bento
+
+city;praha;Praha
+station;czechia:czptt:stop:CZ:57076;Praha hlavní nádraží
+station;czechia:czptt:stop:CZ:57236;Praha Masarykovo nádraží
+station;czechia:czptt:stop:CZ:57256;Praha-Holešovice
+station;czechia:czptt:stop:CZ:57226;Praha-Smíchov
+station;czechia:czptt:stop:CZ:57176;Praha-Libeň
+
+city;pyeongtaek;Pyeongtaek
+station;south-korea:pyeongtaek;Pyeongtaek
+station;south-korea:pyeongtaek_jije;Pyeongtaek Jije
+
+city;qichun;Qichun
+station;china:QCN;Qichunnan
+station;china:QRN;Qichun
+
+city;qihe;Qihe
+station;china:QIK;Qihe
+station;china:YEK;Yancheng
+
+city;qingdao;Qingdao
+station;china:KAI;青岛北
+station;china:QDK;Qingdao
+
+city;qinghe;Qinghe
+station;china:QQI;Qinghexi
+station;china:QYP;Qinghecheng
+
+city;qingyuan;Qingyuan
+station;china:QBQ;Qingyuan
+station;china:YTQ;源潭
+station;china:QCA;Qingcheng
+
+city;qingzhou;Qingzhou
+station;china:QZK;Qingzhoushi
+station;china:QOK;Qingzhoushibei
+
+city;qinhuangdao;Qinhuangdao
+station;china:QTP;Qinhuangdao
+station;china:SHD;Shanhaiguan
+
+city;qiqihar;Qiqihar
+station;china:QHX;Qiqihaer
+station;china:QNB;Qiqihaernan
+
+city;qitaihe;Qitaihe
+station;china:QXB;Qitaihexi
+station;china:QTB;Qitaihe
+
+city;quanzhou;Quanzhou
+station;china:QYS;Quanzhou
+station;china:QNS;Quanzhounan
+station;china:QRS;Quanzhoudong
+
+city;qujing;Qujing
+station;china:QBM;Qujingbei
+station;china:QJM;Qujing
+
+city;quzhou;Quzhou
+station;china:QEH;Quzhou
+station;china:QXU;Quzhouxi
+
+city;renqiu;Renqiu
+station;china:RQP;Renqiu
+station;china:RQI;Renqiuxi
+
+city;rizhao;Rizhao
+station;china:KZK;Rizhaoxi
+station;china:RZK;Rizhao
+
+city;roma;Roma
+station;italy:IT::StopPlace:otherTRENITALIA:830008409;Roma Termini
+station;italy:IT::StopPlace:otherTRENITALIA:830008217;Roma Tiburtina
+station;italy:IT::StopPlace:otherTRENITALIA:830008406;Roma Ostiense
+
+city;rugao;Rugao
+station;china:RNU;Rugaonan
+station;china:RBH;Rugao
+
+city;saitama;Saitama
+station;japan:5176;Omiya
+station;japan:1867;Musashi-Urawa
+
+city;sakai;Sakai
+station;japan:3079;Mikunigaoka
+station;japan:9391;Sakai
+station;japan:9449;Sakaihigashi
+
+city;sanmenxia;Sanmenxia
+station;china:SCF;Sanmenxianan
+station;china:SMF;Sanmenxia
+
+city;saopaulo;São Paulo
+station;brazil:18920;Palmeiras - Barra Funda
+station;brazil:18968;Hebraica - Rebouças
+station;brazil:1010053;Brás
+
+city;seoul;Seoul
+station;south-korea:seoul;Seoul
+station;south-korea:yongsan;Yongsan
+station;south-korea:cheongnyangni;Cheongnyangni
+station;south-korea:suseo;Suseo
+station;south-korea:yeongdeungpo;Yeongdeungpo
+
+city;shanghai;Shanghai
+station;china:AOH;Shanghaihongqiao
+station;china:SHH;Shanghai
+station;china:SNH;Shanghainan
+station;china:SXH;Shanghaixi
+
+city;shangluo;Shangluo
+station;china:OEY;Shangluoxi
+station;china:OLY;Shangluo
+station;china:SBY;Shangluobei
+
+city;shangqiu;Shangqiu
+station;china:SQF;Shangqiu
+station;china:SPF;商丘南
+
+city;shaoguan;Shaoguan
+station;china:SNQ;Shaoguan
+station;china:SGQ;Shaoguandong
+
+city;shaoxing;Shaoxing
+station;china:SLH;Shaoxingbei
+station;china:SOH;Shaoxing
+
+city;shengzhou;Shengzhou
+station;china:SKU;Shengzhouxinchang
+station;china:SEU;Shengzhoubei
+
+city;shenqiu;Shenqiu
+station;china:SKF;Shenqiubei
+station;china:SQN;Shenqiu
+
+city;shenyang;Shenyang
+station;china:SBT;Shenyangbei
+station;china:SYT;Shenyang
+
+city;shenzhen;Shenzhen
+station;china:IOQ;Shenzhenbei
+station;china:SZQ;Shenzhen
+station;china:BJQ;Shenzhendong
+station;china:IFQ;Shenzhenpingshan
+
+city;shijiazhuang;Shijiazhuang
+station;china:SJP;Shijiazhuang
+station;china:VVP;Shijiazhuangbei
+
+city;shiyan;Shiyan
+station;china:OUN;Shiyandong
+station;china:SNN;Shiyan
+
+city;shizuishan;Shizuishan
+station;china:OZJ;Shizuishan
+station;china:QQJ;Shizuishannan
+
+city;shuozhou;Shuozhou
+station;china:OZV;Shuozhoudong
+station;china:SUV;Shuozhou
+
+city;siping;Siping
+station;china:SPT;Siping
+station;china:PPT;Sipingdong
+
+city;sofia;София
+station;bulgaria:5200004;Централна гара София
+station;bulgaria:5200234;София Север
+
+city;southend;Southend
+station;great-britain:910GSTHVIC;Southend Victoria
+station;great-britain:910GSTHCENT;Southend Central
+
+city;stockholm;Stockholm
+station;sweden:740000001;Stockholm Centralstation
+station;sweden:740001617;Stockholm City
+station;sweden:740020750;Stockholm Östra
+
+city;suihua;Suihua
+station;china:SHB;Suihua
+station;china:SGB;Suihuanan
+
+city;suita;Suita
+station;japan:2794;吹田(ＪＲ)
+station;japan:11142;Minami-Suita
+station;japan:10125;Minamisenri
+
+city;suizhou;Suizhou
+station;china:ONN;Suizhounan
+station;china:SZN;Suizhou
+
+city;suzhou;Suzhou
+station;china:SZH;Suzhou
+station;china:OHH;Suzhoubei
+
+city;suzhou-cn;Suzhou
+station;china:OXH;Suzhou
+station;china:OZU;Suzhouxi
+
+city;taian;Tai'an
+station;china:TAK;泰山
+station;china:TMK;Taian
+
+city;taiyuan;Taiyuan
+station;china:TNV;Taiyuannan
+station;china:TYV;Taiyuan
+
+city;taizhou;Taizhou
+station;china:TZH;Taizhouxi
+station;china:TEU;Taizhou
+
+city;takamatsu;Takamatsu
+station;japan:3571;Takamatsu
+station;japan:10871;Kawaramachi
+
+city;takatsuki;Takatsuki
+station;japan:2789;Takatsuki
+station;japan:10103;Takatsukishi
+
+city;tangshan;Tangshan
+station;china:TSP;Tangshan
+station;china:FUP;Tangshanbei
+
+city;tianjin;Tianjin
+station;china:TJP;Tianjin
+station;china:TXP;Tianjinxi
+station;china:TIP;Tianjinnan
+
+city;tianshui;Tianshui
+station;china:TIJ;Tianshuinan
+station;china:TSJ;Tianshui
+
+city;tieling;Tieling
+station;china:PXT;Tielingxi
+station;china:TLT;Tieling
+
+city;tokyo;Tokyo
+station;japan:1748;Tokyo
+station;japan:1844;Ueno
+station;japan:1753;Shinagawa
+station;japan:5793;Keisei-Ueno
+station;japan:5304;Shinjuku
+station;japan:5953;Shibuya
+station;japan:2006;Ikebukuro
+station;japan:8170;Asakusa
+station;japan:5735;Seibu-Shinjuku
+
+city;tongchuan;Tongchuan
+station;china:TBY;Tongchuan
+station;china:YOY;Yaozhou
+
+city;tongling;Tongling
+station;china:TJH;Tongling
+station;china:KXH;Tonglingbei
+
+city;torino;Torino
+station;italy:IT::StopPlace:otherTRENITALIA:830000219;Torino Porta Nuova
+station;italy:IT::StopPlace:railTRENITALIA:830000222;Torino Porta Susa
+
+city;toyama;Toyama
+station;japan:2675;Toyama
+station;japan:8974;Dentetsutoyama
+
+city;toyohashi;Toyohashi
+station;japan:2226;Toyohashi
+station;japan:8860;Takashi
+
+city;toyota;Toyota
+station;japan:8657;Toyotashi
+station;japan:6699;Shintoyota
+
+city;ulanqab;Ulanqab
+station;china:WPC;Wulanchabu
+station;china:JAC;Jiningnan
+
+city;ulsan;Ulsan
+station;south-korea:taehwagang;Taehwagang
+station;south-korea:ulsan;Ulsan
+
+city;utsunomiya;Utsunomiya
+station;japan:1365;Utsunomiya
+station;japan:5616;Tobu-Utsunomiya
+
+city;valencia;València
+station;spain:65000;València-Estació del Nord
+station;spain:03216;València-Joaquín Sorolla
+station;spain-cercanias:65003;València-Cabanyal
+
+city;vancouver;Vancouver
+station;amtrak:VAC;Vancouver
+station;west-coast-express:12034;Waterfront Station
+
+city;wakayama;Wakayama
+station;japan:3157;Wakayama
+station;japan:3160;Wakayamashi
+
+city;wakefield;Wakefield
+station;great-britain:910GWKFLDWG;Wakefield Westgate
+station;great-britain:910GWKFLDKG;Wakefield Kirkgate
+
+city;warszawa;Warszawa
+station;germany:000005100065;Warszawa Centralna
+station;poland:33506;Warszawa Zachodnia
+station;poland:38653;Warszawa Wschodnia
+station;poland:36103;Warszawa Gdańska
+station;poland:33571;Warszawa Śródmieście
+
+city;weifang;Weifang
+station;china:WFK;Weifang
+station;china:WJK;Weifangbei
+
+city;weihai;Weihai
+station;china:WKK;Weihai
+station;china:WHK;Weihaibei
+
+city;weinan;Weinan
+station;china:WBY;Weinanbei
+station;china:WNY;Weinan
+station;china:WXY;Weinanxi
+
+city;wenzhou;Wenzhou
+station;china:VRH;Wenzhounan
+station;china:RZH;Wenzhou
+station;china:URH;Wenzhoubei
+
+city;wien;Wien
+station;austria:Pat:49:1349;Wien Hauptbahnhof
+station;austria:Pat:49:1015;Wien Meidling
+station;austria:Pat:49:1468;Wien Westbahnhof
+station;austria:Pat:49:743;Wien Mitte-Landstraße
+station;austria:Pat:49:345;Wien Franz-Josefs-Bahnhof
+
+city;wiesbaden;Wiesbaden
+station;germany:de:06414:6907;Wiesbaden Hauptbahnhof
+station;germany:de:06414:6903;Wiesbaden-Mainz-Kastel
+
+city;wonju;Wonju
+station;south-korea:wonju;Wonju
+station;south-korea:manjong;Manjong
+
+city;wuhan;Wuhan
+station;china:WHN;Wuhan
+station;china:HKN;Hankou
+
+city;wuppertal;Wuppertal
+station;germany:de:05124:11376;Wuppertal Hbf
+station;germany:de:05124:11302;Wuppertal Vohwinkel
+
+city;wuwei;Wuwei
+station;china:WUJ;Wuwei
+station;china:WDJ;Wuweidong
+
+city;wuxi;Wuxi
+station;china:WXH;Wuxi
+station;china:WGH;Wuxidong
+
+city;wuxue;Wuxue
+station;china:WJN;Wuxuebei
+station;china:WXN;Wuxue
+
+city;wuzhou;Wuzhou
+station;china:WBZ;Wuzhounan
+station;china:WZZ;Wuzhou
+
+city;xiamen;Xiamen
+station;china:XKS;Xiamenbei
+station;china:EMS;厦门
+
+city;xian;Xi'an
+station;china:EAY;Xianbei
+station;china:XAY;Xian
+station;china:XDY;Xiandong
+
+city;xiangtan;Xiangtan
+station;china:XTQ;Xiangtan
+station;china:EDQ;Xiangtanbei
+
+city;xiangyang;Xiangyang
+station;china:EKN;Xiangyangdong
+station;china:XFN;Xiangyang
+
+city;xianning;Xianning
+station;china:XRN;Xianningbei
+station;china:XNN;Xianning
+station;china:UNN;Xianningnan
+
+city;xianyang;Xianyang
+station;china:XYY;Xianyang
+station;china:EBY;Xianyangbei
+station;china:XOY;咸阳西
+
+city;xiaogan;Xiaogan
+station;china:GDN;Xiaogandong
+station;china:XGN;Xiaogan
+
+city;xichang;Xichang
+station;china:XCE;Xichangxi
+station;china:ENW;Xichangnan
+
+city;xinfeng;Xinfeng
+station;china:XFG;Xinfengxi
+station;china:EFG;Xinfeng
+
+city;xingtai;Xingtai
+station;china:EDP;Xingtaidong
+station;china:XTP;Xingtai
+
+city;xingyi;Xingyi
+station;china:XVE;Xingyinan
+station;china:XRZ;Xingyi
+
+city;xinhua;Xinhua
+station;china:EJQ;Xinhuanan
+station;china:EHQ;Xinhua
+
+city;xinxiang;Xinxiang
+station;china:EGF;Xinxiangdong
+station;china:XXF;Xinxiang
+
+city;xinyang;Xinyang
+station;china:OYN;Xinyangdong
+station;china:XUN;Xinyang
+
+city;xinyi;Xinyi
+station;china:XYU;新沂南
+station;china:VIH;Xinyi
+
+city;xinyu;Xinyu
+station;china:XBG;Xinyubei
+station;china:XUG;Xinyu
+
+city;xinzhou;Xinzhou
+station;china:IXV;Xinzhouxi
+station;china:XXV;Xinzhou
+
+city;xishui;Xishui
+station;china:VNN;Xishuinan
+station;china:XZN;Xishui
+
+city;xuchang;Xuchang
+station;china:XVF;Xuchangdong
+station;china:XCF;Xuchang
+station;china:EBF;Xuchangbei
+
+city;xuzhou;Xuzhou
+station;china:UUH/;Xuzhoudong
+station;china:XCH;Xuzhou
+
+city;yangjiang;Yangjiang
+station;china:WRQ;Yangjiang
+station;china:YLQ;Yangjiangbei
+
+city;yangzhou;Yangzhou
+station;china:YDU;Yangzhoudong
+station;china:YLH;Yangzhou
+station;china:UDH;Jiangdu
+
+city;yao;Yao
+station;japan:2990;Kyuhoji
+station;japan:9490;Kawachiyamamoto
+
+city;yibin;Yibin
+station;china:YXE;Yibinxi
+station;china:YKE;Yibin
+station;china:YIW;Yibutan
+
+city;yichang;Yichang
+station;china:HAN;Yichangdong
+station;china:ABN;Yichangbei
+
+city;yichun;Yichun
+station;china:AXB;Yichunxi
+station;china:YCB;Yichun
+
+city;yingkou;Yingkou
+station;china:YGT;Yingkoudong
+station;china:YKT;Yingkou
+
+city;yingshang;Yingshang
+station;china:YBU;Yingshangbei
+station;china:YVH;Yingshang
+
+city;yingtan;Yingtan
+station;china:YKG;Yingtanbei
+station;china:YTG;Yingtan
+
+city;yiyang;Yiyang
+station;china:YAA;Yiyangnan
+station;china:AEQ;Yiyang
+
+city;yokkaichi;Yokkaichi
+station;japan:9708;Kintetsuyokkaichi
+station;japan:2501;Yokkaichi
+
+city;yokohama;Yokohama
+station;japan:6019;Yokohama
+station;japan:1780;Shin-Yokohama
+station;japan:6348;Nishiya
+
+city;yokosuka;Yokosuka
+station;japan:6064;Horinouchi
+station;japan:1952;Yokosuka
+
+city;yueqing;Yueqing
+station;china:UPH;Yueqing
+station;china:OLH;Yueqingdong
+
+city;yueyang;Yueyang
+station;china:YIQ;Yueyangdong
+station;china:YYQ;Yueyang
+
+city;yulin;Yulin
+station;china:YLZ;Yulin
+station;china:ABZ;Yulinbei
+
+city;yuncheng;Yuncheng
+station;china:ABV;Yunchengbei
+station;china:YNV;Yuncheng
+
+city;yuyao;Yuyao
+station;china:CTH;Yuyaobei
+station;china:YYH;Yuyao
+
+city;zaozhuang;Zaozhuang
+station;china:ZEK;Zaozhuang
+station;china:ZFK;Zaozhuangxi
+
+city;zhangjiajie;Zhangjiajie
+station;china:JXA;Zhangjiajiexi
+station;china:DIQ;Zhangjiajie
+
+city;zhangye;Zhangye
+station;china:ZEJ;Zhangyexi
+station;china:ZYJ;Zhangye
+
+city;zhanjiang;Zhanjiang
+station;china:ZWQ;Zhanjiangxi
+station;china:ZMQ;Zhanjiangbei
+station;china:ZJZ;Zhanjiang
+
+city;zhengzhou;Zhengzhou
+station;china:ZAF;Zhengzhoudong
+station;china:ZZF;Zhengzhou
+
+city;zhenjiang;Zhenjiang
+station;china:ZJH;Zhenjiang
+station;china:ZEH;Zhenjiangnan
+
+city;zhongshan;Zhongshan
+station;china:ZSQ;Zhongshan
+station;china:EAQ;Xiaolan
+
+city;zhongwei;Zhongwei
+station;china:ZWJ;Zhongwei
+station;china:ZTJ;Zhongweinan
+
+city;zhoukou;Zhoukou
+station;china:ZKF;Zhoukoudong
+station;china:ZKN;Zhoukou
+
+city;zhumadian;Zhumadian
+station;china:ZLN;Zhumadianxi
+station;china:ZDN;Zhumadian
+
+city;zhuozhou;Zhuozhou
+station;china:ZAP;Zhuozhoudong
+station;china:ZXP;Zhuozhou
+
+city;zhuzhou;Zhuzhou
+station;china:ZZQ;Zhuzhou
+station;china:ZAQ;Zhuzhouxi
+
+city;zibo;Zibo
+station;china:ZBK;Zibo
+station;china:ZRK;Zibobei
+
+city;zigong;Zigong
+station;china:ZGE;Zigong
+station;china:ZGW;Zigongbei
+
+city;ziyang;Ziyang
+station;china:FYW;Ziyangbei
+station;china:ZIE;Ziyangxi
+
+city;zurich;Zürich
+station;switzerland:8503000;Zürich HB
+station;switzerland:8503003;Zürich Stadelhofen

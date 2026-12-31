@@ -14,6 +14,10 @@ railradius:
   landscape:
     directory: data/landscape-dev
 
+  # Not the full data's picture, which scripts/graph-layout.mjs writes to the default file
+  graph:
+    layout-file: data/graph-layout-dev.tsv.gz
+
   # A fresh checkout starts without zips: download these in the admin panel (Feeds tab), then reload GTFS
   feeds:
     sources: austria,hungary,slovakia

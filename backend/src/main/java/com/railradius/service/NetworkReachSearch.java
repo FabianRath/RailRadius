@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -29,22 +30,20 @@ public class NetworkReachSearch {
     private final TransitGraph graph;
 
     /**
-     * Per station the path with the fewest changes, the start station's empty path included. After each round,
-     * roundPaths gets the stations it reached.
+     * Per station the path with the fewest changes, the start's empty path included; from a city (#423) of any of its
+     * stations. After each round, roundPaths gets the stations it reached.
      */
     CompactResult search(String startId, int maxTransfers,
                          Consumer<Map<String, CompactResult.PathSummary>> roundPaths) {
         long startNanos = System.nanoTime();
         ServedGraph served = graph.served();
         Reach reach = new Reach(served.lines().stopPatterns());
-        served.lines().stationIndex(startId).ifPresent(start -> {
-            reach.start = start;
-            reach.timedFrontier.add(start);
-            for (int transfers = 0; transfers <= maxTransfers && reach.hasFrontier(); transfers++) {
-                Map<String, CompactResult.PathSummary> added = reach.round(transfers);
-                if (!added.isEmpty()) roundPaths.accept(added);
-            }
-        });
+        served.startStationIds(startId).stream().flatMapToInt(id -> served.lines().stationIndex(id).stream())
+                .forEach(reach::startAt);
+        for (int transfers = 0; transfers <= maxTransfers && reach.hasFrontier(); transfers++) {
+            Map<String, CompactResult.PathSummary> added = reach.round(transfers);
+            if (!added.isEmpty()) roundPaths.accept(added);
+        }
         log.info("  Search stats (network): {} stations on {} boarded lines in {} ms", reach.labelTrip.size() + 1,
                 reach.boardings, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos));
         return reach.result(served, startId, maxTransfers);
@@ -60,7 +59,7 @@ public class NetworkReachSearch {
         // The pass in which each pattern was last boarded, so a pass keeps the stop it was boarded at before
         private final int[] boardedPass;
         private int passes;
-        private int start = CompactResult.NO_LABEL;
+        private final BitSet starts = new BitSet();
         // The stations the round before reached first: by timetabled lines alone, and with one without timetable
         private IntList timedFrontier = new IntList();
         private IntList untimedFrontier = new IntList();
@@ -80,6 +79,11 @@ public class NetworkReachSearch {
             boardedOffset = new int[lines.patternCount()];
             Arrays.fill(boardedOffset, Integer.MAX_VALUE);
             boardedPass = new int[lines.patternCount()];
+        }
+
+        void startAt(int station) {
+            starts.set(station);
+            timedFrontier.add(station);
         }
 
         boolean hasFrontier() {
@@ -137,7 +141,7 @@ public class NetworkReachSearch {
             int end = Math.min(earlierOffset, lines.length(pattern));
             for (int offset = boardOffset + 1; offset < end; offset++) {
                 int station = lines.station(pattern, offset);
-                if (station == start || labelOf[station] != CompactResult.NO_LABEL
+                if (starts.get(station) || labelOf[station] != CompactResult.NO_LABEL
                         || !network.mayAlight(lines.event(pattern, offset))) continue;
                 labelOf[station] = addLabel(pattern, boardOffset, offset, previous, transfers);
                 reached.add(station);

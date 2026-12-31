@@ -13,7 +13,7 @@ async function vendorPath() {
 
 test('vendored assets use the versioned immutable path', async () => {
     const path = await vendorPath();
-    for (const file of ['index.html', 'js/map-loading.js', 'css/tokens.css']) {
+    for (const file of ['index.html', 'js/map-loading.js', 'js/glyph-worker.js', 'css/tokens.css']) {
         const text = await readFile(new URL(`../${file}`, import.meta.url), 'utf8');
         const used = text.match(/vendor\/[^'")\s]+/g);
 

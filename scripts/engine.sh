@@ -16,8 +16,8 @@ cd "$(dirname "$0")/.."
 MANIFEST=engine/Cargo.toml
 WASM_TARGET=engine/target/browser
 WASM=$WASM_TARGET/wasm32-wasip1-threads/release/railradius_engine.wasm
-# Shared memory is made by the page (engine/js/engine.js), with this much at first and at most: 4 MiB and 2 GiB
-MEMORY_FLAGS="-C link-arg=--initial-memory=4194304 -C link-arg=--max-memory=2147483648"
+# Shared memory is made by the page (engine/js/engine.js), with this much at first and at most: 4 MiB and 512 MiB
+MEMORY_FLAGS="-C link-arg=--initial-memory=4194304 -C link-arg=--max-memory=536870912"
 OUT=frontend/engine
 CHECK_DIR=backend/target/browser-engine-check
 

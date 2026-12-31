@@ -18,7 +18,7 @@ class ShownNameSearchTest {
         // Made-up translations, as none of the aliases of station-aliases.txt
         StationNameData names = new StationNameData(List.of("de", "en"), List.of(new StationNameData.Place(
                 "Köln", 60.0, 40.0, true, Map.of("de", "Kolonia", "en", "Colonia"))), List.of());
-        TransitGraph graph = new TransitGraph(InstantSource.system(), () -> new StationNameLocalizer(names));
+        TransitGraph graph = new TransitGraph(InstantSource.system(), () -> new StationNameLocalizer(names), Map::of);
         GtfsTestFixtures.dataService(dir, graph, "omega").loadFromFiles();
         StationSearchIndex index = new StationSearchIndex(graph);
 
@@ -35,7 +35,7 @@ class ShownNameSearchTest {
                 new StationNameData.Place("Karlovy Vary", 50.23, 12.87, true, Map.of("de", "Karlsbad")),
                 new StationNameData.Place("Hà Nội", 21.03, 105.85, true, Map.of("de", "Hanoi", "en", "Hanoi"))),
                 List.of());
-        TransitGraph graph = new TransitGraph(InstantSource.system(), () -> new StationNameLocalizer(names));
+        TransitGraph graph = new TransitGraph(InstantSource.system(), () -> new StationNameLocalizer(names), Map::of);
         TestNetwork network = TestNetwork.of(
                 Station.builder().id("x:A").name("Karlovy Vary").country("CZ").latitude(50.23).longitude(12.87).build(),
                 Station.builder().id("x:B").name("Hà Nội").country("VN").latitude(21.03).longitude(105.85).build());

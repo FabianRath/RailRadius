@@ -11,6 +11,7 @@ import java.time.InstantSource;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
 
@@ -27,10 +28,14 @@ public class TransitGraph {
     private final InstantSource clock;
     // Asked at each load, not kept, as the name data takes 20 MB of heap
     private final Supplier<StationNameLocalizer> nameLocalizer;
+    // The station each old ID stands for, asked at each load too
+    private final Supplier<Map<String, String>> movedStations;
 
     @Autowired
-    public TransitGraph(@Value(StationNameLocalizer.FILE_SETTING) String namesFile) {
-        this(InstantSource.system(), () -> StationNameLocalizer.read(Path.of(namesFile)));
+    public TransitGraph(@Value(StationNameLocalizer.FILE_SETTING) String namesFile,
+                        @Value(BinaryCacheStore.FILE_SETTING) String storeFile) {
+        this(InstantSource.system(), () -> StationNameLocalizer.read(Path.of(namesFile)),
+                () -> MovedStations.readBeside(Path.of(storeFile)));
     }
 
     /** Without name data. */
@@ -40,12 +45,14 @@ public class TransitGraph {
 
     /** {@code clock} says which days are past (B31). */
     TransitGraph(InstantSource clock) {
-        this(clock, () -> new StationNameLocalizer(StationNameData.EMPTY));
+        this(clock, () -> new StationNameLocalizer(StationNameData.EMPTY), Map::of);
     }
 
-    TransitGraph(InstantSource clock, Supplier<StationNameLocalizer> nameLocalizer) {
+    TransitGraph(InstantSource clock, Supplier<StationNameLocalizer> nameLocalizer,
+                 Supplier<Map<String, String>> movedStations) {
         this.clock = clock;
         this.nameLocalizer = nameLocalizer;
+        this.movedStations = movedStations;
     }
 
     /** A graph whose today is fixed, so a search gives the same result on every day it runs. */
@@ -65,7 +72,7 @@ public class TransitGraph {
 
     /** Like {@link #serve(BinaryCacheStore.BinaryCacheData)}, with lines without timetable for the network reach. */
     void serve(BinaryCacheStore.BinaryCacheData data, LineNetwork lines) {
-        served = ServedGraph.of(data, lines, nameLocalizer.get());
+        served = ServedGraph.of(data, lines, nameLocalizer.get(), movedStations.get());
     }
 
     public Station getStation(String stopId) {
@@ -89,16 +96,22 @@ public class TransitGraph {
         return served.store();
     }
 
+    /** The stations of a city that is a start (#423), the main one first; empty for a station's ID. */
+    public Optional<List<Station>> cityStations(String id) {
+        return served.cities().find(id).map(City::stations);
+    }
+
     /** How many stations the station's trips run to without a stop between: its edges. */
     public int nextStationCount(String stopId) {
         return served.store().nextStationCount(stopId);
     }
 
-    /** How many trips the mode rides stop at the station; 0 for an unknown one. */
-    public int stoppingTripCount(String stopId, NetworkMode mode) {
-        LineNetwork lines = served.lines();
-        return lines.stationIndex(stopId).stream()
-                .map(station -> lines.stoppingTripCount(station, mode)).findFirst().orElse(0);
+    /** How many trips the mode rides stop at the station, of a city at each of its stations; 0 for an unknown one. */
+    public int stoppingTripCount(String startId, NetworkMode mode) {
+        ServedGraph graph = served;
+        LineNetwork lines = graph.lines();
+        return graph.startStationIds(startId).stream().flatMapToInt(id -> lines.stationIndex(id).stream())
+                .map(station -> lines.stoppingTripCount(station, mode)).sum();
     }
 
     public boolean isDataLoaded() {

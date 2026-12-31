@@ -27,7 +27,7 @@ impl Search<'_> {
         let last_rides = self.scratch.last.count();
         self.scratch.bounds.prepare_round(table, self.round, last_rides);
         if self.round == 0 {
-            let departures: Vec<u32> = table.departures.range(self.query.start).filter(|&position| {
+            let departures: Vec<u32> = table.first_departures(&self.scratch.starts).filter(|&position| {
                 let place = table.departures.place(position);
                 self.scratch.bounds.board_minutes(table.sequence_stop(place)) >= 0
             }).map(|position| position as u32).collect();
@@ -89,8 +89,8 @@ impl Search<'_> {
     fn board_and_ride(&mut self) {
         let table = self.table;
         for station in self.arrived() {
-            let Scratch { bounds, states, rides, last, work, boardings, .. } = &mut *self.scratch;
-            let round = self.query.round(table, last, rides, Some(states));
+            let Scratch { starts, bounds, states, rides, last, work, boardings, .. } = &mut *self.scratch;
+            let round = self.query.round(table, starts, last, rides, Some(states));
             let work = unpoisoned(&mut work[0]);
             work.boarder.board_station(&round, station, bounds, &mut boardings[0].all);
             if boardings[0].all.len() >= RIDDEN_AT_ONCE {
@@ -116,8 +116,8 @@ impl Search<'_> {
         }
         let threads = self.scratch.pool.threads();
         for cuts in cuts.chunks(threads * CUTS_PER_THREAD) {
-            let Scratch { pool, bounds, states, rides, last, work, boardings, .. } = &mut *self.scratch;
-            let round = self.query.round(table, last, rides, Some(states));
+            let Scratch { pool, starts, bounds, states, rides, last, work, boardings, .. } = &mut *self.scratch;
+            let round = self.query.round(table, starts, last, rides, Some(states));
             board_cuts(pool, work, boardings, cuts, |boarder, cut, boardings| {
                 cut.iter().for_each(|&station| boarder.board_station(&round, station, bounds, boardings));
             });
@@ -129,7 +129,7 @@ impl Search<'_> {
     /// Notes the stations the round's rides call at.
     fn find_arrived(&mut self) {
         let table = self.table;
-        let Scratch { arrived, last, .. } = &mut *self.scratch;
+        let Scratch { starts, arrived, last, .. } = &mut *self.scratch;
         arrived.fill(0);
         for trip in last.trips() {
             let (from, to) = last.of(trip).fold((u8::MAX, 0), |(from, to), ride| {
@@ -142,8 +142,7 @@ impl Search<'_> {
                 }
             }
         }
-        let start = self.query.start;
-        unset(arrived, start);
+        starts.stations().for_each(|start| unset(arrived, start));
     }
 
     /// Gives the stations the round's rides reach within the limit, and that have no path, theirs.

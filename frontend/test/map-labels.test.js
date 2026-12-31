@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { MAP_GLYPHS_URL } from '../js/config.js';
+import { landscapeStyle } from '../js/landscape-style.js';
 import { boardStyle } from '../js/map-base.js';
 import { withLatinLabels } from '../js/map-labels.js';
 
@@ -44,4 +46,14 @@ test('the base style asks for no sprite, and its cities for no icon', () => {
 
     assert.equal('sprite' in shown, false);
     assert.deepEqual(shown.layers[0].layout, { 'text-size': 10 });
+});
+
+// #480: the map host is asked for no letter
+test('both maps take their label letters from the page\'s own address', () => {
+    const bounds = [[0, 0], [1, 1]];
+    const host = { ...style(), glyphs: 'https://example.org/{fontstack}/{range}.pbf' };
+
+    assert.ok(MAP_GLYPHS_URL.startsWith('letters://'));
+    assert.equal(boardStyle(host).glyphs, MAP_GLYPHS_URL);
+    assert.equal(landscapeStyle({ bounds, relief: null, colours: {} }).glyphs, MAP_GLYPHS_URL);
 });

@@ -6,6 +6,7 @@ import {
     ENGINE_SEARCH_TIMEOUT_MS, engineWaitMs, matchesServer, mayRunEngine, maxJourneyMinutesOf, stationsOfRows,
     timeLimited
 } from './engine-rules.js';
+import { mainStation } from './city-rules.js';
 import { hasCoordinates, readStored, store } from './util.js';
 import { HORIZONS, MODES } from './query.js';
 import { regionsOf, regionToLoad, staleVersionKeys, versionKey } from './region-rules.js';
@@ -42,7 +43,7 @@ export function startBrowserEngine(place = null) {
     forgetStaleVersions();
     if (failed || !mayRunEngine(thisBrowser())) return;
     if (place) {
-        if (place.id != null && holdsStation(place.id)) return;
+        if (place.id != null && holdsStart(place)) return;
         wantedPlace = place;
         wantedCount++;
     }
@@ -73,7 +74,7 @@ export async function waitForBrowserEngine(station) {
         const waitMs = engineWaitMs(loadStartedMs, Date.now());
         await Promise.race([loading, new Promise(resolve => setTimeout(resolve, waitMs))]);
     }
-    return holdsStation(station.id);
+    return holdsStart(station);
 }
 
 /**
@@ -92,14 +93,14 @@ export async function isBrowserDataCached(station) {
 }
 
 /**
- * Searches in the browser and hands each round's new stations to onStations, like the server's stream, and answers
- * { total, calculationTimeMs, replay }: replay() makes all of them again from the engine's numbers. Fails if the
- * engine doesn't hold the start's region, if the server's data of that region, engine or today changed since the
- * load (the new ones then load in the background) or the engine fails. The engine searches while the server is asked,
- * but shows nothing before the answer.
+ * Searches in the browser from the start (a station or a city) and hands each round's new stations to onStations, like
+ * the server's stream, and answers { total, calculationTimeMs, replay }: replay() makes all of them again from the
+ * engine's numbers. Fails if the engine doesn't hold the start's region, if the server's data of that region, engine or
+ * today changed since the load (the new ones then load in the background) or the engine fails. The engine searches while
+ * the server is asked, but shows nothing before the answer.
  */
-export async function searchInBrowser(params, onStations) {
-    if (!holdsStation(params.stationId)) throw new Error(`The browser engine holds no region of ${params.stationId}`);
+export async function searchInBrowser(start, params, onStations) {
+    if (!holdsStart(start)) throw new Error(`The browser engine holds no region of ${params.stationId}`);
     const { stations } = loaded;
     const startMs = Date.now();
     const matches = checkMatchesServer();
@@ -116,9 +117,9 @@ export async function searchInBrowser(params, onStations) {
 }
 
 /** A station's journey for a browser search: the engine's rides of its path, built into legs by the server. */
-export async function fetchBrowserJourney(params, stationId) {
+export async function fetchBrowserJourney(start, params, stationId) {
     // Another region may have loaded since the search: its file has neither the start nor the rides
-    if (!holdsStation(params.stationId)) throw new Error(`The browser engine holds no region of ${params.stationId}`);
+    if (!holdsStart(start)) throw new Error(`The browser engine holds no region of ${params.stationId}`);
     const { version } = loaded;
     // Searches again if another search ran since, so it gets the same limit
     const rides = await callEngine({ type: 'rides', options: optionsOf(params), stationId }, undefined,
@@ -179,9 +180,13 @@ async function checkMatchesServer() {
         + `engine ${server.engineVersion}, today ${server.today}`);
 }
 
-/** Whether the loaded region has the station: a start the engine doesn't have would find nothing. */
-function holdsStation(stationId) {
-    return loaded?.stations.some(s => s.stopId === stationId && hasCoordinates(s.latitude, s.longitude)) ?? false;
+/**
+ * Whether the loaded region has the start: one the engine doesn't have would find nothing. A city's stations are all of
+ * one region.
+ */
+function holdsStart(start) {
+    const { id } = mainStation(start);
+    return loaded?.stations.some(s => s.stopId === id && hasCoordinates(s.latitude, s.longitude)) ?? false;
 }
 
 /**
@@ -213,16 +218,19 @@ function optionsOf(params) {
 
 function startWorker() {
     const started = new Worker(new URL('./engine-worker.js', import.meta.url), { type: 'module' });
-    started.onmessage = onWorkerMessage;
+    started.onmessage = event => {
+        if (event.data.type === 'helper') watchHelper(started, event.data.port);
+        else onWorkerMessage(event);
+    };
     // The engine failed to load (not built, no WebAssembly) or the worker crashed, e.g. out of memory
     started.onerror = event => giveUp(new Error(event.message || 'The browser engine stopped'));
     return started;
 }
 
 /**
- * An engine failure (out of memory, an error in the search, no answer within timeoutMs) gives the rest of the visit
- * to the server; a worker stopped on purpose (stopWorker) is no failure, nor is a download that failed. Without
- * timeoutMs it waits as long as it takes: a load's download depends on the connection.
+ * An engine failure (out of memory, an error in the search, a helper that stopped, no answer within timeoutMs) gives
+ * the rest of the visit to the server; a worker stopped on purpose (stopWorker) is no failure, nor is a download that
+ * failed. Without timeoutMs it waits as long as it takes: a load's download depends on the connection.
  */
 async function callEngine(request, onRound = () => {}, timeoutMs = null) {
     const caller = worker;
@@ -239,6 +247,13 @@ async function callEngine(request, onRound = () => {}, timeoutMs = null) {
         if (worker === caller && !error.download) giveUp(error);
         throw error;
     }
+}
+
+/** Gives up as soon as a helper of the worker stops, as its engine would wait for that helper forever (#473). */
+function watchHelper(ofWorker, port) {
+    port.onmessage = ({ data }) => {
+        if (worker === ofWorker) giveUp(new Error(`A helper of the browser engine stopped: ${data}`));
+    };
 }
 
 function onWorkerMessage({ data }) {

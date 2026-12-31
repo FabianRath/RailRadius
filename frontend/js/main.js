@@ -3,9 +3,12 @@ import { onEmptyMapClick, onStationClick, setAreasVisible } from './map-stations
 import {
     closeStationDetails, endJourney, initStationDetails, openStationDetails, sheetCover
 } from './station-details.js';
-import { initResultList, openListByItself, refreshResultList, renderIfStale } from './result-list.js';
+import {
+    initResultList, openListByItself, redrawResultList, refreshResultList, renderIfStale
+} from './result-list.js';
 import { fillStation, initSearch, isStationTyped, prefillStation, setStation, settleStation } from './search.js';
 import { applyQuery, initQueryForm } from './query-form.js';
+import { MODES } from './query.js';
 import {
     calculate, getJourney, getStation, initReachability, searchSettled, shownStart
 } from './reachability.js';
@@ -32,7 +35,9 @@ import { boundsOfCountries } from './country-bounds.js';
 import { readDeepLink } from './deep-link.js';
 import { applyInitialLanguage, initLanguagePicker } from './language.js';
 import { getLanguage, t } from './i18n.js';
-import { setStationNames, stationName } from './station-names.js';
+import {
+    loadUntimedStationNames, setStationNames, stationName, untimedStationNamesSettled
+} from './station-names.js';
 import { initStationLabels } from './station-labels.js';
 import { coveredHomeCountry, exampleStation, guessHomeCountry } from './home-country.js';
 import { centreOf } from './region-rules.js';
@@ -111,6 +116,12 @@ function showReached(stations) {
     refreshResultList(stations);
 }
 
+/** The network reach also shows stations without timetable, whose names come only now (#297). */
+function loadNamesOfMode(mode) {
+    if (mode !== MODES.network) return;
+    loadUntimedStationNames(() => fetchStationNames(getLanguage(), true)).then(redrawResultList);
+}
+
 /** `stationId` is that of a station which came along from another page, if the search opens at one. */
 function startSearchPage(stationId) {
     initStationDetails(renderIfStale);
@@ -119,7 +130,7 @@ function startSearchPage(stationId) {
     initResultList(stopId => openStation(stopId, true));
     initIntroHint(firstPage === 'search');
     initSearch();
-    initQueryForm(setAreasVisible);
+    initQueryForm(setAreasVisible, loadNamesOfMode);
     initSearchFold();
     initReachability(settleStation, showReached, sheetCover);
     initDevAuth(openAdminPanel, closeAdminPanel);
@@ -270,6 +281,9 @@ async function fillFormFromLink({ stationId, query }) {
     }
     if (isStationTyped()) return null;
     applyQuery(query);
+    // The field, and the search that follows, name the station at once, also one without timetable
+    await untimedStationNamesSettled();
+    if (isStationTyped()) return null;
     setStation(station);
     return station;
 }

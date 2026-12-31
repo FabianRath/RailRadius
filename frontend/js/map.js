@@ -9,6 +9,7 @@ import {
     setPaint, UNTIMED_LAYER
 } from './map-base.js';
 import { openPopup } from './map-popups.js';
+import { retryLettersOnMove } from './map-glyphs.js';
 import { addStationLayers, applyStationColors } from './map-stations.js';
 import { boundsOf, fitPadding } from './fit-rules.js';
 import { stationName } from './station-names.js';
@@ -34,7 +35,7 @@ const STATION_LABEL_OFFSET_EM = 0.6;
 const STATION_LABEL_HALO_PX = 1.4;
 
 let map;
-let startMarker = null;
+let startMarkers = [];
 let placePopup = null;
 // The last bounds asked for ({ bounds, cover }), where the map starts if asked before it exists
 let askedView = null;
@@ -89,6 +90,7 @@ async function drawBaseMap(containerId) {
         if (originalEvent) viewChosen = true;
     });
     await firstDrawing();
+    retryLettersOnMove(map);
 }
 
 function startCamera(containerId) {
@@ -201,19 +203,18 @@ export function setStationLabels(labels) {
 }
 
 /**
- * Marks the station a search starts from (latitude, longitude); one without coordinates only removes the old marker.
- * An HTML marker, so it stays above every dot and line drawn on the canvas.
+ * Marks the stations a search starts from (latitude, longitude), in place of the last search's; one without coordinates
+ * gets no marker. HTML markers, so they stay above every dot and line drawn on the canvas.
  */
-export function setStartStation(station) {
+export function setStartStations(stations) {
     onMap(() => {
-        startMarker?.remove();
-        startMarker = null;
-        if (!hasCoordinates(station.latitude, station.longitude)) return;
-        const element = document.createElement('div');
-        element.className = 'start-marker';
-        startMarker = new Marker({ element, anchor: 'center' })
-            .setLngLat([station.longitude, station.latitude])
-            .addTo(map);
+        startMarkers.forEach(marker => marker.remove());
+        startMarkers = stations.filter(station => hasCoordinates(station.latitude, station.longitude))
+            .map(({ longitude, latitude }) => {
+                const element = document.createElement('div');
+                element.className = 'start-marker';
+                return new Marker({ element, anchor: 'center' }).setLngLat([longitude, latitude]).addTo(map);
+            });
     });
 }
 
