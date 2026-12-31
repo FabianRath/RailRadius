@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { MAP_GLYPHS_URL } from '../js/config.js';
+import { landscapeStyle } from '../js/landscape-style.js';
 import { boardStyle } from '../js/map-base.js';
 import { withLatinLabels } from '../js/map-labels.js';
 
@@ -35,4 +37,14 @@ test('the base style loses its clutter and keeps the rail and the names to find 
     const shown = boardStyle(style(...[...kept, ...clutter].map(id => ({ id }))));
 
     assert.deepEqual(shown.layers.map(layer => layer.id), kept);
+});
+
+// #480: the map host is asked for no letter
+test('both maps take their label letters from the page\'s own address', () => {
+    const bounds = [[0, 0], [1, 1]];
+    const host = { ...style(), glyphs: 'https://example.org/{fontstack}/{range}.pbf' };
+
+    assert.ok(MAP_GLYPHS_URL.startsWith('letters://'));
+    assert.equal(boardStyle(host).glyphs, MAP_GLYPHS_URL);
+    assert.equal(landscapeStyle({ bounds, relief: null, colours: {} }).glyphs, MAP_GLYPHS_URL);
 });

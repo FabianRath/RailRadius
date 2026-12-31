@@ -1,5 +1,6 @@
 // The base map under our data: OpenFreeMap's style without its clutter, recoloured with the page's tokens, and the
 // rail drawn on it.
+import { MAP_GLYPHS_URL } from './config.js';
 import { withLatinLabels } from './map-labels.js';
 import { railTileSource } from './rail-tiles.js';
 import { cssVar } from './util.js';
@@ -54,10 +55,10 @@ export function pointFeature(lon, lat, properties) {
     return { type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties };
 }
 
-/** OpenFreeMap's style as the page shows it: Latin labels only, without what competes with the dots. */
+/** OpenFreeMap's style as the page shows it: Latin labels only, our letters, without what competes with the dots. */
 export function boardStyle(style) {
     const layers = withLatinLabels(style).layers.filter(layer => !CLUTTER_LAYERS.test(layer.id));
-    return { ...style, layers };
+    return { ...style, glyphs: MAP_GLYPHS_URL, layers };
 }
 
 /**
