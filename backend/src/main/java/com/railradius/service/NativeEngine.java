@@ -62,8 +62,6 @@ final class NativeEngine {
     private final MethodHandle error;
     private final MethodHandle packFile;
     private final MethodHandle unpackFile;
-    private final MethodHandle packPackedFile;
-    private final MethodHandle unpackPackedFile;
     private final MethodHandle updateFile;
     private final MethodHandle applyUpdateFile;
 
@@ -96,8 +94,6 @@ final class NativeEngine {
         FunctionDescriptor files = FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG);
         this.packFile = handle(linker, library, "railradius_pack_file", files);
         this.unpackFile = handle(linker, library, "railradius_unpack_file", files);
-        this.packPackedFile = handle(linker, library, "railradius_pack_packed_file", files);
-        this.unpackPackedFile = handle(linker, library, "railradius_unpack_packed_file", files);
         this.updateFile = handle(linker, library, "railradius_update_file",
                 FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG, JAVA_INT, ADDRESS, JAVA_LONG));
         this.applyUpdateFile = handle(linker, library, "railradius_apply_update_file",
@@ -129,19 +125,6 @@ final class NativeEngine {
     /** The {@link BrowserDataFile} of a quick file, as a browser unpacks it; the tests read it back. */
     void unpack(Path packed, Path file) {
         convert(unpackFile, packed, file);
-    }
-
-    /**
-     * Writes the packed file of a {@link BrowserDataFile} (engine/src/packed/): half the quick file's size, but slow to
-     * make and to unpack. It packs on the calling thread.
-     */
-    void packSmall(Path file, Path packed) {
-        convert(packPackedFile, file, packed);
-    }
-
-    /** The {@link BrowserDataFile} of a packed file, as a browser unpacks it; the tests read it back. */
-    void unpackSmall(Path packed, Path file) {
-        convert(unpackPackedFile, packed, file);
     }
 
     /**

@@ -120,10 +120,6 @@ impl Default for Places {
 }
 
 impl Places {
-    /// Takes over the places of the stations in the sequences.
-    pub fn known(&mut self, c: &Timetable) {
-        self.first(c, c.stations_in_sequences());
-    }
 
     /// Takes over the places of the first stations.
     #[inline(never)]
@@ -162,20 +158,6 @@ impl Places {
         let y = f64::from(self.rows[to] - self.rows[from]) * ROW_M;
         let x = (self.longitudes[to] - self.longitudes[from]) * self.scales[from];
         Some(Way { x, y, length: (x * x + y * y).sqrt() })
-    }
-
-    /// The stations in an order that keeps those of an area together, those without a place at the end: a number to
-    /// sort by with the station in its lower half.
-    pub fn by_area(&self) -> Vec<u64> {
-        let mut order: Vec<u64> = (0..self.rows.len()).map(|station| {
-            let row = self.rows[station];
-            let up = (f64::from(row) * ROW_DEGREES + 90.0) / AREA_DEGREES;
-            let right = (self.longitudes[station] + 180.0) / AREA_DEGREES;
-            let area = if row == NONE { u64::from(u32::MAX) } else { along_curve(up as u32, right as u32) };
-            area << 32 | station as u64
-        }).collect();
-        order.sort_unstable();
-        order
     }
 
     /// Makes room for the station placed last among those shown.
@@ -432,22 +414,4 @@ fn cell(up: i32, right: i32) -> usize {
 
 fn across(longitude: f64) -> i32 {
     (longitude * (1.0 / 0.3) + 1000.0) as i32
-}
-
-const AREA_DEGREES: f64 = 2.0;
-
-/// An area's place on a curve that fills the plane and never jumps (Hilbert's).
-fn along_curve(mut up: u32, mut right: u32) -> u64 {
-    const SIDE: u32 = 1 << 8;
-    let (mut at, mut half) = (0, SIDE / 2);
-    while half > 0 {
-        let (above, beside) = (u32::from(up & half > 0), u32::from(right & half > 0));
-        at += half * half * (3 * beside ^ above);
-        if above == 0 {
-            if beside == 1 { (up, right) = (SIDE - 1 - up, SIDE - 1 - right); }
-            (up, right) = (right, up);
-        }
-        half /= 2;
-    }
-    u64::from(at)
 }

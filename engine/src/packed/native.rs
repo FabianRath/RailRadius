@@ -1,41 +1,16 @@
-//! The packed file's part of the engine's native interface (`native`), by file names as the quick file's.
+//! The updates' part of the engine's native interface (`native`), by file names as the quick file's.
 
-use std::{fs, thread};
+use std::fs;
 
 use crate::native::{guarded, text};
-use crate::quick::native::convert;
 
 const FAILED: i32 = -1;
-
-/// Writes the packed file of the browser timetable file at `from` to `to`: 0, or -1 with the thread's last error. It
-/// packs on one thread, beside which the server's searches go on.
-///
-/// # Safety
-/// Each pointer and its length give a path in UTF-8.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn railradius_pack_packed_file(from: *const u8, from_len: i64, to: *const u8,
-                                                     to_len: i64) -> i32 {
-    // SAFETY: the caller's contract
-    unsafe { convert(from, from_len, to, to_len, |file| super::pack(file, 1)) }
-}
-
-/// The way back, which the server's tests take to read what it packed.
-///
-/// # Safety
-/// As [`railradius_pack_packed_file`].
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn railradius_unpack_packed_file(from: *const u8, from_len: i64, to: *const u8,
-                                                       to_len: i64) -> i32 {
-    let threads = thread::available_parallelism().map_or(1, |threads| threads.get());
-    // SAFETY: the caller's contract
-    unsafe { convert(from, from_len, to, to_len, |file| super::unpack(file, threads)) }
-}
 
 /// Writes the update from the browser timetable file at `old` to the one at `new`, checked: 0, or -1 with the thread's
 /// last error. `today` is the epoch day the newer file was built for.
 ///
 /// # Safety
-/// As [`railradius_pack_packed_file`].
+/// Each pointer and its length give a path in UTF-8.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn railradius_update_file(old: *const u8, old_len: i64, new: *const u8, new_len: i64, today: i32,
                                                 to: *const u8, to_len: i64) -> i32 {
@@ -51,7 +26,7 @@ pub unsafe extern "C" fn railradius_update_file(old: *const u8, old_len: i64, ne
 /// The newer file of an older one and an update, as a browser makes it; the server's tests read it back.
 ///
 /// # Safety
-/// As [`railradius_pack_packed_file`].
+/// As [`railradius_update_file`].
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn railradius_apply_update_file(old: *const u8, old_len: i64, update: *const u8,
                                                       update_len: i64, to: *const u8, to_len: i64) -> i32 {

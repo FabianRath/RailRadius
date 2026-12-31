@@ -79,7 +79,7 @@ const MOST_TABLE_BITS: u32 = 22;
 /// How large a table for so many is, as a power of 2.
 fn table_bits<B: Bits>(m: &mut Model<B>, count: usize) -> u32 {
     let bits = m.symbol(MORE, (count + count / 4 + 2).next_power_of_two().ilog2(), 5, &[9], 9);
-    assert!(bits <= MOST_TABLE_BITS, "The packed file is damaged");
+    assert!(bits <= MOST_TABLE_BITS, "The update is damaged");
     bits
 }
 
@@ -92,89 +92,11 @@ fn coding_order(sequences: &[Vec<u32>], feeds: &[u16]) -> Vec<u32> {
     keys.into_iter().map(|key| key as u32).collect()
 }
 
-/// Trips come grouped by sequence, in the sequences' order (`Timetable::packed_order`).
-pub fn code<B: Bits>(m: &mut Model<B>, c: &mut Timetable) {
-    let sequences = std::mem::take(&mut c.sequences);
-    let mut group = vec![0usize; sequences.len() + 1];
-    for &sequence in &c.trip_sequence { group[sequence as usize + 1] += 1; }
-    for i in 0..sequences.len() { group[i + 1] += group[i]; }
-
-    let feeds = std::mem::take(&mut c.sequence_feed);
-    let units = units(m, c, &feeds);
-    let order = coding_order(&sequences, &feeds);
-    let net = Net::new(&sequences);
-    // Tables with some room beside what they hold
-    let departure_bits = table_bits(m, if B::UNPACKS { 0 } else { departures(c, &net) });
-    let profile_bits = table_bits(m, c.profiles.len());
-    let mut known = Known::new(&net, c, departure_bits, profile_bits);
-    for &sequence in &order {
-        let feed = u32::from(feeds[sequence as usize]);
-        let first = known.trips.len() as u32;
-        let from = group[sequence as usize];
-        let count = group[sequence as usize + 1] - from;
-        let mut trips = Trips::new(&net, sequence, feed, units[feed as usize]);
-        let mut leaving = net.legs_of(sequence).first()
-            .map_or(Vec::new(), |&leg| std::mem::take(&mut known.leaving[leg as usize]));
-        sort(&mut leaving);
-        leaving.dedup();
-        for i in 0.. {
-            let Some(base) = trips.base(m, (i < count).then(|| c.trip_base[from + i]), &leaving, &[]) else { break };
-            if !B::UNPACKS { trips.true_times(&c.profiles[c.trip_profile[from + i] as usize]); }
-            trips.times(m, base, &mut known);
-            let profile = known.add(base, &trips.offsets, sequence, &trips.slots);
-            trips.used(profile);
-            trips.bases.push(base);
-        }
-        if let Some(&leg) = net.legs_of(sequence).first() { known.leaving[leg as usize].append(&mut leaving); }
-        known.told(sequence, first);
-    }
-    if B::UNPACKS { fill(c, &known); }
-    c.sequences = sequences;
-    c.sequence_feed = feeds;
-}
-
-/// How many different departures there are: a leg and a time. For the packer, which also checks here what the unpacker
-/// takes for granted.
-fn departures(c: &Timetable, net: &Net) -> usize {
-    assert!(c.trip_sequence.len().max(net.ends.len()) < 1 << NUMBER_BITS && net.legs.len() < 1 << PLACE_BITS);
-    let mut keys = Vec::new();
-    for (trip, &sequence) in c.trip_sequence.iter().enumerate() {
-        let (base, times) = (c.trip_base[trip], &c.profiles[c.trip_profile[trip] as usize]);
-        let inside = 1..times.len() - 1;
-        let before = trip.checked_sub(1).map_or((0, 0), |before| (c.trip_sequence[before], c.trip_base[before]));
-        assert!((0..64 * HOUR).contains(&base), "a trip starts within 64 hours");
-        assert!(before <= (sequence, base), "trips are sorted by sequence and first time");
-        assert!(times[1] == 0 && times.iter().enumerate().all(|(i, &time)| (time == NO_TIME) != inside.contains(&i)));
-        add_departures(&mut keys, net, sequence, base, times);
-    }
-    sort(&mut keys);
-    keys.dedup();
-    keys.len()
-}
-
 fn add_departures(keys: &mut Vec<u64>, net: &Net, sequence: u32, base: i32, times: &[i32]) {
     let mut time = base;
     for (i, &leg) in net.legs_of(sequence).iter().enumerate() {
         time += if i > 0 { times[2 * i] + times[2 * i + 1] } else { 0 };
         keys.push(u64::from(leg) << 32 | time as u64);
-    }
-}
-
-/// Puts the trips in the file's order, their profiles numbered as first used.
-fn fill(c: &mut Timetable, known: &Known) {
-    let mut numbers = vec![NONE; known.starts.len() - 1];
-    let mut profiles = known.profiles();
-    for (sequence, &(from, to)) in known.coded.iter().enumerate() {
-        for trip in &known.trips[from as usize..to as usize] {
-            let number = &mut numbers[trip.profile as usize];
-            if *number == NONE {
-                *number = c.profiles.len() as u32;
-                c.profiles.push(std::mem::take(&mut profiles[trip.profile as usize]));
-            }
-            c.trip_sequence.push(sequence as u32);
-            c.trip_base.push(trip.base);
-            c.trip_profile.push(*number);
-        }
     }
 }
 

@@ -14,26 +14,6 @@ use crate::quick::{self, Numbers, raw, zigzag};
 const COORDINATE_BYTES: usize = 4;
 const NO_LEG_SECONDS: i32 = -1;
 
-/// The timetable as the models pack it: sequences feed by feed, all of a feed that begin at one station together, the
-/// trips by sequence and time, stations numbered as the sequences first use them.
-pub fn packed(mut c: Timetable) -> Result<Timetable, String> {
-    c.even_out_profiles()?;
-    c.sequence_feed = feeds(&c);
-    let sequences = sequence_order(&c);
-    let mut trips: Vec<usize> = (0..c.trip_sequence.len()).collect();
-    let mut rank = vec![0; c.sequences.len()];
-    for (place, &sequence) in sequences.iter().enumerate() {
-        rank[sequence] = place;
-    }
-    // Trips that leave together by their times: the models take no time to be below the one before's
-    trips.sort_by_key(|&trip| {
-        let sequence = c.trip_sequence[trip] as usize;
-        (rank[sequence], c.trip_base[trip], &c.profiles[c.trip_profile[trip] as usize])
-    });
-    let ordered = with_trips(&c, &trips);
-    Ok(with_stations_in_order(ordered))
-}
-
 /// Each sequence's feed: the source that most of its stations' IDs begin with, numbered from 0 without gaps.
 pub fn feeds(c: &Timetable) -> Vec<u16> {
     let source = |id: &Vec<u8>| id.iter().position(|&byte| byte == b':').map_or(0, |colon| colon);
@@ -54,41 +34,6 @@ pub fn feeds(c: &Timetable) -> Vec<u16> {
     used.dedup();
     most.iter_mut().for_each(|feed| *feed = used.binary_search(feed).unwrap_or(0));
     most.into_iter().map(|feed| feed as u16).collect()
-}
-
-/// Feed by feed, the sequences in the order the models tell them: all that begin at one station together, the stations
-/// in the order the feed's sequences come to them. The stations' numbers are those of the IDs' order.
-fn sequence_order(c: &Timetable) -> Vec<usize> {
-    let mut sorted: Vec<usize> = (0..c.sequences.len()).collect();
-    sorted.sort_by_key(|&sequence| (c.sequence_feed[sequence], &c.sequences[sequence]));
-    let mut order = Vec::with_capacity(sorted.len());
-    let mut reached_by = vec![u16::MAX; c.ids.len()];
-    for of_feed in sorted.chunk_by(|&a, &b| c.sequence_feed[a] == c.sequence_feed[b]) {
-        let feed = c.sequence_feed[of_feed[0]];
-        let first_stop = |sequence: &usize| c.sequences[*sequence][0];
-        let mut reached: Vec<u32> = Vec::new();
-        let mut next = 0;
-        let mut reach = |reached: &mut Vec<u32>, station: u32| {
-            if std::mem::replace(&mut reached_by[station as usize], feed) != feed {
-                reached.push(station);
-            }
-        };
-        for &seed in of_feed {
-            reach(&mut reached, first_stop(&seed));
-            while next < reached.len() {
-                let station = reached[next];
-                let from = of_feed.partition_point(|sequence| first_stop(sequence) < station);
-                for &sequence in of_feed[from..].iter().take_while(|sequence| first_stop(sequence) == station) {
-                    order.push(sequence);
-                    for &stop in &c.sequences[sequence] {
-                        reach(&mut reached, stop);
-                    }
-                }
-                next += 1;
-            }
-        }
-    }
-    order
 }
 
 /// The same timetable with its trips in this order: sequences, profiles and day patterns numbered as first used, and
@@ -173,17 +118,6 @@ impl Renumbering {
         }
         self.new[old]
     }
-}
-
-/// The same timetable with its stations numbered as the sequences first use them, those of none at the end.
-fn with_stations_in_order(mut c: Timetable) -> Timetable {
-    let mut used = Renumbering::new(c.ids.len());
-    let mut order = Vec::with_capacity(c.ids.len());
-    for station in c.sequences.iter().flatten().map(|&station| station as usize).chain(0..c.ids.len()) {
-        used.number(station, || order.push(station));
-    }
-    move_stations(&mut c, &order);
-    c
 }
 
 /// Puts the stations in this order, the old number of each new one, and renames them in the sequences.

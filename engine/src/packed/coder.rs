@@ -269,7 +269,7 @@ impl<B: Bits> Model<B> {
     #[inline(always)]
     fn spend(&mut self) {
         if B::UNPACKS {
-            self.lookups_left = self.lookups_left.checked_sub(1).expect("The packed file is damaged");
+            self.lookups_left = self.lookups_left.checked_sub(1).expect("The update is damaged");
         }
     }
 
@@ -495,7 +495,7 @@ impl<B: Bits> Model<B> {
     /// A number of things to make room for, or a power of two of them: damaged bytes must not ask for all the memory.
     pub fn count(&mut self, kind: usize, value: usize, contexts: &[u32], choice: u32) -> usize {
         let count = self.number(kind, value as u32, contexts, choice) as usize;
-        assert!(count <= MOST_COUNT, "The packed file is damaged");
+        assert!(count <= MOST_COUNT, "The update is damaged");
         count
     }
 

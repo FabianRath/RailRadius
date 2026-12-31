@@ -30,8 +30,7 @@ function newPage(context) {
     context.mock.method(globalThis, 'fetch', async () => Response.json(SERVER));
     FakeWorker.sent = [];
     Object.assign(globalThis, {
-        Worker: FakeWorker, matchMedia: () => ({ matches: true }), localStorage: { setItem() {} },
-        location: { search: '' }
+        Worker: FakeWorker, matchMedia: () => ({ matches: true }), localStorage: { setItem() {} }
     });
     return import(`../js/browser-engine.js?${encodeURIComponent(context.name)}`);
 }
@@ -98,8 +97,7 @@ test('an update that takes too long is given up with its worker, and none is tri
     await settled();
 
     assert.notEqual(FakeWorker.started, engine);
-    assert.deepEqual(FakeWorker.sent.map(message => message.ways),
-        [{ update: true, packed: false }, { update: false, packed: false }]);
+    assert.deepEqual(FakeWorker.sent.map(message => message.mayUpdate), [true, false]);
 });
 
 test('an update that ends in time leaves the worker to load what it does next', async context => {

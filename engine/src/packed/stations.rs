@@ -18,35 +18,6 @@ const ID_SAME: usize = STATION_KINDS + 10;
 const UNUSUAL: usize = STATION_KINDS + 11;
 const CHANGED: usize = STATION_KINDS + 12;
 
-pub fn code<B: Bits>(m: &mut Model<B>, c: &mut Timetable) {
-    for block in &mut c.copied {
-        text(m, BYTE, block);
-    }
-    unusual(m, c);
-    let count = m.count(COUNT, c.ids.len(), &[0], 0);
-    let mut places = Places::default();
-    places.known(c);
-    // Those that no train stops at
-    for _ in c.stations_in_sequences()..count { places.place(m, c, None, None); }
-    if B::UNPACKS {
-        (c.ids, c.names, c.countries) = (vec![Vec::new(); count], vec![Vec::new(); count], vec![Vec::new(); count]);
-        (c.change_minutes, c.check_in_minutes) = (vec![0; count], vec![0; count]);
-    }
-    let mut names = Letters::new(m, &c.names, |_| 0);
-    let mut ids = Letters::new(m, &c.ids, feed_end);
-    let (mut countries, mut feeds) = (Words::new(count), Words::new(count));
-    let mut before = None;
-    // Those of an area together, as they share the language and its words
-    for station in places.by_area() {
-        let i = station as u32 as usize;
-        let mut near = places.nearest(i as u32);
-        if near.all().is_empty() && let Some(before) = before { near.add(before, 0.0); }
-        before = Some(i as u32);
-        places.show(i as u32);
-        self::station(m, c, i, &near, &mut names, &mut ids, &mut countries, &mut feeds);
-    }
-}
-
 #[allow(clippy::too_many_arguments)]
 #[inline(never)]
 fn station<B: Bits>(
@@ -286,16 +257,6 @@ impl Words {
 struct Letters {
     texts: Vec<Vec<u32>>,
     alphabet: Alphabet,
-}
-
-impl Letters {
-    #[inline(never)]
-    fn new<B: Bits>(m: &mut Model<B>, all: &[Vec<u8>], start: fn(&[u8]) -> usize) -> Letters {
-        let texts = if B::UNPACKS {
-            vec![Vec::new(); all.len()]
-        } else { all.iter().map(|text| letters(&text[start(text)..])).collect() };
-        Letters { alphabet: Alphabet::code(m, LETTERS, &texts), texts }
-    }
 }
 
 #[inline(never)]

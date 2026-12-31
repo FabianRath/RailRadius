@@ -1,6 +1,6 @@
-//! The times of an update's new trips, told by the models of the whole file once they have learned the older one's:
+//! The times of an update's new trips, told by models that have learned the older file's:
 //! sequence by sequence, whether it has new trips at all, which of its gone trips one takes the place of, leaving at
-//! the same time or shifted, and then the others as the packed file tells a sequence's trips.
+//! the same time or shifted, and then the others as a sequence's trips are told (`trips`).
 
 use super::*;
 use crate::packed::UPDATE_KINDS;

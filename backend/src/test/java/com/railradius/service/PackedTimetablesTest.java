@@ -18,6 +18,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class PackedTimetablesTest {
 
+    private static final long QUICK_BYTES = 1_000_000;
+
     @TempDir
     Path tempDir;
 
@@ -28,12 +30,12 @@ class PackedTimetablesTest {
         Path versions = tempDir.resolve("versions");
         PackedTimetables packing = new PackedTimetables(engine, versions, tempDir.resolve("out"));
         List<Path> files = new ArrayList<>();
-        PackedTimetables.Made made = null;
+        List<PackedTimetables.Update> made = null;
         List<List<String>> feeds = List.of(List.of("alpha"), List.of("alpha", "beta"), List.of("beta"),
                 List.of("beta", "gamma"), List.of("alpha", "gamma"), List.of("alpha", "beta", "gamma"));
         for (int i = 0; i < feeds.size(); i++) {
             files.add(europeFile("v" + i, feeds.get(i)));
-            made = packing.make("europe", "000" + i, files.get(i), (int) GtfsTestFixtures.TODAY.toEpochDay());
+            made = make(packing, "000" + i, files.get(i));
             packing.store("europe", "000" + i, files.get(i));
             // Later than the one before also on a coarse clock
             Files.setLastModifiedTime(versions.resolve("europe-000" + i + ".bin.gz"), FileTime.fromMillis(i * 1000L));
@@ -41,20 +43,30 @@ class PackedTimetablesTest {
 
         assertThat(filesIn(versions)).hasSize(4);
         // Else MODELS_VERSION here is not the engine's
-        assertThat(PackedTimetables.isReadable(made.packed().file(), PackedTimetables.PACKED_SUFFIX)).isTrue();
-        assertThat(PackedTimetables.isReadable(made.updates().getFirst().file(), PackedTimetables.UPDATE_SUFFIX))
-                .isTrue();
+        assertThat(PackedTimetables.isReadable(made.getFirst().file())).isTrue();
         // A browser applies each to what it kept: the file as the quick one unpacks, and gets the new one so
         Path newest = canonical(files.getLast());
-        long half = made.packed().sizeBytes() / 2;
-        for (PackedTimetables.Update update : made.updates()) {
+        for (PackedTimetables.Update update : made) {
             int from = Integer.parseInt(update.from());
             assertThat(from).isBetween(1, 4);
-            assertThat(update.sizeBytes()).isEqualTo(Files.size(update.file())).isLessThanOrEqualTo(half);
+            assertThat(update.sizeBytes()).isEqualTo(Files.size(update.file()));
             Path applied = tempDir.resolve("applied-" + from + ".bin");
             engine.applyUpdate(canonical(files.get(from)), update.file(), applied);
             assertThat(applied).hasSameBinaryContentAs(newest);
         }
+    }
+
+    @Test
+    void leavesOutAnUpdateLargerThanAQuarterOfTheQuickFile() throws IOException {
+        PackedTimetables packing = new PackedTimetables(engine, tempDir.resolve("versions"), tempDir.resolve("out"));
+        Path older = europeFile("older", List.of("alpha"));
+        Path newer = europeFile("newer", List.of("alpha", "beta"));
+        packing.store("europe", "0000", older);
+        int today = (int) GtfsTestFixtures.TODAY.toEpochDay();
+        long size = packing.make("europe", "0001", QUICK_BYTES, newer, today).getFirst().sizeBytes();
+
+        assertThat(packing.make("europe", "0001", 4 * size, newer, today)).hasSize(1);
+        assertThat(packing.make("europe", "0001", 4 * size - 1, newer, today)).isEmpty();
     }
 
     @Test
@@ -81,11 +93,10 @@ class PackedTimetablesTest {
     void theSameVersionAgainGetsNoUpdateFromItself() throws IOException {
         PackedTimetables packing = new PackedTimetables(engine, tempDir.resolve("versions"), tempDir.resolve("out"));
         Path file = europeFile("same", List.of("alpha", "beta"));
-        int today = (int) GtfsTestFixtures.TODAY.toEpochDay();
-        packing.make("europe", "0001", file, today);
+        make(packing, "0001", file);
         packing.store("europe", "0001", file);
 
-        assertThat(packing.make("europe", "0001", file, today).updates()).isEmpty();
+        assertThat(make(packing, "0001", file)).isEmpty();
     }
 
     @Test
@@ -99,8 +110,13 @@ class PackedTimetablesTest {
             out.write("another format".getBytes(StandardCharsets.UTF_8));
         }
 
-        assertThat(packing.make("europe", "0001", file, (int) GtfsTestFixtures.TODAY.toEpochDay()).updates())
-                .isEmpty();
+        assertThat(make(packing, "0001", file)).isEmpty();
+    }
+
+    /** The updates to the Europe file, beside a quick file so large that none is left out for its size. */
+    private static List<PackedTimetables.Update> make(PackedTimetables packing, String version, Path file)
+            throws IOException {
+        return packing.make("europe", version, QUICK_BYTES, file, (int) GtfsTestFixtures.TODAY.toEpochDay());
     }
 
     private Path canonical(Path file) {

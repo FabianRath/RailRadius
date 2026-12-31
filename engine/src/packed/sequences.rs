@@ -12,7 +12,6 @@ use crate::search::lists::MAX_STOPS;
 use super::places::{Places, Way};
 use super::table::Table;
 
-const COUNT: usize = SEQUENCE_KINDS;
 const BEGIN: usize = SEQUENCE_KINDS + 1;
 const RANK: usize = SEQUENCE_KINDS + 5;
 
@@ -442,7 +441,7 @@ impl Teller {
                 );
             }
             // As the search engine takes none longer; damaged bytes would go on for ever
-            assert!(stops.len() < MAX_STOPS, "The packed file is damaged");
+            assert!(stops.len() < MAX_STOPS, "The update is damaged");
             stops.push(answer);
             let station = answer as usize;
             told.met[station] += 1;
@@ -452,35 +451,5 @@ impl Teller {
         }
         told.learn(i as u32, &stops);
         stops
-    }
-}
-
-/// Where each feed's sequences begin: they are in the feeds' order, so their counts say each one's, a few bytes that
-/// tell every part whose habits to expect.
-fn feeds<B: Bits>(m: &mut Model<B>, kind: usize, c: &mut Timetable) {
-    let mut sequence = 0;
-    let mut feed = 0;
-    c.sequence_feed.resize(c.sequences.len(), 0);
-    while sequence < c.sequences.len() {
-        let count =
-            if B::UNPACKS { 0 } else { c.sequence_feed[sequence..].iter().take_while(|&&other| other == feed).count() };
-        let count = m.number(kind, count as u32, &[100], 100) as usize;
-        let end = (sequence + count.max(1)).min(c.sequences.len());
-        c.sequence_feed[sequence..end].fill(feed);
-        sequence = end;
-        feed += 1;
-    }
-}
-
-/// told: called after each sequence, with how many are told.
-pub fn code<B: Bits>(m: &mut Model<B>, c: &mut Timetable, told: &mut dyn FnMut(&Timetable, usize)) {
-    let count = m.count(COUNT, c.sequences.len(), &[0], 0);
-    c.sequences.resize(count, Vec::new());
-    feeds(m, COUNT, c);
-    let mut teller = Teller::default();
-    for i in 0..count {
-        let truth = if B::UNPACKS { Vec::new() } else { std::mem::take(&mut c.sequences[i]) };
-        c.sequences[i] = teller.tell(m, c, i, c.sequence_feed[i], &truth);
-        told(c, i + 1);
     }
 }

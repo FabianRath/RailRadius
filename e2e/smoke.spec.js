@@ -426,6 +426,19 @@ function keptVersion(page) {
     });
 }
 
+/**
+ * Has the server list an update from the version 'earlier' at the path. Set up before the page opens: later it would
+ * wait for the engine's helpers, which sleep between searches.
+ */
+function offerUpdate(page, path) {
+    return page.context().route('**/api/browser-data', async route => {
+        const response = await route.fetch();
+        const server = await response.json();
+        server.regions.forEach(region => { region.updates = [{ from: 'earlier', path }]; });
+        await route.fulfill({ response, json: server });
+    });
+}
+
 /** Changes what is kept: the file's last byte, or the version it says it is of. */
 function changeKept(page, { damaged, version }) {
     return page.evaluate(async ({ damaged, version }) => {
@@ -497,16 +510,8 @@ for (const [what, stoodIn, how, downloaded] of [
         const update = Buffer.from('made up');
         const path = `/api/browser-data/${createHash('sha256').update(update).digest('hex').slice(0, 16)}.update`;
         const downloads = watchTimetableDownloads(page);
-        // Set up before the page opens: later it would wait for the engine's helpers, which sleep between searches
         await page.context().route(`**${path}`, route => route.fulfill({ body: update }));
-        await page.context().route('**/api/browser-data', async route => {
-            const response = await route.fetch();
-            const server = await response.json();
-            server.regions.forEach(region => {
-                region.packed = { ...region.packed, updates: [{ from: 'earlier', path }] };
-            });
-            await route.fulfill({ response, json: server });
-        });
+        await offerUpdate(page, path);
         if (stoodIn) {
             await page.context().route('**/engine/engine.js', async route => {
                 const response = await route.fetch();
@@ -534,61 +539,26 @@ for (const [what, stoodIn, how, downloaded] of [
     });
 }
 
-test('asked for it in the address, the page searches on the packed timetable and keeps it', async ({ page }) => {
-    const seen = watchSearches(page);
-    const downloads = watchTimetableDownloads(page);
-
-    expect(await loadedOnVisit(page, '/?timetable=packed')).toContain('from the packed file');
-    await searchFromStart(page);
-    await expectStationsReached(page);
-    await openJourneyToDestination(page);
-    expect(seen.browser).toBeGreaterThan(0);
-    expect(seen.stream).toBe(0);
-
-    downloads.length = 0;
-    expect(await loadedOnVisit(page, '/?timetable=packed')).toContain('from the kept file');
-    expect(downloads).toEqual([]);
-});
-
-for (const [what, answer] of [
-    ['missing', route => route.fulfill({ status: 404 })],
-    ['cut off', route => route.abort()],
-    ['damaged', async route => {
-        const response = await route.fetch();
-        const file = await response.body();
-        file[file.length - 1] ^= 1;
-        await route.fulfill({ response, body: file });
-    }]
-]) {
-    test(`where the packed timetable is ${what}, the page takes the quick file`, async ({ page }) => {
-        const seen = watchSearches(page);
-        await page.context().route('**/api/browser-data/*.pack', answer);
-        const loaded = engineLoaded(page);
-        await openPage(page, '/?timetable=packed');
-
-        expect((await loaded).text()).not.toContain('file');
-        await searchFromStart(page);
-        await expectStationsReached(page);
-
-        expect(seen.browser).toBeGreaterThan(0);
-    });
-}
-
-test('a packed timetable that never comes is given up for the quick file', async ({ page }) => {
+test('an update that never comes is given up for the quick file', async ({ page }) => {
     const seen = watchSearches(page);
     await page.clock.install();
     let askedFor;
     const asked = new Promise(resolve => { askedFor = resolve; });
+    const path = '/api/browser-data/0000000000000000.update';
     // Never answered; the engine's worker asks, so the route is the context's
-    await page.context().route('**/api/browser-data/*.pack', () => askedFor());
+    await page.context().route(`**${path}`, () => askedFor());
+    await offerUpdate(page, path);
+    await loadedOnVisit(page);
+    await expect.poll(() => keptVersion(page)).not.toBeNull();
+    await changeKept(page, { version: 'earlier' });
     const givenUp = page.waitForEvent('console',
-        message => message.text().includes('The timetable did not load within'));
+        message => message.text().includes('The timetable was not updated within'));
     const loaded = engineLoaded(page);
-    await openPage(page, '/?timetable=packed');
+    await openPage(page);
     await asked;
 
-    // PACKED_LOAD_TIMEOUT_MS (js/engine-rules.js)
-    await page.clock.fastForward('01:00');
+    // UPDATE_TIMEOUT_MS (js/engine-rules.js)
+    await page.clock.fastForward('00:30');
     await givenUp;
 
     expect((await loaded).text()).not.toContain('file');

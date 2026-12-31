@@ -1,13 +1,13 @@
 //! The day patterns, each trip's, and what may be done at each stop.
 //!
 //! A pattern is told where its first trip is met: which feed and train it is, and on which days the other trips of
-//! that train run, says most about it. Trips come by sequence, then by time (`Timetable::packed_order`).
+//! that train run, says most about it. Trips come by sequence, then by time.
 use super::DAY_KINDS;
 use super::choice::{Choice, HASHED, TRAIT_BITS};
 use super::coder::{Bits, Model};
 use super::timetable::{Days, Timetable};
 use super::day_sets::{self, Around, Patterns, Set, WEEK, add, has, meets};
-use super::departures::{departures, fits, near, times};
+use super::departures::{departures, near, times};
 use super::rides::{self, Was};
 use super::table::{ByStation, Table};
 
@@ -539,7 +539,7 @@ pub fn weeks<B: Bits>(m: &mut Model<B>, days: &[Days], feeds: usize) -> (i32, da
     let first = m.signed(COUNT, first, &[1], 1);
     let monday = first - (first + 3).rem_euclid(WEEK as i32); // the epoch day 0 was a Thursday
     let weeks = m.count(COUNT, ((last - monday) as u32).div_ceil(WEEK as u32) as usize, &[2], 2);
-    assert!(weeks <= MOST_WEEKS, "The packed file is damaged");
+    assert!(weeks <= MOST_WEEKS, "The update is damaged");
     (monday, day_sets::Teller::new(feeds, weeks, (first - monday) as usize))
 }
 
@@ -623,26 +623,6 @@ impl Teller {
         );
         told.learn(c, trip, answer);
     }
-}
-
-pub fn code<B: Bits>(m: &mut Model<B>, c: &mut Timetable) {
-    assert!(B::UNPACKS || fits(c), "too large a timetable for the packed file");
-    let trips = c.trip_sequence.len();
-    let feeds = c.sequence_feed.last().map_or(1, |&feed| usize::from(feed) + 1);
-    let (monday, weeks) = weeks(m, &c.days, feeds);
-    let truth: Vec<Set> = c.days.iter().map(|days| to_set(days, monday, i32::MIN)).collect();
-    let mut teller = Teller {
-        told: Told::new(c, feeds),
-        weeks,
-        choices: [Choice::<TRAITS>::new(), Choice::<TRAITS>::new()],
-        monday
-    };
-    c.trip_days.resize(trips, 0);
-    for trip in 0..trips {
-        let truth = truth.get(usize::from(c.trip_days[trip])).map_or(&[][..], |set| &set[..]);
-        teller.tell(m, c, trip, truth);
-    }
-    teller.finish(m, c, &Was::default());
 }
 
 impl Teller {

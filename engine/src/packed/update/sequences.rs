@@ -1,5 +1,5 @@
 //! An update's stop sequences and their feeds: which of the older ones there are still, with the stations' numbers now,
-//! and the new ones, told as the packed file tells sequences once it knows all the older ones.
+//! and the new ones, each as stop sequences are told (`super::super::sequences`) once all the older ones are known.
 
 use super::*;
 

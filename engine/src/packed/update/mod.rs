@@ -1,14 +1,13 @@
 //! An update (#486): what turns the browser timetable file a browser has kept into the next one. Which of its
-//! stations, stop sequences and trips stay, which days they run now, and the new ones, told by the models of the packed
-//! file, which learn the older file first. A weekly refresh or two change little, so an update is a small part of the
-//! packed file.
+//! stations, stop sequences and trips stay, which days they run now, and the new ones, told by models that learn the older
+//! file first. A weekly refresh or two change little, so an update is a small part of the quick file.
 //!
 //! Both sides build one timetable of both files (stations and stop sequences: the older one's, then the new ones), fill
 //! it in, and drop what is gone; [`order::into_file`](super::order::into_file) then puts it into the file's order.
-//! [`code`] names the phases. Each runs both ways, as every model does: the packer also has a [`Truth`], the newer
-//! timetable in the numbers of the timetable of both, and asks it what to tell; the unpacker's is empty.
+//! [`code`] names the phases. Each runs both ways, as every model does: the writing side also has a [`Truth`], the
+//! newer timetable in the numbers of the timetable of both, and asks it what to tell; the reading side's is empty.
 //!
-//! The file: magic, the versions (as the packed file's), a checksum of the older file and one of the newer, whether a
+//! The file: magic, the columns' format version and the models' version, a checksum of the older file and one of the newer, whether a
 //! trip of the newer one runs every day, then one stream.
 
 /// Rows of up to four numbers that together are a context each, as [`ask`] takes them.
@@ -75,7 +74,7 @@ fn prepared(file: &[u8]) -> Result<(Timetable, bool), String> {
 }
 
 /// What turns the older browser timetable file into the newer one, checked: applying it gives the newer file as its
-/// packed file unpacks to, byte for byte. `today` is the first day the newer file was built for (`PastDays`), an epoch
+/// quick file unpacks to, byte for byte. `today` is the first day the newer file was built for (`PastDays`), an epoch
 /// day.
 pub fn make(old: &[u8], new: &[u8], today: i32) -> Result<Vec<u8>, String> {
     let canonical = |file| quick::unpack(&quick::pack(file)?);

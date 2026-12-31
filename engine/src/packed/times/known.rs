@@ -51,7 +51,7 @@ pub(super) struct Lasts(pub(super) [u64; 8]);
 const MOST_TRIPS: usize = (1 << 20) - 1;
 
 /// Whether an open table of so many places has room to spare with so many taken: one that fills up is searched ever
-/// longer. The sizes the packer asks for leave a fifth free.
+/// longer. The sizes asked for leave a fifth free.
 fn is_roomy(taken: usize, places: usize) -> bool {
     taken < places - places / 8
 }
@@ -128,7 +128,7 @@ impl<'a> Known<'a> {
             if self.profile(number) == offsets { return number; }
             slot = (slot + 1) % self.by_times.len();
         }
-        assert!(is_roomy(self.starts.len(), self.by_times.len()), "The packed file is damaged");
+        assert!(is_roomy(self.starts.len(), self.by_times.len()), "The update is damaged");
         self.offsets.extend_from_slice(offsets);
         self.starts.push(self.offsets.len());
         self.by_times[slot] = self.starts.len() as u32 - 1;
@@ -157,7 +157,7 @@ impl<'a> Known<'a> {
     pub(super) fn add(&mut self, base: i32, offsets: &[i32], sequence: u32, slots: &[u32]) -> u32 {
         let profile = self.number(offsets);
         let number = self.trips.len() as u32;
-        assert!(self.trips.len() < MOST_TRIPS, "The packed file is damaged");
+        assert!(self.trips.len() < MOST_TRIPS, "The update is damaged");
         self.trips.push(Trip { base, profile, sequence });
         for (i, &leg) in self.net.legs_of(sequence).iter().enumerate() {
             let time = base + offsets[2 * i + 1];
@@ -165,7 +165,7 @@ impl<'a> Known<'a> {
             let mut slot = slots[i] as usize;
             if slot == KNOWN { continue; }
             self.noted += 1;
-            assert!(is_roomy(self.noted, self.departures.len()), "The packed file is damaged");
+            assert!(is_roomy(self.noted, self.departures.len()), "The update is damaged");
             // Another leg of this trip may have come to stand there
             while self.departures[slot] != 0 { slot = (slot + 1) % self.departures.len(); }
             self.departures[slot] = hash(leg, time as u32) >> 20 << 20 | (number + 1);

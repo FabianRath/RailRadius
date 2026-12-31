@@ -37,7 +37,7 @@ impl Alphabet {
         let (mut code, mut length_before) = (0u32, 0);
         for letter in letters {
             let (length, letter) = ((letter >> 32) as u32, letter as u32);
-            assert!(length <= u32::BITS, "The packed file is damaged");
+            assert!(length <= u32::BITS, "The update is damaged");
             code = code.wrapping_shl(length - length_before);
             length_before = length;
             let mut node = 0;
@@ -49,7 +49,7 @@ impl Alphabet {
                     alphabet.nodes.push([NONE; 2]);
                 }
                 // Lengths that make no prefix code would make a loop of the tree
-                assert!(alphabet.nodes[node][bit] & LEAF == 0, "The packed file is damaged");
+                assert!(alphabet.nodes[node][bit] & LEAF == 0, "The update is damaged");
                 node = alphabet.nodes[node][bit] as usize;
             }
             if !B::UNPACKS { alphabet.codes.insert(letter, (code, length)); }

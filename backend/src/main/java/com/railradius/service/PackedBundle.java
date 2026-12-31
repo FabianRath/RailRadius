@@ -19,19 +19,18 @@ import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
 /**
- * The packed files and updates that the data refresh made of a store (#486), in one zip beside the store file, so that
- * they are deployed and rolled back with it. An entry's name says which region's version it belongs to:
- * {@code <region>.<version>.pack}, and {@code <region>.<version>.<from>.update} for the update from an earlier one.
+ * The updates that the data refresh made of a store (#486), in one zip beside the store file, so that they are deployed
+ * and rolled back with it. An entry's name says which region's version it belongs to and from which it updates:
+ * {@code <region>.<version>.<from>.update}.
  */
 @Slf4j
 final class PackedBundle {
 
     static final String FILE_NAME = "packed-timetables.zip";
-    private static final Pattern PACK = Pattern.compile("([a-z0-9-]+)\\.([0-9a-f]+)\\.pack");
     private static final Pattern UPDATE = Pattern.compile("([a-z0-9-]+)\\.([0-9a-f]+)\\.([0-9a-f]+)\\.update");
 
-    /** A region's version and the files made of it. */
-    record Region(String region, String version, PackedTimetables.Made made) {}
+    /** A region's version and the updates to it. */
+    record Region(String region, String version, List<PackedTimetables.Update> updates) {}
 
     private PackedBundle() {
     }
@@ -41,10 +40,9 @@ final class PackedBundle {
         try {
             try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(part))) {
                 for (Region region : regions) {
-                    String name = region.region() + "." + region.version();
-                    add(out, name + PackedTimetables.PACKED_SUFFIX, region.made().packed().file());
-                    for (PackedTimetables.Update update : region.made().updates()) {
-                        add(out, name + "." + update.from() + PackedTimetables.UPDATE_SUFFIX, update.file());
+                    for (PackedTimetables.Update update : region.updates()) {
+                        add(out, region.region() + "." + region.version() + "." + update.from()
+                                + PackedTimetables.UPDATE_SUFFIX, update.file());
                     }
                 }
             }
@@ -56,34 +54,24 @@ final class PackedBundle {
 
     /**
      * Writes into the directory what the zip holds for these versions, by region, in a format the engine of this build
-     * reads ({@link PackedTimetables#isReadable}). A region without a packed file that fits is left out; so is all of a
-     * zip that is missing.
+     * reads ({@link PackedTimetables#isReadable}). A region without an update that fits is left out; so is all of a zip
+     * that is missing.
      */
-    static Map<String, PackedTimetables.Made> extract(Path zip, Map<String, String> versions, Path directory)
+    static Map<String, List<PackedTimetables.Update>> extract(Path zip, Map<String, String> versions, Path directory)
             throws IOException {
-        Map<String, PackedTimetables.Made> made = new HashMap<>();
-        if (!Files.isRegularFile(zip)) return made;
+        Map<String, List<PackedTimetables.Update>> updates = new HashMap<>();
+        if (!Files.isRegularFile(zip)) return updates;
         try (ZipFile in = new ZipFile(zip.toFile())) {
-            List<? extends ZipEntry> entries = in.stream().toList();
-            for (ZipEntry entry : entries) {
-                Matcher name = PACK.matcher(entry.getName());
-                if (!name.matches() || !name.group(2).equals(versions.get(name.group(1)))) continue;
-                PackedTimetables.Packed packed = file(in, entry, directory, PackedTimetables.PACKED_SUFFIX);
-                if (packed != null) made.put(name.group(1), new PackedTimetables.Made(packed, new ArrayList<>()));
-            }
-            for (ZipEntry entry : entries) {
+            for (ZipEntry entry : in.stream().toList()) {
                 Matcher name = UPDATE.matcher(entry.getName());
-                if (!name.matches() || !made.containsKey(name.group(1))
-                        || !name.group(2).equals(versions.get(name.group(1)))) {
-                    continue;
-                }
-                PackedTimetables.Packed update = file(in, entry, directory, PackedTimetables.UPDATE_SUFFIX);
+                if (!name.matches() || !name.group(2).equals(versions.get(name.group(1)))) continue;
+                PackedTimetables.Kept update = file(in, entry, directory);
                 if (update == null) continue;
-                made.get(name.group(1)).updates().add(new PackedTimetables.Update(name.group(3), update.version(),
-                        update.file(), update.sizeBytes()));
+                updates.computeIfAbsent(name.group(1), region -> new ArrayList<>()).add(new PackedTimetables.Update(
+                        name.group(3), update.version(), update.file(), update.sizeBytes()));
             }
         }
-        return made;
+        return updates;
     }
 
     private static void add(ZipOutputStream out, String name, Path file) throws IOException {
@@ -93,18 +81,17 @@ final class PackedBundle {
     }
 
     /** The entry as a file named by its content; null if the engine can't read it. */
-    private static PackedTimetables.Packed file(ZipFile zip, ZipEntry entry, Path directory, String suffix)
-            throws IOException {
+    private static PackedTimetables.Kept file(ZipFile zip, ZipEntry entry, Path directory) throws IOException {
         Path part = Files.createTempFile(directory, "browser-data-", PartFiles.SUFFIX);
         try {
             try (InputStream in = zip.getInputStream(entry); OutputStream out = Files.newOutputStream(part)) {
                 in.transferTo(out);
             }
-            if (!PackedTimetables.isReadable(part, suffix)) {
+            if (!PackedTimetables.isReadable(part)) {
                 log.warn("{} is of another format than this build reads", entry.getName());
                 return null;
             }
-            return PackedTimetables.keep(part, directory, suffix);
+            return PackedTimetables.keep(part, directory);
         } finally {
             Files.deleteIfExists(part);
         }

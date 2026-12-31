@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.service.VersionedGzipFiles.VersionedFile;
 import com.railradius.util.GtfsTime;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -15,8 +16,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The data refresh's packed timetables (#486): for each region of the built store its packed file and the updates from
- * the versions that were served, in one zip beside the store ({@link PackedBundle}). Those versions are taken from the
+ * The data refresh's updates (#486): for each region of the built store the updates from the versions that were served,
+ * in one zip beside the store ({@link PackedBundle}). Those versions are taken from the
  * served store at each run and kept in the refresh's own folder, so a store that is held or never deployed pushes none
  * out, and one deployed from another computer counts too.
  * <p>
@@ -32,9 +33,9 @@ class RefreshPacking {
     // The refresh's folder
     private final Path directory;
 
-    /** A region of a store, its version and its unpacked file. */
+    /** A region of a store, its quick file and its unpacked one. */
     private interface RegionFile {
-        void take(String region, String version, Path unpacked) throws IOException;
+        void take(String region, VersionedFile quick, Path unpacked) throws IOException;
     }
 
     void pack(Path servedStore, Path builtStore, LocalDate today) throws IOException {
@@ -43,12 +44,12 @@ class RefreshPacking {
             PackedTimetables timetables = new PackedTimetables(engine, directory.resolve(VERSIONS), work);
             keepServed(servedStore, today, work, timetables);
             List<PackedBundle.Region> regions = new ArrayList<>();
-            forEachRegion(builtStore, today, work, (region, version, unpacked) -> regions.add(
-                    new PackedBundle.Region(region, version,
-                            timetables.make(region, version, unpacked, (int) today.toEpochDay()))));
+            forEachRegion(builtStore, today, work, (region, quick, unpacked) -> regions.add(
+                    new PackedBundle.Region(region, quick.version(), timetables.make(
+                            region, quick.version(), quick.sizeBytes(), unpacked, (int) today.toEpochDay()))));
             PackedBundle.write(builtStore.resolveSibling(PackedBundle.FILE_NAME), regions);
-            log.info("Packed timetables of {} regions, {} updates", regions.size(),
-                    regions.stream().mapToInt(region -> region.made().updates().size()).sum());
+            log.info("Updates of {} regions: {}", regions.size(),
+                    regions.stream().mapToInt(region -> region.updates().size()).sum());
         } finally {
             FileSystemUtils.deleteRecursively(work);
         }
@@ -58,7 +59,8 @@ class RefreshPacking {
     private void keepServed(Path servedStore, LocalDate today, Path work, PackedTimetables timetables) {
         if (!Files.exists(servedStore)) return;
         try {
-            forEachRegion(servedStore, today, work, timetables::store);
+            forEachRegion(servedStore, today, work,
+                    (region, quick, unpacked) -> timetables.store(region, quick.version(), unpacked));
         } catch (IOException | RuntimeException e) {
             log.warn("The served store's timetables are not kept: no updates from them", e);
         }
@@ -72,7 +74,7 @@ class RefreshPacking {
         Path unpacked = work.resolve("unpacked.bin");
         for (StoreRegion region : regions) {
             BrowserDataFile.write(served, region, feeds.get(region), unpacked);
-            taker.take(region.name(), BrowserDataStore.writeQuick(engine, unpacked, work).version(), unpacked);
+            taker.take(region.name(), BrowserDataStore.writeQuick(engine, unpacked, work), unpacked);
         }
     }
 

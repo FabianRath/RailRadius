@@ -1,7 +1,6 @@
 package com.railradius.service;
 
 import com.railradius.dto.BrowserDataInfo;
-import com.railradius.dto.BrowserDataPacked;
 import com.railradius.dto.BrowserDataRegion;
 import com.railradius.dto.BrowserDataUpdate;
 import com.railradius.util.ContentVersion;
@@ -44,11 +43,8 @@ class BrowserDataManifestTest {
             assertThat(region.getPath()).isEqualTo("/api/browser-data/" + published.version() + ".bin");
             assertThat(region.getSizeBytes()).isEqualTo(published.sizeBytes());
             assertThat(region.getBounds()).isEqualTo(published.bounds());
-            String packedPath = "/api/browser-data/" + published.packed().packed().version() + ".pack";
-            assertThat(region.getPacked())
-                    .isEqualTo(new BrowserDataPacked(packedPath, published.packed().packed().sizeBytes(), List.of()));
-            assertThat(manifest(store, graph).packedFile(published.packed().packed().version()))
-                    .contains(published.packed().packed().file());
+            // No version was published before
+            assertThat(region.getUpdates()).isEmpty();
         }
         assertThat(info.getEngineVersion()).isEqualTo(ContentVersion.of(ENGINE));
         assertThat(info.getToday()).isEqualTo(LocalDate.ofEpochDay(graph.todayEpochDay()).toString());
@@ -69,10 +65,11 @@ class BrowserDataManifestTest {
         GtfsTestFixtures.dataService(tempDir.resolve("reload"), graph, "alpha", "beta").loadFromFiles();
         store.buildServed();
 
-        BrowserDataPacked packed = manifest(store, graph).current().orElseThrow().getRegions().getFirst().getPacked();
+        List<BrowserDataUpdate> updates =
+                manifest(store, graph).current().orElseThrow().getRegions().getFirst().getUpdates();
 
-        assertThat(packed.getUpdates()).extracting(BrowserDataUpdate::getFrom).containsExactly(before);
-        String path = packed.getUpdates().getFirst().getPath();
+        assertThat(updates).extracting(BrowserDataUpdate::getFrom).containsExactly(before);
+        String path = updates.getFirst().getPath();
         assertThat(path).matches("/api/browser-data/[0-9a-f]{16}\\.update");
         assertThat(manifest(store, graph).updateFile(path.replaceAll(".*/|\\.update", ""))).isPresent();
     }

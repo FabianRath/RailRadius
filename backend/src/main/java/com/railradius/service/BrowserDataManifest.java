@@ -1,7 +1,6 @@
 package com.railradius.service;
 
 import com.railradius.dto.BrowserDataInfo;
-import com.railradius.dto.BrowserDataPacked;
 import com.railradius.dto.BrowserDataRegion;
 import com.railradius.dto.BrowserDataUpdate;
 import com.railradius.util.ContentVersion;
@@ -29,7 +28,6 @@ public class BrowserDataManifest {
     private static final String DATA_PATH = "/api/browser-data/";
     // The data file's path ends in it, after the version
     public static final String DATA_SUFFIX = ".bin";
-    public static final String PACKED_SUFFIX = PackedTimetables.PACKED_SUFFIX;
     public static final String UPDATE_SUFFIX = PackedTimetables.UPDATE_SUFFIX;
     // Relative to the frontend's static location, where scripts/engine.sh builds it
     private static final String ENGINE_PATH = "engine/search.wasm";
@@ -62,7 +60,7 @@ public class BrowserDataManifest {
                 .findFirst().orElse(data.getFirst());
         List<BrowserDataRegion> regions = data.stream()
                 .map(published -> new BrowserDataRegion(published.region(), published.version(), path(published),
-                        published.sizeBytes(), published.bounds(), packedOf(published)))
+                        published.sizeBytes(), published.bounds(), updatesOf(published)))
                 .toList();
         return Optional.of(new BrowserDataInfo(main.version(), path(main), main.sizeBytes(), engineVersion.get(),
                 LocalDate.ofEpochDay(graph.todayEpochDay()).toString(), regions));
@@ -73,30 +71,17 @@ public class BrowserDataManifest {
         return dataStore.current().stream().filter(published -> published.version().equals(version)).findFirst();
     }
 
-    /** The packed file of that version, if it is a current one. */
-    public Optional<Path> packedFile(String version) {
-        return dataStore.current().stream().map(BrowserDataStore.Published::packed)
-                .filter(made -> made != null && made.packed().version().equals(version))
-                .map(made -> made.packed().file())
-                .findFirst();
-    }
-
-    private static BrowserDataPacked packedOf(BrowserDataStore.Published published) {
-        PackedTimetables.Made made = published.packed();
-        if (made == null) return null;
-        List<BrowserDataUpdate> updates = made.updates().stream()
+    private static List<BrowserDataUpdate> updatesOf(BrowserDataStore.Published published) {
+        return published.updates().stream()
                 .map(update -> new BrowserDataUpdate(update.from(), DATA_PATH + update.version() + UPDATE_SUFFIX,
                         update.sizeBytes()))
                 .toList();
-        return new BrowserDataPacked(DATA_PATH + made.packed().version() + PACKED_SUFFIX, made.packed().sizeBytes(),
-                updates);
     }
 
     /** The update file of that version, if it is a current one. */
     public Optional<Path> updateFile(String version) {
-        return dataStore.current().stream().map(BrowserDataStore.Published::packed)
-                .filter(made -> made != null)
-                .flatMap(made -> made.updates().stream())
+        return dataStore.current().stream()
+                .flatMap(published -> published.updates().stream())
                 .filter(update -> update.version().equals(version))
                 .map(PackedTimetables.Update::file)
                 .findFirst();

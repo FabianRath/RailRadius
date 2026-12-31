@@ -24,79 +24,67 @@ import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
 /**
- * Makes the packed file of a region's {@link BrowserDataFile} (#486), and the updates that turn each of the last
- * versions a browser may have kept into it. It works on files alone, so that the data refresh can call it as the server
- * does: the region's unpacked file, the folder where the earlier versions are kept, and the folder for what it makes,
- * each file named {@code browser-data-<hash of its content>}. Which versions browsers have got is the caller's to say
+ * Makes the updates that turn each of the last versions a browser may have kept into a region's
+ * {@link BrowserDataFile} (#486). It works on files alone, so that the data refresh can call it as the server does: the
+ * region's unpacked file, the folder where the earlier versions are kept, and the folder for what it makes, each file
+ * named {@code browser-data-<hash of its content>}. Which versions browsers have got is the caller's to say
  * ({@link #store}).
  */
 @RequiredArgsConstructor
 @Slf4j
 final class PackedTimetables {
 
-    static final String PACKED_SUFFIX = ".pack";
     static final String UPDATE_SUFFIX = ".update";
-    // The version of the engine's models (MODELS_VERSION in engine/src/packed/mod.rs), which the head of a packed file
-    // and of an update names beside the columns' format. A test holds it to the engine's
+    // The version of the engine's models (MODELS_VERSION in engine/src/packed/mod.rs), which the head of an update
+    // names beside the columns' format. A test holds it to the engine's
     static final int MODELS_VERSION = 2;
     private static final int HEAD_VERSION = BrowserDataFile.FORMAT_VERSION << 8 | MODELS_VERSION;
-    private static final int MAGIC_BYTES = 4;
+    private static final String MAGIC = "RRPU";
     // So a browser that missed up to three weekly refreshes still loads changes only
     private static final int KEPT_VERSIONS = 4;
     private static final String VERSION_SUFFIX = ".bin.gz";
 
     /** A made file: the hash of its content, where it is and its size. */
-    record Packed(String version, Path file, long sizeBytes) {}
+    record Kept(String version, Path file, long sizeBytes) {}
 
     /** An update from the region's version {@code from}. */
     record Update(String from, String version, Path file, long sizeBytes) {}
-
-    record Made(Packed packed, List<Update> updates) {
-
-        /** All files made. */
-        Stream<Path> files() {
-            return Stream.concat(Stream.of(packed.file()), updates.stream().map(Update::file));
-        }
-    }
 
     private final NativeEngine engine;
     private final Path versions;
     private final Path output;
 
     /**
-     * Makes the files of the region's version, whose unpacked file is given and was built for today (an epoch day). An
-     * update that can't be made, as from a file of another format, or that isn't less than half the packed file, is
-     * left out.
+     * Makes the updates to the region's version, whose unpacked file is given and was built for today (an epoch day),
+     * and whose quick file has so many bytes gzipped. An update that can't be made, as from a file of another format,
+     * or that is larger than a quarter of the quick file, is left out.
      */
-    Made make(String region, String version, Path unpacked, int today) throws IOException {
+    List<Update> make(String region, String version, long quickSizeBytes, Path unpacked, int today)
+            throws IOException {
         Files.createDirectories(versions);
         Files.createDirectories(output);
-        Path part = Files.createTempFile(output, "browser-data-", PartFiles.SUFFIX);
         Path earlier = Files.createTempFile(output, "browser-data-", PartFiles.SUFFIX);
         try {
-            engine.packSmall(unpacked, part);
-            Packed packed = keep(part, output, PACKED_SUFFIX);
             List<Update> updates = new ArrayList<>();
             for (Path file : kept(region)) {
                 String from = versionOf(region, file);
                 if (from.equals(version)) continue;
                 unzip(file, earlier);
-                update(from, earlier, unpacked, today, packed).ifPresent(updates::add);
+                update(from, earlier, unpacked, today, quickSizeBytes / 4).ifPresent(updates::add);
             }
-            return new Made(packed, List.copyOf(updates));
+            return List.copyOf(updates);
         } finally {
-            Files.deleteIfExists(part);
             Files.deleteIfExists(earlier);
         }
     }
 
-    private Optional<Update> update(String from, Path earlier, Path unpacked, int today, Packed packed)
+    private Optional<Update> update(String from, Path earlier, Path unpacked, int today, long mostBytes)
             throws IOException {
         Path part = Files.createTempFile(output, "browser-data-", PartFiles.SUFFIX);
         try {
             engine.update(earlier, unpacked, today, part);
-            if (Files.size(part) > packed.sizeBytes() / 2) return Optional.empty();
-            Packed made = keep(part, output, UPDATE_SUFFIX);
+            if (Files.size(part) > mostBytes) return Optional.empty();
+            Kept made = keep(part, output);
             return Optional.of(new Update(from, made.version(), made.file(), made.sizeBytes()));
         } catch (IllegalStateException e) {
             log.info("No update from version {}: {}", from, e.getMessage());
@@ -106,24 +94,23 @@ final class PackedTimetables {
         }
     }
 
-    /** Whether the file of that suffix is one the engine of this build unpacks or applies. */
-    static boolean isReadable(Path file, String suffix) throws IOException {
-        String magic = suffix.equals(PACKED_SUFFIX) ? "RRPK" : "RRPU";
+    /** Whether the file is an update that the engine of this build applies. */
+    static boolean isReadable(Path file) throws IOException {
         try (InputStream in = Files.newInputStream(file)) {
-            byte[] head = in.readNBytes(MAGIC_BYTES + Integer.BYTES);
-            return head.length == MAGIC_BYTES + Integer.BYTES
-                    && magic.equals(new String(head, 0, MAGIC_BYTES, StandardCharsets.US_ASCII))
-                    && ByteBuffer.wrap(head, MAGIC_BYTES, Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN).getInt()
+            byte[] head = in.readNBytes(MAGIC.length() + Integer.BYTES);
+            return head.length == MAGIC.length() + Integer.BYTES
+                    && MAGIC.equals(new String(head, 0, MAGIC.length(), StandardCharsets.US_ASCII))
+                    && ByteBuffer.wrap(head, MAGIC.length(), Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN).getInt()
                     == HEAD_VERSION;
         }
     }
 
-    /** Moves the part file to the directory, named by its content. */
-    static Packed keep(Path part, Path directory, String suffix) throws IOException {
+    /** Moves the part file of an update to the directory, named by its content. */
+    static Kept keep(Path part, Path directory) throws IOException {
         String version = ContentVersion.of(Files.readAllBytes(part));
-        Path file = directory.resolve("browser-data-" + version + suffix);
+        Path file = directory.resolve("browser-data-" + version + UPDATE_SUFFIX);
         PartFiles.moveOver(part, file);
-        return new Packed(version, file, Files.size(file));
+        return new Kept(version, file, Files.size(file));
     }
 
     /** The region's kept versions, the last served first. */

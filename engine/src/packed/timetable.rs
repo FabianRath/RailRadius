@@ -1,8 +1,6 @@
-//! The timetable as the models of the packed file see it: texts, stations, stop sequences and trips one by one instead
+//! The timetable as the models see it: texts, stations, stop sequences and trips one by one instead
 //! of the blocks of the browser timetable file, which [`Timetable::read`] takes it from. `order` numbers it for the
 //! models and writes it back into blocks.
-
-use std::ops::Range;
 
 use crate::blocks::{BlockReader, FrontCoded, NewOrKnown, PackedStrings, VarInts};
 use crate::data_file::{self, FORMAT_VERSION, time_difference};
@@ -109,7 +107,7 @@ impl Timetable {
         let stops = starts[starts.len() - 1] as usize;
         let stations = data_file::sequence_stations(blocks[raw::STATION_CODES], stops, self.ids.len())?;
         self.sequences = starts.windows(2).map(|w| stations[w[0] as usize..w[1] as usize].to_vec()).collect();
-        // Told with the packed file's order (`order`)
+        // Said by the order of the sequences (`order`)
         self.sequence_feed = vec![0; self.sequences.len()];
         let mut codes = NewOrKnown::new(blocks[raw::TRIP_SEQUENCE]);
         while codes.has_next() {
@@ -216,47 +214,6 @@ impl Timetable {
         for days in self.days.iter_mut().filter(|days| end(days) == last) {
             *days = Days { every_day: true, ..Days::default() };
         }
-    }
-
-    /// What the times and days of these sequences are told by: the sequences, and where the stations are.
-    pub fn with_sequences(&self, sequences: Range<usize>) -> Timetable {
-        Timetable {
-            sequences: self.sequences[sequences.clone()].to_vec(),
-            sequence_feed: self.sequence_feed[sequences].to_vec(),
-            latitudes: self.latitudes.clone(),
-            longitudes: self.longitudes.clone(),
-            ..Timetable::default()
-        }
-    }
-
-    /// Adds the trips of the next sequences, told apart ([`with_sequences`](Self::with_sequences)); `before` is how
-    /// many sequences came before these.
-    pub fn append(&mut self, more: Timetable, before: usize) {
-        let events = self.event_count();
-        let count = more.event_count();
-        let (profiles, patterns) = (self.profiles.len() as u32, self.days.len() as u16);
-        self.profiles.extend(more.profiles);
-        self.days.extend(more.days);
-        self.trip_sequence.extend(more.trip_sequence.iter().map(|sequence| sequence + before as u32));
-        self.trip_profile.extend(more.trip_profile.iter().map(|profile| profile + profiles));
-        self.trip_days.extend(more.trip_days.iter().map(|pattern| pattern.wrapping_add(patterns)));
-        self.trip_base.extend(more.trip_base);
-        self.trip_quality.extend(more.trip_quality);
-        self.rare.extend(more.rare.iter().map(|event| event + events as u32));
-        self.check_in.extend(more.check_in.iter().map(|event| event + events as u32));
-        for (all, words) in [(&mut self.no_boarding, more.no_boarding), (&mut self.no_alighting, more.no_alighting)] {
-            all.resize((events + count).div_ceil(64) + 1, 0);
-            for (i, word) in words.into_iter().enumerate() {
-                all[events / 64 + i] |= word << (events % 64);
-                all[events / 64 + i + 1] |= word >> 1 >> (63 - events % 64);
-            }
-            without_end_zeros(all);
-        }
-    }
-
-    /// How many stations the sequences use, when numbered as they first use them.
-    pub fn stations_in_sequences(&self) -> usize {
-        self.sequences.iter().flatten().max().map_or(0, |&last| last as usize + 1)
     }
 }
 

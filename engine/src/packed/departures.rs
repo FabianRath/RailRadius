@@ -10,13 +10,6 @@ const SECONDS_AT: u32 = TRIP_AT + TRIP_BITS;
 // So that times below 0 sort as well
 const EARLIEST: i32 = -100_000;
 
-/// Whether the numbers have room for the timetable: over a million trips or 65,536 stations they do not.
-pub fn fits(c: &Timetable) -> bool {
-    c.trip_sequence.len() < 1 << TRIP_BITS && c.latitudes.len() < 1 << STATION_BITS && c.sequences.iter().all(
-        |stops| stops.len() <= 1 << STOP_BITS
-    )
-}
-
 pub fn seconds_of(departure: u64) -> i32 {
     (departure >> SECONDS_AT) as i32 + EARLIEST
 }

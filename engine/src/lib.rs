@@ -12,7 +12,7 @@ mod days;
 // The server takes only the journey limit from it; the rest is the browser's
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 mod engine;
-// The server only packs and the page only unpacks
+// The server only writes updates and the page only applies them
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 mod packed;
 // The server only packs and the page only unpacks
@@ -26,7 +26,7 @@ mod time;
 mod native;
 #[cfg(not(target_arch = "wasm32"))]
 mod result;
-// The page's two modules: the search's, and the unpacker's of the packed timetable file
+// The page's two modules: the search's, and the unpacker's, which applies updates
 #[cfg(all(target_arch = "wasm32", feature = "unpacker"))]
 mod unpacker;
 #[cfg(all(target_arch = "wasm32", not(feature = "unpacker")))]

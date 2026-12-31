@@ -3,8 +3,8 @@
 // instead.
 import { askBrowserData, countBrowserSearch, fetchBrowserData, fetchRideJourney } from './api.js';
 import {
-    ENGINE_SEARCH_TIMEOUT_MS, PACKED_LOAD_TIMEOUT_MS, UPDATE_TIMEOUT_MS, engineWaitMs, matchesServer, mayRunEngine,
-    maxJourneyMinutesOf, stationsOfRows, timeLimited, wantsPackedTimetable
+    ENGINE_SEARCH_TIMEOUT_MS, UPDATE_TIMEOUT_MS, engineWaitMs, matchesServer, mayRunEngine, maxJourneyMinutesOf,
+    stationsOfRows, timeLimited
 } from './engine-rules.js';
 import { mainStation } from './city-rules.js';
 import { hasCoordinates, readStored, store } from './util.js';
@@ -12,11 +12,9 @@ import { HORIZONS, MODES } from './query.js';
 import { regionsOf, regionToLoad, staleVersionKeys, versionKey } from './region-rules.js';
 import { forgetKeptTimetables } from './timetable-cache.js';
 
-// Read once: the address changes with the first search
-const takesPacked = wantsPackedTimetable(location.search);
 let worker = null;
-// Once an update or the packed file took too long, this visit loads the kept file or the quick one
-let tooSlow = false;
+// Once an update took too long, this visit loads the kept file or the quick one
+let updateTooSlow = false;
 // What the worker searches with ({ region, version, engineVersion, today }, named like /api/browser-data, stations: the
 // region's stations in the order the engine numbers them); null until it is loaded, while a new one loads, and after a
 // failure
@@ -154,37 +152,29 @@ function thisBrowser() {
 
 /**
  * The worker's answer to a load of the region. An update that is not loaded and applied in time (a slow line, a slow
- * processor, a worker that died without saying so), or a load that takes the packed timetable and is not done in time,
- * is given up with its worker: the kept or quick file is loaded from then on.
+ * processor, a worker that died without saying so) is given up with its worker: the kept or quick file is loaded from
+ * then on.
  */
 async function loadInWorker(region, today) {
-    const ways = { update: !tooSlow, packed: takesPacked && !tooSlow };
-    const request = { type: 'load', region, today, ways };
+    const request = { type: 'load', region, today, mayUpdate: !updateTooSlow };
     let timer;
-    let expire;
-    const overdue = new Promise((resolve, reject) => { expire = reject; });
-    const limit = ms => {
+    let giveUpOnUpdate;
+    const overdue = new Promise(resolve => { giveUpOnUpdate = resolve; });
+    const load = callEngine(request, ({ on }) => {
         clearTimeout(timer);
-        if (ms) timer = setTimeout(() => expire(Object.assign(
-            new Error(`The timetable did not load within ${ms} ms`), { overdue: true })), ms);
-    };
-    // The packed file's limit counts for its whole load, its update included
-    if (ways.packed) limit(PACKED_LOAD_TIMEOUT_MS);
+        if (on) timer = setTimeout(giveUpOnUpdate, UPDATE_TIMEOUT_MS);
+    });
     try {
-        const load = callEngine(request, message => {
-            if (!ways.packed) limit(message.on && UPDATE_TIMEOUT_MS);
-        });
-        return await Promise.race([load, overdue]);
-    } catch (error) {
-        if (!error.overdue) throw error;
-        console.warn(error.message);
-        tooSlow = true;
-        stopWorker();
-        worker = startWorker();
-        return loadInWorker(region, today);
+        const answer = await Promise.race([load, overdue]);
+        if (answer) return answer;
     } finally {
         clearTimeout(timer);
     }
+    console.warn(`The timetable was not updated within ${UPDATE_TIMEOUT_MS} ms`);
+    updateTooSlow = true;
+    stopWorker();
+    worker = startWorker();
+    return loadInWorker(region, today);
 }
 
 /** Loads the region of the place, unless the engine holds its current data already. */

@@ -4,18 +4,20 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Stream;
+import java.util.zip.GZIPInputStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** The packed timetables as the data refresh makes them and the app takes them. */
+/** The updates as the data refresh makes them and the app takes them. */
 class RefreshPackingTest {
 
     @TempDir
@@ -23,18 +25,16 @@ class RefreshPackingTest {
 
     @Test
     void theAppOffersWhatTheRefreshMadeWithAnUpdateFromTheVersionThatWasServed() throws IOException {
-        Store served = store("served", "alpha", "beta");
-        Store built = store("built", "alpha", "beta", "gamma");
+        Store served = store("served", "alpha");
+        Store built = store("built", "alpha", "beta");
 
         pack(served, built);
 
         BrowserDataStore.Published before = published("before", served, missing());
         BrowserDataStore.Published after = published("after", built, bundleOf(built));
-        assertThat(after.packed()).isNotNull();
-        assertThat(after.packed().updates()).extracting(PackedTimetables.Update::from)
-                .containsExactly(before.version());
+        assertThat(after.updates()).extracting(PackedTimetables.Update::from).containsExactly(before.version());
         Path unpacked = tempDir.resolve("unpacked.bin");
-        GtfsTestFixtures.nativeEngine().unpackSmall(after.packed().packed().file(), unpacked);
+        GtfsTestFixtures.nativeEngine().applyUpdate(kept(before), after.updates().getFirst().file(), unpacked);
         assertThat(BrowserDataReader.read(unpacked).stations())
                 .isEqualTo(BrowserDataStoreTest.read(after).stations());
     }
@@ -51,12 +51,12 @@ class RefreshPackingTest {
     }
 
     @Test
-    void packsWithoutUpdatesWithoutAServedStore() throws IOException {
+    void makesNoUpdatesWithoutAServedStore() throws IOException {
         Store built = store("built", "alpha", "beta");
 
         pack(new Store(tempDir.resolve("none/gtfs-store.bin"), null), built);
 
-        assertThat(published("after", built, bundleOf(built)).packed().updates()).isEmpty();
+        assertThat(published("after", built, bundleOf(built)).updates()).isEmpty();
         // Nothing left of the work
         assertThat(filesIn(built.file().getParent())).noneMatch(name -> name.startsWith("packing-"));
     }
@@ -64,37 +64,49 @@ class RefreshPackingTest {
     // The app serves a store for a week or more, and starts anew on any day of it
     @Test
     void theAppOffersThemOnLaterDaysToo() throws IOException {
+        Store served = store("served", "alpha");
         Store built = store("built", "alpha", "beta");
-        pack(new Store(tempDir.resolve("none/gtfs-store.bin"), null), built);
+        pack(served, built);
         TransitGraph later = TransitGraph.withToday(GtfsTestFixtures.TODAY.plusDays(20));
         later.serve(new BinaryCacheStore(built.file().toString()).load().orElseThrow());
 
-        assertThat(published("later", new Store(built.file(), later), bundleOf(built)).packed()).isNotNull();
+        assertThat(published("later", new Store(built.file(), later), bundleOf(built)).updates()).isNotEmpty();
     }
 
     @Test
-    void theAppOffersNoPackedFileWithoutOneThatFitsAndMakesNone() throws IOException {
-        Store served = store("served", "alpha", "beta");
-        Store built = store("built", "alpha", "beta", "gamma");
+    void theAppOffersNoUpdatesWithoutOnesThatFitAndMakesNone() throws IOException {
+        Store served = store("served", "alpha");
+        Store built = store("built", "alpha", "beta");
         pack(served, built);
 
-        // None with the store, and one of another store
-        assertThat(published("without", built, missing()).packed()).isNull();
-        assertThat(published("other", served, bundleOf(built)).packed()).isNull();
+        // None with the store, and those of another store
+        assertThat(published("without", built, missing()).updates()).isEmpty();
+        assertThat(published("other", served, bundleOf(built)).updates()).isEmpty();
         assertThat(tempDir.resolve("other/browser-data/versions")).doesNotExist();
     }
 
     @Test
-    void theAppOffersNoPackedFileOfAnotherFormat() throws IOException {
+    void theAppOffersNoUpdateOfAnotherFormat() throws IOException {
         Store built = store("built", "alpha", "beta");
         String version = published("before", built, missing()).version();
         Path bundle = tempDir.resolve("other-format.zip");
         try (OutputStream file = Files.newOutputStream(bundle); ZipOutputStream zip = new ZipOutputStream(file)) {
-            zip.putNextEntry(new ZipEntry("other." + version + ".pack"));
-            zip.write("RRPK of models yet to come".getBytes(StandardCharsets.UTF_8));
+            zip.putNextEntry(new ZipEntry("other." + version + ".0000.update"));
+            zip.write("RRPU of models yet to come".getBytes(StandardCharsets.UTF_8));
         }
 
-        assertThat(published("after", built, bundle).packed()).isNull();
+        assertThat(published("after", built, bundle).updates()).isEmpty();
+    }
+
+    /** The published file as a browser unpacks and keeps it. */
+    private Path kept(BrowserDataStore.Published published) throws IOException {
+        Path quick = tempDir.resolve(published.version() + ".quick");
+        Path unpacked = tempDir.resolve(published.version() + ".kept");
+        try (InputStream in = new GZIPInputStream(Files.newInputStream(published.file()))) {
+            Files.copy(in, quick);
+        }
+        GtfsTestFixtures.nativeEngine().unpack(quick, unpacked);
+        return unpacked;
     }
 
     /** A store file and the graph the app serves from it. */
