@@ -25,7 +25,7 @@ import java.util.function.Consumer;
  * from the back: relations first, as they name ways and nodes, then ways, which name nodes, then nodes. A build
  * tool, run by scripts/rail-extract.sh.
  * As in osmium, a matching relation brings its member relations, theirs in turn, and the ways and nodes of all of
- * them; a matching or referenced way brings its nodes.
+ * them; a matching or referenced way brings its nodes. A copy with --own-members-only takes no member relations.
  * scripts/rail-extract.sh keeps a copy as long as the extract and the filters are the same: after a change here or in a
  * class it uses that changes what the copies hold, raise FILTER_VERSION there.
  */
@@ -33,20 +33,24 @@ import java.util.function.Consumer;
 public final class OsmExtractFilter {
 
     private static final String OUTPUT_OPTION = "--output=";
+    // For the base map: its countries and states have their provinces and municipalities as members, down to the last
+    private static final String OWN_MEMBERS_OPTION = "--own-members-only";
 
     /** One file to write: its filters, and which objects they and its relations have asked for so far. */
     private static final class Copy {
         private final int[] ruleBits;
         private final OsmPbfCopyWriter writer;
+        private final boolean followsRelations;
         // Up to 24,000 relations; the objects they refer to are only kept by number
         private final Set<Long> relations = new HashSet<>();
         private final IdSet.Builder wayBuilder = new IdSet.Builder();
         private final IdSet.Builder nodeBuilder = new IdSet.Builder();
         private IdSet ways, nodes;
 
-        Copy(int[] ruleBits, OsmPbfCopyWriter writer) {
+        Copy(int[] ruleBits, OsmPbfCopyWriter writer, boolean followsRelations) {
             this.ruleBits = ruleBits;
             this.writer = writer;
+            this.followsRelations = followsRelations;
         }
 
         int rules(Type type) {
@@ -87,7 +91,10 @@ public final class OsmExtractFilter {
         this.copies = copies;
     }
 
-    /** Arguments: the .osm.pbf file, then for each copy --output=file and its filters, as osmium writes them. */
+    /**
+     * Arguments: the .osm.pbf file, then for each copy --output=file, its filters as osmium writes them, and
+     * --own-members-only if wanted.
+     */
     public static void main(String[] args) throws IOException {
         if (args.length < 3) {
             throw new IllegalArgumentException(
@@ -112,8 +119,10 @@ public final class OsmExtractFilter {
         try (OsmPbfSections file = new OsmPbfSections(source)) {
             try {
                 for (int c = 0; c < outputs.size(); c++) {
-                    copies.add(new Copy(rules.add(filters.get(c)),
-                            new OsmPbfCopyWriter(outputs.get(c), file.headerBlob())));
+                    List<String> expressions = new ArrayList<>(filters.get(c));
+                    boolean followsRelations = !expressions.remove(OWN_MEMBERS_OPTION);
+                    copies.add(new Copy(rules.add(expressions),
+                            new OsmPbfCopyWriter(outputs.get(c), file.headerBlob()), followsRelations));
                 }
                 new OsmExtractFilter(file, rules, copies).run();
             } finally {
@@ -129,11 +138,11 @@ public final class OsmExtractFilter {
             each(Type.RELATION, this::selectRelations, this::takeRelations);
         }
         for (Copy copy : copies) copy.ways = copy.wayBuilder.build();
-        if (copies.stream().anyMatch(copy -> copy.rules(Type.WAY) != 0 || copy.ways.size() > 0)) {
+        if (copies.stream().anyMatch(copy -> copy.rules(Type.WAY) != 0 || !copy.ways.isEmpty())) {
             each(Type.WAY, this::selectWays, this::takeWays);
         }
         for (Copy copy : copies) copy.nodes = copy.nodeBuilder.build();
-        if (copies.stream().anyMatch(copy -> copy.rules(Type.NODE) != 0 || copy.nodes.size() > 0)) {
+        if (copies.stream().anyMatch(copy -> copy.rules(Type.NODE) != 0 || !copy.nodes.isEmpty())) {
             each(Type.NODE, this::selectNodes, selected -> {
                 for (int c = 0; c < copies.size(); c++) copies.get(c).writer.nodes(selected.byCopy().get(c));
             });
@@ -168,7 +177,7 @@ public final class OsmExtractFilter {
         // By relation, as the file is sorted
         long[] parents = links.stream().mapToLong(link -> link[0]).toArray();
         for (Copy copy : copies) {
-            if (copy.rules(Type.RELATION) == 0) continue;
+            if (copy.rules(Type.RELATION) == 0 || !copy.followsRelations) continue;
             int matching = copy.relations.size();
             Deque<Long> open = new ArrayDeque<>(copy.relations);
             while (!open.isEmpty()) {
@@ -230,7 +239,6 @@ public final class OsmExtractFilter {
     private Selected<Way> selectWays(OsmPbfBlock block) {
         OsmTagRules.InBlock blockRules = rules.new InBlock(block);
         List<List<Way>> selected = perCopy();
-        List<IdSet.Walk> referenced = copies.stream().map(copy -> copy.ways.new Walk()).toList();
         OsmTaggedObject way = new OsmTaggedObject(block);
         IdOrder order = new IdOrder();
         block.each(Group.WAY, message -> {
@@ -240,7 +248,7 @@ public final class OsmExtractFilter {
             Way whole = null;
             for (int c = 0; c < copies.size(); c++) {
                 boolean matches = (matched & copies.get(c).rules(Type.WAY)) != 0;
-                if (!referenced.get(c).contains(way.id()) && !matches) continue;
+                if (!copies.get(c).ways.contains(way.id()) && !matches) continue;
                 if (whole == null) whole = way.way();
                 selected.get(c).add(whole);
             }

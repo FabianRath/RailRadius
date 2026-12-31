@@ -32,7 +32,10 @@ final class OsmPbfCopyWriter implements Closeable {
 
     private final OutputStream out;
     private final BlockQueue<Node> nodes;
-    private final List<byte[]> wayBlobs = new ArrayList<>(), relationBlobs = new ArrayList<>();
+    // Gigabytes for the base map's water (#479), so they wait in a file of their own
+    private final Path wayFile;
+    private final OutputStream wayBlobs;
+    private final List<byte[]> relationBlobs = new ArrayList<>();
     private final BlockQueue<Way> ways;
     private final BlockQueue<Relation> relations;
 
@@ -80,8 +83,10 @@ final class OsmPbfCopyWriter implements Closeable {
         byte[] header = OsmPbfEncoder.blob(OsmPbfFormat.HEADER_BLOB, header(sourceHeaderBlob));
         out = new BufferedOutputStream(Files.newOutputStream(file), WRITE_BUFFER_BYTES);
         out.write(header);
-        nodes = new BlockQueue<>(OsmPbfEncoder::nodes, this::write);
-        ways = new BlockQueue<>(OsmPbfEncoder::ways, wayBlobs::add);
+        wayFile = Path.of(file + ".ways.part");
+        wayBlobs = new BufferedOutputStream(Files.newOutputStream(wayFile), WRITE_BUFFER_BYTES);
+        nodes = new BlockQueue<>(OsmPbfEncoder::nodes, blob -> write(out, blob));
+        ways = new BlockQueue<>(OsmPbfEncoder::ways, blob -> write(wayBlobs, blob));
         relations = new BlockQueue<>(OsmPbfEncoder::relations, relationBlobs::add);
     }
 
@@ -98,20 +103,23 @@ final class OsmPbfCopyWriter implements Closeable {
     }
 
     /** Writes what is left, in the order of a sorted file. */
-    void finish() {
+    void finish() throws IOException {
         nodes.finish();
         ways.finish();
         relations.finish();
-        wayBlobs.forEach(this::write);
-        relationBlobs.forEach(this::write);
+        wayBlobs.close();
+        Files.copy(wayFile, out);
+        relationBlobs.forEach(blob -> write(out, blob));
     }
 
     @Override
     public void close() throws IOException {
-        out.close();
+        try (out; wayBlobs) {
+            Files.deleteIfExists(wayFile);
+        }
     }
 
-    private void write(byte[] blob) {
+    private static void write(OutputStream out, byte[] blob) {
         try {
             out.write(blob);
         } catch (IOException e) {
