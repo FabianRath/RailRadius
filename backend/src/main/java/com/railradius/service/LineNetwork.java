@@ -61,10 +61,11 @@ final class LineNetwork {
         return store;
     }
 
-    synchronized StopPatterns stopPatterns() {
+    /** Built on the first call, with that call's day ({@link StopPatterns#of}). */
+    synchronized StopPatterns stopPatterns(int todayEpochDay) {
         if (stopPatterns == null) {
             long startMs = System.currentTimeMillis();
-            stopPatterns = StopPatterns.of(this);
+            stopPatterns = StopPatterns.of(this, todayEpochDay);
             log.info("Network reach lines built in {} ms: {} stop patterns, {}",
                     System.currentTimeMillis() - startMs, stopPatterns.patternCount(),
                     String.format("%.1f MB", stopPatterns.sizeBytes() / 1e6));
@@ -144,6 +145,17 @@ final class LineNetwork {
 
     boolean isEstimated(int trip) {
         return !isUntimed(trip) && store.isEstimated(trip);
+    }
+
+    /** Of a trip with a timetable: whether it is theoretical ({@link NetworkMode}). */
+    boolean isTheoretical(int trip) {
+        return DataQuality.isTheoretical(store.qualityBits(trip));
+    }
+
+    /** Of a trip with a timetable: on how many days from todayEpochDay on it runs; the most for every day. */
+    int dayCount(int trip, int todayEpochDay) {
+        ServiceDays days = store.dayPatterns().days(store.dayPattern(trip));
+        return days == ServiceDays.EVERY_DAY ? Integer.MAX_VALUE : days.dayCountFrom(todayEpochDay);
     }
 
     Optional<String> routeName(int trip) {

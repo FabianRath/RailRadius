@@ -10,7 +10,10 @@ import java.util.Map;
  * A pattern is a run of stops a trip rides without a missing leg, so a trip with a gap gives one per part, as the
  * timed search can't ride across the gap either. Trips with the same stations in the same order, where passengers may
  * board and leave alike, share one pattern, whatever their route, times or days; an express and a stopping train of
- * one route are two. Each pattern keeps the events of the first trip with it, which name its line in a journey.
+ * one route are two. Patterns are numbered as the trips first have them. Each keeps the events of one of its trips,
+ * which name its line in a journey: of the live ones, else of the theoretical ones, the one that runs on the most days
+ * from today on, and of equals the first. So a line is named after its usual train, not after the first of the day,
+ * which in the store's order is often a night train (#486). A line without timetable names only a pattern no trip has.
  * <p>
  * A station's stops are positions {@code stopStart[station]} up to {@code stopStart[station + 1]} of
  * {@code stopPattern}/{@code stopOffset}: the pattern and the stop's offset in it, by pattern, then offset.
@@ -52,11 +55,12 @@ final class StopPatterns {
         }
     }
 
-    /** The patterns of the network's trips, in trip order. */
-    static StopPatterns of(LineNetwork network) {
+    /** The patterns of the network's trips, in trip order; a trip's days count from todayEpochDay on. */
+    static StopPatterns of(LineNetwork network, int todayEpochDay) {
         Map<IntArrayKey, Integer> seen = new HashMap<>();
         IntList firstEvents = new IntList();
         IntList lengths = new IntList();
+        IntList namingTrips = new IntList();
         int timedPatternCount = 0;
         for (int trip = 0; trip < network.tripCount(); trip++) {
             int partStart = network.firstEvent(trip);
@@ -64,15 +68,30 @@ final class StopPatterns {
             for (int event = partStart; event < end; event++) {
                 if (event + 1 < end && network.hasLeg(event)) continue;
                 int length = event + 1 - partStart;
-                if (length > 1 && seen.putIfAbsent(stations(network, partStart, length), lengths.size()) == null) {
-                    firstEvents.add(partStart);
-                    lengths.add(length);
+                if (length > 1) {
+                    Integer known = seen.putIfAbsent(stations(network, partStart, length), lengths.size());
+                    if (known == null) {
+                        firstEvents.add(partStart);
+                        lengths.add(length);
+                        namingTrips.add(trip);
+                    } else if (namesBetter(network, trip, namingTrips.get(known), todayEpochDay)) {
+                        firstEvents.set(known, partStart);
+                        namingTrips.set(known, trip);
+                    }
                 }
                 partStart = event + 1;
             }
             if (!network.isUntimed(trip)) timedPatternCount = lengths.size();
         }
         return new StopPatterns(network, firstEvents, lengths, timedPatternCount);
+    }
+
+    /** Whether the trip is to name a pattern that the other one, earlier in trip order, names so far. */
+    private static boolean namesBetter(LineNetwork network, int trip, int other, int todayEpochDay) {
+        if (network.isUntimed(trip)) return false;
+        boolean theoretical = network.isTheoretical(trip);
+        if (theoretical != network.isTheoretical(other)) return !theoretical;
+        return network.dayCount(trip, todayEpochDay) > network.dayCount(other, todayEpochDay);
     }
 
     LineNetwork network() {
@@ -97,7 +116,7 @@ final class StopPatterns {
         return network.station(patternFirstEvent[pattern] + offset);
     }
 
-    /** The network's event of the pattern's stop at this offset, on the first trip with the pattern. */
+    /** The network's event of the pattern's stop at this offset, on the trip that names the pattern. */
     int event(int pattern, int offset) {
         return patternFirstEvent[pattern] + offset;
     }
