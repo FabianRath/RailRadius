@@ -38,7 +38,7 @@ export class NameFiles {
 
     /**
      * json(path) and bytes(path) load a file of /tiles/names, unpack(request) has nameService answer, named(key, name)
-     * takes a station's name in the interface language where it differs, changed() is told of new stations.
+     * takes a station's name in the interface language (language() names it) where it differs, changed() is told of new stations.
      */
     constructor({ json, bytes, unpack, language, named, changed }) {
         Object.assign(this, { json, bytes, unpack, language, named, changed });
@@ -128,7 +128,7 @@ export class NameFiles {
     }
 
     #hubs(own) {
-        own.hubs ??= this.json(this.#path(own, `hubs-${this.language}.json`)).then(file => {
+        own.hubs ??= this.json(this.#path(own, `hubs-${this.language()}.json`)).then(file => {
             const hubs = hubsOf(file);
             this.#name(own, file.shown);
             this.#keep(own, hubs);
@@ -140,7 +140,7 @@ export class NameFiles {
     #next(own) {
         own.next ??= this.#hubs(own).then(async ({ file }) => {
             const [bytes, shown] = await Promise.all([this.bytes(this.#path(own, 'next.bin')),
-                this.json(this.#path(own, `names-${this.language}.json`))]);
+                this.json(this.#path(own, `names-${this.language()}.json`))]);
             const started = await this.unpack(
                 { type: 'start', version: own.version, region: own.region, hubsFile: file, bytes });
             own.known = started.known;

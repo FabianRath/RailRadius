@@ -34,7 +34,7 @@ function namesFiles(fails = () => false) {
         json: async path => structuredClone(await load(path)),
         bytes: async path => bytesOf(await load(path)),
         unpack: async request => answerTo(request),
-        language: 'de',
+        language: () => 'de',
         named: (key, name) => shown.set(key, name),
         changed: () => {}
     });

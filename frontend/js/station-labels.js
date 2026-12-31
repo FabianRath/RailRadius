@@ -25,7 +25,8 @@ const files = new NameFiles({
     json: fetchNameJson,
     bytes: fetchNameBytes,
     unpack,
-    language: getLanguage(),
+    // Asked for each file: main sets the page's language only after this module has run
+    language: getLanguage,
     named: setNumberedName,
     changed: drawSoon,
 });

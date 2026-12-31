@@ -58,6 +58,23 @@ test('a search answered by number lists the stations by name and opens a journey
     expect(journeys[0].searchParams.has('targetNumber')).toBe(true);
 });
 
+// The page sets its language after its modules have run
+test.describe('in German', () => {
+    test.use({ locale: 'de-DE' });
+
+    test('the names files are those of the page\'s language', async ({ page }) => {
+        const files = watch(page, '/tiles/names/');
+        await openForm(page);
+        await searchFromStart(page);
+        await expectStationsReached(page);
+
+        await listedNames(page);
+
+        expect(files.some(url => url.pathname.endsWith('/hubs-de.json'))).toBe(true);
+        expect(files.filter(url => url.pathname.endsWith('-en.json'))).toHaveLength(0);
+    });
+});
+
 test('names that are late show once they come', async ({ page }) => {
     const sendHubs = await holdBack(page, HUBS_URL);
     // Without a map, so that only the list asks for names
@@ -145,9 +162,18 @@ test.describe('on a computer', () => {
     test('the map loads the names of the view by area, not of whole regions', async ({ page }) => {
         const files = watch(page, '/tiles/names/');
         const labels = watch(page, '/api/station-labels');
-        await openPage(page);
+        // A search's start marks the place in the view to zoom in on, one with stations around it
+        await openPage(page, `/?from=${START_ID}&transfers=0`);
+        await expectStationsReached(page);
 
         await expect.poll(() => files.some(url => url.pathname.endsWith('/hubs-en.json'))).toBe(true);
+        const cells = () => files.filter(url => /\/\d+-(8|10)\.bin$/.test(url.pathname)).length;
+        // Closer in, the cells the view shows are loaded too
+        await expect.poll(async () => {
+            await page.locator('.start-marker').hover();
+            await page.mouse.wheel(0, -600);
+            return cells();
+        }).toBeGreaterThan(0);
         expect(labels).toHaveLength(0);
     });
 });
