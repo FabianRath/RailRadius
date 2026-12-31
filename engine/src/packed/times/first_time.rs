@@ -3,8 +3,11 @@
 use super::*;
 
 impl<'a> Trips<'a> {
-    /// The next trip's first time, or none after the last one.
-    pub(super) fn base<B: Bits>(&mut self, m: &mut Model<B>, base: Option<i32>, leaving: &[u64]) -> Option<i32> {
+    /// The next trip's first time, or none after the last one. `gone` is when the trips that an update takes away
+    /// leave there.
+    pub(super) fn base<B: Bits>(
+        &mut self, m: &mut Model<B>, base: Option<i32>, leaving: &[u64], gone: &[u64],
+    ) -> Option<i32> {
         let i = self.bases.len();
         let before = self.bases.last().copied().unwrap_or(-1);
         let gap = if i > 1 { before - self.bases[i - 2] } else { -1 };
@@ -19,18 +22,21 @@ impl<'a> Trips<'a> {
             if !ask(m, MORE, 1 + i.min(20) as u32, base.is_some(), &rows, i.min(20) as u32) { return None; }
         }
         let base = base.unwrap_or(0);
-        if i > 0 {
+        if i > 0 || !gone.is_empty() {
             // By halves, as the times are sorted: damaged bytes can make a sequence of very many trips
             let in_an_hour = self.bases.get(self.bases.partition_point(|&time| time <= before - HOUR));
             let hourly = in_an_hour.map_or(NO_TIME, |&time| time + HOUR);
             let known = |n: usize| leaving.get(next + n).map_or(NO_TIME, |&time| time as i32);
             let mut asks = Asks::from(0);
+            let next_gone = gone.iter().filter(|&&time| time as i32 > before).take(if i == 0 { 6 } else { 2 });
+            for &time in next_gone { asks.add(time as i32 - before, 10); }
             let times = [before, hourly, before + gap.max(0), before + gap2.max(0), known(0), known(1), known(2),
                 before + HOUR / 2, before + 2 * HOUR, known(3)];
-            for (source, time) in times.into_iter().enumerate() { asks.add(time.saturating_sub(before), source); }
+            let times = times.into_iter().enumerate().take(if i == 0 { 0 } else { usize::MAX });
+            for (source, time) in times { asks.add(time.saturating_sub(before), source); }
             let few = i.min(5) as i32;
             let whole = (self.whole & 3) as i32;
-            for asked in 0..asks.count.min(2 * MOST_ASKED) {
+            for asked in 0..asks.count.min(if gone.is_empty() { 2 } else { 4 } * MOST_ASKED) {
                 let (after, votes) = (asks.times[asked], asks.votes[asked] as i32);
                 let guess = before + after;
                 let at = leaving[next..].partition_point(|&time| (time as i32) < guess);

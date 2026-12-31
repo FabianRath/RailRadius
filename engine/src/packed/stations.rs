@@ -16,6 +16,7 @@ const MINUTES: usize = STATION_KINDS + 7; // and those with check-in after it
 const LETTERS: usize = STATION_KINDS + 9;
 const ID_SAME: usize = STATION_KINDS + 10;
 const UNUSUAL: usize = STATION_KINDS + 11;
+const CHANGED: usize = STATION_KINDS + 12;
 
 pub fn code<B: Bits>(m: &mut Model<B>, c: &mut Timetable) {
     for block in &mut c.copied {
@@ -66,9 +67,95 @@ fn station<B: Bits>(
     minutes(m, MINUTES + 1, &mut c.check_in_minutes, i, near.get(0), feed);
 }
 
+/// In an update: the names, IDs and what else is told of the new stations, those after the first `known`, and what
+/// changed of those. instead: which station each new one takes the place of, or u32::MAX. names_before: the names of
+/// the known ones; the columns have the new ones when packing.
+#[inline(never)]
+pub fn code_new<B: Bits>(
+    m: &mut Model<B>, c: &mut Timetable, known: usize, instead: &[u32], gone: &[bool], before: &Timetable,
+) {
+    let count = c.latitudes.len();
+    if B::UNPACKS {
+        c.ids.resize(count, Vec::new());
+        c.names.resize(count, Vec::new());
+        c.countries.resize(count, Vec::new());
+        c.change_minutes.resize(count, 0);
+        c.check_in_minutes.resize(count, 0);
+    }
+    let mut places = Places::default();
+    places.first(c, count);
+    // The known ones' as they were until they are told
+    let mut names = Letters {
+        texts: before.names[..known].iter().chain(&c.names[known..]).map(|name| letters(name)).collect(),
+        alphabet: Alphabet::default()
+    };
+    let mut ids =
+        Letters { texts: c.ids.iter().map(|id| letters(&id[feed_end(id)..])).collect(), alphabet: Alphabet::default() };
+    let is_other = |i: usize| before.names[i] != c.names[i];
+    let mut told: Vec<Vec<u32>> = if B::UNPACKS { Vec::new() } else { names.texts[known..].to_vec() };
+    if !B::UNPACKS { told.extend((0..known).filter(|&i| !gone[i] && is_other(i)).map(|i| letters(&c.names[i]))); }
+    names.alphabet = Alphabet::code(m, LETTERS, &told);
+    ids.alphabet = Alphabet::code(m, LETTERS, if B::UNPACKS { &[] } else { &ids.texts[known..] });
+    let (mut countries, mut feeds) = (Words::new(count), Words::new(count));
+    for i in 0..known {
+        countries.know(i, &before.countries[i]);
+        feeds.know(i, &before.ids[i][..feed_end(&before.ids[i])]);
+        places.show(i as u32);
+    }
+    // What changed of those known: name, country, minutes
+    names.texts.push(Vec::new());
+    let mut history = 0u32;
+    for i in (0..known).filter(|&i| !gone[i]) {
+        let differs = [c.names[i] != before.names[i], c.countries[i] != before.countries[i], c.change_minutes[i] != before.change_minutes[i],
+            c.check_in_minutes[i] != before.check_in_minutes[i]];
+        let feed = u32::from(feeds.of[i]);
+        let any = m.decide(
+            CHANGED,
+            0,
+            u32::from(differs.contains(&true)),
+            &[context!(feed), context!(history & 7), context!(feed, history & 1)],
+            0,
+        );
+        history = history << 1 | any;
+        if any == 0 { continue; }
+        let is = std::array::from_fn::<bool, 4, _>(
+            |which| m.decide(
+                CHANGED,
+                1 + which as u32,
+                u32::from(differs[which]),
+                &[context!(which), context!(which, feed)],
+                1,
+            ) == 1
+        );
+        let mut near = places.nearest(i as u32);
+        if is[0] {
+            *names.texts.last_mut().unwrap() = letters(&before.names[i]);
+            near.add(count as u32, -1.0);
+            names.texts[i] = if B::UNPACKS { Vec::new() } else { letters(&c.names[i]) };
+            name(m, &mut names, i, &near, countries.of[i].into());
+            if B::UNPACKS {
+                c.names[i].clear();
+                for &letter in &names.texts[i] { write_letter(&mut c.names[i], letter); }
+            }
+        }
+        let near = places.nearest(i as u32);
+        if is[1] { countries.code(m, COUNTRY, i, &mut c.countries[i], &near, 1); }
+        for (which, all) in [&mut c.change_minutes, &mut c.check_in_minutes].into_iter().enumerate() {
+            if is[2 + which] { all[i] = m.symbol(MINUTES + which, all[i].into(), 8, &[0, context!(feed)], 1) as u8; }
+        }
+    }
+    for i in known..count {
+        let mut near = places.nearest(i as u32);
+        let from = instead[i - known];
+        if from != u32::MAX { near.add(from, -1.0); }
+        places.show(i as u32);
+        station(m, c, i, &near, &mut names, &mut ids, &mut countries, &mut feeds);
+    }
+}
+
 /// The times that the models' profiles stand in for (`Timetable::even_out_profiles`): there are next to none, so they
 /// are told simply, each trip as how far it is after the one before.
-fn unusual<B: Bits>(m: &mut Model<B>, c: &mut Timetable) {
+pub fn unusual<B: Bits>(m: &mut Model<B>, c: &mut Timetable) {
     let count = m.count(UNUSUAL, c.unusual.len(), &[0], 0);
     c.unusual.resize(count, (0, 0, 0));
     let mut before = 0;
@@ -119,6 +206,13 @@ struct Words {
 impl Words {
     fn new(count: usize) -> Words {
         Words { known: Vec::new(), of: vec![0; count] }
+    }
+
+    fn know(&mut self, station: usize, word: &[u8]) {
+        let number = self.known.iter().position(|known| known == word).unwrap_or_else(
+            || { self.known.push(word.to_vec()); self.known.len() - 1 }
+        );
+        self.of[station] = number as u8;
     }
 
     #[inline(never)]

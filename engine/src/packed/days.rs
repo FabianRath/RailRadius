@@ -8,7 +8,7 @@ use super::coder::{Bits, Model};
 use super::timetable::{Days, Timetable};
 use super::day_sets::{self, Around, Patterns, Set, WEEK, add, has, meets};
 use super::departures::{departures, fits, near, times};
-use super::rides;
+use super::rides::{self, Was};
 use super::table::{ByStation, Table};
 
 const COUNT: usize = DAY_KINDS;
@@ -16,7 +16,7 @@ const OTHER: usize = DAY_KINDS + 12;
 
 // A feed's calendar holds a few years at most
 const MOST_WEEKS: usize = 1 << 11;
-const TRAITS: usize = 14;
+const TRAITS: usize = 15;
 const MOST_OTHERS: usize = 1000;
 const NEAR_SECONDS: i32 = 7 * 60;
 const STATION_RECENT: usize = 12;
@@ -118,9 +118,56 @@ pub fn to_days(set: &[u64], from: i32) -> Days {
     days
 }
 
+/// What an update knows of its trips' days in the older file.
+pub struct Older {
+    pub patterns: Patterns,
+    pub of: Vec<u16>, // each trip's, or NO_PATTERN
+    pub known: Vec<bool>, // the trips whose days are told already
+    pub usual: Vec<bool>, // whether the others may be as usual
+    pub ends: Vec<usize>, // the day after the last one of each feed there
+    pub now: Now,
+}
+
+/// Which patterns took the place of each feed's older ones, the last used first.
+#[derive(Default)]
+pub struct Now {
+    places: Table,
+    lists: Vec<Vec<u16>>,
+}
+
+impl Now {
+    pub fn of(&self, feed: usize, older: u16) -> &[u16] {
+        match self.places.get((feed as u64) << 16 | u64::from(older) | 1 << 40) {
+            0 => &[],
+            place => &self.lists[place as usize - 1]
+        }
+    }
+
+    pub fn add(&mut self, feed: usize, older: u16, pattern: u16) {
+        let place = self.places.entry((feed as u64) << 16 | u64::from(older) | 1 << 40);
+        if *place == 0 { self.lists.push(Vec::new()); *place = self.lists.len() as u32; }
+        let list = &mut self.lists[*place as usize - 1];
+        list.retain(|&other| other != pattern);
+        list.insert(0, pattern);
+    }
+}
+
+/// How two sets differ before a day: 1 the first has more, 2 less.
+#[inline(never)]
+pub fn differ(set: &[u64], other: &[u64], end: usize) -> u32 {
+    let (mut more, mut less) = (0, 0);
+    for at in 0..end.div_ceil(64).min(set.len().max(other.len())) {
+        let mask = if end / 64 == at { (1 << (end % 64)) - 1 } else { u64::MAX };
+        more |= word(set, at) & !word(other, at) & mask;
+        less |= word(other, at) & !word(set, at) & mask;
+    }
+    u32::from(more != 0) | u32::from(less != 0) << 1
+}
+
 /// What the trips told so far say.
 pub struct Told {
     is_told: Vec<bool>, // by trip
+    older: Option<Older>,
     departures: ByStation,
     patterns: Patterns,
     whole: Table, // each pattern's number and 1 more, by the hash of its days
@@ -152,6 +199,7 @@ impl Told {
         let stations = c.latitudes.len();
         Told {
             is_told: vec![false; c.trip_sequence.len()],
+            older: None,
             departures: departures(c),
             patterns: Patterns::default(),
             whole: Table::new(),
@@ -253,6 +301,14 @@ impl Told {
             let candidate = self.consider(trip, c.trip_days[other as usize]);
             candidate.near = candidate.near.min((seconds / 60) as u8);
         }
+        if let Some(older) = self.older.take() {
+            if older.of[trip] != NO_PATTERN {
+                for &days in older.now.of(self.around.feed, older.of[trip]).iter().take(6) {
+                    self.consider(trip, days);
+                }
+            }
+            self.older = Some(older);
+        }
         self.near = self.candidates.len();
     }
 
@@ -290,6 +346,10 @@ impl Told {
         let first = u32::from(self.group.is_empty());
         let in_group = self.group.len().min(7) as u32;
         self.traits.clear();
+        let older = self.older.as_ref().filter(|older| older.of[trip] != NO_PATTERN).map(|older| {
+            let now = older.now.of(feed, older.of[trip]);
+            (older.patterns.get(usize::from(older.of[trip])), now, older.ends[feed], u32::from(older.usual[trip]))
+        });
         let candidates = if further { &self.candidates[self.near..] } else { &self.candidates[..self.near] };
         for candidate in candidates {
             let days = usize::from(candidate.days);
@@ -375,6 +435,10 @@ impl Told {
                 ]
             };
             self.traits.extend(traits.map(|number| number as u16));
+            self.traits.push(older.map_or(0, |(before, now, end, usual)| {
+                let place = now.iter().position(|&other| other == candidate.days).unwrap_or(6).min(6) as u32;
+                1 + (differ(set, before, end) | place << 2 | usual << 5 | u32::from(further) << 6)
+            }) as u16);
         }
         let new_profile = u32::from(of_profile == NO_PATTERN);
         let known = self.others.len().min(5);
@@ -396,6 +460,7 @@ impl Told {
                 context!(answer, around.last),
                 context!(answer, self.last_ranks),
                 context!(answer, new, left),
+                context!(answer, older.map_or(2, |older| older.3), feed),
             ];
             self.traits.extend(others.map(|number| (number >> (HASHED + 2)) as u16 | 3 << (TRAIT_BITS - 2)));
         }
@@ -511,7 +576,16 @@ impl Teller {
             let feed = told.around.feed;
             let (first, last) =
                 (told.recent_first[told.around.first as usize], told.recent_last[told.around.last as usize]);
-            let set = weeks.tell(m, &told.around, &told.patterns, [first.all(), last.all(), &told.recent[feed]], truth);
+            let older = told.older.as_ref().filter(|older| older.of[trip] != NO_PATTERN);
+            let older = older.map(|older| (older.patterns.get(usize::from(older.of[trip])), older.ends[feed]));
+            let set = weeks.tell(
+                m,
+                &told.around,
+                &told.patterns,
+                [first.all(), last.all(), &told.recent[feed]],
+                older,
+                truth,
+            );
             answer = told.add_pattern(&set);
         } else if answer == ANOTHER {
             // One of the feed's others, the last used first, or another feed's by its number
@@ -523,6 +597,9 @@ impl Teller {
                 0 => m.symbol(OTHER + 1, u32::from(true_days), 16, &[0], 0) as u16,
                 place => recent.get(place as usize - 1).copied().unwrap_or(0),
             };
+        }
+        if let Some(older) = &mut told.older && older.of[trip] != NO_PATTERN {
+            older.now.add(told.around.feed, older.of[trip], answer);
         }
         assert!(
             B::UNPACKS || told.patterns.get(usize::from(answer)) == truth,
@@ -550,20 +627,63 @@ pub fn code<B: Bits>(m: &mut Model<B>, c: &mut Timetable) {
         let truth = truth.get(usize::from(c.trip_days[trip])).map_or(&[][..], |set| &set[..]);
         teller.tell(m, c, trip, truth);
     }
-    teller.finish(m, c);
+    teller.finish(m, c, &Was::default());
 }
 
 impl Teller {
+    /// What an update goes on with: the patterns told so far, and the trips with them.
+    #[inline(never)]
+    pub fn after(
+        c: &Timetable, feeds: usize, weeks: day_sets::Teller, monday: i32, patterns: &Patterns, older: Older,
+    ) -> Self {
+        let mut told = Told::new(c, feeds);
+        for pattern in 0..patterns.len() { told.add_pattern(patterns.get(pattern)); }
+        told.is_told.clone_from(&older.known);
+        told.older = Some(older);
+        Teller { told, weeks, choices: [Choice::<TRAITS>::new(), Choice::<TRAITS>::new()], monday }
+    }
+
+    /// The days of the trips not known. truth: each trip's, when packing.
+    #[inline(never)]
+    pub fn others<'t, B: Bits>(&mut self, m: &mut Model<B>, c: &mut Timetable, truth: impl Fn(usize) -> &'t [u64]) {
+        let trips = c.trip_sequence.len();
+        let known = self.told.is_told.clone();
+        let mut trip = 0;
+        while trip < trips {
+            let sequence = c.trip_sequence[trip];
+            let end = trip + c.trip_sequence[trip..].iter().take_while(|&&other| other == sequence).count();
+            let some = known[trip..end].iter().any(|known| !known);
+            for trip in trip..end {
+                if !known[trip] { self.tell(m, c, trip, truth(trip)); continue; }
+                if some { self.told.look(c, trip); } else { self.told.look_shortly(c, trip); }
+                let days = c.trip_days[trip];
+                self.told.learn(c, trip, days);
+            }
+            trip = end;
+        }
+    }
+
     /// The columns' patterns, and what is told per trip or stop once the days are known.
-    pub fn finish<B: Bits>(&mut self, m: &mut Model<B>, c: &mut Timetable) {
+    pub fn finish<B: Bits>(&mut self, m: &mut Model<B>, c: &mut Timetable, was: &Was) {
         let patterns = &self.told.patterns;
         if B::UNPACKS {
             c.days = (0..patterns.len()).map(|pattern| to_days(patterns.get(pattern), self.monday)).collect();
         }
         let starts = c.event_starts();
-        rides::quality(m, c);
-        rides::rare(m, c, &self.told.departures, &starts, patterns);
-        rides::access(m, c, &starts);
+        rides::quality(m, c, was);
+        rides::rare(m, c, &self.told.departures, &starts, patterns, was);
+        rides::access(m, c, &starts, was);
     }
 }
 
+impl Told {
+    /// Enough of `look` for `learn`, where nothing is told.
+    fn look_shortly(&mut self, c: &Timetable, trip: usize) {
+        let sequence = c.trip_sequence[trip];
+        if trip == 0 || c.trip_sequence[trip - 1] != sequence { self.group.clear(); }
+        self.together.clear();
+        let stops = &c.sequences[sequence as usize];
+        self.around.feed = c.sequence_feed[sequence as usize].into();
+        (self.around.first, self.around.last) = (stops[0], stops[stops.len() - 1]);
+    }
+}

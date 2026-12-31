@@ -323,6 +323,34 @@ impl Default for Teller {
 }
 
 impl Teller {
+    /// Takes over the stations known before: the first ones of the columns.
+    #[inline(never)]
+    pub fn know(&mut self, c: &Timetable, stations: usize) {
+        self.told.places.first(c, stations);
+        for _ in 0..stations { self.told.add_station(); }
+        self.is_reached = vec![u16::MAX; stations];
+    }
+
+    pub fn stations(&self) -> usize {
+        self.told.met.len()
+    }
+
+    /// Learns a sequence known before.
+    pub fn learn(&mut self, number: u32, stops: &[u32]) {
+        for &stop in stops {
+            self.told.met[stop as usize] += 1;
+            self.told.visited[stop as usize] = number;
+        }
+        self.told.learn(number, stops);
+    }
+
+    /// Begins a feed whose sequences known before stop at these stations.
+    #[inline(never)]
+    pub fn begin(&mut self, feed: u16, stations: Vec<u32>) {
+        for &station in &stations { self.is_reached[station as usize] = feed; }
+        (self.feed, self.reached, self.at) = (feed, stations, 0);
+    }
+
     /// The next sequence, number i. truth: its stops when packing.
     pub fn tell<B: Bits>(
         &mut self, m: &mut Model<B>, c: &mut Timetable, i: usize, feed: u16, truth: &[u32],

@@ -24,7 +24,7 @@ fn a_change_of_the_models_raises_their_version() {
     let packed = pack(&file(), 1).unwrap();
     assert_eq!(
         (MODELS_VERSION, checksum(&packed)),
-        (1, [34, 172, 69, 89, 63, 50, 121, 122]),
+        (2, [73, 32, 155, 10, 44, 102, 208, 21]),
         "raise MODELS_VERSION, then note the new checksum here",
     );
 }
@@ -61,6 +61,43 @@ fn a_damaged_file_ends_the_unpacker() {
         let unpacked = catch_unwind(AssertUnwindSafe(|| unpack(&damaged, threads)));
         if let Ok(Ok(unpacked)) = unpacked {
             assert_eq!(unpacked, unpack(&packed, 1).unwrap(), "changed at {at}, {threads} threads");
+        }
+    }
+}
+
+/// The quick tests' timetable with its first station elsewhere, in the order of its content: a newer version.
+fn newer_file() -> Vec<u8> {
+    order::into_file(Timetable::read(&timetable(48.5)).unwrap()).unwrap()
+}
+
+#[test]
+fn an_update_makes_the_newer_file_of_the_older_one() {
+    let (old, new) = (file(), newer_file());
+    let quick = |file: &[u8]| quick::unpack(&quick::pack(file).unwrap()).unwrap();
+    let update = update::make(&old, &new, 20_000).unwrap();
+    assert_eq!(update::apply(&quick(&old), &update).unwrap(), quick(&new));
+}
+
+#[test]
+fn an_update_is_not_applied_to_another_file() {
+    let update = update::make(&file(), &newer_file(), 20_000).unwrap();
+    assert_eq!(update::apply(&newer_file(), &update).err(), Some("The update is of another file".to_string()));
+}
+
+#[test]
+fn a_damaged_update_ends() {
+    let old = file();
+    let update = update::make(&old, &newer_file(), 20_000).unwrap();
+    for length in 0..update.len() {
+        assert!(catch_unwind(AssertUnwindSafe(|| update::apply(&old, &update[..length]))).is_ok_and(|r| r.is_err())
+            || length > 24, "cut at {length}");
+    }
+    for at in 0..update.len() {
+        let mut damaged = update.clone();
+        damaged[at] ^= 0x10;
+        let applied = catch_unwind(AssertUnwindSafe(|| update::apply(&old, &damaged)));
+        if let Ok(Ok(new)) = applied {
+            assert_eq!(new, update::apply(&old, &update).unwrap(), "changed at {at}");
         }
     }
 }

@@ -13,7 +13,24 @@ const RARE: usize = DAY_KINDS + 9;
 const ACCESS: usize = DAY_KINDS + 10;
 const STOP: usize = DAY_KINDS + 11;
 
-pub fn quality<B: Bits>(m: &mut Model<B>, c: &mut Timetable) {
+/// What the trips of an update had in the older file; nothing when a whole file is told.
+#[derive(Default)]
+pub struct Was {
+    pub first_event: Vec<u32>, // each trip's there, or NO_EVENT
+    pub quality: Vec<u8>, // of those trips
+    pub rare: Vec<u64>, // and what was at its events, a bit each
+    pub access: [Vec<u64>; 3],
+}
+
+pub const NO_EVENT: u32 = u32::MAX;
+
+impl Was {
+    fn event(&self, trip: usize) -> Option<usize> {
+        self.first_event.get(trip).filter(|&&event| event != NO_EVENT).map(|&event| event as usize)
+    }
+}
+
+pub fn quality<B: Bits>(m: &mut Model<B>, c: &mut Timetable, was: &Was) {
     let trips = c.trip_sequence.len();
     c.trip_quality.resize(trips, 0);
     let mut above = 0;
@@ -22,12 +39,17 @@ pub fn quality<B: Bits>(m: &mut Model<B>, c: &mut Timetable) {
         let sequence = c.trip_sequence[trip];
         let end = trip + c.trip_sequence[trip..].iter().take_while(|&&other| other == sequence).count();
         let feed = c.sequence_feed[sequence as usize];
-        let alike = (trip..end).all(|trip| c.trip_quality[trip] == above);
-        if m.decide(QUALITY, 1, alike.into(), &[context!(feed), context!(above)], 0) == 1 {
-            c.trip_quality[trip..end].fill(above);
+        let expected = |trip: usize| if was.event(trip).is_some() { was.quality[trip] } else { above };
+        let alike = (trip..end).all(|trip| c.trip_quality[trip] == expected(trip));
+        let new = u32::from(was.event(trip).is_none());
+        if m.decide(QUALITY, 1, alike.into(), &[context!(feed, new), context!(above, new)], 0) == 1 {
+            for trip in trip..end { c.trip_quality[trip] = expected(trip); }
+            above = c.trip_quality[end - 1];
         } else {
             for trip in trip..end {
-                let contexts = [context!(above), context!(feed, c.trip_days[trip]), context!(feed, above)];
+                let expected = if was.event(trip).is_some() { was.quality[trip] } else { above };
+                let contexts =
+                    [context!(above, expected), context!(feed, c.trip_days[trip]), context!(feed, above, expected)];
                 above = m.number(QUALITY, u32::from(c.trip_quality[trip]), &contexts, 1) as u8;
                 c.trip_quality[trip] = above;
             }
@@ -42,7 +64,7 @@ pub fn quality<B: Bits>(m: &mut Model<B>, c: &mut Timetable) {
 const ENOUGH_DAYS: u32 = 8;
 
 pub fn rare<B: Bits>(
-    m: &mut Model<B>, c: &mut Timetable, departures: &ByStation, starts: &[usize], patterns: &Patterns,
+    m: &mut Model<B>, c: &mut Timetable, departures: &ByStation, starts: &[usize], patterns: &Patterns, was: &Was,
 ) {
     let events = starts[starts.len() - 1];
     let is_rare = bits(&c.rare, if B::UNPACKS { 0 } else { events });
@@ -62,8 +84,18 @@ pub fn rare<B: Bits>(
             for (i, &ride) in at_once.iter().enumerate() {
                 if at_once[..i].iter().any(|&other| feed(other) == feed(ride)) { continue; }
                 let trip = trip_of(ride);
-                let contexts = [context!(feed(ride), count), context!(feed(ride), count, before[trip]),
-                    context!(feed(ride), pattern(ride)), context!(before[trip], count, at_once.len())];
+                let was = at_once[i..].iter().filter(|&&other| feed(other) == feed(ride))
+                    .find_map(
+                        |&other| was.event(trip_of(other)).map(
+                            |event| u32::from(has(&was.rare, event + stop_of(other)))
+                        )
+                    ).unwrap_or(2);
+                let contexts = [
+                    context!(feed(ride), count, was),
+                    context!(feed(ride), count, before[trip], was),
+                    context!(feed(ride), pattern(ride)),
+                    context!(before[trip], count, at_once.len(), was),
+                ];
                 let is = m.decide(
                     RARE,
                     1,
@@ -98,7 +130,7 @@ fn events_of(bits: &[u64]) -> Vec<u32> {
 
 /// Where nobody may board or leave, and where one has to check in: at no stop of most sequences, else mostly as on the
 /// trip before with the same stops.
-pub fn access<B: Bits>(m: &mut Model<B>, c: &mut Timetable, starts: &[usize]) {
+pub fn access<B: Bits>(m: &mut Model<B>, c: &mut Timetable, starts: &[usize], was: &Was) {
     let events = starts[starts.len() - 1];
     let check_in = bits(&c.check_in, if B::UNPACKS { 0 } else { events });
     let mut told = [const { Vec::new() }; 3];
@@ -111,13 +143,24 @@ pub fn access<B: Bits>(m: &mut Model<B>, c: &mut Timetable, starts: &[usize]) {
         while trip < trips {
             let sequence = c.trip_sequence[trip];
             let feed = c.sequence_feed[sequence as usize];
-            let stops = &c.sequences[sequence as usize];
+                let stops = &c.sequences[sequence as usize];
             let end = trip + c.trip_sequence[trip..].iter().take_while(|&&other| other == sequence).count();
             let any = !B::UNPACKS && (starts[trip]..starts[end]).any(|event| has(truth, event));
             let (first, last) = (stops[0], stops[stops.len() - 1]);
-            let contexts =
-                [context!(kind, feed, any_before), context!(kind, any_before & 3), context!(kind, feed, first),
-                context!(kind, feed, last)];
+            let any_was = (trip..end).fold(
+                2,
+                |any,
+                trip| was.event(trip).map_or(
+                    any,
+                    |event| any & 1 | u32::from((event..event + stops.len()).any(|event| has(&was.access[kind], event))),
+                ),
+            );
+            let contexts = [
+                context!(kind, feed, any_before, any_was),
+                context!(kind, any_before & 3, any_was),
+                context!(kind, feed, first),
+                context!(kind, feed, last),
+            ];
             let any = m.decide(ACCESS, 1, any.into(), &contexts, kind as u32);
             any_before = (any_before << 1 | any) & 15;
             let group = trip;
@@ -126,11 +169,15 @@ pub fn access<B: Bits>(m: &mut Model<B>, c: &mut Timetable, starts: &[usize]) {
             let mut before = 0;
             for trip in group..end {
                 let from = starts[trip];
-                let above = |told: &Vec<u64>, i: usize| trip > group && has(told, starts[trip - 1] + i);
-                let first = trip == group;
+                let older = was.event(trip);
+                let above = |told: &Vec<u64>, i: usize| older.map_or(
+                    trip > group && has(told, starts[trip.max(1) - 1] + i),
+                    |event| has(&was.access[kind], event + i),
+                );
+                let first = trip == group && older.is_none();
+                let known = older.is_some();
                 let same = !B::UNPACKS && (0..stops.len()).all(|i| has(truth, from + i) == above(told, i));
-                let contexts = [context!(kind, first), context!(kind, feed, first), context!(kind, sequence, before),
-                    context!(kind, before, first),
+                let contexts = [context!(kind, first, known), context!(kind, feed, first, known), context!(kind, sequence, before), context!(kind, before, first, known),
                     context!(kind, feed, c.trip_days[trip])];
                 let same = !first && m.decide(ACCESS, 3, same.into(), &contexts, before) == 1;
                 before = u32::from(same);

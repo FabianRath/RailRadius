@@ -32,6 +32,7 @@ mod table;
 mod tests;
 mod times;
 mod timetable;
+pub(crate) mod update;
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -50,11 +51,13 @@ const SEQUENCE_KINDS: usize = 16;
 const TIME_KINDS: usize = 24;
 const DAY_KINDS: usize = 40;
 const PLACE_KINDS: usize = 56;
+// An update is one model: these lie beside those of the parts it takes
+const UPDATE_KINDS: usize = 33;
 
 const MAGIC: &[u8; 4] = b"RRPK";
 // Raised with every change of a model or of the head: the server and the page's unpacker must have the same, and a page
 // with another one takes the quick file. A test holds the fixture's packed bytes to it
-const MODELS_VERSION: u32 = 1;
+const MODELS_VERSION: u32 = 2;
 const VERSION: u32 = (FORMAT_VERSION as u32) << 8 | MODELS_VERSION;
 const NUMBER_BYTES: usize = 4;
 // Magic, version, checksum and the first number
@@ -248,9 +251,14 @@ impl<'a> Streams<'a> {
     }
 }
 
+/// How often a model may look its table up for a stream of so many bytes before it takes them for damaged.
+fn lookups(bytes: usize) -> u64 {
+    LEAST_LOOKUPS + LOOKUPS_PER_BYTE * bytes as u64
+}
+
 fn unpack_part(part: Part, bytes: &[u8], c: &mut Timetable, line_bits: u32) {
     let mut model = Model::with_lines(Unpack::new(bytes), line_bits);
-    model.give_up_after(LEAST_LOOKUPS + LOOKUPS_PER_BYTE * bytes.len() as u64);
+    model.give_up_after(lookups(bytes.len()));
     code(part, &mut model, c);
 }
 
@@ -283,7 +291,7 @@ pub fn unpack(file: &[u8], threads: usize) -> Result<Vec<u8>, String> {
         let mut c = Timetable::default();
         let mut group = 0;
         let mut model = Model::with_lines(Unpack::new(all[SEQUENCES]), bits[0]);
-        model.give_up_after(LEAST_LOOKUPS + LOOKUPS_PER_BYTE * all[SEQUENCES].len() as u64);
+        model.give_up_after(lookups(all[SEQUENCES].len()));
         sequences::code(&mut model, &mut c, &mut |c, told| {
             while ends.get(group) == Some(&told) {
                 queue.add(group, c.with_sequences(range(group)));

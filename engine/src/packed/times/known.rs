@@ -77,6 +77,8 @@ pub(super) struct Known<'a> {
     pub(super) before_leg: Vec<u32>,
     /// When trains leave on the legs that some sequence begins with.
     pub(super) leaving: Vec<Vec<u64>>,
+    /// And the gone trips of an update that begin there.
+    pub(super) gone_leaving: Vec<Vec<u64>>,
     pub(super) begins: Vec<u32>,
     /// Each station's position, km east and north, how many sequences stop there, in powers of 2.
     pub(super) positions: Vec<(f32, f32)>,
@@ -108,7 +110,7 @@ impl<'a> Known<'a> {
             net, trips: Vec::new(), offsets: Vec::new(), starts: vec![0], by_times: zeros(1 << profile_bits),
             departures: zeros(1 << departure_bits), noted: 0, coded: vec![(0, 0); net.sequences.len()],
             lasts: vec![Lasts([0; 8]); net.place_count], of_leg: zeros(legs), before_leg: zeros(legs),
-            leaving: vec![Vec::new(); legs], begins, positions, size,
+            leaving: vec![Vec::new(); legs], gone_leaving: vec![Vec::new(); legs], begins, positions, size,
             patterns: vec![(4, 5); 1 << PATTERN_BITS], typical: zeros(256 * LENGTHS),
         }
     }
