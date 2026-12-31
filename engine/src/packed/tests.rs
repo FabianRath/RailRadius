@@ -18,6 +18,13 @@ fn a_packed_file_unpacks_to_what_the_quick_file_unpacks_to() {
     }
 }
 
+// A page's unpacker may be older than the server's packer, and reads nonsense from a file of other models
+#[test]
+fn a_change_of_the_models_raises_their_version() {
+    let packed = pack(&file(), 1).unwrap();
+    assert_eq!((MODELS_VERSION, checksum(&packed)), (1, [34, 172, 69, 89, 63, 50, 121, 122]), "raise MODELS_VERSION, then note the new checksum here");
+}
+
 #[test]
 fn the_order_of_stations_and_trips_is_restored_from_their_content() {
     let file = file();

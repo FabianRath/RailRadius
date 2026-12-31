@@ -3,7 +3,7 @@
 //! both ways: with a packing [`Model`] it writes its columns, with an unpacking one it fills them in, so the two can't
 //! drift apart. [`unpack`] answers what [`quick::unpack`](crate::quick::unpack) answers for the same timetable.
 //!
-//! The file: magic, the columns' format version, a checksum of the unpacked file, how many groups the trips are in,
+//! The file: magic, the columns' format version and the models' version, a checksum of the unpacked file, how many groups the trips are in,
 //! per group where its sequences end, per stream its length, then the streams: the stop sequences with the stations'
 //! places, the stations' texts, and each group's times and days.
 //!
@@ -51,6 +51,10 @@ const DAY_KINDS: usize = 40;
 const PLACE_KINDS: usize = 56;
 
 const MAGIC: &[u8; 4] = b"RRPK";
+// Raised with every change of a model or of the head: the server and the page's unpacker must have the same, and a page
+// with another one takes the quick file. A test holds the fixture's packed bytes to it
+const MODELS_VERSION: u32 = 1;
+const VERSION: u32 = (FORMAT_VERSION as u32) << 8 | MODELS_VERSION;
 const NUMBER_BYTES: usize = 4;
 // Magic, version, checksum and the first number
 const HEAD_BYTES: usize = 20;
@@ -161,7 +165,7 @@ pub fn pack(file: &[u8], threads: usize) -> Result<Vec<u8>, String> {
     let first = (ends.len() as u32) << 8 | line_bits(&c) | if every_day { EVERY_DAY_BIT } else { 0 };
     let heads = ends.iter().zip(&groups).map(|(&end, group)| (end as u32) << 8 | line_bits(group));
     let lengths = streams.iter().map(|stream| stream.len() as u32);
-    let mut packed = [&MAGIC[..], &FORMAT_VERSION.to_le_bytes(), &checksum(&expected)].concat();
+    let mut packed = [&MAGIC[..], &VERSION.to_le_bytes(), &checksum(&expected)].concat();
     packed.extend([first].into_iter().chain(heads).chain(lengths).flat_map(u32::to_le_bytes));
     streams.iter().for_each(|stream| packed.extend_from_slice(stream));
     Ok(packed)
@@ -209,7 +213,7 @@ impl<'a> Streams<'a> {
             let bytes = file.get(at..at + NUMBER_BYTES).and_then(|bytes| bytes.try_into().ok());
             bytes.map(u32::from_le_bytes).ok_or(DAMAGED)
         };
-        if file.get(..MAGIC.len()) != Some(&MAGIC[..]) || number(MAGIC.len())? != FORMAT_VERSION as u32 {
+        if file.get(..MAGIC.len()) != Some(&MAGIC[..]) || number(MAGIC.len())? != VERSION {
             return Err("No packed timetable file of this format".to_string());
         }
         let checksum = file.get(8..16).ok_or(DAMAGED)?;
