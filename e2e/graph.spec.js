@@ -90,6 +90,7 @@ test('the station field and the stepper do what a click does, by keyboard', asyn
     await expect(page.locator('#graphCaption strong')).toHaveText(OTHER_NAME);
     await expect(page).toHaveURL(/from=alpha:A4$/);
     await expect(field).toHaveAttribute('aria-expanded', 'false');
+    await expect(field).toBeFocused();
     const before = await page.locator('#graphCount').textContent();
     await page.locator('#graphDepthMinus').press('Enter');
     await page.locator('#graphDepthMinus').press('Enter');
@@ -337,5 +338,22 @@ test.describe('on a phone', () => {
         await page.touchscreen.tap(zoomed.x, zoomed.y);
 
         await expect(page.locator('#graphCaption strong')).toHaveText(other.name);
+    });
+
+    // The field that has the focus keeps the phone's keyboard open
+    test('Enter leaves the station field once it has found a station, not before', async ({ page }) => {
+        await openGraph(page);
+        const field = page.locator('#graphStation');
+
+        await field.tap();
+        await field.fill('Nowhere at all');
+        await page.keyboard.press('Enter');
+        await expect(field).toBeFocused();
+
+        await field.fill(OTHER_NAME);
+        await page.keyboard.press('Enter');
+
+        await expect(page.locator('#graphCaption strong')).toHaveText(OTHER_NAME);
+        await expect(field).not.toBeFocused();
     });
 });
