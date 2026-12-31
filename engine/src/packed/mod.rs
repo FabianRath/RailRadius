@@ -278,6 +278,7 @@ pub fn unpack(file: &[u8], threads: usize) -> Result<Vec<u8>, String> {
             // Without a thread the others take its jobs
             let _ = thread::Builder::new().stack_size(STACK_BYTES).spawn_scoped(scope, work);
         }
+        let filling = Filling(&queue);
         // A group can begin as soon as its sequences are there
         let mut c = Timetable::default();
         let mut group = 0;
@@ -291,7 +292,7 @@ pub fn unpack(file: &[u8], threads: usize) -> Result<Vec<u8>, String> {
         });
         let count = c.sequences.len();
         queue.add(ends.len(), c);
-        queue.close();
+        drop(filling);
         work();
         count
     });
@@ -328,17 +329,23 @@ impl Queue {
         self.changed.notify_one();
     }
 
-    fn close(&self) {
-        lock(&self.jobs).1 = true;
-        self.changed.notify_all();
-    }
-
     fn next(&self) -> Option<(usize, Timetable)> {
         let mut jobs = lock(&self.jobs);
         while jobs.0.is_empty() && !jobs.1 {
             jobs = self.changed.wait(jobs).unwrap_or_else(PoisonError::into_inner);
         }
         jobs.0.pop_front()
+    }
+}
+
+/// While it lives more jobs may come. A panic of the thread that adds them, over damaged bytes, ends it too: the others
+/// would wait for ever.
+struct Filling<'a>(&'a Queue);
+
+impl Drop for Filling<'_> {
+    fn drop(&mut self) {
+        lock(&self.0.jobs).1 = true;
+        self.0.changed.notify_all();
     }
 }
 

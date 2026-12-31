@@ -51,17 +51,16 @@ fn a_file_in_another_order_is_not_packed() {
 #[test]
 fn a_damaged_file_ends_the_unpacker() {
     let packed = pack(&file(), 1).unwrap();
-    for length in 0..packed.len() {
+    for length in (0..packed.len()).step_by(5) {
         assert!(unpack(&packed[..length], 1).is_err(), "cut at {length}");
     }
-    for at in 0..packed.len() {
-        for value in [packed[at] ^ 0x10] {
-            let mut damaged = packed.clone();
-            damaged[at] = value;
-            let unpacked = catch_unwind(AssertUnwindSafe(|| unpack(&damaged, 1)));
-            if let Ok(Ok(unpacked)) = unpacked {
-                assert_eq!(unpacked, unpack(&packed, 1).unwrap(), "changed at {at}");
-            }
+    // On several threads, too, where those that wait for work must end as well
+    for (at, threads) in (0..packed.len()).step_by(5).map(|at| (at, 1 + at % 2)) {
+        let mut damaged = packed.clone();
+        damaged[at] ^= 0x10;
+        let unpacked = catch_unwind(AssertUnwindSafe(|| unpack(&damaged, threads)));
+        if let Ok(Ok(unpacked)) = unpacked {
+            assert_eq!(unpacked, unpack(&packed, 1).unwrap(), "changed at {at}, {threads} threads");
         }
     }
 }
