@@ -170,6 +170,12 @@ export class Archive {
         }
     }
 
+    /** The tile of a file of brotli tiles, unpacked, or null where the file has none. */
+    tile(z, x, y) {
+        const entry = z <= this.maxZoom && this.find(tileId(z, x, y));
+        return entry ? zlib.brotliDecompressSync(this.read(entry)) : null;
+    }
+
     /** The entries with tiles from `from` to before `to`, by rising ID, their runs cut to that range. */
     *entries(from = 0, to = Infinity) {
         for (let r = Math.max(0, lastUpTo(this.root, from)); r < this.root.length && this.root[r].id < to; r++) {

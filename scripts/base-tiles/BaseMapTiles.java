@@ -20,7 +20,7 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * The base map under RailRadius (#479): OpenMapTiles as OpenFreeMap builds it, cut down to what the pages draw. The
+ * The base map under RailRadius (#479): Planetiler's OpenMapTiles profile, cut down to what the pages draw. The
  * geometry is the profile's own; here features that no page shows are left out, and each kept one is filed in a layer
  * that says what its attributes said, as the pages draw layers without filters (#482, #483). The names of the layers
  * and their one attribute are a contract with the page: docs/architecture/data-pipeline.md. Run from source by
@@ -220,7 +220,7 @@ public final class BaseMapTiles extends OpenMapTilesProfile {
         return zoom <= LAST_MAJOR_COUNTRY_ZOOM ? "country_major" : null;
     }
 
-    /** What OpenFreeMap's style shows as a place's name: Latin letters only, English where the place has it. */
+    /** A place's name as the map shows it: Latin letters only, English where the place has it. */
     private static Map<String, Object> label(VectorTile.Feature feature) {
         if (!feature.layer().equals("place")) return Map.of();
         Map<String, Object> tags = feature.tags();

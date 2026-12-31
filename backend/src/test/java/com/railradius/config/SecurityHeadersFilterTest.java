@@ -26,17 +26,17 @@ class SecurityHeadersFilterTest {
     }
 
     @Test
-    void cspAllowsOnlyOwnOriginPlusOpenFreeMapAndForbidsFraming() throws Exception {
+    void cspAllowsOnlyOwnOriginAndForbidsFraming() throws Exception {
         String csp = filter("/").getHeader("Content-Security-Policy");
 
         assertThat(csp.split("; ")).contains(
                 "default-src 'self'",
-                "connect-src 'self' https://tiles.openfreemap.org",
-                "img-src 'self' data: blob: https://tiles.openfreemap.org",
+                "connect-src 'self'",
+                "img-src 'self' data: blob:",
                 "worker-src 'self'",
                 "object-src 'none'",
                 "frame-ancestors 'none'");
-        assertThat(csp).doesNotContain("'unsafe-inline'");
+        assertThat(csp).doesNotContain("'unsafe-inline'", "http");
     }
 
     @Test

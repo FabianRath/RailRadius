@@ -1,14 +1,14 @@
-// Writes backend/data/water-mask.bin, the sea and large lakes under the landscape (#464), from the z6 tiles of the map
-// (OpenFreeMap), so the server builds its terrain without another host. The coast moves little: run it when
-// lib/water-tiles.mjs changes, then deploy it with scripts/deploy.sh data.
-// Usage: node scripts/water-mask.mjs [file]
+// Writes backend/data/water-mask.bin, the sea and large lakes under the landscape (#464), from the z6 tiles of the
+// base map's world file (backend/data/base-tiles.pmtiles, scripts/base-tiles.sh world). The coast moves little: run it
+// when lib/water-tiles.mjs changes, then deploy it with scripts/deploy.sh data.
+// Usage: node scripts/water-mask.mjs [mask file [tile file]]
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { MAP_TILES_URL } from '../frontend/js/config.js';
 import { EARTH_KM } from '../frontend/js/region-rules.js';
-import { waterMask, waterTilesOver } from './lib/water-tiles.mjs';
+import { Archive } from './base-tiles/pmtiles.mjs';
+import { WATER_ZOOM, waterMask, waterTilesOver } from './lib/water-tiles.mjs';
 
 const FORMAT = 1;
 const HEADER_BYTES = 36;
@@ -16,7 +16,6 @@ const HEADER_BYTES = 36;
 export const BOX = { west: -13, east: 42, south: 34.5, north: 73.5 };
 // In Mercator units: about 0.7 km in the middle of the box, finer than the terrain's cells of about 1 km
 const CELL = 1 / 32768;
-const PARALLEL_DOWNLOADS = 8;
 
 // Web Mercator from 0 to 1 over the world, y southwards, as the server's grid lies (LandscapeField)
 const mercatorX = longitude => (longitude + 180) / 360;
@@ -49,31 +48,28 @@ export function encodeWaterMask({ left, top, cell, width, height }, mask) {
     return bytes;
 }
 
-async function fetchOk(url) {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
-    return response;
-}
-
-/** Every tile under the grid; one that fails ends the run, as a mask with a hole must not be deployed. */
-async function fetchTiles(grid) {
-    const { tiles: [template] } = await (await fetchOk(MAP_TILES_URL)).json();
-    const waiting = waterTilesOver(grid);
-    const tiles = [];
-    async function download() {
-        for (let next = waiting.pop(); next; next = waiting.pop()) {
-            const [z, x, y] = next;
-            const url = template.replace('{z}', z).replace('{x}', x).replace('{y}', y);
-            tiles.push({ z, x, y, bytes: new Uint8Array(await (await fetchOk(url)).arrayBuffer()) });
-        }
+/**
+ * The tiles under the grid that the file has; where it has none within its bounds, there is land. A file that does not
+ * reach over the whole box, or not to the mask's zoom, ends the run, as a mask with a hole must not be deployed.
+ */
+function readTiles(file, grid) {
+    const archive = new Archive(file);
+    const [west, south, east, north] = archive.bounds;
+    if (west > BOX.west || south > BOX.south || east < BOX.east || north < BOX.north || archive.maxZoom < WATER_ZOOM) {
+        throw new Error(`${file} does not hold zoom ${WATER_ZOOM} of the whole box: the mask needs the world's file`);
     }
-    await Promise.all(Array.from({ length: PARALLEL_DOWNLOADS }, download));
+    const tiles = waterTilesOver(grid).flatMap(([z, x, y]) => {
+        const bytes = archive.tile(z, x, y);
+        return bytes ? [{ z, x, y, bytes }] : [];
+    });
+    archive.close();
     return tiles;
 }
 
-async function write(file) {
+/** Writes the mask of the tile file's water to `file`. */
+export async function writeWaterMask(file, tileFile) {
     const grid = maskGrid();
-    const tiles = await fetchTiles(grid);
+    const tiles = readTiles(tileFile, grid);
     const gzipped = gzipSync(encodeWaterMask(grid, waterMask(grid, tiles)), { level: 9 });
     await mkdir(dirname(file), { recursive: true });
     await writeFile(`${file}.part`, gzipped);
@@ -83,6 +79,7 @@ async function write(file) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-    const root = dirname(dirname(fileURLToPath(import.meta.url)));
-    await write(resolve(process.argv[2] ?? `${root}/backend/data/water-mask.bin`));
+    const data = `${dirname(dirname(fileURLToPath(import.meta.url)))}/backend/data`;
+    await writeWaterMask(resolve(process.argv[2] ?? `${data}/water-mask.bin`),
+        resolve(process.argv[3] ?? `${data}/base-tiles.pmtiles`));
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-    exaggerationAt, heightTileOf, landscapeStyle, stationData, trackData,
+    BASE_SOURCE, baseLayers, exaggerationAt, heightTileOf, landscapeStyle, stationData, trackData, WATER_LAYERS,
 } from '../js/landscape-style.js';
 
 test('the mountains grow as the map zooms out, up to a limit', () => {
@@ -23,6 +23,21 @@ test('every layer has its source and the relief covers the bounds', () => {
     const style = landscapeStyle({ bounds: [[9, 46], [17, 49]], relief: null, colours: {} });
     for (const { source } of style.layers.filter(layer => layer.source)) assert.ok(style.sources[source], source);
     assert.deepEqual(style.sources.relief.coordinates, [[9, 49], [17, 49], [17, 46], [9, 46]]);
+});
+
+test('the base map joins under the tracks and names, its borders those on land', () => {
+    const ids = landscapeStyle({ bounds: [[9, 46], [17, 49]], relief: null, colours: {} }).layers.map(({ id }) => id);
+    const layers = baseLayers({ water: 'blue', border: 'grey' });
+
+    assert.deepEqual(layers.map(([{ id }, under]) => [id, under]),
+        [['water', 'tracks'], ['river_pond', 'tracks'], ['borders', 'names']]);
+    for (const [layer, under] of layers) {
+        assert.equal(layer.source, BASE_SOURCE);
+        assert.ok(ids.includes(under), under);
+        assert.equal(layer.filter, undefined);
+    }
+    assert.equal(layers.at(-1)[0]['source-layer'], 'country');
+    assert.deepEqual(layers.slice(0, 2).map(([{ id }]) => id), WATER_LAYERS);
 });
 
 test('tracks and stations stand as high as their trains say', () => {

@@ -1,5 +1,6 @@
-// Compares a base map file (#479) with tiles of OpenFreeMap that are stored as z/x/y.pbf, feature by feature, for the
-// tiles of zoom <from> and deeper that the file holds. Only stored tiles: their terms forbid fetching them by script.
+// Compares a base map file (#479) with tiles of the whole OpenMapTiles schema that are stored as z/x/y.pbf, such as
+// those the maps drew before #482, feature by feature, for the tiles of zoom <from> and deeper that the file holds.
+// Only stored tiles: it fetches none.
 // Lines and areas: how many points of one lie more than 1 CSS px from every line of the other, measured just before the
 // next zoom level and only within the tile. Labels: which are missing, extra, moved or in another order.
 // Usage: node compare.mjs <base.pmtiles> <folder of z/x/y.pbf> [<from zoom>]
@@ -7,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { featuresOf, POINT } from '../lib/mvt.mjs';
-import { Archive, tileId } from './pmtiles.mjs';
+import { Archive } from './pmtiles.mjs';
 
 // A tile is 512 CSS px wide at its zoom level and twice that just before the next
 const PX_PER_TILE = 1024;
@@ -17,7 +18,7 @@ const LABEL_LAYERS = ['city', 'city_large', 'country_minor', 'country_major'];
 const SOURCE_LAYERS = ['water', 'waterway', 'landcover', 'boundary', 'place'];
 const LINE = 2;
 
-/** The layer of BaseMapTiles.java that shows this feature of OpenFreeMap's, or null. */
+/** The layer of BaseMapTiles.java that shows this feature of a stored tile, or null. */
 function layerOf(source, { type, attributes }, zoom) {
     if (source === 'water') {
         if (type === POINT || type === LINE || attributes.brunnel === 'tunnel') return null;
@@ -45,7 +46,7 @@ const insideTile = ([x, y]) => x >= 0 && y >= 0 && x < 1 && y < 1;
 const textOf = attributes => (attributes['name:nonlatin'] !== undefined ? attributes['name:latin']
     : attributes.name_en ?? attributes.name);
 
-/** { layer: [{ parts, name }] } of what the page draws of OpenFreeMap's tile. */
+/** { layer: [{ parts, name }] } of what the page draws of a stored tile. */
 function drawnOf(bytes, zoom) {
     const layers = {};
     for (const source of SOURCE_LAYERS) {
@@ -147,8 +148,8 @@ function compare(file, folder, from) {
     let compared = 0;
     let absent = 0;
     for (const [z, x, y, stored] of storedTiles(folder, from)) {
-        const entry = z <= archive.maxZoom && archive.find(tileId(z, x, y));
-        if (!entry) {
+        const ourBytes = archive.tile(z, x, y);
+        if (!ourBytes) {
             absent++;
             continue;
         }
@@ -156,7 +157,6 @@ function compare(file, folder, from) {
         let bytes = fs.readFileSync(stored);
         if (bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = zlib.gunzipSync(bytes);
         const theirs = drawnOf(bytes, z);
-        const ourBytes = zlib.brotliDecompressSync(archive.read(entry));
         for (const layer of ['water', 'river_pond', 'waterway', 'glacier', 'ice_shelf', 'state', 'country',
             'country_sea', ...LABEL_LAYERS]) {
             const [a, b] = [theirs[layer] ?? [], ourLayer(ourBytes, layer)];
