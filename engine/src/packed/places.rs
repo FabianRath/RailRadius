@@ -142,6 +142,18 @@ impl Places {
         self.rings.push(ring as u8);
     }
 
+    /// Codes where a station known before is now, as seen from where it was.
+    #[inline(never)]
+    pub fn moved<B: Bits>(&mut self, m: &mut Model<B>, c: &mut Timetable, station: usize) {
+        let has = self.rows[station] != NONE;
+        let truth = if B::UNPACKS { (NONE, NONE) } else { place_in(c, station) };
+        let (row, column, _) =
+            self.patch(m, truth.0, truth.1, if has { station } else { self.last_placed }, None, true);
+        let (y, x) = degrees(row, column);
+        (c.latitudes[station], c.longitudes[station]) = ((y as f32).to_bits(), (x as f32).to_bits());
+        (self.rows[station], self.longitudes[station]) = (row, x);
+    }
+
     /// The way from one station to another; None if one has no place.
     #[inline(never)]
     pub fn way(&self, from: u32, to: u32) -> Option<Way> {
@@ -164,6 +176,12 @@ impl Places {
         }).collect();
         order.sort_unstable();
         order
+    }
+
+    /// Makes room for the station placed last among those shown.
+    #[inline(never)]
+    pub fn grow(&mut self) {
+        if !self.cells.is_empty() { self.before.resize(self.rows.len(), NOBODY); }
     }
 
     /// From now on nearest answers this station too.

@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -62,8 +63,8 @@ class BrowserDataStoreTest {
         try (InputStream in = new GZIPInputStream(Files.newInputStream(published.file()))) {
             assertThat(brotli).hasBinaryContent(in.readAllBytes());
         }
-        assertThat(filesIn(directory))
-                .containsExactlyInAnyOrder(published.file(), brotli, published.packed().file());
+        assertThat(filesIn(directory)).containsExactlyInAnyOrder(published.file(), brotli,
+                published.packed().packed().file(), directory.resolve("versions"));
     }
 
     @Test
@@ -75,7 +76,7 @@ class BrowserDataStoreTest {
         store.buildServed();
 
         for (BrowserDataStore.Published published : store.current()) {
-            BrowserDataStore.Packed packed = published.packed();
+            PackedTimetables.Packed packed = published.packed().packed();
             assertThat(packed.version()).isEqualTo(ContentVersion.of(Files.readAllBytes(packed.file())));
             assertThat(packed.sizeBytes()).isEqualTo(Files.size(packed.file()));
             Path unpacked = tempDir.resolve(published.region() + ".bin");
@@ -118,8 +119,10 @@ class BrowserDataStoreTest {
 
         BrowserDataStore.Published published = store.current().getFirst();
         assertThat(store.current()).hasSize(1);
-        assertThat(filesIn(published.file().getParent()))
-                .containsExactlyInAnyOrder(published.file(), published.packed().file());
+        List<Path> current = new ArrayList<>(published.packed().files().toList());
+        current.add(published.file());
+        current.add(published.file().resolveSibling("versions"));
+        assertThat(filesIn(published.file().getParent())).containsExactlyInAnyOrderElementsOf(current);
     }
 
     /** The published file, unzipped and read. */

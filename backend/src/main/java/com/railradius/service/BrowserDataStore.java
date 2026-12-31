@@ -1,7 +1,6 @@
 package com.railradius.service;
 
 import com.railradius.service.VersionedGzipFiles.VersionedFile;
-import com.railradius.util.ContentVersion;
 import com.railradius.util.PartFiles;
 import com.railradius.util.Step;
 import lombok.extern.slf4j.Slf4j;
@@ -14,7 +13,6 @@ import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -41,22 +39,21 @@ public class BrowserDataStore {
     private static final String FILE_SUFFIX = ".bin";
     private static final String GZIP_SUFFIX = ".gz";
     private static final String BROTLI_SUFFIX = ".br";
-    private static final String PACKED_SUFFIX = ".pack";
     private static final String FILES = FILE_PREFIX + "*{" + FILE_SUFFIX + ".gz," + FILE_SUFFIX + ".br,"
-            + PACKED_SUFFIX + "}";
+            + PackedTimetables.PACKED_SUFFIX + "," + PackedTimetables.UPDATE_SUFFIX + "}";
+    // Under the directory: the unpacked files of earlier versions, which updates start from
+    private static final String VERSIONS = "versions";
     // At quality 11 Europe's file takes about half a minute
     private static final Duration BROTLI_TIMEOUT = Duration.ofMinutes(5);
 
-    /** The same content as a region's file, packed far smaller (#486): its own version, where it is and its size. */
-    public record Packed(String version, Path file, long sizeBytes) {}
-
     /**
      * A built file: its region's name, version, where it is, its gzipped size, the region's west, south, east and
-     * north (null without coordinates) and its packed file, null until that is made.
+     * north (null without coordinates) and its packed file with its updates (#486), null until those are made.
      */
-    public record Published(String region, String version, Path file, long sizeBytes, double[] bounds, Packed packed) {
+    public record Published(String region, String version, Path file, long sizeBytes, double[] bounds,
+                            PackedTimetables.Made packed) {
 
-        private Published with(Packed made) {
+        private Published with(PackedTimetables.Made made) {
             return new Published(region, version, file, sizeBytes, bounds, made);
         }
 
@@ -154,30 +151,26 @@ public class BrowserDataStore {
             if (graph.served() != served) return;
             long startMs = System.currentTimeMillis();
             try {
-                Packed packed = writePacked(served, region.region(), feeds.get(region.region()));
-                publish(region.published().with(packed));
-                log.info("Browser data of {} packed to {} in {} ms ({} MB)", region.published().region(),
-                        packed.version(), System.currentTimeMillis() - startMs,
-                        String.format("%.1f", packed.sizeBytes() / 1e6));
+                PackedTimetables.Made made = writePacked(served, region, feeds.get(region.region()));
+                publish(region.published().with(made));
+                log.info("Browser data of {} packed to {} in {} ms ({} MB, {} updates)", region.published().region(),
+                        made.packed().version(), System.currentTimeMillis() - startMs,
+                        String.format("%.1f", made.packed().sizeBytes() / 1e6), made.updates().size());
             } catch (IOException | RuntimeException e) {
                 log.error("Failed to pack the browser data of {}", region.published().region(), e);
             }
         }
     }
 
-    private Packed writePacked(ServedGraph served, StoreRegion region, List<FeedTimespan> feeds) throws IOException {
+    private PackedTimetables.Made writePacked(ServedGraph served, BuiltRegion region, List<FeedTimespan> feeds)
+            throws IOException {
         Path raw = Files.createTempFile(directory, FILE_PREFIX, PartFiles.SUFFIX);
-        Path part = Files.createTempFile(directory, FILE_PREFIX, PartFiles.SUFFIX);
         try {
-            BrowserDataFile.write(served, region, feeds, raw);
-            engine.packSmall(raw, part);
-            String version = ContentVersion.of(Files.readAllBytes(part));
-            Path file = directory.resolve(FILE_PREFIX + version + PACKED_SUFFIX);
-            Files.move(part, file, StandardCopyOption.REPLACE_EXISTING);
-            return new Packed(version, file, Files.size(file));
+            BrowserDataFile.write(served, region.region(), feeds, raw);
+            return new PackedTimetables(engine, directory.resolve(VERSIONS), directory).make(
+                    region.published().region(), region.published().version(), raw, graph.todayEpochDay());
         } finally {
             Files.deleteIfExists(raw);
-            Files.deleteIfExists(part);
         }
     }
 

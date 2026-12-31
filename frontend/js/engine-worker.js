@@ -4,11 +4,13 @@
 // { id, type: 'failed', message, download }. It holds one region's timetable at a time (#258): a load replaces the one
 // before. Each of the engine's helper threads comes as { type: 'helper', port }, on which the helper says that it
 // stopped (#473): this worker then waits for it forever.
-// A load may name the packed file of the region too (#486), which the engine's unpacker makes the timetable of; where
-// that fails in any way, the region's quick file is taken.
+// A load may ask for the packed timetable (#486): the worker then takes it as timetable-source says, from the kept
+// file, an update of it or the region's packed file; where that fails in any way, the region's quick file.
 // Without a built engine (frontend/engine/, scripts/engine.sh) the import fails and the page searches on the server.
-import { load, unpack } from '../engine/engine.js';
-import { contentVersionOf, versionOfPath } from './engine-rules.js';
+import { load, unpack, update } from '../engine/engine.js';
+import { contentVersionOf } from './engine-rules.js';
+import { keepTimetable, keptTimetable } from './timetable-cache.js';
+import { takeTimetable } from './timetable-source.js';
 
 const ENGINE_URL = new URL('../engine/search.wasm', import.meta.url).href;
 const UNPACKER_URL = new URL('../engine/unpack.wasm', import.meta.url).href;
@@ -37,35 +39,41 @@ async function handle(request) {
     }
 }
 
-async function loadTimetable({ path, packedPath, today }) {
+async function loadTimetable({ path, timetable, today }) {
     // Side by side: the first load fetches both
-    const [{ file, packed }] = await Promise.all([fetchTimetable(path, packedPath),
+    const [{ file, how }] = await Promise.all([fetchTimetable(path, timetable),
         engine ? null : (engineLoading ??= loadEngine().finally(() => { engineLoading = null; }))]);
-    if (packed) engine.loadUnpacked(file, today);
+    if (how) engine.loadUnpacked(file, today);
     else engine.load(file, today);
-    return { engineVersion, threads, packed, stations: engine.stations() };
+    return { engineVersion, threads, how, stations: engine.stations() };
 }
 
 /**
- * The region's timetable file, and whether it came packed. A region file comes gzipped or in Brotli with
- * Content-Encoding, so fetch unzips it.
+ * The region's timetable file: the quick file, or with `timetable` (the region of /api/browser-data) the unpacked one,
+ * and then how it came. A region file comes gzipped or in Brotli with Content-Encoding, so fetch unzips it.
  */
-async function fetchTimetable(path, packedPath) {
-    if (packedPath) {
+async function fetchTimetable(path, timetable) {
+    if (timetable) {
         try {
-            return { file: await fetchUnpacked(packedPath), packed: true };
+            return await takeTimetable(timetable, packedIo());
         } catch (error) {
-            console.warn('The packed timetable did not unpack, loading the quick file:', error);
+            console.warn('No packed timetable, loading the quick file:', error);
         }
     }
-    return { file: new Uint8Array(await fetchBytes(path)), packed: false };
+    return { file: new Uint8Array(await fetchBytes(path)), how: null };
 }
 
-async function fetchUnpacked(path) {
-    const [unpacker, packed] = await Promise.all([fetchBytes(UNPACKER_URL), fetchBytes(path)]);
-    // Before unpacking: damaged bytes may keep the unpacker going for ever
-    if (await contentVersionOf(packed) !== versionOfPath(path)) throw new Error('The packed file is damaged');
-    return unpack(unpacker, new Uint8Array(packed), { watchHelper });
+/** What takeTimetable works with; the unpacker's module is fetched only where it is needed. */
+function packedIo() {
+    let unpacker = null;
+    const unpackerBytes = () => (unpacker ??= fetchBytes(UNPACKER_URL));
+    return {
+        kept: keptTimetable,
+        keep: keepTimetable,
+        fetchBytes,
+        unpack: async packed => unpack(await unpackerBytes(), packed, { watchHelper }),
+        update: async (file, changes) => update(await unpackerBytes(), file, changes)
+    };
 }
 
 /** The page watches each helper, as this worker can't tell that one stopped while it waits for it. */
@@ -80,9 +88,9 @@ async function loadEngine() {
 }
 
 /** A failure is marked as the download's: the engine is fine, and a later load asks again. */
-async function fetchBytes(url) {
+async function fetchBytes(url, init) {
     try {
-        const response = await fetch(url);
+        const response = await fetch(url, init);
         if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
         return await response.arrayBuffer();
     } catch (error) {

@@ -113,6 +113,27 @@ class BrowserDataFileTest {
         }
     }
 
+    /** For the engine's build check, which applies an update in WebAssembly as the page does (#486). */
+    @Test
+    void anUpdateBetweenTwoVersionsIsLeftForTheEngine() throws IOException {
+        NativeEngine engine = GtfsTestFixtures.nativeEngine();
+        List<Path> versions = new ArrayList<>();
+        for (String[] feeds : new String[][] {{"alpha"}, {"alpha", "beta"}}) {
+            TransitGraph graph = GtfsTestFixtures.load(tempDir.resolve("v" + versions.size()), feeds);
+            Path file = tempDir.resolve(versions.size() + ".bin");
+            write(graph.served(), StoreRegion.of(graph.served()).getFirst(), file);
+            versions.add(packAndUnpack(file));
+        }
+        Path update = tempDir.resolve("changes.update");
+
+        engine.update(versions.get(0), versions.get(1), (int) GtfsTestFixtures.TODAY.toEpochDay(), update);
+
+        Files.createDirectories(ENGINE_CHECK_DIR);
+        Files.copy(versions.get(0), ENGINE_CHECK_DIR.resolve("update.older"), StandardCopyOption.REPLACE_EXISTING);
+        Files.copy(versions.get(1), ENGINE_CHECK_DIR.resolve("update.newer"), StandardCopyOption.REPLACE_EXISTING);
+        Files.copy(update, ENGINE_CHECK_DIR.resolve("update.changes"), StandardCopyOption.REPLACE_EXISTING);
+    }
+
     private static void checkAndLeaveForTheEngine(TransitGraph server, TransitGraph browser, StoreRegion region,
                                                   CheckedSearch checked, String name) throws IOException {
         List<String> starts = startIds(server.served(), region);

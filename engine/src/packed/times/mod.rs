@@ -8,6 +8,9 @@ mod known;
 mod net;
 mod telling;
 mod trips;
+mod update;
+
+pub use update::{Before, New, code_new};
 
 use super::TIME_KINDS;
 use super::coder::{Bits, Model, among, hash};
@@ -115,7 +118,7 @@ pub fn code<B: Bits>(m: &mut Model<B>, c: &mut Timetable) {
         sort(&mut leaving);
         leaving.dedup();
         for i in 0.. {
-            let Some(base) = trips.base(m, (i < count).then(|| c.trip_base[from + i]), &leaving) else { break };
+            let Some(base) = trips.base(m, (i < count).then(|| c.trip_base[from + i]), &leaving, &[]) else { break };
             if !B::UNPACKS { trips.true_times(&c.profiles[c.trip_profile[from + i] as usize]); }
             trips.times(m, base, &mut known);
             let profile = known.add(base, &trips.offsets, sequence, &trips.slots);
