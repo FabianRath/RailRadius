@@ -641,6 +641,11 @@ body {
     border-top-color: var(--danger);
 }
 
+/* The folded form's line, shown on phones only (#468) */
+.board-summary {
+    display: none;
+}
+
 /* js/early.js, for a visitor who has dismissed it */
 .is-intro-dismissed .intro-hint {
     display: none;
@@ -2326,6 +2331,71 @@ body.legal-page {
             "changes maxtime options"
             "network network network"
             "go go go";
+    }
+
+    /* The form folded into one line after a search (#468): the line and the station count */
+    .board-bar.is-folded {
+        display: flex;
+        /* Else the line's whole name would widen the page */
+        min-width: 0;
+    }
+
+    .board-bar.is-folded > :not(.board-summary, .board-count) {
+        display: none;
+    }
+
+    /* The line has no field to mark as focused; the focus lands on the bar itself when the form opens */
+    .board-bar:focus {
+        outline: none;
+    }
+
+    .is-folded .board-summary {
+        display: flex;
+        flex: 1;
+        align-items: center;
+        gap: 5px;
+        min-width: 0;
+        min-height: 44px;
+        padding: 4px 10px;
+        background: transparent;
+        border: 0;
+        color: var(--text);
+        font: 400 14px var(--font-ui);
+        white-space: nowrap;
+        cursor: pointer;
+    }
+
+    /* Only the name gives way, never the changes */
+    .board-summary-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-size: 16px;
+        font-weight: 600;
+    }
+
+    .board-summary-details {
+        flex: none;
+        color: var(--muted);
+    }
+
+    .board-summary-details::before {
+        content: '· ';
+    }
+
+    /* Narrow, as the name beside it needs the room */
+    .is-folded .board-count {
+        padding: 4px 10px;
+        border-left: 1px solid var(--line);
+        border-bottom: 0;
+    }
+
+    .is-folded :is(.board-count-unit, .board-count .board-label) {
+        display: none;
+    }
+
+    .is-folded .board-digits {
+        min-width: 0;
+        font-size: 20px;
     }
 
     .journey {

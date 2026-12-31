@@ -26,6 +26,8 @@
     <link rel="modulepreload" href="js/query-form.js">
     <link rel="modulepreload" href="js/dropdown.js">
     <link rel="modulepreload" href="js/reachability.js">
+    <link rel="modulepreload" href="js/search-fold.js">
+    <link rel="modulepreload" href="js/search-fold-rules.js">
     <link rel="modulepreload" href="js/browser-engine.js">
     <link rel="modulepreload" href="js/dev-auth.js">
     <link rel="modulepreload" href="js/util.js">
@@ -185,6 +187,12 @@
                     </label>
                 </div>
             </div>
+
+            <!-- On phones, in place of the form once a search has reached stations (#468, search-fold.js) -->
+            <button type="button" class="board-summary" id="searchSummary" aria-expanded="false">
+                <span class="board-summary-name" id="searchSummaryName"></span>
+                <span class="board-summary-details" id="searchSummaryDetails"></span>
+            </button>
 
             <button type="button" class="board-count" id="resultsSection" aria-controls="stationDetails" disabled>
                 <span class="board-count-row">

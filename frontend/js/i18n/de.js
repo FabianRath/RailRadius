@@ -25,6 +25,8 @@ export default {
     'board.networkTheoretical': 'Theoretisch',
     'board.networkReach': 'Reichweite',
 
+    'searchFold.edit': 'Suche ändern: {search}',
+
     'options.limitWait': 'Umstiegszeit begrenzen',
     'options.limitWaitSwitch': 'Wartezeit beim Umstieg begrenzen',
     'options.min': 'Min.',

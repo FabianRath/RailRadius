@@ -198,6 +198,8 @@ export function setStartStation(station) {
 export function fitToPoints(points, cover = {}) {
     if (points.length === 0) return;
     onMap(() => {
+        // The map may have changed size in this same task, such as by the form folding (#468), and only hears of it later
+        map.resize();
         const bounds = points.reduce((b, p) => b.extend(p), new LngLatBounds(points[0], points[0]));
         map.fitBounds(bounds, { padding: fitPadding(mapSize(), cover), maxZoom: FIT_MAX_ZOOM });
     });

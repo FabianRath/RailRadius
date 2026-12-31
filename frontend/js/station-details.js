@@ -123,6 +123,11 @@ function journeyPoints(station, route) {
     return own ? [own] : [];
 }
 
+/** How far a bottom sheet covers the map now; 0 without one, as beside the map. */
+export function sheetCover() {
+    return panel.hidden ? 0 : panelCover().bottom ?? 0;
+}
+
 /** How far the column covers the map: its right edge beside the map, its bottom as a bottom sheet on phones. */
 function panelCover() {
     const panelRect = panel.getBoundingClientRect();
