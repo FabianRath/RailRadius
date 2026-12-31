@@ -108,7 +108,7 @@ class NetworkReachSearchTest {
                         JourneyLeg::getToStopId, JourneyLeg::getTrainName)
                 .containsExactly(tuple("TRAIN", "alpha:A1", "beta:B1", "RE1"),
                         tuple("TRANSFER", "beta:B1", "beta:B1", null),
-                        tuple("TRAIN", "beta:B1", "beta:B2", "IC5"));
+                        tuple("TRAIN", "beta:B1", "beta:B2", "EN"));
         assertThat(journey.getTotalDurationMinutes()).isNull();
         assertThat(journey.getRunningDays()).isNull();
         assertThat(journey.getLegs()).allSatisfy(leg -> {

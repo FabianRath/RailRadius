@@ -6,12 +6,14 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.List;
+import java.util.stream.IntStream;
 
 /**
  * Drops the days before today before a store is built (#45): a journey's days start with its first train's from today on
  * (B31), and today only moves forward. Only a train that passes midnight keeps as many days before today as it passes
  * midnights, as it can still be caught today (#445). Day patterns lose their other past days and merge where they
- * become equal; trips left with no day go, with their events and departures, keeping their order. What was
+ * become equal; trips left with no day go, with their events and departures. The kept trips are numbered in
+ * {@link ContentOrder}, which their days are part of. What was
  * worked out from every day stays as it was: the regular departures ({@link RareTrainFilter#runsOftenEnough} counts
  * past days, so a train must not turn rare by the pruning). The trains the load dropped as rare were dropped before,
  * counting past days too. The {@link StationCounts} are counted over the kept trips, so a station whose trains have
@@ -23,7 +25,7 @@ final class PastDays {
     static final int MAX_KEPT = 4;
     private static final int DROPPED = -1;
 
-    /** The store without the past days, and the trips it keeps as indices of those it was cut from, ascending. */
+    /** The store without the past days, and the trips it keeps as indices of those it was cut from, in its order. */
     record Pruned(TimetableStore store, int[] keptTrips) {}
 
     private PastDays() {
@@ -38,18 +40,17 @@ final class PastDays {
         int[] newEvent = new int[parts.evStation().length];
         Arrays.fill(newEvent, DROPPED);
         int[] tripFirstEvent = new int[tripCount + 1];
-        IntList keptTrips = new IntList();
+        int[] running = IntStream.range(0, tripCount).filter(trip -> newPattern[trip] != DROPPED).toArray();
+        int[] kept = ContentOrder.trips(parts, running, trip -> upcoming.days(newPattern[trip]));
         int events = 0;
-        for (int trip = 0; trip < tripCount; trip++) {
-            if (newPattern[trip] == DROPPED) continue;
-            tripFirstEvent[keptTrips.size()] = events;
-            keptTrips.add(trip);
+        for (int newTrip = 0; newTrip < kept.length; newTrip++) {
+            tripFirstEvent[newTrip] = events;
+            int trip = kept[newTrip];
             for (int event = parts.tripFirstEvent()[trip]; event < parts.tripFirstEvent()[trip + 1]; event++) {
                 newEvent[event] = events++;
             }
         }
-        tripFirstEvent[keptTrips.size()] = events;
-        int[] kept = keptTrips.toArray();
+        tripFirstEvent[kept.length] = events;
         TimetableStore.Parts cut = cut(parts, Arrays.copyOf(tripFirstEvent, kept.length + 1), kept, newEvent,
                 newPattern, upcoming);
         long[] regular = keptRegularDepartures(built.regularDeparture(), newEvent, events);
@@ -99,10 +100,11 @@ final class PastDays {
             tripRouteName[newTrip] = parts.tripRouteName()[trip];
             tripIds.add(parts.tripIds().get(trip));
         }
-        TimetableStoreBuilder.Departures departures = keptDepartures(parts, newEvent);
-        return new TimetableStore.Parts(parts.stations(), tripFirstEvent,
-                keptEvents(parts.evStation(), newEvent, eventCount),
-                keptEvents(parts.evDepSec(), newEvent, eventCount),
+        int[] station = keptEvents(parts.evStation(), newEvent, eventCount);
+        int[] depSec = keptEvents(parts.evDepSec(), newEvent, eventCount);
+        TimetableStoreBuilder.Departures departures =
+                TimetableStoreBuilder.departures(parts.stations().size(), station, depSec);
+        return new TimetableStore.Parts(parts.stations(), tripFirstEvent, station, depSec,
                 keptEvents(parts.evArrSec(), newEvent, eventCount), parts.access().renumbered(newEvent, eventCount),
                 upcoming.build(), tripDayPattern, tripQuality, parts.routeNames(), tripRouteName,
                 PackedStrings.of(tripIds), departures.start(), departures.events());
@@ -114,23 +116,6 @@ final class PastDays {
             if (newEvent[event] != DROPPED) kept[newEvent[event]] = values[event];
         }
         return kept;
-    }
-
-    // Kept events keep their order, so each station's kept departures are still in theirs
-    private static TimetableStoreBuilder.Departures keptDepartures(TimetableStore.Parts parts, int[] newEvent) {
-        int[] depStart = parts.depStart();
-        int[] start = new int[depStart.length];
-        int[] events = new int[parts.depEvent().length];
-        int kept = 0;
-        for (int station = 0; station + 1 < depStart.length; station++) {
-            for (int position = depStart[station]; position < depStart[station + 1]; position++) {
-                int event = newEvent[parts.depEvent()[position]];
-                if (event == DROPPED) continue;
-                events[kept++] = event;
-            }
-            start[station + 1] = kept;
-        }
-        return new TimetableStoreBuilder.Departures(start, Arrays.copyOf(events, kept));
     }
 
     private static long[] keptRegularDepartures(long[] regularDeparture, int[] newEvent, int eventCount) {

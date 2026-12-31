@@ -4,7 +4,6 @@ import com.railradius.util.StopIds;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Collection;
 import java.util.HashMap;
@@ -19,9 +18,10 @@ import java.util.function.BinaryOperator;
 import java.util.stream.IntStream;
 
 /**
- * The network's trips as the search sees them, the input of {@link TimetableStore}. Trips are numbered by the region of
- * their stations ({@link NetworkRegions}), then in trip ID order; stations in order of first appearance. So each
- * region's trips, events and stations are contiguous, as no trip crosses two regions (#257).
+ * The network's trips as the search sees them, the input of {@link TimetableStore}. Stations are numbered in
+ * {@link ContentOrder}, by region ({@link NetworkRegions}) first; trips by the region of their stations, then in trip ID
+ * order, until {@link PastDays} brings them into that order too. So each region's trips, events and stations are
+ * contiguous, as no trip crosses two regions (#257).
  * <p>
  * Trips with the same stations and times become one trip that runs on all their days. Feeds publish one train as
  * several trips that differ only in their days, and some trains are in two feeds; on the full data that was almost
@@ -38,9 +38,6 @@ import java.util.stream.IntStream;
  */
 @Slf4j
 record MergedTrips(List<Trip> trips, int[] stationIndexes, List<String> stationIds) {
-
-    /** Of a station of the network that no trip stops at. */
-    private static final int NOT_SERVED = -1;
 
     /**
      * One merged trip: the stops, times and names of one of the trips it stands for, by its columns and its index
@@ -314,18 +311,17 @@ record MergedTrips(List<Trip> trips, int[] stationIndexes, List<String> stationI
                 + network.station(trip.lastStation()).getName();
     }
 
-    /** The trips with the stations they still stop at numbered in order of first appearance. */
+    /** The trips with the stations they still stop at numbered ({@link ContentOrder}). */
     private static MergedTrips numbered(List<Trip> trips, RailNetwork network) {
-        int[] stationIndexes = new int[network.numberedStationCount()];
-        Arrays.fill(stationIndexes, NOT_SERVED);
-        List<String> stationIds = new ArrayList<>();
+        BitSet served = new BitSet(network.numberedStationCount());
         for (Trip trip : trips) {
-            for (int stop = 0; stop < trip.stopCount(); stop++) {
-                int station = trip.station(stop);
-                if (stationIndexes[station] != NOT_SERVED) continue;
-                stationIndexes[station] = stationIds.size();
-                stationIds.add(network.station(station).getId());
-            }
+            for (int stop = 0; stop < trip.stopCount(); stop++) served.set(trip.station(stop));
+        }
+        int[] stationIndexes = new int[network.numberedStationCount()];
+        List<String> stationIds = new ArrayList<>(served.cardinality());
+        for (int station : ContentOrder.stations(served.stream().toArray(), network::station)) {
+            stationIndexes[station] = stationIds.size();
+            stationIds.add(network.station(station).getId());
         }
         return new MergedTrips(trips, stationIndexes, stationIds);
     }
