@@ -10,6 +10,8 @@ const ROW_LENGTH = 7;
 // How long a browser search may run, like the server's search.deadline-ms: a worker that hangs or dies without an
 // error (some browsers kill one silently when it runs out of memory) must not keep a search waiting forever
 export const ENGINE_SEARCH_TIMEOUT_MS = 30000;
+// How long a load of the packed timetable may take before the quick file is loaded instead
+export const PACKED_LOAD_TIMEOUT_MS = 60000;
 // How long after the engine's load started a search may wait for it; most visitors take longer to pick a station
 export const MAX_ENGINE_WAIT_MS = 5000;
 

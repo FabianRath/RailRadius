@@ -3,8 +3,8 @@
 // instead.
 import { askBrowserData, countBrowserSearch, fetchBrowserData, fetchRideJourney } from './api.js';
 import {
-    ENGINE_SEARCH_TIMEOUT_MS, engineWaitMs, matchesServer, mayRunEngine, maxJourneyMinutesOf, stationsOfRows,
-    timeLimited, wantsPackedTimetable
+    ENGINE_SEARCH_TIMEOUT_MS, PACKED_LOAD_TIMEOUT_MS, engineWaitMs, matchesServer, mayRunEngine, maxJourneyMinutesOf,
+    stationsOfRows, timeLimited, wantsPackedTimetable
 } from './engine-rules.js';
 import { mainStation } from './city-rules.js';
 import { hasCoordinates, readStored, store } from './util.js';
@@ -14,6 +14,7 @@ import { regionsOf, regionToLoad, staleVersionKeys, versionKey } from './region-
 // Read once: the address changes with the first search
 const takesPacked = wantsPackedTimetable(location.search);
 let worker = null;
+let packedTooSlow = false;
 // What the worker searches with ({ region, version, engineVersion, today }, named like /api/browser-data, stations: the
 // region's stations in the order the engine numbers them); null until it is loaded, while a new one loads, and after a
 // failure
@@ -146,6 +147,26 @@ function thisBrowser() {
     };
 }
 
+/**
+ * The worker's answer to a load of the region. One that takes the packed timetable and is not done in time (a slow
+ * line, a slow processor) is given up: the quick file is loaded from then on.
+ */
+async function loadInWorker(region, today) {
+    const request = { type: 'load', path: region.path, today };
+    if (!takesPacked || packedTooSlow) return callEngine(request);
+    try {
+        return await timeLimited(callEngine({ ...request, timetable: region }), PACKED_LOAD_TIMEOUT_MS,
+            `The packed timetable did not load within ${PACKED_LOAD_TIMEOUT_MS} ms`);
+    } catch (error) {
+        if (!error.message.startsWith('The packed timetable did not load')) throw error;
+        console.warn(error.message);
+        packedTooSlow = true;
+        stopWorker();
+        worker = startWorker();
+        return callEngine(request);
+    }
+}
+
 /** Loads the region of the place, unless the engine holds its current data already. */
 async function loadData(place) {
     const server = await fetchBrowserData();
@@ -154,9 +175,8 @@ async function loadData(place) {
     if (!worker) worker = startWorker();
     // The worker holds one region: searches go to the server while it replaces the one it had
     loaded = null;
-    const packedPath = takesPacked ? region.packed?.path : undefined;
-    const answer = await callEngine({ type: 'load', path: region.path, packedPath, today: server.today });
-    const { engineVersion, threads, packed } = answer;
+    const answer = await loadInWorker(region, server.today);
+    const { engineVersion, threads, how } = answer;
     if (engineVersion !== server.engineVersion) {
         // The page holds another engine than the server names (a deploy since it loaded): a new worker fetches it
         stopWorker();
@@ -169,7 +189,7 @@ async function loadData(place) {
     // For isBrowserDataCached; with storage blocked the next link simply searches on the server
     store(versionKey(region.region), region.version);
     console.log('Searches now run in the browser, region', region.region, 'data version', region.version, 'threads',
-        threads, ...packed ? ['from the packed file'] : []);
+        threads, ...how ? [`from the ${how} file`] : []);
 }
 
 async function checkMatchesServer() {
