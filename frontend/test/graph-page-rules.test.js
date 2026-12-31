@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import {
     addressOfStation, bestLinked, clampLinksAway, countriesShown, countryColours, DEFAULT_LINKS_AWAY, MAX_LINKS_AWAY,
-    parseGraph, pinchedView, stationOfAddress,
+    linkedIndex, parseGraph, pinchedView, stationOfAddress,
 } from '../js/graph-page-rules.js';
 
 /** A graph of stations named after their countries, as /api/graph answers it. */
@@ -91,4 +91,14 @@ test('a pinch stops at the scale limits', () => {
     const pinched = pinchedView(view, [{ x: 0, y: 0 }, { x: 10, y: 0 }], [{ x: 0, y: 0 }, { x: 1000, y: 0 }], 0.1, 4);
 
     assert.equal(pinched.scale, 4);
+});
+
+test('a linked station is found by its ID, or by the one its feed has since given it', async () => {
+    const indexOfId = new Map([['a:new', 3]]);
+    const fetchStation = async id => ({ id: id === 'a:old' ? 'a:new' : 'a:elsewhere' });
+
+    assert.equal(await linkedIndex('a:new', indexOfId, () => assert.fail('known already')), 3);
+    assert.equal(await linkedIndex('a:old', indexOfId, fetchStation), 3);
+    assert.equal(await linkedIndex('a:x', indexOfId, fetchStation), undefined);
+    assert.equal(await linkedIndex('a:x', indexOfId, async () => { throw new Error('HTTP 404'); }), undefined);
 });

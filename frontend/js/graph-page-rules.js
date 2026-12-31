@@ -44,6 +44,20 @@ export function addressOfStation(pathname, id) {
 }
 
 /**
+ * The index of a link's station ID, also of one its feed has changed since (#424), which fetchStation(id) resolves;
+ * undefined for an unknown one.
+ */
+export async function linkedIndex(id, indexOfId, fetchStation) {
+    if (indexOfId.has(id)) return indexOfId.get(id);
+    try {
+        return indexOfId.get((await fetchStation(id)).id);
+    } catch (error) {
+        console.warn('No station for the linked ID:', error);
+        return undefined;
+    }
+}
+
+/**
  * A colour from 0 to colourCount - 1 for each country of the network, worked out from the whole of it, so it stays
  * while the visitor moves around: countries with links between them differ, and where colours are left, countries two
  * apart too. Countries with many stations choose first.

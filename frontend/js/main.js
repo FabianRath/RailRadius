@@ -19,7 +19,9 @@ import { initAbout } from './about.js';
 import { applyInitialTheme, initThemeToggle } from './theme.js';
 import { initIntroHint } from './intro-hint.js';
 import { initClickHint } from './click-hint.js';
-import { fetchCoverage, fetchNetworkGraph, fetchRailTiles, fetchStation, fetchStationNames } from './api.js';
+import {
+    fetchCoverage, fetchLandscape, fetchNetworkGraph, fetchRailTiles, fetchStation, fetchStationNames
+} from './api.js';
 import { boundsOfCountries } from './country-bounds.js';
 import { readDeepLink } from './deep-link.js';
 import { applyInitialLanguage, initLanguagePicker } from './language.js';
@@ -138,6 +140,15 @@ async function startGraphPage() {
     initGraphPage(graph, stationNamesLoaded, homeCountry);
 }
 
+/** The landscape page's modules are loaded only for it; where its files lie is asked for meanwhile. */
+async function startLandscapePage() {
+    const files = fetchLandscape();
+    // Caught by the page once its modules are there
+    files.catch(() => {});
+    const { initLandscapePage } = await import('./landscape-page.js');
+    initLandscapePage(files, stationNamesLoaded);
+}
+
 /**
  * Loads the map beside the form, which works meanwhile; without a map the results show as a list (#420). waitOver() is
  * called when the patience is over, so that a map host that never answers holds back nothing for good, and again when
@@ -196,5 +207,5 @@ async function fillFormFromLink({ stationId, query }) {
     return station;
 }
 
-if (page === 'graph') startGraphPage();
-else startSearchPage();
+const PAGE_STARTS = { search: startSearchPage, landscape: startLandscapePage, graph: startGraphPage };
+PAGE_STARTS[page]();

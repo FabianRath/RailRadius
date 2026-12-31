@@ -6,7 +6,7 @@ import { adjacencyOf, degreesOf } from './network-embedding.js';
 import { GRAPH_COLOURS, drawPart, nodeAt } from './network-graph-canvas.js';
 import {
     addressOfStation, bestLinked, clampLinksAway, countriesShown, countryColours, DEFAULT_LINKS_AWAY, MAX_LINKS_AWAY,
-    parseGraph, pinchedView, stationOfAddress,
+    linkedIndex, parseGraph, pinchedView, stationOfAddress,
 } from './graph-page-rules.js';
 import { stationMatcher } from './station-field-rules.js';
 import { initStationField } from './station-field.js';
@@ -72,23 +72,12 @@ export async function initGraphPage(graph, names, homeCountry) {
     colourOf = countryColours(network, GRAPH_COLOURS.length);
     initControls();
     const wanted = stationOfAddress(location.search);
-    const found = wanted === null ? undefined : await linkedStation(wanted);
+    const found = wanted === null ? undefined : await linkedIndex(wanted, network.indexOfId, fetchStation);
     const node = found ?? await openingStation(homeCountry);
     // The visitor may have picked one while the example was looked up
     if (centre >= 0) return;
     showAround(node);
     showMessage(wanted !== null && found === undefined ? t('graph.notFound', { name: nameOf(node) }) : '');
-}
-
-/** The station of a link's ID, also one its feed has changed since (#424); undefined without links or unknown. */
-async function linkedStation(id) {
-    if (network.indexOfId.has(id)) return network.indexOfId.get(id);
-    try {
-        return network.indexOfId.get((await fetchStation(id)).id);
-    } catch (error) {
-        console.warn('No station for the linked ID:', error);
-        return undefined;
-    }
 }
 
 /** The example station of the visitor's country, as the search picks it, else the best-linked one. */

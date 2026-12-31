@@ -21,7 +21,7 @@ public class WebConfig implements WebMvcConfigurer {
     // map's worker kept from before the embedder policy is refused, and the page then shows nothing
     private static final String VENDOR_PATH = "vendor/v2/";
     // The pages besides the search's "/", which are all the one index.html: js/pages.js tells them apart (#466)
-    private static final List<String> PAGE_PATHS = List.of("/graph");
+    static final List<String> PAGE_PATHS = List.of("/landscape", "/graph");
 
     private final AdminAccessInterceptor adminAccessInterceptor;
     @Value("${spring.web.resources.static-locations:file:../frontend/}")
