@@ -1,6 +1,8 @@
 package com.railradius.service;
 
 import com.railradius.dto.Coverage;
+import com.railradius.dto.NetworkGraph;
+import com.railradius.dto.NetworkLayout;
 import com.railradius.dto.StationLabel;
 import com.railradius.dto.TimetableEnd;
 import com.railradius.model.Station;
@@ -46,22 +48,28 @@ public class ServedSummaries {
     private final JsonMapper jsonMapper;
     // Asked once per build and not kept, as the name data is needed only then
     private final Supplier<StationNameLocalizer> nameLocalizer;
+    private final NetworkLayouts networkLayouts;
     private volatile Summaries summaries;
     private GraphFile allLabels;
-    private GraphFile networkGraph;
+    private NetworkFiles network;
 
     private record GraphFile(WeakReference<ServedGraph> graph, JsonFile file) {}
 
+    // The graph and its layout, built together, as the layout is in the order of the graph's stations
+    private record NetworkFiles(WeakReference<ServedGraph> graph, JsonFile file, Optional<JsonFile> layout) {}
+
     @Autowired
     public ServedSummaries(TransitGraph transitGraph, JsonMapper jsonMapper,
-                           @Value(StationNameLocalizer.FILE_SETTING) String namesFile) {
-        this(transitGraph, jsonMapper, () -> StationNameLocalizer.read(Path.of(namesFile)));
+                           @Value(StationNameLocalizer.FILE_SETTING) String namesFile, NetworkLayouts networkLayouts) {
+        this(transitGraph, jsonMapper, () -> StationNameLocalizer.read(Path.of(namesFile)), networkLayouts);
     }
 
-    ServedSummaries(TransitGraph transitGraph, JsonMapper jsonMapper, Supplier<StationNameLocalizer> nameLocalizer) {
+    ServedSummaries(TransitGraph transitGraph, JsonMapper jsonMapper, Supplier<StationNameLocalizer> nameLocalizer,
+                    NetworkLayouts networkLayouts) {
         this.transitGraph = transitGraph;
         this.jsonMapper = jsonMapper;
         this.nameLocalizer = nameLocalizer;
+        this.networkLayouts = networkLayouts;
     }
 
     /**
@@ -131,9 +139,24 @@ public class ServedSummaries {
     }
 
     /** The {@link NetworkGraphs graph} of stations and links (#466), several MB of JSON on the full data. */
-    public synchronized JsonFile networkGraph() {
-        networkGraph = ofServedGraph(networkGraph, NetworkGraphs::of);
-        return networkGraph.file();
+    public JsonFile networkGraph() {
+        return network().file();
+    }
+
+    /** Where the graph's stations lie in the picture of the whole network (#488); empty without its layout file. */
+    public Optional<JsonFile> networkLayout() {
+        return network().layout();
+    }
+
+    private synchronized NetworkFiles network() {
+        ServedGraph served = transitGraph.served();
+        if (network != null && network.graph().get() == served) return network;
+        NetworkGraph graph = NetworkGraphs.of(served);
+        JsonFile file = jsonFile(jsonMapper.writeValueAsBytes(graph));
+        Optional<JsonFile> layout = networkLayouts.positions(graph).map(positions ->
+                jsonFile(jsonMapper.writeValueAsBytes(new NetworkLayout(file.version(), positions))));
+        network = new NetworkFiles(new WeakReference<>(served), file, layout);
+        return network;
     }
 
     /** The file if it is of the served graph, else its content built anew. */

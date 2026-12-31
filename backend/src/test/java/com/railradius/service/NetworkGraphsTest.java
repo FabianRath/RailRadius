@@ -58,7 +58,7 @@ class NetworkGraphsTest {
     void theServedFileIsBuiltOncePerGraph() throws IOException {
         TransitGraph graph = GtfsTestFixtures.load(tempDir, "kappa");
         ServedSummaries summaries = new ServedSummaries(graph, new JsonMapper(),
-                () -> new StationNameLocalizer(StationNameData.EMPTY));
+                () -> new StationNameLocalizer(StationNameData.EMPTY), GtfsTestFixtures.noNetworkLayout());
 
         ServedSummaries.JsonFile file = summaries.networkGraph();
 

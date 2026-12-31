@@ -268,6 +268,18 @@ public class RailRadiusController {
         return jsonFileResponse(servedSummaries.networkGraph(), acceptEncoding);
     }
 
+    /**
+     * A position for each station of {@link #graph} in the picture of the whole network (#488), naming the version of
+     * that answer; sent like it. 404 without the layout file.
+     */
+    @GetMapping("/graph/layout")
+    public ResponseEntity<byte[]> graphLayout(
+            @RequestHeader(value = HttpHeaders.ACCEPT_ENCODING, defaultValue = "") String acceptEncoding) {
+        return servedSummaries.networkLayout()
+                .map(layout -> jsonFileResponse(layout, acceptEncoding))
+                .orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
     /** No-cache with its version as the ETag, so a browser that has it gets a 304; gzipped where the client takes it. */
     private static ResponseEntity<byte[]> jsonFileResponse(ServedSummaries.JsonFile file, String acceptEncoding) {
         ResponseEntity.BodyBuilder response = ResponseEntity.ok()

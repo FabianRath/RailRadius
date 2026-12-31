@@ -33,6 +33,12 @@ class GraphEndpointTest {
     }
 
     @Test
+    void withoutALayoutFileThereAreNoPositions() throws Exception {
+        assertThat(get("/api/graph/layout").statusCode()).isEqualTo(404);
+        assertThat(send(head("/api/graph/layout")).statusCode()).isEqualTo(404);
+    }
+
+    @Test
     void theGraphPageIsThePageOfTheSearchWithTheSameHeadersAndCaching() throws Exception {
         assertIsTheSearchsPage("/graph");
     }
@@ -65,10 +71,7 @@ class GraphEndpointTest {
 
     @Test
     void theGraphPageCanBeAskedForItsHeadersAlone() throws Exception {
-        HttpRequest head = HttpRequest.newBuilder(uri("/graph")).method("HEAD", HttpRequest.BodyPublishers.noBody())
-                .build();
-
-        assertThat(send(head).statusCode()).isEqualTo(200);
+        assertThat(send(head("/graph")).statusCode()).isEqualTo(200);
     }
 
     @Test
@@ -88,6 +91,10 @@ class GraphEndpointTest {
         HttpRequest.Builder request = HttpRequest.newBuilder(uri(path));
         if (headers.length > 0) request.headers(headers);
         return send(request.build());
+    }
+
+    private HttpRequest head(String path) {
+        return HttpRequest.newBuilder(uri(path)).method("HEAD", HttpRequest.BodyPublishers.noBody()).build();
     }
 
     private URI uri(String path) {
