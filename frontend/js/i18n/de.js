@@ -146,6 +146,7 @@ export default {
     'resultList.sortChanges': 'Umstiege',
     'resultList.matching': '{count} von {total} Bahnhöfen',
     'resultList.noMatch': 'Kein erreichter Bahnhof passt.',
+    'resultList.loadingNames': 'Stationsnamen werden geladen …',
     'resultList.showMore': '{count} weitere zeigen',
 
     'frequency.perDay': { one: 'einmal täglich', other: '{count}-mal täglich' },

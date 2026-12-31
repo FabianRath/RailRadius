@@ -1,6 +1,6 @@
 import { fetchJourney, fetchTimetableEnd, openReachabilityStream } from './api.js';
-import { labelsWith } from './station-labels.js';
-import { stationsOfEvent } from './stream-rules.js';
+import { nameStations, numberedSearch, numberedStations } from './station-labels.js';
+import { numberKey } from './name-files.js';
 import { mainStation, startStations } from './city-rules.js';
 import { fitToPoints, setStartStations } from './map.js';
 import { addReachableStations, clearReachableStations } from './map-stations.js';
@@ -8,6 +8,7 @@ import { checkQuery, readQuery } from './query-form.js';
 import { hasTimes, HORIZONS, requestParamsOf } from './query.js';
 import { timetableEndText, timetableToday } from './running-days.js';
 import { clearStatus, fmtChanges, hasCoordinates, showStatus } from './util.js';
+import { distanceKm } from './region-rules.js';
 import { isUpdatingTimetables } from './server-status.js';
 import { dismissIntroHint } from './intro-hint.js';
 import { writeDeepLink } from './deep-link.js';
@@ -26,13 +27,16 @@ const maxTransfersUsed = document.getElementById('maxTransfersUsed');
 const loadingOverlay = document.getElementById('loadingOverlay');
 const loadingCount = document.getElementById('loadingCount');
 
-// stopId -> station as sent by the stream: position, transfers and duration, without the journey
+// stopId -> station as sent by the stream: position, transfers and duration, without the journey. A station the server
+// sends by number (#481) has a key of its own for an ID, and no name until something shows it
 const results = new Map();
 // Finished queries by cacheKey(), so repeating one skips the search: { replay, inBrowser }. replay() gives the
 // stations again (a browser search keeps only the engine's numbers, 16 bytes each); inBrowser: who searched (#12)
 const localResultsCache = new Map();
-// The shown query, replaced whole by the next one: { params, query, start, inBrowser, journeys }, inBrowser whether
-// the browser searched it, journeys its stations' journeys fetched so far (stopId -> station)
+// The shown query, replaced whole by the next one: { params, query, key, start, inBrowser, journeys, aliases, whole },
+// inBrowser whether the browser searched it, journeys its stations' journeys fetched so far (stopId -> station),
+// aliases the key of each station sent by number that a journey has named the ID of, whole the load of the stations
+// sent whole once one of them could not be named
 let shown = null;
 // The running search, in the browser or on the server: { cancel() }
 let activeSearch = null;
@@ -42,6 +46,10 @@ let elapsedTimer = null;
 let settled = Promise.resolve();
 let settle = () => {};
 const ELAPSED_TICK_MS = 1000;
+// The server no longer has the names files a station's number is of
+const HTTP_GONE = 410;
+// A station sent whole is the one sent by number this close by: a numbered one's place is off by a metre at most
+const SAME_PLACE_KM = 0.005;
 let onResultsChange = () => {};
 let sheetCover = () => 0;
 
@@ -73,7 +81,27 @@ export function searchSettled() {
 
 /** A reachable station, or one the search starts at: journeys begin there though the stream never sends it. */
 export function getStation(stopId) {
-    return results.get(stopId) ?? (shown && startStations(shown.start).find(station => station.id === stopId));
+    return results.get(keyOfStop(stopId))
+        ?? (shown && startStations(shown.start).find(station => station.id === stopId));
+}
+
+/** What the results and the map know the station of this ID by: a station sent by number has a key of its own. */
+export function keyOfStop(stopId) {
+    return shown?.aliases.get(stopId) ?? stopId;
+}
+
+/**
+ * Gives the reached stations their names and countries, if they came by number. Where that fails, the server is asked
+ * for them whole instead, which replaces the results.
+ */
+export async function nameReached(stations) {
+    const asked = shown;
+    try {
+        await nameStations(stations);
+    } catch (error) {
+        console.warn('Station names did not load, asking for the stations whole:', error);
+        await replaceByWhole(asked);
+    }
 }
 
 /** Where the shown query starts, undefined before the first search. */
@@ -103,7 +131,10 @@ export async function getJourney(stopId) {
     return journey;
 }
 
-async function fetchShownJourney({ params, start, inBrowser }, stopId) {
+async function fetchShownJourney(asked, stopId) {
+    const { params, start, inBrowser } = asked;
+    const station = results.get(stopId);
+    if (station?.number !== undefined) return fetchNumberedJourney(asked, station);
     if (inBrowser) {
         try {
             return await fetchBrowserJourney(start, params, stopId);
@@ -112,6 +143,62 @@ async function fetchShownJourney({ params, start, inBrowser }, stopId) {
         }
     }
     return fetchJourney({ ...params, targetId: stopId });
+}
+
+/**
+ * Asks by number, and keeps which of the path's stations have which key. With the names files of that number gone,
+ * two refreshes after the search, it asks for the stations whole and for the journey to the one at the same place.
+ */
+async function fetchNumberedJourney(asked, { number, version, region, latitude, longitude }) {
+    let journey;
+    try {
+        journey = await fetchJourney({ ...asked.params, targetNumber: number, numbers: version });
+    } catch (error) {
+        if (error.status !== HTTP_GONE) throw error;
+        await replaceByWhole(asked);
+        const whole = [...results.values()].find(station => station.number === undefined
+            && distanceKm(station, { latitude, longitude }) < SAME_PLACE_KM);
+        if (!whole) throw error;
+        return fetchJourney({ ...asked.params, targetId: whole.stopId });
+    }
+    journey.pathNumbers.forEach((onPath, i) => {
+        if (onPath >= 0) asked.aliases.set(journey.path[i], numberKey(version, region, onPath));
+    });
+    return journey;
+}
+
+/** Replaces the results by the same search's stations sent whole, at once when all have come; once per search. */
+async function replaceByWhole(asked) {
+    asked.whole ??= collectStations(asked.params).catch(error => {
+        asked.whole = null;
+        throw error;
+    });
+    const stations = await asked.whole;
+    if (shown !== asked) return;
+    // Not clearResults, which would tell that a search started over and close the journey
+    results.clear();
+    asked.aliases.clear();
+    asked.journeys.clear();
+    clearReachableStations();
+    addResults(stations);
+    localResultsCache.set(asked.key, { replay: () => stations, inBrowser: false });
+}
+
+/** The stations of a stream without numbers, once it is done. */
+function collectStations(params) {
+    return new Promise((resolve, reject) => {
+        const stream = openReachabilityStream(params);
+        const stations = [];
+        stream.addEventListener('stations', e => stations.push(...JSON.parse(e.data).others ?? []));
+        stream.addEventListener('done', () => {
+            stream.close();
+            resolve(stations);
+        });
+        stream.addEventListener('error', () => {
+            stream.close();
+            reject(new Error('The server did not send the stations'));
+        });
+    });
 }
 
 /** With the day, as a page can stay open for days and the last trains of a timetable may have run since. */
@@ -136,7 +223,7 @@ export function calculate(station, fromLink = false) {
     writeDeepLink(station.id, query);
     carry.chose('search', station.id, mainStation(station).id);
     awaitStations(station, query);
-    shown = { params, query, start: station, inBrowser: false, journeys: new Map() };
+    shown = { params, query, key, start: station, inBrowser: false, journeys: new Map(), aliases: new Map() };
     clearResults();
     setStartStations(startStations(station));
     maxTransfersUsed.textContent = t('board.maxChanges', { changes: fmtChanges(query.maxTransfers) });
@@ -186,31 +273,72 @@ async function runSearch(station, params, key, fromLink, withTimes) {
     }
 }
 
+/**
+ * The server's search: its stations come by number (#481) where it has the names files, else whole. They are read in
+ * the order of their events; one that can't be read ends the stream and asks for all of them whole.
+ */
 function streamResults(station, params, key) {
-    const labels = labelsWith(mainStation(station).id);
-    const stream = openReachabilityStream(labels?.version ? { ...params, labels: labels.version } : params);
-    activeSearch = { cancel: () => stream.close() };
+    const asked = shown;
+    const numbered = numberedSearch(mainStation(station), hasTimes(asked.query));
+    const stream = openReachabilityStream({ ...params, ...numbered.params });
+    let stopped = false;
+    let reading = Promise.resolve();
+    function stop() {
+        stopped = true;
+        stream.close();
+    }
+    activeSearch = { cancel: stop };
 
-    stream.addEventListener('stations', e => addRoundStations(stationsOfEvent(JSON.parse(e.data), labels?.stations)));
+    async function read(event) {
+        const packed = event.packed ? await numberedStations(numbered, event) : [];
+        if (!stopped) addRoundStations([...packed, ...event.others ?? []]);
+    }
+
+    async function askWhole(error) {
+        if (stopped) return;
+        console.warn('The stations sent by number could not be read, asking for them whole:', error);
+        stop();
+        try {
+            await replaceByWhole(asked);
+        } catch (failure) {
+            showStreamError(failure);
+            return;
+        }
+        if (shown === asked) finishSearch(key, { total: results.size }, false);
+    }
+
+    stream.addEventListener('stations', e => {
+        reading = reading.then(() => !stopped && read(JSON.parse(e.data))).catch(askWhole);
+    });
 
     stream.addEventListener('done', e => {
-        finishSearch(key, JSON.parse(e.data), false);
-        startBrowserEngine(station);
+        // Now, or the browser connects again
+        stream.close();
+        reading.then(() => {
+            if (stopped) return;
+            finishSearch(key, JSON.parse(e.data), false);
+            startBrowserEngine(station);
+        });
     });
 
     // Fires for the backend's own 'error' event (its reason in e.data) and for a lost connection (no data)
-    stream.addEventListener('error', async e => {
-        console.error('SSE error:', e, e.data);
-        endSearch();
-        showPartialCount();
-        openSearchForm();
-        const asked = shown;
-        // Another search may have started while the server's health was asked
-        if (await isUpdatingTimetables() || shown !== asked) return;
-        showStatus('error', e.data
-            ? t('status.searchFailed', { reason: refusalText(JSON.parse(e.data)) })
-            : t('status.backendUnreachable'));
+    stream.addEventListener('error', e => {
+        stop();
+        showStreamError(e);
     });
+}
+
+async function showStreamError(error) {
+    console.error('SSE error:', error, error.data);
+    endSearch();
+    showPartialCount();
+    openSearchForm();
+    const asked = shown;
+    // Another search may have started while the server's health was asked
+    if (await isUpdatingTimetables() || shown !== asked) return;
+    showStatus('error', error.data
+        ? t('status.searchFailed', { reason: refusalText(JSON.parse(error.data)) })
+        : t('status.backendUnreachable'));
 }
 
 /** The error event's reason in the interface language; one this page doesn't know yet in the server's words. */

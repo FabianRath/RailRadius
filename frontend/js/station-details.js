@@ -9,7 +9,7 @@ import { icon } from './icons.js';
 import { fitToPoints } from './map.js';
 import { clearJourney, markStation, showJourney } from './map-stations.js';
 import { journeyRoute } from './journey.js';
-import { getStation, shownHorizon, shownWithTimes } from './reachability.js';
+import { getStation, keyOfStop, shownHorizon, shownWithTimes } from './reachability.js';
 import {
     hasEstimatedDays, runningDaysText, showsTrainDays, trainDaysText
 } from './running-days.js';
@@ -76,8 +76,8 @@ function showStationDetails(station, fitMap) {
     dismissClickHint();
     shownStopId = station.stopId;
     const route = journeyRoute(station, stopCoordinates);
-    showJourney(route);
-    markStation(station.stopId);
+    showJourney({ ...route, stopIds: route.stopIds.map(keyOfStop) });
+    markStation(keyOfStop(station.stopId));
     if (fitMap) fitToPoints(journeyPoints(station, route), panelCover());
 }
 
@@ -89,7 +89,7 @@ export function showStationList() {
     backButton.hidden = true;
     list.scrollTop = listScrollTop;
     clearJourney();
-    const shownRow = shownStopId && list.querySelector(`[data-id="${CSS.escape(shownStopId)}"]`);
+    const shownRow = shownStopId && list.querySelector(`[data-id="${CSS.escape(keyOfStop(shownStopId))}"]`);
     (shownRow || closeButton).focus({ preventScroll: true });
 }
 
