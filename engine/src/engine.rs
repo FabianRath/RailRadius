@@ -141,6 +141,11 @@ impl Engine {
         stations::json(&data_file::stations(&self.loaded()?.file)?)
     }
 
+    /// The browser timetable file the engine searches, for the page to keep (#486); empty before a load.
+    pub fn file(&self) -> &[u8] {
+        self.loaded.as_ref().map_or(&[], |loaded| &loaded.file)
+    }
+
     fn loaded(&mut self) -> Result<&mut Loaded, String> {
         self.loaded.as_mut().ok_or_else(|| "No timetable loaded".to_string())
     }

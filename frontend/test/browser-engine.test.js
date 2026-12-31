@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { UPDATE_TIMEOUT_MS } from '../js/engine-rules.js';
 
 const SERVER = { version: 'v1', path: '/data', engineVersion: 'e1', today: '2030-01-01' };
 const PLACE = { latitude: 1, longitude: 2 };
@@ -67,4 +68,47 @@ test('a search ends as soon as a helper of the engine stops, and the server gets
     assert.equal(engine.message.type, 'search');
     assert.equal(await waitForBrowserEngine({ id: 'a', ...PLACE }), false);
     helper.close();
+});
+
+/** A page whose engine is under way to load, on a clock the test moves. */
+async function loadingPage(context) {
+    const { startBrowserEngine } = await newPage(context);
+    context.mock.timers.enable({ apis: ['setTimeout'] });
+    startBrowserEngine(PLACE);
+    await settled();
+    const engine = FakeWorker.started;
+    const say = data => engine.onmessage({ data: { id: engine.message.id, ...data } });
+    return { engine, say };
+}
+
+test('a first load has no limit, however long the quick file takes', async context => {
+    await loadingPage(context);
+
+    context.mock.timers.tick(10 * UPDATE_TIMEOUT_MS);
+    await settled();
+
+    assert.equal(FakeWorker.sent.length, 1);
+});
+
+test('an update that takes too long is given up with its worker, and none is tried again', async context => {
+    const { engine, say } = await loadingPage(context);
+    say({ type: 'updating', on: true });
+
+    context.mock.timers.tick(UPDATE_TIMEOUT_MS);
+    await settled();
+
+    assert.notEqual(FakeWorker.started, engine);
+    assert.deepEqual(FakeWorker.sent.map(message => message.ways),
+        [{ update: true, packed: false }, { update: false, packed: false }]);
+});
+
+test('an update that ends in time leaves the worker to load what it does next', async context => {
+    const { say } = await loadingPage(context);
+    say({ type: 'updating', on: true });
+    say({ type: 'updating', on: false });
+
+    context.mock.timers.tick(10 * UPDATE_TIMEOUT_MS);
+    await settled();
+
+    assert.equal(FakeWorker.sent.length, 1);
 });

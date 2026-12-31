@@ -4,8 +4,9 @@
 // { id, type: 'failed', message, download }. It holds one region's timetable at a time (#258): a load replaces the one
 // before. Each of the engine's helper threads comes as { type: 'helper', port }, on which the helper says that it
 // stopped (#473): this worker then waits for it forever.
-// A load may ask for the packed timetable (#486): the worker then takes it as timetable-source says, from the kept
-// file, an update of it or the region's packed file; where that fails in any way, the region's quick file.
+// A load takes the timetable as timetable-source says (#486), from the file kept at an earlier visit or an update of
+// it, and where that gives nothing or fails in any way, the region's quick file. What came is then kept for the next
+// visit. While an update is under way it says so as { id, type: 'updating', on }, as the page limits how long it takes.
 // Without a built engine (frontend/engine/, scripts/engine.sh) the import fails and the page searches on the server.
 import { load, unpack, update } from '../engine/engine.js';
 import { contentVersionOf } from './engine-rules.js';
@@ -39,40 +40,41 @@ async function handle(request) {
     }
 }
 
-async function loadTimetable({ path, timetable, today }) {
+async function loadTimetable({ id, region, today, ways }) {
     // Side by side: the first load fetches both
-    const [{ file, how }] = await Promise.all([fetchTimetable(path, timetable),
+    const [{ file, how }] = await Promise.all([fetchTimetable(id, region, ways),
         engine ? null : (engineLoading ??= loadEngine().finally(() => { engineLoading = null; }))]);
     if (how) engine.loadUnpacked(file, today);
     else engine.load(file, today);
+    // Not waited for: the engine is ready. The quick file is kept as the engine unpacked it
+    if (how !== 'kept') keepTimetable(region.region, region.version, how ? file : engine.file());
     return { engineVersion, threads, how, stations: engine.stations() };
 }
 
 /**
- * The region's timetable file: the quick file, or with `timetable` (the region of /api/browser-data) the unpacked one,
- * and then how it came. A region file comes gzipped or in Brotli with Content-Encoding, so fetch unzips it.
+ * The region's timetable file: the unpacked one and how it came, or else the quick file. A region file comes gzipped
+ * or in Brotli with Content-Encoding, so fetch unzips it.
  */
-async function fetchTimetable(path, timetable) {
-    if (timetable) {
-        try {
-            return await takeTimetable(timetable, packedIo());
-        } catch (error) {
-            console.warn('No packed timetable, loading the quick file:', error);
-        }
+async function fetchTimetable(id, region, ways) {
+    try {
+        const taken = await takeTimetable(region, ways, timetableIo(id));
+        if (taken) return taken;
+    } catch (error) {
+        console.warn('Loading the quick file:', error);
     }
-    return { file: new Uint8Array(await fetchBytes(path)), how: null };
+    return { file: new Uint8Array(await fetchBytes(region.path)), how: null };
 }
 
-/** What takeTimetable works with; the unpacker's module is fetched only where it is needed. */
-function packedIo() {
+/** What takeTimetable works with for the request; the unpacker's module is fetched only where it is needed. */
+function timetableIo(id) {
     let unpacker = null;
     const unpackerBytes = () => (unpacker ??= fetchBytes(UNPACKER_URL));
     return {
         kept: keptTimetable,
-        keep: keepTimetable,
         fetchBytes,
         unpack: async packed => unpack(await unpackerBytes(), packed, { watchHelper }),
-        update: async (file, changes) => update(await unpackerBytes(), file, changes)
+        update: async (file, changes) => update(await unpackerBytes(), file, changes),
+        updating: on => postMessage({ id, type: 'updating', on })
     };
 }
 
