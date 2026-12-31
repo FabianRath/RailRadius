@@ -169,7 +169,7 @@ Times and days are coded for up to five groups of feeds apart, so that up to six
 
 The head also holds the version of the columns and one of the models (`MODELS_VERSION`), which every change of a model raises (a test pins the fixture's packed bytes): a page's unpacker may be older than the server's packer, and then takes the quick file. Damaged bytes could send the unpacker on for ever: the page checks the file's hash first, every model gives up after far more decisions than its bytes can hold, and whatever costs more than a decision each, such as the trips of a sequence, the tables they are noted in and the trains that leave together, is bounded too.
 
-The unpacker is a WebAssembly module of its own, `frontend/engine/unpack.wasm` (the same crate with the `unpacker` feature; about 105 KB in Brotli), which only a page that takes the packed file or applies an update downloads; `search.wasm` holds none of it. `engine.js`'s `unpack` runs it on a shared memory of its own with helpers that end with it, and the engine then loads the result (`loadUnpacked`). Whatever fails, the worker takes the quick file instead; a helper that stops gives the visit to the server, as in a search.
+The unpacker is a WebAssembly module of its own, `frontend/engine/unpack.wasm` (the same crate with the `unpacker` feature; about 140 KB in Brotli), which only a page that takes the packed file or applies an update downloads; `search.wasm` holds none of it. `engine.js`'s `unpack` runs it on a shared memory of its own with helpers that end with it, and the engine then loads the result (`loadUnpacked`). Whatever fails, the worker takes the quick file instead; a helper that stops gives the visit to the server, as in a search.
 
 ### Updates (#486)
 
