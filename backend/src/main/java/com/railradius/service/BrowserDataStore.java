@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -20,10 +21,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
- * The gzipped {@link BrowserDataFile} of each region of the served graph (#9, #258), built after each serve off the
- * caller's thread. Each file's version is a hash of the gzipped file, so it changes exactly when the region's data or
+ * The quick file (#485) of each region of the served graph's {@link BrowserDataFile} (#9, #258), gzipped and, where the
+ * server has the tool, in Brotli too, built after each serve off the caller's thread. Each file's version is a hash of the gzipped file, so it changes exactly when the region's data or
  * the format does and a browser can cache it for good. They are published only while the graph they were built from is
  * still served: after a reload, nothing is published until all the new graph's files are ready, so a browser never
  * searches on data the server no longer has.
@@ -35,13 +37,28 @@ public class BrowserDataStore {
 
     private static final String FILE_PREFIX = "browser-data-";
     private static final String FILE_SUFFIX = ".bin";
-    private static final String FILES = FILE_PREFIX + "*" + FILE_SUFFIX + ".gz";
+    private static final String GZIP_SUFFIX = ".gz";
+    private static final String BROTLI_SUFFIX = ".br";
+    private static final String FILES = FILE_PREFIX + "*" + FILE_SUFFIX + ".{gz,br}";
+    // At quality 11 Europe's file takes about half a minute
+    private static final Duration BROTLI_TIMEOUT = Duration.ofMinutes(5);
 
     /**
      * A built file: its region's name, version, where it is, its gzipped size and the region's west, south, east and
      * north (null without coordinates).
      */
-    public record Published(String region, String version, Path file, long sizeBytes, double[] bounds) {}
+    public record Published(String region, String version, Path file, long sizeBytes, double[] bounds) {
+
+        /** The same content in Brotli, once it is written; not where the server lacks the tool. */
+        public Optional<Path> brotliFile() {
+            return Optional.of(brotliPath()).filter(Files::exists);
+        }
+
+        private Path brotliPath() {
+            String gzipped = file.getFileName().toString();
+            return file.resolveSibling(gzipped.substring(0, gzipped.length() - GZIP_SUFFIX.length()) + BROTLI_SUFFIX);
+        }
+    }
 
     /** The served graph a version's file was built from, and the region of the graph it holds. */
     record ServedRegion(ServedGraph served, StoreRegion region) {}
@@ -54,6 +71,7 @@ public class BrowserDataStore {
     private final TransitGraph graph;
     private final Path directory;
     private final NativeEngine engine;
+    private final BrotliTool brotli;
     // Null until the first build has finished
     private volatile Built built;
 
@@ -61,13 +79,15 @@ public class BrowserDataStore {
     BrowserDataStore(TransitGraph graph,
                      @Value("${railradius.browser-data.directory:data/browser-data}") String directory,
                      @Value("${railradius.search.engine-dir:../engine/target/release}") String engineDirectory) {
-        this(graph, Path.of(directory), NativeEngine.required(engineDirectory));
+        this(graph, Path.of(directory), NativeEngine.required(engineDirectory),
+                new BrotliTool(List.of("brotli"), BROTLI_TIMEOUT));
     }
 
-    BrowserDataStore(TransitGraph graph, Path directory, NativeEngine engine) {
+    BrowserDataStore(TransitGraph graph, Path directory, NativeEngine engine, BrotliTool brotli) {
         this.graph = graph;
         this.directory = directory.toAbsolutePath();
         this.engine = engine;
+        this.brotli = brotli;
     }
 
     /**
@@ -87,16 +107,28 @@ public class BrowserDataStore {
             }
             built = new Built(new WeakReference<>(served), regions);
             // Those of earlier graphs. A file a client is still downloading may stay until the next build
-            VersionedGzipFiles.delete(directory, FILES,
-                    regions.stream().map(region -> region.published().file()).collect(Collectors.toSet()));
+            VersionedGzipFiles.delete(directory, FILES, regions.stream()
+                    .flatMap(region -> Stream.of(region.published().file(), region.published().brotliPath()))
+                    .collect(Collectors.toSet()));
             log.info("Browser data built in {} ms: {}", System.currentTimeMillis() - startMs, regions.stream()
                     .map(region -> String.format("%s %s (%.1f MB gzipped)", region.published().region(),
                             region.published().version(), region.published().sizeBytes() / 1e6))
                     .collect(Collectors.joining(", ")));
+            writeBrotliFiles(served, regions);
         } catch (IOException | RuntimeException e) {
             log.error("Failed to build the browser data in {}", directory, e);
         }
         return CompletableFuture.completedFuture(null);
+    }
+
+    /** After publishing, as this takes longer than all before: until a region's is there, its file goes out gzipped. */
+    private void writeBrotliFiles(ServedGraph served, List<BuiltRegion> regions) {
+        for (BuiltRegion region : regions) {
+            // The next graph's files wait for this build
+            if (graph.served() != served) return;
+            Published published = region.published();
+            if (published.brotliFile().isEmpty()) brotli.compress(published.file(), published.brotliPath());
+        }
     }
 
     /** The files of the graph served now, in store order; empty while they are built, or if their build failed. */
