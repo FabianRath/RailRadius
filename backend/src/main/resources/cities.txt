@@ -1,0 +1,272 @@
+# Cities a search can start from as a whole (#423, CityRules): from all the stations listed here at once. A city belongs
+# here if that reaches at least a fifth more stations than its main station alone, directly or with one change (measured
+# on 31 December 2026). Its stations are those that travellers use for longer trips, no airports.
+# A feed may change a station's ID. The search then finds it by moved-stations.tsv, and the data refresh's report names a
+# station that is gone. All stations of a city must lie in one region (regions.txt).
+# Read at each start: a change here needs a new jar, not a new store.
+# Format: city;ID;name as the city's own stations are named, then its stations, the main one first: station;ID;name for the
+# reader. The city's ID is part of shared links, so it must not change.
+
+city;barcelona;Barcelona
+station;spain:71801;Barcelona-Sants
+station;spain-cercanias:71802;Barcelona-Passeig de Gràcia
+station;spain-cercanias:78805;Barcelona Plaça de Catalunya
+station;spain-cercanias:79400;Barcelona Estació de França
+station;spain-fgc:PE;Barcelona - Plaça Espanya
+
+city;beijing;Beijing
+station;china:BXP;Beijingxi
+station;china:VNP;Beijingnan
+station;china:FTP;Beijingfengtai
+station;china:BJP;Beijing
+station;china:IFP;Beijingchaoyang
+station;china:VAP;Beijingbei
+
+city;berlin;Berlin
+station;germany:de:11000:900003200;Berlin Hauptbahnhof
+station;germany:de:11000:900058101;Berlin Südkreuz
+station;germany:de:11000:900007102;Berlin Gesundbrunnen
+station;germany:de:11000:900120005;Berlin Ostbahnhof
+station;germany:de:11000:900120003;Berlin Ostkreuz
+station;germany:de:11000:900160004;Berlin Lichtenberg
+station;germany:de:11000:900029101;Berlin Spandau
+station;germany:de:11000:900023201;Berlin Zoologischer Garten
+
+city;bilbao;Bilbao
+station;spain-cercanias:13200;Bilbao-Intermod. Abando Indalecio Prieto
+station;spain-cercanias:05451;Bilbao la Concordia
+station;spain-euskotren:ES:Euskotren:StopPlace:2577:;Zazpikaleak/Casco Viejo-Bilbao
+
+city;birmingham;Birmingham
+station;great-britain:910GBHAMNWS;Birmingham New Street
+station;great-britain:910GBHAMMRS;Birmingham Moor Street
+station;great-britain:910GBHAMSNH;Birmingham Snow Hill
+
+city;boston;Boston
+station;mbta:place-sstat;South Station
+station;mbta:place-north;North Station
+station;mbta:place-bbsta;Back Bay
+
+city;bradford;Bradford
+station;great-britain:910GBRADIN;Bradford Interchange
+station;great-britain:910GBRADFS;Bradford Forster Square
+
+city;bratislava;Bratislava
+station;slovakia:5613206;Bratislava hl.st.
+station;slovakia:5614616;Bratislava-N.Mesto
+station;slovakia:5614576;Bratislava-Petržalka
+
+city;budapest;Budapest
+station;hungary:267;Budapest-Keleti
+station;hungary:269;Budapest-Nyugati
+station;hungary:3639;Budapest-Déli
+station;hungary:3640;Budapest-Kelenföld
+
+city;chicago;Chicago
+station;amtrak:CHI;Chicago Union Station
+station;metra:OTC;Chicago OTC
+station;metra:MILLENNIUM;Millennium Station
+station;metra:LSS;LaSalle Street
+
+city;chongqing;Chongqing
+station;china:CUW;Chongqingbei
+station;china:CXW;Chongqingxi
+station;china:COE;Chongqingdong
+
+city;denhaag;Den Haag
+station;netherlands:stoparea:18217;Den Haag Centraal
+station;netherlands:stoparea:17971;Den Haag HS
+
+city;dublin;Dublin
+station;ireland:8220IR0007;Connolly
+station;ireland:8220IR0132;Dublin Heuston
+station;ireland:8220IR0134;Dublin Pearse
+
+city;firenze;Firenze
+station;italy:IT::StopPlace:otherTRENITALIA:830006421;Firenze S.Maria Novella
+station;italy:IT::StopPlace:railTRENITALIA:830006900;Firenze Campo Marte
+station;italy:IT::StopPlace:otherTRENITALIA:830006420;Firenze Rifredi
+
+city;glasgow;Glasgow
+station;great-britain:910GGLGC;Glasgow Central
+station;great-britain:910GGLGQHL;Glasgow Queen Street
+
+city;guangzhou;Guangzhou
+station;china:IZQ;Guangzhounan
+station;china:GGQ;Guangzhoudong
+station;china:GBA;Guangzhoubaiyun
+station;china:GZQ;Guangzhou
+
+city;hangzhou;Hangzhou
+station;china:HGH;Hangzhoudong
+station;china:HVU;Hangzhouxi
+station;china:HZH;Hangzhou
+station;china:XHH;Hangzhounan
+
+city;istanbul;İstanbul
+station;turkey:1325;İstanbul(Söğütlüçeşme)
+station;turkey:992;İstanbul(Halkalı)
+station;turkey:1328;İstanbul(Bakırköy)
+station;turkey:48;İstanbul(Pendik)
+
+city;lille;Lille
+station;france:StopArea:OCE87286005;Lille Flandres
+station;france:StopArea:OCE87223263;Lille Europe
+
+city;lodz;Łódź
+station;poland:46458;Łódź Fabryczna
+station;poland:46409;Łódź Widzew
+station;poland:46706;Łódź Kaliska
+station;poland:46565;Łódź Chojny
+
+city;london;London
+station;great-britain:910GSTPX;London St Pancras
+station;great-britain:910GKNGX;London Kings Cross
+station;great-britain:910GEUSTON;London Euston
+station;great-britain:910GPADTON;London Paddington
+station;great-britain:910GLIVST;London Liverpool Street
+station;great-britain:910GVICTRIA;London Victoria
+station;great-britain:910GLNDNBDC;London Bridge
+station;great-britain:910GWATRLMN;London Waterloo
+station;great-britain:910GMARYLBN;London Marylebone
+station;great-britain:910GCHRX;London Charing Cross
+station;great-britain:910GFENCHRS;London Fenchurch Street
+station;great-britain:910GCANONST;London Cannon Street
+station;great-britain:910GBLFR;London Blackfriars
+
+city;madrid;Madrid
+station;spain:60000;Madrid-Puerta de Atocha-Almudena Grandes
+station;spain-cercanias:18000;Madrid-Atocha Cercanías
+station;spain:17000;Madrid-Chamartín-Clara Campoamor
+station;spain-cercanias:10000;Madrid-Príncipe Pío
+
+city;manchester;Manchester
+station;great-britain:910GMNCRPIC;Manchester Piccadilly
+station;great-britain:910GMNCRVIC;Manchester Victoria
+station;great-britain:910GMNCROXR;Manchester Oxford Road
+
+city;milano;Milano
+station;italy:IT::StopPlace:otherTRENITALIA:830001700;Milano Centrale
+station;italy:IT::StopPlace:railTRENITALIA:830001645;Milano Porta Garibaldi
+station;italy-trenord:S01066;Milano Cadorna
+station;italy:IT::StopPlace:railTRENITALIA:830001820;Milano Rogoredo
+station;italy-trenord:S01701;Milano Lambrate
+
+city;nagoya;Nagoya
+station;japan:2396;Nagoya
+station;japan:8615;Meitetsunagoya
+station;japan:9728;Kintetsunagoya
+
+city;nanjing;Nanjing
+station;china:NKH;Nanjingnan
+station;china:NJH;Nanjing
+
+city;napoli;Napoli
+station;italy:IT::StopPlace:otherTRENITALIA:830009218;Napoli Centrale
+station;italy-eav:6003;Napoli P. Garibaldi
+station;italy-eav:6001;Napoli Porta Nolana
+station;italy-eav:6801;Napoli Montesanto
+
+city;newyork;New York
+station;amtrak:NYP;New York Penn Station
+station;mta-metro-north:1;Grand Central
+station;mta-lirr:241;Atlantic Terminal
+
+city;osaka;Osaka
+station;japan:2796;Osaka
+station;japan:2815;Shin-Osaka
+station;japan:10046;Osaka-Umeda
+station;japan:9529;Osaka-Namba
+station;japan:9481;Osaka-Uehommachi
+station;japan:9589;Osakaabenobashi
+station;japan:9381;Namba
+station;japan:2993;Tennoji
+
+city;paris;Paris
+station;france:StopArea:OCE87271007;Paris Gare du Nord
+station;france:StopArea:OCE87113001;Paris Est
+station;france:StopArea:OCE87686006;Paris Gare de Lyon
+station;france:StopArea:OCE87391003;Paris Montparnasse
+station;france:StopArea:OCE87547000;Paris Austerlitz
+station;france:StopArea:OCE87384008;Paris Saint-Lazare
+station;france:StopArea:OCE87686667;Paris Bercy Bourgogne - Pays d'Auvergne
+
+city;roma;Roma
+station;italy:IT::StopPlace:otherTRENITALIA:830008409;Roma Termini
+station;italy:IT::StopPlace:otherTRENITALIA:830008217;Roma Tiburtina
+station;italy:IT::StopPlace:otherTRENITALIA:830008406;Roma Ostiense
+
+city;seoul;Seoul
+station;south-korea:seoul;Seoul
+station;south-korea:yongsan;Yongsan
+station;south-korea:cheongnyangni;Cheongnyangni
+station;south-korea:suseo;Suseo
+station;south-korea:yeongdeungpo;Yeongdeungpo
+
+city;shanghai;Shanghai
+station;china:AOH;Shanghaihongqiao
+station;china:SHH;Shanghai
+station;china:SNH;Shanghainan
+station;china:SXH;Shanghaixi
+
+city;shenzhen;Shenzhen
+station;china:IOQ;Shenzhenbei
+station;china:SZQ;Shenzhen
+station;china:BJQ;Shenzhendong
+station;china:IFQ;Shenzhenpingshan
+
+city;southend;Southend
+station;great-britain:910GSTHVIC;Southend Victoria
+station;great-britain:910GSTHCENT;Southend Central
+
+city;stockholm;Stockholm
+station;sweden:740000001;Stockholm Centralstation
+station;sweden:740001617;Stockholm City
+station;sweden:740020750;Stockholm Östra
+
+city;tianjin;Tianjin
+station;china:TJP;Tianjin
+station;china:TXP;Tianjinxi
+station;china:TIP;Tianjinnan
+
+city;tokyo;Tokyo
+station;japan:1748;Tokyo
+station;japan:1844;Ueno
+station;japan:1753;Shinagawa
+station;japan:5793;Keisei-Ueno
+station;japan:5304;Shinjuku
+station;japan:5953;Shibuya
+station;japan:2006;Ikebukuro
+station;japan:8170;Asakusa
+station;japan:5735;Seibu-Shinjuku
+
+city;torino;Torino
+station;italy:IT::StopPlace:otherTRENITALIA:830000219;Torino Porta Nuova
+station;italy:IT::StopPlace:railTRENITALIA:830000222;Torino Porta Susa
+
+city;valencia;València
+station;spain:65000;València-Estació del Nord
+station;spain:03216;València-Joaquín Sorolla
+station;spain-cercanias:65003;València-Cabanyal
+
+city;wakefield;Wakefield
+station;great-britain:910GWKFLDWG;Wakefield Westgate
+station;great-britain:910GWKFLDKG;Wakefield Kirkgate
+
+city;warszawa;Warszawa
+station;germany:000005100065;Warszawa Centralna
+station;poland:33506;Warszawa Zachodnia
+station;poland:38653;Warszawa Wschodnia
+station;poland:36103;Warszawa Gdańska
+station;poland:33571;Warszawa Śródmieście
+
+city;wien;Wien
+station;austria:Pat:49:1349;Wien Hauptbahnhof
+station;austria:Pat:49:1015;Wien Meidling
+station;austria:Pat:49:1468;Wien Westbahnhof
+station;austria:Pat:49:743;Wien Mitte-Landstraße
+station;austria:Pat:49:345;Wien Franz-Josefs-Bahnhof
+
+city;wuhan;Wuhan
+station;china:WHN;Wuhan
+station;china:HKN;Hankou

@@ -126,7 +126,7 @@ class BrowserDataFileTest {
         ServedGraph served = new ServedGraph(loaded.stations(), loaded.tripInfos(), loaded.store(),
                 List.of(feed("alpha", day, day), feed("beta", day, day), feed("merged", day, day),
                         feed("testamerica", day, day)), loaded.searchIndex(),
-                LineNetwork.timetabled(loaded.store()));
+                LineNetwork.timetabled(loaded.store()), Cities.NONE);
         List<StoreRegion> regions = StoreRegion.of(served);
         assertThat(regions).extracting(StoreRegion::name).containsExactly("europe", "north-america");
 
@@ -136,7 +136,7 @@ class BrowserDataFileTest {
             BrowserDataReader.BrowserData read = BrowserDataReader.read(file);
 
             assertThat(read.stations()).extracting(Station::getId)
-                    .containsExactlyInAnyOrderElementsOf(startIds(served, region));
+                    .containsExactlyInAnyOrderElementsOf(stationIds(served, region));
             assertThat(read.store().tripCount()).isEqualTo(region.tripCount());
             assertThat(read.notice()).contains("region " + region.name());
         }
@@ -146,6 +146,16 @@ class BrowserDataFileTest {
                 .containsExactly("merged", "testamerica");
         assertThat(BrowserDataReader.read(tempDir.resolve("north-america.bin")).notice())
                 .contains("testamerica 2026-01-01").doesNotContain("alpha", "beta");
+    }
+
+    // Harbour, where no train departs, is a station of the city all the same
+    @Test
+    void aCityIsTheStationsItStartsAt() throws IOException {
+        BrowserDataReader.BrowserData read = writeAndRead(GtfsTestFixtures.load(tempDir, "cityham").served());
+
+        assertThat(read.cities()).containsOnlyKeys("city:cityham");
+        assertThat(read.cities().get("city:cityham")).map(station -> read.stations().get(station).getId())
+                .containsExactly("cityham:C1", "cityham:C2", "cityham:C3");
     }
 
     @Test
@@ -222,7 +232,7 @@ class BrowserDataFileTest {
         TimetableStore store = TimetableStore.of(parts, new long[0]);
         Station station = Station.builder().id("x:A").name("Wi\0en").country("A\0T").build();
         ServedGraph served = new ServedGraph(Map.of("x:A", station), TripInfos.EMPTY, store, List.of(),
-                StationSearchIndex.Index.EMPTY, LineNetwork.timetabled(store));
+                StationSearchIndex.Index.EMPTY, LineNetwork.timetabled(store), Cities.NONE);
         Path file = tempDir.resolve("browser-data.bin");
 
         BrowserDataFile.write(served, StoreRegion.of(served).getFirst(), List.of(), file);
@@ -285,7 +295,7 @@ class BrowserDataFileTest {
                 .mapToObj(station -> store.stations().id(station))
                 .collect(Collectors.toMap(id -> id, id -> Station.builder().id(id).build()));
         return new ServedGraph(stations, TripInfos.EMPTY, store, List.of(), StationSearchIndex.Index.EMPTY,
-                LineNetwork.timetabled(store));
+                LineNetwork.timetabled(store), Cities.NONE);
     }
 
     private static int[] filled(int events) {
@@ -337,9 +347,16 @@ class BrowserDataFileTest {
     }
 
     /** The IDs of the region's stations, sorted. */
-    static List<String> startIds(ServedGraph served, StoreRegion region) {
+    private static List<String> stationIds(ServedGraph served, StoreRegion region) {
         return IntStream.range(region.firstStation(), region.endStation())
                 .mapToObj(station -> served.store().stations().id(station)).sorted().toList();
+    }
+
+    /** The IDs of what a search can start from in the region, its stations and cities, sorted. */
+    static List<String> startIds(ServedGraph served, StoreRegion region) {
+        Stream<String> cities = served.cities().all().stream()
+                .filter(city -> StoreRegion.regionOf(city.place()).equals(region.name())).map(City::id);
+        return Stream.concat(stationIds(served, region).stream(), cities).sorted().toList();
     }
 
     /** A dump of rides as store positions with each position counted within the region, as its file counts them. */

@@ -103,6 +103,8 @@ export default {
     'search.noResults': 'Keine Bahnhöfe gefunden',
     'search.failed': 'Keine Verbindung zum Server',
     'search.connections': { one: '{count} Verbindung', other: '{count} Verbindungen' },
+    'search.wholeCity': { one: 'Ganze Stadt, {count} Bahnhof', other: 'Ganze Stadt, {count} Bahnhöfe' },
+    'search.startsAt': 'Start an {stations}',
 
     'status.journeyFailed': 'Die Verbindung zu diesem Bahnhof konnte nicht geladen werden',
     'status.linkedStationMissing': 'Bahnhof aus dem Link nicht gefunden',
