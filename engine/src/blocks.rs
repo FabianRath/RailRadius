@@ -135,7 +135,11 @@ pub struct PackedStrings<'a> {
 
 impl<'a> PackedStrings<'a> {
     pub fn read(reader: &mut BlockReader<'a>) -> Result<Self, String> {
-        Ok(PackedStrings { blob: reader.bytes()? })
+        Ok(PackedStrings::of(reader.bytes()?))
+    }
+
+    pub fn of(blob: &'a [u8]) -> Self {
+        PackedStrings { blob }
     }
 
     pub fn next(&mut self) -> Result<&'a str, String> {
@@ -167,8 +171,11 @@ pub struct FrontCoded<'a> {
 
 impl<'a> FrontCoded<'a> {
     pub fn read(reader: &mut BlockReader<'a>) -> Result<Self, String> {
-        let shared = VarInts::new(reader.bytes()?);
-        Ok(FrontCoded { shared, rests: PackedStrings::read(reader)?, string: String::new() })
+        Ok(FrontCoded::of(reader.bytes()?, reader.bytes()?))
+    }
+
+    pub fn of(shared: &'a [u8], rests: &'a [u8]) -> Self {
+        FrontCoded { shared: VarInts::new(shared), rests: PackedStrings::of(rests), string: String::new() }
     }
 
     pub fn next(&mut self) -> Result<&str, String> {

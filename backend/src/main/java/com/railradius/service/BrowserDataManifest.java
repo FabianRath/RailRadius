@@ -1,6 +1,7 @@
 package com.railradius.service;
 
 import com.railradius.dto.BrowserDataInfo;
+import com.railradius.dto.BrowserDataPacked;
 import com.railradius.dto.BrowserDataRegion;
 import com.railradius.util.ContentVersion;
 import lombok.extern.slf4j.Slf4j;
@@ -10,6 +11,7 @@ import org.springframework.core.io.ResourceLoader;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -26,6 +28,7 @@ public class BrowserDataManifest {
     private static final String DATA_PATH = "/api/browser-data/";
     // The data file's path ends in it, after the version
     public static final String DATA_SUFFIX = ".bin";
+    public static final String PACKED_SUFFIX = ".pack";
     // Relative to the frontend's static location, where scripts/engine.sh builds it
     private static final String ENGINE_PATH = "engine/search.wasm";
     // The region the top-level fields describe, as before regions had their own files
@@ -57,7 +60,7 @@ public class BrowserDataManifest {
                 .findFirst().orElse(data.getFirst());
         List<BrowserDataRegion> regions = data.stream()
                 .map(published -> new BrowserDataRegion(published.region(), published.version(), path(published),
-                        published.sizeBytes(), published.bounds()))
+                        published.sizeBytes(), published.bounds(), packedOf(published)))
                 .toList();
         return Optional.of(new BrowserDataInfo(main.version(), path(main), main.sizeBytes(), engineVersion.get(),
                 LocalDate.ofEpochDay(graph.todayEpochDay()).toString(), regions));
@@ -66,6 +69,20 @@ public class BrowserDataManifest {
     /** The file of that version, if it is a current one. */
     public Optional<BrowserDataStore.Published> file(String version) {
         return dataStore.current().stream().filter(published -> published.version().equals(version)).findFirst();
+    }
+
+    /** The packed file of that version, if it is a current one. */
+    public Optional<Path> packedFile(String version) {
+        return dataStore.current().stream().map(BrowserDataStore.Published::packed)
+                .filter(packed -> packed != null && packed.version().equals(version))
+                .map(BrowserDataStore.Packed::file)
+                .findFirst();
+    }
+
+    private static BrowserDataPacked packedOf(BrowserDataStore.Published published) {
+        BrowserDataStore.Packed packed = published.packed();
+        return packed == null ? null
+                : new BrowserDataPacked(DATA_PATH + packed.version() + PACKED_SUFFIX, packed.sizeBytes());
     }
 
     private static String path(BrowserDataStore.Published published) {

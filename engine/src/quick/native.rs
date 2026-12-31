@@ -14,8 +14,7 @@ const FAILED: i32 = -1;
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn railradius_pack_file(from: *const u8, from_len: i64, to: *const u8, to_len: i64) -> i32 {
     // SAFETY: the caller's contract
-    let (from, to) = unsafe { (text(from, from_len), text(to, to_len)) };
-    convert(&from, &to, super::pack)
+    unsafe { convert(from, from_len, to, to_len, super::pack) }
 }
 
 /// The way back, which the server's tests take to read what it packed.
@@ -25,14 +24,20 @@ pub unsafe extern "C" fn railradius_pack_file(from: *const u8, from_len: i64, to
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn railradius_unpack_file(from: *const u8, from_len: i64, to: *const u8, to_len: i64) -> i32 {
     // SAFETY: the caller's contract
-    let (from, to) = unsafe { (text(from, from_len), text(to, to_len)) };
-    convert(&from, &to, super::unpack)
+    unsafe { convert(from, from_len, to, to_len, super::unpack) }
 }
 
-fn convert(from: &str, to: &str, converted: fn(&[u8]) -> Result<Vec<u8>, String>) -> i32 {
+/// Writes what `converted` makes of the file at `from` to `to`: 0, or -1 with the thread's last error.
+///
+/// # Safety
+/// Each pointer and its length give a path in UTF-8.
+pub(crate) unsafe fn convert(from: *const u8, from_len: i64, to: *const u8, to_len: i64,
+                             converted: impl FnOnce(&[u8]) -> Result<Vec<u8>, String>) -> i32 {
+    // SAFETY: the caller's contract
+    let (from, to) = unsafe { (text(from, from_len), text(to, to_len)) };
     let done = guarded(|| {
-        let file = fs::read(from).map_err(|error| format!("Could not read {from}: {error}"))?;
-        fs::write(to, converted(&file)?).map_err(|error| format!("Could not write {to}: {error}"))
+        let file = fs::read(&from).map_err(|error| format!("Could not read {from}: {error}"))?;
+        fs::write(&to, converted(&file)?).map_err(|error| format!("Could not write {to}: {error}"))
     });
     if done.is_ok() { 0 } else { FAILED }
 }

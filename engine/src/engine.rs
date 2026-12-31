@@ -99,9 +99,14 @@ impl Engine {
     /// are never in memory at once; today (yyyy-mm-dd) says which days are past.
     pub fn load(&mut self, file: Vec<u8>, today: &str) -> Result<(), String> {
         self.loaded = None;
-        let today = parse_date(today)?;
         // The quick file goes as soon as it is unpacked, before the timetable takes its memory
-        let file = quick::unpack(&{ file })?;
+        self.load_unpacked(quick::unpack(&{ file })?, today)
+    }
+
+    /// As [`load`](Self::load), of the browser timetable file itself, as the unpacker makes it of a packed file.
+    pub fn load_unpacked(&mut self, file: Vec<u8>, today: &str) -> Result<(), String> {
+        self.loaded = None;
+        let today = parse_date(today)?;
         let trips = data_file::read(&file)?;
         grow_memory(trips.event_count() * LOADED_BYTES_PER_EVENT);
         let table = build(&trips, today, Mode::Live, Horizon::FourWeeks)?;

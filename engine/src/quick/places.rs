@@ -5,7 +5,17 @@
 use super::{Numbers, raw, zigzag};
 use crate::blocks::{BlockReader, BlockWriter, VarInts, unzigzag};
 
-const GRID_PER_DEGREE: f32 = 65_536.0;
+pub(crate) const GRID_PER_DEGREE: f32 = 65_536.0;
+
+/// The grid point of a coordinate, which must have one.
+pub(crate) fn grid_point(degrees: f32) -> i32 {
+    (degrees * GRID_PER_DEGREE).round() as i32
+}
+
+/// The coordinate as the unpacked file has it: moved to the grid, NaN as it is.
+pub(crate) fn on_grid(degrees: f32) -> f32 {
+    if degrees.is_nan() { degrees } else { grid_point(degrees) as f32 / GRID_PER_DEGREE }
+}
 
 pub(super) fn pack(latitudes: &[u8], longitudes: &[u8], out: &mut BlockWriter) {
     for planes in [latitudes, longitudes] {
@@ -17,7 +27,7 @@ pub(super) fn pack(latitudes: &[u8], longitudes: &[u8], out: &mut BlockWriter) {
                 codes.put(0);
                 continue;
             }
-            let point = (degrees * GRID_PER_DEGREE).round() as i32;
+            let point = grid_point(degrees);
             codes.put(zigzag(point.wrapping_sub(before)) + 1);
             before = point;
         }

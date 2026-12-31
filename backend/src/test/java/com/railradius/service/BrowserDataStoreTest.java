@@ -1,5 +1,6 @@
 package com.railradius.service;
 
+import com.railradius.util.ContentVersion;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -61,7 +62,26 @@ class BrowserDataStoreTest {
         try (InputStream in = new GZIPInputStream(Files.newInputStream(published.file()))) {
             assertThat(brotli).hasBinaryContent(in.readAllBytes());
         }
-        assertThat(filesIn(directory)).containsExactlyInAnyOrder(published.file(), brotli);
+        assertThat(filesIn(directory))
+                .containsExactlyInAnyOrder(published.file(), brotli, published.packed().file());
+    }
+
+    @Test
+    void addsAPackedFileThatUnpacksToTheSameAsTheQuickOne() throws IOException {
+        TransitGraph graph = GtfsTestFixtures.loadWithWorldBorders(tempDir.resolve("load"), "alpha", "beta",
+                "testamerica");
+        BrowserDataStore store = GtfsTestFixtures.browserDataStore(tempDir, graph);
+
+        store.buildServed();
+
+        for (BrowserDataStore.Published published : store.current()) {
+            BrowserDataStore.Packed packed = published.packed();
+            assertThat(packed.version()).isEqualTo(ContentVersion.of(Files.readAllBytes(packed.file())));
+            assertThat(packed.sizeBytes()).isEqualTo(Files.size(packed.file()));
+            Path unpacked = tempDir.resolve(published.region() + ".bin");
+            GtfsTestFixtures.nativeEngine().unpackSmall(packed.file(), unpacked);
+            assertThat(BrowserDataReader.read(unpacked).stations()).isEqualTo(read(published).stations());
+        }
     }
 
     @Test
@@ -98,7 +118,8 @@ class BrowserDataStoreTest {
 
         BrowserDataStore.Published published = store.current().getFirst();
         assertThat(store.current()).hasSize(1);
-        assertThat(filesIn(published.file().getParent())).containsExactly(published.file());
+        assertThat(filesIn(published.file().getParent()))
+                .containsExactlyInAnyOrder(published.file(), published.packed().file());
     }
 
     /** The published file, unzipped and read. */

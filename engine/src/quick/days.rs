@@ -6,10 +6,10 @@ use crate::blocks::{BlockReader, BlockWriter, VarInts, unzigzag};
 
 const WORD_BYTES: usize = 8;
 
-struct Pattern<'a> {
-    first_word: i32,
-    words: &'a [u8],
-    every_day: bool,
+pub(crate) struct Pattern<'a> {
+    pub(crate) first_word: i32,
+    pub(crate) words: &'a [u8],
+    pub(crate) every_day: bool,
 }
 
 /// `order` are the patterns of the file in the order the quick file numbers them.
@@ -58,7 +58,7 @@ pub(super) fn unpack(reader: &mut BlockReader, numbers: &[u32], blocks: &mut [Ve
     Ok(())
 }
 
-fn read<'a>(blocks: &[&'a [u8]]) -> Result<Vec<Pattern<'a>>, String> {
+pub(crate) fn read<'a>(blocks: &[&'a [u8]]) -> Result<Vec<Pattern<'a>>, String> {
     let mut firsts = VarInts::new(blocks[raw::FIRST_WORDS]);
     let mut counts = VarInts::new(blocks[raw::WORD_COUNTS]);
     let mut words = blocks[raw::WORDS];
@@ -78,7 +78,7 @@ fn read<'a>(blocks: &[&'a [u8]]) -> Result<Vec<Pattern<'a>>, String> {
     Ok(patterns)
 }
 
-fn write(patterns: &[Pattern], blocks: &mut [Vec<u8>]) {
+pub(crate) fn write(patterns: &[Pattern], blocks: &mut [Vec<u8>]) {
     let (mut firsts, mut counts, mut every_day) = (Numbers::default(), Numbers::default(), Numbers::default());
     for (number, pattern) in patterns.iter().enumerate() {
         firsts.put(zigzag(pattern.first_word));
