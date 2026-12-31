@@ -11,6 +11,7 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -104,7 +105,7 @@ final class PackedTimetables {
         return new Packed(version, file, Files.size(file));
     }
 
-    /** The region's kept versions, the newest first. */
+    /** The region's kept versions, the last served first. */
     private List<Path> kept(String region) throws IOException {
         try (Stream<Path> files = Files.list(versions)) {
             return files.filter(file -> versionOf(region, file) != null)
@@ -130,10 +131,16 @@ final class PackedTimetables {
         }
     }
 
-    /** Keeps the version unless it is there, and drops the region's oldest beyond {@value #KEPT_VERSIONS}. */
+    /**
+     * Keeps the version, or marks it as served now if it is there, and drops the region's beyond
+     * {@value #KEPT_VERSIONS} that were served longest ago: after a rollback the version served may be the one kept
+     * longest, and is the one browsers have from now on.
+     */
     private void store(String region, String version, Path unpacked) throws IOException {
         Path file = versions.resolve(region + "-" + version + VERSION_SUFFIX);
-        if (!Files.exists(file)) {
+        if (Files.exists(file)) {
+            Files.setLastModifiedTime(file, FileTime.from(Instant.now()));
+        } else {
             Path part = Files.createTempFile(versions, "browser-data-", PartFiles.SUFFIX);
             try (OutputStream out = new GZIPOutputStream(Files.newOutputStream(part))) {
                 Files.copy(unpacked, out);

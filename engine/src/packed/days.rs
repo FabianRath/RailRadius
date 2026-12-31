@@ -108,7 +108,7 @@ pub fn to_set(days: &Days, from: i32, first: i32) -> Set {
 }
 
 #[inline(never)]
-pub fn to_days(set: &[u64], from: i32) -> Days {
+fn to_days(set: &[u64], from: i32) -> Days {
     let mut days = Days::default();
     for day in (0..64 * set.len()).filter(|&day| has(set, day)) {
         let day = from + day as i32;
@@ -519,8 +519,8 @@ impl Told {
 
 /// Tells the days of one trip after the other.
 pub struct Teller {
-    pub told: Told,
-    pub weeks: day_sets::Teller,
+    told: Told,
+    weeks: day_sets::Teller,
     choices: [Choice<TRAITS>; 2],
     monday: i32, // the epoch day the sets begin with
 }

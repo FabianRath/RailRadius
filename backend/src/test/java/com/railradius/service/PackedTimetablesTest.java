@@ -53,6 +53,27 @@ class PackedTimetablesTest {
     }
 
     @Test
+    void aVersionServedAgainIsKeptThoughItWasTheOldest() throws IOException {
+        Path versions = tempDir.resolve("versions");
+        PackedTimetables packing = new PackedTimetables(engine, versions, tempDir.resolve("out"));
+        Path file = europeFile("one", List.of("alpha", "beta"));
+        int today = (int) GtfsTestFixtures.TODAY.toEpochDay();
+        for (int i = 0; i < 4; i++) {
+            packing.make("europe", "000" + i, file, today);
+            // Long ago, and each later than the one before
+            Files.setLastModifiedTime(versions.resolve("europe-000" + i + ".bin.gz"), FileTime.fromMillis(i * 1000L));
+        }
+
+        // A rollback to the oldest, then new data
+        packing.make("europe", "0000", file, today);
+        packing.make("europe", "0004", file, today);
+
+        assertThat(filesIn(versions)).extracting(kept -> kept.getFileName().toString())
+                .containsExactlyInAnyOrder("europe-0000.bin.gz", "europe-0002.bin.gz", "europe-0003.bin.gz",
+                        "europe-0004.bin.gz");
+    }
+
+    @Test
     void theSameVersionAgainGetsNoUpdateFromItself() throws IOException {
         PackedTimetables packing = new PackedTimetables(engine, tempDir.resolve("versions"), tempDir.resolve("out"));
         Path file = europeFile("same", List.of("alpha", "beta"));

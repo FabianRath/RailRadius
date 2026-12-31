@@ -20,7 +20,7 @@ pub(super) struct Numbers {
     /// Each of the newer file's stations' number in the timetable of both, `NONE` until it has one; packing only.
     pub(super) number_of: Vec<u32>,
     /// The newer file's stations that are new, in the order numbered.
-    pub(super) added: Vec<u32>,
+    added: Vec<u32>,
 }
 
 impl Numbers {
