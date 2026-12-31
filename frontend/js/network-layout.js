@@ -4,7 +4,7 @@
 
 import { adjacencyOf, boxOf, degreesOf, startPositions } from './network-embedding.js';
 
-export const LINK_DISTANCE = 30;
+const LINK_DISTANCE = 30;
 const CHARGE = -30;
 const THETA_SQUARED = 0.81;
 const MIN_DISTANCE_SQUARED = 1;
@@ -25,10 +25,8 @@ const JIGGLE = 1e-6;
 
 /**
  * `edges` holds each link as two consecutive node indices, and links every node to every other, maybe over more.
- * `startAlpha` is how hot the forces start, 1 at most: the whole network (#488, `scripts/lib/`) has too many stations
- * to be untangled and only gets its start positions tidied.
  */
-export function createLayout(nodeCount, edges, startAlpha = 1) {
+export function createLayout(nodeCount, edges) {
     const degrees = degreesOf(nodeCount, edges);
     const linkCount = edges.length / 2;
     const strength = new Float64Array(linkCount);
@@ -45,7 +43,7 @@ export function createLayout(nodeCount, edges, startAlpha = 1) {
         nodeCount, edges, strength, bias, x, y,
         vx: new Float64Array(nodeCount),
         vy: new Float64Array(nodeCount),
-        alpha: startAlpha,
+        alpha: 1,
         order: Int32Array.from({ length: nodeCount }, (_, node) => node),
         tree: newTree(Math.max(16, 2 * nodeCount)),
         stack: new Int32Array(4 * MAX_TREE_DEPTH + 4),
@@ -202,7 +200,7 @@ function buildQuad(layout, start, end, left, top, size, depth) {
 }
 
 /** Moves the nodes whose coordinate is below `pivot` to the front of the range; returns where the rest start. */
-function partition(order, start, end, coordinates, pivot) {
+export function partition(order, start, end, coordinates, pivot) {
     let split = start;
     for (let position = start; position < end; position++) {
         const node = order[position];

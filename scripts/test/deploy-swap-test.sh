@@ -14,6 +14,8 @@ page_newer_than_mark() {
 # A deploy of all three kinds
 touch "$dir/mark"
 frontend_tar 'new page'
+# The server sends a file's .br in its place (#476): one left from the page before would send that page
+echo 'old page in Brotli' > "$app/frontend/index.html.br"
 upload railradius.jar 'new jar' librailradius_engine.so 'new engine' gtfs-store.bin 'new store' \
   gtfs-store.bin.build.json '{}'
 out=$(run)
@@ -25,6 +27,8 @@ out=$(run)
 [[ $(cat "$app/frontend/index.html") == 'new page' && -f "$app/frontend/js/main.js" ]] || fail "frontend not unpacked"
 page_newer_than_mark || fail "installed page keeps its upload's dates, so browsers may keep the old one"
 [[ $(cat "$app/frontend.prev/index.html") == 'old page' ]] || fail "old frontend not kept as .prev"
+[[ ! -e "$app/frontend/index.html.br" ]] || fail "a .br from before outlived the deploy of a page without it"
+[[ -f "$app/frontend.prev/index.html.br" ]] || fail "the old page's .br did not stay with its file"
 # Served, not written by the app: root's (GHSA-x7ww-3jj4-m2gh)
 called "chown -R root:root $root/var/lib/railradius-deploy/stage/frontend.new" || fail "frontend not root's"
 [[ -z "$(ls -A "$incoming")" ]] || fail "incoming not emptied"

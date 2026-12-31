@@ -107,6 +107,31 @@ class NumberedStreamTest {
                 names.currentVersion().orElseThrow())).isEmpty();
     }
 
+    // A search from a whole city (#423): the numbers are those of the city's region, and its stations are all numbered
+    @Test
+    void aSearchFromACityIsAnsweredByNumberToo(@TempDir Path dir) throws Exception {
+        TransitGraph city = GtfsTestFixtures.load(dir, "cityham");
+        MapNamesStore cityNames = GtfsTestFixtures.mapNamesStore(dir, city);
+        cityNames.buildServed();
+        ReachabilityService cityService = GtfsTestFixtures.reachabilityService(city, cityNames);
+        String version = cityNames.currentVersion().orElseThrow();
+        String region = StoreRegion.regionOf(city.served(), "city:cityham");
+        List<String> ids = cityNames.stationIds(version, region).orElseThrow().ids();
+        List<FoundStations> events = new ArrayList<>();
+
+        cityService.calculateReachabilityStreaming(VISITOR, request("city:cityham", 3, 0, 180, null), null,
+                new ReachabilityService.Numbers("", null), collecting(events));
+        ReachableStation journey = cityService.journey(VISITOR, request("city:cityham", 3, 0, 180, null),
+                ids.indexOf("cityham:D2"), version).orElseThrow();
+
+        assertThat(events).isNotEmpty().allSatisfy(event -> assertThat(event.getPacked()).isNotEmpty());
+        assertThat(events.getFirst().getTable().getRegion()).isEqualTo(region);
+        assertThat(journey.getPath()).containsExactly("cityham:C2", "cityham:D2");
+        assertThat(journey.getPathNumbers()).containsExactly(ids.indexOf("cityham:C2"), ids.indexOf("cityham:D2"));
+        assertThat(cityService.journey(VISITOR, request("city:cityham", 3, 0, 180, null),
+                ids.indexOf("cityham:C1"), version)).isEmpty();
+    }
+
     private static List<FoundStations> stream(ReachabilityService.Numbers numbers) {
         return stream(service, numbers);
     }
@@ -114,14 +139,19 @@ class NumberedStreamTest {
     private static List<FoundStations> stream(ReachabilityService from, ReachabilityService.Numbers numbers) {
         List<FoundStations> events = new ArrayList<>();
         from.calculateReachabilityStreaming(VISITOR, request("alpha:A1", 3, 0, 180, null), null, numbers,
-                new SseEmitter() {
-                    @Override
-                    public void send(SseEventBuilder event) {
-                        event.build().stream().map(DataWithMediaType::getData)
-                                .filter(FoundStations.class::isInstance)
-                                .forEach(data -> events.add((FoundStations) data));
-                    }
-                });
+                collecting(events));
         return events;
+    }
+
+    /** Puts the stations events sent to it into the list. */
+    private static SseEmitter collecting(List<FoundStations> events) {
+        return new SseEmitter() {
+            @Override
+            public void send(SseEventBuilder event) {
+                event.build().stream().map(DataWithMediaType::getData)
+                        .filter(FoundStations.class::isInstance)
+                        .forEach(data -> events.add((FoundStations) data));
+            }
+        };
     }
 }

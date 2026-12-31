@@ -3,8 +3,10 @@ package com.railradius.service;
 import com.railradius.util.ResourceLines;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
@@ -17,6 +19,7 @@ import java.util.TreeMap;
  * Station IDs that are gone, and the station each stands for now: feeds rename their stops, and a merge can keep
  * another feed's station. Written next to the store by the data refresh, one "old ID, tab, new ID" per line.
  */
+@Slf4j
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class MovedStations {
 
@@ -59,6 +62,20 @@ final class MovedStations {
                 .min(byDistance);
         return sameName.isPresent() ? sameName
                 : near.stream().filter(station -> old.metersTo(station) <= SAME_SPOT_METERS).min(byDistance);
+    }
+
+    /**
+     * The moved stations written with the store. Empty if they can't be read: then only old links and a city's stations
+     * that have moved are not found, which must not keep the app from starting.
+     */
+    static Map<String, String> readBeside(Path storeFile) {
+        Path file = storeFile.resolveSibling(FILE_NAME);
+        try {
+            return read(file);
+        } catch (UncheckedIOException e) {
+            log.warn("Stations whose ID has changed won't be found by the old one: {} can't be read", file, e);
+            return Map.of();
+        }
     }
 
     static Map<String, String> read(Path file) {

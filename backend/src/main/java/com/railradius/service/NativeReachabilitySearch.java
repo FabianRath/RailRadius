@@ -31,9 +31,9 @@ public class NativeReachabilitySearch {
     private final NativeEngine engine;
     // The searches run at once, whose scratches the engine keeps
     private final int permits;
-    // The timetables of the store searched last, as of its day; a load or a new day replaces them
+    // The timetables of the graph searched last, as of its day; a load or a new day replaces them
     private final Map<TimetableKey, NativeEngine.Timetable> timetables = new HashMap<>();
-    private TimetableStore builtFrom;
+    private ServedGraph builtFrom;
     private int builtForEpochDay;
 
     private record TimetableKey(NetworkMode mode, SearchHorizon horizon) {}
@@ -57,13 +57,14 @@ public class NativeReachabilitySearch {
     @EventListener(ApplicationReadyEvent.class)
     public synchronized void prepareDefaultTimetable() {
         if (!graph.isDataLoaded()) return;
-        timetable(graph.served().store(), new TimetableKey(NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS),
+        timetable(graph.served(), new TimetableKey(NetworkMode.LIVE, SearchHorizon.FOUR_WEEKS),
                 graph.todayEpochDay());
     }
 
     /**
-     * Per station the path with the fewest transfers among the journeys within the options' limit; the start station
-     * has an empty path. After each round, roundPaths gets the paths that round found, by station (never the start).
+     * Per station the path with the fewest transfers among the journeys within the options' limit; the start has an
+     * empty path. From a city (#423) journeys begin at any of its stations, and none ends at one. After each round,
+     * roundPaths gets the paths that round found, by station (never the start or a city's stations).
      *
      * @throws SearchRefusal if the search runs past its deadline; it returns nothing then
      * @throws IllegalArgumentException for a mode without times: {@link NetworkReachSearch} searches that
@@ -77,7 +78,7 @@ public class NativeReachabilitySearch {
         int todayEpochDay = graph.todayEpochDay();
         ServedGraph served = graph.served();
         TimetableStore store = served.store();
-        try (NativeEngine.Search search = start(store, options, todayEpochDay, deadline)) {
+        try (NativeEngine.Search search = start(served, options, todayEpochDay, deadline)) {
             for (int round = 0; ; round++) {
                 int added = search.nextRound();
                 if (added == NativeEngine.NO_ROUND) break;
@@ -99,34 +100,36 @@ public class NativeReachabilitySearch {
     }
 
     /** Starts the search on its timetable, while no other call replaces that. */
-    private synchronized NativeEngine.Search start(TimetableStore store, SearchOptions options, int todayEpochDay,
+    private synchronized NativeEngine.Search start(ServedGraph served, SearchOptions options, int todayEpochDay,
                                                    Duration deadline) {
         NativeEngine.Timetable timetable =
-                timetable(store, new TimetableKey(options.mode(), options.horizon()), todayEpochDay);
-        int startIndex = store.stations().indexOf(options.startId()).orElse(NativeEngine.NO_START);
+                timetable(served, new TimetableKey(options.mode(), options.horizon()), todayEpochDay);
+        int startIndex = served.cities().startIndex(options.startId(), served.store().stations())
+                .orElse(NativeEngine.NO_START);
         return engine.start(timetable, startIndex, options, deadline, permits);
     }
 
     /**
-     * The store's timetable for the day, built first if there is none yet. Those of another store or day are let go of;
+     * The graph's timetable for the day, built first if there is none yet. Those of another graph or day are let go of;
      * the searches running on them keep them until they end.
      */
-    private NativeEngine.Timetable timetable(TimetableStore store, TimetableKey wanted, int todayEpochDay) {
-        if (store != builtFrom || todayEpochDay != builtForEpochDay) {
+    private NativeEngine.Timetable timetable(ServedGraph served, TimetableKey wanted, int todayEpochDay) {
+        if (served != builtFrom || todayEpochDay != builtForEpochDay) {
             freeTimetables();
-            builtFrom = store;
+            builtFrom = served;
             builtForEpochDay = todayEpochDay;
         }
         return timetables.computeIfAbsent(wanted, key -> {
             long startNanos = System.nanoTime();
-            NativeEngine.Timetable built = engine.timetable(store, key.mode(), key.horizon(), todayEpochDay);
+            NativeEngine.Timetable built = engine.timetable(served.store(), served.cities(), key.mode(), key.horizon(),
+                    todayEpochDay);
             log.info("Built the {} {} timetable in {} ms", key.mode(), key.horizon(), millisSince(startNanos));
             return built;
         });
     }
 
     /**
-     * Lets go of the timetables' native memory and of the store they were built from; the next search builds its
+     * Lets go of the timetables' native memory and of the graph they were built from; the next search builds its
      * timetable again. Public so that a call goes through {@code @Async}'s proxy to the bean.
      */
     public synchronized void freeTimetables() {

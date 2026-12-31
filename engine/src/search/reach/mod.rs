@@ -17,6 +17,7 @@ use std::sync::atomic::{AtomicU8, AtomicU64, Ordering::Relaxed};
 use super::common::{PART_TRIPS, bits_of};
 use super::lists::trip_of;
 use super::pool::{Pool, lock};
+use super::starts::Starts;
 use super::timetable::Timetable;
 use leads::Leading;
 use ride::{ByLane, NO_PIECE, Part, Piece};
@@ -165,7 +166,7 @@ impl Reach {
         reach
     }
 
-    pub fn run(&mut self, table: &Timetable, pool: &mut Pool, start: usize, limits: &Limits, max_transfers: usize) {
+    pub fn run(&mut self, table: &Timetable, pool: &mut Pool, starts: &Starts, limits: &Limits, max_transfers: usize) {
         self.days.start_search(table);
         self.last.first.resize(table.ridden_trips, NO_PIECE);
         self.leading.limited = false;
@@ -177,20 +178,20 @@ impl Reach {
         self.round_cuts.clear();
         self.round_cuts.push(0);
         self.found_in.iter_mut().for_each(|round| *round.get_mut() = NOT_FOUND);
-        *self.found_in[start].get_mut() = 0;
+        starts.stations().for_each(|start| *self.found_in[start].get_mut() = 0);
         self.departure_open.iter_mut().for_each(|open| *open.get_mut() = u64::MAX);
         for round in 0..=max_transfers {
             let lanes = if round == 0 {
                 let cut = self.add_cuts(1);
-                self.cuts[cut].catches.extend(table.departures.range(start).map(|position| {
+                self.cuts[cut].catches.extend(table.first_departures(starts).map(|position| {
                     let days = table.first_days(trip_of(table.departures.place(position)));
                     Catch { position: position as u32, days }
                 }));
                 1
             } else {
-                self.catch_round(table, pool, start, limits, round, max_transfers - round)
+                self.catch_round(table, pool, starts, limits, round, max_transfers - round)
             };
-            self.ride_and_settle(table, pool, start, round, lanes);
+            self.ride_and_settle(table, pool, starts, round, lanes);
             // Nothing can be caught from nothing
             if self.parts.iter().all(|part| part.rows_of_last().is_empty()) {
                 break;
@@ -202,7 +203,7 @@ impl Reach {
     /// after many trips only looks at the departures that lead on, twice: first at those that lead directly to a
     /// station not found, which tells what the round finds, then at those that lead on to what is still not found after
     /// it.
-    fn catch_round(&mut self, table: &Timetable, pool: &mut Pool, start: usize, limits: &Limits, round: usize,
+    fn catch_round(&mut self, table: &Timetable, pool: &mut Pool, starts: &Starts, limits: &Limits, round: usize,
                    rides_after: usize) -> usize {
         let limited_before = self.leading.limited;
         if !limited_before {
@@ -211,7 +212,7 @@ impl Reach {
             if !self.leading.limited {
                 return self.board_stations(table, pool, limits, round, Pass::All);
             }
-            self.count_rides_to(table, pool, start, 0);
+            self.count_rides_to(table, pool, starts, 0);
             self.find_useful(table, pool, 0);
             std::mem::swap(&mut self.leading.useful_until, &mut self.leading.direct_until);
         }
@@ -222,7 +223,7 @@ impl Reach {
             return lanes;
         }
         self.find_stations(table, pool, round);
-        self.count_rides_to(table, pool, start, rides_after);
+        self.count_rides_to(table, pool, starts, rides_after);
         self.find_useful(table, pool, 0);
         self.leading.next_direct_until.clone_from(&self.leading.useful_until);
         if round >= FIRST_ROUND_BY_TIME {

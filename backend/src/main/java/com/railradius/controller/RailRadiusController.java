@@ -3,7 +3,9 @@ package com.railradius.controller;
 import com.railradius.config.AdminAccess;
 import com.railradius.dto.BrowserDataInfo;
 import com.railradius.dto.BrowserSearchReport;
+import com.railradius.dto.CityStation;
 import com.railradius.dto.Coverage;
+import com.railradius.dto.LinkedStation;
 import com.railradius.dto.ReachableStation;
 import com.railradius.dto.RideListJourneyRequest;
 import com.railradius.dto.StationSearchResult;
@@ -221,15 +223,25 @@ public class RailRadiusController {
                         station.getLatitude(),
                         station.getLongitude(),
                         station.getCountry(),
-                        transitGraph.stoppingTripCount(station.getId(), networkMode)
+                        transitGraph.stoppingTripCount(station.getId(), networkMode),
+                        cityStations(station.getId())
                 ))
                 .toList();
     }
 
+    /** Null for a station: only a city that is one start has any (#423). */
+    private List<CityStation> cityStations(String id) {
+        return transitGraph.cityStations(id).map(stations -> stations.stream()
+                .map(station -> new CityStation(station.getId(), station.getName(), station.getLatitude(),
+                        station.getLongitude(), station.getCountry()))
+                .toList()).orElse(null);
+    }
+
     /** An ID its feed has changed since gives the station it stands for now, whose ID the page goes on with (#424). */
     @GetMapping("/stations/{id}")
-    public ResponseEntity<Station> getStation(@PathVariable String id) {
-        return ResponseEntity.of(linkedStations.find(id));
+    public ResponseEntity<LinkedStation> getStation(@PathVariable String id) {
+        return ResponseEntity.of(linkedStations.find(id)
+                .map(station -> new LinkedStation(station, cityStations(station.getId()))));
     }
 
     /** Why a search from the station may find nothing (#401): its trains have all run; 404 for an unknown one. */

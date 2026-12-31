@@ -135,3 +135,11 @@ test('the arrow keys walk the results and go around the ends', () => {
 test('one character is enough to search where one can be a whole name', () => {
     assert.deepEqual(['津', '堺', 'a', 'ab', ''].map(isSearchable), [true, true, false, true, false]);
 });
+
+test('a city is meant by its name, also where a station of it has the same name (#423)', () => {
+    const main = station('china:1', 'Beijingxi', 39.90, 116.32, 423);
+    const namesake = station('china:2', 'Beijing', 39.90, 116.42, 158);
+    const city = { ...station('city:beijing', 'Beijing', 39.90, 116.32, 1376), cityStations: [main, namesake] };
+    assert.equal(matchOf('beijing', city, main, namesake), city);
+    assert.equal(matchOf('Beijingxi', main), main);
+});

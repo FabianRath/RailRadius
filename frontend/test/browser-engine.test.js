@@ -59,7 +59,7 @@ test('a search ends as soon as a helper of the engine stops, and the server gets
     engine.onmessage({ data: { id: engine.message.id, type: 'done', result: { engineVersion: 'e1', stations } } });
     await settled();
 
-    const search = searchInBrowser({ stationId: 'a' }, () => {});
+    const search = searchInBrowser({ id: 'a' }, { stationId: 'a' }, () => {});
     helper.postMessage('RuntimeError: memory access out of bounds');
 
     await assert.rejects(search, /The browser engine was stopped/);

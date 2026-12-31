@@ -3,7 +3,7 @@
 // MapLibre. Alpha Central reaches Beta City with one change (backend/src/test/resources/gtfs-mini/README.md).
 import { expect, test } from '@playwright/test';
 import {
-    DESTINATION, engineLoaded, expectMap, expectStationsReached, holdBack, JOURNEY_URL, openForm,
+    DESTINATION, engineLoaded, expectMap, expectStationsReached, holdBack, JOURNEY_URL, MAP_HOST, openForm,
     openJourneyToDestination, openPage, searchFromStart, searchOnServer, START_ID, START_NAME, STREAM_PATH,
     watchSearches
 } from './helpers.js';
@@ -525,9 +525,6 @@ test('a visitor over the search limit reads how long to wait', async ({ page }) 
     await expect(page.locator('#statusMessage')).toContainText('try again in 42 s');
 });
 
-// The map's style, tiles and fonts
-const MAP_HOST = 'https://tiles.openfreemap.org/**';
-
 /** The list that opened by itself holds the destination, whose journey opens. */
 async function expectListedJourney(page) {
     await expect(page.locator('#mapNotice')).toBeVisible();
@@ -538,7 +535,7 @@ async function expectListedJourney(page) {
 test('with the map host blocked, a shared link lists what it reaches and opens a journey', async ({ page }) => {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.route(MAP_HOST, route => route.abort());
+    await page.route(`${MAP_HOST}/**`, route => route.abort());
 
     await openForm(page, `/?from=${START_ID}&transfers=2`);
 

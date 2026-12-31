@@ -28,6 +28,9 @@ pub struct Columns {
     pub check_in_minutes: Vec<u8>,
     // Departures with check-in
     pub check_in: Vec<u64>,
+    // Where each city's stations start, one more for the end, and all cities' stations
+    pub city_start: Vec<i32>,
+    pub city_stations: Vec<i32>,
     // The first trip of each run of a feed's trips, and the epoch day its timetable ends on
     pub feed_first_trip: Vec<i32>,
     pub feed_last_day: Vec<i32>,
@@ -126,6 +129,13 @@ impl Source for ColumnsSource<'_> {
 
     fn check_in_minutes(&self, station: usize) -> u8 {
         self.columns.check_in_minutes.get(station).copied().unwrap_or(0)
+    }
+
+    fn cities(&self) -> impl Iterator<Item = Vec<u32>> {
+        let Columns { city_start, city_stations, .. } = self.columns;
+        city_start.windows(2).map(|ends| {
+            city_stations[ends[0] as usize..ends[1] as usize].iter().map(|&station| station as u32).collect()
+        })
     }
 
     fn day_patterns(&self) -> impl Iterator<Item = ServiceDays> {

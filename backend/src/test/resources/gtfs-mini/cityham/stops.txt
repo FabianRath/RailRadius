@@ -1,0 +1,8 @@
+stop_id,stop_name,stop_lat,stop_lon
+C1,Cityham North,20.1000,10.0000
+C2,Cityham South,20.0000,10.0000
+C3,Cityham Harbour,20.0500,10.0800
+D1,Dale,21.0000,10.0000
+D2,Elm,21.0000,11.0000
+D3,Fen,22.0000,10.0000
+D4,Glen,22.0000,11.0000

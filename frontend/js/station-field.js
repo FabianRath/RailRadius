@@ -3,7 +3,7 @@
 import {
     closeOnOutsideClick, listboxHtml, markedOption, markOption, onComboboxKey, optionHtml, showList
 } from './combobox.js';
-import { escapeHtml, selectForMouse } from './util.js';
+import { escapeHtml, isTouchScreen, selectForMouse } from './util.js';
 import { t } from './i18n.js';
 
 const SUGGESTIONS = 20;
@@ -39,7 +39,10 @@ export function initStationField({ input, results }, { matches, describe, pick }
     function chooseMarked() {
         const marked = markedOption(results);
         const position = marked ? Number(marked.dataset.position) : matches(input.value, 1)[0];
-        if (position !== undefined) choose(position);
+        if (position === undefined) return;
+        choose(position);
+        // The keyboard of a phone stays open as long as the field has the focus, over the view that shows the station
+        if (isTouchScreen()) input.blur();
     }
 
     input.addEventListener('input', () => {

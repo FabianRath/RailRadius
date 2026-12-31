@@ -10,6 +10,7 @@ use super::{Limits, NOT_FOUND, Reach, raise};
 use crate::search::common::PART_TRIPS;
 use crate::search::lists::{stop_of, trip_of};
 use crate::search::pool::{Pool, lock};
+use crate::search::starts::Starts;
 use crate::search::timetable::{NOT_LEFT, Timetable};
 use crate::search::window::day_shifts;
 use crate::time::SECONDS_PER_DAY;
@@ -63,7 +64,7 @@ struct Leads<'a> {
 impl Reach {
     /// Per station with how many rides more, up to this many, a station not found yet can be reached, by the stop
     /// sequences alone: 0 where it is one itself, FAR where it takes more.
-    pub fn count_rides_to(&mut self, table: &Timetable, pool: &mut Pool, start: usize, rides: usize) {
+    pub fn count_rides_to(&mut self, table: &Timetable, pool: &mut Pool, starts: &Starts, rides: usize) {
         self.leading.rides_to.clear();
         self.leading.rides_to.extend(self.found_in.iter_mut().map(|round| {
             AtomicU8::new(if *round.get_mut() == NOT_FOUND { 0 } else { FAR })
@@ -76,8 +77,8 @@ impl Reach {
                 for &station in table.sequence_station[stops].iter().rev() {
                     let index = (station & !NOT_LEFT) as usize;
                     let known = rides_to[index].load(Relaxed);
-                    // Nobody changes at the start, so no way leads through it
-                    if leads_on && known == FAR && index != start {
+                    // Nobody changes at a start, so no way leads through it
+                    if leads_on && known == FAR && !starts.contains(index) {
                         rides_to[index].store(ride, Relaxed);
                         is_new.store(true, Relaxed);
                     }
@@ -317,7 +318,7 @@ mod tests {
         for (found_in, round) in reach.found_in.iter_mut().zip([1, 0, NOT_FOUND]) {
             *found_in.get_mut() = round;
         }
-        reach.count_rides_to(&table, &mut pool, 1, 2);
+        reach.count_rides_to(&table, &mut pool, &table.starts(1), 2);
         let rides_to: Vec<u8> = reach.leading.rides_to.iter().map(|rides| rides.load(Relaxed)).collect();
         assert_eq!(rides_to, [FAR, FAR, 0]);
     }

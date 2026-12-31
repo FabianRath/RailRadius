@@ -13,6 +13,10 @@ const OPENING_STATIONS = 200;
 const OPENING_TOLERANCE = 0.25;
 
 const STATION_PARAM = 'from';
+const VIEW_PARAM = 'view';
+const WHOLE_VIEW = 'whole';
+// The query, without its "?", of the page at the whole network
+export const WHOLE_QUERY = `${VIEW_PARAM}=${WHOLE_VIEW}`;
 // A country linked to another weighs far more against sharing its colour than one a country further away
 const NEIGHBOUR_WEIGHT = 1000;
 const SECOND_NEIGHBOUR_WEIGHT = 10;
@@ -23,14 +27,22 @@ export function clampLinksAway(value) {
 }
 
 /** The answer of /api/graph as the page's network: the stations as objects, the links with degrees and neighbours. */
-export function parseGraph({ stations, links }) {
+export function parseGraph({ stations, links, version }) {
     const edges = Int32Array.from(links);
     const degrees = degreesOf(stations.length, edges);
     return {
         stations: stations.map(([id, name, country]) => ({ id, name, country })),
         indexOfId: new Map(stations.map(([id], index) => [id, index])),
-        edges, degrees, adjacency: adjacencyOf(degrees, edges),
+        edges, degrees, adjacency: adjacencyOf(degrees, edges), version,
     };
+}
+
+/**
+ * The positions of /api/graph/layout's answer, or null if they belong to another graph than the page's, as after a
+ * reload of the timetables.
+ */
+export function layoutPositions({ graph, positions }, version, stationCount) {
+    return graph === version && positions.length === 2 * stationCount ? Float32Array.from(positions) : null;
 }
 
 /**
@@ -56,6 +68,11 @@ export function openingStation({ stations, degrees, adjacency }, country) {
 /** The station the address asks for, or null. */
 export function stationOfAddress(search) {
     return new URLSearchParams(search).get(STATION_PARAM) || null;
+}
+
+/** Whether the address asks for the whole network. */
+export function asksForWhole(search) {
+    return new URLSearchParams(search).get(VIEW_PARAM) === WHOLE_VIEW;
 }
 
 /** The query, without its "?", of the page at a station; stop IDs are full of colons, which it may hold as they are. */
@@ -125,6 +142,20 @@ export function countriesShown(stations, nodes, colourOf, otherColour) {
     return [...counts]
         .map(([country, count]) => ({ country, count, colour: colourOf.get(country) ?? otherColour }))
         .sort((a, b) => b.count - a.count || String(a.country).localeCompare(String(b.country)));
+}
+
+/**
+ * The legend's `entries`, most stations first, cut to the `limit` largest and the rest, with the stations of the rest
+ * and how many countries they are (an entry of an unknown country is none). A rest of one is shown as it is.
+ */
+export function shortLegend(entries, limit) {
+    if (entries.length <= limit + 1) return { top: entries, rest: [], restCountries: 0, restStations: 0 };
+    const rest = entries.slice(limit);
+    return {
+        top: entries.slice(0, limit), rest,
+        restCountries: rest.filter(entry => entry.country !== null).length,
+        restStations: rest.reduce((sum, entry) => sum + entry.count, 0),
+    };
 }
 
 /**

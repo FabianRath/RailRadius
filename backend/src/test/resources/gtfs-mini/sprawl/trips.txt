@@ -1,0 +1,9 @@
+route_id,service_id,trip_id,trip_headsign
+R,ALL,SP1,Xfield Four
+R,ALL,SP2,Yford Three
+R,ALL,SP3,Zell
+R,ALL,SP4,Upton Three
+R,ALL,SP5,Upton Three
+R,ALL,SP6,Quay Three
+R,ALL,SP7,Xfield Four
+R,ALL,SP8,Yford Three

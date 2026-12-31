@@ -32,6 +32,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * The public answers that go over every station: built once per served graph, as they change only with it, and not
@@ -117,7 +118,9 @@ public class ServedSummaries {
         Station station = served.station(stationId);
         if (station == null) return Optional.empty();
         int today = transitGraph.todayEpochDay();
-        OptionalInt lastDay = TimetableEnds.from(served, stationId, mode, today);
+        // Of a city the last of its stations' (#423)
+        OptionalInt lastDay = served.startStationIds(stationId).stream()
+                .flatMapToInt(id -> TimetableEnds.from(served, id, mode, today).stream()).max();
         if (lastDay.isEmpty() || lastDay.getAsInt() >= today) return Optional.of(new TimetableEnd());
         Integer countryLastDay = current().countryLastDays().get(mode).get(station.getCountry());
         boolean countryEnded = countryLastDay != null && countryLastDay < today;
@@ -176,14 +179,15 @@ public class ServedSummaries {
     }
 
     /**
-     * The station's region if the version is that of its current {@link #stationLabels(String)}; empty for any other
-     * version, an unknown station, and until the served graph's summaries are built, as a search doesn't wait for that.
+     * The station's or city's region if the version is that of its current {@link #stationLabels(String)}; empty for any
+     * other version, an unknown station, and until the served graph's summaries are built, as a search doesn't wait for
+     * that.
      */
     public Optional<String> labelledRegion(String stationId, String labelsVersion) {
         Summaries known = summaries;
         ServedGraph served = transitGraph.served();
         if (known == null || known.graph().get() != served) return Optional.empty();
-        if (!served.stations().containsKey(stationId)) return Optional.empty();
+        if (!served.stations().containsKey(served.startStationIds(stationId).getFirst())) return Optional.empty();
         String region = StoreRegion.regionOf(served, stationId);
         JsonFile labels = known.regionLabels().get(region);
         return labels != null && labels.version().equals(labelsVersion) ? Optional.of(region) : Optional.empty();
@@ -221,17 +225,20 @@ public class ServedSummaries {
         // Built from the graph served now; should a reload replace it meanwhile, the next call builds again
         long startMs = System.currentTimeMillis();
         StationNameLocalizer localizer = nameLocalizer.get();
+        // The cities (#423) are named with the timetables' stations, as every mode can start from them
+        List<Station> timetabled = Stream.concat(graph.stations().values().stream(),
+                graph.cities().all().stream().map(City::place)).toList();
         Collection<Station> untimed = graph.lines().addedStations();
         Map<String, JsonFile> stationNames = new HashMap<>();
         Map<String, JsonFile> untimedNames = new HashMap<>();
         for (String language : localizer.languages()) {
-            stationNames.put(language, stationNamesFile(graph.stations().values(), localizer, language));
+            stationNames.put(language, stationNamesFile(timetabled, localizer, language));
             untimedNames.put(language, stationNamesFile(untimed, localizer, language));
         }
         Summaries built = new Summaries(new WeakReference<>(graph), TransitGraph.statsOf(graph),
                 CoverageService.lastDays(graph, transitGraph.todayEpochDay()),
                 regionLabels(graph, StationLabels.of(graph)), Map.copyOf(stationNames),
-                stationNamesFile(graph.stations().values(), localizer, ROMANIZED_ONLY), Map.copyOf(untimedNames),
+                stationNamesFile(timetabled, localizer, ROMANIZED_ONLY), Map.copyOf(untimedNames),
                 stationNamesFile(untimed, localizer, ROMANIZED_ONLY));
         summaries = built;
         log.info("Served summaries built in {} ms", System.currentTimeMillis() - startMs);

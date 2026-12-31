@@ -18,10 +18,12 @@
     <link rel="modulepreload" href="js/page-address.js">
     <link rel="modulepreload" href="js/page-switch.js">
     <link rel="modulepreload" href="js/station-carry.js">
+    <link rel="modulepreload" href="js/city-rules.js">
     <link rel="modulepreload" href="js/combobox.js">
     <link rel="modulepreload" href="js/server-status.js">
     <link rel="modulepreload" href="js/map.js">
     <link rel="modulepreload" href="js/map-loading.js">
+    <link rel="modulepreload" href="js/map-glyphs.js">
     <link rel="modulepreload" href="js/map-base.js">
     <link rel="modulepreload" href="js/map-popups.js">
     <link rel="modulepreload" href="js/map-stations.js">
@@ -437,6 +439,11 @@
                         <span class="board-count-unit" id="graphCountUnit" data-i18n="board.stations">stations</span>
                     </span>
                 </div>
+
+                <!-- Offered once the server is known to have the positions (graph-whole.js) -->
+                <button type="button" class="board-go" id="graphWhole" data-i18n="graph.whole" hidden>
+                    Whole network
+                </button>
             </header>
 
             <main class="board-main graph-view">

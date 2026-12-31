@@ -41,6 +41,8 @@ pub trait Source {
     fn change_minutes(&self, station: usize) -> u8;
     /// Those onto its departures with check-in ([`StopBits::check_in`]), 0 without any.
     fn check_in_minutes(&self, station: usize) -> u8;
+    /// The stations of each city that a search can start from as a whole.
+    fn cities(&self) -> impl Iterator<Item = Vec<u32>>;
     /// The days of each day pattern.
     fn day_patterns(&self) -> impl Iterator<Item = ServiceDays>;
     /// The trips by feed: the first one of each run of a feed's trips, and the epoch day its timetable ends on.
@@ -210,6 +212,7 @@ pub fn build(source: &impl Source, today: i32, mode: Mode, horizon: Horizon) -> 
     table.today = today;
     table.change_minutes = (0..source.station_count()).map(|station| source.change_minutes(station)).collect();
     table.check_in_minutes = (0..source.station_count()).map(|station| source.check_in_minutes(station)).collect();
+    table.cities = source.cities().collect();
     table.day_moves = DayMoves::new(horizon, today);
     let last_date = today + (horizon.days_ahead() + LONGEST_DAY_SHIFT) as i32;
     table.clock_changes = clock_change_days(today - PAST_DAYS..last_date).map(|day| day - today).collect();
