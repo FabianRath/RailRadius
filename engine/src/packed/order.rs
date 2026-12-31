@@ -35,7 +35,7 @@ pub fn packed(mut c: Timetable) -> Result<Timetable, String> {
 }
 
 /// Each sequence's feed: the source that most of its stations' IDs begin with, numbered from 0 without gaps.
-fn feeds(c: &Timetable) -> Vec<u16> {
+pub fn feeds(c: &Timetable) -> Vec<u16> {
     let source = |id: &Vec<u8>| id.iter().position(|&byte| byte == b':').map_or(0, |colon| colon);
     let mut sources: Vec<&[u8]> = c.ids.iter().map(|id| &id[..source(id)]).collect();
     sources.sort_unstable();

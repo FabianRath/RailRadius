@@ -242,3 +242,14 @@ export async function unpack(unpackerBytes, packed, options = {}) {
     helpers.end();
   }
 }
+
+/**
+ * The newer timetable file of an older one (both Uint8Arrays) and an update from it, with the bytes of unpack.wasm.
+ * Throws for any other file than the one the update was made from. Check the update's hash first, as for unpack.
+ */
+export async function update(unpackerBytes, older, changes) {
+  const { wasm, memory, host } = await instantiate(unpackerBytes, 1, {});
+  const { call, pass } = callsOf(wasm, memory, host);
+  call('update', ...pass(older), ...pass(changes));
+  return new Uint8Array(memory.buffer, wasm.output_ptr(), wasm.output_len()).slice();
+}

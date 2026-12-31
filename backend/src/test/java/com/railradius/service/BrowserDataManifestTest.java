@@ -3,6 +3,7 @@ package com.railradius.service;
 import com.railradius.dto.BrowserDataInfo;
 import com.railradius.dto.BrowserDataPacked;
 import com.railradius.dto.BrowserDataRegion;
+import com.railradius.dto.BrowserDataUpdate;
 import com.railradius.util.ContentVersion;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -13,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.LocalDate;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -42,11 +44,11 @@ class BrowserDataManifestTest {
             assertThat(region.getPath()).isEqualTo("/api/browser-data/" + published.version() + ".bin");
             assertThat(region.getSizeBytes()).isEqualTo(published.sizeBytes());
             assertThat(region.getBounds()).isEqualTo(published.bounds());
-            String packedPath = "/api/browser-data/" + published.packed().version() + ".pack";
+            String packedPath = "/api/browser-data/" + published.packed().packed().version() + ".pack";
             assertThat(region.getPacked())
-                    .isEqualTo(new BrowserDataPacked(packedPath, published.packed().sizeBytes()));
-            assertThat(manifest(store, graph).packedFile(published.packed().version()))
-                    .contains(published.packed().file());
+                    .isEqualTo(new BrowserDataPacked(packedPath, published.packed().packed().sizeBytes(), List.of()));
+            assertThat(manifest(store, graph).packedFile(published.packed().packed().version()))
+                    .contains(published.packed().packed().file());
         }
         assertThat(info.getEngineVersion()).isEqualTo(ContentVersion.of(ENGINE));
         assertThat(info.getToday()).isEqualTo(LocalDate.ofEpochDay(graph.todayEpochDay()).toString());
@@ -56,6 +58,23 @@ class BrowserDataManifestTest {
         assertThat(info.getVersion()).isEqualTo(europe.getVersion());
         assertThat(info.getPath()).isEqualTo(europe.getPath());
         assertThat(info.getSizeBytes()).isEqualTo(europe.getSizeBytes());
+    }
+
+    @Test
+    void namesAnUpdateFromEachVersionPublishedBefore() throws IOException {
+        TransitGraph graph = GtfsTestFixtures.load(tempDir.resolve("load"), "alpha");
+        BrowserDataStore store = builtStore(graph);
+        String before = store.current().getFirst().version();
+        writeEngine(ENGINE, 1);
+        GtfsTestFixtures.dataService(tempDir.resolve("reload"), graph, "alpha", "beta").loadFromFiles();
+        store.buildServed();
+
+        BrowserDataPacked packed = manifest(store, graph).current().orElseThrow().getRegions().getFirst().getPacked();
+
+        assertThat(packed.getUpdates()).extracting(BrowserDataUpdate::getFrom).containsExactly(before);
+        String path = packed.getUpdates().getFirst().getPath();
+        assertThat(path).matches("/api/browser-data/[0-9a-f]{16}\\.update");
+        assertThat(manifest(store, graph).updateFile(path.replaceAll(".*/|\\.update", ""))).isPresent();
     }
 
     @Test

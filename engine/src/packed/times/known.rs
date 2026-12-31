@@ -47,6 +47,15 @@ pub(super) struct Trip {
 #[repr(align(64))]
 pub(super) struct Lasts(pub(super) [u64; 8]);
 
+// A departure names its trip in 20 bits
+const MOST_TRIPS: usize = (1 << 20) - 1;
+
+/// Whether an open table of so many places has room to spare with so many taken: one that fills up is searched ever
+/// longer. The sizes the packer asks for leave a fifth free.
+fn is_roomy(taken: usize, places: usize) -> bool {
+    taken < places - places / 8
+}
+
 /// What was coded so far: the trips in the coding order, with their times.
 pub(super) struct Known<'a> {
     pub(super) net: &'a Net<'a>,
@@ -68,6 +77,8 @@ pub(super) struct Known<'a> {
     pub(super) before_leg: Vec<u32>,
     /// When trains leave on the legs that some sequence begins with.
     pub(super) leaving: Vec<Vec<u64>>,
+    /// And the gone trips of an update that begin there.
+    pub(super) gone_leaving: Vec<Vec<u64>>,
     pub(super) begins: Vec<u32>,
     /// Each station's position, km east and north, how many sequences stop there, in powers of 2.
     pub(super) positions: Vec<(f32, f32)>,
@@ -99,7 +110,7 @@ impl<'a> Known<'a> {
             net, trips: Vec::new(), offsets: Vec::new(), starts: vec![0], by_times: zeros(1 << profile_bits),
             departures: zeros(1 << departure_bits), noted: 0, coded: vec![(0, 0); net.sequences.len()],
             lasts: vec![Lasts([0; 8]); net.place_count], of_leg: zeros(legs), before_leg: zeros(legs),
-            leaving: vec![Vec::new(); legs], begins, positions, size,
+            leaving: vec![Vec::new(); legs], gone_leaving: vec![Vec::new(); legs], begins, positions, size,
             patterns: vec![(4, 5); 1 << PATTERN_BITS], typical: zeros(256 * LENGTHS),
         }
     }
@@ -117,7 +128,7 @@ impl<'a> Known<'a> {
             if self.profile(number) == offsets { return number; }
             slot = (slot + 1) % self.by_times.len();
         }
-        assert!(self.starts.len() < self.by_times.len(), "The packed file is damaged");
+        assert!(is_roomy(self.starts.len(), self.by_times.len()), "The packed file is damaged");
         self.offsets.extend_from_slice(offsets);
         self.starts.push(self.offsets.len());
         self.by_times[slot] = self.starts.len() as u32 - 1;
@@ -146,6 +157,7 @@ impl<'a> Known<'a> {
     pub(super) fn add(&mut self, base: i32, offsets: &[i32], sequence: u32, slots: &[u32]) -> u32 {
         let profile = self.number(offsets);
         let number = self.trips.len() as u32;
+        assert!(self.trips.len() < MOST_TRIPS, "The packed file is damaged");
         self.trips.push(Trip { base, profile, sequence });
         for (i, &leg) in self.net.legs_of(sequence).iter().enumerate() {
             let time = base + offsets[2 * i + 1];
@@ -153,7 +165,7 @@ impl<'a> Known<'a> {
             let mut slot = slots[i] as usize;
             if slot == KNOWN { continue; }
             self.noted += 1;
-            assert!(self.noted < self.departures.len(), "The packed file is damaged");
+            assert!(is_roomy(self.noted, self.departures.len()), "The packed file is damaged");
             // Another leg of this trip may have come to stand there
             while self.departures[slot] != 0 { slot = (slot + 1) % self.departures.len(); }
             self.departures[slot] = hash(leg, time as u32) >> 20 << 20 | (number + 1);

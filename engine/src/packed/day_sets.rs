@@ -161,7 +161,7 @@ pub struct Teller {
     before: Vec<Set>, // each feed's pattern told last
     followed: Vec<Followed>, // by the hash of what was before
     learn_from: [u32; 4],
-    choice: Choice<12>,
+    choice: Choice<13>,
     weeks_known: Vec<u32>,
     traits: Vec<u16>,
 }
@@ -181,9 +181,13 @@ impl Teller {
         }
     }
 
-    /// A pattern not met before; truth is its days when packing.
+    /// A pattern not met before; truth is its days when packing. `older` is, in an update, the days the trip had
+    /// before, and the day after the last one of its feed then.
     pub fn tell<B: Bits>(
-        &mut self, m: &mut Model<B>, around: &Around, patterns: &Patterns, lists: [&[u16]; 3], truth: &[u64],
+        &mut self, m: &mut Model<B>, around: &Around, patterns: &Patterns, lists: [&[u16]; 3], older: Option<(
+            &[u64],
+            usize,
+        )>, truth: &[u64],
     ) -> Set {
         let feed = around.feed;
         let start = self.first_day / WEEK;
@@ -193,6 +197,9 @@ impl Teller {
         ).unwrap_or(99);
         let before_start =
             (start..start + 40).find(|&week| week_from(&self.before[feed], week * WEEK) != 0).unwrap_or(99);
+        let older_start = older.map_or(98, |(days, _)| {
+            (start..start + 40).find(|&week| week_from(days, week * WEEK) != 0).unwrap_or(99)
+        });
         let line = context!(around.first.min(around.last), around.first.max(around.last));
         let state = u32::from(around.same.is_empty()) | u32::from(around.near.is_empty()) << 1 | around.left << 2;
         let contexts = [
@@ -203,10 +210,12 @@ impl Teller {
             context!(feed, before_start),
             context!(around.first),
             context!(around.last),
-            context!(around.sequence),
+            context!(around.sequence), context!(older_start), context!(feed, older_start),
         ];
         let start = start + m.number(FIRST_WEEK, (truth_start - start) as u32, &contexts, state & 3) as usize;
         let mut set = vec![0u64; (self.weeks * WEEK).div_ceil(64)];
+        // How many weeks were not as before
+        let mut strays = 0u32;
         let mut history = 0u32; // whether the last weeks were as expected
         for week in start..self.weeks {
             let monday = week * WEEK;
@@ -226,6 +235,12 @@ impl Teller {
             }
             guess &= !same;
             if monday < self.first_day { guess = guess >> (self.first_day - monday) << (self.first_day - monday); }
+            // In an update the days it had before, and after their end as expected
+            let as_before = older.map(|(days, end)| {
+                let inside = WHOLE_WEEK & !(WHOLE_WEEK << end.saturating_sub(monday).min(WEEK));
+                let kind = if inside == WHOLE_WEEK { 1 } else if inside == 0 { 2 } else { 3 };
+                (week_from(days, monday) & inside | guess & !inside, kind)
+            });
             let over = truth.len() <= monday / 64 || word_from(truth, monday) == 0
                 && truth.iter().skip(monday / 64 + 1).all(|&word| word == 0);
             let truth = week_from(truth, monday);
@@ -251,7 +266,8 @@ impl Teller {
                 let seen = keys.map(|key| self.followed[key as usize >> (32 - FOLLOWED_BITS)].of(key));
                 self.weeks_known.clear();
                 let first_seen = seen.iter().flatten().filter(|&&(_, times)| times > 0).map(|&(week, _)| week);
-                for other in [guess, last].into_iter().chain(like).chain(first_seen).chain([0, second, above & !same]) {
+                for other in as_before.map(|(week, _)| week).into_iter().chain([guess, last]).chain(like)
+                    .chain(first_seen).chain([0, second, above & !same]) {
                     if other < 128 && !tried[other as usize] {
                         tried[other as usize] = true;
                         self.weeks_known.push(other);
@@ -297,6 +313,9 @@ impl Teller {
                         context!(feed, week, other) >> HASHED,
                         kind | pause << 2 | around.left << 4 | is(guess) << 8,
                         context!(feed, pause, kind, is(guess), is(last)) >> HASHED,
+                        as_before.map_or(0, |(week, inside)| {
+                            is(week) | inside << 1 | strays.min(3) << 3 | kind << 5 | is(guess) << 7 | is(like[2]) << 8
+                        }),
                     ].map(|number| number as u16));
                 }
                 let answer = if last == 0 && over { OVER } else if tried[truth as usize] { truth } else { NO_WEEK };
@@ -338,12 +357,18 @@ impl Teller {
                         context!(bit(above), bit(guess), yesterday, i > 0 && bit(above << 1) == yesterday, differs),
                         if week == start { context!(rest & !same, so_far) } else { context!(last, so_far) },
                         context!(line, at, ran >> 3),
-                        context!(bit(guess), so_far == 1 << i),
+                        context!(
+                            as_before.map_or(9, |(week, _)| bit(week)),
+                            strays.min(2),
+                            bit(guess),
+                            so_far == 1 << i,
+                        ),
                     ];
                     let day = if week == start { FIRST_WEEK_DAY } else { DAY };
                     told |= m.decide(day, 1, bit(truth), &contexts, bit(guess) | differs << 1 | covered << 3) << i;
                 }
             }
+            strays += u32::from(as_before.is_some_and(|(week, _)| week != told));
             if week > start {
                 for key in self.learn_from { self.followed[key as usize >> (32 - FOLLOWED_BITS)].add(key, told); }
             }

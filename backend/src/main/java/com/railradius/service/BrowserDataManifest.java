@@ -3,6 +3,7 @@ package com.railradius.service;
 import com.railradius.dto.BrowserDataInfo;
 import com.railradius.dto.BrowserDataPacked;
 import com.railradius.dto.BrowserDataRegion;
+import com.railradius.dto.BrowserDataUpdate;
 import com.railradius.util.ContentVersion;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -28,7 +29,8 @@ public class BrowserDataManifest {
     private static final String DATA_PATH = "/api/browser-data/";
     // The data file's path ends in it, after the version
     public static final String DATA_SUFFIX = ".bin";
-    public static final String PACKED_SUFFIX = ".pack";
+    public static final String PACKED_SUFFIX = PackedTimetables.PACKED_SUFFIX;
+    public static final String UPDATE_SUFFIX = PackedTimetables.UPDATE_SUFFIX;
     // Relative to the frontend's static location, where scripts/engine.sh builds it
     private static final String ENGINE_PATH = "engine/search.wasm";
     // The region the top-level fields describe, as before regions had their own files
@@ -74,15 +76,30 @@ public class BrowserDataManifest {
     /** The packed file of that version, if it is a current one. */
     public Optional<Path> packedFile(String version) {
         return dataStore.current().stream().map(BrowserDataStore.Published::packed)
-                .filter(packed -> packed != null && packed.version().equals(version))
-                .map(BrowserDataStore.Packed::file)
+                .filter(made -> made != null && made.packed().version().equals(version))
+                .map(made -> made.packed().file())
                 .findFirst();
     }
 
     private static BrowserDataPacked packedOf(BrowserDataStore.Published published) {
-        BrowserDataStore.Packed packed = published.packed();
-        return packed == null ? null
-                : new BrowserDataPacked(DATA_PATH + packed.version() + PACKED_SUFFIX, packed.sizeBytes());
+        PackedTimetables.Made made = published.packed();
+        if (made == null) return null;
+        List<BrowserDataUpdate> updates = made.updates().stream()
+                .map(update -> new BrowserDataUpdate(update.from(), DATA_PATH + update.version() + UPDATE_SUFFIX,
+                        update.sizeBytes()))
+                .toList();
+        return new BrowserDataPacked(DATA_PATH + made.packed().version() + PACKED_SUFFIX, made.packed().sizeBytes(),
+                updates);
+    }
+
+    /** The update file of that version, if it is a current one. */
+    public Optional<Path> updateFile(String version) {
+        return dataStore.current().stream().map(BrowserDataStore.Published::packed)
+                .filter(made -> made != null)
+                .flatMap(made -> made.updates().stream())
+                .filter(update -> update.version().equals(version))
+                .map(PackedTimetables.Update::file)
+                .findFirst();
     }
 
     private static String path(BrowserDataStore.Published published) {
