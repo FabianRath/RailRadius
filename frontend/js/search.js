@@ -8,6 +8,7 @@ import { stationName } from './station-names.js';
 import { readQuery } from './query-form.js';
 import { requestModeOf } from './query.js';
 import { bestMatch, isSearchable, nextMarked } from './search-rules.js';
+import { openSearchForm } from './search-fold.js';
 
 const SEARCH_DEBOUNCE_MS = 300;
 // The keyCode of a key an input method took
@@ -174,8 +175,12 @@ export function isStationTyped() {
     return searchInput.value !== '';
 }
 
-/** Shows the station in the search field and selects it, as if it had been picked from the results. */
+/**
+ * Shows the station in the search field and selects it, as if it had been picked from the results; a folded form
+ * opens (#468), as the station is there to be searched.
+ */
 export function setStation(station) {
+    openSearchForm();
     dropSearch();
     searchInput.value = stationName(station.id, station.name);
     // Read back, as the field may hold it changed (no line breaks)

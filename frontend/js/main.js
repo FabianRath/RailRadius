@@ -1,11 +1,14 @@
 import { isUpdatingTimetables } from './server-status.js';
 import { initMap, jumpToBounds, onUntimedLinesShown } from './map.js';
 import { onEmptyMapClick, onStationClick, setAreasVisible } from './map-stations.js';
-import { closeStationDetails, endJourney, initStationDetails, openStationDetails } from './station-details.js';
+import {
+    closeStationDetails, endJourney, initStationDetails, openStationDetails, sheetCover
+} from './station-details.js';
 import { initResultList, openListByItself, refreshResultList, renderIfStale } from './result-list.js';
 import { initSearch, isStationTyped, prefillStation, setStation, settleStation } from './search.js';
 import { applyQuery, initQueryForm } from './query-form.js';
 import { calculate, getJourney, getStation, initReachability, shownStart } from './reachability.js';
+import { initSearchFold } from './search-fold.js';
 import { startBrowserEngine } from './browser-engine.js';
 import { initDevAuth } from './dev-auth.js';
 import { showStatus } from './util.js';
@@ -95,7 +98,8 @@ function showReached(stations) {
 initIntroHint();
 initSearch();
 initQueryForm(setAreasVisible);
-initReachability(settleStation, showReached);
+initSearchFold();
+initReachability(settleStation, showReached, sheetCover);
 
 const deepLink = readDeepLink();
 const linkedStation = deepLink ? fillFormFromLink(deepLink) : Promise.resolve(null);
