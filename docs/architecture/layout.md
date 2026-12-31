@@ -50,12 +50,14 @@ RailRadius/
         ├── feed-alerts*.json # the alert mail's on/off and pauses, one per profile (FeedAlerts)
         ├── perf-check/      # what scripts/perf-check.sh writes
         ├── browser-data/    # the gzipped timetable for browsers, newest version only (generated, #9)
+        ├── map-names/       # station names by area, the current version and the one before (generated, #481); map-names-dev/ and map-names-mini/ for the other profiles
         ├── landscape/       # the landscape's terrain and stations, gzipped, newest only (generated, #464); landscape-dev/ and landscape-mini/ for the other profiles
         ├── water-mask.bin   # the sea and large lakes under the landscape (built by scripts/water-mask.mjs, #464)
         ├── graph-layout.tsv.gz # where the whole network's stations lie (built by scripts/graph-layout.mjs, #488); graph-layout-dev.tsv.gz and -mini for the other profiles
         ├── osm-rail/        # Geofabrik extracts and the planet (#104), their rail-only copies (*.rail.osm.pbf, #140; the dev area's merged into dev.rail.osm.pbf, #173), their names copies (*.names.osm.pbf, #205), each copy's record (*.filter), what the tile build keeps next to an extract (its train routes, *.routes; its two layers, *.pmtiles; its rail lines without timetable, *.untimed-lines.geojson, #247; their stamps, *.stamp) and the pinned Planetiler jar for scripts/rail-tiles.sh (downloaded, #93)
         ├── *.stamp, *.lock  # next to the built files: what each was built from, and the lock held while it is built (#416)
         ├── rail-tiles.pmtiles # the rail-only basemap tiles, one PMTiles v3 file with gzipped tiles (built by scripts/rail-tiles.sh, #93, #173)
+        ├── base-tiles.pmtiles, base-tiles-small.pmtiles # the base map's tiles, PMTiles v3 with Brotli tiles: the world to zoom 14, and the one to zoom 5 (scripts/base-tiles.sh, #479, #482); work files and the log in osm-rail/base-tiles/; base-tiles.pmtiles.sha256 is scripts/deploy.sh's note of its checksum
         ├── rail-tracks.bin  # the track network journeys are routed on (built by scripts/rail-tracks.sh, #110)
         ├── not-rail-stops/  # per country, the OSM routes, stations and tracks scripts/not-rail-stops/generate.mjs makes a feed's not-rail stop and edge rules from, and each feed's stop classes for review (#244)
         ├── converted/       # per converted source (#245): its downloaded timetable (source/) and the Overpass answer for its stations (osm-stations.json), read by scripts/convert-timetable/convert.mjs

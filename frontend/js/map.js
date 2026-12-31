@@ -1,5 +1,5 @@
 import {
-    loadMapLibrary, LngLatBounds, Map, mapIsReady, mapWillNotCome, Marker, NavigationControl, onMap
+    loadMapLibrary, Map, mapIsReady, mapWillNotCome, Marker, NavigationControl, onMap
 } from './map-loading.js';
 import { MAP_STYLE_URL, MAP_CENTER, MAP_ZOOM } from './config.js';
 import { cssVar, escapeHtml, hasCoordinates } from './util.js';
@@ -11,10 +11,13 @@ import {
 import { openPopup } from './map-popups.js';
 import { retryLettersOnMove } from './map-glyphs.js';
 import { addStationLayers, applyStationColors } from './map-stations.js';
-import { fitPadding } from './fit-rules.js';
+import { boundsOf, fitPadding } from './fit-rules.js';
 import { stationName } from './station-names.js';
 
 const FIT_MAX_ZOOM = 12;
+// How long, once MapLibre is there, the map waits to be told what to show first: a map that starts there loads nothing
+// of another place
+const FIRST_VIEW_PATIENCE_MS = 2000;
 // Close enough to see the streets and tracks around a place shown from the admin panel
 const PLACE_ZOOM = 13;
 // Station names from our own data (#96), by importance (stations reached without a stop between): the hubs from the
@@ -34,6 +37,14 @@ const STATION_LABEL_HALO_PX = 1.4;
 let map;
 let startMarkers = [];
 let placePopup = null;
+// The last bounds asked for ({ bounds, cover }), where the map starts if asked before it exists
+let askedView = null;
+// A search, a place or the visitor's own hand has chosen the view: the first view comes too late then
+let viewChosen = false;
+let endFirstViewWait;
+const firstViewWait = new Promise(resolve => { endFirstViewWait = resolve; });
+// From then on a move is flown; before, nobody sees the way, whose tiles would be loaded for nothing
+let isShown = false;
 
 /**
  * Loads MapLibre and draws the page's map; fails without WebGL or without the map's files and style. railTiles: a
@@ -43,6 +54,7 @@ let placePopup = null;
 export async function initMap(containerId, railTiles, stationLabel) {
     try {
         await loadMapLibrary();
+        await Promise.race([firstViewWait, new Promise(resolve => setTimeout(resolve, FIRST_VIEW_PATIENCE_MS))]);
         await drawBaseMap(containerId);
         const tileJson = await railTiles;
         if (tileJson) addRailTiles(map, tileJson);
@@ -52,16 +64,18 @@ export async function initMap(containerId, railTiles, stationLabel) {
         applyDataColors();
     } catch (error) {
         map?.remove();
+        map = undefined;
         mapWillNotCome();
         throw error;
     }
+    isShown = true;
     mapIsReady();
 }
 
 async function drawBaseMap(containerId) {
     // The licences require the credit; spelled out, its own (i) toggle can't be mistaken for the about button
     map = new Map({
-        container: containerId, center: MAP_CENTER, zoom: MAP_ZOOM,
+        container: containerId, ...startCamera(containerId),
         // The legal page must be one click from every view, and the attribution is always shown
         attributionControl: {
             compact: false,
@@ -72,8 +86,17 @@ async function drawBaseMap(containerId) {
     // Rewritten before the first render, which already fetches the fonts its labels need
     map.setStyle(MAP_STYLE_URL, { transformStyle: (previous, next) => boardStyle(next) });
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
+    map.on('movestart', ({ originalEvent }) => {
+        if (originalEvent) viewChosen = true;
+    });
     await firstDrawing();
     retryLettersOnMove(map);
+}
+
+function startCamera(containerId) {
+    if (!askedView) return { center: MAP_CENTER, zoom: MAP_ZOOM };
+    const { bounds, cover } = askedView;
+    return { bounds, fitBoundsOptions: fitOptions(document.getElementById(containerId), cover) };
 }
 
 /** Until the first view is drawn; fails if the style can't be fetched, as 'load' would never come then. */
@@ -198,26 +221,35 @@ export function setStartStations(stations) {
 /** Points are [lon, lat] pairs; cover ({ right } or { bottom }, in px) is the part of the map a panel lies over. */
 export function fitToPoints(points, cover = {}) {
     if (points.length === 0) return;
-    onMap(() => {
-        // The map may have changed size in this same task, such as by the form folding (#468), and hears of it later
-        map.resize();
-        const bounds = points.reduce((b, p) => b.extend(p), new LngLatBounds(points[0], points[0]));
-        map.fitBounds(bounds, { padding: fitPadding(mapSize(), cover), maxZoom: FIT_MAX_ZOOM });
-    });
+    viewChosen = true;
+    showBounds(boundsOf(points), cover, isShown);
+    endFirstViewWait();
 }
 
-/** Moves straight to the bounds ([[west, south], [east, north]]), without the fly animation. */
-export function jumpToBounds(bounds) {
-    onMap(() => map.fitBounds(bounds, { padding: fitPadding(mapSize()), maxZoom: FIT_MAX_ZOOM, animate: false }));
+/**
+ * The page's first view: the bounds ([[west, south], [east, north]]), null if there are none. The map starts there, or
+ * jumps there if it exists already, unless a search or the visitor has chosen another view meanwhile.
+ */
+export function showFirstView(bounds) {
+    if (bounds && !viewChosen) showBounds(bounds, {}, false);
+    endFirstViewWait();
 }
 
-function mapSize() {
-    const { clientWidth, clientHeight } = map.getContainer();
-    return { width: clientWidth, height: clientHeight };
+function showBounds(bounds, cover, animate) {
+    askedView = { bounds, cover };
+    if (!map) return;
+    // The map may have changed size in this same task, such as by the form folding (#468), and hears of it later
+    map.resize();
+    map.fitBounds(bounds, { ...fitOptions(map.getContainer(), cover), animate });
+}
+
+function fitOptions({ clientWidth, clientHeight }, cover) {
+    return { padding: fitPadding({ width: clientWidth, height: clientHeight }, cover), maxZoom: FIT_MAX_ZOOM };
 }
 
 /** Flies to the position and shows html in a popup there, in place of the last one shown this way. */
 export function showPlace(lat, lon, html) {
+    viewChosen = true;
     onMap(() => {
         placePopup?.remove();
         map.flyTo({ center: [lon, lat], zoom: PLACE_ZOOM });

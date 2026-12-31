@@ -8,17 +8,17 @@ import lombok.NoArgsConstructor;
 import java.util.List;
 
 /**
- * The rail-only basemap tiles (#93) as TileJSON 3.0, returned by {@code GET /tiles/rail/tiles.json} while the tiles
- * are built. Without it the map keeps OpenFreeMap's own rail layers.
+ * A set of map tiles as TileJSON 3.0, returned by {@code GET /tiles/<set>/tiles.json} while the set has a file. Without
+ * the rail tiles' the map keeps OpenFreeMap's own rail layers.
  */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class RailTileJson {
+public class TileJson {
 
     private String tilejson;
-    // Path templates relative to the site, e.g. /tiles/rail/{z}/{x}/{y}.pbf
+    // Path templates relative to the site, e.g. /tiles/rail/<version>/{z}/{x}/{y}.pbf
     private List<String> tiles;
     private int minzoom;
     private int maxzoom;

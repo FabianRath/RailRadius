@@ -1,5 +1,6 @@
 // Where the landscape's sea and large lakes lie (#371), from the `water` layer of the map's own vector tiles, so the
 // flat water ends at the coast the map draws. For scripts/water-mask.mjs.
+import { featuresOf } from './mvt.mjs';
 
 // The coarsest tiles that keep København and Helsingborg on land; about 110 of them cover Europe
 const WATER_ZOOM = 6;
@@ -9,18 +10,6 @@ const LAKE = 2;
 // Rivers and ponds follow the terrain, or every city on a river would be cut in two
 const FLAT_CLASSES = { ocean: SEA, lake: LAKE };
 const MIN_LAKE_KM2 = 50;
-
-// Protobuf wire types, and the field numbers and geometry commands of the Mapbox Vector Tile format
-const VARINT = 0;
-const FIXED_64 = 1;
-const LENGTH_DELIMITED = 2;
-const TILE_LAYER = 3;
-const LAYER = { name: 1, feature: 2, key: 3, value: 4, extent: 5 };
-const FEATURE = { tags: 2, geometry: 4 };
-const STRING_VALUE = 1;
-const MOVE_TO = 1;
-const CLOSE_PATH = 7;
-const DEFAULT_EXTENT = 4096;
 
 /** [z, x, y] of the tiles that cover the grid. */
 export function waterTilesOver({ left, top, cell, width, height }) {
@@ -92,94 +81,8 @@ function dropSmallLakes({ width, cellKm }, mask) {
 
 /** The tile's sea and lakes as { kind, rings }, points as [across, down] in shares of the tile. */
 function waterAreas(bytes) {
-    for (const [field, layer] of fieldsOf(bytes)) {
-        if (field === TILE_LAYER && textField(layer, LAYER.name) === WATER_LAYER) return areasOf(layer);
-    }
-    return [];
-}
-
-/** The first text the message holds under the field number, as a layer's name or a value's string; else null. */
-function textField(message, number) {
-    for (const [field, content] of fieldsOf(message)) if (field === number) return textOf(content);
-    return null;
-}
-
-function areasOf(layer) {
-    const keys = [];
-    const values = [];
-    const features = [];
-    let extent = DEFAULT_EXTENT;
-    for (const [field, value] of fieldsOf(layer)) {
-        if (field === LAYER.key) keys.push(textOf(value));
-        else if (field === LAYER.value) values.push(textField(value, STRING_VALUE));
-        else if (field === LAYER.feature) features.push(Object.fromEntries(fieldsOf(value)));
-        else if (field === LAYER.extent) extent = value;
-    }
-    return features.flatMap(feature => {
-        const kind = FLAT_CLASSES[classOf([...varints(feature[FEATURE.tags])], keys, values)];
-        return kind ? [{ kind, rings: ringsOf([...varints(feature[FEATURE.geometry])], extent) }] : [];
+    return featuresOf(bytes, WATER_LAYER).flatMap(({ attributes, parts }) => {
+        const kind = FLAT_CLASSES[attributes.class];
+        return kind ? [{ kind, rings: parts }] : [];
     });
-}
-
-/** tags: pairs of a key's and a value's index. */
-function classOf(tags, keys, values) {
-    for (let i = 0; i < tags.length; i += 2) if (keys[tags[i]] === 'class') return values[tags[i + 1]];
-    return null;
-}
-
-function ringsOf(geometry, extent) {
-    const rings = [];
-    let x = 0;
-    let y = 0;
-    for (let i = 0; i < geometry.length;) {
-        const command = geometry[i] & 7;
-        const count = geometry[i++] >> 3;
-        if (command === CLOSE_PATH) continue;
-        for (let point = 0; point < count; point++) {
-            x += zigzag(geometry[i++]);
-            y += zigzag(geometry[i++]);
-            if (command === MOVE_TO) rings.push([]);
-            rings.at(-1).push([x / extent, y / extent]);
-        }
-    }
-    return rings;
-}
-
-const zigzag = number => (number >>> 1) ^ -(number & 1);
-
-const textOf = bytes => new TextDecoder().decode(bytes);
-
-/** The message's [field number, value]: a number, or the bytes of a text, a list or another message. */
-function* fieldsOf(bytes) {
-    const position = { at: 0 };
-    while (position.at < bytes.length) {
-        const tag = varint(bytes, position);
-        const wireType = tag & 7;
-        if (wireType === VARINT) {
-            yield [tag >> 3, varint(bytes, position)];
-        } else if (wireType === LENGTH_DELIMITED) {
-            const length = varint(bytes, position);
-            yield [tag >> 3, bytes.subarray(position.at, position.at += length)];
-        } else {
-            position.at += wireType === FIXED_64 ? 8 : 4;
-        }
-    }
-}
-
-function* varints(bytes = []) {
-    const position = { at: 0 };
-    while (position.at < bytes.length) yield varint(bytes, position);
-}
-
-/** Multiplies instead of shifting, as a value may be longer than 32 bits. */
-function varint(bytes, position) {
-    let value = 0;
-    let scale = 1;
-    let byte;
-    do {
-        byte = bytes[position.at++];
-        value += (byte & 127) * scale;
-        scale *= 128;
-    } while (byte & 128);
-    return value;
 }

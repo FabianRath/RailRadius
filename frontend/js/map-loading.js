@@ -4,11 +4,11 @@
 import { registerLetters, startLetters } from './map-glyphs.js';
 
 // MapLibre's classes, for the other map modules once loadMapLibrary() has answered
-export let Map, Marker, Popup, LngLatBounds, NavigationControl, addProtocol;
+export let Map, Marker, Popup, NavigationControl, addProtocol;
 
 export async function loadMapLibrary() {
     startLetters();
-    ({ Map, Marker, Popup, LngLatBounds, NavigationControl, addProtocol }
+    ({ Map, Marker, Popup, NavigationControl, addProtocol }
         = await import('../vendor/v2/maplibre-gl/maplibre-gl.mjs'));
     registerLetters(addProtocol);
 }

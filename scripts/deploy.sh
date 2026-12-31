@@ -5,10 +5,13 @@
 #   scripts/deploy.sh jar        the backend, built with its tests, and the search engine's Linux library (#273),
 #                                which the tests workflow on GitHub built for the released commit, or for dev's with
 #                                the same files (needs gh)
-#   scripts/deploy.sh frontend   frontend/ as tracked in git, plus the browser engine built into frontend/engine/
+#   scripts/deploy.sh frontend   frontend/ as tracked in git, plus the browser engine built into frontend/engine/,
+#                                its text, engine and binary files also in Brotli (.br, #476)
 #   scripts/deploy.sh data       backend/data/: rail-tracks.bin, rail-tiles.pmtiles, untimed-lines.json,
 #                                station-names.json and build info, water-mask.bin (scripts/water-mask.mjs) and
-#                                graph-layout.tsv.gz (scripts/graph-layout.mjs)
+#                                graph-layout.tsv.gz (scripts/graph-layout.mjs);
+#                                also the base map's base-tiles.pmtiles (#482), if it is here and the server's is
+#                                another. It is about 11 GB: after a break, the same command goes on where it stopped
 #   scripts/deploy.sh store      backend/data/gtfs-store.bin and its build info. Only with a jar that reads another
 #                                format: the server builds a newer store every week (docs/HOSTING.md, Data refresh)
 #   scripts/deploy.sh all        all four; several can be named, e.g. jar frontend
@@ -33,6 +36,8 @@ served=/opt/railradius/data
 data=${RAILRADIUS_DATA_DIR:-backend/data}
 map_files="rail-tracks.bin rail-tiles.pmtiles untimed-lines.json station-names.json water-mask.bin graph-layout.tsv.gz"
 data_files="gtfs-store.bin $map_files"
+# Far larger than the others, so it goes up on its own, only when it differs, and in a way that can be resumed
+base_tiles=base-tiles.pmtiles
 # What provision.sh installs from the repo as it is and every user can read, as <file here>:<file on the server>
 installed="scripts/deploy-swap.sh:$swap
     scripts/server-refresh.sh:/usr/local/sbin/railradius-refresh
@@ -49,8 +54,11 @@ say() { echo "deploy: $*"; }
 die() { echo "deploy: $*" >&2; exit 1; }
 
 # Run here and on the server alike: "<file> <sha256 or missing> <build info on one line>", tab-separated, per file
+# A file.sha256 that is not older than its file says its checksum, which takes a minute to work out for the base map
 describe='cd "$1" && shift && for f; do
-    sum=missing; [[ -f $f ]] && sum=$(sha256sum < "$f" | cut -c1-64)
+    sum=missing
+    if [[ -f $f.sha256 && ! $f -nt $f.sha256 ]]; then sum=$(head -c 64 "$f.sha256")
+    elif [[ -f $f ]]; then sum=$(sha256sum < "$f" | cut -c1-64); fi
     printf "%s\t%s\t%s\n" "$f" "$sum" "$(tr -d "\n" 2>/dev/null < "$f.build.json")"
 done'
 
@@ -63,19 +71,32 @@ inputs_only() {
     [[ -z "$only" ]] || echo "  inputs only $1: $only"
 }
 
+# The base map's checksum, kept in base-tiles.pmtiles.sha256 with the size and time it was worked out for
+base_tiles_sum() {
+    local file=$data/$base_tiles state
+    state=$(stat -c '%s %.9Y' "$file")
+    if [[ $(sed -n 2p "$file.sha256" 2>/dev/null) != "$state" ]]; then
+        { sha256sum < "$file" | cut -c1-64; echo "$state"; } > "$file.sha256.part"
+        mv "$file.sha256.part" "$file.sha256"
+    fi
+    head -c 64 "$file.sha256"
+}
+
 data_status() {
     local here there name sum info server_sum server_info pair file files=()
     for pair in $installed; do files+=("${pair#*:}"); done
+    [[ ! -f "$data/$base_tiles" ]] || base_tiles_sum > /dev/null
     # shellcheck disable=SC2086
-    here=$(bash -c "$describe" _ "$data" $data_files)
+    here=$(bash -c "$describe" _ "$data" $data_files $base_tiles)
     # One connection, as the firewall limits how many it takes in a row; one string, which Git Bash leaves alone where
     # it would turn a lone /opt/... argument into a Windows path
     # shellcheck disable=SC2086
-    there=$(ssh "$host" "bash -s -- $served $data_files ${files[*]}" <<< "$describe") \
+    there=$(ssh "$host" "bash -s -- $served $data_files $base_tiles ${files[*]}" <<< "$describe") \
         || die "could not read the files on $host"
     while IFS=$'\t' read -r name sum info; do
         IFS=$'\t' read -r _ server_sum server_info < <(grep -F "$name"$'\t' <<< "$there")
-        if [[ $sum == "$server_sum" && $sum != missing ]]; then
+        # Before the first upload of the base map, and on a computer without it, there is none on either side
+        if [[ $sum == "$server_sum" && ($sum != missing || $name == "$base_tiles") ]]; then
             say "$name: same"
             continue
         fi
@@ -99,22 +120,23 @@ if [[ "${1:-}" == status ]]; then
     exit
 fi
 
-jar=false frontend=false files=""
+jar=false frontend=false base=false files=""
 (( $# )) || die "usage: $0 jar|frontend|data|store|all ... or $0 status"
 for what in "$@"; do
     case "$what" in
         jar) jar=true ;;
         frontend) frontend=true ;;
-        data) files+=" $map_files" ;;
+        data) files+=" $map_files" base=true ;;
         store) files+=" gtfs-store.bin" ;;
-        all) jar=true frontend=true files=$data_files ;;
+        all) jar=true frontend=true base=true files=$data_files ;;
         *) die "unknown: $what (jar, frontend, data, store or all)" ;;
     esac
 done
 
 # Everything a build reads; also untracked files, which would be built in
 code_clean() {
-    [[ -z "$(git status --porcelain -- backend/src backend/pom.xml frontend engine scripts/engine.sh)" ]]
+    [[ -z "$(git status --porcelain -- backend/src backend/pom.xml frontend engine scripts/engine.sh \
+        scripts/brotli.mjs)" ]]
 }
 
 if $jar || $frontend; then
@@ -125,8 +147,14 @@ if $jar || $frontend; then
     code_clean || die "uncommitted changes in the code"
 fi
 
+if $base && [[ ! -f "$data/$base_tiles" ]]; then
+    say "no $data/$base_tiles here: the server keeps its own"
+    base=false
+fi
+
 out=$(mktemp -d)
-trap 'rm -rf "$out"' EXIT
+page_copy=$(mktemp -d)
+trap 'rm -rf "$out" "$page_copy"' EXIT
 
 # Rail tiles, track network, lines without timetable and station names share their file names with the dev area's; build info tells them apart
 not_dev_area() {
@@ -150,6 +178,14 @@ if [[ -n "$files" ]]; then
         [[ ! -f "$data/$name.build.json" ]] || cp "$data/$name.build.json" "$out/"
     done
     say "data: $(cd "$out" && ls | tr '\n' ' ')"
+fi
+
+if $base; then
+    # A file of a few areas would leave the rest of the world as empty land
+    grep -qE '"planet\.' "$data/$base_tiles.build.json" 2>/dev/null \
+        || die "$data/$base_tiles has no build info that names the planet: scripts/base-tiles.sh builds the world's"
+    say "checking the base map's checksum"
+    base_sum=$(base_tiles_sum)
 fi
 
 # The backend's tests search with the engine's library for this machine, and the browser engine is checked against
@@ -186,8 +222,13 @@ if $frontend; then
     say "checking the browser engine"
     scripts/engine.sh check
     page=$(git ls-files frontend | grep -v '^frontend/test/' | sed 's|^frontend/||')
+    # The .br files are made from a copy that is packed with them, so none can be older than its file, and none ever
+    # lies in frontend/. The server replaces the whole folder, and a rollback brings the whole old one back
     # shellcheck disable=SC2086
-    tar -cf "$out/frontend.tar" -C frontend $page engine
+    tar -cf - -C frontend $page engine | tar -xf - -C "$page_copy"
+    node scripts/brotli.mjs "$page_copy"
+    # shellcheck disable=SC2046
+    tar -cf "$out/frontend.tar" -C "$page_copy" $(ls -A "$page_copy")
 fi
 
 # The code was clean before the build, so this says that a source was saved during it
@@ -196,6 +237,36 @@ if { $jar || $frontend; } && ! code_clean; then
 fi
 (cd "$out" && files=(*) && sha256sum -- "${files[@]}" > SHA256SUMS)
 say "uploading to $host"
-ssh "$host" "rm -f $incoming/*"
+install="sudo -n $swap"
+# What is left of an interrupted upload of the base map stays until another one is to go up
+if $base; then
+    # Named by its checksum, so only the same file is ever resumed
+    part=$base_tiles.${base_sum:0:16}.part
+    there=$(ssh "$host" "cd $incoming &&
+        if [[ \$(head -c 64 $served/$base_tiles.sha256 2>/dev/null) == $base_sum ]]; then
+            find . -mindepth 1 ! -name '*.part' -delete; echo same
+        else find . -mindepth 1 ! -name $part -delete; touch $part; stat -c %s $part; fi") \
+        || die "could not reach $host"
+    if [[ $there == same ]]; then
+        say "$base_tiles: the server has it already"
+        base=false
+    else
+        size=$(stat -c %s "$data/$base_tiles")
+        if (( there < size )); then
+            say "uploading $base_tiles, $(( (size - there) / 1000000 )) MB to go"
+            (cd "$data" && printf 'progress\nput -a %s %s\n' "$base_tiles" "$incoming/$part" \
+                | sftp -o ServerAliveInterval=30 -b - "$host") \
+                || die "the upload broke off; the same command goes on where it stopped"
+        fi
+        cp "$data/$base_tiles.sha256" "$data/$base_tiles.build.json" "$out/"
+        (cd "$out" && sha256sum -- "$base_tiles.sha256" "$base_tiles.build.json" >> SHA256SUMS
+            echo "$base_sum  $base_tiles" >> SHA256SUMS)
+        # Takes the name the swap script knows only now, and gives it back if the script refuses the upload
+        install="mv $incoming/$part $incoming/$base_tiles && { $install ||
+            { [[ ! -f $incoming/$base_tiles ]] || mv $incoming/$base_tiles $incoming/$part; false; }; }"
+    fi
+else
+    ssh "$host" "find $incoming -mindepth 1 ! -name '*.part' -delete"
+fi
 scp -q "$out"/* "$host:$incoming/"
-ssh "$host" "sudo -n $swap"
+ssh "$host" "$install"

@@ -38,6 +38,21 @@ final class StationBatches {
         return batches;
     }
 
+    /** The same for a page that asks for numbers, one event per number of changes: a packed station takes few bytes. */
+    static List<FoundStations> of(ShownStations shown, NumberedAnswer answer, List<Found> stations) {
+        List<FoundStations> batches = new ArrayList<>();
+        stations.stream().collect(Collectors.groupingBy(found -> found.path().transfers(), TreeMap::new,
+                Collectors.toList())).forEach((transfers, found) -> {
+            Map<Boolean, List<Found>> byNumber = found.stream().collect(Collectors.partitioningBy(answer::has));
+            FoundStations.FoundStationsBuilder batch = FoundStations.builder().transfers(transfers);
+            if (!byNumber.get(true).isEmpty()) {
+                batch.table(answer.tableOnce()).packed(answer.pack(transfers, byNumber.get(true)));
+            }
+            batches.add(batch.others(byNumber.get(false).stream().map(shown::summary).toList()).build());
+        });
+        return batches;
+    }
+
     private static FoundStations batch(ShownStations shown, String labelledRegion, int transfers,
                                        List<Found> stations) {
         Map<Boolean, List<Found>> byLabel = stations.stream()

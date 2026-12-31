@@ -139,4 +139,16 @@ test.describe('on a phone', () => {
         }).toPass();
         await expect(page.locator('#landscapeStation')).toHaveValue(NAME);
     });
+
+    test('Enter leaves the station field, so that the keyboard doesn\'t cover the map', async ({ page }) => {
+        await openLandscape(page);
+        const field = page.locator('#landscapeStation');
+
+        await field.tap();
+        await field.fill(NAME);
+        await page.keyboard.press('Enter');
+
+        await expect(page.locator('.station-hover')).toContainText(NAME);
+        await expect(field).not.toBeFocused();
+    });
 });

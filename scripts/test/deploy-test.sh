@@ -11,8 +11,8 @@ calls=$dir/calls
 server=$dir/server
 served=$dir/served
 fs=$dir/fs
-mkdir -p "$repo/scripts" "$repo/backend/data" "$repo/frontend/js" "$repo/frontend/test" "$bin" "$server" "$served"
-cp scripts/deploy.sh "$repo/scripts/"
+mkdir -p "$repo/scripts" "$repo/backend/data" "$repo/frontend/js" "$repo/frontend/test" "$repo/frontend/vendor" "$bin" "$server" "$served"
+cp scripts/deploy.sh scripts/brotli.mjs "$repo/scripts/"
 
 # mvn builds the jar; MVN_FAIL makes the build fail
 stub mvn '[[ -z "${MVN_FAIL:-}" ]] || exit 1
@@ -24,10 +24,22 @@ stub "$repo/scripts/engine.sh" 'mkdir -p frontend/engine; echo wasm > frontend/e
 stub gh 'if [[ "$1 $2" == "run list" && "${GH_PASSED-$6}" == *"$6"* ]]; then echo "$6"; fi
 if [[ "$1 $2" == "run download" ]]; then echo so > "${@: -1}/librailradius_engine.so"; fi'
 # ssh runs the status script on the fake server's data folder in place of /opt/railradius/data, and finds the server's
-# other files under fs/
+# other files under fs/. Other commands run on the fake server's folders, with no swap script (SWAP_FAIL: it refuses)
 stub ssh 'if [[ ${2:-} == "bash -s -- "* ]]; then
   set -- $2; shift 4; bash -s -- "'"$served"'" "${@/#\//'"$fs"'/}" | sed "s|^'"$fs"'||"
+else
+  cmd=${2//\/var\/lib\/railradius-deploy\/incoming/'"$server"'}
+  cmd=${cmd//\/opt\/railradius\/data/'"$served"'}
+  bash -c "${cmd//sudo -n \/usr\/local\/sbin\/railradius-deploy-swap/test -z \"${SWAP_FAIL:-}\"}"
 fi'
+# sftp adds to the remote file what the local one has beyond it, as "put -a" does; SFTP_BREAK: only that many bytes
+stub sftp 'while read -r verb flag local remote; do
+  [[ $verb == put ]] || continue
+  remote=${remote/\/var\/lib\/railradius-deploy\/incoming/'"$server"'}
+  have=$(stat -c %s "$remote")
+  tail -c +$((have + 1)) "$local" | head -c "${SFTP_BREAK:-1000000}" >> "$remote"
+  [[ -z "${SFTP_BREAK:-}" ]] || exit 1
+done'
 # scp copies into the fake server's incoming/
 stub scp 'args=("$@"); n=${#args[@]}; cp "${args[@]:1:n-2}" "'"$server"'/"'
 
@@ -43,21 +55,22 @@ data_set() { # data_set <tiles input> <tracks input> [<station names input> [<un
 }
 echo page > "$repo/frontend/index.html"
 echo main > "$repo/frontend/js/main.js"
+echo letters > "$repo/frontend/vendor/letters.bin"
 echo test > "$repo/frontend/test/a.test.js"
 echo pom > "$repo/backend/pom.xml"
 echo frontend/engine/ > "$repo/.gitignore"
 (cd "$repo" && git init -q && git config core.autocrlf false \
-  && git add .gitignore backend/pom.xml frontend/index.html frontend/js frontend/test scripts \
+  && git add .gitignore backend/pom.xml frontend/index.html frontend/js frontend/test frontend/vendor scripts \
   && git -c user.name=t -c user.email=t@t commit -qm init && git branch -qM main \
   && git init -q --bare "$dir/origin.git" && git remote add origin "$dir/origin.git" && git push -q origin main)
 
 run() {
-  : > "$calls"; rm -f "$server"/*
+  : > "$calls"; [[ -n "${KEEP_UPLOAD:-}" ]] || rm -f "$server"/*
   (cd "$repo" && PATH="$bin:$PATH" scripts/deploy.sh "$@")
 }
 uploaded() { (cd "$server" && ls | tr '\n' ' '); }
 sums_match() { (cd "$server" && sha256sum --quiet -c SHA256SUMS) || fail "SHA256SUMS does not match the upload"; }
-swapped() { grep -qx 'ssh railradius sudo -n /usr/local/sbin/railradius-deploy-swap' "$calls"; }
+swapped() { grep -q 'sudo -n /usr/local/sbin/railradius-deploy-swap' "$calls"; }
 
 run jar > /dev/null
 [[ $(uploaded) == "SHA256SUMS librailradius_engine.so railradius.jar " ]] || fail "jar deploy uploaded: $(uploaded)"
@@ -109,6 +122,15 @@ listing=$(tar -tf "$server/frontend.tar" | sed 's|^\./||' | sort | tr '\n' ' ')
 [[ "$listing" != *"untracked.txt"* && "$listing" != *"a.test.js"* ]] || fail "frontend.tar has untracked or test files"
 grep -qx 'engine.sh build' "$calls" || fail "browser engine not built"
 grep -qx 'engine.sh check' "$calls" || fail "browser engine not checked"
+# Each .br is made from the file beside it in the upload (#476), and none stays in the repo
+mkdir "$dir/unpacked"
+tar -xf "$server/frontend.tar" -C "$dir/unpacked"
+(cd "$dir/unpacked" && node -e '
+  const fs = require("fs"), zlib = require("zlib");
+  for (const file of ["index.html", "js/main.js", "vendor/letters.bin", "engine/search.wasm"]) {
+    if (!zlib.brotliDecompressSync(fs.readFileSync(file + ".br")).equals(fs.readFileSync(file))) process.exit(1);
+  }') || fail "the upload lacks a .br file, or one is not of the file beside it"
+[[ -z $(find "$repo/frontend" -name '*.br') ]] || fail "a frontend deploy left .br files in frontend/"
 
 data_set europe.rail.osm.pbf europe.rail.osm.pbf
 run data > /dev/null
@@ -140,6 +162,44 @@ rm "$repo/backend/data/rail-tracks.bin.build.json"
 ! run data > /dev/null 2>&1 || fail "deployed a track network without build info"
 [[ -z "$(uploaded)" ]] && ! swapped || fail "a refused data set reached the server"
 
+# The base map (#482): goes with data when it is here, resumed after a break, and only when the server's is another
+base=$repo/backend/data/base-tiles.pmtiles
+base_info() { echo "{\"inputs\": [\"$1\"]}" > "$base.build.json"; }
+data_set europe.rail.osm.pbf europe.rail.osm.pbf
+printf 'the whole world, to zoom 14' > "$base"
+base_info planet.base.osm.pbf
+! SFTP_BREAK=10 KEEP_UPLOAD=1 run data > /dev/null 2>&1 || fail "reported success although the upload broke off"
+! swapped || fail "installed a half uploaded base map"
+part=base-tiles.pmtiles.$(sha256sum < "$base" | cut -c1-16).part
+[[ $(cat "$server/$part") == 'the whole ' ]] || fail "no partial upload kept: $(uploaded)"
+KEEP_UPLOAD=1 run jar > /dev/null || fail "jar deploy beside a partial upload"
+[[ -f "$server/$part" ]] || fail "another deploy removed the partial upload"
+rm "$server"/[!b]* "$server"/SHA256SUMS 2> /dev/null || true
+! SWAP_FAIL=1 KEEP_UPLOAD=1 run data > /dev/null 2>&1 || fail "reported success although the swap script refused"
+[[ -f "$server/$part" && ! -e "$server/base-tiles.pmtiles" ]] || fail "a refused upload lost its name: $(uploaded)"
+: > "$calls"
+KEEP_UPLOAD=1 run data > /dev/null || fail "could not resume the upload"
+! grep -q '^sftp' "$calls" || fail "uploaded a complete file again"
+cmp -s "$server/base-tiles.pmtiles" "$base" || fail "the resumed upload is not the file"
+[[ -f "$server/base-tiles.pmtiles.sha256" && -f "$server/base-tiles.pmtiles.build.json" ]] || fail "no sum: $(uploaded)"
+sums_match
+cp "$server"/base-tiles.pmtiles* "$served/"
+run data > /dev/null || fail "data deploy with the server's base map"
+[[ $(uploaded) == "$expected" ]] || fail "uploaded the base map the server has: $(uploaded)"
+sums_match
+printf 'a newer world' > "$base"
+run data > /dev/null || fail "could not upload a new base map"
+[[ $(cat "$server/base-tiles.pmtiles") == 'a newer world' ]] || fail "new base map not uploaded"
+sums_match
+base_info europe.base.osm.pbf
+! run data > /dev/null 2>&1 || fail "deployed a base map that is not the planet's"
+rm "$base.build.json"
+! run data > /dev/null 2>&1 || fail "deployed a base map without build info"
+rm "$base" "$base.sha256"
+run data > /dev/null || fail "data deploy on a computer without the base map"
+[[ $(uploaded) == "$expected" ]] || fail "data deploy without base map uploaded: $(uploaded)"
+rm "$served"/base-tiles.pmtiles*
+
 (cd "$repo" && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m unreleased)
 ! run jar > /dev/null 2>&1 || fail "deployed code that is not on origin/main"
 data_set europe.rail.osm.pbf europe.rail.osm.pbf
@@ -163,6 +223,10 @@ rm "$repo/frontend/untracked.txt"
 
 data_set europe.rail.osm.pbf europe.rail.osm.pbf
 cp "$repo/backend/data/"* "$served/"
+# The server's base map says its checksum in the file beside it; here it is worked out
+echo 'world map' > "$served/base-tiles.pmtiles"
+sha256sum < "$served/base-tiles.pmtiles" | cut -c1-64 > "$served/base-tiles.pmtiles.sha256"
+echo 'world map' > "$repo/backend/data/base-tiles.pmtiles"
 rm "$served/station-names.json" "$served/station-names.json.build.json"
 data_set planet.rail.osm.pbf europe.rail.osm.pbf
 echo planet > "$repo/backend/data/rail-tiles.pmtiles"
@@ -184,6 +248,7 @@ echo old > "$fs/usr/local/sbin/railradius-refresh"
 rm "$fs/opt/railradius/crash-mail.sh"
 report=$(run status) || fail "status failed"
 grep -qx 'deploy: gtfs-store.bin: same' <<< "$report" || fail "status: store not the same: $report"
+grep -qx 'deploy: base-tiles.pmtiles: same' <<< "$report" || fail "status: base map not the same: $report"
 grep -qx 'deploy: rail-tracks.bin: same' <<< "$report" || fail "status: tracks not the same: $report"
 grep -qx 'deploy: rail-tiles.pmtiles: DIFFERS' <<< "$report" || fail "status missed the tiles' build: $report"
 grep -qx '  inputs only here: planet.rail.osm.pbf' <<< "$report" || fail "status missed the tiles' input: $report"

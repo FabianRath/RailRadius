@@ -14,6 +14,8 @@ page_newer_than_mark() {
 # A deploy of all three kinds
 touch "$dir/mark"
 frontend_tar 'new page'
+# The server sends a file's .br in its place (#476): one left from the page before would send that page
+echo 'old page in Brotli' > "$app/frontend/index.html.br"
 upload railradius.jar 'new jar' librailradius_engine.so 'new engine' gtfs-store.bin 'new store' \
   gtfs-store.bin.build.json '{}'
 out=$(run)
@@ -25,6 +27,8 @@ out=$(run)
 [[ $(cat "$app/frontend/index.html") == 'new page' && -f "$app/frontend/js/main.js" ]] || fail "frontend not unpacked"
 page_newer_than_mark || fail "installed page keeps its upload's dates, so browsers may keep the old one"
 [[ $(cat "$app/frontend.prev/index.html") == 'old page' ]] || fail "old frontend not kept as .prev"
+[[ ! -e "$app/frontend/index.html.br" ]] || fail "a .br from before outlived the deploy of a page without it"
+[[ -f "$app/frontend.prev/index.html.br" ]] || fail "the old page's .br did not stay with its file"
 # Served, not written by the app: root's (GHSA-x7ww-3jj4-m2gh)
 called "chown -R root:root $root/var/lib/railradius-deploy/stage/frontend.new" || fail "frontend not root's"
 [[ -z "$(ls -A "$incoming")" ]] || fail "incoming not emptied"
@@ -181,5 +185,40 @@ stops_at tar 2
 rm "$bin/tar"
 run rollback > /dev/null || fail "a failed deploy wiped the way back"
 [[ $(cat "$app/railradius.jar") != 'good jar' ]] || fail "rollback did not undo the good deploy"
+
+# The base map (#482): moved, with its checksum and build info, and one old copy of it whatever way it came
+base_deploy() {
+  upload base-tiles.pmtiles "$1" base-tiles.pmtiles.sha256 "sum of $1" base-tiles.pmtiles.build.json "{$1}"
+  run > /dev/null
+}
+base() { cat "$app/data/base-tiles.pmtiles"; }
+old_copies() { find "$app/data" "$root/var/lib/railradius-deploy/data-releases" -name 'base-tiles.pmtiles' -o \
+  -name 'base-tiles.pmtiles.prev' | grep -v "^$app/data/base-tiles.pmtiles$" | wc -l; }
+echo 'half' > "$incoming/base-tiles.pmtiles.0123.part"
+base_deploy 'world 1'
+[[ $(base) == 'world 1' && $(cat "$app/data/base-tiles.pmtiles.sha256") == 'sum of world 1' ]] || fail "base map not installed"
+[[ -f "$incoming/base-tiles.pmtiles.0123.part" ]] || fail "a deploy removed a partial upload"
+base_deploy 'world 2'
+upload railradius.jar 'jar 3' base-tiles.pmtiles 'world 3'
+run > /dev/null
+[[ $(base) == 'world 3' && $(old_copies) == 1 ]] || fail "not one old copy after a code deploy: $(old_copies)"
+run rollback > /dev/null
+[[ $(base) == 'world 2' ]] || fail "base map not rolled back with the code"
+base_deploy 'world 4'
+base_deploy 'world 5'
+[[ $(old_copies) == 1 ]] || fail "more than one old copy of the base map: $(old_copies)"
+run rollback-data > /dev/null
+[[ $(base) == 'world 4' && $(cat "$app/data/base-tiles.pmtiles.sha256") == 'sum of world 4' ]] \
+  || fail "base map not rolled back"
+run rollback-data > /dev/null
+[[ $(base) == 'world 4' ]] || fail "a rollback without an older copy changed the base map"
+# A second name of another file is not moved, which would hand that file's permissions to the app
+echo 'other file' > "$dir/other"
+rm -f "$incoming"/*
+ln "$dir/other" "$incoming/base-tiles.pmtiles"
+(cd "$incoming" && sha256sum base-tiles.pmtiles > SHA256SUMS)
+! run > /dev/null 2>&1 || fail "installed a second name of another file"
+[[ $(base) == 'world 4' ]] || fail "the refused base map was installed"
+rm -f "$incoming"/*
 
 echo "deploy-swap: all checks passed"

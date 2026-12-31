@@ -11,6 +11,9 @@ railradius:
   browser-data:
     directory: data/browser-data-dev
 
+  map-names:
+    directory: data/map-names-dev
+
   landscape:
     directory: data/landscape-dev
 

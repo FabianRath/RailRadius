@@ -39,13 +39,6 @@ else
   HEAP=2g
 fi
 
-# Downloads to a .part file first, so an interrupted download is never taken for a finished one
-fetch() {
-  [[ -f "$2" ]] && return
-  echo "Downloading $1"
-  curl -fL --retry 3 -o "$2.part" "$1"
-  mv "$2.part" "$2"
-}
 [[ -f "$STORE" ]] || { echo "Missing $STORE: start the backend on this area's feeds once to build it" >&2; exit 1; }
 
 hold_lock "$WORK/.lock"
@@ -61,12 +54,7 @@ for extract in $EXTRACTS; do
   scripts/rail-extract.sh "$WORK/$name.osm.pbf"
   rails+=("$WORK/$name.rail.osm.pbf")
 done
-# The tiles' bounds: the union of the extracts' header boxes. osmium merge writes no box, and Planetiler would then
-# take the whole world, so MapLibre would ask for tiles far outside the data. Cut to Web Mercator's latitudes: the
-# planet's box reaches ±90°, which MapLibre can't project, and it then draws no basemap at all (#104)
-bounds=$(for rail in "${rails[@]}"; do osmium fileinfo -g header.boxes "$rail"; done | tr -d '()\r' | awk -F, '
-  NR == 1 || $1 < w { w = $1 } NR == 1 || $2 < s { s = $2 } NR == 1 || $3 > e { e = $3 } NR == 1 || $4 > n { n = $4 }
-  END { m = 85.0511; print w "," (s < -m ? -m : s) "," e "," (n > m ? m : n) }')
+bounds=$(extract_bounds "${rails[@]}")
 if (( ${#rails[@]} > 1 )); then
   # The copies it was merged from are kept next to it, as in scripts/rail-extract.sh. The word in front is there for the
   # option that marks the file as sorted: a file merged without it is written again, as the reader refuses it
