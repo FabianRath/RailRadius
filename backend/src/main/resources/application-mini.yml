@@ -10,6 +10,9 @@ railradius:
   browser-data:
     directory: data/browser-data-mini
 
+  landscape:
+    directory: data/landscape-mini
+
   # Never written: the real lines without timetable don't belong between made-up stations
   untimed-lines:
     file: data/untimed-lines-mini.json

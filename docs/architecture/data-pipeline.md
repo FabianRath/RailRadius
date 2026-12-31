@@ -56,13 +56,56 @@ After all feeds are loaded, every station first gets its `country` (`StationDedu
 
 `StationSearchIndex.build` indexes the words (`StationWords`, #399) of the variants of each station's name, of its romanization (#205) and of its translated names, best connected first (`nextStationCount`); after these the stations only an expired feed's trains leave, by their next stations over those trains (`theoreticalNextStationCount`, #280), and last those only lines without timetable serve (#297). A station that no train leaves and no such line serves is left out.
 
+## The landscape's files (#464)
+
+After each serve, once the browser data is built, `LandscapeStore` builds the landscape's terrain on one thread of low priority: `AdminLandscapeView` counts the trains and follows the tracks, `LandscapeField` makes the height field (`heightField`, `flattenWater`, `withAloneKm` and `thinned` of `frontend/js/landscape-field.js` in Java), and three gzipped files named by their content are published together while that graph is served. Without a train in Europe there are none.
+
+**The grid** is Web Mercator (x and y from 0 to 1 over the world, y southwards) with square cells, around the stations and tracks plus 27 km, at most 4096 cells along its longer side and at least 0.5 km each (about 1 km for Europe), its width and height raised to multiples of 4. Sample (column, row) lies at `left + column * cell`, `top + row * cell`, as `stamp` and `heightAt` of `landscape-field.js` read it. The **coarse** size has the same `left` and `top`, `cell` four times as wide and a quarter of the columns and rows: sample (i, j) is the full field around its sample (4i, 4j), weighted 1, 2, 2, 2, 1 in each direction.
+
+**Water:** `water-mask.bin` (`scripts/water-mask.mjs`: `water-tiles.js` on OpenFreeMap's z6 tiles over 34.5 to 73.5° N, 13° W to 42° E, cells of 1/32768 in Mercator units, about 0.7 km) is read at each build; every sample takes the nearest cell's bit, land outside the mask. Gzipped, then little-endian: format 1, width, height (int32), left, top, cell (float64), one bit per cell, row by row, the lowest bit first, 1 for water.
+
+**Heights** (`/api/landscape/<version>.bin`, both sizes), little-endian, a header of 56 bytes:
+
+| Offset | Type | Field |
+|--:|---|---|
+| 0 | int32 | format, 1 |
+| 4 | int32 | width, samples in a row |
+| 8 | int32 | height, rows |
+| 12 | int32 | steps: the quantised value of height 1 (4095) |
+| 16 | float64 | left |
+| 24 | float64 | top |
+| 32 | float64 | cell |
+| 40 | float64 | cellKm, the cell's side in km at the box's middle latitude |
+| 48 | float64 | busiest: the trains a day at height 1 |
+
+Then `width * height` low bytes and as many high bytes of the differences, row by row. A sample's quantised value q (height = q / steps; heights may pass 1 where busy stations are close) is `(low | high << 8) + W + N - NW` modulo 65536, with W, N and NW its western, northern and north-western neighbours' values, 0 outside the grid. Since `q - N` is the row's running sum of the differences, one row of 16-bit values decodes it:
+
+```js
+const above = new Uint16Array(width);
+for (let y = 0, i = 0; y < height; y++) {
+    for (let x = 0, run = 0; x < width; x++, i++) {
+        run = (run + (low[i] | high[i] << 8)) & 0xffff;
+        above[x] += run;
+        heights[i] = above[x] / steps;
+    }
+}
+```
+
+**Stations** (`/api/landscape/<version>.json`): `{"stations": [[id, name, longitude, latitude, trainsPerDay, aloneKm], …], "stretches": [[trainsPerDay, [lon, lat, lon, lat, …]], …]}`. The stations are busiest first, `aloneKm` the distance to the nearest busier one (999 without one nearby); coordinates have 5 decimals, the tracks' 4 and without points closer together than the full grid's cells; trains and km have 1.
+
 ## Source files
 
 Package `com.railradius.<sub>` lives in `backend/src/main/java/com/railradius/<sub>/`.
 
 | File | Package | Role |
 |---|---|---|
-| `GtfsDataService` | service | Fills the `TransitGraph` at startup (binary cache file, else, with `gtfs.auto-load-from-files`, the zips) and on `reload-gtfs`: loads the zips into a `RailNetwork`, merges its stations, builds what is served (`RailNetwork.servedData`), writes the binary cache file, then serves it (`TransitGraph.serve`), clears the reachability caches and frees the search's timetables, which would else keep the replaced store, then has `ServedSummaries` build its answers and after them `BrowserDataStore` the browser files, one after the other in the background so their memory does not add up; startup from the binary cache goes through the same step. No load from the zips during a feed download, and one at a time: one asked for while another runs throws `GtfsLoadRunning` and builds nothing (#20). A load from the zips ends with a full garbage collection (`System.gc`), also when it fails, so its heap goes back to the system; the test fixtures leave it out. `/admin/gtfs-stats` reports `dataLoaded` from `TransitGraph.isDataLoaded`, as `/health` does. While a load runs, its progress counts come from the network being built |
+| `GtfsDataService` | service | Fills the `TransitGraph` at startup (binary cache file, else, with `gtfs.auto-load-from-files`, the zips) and on `reload-gtfs`: loads the zips into a `RailNetwork`, merges its stations, builds what is served (`RailNetwork.servedData`), writes the binary cache file, then serves it (`TransitGraph.serve`), clears the reachability caches and frees the search's timetables, which would else keep the replaced store, then has `ServedSummaries` build its answers, after them `BrowserDataStore` the browser files and after those `LandscapeStore` the landscape's files, one after the other in the background so their memory does not add up; startup from the binary cache goes through the same step. No load from the zips during a feed download, and one at a time: one asked for while another runs throws `GtfsLoadRunning` and builds nothing (#20). A load from the zips ends with a full garbage collection (`System.gc`), also when it fails, so its heap goes back to the system; the test fixtures leave it out. `/admin/gtfs-stats` reports `dataLoaded` from `TransitGraph.isDataLoaded`, as `/health` does. While a load runs, its progress counts come from the network being built |
+| `LandscapeStore` | service | Builds the landscape's files after each serve (`@Async` on `LandscapeConfig`'s thread of low priority, one build at a time, after `BrowserDataStore`) into `landscape.directory`, `landscape-<version>.bin.gz` and `.json.gz`, and publishes the three together while their graph is served (#464) |
+| `LandscapeField` | service | The grid, the height field, the water's flattening, the stations' `aloneKm` and the thinned tracks, as `landscape-field.js` computes them; `LandscapeFieldTest` and `frontend/test/landscape-parity.test.js` hold both to `landscape-parity.json` |
+| `LandscapeFile` | service | The formats above: the coarse size, the quantised heights and the stations' JSON |
+| `WaterMask` | service | Reads `water-mask.bin` and samples it on the grid |
+| `LandscapeConfig` | config | The landscape's thread |
+| `VersionedGzipFiles` | service | Writes a gzipped file named by the hash of its bytes and deletes the old ones, for `BrowserDataStore` and `LandscapeStore` |
 | `RailNetwork` | service | The merged network while the zips are loaded (S21): stations with their numbers, translated names, edges (`StationEdges`), every feed's trips as `TripColumns`, the in-seat transfers, each feed's `FeedTimespan`, and the stops `not-rail.txt` removed (`RemovedStation`, #129). A merged station keeps its number, and `mergeStations` moves trips and edges to the other one's. The station merging reads and remaps it; `servedData` then builds the `TimetableStore` from it, and it is dropped |
 | `GtfsFeedLoader` | service | Orchestrates GTFS directory loading: starts a few zips at once on the `gtfsParseExecutor` threads, has each parsed by `FeedReader` or takes it from `ParsedFeedCache`, and applies each `ParsedFeed` to the `RailNetwork` in file-name order; returns the zips it read. |
 | `FeedReader` | service | Reads one zip into a `ParsedFeed` (steps 1–4). Stations are built only for the stops the rows of rail trips name. Each trip's times are moved onto the reference clock by its feed's `FeedClock` (#242). An expired feed gets a `RollingCalendar` and theoretical trips (#280): the zip in the GTFS directory is the newest download of its feed, so an expired one has no current download |
