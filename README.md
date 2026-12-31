@@ -21,7 +21,7 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Design decisions and 
 
 - **Backend:** Java 25, Spring Boot 4, Caffeine, hand-written GTFS parser. Tests use JUnit 5 and AssertJ.
 - **Search engine:** Rust, standard library only, built to a native library for the server and to WebAssembly for the browser.
-- **Frontend:** vanilla JavaScript (ES modules, no build step), [MapLibre GL JS](https://maplibre.org/) and [OpenFreeMap](https://openfreemap.org/) tiles. The backend serves it.
+- **Frontend:** vanilla JavaScript (ES modules, no build step), [MapLibre GL JS](https://maplibre.org/) and map tiles of its own. The backend serves it.
 
 ## Running it locally
 
@@ -84,7 +84,7 @@ The timetables come from national rail operators, transport ministries and open-
 
 The feeds keep their own licences (mostly CC BY 4.0, CC0 or ODbL). The code licence below does not apply to them.
 
-Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, tiles by [OpenFreeMap](https://openfreemap.org/).
+Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors ([ODbL](https://opendatacommons.org/licenses/odbl/1-0/)). The base map's tiles are built with the rules of [OpenMapTiles](https://www.openmaptiles.org/) (schema CC BY 4.0, code BSD) by `scripts/base-tiles.sh`; the landscape view still loads tiles from [OpenFreeMap](https://openfreemap.org/). The repository holds a small one of the world to zoom 5, `backend/src/main/resources/map/base-tiles-small.pmtiles`, built from OpenStreetMap and [Natural Earth](https://www.naturalearthdata.com/) (public domain).
 
 ## Contributing
 

@@ -220,6 +220,21 @@ class TileControllerTest {
         assertThat(controller(small()).tileJson("base").getBody().getMaxzoom()).isEqualTo(1);
     }
 
+    @Test
+    void theSmallBaseMapInTheJarIsTheWholeWorldToZoom5InBrotli() {
+        TileController controller = controller(new ClassPathResource("map/base-tiles-small.pmtiles"));
+
+        TileJson tileJson = controller.tileJson("base").getBody();
+
+        assertThat(tileJson.getMinzoom()).isZero();
+        assertThat(tileJson.getMaxzoom()).isEqualTo(5);
+        assertThat(tileJson.getBounds()).containsExactly(-180.0, -85.0511, 180.0, 85.0511);
+        ResponseEntity<byte[]> world = baseTile(controller, 0, 0, 0);
+        assertThat(world.getHeaders().getFirst(HttpHeaders.CONTENT_ENCODING)).isEqualTo("br");
+        assertThat(world.getBody()).isNotEmpty();
+        assertThat(baseTile(controller, 5, 17, 10).getBody()).isNotEmpty();
+    }
+
     /** The small base map of the jar: zooms 0 and 1, with {@code OTHER_TILE} at z0 and z1 (0,0). */
     private static Resource small() {
         return new ByteArrayResource(PmTilesFixture.write(0, 1, BOUNDS, false, List.of(new Tile(0, 2, OTHER_TILE))));
