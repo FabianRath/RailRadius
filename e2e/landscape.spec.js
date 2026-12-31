@@ -6,8 +6,8 @@ import { BASE_MAP_URL, holdBack } from './helpers.js';
 const NAME = 'Germany Cologne';
 const ID = 'germany:GK';
 const INFO_PATH = '/api/landscape';
-// The search's map layers, engine, data and searches, and the graph's modules besides the address it shares
-const OTHER_PAGES = /^\/(engine|tiles)\/|engine-worker|network-graph-canvas|graph-page\.js|^\/api\/(graph|browser-data|reachability|station-labels)/;
+// The search's rail tiles, station names, engine, data and searches, and the graph's modules besides the address it shares
+const OTHER_PAGES = /^\/(engine|tiles\/(rail|names))\/|engine-worker|network-graph-canvas|graph-page\.js|^\/api\/(graph|browser-data|reachability|station-labels)/;
 
 // A server that has just started still builds the files (404)
 test.beforeAll(async ({ request }) => {
