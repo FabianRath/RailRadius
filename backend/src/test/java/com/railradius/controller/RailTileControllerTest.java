@@ -34,7 +34,8 @@ class RailTileControllerTest {
         RailTileController controller = controller();
 
         assertThat(controller.tileJson().getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
-        assertThat(controller.tile(1, 0, 0).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(controller.unversionedTile(1, 0, 0).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(controller.tile("0", 1, 0, 0).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
 
     @Test
@@ -44,17 +45,18 @@ class RailTileControllerTest {
         RailTileJson tileJson = controller().tileJson().getBody();
 
         assertThat(tileJson).isNotNull();
-        assertThat(tileJson.getTiles()).containsExactly("/tiles/rail/{z}/{x}/{y}.pbf");
+        assertThat(tileJson.getTiles()).singleElement().asString().matches("/tiles/rail/[0-9a-f]+/\\{z}/\\{x}/\\{y}\\.pbf");
         assertThat(tileJson.getMinzoom()).isEqualTo(1);
         assertThat(tileJson.getMaxzoom()).isEqualTo(12);
         assertThat(tileJson.getBounds()).isEqualTo(List.of(9.5, 45.7, 22.9, 49.6));
+        assertThat(controller().tileJson().getHeaders().getCacheControl()).isEqualTo("no-cache");
     }
 
     @Test
     void aBuiltTileIsServedGzippedAsStored() throws IOException {
         build(oneTile());
 
-        ResponseEntity<byte[]> response = controller().tile(1, 0, 0);
+        ResponseEntity<byte[]> response = current(controller(), 1, 0, 0);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getHeaders().getContentType()).hasToString("application/vnd.mapbox-vector-tile");
@@ -68,9 +70,9 @@ class RailTileControllerTest {
 
         RailTileController controller = controller();
 
-        assertThat(controller.tile(1, 0, 1).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
-        assertThat(controller.tile(1, 2, 0).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
-        assertThat(controller.tile(13, 0, 0).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(current(controller, 1, 0, 1).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(current(controller, 1, 2, 0).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(current(controller, 13, 0, 0).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
     }
 
     @Test
@@ -80,23 +82,23 @@ class RailTileControllerTest {
 
         RailTileController controller = controller();
 
-        assertThat(controller.tile(1, 0, 0).getBody()).isEqualTo(TILE);
-        assertThat(controller.tile(1, 0, 1).getBody()).isEqualTo(TILE);
-        assertThat(controller.tile(1, 1, 1).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
-        assertThat(controller.tile(1, 1, 0).getBody()).isEqualTo(OTHER_TILE);
+        assertThat(current(controller, 1, 0, 0).getBody()).isEqualTo(TILE);
+        assertThat(current(controller, 1, 0, 1).getBody()).isEqualTo(TILE);
+        assertThat(current(controller, 1, 1, 1).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(current(controller, 1, 1, 0).getBody()).isEqualTo(OTHER_TILE);
     }
 
     @Test
     void aRebuildMovedOverTheFileIsServedWithoutARestart() throws IOException {
         build(oneTile());
         RailTileController controller = controller();
-        assertThat(controller.tile(1, 0, 0).getBody()).isEqualTo(TILE);
+        assertThat(current(controller, 1, 0, 0).getBody()).isEqualTo(TILE);
 
         build(PmTilesFixture.write(2, 10, BOUNDS, false, List.of(new Tile(4, 1, OTHER_TILE))));
 
         assertThat(controller.tileJson().getBody().getMinzoom()).isEqualTo(2);
-        assertThat(controller.tile(1, 0, 0).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
-        assertThat(controller.tile(1, 1, 0).getBody()).isEqualTo(OTHER_TILE);
+        assertThat(current(controller, 1, 0, 0).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(current(controller, 1, 1, 0).getBody()).isEqualTo(OTHER_TILE);
     }
 
     @Test
@@ -104,6 +106,53 @@ class RailTileControllerTest {
         build(new byte[200]);
 
         assertThat(controller().tileJson().getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    }
+
+    @Test
+    void aTileUnderTheFilesVersionMayBeKeptForAYear() throws IOException {
+        build(oneTile());
+        RailTileController controller = controller();
+
+        for (ResponseEntity<byte[]> response : List.of(current(controller, 1, 0, 0), current(controller, 1, 0, 1))) {
+            assertThat(response.getHeaders().getCacheControl()).isEqualTo("max-age=31536000, public, immutable");
+        }
+    }
+
+    @Test
+    void anotherBuildHasAnotherVersionAndTheOldOneGetsItsTileNotToBeKept() throws IOException {
+        build(oneTile());
+        RailTileController controller = controller();
+        String before = version(controller);
+
+        // The same header but for the lengths of its tile data
+        build(PmTilesFixture.write(1, 12, BOUNDS, false, List.of(new Tile(Z1_X0_Y0, 1, OTHER_TILE))));
+        ResponseEntity<byte[]> response = controller.tile(before, 1, 0, 0);
+
+        assertThat(version(controller)).isNotEqualTo(before);
+        assertThat(response.getBody()).isEqualTo(OTHER_TILE);
+        assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
+        assertThat(controller.tile(before, 1, 0, 1).getHeaders().getCacheControl()).isEqualTo("no-store");
+    }
+
+    @Test
+    void theAddressWithoutAVersionStillAnswersAsBefore() throws IOException {
+        build(oneTile());
+        RailTileController controller = controller();
+
+        ResponseEntity<byte[]> response = controller.unversionedTile(1, 0, 0);
+
+        assertThat(response.getBody()).isEqualTo(TILE);
+        assertThat(response.getHeaders().getCacheControl()).isNull();
+        assertThat(controller.unversionedTile(1, 0, 1).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    }
+
+    private static ResponseEntity<byte[]> current(RailTileController controller, int zoom, int x, int y) {
+        return controller.tile(version(controller), zoom, x, y);
+    }
+
+    private static String version(RailTileController controller) {
+        String address = controller.tileJson().getBody().getTiles().getFirst();
+        return address.substring("/tiles/rail/".length(), address.indexOf("/{z}"));
     }
 
     /** Zooms 1 to 12 with {@code TILE} at z1 (0,0). */

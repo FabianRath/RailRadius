@@ -55,10 +55,20 @@ export function pointFeature(lon, lat, properties) {
     return { type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties };
 }
 
-/** OpenFreeMap's style as the page shows it: Latin labels only, our letters, without what competes with the dots. */
-export function boardStyle(style) {
-    const layers = withLatinLabels(style).layers.filter(layer => !CLUTTER_LAYERS.test(layer.id));
+/**
+ * OpenFreeMap's style as the page shows it: Latin labels only, our letters, without what competes with the dots.
+ * Without its sprite: the cities ask for an icon the sprite does not have (circle-11, it has circle_11), and nothing
+ * else left uses it.
+ */
+export function boardStyle({ sprite, ...style }) {
+    const layers = withLatinLabels(style).layers.filter(layer => !CLUTTER_LAYERS.test(layer.id)).map(withoutIcon);
     return { ...style, glyphs: MAP_GLYPHS_URL, layers };
+}
+
+function withoutIcon(layer) {
+    if (!layer.layout?.['icon-image']) return layer;
+    const { 'icon-image': icon, ...layout } = layer.layout;
+    return { ...layer, layout };
 }
 
 /**
