@@ -3,7 +3,11 @@ export default {
     'language.name': 'Deutsch',
     'language.pick': 'Sprache',
 
-    'board.tagline': 'Wohin bringt dich ein Zug?',
+    'pages.nav': 'Seiten',
+    'pages.search': 'Suche',
+    'pages.landscape': 'Landschaft',
+    'pages.graph': 'Graph',
+
     'board.from': 'Von',
     'board.searchPlaceholder': 'Bahnhof suchen',
     'board.changes': 'Umstiege',
@@ -61,7 +65,6 @@ export default {
     'loading.elapsed': '{seconds} s',
 
     'landscape.title': 'Landschaft',
-    'landscape.tagline': 'Wo fahren die meisten Züge?',
     'landscape.find': 'Bahnhof',
     'landscape.height': 'Höhe der Berge',
     'landscape.whole': 'Ganze Karte',
@@ -83,7 +86,6 @@ export default {
     'landscape.trains': { one: '{count} Zug am Tag', other: '{count} Züge am Tag' },
 
     'graph.title': 'Netzgraph',
-    'graph.tagline': 'Welche Bahnhöfe verbindet ein Zug?',
     'graph.find': 'Bahnhof',
     'graph.linksAway': 'Schritte weit',
     'graph.fewerLinks': 'Weniger Schritte',

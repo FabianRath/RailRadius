@@ -1,12 +1,14 @@
 // The graph page (#466): a station and its surroundings as a graph of the stations linked by a train without a stop
 // between, coloured by country. A click or tap on a station moves to its surroundings.
-import { fetchStation, searchStations } from './api.js';
-import { boundsOf, fitView, linksByColour, neighbourhood, subgraphEdges, zoomAt } from './network-graph-rules.js';
+import { fetchStation, hasAdminToken, searchStations } from './api.js';
+import {
+    boundsOf, feedColours, fitView, linksByColour, neighbourhood, subgraphEdges, zoomAt,
+} from './network-graph-rules.js';
 import { adjacencyOf, degreesOf } from './network-embedding.js';
 import { GRAPH_COLOURS, drawPart, nodeAt } from './network-graph-canvas.js';
 import {
-    addressOfStation, bestLinked, clampLinksAway, countriesShown, countryColours, DEFAULT_LINKS_AWAY, MAX_LINKS_AWAY,
-    linkedIndex, parseGraph, pinchedView, stationOfAddress,
+    bestLinked, clampLinksAway, countriesShown, countryColours, DEFAULT_LINKS_AWAY, MAX_LINKS_AWAY,
+    linkedIndex, parseGraph, pinchedView, queryOfStation, stationOfAddress,
 } from './graph-page-rules.js';
 import { stationMatcher } from './station-field-rules.js';
 import { initStationField } from './station-field.js';
@@ -15,6 +17,9 @@ import { isUpdatingTimetables } from './server-status.js';
 import { stationName } from './station-names.js';
 import { fmtNumber, regionName, t } from './i18n.js';
 import { escapeHtml } from './util.js';
+import { pageAddress, setPageQuery } from './page-address.js';
+import { queryOf } from './pages.js';
+import { carry } from './station-carry.js';
 
 const WHEEL_ZOOM = 1.2;
 const MIN_SCALE = 0.005;
@@ -38,8 +43,14 @@ const countUnit = document.getElementById('graphCountUnit');
 const depthInput = document.getElementById('graphDepth');
 const fewerButton = document.getElementById('graphDepthMinus');
 const moreButton = document.getElementById('graphDepthPlus');
+const feedsBox = document.getElementById('graphFeedsBox');
+const feedsButton = document.getElementById('graphFeeds');
 
 let network = null;
+// The station that came along while the graph was loading
+let arrived = null;
+// The admin's colouring by timetable feed instead of by country
+let byFeed = false;
 let colourOf = null;
 let field = null;
 // The laid-out part on the canvas, as network-graph-canvas draws one, and the station it was laid out around
@@ -54,8 +65,15 @@ let drawPending = false;
 const pointers = new Map();
 let press = null;
 
-/** `graph` is the pending /api/graph, `names` resolves once station names are set, `homeCountry` the visitor's. */
-export async function initGraphPage(graph, names, homeCountry) {
+/**
+ * `graph` is the pending /api/graph, `names` resolves once station names are set, `homeCountry` the visitor's and
+ * `stationId` that of a station which came along from another page, if one did.
+ */
+export async function initGraphPage(graph, names, homeCountry, stationId = null) {
+    arrived = stationId;
+    feedsButton.addEventListener('click', toggleFeeds);
+    // The dev login may have come before the page
+    setAdmin(hasAdminToken());
     showMessage(t('graph.loading'));
     try {
         const [answer] = await Promise.all([graph, names]);
@@ -71,13 +89,55 @@ export async function initGraphPage(graph, names, homeCountry) {
     }
     colourOf = countryColours(network, GRAPH_COLOURS.length);
     initControls();
-    const wanted = stationOfAddress(location.search);
-    const found = wanted === null ? undefined : await linkedIndex(wanted, network.indexOfId, fetchStation);
-    const node = found ?? await openingStation(homeCountry);
+    await open(homeCountry);
+}
+
+/** Offers the colours by timetable feed while logged in as dev; a logout goes back to the countries'. */
+export function setAdmin(loggedIn) {
+    feedsBox.hidden = !loggedIn;
+    if (!loggedIn && byFeed) toggleFeeds();
+}
+
+/** Recolours the shown graph where it is: the same stations, positions and view. */
+function toggleFeeds() {
+    byFeed = !byFeed;
+    feedsButton.setAttribute('aria-pressed', String(byFeed));
+    feedsButton.classList.toggle('is-active', byFeed);
+    if (!shown) return;
+    const { view } = shown;
+    show(partOf(shown.nodes, shown.edges, shown.positions));
+    shown.view = view;
+}
+
+/** A station that came along from another page (#467); the page stays as it is if no train links it. */
+export function showGraphStation(stationId) {
+    // Still loading: the page opens at it then
+    if (centre < 0) {
+        arrived = stationId;
+        return;
+    }
+    const node = network.indexOfId.get(stationId);
+    if (node === undefined) return;
+    showMessage('');
+    showAround(node);
+    setPageQuery('graph', queryOfStation(stationId));
+}
+
+/** Opens at the station that came along, else the address's, else the example. */
+async function open(homeCountry) {
+    const linked = stationOfAddress(queryOf(pageAddress('graph')));
+    const found = linked === null ? undefined : await linkedIndex(linked, network.indexOfId, fetchStation);
+    const fallback = found ?? await openingStation(homeCountry);
     // The visitor may have picked one while the example was looked up
     if (centre >= 0) return;
+    const carried = network.indexOfId.get(arrived);
+    const node = carried ?? fallback;
     showAround(node);
-    showMessage(wanted !== null && found === undefined ? t('graph.notFound', { name: nameOf(node) }) : '');
+    showMessage(carried === undefined && linked !== null && found === undefined
+        ? t('graph.notFound', { name: nameOf(node) }) : '');
+    if (carried !== undefined) setPageQuery('graph', queryOfStation(arrived));
+    // A shared link names a station on purpose, so it goes on to the other pages too
+    else if (found !== undefined) carry.chose('graph', network.stations[found].id);
 }
 
 /** The example station of the visitor's country, as the search picks it, else the best-linked one. */
@@ -141,7 +201,9 @@ function enableSteps() {
 
 /** The visitor's own move, which the address follows, so the view can be shared. */
 function moveTo(node) {
-    history.replaceState(null, '', addressOfStation(location.pathname, network.stations[node].id));
+    const { id } = network.stations[node];
+    setPageQuery('graph', queryOfStation(id));
+    carry.chose('graph', id);
     showMessage('');
     showAround(node);
 }
@@ -169,10 +231,12 @@ function showAround(node) {
 /** A part as network-graph-canvas draws it; the station it is around comes first among its nodes. */
 function partOf(nodes, edges, positions) {
     const degrees = degreesOf(nodes.length, edges);
-    const colours = Uint8Array.from(nodes,
+    const feeds = byFeed
+        ? feedColours(nodes.map(node => network.stations[node].id), GRAPH_COLOURS.length) : null;
+    const colours = feeds?.colours ?? Uint8Array.from(nodes,
         node => colourOf.get(network.stations[node].country) ?? GRAPH_COLOURS.length);
     return {
-        nodes, edges, positions, degrees, colours, centre: 0, view: null,
+        nodes, edges, positions, degrees, colours, feeds: feeds?.legend, centre: 0, view: null,
         adjacency: adjacencyOf(degrees, edges),
         linkGroups: linksByColour(edges, colours, GRAPH_COLOURS.length),
     };
@@ -196,12 +260,18 @@ function fitted(part) {
     return fitView(boundsOf(part.positions), size.width, size.height - footer.offsetHeight, FIT_PADDING_PX);
 }
 
+/** The countries of the shown stations, or for the admin their timetable feeds, with their colours and counts. */
 function showLegend(part) {
-    legend.innerHTML = countriesShown(network.stations, part.nodes, colourOf, GRAPH_COLOURS.length)
-        .map(({ country, count: stations, colour }) => '<li>'
-            + `<span class="graph-swatch graph-swatch-${colour}"></span>`
-            + `<span>${escapeHtml(country ? regionName(country) : t('graph.unknownCountry'))}</span>`
-            + `<span class="legend-count">${fmtNumber(stations)}</span></li>`)
+    const entries = part.feeds?.map(({ source, count: stations, colour }) =>
+        ({ name: source ?? 'Other feeds', stations, colour }))
+        ?? countriesShown(network.stations, part.nodes, colourOf, GRAPH_COLOURS.length)
+            .map(({ country, count: stations, colour }) =>
+                ({ name: country ? regionName(country) : t('graph.unknownCountry'), stations, colour }));
+    legend.setAttribute('aria-label', part.feeds ? 'Timetable feeds shown' : t('graph.countries'));
+    legend.innerHTML = entries.map(({ name, stations, colour }) => '<li>'
+        + `<span class="graph-swatch graph-swatch-${colour}"></span>`
+        + `<span>${escapeHtml(name)}</span>`
+        + `<span class="legend-count">${fmtNumber(stations)}</span></li>`)
         .join('');
 }
 

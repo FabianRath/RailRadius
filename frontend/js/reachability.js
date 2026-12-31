@@ -10,6 +10,7 @@ import { clearStatus, fmtChanges, hasCoordinates, showStatus } from './util.js';
 import { isUpdatingTimetables } from './server-status.js';
 import { dismissIntroHint } from './intro-hint.js';
 import { writeDeepLink } from './deep-link.js';
+import { carry } from './station-carry.js';
 import { offerClickHint } from './click-hint.js';
 import { awaitStations, foldForStations, openSearchForm } from './search-fold.js';
 import { CATALOGUES, fmtNumber, t } from './i18n.js';
@@ -36,6 +37,9 @@ let shown = null;
 let activeSearch = null;
 // Until the first round's stations arrive, the overlay shows elapsed time
 let elapsedTimer = null;
+// Resolves once no search runs
+let settled = Promise.resolve();
+let settle = () => {};
 const ELAPSED_TICK_MS = 1000;
 let onResultsChange = () => {};
 let sheetCover = () => 0;
@@ -59,6 +63,11 @@ export function initReachability(getSelectedStation, resultsChanged, coveredPx) 
     });
     // Not only once a station is chosen: a name typed before the example station came in is searched too
     calculateBtn.disabled = false;
+}
+
+/** Resolves once the running search has ended; at once without one. */
+export function searchSettled() {
+    return settled;
 }
 
 /** A reachable station, or the start station: journeys begin there though the stream never sends it. */
@@ -125,6 +134,7 @@ export function calculate(station, fromLink = false) {
     clearStatus();
     dismissIntroHint();
     writeDeepLink(station.id, query);
+    carry.chose('search', station.id);
     awaitStations(station, query);
     shown = { params, query, start: station, inBrowser: false, journeys: new Map() };
     clearResults();
@@ -295,7 +305,12 @@ function setLoadingState(active) {
     loadingOverlay.classList.toggle('visible', active);
     clearInterval(elapsedTimer);
     elapsedTimer = null;
-    if (active) startElapsedTimer();
+    if (!active) {
+        settle();
+        return;
+    }
+    settled = new Promise(resolve => { settle = resolve; });
+    startElapsedTimer();
 }
 
 function startElapsedTimer() {

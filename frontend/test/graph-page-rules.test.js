@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-    addressOfStation, bestLinked, clampLinksAway, countriesShown, countryColours, DEFAULT_LINKS_AWAY, MAX_LINKS_AWAY,
-    linkedIndex, parseGraph, pinchedView, stationOfAddress,
+    bestLinked, clampLinksAway, countriesShown, countryColours, DEFAULT_LINKS_AWAY, MAX_LINKS_AWAY,
+    linkedIndex, parseGraph, pinchedView, queryOfStation, stationOfAddress,
 } from '../js/graph-page-rules.js';
 
 /** A graph of stations named after their countries, as /api/graph answers it. */
@@ -32,10 +32,10 @@ test('the best-linked station is the one with the most links', () => {
 });
 
 test('an address holds the station, with its colons as they are', () => {
-    const address = addressOfStation('/graph', 'austria:at:1');
+    const query = queryOfStation('austria:at:1');
 
-    assert.equal(address, '/graph?from=austria:at:1');
-    assert.equal(stationOfAddress(address.slice(address.indexOf('?'))), 'austria:at:1');
+    assert.equal(query, 'from=austria:at:1');
+    assert.equal(stationOfAddress(`?${query}`), 'austria:at:1');
     assert.equal(stationOfAddress(''), null);
     assert.equal(stationOfAddress('?from='), null);
 });

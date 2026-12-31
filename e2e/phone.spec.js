@@ -9,7 +9,7 @@ const PHONE = { width: 384, height: 660 };
 const NARROWEST_PHONE = { width: 360, height: 640 };
 const LINK = `/?from=${START_ID}&transfers=2`;
 
-const bar = page => page.locator('.board-bar[data-page="search"]');
+const bar = page => page.locator('.page[data-page="search"] .board-bar');
 const line = page => page.locator('#searchSummary');
 const field = page => page.locator('#searchInput');
 

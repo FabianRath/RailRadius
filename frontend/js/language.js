@@ -20,14 +20,11 @@ export function applyInitialLanguage() {
     document.documentElement.classList.remove('is-untranslated');
 }
 
-/** Adds the picker to the shown page's buttons, by `addButton`. */
-export function initLanguagePicker(addButton) {
+export function initLanguagePicker() {
     const picker = document.getElementById('languagePicker');
     const toggle = document.getElementById('languageToggle');
     const menu = document.getElementById('languageMenu');
     document.getElementById('languageOptions').replaceChildren(...Object.keys(CATALOGUES).map(languageOption));
-    addButton(picker);
-    picker.hidden = false;
     initDropdown(picker, toggle, menu);
 }
 
@@ -47,7 +44,7 @@ function languageOption(language) {
     option.addEventListener('click', () => {
         if (language === getLanguage()) return;
         store(STORAGE_KEY, language);
-        // The URL holds the last search (deep-link.js), so the reloaded page shows it again
+        // The URL holds the shown page's state (page-address.js), so the reloaded page shows it again
         location.reload();
     });
     return option;

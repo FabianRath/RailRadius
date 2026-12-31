@@ -114,6 +114,40 @@ test('a failed request is said on the page', async ({ page }) => {
     await expect(page.locator('#graphMessage')).toContainText('couldn\'t be loaded');
 });
 
+test('after the dev login on the search, the graph can colour by timetable feed', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('#devToggle').click();
+    // The mini profile's default (application-mini.yml)
+    await page.locator('#devToken').fill(process.env.RAILRADIUS_ADMIN_TOKEN ?? 'dev');
+    await page.locator('#devToken').press('Enter');
+    await expect(page.locator('#adminOpen')).toBeVisible();
+    await page.locator('#searchInput').fill(START_NAME);
+    await page.locator(`#stationResults .station-item[data-id="${START_ID}"]`).click();
+    await page.locator('.site-tab[data-goto="graph"]').click();
+    await expect(page.locator('#graphCaption strong')).toHaveText(START_NAME);
+    const legend = page.locator('#graphLegend');
+    await expect(legend).toContainText('Austria');
+
+    await page.locator('#graphFeeds').click();
+
+    await expect(legend).toContainText('alpha');
+    await expect(legend).not.toContainText('Austria');
+    await expect(page.locator('#graphFeeds')).toHaveAttribute('aria-pressed', 'true');
+
+    await page.locator('.site-tab[data-goto="search"]').click();
+    await page.locator('#devToggle').click();
+    await page.locator('.site-tab[data-goto="graph"]').click();
+
+    await expect(page.locator('#graphFeeds')).toBeHidden();
+    await expect(legend).toContainText('Austria');
+});
+
+test('without the dev login the graph offers no colours by feed', async ({ page }) => {
+    await openGraph(page);
+
+    await expect(page.locator('#graphFeeds')).toBeHidden();
+});
+
 test.describe('on a phone', () => {
     test.use({ viewport: { width: 384, height: 660 }, hasTouch: true, isMobile: true });
 

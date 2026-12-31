@@ -4,7 +4,11 @@ export default {
     'language.name': 'English',
     'language.pick': 'Language',
 
-    'board.tagline': 'Where can a train take you?',
+    'pages.nav': 'Pages',
+    'pages.search': 'Search',
+    'pages.landscape': 'Landscape',
+    'pages.graph': 'Graph',
+
     'board.from': 'From',
     'board.searchPlaceholder': 'Search a station',
     'board.changes': 'Changes',
@@ -60,7 +64,6 @@ export default {
     'loading.elapsed': '{seconds} s',
 
     'landscape.title': 'Landscape',
-    'landscape.tagline': 'Where do the most trains run?',
     'landscape.find': 'Station',
     'landscape.height': 'Mountain height',
     'landscape.whole': 'Whole map',
@@ -82,7 +85,6 @@ export default {
     'landscape.trains': { one: '{count} train a day', other: '{count} trains a day' },
 
     'graph.title': 'Network graph',
-    'graph.tagline': 'Which stations does a train link?',
     'graph.find': 'Station',
     'graph.linksAway': 'Links away',
     'graph.fewerLinks': 'Fewer links away',

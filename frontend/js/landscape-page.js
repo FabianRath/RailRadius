@@ -7,7 +7,10 @@ import { parseLandscape, reliefBounds, stationLabel, trainsText } from './landsc
 import { heightTileOf, landscapeStyle, stationData, trackData } from './landscape-style.js';
 import { createLandscapeMap, landscapeColours, reliefColours } from './map-landscape.js';
 import { loadMapLibrary } from './map-loading.js';
-import { addressOfStation, linkedIndex, stationOfAddress } from './graph-page-rules.js';
+import { linkedIndex, queryOfStation, stationOfAddress } from './graph-page-rules.js';
+import { pageAddress, setPageQuery } from './page-address.js';
+import { queryOf } from './pages.js';
+import { carry } from './station-carry.js';
 import { stationMatcher } from './station-field-rules.js';
 import { initStationField } from './station-field.js';
 import { isUpdatingTimetables } from './server-status.js';
@@ -25,6 +28,7 @@ const message = document.getElementById('landscapeMessage');
 const stationInput = document.getElementById('landscapeStation');
 const heightInput = document.getElementById('landscapeSlider');
 const wholeButton = document.getElementById('landscapeWhole');
+const page = stage.closest('.page');
 
 let files = null;
 // The worker that serves the height tiles, and the one that loads the finer file meanwhile
@@ -45,9 +49,17 @@ let tileCount = 0;
 let picked = false;
 let stationsFailed = false;
 let shown = false;
+// The station that came along from another page and waits for the stations
+let arrived = null;
+// The theme changed while another page was shown
+let repaintPending = false;
 
-/** `pending` is the pending /api/landscape, `names` resolves once station names are set. */
-export async function initLandscapePage(pending, names) {
+/**
+ * `pending` is the pending /api/landscape, `names` resolves once station names are set and `stationId` is that of a
+ * station which came along from another page, if one did.
+ */
+export async function initLandscapePage(pending, names, stationId = null) {
+    arrived = stationId;
     showMessage(t('landscape.loading'));
     renderScale();
     try {
@@ -65,6 +77,15 @@ export async function initLandscapePage(pending, names) {
     library.catch(() => {});
     worker = startWorker(files.coarse.path);
     showStations(names);
+}
+
+/** The page is shown again: with a station that came along (#467), or as it was left. */
+export function showLandscapeAgain(stationId) {
+    if (repaintPending) repaint();
+    if (!stationId) return;
+    arrived = stationId;
+    // Else once the stations are there
+    if (field) openArrived();
 }
 
 /** A worker that loads the heights file at `path`, paints it and serves its height tiles. */
@@ -137,8 +158,9 @@ function createView(grid) {
     heightInput.addEventListener('input', view.updateHeight);
     wholeButton.addEventListener('click', view.showHome);
     new MutationObserver(() => {
-        worker.postMessage({ colours: reliefColours() });
-        finer?.postMessage({ colours: reliefColours() });
+        // Painting and uploading all of Europe's cells waits until the page is shown
+        if (page.inert) repaintPending = true;
+        else repaint();
     }).observe(document.documentElement, { attributeFilter: ['data-theme'] });
     // Only then, so that neither painting the full file nor cutting the tracks into tiles delays the first view
     view.whenShown(() => {
@@ -147,6 +169,12 @@ function createView(grid) {
         finer = startWorker(files.full.path);
         drawStations();
     });
+}
+
+function repaint() {
+    repaintPending = false;
+    worker.postMessage({ colours: reliefColours() });
+    finer?.postMessage({ colours: reliefColours() });
 }
 
 /** Loads the stations and tracks, which join the relief when both are there, and opens the field to them. */
@@ -176,7 +204,8 @@ function drawStations() {
     // The map has them now
     stretches = [];
     initField();
-    openLinkedStation();
+    if (arrived) openArrived();
+    else openLinkedStation();
 }
 
 function initField() {
@@ -192,14 +221,29 @@ function initField() {
     stationInput.disabled = false;
 }
 
+/** A station that came along from another page: flown to, without a word if it has no mountain here. */
+function openArrived() {
+    const index = stations.findIndex(({ id }) => id === arrived);
+    arrived = null;
+    if (index < 0) return;
+    showMessage('');
+    flyTo(index, false);
+    setPageQuery('landscape', queryOfStation(stations[index].id));
+}
+
 async function openLinkedStation() {
-    const wanted = stationOfAddress(location.search);
+    const wanted = stationOfAddress(queryOf(pageAddress('landscape')));
     if (wanted === null) return;
     const indexOfId = new Map(stations.map(({ id }, index) => [id, index]));
     const index = await linkedIndex(wanted, indexOfId, fetchStation);
     if (picked) return;
-    if (index === undefined) showMessage(t('landscape.notFound'));
-    else flyTo(index, false);
+    if (index === undefined) {
+        showMessage(t('landscape.notFound'));
+        return;
+    }
+    // A shared link names a station on purpose, so it goes on to the other pages too
+    carry.chose('landscape', stations[index].id);
+    flyTo(index, false);
 }
 
 /** `chosen` is the visitor's own pick, which the address follows; a link's stays as it is written. */
@@ -209,10 +253,11 @@ function flyTo(index, chosen) {
     view.flyTo({ ...stationLabel(stations[index]), station: stations[index] });
 }
 
-/** The visitor's own pick, which the address follows, so the view can be shared. */
+/** The visitor's own pick, which the address follows, so the view can be shared, and which comes along. */
 function remember(station) {
     picked = true;
-    history.replaceState(null, '', addressOfStation(location.pathname, station.id));
+    setPageQuery('landscape', queryOfStation(station.id));
+    carry.chose('landscape', station.id);
     field.show(station.name);
     showMessage('');
 }

@@ -104,6 +104,7 @@
     --font-mono: ui-monospace, 'Cascadia Mono', 'Segoe UI Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace;
     --radius: 0;
     --bar-height: 84px;
+    --strip-height: 44px;
     --journey-width: 380px;
 }
 

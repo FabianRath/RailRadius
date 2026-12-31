@@ -31,9 +31,137 @@ body {
 /* ── Page layout: board bar on top, map below, journey column on the right ── */
 .app {
     display: grid;
-    grid-template-rows: var(--bar-height) 1fr;
-    height: 100%;
+    grid: minmax(0, 1fr) / minmax(0, 1fr);
+    height: calc(100% - var(--strip-height));
 }
+
+/* The pages lie on top of each other: a hidden one keeps its size, so its map and canvas stay as they were */
+.page {
+    grid-area: 1 / 1;
+    display: grid;
+    grid-template-rows: var(--bar-height) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+}
+
+.page[inert] {
+    visibility: hidden;
+}
+
+/* ── The strip on top: the logo, the pages' tabs (#467) and the buttons ── */
+.site-strip {
+    display: flex;
+    align-items: stretch;
+    height: var(--strip-height);
+    padding-left: 20px;
+    border-bottom: 1px solid var(--line);
+    background: var(--board-2);
+    position: relative;
+    z-index: 30;
+}
+
+.site-strip .board-wordmark {
+    align-self: center;
+}
+
+.site-tabs {
+    display: flex;
+    margin-left: 28px;
+}
+
+.site-tab {
+    position: relative;
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    font-size: 17px;
+    color: var(--muted);
+    text-decoration: none;
+}
+
+.site-tab:hover {
+    color: var(--text);
+    background: var(--board-3);
+}
+
+.site-tab[aria-current] {
+    color: var(--text);
+    background: var(--board);
+}
+
+/* Glides to the other tab while the pages slide */
+.site-tab[aria-current]::before {
+    content: '';
+    position: absolute;
+    right: 0;
+    bottom: -1px;
+    left: 0;
+    height: 3px;
+    background: var(--accent);
+    view-transition-name: site-mark;
+}
+
+.site-strip .site-tools {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+    padding-right: 10px;
+}
+
+.site-strip .maplibregl-ctrl-group {
+    border: 0;
+    background: none;
+    box-shadow: none;
+}
+
+.site-strip .language-menu {
+    top: calc(100% + 8px);
+    right: 0;
+}
+
+/* ── The slide between pages (page-switch.js) ── */
+/* Only the pages slide. Whatever has a name is shown as a picture, which takes no clicks: the whole page by default,
+   the tabs included */
+:root {
+    view-transition-name: none;
+}
+
+.app {
+    background: var(--board);
+    view-transition-name: page;
+}
+
+::view-transition {
+    pointer-events: none;
+}
+
+::view-transition-group(*) {
+    animation-duration: 0.4s;
+    animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+::view-transition-group(page) {
+    overflow: hidden;
+}
+
+::view-transition-old(page),
+::view-transition-new(page) {
+    animation-duration: 0.4s;
+    animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+    animation-fill-mode: both;
+    mix-blend-mode: normal;
+}
+
+[data-slide="left"]::view-transition-old(page) { animation-name: page-to-left; }
+[data-slide="left"]::view-transition-new(page) { animation-name: page-from-right; }
+[data-slide="right"]::view-transition-old(page) { animation-name: page-to-right; }
+[data-slide="right"]::view-transition-new(page) { animation-name: page-from-left; }
+
+@keyframes page-to-left { to { transform: translateX(-100%); } }
+@keyframes page-from-right { from { transform: translateX(100%); } }
+@keyframes page-to-right { to { transform: translateX(100%); } }
+@keyframes page-from-left { from { transform: translateX(-100%); } }
 
 .board-bar {
     display: flex;
@@ -124,16 +252,6 @@ body {
 }
 
 /* ── Board cells ── */
-.board-brand {
-    flex: none;
-    width: 210px;
-    padding: 16px 20px;
-    border-right: 1px solid var(--line);
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-}
-
 .board-wordmark {
     font: italic 700 26px/1 var(--font-ui);
     color: var(--text);
@@ -141,13 +259,6 @@ body {
 
 .board-wordmark span {
     font-weight: 400;
-}
-
-.board-tagline {
-    margin-top: 4px;
-    font-size: 13px;
-    font-style: italic;
-    color: var(--muted);
 }
 
 .board-field {
@@ -782,11 +893,6 @@ input[type="number"]::-webkit-inner-spin-button {
     margin-top: 8px;
 }
 
-.map-notice-buttons {
-    display: flex;
-    gap: 8px;
-}
-
 .map-notice a {
     color: var(--muted);
     font-size: 12px;
@@ -795,18 +901,6 @@ input[type="number"]::-webkit-inner-spin-button {
 /* The list is open without a map and says the same, and on phones the hint would slide under it */
 .map-notice:not([hidden]) ~ .click-hint {
     display: none;
-}
-
-/* No room to its left here, unlike under the zoom buttons */
-.map-notice .language-menu {
-    right: auto;
-    left: 0;
-    top: calc(100% + 6px);
-}
-
-/* Above the journey column, which on phones covers the map up to the notices */
-.map-notices:has(.language-menu:not([hidden])) {
-    z-index: 9;
 }
 
 .click-hint {
@@ -1669,11 +1763,23 @@ input[type="number"]::-webkit-inner-spin-button {
     touch-action: none;
 }
 
+/* Where the buttons go on phones; above the journey column, which covers the map from below */
 .page-tools {
     position: absolute;
     top: 12px;
-    right: 12px;
-    z-index: 5;
+    right: 10px;
+    z-index: 9;
+    display: grid;
+    justify-items: end;
+    gap: 10px;
+}
+
+/* Under the search map's zoom buttons */
+.page[data-page="search"] .page-tools {
+    top: 80px;
+}
+
+.page-tools .site-tools {
     display: grid;
     gap: 10px;
     justify-items: end;
@@ -2228,38 +2334,27 @@ body.legal-page {
 }
 
 /* ── Narrower screens: each block also applies to all widths below it ── */
-/* The bar wraps into rows, from 1280px down as the Network cell (#281) leaves the From cell too narrow in one row;
-   the dropdowns and panels anchor to the bar so they span its width */
-@media (width < 1280px) {
-    .board-tagline {
-        display: none;
-    }
-
-    .board-brand {
-        width: auto;
-    }
-
+/* The bar wraps into rows, from 1200px down, where one row leaves the From field too narrow for a usual name in
+   German (#467); the dropdowns and panels anchor to the bar so they span its width */
+@media (width < 1200px) {
     .board-value {
         font-size: 20px;
     }
 
-    .app {
-        grid-template-rows: auto 1fr;
+    .page {
+        grid-template-rows: auto minmax(0, 1fr);
     }
 
     .board-bar {
         display: grid;
         grid-template-columns: repeat(4, 1fr);
-        /* The count with its list icon is wider than a quarter of the bar; the wordmark needs less */
         grid-template-areas:
-            "brand count count count"
-            "from from from from"
+            "from from from count"
             "changes maxtime network options"
             "go go go go";
         gap: 0;
     }
 
-    .board-brand { grid-area: brand; }
     .board-count { grid-area: count; }
     .board-from { grid-area: from; }
     .board-changes { grid-area: changes; }
@@ -2270,24 +2365,20 @@ body.legal-page {
 
     /* The other pages' bars have fewer cells */
     .board-bar.graph-bar {
-        grid-template-columns: minmax(0, 1fr) auto;
-        grid-template-areas:
-            "brand count"
-            "from changes";
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        grid-template-areas: "from changes count";
     }
 
     .board-bar.landscape-bar {
         grid-template-columns: minmax(0, 1fr) auto;
         grid-template-areas:
-            "brand count"
-            "from from"
+            "from count"
             "height go";
     }
 
     .board-height { grid-area: height; }
     .landscape-bar .board-go { height: auto; }
 
-    .board-brand,
     .board-field,
     .board-count {
         border-right: 0;
@@ -2298,10 +2389,6 @@ body.legal-page {
     .board-count {
         margin-left: 0;
         border-left: 0;
-    }
-
-    .board-wordmark {
-        font-size: 18px;
     }
 
     .board-digits {
@@ -2378,11 +2465,36 @@ body.legal-page {
     .board-bar {
         grid-template-columns: repeat(3, 1fr);
         grid-template-areas:
-            "brand count count"
             "from from from"
             "changes maxtime options"
-            "network network network"
+            "network count count"
             "go go go";
+    }
+
+    :root {
+        --strip-height: 48px;
+    }
+
+    .site-strip {
+        padding-left: 12px;
+    }
+
+    .site-strip .board-wordmark {
+        font-size: 19px;
+    }
+
+    .site-tabs {
+        margin-left: 8px;
+    }
+
+    .site-tab {
+        padding: 0 9px;
+        font-size: 15px;
+    }
+
+    /* Until page-view.js has moved the buttons over the page's view */
+    .site-strip .site-tools {
+        display: none;
     }
 
     /* The form folded into one line after a search (#468): the line and the station count */
@@ -2490,10 +2602,16 @@ body.legal-page {
 
 /* Phones: a shorter bar leaves the map most of the screen; touch targets grow to 44px */
 @media (width < 480px) {
-    .board-brand,
     .board-field,
     .board-count {
         padding: 6px 12px;
+    }
+
+    .board-bar.graph-bar {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            "from from"
+            "changes count";
     }
 
     .board-label {

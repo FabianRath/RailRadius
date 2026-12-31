@@ -40,13 +40,15 @@ test('the page shows the coarse terrain and then the full one, and nothing of th
     await expect(page.locator('#landscapeScale li')).toHaveCount(7);
     await expect(page.locator('#landscapeMessage')).toBeHidden();
     await expect(page.locator('.maplibregl-ctrl-attrib')).toContainText('Legal notice');
-    await expect(page.locator('.page-tools #themeToggle:visible, .page-tools #languageToggle:visible')).toHaveCount(2);
+    await expect(page.locator('#themeToggle')).toBeVisible();
     await expect(page.locator('#searchInput')).toBeHidden();
     expect(requests.filter(path => OTHER_PAGES.test(path))).toEqual([]);
 });
 
+// On a phone, where nothing is loaded ahead
 for (const path of ['/', '/graph']) {
     test(`nothing of the landscape loads at ${path}`, async ({ page }) => {
+        await page.setViewportSize({ width: 384, height: 660 });
         const requests = [];
         page.on('request', request => requests.push(new URL(request.url()).pathname));
         await page.goto(path);

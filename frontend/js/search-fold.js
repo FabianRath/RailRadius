@@ -4,7 +4,7 @@ import { formAfter, OPEN_FORM, searchDetails } from './search-fold-rules.js';
 import { stationName } from './station-names.js';
 import { t } from './i18n.js';
 
-const bar = document.querySelector('.board-bar[data-page="search"]');
+const bar = document.querySelector('.page[data-page="search"] .board-bar');
 const summary = document.getElementById('searchSummary');
 const summaryName = document.getElementById('searchSummaryName');
 const summaryDetails = document.getElementById('searchSummaryDetails');

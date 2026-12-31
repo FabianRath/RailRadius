@@ -12,7 +12,8 @@ const MIN_NODE_RADIUS_PX = 1;
 const ROUND_NODE_RADIUS_PX = 2;
 const NODE_OUTLINE_PX = 1.5;
 // The colours of the groups of stations, the countries; those of no group are drawn in --graph-other.
-export const GRAPH_COLOURS = ['--graph-1', '--graph-2', '--graph-3', '--graph-4', '--graph-5', '--graph-6', '--graph-7'];
+export const GRAPH_COLOURS =
+    ['--graph-1', '--graph-2', '--graph-3', '--graph-4', '--graph-5', '--graph-6', '--graph-7'];
 const OTHER_COLOUR = '--graph-other';
 const CENTRE_RING_PX = 3;
 const HOVER_GLOW_PX = 14;

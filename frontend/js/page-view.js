@@ -1,19 +1,38 @@
-// Shows one of the pages of js/pages.js: its bar and view, which the markup marks with data-page, and its title.
+// Shows one of the pages of js/pages.js: its bar and view (.page[data-page]), its title, its tab and, on phones, the
+// language, theme and info buttons over its view.
 import { PAGES } from './pages.js';
-import { controlGroup } from './map.js';
+import { onPageAddresses, pageAddress } from './page-address.js';
 import { t } from './i18n.js';
 
-/** Hides what belongs to another page, which also takes it out of reach of the keyboard. */
-export function showPage(name) {
-    document.querySelectorAll('[data-page]').forEach(element => { element.hidden = element.dataset.page !== name; });
-    const { titleKey } = PAGES.find(page => page.name === name);
-    document.title = titleKey ? `${t(titleKey)} · RailRadius` : 'RailRadius';
+// Where the buttons leave the strip for the page's view; the same width as in css/app.css
+const phone = matchMedia('(width < 768px)');
+const pages = document.querySelectorAll('.page');
+const tabs = document.querySelectorAll('.site-tab');
+const tools = document.getElementById('siteTools');
+const strip = tools.parentElement;
+
+let shown = null;
+
+/** Keeps the tabs leading to their pages' addresses and the buttons in their place. */
+export function initPageView() {
+    onPageAddresses(() => tabs.forEach(tab => { tab.href = pageAddress(tab.dataset.goto); }));
+    phone.addEventListener('change', placeTools);
 }
 
-/**
- * Adds a button to the corner (.page-tools) of the shown page, one without the search's map, styled like the map's
- * (addMapButton).
- */
-export function addPageButton(button) {
-    document.querySelector('[data-page]:not([hidden]) .page-tools').append(controlGroup(button));
+/** Shows the page; the others keep their layout, so nothing is measured as 0, but are out of sight and reach. */
+export function showPage(name) {
+    shown = name;
+    pages.forEach(page => { page.inert = page.dataset.page !== name; });
+    tabs.forEach(tab => {
+        if (tab.dataset.goto === name) tab.setAttribute('aria-current', 'page');
+        else tab.removeAttribute('aria-current');
+    });
+    const { titleKey } = PAGES.find(page => page.name === name);
+    document.title = titleKey ? `${t(titleKey)} · RailRadius` : 'RailRadius';
+    placeTools();
+}
+
+function placeTools() {
+    const home = phone.matches ? document.querySelector(`.page[data-page="${shown}"] .page-tools`) : strip;
+    if (tools.parentElement !== home) home.append(tools);
 }

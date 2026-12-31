@@ -1,4 +1,4 @@
-import { searchStations } from './api.js';
+import { fetchStation, searchStations } from './api.js';
 import { escapeHtml, selectForMouse } from './util.js';
 import { icon } from './icons.js';
 import { isUpdatingTimetables } from './server-status.js';
@@ -12,6 +12,7 @@ import {
     closeOnOutsideClick, listboxHtml, markedOption, markOption, onComboboxKey, optionHtml, showList
 } from './combobox.js';
 import { openSearchForm } from './search-fold.js';
+import { carry } from './station-carry.js';
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -79,7 +80,7 @@ export async function settleStation() {
     const station = bestMatch(stations, text, searchInput.value);
     if (station) {
         closeResults();
-        setStation(station);
+        chooseStation(station);
     } else if (!isSearchable(text)) {
         searchInput.focus();
     } else if (stations?.length > 0 && searchInput.value === text) {
@@ -111,7 +112,13 @@ function dropSearch() {
 function pickItem(item) {
     const station = stationsById.get(item.dataset.id);
     closeResults();
-    if (station) setStation(station);
+    if (station) chooseStation(station);
+}
+
+/** A station the visitor picked or typed, which comes along to the other pages (#467). */
+function chooseStation(station) {
+    setStation(station);
+    carry.chose('search', station.id);
 }
 
 function closeResults() {
@@ -130,6 +137,22 @@ export async function prefillStation(example) {
         setStation(station);
     } catch (error) {
         console.error('Example station lookup failed:', error);
+    }
+}
+
+/**
+ * Fills in a station that came along from another page (#467), ready for Go, unless the visitor types meanwhile.
+ * Answers it, or null if the server doesn't know it.
+ */
+export async function fillStation(stationId) {
+    const before = searchInput.value;
+    try {
+        const station = await fetchStation(stationId);
+        if (searchInput.value === before) setStation(station);
+        return station;
+    } catch (error) {
+        console.warn('The station from the other page is not filled in:', error);
+        return null;
     }
 }
 

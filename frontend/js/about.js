@@ -5,6 +5,7 @@ import { closeOnBackdropClick, initTabs } from './util.js';
 import { getLanguage, regionName, t } from './i18n.js';
 import { readQuery } from './query-form.js';
 import { requestModeOf } from './query.js';
+import { pageOf } from './pages.js';
 
 const dialog = document.getElementById('aboutPanel');
 const countryList = document.getElementById('aboutCountries');
@@ -13,15 +14,13 @@ const sourceList = dialog.querySelector('.about-sources');
 // The mode whose countries the list shows (#280): undefined for the live network, null before any are loaded
 let countriesMode = null;
 
-/** `addButton` puts the info button where the shown page has its buttons. */
-export function initAbout(addButton) {
+export function initAbout() {
     const openButton = document.getElementById('aboutOpen');
     sortSources();
-    addButton(openButton);
-    openButton.hidden = false;
     openButton.addEventListener('click', () => {
         dialog.showModal();
-        const mode = requestModeOf(readQuery());
+        // The other pages show the live network, whatever the search's form says
+        const mode = pageOf(location.pathname) === 'search' ? requestModeOf(readQuery()) : undefined;
         if (mode !== countriesMode) loadCountries(mode);
     });
     document.getElementById('aboutClose').addEventListener('click', () => dialog.close());

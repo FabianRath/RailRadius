@@ -23,11 +23,8 @@ function setTheme(theme, button) {
     applyThemeColors();
 }
 
-/** Adds the toggle to the shown page's buttons, by `addButton`. */
-export function initThemeToggle(addButton) {
+export function initThemeToggle() {
     const button = document.getElementById('themeToggle');
-    addButton(button);
-    button.hidden = false;
     setTheme(currentTheme(), button);
     button.addEventListener('click', () => {
         const theme = otherTheme(currentTheme());

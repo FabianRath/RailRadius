@@ -57,6 +57,11 @@ export function startBrowserEngine(place = null) {
         });
 }
 
+/** Resolves once the engine loads nothing: it holds its data, or the server searches. */
+export async function engineSettled() {
+    while (loading) await loading;
+}
+
 /**
  * Whether a search from the station can run in the browser: true once the engine holds its region, waiting for a
  * running load until engineWaitMs says the server should answer instead (the load goes on for later searches). A

@@ -38,9 +38,9 @@ export function stationOfAddress(search) {
     return new URLSearchParams(search).get(STATION_PARAM) || null;
 }
 
-/** The page's address at a station; stop IDs are full of colons, which a query string may hold as they are. */
-export function addressOfStation(pathname, id) {
-    return `${pathname}?${new URLSearchParams({ [STATION_PARAM]: id }).toString().replaceAll('%3A', ':')}`;
+/** The query, without its "?", of the page at a station; stop IDs are full of colons, which it may hold as they are. */
+export function queryOfStation(id) {
+    return new URLSearchParams({ [STATION_PARAM]: id }).toString().replaceAll('%3A', ':');
 }
 
 /**
