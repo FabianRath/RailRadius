@@ -147,7 +147,7 @@ class CityStartTest {
     @Test
     void theAnswersAboutAStartKnowTheCity() {
         ServedSummaries summaries = new ServedSummaries(graph, JsonMapper.builder().build(),
-                () -> new StationNameLocalizer(StationNameData.EMPTY));
+                () -> new StationNameLocalizer(StationNameData.EMPTY), GtfsTestFixtures.noNetworkLayout());
         String labels = summaries.stationLabels(NetworkRegions.OTHER).orElseThrow().version();
 
         assertThat(summaries.labelledRegion(CITY, labels)).contains(NetworkRegions.OTHER);
@@ -160,7 +160,8 @@ class CityStartTest {
         StationNameData names = new StationNameData(List.of("en"), List.of(new StationNameData.Place("Cityham", 20.0,
                 10.0, true, Map.of("en", "Citytown"))), List.of());
         JsonMapper json = JsonMapper.builder().build();
-        ServedSummaries summaries = new ServedSummaries(graph, json, () -> new StationNameLocalizer(names));
+        ServedSummaries summaries = new ServedSummaries(graph, json, () -> new StationNameLocalizer(names),
+                GtfsTestFixtures.noNetworkLayout());
 
         assertThat(json.readValue(summaries.stationNames("en").json(), Map.class))
                 .containsEntry(CITY, "Citytown").containsEntry("cityham:C2", "Citytown South");
