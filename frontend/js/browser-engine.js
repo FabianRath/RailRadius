@@ -6,6 +6,7 @@ import {
     ENGINE_SEARCH_TIMEOUT_MS, engineWaitMs, matchesServer, mayRunEngine, maxJourneyMinutesOf, stationsOfRows,
     timeLimited
 } from './engine-rules.js';
+import { mainStation } from './city-rules.js';
 import { hasCoordinates, readStored, store } from './util.js';
 import { HORIZONS, MODES } from './query.js';
 import { regionsOf, regionToLoad, staleVersionKeys, versionKey } from './region-rules.js';
@@ -42,7 +43,7 @@ export function startBrowserEngine(place = null) {
     forgetStaleVersions();
     if (failed || !mayRunEngine(thisBrowser())) return;
     if (place) {
-        if (place.id != null && holdsStation(place.id)) return;
+        if (place.id != null && holdsStart(place)) return;
         wantedPlace = place;
         wantedCount++;
     }
@@ -73,7 +74,7 @@ export async function waitForBrowserEngine(station) {
         const waitMs = engineWaitMs(loadStartedMs, Date.now());
         await Promise.race([loading, new Promise(resolve => setTimeout(resolve, waitMs))]);
     }
-    return holdsStation(station.id);
+    return holdsStart(station);
 }
 
 /**
@@ -92,14 +93,14 @@ export async function isBrowserDataCached(station) {
 }
 
 /**
- * Searches in the browser and hands each round's new stations to onStations, like the server's stream, and answers
- * { total, calculationTimeMs, replay }: replay() makes all of them again from the engine's numbers. Fails if the
- * engine doesn't hold the start's region, if the server's data of that region, engine or today changed since the
- * load (the new ones then load in the background) or the engine fails. The engine searches while the server is asked,
- * but shows nothing before the answer.
+ * Searches in the browser from the start (a station or a city) and hands each round's new stations to onStations, like
+ * the server's stream, and answers { total, calculationTimeMs, replay }: replay() makes all of them again from the
+ * engine's numbers. Fails if the engine doesn't hold the start's region, if the server's data of that region, engine or
+ * today changed since the load (the new ones then load in the background) or the engine fails. The engine searches while
+ * the server is asked, but shows nothing before the answer.
  */
-export async function searchInBrowser(params, onStations) {
-    if (!holdsStation(params.stationId)) throw new Error(`The browser engine holds no region of ${params.stationId}`);
+export async function searchInBrowser(start, params, onStations) {
+    if (!holdsStart(start)) throw new Error(`The browser engine holds no region of ${params.stationId}`);
     const { stations } = loaded;
     const startMs = Date.now();
     const matches = checkMatchesServer();
@@ -116,9 +117,9 @@ export async function searchInBrowser(params, onStations) {
 }
 
 /** A station's journey for a browser search: the engine's rides of its path, built into legs by the server. */
-export async function fetchBrowserJourney(params, stationId) {
+export async function fetchBrowserJourney(start, params, stationId) {
     // Another region may have loaded since the search: its file has neither the start nor the rides
-    if (!holdsStation(params.stationId)) throw new Error(`The browser engine holds no region of ${params.stationId}`);
+    if (!holdsStart(start)) throw new Error(`The browser engine holds no region of ${params.stationId}`);
     const { version } = loaded;
     // Searches again if another search ran since, so it gets the same limit
     const rides = await callEngine({ type: 'rides', options: optionsOf(params), stationId }, undefined,
@@ -179,9 +180,13 @@ async function checkMatchesServer() {
         + `engine ${server.engineVersion}, today ${server.today}`);
 }
 
-/** Whether the loaded region has the station: a start the engine doesn't have would find nothing. */
-function holdsStation(stationId) {
-    return loaded?.stations.some(s => s.stopId === stationId && hasCoordinates(s.latitude, s.longitude)) ?? false;
+/**
+ * Whether the loaded region has the start: one the engine doesn't have would find nothing. A city's stations are all of
+ * one region.
+ */
+function holdsStart(start) {
+    const { id } = mainStation(start);
+    return loaded?.stations.some(s => s.stopId === id && hasCoordinates(s.latitude, s.longitude)) ?? false;
 }
 
 /**

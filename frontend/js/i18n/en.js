@@ -109,6 +109,8 @@ export default {
     'search.noResults': 'No stations found',
     'search.failed': 'Backend connection failed',
     'search.connections': { one: '{count} connection', other: '{count} connections' },
+    'search.wholeCity': { one: 'Whole city, {count} station', other: 'Whole city, {count} stations' },
+    'search.startsAt': 'Starts at {stations}',
 
     'status.journeyFailed': 'Could not load the journey to this station',
     'status.linkedStationMissing': 'Station from the link not found',

@@ -1,0 +1,184 @@
+# today 2026-01-01
+## city:cityham maxTransfers 0
+city:cityham	0	0	city:cityham		every day	-
+cityham:D1	0	60	cityham:C1 cityham:D1	cityham:C1 28800 cityham:D1 32400	every day	-
+cityham:D2	0	90	cityham:C2 cityham:D2	cityham:C2 36000 cityham:D2 41400	every day	-
+cityham:D3	0	125	cityham:C2 cityham:D3	cityham:C2 44700 cityham:D3 52200	every day	-
+## city:cityham maxTransfers 1
+city:cityham	0	0	city:cityham		every day	-
+cityham:D1	0	60	cityham:C1 cityham:D1	cityham:C1 28800 cityham:D1 32400	every day	-
+cityham:D2	0	90	cityham:C2 cityham:D2	cityham:C2 36000 cityham:D2 41400	every day	-
+cityham:D3	0	125	cityham:C2 cityham:D3	cityham:C2 44700 cityham:D3 52200	every day	-
+cityham:D4	1	150	cityham:C2 cityham:D1 cityham:D4	cityham:C2 28800 cityham:D1 33000 | cityham:D1 34200 cityham:D4 37800	every day	-
+## city:cityham maxTransfers 2
+city:cityham	0	0	city:cityham		every day	-
+cityham:D1	0	60	cityham:C1 cityham:D1	cityham:C1 28800 cityham:D1 32400	every day	-
+cityham:D2	0	90	cityham:C2 cityham:D2	cityham:C2 36000 cityham:D2 41400	every day	-
+cityham:D3	0	125	cityham:C2 cityham:D3	cityham:C2 44700 cityham:D3 52200	every day	-
+cityham:D4	1	150	cityham:C2 cityham:D1 cityham:D4	cityham:C2 28800 cityham:D1 33000 | cityham:D1 34200 cityham:D4 37800	every day	-
+## city:cityham maxTransfers 3
+city:cityham	0	0	city:cityham		every day	-
+cityham:D1	0	60	cityham:C1 cityham:D1	cityham:C1 28800 cityham:D1 32400	every day	-
+cityham:D2	0	90	cityham:C2 cityham:D2	cityham:C2 36000 cityham:D2 41400	every day	-
+cityham:D3	0	125	cityham:C2 cityham:D3	cityham:C2 44700 cityham:D3 52200	every day	-
+cityham:D4	1	150	cityham:C2 cityham:D1 cityham:D4	cityham:C2 28800 cityham:D1 33000 | cityham:D1 34200 cityham:D4 37800	every day	-
+## city:cityham maxTransfers 4
+city:cityham	0	0	city:cityham		every day	-
+cityham:D1	0	60	cityham:C1 cityham:D1	cityham:C1 28800 cityham:D1 32400	every day	-
+cityham:D2	0	90	cityham:C2 cityham:D2	cityham:C2 36000 cityham:D2 41400	every day	-
+cityham:D3	0	125	cityham:C2 cityham:D3	cityham:C2 44700 cityham:D3 52200	every day	-
+cityham:D4	1	150	cityham:C2 cityham:D1 cityham:D4	cityham:C2 28800 cityham:D1 33000 | cityham:D1 34200 cityham:D4 37800	every day	-
+## city:cityham maxTransfers 5
+city:cityham	0	0	city:cityham		every day	-
+cityham:D1	0	60	cityham:C1 cityham:D1	cityham:C1 28800 cityham:D1 32400	every day	-
+cityham:D2	0	90	cityham:C2 cityham:D2	cityham:C2 36000 cityham:D2 41400	every day	-
+cityham:D3	0	125	cityham:C2 cityham:D3	cityham:C2 44700 cityham:D3 52200	every day	-
+cityham:D4	1	150	cityham:C2 cityham:D1 cityham:D4	cityham:C2 28800 cityham:D1 33000 | cityham:D1 34200 cityham:D4 37800	every day	-
+## cityham:C1 maxTransfers 0
+cityham:C1	0	0	cityham:C1		every day	-
+cityham:C2	0	20	cityham:C1 cityham:C2	cityham:C1 43200 cityham:C2 44400	every day	-
+cityham:D1	0	60	cityham:C1 cityham:D1	cityham:C1 28800 cityham:D1 32400	every day	-
+cityham:D2	0	110	cityham:C1 cityham:D2	cityham:C1 21600 cityham:D2 28200	every day	-
+cityham:D3	0	150	cityham:C1 cityham:C2 cityham:D3	cityham:C1 43200 cityham:D3 52200	every day	-
+## cityham:C1 maxTransfers 1
+cityham:C1	0	0	cityham:C1		every day	-
+cityham:C2	0	20	cityham:C1 cityham:C2	cityham:C1 43200 cityham:C2 44400	every day	-
+cityham:D1	0	60	cityham:C1 cityham:D1	cityham:C1 28800 cityham:D1 32400	every day	-
+cityham:D2	0	110	cityham:C1 cityham:D2	cityham:C1 21600 cityham:D2 28200	every day	-
+cityham:D3	0	150	cityham:C1 cityham:C2 cityham:D3	cityham:C1 43200 cityham:D3 52200	every day	-
+cityham:D4	1	150	cityham:C1 cityham:D1 cityham:D4	cityham:C1 28800 cityham:D1 32400 | cityham:D1 34200 cityham:D4 37800	every day	-
+## cityham:C1 maxTransfers 2
+cityham:C1	0	0	cityham:C1		every day	-
+cityham:C2	0	20	cityham:C1 cityham:C2	cityham:C1 43200 cityham:C2 44400	every day	-
+cityham:D1	0	60	cityham:C1 cityham:D1	cityham:C1 28800 cityham:D1 32400	every day	-
+cityham:D2	0	110	cityham:C1 cityham:D2	cityham:C1 21600 cityham:D2 28200	every day	-
+cityham:D3	0	150	cityham:C1 cityham:C2 cityham:D3	cityham:C1 43200 cityham:D3 52200	every day	-
+cityham:D4	1	150	cityham:C1 cityham:D1 cityham:D4	cityham:C1 28800 cityham:D1 32400 | cityham:D1 34200 cityham:D4 37800	every day	-
+## cityham:C1 maxTransfers 3
+cityham:C1	0	0	cityham:C1		every day	-
+cityham:C2	0	20	cityham:C1 cityham:C2	cityham:C1 43200 cityham:C2 44400	every day	-
+cityham:D1	0	60	cityham:C1 cityham:D1	cityham:C1 28800 cityham:D1 32400	every day	-
+cityham:D2	0	110	cityham:C1 cityham:D2	cityham:C1 21600 cityham:D2 28200	every day	-
+cityham:D3	0	150	cityham:C1 cityham:C2 cityham:D3	cityham:C1 43200 cityham:D3 52200	every day	-
+cityham:D4	1	150	cityham:C1 cityham:D1 cityham:D4	cityham:C1 28800 cityham:D1 32400 | cityham:D1 34200 cityham:D4 37800	every day	-
+## cityham:C1 maxTransfers 4
+cityham:C1	0	0	cityham:C1		every day	-
+cityham:C2	0	20	cityham:C1 cityham:C2	cityham:C1 43200 cityham:C2 44400	every day	-
+cityham:D1	0	60	cityham:C1 cityham:D1	cityham:C1 28800 cityham:D1 32400	every day	-
+cityham:D2	0	110	cityham:C1 cityham:D2	cityham:C1 21600 cityham:D2 28200	every day	-
+cityham:D3	0	150	cityham:C1 cityham:C2 cityham:D3	cityham:C1 43200 cityham:D3 52200	every day	-
+cityham:D4	1	150	cityham:C1 cityham:D1 cityham:D4	cityham:C1 28800 cityham:D1 32400 | cityham:D1 34200 cityham:D4 37800	every day	-
+## cityham:C1 maxTransfers 5
+cityham:C1	0	0	cityham:C1		every day	-
+cityham:C2	0	20	cityham:C1 cityham:C2	cityham:C1 43200 cityham:C2 44400	every day	-
+cityham:D1	0	60	cityham:C1 cityham:D1	cityham:C1 28800 cityham:D1 32400	every day	-
+cityham:D2	0	110	cityham:C1 cityham:D2	cityham:C1 21600 cityham:D2 28200	every day	-
+cityham:D3	0	150	cityham:C1 cityham:C2 cityham:D3	cityham:C1 43200 cityham:D3 52200	every day	-
+cityham:D4	1	150	cityham:C1 cityham:D1 cityham:D4	cityham:C1 28800 cityham:D1 32400 | cityham:D1 34200 cityham:D4 37800	every day	-
+## cityham:C2 maxTransfers 0
+cityham:C2	0	0	cityham:C2		every day	-
+cityham:D1	0	70	cityham:C2 cityham:D1	cityham:C2 28800 cityham:D1 33000	every day	-
+cityham:D2	0	90	cityham:C2 cityham:D2	cityham:C2 36000 cityham:D2 41400	every day	-
+cityham:D3	0	125	cityham:C2 cityham:D3	cityham:C2 44700 cityham:D3 52200	every day	-
+## cityham:C2 maxTransfers 1
+cityham:C2	0	0	cityham:C2		every day	-
+cityham:D1	0	70	cityham:C2 cityham:D1	cityham:C2 28800 cityham:D1 33000	every day	-
+cityham:D2	0	90	cityham:C2 cityham:D2	cityham:C2 36000 cityham:D2 41400	every day	-
+cityham:D3	0	125	cityham:C2 cityham:D3	cityham:C2 44700 cityham:D3 52200	every day	-
+cityham:D4	1	150	cityham:C2 cityham:D1 cityham:D4	cityham:C2 28800 cityham:D1 33000 | cityham:D1 34200 cityham:D4 37800	every day	-
+## cityham:C2 maxTransfers 2
+cityham:C2	0	0	cityham:C2		every day	-
+cityham:D1	0	70	cityham:C2 cityham:D1	cityham:C2 28800 cityham:D1 33000	every day	-
+cityham:D2	0	90	cityham:C2 cityham:D2	cityham:C2 36000 cityham:D2 41400	every day	-
+cityham:D3	0	125	cityham:C2 cityham:D3	cityham:C2 44700 cityham:D3 52200	every day	-
+cityham:D4	1	150	cityham:C2 cityham:D1 cityham:D4	cityham:C2 28800 cityham:D1 33000 | cityham:D1 34200 cityham:D4 37800	every day	-
+## cityham:C2 maxTransfers 3
+cityham:C2	0	0	cityham:C2		every day	-
+cityham:D1	0	70	cityham:C2 cityham:D1	cityham:C2 28800 cityham:D1 33000	every day	-
+cityham:D2	0	90	cityham:C2 cityham:D2	cityham:C2 36000 cityham:D2 41400	every day	-
+cityham:D3	0	125	cityham:C2 cityham:D3	cityham:C2 44700 cityham:D3 52200	every day	-
+cityham:D4	1	150	cityham:C2 cityham:D1 cityham:D4	cityham:C2 28800 cityham:D1 33000 | cityham:D1 34200 cityham:D4 37800	every day	-
+## cityham:C2 maxTransfers 4
+cityham:C2	0	0	cityham:C2		every day	-
+cityham:D1	0	70	cityham:C2 cityham:D1	cityham:C2 28800 cityham:D1 33000	every day	-
+cityham:D2	0	90	cityham:C2 cityham:D2	cityham:C2 36000 cityham:D2 41400	every day	-
+cityham:D3	0	125	cityham:C2 cityham:D3	cityham:C2 44700 cityham:D3 52200	every day	-
+cityham:D4	1	150	cityham:C2 cityham:D1 cityham:D4	cityham:C2 28800 cityham:D1 33000 | cityham:D1 34200 cityham:D4 37800	every day	-
+## cityham:C2 maxTransfers 5
+cityham:C2	0	0	cityham:C2		every day	-
+cityham:D1	0	70	cityham:C2 cityham:D1	cityham:C2 28800 cityham:D1 33000	every day	-
+cityham:D2	0	90	cityham:C2 cityham:D2	cityham:C2 36000 cityham:D2 41400	every day	-
+cityham:D3	0	125	cityham:C2 cityham:D3	cityham:C2 44700 cityham:D3 52200	every day	-
+cityham:D4	1	150	cityham:C2 cityham:D1 cityham:D4	cityham:C2 28800 cityham:D1 33000 | cityham:D1 34200 cityham:D4 37800	every day	-
+## cityham:C3 maxTransfers 0
+cityham:C3	0	0	cityham:C3		every day	-
+## cityham:C3 maxTransfers 1
+cityham:C3	0	0	cityham:C3		every day	-
+## cityham:C3 maxTransfers 2
+cityham:C3	0	0	cityham:C3		every day	-
+## cityham:C3 maxTransfers 3
+cityham:C3	0	0	cityham:C3		every day	-
+## cityham:C3 maxTransfers 4
+cityham:C3	0	0	cityham:C3		every day	-
+## cityham:C3 maxTransfers 5
+cityham:C3	0	0	cityham:C3		every day	-
+## cityham:D1 maxTransfers 0
+cityham:C3	0	60	cityham:D1 cityham:C3	cityham:D1 50400 cityham:C3 54000	every day	-
+cityham:D1	0	0	cityham:D1		every day	-
+cityham:D4	0	60	cityham:D1 cityham:D4	cityham:D1 34200 cityham:D4 37800	every day	-
+## cityham:D1 maxTransfers 1
+cityham:C3	0	60	cityham:D1 cityham:C3	cityham:D1 50400 cityham:C3 54000	every day	-
+cityham:D1	0	0	cityham:D1		every day	-
+cityham:D4	0	60	cityham:D1 cityham:D4	cityham:D1 34200 cityham:D4 37800	every day	-
+## cityham:D1 maxTransfers 2
+cityham:C3	0	60	cityham:D1 cityham:C3	cityham:D1 50400 cityham:C3 54000	every day	-
+cityham:D1	0	0	cityham:D1		every day	-
+cityham:D4	0	60	cityham:D1 cityham:D4	cityham:D1 34200 cityham:D4 37800	every day	-
+## cityham:D1 maxTransfers 3
+cityham:C3	0	60	cityham:D1 cityham:C3	cityham:D1 50400 cityham:C3 54000	every day	-
+cityham:D1	0	0	cityham:D1		every day	-
+cityham:D4	0	60	cityham:D1 cityham:D4	cityham:D1 34200 cityham:D4 37800	every day	-
+## cityham:D1 maxTransfers 4
+cityham:C3	0	60	cityham:D1 cityham:C3	cityham:D1 50400 cityham:C3 54000	every day	-
+cityham:D1	0	0	cityham:D1		every day	-
+cityham:D4	0	60	cityham:D1 cityham:D4	cityham:D1 34200 cityham:D4 37800	every day	-
+## cityham:D1 maxTransfers 5
+cityham:C3	0	60	cityham:D1 cityham:C3	cityham:D1 50400 cityham:C3 54000	every day	-
+cityham:D1	0	0	cityham:D1		every day	-
+cityham:D4	0	60	cityham:D1 cityham:D4	cityham:D1 34200 cityham:D4 37800	every day	-
+## cityham:D2 maxTransfers 0
+cityham:D2	0	0	cityham:D2		every day	-
+## cityham:D2 maxTransfers 1
+cityham:D2	0	0	cityham:D2		every day	-
+## cityham:D2 maxTransfers 2
+cityham:D2	0	0	cityham:D2		every day	-
+## cityham:D2 maxTransfers 3
+cityham:D2	0	0	cityham:D2		every day	-
+## cityham:D2 maxTransfers 4
+cityham:D2	0	0	cityham:D2		every day	-
+## cityham:D2 maxTransfers 5
+cityham:D2	0	0	cityham:D2		every day	-
+## cityham:D3 maxTransfers 0
+cityham:D3	0	0	cityham:D3		every day	-
+## cityham:D3 maxTransfers 1
+cityham:D3	0	0	cityham:D3		every day	-
+## cityham:D3 maxTransfers 2
+cityham:D3	0	0	cityham:D3		every day	-
+## cityham:D3 maxTransfers 3
+cityham:D3	0	0	cityham:D3		every day	-
+## cityham:D3 maxTransfers 4
+cityham:D3	0	0	cityham:D3		every day	-
+## cityham:D3 maxTransfers 5
+cityham:D3	0	0	cityham:D3		every day	-
+## cityham:D4 maxTransfers 0
+cityham:D4	0	0	cityham:D4		every day	-
+## cityham:D4 maxTransfers 1
+cityham:D4	0	0	cityham:D4		every day	-
+## cityham:D4 maxTransfers 2
+cityham:D4	0	0	cityham:D4		every day	-
+## cityham:D4 maxTransfers 3
+cityham:D4	0	0	cityham:D4		every day	-
+## cityham:D4 maxTransfers 4
+cityham:D4	0	0	cityham:D4		every day	-
+## cityham:D4 maxTransfers 5
+cityham:D4	0	0	cityham:D4		every day	-
