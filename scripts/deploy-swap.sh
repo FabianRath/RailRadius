@@ -43,7 +43,9 @@ health_url=${DEPLOY_HEALTH_URL:-http://127.0.0.1:8080/api/health}
 # Starting from the store takes ~3 s, plus the JVM; a minute leaves room for a slow disk
 health_timeout=${DEPLOY_HEALTH_TIMEOUT:-60}
 poll_seconds=${DEPLOY_POLL_SECONDS:-2}
-data_files="gtfs-store.bin moved-stations.tsv rail-tracks.bin rail-tiles.pmtiles untimed-lines.json station-names.json water-mask.bin graph-layout.tsv.gz"
+# The base map, about 11 GB: moved where the others are copied, and only one old copy of it is kept
+base_tiles=base-tiles.pmtiles
+data_files="gtfs-store.bin moved-stations.tsv rail-tracks.bin rail-tiles.pmtiles untimed-lines.json station-names.json water-mask.bin graph-layout.tsv.gz $base_tiles"
 # The refresh runs as a user of its own, who must not be able to install code
 refreshed_files="gtfs-store.bin gtfs-store.bin.build.json moved-stations.tsv"
 # Root's, as provision.sh installs it, like the folder it is in
@@ -52,7 +54,13 @@ source "$app/lib/work-lock.sh"
 say() { echo "deploy: $*" || true; }
 die() { echo "deploy: $*" >&2 || true; exit 1; }
 
-known_data() { case " $data_files " in *" $1 "*) return 0 ;; esac; return 1; }
+# Also a data file's build info, and the base map's checksum (#482)
+known_data() {
+    local name=${1%.build.json}
+    [[ $name != "$base_tiles.sha256" ]] || name=$base_tiles
+    case " $data_files " in *" $name "*) return 0 ;; esac
+    return 1
+}
 
 # target <uploaded name>: where it goes; fails for a name this script does not install
 target() {
@@ -61,7 +69,7 @@ target() {
         # The search engine (#273), which the jar loads from there (RAILRADIUS_ENGINE_DIR in the unit)
         librailradius_engine.so) echo "$app/librailradius_engine.so" ;;
         frontend.tar) echo "$app/frontend" ;;
-        *) known_data "${1%.build.json}" && echo "$app/data/$1" ;;
+        *) known_data "$1" && echo "$app/data/$1" ;;
     esac
 }
 
@@ -164,11 +172,20 @@ take_upload() {
     for path in "$1"/*; do
         [[ -e "$path" || -L "$path" ]] || continue
         name=${path##*/}
+        # An upload of the base map that broke off, which the next one resumes
+        [[ "$name" != *.part ]] || continue
         [[ "$name" == SHA256SUMS ]] || target "$name" > /dev/null || die "$name is not a file this script installs"
         # Before the copy too, which would wait for a pipe's writer for ever
         [[ -f "$path" && ! -L "$path" ]] || die "$name is not a regular file"
-        # With its date: a refreshed store's is when it was built
-        cp -P --preserve=timestamps "$path" "$stage/$name"
+        if [[ "$name" == "$base_tiles" ]]; then
+            # A copy would take the disk space twice and minutes. Not one that has a second name, as the file there
+            # would get the permissions of this one; asked in stage/, where only root can change it any more
+            mv -T "$path" "$stage/$name"
+            [[ $(stat -c %h "$stage/$name") == 1 ]] || die "$name has another name elsewhere"
+        else
+            # With its date: a refreshed store's is when it was built
+            cp -P --preserve=timestamps "$path" "$stage/$name"
+        fi
         [[ -f "$stage/$name" && ! -L "$stage/$name" ]] || die "$name is not a regular file"
         [[ "$name" == SHA256SUMS ]] || names="$names $name"
     done
@@ -236,7 +253,18 @@ install_one() {
     say "installed $name"
 }
 
-only_data() { local name; for name; do known_data "${name%.build.json}" || return 1; done; }
+only_data() { local name; for name; do known_data "$name" || return 1; done; }
+
+# drop_other_copies <command>: all old base maps go but the one the command names, this deploy's, with their checksums
+# and build info
+drop_other_copies() {
+    local file copy
+    for file in "$base_tiles" "$base_tiles.sha256" "$base_tiles.build.json"; do
+        for copy in "$app/data/$file.prev" "$data_releases"/*/"$file"; do
+            [[ "$copy" == "$("$1" "$file")" ]] || rm -f "$copy"
+        done
+    done
+}
 
 take_refreshed() {
     local name names served=$app/data/gtfs-store.bin
@@ -301,9 +329,11 @@ case "${1:-}" in
 esac
 
 undo=rollback
+old_of=prev_of
 # shellcheck disable=SC2086
 if only_data $names; then
     undo=rollback-data
+    old_of=in_release
     release=$data_releases/$(date -u +%Y-%m-%dT%H%M%SZ)
     (umask 077 && mkdir -p "$release")
     for name in $names; do install_one "$name" "$release/NAMES" restore_data in_release; done
@@ -314,11 +344,12 @@ else
 fi
 rm -rf "$stage"
 # The refresh's folder is its user's, who could have made it a link by now: left as it is
-[[ "${1:-}" == refresh ]] || rm -f "$incoming"/*
+[[ "${1:-}" == refresh ]] || find "$incoming" -mindepth 1 -maxdepth 1 ! -name '*.part' -delete
 systemctl restart railradius
 if healthy; then
     halfway=
     rm -f "$unproven"
+    case " $names " in *" $base_tiles "*) drop_other_copies "$old_of" ;; esac
     say "healthy; the replaced files are kept (undo: sudo railradius-deploy-swap $undo)"
 else
     say "not healthy within ${health_timeout} s; rolling back"

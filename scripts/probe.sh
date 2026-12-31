@@ -120,12 +120,15 @@ check "400|404" "/tiles/rail/4/%2e%2e/metadata.json.pbf"
 check 400 /tiles/rail/0/a/b/c.pbf
 check "400|404" "/tiles/rail/0/4/%2e%2e/metadata.json.pbf"
 # Where tiles are built: kept for a year under the file's version only (#476), never under another
-tiles=$(curl -s -m 10 "$BASE/tiles/rail/tiles.json" | sed -nE 's/.*"tiles":\["([^"]+)".*/\1/p')
-if [[ -n "$tiles" ]]; then
-  tile=${tiles/'{z}/{x}/{y}'/0/0/0}
+for set in rail base; do
+  tilejson=$(curl -s -m 10 "$BASE/tiles/$set/tiles.json")
+  tiles=$(sed -nE 's/.*"tiles":\["([^"]+)".*/\1/p' <<< "$tilejson")
+  [[ -n "$tiles" ]] || continue
+  # A tile of the file's first zoom: below it there is none (404)
+  tile=${tiles/'{z}/{x}/{y}'/$(sed -nE 's/.*"minzoom":([0-9]+).*/\1/p' <<< "$tilejson")/0/0}
   headers "$tile" "Cache-Control: max-age=31536000, public, immutable" "Cross-Origin-Resource-Policy: same-origin"
-  headers "$(sed -E 's#/rail/[^/]+/#/rail/0/#' <<< "$tile")" "Cache-Control: no-store"
-fi
+  headers "$(sed -E "s#/$set/[^/]+/#/$set/0/#" <<< "$tile")" "Cache-Control: no-store"
+done
 
 # Security headers (B47); HSTS comes from the proxy only (S38)
 for path in / /api/health; do
