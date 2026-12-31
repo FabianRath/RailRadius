@@ -78,7 +78,8 @@ class ServedSummariesTest {
     }
 
     private static ServedSummaries summaries(TransitGraph graph, StationNameData nameData) {
-        return new ServedSummaries(graph, JSON, () -> new StationNameLocalizer(nameData));
+        return new ServedSummaries(graph, JSON, () -> new StationNameLocalizer(nameData),
+                GtfsTestFixtures.noNetworkLayout());
     }
 
     @Test
@@ -116,7 +117,7 @@ class ServedSummariesTest {
         ServedSummaries summaries = new ServedSummaries(GtfsTestFixtures.load(dir, "omega"), JSON, () -> {
             reads.incrementAndGet();
             return new StationNameLocalizer(StationNameData.EMPTY);
-        });
+        }, GtfsTestFixtures.noNetworkLayout());
 
         summaries.stationNames("en");
         summaries.stationNames("de");
