@@ -87,6 +87,20 @@ public record ServiceDays(int firstWord, long[] words) {
         return this != EVERY_DAY && words.length == 0;
     }
 
+    /**
+     * Negative if this service runs on the first day that only one of the two has, {@link #EVERY_DAY} before every
+     * other; 0 if they have the same days.
+     */
+    int compareFirstToRun(ServiceDays other) {
+        if (this == EVERY_DAY || other == EVERY_DAY) return Boolean.compare(other == EVERY_DAY, this == EVERY_DAY);
+        int end = Math.max(firstWord + words.length, other.firstWord + other.words.length);
+        for (int word = Math.min(firstWord, other.firstWord); word < end; word++) {
+            long onlyInOne = wordAt(word) ^ other.wordAt(word);
+            if (onlyInOne != 0) return (wordAt(word) & Long.lowestOneBit(onlyInOne)) != 0 ? -1 : 1;
+        }
+        return 0;
+    }
+
     /** The number of days it runs; 0 for {@link #EVERY_DAY}. */
     int dayCount() {
         int count = 0;

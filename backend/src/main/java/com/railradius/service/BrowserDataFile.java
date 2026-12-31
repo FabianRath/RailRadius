@@ -19,7 +19,8 @@ import java.util.stream.IntStream;
 /**
  * The timetable of one region a browser searches on (#9, #258): a {@link BinaryBlocks} file with only what the search
  * and the map need. Its trips, events and stations are numbered from 0 within the region ({@link StoreRegion}): no trip
- * crosses two regions, so a search on it finds what the server's finds from the region's stations.
+ * crosses two regions, so a search on it finds what the server's finds from the region's stations. They stand in
+ * {@link ContentOrder}.
  * <p>
  * Blocks, nearly all of {@link VarInts}, as small numbers next to each other gzip best: the notice (UTF-8 text: the
  * region, ODbL and the feeds it comes from); how many bytes each station ID shares with the one before, then the rest
