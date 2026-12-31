@@ -6,10 +6,15 @@ import com.railradius.dto.SearchError;
 import com.railradius.service.SearchRequestValidator.SearchRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.util.Base64;
+import java.util.BitSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -39,12 +44,13 @@ public class ReachabilityService {
     private final SearchRequestValidator validator;
     private final TransitGraph graph;
     private final UsageCounts usageCounts;
+    private final MapNamesStore mapNames;
     private final Executor roundSender;
 
     // With @EnableScheduling the task scheduler is an Executor too; rounds are sent on the task executor
     public ReachabilityService(SearchAdmission admission, ReachabilityWarmer warmer, JourneyLegBuilder legBuilder,
                                TrackLines trackLines, SearchRequestValidator validator,
-                               TransitGraph graph, UsageCounts usageCounts,
+                               TransitGraph graph, UsageCounts usageCounts, MapNamesStore mapNames,
                                @Qualifier("applicationTaskExecutor") Executor roundSender) {
         this.admission = admission;
         this.warmer = warmer;
@@ -53,6 +59,7 @@ public class ReachabilityService {
         this.validator = validator;
         this.graph = graph;
         this.usageCounts = usageCounts;
+        this.mapNames = mapNames;
         this.roundSender = roundSender;
     }
 
@@ -74,6 +81,49 @@ public class ReachabilityService {
     }
 
     /**
+     * {@link #journey(SearchAdmission.Client, SearchRequest, String)} to the station with this number in the names
+     * files of the version, with its path's numbers there.
+     *
+     * @throws ResponseStatusException 410 if the files of that version are gone, so the page asks for new ones
+     */
+    public Optional<ReachableStation> journey(SearchAdmission.Client client, SearchRequest request, int targetNumber,
+                                              String version) {
+        SearchOptions search = validator.validate(request);
+        if (!mapNames.has(version)) throw new ResponseStatusException(HttpStatus.GONE, "These names files are gone");
+        List<String> ids = mapNames.stationIds(version, StoreRegion.regionOf(graph.served(), search.startId()))
+                .orElse(List.of());
+        if (targetNumber < 0 || targetNumber >= ids.size()) return Optional.empty();
+        Optional<ReachableStation> found = journey(client, request, ids.get(targetNumber));
+        found.ifPresent(station -> {
+            Map<String, Integer> numbers = HashMap.newHashMap(ids.size());
+            ids.forEach(id -> numbers.put(id, numbers.size()));
+            station.setPathNumbers(station.getPath().stream()
+                    .map(id -> numbers.getOrDefault(id, StationNumbering.NO_NUMBER)).toList());
+        });
+        return found;
+    }
+
+    /**
+     * What a page asks a numbered answer with.
+     *
+     * @param version of the names files it has, "" for none yet
+     * @param known   region:base64url of the blocks of those files whose places it has, a bit each; may be null
+     */
+    public record Numbers(String version, String known) {
+
+        /** The blocks whose places the page has; none if it means another version's or region's, or can't be read. */
+        BitSet knownIn(StationNumbering numbering) {
+            String prefix = numbering.region() + ":";
+            if (known == null || !known.startsWith(prefix) || !numbering.version().equals(version)) return new BitSet();
+            try {
+                return BitSet.valueOf(Base64.getUrlDecoder().decode(known.substring(prefix.length())));
+            } catch (IllegalArgumentException e) {
+                return new BitSet();
+            }
+        }
+    }
+
+    /**
      * Resolves the request and sends the stations to the emitter in batches, then a "done" event. A search sends
      * each round's stations when the round ends, on another thread while the next round runs; a stored result is sent
      * at once. Runs on a worker thread; the HTTP
@@ -84,14 +134,16 @@ public class ReachabilityService {
      *
      * @param labelledRegion the region whose {@link StationLabels} the client has, so its stations go out by ID only;
      *                       null if it has none of the start's region
+     * @param numbers        for a page that takes the stations by number ({@link NumberedAnswer}), else null
      */
     public void calculateReachabilityStreaming(SearchAdmission.Client client, SearchRequest request,
-                                               String labelledRegion, SseEmitter emitter) {
+                                               String labelledRegion, Numbers numbers, SseEmitter emitter) {
         long startMs = System.currentTimeMillis();
         SearchOptions answered = null;
         try {
             SearchOptions search = validator.validate(request);
-            StreamedStations streamed = new StreamedStations(search, labelledRegion, emitter, startMs);
+            StreamedStations streamed = new StreamedStations(search, labelledRegion,
+                    numberedAnswer(search, numbers), emitter, startMs);
             CompactResult result = streamed.search(client);
             // Only once admitted: a refused search is none
             usageCounts.countServerSearch(search);
@@ -118,6 +170,16 @@ public class ReachabilityService {
         }
         // Outside the try: its failure is not the failure of the visitor's answered search
         if (answered != null) warmer.warmHigherTransferCounts(client, answered);
+    }
+
+    /** Null for a page that asks for none, or without the names files of the start's region: then stations go whole. */
+    private NumberedAnswer numberedAnswer(SearchOptions search, Numbers asked) {
+        if (asked == null) return null;
+        ServedGraph served = graph.served();
+        return mapNames.numbering(served, StoreRegion.regionOf(served, search.startId()))
+                .map(numbering -> new NumberedAnswer(numbering, search.mode().hasTimes(), search.maxTransfers(),
+                        asked.knownIn(numbering)))
+                .orElse(null);
     }
 
     /**
@@ -150,16 +212,19 @@ public class ReachabilityService {
         private final SearchOptions options;
         private final ShownStations shown;
         private final String labelledRegion;
+        private final NumberedAnswer numbered;
         private final SseEmitter emitter;
         private final long startMs;
         private long firstSentMs = -1;
         // The rounds being built and sent on roundSender, one after the other, so the search goes on meanwhile (#84)
         private CompletableFuture<Void> sending = CompletableFuture.completedFuture(null);
 
-        StreamedStations(SearchOptions options, String labelledRegion, SseEmitter emitter, long startMs) {
+        StreamedStations(SearchOptions options, String labelledRegion, NumberedAnswer numbered, SseEmitter emitter,
+                         long startMs) {
             this.options = options;
             this.shown = new ShownStations(options.startId(), legBuilder, options.mode());
             this.labelledRegion = labelledRegion;
+            this.numbered = numbered;
             this.emitter = emitter;
             this.startMs = startMs;
         }
@@ -207,7 +272,9 @@ public class ReachabilityService {
 
         private void sendBatches(List<ShownStations.Found> stations) {
             if (!stations.isEmpty() && firstSentMs < 0) firstSentMs = System.currentTimeMillis() - startMs;
-            for (FoundStations batch : StationBatches.of(shown, labelledRegion, stations)) {
+            List<FoundStations> batches = numbered == null ? StationBatches.of(shown, labelledRegion, stations)
+                    : StationBatches.of(shown, numbered, stations);
+            for (FoundStations batch : batches) {
                 send(SseEmitter.event().name("stations").data(batch));
             }
         }

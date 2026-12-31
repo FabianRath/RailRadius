@@ -50,6 +50,7 @@ RailRadius/
         ├── feed-alerts*.json # the alert mail's on/off and pauses, one per profile (FeedAlerts)
         ├── perf-check/      # what scripts/perf-check.sh writes
         ├── browser-data/    # the gzipped timetable for browsers, newest version only (generated, #9)
+        ├── map-names/       # station names by area, the current version and the one before (generated, #481); map-names-dev/ and map-names-mini/ for the other profiles
         ├── landscape/       # the landscape's terrain and stations, gzipped, newest only (generated, #464); landscape-dev/ and landscape-mini/ for the other profiles
         ├── water-mask.bin   # the sea and large lakes under the landscape (built by scripts/water-mask.mjs, #464)
         ├── graph-layout.tsv.gz # where the whole network's stations lie (built by scripts/graph-layout.mjs, #488); graph-layout-dev.tsv.gz and -mini for the other profiles

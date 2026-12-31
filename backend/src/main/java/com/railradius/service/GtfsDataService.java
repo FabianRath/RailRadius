@@ -27,6 +27,7 @@ public class GtfsDataService {
     private final ServedSummaries servedSummaries;
     private final BrowserDataStore browserDataStore;
     private final LandscapeStore landscapeStore;
+    private final MapNamesStore mapNamesStore;
     private final TrackLines trackLines;
     private final UntimedLines untimedLines;
     private final GtfsDirectory gtfsDirectory;
@@ -104,7 +105,7 @@ public class GtfsDataService {
     /**
      * Makes the data the served graph, joined with the lines without timetable (#297), drops the stored results and
      * the search's timetables, which are of the one from before, and starts building its summaries, then its
-     * browser data and then its landscape. Warns if the track network doesn't fit the stations.
+     * names by area, its browser data and its landscape. Warns if the track network doesn't fit the stations.
      */
     private void serve(BinaryCacheStore.BinaryCacheData data) {
         graph.serve(data, untimedLines.joinedTo(data.stations(), data.store()));
@@ -116,10 +117,12 @@ public class GtfsDataService {
         // for the coverage among them, while it can search without the browser data
         servedSummaries.prepare().whenComplete((done, failure) -> {
             if (failure != null) log.error("Failed to build the served summaries", failure);
-            browserDataStore.buildServed().whenComplete((built, error) -> {
-                if (error != null) log.error("Failed to build the browser data", error);
-                landscapeStore.buildServed();
-            });
+            mapNamesStore.buildServed()
+                    .thenCompose(named -> browserDataStore.buildServed())
+                    .whenComplete((built, error) -> {
+                        if (error != null) log.error("Failed to build the names or the browser data", error);
+                        landscapeStore.buildServed();
+                    });
         });
     }
 

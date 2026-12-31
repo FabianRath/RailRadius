@@ -96,6 +96,20 @@ for (let y = 0, i = 0; y < height; y++) {
 
 **Stations** (`/api/landscape/<version>.json`): `{"stations": [[id, name, longitude, latitude, trainsPerDay, aloneKm], …], "stretches": [[trainsPerDay, [lon, lat, lon, lat, …]], …]}`. The stations are busiest first, `aloneKm` the distance to the nearest busier one (999 without one nearby); coordinates have 5 decimals, the tracks' 4 and without points closer together than the full grid's cells; trains and km have 1.
 
+## Station names by area (#481)
+
+`MapNamesStore` builds them after each load, after the served summaries and before the browser data, per region (`StoreRegion`) from its `StationLabels`, into `map-names.directory`: `<version>/<region>/<file>`, the version a hash of all files. Blocks (`RegionNames`): 0 the hubs (importance from 12), 1 the stations of the next zooms (from 8), then two per cell of 4° by 2.5° of the region's bounds (from 4, and the rest). Stations are numbered from 0 in the order of the blocks, anew in each version.
+
+| File | Content |
+|---|---|
+| `hubs[-<lang>].json` | `bounds` (the region's in whole degrees), the hubs' `names` (one per line), `countries` (two letters each, `ZZ` for none), `importance`, `latitudes`, `longitudes`, and `shown`: number → the name in that language, where it differs |
+| `names[-<lang>].json` | The same as `shown` for all other stations |
+| `next.bin` | The alphabet, how many stations each block has, then block 1's places and texts |
+| `<cell>-8.bin`, `<cell>-10.bin` | A cell's block: places and texts, unpackable once the hubs and block 1 have taught the coder |
+| `stations.json` | The station IDs by number, read by the server, not served |
+
+A `.bin` file is the 3-byte lengths of its first two parts, the parts, and the CRC-32 of all of it, by which the page tells a damaged or cut file. Places lie on a grid that moves them by 1 m at most. A file named `complete`, written last, marks a version whose files are all there; only such a version is served. The newest other one is kept, the rest deleted.
+
 ## The whole network's layout (#488)
 
 Laying out the whole network takes too long for the server and needs Node, so `scripts/graph-layout.mjs` does it on the dev machine: it reads `/api/graph` from a running server (`http://localhost:8080` or its first argument; it refuses an answer without stations), lays it out and writes `data/graph-layout.tsv.gz` (or its second argument), gzipped lines of `station ID, tab, x, tab, y` in whole numbers. The layout itself is `scripts/lib/network-layout.mjs`, the same for the same graph: each connected part by the graph page's start positions and forces (`network-embedding`, `-layout`), started cool (alpha 0.05, 170 steps) as so many stations only get their start positions tidied, then the parts in rows, largest first, 6 links apart.

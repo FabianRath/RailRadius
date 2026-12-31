@@ -30,6 +30,10 @@ public class FoundStations {
     // Places in ids: paths that have a train with estimated days (#259), and that ride a line without timetable (#297)
     private List<Integer> estimated;
     private List<Integer> untimed;
+    // For a page that asks for numbers, in place of ids and the lists beside it: NumberedAnswer in base64, and with a
+    // search's first ones what they are numbers of
+    private String packed;
+    private NumberTable table;
     // Whole: those the page's labels don't have, all of them for a page without labels
     private List<ReachableStationSummary> others;
 }

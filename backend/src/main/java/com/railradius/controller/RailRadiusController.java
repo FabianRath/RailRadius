@@ -30,6 +30,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -106,7 +107,9 @@ public class RailRadiusController {
      * ignores times and days and sends each station with its changes only (#281). horizon is how far ahead the
      * trains' days count (#274): 4w (the default) the next 4 weeks, all the whole timetable. labels is the version
      * (the ETag's) of the start region's /station-labels the page has: with the current one, stations they list come
-     * by ID only; without it, or with another, all come whole.
+     * by ID only; without it, or with another, all come whole. numbers is the version of the names files the page has
+     * (/tiles/names), empty for none: with it, stations come packed by their number there (NumberedAnswer) once the
+     * server has built these files, without the places of the blocks in known.
      */
     @GetMapping(value = "/reachability/stations", produces = "text/event-stream")
     public SseEmitter streamReachability(
@@ -118,6 +121,8 @@ public class RailRadiusController {
             @RequestParam(value = "mode", required = false) String mode,
             @RequestParam(value = "horizon", required = false) String horizon,
             @RequestParam(value = "labels", required = false) String labels,
+            @RequestParam(value = "numbers", required = false) String numbers,
+            @RequestParam(value = "known", required = false) String known,
             HttpServletRequest httpRequest) {
 
         SseEmitter emitter = new SseEmitter(streamTimeoutMs);
@@ -130,7 +135,8 @@ public class RailRadiusController {
         String labelledRegion = servedSummaries.labelledRegion(stationId, labels).orElse(null);
 
         taskExecutor.execute(() ->
-                reachabilityService.calculateReachabilityStreaming(client, req, labelledRegion, emitter));
+                reachabilityService.calculateReachabilityStreaming(client, req, labelledRegion,
+                        numbers == null ? null : new ReachabilityService.Numbers(numbers, known), emitter));
 
         return emitter;
     }
@@ -146,7 +152,9 @@ public class RailRadiusController {
     /**
      * One reachable station with its journey (path, legs, running days), for the same parameters as the stream; in the
      * network mode its lines and changes without times (#281). 404 if targetId is not reachable within them, 429 if the
-     * client is over its budget (a stored result costs 1).
+     * client is over its budget (a stored result costs 1). targetNumber with numbers, the version of the names files,
+     * names the target by its number there in place of targetId; the answer then has pathNumbers, and 410 says the
+     * files of that version are gone.
      */
     @GetMapping("/reachability/journey")
     public ResponseEntity<ReachableStation> journey(
@@ -157,10 +165,17 @@ public class RailRadiusController {
             @RequestParam(value = "maxJourneyHours", required = false) Double maxJourneyHours,
             @RequestParam(value = "mode", required = false) String mode,
             @RequestParam(value = "horizon", required = false) String horizon,
-            @RequestParam("targetId")             String targetId,
-            HttpServletRequest httpRequest) {
+            @RequestParam(value = "targetId", required = false) String targetId,
+            @RequestParam(value = "targetNumber", required = false) Integer targetNumber,
+            @RequestParam(value = "numbers", required = false) String numbers,
+            HttpServletRequest httpRequest) throws MissingServletRequestParameterException {
         SearchRequest req = new SearchRequest(stationId, maxTransfers, minTransferMinutes, maxTransferMinutes,
                 maxJourneyHours, mode, horizon);
+        if (targetNumber != null && numbers != null) {
+            return ResponseEntity.of(reachabilityService.journey(client(httpRequest), req, targetNumber, numbers));
+        }
+        // As Spring refuses a request without a required parameter
+        if (targetId == null) throw new MissingServletRequestParameterException("targetId", "String");
         return ResponseEntity.of(reachabilityService.journey(client(httpRequest), req, targetId));
     }
 
