@@ -462,7 +462,8 @@ The timetable browsers search on (`BrowserDataFile`), built from the served grap
 | north-america | 75 KB | 47 KB |
 | oceania | 66 KB | 39 KB |
 
-- Packing (the data refresh's step `pack`, on one thread): measured below. Until it was moved there, the app made them after each start and reload, Europe's in 14 s, all regions in 19 s, with up to 240 MB beside the heap (without updates).
+- Packing is the data refresh's step `pack`, on one thread, run when a store is released (full data on the dev machine with other programs running, 100 zips, one run each): 34 s with loading the served store and no earlier version that differs, its Java process at most 1.2 GB; 61 s with updates from four earlier versions of every region (without loading a served store), at most 0.9 GB. The unit's limit is 4 GB.
+- The app (`-Xmx2g`, 3 processors) with them beside the store packs nothing: all browser files were there 48 s after the start, 29 s of that for the Brotli files, and the process peaked at 1.1 GB. Packing them itself (`pack-at-load`, no updates) took 14 s more and peaked at 1.5 GB.
 - Unpacking Europe's file in WebAssembly under Node: 11.7 s on 1 thread, 4.6 on 4, 3.3 on 7; natively 7.9, 3.2 and 2.6 (the dev machine with other programs running). Chromium, from the load's start to the engine ready, over a local line: 6.6 s with one thread and 4.3 to 8.4 with six, the quick file 0.7 to 1.7; the renderer's peak 650 MB against 580 after the same 48 searches. Both files find the same: the unpacker writes the very file the quick one unpacks to, checked for all eight regions.
 - `unpack.wasm` is 105 KB in Brotli (129 gzipped); `search.wasm` holds none of it.
 
