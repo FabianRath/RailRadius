@@ -17,6 +17,7 @@ import java.util.Arrays;
 import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -28,8 +29,12 @@ import static org.assertj.core.api.Assertions.tuple;
 
 class BrowserDataFileTest {
 
-    // Coordinates travel as floats
-    private static final double COORDINATE_TOLERANCE_DEG = 1e-5;
+    // Coordinates travel as floats, and the quick file moves them to a grid of 2^-16 degrees
+    private static final double COORDINATE_TOLERANCE_DEG = 2e-5;
+    // The blocks of the file: those of the stations' places, those of 8-byte words and how many there are
+    private static final Set<Integer> PLACE_BLOCKS = Set.of(5, 6);
+    private static final Set<Integer> WORD_BLOCKS = Set.of(13, 14, 17);
+    private static final int BLOCKS = 27;
     // Relative to backend/, where Maven runs the tests; the browser engine's build check reads it (scripts/engine.sh)
     private static final Path ENGINE_CHECK_DIR = Path.of("target/browser-engine-check");
     // The searches the engine checks, each in a mode and over a horizon, and the infix of their files: the
@@ -89,11 +94,13 @@ class BrowserDataFileTest {
         for (StoreRegion region : StoreRegion.of(server.served())) {
             Path file = tempDir.resolve(region.name() + ".bin");
             write(server.served(), region, file);
+            Path unpacked = packAndUnpack(file);
+            assertSameButForPlaces(unpacked, file);
             TransitGraph browser = TransitGraph.withToday(GtfsTestFixtures.TODAY);
-            BrowserDataReader.serve(browser, BrowserDataReader.read(file));
+            BrowserDataReader.serve(browser, BrowserDataReader.read(unpacked));
             String name = combination + "." + region.name();
             Files.createDirectories(ENGINE_CHECK_DIR);
-            Files.copy(file, ENGINE_CHECK_DIR.resolve(name + ".bin"), StandardCopyOption.REPLACE_EXISTING);
+            Files.copy(packedPath(file), ENGINE_CHECK_DIR.resolve(name + ".bin"), StandardCopyOption.REPLACE_EXISTING);
             for (CheckedSearch checked : CHECKED_SEARCHES) {
                 checkAndLeaveForTheEngine(server, browser, region, checked, name + checked.infix());
             }
@@ -312,7 +319,7 @@ class BrowserDataFileTest {
     private BrowserDataReader.BrowserData writeAndRead(ServedGraph served) throws IOException {
         Path file = tempDir.resolve("browser-data.bin");
         writeOnlyRegion(served, file);
-        return BrowserDataReader.read(file);
+        return BrowserDataReader.read(packAndUnpack(file));
     }
 
     /** A hand-built store has no trip IDs to take the feeds from, so its file is written without any. */
@@ -320,7 +327,35 @@ class BrowserDataFileTest {
         Path file = tempDir.resolve("browser-data.bin");
         ServedGraph served = served(store);
         BrowserDataFile.write(served, StoreRegion.of(served).getFirst(), List.of(), file);
-        return BrowserDataReader.read(file);
+        return BrowserDataReader.read(packAndUnpack(file));
+    }
+
+    /** The file as a browser unpacks the server's quick file of it. */
+    private static Path packAndUnpack(Path file) {
+        Path unpacked = file.resolveSibling(file.getFileName() + ".unpacked");
+        GtfsTestFixtures.nativeEngine().pack(file, packedPath(file));
+        GtfsTestFixtures.nativeEngine().unpack(packedPath(file), unpacked);
+        return unpacked;
+    }
+
+    private static Path packedPath(Path file) {
+        return file.resolveSibling(file.getFileName() + ".quick");
+    }
+
+    private static void assertSameButForPlaces(Path unpacked, Path file) throws IOException {
+        try (BinaryBlocks.Reader read = new BinaryBlocks.Reader(unpacked, BrowserDataFile.FORMAT_VERSION);
+             BinaryBlocks.Reader written = new BinaryBlocks.Reader(file, BrowserDataFile.FORMAT_VERSION)) {
+            for (int block = 0; block < BLOCKS; block++) {
+                if (WORD_BLOCKS.contains(block)) {
+                    assertThat(read.longs()).as("block " + block).isEqualTo(written.longs());
+                } else if (PLACE_BLOCKS.contains(block)) {
+                    assertThat(read.bytes()).as("block " + block).hasSameSizeAs(written.bytes());
+                } else {
+                    assertThat(read.bytes()).as("block " + block).isEqualTo(written.bytes());
+                }
+            }
+            read.checkAllRead();
+        }
     }
 
     /** Writes the region's file with the region's feeds, as the browser data store does. */

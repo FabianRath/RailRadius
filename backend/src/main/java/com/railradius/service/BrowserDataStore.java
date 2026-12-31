@@ -4,6 +4,7 @@ import com.railradius.service.VersionedGzipFiles.VersionedFile;
 import com.railradius.util.PartFiles;
 import com.railradius.util.Step;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
@@ -52,13 +53,21 @@ public class BrowserDataStore {
 
     private final TransitGraph graph;
     private final Path directory;
+    private final NativeEngine engine;
     // Null until the first build has finished
     private volatile Built built;
 
+    @Autowired
     BrowserDataStore(TransitGraph graph,
-                     @Value("${railradius.browser-data.directory:data/browser-data}") String directory) {
+                     @Value("${railradius.browser-data.directory:data/browser-data}") String directory,
+                     @Value("${railradius.search.engine-dir:../engine/target/release}") String engineDirectory) {
+        this(graph, Path.of(directory), NativeEngine.required(engineDirectory));
+    }
+
+    BrowserDataStore(TransitGraph graph, Path directory, NativeEngine engine) {
         this.graph = graph;
-        this.directory = Path.of(directory).toAbsolutePath();
+        this.directory = directory.toAbsolutePath();
+        this.engine = engine;
     }
 
     /**
@@ -141,13 +150,16 @@ public class BrowserDataStore {
 
     private Published write(ServedGraph served, StoreRegion region, List<FeedTimespan> feeds) throws IOException {
         Path raw = Files.createTempFile(directory, FILE_PREFIX, PartFiles.SUFFIX);
+        Path packed = Files.createTempFile(directory, FILE_PREFIX, PartFiles.SUFFIX);
         try {
             BrowserDataFile.write(served, region, feeds, raw);
+            engine.pack(raw, packed);
             VersionedFile file = VersionedGzipFiles.write(directory, FILE_PREFIX, FILE_SUFFIX,
-                    out -> Files.copy(raw, out));
+                    out -> Files.copy(packed, out));
             return new Published(region.name(), file.version(), file.file(), file.sizeBytes(), region.bounds(served));
         } finally {
             Files.deleteIfExists(raw);
+            Files.deleteIfExists(packed);
         }
     }
 }

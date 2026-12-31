@@ -75,11 +75,51 @@ impl<'a> BlockReader<'a> {
     }
 }
 
+/// Writes a block file as [`BlockReader`] reads it, its hash all zeros.
+pub struct BlockWriter {
+    bytes: Vec<u8>,
+    block_count: i32,
+}
+
+impl BlockWriter {
+    pub fn new(format_version: i32) -> Self {
+        let bytes = [MAGIC, &format_version.to_le_bytes(), &[0; HASH_BYTES], &[0; 4]].concat();
+        BlockWriter { bytes, block_count: 0 }
+    }
+
+    pub fn bytes(&mut self, values: &[u8]) {
+        self.block(1, values);
+    }
+
+    /// Words given as their bytes, little-endian.
+    pub fn longs(&mut self, words: &[u8]) {
+        self.block(8, words);
+    }
+
+    pub fn finish(mut self) -> Vec<u8> {
+        let count_at = MAGIC.len() + 4 + HASH_BYTES;
+        self.bytes[count_at..count_at + 4].copy_from_slice(&self.block_count.to_le_bytes());
+        self.bytes
+    }
+
+    fn block(&mut self, element_bytes: i32, values: &[u8]) {
+        self.block_count += 1;
+        self.bytes.extend_from_slice(&element_bytes.to_le_bytes());
+        // A file has no block of 2 GB
+        self.bytes.extend_from_slice(&((values.len() / element_bytes as usize) as i32).to_le_bytes());
+        self.bytes.extend_from_slice(values);
+    }
+}
+
 /// Little-endian words that need not be aligned.
 #[derive(Clone, Copy)]
 pub struct Longs<'a>(&'a [[u8; 8]]);
 
-impl Longs<'_> {
+impl<'a> Longs<'a> {
+    pub fn bytes(self) -> &'a [u8] {
+        self.0.as_flattened()
+    }
+
     /// 0 past the end.
     #[inline(always)]
     pub fn word(&self, index: usize) -> u64 {

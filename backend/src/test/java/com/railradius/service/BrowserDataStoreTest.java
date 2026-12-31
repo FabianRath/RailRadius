@@ -86,7 +86,9 @@ class BrowserDataStoreTest {
         Path unzipped = Files.createTempFile(published.file().getParent(), "unzipped", ".bin");
         try (InputStream in = new GZIPInputStream(Files.newInputStream(published.file()))) {
             Files.copy(in, unzipped, StandardCopyOption.REPLACE_EXISTING);
-            return BrowserDataReader.read(unzipped);
+            Path unpacked = unzipped.resolveSibling(unzipped.getFileName() + ".unpacked");
+            GtfsTestFixtures.nativeEngine().unpack(unzipped, unpacked);
+            return BrowserDataReader.read(unpacked);
         } finally {
             Files.delete(unzipped);
         }
