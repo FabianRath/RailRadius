@@ -96,6 +96,38 @@ for (let y = 0, i = 0; y < height; y++) {
 
 **Stations** (`/api/landscape/<version>.json`): `{"stations": [[id, name, longitude, latitude, trainsPerDay, aloneKm], …], "stretches": [[trainsPerDay, [lon, lat, lon, lat, …]], …]}`. The stations are busiest first, `aloneKm` the distance to the nearest busier one (999 without one nearby); coordinates have 5 decimals, the tracks' 4 and without points closer together than the full grid's cells; trains and km have 1.
 
+## The base map's tiles (#479)
+
+`scripts/base-tiles.sh` builds the base map the pages will draw in place of OpenFreeMap's (#482, #483): `data/base-tiles.pmtiles`, zoom 0 to 14. Planetiler runs its OpenMapTiles profile, the one OpenFreeMap runs, with `scripts/base-tiles/BaseMapTiles.java` around it, which leaves out what no page draws.
+
+**The file's contract with server and page:**
+- PMTiles v3: tiles are Mapbox Vector Tiles of extent 4096 compressed with **brotli** (header's tile compression 3), directories gzipped, a root directory in the first 16 KB and one level of leaf directories. The same bytes (open sea) are stored once.
+- The world file has zoom 0 to 14 and the bounds -180, -85.0511, 180, 85.0511; the small one (`base-tiles-small.pmtiles`) zoom 0 to 5 and the same bounds; the dev area's zoom 0 to 14 and the dev area's bounds.
+- **A tile without an entry** within the file's zoom levels is empty land: nothing to draw, so the server answers 204 (#482). The sea always has a tile; the build fails where one is missing, which the server could not notice. A tile outside the zoom levels or the grid is not in the file: 404. The dev area's file has no tiles beyond its bounds, which `tiles.json` names, so the page does not ask there.
+- Its metadata names the layers. A page draws each without a filter:
+
+| Layer | Geometry | What |
+|---|---|---|
+| `water` | polygon | sea and lakes, which lie flat in the landscape |
+| `river_pond` | polygon | rivers, ponds, docks and pools, which follow the terrain |
+| `waterway` | line | rivers, canals and streams |
+| `glacier`, `ice_shelf` | polygon | ice, up to zoom 7 |
+| `state` | line | borders between states of a country (admin level 4), on land and at sea |
+| `country` | line | borders between countries on land; below zoom 5 without the claimed ones |
+| `country_sea` | line | borders between countries at sea (OpenStreetMap's `maritime`) |
+| `city`, `city_large` | point | cities of rank over 3, and of rank 3 and less (up to zoom 11) |
+| `country_minor`, `country_major` | point | countries of rank 2 and more, and of rank 1 and less (up to zoom 5) |
+
+Only the four label layers have an attribute, `name`: the text shown (Latin letters, English where the place has it). The order of the features in a tile is OpenFreeMap's, which decides which of two colliding labels is drawn.
+
+**The build:**
+- **Input:** `planet.base.osm.pbf` (about 12 GB), which `scripts/rail-extract.sh` writes from the planet with `EXTRACT_BASE_MAP` set; Planetiler's sea polygons and Natural Earth.
+- **Zoom 0 to 5** come from one build of the borders and places (`osmium tags-filter`), with one thread, so that the small file is the same bytes on every build.
+- **Zoom 6 to 14** are built in the 14 areas of `scripts/base-tiles/areas.txt`, rectangles of zoom 6 tiles that together hold the world once: `osmium extract` cuts each, Planetiler builds it (2 GB heap). A finished area is kept with a record (`*.from`) of the extract, the profile and its box, so an interrupted build goes on where it stopped.
+- **Joining** (`join.mjs`, 2 threads): each tile from the area that holds its zoom 6 tile, written by rising tile ID, the index to a file beside it, so memory does not grow with the tiles.
+- **Checks before the file gets its name:** every area is there (else its tiles are named); 2,000 tiles read back through the index are the areas' own; and no hole in the sea (`check.mjs`): a missing tile must not have water on half or more of its quarter of the tile above. That tile is checked against its own parent, so a missing sea is found at any level; the message names the coarsest tiles missing, not all below them. Missing water within a tile that is there is not looked for.
+- `compare.mjs` compares a file with stored OpenFreeMap tiles (not part of the build).
+
 ## Source files
 
 Package `com.railradius.<sub>` lives in `backend/src/main/java/com/railradius/<sub>/`.
