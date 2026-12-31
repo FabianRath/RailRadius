@@ -10,7 +10,7 @@ use crate::search::build::{Source, SourceTrip, StopBits, Times, window, window_o
 use crate::time::{NO_LEG, SECONDS_PER_MINUTE};
 
 /// The layout version the server writes (`BrowserDataFile.FORMAT_VERSION`).
-const FORMAT_VERSION: i32 = 10;
+const FORMAT_VERSION: i32 = 11;
 // How many of the last used profiles of each stop sequence a trip can name by their place
 const RECENT_PROFILES: usize = 8;
 const NO_TIME_CODE: u32 = 0;
@@ -61,6 +61,7 @@ pub struct PackedTrips<'a> {
     // Two bytes each
     trip_day_pattern: &'a [u8],
     trip_quality: &'a [u8],
+    feed_ends: Vec<(u32, i32)>,
 }
 
 /// The distinct running days: each pattern's first word and how many it has, all words, and the patterns that are every
@@ -114,6 +115,8 @@ pub fn read(bytes: &[u8]) -> Result<PackedTrips<'_>, String> {
     let change_minutes = reader.bytes()?;
     let check_in_minutes = reader.bytes()?;
     let check_in = events(reader.bytes()?, event_count);
+    let feed_trips = numbers(reader.bytes()?).map(|trip| trip as u32);
+    let feed_ends = feed_trips.zip(numbers(reader.bytes()?).map(|day| day as i32)).collect();
     reader.check_all_read()?;
     if change_minutes.len() != stations.len() || check_in_minutes.len() != stations.len() {
         return Err("Not a change time for each station".to_string());
@@ -149,6 +152,7 @@ pub fn read(bytes: &[u8]) -> Result<PackedTrips<'_>, String> {
         day_patterns,
         trip_day_pattern,
         trip_quality,
+        feed_ends,
     })
 }
 
@@ -271,6 +275,10 @@ impl Source for PackedTrips<'_> {
             }
             ServiceDays::new(unzigzag(first_word), words.map(|word| days.words.word(word)).collect())
         })
+    }
+
+    fn feed_ends(&self) -> impl Iterator<Item = (u32, i32)> {
+        self.feed_ends.iter().copied()
     }
 }
 

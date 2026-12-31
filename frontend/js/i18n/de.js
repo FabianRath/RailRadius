@@ -97,6 +97,10 @@ export default {
     'resultList.noMatch': 'Kein erreichter Bahnhof passt.',
     'resultList.showMore': '{count} weitere zeigen',
 
+    'frequency.perDay': { one: 'einmal täglich', other: '{count}-mal täglich' },
+    'frequency.onDays': 'an {count} von {total} Tagen',
+    'frequency.timetableUntil': '{often}, Fahrplan bis {date}',
+
     'journey.panel': 'Verbindungsdetails',
     'journey.eyebrow': 'Verbindung',
     'journey.close': 'Verbindungsdetails schließen',
@@ -134,6 +138,8 @@ export default {
     'journey.estimatedTitle': 'Der Fahrplan dieses Zuges nennt keine genauen Tage, daher sind sie geschätzt',
     'journey.breaksCommonDay': 'kein gemeinsamer Tag mit den Zügen davor',
     'journey.withinHorizon': 'in den nächsten 4 Wochen',
+    'journey.tripsLikeThis': 'Fahrten wie diese: {often}',
+    'journey.tripsLikeThisTitle': 'Fahrten mit gleich vielen Umstiegen, höchstens ein Viertel oder 30 Minuten länger als die schnellste',
 
     'changes': { one: '{count} Umstieg', other: '{count} Umstiege' },
     'duration.hoursMinutes': '{hours} h {minutes} min',

@@ -6,7 +6,7 @@ import { HORIZONS } from './query.js';
 const WEEK_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
 // The days a search looks ahead with the four weeks' horizon, today included (SearchHorizon.FOUR_WEEKS_DAYS)
-const FOUR_WEEKS_DAYS = 28;
+export const FOUR_WEEKS_DAYS = 28;
 // How far ahead a date's name, which has no year, means one day only; a timetable can run for years
 const YEAR_DAYS = 365;
 // The clock the timetables' days are compared on (GtfsTime.REFERENCE_ZONE), whatever the visitor's own
@@ -91,6 +91,11 @@ function epochDay(date) {
 
 function isoDate(day) {
     return new Date(day * DAY_MS).toISOString().slice(0, 'YYYY-MM-DD'.length);
+}
+
+/** The ISO date so many days after one. */
+export function daysLater(date, days) {
+    return isoDate(epochDay(date) + days);
 }
 
 function isoWeekday(day) {

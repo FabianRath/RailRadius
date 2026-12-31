@@ -53,6 +53,12 @@ final class PackedStrings {
         return Arrays.equals(blob, offsets[index], offsets[index + 1], utf8, 0, utf8.length);
     }
 
+    /** Whether string {@code index} begins with {@code utf8}, without decoding it. */
+    boolean startsWith(int index, byte[] utf8) {
+        int end = offsets[index] + utf8.length;
+        return end <= offsets[index + 1] && Arrays.equals(blob, offsets[index], end, utf8, 0, utf8.length);
+    }
+
     long sizeBytes() {
         return blob.length + (long) offsets.length * Integer.BYTES;
     }

@@ -52,11 +52,13 @@ final class BrowserDataReader {
         long[] regularDeparture = regularDepartures(times.evDepSec(), in.bytes());
         ChangeTimes changeTimes = new ChangeTimes(in.bytes(), in.bytes(),
                 events(times.evDepSec().length, in.bytes()));
+        FeedEnds ends =
+                new FeedEnds(VarIntReader.numbers(in.bytes()), VarIntReader.numbers(in.bytes()));
         in.checkAllRead();
         StationTable stationTable = StationTable.of(stations.stream().map(Station::getId).toList());
         TimetableStore store = TimetableStore.of(withoutTripNames(stationTable,
                 tripFirstEvent, evStation, times.evDepSec(), times.evArrSec(), access, dayPatterns,
-                tripDayPattern, tripQuality), regularDeparture).withChangeTimes(changeTimes);
+                tripDayPattern, tripQuality), regularDeparture, ends).withChangeTimes(changeTimes);
         return new BrowserData(stations, store, notice);
     }
 

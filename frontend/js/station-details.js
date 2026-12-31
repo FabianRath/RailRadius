@@ -13,6 +13,7 @@ import { getStation, shownHorizon, shownWithTimes } from './reachability.js';
 import {
     hasEstimatedDays, runningDaysText, showsTrainDays, trainDaysText
 } from './running-days.js';
+import { frequencyText } from './frequency.js';
 import { t } from './i18n.js';
 import { localStationName, stationName } from './station-names.js';
 import { dismissClickHint } from './click-hint.js';
@@ -150,6 +151,7 @@ function stationDetailsHtml(station) {
     return summaryHtml(station)
         + networkReachHtml()
         + runningDaysHtml(station)
+        + tripsLikeThisHtml(station)
         + estimatedHtml(station)
         + roundTripHtml(station)
         + journeyHtml(station);
@@ -187,6 +189,13 @@ function runningDaysHtml(station) {
     return noteHtml('calendar', text);
 }
 
+/** How often a trip like this can be made (#421): the journey is one of them, with its own days in the line above. */
+function tripsLikeThisHtml(station) {
+    const often = frequencyText(getStation(station.stopId) ?? {});
+    if (!often) return '';
+    return noteHtml('repeat', t('journey.tripsLikeThis', { often }), t('journey.tripsLikeThisTitle'));
+}
+
 /** Points to each train's days where they are listed: the train after which no common day is left is marked. */
 function noCommonDayText(legs) {
     return legs?.some(leg => leg.runningDays) ? t('journey.noCommonDayListed') : t('journey.noCommonDay');
@@ -208,8 +217,9 @@ function roundTripHtml(station) {
     return noteHtml('triangle-alert', t('journey.roundTrip', { station: stationName(id, station.roundTripStation) }));
 }
 
-function noteHtml(iconName, text) {
-    return `<div class="journey-note">${icon(iconName)}<span>${escapeHtml(text)}</span></div>`;
+function noteHtml(iconName, text, title = '') {
+    return `<div class="journey-note"${title && ` title="${escapeHtml(title)}"`}>${icon(iconName)}`
+        + `<span>${escapeHtml(text)}</span></div>`;
 }
 
 function journeyHtml(station) {

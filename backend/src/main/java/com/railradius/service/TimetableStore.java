@@ -37,6 +37,8 @@ final class TimetableStore {
     private final Parts data;
     private final long[] regularDeparture;
     private final ChangeTimes changeTimes;
+    // Derived from the trips' feeds and days, unless the trips have no IDs
+    private final FeedEnds feedEnds;
     // Derived: per station, how many stations its trips run to without a stop between
     private final int[] nextStationCount;
     // Derived: per station, how many trips stop there
@@ -44,9 +46,10 @@ final class TimetableStore {
     // Derived: the same two counts over the theoretical trips only, which those leave out (#280)
     private final StationCounts theoreticalCounts;
 
-    private TimetableStore(Parts data, long[] regularDeparture) {
+    private TimetableStore(Parts data, long[] regularDeparture, FeedEnds feedEnds) {
         this.data = data;
         this.regularDeparture = regularDeparture;
+        this.feedEnds = feedEnds;
         this.changeTimes = ChangeTimes.none(data.stations().size(), data.evStation().length);
         StationCounts counts = StationCounts.of(data);
         this.nextStationCount = counts.nextStationCount();
@@ -58,6 +61,7 @@ final class TimetableStore {
         this.data = other.data;
         this.regularDeparture = other.regularDeparture;
         this.changeTimes = changeTimes;
+        this.feedEnds = other.feedEnds;
         this.nextStationCount = other.nextStationCount;
         this.stoppingTripCount = other.stoppingTripCount;
         this.theoreticalCounts = other.theoreticalCounts;
@@ -90,7 +94,13 @@ final class TimetableStore {
 
     /** A store of the parts with {@link #isRegularDeparture} of each event e as bit e % 64 of word e / 64. */
     static TimetableStore of(Parts parts, long[] regularDeparture) {
-        return new TimetableStore(parts, regularDeparture);
+        return of(parts, regularDeparture,
+                FeedEnds.of(parts.tripIds(), parts.tripDayPattern(), parts.dayPatterns()));
+    }
+
+    /** As {@link #of(Parts, long[])}, with ends that trips without IDs can't tell. */
+    static TimetableStore of(Parts parts, long[] regularDeparture, FeedEnds feedEnds) {
+        return new TimetableStore(parts, regularDeparture, feedEnds);
     }
 
     /** Reads what {@link #writeTo} wrote. */
@@ -99,7 +109,7 @@ final class TimetableStore {
                 new EventAccess(in.longs(), in.longs()), DayPatterns.readFrom(in), in.ints(), in.bytes(),
                 PackedStrings.readFrom(in), in.ints(), PackedStrings.readFrom(in), in.ints(), in.ints());
         long[] regularDeparture = in.longs();
-        return new TimetableStore(parts, regularDeparture).withChangeTimes(ChangeTimes.readFrom(in));
+        return of(parts, regularDeparture).withChangeTimes(ChangeTimes.readFrom(in));
     }
 
     /**
@@ -128,17 +138,21 @@ final class TimetableStore {
 
     /**
      * What the Rust engine derives its own store from (#273), not copied: the stations' count, the trips' events,
-     * the events' stations, times and access, the trips' day patterns and qualities, the regular departures and the
-     * change times.
+     * the events' stations, times and access, the trips' day patterns and qualities, the regular departures, the
+     * change times and the timetables' ends.
      */
     record SearchColumns(int stationCount, int[] tripFirstEvent, int[] evStation, int[] evDepSec, int[] evArrSec,
                          EventAccess access, DayPatterns.Columns dayPatterns, int[] tripDayPattern, byte[] tripQuality,
-                         long[] regularDeparture, ChangeTimes changeTimes) {}
+                         long[] regularDeparture, ChangeTimes changeTimes, FeedEnds feedEnds) {}
 
     SearchColumns searchColumns() {
         return new SearchColumns(data.stations().size(), data.tripFirstEvent(), data.evStation(), data.evDepSec(),
                 data.evArrSec(), data.access(), data.dayPatterns().columns(), data.tripDayPattern(),
-                data.tripQuality(), regularDeparture, changeTimes);
+                data.tripQuality(), regularDeparture, changeTimes, feedEnds);
+    }
+
+    FeedEnds feedEnds() {
+        return feedEnds;
     }
 
     StationTable stations() {

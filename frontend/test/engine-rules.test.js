@@ -69,8 +69,8 @@ test('no answer within the time limit fails with its message', async () => {
 test('the rows of a round name their stations by their place in the region', () => {
     const alpha = { stopId: 'a:1', stopName: 'Alpha', country: 'AT', latitude: 48, longitude: 16 };
     const beta = { stopId: 'b:1', stopName: 'Beta', country: null, latitude: null, longitude: null };
-    assert.deepEqual(stationsOfRows(Uint32Array.of(1, 0, 65, 0, 0, 2, 130, 1), [alpha, beta]), [
-        { ...beta, transfers: 0, totalDurationMinutes: 65 },
+    assert.deepEqual(stationsOfRows(Uint32Array.of(1, 0, 65, 0, 26, 180, 28, 0, 2, 130, 1, 0, 0, 0), [alpha, beta]), [
+        { ...beta, transfers: 0, totalDurationMinutes: 65, days: 26, departures: 180, coveredDays: 28 },
         { ...alpha, transfers: 2, totalDurationMinutes: 130, estimatedOnly: true }
     ]);
 });

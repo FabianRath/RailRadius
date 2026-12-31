@@ -120,7 +120,14 @@ final class SearchSnapshot {
                         + FIELD_SEPARATOR + stationsAndTimes(result.served().store(), rides);
         String line = String.join(FIELD_SEPARATOR, stationId, String.valueOf(path.transfers()),
                 String.valueOf(path.durationMinutes()), rideText, days(rideList.runningDays()));
-        return path.estimated() ? line + FIELD_SEPARATOR + ESTIMATED : line;
+        String estimated = path.estimated() ? FIELD_SEPARATOR + ESTIMATED : "";
+        // The recordings don't have it: it depends on every train of the search, not on the path's
+        return line + estimated + (rideFormat == RideFormat.STORE_POSITIONS ? frequency(path.frequency()) : "");
+    }
+
+    private static String frequency(Frequency frequency) {
+        return String.format("%s%d days %d departures %d covered", FIELD_SEPARATOR, frequency.days(),
+                frequency.departures(), frequency.coveredDays());
     }
 
     /** Each ride as trip, board event and alight event. */

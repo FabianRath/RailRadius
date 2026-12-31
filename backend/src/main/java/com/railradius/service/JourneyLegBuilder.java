@@ -106,9 +106,13 @@ public class JourneyLegBuilder {
                 .transfers(path.transfers())
                 .untimed(path.untimed() ? Boolean.TRUE : null);
         if (!mode.hasTimes()) return summary.build();
+        Frequency frequency = path.frequency();
         return summary
                 .totalDurationMinutes(path.durationMinutes())
                 .estimatedOnly(path.estimated() ? Boolean.TRUE : null)
+                .days(frequency.isCounted() ? frequency.days() : null)
+                .departures(frequency.isCounted() ? frequency.departures() : null)
+                .coveredDays(frequency.endsEarly() ? frequency.coveredDays() : null)
                 .build();
     }
 

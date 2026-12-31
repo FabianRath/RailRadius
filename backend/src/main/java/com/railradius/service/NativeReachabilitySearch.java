@@ -90,7 +90,8 @@ public class NativeReachabilitySearch {
             }
             NativeEngine.Result found = search.result();
             CompactResult result = new CompactResult(served, graph, todayEpochDay, options.horizon(),
-                    options.mode(), options.startId(), found.labels(), found.labelOfStation(), options.maxTransfers());
+                    options.mode(), options.startId(), found.labels(), found.labelOfStation(),
+                    found.frequencyOfStation(), options.maxTransfers());
             log.info("  Search stats (native): {} stations; {} ms, result {}", result.stationCount(),
                     millisSince(startNanos), String.format("%.2f MB", result.sizeBytes() / 1e6));
             return result;
@@ -139,7 +140,8 @@ public class NativeReachabilitySearch {
         Map<String, CompactResult.PathSummary> paths = new HashMap<>();
         for (int i = 0; i < values.length; i += NativeEngine.VALUES_PER_ROUND_PATH) {
             paths.put(store.stations().id(values[i]),
-                    new CompactResult.PathSummary(values[i + 1], values[i + 2], values[i + 3] != 0, false));
+                    new CompactResult.PathSummary(values[i + 1], values[i + 2], values[i + 3] != 0, false,
+                            new Frequency(values[i + 4], values[i + 5], values[i + 6])));
         }
         return paths;
     }

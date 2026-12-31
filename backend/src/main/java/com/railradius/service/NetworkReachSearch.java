@@ -142,7 +142,8 @@ public class NetworkReachSearch {
                 labelOf[station] = addLabel(pattern, boardOffset, offset, previous, transfers);
                 reached.add(station);
                 added.put(network.stationId(station),
-                        new CompactResult.PathSummary(transfers, 0, false, reached == untimedFrontier));
+                        new CompactResult.PathSummary(transfers, 0, false, reached == untimedFrontier,
+                                Frequency.NONE));
             }
         }
 
@@ -171,7 +172,7 @@ public class NetworkReachSearch {
                     new int[count], boardIdx, alightIdx, transfers);
             // Its paths have no days, so the horizon changes nothing
             return new CompactResult(served, graph, graph.todayEpochDay(), SearchHorizon.FOUR_WEEKS,
-                    NetworkMode.NETWORK, startId, labels, labelOf, maxTransfers);
+                    NetworkMode.NETWORK, startId, labels, labelOf, new int[0], maxTransfers);
         }
     }
 }

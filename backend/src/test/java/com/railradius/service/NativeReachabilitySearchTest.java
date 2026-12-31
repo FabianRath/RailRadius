@@ -93,7 +93,8 @@ class NativeReachabilitySearchTest {
         CompactResult result = search(GtfsTestFixtures.load(tempDir, "omega"), "omega:O1", 2, rounds);
 
         assertThat(rounds).noneMatch(round -> round.containsKey("omega:O1"));
-        assertThat(result.path("omega:O1")).contains(new CompactResult.PathSummary(0, 0, false, false));
+        assertThat(result.path("omega:O1")).contains(new CompactResult.PathSummary(0, 0, false, false,
+                Frequency.NONE));
         assertThat(result.journey("omega:O1").rideList().rides()).isEmpty();
     }
 

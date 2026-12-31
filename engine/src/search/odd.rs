@@ -192,6 +192,10 @@ impl Source for Whole<'_> {
     fn day_patterns(&self) -> impl Iterator<Item = ServiceDays> {
         self.0.day_patterns()
     }
+
+    fn feed_ends(&self) -> impl Iterator<Item = (u32, i32)> {
+        self.0.feed_ends()
+    }
 }
 
 /// Feeds the timetables of one line, numbered for its shape, into the two hashes.

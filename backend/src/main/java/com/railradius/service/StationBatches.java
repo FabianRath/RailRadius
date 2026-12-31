@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Gatherers;
@@ -42,11 +43,17 @@ final class StationBatches {
         Map<Boolean, List<Found>> byLabel = stations.stream()
                 .collect(Collectors.partitioningBy(found -> hasLabel(labelledRegion, found)));
         List<Found> labelled = byLabel.get(true);
+        // All of a search's stations are counted, or none
+        boolean counted = labelled.stream().allMatch(found -> found.path().frequency().isCounted());
+        boolean endsEarly = labelled.stream().anyMatch(found -> found.path().frequency().endsEarly());
         return FoundStations.builder()
                 .transfers(transfers)
                 .ids(labelled.stream().map(found -> found.station().getId()).toList())
                 .minutes(shown.mode().hasTimes()
                         ? labelled.stream().map(found -> found.path().durationMinutes()).toList() : null)
+                .days(counted ? frequencies(labelled, Frequency::days) : null)
+                .departures(counted ? frequencies(labelled, Frequency::departures) : null)
+                .coveredDays(endsEarly ? frequencies(labelled, Frequency::coveredDays) : null)
                 // A stored result knows of estimated trains in the network reach too, which has no days to estimate
                 .estimated(places(labelled, found -> shown.mode().hasTimes() && found.path().estimated()))
                 .untimed(places(labelled, found -> found.path().untimed()))
@@ -57,6 +64,10 @@ final class StationBatches {
     private static boolean hasLabel(String labelledRegion, Found found) {
         Station station = found.station();
         return found.listed() && station.hasCoordinates() && StoreRegion.regionOf(station).equals(labelledRegion);
+    }
+
+    private static List<Integer> frequencies(List<Found> stations, Function<Frequency, Integer> value) {
+        return stations.stream().map(found -> value.apply(found.path().frequency())).toList();
     }
 
     private static List<Integer> places(List<Found> stations, Predicate<Found> holds) {
