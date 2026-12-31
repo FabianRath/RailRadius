@@ -23,6 +23,8 @@ case $2 in
            echo "flags of ${STORE:-store}" > "$new/gtfs-store-sanity.json" ;;
     check) echo report > "$RAILRADIUS_REFRESH_DIR/report.txt"; echo 'old new' > "$new/moved-stations.tsv"
            exit "${CHECK:-0}" ;;
+    pack) [[ -z "${PACK_FAILS:-}" ]] || exit 1
+          sed 's/^/packs of /' "$new/gtfs-store.bin" > "$new/packed-timetables.zip" ;;
 esac
 EOF
 chmod +x "$work/bin/java"
@@ -48,17 +50,19 @@ FEEDS=1 run 1
 [[ $(steps) == feeds ]] || fail "built although the feeds could not be checked"
 
 STORE=first run 0
-[[ $(steps) == "feeds build check" ]] || fail "wrong steps: $(steps)"
+[[ $(steps) == "feeds build check pack" ]] || fail "wrong steps: $(steps)"
 [[ $(cat "$dir/outgoing/gtfs-store.bin") == first && $(cat "$dir/outgoing/moved-stations.tsv") == 'old new' ]] \
     || fail "store not staged"
+[[ $(cat "$dir/outgoing/packed-timetables.zip") == 'packs of first' ]] || fail "packed timetables not staged with it"
 (cd "$dir/outgoing" && sha256sum --quiet -c SHA256SUMS) || fail "wrong checksums"
 # Out of memory ends Java with exit code 3, which would pass for "nothing new" from the feeds step
-last=$(tail -n 3 "$CALLS.all")
-[[ $(grep -c ExitOnOutOfMemoryError <<< "$last") == 2 ]] && ! grep ' feeds ' <<< "$last" | grep -q ExitOn \
-    || fail "not just build and check end when out of memory"
+last=$(tail -n 4 "$CALLS.all")
+[[ $(grep -c ExitOnOutOfMemoryError <<< "$last") == 3 ]] && ! grep ' feeds ' <<< "$last" | grep -q ExitOn \
+    || fail "not all steps but feeds end when out of memory"
 
 # A held store is compared with the released one, stays out of outgoing/, and can be released after a look
 CHECK=2 STORE=second run 2 build
+[[ $(steps) == "build check" ]] || fail "packed a held store: $(steps)"
 grep -q "served-store=.*stores/.*gtfs-store.bin" "$CALLS.all" || fail "not compared with the released store"
 [[ $(cat "$dir/outgoing/gtfs-store.bin") == first && $(stores) == 1 ]] || fail "a held store was released"
 [[ $(cat "$dir/released-store-sanity.json") == "flags of first" ]] || fail "no report of the released store kept"
@@ -78,6 +82,13 @@ run 1 release
 
 for store in third fourth; do STORE=$store run 0 build; done
 [[ $(stores) == 3 ]] || fail "$(stores) stores kept instead of 3"
+
+# Without packed timetables the store is released all the same, and the report says so
+PACK_FAILS=1 STORE=fifth run 0 build
+[[ $(cat "$dir/outgoing/gtfs-store.bin") == fifth && ! -e "$dir/outgoing/packed-timetables.zip" ]] \
+    || fail "a store without packed timetables was not released, or with those of another"
+(cd "$dir/outgoing" && sha256sum --quiet -c SHA256SUMS) || fail "wrong checksums without packed timetables"
+grep -q "No packed timetables" "$dir/report.txt" || fail "the report does not say that they are missing"
 
 run 0 accept serbia
 grep -qx "accept serbia" "$CALLS" || fail "accept not passed on"

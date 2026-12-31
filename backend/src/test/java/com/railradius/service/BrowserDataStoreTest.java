@@ -52,7 +52,7 @@ class BrowserDataStoreTest {
         TransitGraph graph = GtfsTestFixtures.load(tempDir.resolve("load"), "alpha", "beta");
         Path directory = tempDir.resolve("browser-data");
         BrowserDataStore store = new BrowserDataStore(graph, directory, GtfsTestFixtures.nativeEngine(),
-                BrotliToolTest.fake("copy", Duration.ofMinutes(1)));
+                BrotliToolTest.fake("copy", Duration.ofMinutes(1)), tempDir.resolve(PackedBundle.FILE_NAME), true);
         Files.createDirectories(directory);
         Files.writeString(directory.resolve("browser-data-0000000000000000.bin.br"), "of an earlier graph");
 

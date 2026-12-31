@@ -8,6 +8,9 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
@@ -22,8 +25,9 @@ import java.util.zip.GZIPOutputStream;
 /**
  * Makes the packed file of a region's {@link BrowserDataFile} (#486), and the updates that turn each of the last
  * versions a browser may have kept into it. It works on files alone, so that the data refresh can call it as the server
- * does: the region's unpacked file, the folder where it keeps the earlier versions, and the folder for what it makes,
- * each file named {@code browser-data-<hash of its content>}.
+ * does: the region's unpacked file, the folder where the earlier versions are kept, and the folder for what it makes,
+ * each file named {@code browser-data-<hash of its content>}. Which versions browsers have got is the caller's to say
+ * ({@link #store}).
  */
 @RequiredArgsConstructor
 @Slf4j
@@ -31,6 +35,11 @@ final class PackedTimetables {
 
     static final String PACKED_SUFFIX = ".pack";
     static final String UPDATE_SUFFIX = ".update";
+    // The version of the engine's models (MODELS_VERSION in engine/src/packed/mod.rs), which the head of a packed file
+    // and of an update names beside the columns' format. A test holds it to the engine's
+    static final int MODELS_VERSION = 2;
+    private static final int HEAD_VERSION = BrowserDataFile.FORMAT_VERSION << 8 | MODELS_VERSION;
+    private static final int MAGIC_BYTES = 4;
     // So a browser that missed up to three weekly refreshes still loads changes only
     private static final int KEPT_VERSIONS = 4;
     private static final String VERSION_SUFFIX = ".bin.gz";
@@ -54,9 +63,9 @@ final class PackedTimetables {
     private final Path output;
 
     /**
-     * Makes the files of the region's version, whose unpacked file is given and was built for today (an epoch day), and
-     * keeps that file for the updates of later versions. An update that can't be made, as from a file of another
-     * format, or that isn't less than half the packed file, is left out.
+     * Makes the files of the region's version, whose unpacked file is given and was built for today (an epoch day). An
+     * update that can't be made, as from a file of another format, or that isn't less than half the packed file, is
+     * left out.
      */
     Made make(String region, String version, Path unpacked, int today) throws IOException {
         Files.createDirectories(versions);
@@ -65,7 +74,7 @@ final class PackedTimetables {
         Path earlier = Files.createTempFile(output, "browser-data-", PartFiles.SUFFIX);
         try {
             engine.packSmall(unpacked, part);
-            Packed packed = keep(part, PACKED_SUFFIX);
+            Packed packed = keep(part, output, PACKED_SUFFIX);
             List<Update> updates = new ArrayList<>();
             for (Path file : kept(region)) {
                 String from = versionOf(region, file);
@@ -73,7 +82,6 @@ final class PackedTimetables {
                 unzip(file, earlier);
                 update(from, earlier, unpacked, today, packed).ifPresent(updates::add);
             }
-            store(region, version, unpacked);
             return new Made(packed, List.copyOf(updates));
         } finally {
             Files.deleteIfExists(part);
@@ -87,7 +95,7 @@ final class PackedTimetables {
         try {
             engine.update(earlier, unpacked, today, part);
             if (Files.size(part) > packed.sizeBytes() / 2) return Optional.empty();
-            Packed made = keep(part, UPDATE_SUFFIX);
+            Packed made = keep(part, output, UPDATE_SUFFIX);
             return Optional.of(new Update(from, made.version(), made.file(), made.sizeBytes()));
         } catch (IllegalStateException e) {
             log.info("No update from version {}: {}", from, e.getMessage());
@@ -97,9 +105,22 @@ final class PackedTimetables {
         }
     }
 
-    private Packed keep(Path part, String suffix) throws IOException {
+    /** Whether the file of that suffix is one the engine of this build unpacks or applies. */
+    static boolean isReadable(Path file, String suffix) throws IOException {
+        String magic = suffix.equals(PACKED_SUFFIX) ? "RRPK" : "RRPU";
+        try (InputStream in = Files.newInputStream(file)) {
+            byte[] head = in.readNBytes(MAGIC_BYTES + Integer.BYTES);
+            return head.length == MAGIC_BYTES + Integer.BYTES
+                    && magic.equals(new String(head, 0, MAGIC_BYTES, StandardCharsets.US_ASCII))
+                    && ByteBuffer.wrap(head, MAGIC_BYTES, Integer.BYTES).order(ByteOrder.LITTLE_ENDIAN).getInt()
+                    == HEAD_VERSION;
+        }
+    }
+
+    /** Moves the part file to the directory, named by its content. */
+    static Packed keep(Path part, Path directory, String suffix) throws IOException {
         String version = ContentVersion.of(Files.readAllBytes(part));
-        Path file = output.resolve("browser-data-" + version + suffix);
+        Path file = directory.resolve("browser-data-" + version + suffix);
         PartFiles.moveOver(part, file);
         return new Packed(version, file, Files.size(file));
     }
@@ -130,8 +151,12 @@ final class PackedTimetables {
         }
     }
 
-    /** Keeps the version unless it is there, and drops the region's oldest beyond {@value #KEPT_VERSIONS}. */
-    private void store(String region, String version, Path unpacked) throws IOException {
+    /**
+     * Keeps the unpacked file of a version that browsers get, for the updates of later ones, unless it is there, and
+     * drops the region's oldest beyond {@value #KEPT_VERSIONS}.
+     */
+    void store(String region, String version, Path unpacked) throws IOException {
+        Files.createDirectories(versions);
         Path file = versions.resolve(region + "-" + version + VERSION_SUFFIX);
         if (!Files.exists(file)) {
             Path part = Files.createTempFile(versions, "browser-data-", PartFiles.SUFFIX);

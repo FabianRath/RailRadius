@@ -34,11 +34,16 @@ class PackedTimetablesTest {
         for (int i = 0; i < feeds.size(); i++) {
             files.add(europeFile("v" + i, feeds.get(i)));
             made = packing.make("europe", "000" + i, files.get(i), (int) GtfsTestFixtures.TODAY.toEpochDay());
+            packing.store("europe", "000" + i, files.get(i));
             // Later than the one before also on a coarse clock
             Files.setLastModifiedTime(versions.resolve("europe-000" + i + ".bin.gz"), FileTime.fromMillis(i * 1000L));
         }
 
         assertThat(filesIn(versions)).hasSize(4);
+        // Else MODELS_VERSION here is not the engine's
+        assertThat(PackedTimetables.isReadable(made.packed().file(), PackedTimetables.PACKED_SUFFIX)).isTrue();
+        assertThat(PackedTimetables.isReadable(made.updates().getFirst().file(), PackedTimetables.UPDATE_SUFFIX))
+                .isTrue();
         // A browser applies each to what it kept: the file as the quick one unpacks, and gets the new one so
         Path newest = canonical(files.getLast());
         long half = made.packed().sizeBytes() / 2;
@@ -58,6 +63,7 @@ class PackedTimetablesTest {
         Path file = europeFile("same", List.of("alpha", "beta"));
         int today = (int) GtfsTestFixtures.TODAY.toEpochDay();
         packing.make("europe", "0001", file, today);
+        packing.store("europe", "0001", file);
 
         assertThat(packing.make("europe", "0001", file, today).updates()).isEmpty();
     }

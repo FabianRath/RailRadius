@@ -13,7 +13,8 @@
 #                                also the base map's base-tiles.pmtiles (#482), if it is here and the server's is
 #                                another. It is about 11 GB: after a break, the same command goes on where it stopped
 #   scripts/deploy.sh store      backend/data/gtfs-store.bin and its build info. Only with a jar that reads another
-#                                format: the server builds a newer store every week (docs/HOSTING.md, Data refresh)
+#                                format: the server builds a newer store every week (docs/HOSTING.md, Data refresh).
+#                                It brings no packed timetables (#486): those come with the next refresh
 #   scripts/deploy.sh all        all four; several can be named, e.g. jar frontend
 #   scripts/deploy.sh status     deploys nothing: compares each data file here with the server's (checksum, build
 #                                info), as the code's version says nothing about the data the server runs on, and
