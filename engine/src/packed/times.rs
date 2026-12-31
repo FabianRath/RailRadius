@@ -182,14 +182,6 @@ struct Known<'a> {
     noted: usize,
     /// Each sequence's trips, from and to.
     coded: Vec<(u32, u32)>,
-    /// Where each leg was last run by a coded sequence, and for each such place the one before: places in the net's
-    /// legs from 1, 0 for none. The same for the legs that leave each station.
-    last_run: Vec<u32>,
-    run_before: Vec<u32>,
-    last_left: Vec<u32>,
-    left_before: Vec<u32>,
-    /// The sequence of each of the net's legs.
-    sequence_at: Vec<u32>,
     lasts: Vec<Lasts>,
     /// The last times on each leg, packed, and the last dwell before each and a second.
     of_leg: Vec<u32>,
@@ -226,8 +218,6 @@ impl<'a> Known<'a> {
         Known {
             net, trips: Vec::new(), offsets: Vec::new(), starts: vec![0], by_times: zeros(1 << profile_bits),
             departures: zeros(1 << departure_bits), noted: 0, coded: vec![(0, 0); net.sequences.len()],
-            last_run: zeros(legs), run_before: zeros(net.legs.len()),
-            last_left: zeros(c.latitudes.len()), left_before: zeros(net.legs.len()), sequence_at: zeros(net.legs.len()),
             lasts: vec![Lasts([0; 8]); net.place_count], of_leg: zeros(legs), before_leg: zeros(legs),
             leaving: vec![Vec::new(); legs], begins, positions, size,
             patterns: vec![(4, 5); 1 << PATTERN_BITS], typical: zeros(256 * LENGTHS),
@@ -324,14 +314,6 @@ impl<'a> Known<'a> {
     /// Notes that a sequence's trips are coded, those from the first one on.
     fn told(&mut self, sequence: u32, first: u32) {
         self.coded[sequence as usize] = (first, self.trips.len() as u32);
-        let net = self.net;
-        for i in net.starts[sequence as usize]..net.starts[sequence as usize + 1] {
-            let leg = net.legs[i] as usize;
-            let from = net.ends[leg].0 as usize;
-            self.sequence_at[i] = sequence;
-            self.run_before[i] = std::mem::replace(&mut self.last_run[leg], i as u32 + 1);
-            self.left_before[i] = std::mem::replace(&mut self.last_left[from], i as u32 + 1);
-        }
     }
 
     /// All profiles as the columns have them.
@@ -375,29 +357,6 @@ impl<'a> Known<'a> {
         let count = (*kept & 31).min(29) + 1;
         let mean = (*kept >> 5) as i32;
         *kept = ((mean + (run.clamp(0, 1 << 20) * 16 - mean) / count as i32) as u32) << 5 | count;
-    }
-
-    /// How long a train runs from one station to the other that stops in between, without the time it stands, and how
-    /// often it stops. Either way.
-    fn via(&self, from: u32, to: u32) -> Option<(i32, u32)> {
-        let mut best: Option<(i32, u32)> = None;
-        for (from, to) in [(from, to), (to, from)] {
-            let mut place = self.last_left[from as usize] as usize;
-            for _ in 0..80 {
-                if place == 0 { break; }
-                let sequence = self.sequence_at[place - 1];
-                let at = place - 1 - self.net.starts[sequence as usize];
-                place = self.left_before[place - 1] as usize;
-                let most = best.map_or(12, |(_, between)| between as usize);
-                let stops = &self.net.sequences[sequence as usize][at + 1..];
-                let Some(between) = stops.iter().take(most).position(|&stop| stop == to) else { continue };
-                if between == 0 { continue; }
-                let its = self.profile(self.trips[self.coded[sequence as usize].0 as usize].profile);
-                let run = (at + 1..at + between + 2).map(|i| its[2 * i] - its[2 * i - 1]).sum();
-                best = Some((run, between as u32));
-            }
-        }
-        best
     }
 }
 
@@ -453,7 +412,7 @@ pub fn code<B: Bits>(m: &mut Model<B>, c: &mut Timetable) {
         let first = known.trips.len() as u32;
         let from = group[sequence as usize];
         let count = group[sequence as usize + 1] - from;
-        let mut trips = Trips::new(&net, sequence, feed, units[feed as usize], &known);
+        let mut trips = Trips::new(&net, sequence, feed, units[feed as usize]);
         let mut leaving = net.legs_of(sequence).first()
             .map_or(Vec::new(), |&leg| std::mem::take(&mut known.leaving[leg as usize]));
         sort(&mut leaving);
@@ -550,28 +509,16 @@ struct Train {
     stop: usize,
 }
 
-/// Another sequence that goes the same way from one stop on until another.
-#[derive(Clone, Copy)]
-struct Cover {
-    from: usize,
-    until: usize,
-    sequence: u32,
-    stop: usize,
-}
-
-/// The trip of such a sequence that ran at the nearest time.
-#[derive(Clone, Copy)]
-struct Like {
-    until: usize,
-    trip: u32,
-    stop: usize,
-}
-
 /// The arrivals and departures after the first time.
 fn offsets_of(profile: &[i32], offsets: &mut Vec<i32>) {
     let mut at = 0;
     offsets.clear();
-    offsets.extend(profile.iter().map(|&time| { if time != NO_TIME { at += time; } at }));
+    offsets.extend(profile.iter().map(|&time| {
+        if time != NO_TIME {
+            at += time;
+        }
+        at
+    }));
 }
 
 /// How far a trip's times are told, and what is needed to go on.
@@ -581,7 +528,6 @@ struct Walk {
     /// The departure there, after the first time.
     at: i32,
     train: Option<Train>,
-    like: Option<Like>,
     /// Which of the recent profiles is most like this trip.
     similar: usize,
     before: Pair,
@@ -596,14 +542,13 @@ struct Walk {
     pace: f32,
 }
 
-// What says how long the next leg takes: the train that left at the same minute, the most similar recent profile, the
-// trip of another sequence, and what was seen last at the place
+// What says how long the next leg takes: the train that left at the same minute, the most similar recent profile, and
+// what was seen last at the place
 const TRAIN: usize = 0;
 const SIMILAR: usize = 1;
-const LIKE: usize = 2;
 const KEYS: usize = 5;
-const SOURCES: usize = KEYS + 3;
-const WEIGHTS: [u32; SOURCES] = [9, 8, 6, 5, 5, 4, 3, 2];
+const SOURCES: usize = KEYS + 2;
+const WEIGHTS: [u32; SOURCES] = [9, 8, 5, 5, 4, 3, 2];
 /// So many guesses are asked for one after the other: the rest costs as much as a time told anew.
 const MOST_ASKED: usize = 2;
 const PATTERN_BITS: u32 = 14;
@@ -621,7 +566,6 @@ struct Guess {
     train: Option<Train>,
     /// Else where to note this departure.
     slot: u32,
-    like: Option<Like>,
 }
 
 impl Guess {
@@ -684,7 +628,6 @@ struct Trips<'a> {
     places: &'a [u32],
     feed: u32,
     unit: i32,
-    covers: Vec<Cover>,
     /// The profiles of its trips so far, the last one first, and the trips' first times.
     recent: Vec<u32>,
     /// Which profile came after each of these the last time.
@@ -701,11 +644,11 @@ struct Trips<'a> {
 }
 
 impl<'a> Trips<'a> {
-    fn new(net: &'a Net<'a>, sequence: u32, feed: u32, unit: i32, known: &Known) -> Self {
+    fn new(net: &'a Net<'a>, sequence: u32, feed: u32, unit: i32) -> Self {
         let stops = &net.sequences[sequence as usize][..];
         let legs = net.legs_of(sequence);
         Trips {
-            stops, legs, places: net.places_of(sequence), feed, unit, covers: covers(net, legs, known),
+            stops, legs, places: net.places_of(sequence), feed, unit,
             recent: Vec::new(), after: Vec::new(), bases: Vec::new(), offsets: vec![0; 2 * stops.len()],
             truth: Vec::new(), slots: zeros(legs.len()), whole: 0, path: Vec::new(),
         }
@@ -826,19 +769,6 @@ impl<'a> Trips<'a> {
         start + number(m, BASE_NEW, base % 60, &rows, 255)
     }
 
-    /// The trip of another sequence that goes the same way from here on, at the nearest time.
-    fn like(&self, stop: usize, time: i32, known: &Known) -> Option<Like> {
-        let cover = self.covers.iter().find(|cover| (cover.from..cover.until).contains(&stop))?;
-        let its_stop = cover.stop + stop - cover.from;
-        let (from, to) = known.coded[cover.sequence as usize];
-        let trips = &known.trips[from as usize..to as usize];
-        let leaves = |trip: &Trip| trip.base + known.profile(trip.profile)[2 * its_stop + 1];
-        let middle = trips.partition_point(|trip| leaves(trip) < time);
-        let best = (middle.saturating_sub(1)..(middle + 1).min(trips.len()))
-            .min_by_key(|&i| (leaves(&trips[i]) - time).abs())?;
-        Some(Like { until: cover.until, trip: from + best as u32, stop: its_stop })
-    }
-
     /// What the next leg takes, by all that is known.
     fn guess(&self, w: &Walk, base: i32, known: &Known) -> Guess {
         let leg = self.legs[w.stop];
@@ -863,15 +793,6 @@ impl<'a> Trips<'a> {
         if let Some(Train { trip, stop }) = train {
             pairs[TRAIN] = pair_of(known.profile(known.trips[trip as usize].profile), stop);
         }
-        let like = match w.like {
-            Some(like) if w.stop < like.until => Some(like),
-            _ => self.like(w.stop, time, known),
-        };
-        if let Some(like) = like {
-            let its = known.trips[like.trip as usize];
-            let offsets = known.profile(its.profile);
-            pairs[LIKE] = pair_of(offsets, like.stop);
-        }
         if let Some(&similar) = self.recent.get(w.similar) {
             let its = known.profile(similar);
             pairs[SIMILAR] = pair_of(its, w.stop);
@@ -895,7 +816,7 @@ impl<'a> Trips<'a> {
             expected.1 = known.before_leg[self.legs[w.stop + 1] as usize].saturating_sub(1) as i32;
         }
         expected = expected.max(least);
-        Guess { pairs, expected, votes: best.2, missing, train, slot, like }
+        Guess { pairs, expected, votes: best.2, missing, train, slot }
     }
 
     /// The state after a leg.
@@ -905,7 +826,6 @@ impl<'a> Trips<'a> {
             stop: w.stop + 1,
             at: w.at + took.0 + took.1,
             train: guess.train.filter(|_| as_train).map(|train| Train { stop: train.stop + 1, ..train }),
-            like: guess.like.map(|like| Like { stop: like.stop + 1, ..like }),
             before: took,
             tied: w.tied && took == self.least(w, known),
             orders: orders_after(w.orders, took),
@@ -956,7 +876,7 @@ impl<'a> Trips<'a> {
         // Like the trip that came after such a one as the last one, else like that one
         let similar = self.recent.iter().position(|profile| Some(profile) == self.after.first()).unwrap_or(0);
         let mut w = Walk {
-            stop: 0, at: 0, train: None, like: None, similar, before: NO_PAIR,
+            stop: 0, at: 0, train: None, similar, before: NO_PAIR,
             tied: self.bases.last() == Some(&base), orders: [0; 2], history: 0, pace: 1.0,
         };
         let turns = similar > 0;
@@ -1082,12 +1002,12 @@ impl<'a> Trips<'a> {
         asks.add(expected.1, 0);
         for wanted in [true, false] {
             for (i, pair) in pairs.iter().enumerate().filter(|(_, pair)| (pair.0 == run) == wanted) {
-                asks.add(pair.1, if wanted { 1 } else { 2 } + usize::from(i > LIKE) * 2);
+                asks.add(pair.1, if wanted { 1 } else { 2 } + usize::from(i > SIMILAR) * 2);
             }
         }
         asks.add(known.before_leg[next as usize] as i32 - 1, 5);
         // As much later as before than the trip it follows
-        let its = pairs[if self.recent.is_empty() { LIKE } else { SIMILAR }];
+        let its = pairs[SIMILAR];
         if its.0 != NO_TIME && its.1 != NO_TIME { asks.add(its.0 + its.1 - run, 6); }
         let off = if expected.0 == NO_TIME { 1000 } else { (run - expected.0).clamp(-600, 600) };
         let (size, size_before) = (known.size[to as usize], known.size[from as usize]);
@@ -1114,8 +1034,7 @@ impl<'a> Trips<'a> {
         let back = if back == NONE { NO_TIME } else { unpacked(known.of_leg[back as usize]).0 };
         asks.add(short, 9);
         let typical = known.typical(self.feed, known.length((from, to)));
-        let via = if expected.0 == NO_TIME { known.via(from, to) } else { None };
-        let likely = via.map_or(typical * w.pace, |(run, between)| (run - 45 * between as i32) as f32).max(60.0);
+        let likely = (typical * w.pace).max(60.0);
         let about = if likely < 600.0 { (likely / 20.0) as u32 } else { 30 + (likely / 60.0) as u32 };
         let near = |time: i32| if time == NO_TIME { -1 } else { time / 60 };
         let hints = Hints {
@@ -1181,24 +1100,3 @@ impl<'a> Trips<'a> {
     }
 }
 
-/// The coded sequences that go the same way the furthest, one after the other.
-fn covers(net: &Net, legs: &[u32], known: &Known) -> Vec<Cover> {
-    let mut covers = Vec::new();
-    let mut from = 0;
-    while from < legs.len() {
-        let mut best = Cover { from, until: from, sequence: 0, stop: 0 };
-        let mut place = known.last_run[legs[from] as usize] as usize;
-        for _ in 0..200 {
-            if place == 0 { break; }
-            let sequence = known.sequence_at[place - 1];
-            let stop = place - 1 - net.starts[sequence as usize];
-            place = known.run_before[place - 1] as usize;
-            let its = &net.legs_of(sequence)[stop..];
-            let shared = its.iter().zip(&legs[from..]).take_while(|(a, b)| a == b).count();
-            if from + shared > best.until { best = Cover { from, until: from + shared, sequence, stop }; }
-        }
-        if best.until > from { covers.push(best); }
-        from = best.until.max(from + 1);
-    }
-    covers
-}

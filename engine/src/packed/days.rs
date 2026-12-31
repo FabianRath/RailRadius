@@ -7,7 +7,7 @@ use super::choice::{Choice, HASHED, TRAIT_BITS};
 use super::coder::{Bits, Model};
 use super::timetable::{Days, Timetable};
 use super::day_sets::{self, Around, Patterns, Set, WEEK, add, has, meets};
-use super::departures::{departures, fits, near, near_turns, times, turns};
+use super::departures::{departures, fits, near, times};
 use super::rides;
 use super::table::{ByStation, Table};
 
@@ -16,7 +16,7 @@ const OTHER: usize = DAY_KINDS + 12;
 
 // A feed's calendar holds a few years at most
 const MOST_WEEKS: usize = 1 << 11;
-const TRAITS: usize = 15;
+const TRAITS: usize = 14;
 const NEAR_SECONDS: i32 = 7 * 60;
 const STATION_RECENT: usize = 12;
 const POPULAR: usize = 96;
@@ -36,10 +36,8 @@ struct Candidate {
     times: u8, // how many of the sequence's trips have it
     used: u32, // the last of them
     near: u8, // minutes to the nearest trip with it
-    turns: [u8; 4], // time to the nearest trip with it that ends or begins at the one or the other end
     ranks: [u8; 4], // place among those last used there
     recent: u8, // and in the feed
-    derived: u8, // how it follows from the days of the trips of the same time
 }
 
 #[derive(Clone, Copy, Default)]
@@ -122,8 +120,6 @@ pub fn to_days(set: &[u64], from: i32) -> Days {
 pub struct Told {
     is_told: Vec<bool>, // by trip
     departures: ByStation,
-    begins: ByStation,
-    ends: ByStation,
     patterns: Patterns,
     whole: Table, // each pattern's number and 1 more, by the hash of its days
     // The patterns used last: of each feed all, and of the trips that begin and end at a station
@@ -143,7 +139,6 @@ pub struct Told {
     before_new: u32,
     last_ranks: u32, // the places among the sequence's patterns of its last two trips' ones
     second: u16, // the pattern of the trip before the one before
-    end: i32,
     candidates: Vec<Candidate>,
     near: usize, // how many of them are told of first
     marks: Vec<(u32, u16)>, // each pattern's place among the trip's candidates
@@ -154,10 +149,10 @@ impl Told {
     fn new(c: &Timetable, feeds: usize) -> Self {
         Told {
             is_told: vec![false; c.trip_sequence.len()],
-            departures: departures(c), begins: turns(c, false), ends: turns(c, true), patterns: Patterns::default(), whole: Table::new(),
+            departures: departures(c), patterns: Patterns::default(), whole: Table::new(),
             recent: vec![Vec::new(); feeds], popular: vec![Vec::new(); feeds], recent_first: vec![Recent::default(); c.latitudes.len()], recent_last: vec![Recent::default(); c.latitudes.len()],
             group: Vec::new(), of_profile: vec![NO_PATTERN; c.profiles.len()], together: Set::new(), usual: Set::new(), around: Around::default(), others: Vec::new(),
-            same_left: 0, near_left: 0, before_new: 0, last_ranks: 0, second: NO_PATTERN, end: 0, candidates: Vec::new(), near: 0, marks: vec![(u32::MAX, 0); 1 << 16], traits: Vec::new(),
+            same_left: 0, near_left: 0, before_new: 0, last_ranks: 0, second: NO_PATTERN, candidates: Vec::new(), near: 0, marks: vec![(u32::MAX, 0); 1 << 16], traits: Vec::new(),
         }
     }
 
@@ -165,7 +160,7 @@ impl Told {
         let mark = &mut self.marks[usize::from(days)];
         if mark.0 != trip as u32 {
             *mark = (trip as u32, self.candidates.len() as u16);
-            self.candidates.push(Candidate { days, rank: 15, used: 0, times: 0, near: NONE, turns: [NONE; 4], ranks: [0; 4], recent: 31, derived: 0 });
+            self.candidates.push(Candidate { days, rank: 15, used: 0, times: 0, near: NONE, ranks: [0; 4], recent: 31 });
         }
         &mut self.candidates[usize::from(mark.1)]
     }
@@ -191,7 +186,7 @@ impl Told {
         (self.same_left, self.near_left) = (0, 0);
         let legs = [0, (stops.len() - 1) / 2, stops.len().saturating_sub(2)];
         let mut leaves = [None; 3];
-        self.end = times(c, trip, &mut |stop, seconds| for (time, &leg) in leaves.iter_mut().zip(&legs) { if stop == leg { *time = Some(seconds); } });
+        times(c, trip, &mut |stop, seconds| for (time, &leg) in leaves.iter_mut().zip(&legs) { if stop == leg { *time = Some(seconds); } });
         for (i, (&leg, time)) in legs.iter().zip(leaves).enumerate() {
             let Some(time) = time else { continue; };
             if leg + 1 >= stops.len() || legs[..i].contains(&leg) { continue; }
@@ -221,63 +216,7 @@ impl Told {
             let candidate = self.consider(trip, c.trip_days[other as usize]);
             candidate.near = candidate.near.min((seconds / 60) as u8);
         }
-        let mut found = [(0u8, 0u32, 0i32); 24];
-        let mut count = 0;
-        for (turn, turns, station, second, after) in [(0, &self.ends, origin, base, false), (1, &self.begins, destination, self.end, true), (2, &self.begins, origin, base, false),
-            (2, &self.begins, origin, base, true), (3, &self.ends, destination, self.end, false), (3, &self.ends, destination, self.end, true)] {
-            near_turns(turns, station as usize, second, after, &self.is_told, &mut |other, gap| { found[count] = (turn, other as u32, gap); count += 1; });
-        }
-        for &(turn, other, gap) in &found[..count] {
-            let known = &mut self.consider(trip, c.trip_days[other as usize]).turns[usize::from(turn)];
-            *known = minutes(gap).min(*known);
-        }
-        if !self.around.same.is_empty() { self.derive(trip); }
         self.near = self.candidates.len();
-    }
-
-    /// The days left over from the time before, and those that make a pattern of here whole with the trips of this time.
-    fn derive(&mut self, trip: usize) {
-        let mut derived = [0u32; 13];
-        let rest = &self.around.rest;
-        derived[0] = self.whole.get(hash_of(rest.len(), |at| rest[at]));
-        let here = self.group.iter().map(|&(days, ..)| days).take(6);
-        let lately = self.recent[self.around.feed].iter().copied().take(6);
-        for (i, days) in here.enumerate().chain((6..).zip(lately)) {
-            let set = self.patterns.get(usize::from(days));
-            derived[1 + i] = self.whole.get(hash_of(set.len(), |at| set[at] & !word(&self.around.same, at)));
-        }
-        for (i, days) in derived.into_iter().enumerate().filter(|&(_, days)| days != 0) {
-            let candidate = self.consider(trip, days as u16 - 1);
-            if candidate.derived == 0 { candidate.derived = if i == 0 { 1 } else if i < 7 { 2 } else { 3 }; }
-        }
-        // The gaps between their days
-        let mut gaps = [(0usize, 0usize); 16];
-        let mut count = 0;
-        let same = &self.around.same;
-        let mut from = usize::MAX;
-        for day in 0..64 * same.len() {
-            if !has(same, day) { continue; }
-            if from != usize::MAX && day > from + 1 && day - from <= 11 && count < gaps.len() { gaps[count] = (from + 1, day); count += 1; }
-            from = day;
-        }
-        for &(from, to) in &gaps[..count] {
-            let below = |day: usize, at: usize| if day >= 64 * (at + 1) { u64::MAX } else if day <= 64 * at { 0 } else { (1 << (day - 64 * at)) - 1 };
-            let days = self.whole.get(hash_of(to.div_ceil(64), |at| below(to, at) & !below(from, at)));
-            if days == 0 { continue; }
-            let candidate = self.consider(trip, days as u16 - 1);
-            if candidate.derived == 0 { candidate.derived = 3; }
-        }
-        // The same with the feed's most used patterns
-        for i in 0..self.popular[self.around.feed].len() {
-            let (days, start) = self.popular[self.around.feed][i];
-            if self.around.same[0] & !start != 0 { continue; }
-            let set = self.patterns.get(usize::from(days));
-            if (0..self.around.same.len()).any(|at| self.around.same[at] & !word(set, at) != 0) { continue; }
-            let days = self.whole.get(hash_of(set.len(), |at| set[at] & !word(&self.around.same, at)));
-            if days == 0 { continue; }
-            let candidate = self.consider(trip, days as u16 - 1);
-            if candidate.derived == 0 { candidate.derived = 3; }
-        }
     }
 
     /// Adds what was used last at the trip's ends and in the feed.
@@ -337,7 +276,7 @@ impl Told {
                 let ranks = candidate.ranks.map(u32::from);
                 let recent = u32::from(candidate.recent);
                 [whole | clash << 4 | left << 6, fit | clash << 4 | left << 6 | known << 10, ranks[0] | ranks[1] << 3 | ranks[2] << 6 | ranks[3] << 9, ranks[0] | first << 4, ranks[1] | first << 4,
-                    ranks[2] | ranks[3] << 4, recent | first << 5, length | left << 4 | clash << 8, uses | first << 5 | clash << 6, context!(days) >> HASHED, hashed, context!(feed, length, recent) >> HASHED, abuts | clash << 9, 0, context!(feed, days) >> HASHED]
+                    ranks[2] | ranks[3] << 4, recent | first << 5, length | left << 4 | clash << 8, uses | first << 5 | clash << 6, context!(days) >> HASHED, hashed, context!(feed, length, recent) >> HASHED, abuts | clash << 9, context!(feed, days) >> HASHED]
             } else {
                 let outside = u32::from(candidate.rank == 15);
                 let used = candidate.used as usize;
@@ -345,12 +284,10 @@ impl Told {
                 let alike = if outside == 1 { 16 } else { u32::from(c.trip_profile[used] == profile) | u32::from(since % 3600 == 0) << 1 | u32::from(since == 0) << 2 } | known << 3;
                 let ago = if outside == 1 { NONE } else { minutes(since) };
                 let rank = u32::from(candidate.rank);
-                let turns = candidate.turns.map(u32::from);
                 let near = u32::from(candidate.near);
-                let turning = turns.iter().fold(0, |all, &turn| all << 1 | u32::from(turn < 63));
-                [whole | clash << 4 | left << 6 | outside << 10, fit | clash << 4 | left << 6 | outside << 10 | u32::from(candidate.derived) << 11, turns[0] | clash << 6 | outside << 8, turns[3] | clash << 6 | outside << 8,
-                    turning | outside << 4 | u32::from(near < 63) << 5 | clash << 6, rank | in_group << 4 | clash << 7 | (alone * 2 + apart) << 9, alike | rank.min(3) << 5 | clash << 7,
-                    u32::from(ago) | u32::from(step) << 6 | u32::from(rank == 0) << 12, u32::from(candidate.times) | uses << 4, near | clash << 6, context!(days) >> HASHED, hashed, abuts | clash << 9 | outside << 11, rank | self.last_ranks << 4 | u32::from(step == 0) << 12, context!(self.second, before, days) >> HASHED]
+                [whole | clash << 4 | left << 6 | outside << 10, fit | clash << 4 | left << 6 | outside << 10 , 
+                    outside << 4 | u32::from(near < 63) << 5 | clash << 6, rank | in_group << 4 | clash << 7 | (alone * 2 + apart) << 9, alike | rank.min(3) << 5 | clash << 7,
+                    u32::from(ago) | u32::from(step) << 6 | u32::from(rank == 0) << 12, u32::from(candidate.times) | uses << 4, near | clash << 6, context!(days) >> HASHED, hashed, abuts | clash << 9 | outside << 11, rank | self.last_ranks << 4 | u32::from(step == 0) << 12, context!(self.second, before, days) >> HASHED, 0]
             };
             self.traits.extend(traits.map(|number| number as u16));
         }

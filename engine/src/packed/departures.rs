@@ -1,9 +1,7 @@
-//! Which trips leave, begin and end where and when, each as one number: seconds, trip, next station and stop.
+//! Which trips leave where and when, each as one number: seconds, trip, next station and stop.
 use super::timetable::{NO_TIME, Timetable};
 use super::table::ByStation;
 
-const TURNS: usize = 4;
-const TURN_STEPS: usize = 24;
 const STOP_BITS: u32 = 8;
 const STATION_BITS: u32 = 16;
 const TRIP_BITS: u32 = 20;
@@ -55,14 +53,6 @@ pub fn departures(c: &Timetable) -> ByStation {
     })
 }
 
-/// The trips by the station where they begin, or end.
-pub fn turns(c: &Timetable, ends: bool) -> ByStation {
-    ByStation::new(c.latitudes.len(), &|add| for trip in 0..c.trip_sequence.len() {
-        let stops = &c.sequences[c.trip_sequence[trip] as usize];
-        if ends { add(stops[stops.len() - 1], number(times(c, trip, &mut |_, _| ()), trip)); } else { add(stops[0], number(c.trip_base[trip], trip)); }
-    })
-}
-
 /// Calls with each other trip that goes from the one station to the other within so many seconds of the time, and the
 /// difference.
 #[inline(never)]
@@ -71,20 +61,5 @@ pub fn near(departures: &ByStation, trip: usize, station: u32, to: u32, time: i3
     let end = number(time + within + 1, 0);
     for &departure in all[first..].iter().take_while(|&&departure| departure < end) {
         if (departure >> STOP_BITS) as u32 & ((1 << STATION_BITS) - 1) == to && trip_of(departure) != trip { found(trip_of(departure), seconds_of(departure) - time); }
-    }
-}
-
-/// The nearest trips told already that begin or end at the station after the second, or before.
-#[inline(never)]
-pub fn near_turns(turns: &ByStation, station: usize, second: i32, after: bool, told: &[bool], found: &mut dyn FnMut(usize, i32)) {
-    let (all, place) = turns.from(station, number(second + i32::from(!after), 0));
-    let mut count = 0;
-    for step in 0..TURN_STEPS {
-        let Some(&turn) = (if after { all.get(place + step) } else { place.checked_sub(step + 1).map(|place| &all[place]) }) else { return; };
-        if told[trip_of(turn)] {
-            found(trip_of(turn), (seconds_of(turn) - second).abs());
-            count += 1;
-            if count == TURNS { return; }
-        }
     }
 }
