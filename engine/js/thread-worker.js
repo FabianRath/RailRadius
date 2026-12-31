@@ -4,8 +4,8 @@ import { wasi } from './wasi.js';
 
 const decoder = new TextDecoder();
 
-/** Says when it is ready, then never returns. */
-export function runThreads({ module, memory, slots }, ready) {
+/** Says when it is ready, then never returns, unless a thread stops with an error. */
+export function runThreads({ module, memory, slots }, ready, stopped) {
   const { exports } = new WebAssembly.Instance(module, {
     env: { memory },
     wasi_snapshot_preview1: wasi(module, memory),
@@ -16,13 +16,18 @@ export function runThreads({ module, memory, slots }, ready) {
     }
   });
   ready();
-  for (;;) {
-    Atomics.wait(slots, 0, 0);
-    exports.wasi_thread_start(slots[1], slots[2]);
-    Atomics.store(slots, 0, 0);
+  try {
+    for (;;) {
+      Atomics.wait(slots, 0, 0);
+      exports.wasi_thread_start(slots[1], slots[2]);
+      Atomics.store(slots, 0, 0);
+    }
+  } catch (error) {
+    stopped(error);
   }
 }
 
 if (typeof DedicatedWorkerGlobalScope !== 'undefined') {
-  self.onmessage = ({ data }) => runThreads(data, () => self.postMessage('ready'));
+  self.onmessage = ({ data }) => runThreads(data, () => self.postMessage('ready'),
+      error => data.stopped.postMessage(String(error)));
 }
