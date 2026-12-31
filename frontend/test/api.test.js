@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-    askBrowserData, downloadFeed, fetchBrowserData, fetchCoverage, fetchRailTiles, fetchStationLabels,
-    fetchTimetableEnd, searchStations,
+    askBrowserData, downloadFeed, fetchBrowserData, fetchCoverage, fetchNetworkGraph, fetchRailTiles,
+    fetchStationLabels, fetchTimetableEnd, hasGraphLayout, searchStations,
 } from '../js/api.js';
 
 function answerWith(context, response) {
@@ -25,6 +25,17 @@ test('the station labels\' version is read from the ETag, however the answer was
     fetch.mock.mockImplementation(async () => Response.json([]));
     assert.deepEqual(await fetchStationLabels('europe'), { version: null, labels: [] });
     assert.equal(fetch.mock.calls[1].arguments[0], '/api/station-labels?region=europe');
+});
+
+test('the graph comes with the version of its ETag, and HEAD tells whether there is a layout', async context => {
+    const headers = { ETag: 'W/"0123456789abcdef-gz"' };
+    const fetch = answerWith(context, Response.json({ stations: [], links: [] }, { headers }));
+    assert.deepEqual(await fetchNetworkGraph(), { stations: [], links: [], version: '0123456789abcdef' });
+    fetch.mock.mockImplementation(async () => new Response(null, { status: 404 }));
+    assert.equal(await hasGraphLayout(), false);
+    fetch.mock.mockImplementation(async () => new Response(null));
+    assert.equal(await hasGraphLayout(), true);
+    assert.equal(fetch.mock.calls[2].arguments[1].method, 'HEAD');
 });
 
 test('a download refused as busy gives the reason, any other failure is an error', async context => {
