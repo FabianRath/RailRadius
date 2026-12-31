@@ -60,6 +60,8 @@ final class NativeEngine {
     private final MethodHandle resultColumn;
     private final MethodHandle searchClose;
     private final MethodHandle error;
+    private final MethodHandle packFile;
+    private final MethodHandle unpackFile;
 
     private NativeEngine(SymbolLookup library) {
         Linker linker = Linker.nativeLinker();
@@ -87,6 +89,9 @@ final class NativeEngine {
                 FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT, ADDRESS));
         this.searchClose = handle(linker, library, "railradius_search_close", FunctionDescriptor.ofVoid(ADDRESS));
         this.error = handle(linker, library, "railradius_error", FunctionDescriptor.of(ADDRESS, ADDRESS));
+        FunctionDescriptor files = FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG);
+        this.packFile = handle(linker, library, "railradius_pack_file", files);
+        this.unpackFile = handle(linker, library, "railradius_unpack_file", files);
     }
 
     /**
@@ -101,6 +106,29 @@ final class NativeEngine {
                     + ": build it with scripts/engine.sh build, or set railradius.search.engine-dir");
         }
         return new NativeEngine(SymbolLookup.libraryLookup(library, Arena.global()));
+    }
+
+    /**
+     * Writes the quick file of a {@link BrowserDataFile} to packed (engine/src/quick/): what a browser loads. The
+     * engine reads and writes the files itself, outside the heap.
+     */
+    void pack(Path file, Path packed) {
+        convert(packFile, file, packed);
+    }
+
+    /** The {@link BrowserDataFile} of a quick file, as a browser unpacks it; the tests read it back. */
+    void unpack(Path packed, Path file) {
+        convert(unpackFile, packed, file);
+    }
+
+    private void convert(MethodHandle handle, Path from, Path to) {
+        try (Arena arena = Arena.ofConfined()) {
+            byte[] fromName = from.toString().getBytes(StandardCharsets.UTF_8);
+            byte[] toName = to.toString().getBytes(StandardCharsets.UTF_8);
+            int answer = (int) invoke(handle, arena.allocateFrom(ValueLayout.JAVA_BYTE, fromName),
+                    (long) fromName.length, arena.allocateFrom(ValueLayout.JAVA_BYTE, toName), (long) toName.length);
+            if (answer != 0) throw failure();
+        }
     }
 
     /**

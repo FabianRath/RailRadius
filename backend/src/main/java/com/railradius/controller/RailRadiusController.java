@@ -46,6 +46,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @RestController
 @RequestMapping("/api")
@@ -335,10 +336,14 @@ public class RailRadiusController {
         return ResponseEntity.of(browserDataManifest.current());
     }
 
-    /** The gzipped file of that version; 404 for any version but the served graph's. */
+    /** The file of that version, in Brotli or gzip; 404 for any version but the served graph's. */
     @GetMapping("/browser-data/{version}" + BrowserDataManifest.DATA_SUFFIX)
-    public ResponseEntity<Resource> browserDataFile(@PathVariable String version) throws IOException {
-        return VersionedFileResponse.of(browserDataManifest.file(version).map(BrowserDataStore.Published::file),
+    public ResponseEntity<Resource> browserDataFile(@PathVariable String version,
+            @RequestHeader(value = HttpHeaders.ACCEPT_ENCODING, defaultValue = "") String acceptEncoding)
+            throws IOException {
+        Optional<BrowserDataStore.Published> published = browserDataManifest.file(version);
+        return VersionedFileResponse.negotiated(published.map(BrowserDataStore.Published::file),
+                published.flatMap(BrowserDataStore.Published::brotliFile), version, acceptEncoding,
                 MediaType.APPLICATION_OCTET_STREAM);
     }
 

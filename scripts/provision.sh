@@ -71,8 +71,8 @@ apt-get update -q
 # No questions, so the script runs unattended. msmtp's AppArmor profile can refuse the crash mail's msmtp -C on its
 # temporary config file, so that profile stays off.
 echo "msmtp msmtp/apparmor boolean false" | debconf-set-selections
-# nano: the launch checklist edits /etc/railradius.env with it, and the minimal image has no editor of that kind
-DEBIAN_FRONTEND=noninteractive apt-get install -y -q openjdk-25-jre-headless caddy msmtp ufw nano
+# brotli: the app compresses the browser's timetable with it (#485), as Java can't. nano: the launch checklist edits /etc/railradius.env with it, and the minimal image has no editor of that kind
+DEBIAN_FRONTEND=noninteractive apt-get install -y -q openjdk-25-jre-headless caddy msmtp ufw brotli nano
 
 # User and files. data/ must be writable for the app (feed-alerts.json). The folder itself stays root's: systemd runs
 # crash-mail.sh from it as root, and whoever owns a folder can replace the files in it. frontend/ is root's too: the app

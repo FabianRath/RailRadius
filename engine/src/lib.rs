@@ -9,6 +9,9 @@ mod days;
 // The server takes only the journey limit from it; the rest is the browser's
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 mod engine;
+// The server only packs and the page only unpacks
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+mod quick;
 mod search;
 mod stations;
 mod time;

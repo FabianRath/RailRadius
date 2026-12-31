@@ -44,7 +44,7 @@ In order, before the site goes public, on the chosen server (Ubuntu 26.04, [Size
   sudo scripts/provision.sh <domain>
   ```
   Keep that session open and check a second login works before closing it. The script can be run again any time (after a change to `deploy/`, or to check a server): it rewrites only the files that differ, restarts only what it changed, and leaves a filled-in `/etc/railradius.env` alone. Checked locally with stand-ins by `scripts/test/provision-test.sh`, and on the server (2026-11-29): a run with nothing changed in `deploy/` or `scripts/` prints no `wrote` line. What it does:
-  - Packages: `openjdk-25-jre-headless`, `msmtp`, `ufw`, `nano` (the minimal image has none, and the next step uses it), and `caddy` from Caddy's own apt repository (Ubuntu's is older than the 2.8 the maintenance page needs).
+  - Packages: `openjdk-25-jre-headless`, `msmtp`, `ufw`, `brotli` (the app compresses the browser's timetable with it, #485), `nano` (the minimal image has none, and the next step uses it), and `caddy` from Caddy's own apt repository (Ubuntu's is older than the 2.8 the maintenance page needs).
     Installed without questions; msmtp's AppArmor profile stays off, since it can refuse the crash mail's `msmtp -C` on a temporary config file.
   - User `railradius`, and `/opt/railradius/` owned by root with only `data/` owned by `railradius`; `data/` must be writable (`feed-alerts.json`, see [Plan](#plan)). The folder itself stays root's, as systemd runs `crash-mail.sh` from it as root. `frontend/` (and a `frontend.prev/`) is made root's, readable by all: the app only reads it, and its user must not be able to plant scripts every visitor runs (GHSA-x7ww-3jj4-m2gh).
   - `/etc/railradius.env` from [`deploy/railradius.env.example`](../deploy/railradius.env.example), once, `root:root` mode `600` (systemd reads it as root before switching user). Warns if `SERVER_ADDRESS=127.0.0.1` is missing.
@@ -425,6 +425,31 @@ The timetable browsers search on (`BrowserDataFile`), built from the served grap
 - What of Europe's file is left, gzipped: times 1.06 MB, base times 0.33, stop sequences 0.29, day patterns 0.45 (the patterns 0.17, each trip's 0.27), each trip's sequence and profile 0.34, station names and IDs 0.33, coordinates 0.17, rare departures 0.05 (as bits 0.19).
 - In Node, 11 fresh processes each: loading Europe takes 325 ms (321–336) instead of 320 (319–336), unzipping 27 instead of 40, and the loaded engine 79 instead of 84 MiB.
 - Tried and no smaller: arrivals and departures apart, times against the last profile of the same stop sequence, a trip's base against the last one of its sequence or profile. Coordinates as differences of 5 decimals would save another 25 kB.
+
+**The quick file (#485, 2026-12-31).** Browsers get the columns as differences (search.md), gzipped and, with the server's `brotli` tool, in Brotli. Full data of 31 December with the store in content order (#486), sizes compressed here with Node at gzip 9 and Brotli 11:
+
+| Region | Columns, gzip | Quick file, gzip | Quick file, Brotli |
+|---|--:|--:|--:|
+| europe | 2,548 KB | 2,254 KB | 1,979 KB |
+| japan | 701 KB | 714 KB | 626 KB |
+| east-asia | 319 KB | 269 KB | 234 KB |
+| north-america | 97 KB | 88 KB | 75 KB |
+| oceania | 83 KB | 77 KB | 66 KB |
+
+- Content order alone made the plain columns smaller (Europe 2,863 to 2,548 KB, Japan 918 to 701), so the differences gain less than on the order before (Europe 2,483 and 2,184 KB then); Japan's quick file is no smaller than its columns in gzip.
+- Server, the app on the full store before #486 (`-Xmx2g`, 3 processors): all eight browser files built in 8 s; their Brotli files follow within about 45 s, one `brotli` at a time, at most 100 MB beside the heap. Packing Europe's file takes about 1 s and about 70 MB outside the heap.
+- Browser, a page of its own that loads the engine and Europe's file and searches from Wien Hauptbahnhof with 2 changes, through one line of that speed (no latency), median; the dev machine with other programs running, so rough:
+
+| Until the search is done | 1.6 Mbit/s | 9 Mbit/s | 50 Mbit/s |
+|---|--:|--:|--:|
+| Chromium, columns | 15.8 s | 3.9 s | 1.2 s |
+| Chromium, quick file, gzip | 14.6 s | 3.8 s | 1.4 s |
+| Chromium, quick file, Brotli | 12.9 s | 3.5 s | 1.4 s |
+| Firefox, columns | 16.7 s | 4.8 s | 2.6 s |
+| Firefox, quick file, gzip | 15.5 s | 4.8 s | 2.5 s |
+| Firefox, quick file, Brotli | 14.0 s | 4.4 s | 2.6 s |
+
+- Unpacking makes the engine's load about 0.3 s longer. The renderer's peak memory is as before (Chromium 246 and 242 MB). The engine's code is about 11 KB larger gzipped.
 
 ## China, the first feed outside Europe (#202, #104, 2026-11-29)
 

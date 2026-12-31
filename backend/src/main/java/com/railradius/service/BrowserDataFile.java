@@ -48,7 +48,7 @@ import java.util.stream.IntStream;
 final class BrowserDataFile {
 
     /** Bump on every change of the layout: a browser with another version searches on the server. */
-    static final int FORMAT_VERSION = 12;
+    static final int FORMAT_VERSION = 13;
 
     private static final String ODBL_URL = "https://opendatacommons.org/licenses/odbl/1-0/";
     // What two bytes hold; the search engine takes no more either (EngineLimits)

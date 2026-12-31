@@ -8,6 +8,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -42,6 +43,25 @@ class BrowserDataStoreTest {
         }
         assertThat(stations).isEqualTo(graph.served().store().stations().size());
         assertThat(published.getLast().bounds()).containsExactly(-75.182, 39.9566, -73.9935, 40.7506);
+    }
+
+    @Test
+    void writesABrotliFileBesideTheGzippedOneWithTheTool() throws IOException {
+        TransitGraph graph = GtfsTestFixtures.load(tempDir.resolve("load"), "alpha", "beta");
+        Path directory = tempDir.resolve("browser-data");
+        BrowserDataStore store = new BrowserDataStore(graph, directory, GtfsTestFixtures.nativeEngine(),
+                BrotliToolTest.fake("copy", Duration.ofMinutes(1)));
+        Files.createDirectories(directory);
+        Files.writeString(directory.resolve("browser-data-0000000000000000.bin.br"), "of an earlier graph");
+
+        store.buildServed();
+
+        BrowserDataStore.Published published = store.current().getFirst();
+        Path brotli = published.brotliFile().orElseThrow();
+        try (InputStream in = new GZIPInputStream(Files.newInputStream(published.file()))) {
+            assertThat(brotli).hasBinaryContent(in.readAllBytes());
+        }
+        assertThat(filesIn(directory)).containsExactlyInAnyOrder(published.file(), brotli);
     }
 
     @Test
@@ -86,7 +106,9 @@ class BrowserDataStoreTest {
         Path unzipped = Files.createTempFile(published.file().getParent(), "unzipped", ".bin");
         try (InputStream in = new GZIPInputStream(Files.newInputStream(published.file()))) {
             Files.copy(in, unzipped, StandardCopyOption.REPLACE_EXISTING);
-            return BrowserDataReader.read(unzipped);
+            Path unpacked = unzipped.resolveSibling(unzipped.getFileName() + ".unpacked");
+            GtfsTestFixtures.nativeEngine().unpack(unzipped, unpacked);
+            return BrowserDataReader.read(unpacked);
         } finally {
             Files.delete(unzipped);
         }
