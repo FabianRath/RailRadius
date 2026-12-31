@@ -29,7 +29,8 @@ function newPage(context) {
     context.mock.method(globalThis, 'fetch', async () => Response.json(SERVER));
     FakeWorker.sent = [];
     Object.assign(globalThis, {
-        Worker: FakeWorker, matchMedia: () => ({ matches: true }), localStorage: { setItem() {} }
+        Worker: FakeWorker, matchMedia: () => ({ matches: true }), localStorage: { setItem() {} },
+        location: { search: '' }
     });
     return import(`../js/browser-engine.js?${encodeURIComponent(context.name)}`);
 }

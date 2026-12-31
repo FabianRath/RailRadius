@@ -96,11 +96,17 @@ class BrowserDataFileTest {
             write(server.served(), region, file);
             Path unpacked = packAndUnpack(file);
             assertSameButForPlaces(unpacked, file);
+            // Also the engine's order of content is the server's: the unpacker numbers stations and trips itself (#486)
+            assertThat(packSmallAndUnpack(file)).hasSameBinaryContentAs(unpacked);
             TransitGraph browser = TransitGraph.withToday(GtfsTestFixtures.TODAY);
             BrowserDataReader.serve(browser, BrowserDataReader.read(unpacked));
             String name = combination + "." + region.name();
             Files.createDirectories(ENGINE_CHECK_DIR);
             Files.copy(packedPath(file), ENGINE_CHECK_DIR.resolve(name + ".bin"), StandardCopyOption.REPLACE_EXISTING);
+            // For the unpacker in WebAssembly, which must make the same file of the packed one (#486)
+            Files.copy(file.resolveSibling(file.getFileName() + ".pack"), ENGINE_CHECK_DIR.resolve(name + ".pack"),
+                    StandardCopyOption.REPLACE_EXISTING);
+            Files.copy(unpacked, ENGINE_CHECK_DIR.resolve(name + ".unpacked"), StandardCopyOption.REPLACE_EXISTING);
             for (CheckedSearch checked : CHECKED_SEARCHES) {
                 checkAndLeaveForTheEngine(server, browser, region, checked, name + checked.infix());
             }
@@ -345,6 +351,14 @@ class BrowserDataFileTest {
         Path unpacked = file.resolveSibling(file.getFileName() + ".unpacked");
         GtfsTestFixtures.nativeEngine().pack(file, packedPath(file));
         GtfsTestFixtures.nativeEngine().unpack(packedPath(file), unpacked);
+        return unpacked;
+    }
+
+    private static Path packSmallAndUnpack(Path file) {
+        Path packed = file.resolveSibling(file.getFileName() + ".pack");
+        Path unpacked = file.resolveSibling(file.getFileName() + ".unpacked-pack");
+        GtfsTestFixtures.nativeEngine().packSmall(file, packed);
+        GtfsTestFixtures.nativeEngine().unpackSmall(packed, unpacked);
         return unpacked;
     }
 

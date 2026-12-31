@@ -1,6 +1,7 @@
 package com.railradius.service;
 
 import com.railradius.dto.BrowserDataInfo;
+import com.railradius.dto.BrowserDataPacked;
 import com.railradius.dto.BrowserDataRegion;
 import com.railradius.util.ContentVersion;
 import org.junit.jupiter.api.Test;
@@ -41,6 +42,11 @@ class BrowserDataManifestTest {
             assertThat(region.getPath()).isEqualTo("/api/browser-data/" + published.version() + ".bin");
             assertThat(region.getSizeBytes()).isEqualTo(published.sizeBytes());
             assertThat(region.getBounds()).isEqualTo(published.bounds());
+            String packedPath = "/api/browser-data/" + published.packed().version() + ".pack";
+            assertThat(region.getPacked())
+                    .isEqualTo(new BrowserDataPacked(packedPath, published.packed().sizeBytes()));
+            assertThat(manifest(store, graph).packedFile(published.packed().version()))
+                    .contains(published.packed().file());
         }
         assertThat(info.getEngineVersion()).isEqualTo(ContentVersion.of(ENGINE));
         assertThat(info.getToday()).isEqualTo(LocalDate.ofEpochDay(graph.todayEpochDay()).toString());

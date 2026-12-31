@@ -79,20 +79,20 @@ pub(super) fn time_code(seconds: i32) -> u64 {
 }
 
 /// The distinct time profiles of the file being packed, and each trip's.
-pub(super) struct Profiles {
-    pub(super) times: Vec<Vec<i32>>,
-    pub(super) of_trip: Vec<u32>,
+pub(crate) struct Profiles {
+    pub(crate) times: Vec<Vec<i32>>,
+    pub(crate) of_trip: Vec<u32>,
 }
 
 /// The time profiles as they are unpacked, their times one after the other.
-pub(super) struct Times {
-    pub(super) values: Vec<i32>,
+pub(crate) struct Times {
+    pub(crate) values: Vec<i32>,
     // Where each profile's times begin, and one more
     starts: Vec<usize>,
 }
 
 impl Times {
-    pub(super) fn new() -> Times {
+    pub(crate) fn new() -> Times {
         Times { values: Vec::new(), starts: vec![0] }
     }
 
@@ -105,14 +105,14 @@ impl Times {
     }
 
     /// Ends the profile whose times were added, and answers its number.
-    pub(super) fn close(&mut self) -> Result<u32, String> {
+    pub(crate) fn close(&mut self) -> Result<u32, String> {
         let number = u32::try_from(self.count()).map_err(|_| "Too many time profiles")?;
         self.starts.push(self.values.len());
         Ok(number)
     }
 }
 
-pub(super) fn read_profiles(sequence_start: &[u32], blocks: &[&[u8]]) -> Result<Profiles, String> {
+pub(crate) fn read_profiles(sequence_start: &[u32], blocks: &[&[u8]]) -> Result<Profiles, String> {
     let differences = blocks[raw::DIFFERENCES];
     let read = data_file::profiles(sequence_start, blocks[raw::TRIP_SEQUENCE], blocks[raw::PROFILE_CODES],
                                    differences)?;

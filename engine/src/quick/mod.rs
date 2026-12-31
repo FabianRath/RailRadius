@@ -7,14 +7,14 @@
 //! The file is a block file like the one it was made of (`blocks`), all its blocks bytes, its format version the same;
 //! the hash in its head is a checksum of all that follows, so that a damaged file ends with an error.
 
-mod days;
+pub(crate) mod days;
 mod hash;
 mod marks;
 #[cfg(not(target_arch = "wasm32"))]
-mod native;
-mod places;
-mod profiles;
-mod trips;
+pub(crate) mod native;
+pub(crate) mod places;
+pub(crate) mod profiles;
+pub(crate) mod trips;
 
 use crate::blocks::{BlockReader, BlockWriter, VarInts};
 use crate::data_file::{self, FORMAT_VERSION};
@@ -27,7 +27,7 @@ const KEPT: [usize; 18] = [
 ];
 
 /// The blocks of the unpacked file, in the order Java writes them.
-mod raw {
+pub(crate) mod raw {
     pub const NOTICE: usize = 0;
     pub const ID_SHARED: usize = 1;
     pub const ID_RESTS: usize = 2;
@@ -65,10 +65,10 @@ mod raw {
 
 /// A block's numbers, written one after the other.
 #[derive(Default)]
-struct Numbers(Vec<u8>);
+pub(crate) struct Numbers(pub(crate) Vec<u8>);
 
 impl Numbers {
-    fn put(&mut self, mut number: u64) {
+    pub(crate) fn put(&mut self, mut number: u64) {
         while number >= 0x80 {
             self.0.push(number as u8 | 0x80);
             number >>= 7;
@@ -77,7 +77,7 @@ impl Numbers {
     }
 }
 
-fn zigzag(value: i32) -> u64 {
+pub(crate) fn zigzag(value: i32) -> u64 {
     let value = i64::from(value);
     (value << 1 ^ value >> 63) as u64
 }
@@ -138,11 +138,11 @@ pub fn unpack(file: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 /// FNV-1a, 64 bits.
-fn checksum(bytes: &[u8]) -> [u8; 8] {
+pub(crate) fn checksum(bytes: &[u8]) -> [u8; 8] {
     bytes.iter()
         .fold(0xcbf2_9ce4_8422_2325u64, |hash, &byte| (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3))
         .to_le_bytes()
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
