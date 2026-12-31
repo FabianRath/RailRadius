@@ -33,7 +33,7 @@ class TileControllerTest {
     Path tempDir;
 
     @Test
-    void withoutBuiltTilesThereIsNoTileJsonSoTheMapKeepsItsOwnRail() {
+    void withoutBuiltTilesThereIsNoTileJson() {
         TileController controller = controller();
 
         assertThat(controller.tileJson("rail").getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);

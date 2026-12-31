@@ -2,7 +2,7 @@
 // area once the list or a journey shows them, and whatever fails there, the page has the stations sent whole.
 import { devices, expect, test } from '@playwright/test';
 import {
-    DESTINATION, expectStationsReached, holdBack, JOURNEY_URL, MAP_HOST, openForm, openJourneyToDestination, openPage,
+    DESTINATION, expectStationsReached, holdBack, JOURNEY_URL, BASE_MAP_URL, openForm, openJourneyToDestination, openPage,
     searchFromStart, START_ID, START_NAME, STREAM_PATH
 } from './helpers.js';
 
@@ -78,7 +78,7 @@ test.describe('in German', () => {
 test('names that are late show once they come', async ({ page }) => {
     const sendHubs = await holdBack(page, HUBS_URL);
     // Without a map, so that only the list asks for names
-    await page.route(`${MAP_HOST}/**`, route => route.abort());
+    await page.route(BASE_MAP_URL, route => route.abort());
     await openForm(page);
     await searchFromStart(page);
     await expectStationsReached(page);

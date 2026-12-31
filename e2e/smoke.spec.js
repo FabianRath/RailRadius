@@ -3,7 +3,7 @@
 // MapLibre. Alpha Central reaches Beta City with one change (backend/src/test/resources/gtfs-mini/README.md).
 import { expect, test } from '@playwright/test';
 import {
-    DESTINATION, engineLoaded, expectMap, expectStationsReached, holdBack, JOURNEY_URL, MAP_HOST, openForm,
+    DESTINATION, engineLoaded, expectMap, expectStationsReached, holdBack, JOURNEY_URL, BASE_MAP_URL, openForm,
     openJourneyToDestination, openPage, searchFromStart, searchOnServer, START_ID, START_NAME, STREAM_PATH,
     watchSearches
 } from './helpers.js';
@@ -531,10 +531,10 @@ async function expectListedJourney(page) {
     await expect(page.locator('#stationDetailsBody .journey-dest')).toContainText(DESTINATION);
 }
 
-test('with the map host blocked, a shared link lists what it reaches and opens a journey', async ({ page }) => {
+test('without the base map, a shared link lists what it reaches and opens a journey', async ({ page }) => {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.route(`${MAP_HOST}/**`, route => route.abort());
+    await page.route(BASE_MAP_URL, route => route.abort());
 
     await openForm(page, `/?from=${START_ID}&transfers=2`);
 
@@ -566,7 +566,7 @@ test('without WebGL the form still searches and lists the stations', async ({ pa
 test('a search runs before the map is there, is listed when it stays away, and shows on it once it comes',
     async ({ page }) => {
         await page.clock.install();
-        const sendStyle = await holdBack(page, '**/styles/dark');
+        const sendBaseMap = await holdBack(page, BASE_MAP_URL);
         await openForm(page);
         await searchFromStart(page);
         await expectStationsReached(page);
@@ -577,19 +577,19 @@ test('a search runs before the map is there, is listed when it stays away, and s
         await expect(page.locator('#resultList')).toBeVisible();
         await expect(page.locator('#mapNotice')).toBeVisible();
 
-        await sendStyle();
+        await sendBaseMap();
         await expectMap(page);
         await expect(page.locator('.start-marker')).toBeVisible();
         await expect(page.locator('#mapNotice')).toBeHidden();
     });
 
-test('when the map host never answers, the browser engine starts once the wait for the map is over', async ({ page }) => {
+test('when the base map never comes, the browser engine starts once the wait for the map is over', async ({ page }) => {
     const engineWorkers = [];
     page.on('worker', worker => {
         if (worker.url().endsWith('/engine-worker.js')) engineWorkers.push(worker);
     });
     await page.clock.install();
-    await holdBack(page, '**/styles/dark');
+    await holdBack(page, BASE_MAP_URL);
     const loaded = engineLoaded(page);
     const searches = watchSearches(page);
     await openForm(page);

@@ -8,8 +8,7 @@ import lombok.NoArgsConstructor;
 import java.util.List;
 
 /**
- * A set of map tiles as TileJSON 3.0, returned by {@code GET /tiles/<set>/tiles.json} while the set has a file. Without
- * the rail tiles' the map keeps OpenFreeMap's own rail layers.
+ * A set of map tiles as TileJSON 3.0, returned by {@code GET /tiles/<set>/tiles.json} while the set has a file.
  */
 @Data
 @NoArgsConstructor

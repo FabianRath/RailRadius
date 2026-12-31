@@ -223,7 +223,7 @@ export default {
     'about.legalPage': 'legal.html',
     'sources.intro': 'Timetables by the publishers below. RailRadius keeps only their rail services, merges stations'
         + ' shared by several timetables and changes nothing else, except where marked. Map data © OpenStreetMap'
-        + ' contributors, map tiles by OpenFreeMap.',
+        + ' contributors and © OpenMapTiles.',
     'sources.adapted': 'adapted',
     'sources.adaptedNote': 'RailRadius turned this timetable into GTFS itself: station positions from OpenStreetMap,'
         + ' and every train runs daily unless the operator says otherwise, so its days are estimated. Expired'

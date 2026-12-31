@@ -7,7 +7,8 @@ export const START_ID = 'alpha:A1';
 export const DESTINATION = 'Beta City';
 export const STREAM_PATH = '/api/reachability/stations';
 export const JOURNEY_URL = '**/api/reachability/journey**';
-export const MAP_HOST = 'https://tiles.openfreemap.org';
+// Without its answer there is no map
+export const BASE_MAP_URL = '**/tiles/base/tiles.json';
 const BROWSER_SEARCH_PATH = '/api/browser-searches';
 // On a busy machine the map needs longer than expect's 5 s, and a retried test still fails the run
 const MAP_LOAD_TIMEOUT_MS = 15_000;
@@ -91,37 +92,4 @@ export async function openJourneyToDestination(page) {
     await page.locator('#resultListRows .result-row', { hasText: DESTINATION }).click();
     await expect(page.locator('#stationDetailsBody .journey-dest')).toContainText(DESTINATION);
     await expect(page.locator('#stationDetailsBody .train-badge').first()).toBeVisible();
-}
-
-// As much of the map host's style as asks for its tiles, its fonts and, for the cities' icon, its sprite
-const MAP_STYLE = {
-    version: 8,
-    sprite: `${MAP_HOST}/sprites/ofm_f384/ofm`,
-    glyphs: `${MAP_HOST}/fonts/{fontstack}/{range}.pbf`,
-    sources: { openmaptiles: { type: 'vector', url: `${MAP_HOST}/planet` } },
-    layers: [
-        { id: 'background', type: 'background' },
-        { id: 'water', type: 'fill', source: 'openmaptiles', 'source-layer': 'water' },
-        { id: 'place_city', type: 'symbol', source: 'openmaptiles', 'source-layer': 'place',
-            layout: { 'icon-image': 'circle-11', 'text-field': ['get', 'name'] } }
-    ]
-};
-const MAP_FILES = {
-    '/styles/dark': MAP_STYLE,
-    '/planet': { tiles: [`${MAP_HOST}/planet/{z}/{x}/{y}.pbf`], minzoom: 0, maxzoom: 14 }
-};
-
-/**
- * Answers the map host from here, with empty tiles, so that nothing is asked of it; answers the list of the paths
- * asked for, which grows with the requests.
- */
-export async function answerMapHost(page) {
-    const asked = [];
-    await page.context().route(`${MAP_HOST}/**`, route => {
-        const path = new URL(route.request().url()).pathname;
-        asked.push(path);
-        const file = MAP_FILES[path];
-        return route.fulfill(file ? { json: file } : { body: '' });
-    });
-    return asked;
 }

@@ -28,7 +28,7 @@ import { applyInitialTheme, initThemeToggle } from './theme.js';
 import { initIntroHint } from './intro-hint.js';
 import { initClickHint } from './click-hint.js';
 import {
-    fetchCoverage, fetchLandscape, fetchLandscapeHeights, fetchLandscapeStations, fetchNetworkGraph, fetchRailTiles,
+    fetchCoverage, fetchLandscape, fetchLandscapeHeights, fetchLandscapeStations, fetchNetworkGraph, fetchTiles,
     fetchStation, fetchStationNames
 } from './api.js';
 import { boundsOfCountries } from './country-bounds.js';
@@ -238,7 +238,7 @@ async function startLandscapePage(stationId) {
 
 /**
  * Loads the map beside the form, which works meanwhile; without a map the results show as a list (#420). waitOver() is
- * called when the patience is over, so that a map host that never answers holds back nothing for good, and again when
+ * called when the patience is over, so that a map that never comes holds back nothing for good, and again when
  * the map has loaded or failed.
  */
 async function loadMap(waitOver) {
@@ -247,7 +247,7 @@ async function loadMap(waitOver) {
         waitOver();
     }, MAP_PATIENCE_MS);
     try {
-        await initMap('map', fetchRailTiles(), hoverName);
+        await initMap('map', { base: fetchTiles('base'), rail: fetchTiles('rail') }, hoverName);
         showWithMap();
     } catch (error) {
         console.error('The map did not load:', error);

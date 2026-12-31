@@ -104,7 +104,7 @@ railradius:
 
   rail-tiles:
     # The rail-only basemap tiles that scripts/rail-tiles.sh builds (#93), one PMTiles file (#173), served at
-    # /tiles/rail/. Without it the map keeps OpenFreeMap's rail layers, which start at z8
+    # /tiles/rail/. Without it the map has no rail
     file: data/rail-tiles.pmtiles
 
   base-tiles:
