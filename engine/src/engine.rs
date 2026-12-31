@@ -220,11 +220,9 @@ pub fn journey_limit(minutes: i32) -> Option<i32> {
 }
 
 /// Grows the memory by so much at once and gives it back to the allocator: in the browser every growth takes about a
-/// millisecond, however small it is.
-fn grow_memory(bytes: usize) {
-    if cfg!(target_arch = "wasm32") {
-        drop(std::hint::black_box(Vec::<u8>::with_capacity(bytes)));
-    }
+/// millisecond, however small it is. Answers whether there was that much.
+pub fn grow_memory(bytes: usize) -> bool {
+    !cfg!(target_arch = "wasm32") || std::hint::black_box(&mut Vec::<u8>::new()).try_reserve_exact(bytes).is_ok()
 }
 
 #[cfg(test)]
