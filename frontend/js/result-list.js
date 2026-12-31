@@ -1,6 +1,6 @@
 // The list of reached stations (#252) in the journey column, opened from the station count in the top bar. Sorting
 // and filtering are in result-list-rules.js; picking a station opens its connection as a click on its dot does.
-import { listedStations, SORT_ORDERS } from './result-list-rules.js';
+import { listedStations, namelessFor, SORT_ORDERS } from './result-list-rules.js';
 import { isColumnShown, isListShown, showStationList } from './station-details.js';
 import {
     changesText, countryBadgeHtml, durationText, escapeHtml, transferLevel, untimedBadgeHtml
@@ -8,7 +8,7 @@ import {
 import { frequencyText } from './frequency.js';
 import { t } from './i18n.js';
 import { localStationName, stationName, stationNames } from './station-names.js';
-import { shownWithTimes } from './reachability.js';
+import { nameReached, shownWithTimes } from './reachability.js';
 
 // A search streams its stations in rounds; the list is redrawn at most this often meanwhile
 const REFRESH_DEBOUNCE_MS = 300;
@@ -38,6 +38,8 @@ let listedNames = null;
 let refreshTimer = null;
 // Without a map the list is the only view of the results, so each search's opens by itself (#420)
 let opensByItself = false;
+// Counts the renders, so that one that waited for names gives way to a later one
+let renders = 0;
 
 /** pickStation(stopId) opens the station's connection. */
 export function initResultList(pickStation) {
@@ -87,6 +89,8 @@ export function refreshResultList(reached) {
         shownRows = ROWS_PER_PAGE;
         // A hidden list would keep the last search's stations until it opens again
         listed = [];
+        rows.innerHTML = '';
+        renders++;
     } else {
         countButton.setAttribute('aria-label', t('resultList.open', { count: reached.size }));
     }
@@ -119,13 +123,29 @@ function renderFromTop() {
     list.scrollTop = 0;
 }
 
-function render() {
+/** The network reach has no journey times to sort by (#281). */
+function order() {
+    return shownWithTimes() ? sort : SORT_ORDERS.changes;
+}
+
+function nameless() {
+    return namelessFor(stations.values(), order(), filterInput.value, shownRows);
+}
+
+/** At once, or once the names of its rows are there: stations that came by number have none yet (#481). */
+async function render() {
+    const turn = ++renders;
     stale = false;
-    // The network reach has no journey times to sort by (#281)
-    const withTimes = shownWithTimes();
-    sortGroup.hidden = !withTimes;
+    const missing = nameless();
+    if (missing.length > 0) {
+        if (rows.childElementCount === 0) countLine.textContent = t('resultList.loadingNames');
+        await nameReached(missing);
+        // A later render has taken over, or the names did not come and the stations are about to be replaced
+        if (turn !== renders || nameless().length > 0) return;
+    }
+    sortGroup.hidden = !shownWithTimes();
     listedNames = stationNames();
-    listed = listedStations(stations.values(), withTimes ? sort : SORT_ORDERS.changes, filterInput.value);
+    listed = listedStations(stations.values(), order(), filterInput.value);
     const filtered = filterInput.value.trim() !== '';
     countLine.textContent = filtered
         ? t('resultList.matching', { count: listed.length, total: stations.size }) : '';
@@ -139,8 +159,8 @@ function render() {
 function showMore() {
     const from = shownRows;
     shownRows += ROWS_PER_PAGE;
-    // With a redraw due or other names, the rows and their order are out of date
-    if (refreshTimer || listedNames !== stationNames()) {
+    // With a redraw due, other names or names still to load, the rows and their order are out of date
+    if (refreshTimer || listedNames !== stationNames() || nameless().length > 0) {
         render();
         return;
     }

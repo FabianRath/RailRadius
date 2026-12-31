@@ -10,7 +10,7 @@ import { fillStation, initSearch, isStationTyped, prefillStation, setStation, se
 import { applyQuery, initQueryForm } from './query-form.js';
 import { MODES } from './query.js';
 import {
-    calculate, getJourney, getStation, initReachability, searchSettled, shownStart
+    calculate, getJourney, getStation, initReachability, nameReached, searchSettled, shownStart
 } from './reachability.js';
 import { initSearchFold } from './search-fold.js';
 import { engineSettled, startBrowserEngine } from './browser-engine.js';
@@ -108,6 +108,15 @@ async function openStation(stopId, fitMap = false) {
         if (await isUpdatingTimetables()) return;
         showStatus('error', t('status.journeyFailed'));
     }
+}
+
+/** The name above a hovered dot; of a station that came by number (#481) once it has loaded. */
+function hoverName(stopId) {
+    const station = getStation(stopId);
+    if (station?.number === undefined || station.stopName !== undefined) {
+        return stationName(stopId, station?.stopName);
+    }
+    return nameReached([station]).then(() => station.stopName && stationName(stopId, station.stopName));
 }
 
 /** The stations reached so far, none when a search starts over: a journey of the last one must not stay beside it. */
@@ -238,7 +247,7 @@ async function loadMap(waitOver) {
         waitOver();
     }, MAP_PATIENCE_MS);
     try {
-        await initMap('map', fetchRailTiles(), stopId => stationName(stopId, getStation(stopId)?.stopName));
+        await initMap('map', fetchRailTiles(), hoverName);
         showWithMap();
     } catch (error) {
         console.error('The map did not load:', error);

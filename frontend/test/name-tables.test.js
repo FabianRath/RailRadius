@@ -4,7 +4,8 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import { blockOfNumber, FIRST_CELL_BLOCK } from '../js/label-grid.js';
-import { NameTables, numberedRequest } from '../js/name-tables.js';
+import { numberedRequest } from '../js/name-files.js';
+import { NameTables } from '../js/name-tables.js';
 
 const recorded = JSON.parse(await readFile(
     new URL('../../backend/src/test/resources/map-names/recorded.json', import.meta.url), 'utf8'));
@@ -19,14 +20,13 @@ const inputs = region => new Map(recorded.regions[region].map(([id, name, countr
 /** Unpacks all files of a region; its stations by number. */
 function unpackAll(tables, region) {
     const { files } = recorded.packed[region];
-    tables.use(VERSION);
-    const started = tables.start(VERSION, region, files['hubs-de.json'], bytesOf(files['next.bin']));
+    const started = tables.start(region, files['hubs-de.json'], bytesOf(files['next.bin']));
     const stations = [...started.stations];
     for (let block = FIRST_CELL_BLOCK; block < started.firstNumbers.length - 1; block++) {
         const { cell, half } = { cell: block - FIRST_CELL_BLOCK >> 1, half: block - FIRST_CELL_BLOCK & 1 };
         const file = files[`${cell}-${[8, 10][half]}.bin`];
         if (file === undefined) continue;
-        stations.push(...tables.unpack(VERSION, region, block, bytesOf(file)).stations);
+        stations.push(...tables.unpack(region, block, bytesOf(file)).stations);
     }
     assert.deepEqual(stations.map(({ number }) => number), stations.map((_, i) => i));
     return { stations, started };
@@ -105,14 +105,13 @@ test('names files that arrive while an answer is running do not change how it is
     const region = 'world';
     const names = unpackAll(new NameTables(), region).stations;
     const tables = new NameTables();
-    tables.use(VERSION);
     const { told } = numberedRequest(VERSION, region, []);
     const { bounds, files, answer } = recorded.packed[region];
     const [first, second] = recorded.answers[region];
     tables.readAnswer({ table: { version: VERSION, region, bounds }, packed: answer[0], transfers: first.transfers },
         told, true);
 
-    tables.start(VERSION, region, files['hubs-de.json'], bytesOf(files['next.bin']));
+    tables.start(region, files['hubs-de.json'], bytesOf(files['next.bin']));
     const { stations } = tables.readAnswer({ packed: answer[1], transfers: second.transfers }, told, true);
 
     assert.equal(stations.length, second.stations.length);
@@ -126,27 +125,15 @@ test('a damaged or cut file or answer is refused instead of read wrong', () => {
     const damaged = next.slice();
     damaged[damaged.length >> 1] ^= 1;
     const tables = new NameTables();
-    tables.use(VERSION);
 
     for (const bytes of [damaged, next.subarray(0, next.length - 3), new Uint8Array(0)]) {
-        assert.throws(() => tables.start(VERSION, 'world', files['hubs-de.json'], bytes), /damaged or cut/);
+        assert.throws(() => tables.start('world', files['hubs-de.json'], bytes), /damaged or cut/);
     }
     assert.equal(tables.regions.size, 0);
     const table = { version: VERSION, region: 'world', bounds };
     const { told } = numberedRequest('', null, []);
     assert.throws(() => tables.readAnswer({ table, packed: answer[0].slice(0, -8), transfers: 0 }, told, true),
         /damaged or cut/);
-});
-
-test('files of another version are refused and forget what was known', () => {
-    const tables = new NameTables();
-    unpackAll(tables, 'world');
-    const { files } = recorded.packed.world;
-
-    tables.use('v2');
-
-    assert.equal(tables.knownOf('world').blocks.size, 0);
-    assert.throws(() => tables.start(VERSION, 'world', files['hubs-de.json'], bytesOf(files['next.bin'])), /outdated/);
 });
 
 // The server computes exactly what the unpacking modules compute, so they use nothing a browser may round its own way:
@@ -166,10 +153,4 @@ test('the unpacking modules use only arithmetic every browser computes alike', a
         assert.deepEqual(approximated, [], module);
     }
     assert.ok(modules.includes('table-coder.js') && modules.length >= 5);
-});
-
-test('a request tells the version and, a bit each, the blocks whose places the page has', () => {
-    assert.deepEqual(numberedRequest('', null, []).params, { numbers: '' });
-    // Blocks 0, 1 and 9
-    assert.deepEqual(numberedRequest('v1', 'europe', [0, 1, 9]).params, { numbers: 'v1', known: 'europe:AwI' });
 });

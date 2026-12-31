@@ -54,7 +54,7 @@ let nameOfStation;
 
 /**
  * Adds the sources and layers to the loaded map. addBelowDots() adds the layers to draw under the dots, over the
- * journey's lines. stationLabel(stopId) gives the name to show for a reachable station's dot.
+ * journey's lines. stationLabel(stopId) gives the name to show for a reachable station's dot, or a promise of it.
  */
 export function addStationLayers(targetMap, stationLabel, addBelowDots) {
     map = targetMap;
@@ -165,8 +165,12 @@ function setHoveredStation(feature) {
     if (stopId === null) return;
     setStationState(stopId, { hover: true });
     // None for an untranslated dot of the search before, still drawn while the new one starts
-    const name = nameOfStation(stopId);
-    if (name !== undefined) hoverLabel = addHoverLabel(map, feature.geometry.coordinates, name);
+    Promise.resolve(nameOfStation(stopId)).then(name => {
+        // Meanwhile the mouse may have left
+        if (name !== undefined && hoveredStopId === stopId && !hoverLabel) {
+            hoverLabel = addHoverLabel(map, feature.geometry.coordinates, name);
+        }
+    });
 }
 
 /** Sets the state in every station source, as only the source knows which stations it has. */

@@ -1,6 +1,6 @@
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { listedStations, SORT_ORDERS } from '../js/result-list-rules.js';
+import { listedStations, namelessFor, SORT_ORDERS } from '../js/result-list-rules.js';
 import { FALLBACK_LANGUAGE, setLanguage } from '../js/i18n.js';
 import { setStationNames } from '../js/station-names.js';
 
@@ -82,4 +82,28 @@ test('the filter matches a whole country code and the country\'s name in the int
 
 test('a filter of only spaces keeps every station', () => {
     assert.equal(listedStations(STATIONS, SORT_ORDERS.time, '   ').length, STATIONS.length);
+});
+
+// Stations that came by number (#481) are named only as far as the rows need it
+test('the first rows need the names of their stations and of all that tie with the last', () => {
+    const reached = [station('a', undefined, undefined, 0, 40), station('b', undefined, undefined, 1, 70),
+        station('c', 'Graz', 'AT', 1, 70), station('d', undefined, undefined, 1, 70),
+        station('e', undefined, undefined, 1, 90)];
+
+    assert.deepEqual(ids(namelessFor(reached, SORT_ORDERS.time, '', 2)), ['a', 'b', 'd']);
+    assert.deepEqual(ids(namelessFor(reached, SORT_ORDERS.changes, '', 1)), ['a']);
+});
+
+test('a filter text looks at every name, and so does a list that shows them all', () => {
+    const reached = [station('a', undefined, undefined, 0, 40), station('b', undefined, undefined, 1, 70)];
+
+    assert.deepEqual(ids(namelessFor(reached, SORT_ORDERS.time, 'gr', 1)), ['a', 'b']);
+    assert.deepEqual(ids(namelessFor(reached, SORT_ORDERS.time, ' ', 2)), ['a', 'b']);
+});
+
+test('the stations of the network reach, without journey times, tie by their changes alone', () => {
+    const reached = [station('a', undefined, undefined, 0), station('b', undefined, undefined, 0),
+        station('c', undefined, undefined, 1)];
+
+    assert.deepEqual(ids(namelessFor(reached, SORT_ORDERS.changes, '', 1)), ['a', 'b']);
 });
