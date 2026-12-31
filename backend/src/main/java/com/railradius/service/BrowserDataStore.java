@@ -134,12 +134,9 @@ public class BrowserDataStore {
                     .map(region -> String.format("%s %s (%.1f MB gzipped)", region.published().region(),
                             region.published().version(), region.published().sizeBytes() / 1e6))
                     .collect(Collectors.joining(", ")));
+            if (!packAtLoad) addBundledFiles(regions);
             writeBrotliFiles(served, regions);
-            if (packAtLoad) {
-                writePackedFiles(served, regions);
-            } else {
-                addBundledFiles(regions);
-            }
+            if (packAtLoad) writePackedFiles(served, regions);
         } catch (IOException | RuntimeException e) {
             log.error("Failed to build the browser data in {}", directory, e);
         }

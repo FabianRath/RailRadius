@@ -61,6 +61,17 @@ class RefreshPackingTest {
         assertThat(filesIn(built.file().getParent())).noneMatch(name -> name.startsWith("packing-"));
     }
 
+    // The app serves a store for a week or more, and starts anew on any day of it
+    @Test
+    void theAppOffersThemOnLaterDaysToo() throws IOException {
+        Store built = store("built", "alpha", "beta");
+        pack(new Store(tempDir.resolve("none/gtfs-store.bin"), null), built);
+        TransitGraph later = TransitGraph.withToday(GtfsTestFixtures.TODAY.plusDays(20));
+        later.serve(new BinaryCacheStore(built.file().toString()).load().orElseThrow());
+
+        assertThat(published("later", new Store(built.file(), later), bundleOf(built)).packed()).isNotNull();
+    }
+
     @Test
     void theAppOffersNoPackedFileWithoutOneThatFitsAndMakesNone() throws IOException {
         Store served = store("served", "alpha", "beta");
