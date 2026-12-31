@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -24,7 +25,7 @@ import java.util.Optional;
 public class RailTileStore {
 
     public static final String TILE_PATH = "/tiles/rail/";
-    private static final String TILE_TEMPLATE = TILE_PATH + "{z}/{x}/{y}.pbf";
+    private static final String TILE_TEMPLATE = "/{z}/{x}/{y}.pbf";
     private static final String TILEJSON_VERSION = "3.0.0";
 
     private final Path file;
@@ -39,22 +40,33 @@ public class RailTileStore {
         if (Files.isRegularFile(this.file)) BuildInfo.logUnchecked(this.file);
     }
 
-    /** Empty while no tiles are built, or the file is unreadable. */
+    /** With the file's version in the tiles' address; empty while no tiles are built, or the file is unreadable. */
     public Optional<RailTileJson> tileJson() {
         return withArchive((archive, channel) -> Optional.of(new RailTileJson(TILEJSON_VERSION,
-                List.of(TILE_TEMPLATE), archive.minZoom(), archive.maxZoom(), archive.boundsDeg())));
-    }
-
-    public boolean isBuilt() {
-        return withArchive((archive, channel) -> Optional.of(archive)).isPresent();
+                List.of(TILE_PATH + version(archive) + TILE_TEMPLATE), archive.minZoom(), archive.maxZoom(),
+                archive.boundsDeg())));
     }
 
     /**
-     * The tile's gzipped bytes as the file stores them. Empty where the tile has no track, as Planetiler writes no
-     * empty tiles, or no tiles are built.
+     * The tile as the file stores it, and whether {@code version} is this file's, both from the same file: a rebuild
+     * moved over it in between can't give one version the other's tile. Empty while no tiles are built.
      */
-    public Optional<byte[]> tile(int zoom, int x, int y) {
-        return withArchive((archive, channel) -> archive.tile(channel, zoom, x, y));
+    public Optional<RailTile> tile(String version, int zoom, int x, int y) {
+        return withArchive((archive, channel) -> Optional.of(
+                new RailTile(archive.tile(channel, zoom, x, y), version.equals(version(archive)))));
+    }
+
+    /**
+     * @param gzipped   empty where the tile has no track, as Planetiler writes no empty tiles
+     * @param isCurrent whether the version asked for is the file's
+     */
+    public record RailTile(Optional<byte[]> gzipped, boolean isCurrent) {
+    }
+
+    // Browsers keep a tile under it for a year. The header holds every section's length and the tile counts, and the
+    // entries each tile's length, so another build gets another version
+    private static String version(PmTiles archive) {
+        return Integer.toHexString(Objects.hash(Arrays.hashCode(archive.header()), Arrays.hashCode(archive.lengths())));
     }
 
     private interface ArchiveRead<T> {

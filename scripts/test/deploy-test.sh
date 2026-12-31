@@ -11,8 +11,8 @@ calls=$dir/calls
 server=$dir/server
 served=$dir/served
 fs=$dir/fs
-mkdir -p "$repo/scripts" "$repo/backend/data" "$repo/frontend/js" "$repo/frontend/test" "$bin" "$server" "$served"
-cp scripts/deploy.sh "$repo/scripts/"
+mkdir -p "$repo/scripts" "$repo/backend/data" "$repo/frontend/js" "$repo/frontend/test" "$repo/frontend/vendor" "$bin" "$server" "$served"
+cp scripts/deploy.sh scripts/brotli.mjs "$repo/scripts/"
 
 # mvn builds the jar; MVN_FAIL makes the build fail
 stub mvn '[[ -z "${MVN_FAIL:-}" ]] || exit 1
@@ -42,11 +42,12 @@ data_set() { # data_set <tiles input> <tracks input> [<station names input> [<un
 }
 echo page > "$repo/frontend/index.html"
 echo main > "$repo/frontend/js/main.js"
+echo letters > "$repo/frontend/vendor/letters.bin"
 echo test > "$repo/frontend/test/a.test.js"
 echo pom > "$repo/backend/pom.xml"
 echo frontend/engine/ > "$repo/.gitignore"
 (cd "$repo" && git init -q && git config core.autocrlf false \
-  && git add .gitignore backend/pom.xml frontend/index.html frontend/js frontend/test scripts \
+  && git add .gitignore backend/pom.xml frontend/index.html frontend/js frontend/test frontend/vendor scripts \
   && git -c user.name=t -c user.email=t@t commit -qm init && git branch -qM main \
   && git init -q --bare "$dir/origin.git" && git remote add origin "$dir/origin.git" && git push -q origin main)
 
@@ -108,6 +109,15 @@ listing=$(tar -tf "$server/frontend.tar" | sed 's|^\./||' | sort | tr '\n' ' ')
 [[ "$listing" != *"untracked.txt"* && "$listing" != *"a.test.js"* ]] || fail "frontend.tar has untracked or test files"
 grep -qx 'engine.sh build' "$calls" || fail "browser engine not built"
 grep -qx 'engine.sh check' "$calls" || fail "browser engine not checked"
+# Each .br is made from the file beside it in the upload (#476), and none stays in the repo
+mkdir "$dir/unpacked"
+tar -xf "$server/frontend.tar" -C "$dir/unpacked"
+(cd "$dir/unpacked" && node -e '
+  const fs = require("fs"), zlib = require("zlib");
+  for (const file of ["index.html", "js/main.js", "vendor/letters.bin", "engine/search.wasm"]) {
+    if (!zlib.brotliDecompressSync(fs.readFileSync(file + ".br")).equals(fs.readFileSync(file))) process.exit(1);
+  }') || fail "the upload lacks a .br file, or one is not of the file beside it"
+[[ -z $(find "$repo/frontend" -name '*.br') ]] || fail "a frontend deploy left .br files in frontend/"
 
 data_set europe.rail.osm.pbf europe.rail.osm.pbf
 run data > /dev/null

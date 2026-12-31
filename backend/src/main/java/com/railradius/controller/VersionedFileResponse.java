@@ -19,7 +19,8 @@ import java.util.Optional;
  */
 final class VersionedFileResponse {
 
-    private static final Duration MAX_AGE = Duration.ofDays(365);
+    /** For what is named by its version and so never changes. */
+    static final CacheControl A_YEAR = CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable();
     static final String GZIP = "gzip";
 
     private VersionedFileResponse() {
@@ -30,7 +31,7 @@ final class VersionedFileResponse {
         if (file.isEmpty()) return ResponseEntity.notFound().build();
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_ENCODING, GZIP)
-                .cacheControl(CacheControl.maxAge(MAX_AGE).cachePublic().immutable())
+                .cacheControl(A_YEAR)
                 .contentType(type)
                 .contentLength(Files.size(file.get()))
                 .body(new FileSystemResource(file.get()));

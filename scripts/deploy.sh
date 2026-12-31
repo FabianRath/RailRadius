@@ -5,7 +5,8 @@
 #   scripts/deploy.sh jar        the backend, built with its tests, and the search engine's Linux library (#273),
 #                                which the tests workflow on GitHub built for the released commit, or for dev's with
 #                                the same files (needs gh)
-#   scripts/deploy.sh frontend   frontend/ as tracked in git, plus the browser engine built into frontend/engine/
+#   scripts/deploy.sh frontend   frontend/ as tracked in git, plus the browser engine built into frontend/engine/,
+#                                its text, engine and binary files also in Brotli (.br, #476)
 #   scripts/deploy.sh data       backend/data/: rail-tracks.bin, rail-tiles.pmtiles, untimed-lines.json,
 #                                station-names.json and build info, and water-mask.bin (scripts/water-mask.mjs)
 #   scripts/deploy.sh store      backend/data/gtfs-store.bin and its build info. Only with a jar that reads another
@@ -113,7 +114,8 @@ done
 
 # Everything a build reads; also untracked files, which would be built in
 code_clean() {
-    [[ -z "$(git status --porcelain -- backend/src backend/pom.xml frontend engine scripts/engine.sh)" ]]
+    [[ -z "$(git status --porcelain -- backend/src backend/pom.xml frontend engine scripts/engine.sh \
+        scripts/brotli.mjs)" ]]
 }
 
 if $jar || $frontend; then
@@ -125,7 +127,8 @@ if $jar || $frontend; then
 fi
 
 out=$(mktemp -d)
-trap 'rm -rf "$out"' EXIT
+page_copy=$(mktemp -d)
+trap 'rm -rf "$out" "$page_copy"' EXIT
 
 # Rail tiles, track network, lines without timetable and station names share their file names with the dev area's; build info tells them apart
 not_dev_area() {
@@ -185,8 +188,13 @@ if $frontend; then
     say "checking the browser engine"
     scripts/engine.sh check
     page=$(git ls-files frontend | grep -v '^frontend/test/' | sed 's|^frontend/||')
+    # The .br files are made from a copy that is packed with them, so none can be older than its file, and none ever
+    # lies in frontend/. The server replaces the whole folder, and a rollback brings the whole old one back
     # shellcheck disable=SC2086
-    tar -cf "$out/frontend.tar" -C frontend $page engine
+    tar -cf - -C frontend $page engine | tar -xf - -C "$page_copy"
+    node scripts/brotli.mjs "$page_copy"
+    # shellcheck disable=SC2046
+    tar -cf "$out/frontend.tar" -C "$page_copy" $(ls -A "$page_copy")
 fi
 
 # The code was clean before the build, so this says that a source was saved during it
