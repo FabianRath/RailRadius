@@ -113,7 +113,8 @@ if GH_PASSED=$dev run jar > /dev/null 2>&1; then fail "took the engine library o
 run jar > /dev/null
 engine_from "$main" || fail "engine library not taken from main's tests although dev has other files"
 
-run frontend > /dev/null
+# With a temp folder as Windows writes it, whose drive letter tar takes for a computer's name (#529)
+TMPDIR=$(cygpath -m "$dir" 2> /dev/null || echo "$dir") run frontend > /dev/null
 [[ $(uploaded) == "SHA256SUMS frontend.tar " ]] || fail "frontend deploy uploaded: $(uploaded)"
 sums_match
 listing=$(tar -tf "$server/frontend.tar" | sed 's|^\./||' | sort | tr '\n' ' ')

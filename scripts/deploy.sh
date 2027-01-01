@@ -228,8 +228,9 @@ if $frontend; then
     # shellcheck disable=SC2086
     tar -cf - -C frontend $page engine | tar -xf - -C "$page_copy"
     node scripts/brotli.mjs "$page_copy"
+    # The shell opens the file, as tar takes what stands before a colon, such as a drive letter, for another computer
     # shellcheck disable=SC2046
-    tar -cf "$out/frontend.tar" -C "$page_copy" $(ls -A "$page_copy")
+    tar -cf - -C "$page_copy" $(ls -A "$page_copy") > "$out/frontend.tar"
 fi
 
 # The code was clean before the build, so this says that a source was saved during it
