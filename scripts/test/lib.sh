@@ -2,8 +2,10 @@
 # at the end, and what they share.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+# On its own line, so that a failure ends the suite: cd to an empty name stays here, and the trap would remove the repo
+dir=$(mktemp -d)
 # As bash writes it, for PATH: a drive letter has a colon
-dir=$(cd "$(mktemp -d)" && pwd)
+dir=$(cd "$dir" && pwd)
 trap "rm -rf '$dir'" EXIT
 
 fail() { echo "FAIL: $1" >&2; exit 1; }
