@@ -17,9 +17,8 @@ import java.util.Set;
 @Component
 public class SecurityHeadersFilter extends OncePerRequestFilter {
 
-    private static final String MAP_HOST = "https://tiles.openfreemap.org";
-
-    // Images: data: for MapLibre's control icons in its CSS, blob: for the sprite and raster tiles it decodes.
+    // The page loads from no other host (#483). Images: data: for MapLibre's control icons in its CSS, blob: for the
+    // raster tiles it decodes.
     // MapLibre starts its worker from the same-origin worker file, so 'self' suffices for workers.
     private static final String CONTENT_SECURITY_POLICY = policy("script-src 'self'");
     // The browser engine's worker (#12) and its helpers take the CSP of their own script. They run the engine's
@@ -28,12 +27,12 @@ public class SecurityHeadersFilter extends OncePerRequestFilter {
     private static final String ENGINE_WORKER_POLICY = policy("script-src 'self' 'wasm-unsafe-eval'");
     private static final String NOSNIFF = "nosniff";
     private static final String FRAME_OPTIONS = "DENY";
-    // Same-origin calls need no referrer, and OpenFreeMap needs none, so no page URL leaves the site
+    // Same-origin calls need no referrer, so no page URL leaves the site
     private static final String REFERRER_POLICY = "no-referrer";
     // No other site may load our files or keep a handle on our window (GHSA-3vrx-845j-5xjp); the page needs neither
     private static final String SAME_ORIGIN = "same-origin";
     // With the opener policy it isolates the page from others, which browsers ask for before threads may share memory,
-    // as the browser engine's do. Whatever the page loads from elsewhere has to agree: OpenFreeMap's CORS header does.
+    // as the browser engine's do.
     // A worker's script needs it too, also one from the browser's cache (WebConfig, VENDOR_PATH)
     private static final String REQUIRE_CORP = "require-corp";
     // The page uses no device feature, so none may be asked for, also not by a script that got in somehow
@@ -59,8 +58,8 @@ public class SecurityHeadersFilter extends OncePerRequestFilter {
         return String.join("; ",
                 "default-src 'self'",
                 scriptSources,
-                "connect-src 'self' " + MAP_HOST,
-                "img-src 'self' data: blob: " + MAP_HOST,
+                "connect-src 'self'",
+                "img-src 'self' data: blob:",
                 "worker-src 'self'",
                 "object-src 'none'",
                 "base-uri 'self'",

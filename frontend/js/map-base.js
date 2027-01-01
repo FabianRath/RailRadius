@@ -1,6 +1,6 @@
 // The base map under our data: land, water, borders, countries and cities, and the rail on it, from tiles of our own
-// (#482) whose layers hold only what is drawn here, so none of them needs a filter. The look is OpenFreeMap's "dark"
-// style without its clutter, in the page's colours. DOM-free, so node --test can import it.
+// (#482) whose layers hold only what is drawn here, so none of them needs a filter. A plain base map without clutter,
+// in the page's colours. DOM-free, so node --test can import it.
 import { MAP_GLYPHS_URL } from './config.js';
 import { cssVar } from './util.js';
 
@@ -94,11 +94,16 @@ export function boardStyle({ base, rail }, origin, colorOf) {
         version: 8,
         glyphs: MAP_GLYPHS_URL,
         sources: {
-            [BASE_SOURCE]: { ...tileSource(base, origin), attribution: ATTRIBUTION },
+            [BASE_SOURCE]: baseSource(base, origin),
             ...(rail && { [RAIL_TILES_LAYER]: tileSource(rail, origin) })
         },
         layers: layers.map(layer => ({ ...layer, paint: { ...layer.paint, ...colorsOf(layer.id, colorOf) } }))
     };
+}
+
+/** The MapLibre source of the base map's tiles, with their credit, from the server's TileJSON of them. */
+export function baseSource(tileJson, origin) {
+    return { ...tileSource(tileJson, origin), attribution: ATTRIBUTION };
 }
 
 // MapLibre needs absolute tile URLs and the backend gives site paths; joined as text, since new URL() would escape the

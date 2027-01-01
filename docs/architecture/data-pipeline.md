@@ -65,7 +65,7 @@ After each serve, once the browser data is built, `LandscapeStore` builds the la
 
 **The field:** stations are peaks and tracks ridges, as high as the square root of their trains per day relative to the busiest station, a ridge at 0.75 of a peak with the same trains. Peaks have a sigma of 9 km and ridges of 6 km, and they are joined by a smooth maximum (eighth powers), so a row of close stops doesn't pile up. The water is flat (#371): it and the first cell of land are at 0, from where the land rises to its full height over 2 km (`COAST_KM`). Around a station the height falls off over the same 2 km instead, so one at the coast keeps its peak, and its own cell counts as land even in the water (a quay or pier). Tracks across the sea lie flat on it.
 
-**Water:** `water-mask.bin` (`scripts/water-mask.mjs`, with `scripts/lib/water-tiles.mjs`, on OpenFreeMap's z6 tiles over 34.5 to 73.5° N, 13° W to 42° E, cells of 1/32768 in Mercator units, about 0.7 km) is read at each build; every sample takes the nearest cell's bit, land outside the mask. Gzipped, then little-endian: format 1, width, height (int32), left, top, cell (float64), one bit per cell, row by row, the lowest bit first, 1 for water. The mask's script reads the `water` layer of the map's own tiles, so the flat water ends at the coast the map draws: the sea (`ocean`) and lakes of 50 km² or more, measured on the mask's grid as the tiles cut lakes apart; smaller lakes and rivers follow the terrain.
+**Water:** `water-mask.bin` (`scripts/water-mask.mjs`, with `scripts/lib/water-tiles.mjs`, on the z6 tiles of the base map's world file over 34.5 to 73.5° N, 13° W to 42° E, cells of 1/32768 in Mercator units, about 0.7 km) is read at each build; every sample takes the nearest cell's bit, land outside the mask. Gzipped, then little-endian: format 1, width, height (int32), left, top, cell (float64), one bit per cell, row by row, the lowest bit first, 1 for water. The mask's script reads the `water` layer of the tiles the landscape draws ([below](#the-base-maps-tiles-479)), so the flat water ends at the coast the map draws: the sea and the lakes. That layer does not say which is which, so any water of under 50 km² follows the terrain, measured on the mask's grid as the tiles cut lakes apart, as do rivers (`river_pond`). The script refuses a file that does not reach over the whole box, such as the dev area's or the small one.
 
 **Heights** (`/api/landscape/<version>.bin`, both sizes), little-endian, a header of 56 bytes:
 
@@ -112,7 +112,7 @@ A `.bin` file is the 3-byte lengths of its first two parts, the parts, and the C
 
 ## The base map's tiles (#479)
 
-`scripts/base-tiles.sh` builds the base map the search page draws (#482), and the landscape page will (#483), in place of OpenFreeMap's: `data/base-tiles.pmtiles`, zoom 0 to 14. Planetiler runs its OpenMapTiles profile, the one OpenFreeMap runs, with `scripts/base-tiles/BaseMapTiles.java` around it, which leaves out what no page draws.
+`scripts/base-tiles.sh` builds the base map the search page (#482) and the landscape page (#483) draw: `data/base-tiles.pmtiles`, zoom 0 to 14. Planetiler runs its OpenMapTiles profile with `scripts/base-tiles/BaseMapTiles.java` around it, which leaves out what no page draws.
 
 **The file's contract with server and page:**
 - PMTiles v3: tiles are Mapbox Vector Tiles of extent 4096 compressed with **brotli** (header's tile compression 3), directories gzipped, a root directory in the first 16 KB and one level of leaf directories. The same bytes (open sea) are stored once.
@@ -132,7 +132,7 @@ A `.bin` file is the 3-byte lengths of its first two parts, the parts, and the C
 | `city`, `city_large` | point | cities of rank over 3, and of rank 3 and less (up to zoom 11) |
 | `country_minor`, `country_major` | point | countries of rank 2 and more, and of rank 1 and less (up to zoom 5) |
 
-Only the four label layers have an attribute, `name`: the text shown (Latin letters, English where the place has it). The order of the features in a tile is OpenFreeMap's, which decides which of two colliding labels is drawn.
+Only the four label layers have an attribute, `name`: the text shown (Latin letters, English where the place has it). The order of the features in a tile is the profile's, which decides which of two colliding labels is drawn.
 
 **The build:**
 - **Input:** `planet.base.osm.pbf` (about 12 GB), which `scripts/rail-extract.sh` writes from the planet with `EXTRACT_BASE_MAP` set; Planetiler's sea polygons and Natural Earth.
@@ -141,7 +141,7 @@ Only the four label layers have an attribute, `name`: the text shown (Latin lett
 - **Water that overlaps or touches is one shape,** first by kind, as the profile does it, which also leaves out what is smaller than Planetiler's smallest feature, and again by layer once the tags are gone. `BaseMapTiles` unites both times with JTS's OverlayNG on the tile's grid, not with Planetiler's `FeatureMerge` (which the profile uses), whose `buffer(0)` fills some holes of perfectly valid polygons and so drowned islands. `base-tiles-test.sh` checks it where a build has fetched Planetiler.
 - **Joining** (`join.mjs`, 2 threads): each tile from the area that holds its zoom 6 tile, written by rising tile ID, the index to a file beside it, so memory does not grow with the tiles.
 - **Checks before the file gets its name:** every area is there (else its tiles are named); 2,000 tiles read back through the index are the areas' own; and no hole in the sea (`check.mjs`): a missing tile must not have water on half or more of its quarter of the tile above. That tile is checked against its own parent, so a missing sea is found at any level; the message names the coarsest tiles missing, not all below them. Missing water within a tile that is there is not looked for.
-- `compare.mjs` compares a file with stored OpenFreeMap tiles (not part of the build).
+- `compare.mjs` compares a file with stored tiles of the whole OpenMapTiles schema (not part of the build).
 
 ## The whole network's layout (#488, #490)
 

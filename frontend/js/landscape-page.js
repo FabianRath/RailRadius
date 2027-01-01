@@ -1,12 +1,13 @@
 // The landscape page (#465): Europe as a relief in which stations are peaks and tracks are ridges, as high as their
 // trains per day, from the files the server built ahead (#464). The coarse heights are shown first, then the full ones
 // take their place.
-import { fetchLandscapeStations, fetchStation } from './api.js';
+import { fetchLandscapeStations, fetchStation, fetchTiles } from './api.js';
 import { LEVELS, heightScale, nearestStation } from './landscape-field.js';
 import { parseLandscape, reliefBounds, stationLabel, trainsText } from './landscape-page-rules.js';
 import { heightTileOf, landscapeStyle, stationData, trackData } from './landscape-style.js';
 import { createLandscapeMap, landscapeColours, reliefColours } from './map-landscape.js';
 import { loadMapLibrary } from './map-loading.js';
+import { baseSource } from './map-base.js';
 import { linkedIndex, queryOfStation, stationOfAddress } from './graph-page-rules.js';
 import { pageAddress, setPageQuery } from './page-address.js';
 import { queryOf } from './pages.js';
@@ -39,6 +40,8 @@ let view = null;
 let canvas = null;
 let shownWidth = 0;
 let library = null;
+// The base map's TileJSON, or null without it
+let baseTiles = null;
 let stations = [];
 let stretches = [];
 let field = null;
@@ -72,6 +75,7 @@ export async function initLandscapePage(pending, names, stationId = null) {
         showMessage(t(await isUpdatingTimetables() ? 'landscape.updating' : reason));
         return;
     }
+    baseTiles = fetchTiles('base');
     library = loadMapLibrary();
     // Caught where it is awaited, with the first relief
     library.catch(() => {});
@@ -152,6 +156,7 @@ function createView(grid) {
         showMessage(t('landscape.noWebGl'));
         return;
     }
+    baseTiles.then(tiles => tiles && view.addBaseMap(baseSource(tiles, location.origin)));
     showMessage(stationsFailed ? t('landscape.stationsFailed') : '');
     heightInput.disabled = false;
     wholeButton.disabled = false;

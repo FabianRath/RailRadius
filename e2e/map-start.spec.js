@@ -79,6 +79,11 @@ async function tilesOfView(page, [southWest, northEast]) {
         .flatMap(x => range((south + north) / 2, height / 2 / world).map(y => `${z}/${x}/${y}`));
 }
 
+/** The requests that leave the page's own server. */
+function elsewhere(asked, host) {
+    return asked.filter(url => url.protocol.startsWith('http') && url.host !== host).map(String);
+}
+
 function tilesAsked(asked) {
     return asked.flatMap(url => url.pathname.match(/^\/tiles\/base\/\w+\/(\d+\/\d+\/\d+)\.pbf$/)?.[1] ?? []);
 }
@@ -117,7 +122,34 @@ test('the search page asks no other host for anything', async ({ page }) => {
 
     expect(tilesAsked(asked)).not.toEqual([]);
     const { host } = new URL(page.url());
-    expect(asked.filter(url => url.protocol.startsWith('http') && url.host !== host).map(String)).toEqual([]);
+    expect(elsewhere(asked, host)).toEqual([]);
+});
+
+// What each page shows once it is there: its map of our own tiles, its stations on the relief, its graph
+const PAGES = [
+    ['/', page => expectMap(page)],
+    ['/landscape', async (page, asked) => {
+        await expect(page.locator('#landscapeStation')).toBeEnabled({ timeout: 30_000 });
+        await expect.poll(() => tilesAsked(asked)).not.toEqual([]);
+        await expect(page.locator('.maplibregl-ctrl-attrib')).toContainText('OpenStreetMap');
+    }],
+    ['/graph', page => expect(page.locator('#graphCaption strong')).not.toBeEmpty()]
+];
+
+test('with every other host blocked, all three pages work', async ({ page, baseURL }) => {
+    const { host } = new URL(baseURL);
+    await page.context().route(url => url.host !== host, route => route.abort());
+    // A server that has just started still builds the landscape's files (404)
+    await expect.poll(async () => (await page.request.get('/api/landscape')).status(), { timeout: 60_000 }).toBe(200);
+    const asked = watchRequests(page);
+
+    for (const [path, expectPage] of PAGES) {
+        asked.length = 0;
+        await page.goto(path);
+        await expectPage(page, asked);
+        await page.waitForLoadState('networkidle');
+        expect(elsewhere(asked, host), path).toEqual([]);
+    }
 });
 
 test('zoomed in beyond the tiles the server has, the map stretches its last ones', async ({ page }) => {

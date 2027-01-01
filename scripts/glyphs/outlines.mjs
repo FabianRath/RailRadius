@@ -1,4 +1,4 @@
-// Reads the outlines of a TrueType font as FreeType gives them to fontnik, the tool that made OpenFreeMap's glyph
+// Reads the outlines of a TrueType font as FreeType gives them to fontnik, the tool that makes MapLibre's usual glyph
 // files: at 24 px, in 1/64 px, whole numbers.
 const PIXELS = 24;
 const ON_CURVE = 1;

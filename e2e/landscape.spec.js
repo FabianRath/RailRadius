@@ -1,12 +1,13 @@
 // The landscape page (#465) on the mini profile, whose stations in Europe give it a small terrain.
 import { expect, test } from '@playwright/test';
+import { BASE_MAP_URL, holdBack } from './helpers.js';
 
 // Busy enough in gtfs-mini, and far from every other station
 const NAME = 'Germany Cologne';
 const ID = 'germany:GK';
 const INFO_PATH = '/api/landscape';
-// The search's map layers, engine, data and searches, and the graph's modules besides the address it shares
-const OTHER_PAGES = /^\/(engine|tiles)\/|engine-worker|network-graph-canvas|graph-page\.js|^\/api\/(graph|browser-data|reachability|station-labels)/;
+// The search's rail tiles, station names, engine, data and searches, and the graph's modules besides the address it shares
+const OTHER_PAGES = /^\/(engine|tiles\/(rail|names))\/|engine-worker|network-graph-canvas|graph-page\.js|^\/api\/(graph|browser-data|reachability|station-labels)/;
 
 // A server that has just started still builds the files (404)
 test.beforeAll(async ({ request }) => {
@@ -83,6 +84,41 @@ test('an unknown station is said to have no mountain', async ({ page }) => {
 
     await expect(page.locator('#landscapeMessage')).toContainText('has no mountain here');
     await expect(page.locator('.station-hover')).toBeHidden();
+});
+
+test('the relief does not wait for the base map, which joins it when its answer comes', async ({ page }) => {
+    const tiles = [];
+    page.on('request', request => {
+        if (/^\/tiles\/base\/.+\.pbf$/.test(new URL(request.url()).pathname)) tiles.push(request.url());
+    });
+    const answer = await holdBack(page, BASE_MAP_URL);
+    const credit = page.locator('.maplibregl-ctrl-attrib');
+
+    await openLandscape(page);
+    await expect(credit).not.toContainText('OpenStreetMap');
+    expect(tiles).toEqual([]);
+
+    await answer();
+
+    await expect(credit).toContainText('OpenStreetMap');
+    await expect.poll(() => tiles.length).toBeGreaterThan(0);
+});
+
+test('without the base map, or one of its tiles, the relief and its stations still work', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.route(BASE_MAP_URL, route => route.abort());
+    await openLandscape(page, `/landscape?from=${ID}`);
+    await expect(page.locator('.station-hover')).toContainText(NAME);
+    await expect(page.locator('#landscapeMessage')).toBeHidden();
+    await page.locator('#themeToggle').click();
+
+    await page.unroute(BASE_MAP_URL);
+    await page.route('**/tiles/base/*/**', route => route.fulfill({ status: 500 }));
+    await openLandscape(page, `/landscape?from=${ID}`);
+    await expect(page.locator('.station-hover')).toContainText(NAME);
+
+    expect(errors).toEqual([]);
 });
 
 test('without the files the page says so', async ({ page }) => {

@@ -3,7 +3,9 @@ import { addProtocol, Map, NavigationControl } from './map-loading.js';
 import { addHoverLabel, POPUP_MAX_WIDTH } from './map-popups.js';
 import { retryLettersOnMove } from './map-glyphs.js';
 import { LEVELS } from './landscape-field.js';
-import { exaggerationAt, HEIGHT_SOURCE, LANDSCAPE_PROTOCOL, reliefSource } from './landscape-style.js';
+import {
+    BASE_SOURCE, baseLayers, exaggerationAt, HEIGHT_SOURCE, LANDSCAPE_PROTOCOL, reliefSource, WATER_LAYERS,
+} from './landscape-style.js';
 import { cssVar, hexToRgb } from './util.js';
 
 const LANDSCAPE_MAX_ZOOM = 11;
@@ -78,6 +80,13 @@ export function createLandscapeMap(container, {
             };
             landscape.on('render', check);
         },
+        /** Draws water and borders, from a source of the base map's tiles. */
+        addBaseMap(source) {
+            whenStyled(landscape, () => {
+                landscape.addSource(BASE_SOURCE, source);
+                for (const [layer, under] of baseLayers(landscapeColours())) landscape.addLayer(layer, under);
+            });
+        },
         setData(source, data) {
             whenStyled(landscape, () => landscape.getSource(source).setData(data));
         },
@@ -90,8 +99,9 @@ export function createLandscapeMap(container, {
                 const coarse = relief;
                 relief = 'relief-full';
                 landscape.addSource(relief, reliefSource(canvas, bounds));
+                const order = landscape.getLayersOrder();
                 landscape.addLayer({ id: relief, type: 'raster', source: relief,
-                    paint: { 'raster-fade-duration': 0 } }, 'water');
+                    paint: { 'raster-fade-duration': 0 } }, order[order.indexOf(coarse) + 1]);
                 // Reloads the height tiles in view while the old ones stay
                 landscape.refreshTiles(HEIGHT_SOURCE);
                 landscape.once('idle', () => {
@@ -120,9 +130,12 @@ function whenStyled(landscape, change) {
 
 function applyColours(landscape, colours) {
     landscape.setPaintProperty('land', 'background-color', colours.land);
-    landscape.setPaintProperty('water', 'fill-color', colours.water);
     landscape.setPaintProperty('tracks', 'line-color', colours.rail);
-    landscape.setPaintProperty('borders', 'line-color', colours.border);
+    // Absent while the base map has not come
+    if (landscape.getLayer('borders')) {
+        for (const water of WATER_LAYERS) landscape.setPaintProperty(water, 'fill-color', colours.water);
+        landscape.setPaintProperty('borders', 'line-color', colours.border);
+    }
     landscape.setPaintProperty('names', 'text-color', colours.label);
     landscape.setPaintProperty('names', 'text-halo-color', colours.labelHalo);
     landscape.setSky({ ...landscape.getSky(), 'sky-color': colours.sky, 'horizon-color': colours.horizon,

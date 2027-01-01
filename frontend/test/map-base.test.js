@@ -34,7 +34,6 @@ test('the tiles come from the page\'s own origin, with their zoom levels and bou
     assert.deepEqual(base.tiles, [`${ORIGIN}/tiles/base/abc/{z}/{x}/{y}.pbf`]);
     assert.deepEqual([base.minzoom, base.maxzoom, base.bounds], [0, 14, BASE.bounds]);
     assert.match(base.attribution, /&copy; OpenMapTiles.*Data from.*OpenStreetMap/);
-    assert.doesNotMatch(base.attribution, /OpenFreeMap/);
     assert.deepEqual(rail.tiles, [`${ORIGIN}/tiles/rail/def/{z}/{x}/{y}.pbf`]);
 });
 

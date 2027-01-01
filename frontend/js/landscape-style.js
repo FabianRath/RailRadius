@@ -1,10 +1,13 @@
-// The landscape's MapLibre style (#349, #465): the painted relief draped over the height tiles, with water, borders,
-// tracks and station names from the map's tiles on top. DOM-free, so node --test can import it.
-import { MAP_GLYPHS_URL, MAP_TILES_URL } from './config.js';
+// The landscape's MapLibre style (#349, #465): the painted relief draped over the height tiles, with water and borders
+// from the base map's tiles, tracks and station names on top. DOM-free, so node --test can import it.
+import { MAP_GLYPHS_URL } from './config.js';
 import { TILE_SIZE } from './landscape-field.js';
 
 export const LANDSCAPE_PROTOCOL = 'landscape';
 export const HEIGHT_SOURCE = 'heights';
+export const BASE_SOURCE = 'base';
+// The base map's two layers of water, apart for the terrain's sake (only the sea and lakes lie flat), drawn alike
+export const WATER_LAYERS = ['water', 'river_pond'];
 // Height tiles hold no more detail than the grid's cells of about 1 km
 const HEIGHT_MAX_ZOOM = 9;
 const RELIEF_EXAGGERATION = 2.6;
@@ -47,8 +50,23 @@ export function stationData(stations, heightOf) {
 }
 
 /**
- * relief: a canvas covering bounds; colours by name: land, water, rail, … The tracks and stations follow later, as
- * trackData and stationData.
+ * The layers of the base map's tiles, which join the style once BASE_SOURCE is there, so that the relief does not wait
+ * for it: each as [layer, the id of the layer it goes under].
+ */
+export function baseLayers(colours) {
+    const layer = (id, type, sourceLayer, paint) =>
+        ({ id, type, source: BASE_SOURCE, 'source-layer': sourceLayer, paint });
+    return [
+        ...WATER_LAYERS.map(id =>
+            [layer(id, 'fill', id, { 'fill-color': colours.water, 'fill-opacity': WATER_OPACITY }), 'tracks']),
+        [layer('borders', 'line', 'country',
+            { 'line-color': colours.border, 'line-width': 1.6, 'line-dasharray': [4, 2] }), 'names'],
+    ];
+}
+
+/**
+ * relief: a canvas covering bounds; colours by name: land, water, rail, … The base map follows later, as baseLayers,
+ * and so do the tracks and stations, as trackData and stationData.
  */
 export function landscapeStyle({ bounds, relief, colours }) {
     return {
@@ -57,7 +75,6 @@ export function landscapeStyle({ bounds, relief, colours }) {
         sky: { 'sky-color': colours.sky, 'horizon-color': colours.horizon, 'fog-color': colours.horizon,
             'sky-horizon-blend': 0.6 },
         sources: {
-            base: { type: 'vector', url: MAP_TILES_URL },
             [HEIGHT_SOURCE]: { type: 'raster-dem', tiles: [`${LANDSCAPE_PROTOCOL}://{z}/{x}/{y}`], tileSize: TILE_SIZE,
                 maxzoom: HEIGHT_MAX_ZOOM, encoding: 'terrarium' },
             relief: reliefSource(relief, bounds),
@@ -67,14 +84,9 @@ export function landscapeStyle({ bounds, relief, colours }) {
         layers: [
             { id: 'land', type: 'background', paint: { 'background-color': colours.land } },
             { id: 'relief', type: 'raster', source: 'relief', paint: { 'raster-fade-duration': 0 } },
-            { id: 'water', type: 'fill', source: 'base', 'source-layer': 'water',
-                paint: { 'fill-color': colours.water, 'fill-opacity': WATER_OPACITY } },
             { id: 'tracks', type: 'line', source: 'tracks',
                 paint: { 'line-color': colours.rail, 'line-opacity': 0.55,
                     'line-width': ['interpolate', ['linear'], ['get', 'height'], 0, 0.4, 1, 2.2] } },
-            { id: 'borders', type: 'line', source: 'base', 'source-layer': 'boundary',
-                filter: ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1]],
-                paint: { 'line-color': colours.border, 'line-width': 1.6, 'line-dasharray': [4, 2] } },
             { id: 'names', type: 'symbol', source: 'stations',
                 filter: ['>=', ['get', 'aloneKm'], ['step', ['zoom'], ...NAMED_FROM_KM]],
                 layout: {

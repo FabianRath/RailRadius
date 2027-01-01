@@ -84,7 +84,7 @@ The timetables come from national rail operators, transport ministries and open-
 
 The feeds keep their own licences (mostly CC BY 4.0, CC0 or ODbL). The code licence below does not apply to them.
 
-Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors ([ODbL](https://opendatacommons.org/licenses/odbl/1-0/)). The base map's tiles are built with the rules of [OpenMapTiles](https://www.openmaptiles.org/) (schema CC BY 4.0, code BSD) by `scripts/base-tiles.sh`; the landscape view still loads tiles from [OpenFreeMap](https://openfreemap.org/). The repository holds a small one of the world to zoom 5, `backend/src/main/resources/map/base-tiles-small.pmtiles`, built from OpenStreetMap and [Natural Earth](https://www.naturalearthdata.com/) (public domain).
+Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors ([ODbL](https://opendatacommons.org/licenses/odbl/1-0/)). The base map's tiles are built with the rules of [OpenMapTiles](https://www.openmaptiles.org/) (schema CC BY 4.0, code BSD) by `scripts/base-tiles.sh`. The repository holds a small one of the world to zoom 5, `backend/src/main/resources/map/base-tiles-small.pmtiles`, built from OpenStreetMap and [Natural Earth](https://www.naturalearthdata.com/) (public domain).
 
 ## Contributing
 
