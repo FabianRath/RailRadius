@@ -5,7 +5,7 @@ import {
     boundsOf, feedColours, fitView, linksByColour, neighbourhood, subgraphEdges,
 } from './network-graph-rules.js';
 import { adjacencyOf, degreesOf } from './network-embedding.js';
-import { GRAPH_COLOURS, drawNames, drawPart } from './network-graph-canvas.js';
+import { GRAPH_COLOURS, drawNames, drawPart, placeNames, readInk } from './network-graph-canvas.js';
 import {
     asksForWhole, clampLinksAway, countryColours, DEFAULT_LINKS_AWAY, MAX_LINKS_AWAY,
     linkedIndex, openingStation, parseGraph, queryOfStation, stationOfAddress, WHOLE_QUERY,
@@ -58,17 +58,31 @@ let worker = null;
 let hovered = -1;
 let size = { width: 0, height: 0 };
 const painter = createPainter(canvas, context, {
-    draw: (target, targetSize, view, hoveredNode) => {
-        const part = { ...shown, view };
-        const visible = drawPart(target, targetSize, part, hoveredNode);
-        return () => drawNames(target, part, hoveredNode, visible, partNode => nameOf(part.nodes[partNode]));
+    draw: () => {
+        drawPart(context, size, colouredPart(), hovered);
+        placedNames()();
     },
     view: () => shown?.view ?? null,
-    hovered: () => hovered,
     size: () => size,
+    hovered: () => hovered,
     whole: () => shown?.centre < 0 ? shown : null,
-    fitted: () => fitted(shown),
+    colouredPart,
+    names: placedNames,
 });
+
+/** The shown part in the theme's colours, as network-graph-canvas draws it. */
+function colouredPart() {
+    return { ...shown, ink: readInk() };
+}
+
+/** Places the shown part's names and answers a function that draws them at its view of that moment. */
+function placedNames() {
+    const hoveredNode = hovered;
+    const part = colouredPart();
+    const names = placeNames(context, size, part, hoveredNode, partNode => nameOf(part.nodes[partNode]));
+    // The view moves in place or is replaced, the colours stay until the next restyle
+    return () => drawNames(context, { ...part, view: shown.view }, hoveredNode, names);
+}
 
 /**
  * `graph` is the pending /api/graph, `names` resolves once station names are set, `homeCountry` the visitor's and

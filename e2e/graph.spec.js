@@ -387,34 +387,60 @@ test.describe('on a phone', () => {
     });
 });
 
-test('what comes into view while the whole network is dragged is there before it is drawn anew', async ({ page }) => {
+/** Whether a station is drawn within a mouse's reach of the point, which is not always on its dot. */
+function drawnAt(canvas, point) {
+    return canvas.evaluate((element, { x, y }) => {
+        const { left, top, width } = element.getBoundingClientRect();
+        const ratio = element.width / width;
+        const around = element.getContext('2d')
+            .getImageData((x - left - 10) * ratio, (y - top - 10) * ratio, 20 * ratio, 20 * ratio).data;
+        return around.some((value, index) => index % 4 === 3 && value === 255);
+    }, point);
+}
+
+test('a worker draws the whole network anew while it is still being dragged', async ({ page }) => {
     await offerLayout(page);
     await page.goto('/graph?view=whole');
     await expect(page.locator('#graphCaption strong')).toHaveText('Whole network');
     const station = await findStation(page, OTHER_NAME);
     const canvas = page.locator('#graphCanvas');
     const box = await canvas.boundingBox();
-    const out = box.x + box.width - station.x + 40;
-    const start = { x: box.x + 20, y: station.y + 60 };
-    // Out of the canvas, and drawn anew there: the last picture no longer has the station
+    // Beyond the canvas and the picture's margin, which is less than the canvas's height
+    const out = box.x + box.width - station.x + box.height;
+    // A corner without a station, which would dim the picture
+    const start = { x: box.x + 20, y: box.y + 20 };
     await page.mouse.move(start.x, start.y);
     await page.mouse.down();
-    await page.mouse.move(start.x + out, start.y, { steps: 4 });
+    await page.mouse.move(start.x + out, start.y, { steps: 8 });
     await page.mouse.up();
-    // Both drawings follow a rest, and neither says when
-    await page.waitForTimeout(800);
+    await expect.poll(() => page.workers().some(worker => worker.url().includes('graph-picture-worker'))).toBe(true);
+    // The picture of this view, which no longer has the station, is not told from outside
+    await page.waitForTimeout(500);
 
-    await page.mouse.move(start.x + out, start.y);
+    // Back in one drag, pressed at the other corner
+    const other = box.x + box.width - 20;
+    await page.mouse.move(other, start.y);
     await page.mouse.down();
-    await page.mouse.move(start.x, start.y, { steps: 4 });
+    await page.mouse.move(other - out, start.y, { steps: 8 });
 
-    // The point is within a mouse's reach of the station, not always on its dot
-    await expect.poll(() => canvas.evaluate((element, { x, y }) => {
-        const { left, top, width } = element.getBoundingClientRect();
-        const ratio = element.width / width;
-        const around = element.getContext('2d')
-            .getImageData((x - left - 10) * ratio, (y - top - 10) * ratio, 20 * ratio, 20 * ratio).data;
-        return Math.max(...around.filter((_, index) => index % 4 === 3));
-    }, station)).toBe(255);
+    await expect.poll(() => drawnAt(canvas, station)).toBe(true);
     await page.mouse.up();
+});
+
+test('where no worker can draw on a canvas, the picture of the whole network follows a drag', async ({ page }) => {
+    await page.addInitScript(() => { delete window.OffscreenCanvas; });
+    await offerLayout(page);
+    await page.goto('/graph?view=whole');
+    await expect(page.locator('#graphCaption strong')).toHaveText('Whole network');
+    const station = await findStation(page, OTHER_NAME);
+    const box = await page.locator('#graphCanvas').boundingBox();
+
+    // From a corner without a station, which would dim the picture
+    await page.mouse.move(box.x + 20, box.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 80, box.y + 20, { steps: 4 });
+
+    await expect.poll(() => drawnAt(page.locator('#graphCanvas'), { x: station.x + 60, y: station.y })).toBe(true);
+    await page.mouse.up();
+    expect(page.workers().filter(worker => worker.url().includes('graph-picture-worker'))).toEqual([]);
 });
