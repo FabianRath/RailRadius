@@ -80,7 +80,7 @@ export function pictureRatio(width, height, pixelRatio) {
  * so one drawn ahead (`led`) is drawn again.
  */
 export function needsPicture(asked, now, margin, held) {
-    if (!asked || asked.hovered !== now.hovered || asked.width !== now.width || asked.height !== now.height) return true;
+    if (!asked || ['hovered', 'width', 'height'].some(key => asked[key] !== now[key])) return true;
     const stretch = now.view.scale / asked.view.scale;
     const moved = Math.max(Math.abs(now.view.offsetX - asked.view.offsetX),
         Math.abs(now.view.offsetY - asked.view.offsetY));

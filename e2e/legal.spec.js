@@ -32,7 +32,9 @@ for (const path of PAGE_PATHS) {
     });
 }
 
-for (const [locale, name] of [['en-GB', 'About, legal notice and privacy'], ['de-DE', 'Info, Impressum und Datenschutz']]) {
+for (const [locale, name] of [
+    ['en-GB', 'About, legal notice and privacy'], ['de-DE', 'Info, Impressum und Datenschutz']
+]) {
     test.describe(`in ${locale}`, () => {
         test.use({ locale });
 
