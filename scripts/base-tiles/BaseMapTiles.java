@@ -3,28 +3,38 @@ import com.onthegomap.planetiler.FeatureMerge;
 import com.onthegomap.planetiler.Planetiler;
 import com.onthegomap.planetiler.VectorTile;
 import com.onthegomap.planetiler.config.Arguments;
+import com.onthegomap.planetiler.config.PlanetilerConfig;
 import com.onthegomap.planetiler.geo.GeometryException;
 import com.onthegomap.planetiler.geo.TileCoord;
 import com.onthegomap.planetiler.reader.SourceFeature;
+import org.locationtech.jts.algorithm.Area;
 import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
+import org.locationtech.jts.geom.GeometryFactory;
+import org.locationtech.jts.geom.Polygon;
+import org.locationtech.jts.geom.PrecisionModel;
+import org.locationtech.jts.geom.TopologyException;
+import org.locationtech.jts.geom.util.PolygonExtracter;
+import org.locationtech.jts.operation.overlayng.UnaryUnionNG;
 import org.openmaptiles.OpenMapTilesProfile;
 import org.openmaptiles.generated.OpenMapTilesSchema;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * The base map under RailRadius (#479): Planetiler's OpenMapTiles profile, cut down to what the pages draw. The
- * geometry is the profile's own; here features that no page shows are left out, and each kept one is filed in a layer
- * that says what its attributes said, as the pages draw layers without filters (#482, #483). The names of the layers
- * and their one attribute are a contract with the page: docs/architecture/data-pipeline.md. Run from source by
- * scripts/base-tiles.sh, with Planetiler's jar on the class path.
+ * geometry is the profile's own, but for the joining of water; here features that no page shows are left out, and each
+ * kept one is filed in a layer that says what its attributes said, as the pages draw layers without filters (#482,
+ * #483). The names of the layers and their one attribute are a contract with the page:
+ * docs/architecture/data-pipeline.md. Run from source by scripts/base-tiles.sh, with Planetiler's jar on the class path.
  */
 public final class BaseMapTiles extends OpenMapTilesProfile {
 
@@ -33,6 +43,9 @@ public final class BaseMapTiles extends OpenMapTilesProfile {
     private static final int FIRST_OSM_SEA_ZOOM = 6;
     private static final int LARGE_CITY_RANK = 3, MAJOR_COUNTRY_RANK = 1;
     private static final int NO_SIMPLIFICATION = -1;
+    // A tile's grid: 4096 steps on its 256
+    private static final PrecisionModel TILE_GRID = new PrecisionModel(16);
+    private static final GeometryFactory SHAPES = new GeometryFactory();
     // Of a tile's 256. Lines are at most 3 px wide with their blur up to z7, on closer levels up to 9
     private static final double AREA_BUFFER_PX = 0.5, FAR_LINE_BUFFER_PX = 1.5, NEAR_LINE_BUFFER_PX = 4;
     private static final int LAST_FAR_ZOOM = 7;
@@ -46,8 +59,11 @@ public final class BaseMapTiles extends OpenMapTilesProfile {
     private static final List<String> BORDER_LAYERS = List.of("country", "country_sea");
     private static final Set<String> RANKED_PLACES = Set.of("town", "village");
 
+    private final PlanetilerConfig config;
+
     private BaseMapTiles(Planetiler runner) {
         super(runner);
+        config = runner.config();
     }
 
     public static void main(String[] args) throws Exception {
@@ -122,7 +138,10 @@ public final class BaseMapTiles extends OpenMapTilesProfile {
         Map<String, List<VectorTile.Feature>> drawn = new HashMap<>();
         for (var layer : layers.entrySet()) {
             // Planetiler asks for the whole tile before the single layers, but the profile's own joining comes first
-            for (VectorTile.Feature feature : super.postProcessLayerFeatures(layer.getKey(), tile.z(), layer.getValue())) {
+            List<VectorTile.Feature> features = layer.getKey().equals("water")
+                    ? joinedByKind(layer.getValue(), config.minFeatureSize(tile.z()))
+                    : super.postProcessLayerFeatures(layer.getKey(), tile.z(), layer.getValue());
+            for (VectorTile.Feature feature : features) {
                 if (feature == null) continue;
                 String name = drawnLayer(feature, tile.z());
                 // A label is drawn by the tile its point lies in; the copies in the tiles around are only dropped there.
@@ -135,7 +154,9 @@ public final class BaseMapTiles extends OpenMapTilesProfile {
             }
         }
         // Without their tags, water areas that touch and river pieces that meet are one
-        for (String water : WATER_LAYERS) drawn.computeIfPresent(water, (n, areas) -> joined(areas));
+        for (String water : WATER_LAYERS) {
+            drawn.computeIfPresent(water, (n, areas) -> areas.size() < 2 ? areas : joined(areas, 0));
+        }
         for (String areas : AREA_LAYERS) {
             drawn.computeIfPresent(areas, (n, features) -> features.stream().map(BaseMapTiles::narrowEdge)
                     .filter(Objects::nonNull).toList());
@@ -173,12 +194,33 @@ public final class BaseMapTiles extends OpenMapTilesProfile {
         }
     }
 
-    private static List<VectorTile.Feature> joined(List<VectorTile.Feature> areas) {
-        if (areas.size() < 2) return areas;
+    /** The profile's joining of water, which also leaves out what is too small, through joined() for the reason there. */
+    private static List<VectorTile.Feature> joinedByKind(List<VectorTile.Feature> water, double minArea) {
+        if (water.size() < 2) return water;
+        return water.stream()
+                .collect(Collectors.groupingBy(VectorTile.Feature::tags, LinkedHashMap::new, Collectors.toList()))
+                .values().stream().flatMap(alike -> joined(alike, minArea).stream()).toList();
+    }
+
+    /**
+     * One area of all that overlap or touch, without the parts whose outer ring is no larger than minArea. Not by
+     * Planetiler's FeatureMerge: its buffer(0) fills some holes of perfectly valid polygons, which drowned islands.
+     */
+    private static List<VectorTile.Feature> joined(List<VectorTile.Feature> areas, double minArea) {
         try {
-            // 0: the profile has left out what is too small; asking again would take narrow lakes away
-            return FeatureMerge.mergeOverlappingPolygons(areas, 0);
-        } catch (GeometryException e) {
+            List<Geometry> shapes = new ArrayList<>(areas.size());
+            for (VectorTile.Feature area : areas) shapes.add(area.geometry().decode());
+            Geometry union = UnaryUnionNG.union(SHAPES.buildGeometry(shapes), TILE_GRID);
+            List<Polygon> kept = new ArrayList<>();
+            for (Object part : PolygonExtracter.getPolygons(union)) {
+                Polygon polygon = (Polygon) part;
+                if (Area.ofRing(polygon.getExteriorRing().getCoordinateSequence()) > minArea) kept.add(polygon);
+            }
+            if (kept.isEmpty()) return List.of();
+            // A tile's outer rings run against JTS's normal form. Normalized first, as the union hands a part that
+            // meets no other back as it came
+            return List.of(areas.getFirst().copyWithNewGeometry(SHAPES.buildGeometry(kept).norm().reverse()));
+        } catch (GeometryException | TopologyException e) {
             return areas;
         }
     }

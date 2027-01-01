@@ -23,7 +23,7 @@ import java.util.zip.GZIPInputStream;
 /**
  * A PMTiles v3 archive (#173, https://github.com/protomaps/PMTiles/blob/main/spec/v3/spec.md): its header and root
  * directory, and the leaf directories as they are asked for, of which the last used stay in a bounded cache (#482: the
- * world's base map has some 25 million entries, too many to hold). The tile bytes stay in the file and are read per
+ * world's base map has some 30 million entries, too many to hold). The tile bytes stay in the file and are read per
  * tile. Every read goes through a {@link Source} of the same bytes, which the caller opens.
  */
 final class PmTiles {

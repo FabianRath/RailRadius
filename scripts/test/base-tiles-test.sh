@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Checks scripts/base-tiles.sh (#479) with Planetiler and osmium stubbed out: that it stops before the first long step
 # when something is missing, goes on where it stopped, and puts the world's file in place only when every area is there.
-# The joining and the hole check have their own tests (base-tiles-join-test.mjs). Needs Node.
+# The joining of the parts and the hole check have their own tests (base-tiles-join-test.mjs). Needs Node. With Java 25
+# and the Planetiler jar a build has downloaded, it also checks that joining water keeps its islands.
 # Usage: scripts/test/base-tiles-test.sh
 source "$(dirname "$0")/lib.sh"
 command -v node > /dev/null || fail "Node is needed"
@@ -93,4 +94,16 @@ run small --sources "$sources" || fail "small failed: $(cat "$dir/out")"
 cp "$repo/backend/data/base-tiles-small.pmtiles" "$dir/small"
 run small --sources "$sources" || fail "small failed again: $(cat "$dir/out")"
 cmp -s "$repo/backend/data/base-tiles-small.pmtiles" "$dir/small" || fail "the small file differs on a second build"
+# In the Java of the profile, which needs Planetiler itself: skipped where no build has fetched it, as in CI
+jar=${RAIL_TILES_WORK:-backend/data/osm-rail}/planetiler-0.10.2.jar
+if [[ -f "$jar" ]] && java -version 2>&1 | grep -q 'version "25'; then
+  jar=$(native "$jar") classes=$(native "$dir/classes") between=:
+  [[ "$jar" != ?:* ]] || between=';'
+  javac -nowarn -cp "$jar" -d "$classes" scripts/base-tiles/BaseMapTiles.java scripts/base-tiles/EdgeCut.java \
+    > "$dir/out" 2>&1 || fail "the profile does not compile: $(cat "$dir/out")"
+  java -cp "$classes$between$jar" scripts/test/base-tiles-joined.java > "$dir/out" 2>&1 \
+    || fail "the joining of water: $(cat "$dir/out")"
+else
+  echo "base-tiles: no Planetiler jar with Java 25, the joining of water is not checked"
+fi
 echo "base-tiles: OK"
