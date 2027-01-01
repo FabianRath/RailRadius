@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    backdropServes, boundsOf, feedColours, findStations, labelCandidates, fitView, labelledNodes, linksByColour,
-    movedPicture, nearestNode, neighbourhood, subgraphEdges, uncrowdedLabels, zoomAt,
+    ledView, needsPicture, pictureMargin, pictureRatio, boundsOf, feedColours, findStations, labelCandidates,
+    fitView, labelledNodes, linksByColour, movedPicture, nearestNode, neighbourhood, subgraphEdges, uncrowdedLabels,
+    zoomAt,
 } from '../js/network-graph-rules.js';
 
 test('fitted view puts the layout inside the padded canvas', () => {
@@ -141,12 +142,35 @@ test('with a clearance a label also gives way to one it only comes close to', ()
     assert.deepEqual(uncrowdedLabels(boxes, 20), [0, 1]);
 });
 
-test('the whole network\'s backdrop serves its part until the part is fitted much larger', () => {
-    const part = {};
-    const kept = { of: part, fitScale: 0.1 };
+test('the picture\'s margin is half the shorter side, in whole device pixels, and its pixels are capped', () => {
+    assert.equal(pictureMargin({ width: 384, height: 443 }, 2.625), 192);
+    assert.equal(pictureMargin({ width: 383, height: 443 }, 2) * 2, 383);
+    assert.equal(pictureRatio(768, 827, 2.625), 2.625);
+    assert.ok(Math.abs(3000 * 2000 * pictureRatio(3000, 2000, 2) ** 2 - 6e6) < 1);
+});
 
-    assert.equal(backdropServes(kept, part, 0.1), true);
-    assert.equal(backdropServes(kept, part, 0.05), true);
-    assert.equal(backdropServes(kept, part, 0.2), false);
-    assert.equal(backdropServes(kept, {}, 0.1), false);
+test('a held view keeps its picture through small moves and zooms, a resting one wants it exact', () => {
+    const view = { scale: 1, offsetX: 0, offsetY: 0 };
+    const asked = { view, hovered: -1, width: 400, height: 500 };
+    const at = change => ({ ...asked, view: { ...view, ...change } });
+
+    assert.equal(needsPicture(null, asked, 200, true), true);
+    assert.equal(needsPicture(asked, at({ offsetX: 40, scale: 1.1 }), 200, true), false);
+    assert.equal(needsPicture(asked, at({ offsetY: -60 }), 200, true), true);
+    assert.equal(needsPicture(asked, at({ scale: 1.3 }), 200, true), true);
+    assert.equal(needsPicture(asked, at({ scale: 0.8 }), 200, true), true);
+    assert.equal(needsPicture(asked, asked, 200, false), false);
+    assert.equal(needsPicture({ ...asked, led: true }, asked, 200, false), true);
+    assert.equal(needsPicture(asked, at({ offsetX: 1 }), 200, false), true);
+    assert.equal(needsPicture(asked, { ...asked, hovered: 3 }, 200, true), true);
+    assert.equal(needsPicture(asked, { ...asked, width: 401 }, 200, true), true);
+});
+
+test('a pan\'s picture is drawn ahead of it, by at most half the margin, and a zoom\'s is not', () => {
+    const before = { scale: 1, offsetX: 0, offsetY: 0 };
+
+    assert.deepEqual(ledView({ scale: 1, offsetX: 30, offsetY: -500 }, before, 200),
+        { scale: 1, offsetX: 60, offsetY: -600 });
+    const zoomed = { scale: 2, offsetX: 30, offsetY: 5 };
+    assert.deepEqual(ledView(zoomed, before, 200), zoomed);
 });

@@ -1,57 +1,48 @@
-// Schedules the graph page's drawings, one a frame. While the whole network is panned or zoomed, the picture of its
-// last drawing is moved and scaled instead (#489): drawing it anew takes a phone too long, also without its links.
-// Under it lies a second picture, of the whole network as fitted, which fills what that one leaves free (#538).
-import { DIMMED_ALPHA } from './network-graph-canvas.js';
-import { backdropServes, movedPicture } from './network-graph-rules.js';
+// Schedules the graph page's drawings, one a frame. The whole network takes too long to draw at each move (#489), so a
+// worker draws it, with a margin around the canvas, and the page moves its last picture and draws the names (#538).
+// Where no worker can draw on a canvas, the picture of the last drawing is moved and scaled instead, and the network
+// drawn anew once it rests.
+import { ledView, movedPicture, needsPicture, pictureMargin, pictureRatio } from './network-graph-rules.js';
 
-// The network is drawn anew once it has rested this long, with no finger or button down
+// Without the worker, the network is drawn anew once it has rested this long, with no finger or button down
 const SETTLE_MS = 200;
 
 /**
- * `draw(target, size, view, hoveredNode)` paints the shown part's links and stations on a cleared canvas of `size` and
- * answers a function that names them there. `view()` answers the part's view (null without one), `hovered()` the
- * station a mouse is on (-1 for none), `size()` the canvas's size, `whole()` the part if it is the whole network, else
- * null, and `fitted()` its view with all of it in the canvas.
+ * `draw()` paints the shown part with its names on the cleared canvas, `view()` answers its view (null without one),
+ * `size()` the canvas's size and `hovered()` the station a mouse is on (-1 for none). `whole()` answers the part if it
+ * is the whole network, else null, `colouredPart()` it as a worker takes it, with its colours, and `names()` places its
+ * names and answers a function that draws them at the view of that moment.
  */
-export function createPainter(canvas, context, { draw, view, hovered, size, whole, fitted }) {
-    const picture = document.createElement('canvas');
-    // The whole network without names, and what it was drawn from
-    const backdrop = document.createElement('canvas');
-    let kept = null;
-    let keeping = 0;
+export function createPainter(canvas, context, { draw, view, size, hovered, whole, colouredPart, names }) {
+    // Without the worker: the picture of the canvas, and its view, which there is only while the network moves
+    const snapshot = document.createElement('canvas');
+    let snapshotView = null;
+    let drawnView = null;
+    let settling = 0;
+    let offThread = typeof OffscreenCanvas !== 'undefined';
+    // The worker drawing the whole network, its last picture, and the names placed at the last rest
+    let remote = null;
     let pending = false;
     let anew = false;
-    // The views of the last drawing and of the picture, which there is only while the network moves
-    let drawnView = null;
-    // Whether a station the mouse is on dimmed all others in that drawing
-    let drawnDimmed = false;
-    let pictureView = null;
-    let settling = 0;
+    let held = false;
 
     function paint() {
         pending = false;
-        const { width, height } = size();
-        context.clearRect(0, 0, width, height);
-        if (anew || !pictureView) {
-            anew = false;
-            paintAnew();
-            return;
+        const part = whole();
+        // A worker draws one part only, so a picture of another one never shows
+        if (remote && remote.part !== part) forget();
+        context.clearRect(0, 0, size().width, size().height);
+        if (!view()) return;
+        if (part && offThread) {
+            paintRemote(part);
+        } else if (anew || !snapshotView) {
+            snapshotView = null;
+            draw();
+            drawnView = { ...view() };
+        } else {
+            drawMoved(snapshot, snapshotView, size());
         }
-        if (kept && kept.of === whole()) drawAround(movedPicture(pictureView, view(), size()));
-        drawMoved(picture, pictureView, size());
-    }
-
-    /** The backdrop outside `hole` only: links are half transparent, so one picture over the other looks darker. */
-    function drawAround(hole) {
-        context.save();
-        context.beginPath();
-        context.rect(0, 0, size().width, size().height);
-        context.rect(hole.x, hole.y, hole.width, hole.height);
-        context.clip('evenodd');
-        // As dim as the picture inside
-        context.globalAlpha = drawnDimmed ? DIMMED_ALPHA : 1;
-        drawMoved(backdrop, kept.view, kept.size);
-        context.restore();
+        anew = false;
     }
 
     function drawMoved(image, from, imageSize) {
@@ -59,38 +50,58 @@ export function createPainter(canvas, context, { draw, view, hovered, size, whol
         context.drawImage(image, moved.x, moved.y, moved.width, moved.height);
     }
 
-    function paintAnew() {
-        pictureView = null;
-        clearTimeout(keeping);
-        drawnView = view() && { ...view() };
-        const part = whole();
-        const fit = part && fitted();
-        if (kept && !(part && backdropServes(kept, part, fit.scale))) forget();
-        if (!drawnView) return;
-        drawnDimmed = hovered() >= 0;
-        draw(context, size(), drawnView, hovered())();
-        // Later, so that the view is there first
-        if (part && !kept) keeping = setTimeout(() => drawBackdrop(part, fit), SETTLE_MS);
+    function paintRemote(part) {
+        remote ??= startRemote(part);
+        const { picture } = remote;
+        if (picture) drawMoved(picture.bitmap, picture.view, picture);
+        askForPicture();
+        // Placing names takes a while, so they move with their stations until the network rests
+        if (!remote.drawNames || anew && !held) remote.drawNames = names();
+        remote.drawNames();
     }
 
-    /**
-     * Draws the backdrop with a station or link as small as a device pixel allows, as it is mostly seen enlarged, when
-     * zoomed in: drawn as the canvas is, the dense parts would turn into blots.
-     */
-    function drawBackdrop(part, fit) {
-        const { width, height } = canvas;
-        const ratio = width / size().width;
-        backdrop.width = width;
-        backdrop.height = height;
-        const view = { ...fit, scale: fit.scale * ratio, offsetX: fit.offsetX * ratio, offsetY: fit.offsetY * ratio };
-        draw(backdrop.getContext('2d'), { width, height }, view, -1);
-        kept = { of: part, view, size: { width, height }, fitScale: fit.scale };
+    function startRemote(part) {
+        const worker = new Worker(new URL('./graph-picture-worker.js', import.meta.url), { type: 'module' });
+        const started = { part, worker, picture: null, asked: null, busy: false, drawNames: null };
+        worker.onmessage = ({ data }) => {
+            started.picture?.bitmap.close();
+            started.picture = data;
+            started.busy = false;
+            schedule();
+        };
+        worker.onerror = event => {
+            console.warn('Cannot draw off the main thread:', event.message);
+            offThread = false;
+            forget();
+            redraw();
+        };
+        worker.postMessage({ part: colouredPart() });
+        return started;
+    }
+
+    /** One picture at a time, so the worker always draws the newest view. */
+    function askForPicture() {
+        if (remote.busy) return;
+        const margin = pictureMargin(size(), window.devicePixelRatio || 1);
+        const now = { view: view(), hovered: hovered(), ...size() };
+        if (!needsPicture(remote.asked, now, margin, held)) return;
+        const drawn = held && remote.asked ? ledView(now.view, remote.asked.view, margin) : now.view;
+        // The view as it is now, and whether the picture is drawn ahead of it
+        remote.asked = { ...now, view: { ...now.view }, led: drawn !== now.view };
+        remote.busy = true;
+        const width = now.width + 2 * margin;
+        const height = now.height + 2 * margin;
+        remote.worker.postMessage({
+            view: { ...drawn, offsetX: drawn.offsetX + margin, offsetY: drawn.offsetY + margin }, width, height,
+            ratio: pictureRatio(width, height, window.devicePixelRatio || 1), hovered: now.hovered,
+        });
     }
 
     function forget() {
-        kept = null;
-        // Frees its memory
-        backdrop.width = 0;
+        if (!remote) return;
+        remote.worker.terminate();
+        remote.picture?.bitmap.close();
+        remote = null;
     }
 
     function schedule() {
@@ -104,25 +115,32 @@ export function createPainter(canvas, context, { draw, view, hovered, size, whol
         schedule();
     }
 
-    /** The view moved, as far as a picture can follow; `held` while a finger or button still moves it. */
-    function follow(held) {
-        if (!drawnView) {
+    /** The view moved; `stillHeld` while a finger or button still moves it. */
+    function follow(stillHeld) {
+        held = stillHeld;
+        if (offThread) {
+            if (!held) anew = true;
+            schedule();
+        } else if (!drawnView) {
             redraw();
-            return;
+        } else {
+            moveSnapshot();
         }
-        if (!pictureView) {
-            picture.width = canvas.width;
-            picture.height = canvas.height;
-            picture.getContext('2d').drawImage(canvas, 0, 0);
-            pictureView = drawnView;
+    }
+
+    function moveSnapshot() {
+        if (!snapshotView) {
+            snapshot.width = canvas.width;
+            snapshot.height = canvas.height;
+            snapshot.getContext('2d').drawImage(canvas, 0, 0);
+            snapshotView = drawnView;
         }
         clearTimeout(settling);
-        clearTimeout(keeping);
         if (!held) settling = setTimeout(redraw, SETTLE_MS);
         schedule();
     }
 
-    /** Draws anew in other colours, which the backdrop has to follow. */
+    /** Draws anew in other colours. */
     function restyle() {
         forget();
         redraw();
