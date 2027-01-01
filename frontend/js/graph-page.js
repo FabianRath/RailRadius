@@ -5,7 +5,7 @@ import {
     boundsOf, feedColours, fitView, linksByColour, neighbourhood, subgraphEdges,
 } from './network-graph-rules.js';
 import { adjacencyOf, degreesOf } from './network-embedding.js';
-import { GRAPH_COLOURS, drawPart } from './network-graph-canvas.js';
+import { GRAPH_COLOURS, drawNames, drawPart } from './network-graph-canvas.js';
 import {
     asksForWhole, clampLinksAway, countryColours, DEFAULT_LINKS_AWAY, MAX_LINKS_AWAY,
     linkedIndex, openingStation, parseGraph, queryOfStation, stationOfAddress, WHOLE_QUERY,
@@ -58,11 +58,16 @@ let worker = null;
 let hovered = -1;
 let size = { width: 0, height: 0 };
 const painter = createPainter(canvas, context, {
-    draw: () => {
-        if (shown?.view) drawPart(context, size, shown, hovered, partNode => nameOf(shown.nodes[partNode]));
+    draw: (target, targetSize, view, hoveredNode) => {
+        const part = { ...shown, view };
+        const visible = drawPart(target, targetSize, part, hoveredNode);
+        return () => drawNames(target, part, hoveredNode, visible, partNode => nameOf(part.nodes[partNode]));
     },
     view: () => shown?.view ?? null,
+    hovered: () => hovered,
     size: () => size,
+    whole: () => shown?.centre < 0 ? shown : null,
+    fitted: () => fitted(shown),
 });
 
 /**
@@ -172,7 +177,7 @@ function initControls() {
     enableSteps();
     initGraphGestures(canvas, { part: () => shown, moved: followView, hover, tap: tapStation });
     new ResizeObserver(resizeCanvas).observe(canvas);
-    new MutationObserver(painter.redraw).observe(document.documentElement, { attributeFilter: ['data-theme'] });
+    new MutationObserver(painter.restyle).observe(document.documentElement, { attributeFilter: ['data-theme'] });
 }
 
 function nameOf(node) {

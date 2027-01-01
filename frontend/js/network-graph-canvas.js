@@ -18,7 +18,7 @@ const OTHER_COLOUR = '--graph-other';
 const CENTRE_RING_PX = 3;
 const HOVER_GLOW_PX = 14;
 const LINK_ALPHA = 0.5;
-const DIMMED_ALPHA = 0.08;
+export const DIMMED_ALPHA = 0.08;
 const FOCUS_LINK_PX = 1.5;
 const MAX_LABELS = 300;
 const LABEL_GAP_PX = 3;
@@ -30,15 +30,15 @@ const WHOLE_LABEL_CLEARANCE_PX = 60;
 const HUB_DEGREE = 4;
 
 /**
- * Draws a laid-out part over the cleared canvas of `size`, dimming all but `hoveredNode` (-1 for none) and its
- * neighbours. `nameOf(node)` names the part's stations.
+ * Draws a laid-out part's links and stations over the cleared canvas of `size`, dimming all but `hoveredNode` (-1 for
+ * none) and its neighbours, and returns the stations in view, which drawNames takes.
  */
-export function drawPart(context, size, part, hoveredNode, nameOf) {
+export function drawPart(context, size, part, hoveredNode) {
     const focus = focusOf(part, hoveredNode);
     drawLinks(context, part, focus);
     const visible = drawStations(context, size, part, focus);
     drawCentre(context, part);
-    drawLabels(context, part, focus, visible, nameOf);
+    return visible;
 }
 
 /** The node a pointer is on with its neighbours, which stay bright while everything else dims. */
@@ -149,8 +149,10 @@ function drawCentre(context, part) {
 }
 
 /** Names the hovered station and its neighbours, else the best-linked stations in view, skipping any name that
- * would overlap one with more priority: the hovered station, the centre, then by links. */
-function drawLabels(context, part, focus, visible, nameOf) {
+ * would overlap one with more priority: the hovered station, the centre, then by links. `nameOf(node)` names the
+ * part's stations. */
+export function drawNames(context, part, hoveredNode, visible, nameOf) {
+    const focus = focusOf(part, hoveredNode);
     // Named at every zoom: without hover, names are how a station is told apart
     const candidates = labelCandidates(visible, part.degrees, focus, part.centre, MAX_LABELS);
     const font = cssVar('--font-ui');

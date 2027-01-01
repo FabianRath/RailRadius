@@ -56,6 +56,14 @@ export function movedPicture(from, to, { width, height }) {
     };
 }
 
+// Fitted this much larger than the backdrop was drawn, as in a much larger window, it is drawn anew
+const MAX_BACKDROP_STRETCH = 1.5;
+
+/** Whether the backdrop `kept` ({ of, fitScale }) still serves the part `of`, which is fitted at `fittedScale` now. */
+export function backdropServes(kept, of, fittedScale) {
+    return kept.of === of && fittedScale <= kept.fitScale * MAX_BACKDROP_STRETCH;
+}
+
 /** The node nearest the layout point (x, y) within `maxDistance`, else -1. */
 export function nearestNode(positions, x, y, maxDistance) {
     let nearest = -1;

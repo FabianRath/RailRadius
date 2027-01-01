@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    boundsOf, feedColours, findStations, labelCandidates, fitView, labelledNodes, linksByColour, movedPicture,
+    backdropServes, boundsOf, feedColours, findStations, labelCandidates, fitView, labelledNodes, linksByColour, movedPicture,
     nearestNode, neighbourhood, subgraphEdges, uncrowdedLabels, zoomAt,
 } from '../js/network-graph-rules.js';
 
@@ -139,4 +139,14 @@ test('with a clearance a label also gives way to one it only comes close to', ()
     assert.deepEqual(uncrowdedLabels(boxes), [0, 1]);
     assert.deepEqual(uncrowdedLabels(boxes, 30), [0]);
     assert.deepEqual(uncrowdedLabels(boxes, 20), [0, 1]);
+});
+
+test('the whole network\'s backdrop serves its part until the part is fitted much larger', () => {
+    const part = {};
+    const kept = { of: part, fitScale: 0.1 };
+
+    assert.equal(backdropServes(kept, part, 0.1), true);
+    assert.equal(backdropServes(kept, part, 0.05), true);
+    assert.equal(backdropServes(kept, part, 0.2), false);
+    assert.equal(backdropServes(kept, {}, 0.1), false);
 });
