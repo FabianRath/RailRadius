@@ -7,7 +7,7 @@ import {
 
 function desktop(overrides = {}) {
     return { mobile: false, finePointer: true, deviceMemoryGb: 8, hasWorker: true, hasWebAssembly: true,
-        ...overrides };
+        saveData: false, ...overrides };
 }
 
 test('a desktop with enough memory searches in the browser', () => {
@@ -25,6 +25,10 @@ test('too little memory stays on the server', () => {
 test('phones and touch-only devices stay on the server', () => {
     assert.equal(mayRunEngine(desktop({ mobile: true })), false);
     assert.equal(mayRunEngine(desktop({ finePointer: false })), false);
+});
+
+test('with data saving on, the timetable is not loaded and the server searches', () => {
+    assert.equal(mayRunEngine(desktop({ saveData: true })), false);
 });
 
 test('a browser without workers or WebAssembly stays on the server', () => {
