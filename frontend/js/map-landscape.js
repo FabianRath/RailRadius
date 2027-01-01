@@ -12,6 +12,8 @@ import { cssVar, hexToRgb } from './util.js';
 const LANDSCAPE_MAX_ZOOM = 11;
 const LANDSCAPE_MAX_PITCH_DEG = 80;
 const LANDSCAPE_VIEW = { pitch: 55, bearing: -12 };
+// On a tap MapLibre clicks the compass button itself and the browser may do so too, this soon after
+const SAME_TAP_MS = 500;
 // Where a station found is looked at from: near enough that its neighbours' peaks are named
 const STATION_ZOOM = 8.5;
 
@@ -154,6 +156,7 @@ function bindViewButton(landscape, titles) {
     let before = null;
     // The view a press is on its way to, so that a second press during the turn goes on from there
     let going = null;
+    let tappedAt = -Infinity;
     const view = () => going ?? { pitch: landscape.getPitch(), bearing: landscape.getBearing() };
     function name() {
         const title = isFromAbove(view()) ? titles.tilt : titles.fromAbove;
@@ -162,9 +165,9 @@ function bindViewButton(landscape, titles) {
         button.setAttribute('aria-label', title);
     }
     // What the control calls on a click
-    landscape.resetNorthPitch = (options, data) => {
-        // On a tap, MapLibre clicks the button itself and the browser does too: only the browser's counts
-        if (data?.originalEvent?.isTrusted === false) return landscape;
+    landscape.resetNorthPitch = (options, { originalEvent: click }) => {
+        if (!click.isTrusted) tappedAt = click.timeStamp;
+        else if (click.timeStamp - tappedAt < SAME_TAP_MS) return landscape;
         const next = nextView(view(), before, LANDSCAPE_VIEW);
         before = next.before;
         // Jumps for a visitor who turned animations off
