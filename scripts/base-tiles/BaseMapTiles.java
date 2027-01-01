@@ -8,6 +8,11 @@ import com.onthegomap.planetiler.geo.TileCoord;
 import com.onthegomap.planetiler.reader.SourceFeature;
 import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
+import org.locationtech.jts.geom.GeometryFactory;
+import org.locationtech.jts.geom.PrecisionModel;
+import org.locationtech.jts.geom.TopologyException;
+import org.locationtech.jts.geom.util.PolygonExtracter;
+import org.locationtech.jts.operation.overlayng.UnaryUnionNG;
 import org.openmaptiles.OpenMapTilesProfile;
 import org.openmaptiles.generated.OpenMapTilesSchema;
 
@@ -33,6 +38,9 @@ public final class BaseMapTiles extends OpenMapTilesProfile {
     private static final int FIRST_OSM_SEA_ZOOM = 6;
     private static final int LARGE_CITY_RANK = 3, MAJOR_COUNTRY_RANK = 1;
     private static final int NO_SIMPLIFICATION = -1;
+    // A tile's grid: 4096 steps on its 256
+    private static final PrecisionModel TILE_GRID = new PrecisionModel(16);
+    private static final GeometryFactory SHAPES = new GeometryFactory();
     // Of a tile's 256. Lines are at most 3 px wide with their blur up to z7, on closer levels up to 9
     private static final double AREA_BUFFER_PX = 0.5, FAR_LINE_BUFFER_PX = 1.5, NEAR_LINE_BUFFER_PX = 4;
     private static final int LAST_FAR_ZOOM = 7;
@@ -176,9 +184,14 @@ public final class BaseMapTiles extends OpenMapTilesProfile {
     private static List<VectorTile.Feature> joined(List<VectorTile.Feature> areas) {
         if (areas.size() < 2) return areas;
         try {
-            // 0: the profile has left out what is too small; asking again would take narrow lakes away
-            return FeatureMerge.mergeOverlappingPolygons(areas, 0);
-        } catch (GeometryException e) {
+            List<Geometry> shapes = new ArrayList<>(areas.size());
+            for (VectorTile.Feature area : areas) shapes.add(area.geometry().decode());
+            // Not FeatureMerge: its buffer(0) fills some holes of perfectly valid polygons, which drowned islands
+            Geometry union = UnaryUnionNG.union(SHAPES.buildGeometry(shapes), TILE_GRID);
+            // Turned around, as an outer ring runs the other way in a tile than in JTS's results
+            Geometry merged = SHAPES.buildGeometry(PolygonExtracter.getPolygons(union)).reverse();
+            return List.of(areas.getFirst().copyWithNewGeometry(merged));
+        } catch (GeometryException | TopologyException e) {
             return areas;
         }
     }
