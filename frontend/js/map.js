@@ -1,12 +1,11 @@
 import {
     loadMapLibrary, Map, mapIsReady, mapWillNotCome, Marker, NavigationControl, onMap
 } from './map-loading.js';
-import { MAP_STYLE_URL, MAP_CENTER, MAP_ZOOM } from './config.js';
+import { MAP_CENTER, MAP_ZOOM } from './config.js';
 import { cssVar, escapeHtml, hasCoordinates } from './util.js';
 import { t } from './i18n.js';
 import {
-    addRailTiles, applyBoardColors, boardStyle, emphasizeRailway, pointFeature, pointSource, RAIL_TILES_LAYER,
-    setPaint, UNTIMED_LAYER
+    applyBoardColors, boardStyle, pointFeature, pointSource, RAIL_TILES_LAYER, setPaint, UNTIMED_LAYER
 } from './map-base.js';
 import { openPopup } from './map-popups.js';
 import { retryLettersOnMove } from './map-glyphs.js';
@@ -47,19 +46,17 @@ const firstViewWait = new Promise(resolve => { endFirstViewWait = resolve; });
 let isShown = false;
 
 /**
- * Loads MapLibre and draws the page's map; fails without WebGL or without the map's files and style. railTiles: a
- * promise of the rail tiles' TileJSON, or of null to keep OpenFreeMap's rail layers. stationLabel(stopId) gives the
- * name to show for a reachable station's dot.
+ * Loads MapLibre and draws the page's map; fails without WebGL, without MapLibre or without the base map. tiles: the
+ * promises of the base map's and of the rail tiles' TileJSON ({ base, rail }), each of null where there are none.
+ * stationLabel(stopId) gives the name to show for a reachable station's dot.
  */
-export async function initMap(containerId, railTiles, stationLabel) {
+export async function initMap(containerId, tiles, stationLabel) {
     try {
         await loadMapLibrary();
         await Promise.race([firstViewWait, new Promise(resolve => setTimeout(resolve, FIRST_VIEW_PATIENCE_MS))]);
-        await drawBaseMap(containerId);
-        const tileJson = await railTiles;
-        if (tileJson) addRailTiles(map, tileJson);
-        else emphasizeRailway(map);
-        applyBoardColors(map);
+        const [base, rail] = await Promise.all([tiles.base, tiles.rail]);
+        if (!base) throw new Error('No base map');
+        await drawBaseMap(containerId, { base, rail });
         addStationLayers(map, stationLabel, addStationLabelLayers);
         applyDataColors();
     } catch (error) {
@@ -72,10 +69,10 @@ export async function initMap(containerId, railTiles, stationLabel) {
     mapIsReady();
 }
 
-async function drawBaseMap(containerId) {
+async function drawBaseMap(containerId, tileJsons) {
     // The licences require the credit; spelled out, its own (i) toggle can't be mistaken for the about button
     map = new Map({
-        container: containerId, ...startCamera(containerId),
+        container: containerId, ...startCamera(containerId), style: boardStyle(tileJsons, location.origin, cssVar),
         // The legal page must be one click from every view, and the attribution is always shown
         attributionControl: {
             compact: false,
@@ -83,8 +80,6 @@ async function drawBaseMap(containerId) {
         },
         locale: { 'NavigationControl.ZoomIn': t('map.zoomIn'), 'NavigationControl.ZoomOut': t('map.zoomOut') },
     });
-    // Rewritten before the first render, which already fetches the fonts its labels need
-    map.setStyle(MAP_STYLE_URL, { transformStyle: (previous, next) => boardStyle(next) });
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right');
     map.on('movestart', ({ originalEvent }) => {
         if (originalEvent) viewChosen = true;
@@ -99,7 +94,7 @@ function startCamera(containerId) {
     return { bounds, fitBoundsOptions: fitOptions(document.getElementById(containerId), cover) };
 }
 
-/** Until the first view is drawn; fails if the style can't be fetched, as 'load' would never come then. */
+/** Until the first view is drawn; fails if MapLibre refuses the style, as 'load' would never come then. */
 function firstDrawing() {
     return new Promise((resolve, reject) => {
         const fail = ({ error }) => reject(error);

@@ -131,13 +131,16 @@ export function openReachabilityStream(params) {
     return new EventSource(`${API_BASE}/api/reachability/stations?${new URLSearchParams(params)}`);
 }
 
-/** The rail-only basemap tiles as TileJSON (#93), or null while none are built (HTTP 204) or on any failure. */
-export async function fetchRailTiles() {
+/**
+ * A set of the server's map tiles, 'base' (#482) or 'rail' (#93), as TileJSON, or null while it has none (HTTP 204) or
+ * on any failure.
+ */
+export async function fetchTiles(set) {
     try {
-        const response = await request('/tiles/rail/tiles.json');
+        const response = await request(`/tiles/${set}/tiles.json`);
         return response.status === HTTP_NO_CONTENT ? null : await response.json();
     } catch (error) {
-        console.warn('Rail tiles unavailable, the map keeps the rail of its base style:', error);
+        console.warn(`The ${set} tiles are unavailable:`, error);
         return null;
     }
 }

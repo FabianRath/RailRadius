@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-    askBrowserData, downloadFeed, fetchBrowserData, fetchCoverage, fetchNetworkGraph, fetchRailTiles,
+    askBrowserData, downloadFeed, fetchBrowserData, fetchCoverage, fetchNetworkGraph, fetchTiles,
     fetchNameFiles, fetchNameJson, fetchStationLabels, fetchTimetableEnd, hasGraphLayout, searchStations,
 } from '../js/api.js';
 
@@ -9,14 +9,15 @@ function answerWith(context, response) {
     return context.mock.method(globalThis, 'fetch', async () => response);
 }
 
-test('rail tiles are null while none are built and when they cannot be had', async context => {
+test('a set of tiles is null while there is none and when it cannot be had', async context => {
     context.mock.method(console, 'warn', () => {});
     const fetch = answerWith(context, new Response(null, { status: 204 }));
-    assert.equal(await fetchRailTiles(), null);
+    assert.equal(await fetchTiles('rail'), null);
     fetch.mock.mockImplementation(async () => new Response(null, { status: 500 }));
-    assert.equal(await fetchRailTiles(), null);
+    assert.equal(await fetchTiles('rail'), null);
     fetch.mock.mockImplementation(async () => Response.json({ tiles: [] }));
-    assert.deepEqual(await fetchRailTiles(), { tiles: [] });
+    assert.deepEqual(await fetchTiles('base'), { tiles: [] });
+    assert.equal(fetch.mock.calls.at(-1).arguments[0], '/tiles/base/tiles.json');
 });
 
 test('the station labels of a region are asked for by name, of all regions without one', async context => {

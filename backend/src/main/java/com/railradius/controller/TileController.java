@@ -27,8 +27,8 @@ public class TileController {
     private final TileStore tileStore;
 
     /**
-     * 204 while the set has no file: the map then keeps OpenFreeMap's rail layers. Not 404, which the browser would log
-     * as an error on every page load of a server without tiles.
+     * 204 while the set has no file: the map then has no rail. Not 404, which the browser would log as an error on
+     * every page load of a server without tiles.
      */
     // Asked for anew on each visit, as it names the version that the tiles are kept under
     @GetMapping("{set}/tiles.json")

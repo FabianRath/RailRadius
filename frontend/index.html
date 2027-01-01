@@ -4,8 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>RailRadius</title>
-    <!-- The map's style and tiles: connected while the page's own files load. Anonymous, as MapLibre fetches them -->
-    <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="icon" href="favicon.ico" sizes="48x48">
     <link rel="stylesheet" href="vendor/v2/maplibre-gl/maplibre-gl.css">
@@ -57,8 +55,6 @@
     <link rel="modulepreload" href="js/region-rules.js">
     <link rel="modulepreload" href="js/config.js">
     <link rel="modulepreload" href="js/fit-rules.js">
-    <link rel="modulepreload" href="js/map-labels.js">
-    <link rel="modulepreload" href="js/rail-tiles.js">
     <link rel="modulepreload" href="js/journey.js">
     <link rel="modulepreload" href="js/running-days.js">
     <link rel="modulepreload" href="js/frequency.js">
@@ -497,8 +493,8 @@
             <section data-view="sources" role="tabpanel" hidden>
                 <p class="about-text" data-i18n="sources.intro">
                     Timetables by the publishers below. RailRadius keeps only their rail services, merges stations shared
-                    by several timetables and changes nothing else, except where marked. Map data © OpenStreetMap contributors, map tiles by
-                    OpenFreeMap.
+                    by several timetables and changes nothing else, except where marked. Map data © OpenStreetMap contributors and
+                    © OpenMapTiles.
                 </p>
                 <!-- Attribution wording a publisher prescribes ("Contains data originally published by", "Powered by") stays
                      as written -->

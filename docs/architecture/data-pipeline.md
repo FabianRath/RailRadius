@@ -112,11 +112,11 @@ A `.bin` file is the 3-byte lengths of its first two parts, the parts, and the C
 
 ## The base map's tiles (#479)
 
-`scripts/base-tiles.sh` builds the base map the pages will draw in place of OpenFreeMap's (#482, #483): `data/base-tiles.pmtiles`, zoom 0 to 14. Planetiler runs its OpenMapTiles profile, the one OpenFreeMap runs, with `scripts/base-tiles/BaseMapTiles.java` around it, which leaves out what no page draws.
+`scripts/base-tiles.sh` builds the base map the search page draws (#482), and the landscape page will (#483), in place of OpenFreeMap's: `data/base-tiles.pmtiles`, zoom 0 to 14. Planetiler runs its OpenMapTiles profile, the one OpenFreeMap runs, with `scripts/base-tiles/BaseMapTiles.java` around it, which leaves out what no page draws.
 
 **The file's contract with server and page:**
 - PMTiles v3: tiles are Mapbox Vector Tiles of extent 4096 compressed with **brotli** (header's tile compression 3), directories gzipped, a root directory in the first 16 KB and one level of leaf directories. The same bytes (open sea) are stored once.
-- The world file has zoom 0 to 14 and the bounds -180, -85.0511, 180, 85.0511; the small one (`base-tiles-small.pmtiles`) zoom 0 to 5 and the same bounds; the dev area's zoom 0 to 14 and the dev area's bounds.
+- The world file has zoom 0 to 14 and the bounds -180, -85.0511, 180, 85.0511; the small one (`base-tiles-small.pmtiles`, in git under `backend/src/main/resources/map/`, built from OpenStreetMap and Natural Earth; the server takes it where the world file is missing) zoom 0 to 5 and the same bounds; the dev area's zoom 0 to 14 and the dev area's bounds.
 - **A tile without an entry** within the file's zoom levels is empty land: nothing to draw, so the server answers 204 (#482). The sea always has a tile; the build fails where one is missing, which the server could not notice. A tile outside the zoom levels or the grid is not in the file: 404. The dev area's file has no tiles beyond its bounds, which `tiles.json` names, so the page does not ask there.
 - Its metadata names the layers. A page draws each without a filter:
 
