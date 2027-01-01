@@ -2188,21 +2188,24 @@ input[type="number"]::-webkit-inner-spin-button {
     color: var(--danger);
 }
 
-::-webkit-scrollbar {
-    width: 8px;
-}
+/* A touch screen keeps its own, which takes no room and shows only while scrolling */
+@media not all and (pointer: coarse) {
+    ::-webkit-scrollbar {
+        width: 8px;
+    }
 
-::-webkit-scrollbar-track {
-    background: var(--board);
-}
+    ::-webkit-scrollbar-track {
+        background: var(--board);
+    }
 
-::-webkit-scrollbar-thumb {
-    background: var(--line);
-    border-radius: var(--radius);
-}
+    ::-webkit-scrollbar-thumb {
+        background: var(--line);
+        border-radius: var(--radius);
+    }
 
-::-webkit-scrollbar-thumb:hover {
-    background: var(--muted);
+    ::-webkit-scrollbar-thumb:hover {
+        background: var(--muted);
+    }
 }
 
 /* ── Map control icons (About and language buttons) ── */
@@ -2452,12 +2455,38 @@ body.legal-page {
         align-content: center;
     }
 
+    /* Field and list are one box: the list starts on the field's bottom border, which becomes the line between
+       them, and has its edges. Only beside a field too narrow for names is it wider. */
     .board-from .station-results {
-        grid-row: 2 / 3;
-        top: calc(100% + 1px);
-        /* As wide as the screen allows where the cell is narrow, as on the other pages */
-        width: max(100%, min(440px, 100vw));
+        grid-area: 2 / 1 / 3 / 2;
+        top: calc(100% - 1px);
+        width: max(100%, min(440px, 100vw - 28px));
         border-top: 1px solid var(--line);
+        border-radius: 0 0 var(--radius) var(--radius);
+    }
+
+    .board-from:has(.station-results:not(:empty)) .board-from-row {
+        border-radius: var(--radius) var(--radius) 0 0;
+    }
+
+    /* The field's ring carried on around the list, as one border of the ring's width: at a phone's pixel ratio a
+       shadow beside a border leaves a seam. The field gives up the padding its border takes, so nothing moves. */
+    .board-from:has(.station-results:not(:empty)) .board-from-row:focus-within {
+        padding: 3px 9px;
+        border-width: 2px;
+        box-shadow: none;
+    }
+
+    .board-from-row:focus-within ~ .station-results {
+        top: calc(100% - 2px);
+        border: 2px solid var(--accent);
+    }
+
+    /* Under the typed text: past the field's padding, its 18px icon and the gap */
+    .board-from .station-item,
+    .board-from .no-results {
+        padding-left: calc(10px + 1.1 * 18px + 8px);
+        padding-right: 10px;
     }
 
     /* Else it peeks out under a short list */

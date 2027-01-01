@@ -32,7 +32,10 @@ async function expectOpen(page) {
     await expect(line(page)).toBeHidden();
 }
 
-/** The list hangs right under its field, inside the screen's width, with its first three above the keyboard. */
+/**
+ * The list is one box with its field (#534): it starts on the field's bottom border, at its left edge and no narrower,
+ * and the names stand under the typed text. It stays inside the screen, its first three above the keyboard.
+ */
 async function expectListUnderField(page, input, results) {
     await page.locator(input).fill('al');
     const options = page.locator(`${results} .station-item`);
@@ -40,9 +43,13 @@ async function expectListUnderField(page, input, results) {
     const row = await page.locator(`.board-from-row:has(${input})`).boundingBox();
     const list = await page.locator(results).boundingBox();
     const third = await options.nth(2).boundingBox();
-    expect(list.y - row.y - row.height).toBeGreaterThanOrEqual(0);
-    expect(list.y - row.y - row.height).toBeLessThan(4);
-    expect(list.x).toBeGreaterThanOrEqual(0);
+    const typed = await page.locator(input).boundingBox();
+    const name = await options.first().locator('.station-name').boundingBox();
+    expect(row.y + row.height - list.y).toBeGreaterThan(0);
+    expect(row.y + row.height - list.y).toBeLessThanOrEqual(2);
+    expect(Math.abs(list.x - row.x)).toBeLessThan(1);
+    expect(list.width).toBeGreaterThan(row.width - 1);
+    expect(Math.abs(name.x - typed.x)).toBeLessThanOrEqual(2);
     expect(list.x + list.width).toBeLessThanOrEqual(page.viewportSize().width);
     expect(third.y + third.height).toBeLessThanOrEqual(ABOVE_KEYBOARD);
 }
