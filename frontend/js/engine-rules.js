@@ -18,9 +18,10 @@ export const MAX_ENGINE_WAIT_MS = 5000;
 /**
  * Whether this browser may search on its own: desktops only (a fine pointer, not reported as mobile) that can run
  * workers and WebAssembly, with enough memory or none reported (Firefox, Safari), which try and fall back on failure.
+ * Not with data saving on, as the timetable is the largest file of a visit (#527).
  */
-export function mayRunEngine({ mobile, finePointer, deviceMemoryGb, hasWorker, hasWebAssembly }) {
-    if (mobile || !finePointer || !hasWorker || !hasWebAssembly) return false;
+export function mayRunEngine({ mobile, finePointer, deviceMemoryGb, hasWorker, hasWebAssembly, saveData }) {
+    if (mobile || !finePointer || !hasWorker || !hasWebAssembly || saveData) return false;
     return deviceMemoryGb == null || deviceMemoryGb >= MIN_DEVICE_MEMORY_GB;
 }
 

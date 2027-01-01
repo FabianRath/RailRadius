@@ -253,6 +253,24 @@ test('a search in the browser engine lists its stations and opens a journey', as
     expect(seen.stream).toBe(0);
 });
 
+test('with data saving on, the timetable is not loaded and the server searches', async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'connection', { value: { saveData: true } }));
+    const seen = watchSearches(page);
+    const downloads = [];
+    page.on('request', request => {
+        const path = new URL(request.url()).pathname;
+        if (/^\/(engine|api\/browser-data)\/./.test(path)) downloads.push(path);
+    });
+    await openPage(page);
+
+    await searchFromStart(page);
+    await expectStationsReached(page);
+    await openJourneyToDestination(page);
+
+    expect(seen).toEqual({ stream: 1, browser: 0 });
+    expect(downloads).toEqual([]);
+});
+
 test('the browser engine searches on several threads, on a page isolated from others', async ({ page }) => {
     const loaded = engineLoaded(page);
     await openPage(page);

@@ -7,7 +7,7 @@ import {
     stationsOfRows, timeLimited
 } from './engine-rules.js';
 import { mainStation } from './city-rules.js';
-import { hasCoordinates, readStored, store } from './util.js';
+import { hasCoordinates, readStored, savesData, store } from './util.js';
 import { HORIZONS, MODES } from './query.js';
 import { regionsOf, regionToLoad, staleVersionKeys, versionKey } from './region-rules.js';
 import { forgetKeptTimetables } from './timetable-cache.js';
@@ -146,7 +146,8 @@ function thisBrowser() {
         finePointer: matchMedia('(pointer: fine)').matches,
         deviceMemoryGb: navigator.deviceMemory,
         hasWorker: typeof Worker !== 'undefined',
-        hasWebAssembly: typeof WebAssembly !== 'undefined'
+        hasWebAssembly: typeof WebAssembly !== 'undefined',
+        saveData: savesData()
     };
 }
 

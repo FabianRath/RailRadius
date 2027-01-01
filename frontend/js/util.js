@@ -123,6 +123,11 @@ export function isTouchScreen() {
     return matchMedia('(pointer: coarse)').matches;
 }
 
+/** Whether the visitor turned on data saving; only Chromium tells. */
+export function savesData() {
+    return navigator.connection?.saveData === true;
+}
+
 /** Selects the whole text on a mouse press, whose mouseup would clear the selection again. */
 export function selectForMouse(input) {
     input.select();

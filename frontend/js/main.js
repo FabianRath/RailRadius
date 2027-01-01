@@ -15,7 +15,7 @@ import {
 import { initSearchFold } from './search-fold.js';
 import { engineSettled, startBrowserEngine } from './browser-engine.js';
 import { initDevAuth } from './dev-auth.js';
-import { showStatus } from './util.js';
+import { savesData, showStatus } from './util.js';
 import { renderStaticIcons } from './icons.js';
 import { mayLoadAhead, pageOf } from './pages.js';
 import { keepShownAddress } from './page-address.js';
@@ -195,7 +195,7 @@ async function startGraphPage(stationId) {
  */
 async function loadAhead() {
     const phone = matchMedia(PHONE_QUERY).matches;
-    if (!mayLoadAhead({ phone, saveData: navigator.connection?.saveData === true })) return;
+    if (!mayLoadAhead({ phone, saveData: savesData() })) return;
     await engineSettled();
     await searchSettled();
     await whenMapIdle();
