@@ -392,3 +392,35 @@ test.describe('on a phone', () => {
         await expect(field).not.toBeFocused();
     });
 });
+
+test('what comes into view while the whole network is dragged is there before it is drawn anew', async ({ page }) => {
+    await offerLayout(page);
+    await page.goto('/graph?view=whole');
+    await expect(page.locator('#graphCaption strong')).toHaveText('Whole network');
+    const station = await findStation(page, OTHER_NAME);
+    const canvas = page.locator('#graphCanvas');
+    const box = await canvas.boundingBox();
+    const out = box.x + box.width - station.x + 40;
+    const start = { x: box.x + 20, y: station.y + 60 };
+    // Out of the canvas, and drawn anew there: the last picture no longer has the station
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x + out, start.y, { steps: 4 });
+    await page.mouse.up();
+    // Both drawings follow a rest, and neither says when
+    await page.waitForTimeout(800);
+
+    await page.mouse.move(start.x + out, start.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x, start.y, { steps: 4 });
+
+    // The point is within a mouse's reach of the station, not always on its dot
+    await expect.poll(() => canvas.evaluate((element, { x, y }) => {
+        const { left, top, width } = element.getBoundingClientRect();
+        const ratio = element.width / width;
+        const around = element.getContext('2d')
+            .getImageData((x - left - 10) * ratio, (y - top - 10) * ratio, 20 * ratio, 20 * ratio).data;
+        return Math.max(...around.filter((_, index) => index % 4 === 3));
+    }, station)).toBe(255);
+    await page.mouse.up();
+});
