@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-    BASE_SOURCE, baseLayers, exaggerationAt, heightTileOf, landscapeStyle, stationData, trackData, WATER_LAYERS,
+    BASE_SOURCE, baseLayers, exaggerationAt, heightTileOf, isFromAbove, landscapeStyle, nextView, stationData,
+    trackData, WATER_LAYERS,
 } from '../js/landscape-style.js';
 
 test('the mountains grow as the map zooms out, up to a limit', () => {
@@ -13,6 +14,23 @@ test('the mountains grow as the map zooms out, up to a limit', () => {
 test('the height slider scales the mountains down to flat', () => {
     assert.equal(exaggerationAt(2, 7), 2 * exaggerationAt(1, 7));
     assert.equal(exaggerationAt(0, 7), 0);
+});
+
+const OPENING = { pitch: 55, bearing: -12 };
+const ABOVE = { pitch: 0, bearing: 0 };
+
+test('a press on a tilted or turned view looks from above with north up, and the next goes back', () => {
+    for (const view of [{ pitch: 70, bearing: 40 }, { pitch: 0, bearing: 90 }, { pitch: 30, bearing: 0 }]) {
+        const first = nextView(view, null, OPENING);
+        assert.deepEqual(first.to, ABOVE);
+        assert.deepEqual(nextView(first.to, first.before, OPENING).to, view);
+    }
+});
+
+test('a view from above without one from before tilts to the opening view', () => {
+    assert.deepEqual(nextView(ABOVE, null, OPENING).to, OPENING);
+    assert.ok(isFromAbove({ pitch: 0.2, bearing: -0.3 }));
+    assert.ok(!isFromAbove({ pitch: 0, bearing: 5 }));
 });
 
 test('reads the tile out of its URL', () => {
