@@ -1,6 +1,6 @@
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bestMatch, isSearchable, nextMarked } from '../js/search-rules.js';
+import { bestMatch, isSearchable, nextMarked, suggestions } from '../js/search-rules.js';
 import { setStationNames } from '../js/station-names.js';
 
 // Stations as the search answers them, best connected first, with the full data's names, places and connections
@@ -15,6 +15,8 @@ const NICE_AIRPORT = station('france:3', 'Nice Saint-Augustin', 43.67, 7.22, 490
 const NIZZA_DI_SICILIA = station('italy:2', 'Nizza di Sicilia', 38.00, 15.41, 51);
 const NEWPORT_WALES = station('great-britain:1', 'Newport', 51.59, -3.00, 1818);
 const NEWPORT_AUSTRALIA = station('victoria:1', 'Newport Railway Station', -37.84, 144.88, 555);
+const OXFORD_ROAD_IN_MANCHESTER = station('great-britain:2', 'Manchester Oxford Road', 53.47, -2.24, 1287);
+const OXFORD = station('great-britain:3', 'Oxford', 51.75, -1.27, 1249);
 
 const matchOf = (typed, ...stations) => bestMatch(stations, typed, typed);
 
@@ -30,12 +32,10 @@ test('a station name counts without its accents, signs and capitals', () => {
 });
 
 test('the station with exactly the typed name wins over a better connected one listed before it', () => {
-    const roadInManchester = station('great-britain:2', 'Manchester Oxford Road', 53.47, -2.24, 1287);
-    const oxford = station('great-britain:3', 'Oxford', 51.75, -1.27, 1249);
     const filiasi = station('romania:1', 'Filiași', 44.55, 23.51, 66);
     const iasi = station('romania:2', 'Iași', 47.17, 27.57, 133);
     assert.equal(matchOf('Thun', BETHUNE, THUN), THUN);
-    assert.equal(matchOf('Oxford', roadInManchester, oxford), oxford);
+    assert.equal(matchOf('Oxford', OXFORD_ROAD_IN_MANCHESTER, OXFORD), OXFORD);
     assert.equal(matchOf('iasi', filiasi, iasi), iasi);
 });
 
@@ -122,6 +122,17 @@ test('a text without a match, with a failed search or changed meanwhile stands f
     assert.equal(matchOf('Kxln'), null);
     assert.equal(bestMatch(null, 'Köln', 'Köln'), null);
     assert.equal(bestMatch([KOELN], 'Köln', 'Kölleda'), null);
+});
+
+test('the station with the typed name is listed first, above a better connected one', () => {
+    const parkway = station('great-britain:4', 'Oxford Parkway', 51.80, -1.27, 300);
+    assert.deepEqual(suggestions([OXFORD_ROAD_IN_MANCHESTER, OXFORD, parkway], 'oxford'),
+        [OXFORD, OXFORD_ROAD_IN_MANCHESTER, parkway]);
+});
+
+test('the results of a half-typed name stay in the order of the search', () => {
+    assert.deepEqual(suggestions([KOELN, DEUTZ], 'Köl'), [KOELN, DEUTZ]);
+    assert.deepEqual(suggestions([], 'Köl'), []);
 });
 
 test('the arrow keys walk the results and go around the ends', () => {

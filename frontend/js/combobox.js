@@ -35,10 +35,18 @@ export function markedOption(results) {
     return results.querySelector('.station-item[aria-selected="true"]');
 }
 
-/** Marks the suggestion at the index for Enter, -1 for none. */
-export function markOption(input, results, index) {
+/** The marked suggestion if the visitor marked it, not the page. */
+export function chosenOption(results) {
+    return results.querySelector('.station-item[aria-selected="true"]:not([data-offered])');
+}
+
+/** Marks the suggestion at the index for Enter, -1 for none; `isOffer` if the page does so, not the visitor. */
+export function markOption(input, results, index, isOffer = false) {
     const options = optionsOf(results);
-    options.forEach((option, i) => option.setAttribute('aria-selected', String(i === index)));
+    options.forEach((option, i) => {
+        option.setAttribute('aria-selected', String(i === index));
+        option.toggleAttribute('data-offered', isOffer && i === index);
+    });
     input.removeAttribute('aria-activedescendant');
     if (!options[index]) return;
     options[index].scrollIntoView({ block: 'nearest' });

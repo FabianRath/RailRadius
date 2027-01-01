@@ -7,9 +7,9 @@ import { pickExampleStation } from './home-country.js';
 import { stationName, untimedStationNamesSettled } from './station-names.js';
 import { readQuery } from './query-form.js';
 import { requestModeOf } from './query.js';
-import { bestMatch, isSearchable } from './search-rules.js';
+import { bestMatch, isSearchable, suggestions } from './search-rules.js';
 import {
-    closeOnOutsideClick, listboxHtml, markedOption, markOption, onComboboxKey, optionHtml, showList
+    chosenOption, closeOnOutsideClick, listboxHtml, markedOption, markOption, onComboboxKey, optionHtml, showList
 } from './combobox.js';
 import { openSearchForm } from './search-fold.js';
 import { carry } from './station-carry.js';
@@ -55,17 +55,19 @@ export function initSearch() {
     });
     // The list covers the map, so it closes like a dropdown; Escape stops there, so it doesn't close the journey too
     searchInput.addEventListener('keydown', e => onComboboxKey(e, searchInput, stationResults,
-        { close: closeResults, enter: settleStation }));
+        { close: closeResults, enter: () => settleStation(true) }));
     closeOnOutsideClick(searchCell, closeResults);
 }
 
 /**
- * Makes the chosen station the one the field names: picks the marked result, else the best match of a typed text.
- * Answers that station, as the search returns it (id, name, latitude, longitude, …), or null if the field names none:
- * then the list asks for the choice or says why there is none, or an unsearchable text gets the focus.
+ * Makes the chosen station the one the field names: picks the result the visitor marked, else the best match of a
+ * typed text. With `takesOffer`, for Enter, the list's first result will do, which the page marks: the field then shows
+ * its name before anything is searched, unlike with Go. Answers that station, as the search returns it (id, name,
+ * latitude, longitude, …), or null if the field names none: then the list asks for the choice or says why there is
+ * none, or an unsearchable text gets the focus.
  */
-export async function settleStation() {
-    const marked = markedOption(stationResults);
+export async function settleStation(takesOffer = false) {
+    const marked = takesOffer ? markedOption(stationResults) : chosenOption(stationResults);
     if (marked) {
         pickItem(marked);
         return chosen?.station ?? null;
@@ -78,7 +80,8 @@ export async function settleStation() {
     }
     clearTimeout(debounceTimer);
     const stations = await runSearch(text);
-    const station = bestMatch(stations, text, searchInput.value);
+    const offered = takesOffer && searchInput.value === text ? stations?.[0] : null;
+    const station = bestMatch(stations, text, searchInput.value) ?? offered ?? null;
     if (station) {
         closeResults();
         chooseStation(station);
@@ -186,7 +189,7 @@ export function setStation(station) {
     }
 }
 
-/** Lists the stations matching the text and answers them, best first; null if that failed or came too late. */
+/** Lists the stations matching the text and answers them as listed; null if that failed or came too late. */
 async function runSearch(query) {
     const search = ++latestSearch;
     if (!isSearchable(query)) {
@@ -195,13 +198,14 @@ async function runSearch(query) {
     }
     try {
         // The network reach's matches are written with their names, which may still be loading
-        const [stations] = await Promise.all([
+        const [found] = await Promise.all([
             searchStations(query, requestModeOf(readQuery())), untimedStationNamesSettled()]);
+        const stations = suggestions(found, query);
         // During a reload the index is empty; the notice explains that better than "No stations found"
         const updating = stations.length === 0 && await isUpdatingTimetables();
         if (search !== latestSearch) return null;
-        // Marked on the list of an earlier text while this answer was on its way
-        const markedId = markedOption(stationResults)?.dataset.id;
+        // Marked by the visitor on the list of an earlier text while this answer was on its way
+        const chosenId = chosenOption(stationResults)?.dataset.id;
         stationsById.clear();
         stations.forEach(s => stationsById.set(s.id, s));
         if (updating) {
@@ -210,7 +214,8 @@ async function runSearch(query) {
             showResults(stations.length === 0
                 ? `<div class="no-results">${escapeHtml(t('search.noResults'))}</div>`
                 : listboxHtml('stationList', t('board.from'), stations.map(stationOptionHtml)));
-            markOption(searchInput, stationResults, stations.findIndex(station => station.id === markedId));
+            const kept = stations.findIndex(station => station.id === chosenId);
+            markOption(searchInput, stationResults, Math.max(kept, 0), kept < 0);
         }
         return stations;
     } catch (error) {
