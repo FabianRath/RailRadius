@@ -2521,7 +2521,7 @@ body.legal-page {
 
     /* The button, once offered, gets a row of its own, so that no station name is cut short beside it */
     .board-bar.graph-bar {
-        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-columns: auto minmax(0, 1fr);
         grid-template-areas:
             "from from"
             "changes count"
@@ -2530,9 +2530,57 @@ body.legal-page {
 
     .graph-bar .board-go { height: 40px; }
 
-    /* What the bar, the corner's buttons, the caption and the legal link leave, so that the open legend pushes the
-       link under none of the buttons */
-    .graph-legend.is-open { max-height: max(6rem, calc(100dvh - 33rem)); }
+    /* Two cells: the links away in one line, and the number of stations, which takes two where one is too narrow */
+    .graph-bar .board-changes {
+        flex-direction: row;
+        justify-content: flex-start;
+        gap: 8px;
+    }
+
+    .graph-bar .board-count {
+        align-items: center;
+        border-left: 1px solid var(--line);
+    }
+
+    .graph-bar .board-count-row {
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 0 6px;
+    }
+
+    .graph-bar .board-digits {
+        min-width: 0;
+    }
+
+    /* Two lines no higher than the stepper, so that the bar keeps its height whatever the count */
+    .graph-bar .board-count-unit {
+        line-height: 1.1;
+    }
+
+    /* The legend and the caption share their edges, and the legal link sits in the corner below them, as in the map's
+       attribution on the other pages */
+    .graph-footer {
+        flex-flow: column;
+        align-items: stretch;
+        padding-bottom: 0;
+    }
+
+    .graph-about {
+        justify-items: stretch;
+    }
+
+    .graph-legal {
+        align-self: flex-end;
+        margin-right: -12px;
+        padding: 0 5px;
+        background: var(--overlay);
+        line-height: 20px;
+        text-decoration: none;
+    }
+
+    /* What the strip, the bar, the corner's buttons, the caption and the legal link leave, so that the open legend
+       reaches under none of the buttons */
+    .graph-legend.is-open { max-height: max(6rem, calc(100dvh - 32rem)); }
 
     :root {
         --strip-height: 48px;

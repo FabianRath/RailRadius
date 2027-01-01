@@ -273,11 +273,43 @@ test('a long legend shows the largest countries and opens to all of them', async
     await expect(entries).toHaveCount(6);
 });
 
+for (const [locale, width] of [['en-GB', 384], ['de-DE', 360]]) {
+    test.describe(`the graph page on a ${width}px phone in ${locale}`, () => {
+        test.use({ locale, viewport: { width, height: 660 }, hasTouch: true, isMobile: true });
+
+        // #535
+        test('has two cells in its bar and the legal link in the bottom right corner', async ({ page }) => {
+            await openGraph(page);
+            const boxOf = selector => page.locator(selector).boundingBox();
+
+            const label = await boxOf('#graphDepthLabel');
+            const stepper = await boxOf('.graph-bar .stepper');
+            const links = await boxOf('.graph-bar .board-changes');
+            const count = await boxOf('.graph-bar .board-count');
+            expect(label.x + label.width).toBeLessThanOrEqual(stepper.x);
+            expect(Math.abs(label.y + label.height / 2 - stepper.y - stepper.height / 2)).toBeLessThan(2);
+            expect(stepper.x + stepper.width).toBeLessThanOrEqual(links.x + links.width);
+            expect(count.x).toBe(links.x + links.width);
+            expect(count.x + count.width).toBe(width);
+            await expect(page.locator('.graph-bar .board-count')).toHaveCSS('border-left-width', '1px');
+
+            const legend = await boxOf('#graphLegend');
+            const caption = await boxOf('#graphCaption');
+            const legal = await boxOf('.graph-legal');
+            const view = await boxOf('.graph-view');
+            expect([legend.x, legend.width]).toEqual([caption.x, caption.width]);
+            expect(legal.y).toBeGreaterThanOrEqual(caption.y + caption.height);
+            expect(legal.x + legal.width).toBe(view.x + view.width);
+            expect(legal.y + legal.height).toBe(view.y + view.height);
+        });
+    });
+}
+
 for (const locale of ['en-GB', 'de-DE']) {
     test.describe(`the open legend on a small phone in ${locale}`, () => {
         test.use({ locale, viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
 
-        test('leaves the legal link clear of the buttons in the corner', async ({ page }) => {
+        test('leaves the legend and the legal link clear of the buttons in the corner', async ({ page }) => {
             const countries = ['AT', 'BE', 'CH', 'CZ', 'DE', 'DK', 'ES', 'FR', 'GB', 'HR', 'HU', 'IT', 'LU', 'NL',
                 'NO', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK', 'AL', 'BA', 'BG', 'BY', 'EE', 'FI', 'GR', 'IE', 'LT', 'LV',
                 'MD', 'ME', 'MK', 'RS', 'RU', 'TR', 'UA', 'US', 'CA', 'MX', 'BR', 'AU', 'NZ', 'JP', 'CN', 'KR', 'IN'];
@@ -296,14 +328,17 @@ for (const locale of ['en-GB', 'de-DE']) {
 
             for (const height of [740, 640]) {
                 await page.setViewportSize({ width: 360, height });
-                const link = await page.locator('.graph-legal').boundingBox();
+                const covering = [await page.locator('#graphLegend').boundingBox(),
+                    await page.locator('.graph-legal').boundingBox()];
                 const buttons = await page.locator('.page[data-page="graph"] .page-tools button:visible').all();
                 expect(buttons.length).toBeGreaterThanOrEqual(3);
                 for (const button of buttons) {
                     const box = await button.boundingBox();
-                    const apart = link.x >= box.x + box.width || box.x >= link.x + link.width
-                        || link.y >= box.y + box.height || box.y >= link.y + link.height;
-                    expect(apart, `at ${height}px`).toBe(true);
+                    for (const part of covering) {
+                        const apart = part.x >= box.x + box.width || box.x >= part.x + part.width
+                            || part.y >= box.y + box.height || box.y >= part.y + part.height;
+                        expect(apart, `at ${height}px`).toBe(true);
+                    }
                 }
             }
         });
