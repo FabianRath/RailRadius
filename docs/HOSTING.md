@@ -524,6 +524,8 @@ Measured on the dev machine (12 threads, 16 GB) on 2026-12-28: `scripts/map-file
 | Peak memory | not recorded; 5.7 GB were free at the start, and that was enough (Planetiler's heap is 2 GB per area) |
 | Index entries | 30.2 million |
 
+This file was built before the base map joined water with its own union (`docs/decisions.md`, 2027-01-01), so some tiny islands are water in it at a single zoom level, in a few hundred tiles by a rough estimate. The next build of the world makes every area anew and has them. An area takes about 15 % longer since then (45 to 46 before, 52 to 54 s after, for a small one off Vancouver Island).
+
 From PowerShell, in the repository (`<folder>` holds `planet.base.osm.pbf` and Planetiler's two downloads):
 
 ```powershell
