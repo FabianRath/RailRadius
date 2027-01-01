@@ -347,13 +347,6 @@ public class RailRadiusController {
                 MediaType.APPLICATION_OCTET_STREAM);
     }
 
-    /** The packed file (#486) of that version, as it is; 404 for any version but the served graph's. */
-    @GetMapping("/browser-data/{version}" + BrowserDataManifest.PACKED_SUFFIX)
-    public ResponseEntity<Resource> packedBrowserDataFile(@PathVariable String version) throws IOException {
-        return VersionedFileResponse.plain(browserDataManifest.packedFile(version),
-                MediaType.APPLICATION_OCTET_STREAM);
-    }
-
     /** The update file (#486) of that version, as it is; 404 for any version but the served graph's. */
     @GetMapping("/browser-data/{version}" + BrowserDataManifest.UPDATE_SUFFIX)
     public ResponseEntity<Resource> browserDataUpdateFile(@PathVariable String version) throws IOException {

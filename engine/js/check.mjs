@@ -8,8 +8,9 @@
 // It does so twice: on several threads, and as in a browser that refuses the memory these take ahead, where the engine
 // must go on without helpers. On several threads the memory must not be able to grow once the helpers are there (#473):
 // gtfs-mini is too small to give them work, so that it did not grow in these searches would prove nothing.
-// The unpacker's module (#486) must make of each region's packed file (.pack) what the native library made (.unpacked),
-// and of the older file and the update (update.older, update.changes) the newer one (update.newer).
+// What the engine gives back of a loaded quick file must be that unpacked file too, which the page keeps (#486).
+// The update module (#486) must make of the older file and the update (update.older, update.changes) the newer one
+// (update.newer).
 // Usage: node check.mjs <engine dir> <check dir>
 import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -37,7 +38,7 @@ const PROCESSORS = 8;
 const REFUSING_BROWSER_PAGES = 2_048;
 
 const [engineDir, checkDir] = process.argv.slice(2).map(dir => resolve(dir));
-const { load, unpack, update } = await import(pathToFileURL(join(engineDir, "engine.js")).href);
+const { load, update } = await import(pathToFileURL(join(engineDir, "engine.js")).href);
 
 const combinations = readdirSync(checkDir).filter(name => name.endsWith(".bin"))
     .map(name => name.slice(0, -".bin".length)).sort();
@@ -60,7 +61,6 @@ if (refused.threads !== 1) {
   console.log(`DIFF ${refused.threads} threads in a browser that refuses the memory`);
 }
 checkCombinations(" without helpers");
-for (const combination of combinations) await checkPacked(combination);
 await checkUpdate();
 console.log(failures === 0 ? "The browser engine shows what the server shows" : `${failures} checks failed`);
 process.exit(failures === 0 ? 0 : 1);
@@ -80,21 +80,12 @@ async function startEngine(limits) {
   return { threads, memory };
 }
 
-async function checkPacked(combination) {
-  const file = suffix => readFileSync(join(checkDir, `${combination}${suffix}`));
-  const unpacked = await unpack(readFileSync(join(engineDir, "unpack.wasm")), new Uint8Array(file(".pack")),
-      { startHelper: startNodeHelper(engineDir) });
-  if (Buffer.compare(unpacked, file(".unpacked")) === 0) return;
-  failures++;
-  console.log(`DIFF ${combination}: unpack.wasm unpacks the packed file to other bytes than the native library`);
-}
-
 async function checkUpdate() {
   const file = name => new Uint8Array(readFileSync(join(checkDir, name)));
-  const newer = await update(readFileSync(join(engineDir, "unpack.wasm")), file("update.older"), file("update.changes"));
+  const newer = await update(readFileSync(join(engineDir, "update.wasm")), file("update.older"), file("update.changes"));
   if (Buffer.compare(newer, file("update.newer")) === 0) return;
   failures++;
-  console.log("DIFF unpack.wasm applies the update to other bytes than the file it was made to");
+  console.log("DIFF update.wasm applies the update to other bytes than the file it was made to");
 }
 
 function canGrow(memory) {
@@ -117,6 +108,10 @@ function checkCombination(combination, { mode, horizon, infix }, how) {
   // The snapshot pins today, which decides the running days
   engine.load(new Int8Array(readFileSync(join(checkDir, `${combination}.bin`))),
       want[0].slice(TODAY_PREFIX.length));
+  if (Buffer.compare(engine.file(), readFileSync(join(checkDir, `${combination}.unpacked`))) !== 0) {
+    failures++;
+    console.log(`DIFF ${combination}${how}: the engine gives another file back than the native library unpacks to`);
+  }
   const stations = JSON.parse(engine.stations());
   const searches = sections(want);
   const unknown = unknownStationDiff(searches[0].start, mode, horizon);

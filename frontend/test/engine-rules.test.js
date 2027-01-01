@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     contentVersionOf, engineWaitMs, MAX_ENGINE_WAIT_MS, matchesServer, mayRunEngine, maxJourneyMinutesOf,
-    NO_JOURNEY_LIMIT_MINUTES, stationsOfRows, timeLimited, versionOfPath, wantsPackedTimetable
+    NO_JOURNEY_LIMIT_MINUTES, stationsOfRows, timeLimited, versionOfPath
 } from '../js/engine-rules.js';
 
 function desktop(overrides = {}) {
@@ -52,15 +52,8 @@ test('a content version is the first 8 bytes of the SHA-256 in hex, as the serve
     assert.equal(await contentVersionOf(new TextEncoder().encode('abc')), 'ba7816bf8f01cfea');
 });
 
-test('the packed timetable is taken only where the address asks for it', () => {
-    assert.equal(wantsPackedTimetable('?timetable=packed'), true);
-    assert.equal(wantsPackedTimetable('?station=a:1&timetable=packed'), true);
-    assert.equal(wantsPackedTimetable(''), false);
-    assert.equal(wantsPackedTimetable('?timetable=quick'), false);
-});
-
 test('a file\'s path names its content version', () => {
-    assert.equal(versionOfPath('/api/browser-data/ba7816bf8f01cfea.pack'), 'ba7816bf8f01cfea');
+    assert.equal(versionOfPath('/api/browser-data/ba7816bf8f01cfea.update'), 'ba7816bf8f01cfea');
 });
 
 test('a search waits for the engine until five seconds after its load started, then not at all', () => {

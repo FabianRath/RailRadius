@@ -6,8 +6,8 @@
 //! stations by the UTF-8 bytes of their IDs; trips by their stations' numbers (a trip that ends first first), then
 //! arrival and departure of stop after stop (none before every time), the quality byte, stop by stop no boarding, then
 //! no alighting, and the days (first the trip that runs on the first day only one of the two has, "every day" before
-//! all). No two trips are alike in all of these. No coordinate takes part. Nothing here relies on the order yet; an
-//! unpacker that numbers trips itself has to follow it.
+//! all). No two trips are alike in all of these. No coordinate takes part. An update numbers
+//! the trips it makes itself, and so follows it (`packed::order`).
 
 use std::ops::Range;
 

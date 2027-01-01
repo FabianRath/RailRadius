@@ -11,8 +11,9 @@
 #   scripts/data-refresh.sh release        release a held store after a look at the report
 #   scripts/data-refresh.sh list           only checks that the feed list can be read
 # Exit code: 0 done, 1 failed, 2 held (see the report), 3 nothing new.
-# "Release" keeps the store as the newest of three in stores/ and puts a copy with a checksum file into outgoing/, the
-# form scripts/deploy-swap.sh takes. It never contacts a server.
+# "Release" makes the timetable updates that go with the store (#486), keeps the store as the newest of three in
+# stores/ and puts a copy with a checksum file into outgoing/, the form scripts/deploy-swap.sh takes. A store whose
+# updates can't be made is released without them. It never contacts a server.
 #
 # RAILRADIUS_REFRESH_DIR     zips, state, stores and reports (default backend/data/refresh; ~10 GB)
 # RAILRADIUS_REFRESH_CONFIG  folder with gtfs-feeds.txt and application.yml for credentials (default backend/config)
@@ -88,12 +89,21 @@ build() {
 release() {
     local release out=$dir/outgoing
     [[ -s "$dir/new/gtfs-store.bin" && -f "$dir/new/compared" ]] || die "no built and compared store to release"
+    say "making the timetable updates for browsers"
+    # Without them browsers load the whole file again, which is no reason to keep the new timetables back
+    if ! step updates; then
+        say "no timetable updates, see $dir/refresh.log"
+        echo "No timetable updates could be made: browsers load the whole timetable." >> "$dir/report.txt"
+    fi
     # Copied aside first: outgoing/ never holds half an upload
     rm -rf "$out.part"
     mkdir "$out.part"
     # With the time it was built at, which tells a deploy whether the served jar or store is newer
     cp -p "$dir/new/gtfs-store.bin" "$dir/new/gtfs-store.bin.build.json" "$out.part/"
-    [[ ! -f "$dir/new/moved-stations.tsv" ]] || cp -p "$dir/new/moved-stations.tsv" "$out.part/"
+    local optional
+    for optional in moved-stations.tsv timetable-updates.zip; do
+        [[ ! -f "$dir/new/$optional" ]] || cp -p "$dir/new/$optional" "$out.part/"
+    done
     (cd "$out.part" && sha256sum -- * > "$dir/SHA256SUMS" && mv "$dir/SHA256SUMS" .)
     rm -rf "$out"
     mv "$out.part" "$out"

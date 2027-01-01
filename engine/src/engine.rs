@@ -103,7 +103,7 @@ impl Engine {
         self.load_unpacked(quick::unpack(&{ file })?, today)
     }
 
-    /// As [`load`](Self::load), of the browser timetable file itself, as the unpacker makes it of a packed file.
+    /// As [`load`](Self::load), of the browser timetable file itself, as the page keeps it or an update makes it.
     pub fn load_unpacked(&mut self, file: Vec<u8>, today: &str) -> Result<(), String> {
         self.loaded = None;
         let today = parse_date(today)?;
@@ -139,6 +139,11 @@ impl Engine {
     /// The loaded region's stations as JSON, in the order search rows number them.
     pub fn stations(&mut self) -> Result<String, String> {
         stations::json(&data_file::stations(&self.loaded()?.file)?)
+    }
+
+    /// The browser timetable file the engine searches, for the page to keep (#486); empty before a load.
+    pub fn file(&self) -> &[u8] {
+        self.loaded.as_ref().map_or(&[], |loaded| &loaded.file)
     }
 
     fn loaded(&mut self) -> Result<&mut Loaded, String> {
