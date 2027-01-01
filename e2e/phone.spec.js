@@ -8,6 +8,8 @@ import {
 const PHONE = { width: 384, height: 660 };
 const NARROWEST_PHONE = { width: 360, height: 640 };
 const LINK = `/?from=${START_ID}&transfers=2`;
+// What the owner's phone shows of the page above its keyboard (#534)
+const ABOVE_KEYBOARD = 410;
 
 const bar = page => page.locator('.page[data-page="search"] .board-bar');
 const line = page => page.locator('#searchSummary');
@@ -28,6 +30,21 @@ async function expectFolded(page) {
 async function expectOpen(page) {
     await expect(field(page)).toBeVisible();
     await expect(line(page)).toBeHidden();
+}
+
+/** The list hangs right under its field, inside the screen's width, with its first three above the keyboard. */
+async function expectListUnderField(page, input, results) {
+    await page.locator(input).fill('al');
+    const options = page.locator(`${results} .station-item`);
+    await expect(options.nth(2)).toBeVisible();
+    const row = await page.locator(`.board-from-row:has(${input})`).boundingBox();
+    const list = await page.locator(results).boundingBox();
+    const third = await options.nth(2).boundingBox();
+    expect(list.y - row.y - row.height).toBeGreaterThanOrEqual(0);
+    expect(list.y - row.y - row.height).toBeLessThan(4);
+    expect(list.x).toBeGreaterThanOrEqual(0);
+    expect(list.x + list.width).toBeLessThanOrEqual(page.viewportSize().width);
+    expect(third.y + third.height).toBeLessThanOrEqual(ABOVE_KEYBOARD);
 }
 
 test.describe('on a phone', () => {
@@ -62,6 +79,33 @@ test.describe('on a phone', () => {
         await expectFolded(page);
         await expect(line(page)).toHaveText(new RegExp(`${START_NAME}\\s*1 change · 8h`));
     });
+
+    test('the suggestions open right under the field, over the hint and the form', async ({ page }) => {
+        await page.setViewportSize(NARROWEST_PHONE);
+        await openForm(page);
+        const hint = page.locator('#introHint');
+        await expect(hint).toBeVisible();
+
+        await expectListUnderField(page, '#searchInput', '#stationResults');
+        await expect(hint).toBeHidden();
+
+        // A tap beside the list closes it
+        await page.touchscreen.tap(NARROWEST_PHONE.width / 2, NARROWEST_PHONE.height - 40);
+        await expect(page.locator('#stationResults')).toBeEmpty();
+        await expect(hint).toBeVisible();
+    });
+
+    for (const [path, input, results] of [
+        ['/landscape', '#landscapeStation', '#landscapeResults'], ['/graph', '#graphStation', '#graphResults']
+    ]) {
+        test(`the suggestions of ${path} open right under its field too`, async ({ page }) => {
+            await page.setViewportSize(NARROWEST_PHONE);
+            await page.goto(path);
+            await expect(page.locator(input)).toBeEnabled({ timeout: 15_000 });
+
+            await expectListUnderField(page, input, results);
+        });
+    }
 
     test('the station count in the folded line still opens the list', async ({ page }) => {
         await openPage(page, LINK);

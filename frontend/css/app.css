@@ -2360,7 +2360,7 @@ body.legal-page {
 
 /* ── Narrower screens: each block also applies to all widths below it ── */
 /* The bar wraps into rows, from 1200px down, where one row leaves the From field too narrow for a usual name in
-   German (#467); the dropdowns and panels anchor to the bar so they span its width */
+   German (#467); the panels anchor to the bar so they span its width */
 @media (width < 1200px) {
     .board-value {
         font-size: 20px;
@@ -2443,7 +2443,28 @@ body.legal-page {
         position: static;
     }
 
-    #stationResults,
+    /* A station list hangs right under its field, over the rest of the form, which a phone's keyboard would
+       otherwise leave between them (#534). Only a grid lets an absolute box hang from one row of its parent. */
+    .board-from {
+        position: relative;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        align-content: center;
+    }
+
+    .board-from .station-results {
+        grid-row: 2 / 3;
+        top: calc(100% + 1px);
+        /* As wide as the screen allows where the cell is narrow, as on the other pages */
+        width: max(100%, min(440px, 100vw));
+        border-top: 1px solid var(--line);
+    }
+
+    /* Else it peeks out under a short list */
+    .board-from:has(.station-results:not(:empty)) .intro-hint {
+        visibility: hidden;
+    }
+
     #optionsPanel,
     #networkPanel {
         left: 0;
