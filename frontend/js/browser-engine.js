@@ -3,18 +3,18 @@
 // instead.
 import { askBrowserData, countBrowserSearch, fetchBrowserData, fetchRideJourney } from './api.js';
 import {
-    ENGINE_SEARCH_TIMEOUT_MS, PACKED_LOAD_TIMEOUT_MS, engineWaitMs, matchesServer, mayRunEngine, maxJourneyMinutesOf,
-    stationsOfRows, timeLimited, wantsPackedTimetable
+    ENGINE_SEARCH_TIMEOUT_MS, UPDATE_TIMEOUT_MS, engineWaitMs, matchesServer, mayRunEngine, maxJourneyMinutesOf,
+    stationsOfRows, timeLimited
 } from './engine-rules.js';
 import { mainStation } from './city-rules.js';
 import { hasCoordinates, readStored, store } from './util.js';
 import { HORIZONS, MODES } from './query.js';
 import { regionsOf, regionToLoad, staleVersionKeys, versionKey } from './region-rules.js';
+import { forgetKeptTimetables } from './timetable-cache.js';
 
-// Read once: the address changes with the first search
-const takesPacked = wantsPackedTimetable(location.search);
 let worker = null;
-let packedTooSlow = false;
+// Once an update took too long, this visit loads the kept file or the quick one
+let updateTooSlow = false;
 // What the worker searches with ({ region, version, engineVersion, today }, named like /api/browser-data, stations: the
 // region's stations in the order the engine numbers them); null until it is loaded, while a new one loads, and after a
 // failure
@@ -32,7 +32,8 @@ let staleVersionsForgotten = false;
 // After an engine failure this visit searches on the server only
 let failed = false;
 let nextRequestId = 1;
-// Requests sent to the worker and not answered yet: id -> { resolve, reject, onRound }
+// Requests sent to the worker and not answered yet: id -> { resolve, reject, onNews }, which takes what the worker
+// says before its answer
 const pending = new Map();
 
 /**
@@ -81,9 +82,10 @@ export async function waitForBrowserEngine(station) {
 }
 
 /**
- * Whether this browser loaded the current data file of the station's region before, so it is in the HTTP cache (for
- * a year) and loading it needs no download. Fetch's only-if-cached can't tell: WebKit ignores it and downloads the
- * file. If the cache was cleared after all, the search still waits at most until engineWaitMs runs out.
+ * Whether this browser loaded the current data of the station's region before, so it keeps it (timetable-cache) or,
+ * where storage is refused, has its file in the HTTP cache, and loading it needs no download. Fetch's only-if-cached
+ * can't tell the latter: WebKit ignores it and downloads the file. If both were cleared after all, the search still
+ * waits at most until engineWaitMs runs out.
  */
 export async function isBrowserDataCached(station) {
     if (failed || !mayRunEngine(thisBrowser())) return false;
@@ -113,7 +115,8 @@ export async function searchInBrowser(start, params, onStations) {
         matches.then(() => onStations(stationsOfRows(rows, stations)), () => {});
     };
     const [{ total }] = await Promise.all([
-        callEngine({ type: 'search', options: optionsOf(params) }, showRound, ENGINE_SEARCH_TIMEOUT_MS), matches]);
+        callEngine({ type: 'search', options: optionsOf(params) }, ({ rows }) => showRound(rows),
+            ENGINE_SEARCH_TIMEOUT_MS), matches]);
     countBrowserSearch(params).catch(error => console.warn('Could not count the browser search:', error));
     const replay = () => rounds.flatMap(rows => stationsOfRows(rows, stations));
     return { total, calculationTimeMs: Date.now() - startMs, replay };
@@ -148,23 +151,30 @@ function thisBrowser() {
 }
 
 /**
- * The worker's answer to a load of the region. One that takes the packed timetable and is not done in time (a slow
- * line, a slow processor) is given up: the quick file is loaded from then on.
+ * The worker's answer to a load of the region. An update that is not loaded and applied in time (a slow line, a slow
+ * processor, a worker that died without saying so) is given up with its worker: the kept or quick file is loaded from
+ * then on.
  */
 async function loadInWorker(region, today) {
-    const request = { type: 'load', path: region.path, today };
-    if (!takesPacked || packedTooSlow) return callEngine(request);
+    const request = { type: 'load', region, today, mayUpdate: !updateTooSlow };
+    let timer;
+    let giveUpOnUpdate;
+    const overdue = new Promise(resolve => { giveUpOnUpdate = resolve; });
+    const load = callEngine(request, ({ on }) => {
+        clearTimeout(timer);
+        if (on) timer = setTimeout(giveUpOnUpdate, UPDATE_TIMEOUT_MS);
+    });
     try {
-        return await timeLimited(callEngine({ ...request, timetable: region }), PACKED_LOAD_TIMEOUT_MS,
-            `The packed timetable did not load within ${PACKED_LOAD_TIMEOUT_MS} ms`);
-    } catch (error) {
-        if (!error.message.startsWith('The packed timetable did not load')) throw error;
-        console.warn(error.message);
-        packedTooSlow = true;
-        stopWorker();
-        worker = startWorker();
-        return callEngine(request);
+        const answer = await Promise.race([load, overdue]);
+        if (answer) return answer;
+    } finally {
+        clearTimeout(timer);
     }
+    console.warn(`The timetable was not updated within ${UPDATE_TIMEOUT_MS} ms`);
+    updateTooSlow = true;
+    stopWorker();
+    worker = startWorker();
+    return loadInWorker(region, today);
 }
 
 /** Loads the region of the place, unless the engine holds its current data already. */
@@ -213,8 +223,9 @@ function holdsStart(start) {
 }
 
 /**
- * Once per page: removes the stored data versions of regions the server no longer lists, and the one from before
- * regions, whether or not this browser may run the engine. Not while the server builds its files (HTTP 404).
+ * Once per page: removes the stored data versions and kept timetables of regions the server no longer lists, and the
+ * version from before regions, whether or not this browser may run the engine. Not while the server builds its files
+ * (HTTP 404).
  */
 function forgetStaleVersions() {
     if (staleVersionsForgotten) return;
@@ -223,6 +234,7 @@ function forgetStaleVersions() {
         .then(server => {
             staleVersionKeys(Object.keys(localStorage), regionsOf(server))
                 .forEach(key => localStorage.removeItem(key));
+            return forgetKeptTimetables(regionsOf(server));
         })
         .catch(error => console.warn('Kept the stored data versions:', error));
 }
@@ -255,12 +267,12 @@ function startWorker() {
  * the rest of the visit to the server; a worker stopped on purpose (stopWorker) is no failure, nor is a download that
  * failed. Without timeoutMs it waits as long as it takes: a load's download depends on the connection.
  */
-async function callEngine(request, onRound = () => {}, timeoutMs = null) {
+async function callEngine(request, onNews = () => {}, timeoutMs = null) {
     const caller = worker;
     if (!caller) throw new Error('The browser engine is not running');
     const id = nextRequestId++;
     const answer = new Promise((resolve, reject) => {
-        pending.set(id, { resolve, reject, onRound });
+        pending.set(id, { resolve, reject, onNews });
         caller.postMessage({ ...request, id });
     });
     try {
@@ -282,8 +294,8 @@ function watchHelper(ofWorker, port) {
 function onWorkerMessage({ data }) {
     const request = pending.get(data.id);
     if (!request) return;
-    if (data.type === 'round') {
-        request.onRound(data.rows);
+    if (data.type === 'round' || data.type === 'updating') {
+        request.onNews(data);
         return;
     }
     pending.delete(data.id);

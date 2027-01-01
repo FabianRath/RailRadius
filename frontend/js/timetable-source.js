@@ -1,39 +1,33 @@
-// Where the timetable of a page that takes the packed file comes from (#486): the file kept at an earlier visit, that
-// file and the update from its version, or the region's packed file. Whatever fails here, the worker then takes the
-// quick file.
+// Where the unpacked timetable comes from without its quick file (#486): the file kept at an earlier visit, or that
+// file and the update from its version.
 import { contentVersionOf, versionOfPath } from './engine-rules.js';
 
 /**
- * The region's unpacked timetable as { file, how }, how being 'kept', 'updated' or 'packed'. `timetable` is the
- * region's { region, version, packed } of /api/browser-data, `io` what it works with: kept(region) and
- * keep(region, version, file) as timetable-cache's, fetchBytes(path, init), and unpack(packed) and
- * update(file, update), which fail on anything but what the server made.
+ * The region's unpacked timetable as { file, how }, how being 'kept' or 'updated'; null where only the quick file is
+ * left. `timetable` is the region of /api/browser-data, `mayUpdate` whether an update may be tried, `io` what it works
+ * with: kept(region) as timetable-cache's, fetchBytes(path, init), update(file, changes), which fails on anything but
+ * what the server made, `changes` being the update's bytes still under way, and updating(isUnderWay), told before and
+ * after the update is tried.
  */
-export async function takeTimetable({ region, version, packed }, io) {
+export async function takeTimetable({ region, version, updates }, mayUpdate, io) {
     const kept = await io.kept(region);
     if (kept?.version === version) return { file: kept.file, how: 'kept' };
-    if (!packed) throw new Error('No packed file of this region yet');
-    let file = null;
-    let how = 'updated';
-    const update = kept && packed.updates?.find(listed => listed.from === kept.version);
-    if (update) {
-        try {
-            file = await io.update(kept.file, await fetchChecked(update.path, io));
-        } catch (error) {
-            console.warn('The update of the timetable did not apply, loading it whole:', error);
-        }
+    const update = mayUpdate && kept && updates?.find(listed => listed.from === kept.version);
+    if (!update) return null;
+    io.updating(true);
+    try {
+        return { file: await io.update(kept.file, fetchChecked(update.path, io)), how: 'updated' };
+    } catch (error) {
+        console.warn('The update of the timetable did not apply, loading it whole:', error);
+        return null;
+    } finally {
+        io.updating(false);
     }
-    if (!file) {
-        file = await io.unpack(await fetchChecked(packed.path, io));
-        how = 'packed';
-    }
-    await io.keep(region, version, file);
-    return { file, how };
 }
 
 /**
  * A file whose path ends in its content version, checked against it before anything reads it: damaged bytes may keep
- * the unpacker going for long. A damaged one is asked for once more, past the HTTP cache.
+ * the engine going for long. A damaged one is asked for once more, past the HTTP cache.
  */
 async function fetchChecked(path, io) {
     for (const cache of ['default', 'reload']) {

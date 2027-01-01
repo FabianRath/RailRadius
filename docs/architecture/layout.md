@@ -44,6 +44,7 @@ RailRadius/
         ├── usage-counts.json, start-counts.json # UsageCounts and StartCounts
         ├── gtfs-store.bin   # what the app serves, as primitive arrays (generated, S20)
         ├── moved-stations.tsv # old station IDs and the station each stands for now, from the data refresh (#424)
+        ├── timetable-updates.zip # the timetable updates of the store, from the data refresh (#486)
         ├── *.build.json     # next to gtfs-store.bin, rail-tracks.bin, rail-tiles.pmtiles, untimed-lines.json and station-names.json: when and from which inputs each was built (BuildInfo, #156)
         ├── gtfs-store-sanity.json # the station sanity report of the last load from the zips (generated, #115)
         ├── gtfs-dev-store.bin, gtfs-mini-store.bin, browser-data-dev/, browser-data-mini/ # the same for the dev and mini profiles

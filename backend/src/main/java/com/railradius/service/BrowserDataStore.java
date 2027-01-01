@@ -29,6 +29,10 @@ import java.util.stream.Stream;
  * the format does and a browser can cache it for good. They are published only while the graph they were built from is
  * still served: after a reload, nothing is published until all the new graph's files are ready, so a browser never
  * searches on data the server no longer has.
+ * <p>
+ * The updates (#486) come with the store, as the data refresh made them ({@link UpdateBundle}): those that don't fit
+ * the served versions are not offered. Only where {@code updates-at-load} says so, as for the small data of development,
+ * are they made here.
  * A separate bean so that {@code @Async} goes through Spring's proxy.
  */
 @Component
@@ -40,7 +44,7 @@ public class BrowserDataStore {
     private static final String GZIP_SUFFIX = ".gz";
     private static final String BROTLI_SUFFIX = ".br";
     private static final String FILES = FILE_PREFIX + "*{" + FILE_SUFFIX + ".gz," + FILE_SUFFIX + ".br,"
-            + PackedTimetables.PACKED_SUFFIX + "," + PackedTimetables.UPDATE_SUFFIX + "}";
+            + TimetableUpdates.UPDATE_SUFFIX + "}";
     // Under the directory: the unpacked files of earlier versions, which updates start from
     private static final String VERSIONS = "versions";
     // At quality 11 Europe's file takes about half a minute
@@ -48,12 +52,12 @@ public class BrowserDataStore {
 
     /**
      * A built file: its region's name, version, where it is, its gzipped size, the region's west, south, east and
-     * north (null without coordinates) and its packed file with its updates (#486), null until those are made.
+     * north (null without coordinates) and the updates to it (#486), empty until those are there.
      */
     public record Published(String region, String version, Path file, long sizeBytes, double[] bounds,
-                            PackedTimetables.Made packed) {
+                            List<TimetableUpdates.Update> updates) {
 
-        private Published with(PackedTimetables.Made made) {
+        private Published with(List<TimetableUpdates.Update> made) {
             return new Published(region, version, file, sizeBytes, bounds, made);
         }
 
@@ -80,19 +84,27 @@ public class BrowserDataStore {
     private final Path directory;
     private final NativeEngine engine;
     private final BrotliTool brotli;
+    private final Path bundle;
+    private final boolean updatesAtLoad;
     // Null until the first build has finished
     private volatile Built built;
 
     @Autowired
     BrowserDataStore(TransitGraph graph,
                      @Value("${railradius.browser-data.directory:data/browser-data}") String directory,
-                     @Value("${railradius.search.engine-dir:../engine/target/release}") String engineDirectory) {
+                     @Value("${railradius.search.engine-dir:../engine/target/release}") String engineDirectory,
+                     @Value(BinaryCacheStore.FILE_SETTING) String storeFile,
+                     @Value("${railradius.browser-data.updates-at-load:false}") boolean updatesAtLoad) {
         this(graph, Path.of(directory), NativeEngine.required(engineDirectory),
-                new BrotliTool(List.of("brotli"), BROTLI_TIMEOUT));
+                new BrotliTool(List.of("brotli"), BROTLI_TIMEOUT),
+                Path.of(storeFile).resolveSibling(UpdateBundle.FILE_NAME), updatesAtLoad);
     }
 
-    BrowserDataStore(TransitGraph graph, Path directory, NativeEngine engine, BrotliTool brotli) {
+    BrowserDataStore(TransitGraph graph, Path directory, NativeEngine engine, BrotliTool brotli, Path bundle,
+                     boolean updatesAtLoad) {
         this.graph = graph;
+        this.bundle = bundle.toAbsolutePath();
+        this.updatesAtLoad = updatesAtLoad;
         this.directory = directory.toAbsolutePath();
         this.engine = engine;
         this.brotli = brotli;
@@ -122,8 +134,9 @@ public class BrowserDataStore {
                     .map(region -> String.format("%s %s (%.1f MB gzipped)", region.published().region(),
                             region.published().version(), region.published().sizeBytes() / 1e6))
                     .collect(Collectors.joining(", ")));
+            if (!updatesAtLoad) addBundledUpdates(regions);
             writeBrotliFiles(served, regions);
-            writePackedFiles(served, regions);
+            if (updatesAtLoad) writeUpdates(served, regions);
         } catch (IOException | RuntimeException e) {
             log.error("Failed to build the browser data in {}", directory, e);
         }
@@ -140,35 +153,49 @@ public class BrowserDataStore {
         }
     }
 
+    /** The updates that came with the store, for the regions whose version they are to. */
+    private void addBundledUpdates(List<BuiltRegion> regions) throws IOException {
+        Map<String, String> versions = regions.stream().collect(Collectors.toMap(
+                region -> region.published().region(), region -> region.published().version()));
+        Map<String, List<TimetableUpdates.Update>> made = UpdateBundle.extract(bundle, versions, directory);
+        regions.stream().map(BuiltRegion::published)
+                .filter(published -> made.containsKey(published.region()))
+                .forEach(published -> publish(published.with(made.get(published.region()))));
+        log.info("Browser data updates of {} of {} regions came with the store", made.size(), regions.size());
+    }
+
     /**
      * Last of all, as this takes longest, and one region after the other, so that searches keep the other processors:
-     * until a region's is there, browsers take its quick file.
+     * until a region's are there, browsers take its quick file.
      */
-    private void writePackedFiles(ServedGraph served, List<BuiltRegion> regions) throws IOException {
+    private void writeUpdates(ServedGraph served, List<BuiltRegion> regions) throws IOException {
         Map<StoreRegion, List<FeedTimespan>> feeds =
                 StoreRegion.feedsByRegion(served, regions.stream().map(BuiltRegion::region).toList());
         for (BuiltRegion region : regions) {
             if (graph.served() != served) return;
             long startMs = System.currentTimeMillis();
             try {
-                PackedTimetables.Made made = writePacked(served, region, feeds.get(region.region()));
+                List<TimetableUpdates.Update> made = updatesOf(served, region, feeds.get(region.region()));
                 publish(region.published().with(made));
-                log.info("Browser data of {} packed to {} in {} ms ({} MB, {} updates)", region.published().region(),
-                        made.packed().version(), System.currentTimeMillis() - startMs,
-                        String.format("%.1f", made.packed().sizeBytes() / 1e6), made.updates().size());
+                log.info("Browser data of {}: {} updates in {} ms", region.published().region(), made.size(),
+                        System.currentTimeMillis() - startMs);
             } catch (IOException | RuntimeException e) {
-                log.error("Failed to pack the browser data of {}", region.published().region(), e);
+                log.error("Failed to make the updates of {}", region.published().region(), e);
             }
         }
     }
 
-    private PackedTimetables.Made writePacked(ServedGraph served, BuiltRegion region, List<FeedTimespan> feeds)
+    private List<TimetableUpdates.Update> updatesOf(ServedGraph served, BuiltRegion region, List<FeedTimespan> feeds)
             throws IOException {
         Path raw = Files.createTempFile(directory, FILE_PREFIX, PartFiles.SUFFIX);
         try {
             BrowserDataFile.write(served, region.region(), feeds, raw);
-            return new PackedTimetables(engine, directory.resolve(VERSIONS), directory).make(
-                    region.published().region(), region.published().version(), raw, graph.todayEpochDay());
+            TimetableUpdates updates = new TimetableUpdates(engine, directory.resolve(VERSIONS), directory);
+            Published published = region.published();
+            List<TimetableUpdates.Update> made = updates.make(published.region(), published.version(),
+                    published.sizeBytes(), raw, graph.todayEpochDay());
+            updates.store(published.region(), published.version(), raw);
+            return made;
         } finally {
             Files.deleteIfExists(raw);
         }
@@ -234,16 +261,26 @@ public class BrowserDataStore {
 
     private Published write(ServedGraph served, StoreRegion region, List<FeedTimespan> feeds) throws IOException {
         Path raw = Files.createTempFile(directory, FILE_PREFIX, PartFiles.SUFFIX);
-        Path packed = Files.createTempFile(directory, FILE_PREFIX, PartFiles.SUFFIX);
         try {
             BrowserDataFile.write(served, region, feeds, raw);
-            engine.pack(raw, packed);
-            VersionedFile file = VersionedGzipFiles.write(directory, FILE_PREFIX, FILE_SUFFIX,
-                    out -> Files.copy(packed, out));
+            VersionedFile file = writeQuick(engine, raw, directory);
             return new Published(region.name(), file.version(), file.file(), file.sizeBytes(), region.bounds(served),
-                    null);
+                    List.of());
         } finally {
             Files.deleteIfExists(raw);
+        }
+    }
+
+    /**
+     * The quick file of an unpacked one, as browsers get it, in the directory. Its version is the region's, by which
+     * the data refresh names its updates.
+     */
+    static VersionedFile writeQuick(NativeEngine engine, Path raw, Path directory) throws IOException {
+        Path packed = Files.createTempFile(directory, FILE_PREFIX, PartFiles.SUFFIX);
+        try {
+            engine.pack(raw, packed);
+            return VersionedGzipFiles.write(directory, FILE_PREFIX, FILE_SUFFIX, out -> Files.copy(packed, out));
+        } finally {
             Files.deleteIfExists(packed);
         }
     }

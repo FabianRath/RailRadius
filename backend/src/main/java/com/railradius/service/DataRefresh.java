@@ -29,7 +29,8 @@ import java.util.stream.Stream;
  * one is gone before the next: {@code feeds} downloads what is new and keeps the old zip where {@link FeedGate}
  * refuses the new one, {@code accept <feed>} takes a refused one anyway and {@code back <feed>} the one before,
  * {@code build} builds a store from the zips, {@code check} compares it with the served one and writes the report,
- * {@code list} only reads the feed list.
+ * {@code updates} makes the timetable updates that go with a released store ({@link RefreshUpdates}), {@code list} only
+ * reads the feed list.
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -102,6 +103,7 @@ class DataRefresh {
             case "back" -> back(arguments.getFirst(), today);
             case "build" -> build(today);
             case "check" -> check(today);
+            case "updates" -> updates(today);
             // The feed list was read when this process started, which ends it if a line can't be used
             case "list" -> DONE;
             default -> throw new IllegalArgumentException("Unknown command " + command.getFirst());
@@ -206,6 +208,12 @@ class DataRefresh {
                 newFlags(), stationSanity.report().getUnusedOverrides(), leftOutTrips());
         write(report.text());
         return report.isHeld() ? HELD : DONE;
+    }
+
+    /** Beside the built store, for the release that follows. */
+    private int updates(LocalDate today) throws IOException {
+        new RefreshUpdates(NativeEngine.required(engineDirectory), directory).make(servedStore, storeFile, today);
+        return DONE;
     }
 
     private void write(String report) throws IOException {

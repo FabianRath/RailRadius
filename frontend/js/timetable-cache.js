@@ -26,6 +26,20 @@ export async function keptTimetable(region) {
     }
 }
 
+/** Removes the kept files of regions the server doesn't list any more (a region merged or renamed). */
+export async function forgetKeptTimetables(regions) {
+    try {
+        // Nothing is made where nothing was kept, as in a browser that never searches on its own
+        if (!await caches.has(CACHE_NAME)) return;
+        const cache = await caches.open(CACHE_NAME);
+        const listed = new Set(regions.map(({ region }) => addressOf(region)));
+        const stale = (await cache.keys()).filter(kept => !listed.has(new URL(kept.url).pathname));
+        await Promise.all(stale.map(kept => cache.delete(kept)));
+    } catch (error) {
+        console.warn('Kept the stored timetables:', error);
+    }
+}
+
 /** Keeps the file in place of the region's one before. */
 export async function keepTimetable(region, version, file) {
     try {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The search in Rust (#273): engine/, built to WebAssembly into the gitignored frontend/engine/ (search.wasm, unpack.wasm and
+# The search in Rust (#273): engine/, built to WebAssembly into the gitignored frontend/engine/ (search.wasm, update.wasm and
 # the scripts that load them and run their threads), where the page runs it (#12), and as a native library into engine/target/release/, which the
 # server searches with through FFM (railradius.search.engine-dir). Without the WebAssembly the page searches on the
 # server; without the native library the server does not start and the backend's tests that search fail. test: the
@@ -16,7 +16,7 @@ cd "$(dirname "$0")/.."
 MANIFEST=engine/Cargo.toml
 WASM_TARGET=engine/target/browser
 WASM=$WASM_TARGET/wasm32-wasip1-threads/release/railradius_engine.wasm
-UNPACKER_TARGET=engine/target/unpacker
+UPDATER_TARGET=engine/target/updater
 # Shared memory is made by the page (engine/js/engine.js), with this much at first and at most: 4 MiB and 512 MiB
 MEMORY_FLAGS="-C link-arg=--initial-memory=4194304 -C link-arg=--max-memory=536870912"
 OUT=frontend/engine
@@ -27,18 +27,18 @@ build() {
   RUSTFLAGS="$MEMORY_FLAGS" cargo build --quiet --release --lib --target wasm32-wasip1-threads \
     --manifest-path "$MANIFEST" --target-dir "$WASM_TARGET" &
   local wasm_build=$!
-  # The unpacker of the packed timetable file (#486), a module of its own that only pages that take that file load
-  RUSTFLAGS="$MEMORY_FLAGS" cargo build --quiet --release --lib --target wasm32-wasip1-threads --features unpacker \
-    --manifest-path "$MANIFEST" --target-dir "$UNPACKER_TARGET" &
-  local unpacker_build=$!
+  # What applies an update of the timetable (#486), a module of its own that only pages that apply one load
+  RUSTFLAGS="$MEMORY_FLAGS" cargo build --quiet --release --lib --target wasm32-wasip1-threads --features updater \
+    --manifest-path "$MANIFEST" --target-dir "$UPDATER_TARGET" &
+  local updater_build=$!
   # A panic in the server's engine unwinds into an error, where the browser's aborts (engine/src/native.rs)
   cargo build --quiet --release --manifest-path "$MANIFEST" --config 'profile.release.panic="unwind"'
   wait "$wasm_build"
-  wait "$unpacker_build"
+  wait "$updater_build"
   rm -rf "$OUT"
   mkdir -p "$OUT"
   cp "$WASM" "$OUT/search.wasm"
-  cp "$UNPACKER_TARGET/wasm32-wasip1-threads/release/railradius_engine.wasm" "$OUT/unpack.wasm"
+  cp "$UPDATER_TARGET/wasm32-wasip1-threads/release/railradius_engine.wasm" "$OUT/update.wasm"
   cp engine/js/engine.js engine/js/thread-worker.js engine/js/wasi.js "$OUT/"
 }
 
