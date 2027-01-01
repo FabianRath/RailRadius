@@ -147,8 +147,9 @@ function createView(grid) {
             attribution: `<a href="${escapeHtml(t('about.legalPage'))}">${escapeHtml(t('map.legal'))}</a>`,
             locale: {
                 'NavigationControl.ZoomIn': t('map.zoomIn'), 'NavigationControl.ZoomOut': t('map.zoomOut'),
-                'NavigationControl.ResetBearing': t('landscape.north'), 'Map.Title': t('landscape.map'),
+                'Map.Title': t('landscape.map'),
             },
+            viewTitles: { fromAbove: t('landscape.fromAbove'), tilt: t('landscape.tilt') },
         });
     } catch (error) {
         console.error('The landscape\'s map could not be made:', error);

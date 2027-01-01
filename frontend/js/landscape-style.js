@@ -25,6 +25,20 @@ export function exaggerationAt(height, zoom) {
     return RELIEF_EXAGGERATION * height * Math.max(1, Math.min(MAX_GROWTH, 2 ** (GROWTH_ZOOM - zoom)));
 }
 
+/** Straight down with north up; MapLibre leaves a fraction of a degree behind some gestures. */
+export function isFromAbove({ pitch, bearing }) {
+    return Math.abs(pitch) < 0.5 && Math.abs(bearing) < 0.5;
+}
+
+/**
+ * Where a press of the compass button turns the view { pitch, bearing } to: from above with north up, and from there
+ * back to `before`, the view the last press left, else to `opening`. Returns { to, before } for the next press.
+ */
+export function nextView(view, before, opening) {
+    if (isFromAbove(view)) return { to: before ?? opening, before };
+    return { to: { pitch: 0, bearing: 0 }, before: view };
+}
+
 /** [z, x, y] of a height tile's URL. */
 export function heightTileOf(url) {
     return url.split('://')[1].split('/').map(Number);

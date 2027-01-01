@@ -70,6 +70,64 @@ test('a station found by the field is flown to and named, and the address follow
     await expect(page).toHaveURL(new RegExp(`/landscape\\?from=${ID}$`));
 });
 
+/** Keeps the page's map in window.landscapeMap. */
+async function exposeMap(page) {
+    await page.route('**/js/map-landscape.js', async route => {
+        const response = await route.fetch();
+        const body = (await response.text()).replace('retryLettersOnMove(landscape);',
+            'window.landscapeMap = landscape; $&');
+        await route.fulfill({ response, body });
+    });
+}
+
+test('the mountains follow the zoom while it runs, without the terrain being built anew', async ({ page }) => {
+    await exposeMap(page);
+    await openLandscape(page);
+
+    // Below z6.2, where the mountains grow
+    const frames = await page.evaluate(() => new Promise(resolve => {
+        const map = window.landscapeMap;
+        map.jumpTo({ zoom: 5.8 });
+        const terrain = map.terrain;
+        const seen = [];
+        const look = () => {
+            if (map.isZooming()) seen.push({ height: map.terrain.exaggeration, same: map.terrain === terrain });
+        };
+        map.on('render', look);
+        map.once('zoomend', () => {
+            map.off('render', look);
+            resolve(seen);
+        });
+        map.easeTo({ zoom: 4.8, duration: 1000, essential: true });
+    }));
+
+    expect(frames.every(({ same }) => same)).toBe(true);
+    // One height all along without following; a slow machine draws only a few frames
+    expect(new Set(frames.map(({ height }) => height)).size).toBeGreaterThan(1);
+    await page.locator('#landscapeSlider').fill('0');
+    expect(await page.evaluate(() => window.landscapeMap.getTerrain())).toBeNull();
+});
+
+test('the button under the zoom buttons looks from above and back', async ({ page }) => {
+    await exposeMap(page);
+    await openLandscape(page);
+    const button = page.locator('.maplibregl-ctrl-compass');
+    const view = () => page.evaluate(() => [window.landscapeMap.getPitch(), window.landscapeMap.getBearing()]
+        .map(Math.round));
+
+    await expect(button).toHaveAccessibleName('View from above, north up');
+    await button.click();
+    await expect.poll(view).toEqual([0, 0]);
+    await expect(button).toHaveAccessibleName('Tilt the view');
+    await button.click();
+    await expect.poll(view).toEqual([55, -12]);
+    await expect(button).toHaveAttribute('title', 'View from above, north up');
+    // A second press during the turn goes on from where it leads
+    await button.click();
+    await button.click();
+    await expect.poll(view).toEqual([55, -12]);
+});
+
 test('an address with a station opens at it', async ({ page }) => {
     await openLandscape(page, `/landscape?from=${ID}`);
 
@@ -156,6 +214,17 @@ test('a theme switched while the page is open repaints it', async ({ page }) => 
 
 test.describe('on a phone', () => {
     test.use({ viewport: { width: 384, height: 660 }, hasTouch: true, isMobile: true });
+
+    // MapLibre hears a tap twice, which would tilt the view and take it back at once
+    test('one tap on the button under the zoom buttons looks from above, the next one back', async ({ page }) => {
+        await openLandscape(page);
+        const button = page.locator('.maplibregl-ctrl-compass');
+
+        await button.tap();
+        await expect(button).toHaveAccessibleName('Tilt the view');
+        await button.tap();
+        await expect(button).toHaveAccessibleName('View from above, north up');
+    });
 
     test('a tap names the station under the finger', async ({ page }) => {
         // Flat, so the station the view is centred on lies in the middle of the map
