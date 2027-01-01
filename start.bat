@@ -22,9 +22,6 @@ rem Same token as the dev profile, so Dev login works on the full data too. Safe
 rem requests addressed to localhost, so other devices cannot reach the admin API.
 if not defined RAILRADIUS_ADMIN_TOKEN set "RAILRADIUS_ADMIN_TOKEN=dev"
 
-rem Opens the page once the server answers, so this window can keep showing the server log.
-start "" /min powershell -NoProfile -WindowStyle Hidden -Command "for ($i = 0; $i -lt 200; $i++) { try { if ((Invoke-RestMethod -TimeoutSec 2 '%HEALTH%').status -eq 'UP') { Start-Process '%URL%'; break } } catch {}; Start-Sleep 3 }"
-
 rem The server needs the search engine's library (#273): built or brought up to date first, which takes a second when
 rem nothing changed. By Git's bash, found through git, as Windows's own bash.exe is WSL's.
 cd /d "%~dp0"
@@ -37,8 +34,33 @@ if errorlevel 1 (
     exit /b 1
 )
 
+rem Opens the page once the server answers, so this window can keep showing the server log. Up without a timetable (503:
+rem the server listens only once its load is over), it opens the page for the admin panel and says what to do. It ends
+rem with this window (its parent process), or on the file below when the server stops with an error.
+set "STOPPED=%TEMP%\railradius-stopped-%RANDOM%%RANDOM%"
+start "" /min powershell -NoProfile -WindowStyle Hidden -Command ^
+    "$me = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $PID);" ^
+    "$window = Get-Process -Id $me.ParentProcessId -ErrorAction Stop;" ^
+    "while (-not $window.HasExited -and -not (Test-Path $env:STOPPED)) {" ^
+    "  try { $status = (Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 '%HEALTH%').StatusCode }" ^
+    "  catch { $status = [int]$_.Exception.Response.StatusCode };" ^
+    "  if ($status -ne 200 -and $status -ne 503) { Start-Sleep 3; continue };" ^
+    "  Start-Process '%URL%';" ^
+    "  if ($status -eq 503) { $text = 'The server is running, but it could not load a timetable.'," ^
+    "    '', 'In the page: Dev login (token: dev, or your RAILRADIUS_ADMIN_TOKEN), then Admin panel.'," ^
+    "    'With GTFS zips in backend\data\gtfs: Reload GTFS.'," ^
+    "    'Without zips: download them in the Feeds tab first.', 'Then reload the page.'," ^
+    "    '', 'Or close the start window, run scripts/new-store.sh in Git Bash and start again.';" ^
+    "    $null = (New-Object -ComObject WScript.Shell).Popup($text -join [char]10, 0, 'RailRadius', 4144) };" ^
+    "  break };" ^
+    "Remove-Item $env:STOPPED -ErrorAction SilentlyContinue"
+
 cd /d "%~dp0backend"
 echo Starting RailRadius. Close this window to stop the server.
 rem Room to reload the full data in the admin panel while the old data is served.
 call .\mvnw.cmd -q spring-boot:run %PROFILE_ARG% "-Dspring-boot.run.jvmArguments=-Xmx5g -XX:+UseCompactObjectHeaders %KEEP_ARG%"
-if errorlevel 1 pause
+if errorlevel 1 (
+    type nul > "%STOPPED%"
+    pause
+    del "%STOPPED%"
+)
