@@ -1,15 +1,18 @@
-// The landscape's MapLibre style (#349, #465): the painted relief draped over the height tiles, with water and borders
-// from the base map's tiles, tracks and station names on top. DOM-free, so node --test can import it.
+// The landscape's MapLibre style (#349, #465): the relief's painted tiles draped over the height tiles, with water and
+// borders from the base map's tiles, tracks and station names on top. DOM-free, so node --test can import it.
 import { MAP_GLYPHS_URL } from './config.js';
 import { TILE_SIZE } from './landscape-field.js';
 
 export const LANDSCAPE_PROTOCOL = 'landscape';
 export const HEIGHT_SOURCE = 'heights';
+export const RELIEF_SOURCE = 'relief';
 export const BASE_SOURCE = 'base';
 // The base map's two layers of water, apart for the terrain's sake (only the sea and lakes lie flat), drawn alike
 export const WATER_LAYERS = ['water', 'river_pond'];
 // Height tiles hold no more detail than the grid's cells of about 1 km
 const HEIGHT_MAX_ZOOM = 9;
+// Colours and contours are painted finer than that: the map's closest view stretches these tiles twofold only (#536)
+const RELIEF_MAX_ZOOM = 11;
 const RELIEF_EXAGGERATION = 2.6;
 // Below this zoom the mountains grow, doubling per zoom level up to MAX_GROWTH, or all of Europe would look flat
 const GROWTH_ZOOM = 6.2;
@@ -39,16 +42,13 @@ export function nextView(view, before, opening) {
     return { to: { pitch: 0, bearing: 0 }, before: view };
 }
 
-/** [z, x, y] of a height tile's URL. */
-export function heightTileOf(url) {
-    return url.split('://')[1].split('/').map(Number);
+/** The tile a URL of the style asks for, { relief, z, x, y }: of the painted relief, else of the heights. */
+export function tileOf(url) {
+    const [source, z, x, y] = url.split('://')[1].split('/');
+    return { relief: source === RELIEF_SOURCE, z: Number(z), x: Number(x), y: Number(y) };
 }
 
-/** The canvas source of a painted relief, covering bounds ([[west, south], [east, north]]). */
-export function reliefSource(canvas, [[west, south], [east, north]]) {
-    return { type: 'canvas', canvas, animate: false,
-        coordinates: [[west, north], [east, north], [east, south], [west, south]] };
-}
+const tilesOf = source => [`${LANDSCAPE_PROTOCOL}://${source}/{z}/{x}/{y}`];
 
 /** The data of the style's tracks, as high as heightOf says for their trains per day. */
 export function trackData(stretches, heightOf) {
@@ -79,25 +79,29 @@ export function baseLayers(colours) {
 }
 
 /**
- * relief: a canvas covering bounds; colours by name: land, water, rail, … The base map follows later, as baseLayers,
- * and so do the tracks and stations, as trackData and stationData.
+ * Colours by name: land, water, rail, … The base map follows later, as baseLayers, and so do the tracks and stations,
+ * as trackData and stationData.
  */
-export function landscapeStyle({ bounds, relief, colours }) {
+export function landscapeStyle({ colours }) {
     return {
         version: 8,
         glyphs: MAP_GLYPHS_URL,
+        // A theme's colours at once: the terrain keeps what it drew in the middle of a fade, as the relief's new tiles
+        // can arrive before the fade ends
+        transition: { duration: 0 },
         sky: { 'sky-color': colours.sky, 'horizon-color': colours.horizon, 'fog-color': colours.horizon,
             'sky-horizon-blend': 0.6 },
         sources: {
-            [HEIGHT_SOURCE]: { type: 'raster-dem', tiles: [`${LANDSCAPE_PROTOCOL}://{z}/{x}/{y}`], tileSize: TILE_SIZE,
+            [HEIGHT_SOURCE]: { type: 'raster-dem', tiles: tilesOf(HEIGHT_SOURCE), tileSize: TILE_SIZE,
                 maxzoom: HEIGHT_MAX_ZOOM, encoding: 'terrarium' },
-            relief: reliefSource(relief, bounds),
+            [RELIEF_SOURCE]: { type: 'raster', tiles: tilesOf(RELIEF_SOURCE), tileSize: TILE_SIZE,
+                maxzoom: RELIEF_MAX_ZOOM },
             tracks: { type: 'geojson', data: collection([]) },
             stations: { type: 'geojson', data: collection([]), buffer: STATION_TILE_BUFFER_PX },
         },
         layers: [
             { id: 'land', type: 'background', paint: { 'background-color': colours.land } },
-            { id: 'relief', type: 'raster', source: 'relief', paint: { 'raster-fade-duration': 0 } },
+            { id: 'relief', type: 'raster', source: RELIEF_SOURCE, paint: { 'raster-fade-duration': 0 } },
             { id: 'tracks', type: 'line', source: 'tracks',
                 paint: { 'line-color': colours.rail, 'line-opacity': 0.55,
                     'line-width': ['interpolate', ['linear'], ['get', 'height'], 0, 0.4, 1, 2.2] } },

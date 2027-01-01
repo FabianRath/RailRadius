@@ -4,7 +4,7 @@ import { addHoverLabel, POPUP_MAX_WIDTH } from './map-popups.js';
 import { retryLettersOnMove } from './map-glyphs.js';
 import { LEVELS } from './landscape-field.js';
 import {
-    BASE_SOURCE, baseLayers, exaggerationAt, HEIGHT_SOURCE, isFromAbove, LANDSCAPE_PROTOCOL, nextView, reliefSource,
+    BASE_SOURCE, baseLayers, exaggerationAt, HEIGHT_SOURCE, isFromAbove, LANDSCAPE_PROTOCOL, nextView, RELIEF_SOURCE,
     WATER_LAYERS,
 } from './landscape-style.js';
 import { cssVar, hexToRgb } from './util.js';
@@ -33,11 +33,11 @@ export function reliefColours() {
 
 /**
  * A map with the landscape in `container`, in a style of landscapeStyle, first showing `home`
- * ([[west, south], [east, north]]); throws without WebGL. loadTile(url) resolves to a height tile's elevation as an
- * ImageBitmap, heightFactor() is how high the visitor asks the mountains to be, read again by updateHeight(), and
- * labelAt(place, kmPerPx, pointer) gives the station at a pointer ('mouse' or 'touch') as { longitude, latitude,
- * text, station }, or null. A click or tap pins the label there and calls onPick(station). viewTitles says what the
- * button under the zoom buttons does next: { fromAbove, tilt }.
+ * ([[west, south], [east, north]]); throws without WebGL. loadTile(url) resolves to a tile's elevation or painted
+ * relief as an ImageBitmap, heightFactor() is how high the visitor asks the mountains to be, read again by
+ * updateHeight(), and labelAt(place, kmPerPx, pointer) gives the station at a pointer ('mouse' or 'touch') as
+ * { longitude, latitude, text, station }, or null. A click or tap pins the label there and calls onPick(station).
+ * viewTitles says what the button under the zoom buttons does next: { fromAbove, tilt }.
  */
 export function createLandscapeMap(container, {
     style, home, loadTile, heightFactor, labelAt, onPick, attribution, locale, viewTitles,
@@ -64,7 +64,6 @@ export function createLandscapeMap(container, {
         landscape.on('zoomend', applyHeight);
     });
     const label = bindLandscapeLabel(landscape, labelAt, onPick);
-    let relief = 'relief';
     return {
         updateHeight() {
             if (exaggeration !== null) applyHeight();
@@ -81,7 +80,7 @@ export function createLandscapeMap(container, {
         /** Calls back once the relief stands on its heights, without waiting for the base map's tiles. */
         whenShown(callback) {
             const check = () => {
-                if (!landscape.getSource(HEIGHT_SOURCE) || !landscape.isSourceLoaded(relief)
+                if (!landscape.getSource(HEIGHT_SOURCE) || !landscape.isSourceLoaded(RELIEF_SOURCE)
                     || (landscape.getTerrain() && !landscape.isSourceLoaded(HEIGHT_SOURCE))) return;
                 landscape.off('render', check);
                 callback();
@@ -99,32 +98,20 @@ export function createLandscapeMap(container, {
             whenStyled(landscape, () => landscape.getSource(source).setData(data));
         },
         /**
-         * Puts a finer relief and finer heights (loadTile answers with them from now on) in place of the shown ones,
-         * without moving the view: the old ones stay until the new are drawn.
+         * Asks for the relief's and the heights' tiles again, which loadTile answers from a finer file from now on: the
+         * old ones stay until the new are there, and the view does not move.
          */
-        refine(canvas, bounds) {
+        refine() {
             whenStyled(landscape, () => {
-                const coarse = relief;
-                relief = 'relief-full';
-                landscape.addSource(relief, reliefSource(canvas, bounds));
-                const order = landscape.getLayersOrder();
-                landscape.addLayer({ id: relief, type: 'raster', source: relief,
-                    paint: { 'raster-fade-duration': 0 } }, order[order.indexOf(coarse) + 1]);
-                // Reloads the height tiles in view while the old ones stay
+                landscape.refreshTiles(RELIEF_SOURCE);
                 landscape.refreshTiles(HEIGHT_SOURCE);
-                landscape.once('idle', () => {
-                    landscape.removeLayer(coarse);
-                    landscape.removeSource(coarse);
-                });
             });
         },
-        /** After the theme changed and the relief's canvas was painted again. */
+        /** After the theme changed: the style's colours, and the relief's tiles painted again. */
         recolour(colours) {
             whenStyled(landscape, () => {
-                // The source reads its canvas once, unless it plays
-                landscape.getSource(relief).play();
-                landscape.getSource(relief).pause();
                 applyColours(landscape, colours);
+                landscape.refreshTiles(RELIEF_SOURCE);
             });
         },
     };

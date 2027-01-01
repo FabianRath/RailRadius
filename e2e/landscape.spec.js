@@ -212,6 +212,43 @@ test('a theme switched while the page is open repaints it', async ({ page }) => 
     await expect.poll(async () => light.equals(await picture())).toBe(false);
 });
 
+/** The middle of the map, once it has stopped changing: the workers have answered and the map has drawn it. */
+async function settledPicture(page) {
+    const take = () => page.screenshot({ clip: { x: 540, y: 320, width: 200, height: 200 } });
+    let picture = await take();
+    await expect.poll(async () => {
+        await page.waitForTimeout(1000);
+        const last = picture;
+        picture = await take();
+        return picture.equals(last);
+    }, { timeout: 30_000 }).toBe(true);
+    return picture;
+}
+
+// The relief is painted in the workers, which have to hear of a theme however far they are
+for (const size of ['coarse', 'full']) {
+    test(`a theme switched while the ${size} heights load ends up on the relief`, async ({ page }) => {
+        const info = await (await page.request.get(INFO_PATH)).json();
+        // Without the full heights the coarse relief stays, and no later worker paints over a wrong colour
+        if (size === 'coarse') await page.route(`**${info.full.path}`, route => route.abort());
+        const answer = await holdBack(page, `**${info[size].path}`);
+        const asked = page.waitForRequest(`**${info[size].path}`);
+
+        await page.goto('/landscape');
+        // Its worker runs, and has the colours from before the switch
+        await asked;
+        await page.locator('#themeToggle').click();
+        await answer();
+        await expect(page.locator('#landscapeStation')).toBeEnabled({ timeout: 30_000 });
+        const switched = await settledPicture(page);
+
+        // The theme is kept, so this is the page as it looks when painted in it from the start
+        await openLandscape(page);
+
+        expect(switched.equals(await settledPicture(page))).toBe(true);
+    });
+}
+
 test.describe('on a phone', () => {
     test.use({ viewport: { width: 384, height: 660 }, hasTouch: true, isMobile: true });
 

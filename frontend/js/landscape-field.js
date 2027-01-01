@@ -1,4 +1,4 @@
-// The landscape's height grid (#349, #465) as the page shows it: painted as a relief, cut into height tiles and
+// The landscape's height grid (#349, #465) as the page shows it: painted as relief tiles, cut into height tiles and
 // searched for the station at a place. The server builds the heights (LandscapeField.java). DOM-free, so the worker and
 // node --test can import it.
 import { distanceKm } from './region-rules.js';
@@ -66,24 +66,10 @@ function reliefPainter({ cellKm }, colours, heightOf, contourCells) {
     };
 }
 
-/** The field seen from above as RGBA pixels, one per cell. `rows` rows from `fromRow` on, to paint it in parts. */
-export function reliefPixels(field, colours, heightOf, fromRow, rows) {
-    const { width, height, heights, unit } = field;
-    const pixels = new Uint8ClampedArray(4 * width * rows);
-    const paint = reliefPainter(field, colours, heightOf, 1);
-    for (let y = fromRow, i = fromRow * width, pixel = 0; y < fromRow + rows; y++) {
-        for (let x = 0; x < width; x++, i++, pixel += 4) {
-            const east = (heights[x < width - 1 ? i + 1 : i] - heights[x > 0 ? i - 1 : i]) * unit / 2;
-            const south = (heights[y < height - 1 ? i + width : i] - heights[y > 0 ? i - width : i]) * unit / 2;
-            paint(pixels, pixel, heights[i] * unit, east, south);
-        }
-    }
-    return pixels;
-}
-
 /**
- * One map tile of the relief as RGBA: as reliefPixels, but the height of every pixel is blended between the cells, so
- * no cell shows however near the map is. A pixel depends on its place alone, so neighbouring tiles meet.
+ * One map tile of the field seen from above, as RGBA (reliefPainter). The height of every pixel is blended between the
+ * cells, so no cell shows however near the map is, and a pixel depends on its place alone, so neighbouring tiles meet.
+ * Off the grid the ground is flat, in the first level's colour.
  */
 export function reliefTile(field, colours, heightOf, z, x, y) {
     const cellsPerPixel = 1 / (2 ** z * TILE_SIZE * field.cell);

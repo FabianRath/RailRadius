@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-    LEVELS, TILE_SIZE, elevationTile, heightScale, nearestStation, reliefPixels, reliefTile,
+    LEVELS, TILE_SIZE, elevationTile, heightScale, nearestStation, reliefTile,
 } from '../js/landscape-field.js';
 
 const station = (name, longitude, latitude, trainsPerDay) => ({ name, longitude, latitude, trainsPerDay });
@@ -36,28 +36,44 @@ test('a height tile holds the elevation in metres', () => {
 
 test('the relief takes the valley colour on flat land and the summit colour on the highest ground', () => {
     const colours = LEVELS.map((_, index) => [index * 40, 100, 100]);
-    const pixels = reliefPixels(FIELD, colours, heightScale([station('Hub', 0, 0, 1000)]), 0, SIZE);
-    const centre = SIZE / 2 * SIZE + SIZE / 2;
+    const pixels = reliefTile(FIELD, colours, heightScale([station('Hub', 0, 0, 1000)]), 0, 0, 0);
+    const centre = TILE_SIZE / 2 * TILE_SIZE + TILE_SIZE / 2;
 
     assert.equal(pixels[0], 0);
-    assert.equal(pixels[4 * centre], 240);
+    // The flat summit lies on a contour's level, so it is inked: 240 darkened
+    assert.ok(pixels[4 * centre] > 150, `${pixels[4 * centre]}`);
 });
 
-// A hill in the middle of the world, flat towards the edges, its samples `size` to a side; pixel p of the zoom-0 tile lies on sample p * size / 256
+// A hill in the middle of the world, flat towards the edges, its samples `size` to a side
 const hill = size => ({
-    left: 0.5 / TILE_SIZE, top: 0.5 / TILE_SIZE, cell: 1 / size, width: size, height: size, cellKm: 1000,
-    unit: 1 / 4095, heights: Uint16Array.from({ length: size * size }, (_, i) => {
+    left: 0, top: 0, cell: 1 / size, width: size, height: size, cellKm: 1000, unit: 1 / 4095,
+    heights: Uint16Array.from({ length: size * size }, (_, i) => {
         const away = Math.hypot(i % size / size - 0.5, Math.floor(i / size) / size - 0.5);
         return Math.round(4095 * Math.exp(-((away / 0.12) ** 2)));
     }),
 });
-const COLOURS = LEVELS.map((_, index) => [index * 40, 200 - index * 20, 100]);
-const HILL_HEIGHTS = heightScale([station('Hub', 0, 0, 1000)]);
 
-test('a relief tile with a pixel per cell has the colours, light and contours of the whole picture', () => {
-    const field = hill(TILE_SIZE);
-    assert.deepEqual(reliefTile(field, COLOURS, HILL_HEIGHTS, 0, 0, 0),
-        reliefPixels(field, COLOURS, HILL_HEIGHTS, 0, TILE_SIZE));
+test('the light falls from the north-west', () => {
+    const grey = LEVELS.map(() => [150, 150, 150]);
+    // Levels out of reach, so that no contour darkens a pixel
+    const tile = reliefTile({ ...hill(32), cellKm: 10 }, grey, trains => trains === 0 ? 0 : 2, 0, 0, 0);
+    const at = (x, y) => tile[4 * (y * TILE_SIZE + x)];
+
+    assert.ok(at(108, 108) > 150, `${at(108, 108)} facing the light`);
+    assert.ok(at(148, 148) < 150, `${at(148, 148)} facing away`);
+});
+
+test('off the grid the relief is the land\'s colour, without an edge', () => {
+    const colours = LEVELS.map((_, index) => [index * 40, 200 - index * 20, 100]);
+    // The grid covers one quarter of the world, and these tiles lie beside it and across its border
+    const field = { ...hill(32), cell: 1 / 64 };
+    const heightOf = heightScale([station('Hub', 0, 0, 1000)]);
+    const beside = reliefTile(field, colours, heightOf, 1, 1, 1);
+    const across = reliefTile(field, colours, heightOf, 0, 0, 0);
+
+    assert.deepEqual(new Set(beside.filter((_, i) => i % 4 === 0)), new Set([0]));
+    assert.deepEqual([...across.slice(-4)], [0, 200, 100, 255]);
+    assert.deepEqual([...across.slice(4 * 130, 4 * 131)], [0, 200, 100, 255]);
 });
 
 // The largest step of any channel between two pixels side by side, from column `from` of `left` to the next one
