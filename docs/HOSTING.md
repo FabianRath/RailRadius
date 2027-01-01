@@ -482,17 +482,17 @@ Full data with and without `gtfs_china.zip` (3,250 stops, 11,569 trains), the sa
 
 ## Serving the base map (#482)
 
-Measured on 2026-12-31 on the dev machine (mini profile, `-Xmx2g -XX:+UseCompactObjectHeaders`, other programs on about a quarter of the processor, so the times are rough; live heap after a full GC, `jcmd GC.class_histogram`): 32 requests at once for random tiles of zooms 3 to 14 for 30 s, twice. Europe is the study's file (2.1 GB, 4.6 million entries, to zoom 14), in an area of Europe; the world is a stand-in built for this, 25 million entries over all zooms in Planetiler's layout (6,104 leaf directories of 4,096 entries, 37 MB), its tile bytes made up, tiles asked all over the world.
+Measured on the dev machine (mini profile, `-Xmx2g -XX:+UseCompactObjectHeaders`; live heap after a full GC, `jcmd GC.class_histogram`): 32 requests at once for random tiles of zooms 3 to 14 for 30 s, twice. Europe is the study's file (2.1 GB, 4.6 million entries, to zoom 14), in an area of Europe, on 2026-12-31 with other programs on about a quarter of the processor; the world is the real file (11.5 GB, 30.2 million entries in 3,328 leaf directories), tiles asked all over the world, on 2027-01-01.
 
 | File | Live heap before any tile | With the index open | After the requests | First `tiles.json` | Requests per second, p50 / p99 |
 |---|---|---|---|---|---|
 | Europe | 26.5 MB | 26.5 MB | 44.1 MB | 0.41 s | 372 then 806, 75 / 419 then 24 / 181 ms |
-| World stand-in | 25.9 MB | 26.2 MB | 43.7 MB | 0.09 s | 5,161 then 4,563, 5 / 23 then 6 / 28 ms |
+| World | 26.3 MB | 26.5 MB | 44.0 MB | 1.25 s | 1,114 then 2,119, 25 / 93 then 5 / 65 ms |
 
-- The heap grows by 18 MB however large the file is: the root directory and the cache of leaf directories, 500,000 entries per file (the rail tiles have their own, which all of theirs fit in). Kept whole, the world's index would be about 700 MB.
-- A cold tile costs at most two reads of the disk, its leaf directory (some 10 KB, if not cached) and the tile; the header's page stays in the operating system's cache. The first request after a new file reads all leaf directories once, for the version. The operating system keeps what is asked for often in the RAM the app leaves free. Not measured on the live server.
+- The heap grows by 18 MB however large the file is: the root directory and the cache of leaf directories, 500,000 entries per file (the rail tiles have their own, which all of theirs fit in). Kept whole, the world's index would be about 850 MB.
+- A cold tile costs at most two reads of the disk, its leaf directory (some 16 KB, if not cached) and the tile; the header's page stays in the operating system's cache. The first request after a new file reads all leaf directories once, for the version. The operating system keeps what is asked for often in the RAM the app leaves free. Not measured on the live server.
 - Tiles go out as stored, so serving one costs no compression, and browsers keep them for a year under the file's version.
-- Disk: about 11 GB served, the same again during an upload, and one old copy: about 33 GB of the server's 160 ([Deploying](#deploying-182)).
+- Disk: 11.5 GB served, the same again during an upload, and one old copy: about 35 GB of the server's 160 ([Deploying](#deploying-182)).
 
 ## Map and name files (#416)
 Measured on the dev machine (12 threads, 16 GB) on 2026-12-28: `scripts/map-files.sh world` on the rail and names copies of the planet of 2026-11-23 and the full store, in the page cache. "Before" is the sum of the steps the three scripts ran until then, without their three packagings (about 3 s each); the region cuts were due only after a new copy.
@@ -515,14 +515,16 @@ Measured on the dev machine (12 threads, 16 GB) on 2026-12-28: `scripts/map-file
 
 ## Building the base map (#479)
 
-`scripts/base-tiles.sh world` on the dev machine (12 threads, 16 GB), about every three months. The world's build has not run yet: **fill in the four values of the table after it.**
+`scripts/base-tiles.sh world` on the dev machine (12 threads, 16 GB), about every three months. First built in the night to 2027-01-01, from the planet of 2026-11-23:
 
 | `base-tiles.pmtiles` to zoom 14 | |
 |---|---|
-| Size of the file | _to fill in_ (estimated: about 11 GB) |
-| Time, from the base extract | _to fill in_ (estimated: one night) |
-| Peak memory | _to fill in_ (Planetiler's heap is 2 GB per area) |
-| Index entries | _to fill in_ (estimated: about 25 million) |
+| Size of the file | 11.5 GB: 239 million tiles, 29.3 million different ones, an index of 52 MB |
+| Time, from the base extract | 4 h 47 min: zooms 0 to 5 in 5 min, each of the 14 areas in 14 to 23 min, joining and checking 44 min |
+| Peak memory | not recorded; 5.7 GB were free at the start, and that was enough (Planetiler's heap is 2 GB per area) |
+| Index entries | 30.2 million |
+
+This file was built before the base map joined water with its own union (`docs/decisions.md`, 2027-01-01), so some tiny islands are water in it at a single zoom level, in a few hundred tiles by a rough estimate. The next build of the world makes every area anew and has them. An area takes about 15 % longer since then (45 to 46 before, 52 to 54 s after, for a small one off Vancouver Island).
 
 From PowerShell, in the repository (`<folder>` holds `planet.base.osm.pbf` and Planetiler's two downloads):
 
