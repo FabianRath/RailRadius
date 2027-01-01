@@ -48,8 +48,8 @@ start "" /min powershell -NoProfile -WindowStyle Hidden -Command ^
     "  Start-Process '%URL%';" ^
     "  if ($status -eq 503) { $text = 'The server is running, but it could not load a timetable.'," ^
     "    '', 'In the page: Dev login (token: dev, or your RAILRADIUS_ADMIN_TOKEN), then Admin panel.'," ^
-    "    'With GTFS zips in backend\data\gtfs: Reload GTFS.'," ^
-    "    'Without zips: download them in the Feeds tab first.', 'Then reload the page.'," ^
+    "    'With GTFS zips in backend\data\gtfs: Tools, Rebuild from zips.'," ^
+    "    'Without zips: download them under Feeds first.', 'Then reload the page.'," ^
     "    '', 'Or close the start window, run scripts/new-store.sh in Git Bash and start again.';" ^
     "    $null = (New-Object -ComObject WScript.Shell).Popup($text -join [char]10, 0, 'RailRadius', 4144) };" ^
     "  break };" ^
