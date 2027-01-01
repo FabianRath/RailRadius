@@ -2,7 +2,7 @@ import {
     loadMapLibrary, Map, mapIsReady, mapWillNotCome, Marker, NavigationControl, onMap
 } from './map-loading.js';
 import { MAP_CENTER, MAP_ZOOM } from './config.js';
-import { cssVar, escapeHtml, hasCoordinates } from './util.js';
+import { cssVar, hasCoordinates } from './util.js';
 import { t } from './i18n.js';
 import {
     applyBoardColors, boardStyle, pointFeature, pointSource, RAIL_TILES_LAYER, setPaint, UNTIMED_LAYER
@@ -73,11 +73,7 @@ async function drawBaseMap(containerId, tileJsons) {
     // The licences require the credit; spelled out, its own (i) toggle can't be mistaken for the about button
     map = new Map({
         container: containerId, ...startCamera(containerId), style: boardStyle(tileJsons, location.origin, cssVar),
-        // The legal page must be one click from every view, and the attribution is always shown
-        attributionControl: {
-            compact: false,
-            customAttribution: `<a href="${escapeHtml(t('about.legalPage'))}">${escapeHtml(t('map.legal'))}</a>`
-        },
+        attributionControl: { compact: false },
         locale: { 'NavigationControl.ZoomIn': t('map.zoomIn'), 'NavigationControl.ZoomOut': t('map.zoomOut') },
     });
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right');

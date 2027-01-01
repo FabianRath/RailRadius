@@ -201,13 +201,12 @@ export default {
 
     'theme.toLight': 'Switch to light map',
     'theme.toDark': 'Switch to dark map',
-    'map.legal': 'Legal notice & privacy',
     'map.loading': 'Loading the map…',
     'map.unavailable': 'The map can\'t be shown right now. Reached stations are listed instead.',
     'map.zoomIn': 'Zoom in',
     'map.zoomOut': 'Zoom out',
 
-    'about.open': 'About the data',
+    'about.open': 'About, legal notice and privacy',
     'about.title': 'About the data',
     'about.close': 'Close',
     'about.tabAbout': 'About',

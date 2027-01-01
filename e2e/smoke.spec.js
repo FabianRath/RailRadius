@@ -747,9 +747,10 @@ test('without the base map, a shared link lists what it reaches and opens a jour
 
     await expect(page.locator('#mapNotice')).toContainText('The map can\'t be shown');
     await expectListedJourney(page);
-    // The buttons of the map's corner, and the legal link of its attribution, wait in the notice
-    await expect(page.locator('#aboutOpen')).toBeVisible();
-    await expect(page.locator('#mapNotice a[href="legal.html"]')).toBeVisible();
+    // The info button, which leads to the legal page, needs no map
+    await page.locator('#aboutOpen').click();
+    await expect(page.locator('#aboutPanel a[href="legal.html"]')).toBeVisible();
+    await page.locator('#aboutClose').click();
     expect(errors).toEqual([]);
 });
 

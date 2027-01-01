@@ -884,20 +884,6 @@ input[type="number"]::-webkit-inner-spin-button {
     color: var(--danger);
 }
 
-/* Without a map (#420): the buttons that sit under its zoom buttons, and the legal link of its attribution */
-.map-notice-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 12px;
-    margin-top: 8px;
-}
-
-.map-notice a {
-    color: var(--muted);
-    font-size: 12px;
-}
-
 /* The list is open without a map and says the same, and on phones the hint would slide under it */
 .map-notice:not([hidden]) ~ .click-hint {
     display: none;
@@ -1806,11 +1792,6 @@ input[type="number"]::-webkit-inner-spin-button {
     right: 0;
     bottom: 0;
     left: 0;
-    display: flex;
-    flex-wrap: wrap-reverse;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 8px;
     padding: 12px 12px 4px;
     pointer-events: none;
 }
@@ -1884,13 +1865,6 @@ input[type="number"]::-webkit-inner-spin-button {
     display: block;
     color: var(--text);
     font-size: 16px;
-}
-
-.graph-legal {
-    margin-left: auto;
-    font-size: 11px;
-    color: var(--muted);
-    pointer-events: auto;
 }
 
 .landscape-height {
@@ -1971,21 +1945,6 @@ input[type="number"]::-webkit-inner-spin-button {
     width: 252px;
     margin-top: 4px;
     color: var(--muted);
-}
-
-/* Only without a map, whose attribution else has the link */
-.landscape-legal {
-    position: absolute;
-    right: 12px;
-    bottom: 4px;
-    padding: 0 4px;
-    background: var(--overlay);
-    font-size: 11px;
-    color: var(--muted);
-}
-
-.landscape-stage.maplibregl-map ~ .landscape-legal {
-    display: none;
 }
 
 .graph-canvas.is-panning {
@@ -2275,7 +2234,7 @@ input[type="number"]::-webkit-inner-spin-button {
 }
 
 .about-header {
-    margin-bottom: 16px;
+    margin-bottom: 8px;
 }
 
 .about-text {
@@ -2320,7 +2279,8 @@ input[type="number"]::-webkit-inner-spin-button {
 }
 
 .about-legal {
-    margin: 16px 0 0;
+    margin-bottom: 12px;
+    font-size: 13px;
 }
 
 /* ── Legal notice and privacy page (legal.html): a plain scrolling text page ── */
@@ -2557,30 +2517,19 @@ body.legal-page {
         line-height: 1.1;
     }
 
-    /* The legend and the caption share their edges, and the legal link sits in the corner below them, as in the map's
-       attribution on the other pages */
+    /* The caption ends the footer, as far from the edge as from the sides */
     .graph-footer {
-        flex-flow: column;
-        align-items: stretch;
-        padding-bottom: 0;
+        padding-bottom: 12px;
     }
 
+    /* The legend and the caption share their edges */
     .graph-about {
         justify-items: stretch;
     }
 
-    .graph-legal {
-        align-self: flex-end;
-        margin-right: -12px;
-        padding: 0 5px;
-        background: var(--overlay);
-        line-height: 20px;
-        text-decoration: none;
-    }
-
-    /* What the strip, the bar, the corner's buttons, the caption and the legal link leave, so that the open legend
-       reaches under none of the buttons */
-    .graph-legend.is-open { max-height: max(6rem, calc(100dvh - 32rem)); }
+    /* What the strip, the bar, the corner's buttons and the caption leave, so that the open legend reaches under none
+       of the buttons */
+    .graph-legend.is-open { max-height: max(6rem, calc(100dvh - 31rem)); }
 
     :root {
         --strip-height: 48px;

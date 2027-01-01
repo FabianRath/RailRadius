@@ -40,12 +40,12 @@ export function reliefColours() {
  * viewTitles says what the button under the zoom buttons does next: { fromAbove, tilt }.
  */
 export function createLandscapeMap(container, {
-    style, home, loadTile, heightFactor, labelAt, onPick, attribution, locale, viewTitles,
+    style, home, loadTile, heightFactor, labelAt, onPick, locale, viewTitles,
 }) {
     addProtocol(LANDSCAPE_PROTOCOL, async ({ url }) => ({ data: await loadTile(url) }));
     const landscape = new Map({ container, style, bounds: home, fitBoundsOptions: LANDSCAPE_VIEW,
         maxZoom: LANDSCAPE_MAX_ZOOM, maxPitch: LANDSCAPE_MAX_PITCH_DEG,
-        attributionControl: { compact: false, customAttribution: attribution }, locale });
+        attributionControl: { compact: false }, locale });
     landscape.addControl(new NavigationControl({ visualizePitch: true }), 'top-right');
     retryLettersOnMove(landscape);
     bindViewButton(landscape, viewTitles);

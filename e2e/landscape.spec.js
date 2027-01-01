@@ -40,7 +40,7 @@ test('the page shows the coarse terrain and then the full one, and nothing of th
     await expect(page.locator('#landscapeCount')).toHaveText(/^[1-9]\d*$/);
     await expect(page.locator('#landscapeScale li')).toHaveCount(7);
     await expect(page.locator('#landscapeMessage')).toBeHidden();
-    await expect(page.locator('.maplibregl-ctrl-attrib')).toContainText('Legal notice');
+    await expect(page.locator('.maplibregl-ctrl-attrib')).toContainText('OpenStreetMap');
     await expect(page.locator('#themeToggle')).toBeVisible();
     await expect(page.locator('#searchInput')).toBeHidden();
     expect(requests.filter(path => OTHER_PAGES.test(path))).toEqual([]);
@@ -185,7 +185,6 @@ test('without the files the page says so', async ({ page }) => {
     await page.goto('/landscape');
 
     await expect(page.locator('#landscapeMessage')).toContainText('ready yet');
-    await expect(page.locator('.landscape-legal')).toBeVisible();
 });
 
 test('without WebGL the page says so', async ({ page }) => {
