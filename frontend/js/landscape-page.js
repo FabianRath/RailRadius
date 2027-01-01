@@ -17,7 +17,6 @@ import { initStationField } from './station-field.js';
 import { isUpdatingTimetables } from './server-status.js';
 import { stationName } from './station-names.js';
 import { fmtNumber, t } from './i18n.js';
-import { escapeHtml } from './util.js';
 
 // Where the trains are: all of Europe, which the grid covers, leaves the mountains too small to see
 const HOME = [[2, 45.5], [15.5, 51.8]];
@@ -133,7 +132,6 @@ function createView() {
             heightFactor: () => Number(heightInput.value),
             labelAt,
             onPick: station => remember(station),
-            attribution: `<a href="${escapeHtml(t('about.legalPage'))}">${escapeHtml(t('map.legal'))}</a>`,
             locale: {
                 'NavigationControl.ZoomIn': t('map.zoomIn'), 'NavigationControl.ZoomOut': t('map.zoomOut'),
                 'Map.Title': t('landscape.map'),
