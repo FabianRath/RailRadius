@@ -47,7 +47,7 @@ export function initStationField({ input, results }, { matches, describe, pick }
 
     input.addEventListener('input', () => {
         suggest();
-        markOption(input, results, -1);
+        markOption(input, results, 0, true);
     });
     // Selected on focus, so typing replaces the shown station
     input.addEventListener('focus', () => selectForMouse(input));

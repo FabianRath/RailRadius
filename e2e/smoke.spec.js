@@ -162,6 +162,27 @@ test('Go with a name stations of several towns share opens the list and searches
     expect(seen).toEqual({ stream: 0, browser: 0 });
 });
 
+test('the first result is marked while the name is typed and Enter takes it, but Go does not', async ({ page }) => {
+    await openPage(page);
+    const field = page.locator('#searchInput');
+    const first = page.locator('#stationResults .station-item').first();
+
+    await field.fill('alph');
+    await expect(first).toHaveAttribute('aria-selected', 'true');
+    const name = await first.getAttribute('data-name');
+    await page.locator('#calculateBtn').click();
+    await expect(page.locator('#stationResults [role="status"]')).toHaveText('Pick a station first');
+    await expect(field).toHaveValue('alph');
+
+    await field.press('Enter');
+    await expect(field).toHaveValue(name);
+
+    // Faster than the list comes
+    await field.fill('alph');
+    await field.press('Enter');
+    await expect(field).toHaveValue(name);
+});
+
 test('the arrow keys mark a result and Enter picks it', async ({ page }) => {
     await openPage(page);
     const field = page.locator('#searchInput');
@@ -169,7 +190,6 @@ test('the arrow keys mark a result and Enter picks it', async ({ page }) => {
     await field.fill('alpha');
     const second = page.locator('#stationResults .station-item').nth(1);
     const name = await second.getAttribute('data-name');
-    await field.press('ArrowDown');
     await field.press('ArrowDown');
     await expect(second).toHaveAttribute('aria-selected', 'true');
     await field.press('Enter');

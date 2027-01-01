@@ -47,6 +47,15 @@ export function bestMatch(stations, searchedText, text) {
     return isAmbiguous ? null : best;
 }
 
+/**
+ * The results as the list shows them: the station the text stands for first, as the search may rank another above it
+ * (Manchester Oxford Road for "Oxford"). Enter takes the first.
+ */
+export function suggestions(stations, text) {
+    const best = bestMatch(stations, text, text);
+    return best ? [best, ...stations.filter(station => station !== best)] : stations;
+}
+
 /** How well the text fits a result, one of FITS. */
 function fitOf(typed, station) {
     const names = [station.name, stationName(station.id, station.name)].map(words);
